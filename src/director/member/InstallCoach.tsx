@@ -3,6 +3,8 @@ import { Smartphone, X } from 'lucide-react';
 import { detectPlatform } from '../../public/platform';
 import { getInstallPrompt, subscribeInstallPrompt, consumeInstallPrompt } from '../../pwa';
 
+import { installCoachMode } from './installCoachMode';
+
 const DISMISSED_KEY = 'hub.installCoach.dismissed';
 
 /**
@@ -19,11 +21,24 @@ export function InstallCoach() {
   const platform = detectPlatform();
   const installed = window.matchMedia('(display-mode: standalone)').matches
     || (navigator as { standalone?: boolean }).standalone === true;
-  if (hidden || installed || platform === 'desktop') return null;
+  const mode = installCoachMode(hidden, installed, platform);
+  if (mode === 'none') return null;
 
   function dismiss() {
     setHidden(true);
     try { localStorage.setItem(DISMISSED_KEY, '1'); } catch { /* private mode */ }
+  }
+  function bringBack() {
+    setHidden(false);
+    try { localStorage.removeItem(DISMISSED_KEY); } catch { /* private mode */ }
+  }
+
+  if (mode === 'link') {
+    return (
+      <button type="button" onClick={bringBack} style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: 44, marginBottom: 8, padding: 0, background: 'none', border: 0, color: 'var(--dir-blue-text, inherit)', fontSize: 14, fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}>
+        <Smartphone size={16} /> Add the app to your phone
+      </button>
+    );
   }
 
   return (

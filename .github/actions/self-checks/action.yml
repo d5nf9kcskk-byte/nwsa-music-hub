@@ -768,6 +768,10 @@ runs:
       run: node --experimental-strip-types src/director/member/partStore.selfcheck.ts
       shell: bash
 
+    - name: Check the add-the-app card and its way back
+      run: node --experimental-strip-types src/director/member/installCoachMode.selfcheck.ts
+      shell: bash
+
     # The switch script says nothing about its result in a public log.
     - name: Check the switch script
       run: node scripts/require-google-ties.mjs --selfcheck
