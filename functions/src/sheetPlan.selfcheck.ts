@@ -22,7 +22,8 @@ function hubTakes(m: SheetModel, changes: HubChange[]): SheetModel {
   let sections = m.sections.map(s => ({ ...s }));
   const roster = [...(m.roster ?? [])];
   for (const c of changes) {
-    if (c.kind === 'off') { const p = players.find(x => x.id === c.id); if (p) roster.push({ id: p.id, name: p.name }); players = players.filter(x => x.id !== c.id); }
+    // Off: a player goes with every seat of theirs; an extra seat goes alone.
+    if (c.kind === 'off') { const p = players.find(x => x.id === c.id); if (p && !c.id.includes('#')) roster.push({ id: p.id, name: p.name }); players = players.filter(x => x.id !== c.id && x.id.split('#')[0] !== (c.id.includes('#') ? '' : c.id)); }
     else if (c.kind === 'section') {
       const i = sections.findIndex(s => sectionKey(s.name) === sectionKey(c.name));
       const one = { name: i >= 0 ? sections[i].name : c.name, ...(c.needed ? { needed: Number(c.needed) } : {}) };
@@ -31,16 +32,24 @@ function hubTakes(m: SheetModel, changes: HubChange[]): SheetModel {
       const v = c.vals;
       const fee = v.fee ? Number(v.fee) : undefined;
       if (c.join) roster.splice(roster.findIndex(x => x.id === c.id), 1);
+      const owner = c.id.includes('#') ? players.find(x => x.id === c.id.split('#')[0]) : undefined;
+      if (owner) { players.push({ ...owner, id: c.id, section: v.section, seat: v.seat ? Number(v.seat) : undefined, fee, cartage: undefined, offLocked: false }); continue; }
       players.push({ id: c.id, section: v.section, seat: v.seat ? Number(v.seat) : undefined, name: v.name, email: v.email, phone: v.phone, saidYes: !!v.confirmed, fee, paid: c.paidOn && fee ? v.paid : '' });
     } else {
       const p = players.find(x => x.id === c.id)!;
       const v = c.value;
       if (c.field === 'seat') p.seat = v ? Number(v) : undefined;
       else if (c.field === 'fee') p.fee = v ? Number(v) : undefined;
+      else if (c.field === 'cartage') p.cartage = v ? Number(v) : undefined;
       else if (c.field === 'confirmed') p.saidYes = !!v;
       else if (c.field === 'paid') p.paid = v ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${v}T00:00:00Z`)) : '';
       else (p as unknown as Record<string, string>)[c.field] = v;
     }
+  }
+  // An extra seat's person details are always its first seat's (the real Hub builds them that way).
+  for (const p of players) {
+    const o = p.id.includes('#') && players.find(x => x.id === p.id.split('#')[0]);
+    if (o) Object.assign(p, { name: o.name, email: o.email, phone: o.phone, saidYes: o.saidYes, paid: o.paid, hubAt: o.hubAt });
   }
   return { sections, players, roster };
 }
@@ -369,6 +378,170 @@ assert(planSheetSync([['Name', 'Email', 'Section'], ['Ada Whitlock', 'ada@exampl
   e = step('hub section', { ...model, players: model.players.map(p => p.id === 'hubEli' ? { ...p, section: 'Harp' } : p) });
   assert(!e.cells.length && !e.hub.length && e.problems.some(p => /Move the row/.test(p.why)), 'a Hub section change is asked for, not done');
   assert(JSON.stringify(side(tab)) === JSON.stringify(side0), 'and the side table still has not moved');
+
+  // 15. Doubling and cartage (#doubling), on the same layout with a Cartage
+  //     column. Mia sits on Piccolo and also on Flute (her row there carries
+  //     hubMia#2 and its Pay is the doubling fee); Ray is typed into Bass
+  //     Clarinet, which makes a second seat, never a second Ray; harp and
+  //     percussion carry cartage. Every name and number is invented.
+  {
+    const H15: Cell[] = ['Instrument', 'Seat', 'Name', 'Email', 'Pay', 'Cartage', '', '', ''];
+    const r15 = (cells: Cell[], key = ''): Cell[] => [...cells, ...Array(8 - cells.length).fill(''), key];
+    const rows15: [Cell[], string][] = [
+      [H15, 'w'],
+      [r15(['Piccolo', 1, 'Mia Doe', 'mia@example.org', 250]), 'g'],
+      [r15(['Flute', 1, 'Ann Roe', 'ann@example.org', 250], 'Confirmed'), 'g'],
+      [r15(['', 2, 'Bea Poe', 'bea@example.org', 250], 'Pending'), 'g'],
+      [r15(['Clarinet', 1, 'Ray Ito', 'ray@example.org', 250], 'Declined'), 'g'],
+      [r15(['Bass Clarinet', 1, 'Ray Ito', '', 40]), 'g'],                // typed in: Ray doubles
+      [r15(['Harp', 1, 'Hal Moe', 'hal@example.org', 300]), 'g'],         // the Hub has his cartage
+      [r15(['Percussion', 1, 'Pat Loe', 'pat@example.org', 250, 40]), 'g'], // the sheet has Pat's
+    ];
+    const key15: Record<number, RGB> = { 2: GREEN, 3: LAV, 4: PEACH };
+    const bg15 = (g: Cell[][], st: string[]) => g.map((r, i) => r.map((_, c) => (c === 8 && key15[i] ? key15[i] : c === 2 ? colorOf[st[i]] : WHITE)));
+    let t: Tab = { grid: rows15.map(r => r[0]), merges: [span(2, 3)], bg: bg15(rows15.map(r => r[0]), rows15.map(r => r[1])) };
+    let m: SheetModel = {
+      sections: ['Piccolo', 'Flute', 'Clarinet', 'Bass Clarinet', 'Harp', 'Percussion'].map(name => ({ name })),
+      players: [
+        P('hubMia', 'Piccolo', 'Doe, Mia', { seat: 1, email: 'mia@example.org', saidYes: true, fee: 250 }),
+        P('hubMia#2', 'Flute', 'Doe, Mia', { seat: 3, email: 'mia@example.org', saidYes: true, fee: 50 }),
+        P('hubAnn', 'Flute', 'Roe, Ann', { seat: 1, email: 'ann@example.org', saidYes: true, fee: 250 }),
+        P('hubBea', 'Flute', 'Poe, Bea', { seat: 2, email: 'bea@example.org', saidYes: true, fee: 250 }),
+        P('hubRay', 'Clarinet', 'Ito, Ray', { seat: 1, email: 'ray@example.org', saidYes: true, fee: 250 }),
+        P('hubHal', 'Harp', 'Moe, Hal', { seat: 1, email: 'hal@example.org', saidYes: true, fee: 300, cartage: 75 }),
+        P('hubPat', 'Percussion', 'Loe, Pat', { seat: 1, email: 'pat@example.org', saidYes: true, fee: 250 }),
+      ],
+      roster: [{ id: 'hubZed', name: 'Ito, Rayna' }],
+    };
+    let b: SheetBase | undefined;
+    const go = (label: string, mm = m) => {
+      const e = planSheetSync(t.grid, mm, { base: b, newId, today: TODAY, layout: layout(t) });
+      t = land(t, e); m = hubTakes(mm, e.hub); b = e.base;
+      const again = planSheetSync(t.grid, m, { base: b, newId, today: TODAY, layout: layout(t) });
+      assert(quiet(again), `doubling ${label}: a second pass is not empty: ${JSON.stringify({ cells: again.cells, ins: again.inserts, hub: again.hub, paints: again.paints })}`);
+      return e;
+    };
+    const at = (who: string, sec: string) => {
+      let s = '';
+      return t.grid.findIndex((r, i) => { if (i > 0 && r[0]) s = String(r[0]); return r[2] === who && s === sec; });
+    };
+    const ID = 6, PAY = 4, CART = 5;
+
+    let e = go('first link');
+    assert(e.newIdCol === ID && e.rangeCols === ID + 1, `Hub ID past Cartage: ${e.newIdCol} ${e.rangeCols}`);
+    const ray2 = e.hub.find(c => c.kind === 'new');
+    assert(ray2?.kind === 'new' && ray2.id === 'hubRay#2' && !ray2.join && ray2.vals.section === 'Bass Clarinet' && ray2.vals.fee === '40',
+      `Ray typed into Bass Clarinet is his second seat, at his doubling fee: ${JSON.stringify(ray2)}`);
+    assert(e.hub.filter(c => c.kind === 'new').length === 1, 'and never a second Ray');
+    assert(t.grid[at('Ray Ito', 'Bass Clarinet')][3] === 'ray@example.org' && t.grid[at('Ray Ito', 'Bass Clarinet')][ID] === 'hubRay#2', 'his second row gets his email and its own Hub ID');
+    const mia2 = at('Mia Doe', 'Flute');
+    assert(mia2 === at('Bea Poe', 'Flute') + 1 && t.grid[mia2][ID] === 'hubMia#2' && t.grid[mia2][PAY] === 50 && t.grid[mia2][1] === 3 && t.bg[mia2][2] === GREEN,
+      `the Hub's second seat for Mia is a Flute row: seat 3, Pay = the doubling fee, green: ${JSON.stringify(t.grid[mia2])}`);
+    assert(t.merges.some(x => x.startRowIndex === 2 && x.endRowIndex === mia2 + 1), 'and the Flute merge grows over it');
+    assert(t.grid[at('Hal Moe', 'Harp')][CART] === 75, 'the Hub fills a blank Cartage cell');
+    assert(e.hub.some(c => c.kind === 'set' && c.id === 'hubPat' && c.field === 'cartage' && c.value === '40'), 'the sheet fills a cartage the Hub lacks');
+    assert(m.players.filter(p => p.id.split('#')[0] === 'hubMia').length === 2, 'Mia: one person, two seats');
+
+    // The sheet changes the doubling fee on Mia's Flute row: only her doubling fee moves.
+    t.grid[at('Mia Doe', 'Flute')][PAY] = 60;
+    e = go('doubling fee');
+    assert(e.hub.length === 1 && e.hub[0].kind === 'set' && e.hub[0].id === 'hubMia#2' && e.hub[0].field === 'fee' && e.hub[0].value === '60', `doubling fee from the sheet: ${JSON.stringify(e.hub)}`);
+    // The sheet changes her email on her FIRST row: it reaches the Hub, and her Flute row in the same pass.
+    t.grid[at('Mia Doe', 'Piccolo')][3] = 'mia.doe@example.org';
+    e = go('first-row email');
+    assert(e.hub.length === 1 && e.hub[0].kind === 'set' && e.hub[0].id === 'hubMia' && e.hub[0].field === 'email', 'the email is the person\'s');
+    assert(t.grid[at('Mia Doe', 'Flute')][3] === 'mia.doe@example.org', 'and her other row follows at once');
+    // Her name typed differently on the Flute row, and cartage there: put back, nothing reaches the Hub.
+    t.grid[at('Mia Doe', 'Flute')][2] = 'Mia Doe-Smith';
+    t.grid[at('Mia Doe-Smith', 'Flute')][CART] = 20;
+    e = go('extra row is not the person');
+    assert(!e.hub.length && e.counts.refused === 2 && at('Mia Doe', 'Flute') > 0 && t.grid[at('Mia Doe', 'Flute')][CART] === '', `put back: ${JSON.stringify(e.hub)} ${e.counts.refused}`);
+    assert(e.problems.some(p => /first row/.test(p.why)), 'and says where it belongs');
+    // Cartage: the sheet changes Hal's, the Hub changes Pat's; a locked contract refuses a typed one.
+    t.grid[at('Hal Moe', 'Harp')][CART] = 80;
+    e = go('cartage both ways', { ...m, players: m.players.map(p => p.id === 'hubPat' ? { ...p, cartage: 45 } : p) });
+    assert(e.hub.length === 1 && e.hub[0].kind === 'set' && e.hub[0].id === 'hubHal' && e.hub[0].value === '80' && t.grid[at('Pat Loe', 'Percussion')][CART] === 45, 'cartage, both ways');
+    t.grid[at('Hal Moe', 'Harp')][CART] = 99;
+    e = go('cartage locked', { ...m, players: m.players.map(p => p.id === 'hubHal' ? { ...p, feeLocked: true } : p) });
+    assert(!e.hub.length && t.grid[at('Hal Moe', 'Harp')][CART] === 80, 'a signed contract\'s cartage is put back');
+
+    // Declined on her Flute row: only that seat comes off; the row stays, peach.
+    const fl = at('Mia Doe', 'Flute');
+    t.bg[fl] = t.bg[fl].map((c, i) => (i >= 1 && i < 6 ? PEACH : c));
+    e = go('decline the extra seat');
+    assert(e.hub.length === 1 && e.hub[0].kind === 'off' && e.hub[0].id === 'hubMia#2' && m.players.some(p => p.id === 'hubMia'), 'one seat off, Mia stays');
+    // The Hub gives her the Flute seat again (the same n): the peach row is repainted, not taken off again.
+    e = go('hub re-adds the seat', { ...m, players: [...m.players, { ...m.players.find(p => p.id === 'hubMia')!, id: 'hubMia#2', section: 'Flute', seat: 3, fee: 60, cartage: undefined }] });
+    assert(!e.hub.length && t.bg[fl][2] === GREEN && at('Mia Doe', 'Flute') === fl, `a Hub re-add repaints the declined row: ${JSON.stringify(e.hub)}`);
+    // The Hub puts her on Oboe with that same n: the peach Flute row lets go of the ID and stays; she gets an Oboe row.
+    t.bg[fl] = t.bg[fl].map((c, i) => (i >= 1 && i < 6 ? PEACH : c));
+    go('decline again');
+    e = go('same n, other section', { ...m, sections: [...m.sections, { name: 'Oboe' }], players: [...m.players, { ...m.players.find(p => p.id === 'hubMia')!, id: 'hubMia#2', section: 'Oboe', seat: 1, fee: 60, cartage: undefined }] });
+    assert(!e.hub.length && t.grid[fl][ID] === '' && t.bg[fl][2] === PEACH && t.grid[at('Mia Doe', 'Oboe')]?.[ID] === 'hubMia#2', `a reused n in another section: ${JSON.stringify(t.grid)}`);
+    // Declined on her FIRST row: she is off the concert, and her Flute row turns peach in the same pass.
+    const pc = at('Mia Doe', 'Piccolo');
+    t.bg[pc] = t.bg[pc].map((c, i) => (i >= 1 && i < 6 ? PEACH : c));
+    e = go('decline the person');
+    assert(e.hub.length === 1 && e.hub[0].kind === 'off' && e.hub[0].id === 'hubMia', 'one change: Mia off');
+    assert(t.bg[at('Mia Doe', 'Oboe')][2] === PEACH && !m.players.some(p => p.id.startsWith('hubMia')), 'every seat of hers goes');
+    assert(e.deletes.length === 0, 'and no row is deleted');
+    // Sam, given two seats in the Hub and not on the tab yet, is on the "said no" list: Sam comes off, once, and gets no rows.
+    t.grid.push(r15(['', '', '', 'Sam Fox']));
+    t.bg.push(Array.from({ length: 9 }, (_, c) => (c === 2 ? PEACH : WHITE)));
+    const sam = P('hubSam', 'Clarinet', 'Fox, Sam', { seat: 2, email: 'sam@example.org', fee: 250 });
+    e = go('said-no list, two seats', { ...m, players: [...m.players, sam, { ...sam, id: 'hubSam#2', section: 'Bass Clarinet', seat: 2, fee: 30 }] });
+    assert(e.hub.length === 1 && e.hub[0].kind === 'off' && e.hub[0].id === 'hubSam', `the person comes off once: ${JSON.stringify(e.hub)}`);
+    assert(!e.inserts.length && !t.grid.some(r => r[2] === 'Sam Fox'), 'and gets no rows');
+
+    // A Cartage column the personnel manager put AFTER the Hub ID: a new row still gets its cartage.
+    const g: Cell[][] = [
+      ['Instrument', 'Seat', 'Name', 'Email', 'Pay', 'Hub ID', 'Cartage', '', ''],
+      r15(['Harp', 1, 'Hal Moe', 'hal@example.org', 300, 'hubHal'], 'Confirmed'),
+      r15(['', 2, 'Ivo Lee', 'ivo@example.org', 300, 'hubIvo'], 'Pending'),
+      r15([], 'Declined'),
+    ];
+    const keyRow: Record<number, RGB> = { 1: GREEN, 2: LAV, 3: PEACH };
+    const tt: Tab = { grid: g, merges: [span(1, 2)], bg: g.map((r, i) => r.map((_, c) => (c === 8 && keyRow[i] ? keyRow[i] : c === 2 && i && i < 3 ? GREEN : WHITE))) };
+    const harp = (id: string, name: string, seat: number, cartage: number) => P(id, 'Harp', name, { seat, saidYes: true, fee: 300, cartage, email: `${name.split(', ')[1].toLowerCase()}@example.org` });
+    const mh: SheetModel = { sections: [{ name: 'Harp' }], players: [harp('hubHal', 'Moe, Hal', 1, 75), harp('hubIvo', 'Lee, Ivo', 2, 0), harp('hubPia', 'Ng, Pia', 3, 30)] };
+    const eh = planSheetSync(tt.grid, mh, { newId, today: TODAY, layout: layout(tt) });
+    const lh = land(tt, eh);
+    const pia = lh.grid.findIndex(r => r[2] === 'Pia Ng');
+    assert(eh.rangeCols === 7 && lh.grid[1][6] === 75 && lh.grid[pia]?.[5] === 'hubPia' && lh.grid[pia]?.[6] === 30, `Cartage past the Hub ID: ${JSON.stringify(lh.grid)}`);
+  }
+
+  // 15b. The same on a block layout: deleting a player's first row takes every
+  //      seat of theirs off; deleting only the extra row takes only that seat.
+  {
+    const g: Cell[][] = [
+      ['', 'Seat', 'Name', 'Email', 'Pay'],
+      ['Piccolo', '', '', '', ''], ['', 1, 'Mia Doe', 'mia@example.org', 250],
+      ['Flute', '', '', '', ''], ['', 1, 'Ann Roe', 'ann@example.org', 250], ['', 2, 'Mia Doe', 'mia@example.org', 50],
+      ['Oboe', '', '', '', ''], ['', 1, 'Oli Fry', 'oli@example.org', 250], ['', 2, 'Oli Fry', 'oli@example.org', 30],
+    ];
+    const mm: SheetModel = {
+      sections: [{ name: 'Piccolo' }, { name: 'Flute' }, { name: 'Oboe' }, { name: 'English Horn' }],
+      players: [
+        P('hubMia', 'Piccolo', 'Doe, Mia', { seat: 1, email: 'mia@example.org', fee: 250 }),
+        P('hubMia#2', 'Flute', 'Doe, Mia', { seat: 2, email: 'mia@example.org', fee: 50 }),
+        P('hubAnn', 'Flute', 'Roe, Ann', { seat: 1, email: 'ann@example.org', fee: 250 }),
+        P('hubOli', 'Oboe', 'Fry, Oli', { seat: 1, email: 'oli@example.org', fee: 250 }),
+      ],
+    };
+    let s = pass(g, mm);
+    assert(s.e.hub.length === 0 && s.e.counts.unknown === 1, `Oli twice in one section is neither a second seat nor a second Oli: ${JSON.stringify(s.e.hub)}`);
+    settles(s, 'blocks first link');
+    const del = (grid: Cell[][], who: string, sec: string) => { let at = ''; return grid.filter(r => { if (r[0]) at = String(r[0]); return !(r[2] === who && at === sec); }); };
+    s = pass(del(s.grid, 'Mia Doe', 'Flute'), s.model, s.base);
+    assert(s.e.hub.length === 1 && s.e.hub[0].kind === 'off' && s.e.hub[0].id === 'hubMia#2' && s.model.players.some(p => p.id === 'hubMia'), 'the extra row deleted: that seat only');
+    settles(s, 'blocks extra row deleted');
+    s = pass(s.grid, { ...s.model, players: [...s.model.players, { ...s.model.players.find(p => p.id === 'hubMia')!, id: 'hubMia#3', section: 'Flute', seat: 2, fee: 50 }] }, s.base);
+    assert(s.grid.filter(r => r[2] === 'Mia Doe').length === 2, 'the Hub gives her a Flute seat again: a second row');
+    s = pass(del(s.grid, 'Mia Doe', 'Piccolo'), s.model, s.base);
+    assert(s.e.hub.length === 1 && s.e.hub[0].kind === 'off' && s.e.hub[0].id === 'hubMia', `her first row deleted: one change: ${JSON.stringify(s.e.hub)}`);
+    assert(!s.grid.some(r => r[2] === 'Mia Doe') && !s.model.players.some(p => p.id.startsWith('hubMia')), 'and her Flute row goes in the same pass');
+    settles(s, 'blocks first row deleted');
+  }
 
   // Merged sections with no color key are refused, not guessed.
   let refused = false;

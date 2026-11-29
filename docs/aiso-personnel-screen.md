@@ -308,6 +308,63 @@ any pass, a second pass changes nothing on either side") and
 Firestore emulator and a fake Sheets server: both directions, echo skip, the
 doorbell's caller check, refusals, row deletes, Google's refusals in words).
 
+## Doubling and cartage (2026-11-29, #doubling)
+
+Grant, 2026-11-29: "there needs to be the possibility of have someone in 2
+different sections ... Missy is listed as Piccolo but she will also double on
+flute for some pieces ... doubling can incur more fee. Also cartage is another
+expense, like for harp, percussion ... Make sure it also goes both ways."
+His answers on how the sheet shows it: a second row in the other section; the
+doubling extra on that second row's Pay; a new Cartage column; the doubling
+fee typed each time (no usual amount).
+
+**In the Hub.** A player's roster section stays their first seat. On the
+player card, "Also plays in" adds a seat in another section for THIS concert,
+with its own seat number; the section card then lists them too, marked
+"doubling", and the seat counts toward that section's chairs. They are still
+one person in the totals at the top. The Pay tab has "Doubling on <section>"
+per extra seat and "Cartage" for the concert; both are ordinary contract line
+items (Doubling `double-<n>`, Cartage), so "still to pay" and the player's own
+contract total already include them. Like the fee, they can be changed only
+while the contract is a Draft or Sent. Taking a player off the concert takes
+their extra seats too.
+
+**Where it is stored.** `concertPersonnel.doubles`, one
+`{ personnelId, n, section, seat? }` per extra seat (`n` = 2, 3, ..., never
+reused while the seat exists). `src/director/personnel/doubling.ts` is the ONE
+set of answers both the screen and the sheet function use.
+
+**On the sheet.** The extra seat is its own row in that section; its Hub ID is
+`<personnelId>#<n>` (a first row keeps the plain id, so every ID already on a
+tab keeps working). Pay on that row is the doubling fee; Pay on the first row
+is the playing fee (the contract total less the doubling fees and, when the
+tab has a Cartage column, less cartage). Rules, pinned by
+`sheetPlan.selfcheck.ts` §15 and the emulator proof (8b):
+- Typing a name into a section where that person (already on this concert)
+  does not sit makes a second seat, at the Pay typed on that row; never a
+  second person. Their name twice in the SAME section is left alone.
+- Name, email, phone, status (color) and Paid belong on the first row. Typed on
+  the extra row they are put back; changed on the first row they reach the
+  extra row in the same pass.
+- Declined (peach) on the extra row takes off only that seat. Declined on the
+  first row, or the first row deleted, takes the player off with every seat.
+- Deleting the extra row (block layouts) takes off only that seat and its
+  doubling fee.
+- **Cartage needs a column headed "Cartage".** Insert it right of Pay (Insert
+  1 column right), so the chairs table beside the roster moves with it; a
+  header typed into an empty column over the chairs table would read that
+  table as cartage. Until the tab has one, cartage stays inside Pay, as before.
+
+Found and fixed on the way: a player the Hub put back on a concert while their
+row on a merged tab was still peach came straight off again; now the Hub
+repaints that row (or, if it is in another section, clears its Hub ID and
+gives them a new row). And a player's row pasted twice into one section used
+to create a second person; it is now left alone with a note.
+
+Not done: the player's own Parts list (member side) still matches only their
+roster section, so a doubler does not see the second section's parts there
+yet. The staff card's Parts tab does show both.
+
 ## Musicians and Schedule tabs (2026-11-26)
 
 Grant asked on 2026-11-26 to start the next two areas, and decided how they

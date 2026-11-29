@@ -133,7 +133,7 @@ jobs:
           npx --yes firebase-tools@15.28.1 emulators:exec
           --config firebase.emulators.json --only firestore
           --project demo-sheet-push
-          "node --experimental-strip-types scripts/sheet-push.emulator-proof.mjs"
+          "npx tsx --import ./scripts/vite-defines-shim.mjs scripts/sheet-push.emulator-proof.mjs"
 
       # Players sign in by invitation (#member-sign-in): staff invite, the
       # player sets a password, and a signed-in player reads their own entry

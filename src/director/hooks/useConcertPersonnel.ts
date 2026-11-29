@@ -58,6 +58,14 @@ export function useConcertPersonnel() {
       { saidYes: yes ? arrayUnion(personnelId) : arrayRemove(personnelId), ...stamps() }, { merge: true }));
   }
 
+  /** Replace the concert's extra seats (#doubling, personnel/doubling.ts), whole, like the section list. */
+  async function saveDoubles(eventId: string, doubles: NonNullable<ConcertPersonnel['doubles']>) {
+    const clean = doubles.map(d => ({ personnelId: d.personnelId, n: d.n, section: d.section, ...(d.seat != null ? { seat: d.seat } : {}) }));
+    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, { doubles: clean }); return; }
+    const dbRef = db;
+    await trackWrite('Second seat', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { doubles: clean, ...stamps() }, { merge: true }));
+  }
+
   /** Register a sheet tab as this concert's roster (bound by its gid), or,
    *  with null, unlink it. The registry: `sheetLinks/concertRoster__<id>`. */
   async function linkSheet(concertId: string, tab: { spreadsheetId: string; sheetId: number } | null) {
@@ -69,5 +77,5 @@ export function useConcertPersonnel() {
   }
 
   const sheetLinks = fixtures ? fxApply('sheetLinks', [] as SheetLink[]) : links;
-  return { concertDocs: all, sheetLinks, saveSections, setSaidYes, linkSheet };
+  return { concertDocs: all, sheetLinks, saveSections, setSaidYes, saveDoubles, linkSheet };
 }

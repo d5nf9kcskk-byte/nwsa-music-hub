@@ -340,6 +340,9 @@ span.pm-fill { cursor: default; }
 .pc-name .dir-input { font-size: 18px; font-weight: 700; }
 .pc-name .pc-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .pc-where { display: grid; grid-template-columns: 1fr 88px; gap: 8px; }
+.pc-seats { display: grid; gap: 8px; margin-top: 8px; }
+.pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 72px 40px; align-items: end; }
+.pc-seats .pc-where .dir-tool-btn { justify-content: center; padding: 0; min-height: 40px; font-size: 18px; }
 .pc-pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 8px; }
 .pc-pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--dir-bg); color: var(--dir-text-muted); }
 .pc-pill.ok { background: var(--dir-excused-bg); color: #15803d; }

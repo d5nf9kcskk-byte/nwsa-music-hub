@@ -9,8 +9,9 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor } from './concertRoster.ts';
 import { refusedCell } from './importPlan.ts';
+import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat } from './doubling.ts';
 import type { Contract, Personnel } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -66,5 +67,27 @@ const pieces = [
 assert(partsFor(pieces, concert, { section: 'Violin 1', seat: 3 }).map(x => x.piece).join() === 'Waltz,March', 'violin parts, program order');
 assert(partsFor(pieces, concert, { section: 'Flute', seat: 2 }).map(x => x.label).join() === 'Flute 2', 'flute 2 by seat');
 assert(partsFor(pieces, concert, { section: 'Flute', seat: 1 }).length === 0, 'flute 1 gets no flute 2 part');
+
+// 7. Doubling (#doubling): Mia sits on Piccolo and also on Flute. She is one
+//    person and fills a chair in each section; her pay is her fee plus one
+//    Doubling line, and cartage is its own line.
+const mia = p('mia', 'Piccolo', 1);
+const rows = seatRows([mia, p('ann', 'Flute', 1)], [{ personnelId: 'mia', n: 2, section: 'Flute', seat: 2 }, { personnelId: 'gone', n: 2, section: 'Flute' }]);
+const dc = sectionCards(rows, [{ name: 'Piccolo', needed: 1 }, { name: 'Flute', needed: 2 }]);
+assert(fillLabel(dc[0]) === '1/1' && fillLabel(dc[1]) === '2/2', `a doubler fills a chair in each section: ${dc.map(fillLabel)}`);
+assert(dc[1].people.map(x => `${x.id}${x.extraSeat ?? ''}`).join() === 'ann,mia2', 'her Flute row is marked as her second seat, in seat order');
+assert(rows.length === 3, 'an extra seat for someone not on the concert shows nowhere');
+assert(nextSeat(dc[1].people) === 3, 'the next Flute chair counts her');
+assert(nextDoubleN([{ personnelId: 'mia', n: 2, section: 'Flute' }, { personnelId: 'x', n: 7, section: 'Oboe' }], 'mia') === 3 && nextDoubleN([], 'mia') === 2, 'n counts per person, from 2');
+assert(seatRowId('mia', 2) === 'mia#2' && ownerOf('mia#2') === 'mia' && ownerOf('mia') === 'mia' && seatN('mia#2') === 2 && isExtraSeat('mia#2') && !isExtraSeat('mia'), 'row ids');
+let lines = withDoubling(undefined, 2, 'Flute', 5000);
+lines = withCartage(lines, 4000);
+const mk = { baseRateCents: 25000, baseRateBasis: 'flat' as const, lineItems: [...lines, { id: 'mi', type: 'Mileage', amountCents: 1000, basis: 'one-time' as const }] };
+assert(playingFeeCents(mk, [2], true) === 26000, `first row Pay = fee + mileage, without doubling or cartage: ${playingFeeCents(mk, [2], true)}`);
+assert(playingFeeCents(mk, [2], false) === 30000, 'no Cartage column: cartage stays in Pay');
+assert(playingFeeCents(mk, [], true) === 31000, 'a doubling line with no seat stays in Pay, never lost');
+assert(cartageCents(withCartage(lines, 4500)) === 4500 && withCartage(lines, 4500).length === 2, 'cartage changes in place');
+assert(!withCartage(lines, 0).some(l => l.type === 'Cartage') && !withDoubling(lines, 2, '', 0).some(l => l.type === 'Doubling'), '0 removes the line');
+assert(!cartageIsOneAmount([...lines, { id: 'c2', type: 'Cartage', amountCents: 100, basis: 'one-time' }]), 'two cartage lines are not one amount');
 
 console.log('concertRoster self-check: all pass');

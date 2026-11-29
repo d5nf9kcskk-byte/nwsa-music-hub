@@ -10,6 +10,7 @@ import { backdropClose } from '../../shared/backdropClose';
 import { formatCents, basisSuffix, contractTotalCents, paidCents, parseCentsInput } from './contractMoney';
 import { refusedCell } from './importPlan';
 import { usableEmail } from './concertRoster';
+import { cartageCents, cartageIsOneAmount, doublingCents, type DoubleSeat } from './doubling';
 
 /**
  * One player's card (#aiso-personnel, docs/aiso-personnel-screen.md): slides
@@ -74,6 +75,13 @@ export interface PlayerCardProps {
   sections: string[];
   parts: { piece: string; label: string }[];
   usualFeeCents?: number;
+  /** Their extra seats on this concert (#doubling). */
+  extraSeats: DoubleSeat[];
+  onAddSeat: (section: string) => void;
+  onChangeSeat: (d: DoubleSeat, patch: { section?: string; seat?: number }) => void;
+  onRemoveSeat: (d: DoubleSeat) => void;
+  onDoublingFee: (d: DoubleSeat, cents: number) => void;
+  onCartage: (cents: number) => void;
   onPerson: (patch: Partial<Personnel>) => void;
   /** A new section: the manager also moves them to its next free chair. */
   onSection: (section: string) => void;
@@ -126,6 +134,7 @@ export function PlayerCard(props: PlayerCardProps) {
                 check={v => (v && !/^\d+$/.test(v) ? 'A seat is a whole number.' : null)}
                 onSave={v => props.onPerson({ seat: v ? Number(v) : undefined })} />
             </div>
+            {concert && contract && <ExtraSeats {...props} sectionOptions={sectionOptions} />}
           </div>
           <button className="dir-drawer-close" onClick={onClose} aria-label="Close">×</button>
         </div>
@@ -160,6 +169,42 @@ export function PlayerCard(props: PlayerCardProps) {
         </div>
         <p className="pc-saved">Saves as you type: press Enter, or move to the next field.</p>
       </div>
+    </div>
+  );
+}
+
+/** "Also plays in": a second (or third) seat on this concert, in another
+ *  section (#doubling). Each counts in that section's chairs; the doubling fee
+ *  is on the Pay tab. */
+function ExtraSeats(props: PlayerCardProps & { sectionOptions: string[] }) {
+  const { person, extraSeats } = props;
+  const taken = new Set([person.section, ...extraSeats.map(d => d.section)]);
+  const free = props.sectionOptions.filter(s => !taken.has(s));
+  return (
+    <div className="pc-seats">
+      {extraSeats.map(d => (
+        <div key={d.n} className="pc-where">
+          <label className="pc-field">
+            <span className="pc-field-label">Also plays in</span>
+            <select className="dir-select" value={d.section} onChange={e => props.onChangeSeat(d, { section: e.target.value })}>
+              {[d.section, ...free].map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+          <AutoField label="Seat" type="number" className="pc-seat" value={d.seat != null ? String(d.seat) : ''}
+            check={v => (v && !/^\d+$/.test(v) ? 'A seat is a whole number.' : null)}
+            onSave={v => props.onChangeSeat(d, { seat: v ? Number(v) : undefined })} />
+          <button className="dir-tool-btn" onClick={() => props.onRemoveSeat(d)} aria-label={`Take ${person.name} out of ${d.section}`} title={`Out of ${d.section}`}>×</button>
+        </div>
+      ))}
+      {free.length > 0 && (
+        <label className="pc-field">
+          <span className="pc-field-label">{extraSeats.length ? 'And also plays in' : 'Also plays in (doubling)'}</span>
+          <select className="dir-select" value="" onChange={e => { if (e.target.value) props.onAddSeat(e.target.value); }}>
+            <option value="">Add another section…</option>
+            {free.map(s => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
+      )}
     </div>
   );
 }
@@ -264,7 +309,17 @@ function PayTab(props: PlayerCardProps & { total: number | null; paid: number })
               <span className="pc-note">{editable ? 'Change a per-service rate in the contract.' : 'Signed terms are frozen. Void and reissue to change them.'}</span>
             </div>
           )}
-          {(contract.lineItems ?? []).map(li => (
+          {props.extraSeats.map(d => (editable ? (
+            <AutoField key={d.n} label={`Doubling on ${d.section}`} check={feeCheck}
+              value={((doublingCents(contract.lineItems, d.n) ?? 0) / 100).toFixed(2)}
+              onSave={v => props.onDoublingFee(d, parseCentsInput(v)!)} />
+          ) : null))}
+          {editable && cartageIsOneAmount(contract.lineItems) && (
+            <AutoField label="Cartage (harp, percussion…)" check={feeCheck}
+              value={(cartageCents(contract.lineItems) / 100).toFixed(2)}
+              onSave={v => props.onCartage(parseCentsInput(v)!)} />
+          )}
+          {(contract.lineItems ?? []).filter(li => !editable || !(li.type === 'Doubling' && props.extraSeats.some(d => li.id === `double-${d.n}`)) && !(li.type === 'Cartage' && cartageIsOneAmount(contract.lineItems))).map(li => (
             <div key={li.id} className="pc-note">Extra: {li.type}{li.label ? ` (${li.label})` : ''}: {formatCents(li.amountCents)}{basisSuffix(li.basis)}{li.quantity != null ? ` × ${li.quantity}` : ''}</div>
           ))}
           <div className="pc-paid">

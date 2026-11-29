@@ -28,7 +28,8 @@ import { contractTotalCents, paidCents, formatCents, parseCentsInput } from './c
 import { calledIds } from './personnelOrder';
 import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
-import { sectionCards, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor, type SectionCard } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor, type SectionCard, type SeatRow } from './concertRoster';
+import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, SheetLink as SheetLinkDoc } from '../types';
 
 /**
@@ -83,7 +84,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   } = useFixtureWrites(live);
   const { templates, addTemplate, updateTemplate, deleteTemplate } = useContractTemplates();
   const { members, invite, remove: removeSignIn } = useMemberEntries();
-  const { concertDocs, sheetLinks, saveSections, setSaidYes, linkSheet } = useConcertPersonnel();
+  const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, linkSheet } = useConcertPersonnel();
 
   useEffect(() => { recordActivity('personnel.view'); }, []);
 
@@ -97,6 +98,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const concert: CalendarEvent | null = concerts.find(c => c.id === concertId) ?? null;
   const cdoc = concert ? concertDocs.find(d => d.id === concert.id) : undefined;
   const saidYes = useMemo(() => new Set(cdoc?.saidYes ?? []), [cdoc]);
+  /** Extra seats on this concert (#doubling): Missy on Piccolo also on Flute. */
+  const doubles = useMemo(() => cdoc?.doubles ?? [], [cdoc]);
 
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
@@ -139,7 +142,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const unpaid = (pid: string) => Boolean(concertContract(pid)) && owed(pid) !== 0;
   const pool = personnel.filter(p => called ? called.has(p.id) : filter === 'archived' ? p.status === 'Inactive' : p.status !== 'Inactive');
   const rosterSections = personnel.filter(p => p.status !== 'Inactive').map(p => p.section ?? '');
-  const cards = sectionCards(pool, concert ? cdoc?.sections : undefined, concert ? rosterSections : []);
+  // A player who doubles has a row in each section; the people count stays `pool`.
+  const cards = sectionCards(concert ? seatRows(pool, doubles) : pool, concert ? cdoc?.sections : undefined, concert ? rosterSections : []);
   const sectionNames = cards.map(c => c.name).filter(Boolean);
 
   const q = search.trim().toLowerCase();
@@ -182,7 +186,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     const seat = nextSeat(card.people);
     const same = personnel.filter(p => nameKey(p.name) === nameKey(name));
     let id = same.length === 1 ? same[0].id : undefined;
-    if (id && called?.has(id)) return `${displayName(name)} is already on this concert.`;
+    if (id && called?.has(id)) return `${displayName(name)} is already on this concert. To seat them in ${card.name} too, open their card and use “Also plays in”.`;
     if (id) {
       const p = same[0];
       await updatePersonnel(id, withDeletes({ section: card.name, seat, ...(p.status === 'Inactive' ? { status: 'SubList' as const } : {}) }));
@@ -194,6 +198,24 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     }
     if (concert && cents != null) await addContract(concertContractData({ name, section: card.name, seat }, id, cents));
     return same.length === 1 ? `${displayName(name)} was on the roster, and is now in ${card.name}.` : '';
+  }
+
+  // ── Extra seats and their pay (#doubling) ──
+  function addSeat(pid: string, section: string) {
+    if (!concert) return;
+    const seat = nextSeat(cards.find(c => c.name === section)?.people ?? []);
+    void saveDoubles(concert.id, [...doubles, { personnelId: pid, n: nextDoubleN(doubles, pid), section, ...(seat != null ? { seat } : {}) }]);
+  }
+  function changeSeat(d: DoubleSeat, patch: { section?: string; seat?: number }) {
+    if (!concert) return;
+    const section = patch.section ?? d.section;
+    const seat = patch.section ? nextSeat(cards.find(c => c.name === section)?.people ?? []) : 'seat' in patch ? patch.seat : d.seat;
+    void saveDoubles(concert.id, doubles.map(x => (x === d ? { personnelId: d.personnelId, n: d.n, section, ...(seat != null ? { seat } : {}) } : x)));
+  }
+  function removeSeat(d: DoubleSeat, k?: Contract) {
+    if (!concert) return;
+    void saveDoubles(concert.id, doubles.filter(x => x !== d));
+    if (k && (k.status === 'Draft' || k.status === 'Sent') && doublingCents(k.lineItems, d.n) != null) void updateContract(k.id, { lineItems: withDoubling(k.lineItems, d.n, '', 0) });
   }
 
   async function saveNeeded(card: SectionCard, needed: number | undefined) {
@@ -359,7 +381,13 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           payments={payments.filter(p => p.personnelId === open.id)}
           saidYes={saidYes.has(open.id)}
           sections={sectionNames}
-          parts={concert ? partsFor(pieces, concert, open) : []}
+          parts={concert ? [open, ...doubles.filter(d => d.personnelId === open.id)].flatMap(s => partsFor(pieces, concert, { ...open, section: s.section, seat: s.seat })) : []}
+          extraSeats={concert ? doubles.filter(d => d.personnelId === open.id) : []}
+          onAddSeat={section => addSeat(open.id, section)}
+          onChangeSeat={changeSeat}
+          onRemoveSeat={d => removeSeat(d, openCC)}
+          onDoublingFee={(d, cents) => { if (openCC) void updateContract(openCC.id, { lineItems: withDoubling(openCC.lineItems, d.n, d.section, cents) }); }}
+          onCartage={cents => { if (openCC) void updateContract(openCC.id, { lineItems: withCartage(openCC.lineItems, cents) }); }}
           usualFeeCents={usualFee}
           onPerson={patch => void updatePersonnel(open.id, withDeletes(patch))}
           onSection={section => {
@@ -374,6 +402,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             if (!concert || !openCC) return;
             void (openCC.status === 'Draft' ? deleteContract(openCC.id) : voidContract(openCC.id));
             void setSaidYes(concert.id, open.id, false);
+            if (doubles.some(d => d.personnelId === open.id)) void saveDoubles(concert.id, doubles.filter(d => d.personnelId !== open.id));
           }}
           onMarkPaid={() => {
             if (!openCC) return;
@@ -485,7 +514,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 }
 
 function SectionCardView({ card, rows, concert, saidYes, contacts, owed, selected, openId, usualFeeCents, onOpen, onToggle, onNeeded, onAdd }: {
-  card: SectionCard; rows: Personnel[]; concert: CalendarEvent | null; saidYes: Set<string>;
+  card: SectionCard; rows: SeatRow[]; concert: CalendarEvent | null; saidYes: Set<string>;
   contacts: Record<string, PersonnelContact>; owed: (id: string) => number | null; selected: Set<string>; openId: string | null;
   usualFeeCents?: number;
   onOpen: (id: string) => void; onToggle: (id: string) => void;
@@ -519,11 +548,11 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, selecte
         {rows.map(p => {
           const email = contacts[p.id]?.email;
           return (
-            <li key={p.id} className={`pm-row ${openId === p.id ? 'sel' : ''}`}>
+            <li key={`${p.id}#${p.extraSeat ?? 1}`} className={`pm-row ${openId === p.id ? 'sel' : ''}`}>
               <input type="checkbox" className="pers-tick" checked={selected.has(p.id)} aria-label={`Select ${p.name}`} onChange={() => onToggle(p.id)} />
               <button className="pm-row-btn" onClick={() => onOpen(p.id)}>
                 <span className="pm-seat">{p.seat ?? '–'}</span>
-                <span className="pm-name">{displayName(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}</span>
+                <span className="pm-name">{displayName(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}</span>
                 <span className="pm-tags">
                   {concert && saidYes.has(p.id) && <span className="pm-tag ok" title="Said yes"><Check size={12} aria-label="Said yes" /></span>}
                   {concert && owed(p.id) === 0 && <span className="pm-tag paid" title="Paid"><DollarSign size={12} aria-label="Paid" /></span>}

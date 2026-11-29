@@ -1,6 +1,7 @@
 import { scoreOrderRank, lastName } from '../scoreOrder.ts';
 import { partIsMine } from '../../shared/memberView.ts';
 import { calledIds } from './personnelOrder.ts';
+import type { DoubleSeat } from './doubling.ts';
 import type { CalendarEvent, ConcertPersonnel, Contract, Personnel, RepertoirePiece } from '../types.ts';
 
 /**
@@ -15,11 +16,25 @@ export const usableEmail = (s?: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test((s 
 
 const key = (s?: string) => (s ?? '').trim().toLowerCase();
 
+/** A row on a section card. `extraSeat` (its n) marks a player's second seat
+ *  on this concert (#doubling): the same person, in another section and seat. */
+export type SeatRow = Personnel & { extraSeat?: number };
+
 export interface SectionCard {
   /** '' is the closing card for people with no section (podium, staff). */
   name: string;
   needed?: number;
-  people: Personnel[];
+  people: SeatRow[];
+}
+
+/** Everyone on the concert plus a row per extra seat, so a player who doubles
+ *  counts in each section's chairs. People are still counted from `people`. */
+export function seatRows(people: Personnel[], doubles: DoubleSeat[] = []): SeatRow[] {
+  const by = new Map(people.map(p => [p.id, p]));
+  return [...people, ...doubles.flatMap(d => {
+    const p = by.get(d.personnelId);
+    return p ? [{ ...p, section: d.section, seat: d.seat, extraSeat: d.n }] : [];
+  })];
 }
 
 const bySeat = (a: Personnel, b: Personnel) =>
@@ -35,7 +50,7 @@ const byScore = (a: string, b: string) => scoreOrderRank(a) - scoreOrderRank(b) 
  * brand-new concert already has somewhere to add people.
  */
 export function sectionCards(
-  people: Personnel[], stored: ConcertPersonnel['sections'], rosterSections: string[] = [],
+  people: SeatRow[], stored: ConcertPersonnel['sections'], rosterSections: string[] = [],
 ): SectionCard[] {
   const cards: SectionCard[] = [];
   const at = new Map<string, SectionCard>();
@@ -48,7 +63,7 @@ export function sectionCards(
   for (const s of stored ?? []) add(s.name, s.needed);
   [...new Set(people.map(p => p.section?.trim() ?? '').filter(Boolean))].sort(byScore).forEach(n => add(n));
   if (!stored?.length) [...new Set(rosterSections.map(s => s.trim()).filter(Boolean))].sort(byScore).forEach(n => add(n));
-  const none: Personnel[] = [];
+  const none: SeatRow[] = [];
   for (const p of people) (at.get(key(p.section))?.people ?? none).push(p);
   for (const c of cards) c.people.sort(bySeat);
   if (none.length) cards.push({ name: '', people: none.sort(bySeat) });

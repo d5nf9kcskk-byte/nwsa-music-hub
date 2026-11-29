@@ -41,13 +41,17 @@
 import type { Firestore, DocumentReference, Timestamp } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import { entryLock } from './entryLock.ts';
-import { planSheetSync, rowOps, sectionKey, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { planSheetSync, rowOps, sectionKey, hasColumn, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
 import { planTableSync, seasonOf, seasonRange, isSeason, type Out, type TableBase, type TableEdits, type TableSpec } from './sheetTable.ts';
 import { areaFor, type Write } from './sheetAreas.ts';
 import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
 import { contractTotalCents } from '../../src/director/personnel/contractMoney.ts';
+import {
+  cartageCents, cartageIsOneAmount, doublingCents, isExtraSeat, ownerOf, playingFeeCents, seatN, seatRowId,
+  withCartage, withDoubling, type DoubleSeat,
+} from '../../src/director/personnel/doubling.ts';
 import { toLastFirst } from '../../src/director/personnel/importPlan.ts';
-import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, ConcertPersonnel, SheetLink } from '../../src/director/types.ts';
+import type { CalendarEvent, Contract, ContractLineItem, Payment, Personnel, PersonnelContact, ConcertPersonnel, SheetLink } from '../../src/director/types.ts';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 
 /** Overridable only by the emulator proof, which points them at a fake. */
@@ -109,10 +113,15 @@ interface Ctx {
   paymentsOf: Map<string, { id: string; amountCents: number }[]>;
   status: Map<string, Personnel['status']>;
   payMethod: Map<string, string>;
+  /** Extra seats on this concert (#doubling). */
+  doubles: DoubleSeat[];
+  /** Contract id → cents its first row's Pay shows (personnel/doubling.ts playingFeeCents). */
+  shownFee: Map<string, number>;
 }
 
-/** The Hub's view of one concert, in the planner's shape. */
-export async function concertModel(db: Firestore, eventId: string): Promise<{ model: SheetModel; ctx: Ctx }> {
+/** The Hub's view of one concert, in the planner's shape. `cartageApart`: the
+ *  tab has a Cartage column, so Pay is the playing fee without it. */
+export async function concertModel(db: Firestore, eventId: string, cartageApart = false): Promise<{ model: SheetModel; ctx: Ctx }> {
   const link = ((await db.doc(`concertPersonnel/${eventId}`).get()).data() ?? {}) as ConcertPersonnel;
   const ev = await db.doc(`events/${eventId}`).get();
   if (!ev.exists) throw new Error('The concert is not on the calendar any more.');
@@ -128,7 +137,10 @@ export async function concertModel(db: Firestore, eventId: string): Promise<{ mo
   const paid = new Map<string, Payment[]>();
   for (const d of payments.docs) { const p = { ...(d.data() as Payment), id: d.id }; paid.set(p.contractId, [...(paid.get(p.contractId) ?? []), p]); }
   const saidYes = new Set(link.saidYes ?? []);
-  const ctx: Ctx = { concert, sections: link.sections ?? [], saidYes: [...saidYes], calling: new Map(), paymentsOf: new Map(), status: new Map(), payMethod: new Map() };
+  const ctx: Ctx = {
+    concert, sections: link.sections ?? [], saidYes: [...saidYes], calling: new Map(), paymentsOf: new Map(), status: new Map(), payMethod: new Map(),
+    doubles: link.doubles ?? [], shownFee: new Map(),
+  };
   for (const [id, p] of people) ctx.status.set(id, p.status);
   const players: SheetPlayer[] = [];
   ids.forEach((id, i) => {
@@ -146,15 +158,30 @@ export async function concertModel(db: Firestore, eventId: string): Promise<{ mo
     const sum = pays.reduce((n, x) => n + x.amountCents, 0);
     const last = pays.map(x => x.paidOn).sort().at(-1);
     const perConcert = !!k?.eventIds?.includes(eventId);
-    players.push({
+    const seats = ctx.doubles.filter(d => d.personnelId === id);
+    const shown = k ? playingFeeCents(k, seats.map(d => d.n), cartageApart) : null;
+    if (k && shown != null) ctx.shownFee.set(k.id, shown);
+    const cart = k && cartageApart ? cartageCents(k.lineItems) : 0;
+    const first: SheetPlayer = {
       id, section: p.section, seat: p.seat, name: p.name,
       email: c.email ?? '', phone: c.phone ?? '', saidYes: saidYes.has(id),
-      fee: total == null || total === 0 ? undefined : total / 100,
+      fee: shown == null || total === 0 ? undefined : shown / 100,
       paid: total != null && total > 0 && sum >= total && last ? DAY.format(new Date(`${last}T00:00:00Z`)) : '',
       hubAt: Math.max(p.updatedAt ?? 0, k?.updatedAt ?? 0, ...pays.map(x => x.updatedAt ?? 0)),
       feeLocked: !k || !perConcert || k.baseRateBasis !== 'flat' || !['Draft', 'Sent'].includes(k.status),
       offLocked: !mine.every(x => x.eventIds?.includes(eventId)),
-    });
+      ...(cart ? { cartage: cart / 100 } : {}),
+      ...(cartageApart && k && !cartageIsOneAmount(k.lineItems) ? { fixed: { cartage: 'is more than one cartage line on the contract (change it in the Hub)' } } : {}),
+    };
+    players.push(first);
+    // Each extra seat is its own row; its Pay is that seat's doubling fee.
+    for (const d of seats) {
+      const amt = k ? doublingCents(k.lineItems, d.n) : undefined;
+      players.push({
+        ...first, id: seatRowId(id, d.n), section: d.section, seat: d.seat, fee: amt ? amt / 100 : undefined,
+        cartage: undefined, fixed: undefined, offLocked: !!amt && first.feeLocked,
+      });
+    }
   });
   const roster = [...people].filter(([id, p]) => !called.has(id) && p.name).map(([id, p]) => ({ id, name: p.name }));
   return { model: { sections: ctx.sections, players, roster }, ctx };
@@ -247,14 +274,22 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
   const deletes: DocumentReference[] = [];
   const saidYes = new Set(ctx.saidYes);
   let sections = ctx.sections, cpTouched = false;
+  let doubles = ctx.doubles, doublesTouched = false;
   const patch = (m: Map<string, Record<string, unknown>>, id: string, data: Record<string, unknown>) => m.set(id, { ...(m.get(id) ?? {}), ...data });
-  const totals = new Map<string, number | null>(); // contract id → total after this pass's fee changes
+  // This pass's view of each contract's base fee and line items (doubling, cartage), so later changes see earlier ones.
+  const base = new Map<string, number>();
+  const lines = new Map<string, ContractLineItem[]>();
+  const linesOf = (k: Contract) => lines.get(k.id) ?? k.lineItems ?? [];
+  const setLines = (k: Contract, l: ContractLineItem[]) => { lines.set(k.id, l); patch(contractPatch, k.id, { lineItems: l }); };
+  const paidOn = new Map<string, { k: Contract; value: string }>();
+  const editable = (k?: Contract) => !!k && (k.status === 'Draft' || k.status === 'Sent');
+  const seatOf = (owner: string, n: number) => doubles.find(d => d.personnelId === owner && d.n === n);
   const { concert } = ctx;
 
-  const pay = (k: Pick<Contract, 'id' | 'personnelId'>, total: number, paidOn: string, already: number) => {
+  const pay = (k: Pick<Contract, 'id' | 'personnelId'>, total: number, on: string, already: number) => {
     if (total - already <= 0) return;
     creates.push([db.collection('payments').doc(), {
-      contractId: k.id, personnelId: k.personnelId, amountCents: total - already, paidOn,
+      contractId: k.id, personnelId: k.personnelId, amountCents: total - already, paidOn: on,
       method: ctx.payMethod.get(k.personnelId) || 'check', ...by,
     }]);
   };
@@ -267,12 +302,35 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
       cpTouched = true;
       continue;
     }
+    const owner = ownerOf(ch.id), n = seatN(ch.id), k = ctx.calling.get(owner)?.[0];
+    if (isExtraSeat(ch.id)) {
+      // An extra seat (#doubling): the concert's `doubles` list and the contract's Doubling line. Never the person.
+      const seat = (v: string) => (v ? { seat: Number(v) } : {});
+      if (ch.kind === 'off') {
+        doubles = doubles.filter(d => !(d.personnelId === owner && d.n === n));
+        if (editable(k) && doublingCents(linesOf(k!), n) != null) setLines(k!, withDoubling(linesOf(k!), n, '', 0));
+      } else if (ch.kind === 'new') {
+        doubles = [...doubles.filter(d => !(d.personnelId === owner && d.n === n)), { personnelId: owner, n, section: ch.vals.section, ...seat(ch.vals.seat) }];
+        if (k && cents(ch.vals.fee) > 0) setLines(k, withDoubling(linesOf(k), n, ch.vals.section, cents(ch.vals.fee)));
+      } else if (ch.field === 'section' || ch.field === 'seat') {
+        const d = seatOf(owner, n);
+        if (d) {
+          const { seat: _old, ...rest } = d; void _old;
+          const next = ch.field === 'section' ? { ...d, section: ch.value } : { ...rest, ...seat(ch.value) };
+          doubles = doubles.map(x => (x === d ? next : x));
+        }
+      } else if (ch.field === 'fee' && k) setLines(k, withDoubling(linesOf(k), n, seatOf(owner, n)?.section ?? '', cents(ch.value)));
+      doublesTouched = true;
+      continue;
+    }
     if (ch.kind === 'off') {
-      for (const k of ctx.calling.get(ch.id) ?? []) {
-        if (k.status === 'Draft') deletes.push(db.doc(`contracts/${k.id}`));
-        else patch(contractPatch, k.id, { status: 'Void' });
+      for (const c of ctx.calling.get(ch.id) ?? []) {
+        if (c.status === 'Draft') deletes.push(db.doc(`contracts/${c.id}`));
+        else patch(contractPatch, c.id, { status: 'Void' });
       }
       if (saidYes.delete(ch.id)) cpTouched = true;
+      // Off the concert takes every seat of theirs.
+      if (doubles.some(d => d.personnelId === ch.id)) { doubles = doubles.filter(d => d.personnelId !== ch.id); doublesTouched = true; }
       continue;
     }
     if (ch.kind === 'new') {
@@ -286,18 +344,18 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
       if (v.email) patch(contact, ch.id, { email: v.email });
       if (v.phone) patch(contact, ch.id, { phone: v.phone });
       const ref = db.collection('contracts').doc();
-      const fee = cents(v.fee);
+      const fee = cents(v.fee), cart = cents(v.cartage);
       creates.push([ref, {
         personnelId: ch.id, personnelName: toLastFirst(v.name), category: 'chair', position: 'Section', section: v.section, ...seat,
         ensembleIds: concert.ensembleIds ?? [], eventIds: [concert.id], startDate: concert.date, endDate: concert.date,
-        baseRateCents: fee, baseRateBasis: 'flat', status: 'Draft', createdAt: Date.now(), ...by,
+        baseRateCents: fee, baseRateBasis: 'flat', ...(cart > 0 ? { lineItems: withCartage([], cart) } : {}),
+        status: 'Draft', createdAt: Date.now(), ...by,
       }]);
       if (v.confirmed) { saidYes.add(ch.id); cpTouched = true; }
-      if (ch.paidOn && fee > 0) pay({ id: ref.id, personnelId: ch.id }, fee, ch.paidOn, 0);
+      if (ch.paidOn && fee + cart > 0) pay({ id: ref.id, personnelId: ch.id }, fee + cart, ch.paidOn, 0);
       continue;
     }
     const { id, field, value } = ch;
-    const k = ctx.calling.get(id)?.[0];
     if (field === 'name') patch(person, id, { name: toLastFirst(value) });
     else if (field === 'section') patch(person, id, { section: value });
     else if (field === 'seat') patch(person, id, { seat: value ? Number(value) : FieldValue.delete() });
@@ -305,19 +363,24 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
     else if (field === 'confirmed') { if (value) saidYes.add(id); else saidYes.delete(id); cpTouched = true; }
     else if (field === 'fee' && k) {
       // The planner only lets the fee through for a per-concert flat Draft/Sent contract.
-      const extras = (contractTotalCents(k) ?? k.baseRateCents) - k.baseRateCents;
-      const base = Math.max(0, cents(value) - extras);
-      patch(contractPatch, k.id, { baseRateCents: base });
-      totals.set(k.id, base + extras);
-    } else if (field === 'paid' && k) {
-      const pays = ctx.paymentsOf.get(k.id) ?? [];
-      if (!value) for (const p of pays) deletes.push(db.doc(`payments/${p.id}`));
-      else {
-        const total = totals.get(k.id) ?? contractTotalCents(k);
-        if (total) pay(k, total, value, pays.reduce((n, p) => n + p.amountCents, 0));
-      }
+      // Pay shows the playing fee: what else the contract holds stays as it is.
+      const extras = (ctx.shownFee.get(k.id) ?? k.baseRateCents) - k.baseRateCents;
+      const b = Math.max(0, cents(value) - extras);
+      base.set(k.id, b);
+      patch(contractPatch, k.id, { baseRateCents: b });
+    } else if (field === 'cartage' && k) setLines(k, withCartage(linesOf(k), cents(value)));
+    else if (field === 'paid' && k) paidOn.set(k.id, { k, value });
+  }
+  // Paid last, against the total this pass leaves (a cartage typed beside it counts).
+  for (const { k, value } of paidOn.values()) {
+    const pays = ctx.paymentsOf.get(k.id) ?? [];
+    if (!value) for (const p of pays) deletes.push(db.doc(`payments/${p.id}`));
+    else {
+      const total = contractTotalCents({ ...k, baseRateCents: base.get(k.id) ?? k.baseRateCents, lineItems: linesOf(k) });
+      if (total) pay(k, total, value, pays.reduce((n, p) => n + p.amountCents, 0));
     }
   }
+  if (doublesTouched) cpTouched = true;
 
   const batch = db.batch();
   const order: { path: string; deleted?: true }[] = [];
@@ -329,7 +392,7 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
   for (const ref of deletes) { batch.delete(ref); order.push({ path: ref.path, deleted: true }); }
   if (cpTouched) {
     const ref = db.doc(`concertPersonnel/${concert.id}`);
-    batch.set(ref, { sections, saidYes: [...saidYes], ...by }, { merge: true });
+    batch.set(ref, { sections, saidYes: [...saidYes], ...(doublesTouched ? { doubles } : {}), ...by }, { merge: true });
     order.push({ path: ref.path });
   }
   const results = await batch.commit();
@@ -395,7 +458,7 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
         // Hub already agreeing with the sheet and only the sheet left to write.
         echo = await commit(db, a.writes(edits.hub));
       } else {
-        const { model, ctx } = await concertModel(db, link.concertId ?? '');
+        const { model, ctx } = await concertModel(db, link.concertId ?? '', hasColumn(values.values ?? [], 'cartage'));
         // Merges and colors, which a values read does not carry (the merged layout, sheetPlan.ts).
         type Grid = { sheets?: { merges?: Layout['merges']; data?: { rowData?: { values?: { effectiveFormat?: { backgroundColor?: RGB } }[] }[] }[] }[] };
         const fmt = await google<Grid>(`${base}?ranges=${range}&fields=${encodeURIComponent('sheets(merges,data(rowData(values(effectiveFormat(backgroundColor)))))')}`);
@@ -438,7 +501,7 @@ export function statusNote(e: SheetEdits, requests: number): string {
   if (requests) parts.push(`wrote ${n(e.cells.length, 'cell')}, added ${added}, removed ${n(removed, 'row')} on the sheet`);
   let note = parts.length ? `${parts.join('; ')}.` : 'Up to date.';
   note = note[0].toUpperCase() + note.slice(1);
-  note += ` ${Object.keys(e.base.players).length || matched + added} players on the tab.`;
+  note += ` ${new Set(Object.keys(e.base.players).map(ownerOf)).size || matched + added} players on the tab.`;
   if (clashes) note += ` ${n(clashes, 'cell')} changed on both sides at once: the later edit was kept.`;
   if (refused) note += ` ${n(refused, 'value')} the Hub cannot take ${refused === 1 ? 'was' : 'were'} put back (a tax ID's shape, a word in Seat, a fee on a signed contract, a season player's row).`;
   if (restored) note += ` ${restored} rows vanished at once, so the Hub put them back. Take players off a few at a time.`;

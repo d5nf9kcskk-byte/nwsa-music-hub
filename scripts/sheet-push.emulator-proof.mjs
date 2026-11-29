@@ -239,6 +239,48 @@ const felix = rowOf('pNew');
 check('Felix added under Flute', felix > grid.findIndex(r => r[0] === 'Flute') && grid[felix][2] === 'Felix Marchetti' && grid[felix][10] === 'Flute');
 check('and then settled', /^Up to date/.test(await pushConcert()));
 
+// 8b. Doubling and cartage (#doubling). Ada (Violin I) also plays Flute on this
+//     concert: her second row carries pAda#2 and its Payment is the doubling fee.
+const kLines = async id => (await db.doc(`contracts/${id}`).get()).data().lineItems ?? [];
+await db.doc('concertPersonnel/nyc').update({ doubles: [{ personnelId: 'pAda', n: 2, section: 'Flute', seat: 3 }] });
+await db.doc('contracts/kAda').update({ lineItems: [{ id: 'double-2', type: 'Doubling', label: 'Flute', amountCents: 5000, basis: 'one-time' }] });
+await pushConcert();
+const ada2 = rowOf('pAda#2');
+check(`the Hub's second seat is a row in Flute, Payment = the doubling fee (${JSON.stringify(grid[ada2])})`,
+  ada2 > grid.findIndex(r => r[0] === 'Flute') && grid[ada2][2] === 'Ada Whitlock' && grid[ada2][1] === 3 && grid[ada2][6] === 50 && grid[rowOf('pAda')][6] === 250);
+check('Flute counts her chair: 2/3', grid[grid.findIndex(r => r[0] === 'Flute')][1] === '2/3');
+grid[ada2][6] = 60;
+note = (await ring(db, SHEET, GID, ['pAda']))[0];
+const adaK = (await db.doc('contracts/kAda').get()).data();
+check(`the sheet's doubling fee reaches only her Doubling line (${note})`, adaK.baseRateCents === 25000 && adaK.lineItems.length === 1 && adaK.lineItems[0].amountCents === 6000);
+// A Cartage column: cartage leaves Pay for its own cell, both ways.
+grid[0][12] = 'Cartage';
+await db.doc('contracts/kNew').update({ lineItems: [{ id: 'cartage', type: 'Cartage', amountCents: 4000, basis: 'one-time' }] });
+await pushConcert();
+check(`Felix's cartage in its own column, his Payment the playing fee (${JSON.stringify(grid[rowOf('pNew')])})`, grid[rowOf('pNew')][12] === 40 && grid[rowOf('pNew')][6] === 250);
+grid[rowOf('pNew')][12] = 45;
+await ring(db, SHEET, GID, ['pNew']);
+check('the sheet\'s cartage reaches his Cartage line', JSON.stringify((await kLines('kNew')).map(l => [l.type, l.amountCents])) === '[["Cartage",4500]]'
+  && (await db.doc('contracts/kNew').get()).data().baseRateCents === 25000);
+// Felix typed into Violin I: a second seat for Felix, never a second Felix.
+const v1end = grid.findIndex(r => r[0] === 'Flute');
+grid.splice(v1end, 0, ['', 2, 'Felix Marchetti', '', '', '', 30, '', '', '', 'Violin 1']);
+await ring(db, SHEET, GID, []);
+cp = (await db.doc('concertPersonnel/nyc').get()).data();
+const felixes = (await db.collection('personnel').where('name', '==', 'Marchetti, Felix').get()).size;
+check(`typed into another section: his second seat, at the typed fee (${JSON.stringify(cp.doubles)})`,
+  felixes === 1 && cp.doubles.some(d => d.personnelId === 'pNew' && d.section === 'Violin 1' && d.seat === 2)
+  && (await kLines('kNew')).some(l => l.type === 'Doubling' && l.amountCents === 3000) && rowOf(`pNew#${cp.doubles.find(d => d.personnelId === 'pNew').n}`) > 0);
+check('and settled', /^Up to date/.test(await pushConcert()));
+// Their extra rows deleted in the sheet: only those seats come off, and their doubling lines with them.
+for (const id of [`pNew#${cp.doubles.find(d => d.personnelId === 'pNew').n}`, 'pAda#2']) grid.splice(rowOf(id), 1);
+await ring(db, SHEET, GID, []);
+cp = (await db.doc('concertPersonnel/nyc').get()).data();
+check('extra rows deleted: the seats and their doubling lines go, the players stay', cp.doubles.length === 0
+  && !(await kLines('kAda')).length && JSON.stringify((await kLines('kNew')).map(l => l.type)) === '["Cartage"]'
+  && rowOf('pAda') > 0 && rowOf('pNew') > 0);
+check('and settled', /^Up to date/.test(await pushConcert()));
+
 // 9. Bound by gid: renaming the tab changes nothing; Sheet1 is never touched, and a ring for it is ignored.
 title = 'Cuong renamed it';
 await db.doc('personnelContacts/pAda').set({ phone: '555-0177' }, { merge: true });

@@ -59,8 +59,18 @@
  *     a word in Seat) is put back to the Hub's value, and counted.
  *   • Extra, Email 1 and Category 2 are the sheet's own; never read, never
  *     written on an existing row (a moved row carries them along).
+ *   • A player in two sections (#doubling, personnel/doubling.ts) has a row in
+ *     each. The extra row's Hub ID is `<id>#<n>`; its Pay is the doubling fee,
+ *     and its name, email, phone, status and Paid follow the first row (typed
+ *     there, they are put back). A row typed with the name of someone already
+ *     on this concert, in a section they do not sit in, is an extra seat, never
+ *     a second person. Declining the first row takes every seat off; declining
+ *     the extra row takes only that seat.
+ *   • Cartage has its own column when the tab has one ("Cartage"); without one
+ *     the Hub keeps it inside Pay.
  */
 import { refusedCell } from '../../src/director/personnel/importPlan.ts';
+import { ownerOf, isExtraSeat, seatN } from '../../src/director/personnel/doubling.ts';
 
 export type Cell = string | number | boolean;
 
@@ -82,6 +92,10 @@ export interface SheetPlayer {
   feeLocked?: boolean;
   /** Deleting their row cannot take them off (a season contract calls them). */
   offLocked?: boolean;
+  /** Cartage in dollars; undefined = none, or the tab has no Cartage column. */
+  cartage?: number;
+  /** Cells the sheet may not change on this row, and why. */
+  fixed?: Partial<Record<Synced, string>>;
 }
 
 export interface SheetModel {
@@ -92,7 +106,9 @@ export interface SheetModel {
   roster?: { id: string; name: string }[];
 }
 
-export const SYNCED = ['section', 'seat', 'name', 'email', 'phone', 'confirmed', 'fee', 'paid'] as const;
+export const SYNCED = ['section', 'seat', 'name', 'email', 'phone', 'confirmed', 'fee', 'paid', 'cartage'] as const;
+/** What belongs to the person, not the seat: an extra seat's row only mirrors these. */
+const PERSON: readonly Synced[] = ['name', 'email', 'phone', 'confirmed', 'paid'];
 export type Synced = (typeof SYNCED)[number];
 /** One player as both sides last agreed, every value as text. */
 export type Vals = Record<Synced, string>;
@@ -182,9 +198,17 @@ export function fieldOf(header: string): Field | null {
   if (/^(confirmed|said yes|booked)$/.test(h)) return 'confirmed';
   if (/^(paid|paid on|date paid)$/.test(h)) return 'paid';
   if (/^(payment|fee|rate|pay)$/.test(h)) return 'fee';
+  if (/^(cartage|cartage fee)$/.test(h)) return 'cartage';
   if (/^(extra|extras)$/.test(h)) return 'extra';
   if (/^category( 2)?$/.test(h)) return 'category';
   return null;
+}
+
+/** Does the tab's header row name this column? The Hub's view depends on it
+ *  before planning: without a Cartage column, cartage stays inside Pay. */
+export function hasColumn(sheet: Cell[][], f: Field): boolean {
+  const h = sheet.find(r => r.some(c => fieldOf(text(c)) === 'name') && r.some(c => fieldOf(text(c)) === 'email'));
+  return !!h?.some(c => fieldOf(text(c)) === f);
 }
 
 const ROMAN: Record<string, string> = { i: '1', ii: '2', iii: '3', iv: '4' };
@@ -241,7 +265,7 @@ function paidDate(v: Cell | undefined, today: string): Date | null {
 function norm(f: Synced, v: Cell | undefined, today: string): string {
   if (f === 'confirmed') return v === true || /^(y|x|✓|✔|true)/i.test(text(v)) ? 'Y' : '';
   if (f === 'paid') { const d = paidDate(v, today); return d ? DAY.format(d) : text(v); }
-  if (f === 'fee' && typeof v === 'string') { const n = Number(v.replace(/[$,\s]/g, '')); return v.trim() && Number.isFinite(n) ? String(n) : v.trim(); }
+  if ((f === 'fee' || f === 'cartage') && typeof v === 'string') { const n = Number(v.replace(/[$,\s]/g, '')); return v.trim() && Number.isFinite(n) ? String(n) : v.trim(); }
   return text(v);
 }
 
@@ -251,22 +275,31 @@ const same = (f: Synced, a: string, b: string | undefined) =>
       : f === 'email' ? a.toLowerCase() === (b ?? '').toLowerCase()
         : a === (b ?? '');
 
-const LABEL: Record<Synced, string> = { section: 'Section', seat: 'Seat', name: 'Name', email: 'Email', phone: 'Phone', confirmed: 'Confirmed', fee: 'Payment', paid: 'Paid' };
+/** Why an extra seat's row cannot change a person's details. */
+export const FIRST_ROW = "belongs on this player's first row, in their own section";
+
+/** An extra seat's row: the person's details and cartage are the first row's. */
+const lockOf = (p: SheetPlayer): Pick<SheetPlayer, 'feeLocked' | 'fixed'> => (isExtraSeat(p.id)
+  ? { feeLocked: p.feeLocked, fixed: { ...Object.fromEntries([...PERSON, 'cartage'].map(f => [f, FIRST_ROW])), ...p.fixed } }
+  : p);
+
+const LABEL: Record<Synced, string> = { section: 'Section', seat: 'Seat', name: 'Name', email: 'Email', phone: 'Phone', confirmed: 'Confirmed', fee: 'Payment', paid: 'Paid', cartage: 'Cartage' };
 
 /** Why the sheet may not put this value into the Hub; '' when it may. */
-function refusal(f: Synced, v: string, feeLocked: boolean | undefined, fee: string): string {
+function refusal(f: Synced, v: string, lock: Pick<SheetPlayer, 'feeLocked' | 'fixed'>, fee: string): string {
+  if (lock.fixed?.[f]) return lock.fixed[f]!;
   if (refusedCell(v)) return 'looks like a tax ID, which the Hub never keeps';
   if ((f === 'name' || f === 'section') && v === '') return 'cannot be blank';
   if (f === 'seat' && !(v === '' || (/^\d+$/.test(v) && Number(v) >= 1))) return 'takes a chair number';
-  if (f === 'fee' && feeLocked) return 'is fixed by a signed, void or season contract (change it in the Hub)';
-  if (f === 'fee' && !(v === '' || /^\d+(\.\d{1,2})?$/.test(v))) return 'takes an amount in dollars';
+  if ((f === 'fee' || f === 'cartage') && lock.feeLocked) return 'is fixed by a signed, void or season contract (change it in the Hub)';
+  if ((f === 'fee' || f === 'cartage') && !(v === '' || /^\d+(\.\d{1,2})?$/.test(v))) return 'takes an amount in dollars';
   if (f === 'paid' && v !== '' && !(Number(fee) > 0)) return 'needs a Payment amount first';
   return '';
 }
 
 /** How a value is written into a cell. Display names are "First Last". */
 function display(f: Synced, v: string): Cell {
-  if ((f === 'seat' || f === 'fee') && v !== '' && Number.isFinite(Number(v))) return Number(v);
+  if ((f === 'seat' || f === 'fee' || f === 'cartage') && v !== '' && Number.isFinite(Number(v))) return Number(v);
   if (f === 'name' && v.includes(',')) return v.split(/\s*,\s*/).reverse().join(' ');
   return v;
 }
@@ -275,6 +308,7 @@ function display(f: Synced, v: string): Cell {
 const hubVals = (p: SheetPlayer, today: string): Vals => ({
   section: p.section, seat: p.seat == null ? '' : String(p.seat), name: p.name, email: p.email, phone: p.phone,
   confirmed: p.saidYes ? 'Y' : '', fee: p.fee == null ? '' : String(p.fee), paid: norm('paid', p.paid, today),
+  cartage: p.cartage == null ? '' : String(p.cartage),
 });
 
 export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts = {}): SheetEdits {
@@ -307,18 +341,20 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   const mergedTab = secMerges.length > 0;
   const grid = mergedTab ? sheet.map(r => [...r]) : sheet;
   for (const m of secMerges) for (let r = (m.startRowIndex ?? 0) + 1; r < (m.endRowIndex ?? 0); r++) (grid[r] ??= [])[sc!] = sheet[m.startRowIndex ?? 0]?.[sc!] ?? '';
+  /** One past the roster's last column (a Cartage column may sit past the Hub ID). */
+  const rosterEnd = Math.max(...Object.values(col)) + 1;
   const legend = mergedTab ? legendOf(sheet, lay.backgrounds ?? []) : null;
   if (mergedTab && !legend) throw new Error('The tab merges its sections, so it needs a color key: three cells saying Confirmed, Pending and Declined, each in its color.');
   /** A row's status by the color of its Name cell; '' = no legend color. */
   const st = (r: number): RowStatus | '' => (legend ? statusOf(lay.backgrounds?.[r]?.[col.name!], legend) : '');
   if (mergedTab) {
-    out.rangeCols = col.id + 1;
+    out.rangeCols = rosterEnd;
     out.paints = [];
     out.mergeCol = sc;
     out.paintCols = [sc === 0 ? 1 : 0, Math.max(...sheet[h].map((c, i) => (fieldOf(text(c)) ? i : -1))) + 1];
   }
   const paint = (r: number, s: RowStatus) => out.paints!.push({ r, color: legend![s] });
-  const width = mergedTab ? col.id + 1 : Math.max(col.id + 1, ...grid.map(r => r.length));
+  const width = mergedTab ? rosterEnd : Math.max(col.id + 1, ...grid.map(r => r.length));
   const at = (r: number, f: Field) => (col[f] == null ? '' : grid[r]?.[col[f]!]);
 
   // Two layouts. Blocks: a section header row has column A filled and no
@@ -353,11 +389,21 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   // Declined (merged layout): off the concert, row kept. A season player cannot be: the color goes back.
   const offed = new Set<string>();
   const keepColor = new Set<number>();
+  // An extra seat's n: one past any this person has held on either side.
+  const lastN = new Map<string, number>();
+  const nextN = (owner: string) => {
+    const held = [...model.players.map(p => p.id), ...Object.keys(base?.players ?? {})].filter(id => isExtraSeat(id) && ownerOf(id) === owner).map(seatN);
+    const n = Math.max(1, lastN.get(owner) ?? 0, ...held) + 1;
+    lastN.set(owner, n);
+    return n;
+  };
   const decline = (id: string, r: number) => {
     paired.add(id);
     if (byId.get(id)!.offLocked) {
       out.counts.refused++; keepColor.add(r); rowOf.set(id, r);
-      problems.push({ r, why: 'Declined, but a season contract calls this player, so the Hub put the color back. Take them off in the Hub.' });
+      problems.push({ r, why: isExtraSeat(id)
+        ? 'Declined, but this seat\'s doubling fee is on a signed contract, so the Hub put the color back. Change it in the Hub.'
+        : 'Declined, but a season contract calls this player, so the Hub put the color back. Take them off in the Hub.' });
     } else { offed.add(id); out.hub.push({ kind: 'off', id }); }
   };
 
@@ -365,7 +411,17 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   for (let r = h + 1; r < grid.length; r++) {
     const id = text(at(r, 'id'));
     if (!id) continue;
-    if (st(r) === 'declined') { if (byId.has(id) && !paired.has(id)) decline(id, r); continue; }
+    if (st(r) === 'declined') {
+      if (byId.has(id) && !paired.has(id)) {
+        // Declined takes off a player both sides had on (or anyone, on a first
+        // link). A declined row for someone the Hub has just put back on is the
+        // Hub's to repaint, or a re-add would come straight off again.
+        if (!base || base.players[id]) decline(id, r);
+        else if (sectionKey(label(r)) === sectionKey(byId.get(id)!.section)) { paired.add(id); rowOf.set(id, r); keepColor.add(r); }
+        else out.cells.push({ r, c: col.id, v: '' }); // an old record in another section: it lets go of the ID, they get a new row
+      }
+      continue;
+    }
     if (byId.has(id)) {
       if (paired.has(id)) copies.add(r); // a copied row: matched afresh below
       else { paired.add(id); rowOf.set(id, r); }
@@ -385,7 +441,8 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
       // A declined row is never a new player. In the roster: matched by name in
       // its section. Below it (the "said no" list): a name in any cell.
       const keys = new Set((label(r) ? [name] : (grid[r] ?? []).map(text)).filter(Boolean).map(nameKey));
-      const hit = model.players.filter(p => !paired.has(p.id) && keys.has(nameKey(p.name)) && (!label(r) || sectionKey(p.section) === sectionKey(label(r))));
+      const hit = model.players.filter(p => !paired.has(p.id) && keys.has(nameKey(p.name))
+        && (label(r) ? sectionKey(p.section) === sectionKey(label(r)) : !isExtraSeat(p.id)));
       if (hit.length === 1) {
         decline(hit[0].id, r);
         if (label(r)) { out.cells.push({ r, c: col.id, v: hit[0].id }); firstMeeting.add(r); }
@@ -399,6 +456,20 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
       .concat(cands.filter(p => nameKey(p.name) === nameKey(name))))];
     if (hit.length === 1) { paired.add(hit[0].id); rowOf.set(hit[0].id, r); firstMeeting.add(r); continue; }
     if (!opts.newId) { out.counts.unknown++; problems.push({ r, why: 'The Hub does not know this row, so it left it alone.' }); if (copies.has(r)) out.cells.push({ r, c: col.id, v: '' }); continue; }
+    // Someone already on this concert, typed into a section they do not sit in: a second seat.
+    const owners = [...new Set(model.players.filter(p => nameKey(p.name) === nameKey(name)).map(p => ownerOf(p.id)))];
+    if (owners.length === 1) {
+      if (model.players.some(p => ownerOf(p.id) === owners[0] && sectionKey(p.section) === sectionKey(label(r)))) {
+        // Their name twice in one section: a pasted copy, not a second person.
+        out.counts.unknown++; problems.push({ r, why: 'This player already has a row in this section, so the Hub left this one alone.' });
+        if (copies.has(r)) out.cells.push({ r, c: col.id, v: '' });
+        continue;
+      }
+      const id = `${owners[0]}#${nextN(owners[0])}`;
+      typedIn.set(r, { id, join: false });
+      paired.add(id);
+      continue;
+    }
     const known = [...roster.values()].filter(p => !paired.has(p.id) && nameKey(p.name) === nameKey(name));
     const id = known.length === 1 ? known[0].id : opts.newId();
     typedIn.set(r, { id, join: known.length === 1 });
@@ -409,9 +480,17 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   const gone = model.players.filter(p => !paired.has(p.id) && base?.players[p.id]);
   const offs = gone.filter(p => !p.offLocked);
   out.counts.refused += gone.length - offs.length;
-  const restore = offs.length > MAX_SHEET_OFFS;
+  const restore = new Set(offs.map(p => ownerOf(p.id))).size > MAX_SHEET_OFFS;
   if (restore) out.counts.restored = offs.length;
   else for (const p of offs) out.hub.push({ kind: 'off', id: p.id });
+  // A player off the concert takes every seat of theirs with them.
+  const offOwners = new Set([...offed, ...(restore ? [] : offs.map(p => p.id))].filter(id => !isExtraSeat(id)));
+  for (const p of model.players) {
+    if (!isExtraSeat(p.id) || !offOwners.has(ownerOf(p.id)) || offed.has(p.id)) continue;
+    offed.add(p.id);
+    const r = rowOf.get(p.id);
+    if (r != null && !offs.includes(p)) { if (mergedTab) paint(r, 'declined'); else out.deletes.push(r); }
+  }
 
   // A sort moves many rows across blocks at once: then the Hub keeps sections.
   let moves = 0;
@@ -426,9 +505,13 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   const adds = new Map<string, Add[]>();
   const add = (x: Add) => { const k = sectionKey(x.v.section); adds.set(k, [...(adds.get(k) ?? []), x]); };
 
-  for (const p of model.players) {
+  // First seats before extra ones, so what the sheet changed on a person's
+  // first row reaches their other rows in the same pass.
+  const personWins = new Map<string, Partial<Vals>>();
+  const hvOf = (p: SheetPlayer): Vals => ({ ...hubVals(p, today), ...(isExtraSeat(p.id) ? personWins.get(ownerOf(p.id)) : undefined) });
+  for (const p of [...model.players].sort((a, b) => Number(isExtraSeat(a.id)) - Number(isExtraSeat(b.id)))) {
     if (offed.has(p.id)) continue;
-    const hv = hubVals(p, today);
+    const hv = hvOf(p);
     const r = rowOf.get(p.id);
     if (r == null) {
       if (!offs.includes(p) || restore) { merged.set(p.id, hv); add({ id: p.id, v: hv }); }
@@ -451,10 +534,11 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
         sheetWins = (sheetAt[p.id] ?? 0) > (p.hubAt ?? 0);
         problems.push({ r, why: `${LABEL[f]} was changed here and in the Hub at once; the ${sheetWins ? 'sheet' : 'Hub'}'s edit was later, so it was kept.` });
       }
-      const no = sheetWins ? refusal(f, s, p.feeLocked, m.fee) : '';
+      const no = sheetWins ? refusal(f, s, lockOf(p), m.fee) : '';
       if (no) { out.counts.refused++; sheetWins = false; problems.push({ r, why: `${LABEL[f]} ${no}, so the Hub put its value back.` }); }
       if (sheetWins) {
         m[f] = s;
+        if (!isExtraSeat(p.id) && PERSON.includes(f)) personWins.set(p.id, { ...personWins.get(p.id), [f]: s });
         out.hub.push({ kind: 'set', id: p.id, field: f, value: f === 'paid' ? (s ? iso(paidDate(at(r, 'paid'), today) ?? new Date(`${today}T00:00:00Z`)) : '') : s });
       } else if (f === 'section' && mergedTab) {
         // ponytail: the Hub does not move a row between merged sections (unmerge, move, merge); it asks.
@@ -475,13 +559,23 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   // Players typed into the sheet: their row is the record, minus what the Hub refuses.
   for (const [r, { id, join }] of typedIn) {
     const v = {} as Vals;
+    // A second seat: the person's details are their first row's; the row gets those.
+    const owner = isExtraSeat(id) ? byId.get(ownerOf(id)) : undefined;
+    const ov = owner && hvOf({ ...owner, id });
     for (const f of SYNCED) {
+      if (ov && PERSON.includes(f)) {
+        v[f] = ov[f];
+        if (same(f, cellOf(r, f), v[f])) continue;
+        if (f === 'confirmed' && legend) paint(r, v[f] ? 'confirmed' : 'pending');
+        else if (col[f] != null) out.cells.push({ r, c: col[f]!, v: display(f, v[f]) });
+        continue;
+      }
       let s = cellOf(r, f);
-      const no = s !== '' ? refusal(f, s, false, v.fee) : '';
+      const no = s !== '' ? refusal(f, s, ov ? lockOf({ ...owner, id }) : {}, v.fee) : '';
       if (no) { out.counts.refused++; problems.push({ r, why: `${LABEL[f]} ${no}, so the Hub cleared it.` }); s = ''; if (f !== 'section') out.cells.push({ r, c: col[f]!, v: '' }); }
       v[f] = s;
     }
-    const d = v.paid ? paidDate(at(r, 'paid'), today) ?? new Date(`${today}T00:00:00Z`) : null;
+    const d = v.paid && !ov ? paidDate(at(r, 'paid'), today) ?? new Date(`${today}T00:00:00Z`) : null;
     out.hub.push({ kind: 'new', id, join, vals: v, paidOn: d ? iso(d) : '' });
     merged.set(id, v);
     if (text(at(r, 'id')) !== id) out.cells.push({ r, c: col.id, v: id });

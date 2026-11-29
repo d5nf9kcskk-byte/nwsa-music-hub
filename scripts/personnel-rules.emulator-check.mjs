@@ -119,6 +119,9 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} cannot put a season on a concert's tab`, 'deny', call(who, 'PATCH', '/sheetLinks/concertRoster__concert-1', { ...link, season: '2026-27' }));
   await expect(`${who} unlinks a Schedule tab`, 'allow', call(who, 'DELETE', '/sheetLinks/schedule__2026-27'));
   await expect(`${who} unlinks the Musicians tab`, 'allow', call(who, 'DELETE', '/sheetLinks/musicians__roster'));
+  await expect(`${who} gives a player a second seat on a concert`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: [{ personnelId: 'p1', n: 2, section: 'Flute', seat: 3 }] }));
+  await expect(`${who} cannot store extra seats as text`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: 'p1 Flute 3' }));
+  await expect(`${who} cannot store 101 extra seats`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: Array.from({ length: 101 }, (_, i) => ({ personnelId: `p${i}`, n: 2, section: 'Flute' })) }));
   await expect(`${who} cannot store 301 said-yes ids`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: Array.from({ length: 301 }, (_, i) => `p${i}`) }));
 }
 await expect('director deletes a concert link', 'allow', call('director', 'DELETE', '/concertPersonnel/concert-1'));
@@ -134,6 +137,7 @@ for (const who of ['teacher', 'unlisted', 'nobody']) {
   await expect(`${who} cannot register a tab`, 'deny', call(who, 'PATCH', '/sheetLinks/concertRoster__concert-1', link));
   await expect(`${who} cannot register the Musicians tab`, 'deny', call(who, 'PATCH', '/sheetLinks/musicians__roster', { spreadsheetId: link.spreadsheetId, sheetId: 77, kind: 'musicians' }));
   await expect(`${who} cannot register a Schedule tab`, 'deny', call(who, 'PATCH', '/sheetLinks/schedule__2026-27', { spreadsheetId: link.spreadsheetId, sheetId: 77, kind: 'schedule', season: '2026-27' }));
+  await expect(`${who} cannot give a player a second seat`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: [{ personnelId: 'p9', n: 2, section: 'Flute' }] }));
   await expect(`${who} cannot change who said yes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: ['p9'] }));
   await expect(`${who} cannot delete a concert link`, 'deny', call(who, 'DELETE', '/concertPersonnel/concert-1'));
 }

@@ -2039,6 +2039,10 @@ export interface ConcertPersonnel {
   sections?: { name: string; needed?: number }[];
   /** Personnel ids who said yes to this concert: a booking, not a signature. */
   saidYes?: string[];
+  /** A player's extra seats on this concert, beyond their roster section
+   *  (#doubling, personnel/doubling.ts). `n` (2, 3, …) is permanent: it names
+   *  the sheet row (`<personnelId>#<n>`) and the contract's `double-<n>` line. */
+  doubles?: { personnelId: string; n: number; section: string; seat?: number }[];
   updatedAt?: number;
   updatedBy?: string;
   updatedByRole?: StaffRole;
