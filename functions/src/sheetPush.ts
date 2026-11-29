@@ -41,7 +41,7 @@
 import type { Firestore, DocumentReference, Timestamp } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import { entryLock } from './entryLock.ts';
-import { planSheetSync, rowOps, sectionKey, type Cell, type HubChange, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { planSheetSync, rowOps, sectionKey, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
 import { planTableSync, seasonOf, seasonRange, isSeason, type Out, type TableBase, type TableEdits, type TableSpec } from './sheetTable.ts';
 import { areaFor, type Write } from './sheetAreas.ts';
 import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
@@ -176,8 +176,8 @@ export async function tabsOf(spreadsheetId: string): Promise<Tab[]> {
   }));
 }
 
-/** The batchUpdate body for a plan: cell writes first, then row edits deepest first. */
-export function requestsFor(gid: number, columnCount: number, e: Pick<SheetEdits | TableEdits, 'cells' | 'deletes' | 'inserts' | 'newIdCol'>): object[] {
+/** The batchUpdate body for a plan: cell writes and colors first, then row edits deepest first. */
+export function requestsFor(gid: number, columnCount: number, e: Pick<SheetEdits | TableEdits, 'cells' | 'deletes' | 'inserts' | 'newIdCol'> & Pick<SheetEdits, 'rangeCols' | 'paints' | 'paintCols' | 'mergeCol'>): object[] {
   const v = (x: Cell) => (typeof x === 'number' ? { numberValue: x } : typeof x === 'boolean' ? { boolValue: x } : { stringValue: x });
   // A date or time goes in as Sheets' own number with its display pattern, so it sorts as a date.
   const one = (x: Out) => (typeof x === 'object'
@@ -193,16 +193,36 @@ export function requestsFor(gid: number, columnCount: number, e: Pick<SheetEdits
   const widest = Math.max(e.newIdCol ?? 0, ...e.cells.map(x => x.c), ...e.inserts.flatMap(i => i.rows.map(r => r.length - 1)));
   if (widest >= columnCount) out.push({ appendDimension: { sheetId: gid, dimension: 'COLUMNS', length: widest + 1 - columnCount } });
   for (const { r, c, v: x } of e.cells) out.push(cells(r, c, [[x]]));
+  // The merged layout (sheetPlan.ts): a row's status is its color; row edits shift only the roster's columns.
+  const rc = e.rangeCols, [pc0, pc1] = e.paintCols ?? [0, 0];
+  const area = (r0: number, r1: number, c0: number, c1: number) => ({ sheetId: gid, startRowIndex: r0, endRowIndex: r1, startColumnIndex: c0, endColumnIndex: c1 });
+  const fill = (r: number, color: RGB) => ({ repeatCell: { range: area(r, r + 1, pc0, pc1), cell: { userEnteredFormat: { backgroundColor: color } }, fields: 'userEnteredFormat.backgroundColor' } });
+  for (const p of e.paints ?? []) out.push(fill(p.r, p.color));
   if (e.newIdCol != null) {
     const col = { sheetId: gid, dimension: 'COLUMNS', startIndex: e.newIdCol, endIndex: e.newIdCol + 1 };
     out.push({ updateDimensionProperties: { range: col, properties: { hiddenByUser: true }, fields: 'hiddenByUser' } });
     out.push({ addProtectedRange: { protectedRange: { range: { sheetId: gid, startColumnIndex: e.newIdCol, endColumnIndex: e.newIdCol + 1 }, description: 'Hub ID: ties a row to its player. Nobody types here.', warningOnly: true } } });
   }
   for (const op of rowOps<Out>(e)) {
-    if (op.kind === 'delete') out.push({ deleteDimension: { range: { sheetId: gid, dimension: 'ROWS', startIndex: op.r, endIndex: op.r + 1 } } });
+    if (op.kind === 'delete') {
+      out.push(rc != null
+        ? { deleteRange: { range: area(op.r, op.r + 1, 0, rc), shiftDimension: 'ROWS' } }
+        : { deleteDimension: { range: { sheetId: gid, dimension: 'ROWS', startIndex: op.r, endIndex: op.r + 1 } } });
+      continue;
+    }
+    const [r0, r1] = [op.after + 1, op.after + 1 + op.rows.length];
+    if (rc == null) out.push({ insertDimension: { range: { sheetId: gid, dimension: 'ROWS', startIndex: r0, endIndex: r1 }, inheritFromBefore: true } });
     else {
-      out.push({ insertDimension: { range: { sheetId: gid, dimension: 'ROWS', startIndex: op.after + 1, endIndex: op.after + 1 + op.rows.length }, inheritFromBefore: true } });
-      out.push(cells(op.after + 1, 0, op.rows));
+      out.push({ insertRange: { range: area(r0, r1, 0, rc), shiftDimension: 'ROWS' } });
+      // The new rows look like the row above (currency, borders, font), all but the merged section cell.
+      for (let r = r0; r < r1; r++) out.push({ copyPaste: { source: area(op.after, op.after + 1, pc0, rc), destination: area(r, r + 1, pc0, rc), pasteType: 'PASTE_FORMAT' } });
+    }
+    out.push(cells(r0, 0, op.rows));
+    op.colors?.forEach((color, i) => out.push(fill(r0 + i, color)));
+    for (const [a, b] of op.mergeSpans ?? []) {
+      if (b <= a || e.mergeCol == null) continue;
+      const span = area(a, b + 1, e.mergeCol, e.mergeCol + 1);
+      out.push({ unmergeCells: { range: span } }, { mergeCells: { range: span, mergeType: 'MERGE_ALL' } });
     }
   }
   return out;
@@ -361,7 +381,8 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
       const tab = tabs.find(x => x.sheetId === link.sheetId);
       if (!tab || tab.status) throw new Error('The linked tab is gone from the sheet. Link the tab again.');
       title = tab.title;
-      const values = await google<{ values?: Cell[][] }>(`${base}/values/${encodeURIComponent(`'${tab.title.replace(/'/g, "''")}'`)}?valueRenderOption=UNFORMATTED_VALUE`);
+      const range = encodeURIComponent(`'${tab.title.replace(/'/g, "''")}'`);
+      const values = await google<{ values?: Cell[][] }>(`${base}/values/${range}?valueRenderOption=UNFORMATTED_VALUE`);
       let edits: SheetEdits | TableEdits, echo: Record<string, string>, spec: TableSpec | undefined;
       if (area) {
         const a = await area;
@@ -375,7 +396,13 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
         echo = await commit(db, a.writes(edits.hub));
       } else {
         const { model, ctx } = await concertModel(db, link.concertId ?? '');
+        // Merges and colors, which a values read does not carry (the merged layout, sheetPlan.ts).
+        type Grid = { sheets?: { merges?: Layout['merges']; data?: { rowData?: { values?: { effectiveFormat?: { backgroundColor?: RGB } }[] }[] }[] }[] };
+        const fmt = await google<Grid>(`${base}?ranges=${range}&fields=${encodeURIComponent('sheets(merges,data(rowData(values(effectiveFormat(backgroundColor)))))')}`);
+        const s0 = fmt.sheets?.[0];
+        const layout: Layout = { merges: s0?.merges, backgrounds: (s0?.data?.[0]?.rowData ?? []).map(r => (r.values ?? []).map(v => v.effectiveFormat?.backgroundColor)) };
         const roster = planSheetSync(values.values ?? [], model, {
+          layout,
           base: state?.base as SheetBase | undefined, sheetAt: state?.sheetAt,
           newId: () => db.collection('personnel').doc().id,
         });

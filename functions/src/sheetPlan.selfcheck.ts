@@ -8,7 +8,7 @@
  * edits AND the Hub changes, plan again, and nothing is left to change on
  * either side.
  */
-import { planSheetSync, applyEdits, sectionKey, nameKey, MAX_SHEET_OFFS, type Cell, type HubChange, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
 
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(`sheetPlan self-check: ${msg}`); }
 
@@ -22,7 +22,7 @@ function hubTakes(m: SheetModel, changes: HubChange[]): SheetModel {
   let sections = m.sections.map(s => ({ ...s }));
   const roster = [...(m.roster ?? [])];
   for (const c of changes) {
-    if (c.kind === 'off') players = players.filter(p => p.id !== c.id);
+    if (c.kind === 'off') { const p = players.find(x => x.id === c.id); if (p) roster.push({ id: p.id, name: p.name }); players = players.filter(x => x.id !== c.id); }
     else if (c.kind === 'section') {
       const i = sections.findIndex(s => sectionKey(s.name) === sectionKey(c.name));
       const one = { name: i >= 0 ? sections[i].name : c.name, ...(c.needed ? { needed: Number(c.needed) } : {}) };
@@ -30,6 +30,7 @@ function hubTakes(m: SheetModel, changes: HubChange[]): SheetModel {
     } else if (c.kind === 'new') {
       const v = c.vals;
       const fee = v.fee ? Number(v.fee) : undefined;
+      if (c.join) roster.splice(roster.findIndex(x => x.id === c.id), 1);
       players.push({ id: c.id, section: v.section, seat: v.seat ? Number(v.seat) : undefined, name: v.name, email: v.email, phone: v.phone, saidYes: !!v.confirmed, fee, paid: c.paidOn && fee ? v.paid : '' });
     } else {
       const p = players.find(x => x.id === c.id)!;
@@ -49,7 +50,7 @@ function pass(grid: Cell[][], model: SheetModel, base?: SheetBase, sheetAt: Reco
   const e = planSheetSync(grid, model, { base, sheetAt, newId, today: TODAY });
   return { e, grid: applyEdits(grid, e), model: hubTakes(model, e.hub), base: e.base };
 }
-const quiet = (e: SheetEdits) => e.cells.length === 0 && e.deletes.length === 0 && e.inserts.length === 0 && e.hub.length === 0;
+const quiet = (e: SheetEdits) => e.cells.length === 0 && e.deletes.length === 0 && e.inserts.length === 0 && e.hub.length === 0 && !e.paints?.length;
 function settles(s: { grid: Cell[][]; model: SheetModel; base: SheetBase }, label: string) {
   const again = planSheetSync(s.grid, s.model, { base: s.base, newId, today: TODAY });
   assert(quiet(again), `${label}: a second pass is not empty: ${JSON.stringify({ cells: again.cells, del: again.deletes, ins: again.inserts, hub: again.hub })}`);
@@ -249,5 +250,130 @@ settles(f2, 'flat section');
 let threw = false;
 try { planSheetSync([['Name', 'Email'], ['Ada Whitlock', 'ada@example.org']], flatModel); } catch { threw = true; }
 assert(threw, 'a tab with neither section blocks nor a Section column is refused, not guessed');
+assert(planSheetSync([['Name', 'Email', 'Section'], ['Ada Whitlock', 'ada@example.org', 'Violin 1', 'a note past the headings']], flatModel).newIdCol === 4,
+  'the Hub ID column never lands on a column that holds something');
+
+// 14. AISO's own layout (#aiso-merged-layout): the section is a merged
+//     "Instrument" column, status is the row's color against the tab's own
+//     key, a table of chairs needed and the key sit beside the roster, and a
+//     "said no" list sits below it. Everyone and every number is invented.
+{
+  const GREEN: RGB = { red: 0.71, green: 0.88, blue: 0.8 }, LAV: RGB = { red: 0.85, green: 0.82, blue: 0.91 }, PEACH: RGB = { red: 0.99, green: 0.8, blue: 0.65 };
+  const WHITE: RGB = { red: 1, green: 1, blue: 1 };
+  const colorOf: Record<string, RGB> = { g: GREEN, l: LAV, p: PEACH, w: WHITE };
+  // [instrument, seat, name, email, pay, (F empty), side G, side H]; status letter per row colors the Name cell.
+  type Row = [Cell[], string];
+  const rows: Row[] = [
+    [['Instrument', 'Seat', 'Name', 'Email', 'Pay', '', '', 'AISO'], 'w'],
+    [['Violin I', 1, 'Ada Whitlock', 'ada@example.org', 300, '', 'Vn1', 8], 'g'],
+    [['', 2, 'Bram Okafor', '', 300, '', 'Va', 5], 'l'],
+    [['', 3, 'Cora Lind', 'cora@example.org', 300, '', 'Hp', 1], 'p'],   // declined in the roster
+    [['Viola', 1, 'Dev Arora', 'dev@example.org', 200, '', '', 14], 'g'],
+    [['', 2, 'Eli Brook', 'eli@example.org', 200, '', 'Confirmed', ''], 'g'],
+    [['Harp', 1, 'Fay Moss', 'fay@example.org', 412, '', 'Pending', ''], 'g'],
+    [['', 'Piano', 1, 'TBD', '', '', 'Declined', ''], 'w'],                 // not a player
+    [[], 'w'],
+    [['', '', '', 'Gus Hale'], 'p'],                                          // the "said no" list
+  ];
+  const keyColors: Record<number, RGB> = { 5: GREEN, 6: LAV, 7: PEACH };   // the key, column G
+  const bgOf = (g: Cell[][], status: string[]) => g.map((r, i) => r.map((_, c) => (c === 6 && keyColors[i] ? keyColors[i] : c === 2 ? colorOf[status[i]] : WHITE)));
+  type M = { startRowIndex: number; endRowIndex: number; startColumnIndex: number; endColumnIndex: number };
+  const span = (a: number, b: number): M => ({ startRowIndex: a, endRowIndex: b + 1, startColumnIndex: 0, endColumnIndex: 1 });
+  // The sheet as Google holds it: values (a merge shows only its first cell), merges, colors.
+  type Tab = { grid: Cell[][]; merges: M[]; bg: (RGB | undefined)[][] };
+  let tab: Tab = { grid: rows.map(r => r[0]), merges: [span(1, 3), span(4, 5)], bg: bgOf(rows.map(r => r[0]), rows.map(r => r[1])) };
+  const layout = (t: Tab): Layout => ({ merges: t.merges, backgrounds: t.bg });
+  /** What Google does with a plan: values, colors (as a parallel grid), merges. */
+  const land = (t: Tab, e: SheetEdits): Tab => {
+    const [p0, p1] = e.paintCols!;
+    const grid = applyEdits(t.grid, e);
+    const bgCells = (e.paints ?? []).flatMap(p => Array.from({ length: p1 - p0 }, (_, i) => ({ r: p.r, c: p0 + i, v: p.color })));
+    const bg = applyEdits<RGB | undefined>(t.bg, { cells: bgCells, deletes: e.deletes, rangeCols: e.rangeCols,
+      inserts: e.inserts.map(i => ({ after: i.after, rows: i.rows.map((_, j) => Array.from({ length: e.rangeCols! }, (__, c) => (c >= p0 && c < p1 ? i.colors![j] : WHITE))) })) });
+    let merges = t.merges.map(m => ({ ...m }));
+    for (const op of rowOps(e)) {
+      if (op.kind !== 'insert') throw new Error('the merged layout never deletes rows');
+      const n = op.rows.length;
+      merges = merges.map(m => (m.startRowIndex > op.after ? { ...m, startRowIndex: m.startRowIndex + n, endRowIndex: m.endRowIndex + n } : m));
+      for (const [a, b] of op.mergeSpans ?? []) {
+        if (b <= a) continue;
+        merges = merges.filter(m => m.endRowIndex <= a || m.startRowIndex > b);
+        merges.push(span(a, b));
+      }
+    }
+    for (const m of merges) for (let r = m.startRowIndex + 1; r < m.endRowIndex; r++) grid[r][0] = ''; // MERGE_ALL keeps the first value
+    return { grid, merges, bg };
+  };
+  const name = (t: Tab, who: string) => t.grid.findIndex(r => r[2] === who);
+  const aiso: SheetModel = {
+    sections: [{ name: 'Violin I' }, { name: 'Viola' }, { name: 'Harp' }, { name: 'Cello' }],
+    players: [
+      P('hubAda', 'Violin I', 'Whitlock, Ada', { seat: 1, email: 'ada@example.org', saidYes: true, fee: 300 }),
+      P('hubBram', 'Violin I', 'Okafor, Bram', { seat: 2, fee: 300 }),
+      P('hubCora', 'Violin I', 'Lind, Cora', { seat: 3, email: 'cora@example.org', fee: 300 }),
+      P('hubDev', 'Viola', 'Arora, Dev', { seat: 1, email: 'dev@example.org', saidYes: true, fee: 200 }),
+      P('hubEli', 'Viola', 'Brook, Eli', { seat: 2, email: 'eli@example.org', saidYes: true, fee: 200 }),
+      P('hubGus', 'Viola', 'Hale, Gus', { seat: 3, email: 'gus@example.org', fee: 200 }),          // on the "said no" list
+      P('hubHal', 'Viola', 'Ito, Hal', { seat: 4, email: 'hal@example.org', saidYes: true, fee: 200 }), // the Hub's, not on the sheet
+      P('hubFay', 'Harp', 'Moss, Fay', { seat: 1, email: 'fay@example.org', saidYes: true, fee: 412 }),
+      P('hubIvy', 'Cello', 'Quist, Ivy', { seat: 1, email: 'ivy@example.org', fee: 300 }),          // a section the tab lacks
+    ],
+    roster: [],
+  };
+  let model = aiso, base: SheetBase | undefined;
+  const step = (label: string, m = model) => {
+    const e = planSheetSync(tab.grid, m, { base, newId, today: TODAY, layout: layout(tab) });
+    tab = land(tab, e); model = hubTakes(m, e.hub); base = e.base;
+    const again = planSheetSync(tab.grid, model, { base, newId, today: TODAY, layout: layout(tab) });
+    assert(quiet(again), `aiso ${label}: a second pass is not empty: ${JSON.stringify({ cells: again.cells, ins: again.inserts, hub: again.hub, paints: again.paints })}`);
+    return e;
+  };
+  const side = (t: Tab) => t.grid.map(r => [r[6] ?? '', r[7] ?? '']).filter(r => r[0] !== '' || r[1] !== '');
+  const side0 = side(tab);
+
+  let e = step('first link');
+  assert(e.newIdCol === 5 && e.rangeCols === 6 && e.paintCols?.join() === '1,5', `ID in F, edits shift A:F only, colors B:E: ${JSON.stringify([e.newIdCol, e.rangeCols, e.paintCols])}`);
+  assert(e.deletes.length === 0, 'the merged layout never deletes a row');
+  const offs = e.hub.filter(c => c.kind === 'off').map(c => c.kind === 'off' ? c.id : '').sort().join();
+  assert(offs === 'hubCora,hubGus', `declined in the roster and on the said-no list come off: ${offs}`);
+  assert(!e.hub.some(c => c.kind === 'new'), 'neither the Piano row nor the said-no list is a new player');
+  assert(name(tab, 'Cora Lind') === 3 && tab.bg[3][2] === PEACH && name(tab, 'Gus Hale') < 0 && tab.grid.some(r => r[3] === 'Gus Hale'), 'declined rows stay where they were');
+  const hal = name(tab, 'Hal Ito');
+  assert(hal === 6 && tab.bg[hal][2] === GREEN && tab.merges.some(m => m.startRowIndex === 4 && m.endRowIndex === 7), `Hal joins the Viola merge, green: ${hal} ${JSON.stringify(tab.merges)}`);
+  const ivy = name(tab, 'Ivy Quist');
+  assert(ivy === name(tab, 'Fay Moss') + 1 && tab.grid[ivy][0] === 'Cello' && tab.bg[ivy][2] === LAV, 'a new section goes after the last roster row, before the Piano row');
+  assert(JSON.stringify(side(tab)) === JSON.stringify(side0), 'the table beside the roster never moves');
+  assert(tab.grid[name(tab, 'Bram Okafor')][5] === 'hubBram', 'Hub IDs in F');
+
+  // The Hub says yes for Bram: his row turns green, no cell written.
+  e = step('hub said yes', { ...model, players: model.players.map(p => p.id === 'hubBram' ? { ...p, saidYes: true } : p) });
+  assert(e.cells.length === 0 && e.paints?.length === 1 && tab.bg[name(tab, 'Bram Okafor')][2] === GREEN, 'Hub yes → green');
+  // The sheet paints Fay lavender: the Hub hears "not yet".
+  tab.bg[name(tab, 'Fay Moss')] = tab.bg[name(tab, 'Fay Moss')].map((c, i) => (i >= 1 && i < 5 ? LAV : c));
+  e = step('sheet pending');
+  assert(e.hub.length === 1 && e.hub[0].kind === 'set' && e.hub[0].field === 'confirmed' && e.hub[0].value === '', 'lavender → not confirmed');
+  // The Hub takes Dev off: his row is painted Declined and stays.
+  const devRow = name(tab, 'Dev Arora');
+  e = step('hub off', { ...model, players: model.players.filter(p => p.id !== 'hubDev'), roster: [...model.roster!, { id: 'hubDev', name: 'Arora, Dev' }] });
+  assert(e.deletes.length === 0 && name(tab, 'Dev Arora') === devRow && tab.bg[devRow][2] === PEACH, 'off in the Hub → Declined on the sheet, row kept');
+  // The sheet paints Dev green again: he rejoins.
+  tab.bg[devRow] = tab.bg[devRow].map((c, i) => (i >= 1 && i < 5 ? GREEN : c));
+  e = step('sheet rejoin');
+  assert(e.hub.some(c => c.kind === 'new' && c.join && c.id === 'hubDev' && c.vals.confirmed === 'Y'), 'green again → back on, said yes');
+  // A season player marked Declined: refused, the color goes back.
+  const eliRow = name(tab, 'Eli Brook');
+  tab.bg[eliRow] = tab.bg[eliRow].map((c, i) => (i >= 1 && i < 5 ? PEACH : c));
+  e = step('season declined', { ...model, players: model.players.map(p => p.id === 'hubEli' ? { ...p, offLocked: true } : p) });
+  assert(!e.hub.length && e.counts.refused === 1 && tab.bg[eliRow][2] === GREEN, 'a season player cannot be declined from the sheet');
+  // The Hub moves Eli to Harp: the row is not moved, the Hub asks, and nothing flaps.
+  e = step('hub section', { ...model, players: model.players.map(p => p.id === 'hubEli' ? { ...p, section: 'Harp' } : p) });
+  assert(!e.cells.length && !e.hub.length && e.problems.some(p => /Move the row/.test(p.why)), 'a Hub section change is asked for, not done');
+  assert(JSON.stringify(side(tab)) === JSON.stringify(side0), 'and the side table still has not moved');
+
+  // Merged sections with no color key are refused, not guessed.
+  let refused = false;
+  try { planSheetSync(rows.map(r => r[0]), aiso, { layout: { merges: [span(1, 3)] } }); } catch { refused = true; }
+  assert(refused, 'merged sections need a color key');
+}
 
 console.log('sheetPlan self-check: all pass');

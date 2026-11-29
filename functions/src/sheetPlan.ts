@@ -13,6 +13,22 @@
  * Section column.) A hidden "Hub ID" column ties a row to its player, so
  * sorting or moving rows inside a section is safe.
  *
+ * A third layout, AISO's own (#aiso-merged-layout): the section is a column
+ * ("Instrument") MERGED down each section's rows, and a row's status is its
+ * COLOR, read against the tab's own legend (cells saying Confirmed, Pending
+ * and Declined, in those colors). Then:
+ *   • Every row of a merge is in that section (the API gives the value on
+ *     its first row only, so the merges come in through `layout`).
+ *   • Green/lavender is said yes or not. Declined takes the player off the
+ *     concert and the row STAYS, colored, as the record; so does a row the
+ *     Hub took off (it is painted Declined, never deleted). Painting a
+ *     declined row back joins them again.
+ *   • A declined name anywhere below the roster (the "said no" list) takes
+ *     that player off too.
+ *   • Row edits shift only the roster's own columns, so a table beside it
+ *     (chairs needed, a legend) never moves. A new row copies the formats
+ *     of the row above and the merge grows over it.
+ *
  * ONE DOCUMENT, TWO VIEWS. Every pass is a three-way comparison per cell:
  * the sheet's value, the Hub's value, and `base`, the value both sides held
  * after the last pass. Whichever side moved away from `base` is the edit.
@@ -90,15 +106,32 @@ export type HubChange =
   /** A section's chairs needed ('' = not set), or a section the sheet added. */
   | { kind: 'section'; name: string; needed: string };
 
+/** A Sheets color (the API leaves out a 0 component). */
+export interface RGB { red?: number; green?: number; blue?: number }
+export type RowStatus = 'confirmed' | 'pending' | 'declined';
+/** What a values read cannot say: merged ranges (0-based, ends exclusive, as
+ *  the API gives them) and each cell's background, for the merged layout. */
+export interface Layout {
+  merges?: { startRowIndex?: number; endRowIndex?: number; startColumnIndex?: number; endColumnIndex?: number }[];
+  backgrounds?: (RGB | undefined)[][];
+}
+
 export interface SheetEdits {
   /** Cell writes on rows that already exist, 0-based [row, col]. */
   cells: { r: number; c: number; v: Cell }[];
   /** Whole rows to remove, 0-based. */
   deletes: number[];
   /** Rows to add after row `after` (0-based), in order. */
-  inserts: { after: number; rows: Cell[][] }[];
+  inserts: Insert<Cell>[];
   /** Set when the Hub ID column is new: hide and protect it. */
   newIdCol?: number;
+  /** Merged layout: row edits shift only columns [0, rangeCols), never whole rows. */
+  rangeCols?: number;
+  /** Merged layout: rows (as read) to color, and the columns a row's color covers [from, to). */
+  paints?: { r: number; color: RGB }[];
+  paintCols?: [number, number];
+  /** Merged layout: the section column, which `mergeSpans` merge. */
+  mergeCol?: number;
   /** What the sheet changed, for the Hub to write. */
   hub: HubChange[];
   /** What both sides hold once these edits land. */
@@ -110,6 +143,11 @@ export interface SheetEdits {
   problems: { row: number; why: string }[];
 }
 
+/** Rows to add after row `after`; merged layout: each row's color, and the
+ *  section-column spans [first, last] (rows as they stand right after this
+ *  insert) to merge again. */
+export interface Insert<T> { after: number; rows: T[][]; colors?: RGB[]; mergeSpans?: [number, number][] }
+
 export interface SyncOpts {
   base?: SheetBase;
   /** When the sheet last changed a player's row (ms), from the doorbell. */
@@ -118,6 +156,8 @@ export interface SyncOpts {
   newId?: () => string;
   /** YYYY-MM-DD; "paid" with no readable date means today. */
   today?: string;
+  /** Merges and colors, for the merged layout. Absent = values only. */
+  layout?: Layout;
 }
 
 /** A sheet that loses more rows than this in one pass lost them by accident. */
@@ -135,7 +175,7 @@ export function fieldOf(header: string): Field | null {
   if (!h) return null;
   if (h === 'hub id') return 'id';
   if (/^(e-?mail|email address)$/.test(h)) return 'email';
-  if (/^(section|instrument section|part section)$/.test(h)) return 'section';
+  if (/^(section|instrument|instrument section|part section)$/.test(h)) return 'section';
   if (/^(part ?\/ ?seat|seat|chair|part)$/.test(h)) return 'seat';
   if (/^(name|full name|player|musician)$/.test(h)) return 'name';
   if (/^(phone|cell|mobile|phone number)$/.test(h)) return 'phone';
@@ -165,6 +205,24 @@ const text = (v: Cell | undefined) => (v == null || v === false ? '' : v === tru
 const usable = (e: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const iso = (d: Date) => d.toISOString().slice(0, 10);
+const WORDS: RowStatus[] = ['confirmed', 'pending', 'declined'];
+const dist = (a: RGB, b: RGB) => ((a.red ?? 0) - (b.red ?? 0)) ** 2 + ((a.green ?? 0) - (b.green ?? 0)) ** 2 + ((a.blue ?? 0) - (b.blue ?? 0)) ** 2;
+/** The tab's own legend: a cell saying Confirmed, Pending or Declined, in its color. All three or none. */
+export function legendOf(grid: Cell[][], bg: (RGB | undefined)[][]): Record<RowStatus, RGB> | null {
+  const found: Partial<Record<RowStatus, RGB>> = {};
+  grid.forEach((row, r) => row.forEach((c, i) => {
+    const w = text(c).toLowerCase() as RowStatus;
+    const color = bg[r]?.[i];
+    if (WORDS.includes(w) && color && dist(color, { red: 1, green: 1, blue: 1 }) > 0.001 && !found[w]) found[w] = color;
+  }));
+  return WORDS.every(w => found[w]) ? found as Record<RowStatus, RGB> : null;
+}
+/** A cell's color as a status: the nearest legend color, if it is near. */
+function statusOf(color: RGB | undefined, legend: Record<RowStatus, RGB>): RowStatus | '' {
+  if (!color) return '';
+  const best = WORDS.map(w => [w, dist(color, legend[w])] as const).sort((a, b) => a[1] - b[1])[0];
+  return best[1] < 0.01 ? best[0] : '';
+}
 
 /** A Paid cell as a date: a Sheets date (a day number), "2026-11-20", "Nov 20", "11/20". */
 function paidDate(v: Cell | undefined, today: string): Date | null {
@@ -219,7 +277,7 @@ const hubVals = (p: SheetPlayer, today: string): Vals => ({
   confirmed: p.saidYes ? 'Y' : '', fee: p.fee == null ? '' : String(p.fee), paid: norm('paid', p.paid, today),
 });
 
-export function planSheetSync(grid: Cell[][], model: SheetModel, opts: SyncOpts = {}): SheetEdits {
+export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts = {}): SheetEdits {
   const { base, sheetAt = {} } = opts;
   const today = opts.today ?? iso(new Date());
   const out: SheetEdits = {
@@ -228,16 +286,39 @@ export function planSheetSync(grid: Cell[][], model: SheetModel, opts: SyncOpts 
     problems: [],
   };
   const problems: { r: number; why: string }[] = [];
-  const h = grid.findIndex(r => r.some(c => fieldOf(text(c)) === 'name') && r.some(c => fieldOf(text(c)) === 'email'));
+  const h = sheet.findIndex(r => r.some(c => fieldOf(text(c)) === 'name') && r.some(c => fieldOf(text(c)) === 'email'));
   if (h < 0) throw new Error('No header row with Name and Email.');
   const col: Partial<Record<Field, number>> = {};
-  grid[h].forEach((c, i) => { const f = fieldOf(text(c)); if (f && col[f] == null) col[f] = i; });
+  sheet[h].forEach((c, i) => { const f = fieldOf(text(c)); if (f && col[f] == null) col[f] = i; });
   if (col.id == null) {
-    col.id = Math.max(...grid[h].map((c, i) => (text(c) ? i : -1))) + 1;
+    // Past the run of headings (a table further right is not one of them), and
+    // never over something: the first column there that is empty all the way down.
+    col.id = sheet[h].findIndex(c => text(c));
+    while (text(sheet[h][col.id])) col.id++;
+    while (sheet.some(r => text(r[col.id!]))) col.id++;
     out.newIdCol = col.id;
     out.cells.push({ r: h, c: col.id, v: 'Hub ID' });
   }
-  const width = Math.max(col.id + 1, ...grid.map(r => r.length));
+
+  // The merged layout: every row of a section merge reads as that section.
+  const lay = opts.layout ?? {};
+  const sc = col.section;
+  const secMerges = sc == null ? [] : (lay.merges ?? []).filter(m => (m.startColumnIndex ?? 0) <= sc && sc < (m.endColumnIndex ?? 0) && (m.startRowIndex ?? 0) > h);
+  const mergedTab = secMerges.length > 0;
+  const grid = mergedTab ? sheet.map(r => [...r]) : sheet;
+  for (const m of secMerges) for (let r = (m.startRowIndex ?? 0) + 1; r < (m.endRowIndex ?? 0); r++) (grid[r] ??= [])[sc!] = sheet[m.startRowIndex ?? 0]?.[sc!] ?? '';
+  const legend = mergedTab ? legendOf(sheet, lay.backgrounds ?? []) : null;
+  if (mergedTab && !legend) throw new Error('The tab merges its sections, so it needs a color key: three cells saying Confirmed, Pending and Declined, each in its color.');
+  /** A row's status by the color of its Name cell; '' = no legend color. */
+  const st = (r: number): RowStatus | '' => (legend ? statusOf(lay.backgrounds?.[r]?.[col.name!], legend) : '');
+  if (mergedTab) {
+    out.rangeCols = col.id + 1;
+    out.paints = [];
+    out.mergeCol = sc;
+    out.paintCols = [sc === 0 ? 1 : 0, Math.max(...sheet[h].map((c, i) => (fieldOf(text(c)) ? i : -1))) + 1];
+  }
+  const paint = (r: number, s: RowStatus) => out.paints!.push({ r, color: legend![s] });
+  const width = mergedTab ? col.id + 1 : Math.max(col.id + 1, ...grid.map(r => r.length));
   const at = (r: number, f: Field) => (col[f] == null ? '' : grid[r]?.[col[f]!]);
 
   // Two layouts. Blocks: a section header row has column A filled and no
@@ -250,7 +331,7 @@ export function planSheetSync(grid: Cell[][], model: SheetModel, opts: SyncOpts 
     const a = text(grid[r]?.[0]);
     if (grid[r]?.some(c => text(c))) lastData = r;
     // (Column A holds the section name of a block, so it cannot also be a flat table's Section column.)
-    if (col.section !== 0 && a && !text(at(r, 'name')) && !text(at(r, 'id'))) blocks.push({ label: a, key: sectionKey(a), header: r, last: r });
+    if (!mergedTab && col.section !== 0 && a && !text(at(r, 'name')) && !text(at(r, 'id'))) blocks.push({ label: a, key: sectionKey(a), header: r, last: r });
     else if (blocks.length && grid[r]?.some(c => text(c))) blocks[blocks.length - 1].last = r;
     rowBlock[r] = blocks[blocks.length - 1];
   }
@@ -258,7 +339,9 @@ export function planSheetSync(grid: Cell[][], model: SheetModel, opts: SyncOpts 
   if (flat && col.section == null) throw new Error('The tab needs a Section column, or a header row per section.');
   /** The section a row sits in, as written: its block, or its Section cell. */
   const label = (r: number) => (flat ? text(at(r, 'section')) : rowBlock[r]?.label ?? '');
-  const cellOf = (r: number, f: Synced) => (f === 'section' ? label(r) : norm(f, at(r, f), today));
+  const cellOf = (r: number, f: Synced) => (f === 'section' ? label(r) : f === 'confirmed' && legend ? (st(r) === 'confirmed' ? 'Y' : '') : norm(f, at(r, f), today));
+  let lastRoster = h;
+  for (let r = h + 1; r < grid.length; r++) if (label(r) && text(at(r, 'name'))) lastRoster = r;
 
   const byId = new Map(model.players.map(p => [p.id, p]));
   const roster = new Map((model.roster ?? []).map(p => [p.id, p]));
@@ -267,11 +350,22 @@ export function planSheetSync(grid: Cell[][], model: SheetModel, opts: SyncOpts 
   const firstMeeting = new Set<number>();
   const typedIn = new Map<number, { id: string; join: boolean }>();
   const copies = new Set<number>();
+  // Declined (merged layout): off the concert, row kept. A season player cannot be: the color goes back.
+  const offed = new Set<string>();
+  const keepColor = new Set<number>();
+  const decline = (id: string, r: number) => {
+    paired.add(id);
+    if (byId.get(id)!.offLocked) {
+      out.counts.refused++; keepColor.add(r); rowOf.set(id, r);
+      problems.push({ r, why: 'Declined, but a season contract calls this player, so the Hub put the color back. Take them off in the Hub.' });
+    } else { offed.add(id); out.hub.push({ kind: 'off', id }); }
+  };
 
   // Pass 1: rows that already carry a Hub ID.
   for (let r = h + 1; r < grid.length; r++) {
     const id = text(at(r, 'id'));
     if (!id) continue;
+    if (st(r) === 'declined') { if (byId.has(id) && !paired.has(id)) decline(id, r); continue; }
     if (byId.has(id)) {
       if (paired.has(id)) copies.add(r); // a copied row: matched afresh below
       else { paired.add(id); rowOf.set(id, r); }
@@ -279,13 +373,25 @@ export function planSheetSync(grid: Cell[][], model: SheetModel, opts: SyncOpts 
       // A roster player's row pasted in, or, on a first link (no agreement yet),
       // a tab copied from another concert: the row says they are on this one.
       typedIn.set(r, { id, join: true }); paired.add(id);
-    } else { out.deletes.push(r); out.counts.removed++; } // the Hub took them off
+    } else if (mergedTab) { paint(r, 'declined'); out.counts.removed++; } // the Hub took them off: the row stays, as Declined
+    else { out.deletes.push(r); out.counts.removed++; } // the Hub took them off
   }
   // Pass 2: rows without one, matched once inside their own section; the
   // rest are players typed into the sheet.
   for (let r = h + 1; r < grid.length; r++) {
     if ((text(at(r, 'id')) && !copies.has(r)) || typedIn.has(r)) continue;
     const name = text(at(r, 'name'));
+    if (st(r) === 'declined') {
+      // A declined row is never a new player. In the roster: matched by name in
+      // its section. Below it (the "said no" list): a name in any cell.
+      const keys = new Set((label(r) ? [name] : (grid[r] ?? []).map(text)).filter(Boolean).map(nameKey));
+      const hit = model.players.filter(p => !paired.has(p.id) && keys.has(nameKey(p.name)) && (!label(r) || sectionKey(p.section) === sectionKey(label(r))));
+      if (hit.length === 1) {
+        decline(hit[0].id, r);
+        if (label(r)) { out.cells.push({ r, c: col.id, v: hit[0].id }); firstMeeting.add(r); }
+      }
+      continue;
+    }
     if (!name || !label(r)) { if (copies.has(r)) out.cells.push({ r, c: col.id, v: '' }); continue; }
     const email = text(at(r, 'email')).toLowerCase();
     const cands = model.players.filter(p => !paired.has(p.id) && sectionKey(p.section) === sectionKey(label(r)));
@@ -321,6 +427,7 @@ export function planSheetSync(grid: Cell[][], model: SheetModel, opts: SyncOpts 
   const add = (x: Add) => { const k = sectionKey(x.v.section); adds.set(k, [...(adds.get(k) ?? []), x]); };
 
   for (const p of model.players) {
+    if (offed.has(p.id)) continue;
     const hv = hubVals(p, today);
     const r = rowOf.get(p.id);
     if (r == null) {
@@ -331,8 +438,9 @@ export function planSheetSync(grid: Cell[][], model: SheetModel, opts: SyncOpts 
     const m = {} as Vals;
     const write: Synced[] = [];
     for (const f of SYNCED) {
-      if (f !== 'section' && col[f] == null) { m[f] = hv[f]; continue; } // no such column on this tab
+      if (f !== 'section' && col[f] == null && !(f === 'confirmed' && legend)) { m[f] = hv[f]; continue; } // no such column on this tab
       const s = cellOf(r, f), hub = hv[f];
+      if (f === 'confirmed' && keepColor.has(r)) { m[f] = hub; paint(r, hub ? 'confirmed' : 'pending'); continue; }
       if (same(f, s, hub)) { m[f] = hub; continue; }
       let sheetWins: boolean;
       if (!b) sheetWins = hub === '' && s !== ''; // first meeting: the sheet fills what the Hub lacks
@@ -348,12 +456,19 @@ export function planSheetSync(grid: Cell[][], model: SheetModel, opts: SyncOpts 
       if (sheetWins) {
         m[f] = s;
         out.hub.push({ kind: 'set', id: p.id, field: f, value: f === 'paid' ? (s ? iso(paidDate(at(r, 'paid'), today) ?? new Date(`${today}T00:00:00Z`)) : '') : s });
+      } else if (f === 'section' && mergedTab) {
+        // ponytail: the Hub does not move a row between merged sections (unmerge, move, merge); it asks.
+        m[f] = s;
+        problems.push({ r, why: `The Hub has this player in ${hub}. Move the row to that section.` });
       } else { m[f] = hub; write.push(f); }
     }
     merged.set(p.id, m);
     out.counts.matched++;
     if (!flat && !same('section', label(r), m.section)) { out.deletes.push(r); add({ id: p.id, v: m, carry: grid[r] }); continue; }
-    for (const f of write) if (f !== 'section' || flat) out.cells.push({ r, c: col[f]!, v: display(f, m[f]) });
+    for (const f of write) {
+      if (f === 'confirmed' && legend) paint(r, m.confirmed ? 'confirmed' : 'pending');
+      else if (f !== 'section' || flat) out.cells.push({ r, c: col[f]!, v: display(f, m[f]) });
+    }
     if (text(at(r, 'id')) !== p.id) out.cells.push({ r, c: col.id, v: p.id });
   }
 
@@ -400,17 +515,24 @@ export function planSheetSync(grid: Cell[][], model: SheetModel, opts: SyncOpts 
   };
   if (flat) {
     // New players go after the last row of their section, else at the end.
+    // Merged: the section's merge then grows over them, and each is colored.
     const order = [...new Set([...model.sections.map(s => sectionKey(s.name)), ...adds.keys()])].filter(k => adds.has(k));
-    const tail: Cell[][] = [];
+    const tail: Cell[][] = [], tailColors: RGB[] = [], tailSpans: [number, number][] = [];
+    const end = mergedTab ? lastRoster : lastData;
     for (const k of order) {
       const list = adds.get(k)!;
       const rows = list.map(x => newRow(x, x.v.section));
-      let last = -1;
-      for (let r = h + 1; r < grid.length; r++) if (sectionKey(label(r)) === k && text(at(r, 'name'))) last = r;
-      if (last >= 0) out.inserts.push({ after: last, rows }); else tail.push(...rows);
+      const colors = legend ? list.map(x => legend[x.v.confirmed ? 'confirmed' : 'pending']) : undefined;
+      let last = -1, top = -1;
+      for (let r = h + 1; r < grid.length; r++) if (sectionKey(label(r)) === k && text(at(r, 'name'))) { last = r; if (top < 0) top = r; }
+      if (last >= 0) out.inserts.push({ after: last, rows, ...(mergedTab ? { colors, mergeSpans: [[top, last + rows.length]] } : {}) });
+      else {
+        if (mergedTab) { tailSpans.push([end + 1 + tail.length, end + tail.length + rows.length]); tailColors.push(...colors!); }
+        tail.push(...rows);
+      }
       out.counts.added += list.length;
     }
-    if (tail.length) out.inserts.push({ after: lastData, rows: tail });
+    if (tail.length) out.inserts.push({ after: end, rows: tail, ...(mergedTab ? { colors: tailColors, mergeSpans: tailSpans } : {}) });
   } else {
     for (const b of blocks) {
       const list = adds.get(b.key) ?? [];
@@ -447,20 +569,27 @@ export function planSheetSync(grid: Cell[][], model: SheetModel, opts: SyncOpts 
 /** The row edits in the order they must be sent: deepest row first, so an
  *  earlier edit never moves a row a later one points at. Cell writes go
  *  before any of these (they use the rows as read). */
-export function rowOps<T = Cell>(e: { deletes: number[]; inserts: { after: number; rows: T[][] }[] }): ({ kind: 'delete'; r: number } | { kind: 'insert'; after: number; rows: T[][] })[] {
+export function rowOps<T = Cell>(e: { deletes: number[]; inserts: Insert<T>[] }): ({ kind: 'delete'; r: number } | ({ kind: 'insert' } & Insert<T>))[] {
   return [
     ...e.deletes.map(r => ({ kind: 'delete' as const, r, k: r })),
-    ...e.inserts.map(i => ({ kind: 'insert' as const, after: i.after, rows: i.rows, k: i.after + 0.5 })),
+    ...e.inserts.map(i => ({ ...i, kind: 'insert' as const, k: i.after + 0.5 })),
   ].sort((a, b) => b.k - a.k).map(({ k, ...op }) => { void k; return op; });
 }
 
 /** What the sheet looks like after the edits: the self-check's stand-in for Google. */
-export function applyEdits<T = Cell>(grid: T[][], e: { cells: { r: number; c: number; v: T }[]; deletes: number[]; inserts: { after: number; rows: T[][] }[] }): T[][] {
+export function applyEdits<T = Cell>(grid: T[][], e: { cells: { r: number; c: number; v: T }[]; deletes: number[]; inserts: Insert<T>[]; rangeCols?: number }): T[][] {
   const g = grid.map(r => [...r]);
   for (const { r, c, v } of e.cells) { while (g.length <= r) g.push([]); while (g[r].length <= c) g[r].push('' as T); g[r][c] = v; }
+  // Merged layout: only columns [0, rangeCols) shift; whatever sits beside them stays put.
+  const rc = e.rangeCols ?? Infinity;
+  const left = g.map(r => r.slice(0, rc)), right = g.map(r => r.slice(rc));
   for (const op of rowOps(e)) {
-    if (op.kind === 'delete') g.splice(op.r, 1);
-    else g.splice(op.after + 1, 0, ...op.rows.map(x => [...x]));
+    if (op.kind === 'delete') left.splice(op.r, 1);
+    else left.splice(op.after + 1, 0, ...op.rows.map(x => x.slice(0, rc)));
   }
-  return g;
+  if (rc === Infinity) return left;
+  return Array.from({ length: Math.max(left.length, right.length) }, (_, i) => {
+    const l = left[i] ?? [], r = right[i] ?? [];
+    return r.length ? [...l, ...Array(rc - l.length).fill('' as T), ...r] : l;
+  });
 }
