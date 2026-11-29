@@ -342,7 +342,8 @@ tab has a Cartage column, less cartage). Rules, pinned by
 `sheetPlan.selfcheck.ts` §15 and the emulator proof (8b):
 - Typing a name into a section where that person (already on this concert)
   does not sit makes a second seat, at the Pay typed on that row; never a
-  second person. Their name twice in the SAME section is left alone.
+  second person. Their name twice in the SAME section is left alone. Someone
+  new typed into two sections at once is one new player plus a second seat.
 - Name, email, phone, status (color) and Paid belong on the first row. Typed on
   the extra row they are put back; changed on the first row they reach the
   extra row in the same pass.

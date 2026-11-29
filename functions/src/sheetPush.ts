@@ -282,6 +282,7 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
   const linesOf = (k: Contract) => lines.get(k.id) ?? k.lineItems ?? [];
   const setLines = (k: Contract, l: ContractLineItem[]) => { lines.set(k.id, l); patch(contractPatch, k.id, { lineItems: l }); };
   const paidOn = new Map<string, { k: Contract; value: string }>();
+  const created = new Map<string, Record<string, unknown>>(); // person id → the contract drafted this pass
   const editable = (k?: Contract) => !!k && (k.status === 'Draft' || k.status === 'Sent');
   const seatOf = (owner: string, n: number) => doubles.find(d => d.personnelId === owner && d.n === n);
   const { concert } = ctx;
@@ -311,7 +312,14 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
         if (editable(k) && doublingCents(linesOf(k!), n) != null) setLines(k!, withDoubling(linesOf(k!), n, '', 0));
       } else if (ch.kind === 'new') {
         doubles = [...doubles.filter(d => !(d.personnelId === owner && d.n === n)), { personnelId: owner, n, section: ch.vals.section, ...seat(ch.vals.seat) }];
-        if (k && cents(ch.vals.fee) > 0) setLines(k, withDoubling(linesOf(k), n, ch.vals.section, cents(ch.vals.fee)));
+        if (cents(ch.vals.fee) > 0) {
+          if (k) setLines(k, withDoubling(linesOf(k), n, ch.vals.section, cents(ch.vals.fee)));
+          else {
+            // Their first row was typed in this same pass: the doubling goes on the contract being drafted.
+            const draft = created.get(owner);
+            if (draft) draft.lineItems = withDoubling(draft.lineItems as ContractLineItem[] | undefined, n, ch.vals.section, cents(ch.vals.fee));
+          }
+        }
       } else if (ch.field === 'section' || ch.field === 'seat') {
         const d = seatOf(owner, n);
         if (d) {
@@ -345,12 +353,14 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
       if (v.phone) patch(contact, ch.id, { phone: v.phone });
       const ref = db.collection('contracts').doc();
       const fee = cents(v.fee), cart = cents(v.cartage);
-      creates.push([ref, {
+      const draft: Record<string, unknown> = {
         personnelId: ch.id, personnelName: toLastFirst(v.name), category: 'chair', position: 'Section', section: v.section, ...seat,
         ensembleIds: concert.ensembleIds ?? [], eventIds: [concert.id], startDate: concert.date, endDate: concert.date,
         baseRateCents: fee, baseRateBasis: 'flat', ...(cart > 0 ? { lineItems: withCartage([], cart) } : {}),
         status: 'Draft', createdAt: Date.now(), ...by,
-      }]);
+      };
+      created.set(ch.id, draft);
+      creates.push([ref, draft]);
       if (v.confirmed) { saidYes.add(ch.id); cpTouched = true; }
       if (ch.paidOn && fee + cart > 0) pay({ id: ref.id, personnelId: ch.id }, fee + cart, ch.paidOn, 0);
       continue;

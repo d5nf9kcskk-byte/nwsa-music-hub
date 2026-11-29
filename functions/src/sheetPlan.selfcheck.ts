@@ -541,6 +541,15 @@ assert(planSheetSync([['Name', 'Email', 'Section'], ['Ada Whitlock', 'ada@exampl
     assert(s.e.hub.length === 1 && s.e.hub[0].kind === 'off' && s.e.hub[0].id === 'hubMia', `her first row deleted: one change: ${JSON.stringify(s.e.hub)}`);
     assert(!s.grid.some(r => r[2] === 'Mia Doe') && !s.model.players.some(p => p.id.startsWith('hubMia')), 'and her Flute row goes in the same pass');
     settles(s, 'blocks first row deleted');
+    // Someone new, typed into two sections at once: one new player and their second seat.
+    const g2 = s.grid.map(r => [...r]);
+    g2.splice(g2.findIndex(r => r[0] === 'Flute') + 1, 0, ['', 3, 'Zoe Kim', 'zoe@example.org', 30]);
+    g2.splice(g2.findIndex(r => r[0] === 'Oboe') + 1, 0, ['', 3, 'Zoe Kim', 'zoe@example.org', 250]);
+    s = pass(g2, s.model, s.base);
+    const zoe = s.e.hub.filter(c => c.kind === 'new');
+    assert(zoe.length === 2 && zoe[0].kind === 'new' && zoe[1].kind === 'new' && zoe[1].id === `${zoe[0].id}#2` && zoe[1].vals.fee === '250',
+      `one new Zoe, and her Oboe row is her second seat: ${JSON.stringify(zoe)}`);
+    settles(s, 'blocks typed twice');
   }
 
   // Merged sections with no color key are refused, not guessed.

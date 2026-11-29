@@ -434,6 +434,7 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   }
   // Pass 2: rows without one, matched once inside their own section; the
   // rest are players typed into the sheet.
+  const typedSeats: { owner: string; name: string; sec: string }[] = [];
   for (let r = h + 1; r < grid.length; r++) {
     if ((text(at(r, 'id')) && !copies.has(r)) || typedIn.has(r)) continue;
     const name = text(at(r, 'name'));
@@ -456,10 +457,13 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
       .concat(cands.filter(p => nameKey(p.name) === nameKey(name))))];
     if (hit.length === 1) { paired.add(hit[0].id); rowOf.set(hit[0].id, r); firstMeeting.add(r); continue; }
     if (!opts.newId) { out.counts.unknown++; problems.push({ r, why: 'The Hub does not know this row, so it left it alone.' }); if (copies.has(r)) out.cells.push({ r, c: col.id, v: '' }); continue; }
-    // Someone already on this concert, typed into a section they do not sit in: a second seat.
-    const owners = [...new Set(model.players.filter(p => nameKey(p.name) === nameKey(name)).map(p => ownerOf(p.id)))];
+    // Someone already on this concert (or typed in above, this pass), typed into a section
+    // they do not sit in: a second seat.
+    const seats = [...model.players.map(p => ({ owner: ownerOf(p.id), name: p.name, sec: p.section })), ...typedSeats]
+      .filter(x => nameKey(x.name) === nameKey(name));
+    const owners = [...new Set(seats.map(x => x.owner))];
     if (owners.length === 1) {
-      if (model.players.some(p => ownerOf(p.id) === owners[0] && sectionKey(p.section) === sectionKey(label(r)))) {
+      if (seats.some(x => sectionKey(x.sec) === sectionKey(label(r)))) {
         // Their name twice in one section: a pasted copy, not a second person.
         out.counts.unknown++; problems.push({ r, why: 'This player already has a row in this section, so the Hub left this one alone.' });
         if (copies.has(r)) out.cells.push({ r, c: col.id, v: '' });
@@ -467,12 +471,14 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
       }
       const id = `${owners[0]}#${nextN(owners[0])}`;
       typedIn.set(r, { id, join: false });
+      typedSeats.push({ owner: owners[0], name, sec: label(r) });
       paired.add(id);
       continue;
     }
     const known = [...roster.values()].filter(p => !paired.has(p.id) && nameKey(p.name) === nameKey(name));
     const id = known.length === 1 ? known[0].id : opts.newId();
     typedIn.set(r, { id, join: known.length === 1 });
+    typedSeats.push({ owner: id, name, sec: label(r) });
     paired.add(id);
   }
 

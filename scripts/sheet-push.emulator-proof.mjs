@@ -272,13 +272,25 @@ check(`typed into another section: his second seat, at the typed fee (${JSON.str
   felixes === 1 && cp.doubles.some(d => d.personnelId === 'pNew' && d.section === 'Violin 1' && d.seat === 2)
   && (await kLines('kNew')).some(l => l.type === 'Doubling' && l.amountCents === 3000) && rowOf(`pNew#${cp.doubles.find(d => d.personnelId === 'pNew').n}`) > 0);
 check('and settled', /^Up to date/.test(await pushConcert()));
+// Someone new typed into two sections at once: one player, a Draft carrying the doubling fee.
+grid.splice(grid.findIndex(r => r[0] === 'Flute'), 0, ['', 3, 'Uma Vale', 'uma@example.org', '', '', 250, '', '', '', 'Violin 1']);
+grid.splice(grid.length, 0, ['', 4, 'Uma Vale', 'uma@example.org', '', '', 20, '', '', '', 'Flute']);
+await ring(db, SHEET, GID, []);
+const umas = (await db.collection('personnel').where('name', '==', 'Vale, Uma').get()).docs;
+const umaK = umas.length === 1 && (await db.collection('contracts').where('personnelId', '==', umas[0].id).get()).docs.map(d => d.data());
+cp = (await db.doc('concertPersonnel/nyc').get()).data();
+check(`typed into two sections at once: one Uma, her Flute seat, its fee on her draft (${JSON.stringify(umaK && umaK.map(k => [k.baseRateCents, k.lineItems]))})`,
+  umas.length === 1 && umaK.length === 1 && umaK[0].baseRateCents === 25000 && umaK[0].lineItems?.[0]?.id === 'double-2' && umaK[0].lineItems[0].amountCents === 2000
+  && cp.doubles.some(d => d.personnelId === umas[0].id && d.section === 'Flute'));
 // Their extra rows deleted in the sheet: only those seats come off, and their doubling lines with them.
-for (const id of [`pNew#${cp.doubles.find(d => d.personnelId === 'pNew').n}`, 'pAda#2']) grid.splice(rowOf(id), 1);
+// (Uma's first row goes too: she comes off the concert, every seat of hers with her.)
+for (const id of [`pNew#${cp.doubles.find(d => d.personnelId === 'pNew').n}`, 'pAda#2', umas[0].id]) grid.splice(rowOf(id), 1);
 await ring(db, SHEET, GID, []);
 cp = (await db.doc('concertPersonnel/nyc').get()).data();
 check('extra rows deleted: the seats and their doubling lines go, the players stay', cp.doubles.length === 0
   && !(await kLines('kAda')).length && JSON.stringify((await kLines('kNew')).map(l => l.type)) === '["Cartage"]'
-  && rowOf('pAda') > 0 && rowOf('pNew') > 0);
+  && rowOf('pAda') > 0 && rowOf('pNew') > 0 && rowOf(`${umas[0].id}#2`) < 0
+  && (await db.collection('contracts').where('personnelId', '==', umas[0].id).get()).empty);
 check('and settled', /^Up to date/.test(await pushConcert()));
 
 // 9. Bound by gid: renaming the tab changes nothing; Sheet1 is never touched, and a ring for it is ignored.
