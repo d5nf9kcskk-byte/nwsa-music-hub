@@ -2,7 +2,7 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { memberView, partIsMine, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { memberView, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -51,6 +51,41 @@ check(partIsMine({ label: 'Harp' }, me('Harp', 1)), 'Harp');
 check(!partIsMine({ label: 'Bassoon 1' }, me('Bass', 1)), 'a bassist does not get the bassoon part');
 check(!partIsMine({ label: 'Score', role: 'score' }, me('Violin I', 1)), 'the score is nobody\'s chair');
 check(partIsMine({ label: 'Trumpet 1' }, me('', 1, 'Trumpet')), 'no section: the instrument decides');
+
+// ── A doubler's parts (#doubling) ──
+const card = ['Score', 'Flute 1', 'Flute 2', 'Piccolo', 'Oboe 1', 'Violins I', 'Violins II', 'Violas', 'Cellos', 'Basses', 'Horn 3-4', 'Trumpet 1', 'Harp', 'Solo Violin', 'Bassoon 1']
+  .map(label => ({ label, role: label === 'Score' ? 'score' : 'part' }));
+const labels = (r: { part: { label: string } }[]) => r.map(x => x.part.label).join();
+const flute2 = { section: 'Flute', instrument: 'Flute', seat: 2 };
+const both = partsForPlayer(card, playerSeats(flute2, [{ section: 'Piccolo' }]));
+check(labels(both) === 'Flute 2,Piccolo', `a doubler gets both sections' parts (got ${labels(both)})`);
+check(both.find(x => x.part.label === 'Flute 2')?.seat === flute2 && both.find(x => x.part.label === 'Piccolo')?.seat.section === 'Piccolo', 'each part names the seat it is for');
+check(labels(partsForPlayer(card, playerSeats(flute2, [{ section: 'Piccolo', seat: 1 }]))) === 'Flute 2,Piccolo', 'an extra seat carries no instrument: Piccolo seat 1 does not pick up Flute 1');
+check(labels(partsForPlayer(card, playerSeats(null, [{ section: 'Piccolo' }]))) === 'Piccolo', 'no roster row: only the extra seat');
+// With only the roster seat it is exactly the old answer (the formula MemberApp used, kept verbatim).
+const oldMine = (person: Parameters<typeof partIsMine>[1]) => card.filter(part => person && partIsMine(part, person));
+for (const person of [flute2, me('Violin I', 5), me('Violin II', 1), me('Bass', 2), me('Horn', 4), me('Solo Violin', 1), me('', 1, 'Trumpet'), me('Harp', 1), me('Cello', 4)]) {
+  check(labels(partsForPlayer(card, playerSeats(person, []))) === oldMine(person).map(p => p.label).join(), `a non-doubler's parts are unchanged (${person.section || person.instrument})`);
+}
+
+// ── The seats a player is shown: their own doubles, three keys, nothing else ──
+const sv = memberView('p1', { name: 'Pat Example' }, undefined, [], [], [
+  { id: 'e1', data: { saidYes: ['p1', 'p2'], sections: [{ name: 'Flute', needed: 2 }], doubles: [
+    { personnelId: 'p1', n: 2, section: 'Piccolo' },
+    { personnelId: 'p2', n: 2, section: 'Alto Flute', seat: 1 },
+    { personnelId: 'p1', n: 3, section: 'Alto Flute', seat: 2, note: 'internal' },
+    { personnelId: 'p1', n: 4 }, null, 'junk',
+  ] } },
+  { id: 'e2', data: { doubles: 'not a list' } },
+  { id: 'e3', data: { doubles: [{ personnelId: 'p2', n: 2, section: 'Piccolo' }] } },
+]);
+const seats = sv.seats ?? [];
+check(seats.length === 2 && seats.every(x => x.eventId === 'e1'), `only this player's doubles (got ${JSON.stringify(seats)})`);
+check(seats[0].section === 'Piccolo' && seats[0].seat === undefined && seats[1].seat === 2, 'section and seat come through');
+check(seats.every(x => Object.keys(x).every(k => (MEMBER_SEAT_KEYS as readonly string[]).includes(k))), 'a seat carries only eventId, section, seat');
+const st = JSON.stringify(sv);
+for (const secret of ['p2', 'saidYes', 'needed', 'internal', '"n"']) check(!st.includes(secret), `"${secret}" is not in the view`);
+check(JSON.stringify(memberView('p1', undefined, undefined, [], []).seats) === '[]', 'no concerts: no seats');
 
 if (failures) { console.error(`member view self-check: ${failures} failure(s)`); process.exit(1); }
 console.log('member view self-check: ok');

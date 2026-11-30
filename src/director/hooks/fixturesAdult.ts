@@ -343,6 +343,9 @@ export const FIXTURE_CONCERT_PERSONNEL: ConcertPersonnel[] = __ORG_PERSONNEL__ &
     { name: 'Percussion', needed: 1 }, { name: 'Harp', needed: 1 },
   ],
   saidYes: FIXTURE_PERSONNEL.filter(p => p.section && !['fx-p10', 'fx-p15', 'fx-p23'].includes(p.id)).map(p => p.id),
+  // The second flute also plays Piccolo on this concert (#doubling), so the
+  // player home (`?role=member`) shows a doubler's parts.
+  doubles: [{ personnelId: 'fx-p02', n: 2, section: 'Piccolo' }],
 }] : [];
 
 // Roll at tonight's rehearsal, part way through: winds, brass and percussion

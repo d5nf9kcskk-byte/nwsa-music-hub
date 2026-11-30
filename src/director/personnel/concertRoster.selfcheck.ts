@@ -64,9 +64,9 @@ const pieces = [
   { id: 'w', title: 'Waltz', memberParts: [{ label: 'Score', role: 'score' as const, path: '', sha256: '' }, { label: 'Violins I', role: 'part' as const, path: '', sha256: '' }] },
   { id: 'z', title: 'Not on it', memberParts: [{ label: 'Violins I', role: 'part' as const, path: '', sha256: '' }] },
 ];
-assert(partsFor(pieces, concert, { section: 'Violin 1', seat: 3 }).map(x => x.piece).join() === 'Waltz,March', 'violin parts, program order');
-assert(partsFor(pieces, concert, { section: 'Flute', seat: 2 }).map(x => x.label).join() === 'Flute 2', 'flute 2 by seat');
-assert(partsFor(pieces, concert, { section: 'Flute', seat: 1 }).length === 0, 'flute 1 gets no flute 2 part');
+assert(partsFor(pieces, concert, [{ section: 'Violin 1', seat: 3 }]).map(x => x.piece).join() === 'Waltz,March', 'violin parts, program order');
+assert(partsFor(pieces, concert, [{ section: 'Flute', seat: 2 }]).map(x => x.label).join() === 'Flute 2', 'flute 2 by seat');
+assert(partsFor(pieces, concert, [{ section: 'Flute', seat: 1 }]).length === 0, 'flute 1 gets no flute 2 part');
 
 // 7. Doubling (#doubling): Mia sits on Piccolo and also on Flute. She is one
 //    person and fills a chair in each section; her pay is her fee plus one

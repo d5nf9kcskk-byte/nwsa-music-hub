@@ -362,9 +362,17 @@ repaints that row (or, if it is in another section, clears its Hub ID and
 gives them a new row). And a player's row pasted twice into one section used
 to create a second person; it is now left alone with a note.
 
-Not done: the player's own Parts list (member side) still matches only their
-roster section, so a doubler does not see the second section's parts there
-yet. The staff card's Parts tab does show both.
+**The player's own parts** (2026-11-30, plan
+`docs/superpowers/plans/2026-11-29-aiso-part-assignment.md` step 1). A
+doubler's page now shows the second section's parts too, under "Also on
+<section>", for that concert's pieces and at its rehearsals. `memberHome`
+reads `concertPersonnel` with the Admin SDK and projects only the player's
+own extra seats (`seats`: `eventId`, `section`, `seat`), never `saidYes`,
+`sections` or anyone else's seat; the member still has no read on
+`concertPersonnel`. `partsForPlayer()` in `src/shared/memberView.ts` is the
+ONE answer for the player page and the staff card. An extra seat carries no
+instrument, so a flutist doubling Piccolo seat 1 is not handed Flute 1 (the
+staff card used to do that). Pinned in `memberView.selfcheck.ts`.
 
 ## Musicians and Schedule tabs (2026-11-26)
 

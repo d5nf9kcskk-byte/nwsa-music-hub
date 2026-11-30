@@ -11,7 +11,7 @@
  *                   staff upload until it has made the person's record, so
  *                   uploads need it. Re-exported unchanged from index.ts.
  *   passwordSetup   a player's invitation and own password (#member-sign-in).
- *   memberHome      a player's own roster row, contracts and payments, as a
+ *   memberHome      a player's own roster row, contracts, payments and extra seats, as a
  *                   projection (src/shared/memberView.ts).
  *   memberMailSend / memberMailStatus / officeMessageSent
  *                   tracked broadcasts, their delivery status, and the office
@@ -253,15 +253,19 @@ export const memberHome = https.onRequest(async (req, res) => {
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
     const db = getFirestore();
-    const [person, contact, contracts, payments] = await Promise.all([
+    const [person, contact, contracts, payments, concerts] = await Promise.all([
       db.doc(`personnel/${personnelId}`).get(),
       db.doc(`personnelContacts/${personnelId}`).get(),
       db.collection('contracts').where('personnelId', '==', personnelId).get(),
       db.collection('payments').where('personnelId', '==', personnelId).get(),
+      // Their extra seats (#doubling). memberView keeps only this player's own
+      // doubles; the member still has no read on concertPersonnel.
+      // ponytail: whole collection (a season is a few dozen docs); scope by
+      // date if it ever grows past a few hundred.
+      db.collection('concertPersonnel').get(),
     ]);
-    const view = memberView(personnelId, person.data(), contact.data(),
-      contracts.docs.map(d => ({ id: d.id, data: d.data() })),
-      payments.docs.map(d => ({ id: d.id, data: d.data() })));
+    const docs = (q: typeof contracts) => q.docs.map(d => ({ id: d.id, data: d.data() }));
+    const view = memberView(personnelId, person.data(), contact.data(), docs(contracts), docs(payments), docs(concerts));
     res.status(200).json({ ok: true, view });
   } catch (err) {
     console.error('memberHome failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');

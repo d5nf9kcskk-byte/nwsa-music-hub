@@ -1,5 +1,5 @@
 import { scoreOrderRank, lastName } from '../scoreOrder.ts';
-import { partIsMine } from '../../shared/memberView.ts';
+import { partsForPlayer, type PlayerSeat } from '../../shared/memberView.ts';
 import { calledIds } from './personnelOrder.ts';
 import type { DoubleSeat } from './doubling.ts';
 import type { CalendarEvent, ConcertPersonnel, Contract, Personnel, RepertoirePiece } from '../types.ts';
@@ -102,15 +102,16 @@ export function usualFeeCents(contracts: Contract[]): number | undefined {
   return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
 }
 
-/** The parts of this concert's pieces that are this player's chair. */
+/** The parts of this concert's pieces for this player's seats (`playerSeats`:
+ *  roster row plus doubles), through the player page's own `partsForPlayer`. */
 export function partsFor(
   pieces: Pick<RepertoirePiece, 'id' | 'title' | 'eventIds' | 'memberParts'>[],
   concert: Pick<CalendarEvent, 'id' | 'pieceIds'>,
-  me: Pick<Personnel, 'section' | 'instrument' | 'seat'>,
+  seats: PlayerSeat[],
 ): { piece: string; label: string }[] {
   const order = concert.pieceIds ?? [];
   return pieces
     .filter(p => order.includes(p.id) || p.eventIds?.includes(concert.id))
     .sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999))
-    .flatMap(p => (p.memberParts ?? []).filter(part => partIsMine(part, me)).map(part => ({ piece: p.title, label: part.label })));
+    .flatMap(p => partsForPlayer(p.memberParts ?? [], seats).map(({ part }) => ({ piece: p.title, label: part.label })));
 }

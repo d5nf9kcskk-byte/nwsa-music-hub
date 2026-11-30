@@ -39,12 +39,20 @@ function pick(d: Doc, keys: readonly string[]): Doc {
   return out;
 }
 
+/** One extra seat a player doubles on, on one concert (#doubling): their own
+ *  `concertPersonnel/{eventId}.doubles` entries and nothing else of that doc
+ *  (never `saidYes`, `sections` or anyone else's seat). */
+export const MEMBER_SEAT_KEYS = ['eventId', 'section', 'seat'] as const;
+export interface MemberSeat { eventId: string; section: string; seat?: number }
+
 export interface MemberView {
   personnelId: string;
   person: Doc | null;
   contact: Doc;
   contracts: Doc[];
   payments: Doc[];
+  /** Absent from a function deployed before #doubling: read it as `[]`. */
+  seats?: MemberSeat[];
 }
 
 /**
@@ -58,6 +66,7 @@ export function memberView(
   contact: Doc | undefined,
   contracts: { id: string; data: Doc }[],
   payments: { id: string; data: Doc }[],
+  concerts: { id: string; data: Doc }[] = [],
 ): MemberView {
   const mine = contracts.filter(c => c.data.personnelId === personnelId
     && MEMBER_CONTRACT_STATUSES.includes(String(c.data.status)));
@@ -70,6 +79,10 @@ export function memberView(
     payments: payments
       .filter(p => p.data.personnelId === personnelId && shown.has(String(p.data.contractId)))
       .map(p => ({ id: p.id, ...pick(p.data, MEMBER_PAYMENT_KEYS) })),
+    seats: concerts.flatMap(c => (Array.isArray(c.data.doubles) ? c.data.doubles as unknown[] : [])
+      .filter((d): d is Doc => !!d && typeof d === 'object'
+        && (d as Doc).personnelId === personnelId && typeof (d as Doc).section === 'string')
+      .map(d => pick({ eventId: c.id, section: d.section, seat: typeof d.seat === 'number' ? d.seat : undefined }, MEMBER_SEAT_KEYS) as unknown as MemberSeat)),
   };
 }
 
@@ -112,4 +125,29 @@ export function partIsMine(
   // "Horn 3-4" names two seats; any one of them is enough.
   if (sectionNums.length) return sectionNums.some(n => labelNums.includes(n));
   return me.seat != null && labelNums.includes(String(me.seat));
+}
+
+/** One of a player's seats on a concert: their roster row, or a section they double in. */
+export type PlayerSeat = { section?: string; instrument?: string; seat?: number };
+
+/**
+ * A player's seats on one concert: the roster row first (as is, so callers can
+ * tell it apart by identity), then each extra seat. An extra seat carries no
+ * instrument: a flutist doubling on Piccolo, seat 1, must not pick up Flute 1.
+ */
+export function playerSeats(person: PlayerSeat | null | undefined, doubles: { section: string; seat?: number }[]): PlayerSeat[] {
+  return [...(person ? [person] : []), ...doubles.map(d => ({ section: d.section, seat: d.seat }))];
+}
+
+/**
+ * The ONE answer to which parts of a piece a player gets (#doubling): each part
+ * once, with the first of their seats it belongs to. The player's page, the
+ * staff player card and (later) the Parts view all ask this, so they cannot
+ * disagree. With only the roster seat it is exactly `partIsMine`.
+ */
+export function partsForPlayer<P extends { label: string; role?: string }>(parts: P[], seats: PlayerSeat[]): { part: P; seat: PlayerSeat }[] {
+  return parts.flatMap(part => {
+    const seat = seats.find(s => partIsMine(part, s));
+    return seat ? [{ part, seat }] : [];
+  });
 }

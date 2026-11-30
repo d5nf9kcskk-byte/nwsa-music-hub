@@ -2,7 +2,7 @@ import '../director.css';
 import '../uiUpdates.css';
 import '../dirShell.css';
 import '../personnel/personnel.css';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { LogOut, CalendarClock, Music, ClipboardSignature, Wallet, FileDown, MapPin } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
@@ -11,9 +11,9 @@ import { useEvents } from '../hooks/useEvents';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import {
-  FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
+  FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
 } from '../hooks/fixturesAdult';
-import { memberView, partIsMine, type MemberView } from '../../shared/memberView';
+import { memberView, partsForPlayer, playerSeats, type MemberView } from '../../shared/memberView';
 import { clearParts, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds, seatLabel } from '../personnel/personnelOrder';
 import { contractTotalCents, formatCents, paidCents, payState } from '../personnel/contractMoney';
@@ -37,7 +37,8 @@ import { useSystemDark } from '../../public/theme';
  *   • my parts: the members-only Storage path the Bottega ingest writes,
  *     opened through the signed-in session (getBlob), never a download URL.
  *     Every member may open any part (storage.rules says why); this screen
- *     shows a player their own chair's (partIsMine).
+ *     shows a player their own chair's (partsForPlayer), including a section
+ *     they double in on that concert (`view.seats`, #doubling).
  * In a fixture build the same projection runs over the fixture roster, for
  * the second flute (`?role=member`).
  *
@@ -62,7 +63,8 @@ function fixtureView(): MemberView {
     FIXTURE_PERSONNEL.find(p => p.id === id) as unknown as Record<string, unknown> | undefined,
     FIXTURE_PERSONNEL_CONTACTS[id] as unknown as Record<string, unknown> | undefined,
     FIXTURE_CONTRACTS.map(c => ({ id: c.id, data: c as unknown as Record<string, unknown> })),
-    FIXTURE_PAYMENTS.map(p => ({ id: p.id, data: p as unknown as Record<string, unknown> })));
+    FIXTURE_PAYMENTS.map(p => ({ id: p.id, data: p as unknown as Record<string, unknown> })),
+    FIXTURE_CONCERT_PERSONNEL.map(c => ({ id: c.id, data: c as unknown as Record<string, unknown> })));
 }
 
 function useMemberView(): { view: MemberView | null; error: string } {
@@ -122,14 +124,23 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
   [events, contracts, personnelId, today]);
   const next = calls[0];
 
-  // My parts: pieces on my coming calls, the ones for my chair.
+  // My parts: pieces on my coming calls, the ones for my chair. A section I
+  // double in on a concert (#doubling) adds its parts for that concert's
+  // pieces, at its rehearsals too; `also` names that section ('' = my own).
   const myParts = useMemo(() => {
     const ids = new Set(calls.flatMap(e => e.pieceIds ?? []));
+    const extra = view?.seats ?? [];
     return pieces
       .filter(p => ids.has(p.id) && p.memberParts?.length)
-      .map(p => ({ piece: p, parts: (p.memberParts ?? []).filter(part => person && partIsMine(part, person)) }))
+      .map(p => {
+        const on = new Set(calls.filter(e => e.pieceIds?.includes(p.id) || p.eventIds?.includes(e.id)).map(e => e.id));
+        const parts = partsForPlayer(p.memberParts ?? [], playerSeats(person, extra.filter(s => on.has(s.eventId))))
+          .map(({ part, seat }) => ({ ...part, also: seat === person ? '' : seat.section ?? '' }))
+          .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
+        return { piece: p, parts };
+      })
       .filter(x => x.parts.length);
-  }, [calls, pieces, person]);
+  }, [calls, pieces, person, view]);
 
   async function download(path: string, label: string, pieceTitle: string): Promise<Uint8Array> {
     if (storage) return new Uint8Array(await (await getBlob(storageRef(storage, path))).arrayBuffer());
@@ -252,14 +263,17 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
                   <div style={muted}>{piece.composer}</div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {parts.map(part => {
+                  {parts.map((part, i) => {
                     const kept = keptByPath.get(part.path);
                     return (
-                      <button key={part.path} className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openPart(part, piece.title); }} disabled={opening === part.path}>
-                        <FileDown size={14} /> {opening === part.path ? 'Opening…' : part.label}
-                        {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: '#b45309', color: '#fff' }}>Updated</span>
-                          : kept ? <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Saved</span> : null}
-                      </button>
+                      <Fragment key={part.path}>
+                        {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 12 }}>Also on {part.also}</div>}
+                        <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openPart(part, piece.title); }} disabled={opening === part.path}>
+                          <FileDown size={14} /> {opening === part.path ? 'Opening…' : part.label}
+                          {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: '#b45309', color: '#fff' }}>Updated</span>
+                            : kept ? <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Saved</span> : null}
+                        </button>
+                      </Fragment>
                     );
                   })}
                 </div>

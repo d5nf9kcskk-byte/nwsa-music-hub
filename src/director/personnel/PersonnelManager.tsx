@@ -28,6 +28,7 @@ import { contractTotalCents, paidCents, formatCents, parseCentsInput } from './c
 import { calledIds } from './personnelOrder';
 import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
+import { playerSeats } from '../../shared/memberView';
 import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor, type SectionCard, type SeatRow } from './concertRoster';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, SheetLink as SheetLinkDoc } from '../types';
@@ -381,7 +382,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           payments={payments.filter(p => p.personnelId === open.id)}
           saidYes={saidYes.has(open.id)}
           sections={sectionNames}
-          parts={concert ? [open, ...doubles.filter(d => d.personnelId === open.id)].flatMap(s => partsFor(pieces, concert, { ...open, section: s.section, seat: s.seat })) : []}
+          parts={concert ? partsFor(pieces, concert, playerSeats(open, doubles.filter(d => d.personnelId === open.id))) : []}
           extraSeats={concert ? doubles.filter(d => d.personnelId === open.id) : []}
           onAddSeat={section => addSeat(open.id, section)}
           onChangeSeat={changeSeat}
