@@ -20,6 +20,14 @@ const ORG_ID = process.env.VITE_ORG || 'nwsa';
 const ORG: OrgConfig = JSON.parse(
   readFileSync(resolve(ROOT, 'config', 'orgs', `${ORG_ID}.json`), 'utf8'),
 );
+// hub2.forEveryoneFrom (#hub2-date): the new look turns itself on for everyone
+// on that date in the org's own timezone. The hourly deploy cron rebuilds, so
+// the first build on or after the date flips forEveryone. Before it, the build
+// is byte-identical to one without the field (determinism contract).
+if (ORG.hub2?.forEveryoneFrom) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: ORG.timezone }).format(new Date());
+  if (today >= ORG.hub2.forEveryoneFrom) ORG.hub2.forEveryone = true;
+}
 const BASE = ORG.basePath;
 
 /**
