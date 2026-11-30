@@ -309,4 +309,15 @@ and a read-only Parts tab on the sheet.
 
 ## Grant's answers
 
-(Filled in after the questions are asked.)
+Asked 2026-11-29. All four went with the recommendation:
+
+1. **Inside Personnel.** A "Parts" view on each concert. No new menu area.
+2. **Just Grant and the personnel manager for now** (Owner and Director).
+   No conductor role and no new kind of sign-in. A conductor without pay
+   stays in "Later, only if Grant says so".
+3. **Hub only.** Nothing about part changes goes to the Google Sheet.
+4. **A note on the player's page** ("Assigned for this concert"). No email.
+
+So the plan above stands as written: Step 1 (the doubler fix) can go first
+on its own, then Step 2 (store and honour part changes), then Step 3 (the
+Parts view). Each deploy and site publish still needs Grant's yes.
