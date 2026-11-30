@@ -11,11 +11,11 @@
   "ensembleIds": ["class-college-string-pedagogy"],
   "description": "Live peer teaching in class. Fault cards and follow-up questions are drawn in the room.",
   "rubric": [
-    { "id": "diagnosis", "label": "Diagnosis", "max": 4 },
-    { "id": "why", "label": "The why", "max": 4 },
-    { "id": "fix", "label": "The fix", "max": 4 },
-    { "id": "result", "label": "Result", "max": 4 },
-    { "id": "followup-principle", "label": "Follow-up: principle", "max": 4 },
-    { "id": "followup-applied", "label": "Follow-up: applied", "max": 4 }
+    { "id": "diagnosis", "label": "Diagnosis", "max": 5 },
+    { "id": "why", "label": "The why", "max": 5 },
+    { "id": "fix", "label": "The fix", "max": 5 },
+    { "id": "result", "label": "Result", "max": 5 },
+    { "id": "followup-principle", "label": "Follow-up: principle", "max": 5 },
+    { "id": "followup-applied", "label": "Follow-up: applied", "max": 5 }
   ]
 }
