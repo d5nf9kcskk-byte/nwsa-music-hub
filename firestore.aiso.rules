@@ -1771,7 +1771,7 @@ service cloud.firestore {
       allow create, update: if isStaff()
         && exists(/databases/$(database)/documents/events/$(eventId))
         && request.resource.data.keys().hasOnly([
-             'sections', 'saidYes', 'doubles', 'updatedAt', 'updatedBy', 'updatedByRole',
+             'sections', 'saidYes', 'doubles', 'partHolders', 'updatedAt', 'updatedBy', 'updatedByRole',
            ])
         && (!('sections' in request.resource.data)
             || (request.resource.data.sections is list && request.resource.data.sections.size() <= 40))
@@ -1779,7 +1779,12 @@ service cloud.firestore {
             || (request.resource.data.saidYes is list && request.resource.data.saidYes.size() <= 300))
         // A player's extra seats on this concert (#doubling): { personnelId, n, section, seat? }.
         && (!('doubles' in request.resource.data)
-            || (request.resource.data.doubles is list && request.resource.data.doubles.size() <= 100));
+            || (request.resource.data.doubles is list && request.resource.data.doubles.size() <= 100))
+        // Who plays a part on one piece at this concert (#part-assignment):
+        // { pieceId, label, personnelIds }. Rules cannot reach inside the list's
+        // maps; memberView.ts re-checks the shape before a player sees any of it.
+        && (!('partHolders' in request.resource.data)
+            || (request.resource.data.partHolders is list && request.resource.data.partHolders.size() <= 600));
       allow delete: if isStaff();
     }
 

@@ -122,6 +122,11 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} gives a player a second seat on a concert`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: [{ personnelId: 'p1', n: 2, section: 'Flute', seat: 3 }] }));
   await expect(`${who} cannot store extra seats as text`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: 'p1 Flute 3' }));
   await expect(`${who} cannot store 101 extra seats`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: Array.from({ length: 101 }, (_, i) => ({ personnelId: `p${i}`, n: 2, section: 'Flute' })) }));
+  await expect(`${who} gives a part to a player on one piece`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: [{ pieceId: 'mozart', label: 'Clarinet 1', personnelIds: ['p2'] }, { pieceId: 'mozart', label: 'Clarinet 2', personnelIds: [] }] }));
+  await expect(`${who} saves part changes beside the other fields`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { ...concert, partHolders: [], updatedAt: 1, updatedBy: who, updatedByRole: 'director' }));
+  await expect(`${who} cannot store part changes as text`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: 'Clarinet 1 to p2' }));
+  await expect(`${who} cannot store 601 part changes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: Array.from({ length: 601 }, (_, i) => ({ pieceId: 'mozart', label: `Part ${i}`, personnelIds: [] })) }));
+  await expect(`${who} reads part changes back`, 'allow', call(who, 'GET', '/concertPersonnel/concert-1'));
   await expect(`${who} cannot store 301 said-yes ids`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: Array.from({ length: 301 }, (_, i) => `p${i}`) }));
 }
 await expect('director deletes a concert link', 'allow', call('director', 'DELETE', '/concertPersonnel/concert-1'));
@@ -138,6 +143,7 @@ for (const who of ['teacher', 'unlisted', 'nobody']) {
   await expect(`${who} cannot register the Musicians tab`, 'deny', call(who, 'PATCH', '/sheetLinks/musicians__roster', { spreadsheetId: link.spreadsheetId, sheetId: 77, kind: 'musicians' }));
   await expect(`${who} cannot register a Schedule tab`, 'deny', call(who, 'PATCH', '/sheetLinks/schedule__2026-27', { spreadsheetId: link.spreadsheetId, sheetId: 77, kind: 'schedule', season: '2026-27' }));
   await expect(`${who} cannot give a player a second seat`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: [{ personnelId: 'p9', n: 2, section: 'Flute' }] }));
+  await expect(`${who} cannot give anyone a part`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: [{ pieceId: 'mozart', label: 'Clarinet 1', personnelIds: ['p9'] }] }));
   await expect(`${who} cannot change who said yes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: ['p9'] }));
   await expect(`${who} cannot delete a concert link`, 'deny', call(who, 'DELETE', '/concertPersonnel/concert-1'));
 }

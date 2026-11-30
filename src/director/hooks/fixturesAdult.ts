@@ -346,6 +346,9 @@ export const FIXTURE_CONCERT_PERSONNEL: ConcertPersonnel[] = __ORG_PERSONNEL__ &
   // The second flute also plays Piccolo on this concert (#doubling), so the
   // player home (`?role=member`) shows a doubler's parts.
   doubles: [{ personnelId: 'fx-p02', n: 2, section: 'Piccolo' }],
+  // And takes the first flute part on The Blue Danube (#part-assignment), so
+  // the Parts view shows a change and the player home an assigned part.
+  partHolders: [{ pieceId: 'fx-blue-danube', label: 'Flute 1', personnelIds: ['fx-p02'] }],
 }] : [];
 
 // Roll at tonight's rehearsal, part way through: winds, brass and percussion

@@ -4,7 +4,7 @@ import { db } from '../firebase';
 import { watchCollection } from '../../shared/watchCollection';
 import { trackWrite } from '../writeStatus';
 import { currentDirectorName, currentDirectorRole } from '../currentDirector';
-import type { ConcertPersonnel, SheetLink } from '../types';
+import type { ConcertPersonnel, PartHolder, SheetLink } from '../types';
 import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
 import { FIXTURE_CONCERT_PERSONNEL } from './fixturesAdult';
@@ -66,6 +66,14 @@ export function useConcertPersonnel() {
     await trackWrite('Second seat', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { doubles: clean, ...stamps() }, { merge: true }));
   }
 
+  /** Replace the concert's part changes (#part-assignment), whole, like the doubles. */
+  async function savePartHolders(eventId: string, holders: PartHolder[]) {
+    const clean = holders.map(h => ({ pieceId: h.pieceId, label: h.label, personnelIds: [...new Set(h.personnelIds)] }));
+    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, { partHolders: clean }); return; }
+    const dbRef = db;
+    await trackWrite('Part change', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { partHolders: clean, ...stamps() }, { merge: true }));
+  }
+
   /** Register a sheet tab as this concert's roster (bound by its gid), or,
    *  with null, unlink it. The registry: `sheetLinks/concertRoster__<id>`. */
   async function linkSheet(concertId: string, tab: { spreadsheetId: string; sheetId: number } | null) {
@@ -77,5 +85,5 @@ export function useConcertPersonnel() {
   }
 
   const sheetLinks = fixtures ? fxApply('sheetLinks', [] as SheetLink[]) : links;
-  return { concertDocs: all, sheetLinks, saveSections, setSaidYes, saveDoubles, linkSheet };
+  return { concertDocs: all, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, linkSheet };
 }

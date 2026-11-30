@@ -2032,6 +2032,8 @@ export interface Payment {
  * is the contracts that call them (`calledIds()` in personnel/personnelOrder).
  * Owner/Director only, exact key allowlist in firestore.rules.
  */
+export interface PartHolder { pieceId: string; label: string; personnelIds: string[] }
+
 export interface ConcertPersonnel {
   id: string;
   /** Sections in the sheet's order. `needed` is the "/12" in "Violin 1 · 12/12";
@@ -2043,6 +2045,11 @@ export interface ConcertPersonnel {
    *  (#doubling, personnel/doubling.ts). `n` (2, 3, …) is permanent: it names
    *  the sheet row (`<personnelId>#<n>`) and the contract's `double-<n>` line. */
   doubles?: { personnelId: string; n: number; section: string; seat?: number }[];
+  /** Part changes for this concert (#part-assignment): each entry REPLACES the
+   *  usual holders of one part on one piece (`[]` = nobody plays it). Keyed by
+   *  the part's label, as on the piece card. Absent = every part as usual.
+   *  Never adds anyone to the concert: that is still the contracts. */
+  partHolders?: PartHolder[];
   updatedAt?: number;
   updatedBy?: string;
   updatedByRole?: StaffRole;

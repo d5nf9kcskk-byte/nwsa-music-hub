@@ -1,7 +1,11 @@
 # AISO: a doubler's parts, and giving a part to a player (plan, 2026-11-29)
 
-Status: PLAN ONLY. No app code, no deploy, no live data. Grant's answers to
-the questions at the end are folded in under "Grant's answers".
+Status: BUILT 2026-11-30 (steps 1 to 3 on `claude/aiso`), not deployed.
+Grant's answers to the questions at the end are folded in under "Grant's
+answers". As built: the arithmetic module is `personnel/partAssignment.ts`
+(not `partsView.ts`: macOS cannot hold it beside `PartsView.tsx`), and
+`partsForPlayer(parts, seats, changes)` takes the piece's changes as
+`{ label, mine }` rather than the raw holders.
 
 Org: AISO (Atlanta International Symphony Orchestra), Firebase project
 `aisymphony-hub`, work branch `claude/aiso`. Built on 8949413 (doubling and

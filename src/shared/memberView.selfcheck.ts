@@ -2,7 +2,7 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { memberView, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { memberView, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -59,7 +59,7 @@ const labels = (r: { part: { label: string } }[]) => r.map(x => x.part.label).jo
 const flute2 = { section: 'Flute', instrument: 'Flute', seat: 2 };
 const both = partsForPlayer(card, playerSeats(flute2, [{ section: 'Piccolo' }]));
 check(labels(both) === 'Flute 2,Piccolo', `a doubler gets both sections' parts (got ${labels(both)})`);
-check(both.find(x => x.part.label === 'Flute 2')?.seat === flute2 && both.find(x => x.part.label === 'Piccolo')?.seat.section === 'Piccolo', 'each part names the seat it is for');
+check(both.find(x => x.part.label === 'Flute 2')?.seat === flute2 && both.find(x => x.part.label === 'Piccolo')?.seat?.section === 'Piccolo', 'each part names the seat it is for');
 check(labels(partsForPlayer(card, playerSeats(flute2, [{ section: 'Piccolo', seat: 1 }]))) === 'Flute 2,Piccolo', 'an extra seat carries no instrument: Piccolo seat 1 does not pick up Flute 1');
 check(labels(partsForPlayer(card, playerSeats(null, [{ section: 'Piccolo' }]))) === 'Piccolo', 'no roster row: only the extra seat');
 // With only the roster seat it is exactly the old answer (the formula MemberApp used, kept verbatim).
@@ -86,6 +86,37 @@ check(seats.every(x => Object.keys(x).every(k => (MEMBER_SEAT_KEYS as readonly s
 const st = JSON.stringify(sv);
 for (const secret of ['p2', 'saidYes', 'needed', 'internal', '"n"']) check(!st.includes(secret), `"${secret}" is not in the view`);
 check(JSON.stringify(memberView('p1', undefined, undefined, [], []).seats) === '[]', 'no concerts: no seats');
+
+// ── Part changes (#part-assignment) ──
+const cl = [{ label: 'Clarinet 1', role: 'part' }, { label: 'Clarinet 2', role: 'part' }, { label: 'Trumpet 1', role: 'part' }, { label: 'Trumpet 3', role: 'part' }, { label: 'Contrabassoon', role: 'part' }, { label: 'Score', role: 'score' }];
+const cla = { section: 'Clarinet', seat: 1 }, clb = { section: 'Clarinet', seat: 2 }, tp1 = { section: 'Trumpet', seat: 1 }, tp3 = { section: 'Trumpet', seat: 3 };
+const ch = (holders: { label: string; ids: string[] }[], who: string) => holders.map(h => ({ label: h.label, mine: h.ids.includes(who) }));
+const swap = [{ label: 'Clarinet 1', ids: ['b'] }, { label: 'Clarinet 2', ids: ['a'] }];
+check(labels(partsForPlayer(cl, [cla], ch(swap, 'a'))) === 'Clarinet 2' && labels(partsForPlayer(cl, [clb], ch(swap, 'b'))) === 'Clarinet 1', 'clarinets switched: each gets the other\'s part only');
+const cover = [{ label: 'Trumpet 1', ids: ['t3'] }];
+check(labels(partsForPlayer(cl, [tp3], ch(cover, 't3'))) === 'Trumpet 1,Trumpet 3', '3rd covers 1st: 3rd gets both');
+check(labels(partsForPlayer(cl, [tp1], ch(cover, 't1'))) === '', '3rd covers 1st: 1st gets neither');
+check(partsForPlayer(cl, [tp3], ch(cover, 't3'))[0].assigned === true && !partsForPlayer(cl, [tp3], ch(cover, 't3'))[1].assigned, 'a part given by a change is marked assigned; a usual one is not');
+check(labels(partsForPlayer(cl, [cla], ch([{ label: 'Clarinet 1', ids: [] }], 'a'))) === '', '[] gives nobody the part');
+check(labels(partsForPlayer(cl, [{ section: 'Bassoon', seat: 3 }], ch([{ label: 'Contrabassoon', ids: ['bn3'] }], 'bn3'))) === 'Contrabassoon', 'a part nobody matches can be given by hand');
+check(labels(partsForPlayer(cl, [cla], ch([{ label: 'Clarinet 9', ids: ['a'] }], 'a'))) === 'Clarinet 1', 'a change for a label the piece no longer has does nothing');
+check(labels(partsForPlayer(cl, [cla], ch([{ label: 'Score', ids: ['a'] }], 'a'))).indexOf('Score') === -1, 'a change never hands anyone the score');
+
+// What the player is told: whether each change touches them, never who else.
+const pv = memberView('a', { name: 'Robin Sample', section: 'Clarinet', seat: 1 }, undefined, [], [], [
+  { id: 'e1', data: { saidYes: ['a', 'b'], partHolders: [
+    { pieceId: 'mozart', label: 'Clarinet 1', personnelIds: ['b'] },
+    { pieceId: 'mozart', label: 'Clarinet 2', personnelIds: ['a'] },
+    { pieceId: 'mozart', label: 'Trumpet 1', personnelIds: ['t3'] },
+    { pieceId: 'mozart', label: 'Horn 1' }, null, { pieceId: 7, label: 'x', personnelIds: [] },
+  ] } },
+]);
+const pc = pv.partChanges ?? [];
+check(pc.length === 2 && pc.find(x => x.label === 'Clarinet 1')?.mine === false && pc.find(x => x.label === 'Clarinet 2')?.mine === true,
+  `only the changes that touch this player, with mine true/false (got ${JSON.stringify(pc)})`);
+check(pc.every(x => Object.keys(x).every(k => (MEMBER_PART_CHANGE_KEYS as readonly string[]).includes(k))), 'a change carries only eventId, pieceId, label, mine');
+check(!/"b"|"t3"|personnelIds|saidYes/.test(JSON.stringify(pv)), 'no other player\'s id ever leaves');
+check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) === 'Clarinet 2', 'the player page, from the projection alone, agrees with the staff answer');
 
 if (failures) { console.error(`member view self-check: ${failures} failure(s)`); process.exit(1); }
 console.log('member view self-check: ok');

@@ -33,6 +33,8 @@ export const MEMBER_PAYMENT_KEYS = ['contractId', 'amountCents', 'paidOn', 'meth
 /** A Draft was never sent: the player never sees it. */
 export const MEMBER_CONTRACT_STATUSES = ['Sent', 'Signed', 'Countersigned', 'Void'];
 
+const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+
 function pick(d: Doc, keys: readonly string[]): Doc {
   const out: Doc = {};
   for (const k of keys) if (d[k] !== undefined) out[k] = d[k];
@@ -45,6 +47,11 @@ function pick(d: Doc, keys: readonly string[]): Doc {
 export const MEMBER_SEAT_KEYS = ['eventId', 'section', 'seat'] as const;
 export interface MemberSeat { eventId: string; section: string; seat?: number }
 
+/** A part change on one concert (#part-assignment), as the player sees it:
+ *  whether that part is theirs on that piece now. Never who else holds it. */
+export const MEMBER_PART_CHANGE_KEYS = ['eventId', 'pieceId', 'label', 'mine'] as const;
+export interface MemberPartChange { eventId: string; pieceId: string; label: string; mine: boolean }
+
 export interface MemberView {
   personnelId: string;
   person: Doc | null;
@@ -53,6 +60,8 @@ export interface MemberView {
   payments: Doc[];
   /** Absent from a function deployed before #doubling: read it as `[]`. */
   seats?: MemberSeat[];
+  /** Absent from a function deployed before #part-assignment: read it as `[]`. */
+  partChanges?: MemberPartChange[];
 }
 
 /**
@@ -71,6 +80,17 @@ export function memberView(
   const mine = contracts.filter(c => c.data.personnelId === personnelId
     && MEMBER_CONTRACT_STATUSES.includes(String(c.data.status)));
   const shown = new Set(mine.map(c => c.id));
+  const list = (v: unknown): Doc[] => (Array.isArray(v) ? v : []).filter((d): d is Doc => !!d && typeof d === 'object');
+  const seats = concerts.flatMap(c => list(c.data.doubles)
+    .filter(d => d.personnelId === personnelId && typeof d.section === 'string')
+    .map(d => pick({ eventId: c.id, section: d.section, seat: typeof d.seat === 'number' ? d.seat : undefined }, MEMBER_SEAT_KEYS) as unknown as MemberSeat));
+  const me = person ? { section: str(person.section), instrument: str(person.instrument), seat: typeof person.seat === 'number' ? person.seat : undefined } : null;
+  // A change reaches the player only when it touches them: the part is theirs
+  // now, or it is one of their usual parts on that concert (and so taken away).
+  const partChanges = concerts.flatMap(c => list(c.data.partHolders)
+    .filter(h => typeof h.pieceId === 'string' && typeof h.label === 'string' && Array.isArray(h.personnelIds))
+    .map(h => ({ eventId: c.id, pieceId: h.pieceId as string, label: h.label as string, mine: (h.personnelIds as unknown[]).includes(personnelId) }))
+    .filter(h => h.mine || playerSeats(me, seats.filter(x => x.eventId === c.id)).some(x => partIsMine({ label: h.label }, x))));
   return {
     personnelId,
     person: person ? pick(person, MEMBER_PERSON_KEYS) : null,
@@ -79,10 +99,8 @@ export function memberView(
     payments: payments
       .filter(p => p.data.personnelId === personnelId && shown.has(String(p.data.contractId)))
       .map(p => ({ id: p.id, ...pick(p.data, MEMBER_PAYMENT_KEYS) })),
-    seats: concerts.flatMap(c => (Array.isArray(c.data.doubles) ? c.data.doubles as unknown[] : [])
-      .filter((d): d is Doc => !!d && typeof d === 'object'
-        && (d as Doc).personnelId === personnelId && typeof (d as Doc).section === 'string')
-      .map(d => pick({ eventId: c.id, section: d.section, seat: typeof d.seat === 'number' ? d.seat : undefined }, MEMBER_SEAT_KEYS) as unknown as MemberSeat)),
+    seats,
+    partChanges,
   };
 }
 
@@ -140,13 +158,20 @@ export function playerSeats(person: PlayerSeat | null | undefined, doubles: { se
 }
 
 /**
- * The ONE answer to which parts of a piece a player gets (#doubling): each part
- * once, with the first of their seats it belongs to. The player's page, the
- * staff player card and (later) the Parts view all ask this, so they cannot
- * disagree. With only the roster seat it is exactly `partIsMine`.
+ * The ONE answer to which parts of a piece a player gets (#doubling,
+ * #part-assignment): each part once. `changes` are this piece's part changes
+ * on this concert, as `{ label, mine }`; a part with a change goes by the
+ * change alone (`assigned` when it is theirs that way), every other part by
+ * the first of their seats it matches. The player's page, the staff player
+ * card and the Parts view all ask this, so they cannot disagree. With only the
+ * roster seat and no changes it is exactly `partIsMine`.
  */
-export function partsForPlayer<P extends { label: string; role?: string }>(parts: P[], seats: PlayerSeat[]): { part: P; seat: PlayerSeat }[] {
-  return parts.flatMap(part => {
+export function partsForPlayer<P extends { label: string; role?: string }>(
+  parts: P[], seats: PlayerSeat[], changes: { label: string; mine: boolean }[] = [],
+): { part: P; seat?: PlayerSeat; assigned?: true }[] {
+  return parts.flatMap((part): { part: P; seat?: PlayerSeat; assigned?: true }[] => {
+    const c = changes.filter(x => x.label === part.label);
+    if (c.length) return c.some(x => x.mine) && part.role !== 'score' ? [{ part, assigned: true as const }] : [];
     const seat = seats.find(s => partIsMine(part, s));
     return seat ? [{ part, seat }] : [];
   });

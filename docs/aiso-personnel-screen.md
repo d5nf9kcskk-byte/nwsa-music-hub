@@ -374,6 +374,31 @@ ONE answer for the player page and the staff card. An extra seat carries no
 instrument, so a flutist doubling Piccolo seat 1 is not handed Flute 1 (the
 staff card used to do that). Pinned in `memberView.selfcheck.ts`.
 
+**Who plays which part** (2026-11-30, the same plan's steps 2 and 3).
+Personnel → a concert → "Players | Parts". The Parts view lists each piece on
+the concert, its parts in score order (no score), and who plays each one. Tap
+a part to tick who plays it on that piece at that concert; "Back to the usual"
+removes the change, and ticking exactly the usual players stores nothing.
+- Stored as `concertPersonnel.partHolders`: `{ pieceId, label, personnelIds }`
+  per changed part, keyed by the part's label. Each entry REPLACES the usual
+  holders of that one part (`[]` = nobody). Owner/Director only; the rules
+  allow the key as a list of at most 600 (rules cannot look inside the list).
+- A change never adds anyone to the concert (contracts still decide). An
+  entry naming someone with no contract on the concert is ignored and shown
+  as "not on this concert"; a change for a label the piece no longer has is
+  never applied and is offered for removal.
+- The player is told only what touches them: `memberHome` projects
+  `partChanges` (`eventId`, `pieceId`, `label`, `mine`) for changes that give
+  them a part or take away one of their usual parts. Never anyone else's id.
+  A part they hold only by a change shows "Assigned for this concert". No
+  email (Grant's call).
+- Not in the Google Sheet (Grant's call): the sheet sync never reads or
+  writes `partHolders`.
+- `partsForPlayer()` decides for the player page, the staff card and the
+  Parts view alike; `personnel/partAssignment.ts` is the view's arithmetic,
+  pinned by `partAssignment.selfcheck.ts`, which also checks the view and the
+  card agree for every player.
+
 ## Musicians and Schedule tabs (2026-11-26)
 
 Grant asked on 2026-11-26 to start the next two areas, and decided how they

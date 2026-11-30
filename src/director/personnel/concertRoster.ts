@@ -2,7 +2,7 @@ import { scoreOrderRank, lastName } from '../scoreOrder.ts';
 import { partsForPlayer, type PlayerSeat } from '../../shared/memberView.ts';
 import { calledIds } from './personnelOrder.ts';
 import type { DoubleSeat } from './doubling.ts';
-import type { CalendarEvent, ConcertPersonnel, Contract, Personnel, RepertoirePiece } from '../types.ts';
+import type { CalendarEvent, ConcertPersonnel, Contract, PartHolder, Personnel, RepertoirePiece } from '../types.ts';
 
 /**
  * The Personnel screen's arithmetic (#aiso-personnel,
@@ -102,16 +102,29 @@ export function usualFeeCents(contracts: Contract[]): number | undefined {
   return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
 }
 
+/** This concert's pieces, in program order (then any that name the concert). */
+export function concertPieces<T extends Pick<RepertoirePiece, 'id' | 'eventIds'>>(pieces: T[], concert: Pick<CalendarEvent, 'id' | 'pieceIds'>): T[] {
+  const order = concert.pieceIds ?? [];
+  return pieces
+    .filter(p => order.includes(p.id) || p.eventIds?.includes(concert.id))
+    .sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
+}
+
 /** The parts of this concert's pieces for this player's seats (`playerSeats`:
  *  roster row plus doubles), through the player page's own `partsForPlayer`. */
 export function partsFor(
   pieces: Pick<RepertoirePiece, 'id' | 'title' | 'eventIds' | 'memberParts'>[],
   concert: Pick<CalendarEvent, 'id' | 'pieceIds'>,
   seats: PlayerSeat[],
+  /** This concert's part changes (#part-assignment) and whose card this is. */
+  changes: { holders?: PartHolder[]; personnelId: string } = { personnelId: '' },
 ): { piece: string; label: string }[] {
-  const order = concert.pieceIds ?? [];
-  return pieces
-    .filter(p => order.includes(p.id) || p.eventIds?.includes(concert.id))
-    .sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999))
-    .flatMap(p => partsForPlayer(p.memberParts ?? [], seats).map(({ part }) => ({ piece: p.title, label: part.label })));
+  return concertPieces(pieces, concert)
+    .flatMap(p => partsForPlayer(p.memberParts ?? [], seats, changesFor(changes.holders, p.id, changes.personnelId))
+      .map(({ part }) => ({ piece: p.title, label: part.label })));
+}
+
+/** One piece's part changes as one player sees them: `{ label, mine }`. */
+export function changesFor(holders: PartHolder[] | undefined, pieceId: string, personnelId: string) {
+  return (holders ?? []).filter(h => h.pieceId === pieceId).map(h => ({ label: h.label, mine: h.personnelIds.includes(personnelId) }));
 }

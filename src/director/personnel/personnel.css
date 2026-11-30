@@ -376,3 +376,11 @@ span.pm-fill { cursor: default; }
 .pm-sheet-form .dir-input { flex: 1 1 260px; min-width: 0; }
 .pm-sheet-form .dir-btn { flex: 0 0 auto; }
 .pm-sheet-form .pc-note { flex-basis: 100%; }
+
+/* Parts view (#part-assignment) */
+.pm-parts-label { min-width: 88px; font-weight: 700; font-size: 14px; }
+.pm-parts-composer { font-weight: 400; color: var(--dir-text-muted); font-size: 13px; }
+.pm-parts-warn { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 8px 10px; border-radius: var(--dir-radius-sm); background: var(--dir-late-bg); }
+.pm-parts .pm-row { min-width: 0; }
+.pm-parts .pm-name { white-space: normal; overflow: visible; }
+.pm-parts .pm-row-btn { align-items: baseline; }

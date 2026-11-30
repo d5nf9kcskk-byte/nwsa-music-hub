@@ -127,15 +127,19 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
   // My parts: pieces on my coming calls, the ones for my chair. A section I
   // double in on a concert (#doubling) adds its parts for that concert's
   // pieces, at its rehearsals too; `also` names that section ('' = my own).
+  // A part change on that concert (#part-assignment) overrides both;
+  // `assigned` marks a part that is mine only because of one.
   const myParts = useMemo(() => {
     const ids = new Set(calls.flatMap(e => e.pieceIds ?? []));
     const extra = view?.seats ?? [];
+    const changes = view?.partChanges ?? [];
     return pieces
       .filter(p => ids.has(p.id) && p.memberParts?.length)
       .map(p => {
         const on = new Set(calls.filter(e => e.pieceIds?.includes(p.id) || p.eventIds?.includes(e.id)).map(e => e.id));
-        const parts = partsForPlayer(p.memberParts ?? [], playerSeats(person, extra.filter(s => on.has(s.eventId))))
-          .map(({ part, seat }) => ({ ...part, also: seat === person ? '' : seat.section ?? '' }))
+        const parts = partsForPlayer(p.memberParts ?? [], playerSeats(person, extra.filter(s => on.has(s.eventId))),
+          changes.filter(c => c.pieceId === p.id && on.has(c.eventId)))
+          .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: !seat || seat === person ? '' : seat.section ?? '' }))
           .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
         return { piece: p, parts };
       })
@@ -270,6 +274,7 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
                         {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 12 }}>Also on {part.also}</div>}
                         <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openPart(part, piece.title); }} disabled={opening === part.path}>
                           <FileDown size={14} /> {opening === part.path ? 'Opening…' : part.label}
+                          {part.assigned && <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Assigned for this concert</span>}
                           {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: '#b45309', color: '#fff' }}>Updated</span>
                             : kept ? <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Saved</span> : null}
                         </button>

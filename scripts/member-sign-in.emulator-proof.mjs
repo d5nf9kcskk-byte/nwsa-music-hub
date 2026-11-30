@@ -157,10 +157,11 @@ await expect('the player cannot edit their own entry (name)', 'deny', () => upda
 await expect('the player cannot give themself a role', 'deny', () => updateDoc(doc(a, 'directors', ANA), { roles: ['director'] }));
 await expect('the player cannot read anyone else\'s entry', 'deny', () => getDoc(doc(a, 'directors', 'director@orchestra.test')));
 await expect('the player cannot list the members', 'deny', () => getDocs(query(collection(a, 'directors'), where('roles', '==', ['member']))));
-for (const [label, path] of [['roster row', 'personnel/p1'], ['contact', 'personnelContacts/p1'], ['contract', 'contracts/c1'], ['payment', 'payments/y1'], ['student (school)', 'students/s1']]) {
+for (const [label, path] of [['roster row', 'personnel/p1'], ['contact', 'personnelContacts/p1'], ['contract', 'contracts/c1'], ['payment', 'payments/y1'], ['concert record (seats, part changes, said yes)', 'concertPersonnel/e1'], ['student (school)', 'students/s1']]) {
   await expect(`the player cannot read a ${label} directly (it comes through memberHome)`, 'deny', () => getDoc(doc(a, ...path.split('/'))));
 }
 await expect('the player cannot query their own contracts directly either', 'deny', () => getDocs(query(collection(a, 'contracts'), where('personnelId', '==', 'p1'))));
+await expect('the player cannot give themself a part (#part-assignment)', 'deny', () => setDoc(doc(a, 'concertPersonnel', 'e1'), { partHolders: [{ pieceId: 'x', label: 'Flute 1', personnelIds: ['p1'] }] }, { merge: true }));
 await expect('the player cannot write a payment', 'deny', () => setDoc(doc(a, 'payments', 'y9'), { contractId: 'c1', personnelId: 'p1', amountCents: 1, paidOn: '2027-01-04', method: 'zelle' }));
 await expect('the player cannot write the sign-in log', 'deny', () => setDoc(doc(a, 'loginEvents', 'l1'), { email: ANA, role: 'member', at: 1 }));
 await expect('the player reads the public schedule like anyone', 'allow', () => getDoc(doc(a, 'events', 'e1')));

@@ -29,7 +29,8 @@ import { calledIds } from './personnelOrder';
 import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
 import { playerSeats } from '../../shared/memberView';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor, type SectionCard, type SeatRow } from './concertRoster';
+import { PartsView } from './PartsView';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor, concertPieces, type SectionCard, type SeatRow } from './concertRoster';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, SheetLink as SheetLinkDoc } from '../types';
 
@@ -85,7 +86,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   } = useFixtureWrites(live);
   const { templates, addTemplate, updateTemplate, deleteTemplate } = useContractTemplates();
   const { members, invite, remove: removeSignIn } = useMemberEntries();
-  const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, linkSheet } = useConcertPersonnel();
+  const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, linkSheet } = useConcertPersonnel();
 
   useEffect(() => { recordActivity('personnel.view'); }, []);
 
@@ -103,6 +104,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const doubles = useMemo(() => cdoc?.doubles ?? [], [cdoc]);
 
   const [filter, setFilter] = useState<Filter>('all');
+  /** "Players | Parts" on a concert (#part-assignment). */
+  const [partsOn, setPartsOn] = useState(false);
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [consumedPersonId, setConsumedPersonId] = useState<string | null>(null);
@@ -294,7 +297,26 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         />
       )}
 
-      {personnel.length > 0 && (
+      {concert && (
+        <div className="pm-filters" role="group" aria-label="View">
+          <button className={`pm-chip ${!partsOn ? 'active' : ''}`} aria-pressed={!partsOn} onClick={() => setPartsOn(false)}>Players</button>
+          <button className={`pm-chip ${partsOn ? 'active' : ''}`} aria-pressed={partsOn} onClick={() => setPartsOn(true)}>Parts</button>
+        </div>
+      )}
+
+      {concert && partsOn && (
+        <PartsView
+          key={concert.id}
+          pieces={concertPieces(pieces, concert)}
+          people={pool}
+          doubles={doubles}
+          holders={cdoc?.partHolders ?? []}
+          nameOf={id => personnel.find(p => p.id === id)?.name ?? 'Someone no longer on the roster'}
+          onSave={list => void savePartHolders(concert.id, list)}
+        />
+      )}
+
+      {!(concert && partsOn) && personnel.length > 0 && (
         <div className="pm-filterbar">
           <input className="dir-input pm-search" placeholder="Search players…" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search players" />
           <div className="pm-filters" role="group" aria-label="Show">
@@ -310,7 +332,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         </div>
       )}
 
-      {shownCards.length > 0 && (
+      {!(concert && partsOn) && shownCards.length > 0 && (
         <div className="pm-grid">
           {shownCards.map(({ card, rows }) => (
             <SectionCardView
@@ -326,14 +348,14 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         </div>
       )}
 
-      {isEmpty && (
+      {!(concert && partsOn) && isEmpty && (
         <div className="dir-empty">
           <Users size={40} />
           <h3>No players yet</h3>
           <p>Use “+ Add player” under a section, Import a spreadsheet, or tap + for a conductor or staff member.</p>
         </div>
       )}
-      {!isEmpty && personnel.length > 0 && shownCards.length === 0 && (
+      {!(concert && partsOn) && !isEmpty && personnel.length > 0 && shownCards.length === 0 && (
         <div className="dir-empty">
           <Users size={40} />
           <h3>Nothing to show</h3>
@@ -382,7 +404,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           payments={payments.filter(p => p.personnelId === open.id)}
           saidYes={saidYes.has(open.id)}
           sections={sectionNames}
-          parts={concert ? partsFor(pieces, concert, playerSeats(open, doubles.filter(d => d.personnelId === open.id))) : []}
+          parts={concert ? partsFor(pieces, concert, playerSeats(open, doubles.filter(d => d.personnelId === open.id)), { holders: cdoc?.partHolders, personnelId: open.id }) : []}
           extraSeats={concert ? doubles.filter(d => d.personnelId === open.id) : []}
           onAddSeat={section => addSeat(open.id, section)}
           onChangeSeat={changeSeat}

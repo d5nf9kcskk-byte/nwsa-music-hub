@@ -36,6 +36,21 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Part assignment (#part-assignment). Personnel orgs only, folded out of
+  // school builds at build time like the entry below.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-11-30-parts',
+    personnel: true,
+    date: '2026-11-30',
+    title: 'Choose who plays each part',
+    audience: 'staff' as const,
+    expires: '2026-12-21',
+    bullets: [
+      'Personnel → pick a concert → Parts lists each piece, its parts, and who plays each one. Tap a part to choose who plays it on that piece, for example when first and second clarinet switch, or the 3rd trumpet covers 1st. “Back to the usual” undoes it.',
+      'A player who doubles now finds the second section’s parts on their own page too, under “Also on …”. A part given by hand shows there as “Assigned for this concert”.',
+      'Giving someone a part never adds them to a concert. That is still their contract.',
+    ],
+  }] : []),
   // An adult orchestra's panel without the school screens (#adult-cleanup).
   // Nothing changed for a school, so the entry is folded out of school builds
   // at build time, like the two personnel entries further down.

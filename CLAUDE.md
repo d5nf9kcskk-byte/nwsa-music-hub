@@ -1481,6 +1481,14 @@ link itself (steps 3 to 5) is not built yet.
   sort across sections is undone. Never "simplify" the base away: without it
   a pass cannot tell which side changed. Spec: docs/aiso-personnel-screen.md
   "Step 4".
+- **Who plays which part** (#part-assignment, Nov 2026): Personnel → a
+  concert → Parts. `concertPersonnel.partHolders` (`{ pieceId, label,
+  personnelIds }`) REPLACES the usual holders of one part on one piece at
+  that concert; it never adds anyone to the concert. `partsForPlayer()` in
+  `src/shared/memberView.ts` is the ONE answer for the player page, the staff
+  card and the Parts view. Players get only `seats` (their own doubles) and
+  `partChanges` (`mine` true/false, never another id) from `memberHome`.
+  Hub only, not the sheet. Spec: docs/aiso-personnel-screen.md.
 - `personnel/fixtureWrites.ts` makes the fixture build's edits stick in
   memory. It lives in the screen's chunk ON PURPOSE: the shared paid-roster
   hooks are also in the school's bundle (staff search), and putting it there
