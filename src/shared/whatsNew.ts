@@ -33,6 +33,18 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: WhatsNewEntry[] = [
   {
+    id: '2026-12-17-new-look',
+    date: '2026-12-17',
+    title: 'The Hub has a new look',
+    audience: 'both' as const,
+    expires: '2027-01-07',
+    bullets: [
+      'The Hub has a fresh new look: new colors, new type, and cards that look like frosted glass.',
+      'Everything is in the same place as before. Only how it looks has changed.',
+      'If your phone is set to reduce motion, the new look stays still for you.',
+    ],
+  },
+  {
     id: '2026-11-22-email-missing',
     date: '2026-11-22',
     title: 'Email students who did not submit',
