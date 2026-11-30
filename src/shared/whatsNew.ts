@@ -45,6 +45,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
   },
   {
+    id: '2026-11-29-rubric-not-saved',
+    date: '2026-11-29',
+    title: 'Rubric grades say when they are not saved',
+    audience: 'staff' as const,
+    bullets: [
+      'On a rubric grade sheet, a student whose scores or comment you changed but did not Confirm now shows “Not saved” on their row. Open it and press Confirm, or the numbers are lost when the page closes.',
+    ],
+    expires: '2026-12-20',
+  },
+  {
     id: '2026-11-22-email-missing',
     date: '2026-11-22',
     title: 'Email students who did not submit',

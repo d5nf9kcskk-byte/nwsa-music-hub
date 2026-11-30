@@ -1573,7 +1573,17 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 .dir-grade-nosub { color: var(--dir-text-muted); font-style: italic; }
 .dir-app[data-dir-theme="dark"] .dir-grade-sub-inline { color: #5eead4; }
 
-.dir-grade-mark { flex-shrink: 0; }
+.dir-grade-mark { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; }
+/* Typed on the rubric but not Confirmed: lost on reload until it is. */
+.dir-grade-unsaved {
+  padding: 3px 7px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  background: #fef3c7;
+  border: 1.5px solid #b45309;
+  color: #78350f;
+}
 .dir-grade-score {
   display: inline-block;
   min-width: 2.6rem;
