@@ -9,6 +9,7 @@ import { deleteStoredFiles } from '../storageCleanup';
 import { watchCollection } from '../../shared/watchCollection';
 import { todayStr } from '../utils';
 import { currentDirectorName } from '../currentDirector';
+import { FIXTURES_ON, FIXTURE_ASSIGNMENTS } from './fixtures';
 import type { Assignment, AssignmentResult, AssignmentResultStatus } from '../types';
 import type { RubricScore } from '../examRubric';
 
@@ -30,7 +31,7 @@ export function useAssignments() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!db) { setLoading(false); return; }
+    if (!db) { if (FIXTURES_ON) setAssignments(FIXTURE_ASSIGNMENTS); setLoading(false); return; }
     return watchCollection(collection(db, 'assignments'), 'assignments', snap => {
       const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as Assignment));
       list.sort((a, b) => b.dueDate.localeCompare(a.dueDate));

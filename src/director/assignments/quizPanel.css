@@ -62,6 +62,6 @@
 .dir-quiz-keyrow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 4px; font-size: 13.5px; }
 .dir-quiz-keyrow + .dir-quiz-keyrow { border-top: 1px solid var(--dir-border); }
 .dir-quiz-keyrow-q { flex: 1 1 10rem; min-width: 0; font-weight: 700; }
-.dir-quiz-keypick { flex: 2 1 18rem; min-width: 0; height: 38px; }
+.dir-quiz-keypick { flex: 2 1 18rem; min-width: 0; min-height: 38px; }
 .dir-quiz-keyrow.unset .dir-quiz-keypick { border-color: var(--dir-danger); }
 .dir-quiz-keyrow.unset .dir-quiz-keyrow-q::after { content: ' • no answer set'; color: var(--dir-danger); font-weight: 800; }
