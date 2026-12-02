@@ -1876,7 +1876,8 @@ service cloud.firestore {
       // display-only — it is the resolved display name, which has no
       // server-side source of truth (it can fall back to the Google account
       // name), so it is never used for access decisions anywhere.
-      allow create: if (isKnownRole() || isChaperoneRole())
+      // Players (member entries) sign in too: the Owner sees every login.
+      allow create: if (isKnownRole() || isChaperoneRole() || isMember())
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'at'])
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)
@@ -1894,7 +1895,7 @@ service cloud.firestore {
       allow read: if isOwner();
       // Same as loginEvents: `role` is verified against the directors doc,
       // `name` is display-only (audit rec #5).
-      allow create: if isKnownRole()
+      allow create: if (isKnownRole() || isMember())
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at'])
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)

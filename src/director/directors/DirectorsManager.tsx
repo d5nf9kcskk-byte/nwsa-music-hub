@@ -37,6 +37,8 @@ declare const __ORG_PERSONNEL__: boolean;
  *  updated. */
 const ACTIVITY_LABEL: Record<string, string> = {
   'schedule.view': 'Opened the Schedule/Calendar',
+  'member.open': 'Opened the musician hub',
+  'part.open': 'Opened a part',
   'schedule.edit': 'Edited an event',
   'schedule.create': 'Created an event',
   'roster.view': 'Opened the Roster',

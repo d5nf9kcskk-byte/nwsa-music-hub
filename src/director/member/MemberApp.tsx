@@ -22,6 +22,7 @@ import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type
 import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
 import { InstallCoach } from './InstallCoach';
+import { recordActivity } from '../hooks/useActivityLog';
 import { useSystemDark } from '../../public/theme';
 
 /**
@@ -96,6 +97,7 @@ const dayLabel = (d: string) => formatDate(d, { weekday: 'long', month: 'long', 
 
 export default function MemberApp({ user, signOut }: { user: User; signOut: () => void }) {
   const { view, error } = useMemberView();
+  useEffect(() => { recordActivity('member.open'); }, []);
   const today = todayStr();
   const until = useMemo(() => {
     const d = new Date(`${today}T12:00:00`);
@@ -162,6 +164,7 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
     setOpening(part.path);
     const title = `${pieceTitle}: ${part.label}`;
     const fileName = partFileName(pieceTitle, part.label);
+    recordActivity('part.open', title);
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
       if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName }); return; }
