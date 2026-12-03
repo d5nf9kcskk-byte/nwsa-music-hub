@@ -13,6 +13,8 @@ import { chartPieceIds } from '../../shared/concertRosters';
 import type { RepertoirePiece, CalendarEvent, Ensemble, PieceMovement, PiecePartLink, SeatingChart } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
+import { ref as storageRef, getBlob } from 'firebase/storage';
+import { storage } from '../firebaseAuth';
 
 interface Props {
   onClose: () => void;
@@ -721,6 +723,8 @@ function RepertoireForm({
 
           <div className="dir-form-section-label">Parts</div>
 
+          {piece?.memberParts?.length ? <PostedParts parts={piece.memberParts} /> : null}
+
           <div className="dir-field">
             <label className="dir-label">Shared folder / all-parts link</label>
             <input className="dir-input" value={partsSharedUrl} onChange={e => setPartsSharedUrl(e.target.value)} placeholder="Google Drive folder or IMSLP parts page" inputMode="url" spellCheck={false} />
@@ -864,6 +868,40 @@ function RepertoireForm({
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The parts the Bottega ingest posted (members/parts/<pieceId>/), score first.
+ *  Read-only: the ingest is the only writer. Staff may read them (storage.rules). */
+function PostedParts({ parts }: { parts: NonNullable<RepertoirePiece['memberParts']> }) {
+  const [err, setErr] = useState('');
+  async function open(path: string) {
+    setErr('');
+    // Open the tab inside the click, or Safari blocks it after the await.
+    const win = window.open('', '_blank');
+    try {
+      if (!storage) throw new Error('no storage');
+      const blob = await getBlob(storageRef(storage, path));
+      const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+      (win ?? window).location.replace(url);
+    } catch {
+      win?.close();
+      setErr('Could not open that part. Check your connection and try again.');
+    }
+  }
+  const sorted = [...parts].sort((a, b) => (a.role === 'score' ? 0 : 1) - (b.role === 'score' ? 0 : 1));
+  return (
+    <div className="dir-field">
+      <label className="dir-label">Posted parts <span className="dir-label-hint">{parts.length} files, members only</span></label>
+      <ul className="dir-posted-parts">
+        {sorted.map(p => (
+          <li key={p.path}>
+            <button type="button" className="dir-link-btn" onClick={() => open(p.path)}>{p.label}</button>
+          </li>
+        ))}
+      </ul>
+      {err && <div className="dir-error" role="alert">{err}</div>}
     </div>
   );
 }
