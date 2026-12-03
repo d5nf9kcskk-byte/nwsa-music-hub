@@ -1,6 +1,6 @@
 import { useState, useRef, useMemo } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
-import { Plus, Pencil, Music, Trash2, GripVertical, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Plus, Pencil, Music, FileMusic, Trash2, GripVertical, ChevronRight, ChevronLeft } from 'lucide-react';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
@@ -162,6 +162,11 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
           {p.duration ? ` · ${p.duration} min` : ''}
         </div>
       </div>
+      {p.memberParts?.length ? (
+        <span className="dir-rep-parts" title={`${p.memberParts.length} parts posted`} aria-label={`${p.memberParts.length} parts posted`}>
+          <FileMusic size={14} aria-hidden />{p.memberParts.length}
+        </span>
+      ) : null}
       <button className="dir-icon-btn" onClick={e => { e.stopPropagation(); setEditing(p); }} aria-label="Edit">
         <Pencil size={16} />
       </button>
