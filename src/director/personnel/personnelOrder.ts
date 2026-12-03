@@ -1,5 +1,5 @@
 import { scoreOrderRank, lastName } from '../scoreOrder.ts';
-import type { CalendarEvent, Contract, Personnel } from '../types.ts';
+import type { CalendarEvent, Contract, Personnel, ServiceAttendanceStatus } from '../types.ts';
 
 /** True when a section just repeats the instrument ("Flute" / "Flute"), so a
  *  person's line names it once. */
@@ -40,15 +40,24 @@ export function seatLabel(p: Pick<Personnel, 'section' | 'instrument' | 'seat'>)
  *  its dates (a contract with no ensemble calls nobody). Void contracts call nobody. */
 export function calledIds(contracts: Contract[], service: Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'>): Set<string> {
   const out = new Set<string>();
-  for (const c of contracts) {
-    if (c.status === 'Void') continue;
-    if (c.eventIds?.length) {
-      if (c.eventIds.includes(service.id)) out.add(c.personnelId);
-    } else if (
-      c.ensembleIds?.some(id => service.ensembleIds.includes(id))
-      && (!c.startDate || c.startDate <= service.date)
-      && (!c.endDate || service.date <= c.endDate)
-    ) out.add(c.personnelId);
-  }
+  for (const c of contracts) if (contractCovers(c, service)) out.add(c.personnelId);
   return out;
 }
+
+/** Does this one contract call its player to this service? (calledIds' test.) */
+export function contractCovers(c: Contract, service: Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'>): boolean {
+  if (c.status === 'Void') return false;
+  if (c.eventIds?.length) return c.eventIds.includes(service.id);
+  return Boolean(c.ensembleIds?.some(id => service.ensembleIds.includes(id)))
+    && (!c.startDate || c.startDate <= service.date)
+    && (!c.endDate || service.date <= c.endDate);
+}
+
+/** The roll's marks (#aiso-roll): exception-only, unmarked is present. */
+export const ROLL_MARKS: { status: ServiceAttendanceStatus; cls: string }[] = [
+  { status: 'Late',    cls: 'svc-late' },
+  { status: 'Absent',  cls: 'svc-absent' },
+  { status: 'Excused', cls: 'svc-excused' },
+];
+/** A mark that is an exception (not the legacy explicit Present). */
+export const isRollMark = (s?: ServiceAttendanceStatus) => s === 'Late' || s === 'Absent' || s === 'Excused';

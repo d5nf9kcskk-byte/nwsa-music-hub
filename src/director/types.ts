@@ -1986,7 +1986,12 @@ export interface Contract {
  *     so presence is a positive fact worth a record; unmarked just means
  *     roll hasn't reached that person yet.
  */
-export type ServiceAttendanceStatus = 'Present' | 'Absent' | 'Excused';
+// Dec 2026 (#aiso-roll, Grant): the roll is now EXCEPTION-ONLY like the
+// school's — unmarked = present, and a mark is Late, Absent or Excused.
+// 'Present' stays in the type for the explicit marks written before; it reads
+// as present. How marks feed pay is not decided: nothing in contractMoney
+// reads them.
+export type ServiceAttendanceStatus = 'Present' | 'Late' | 'Absent' | 'Excused';
 
 export interface ServiceAttendance {
   /**

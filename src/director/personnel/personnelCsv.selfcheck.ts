@@ -6,7 +6,7 @@
  * and the stand and inside/outside wording.
  */
 import { payrollCsv, rosterCsv } from './personnelCsv.ts';
-import { seatLabel, calledIds } from './personnelOrder.ts';
+import { seatLabel, calledIds, isRollMark } from './personnelOrder.ts';
 import type { Contract, Payment } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -51,4 +51,6 @@ const called = calledIds([
   { ...base, id: '6', personnelId: 'no-ensemble', personnelName: 'x' },
 ], svc);
 assert([...called].sort().join() === 'named,season', `called: ${[...called]}`);
+// The roll is exception-only (#aiso-roll): an old explicit Present is not a mark.
+assert(isRollMark('Late') && isRollMark('Absent') && isRollMark('Excused') && !isRollMark('Present') && !isRollMark(undefined), 'roll marks');
 console.log('personnelCsv self-check: ok');

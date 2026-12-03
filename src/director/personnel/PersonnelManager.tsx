@@ -25,7 +25,8 @@ import { PersonnelImport } from './PersonnelImport';
 import { PersonnelEmailBar } from './PersonnelEmailBar';
 import { PersonnelReports } from './PersonnelReports';
 import { contractTotalCents, paidCents, formatCents, parseCentsInput } from './contractMoney';
-import { calledIds } from './personnelOrder';
+import { calledIds, contractCovers, isRollMark } from './personnelOrder';
+import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
 import { playerSeats } from '../../shared/memberView';
@@ -142,6 +143,20 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     const c = concertContract(pid);
     const total = c ? contractTotalCents(c) : null;
     return c && total != null ? Math.max(0, total - paidCents(paymentsByContract[c.id] ?? [])) : null;
+  };
+  // Roll marks at this concert's services (#aiso-roll): the services the
+  // player's concert contract covers. Shown as a count; pay does not read it.
+  const { records: rollMarks } = useServiceAttendance();
+  const eventsById = useMemo(() => new Map(events.map(e => [e.id, e])), [events]);
+  const rollTag = (pid: string): string | null => {
+    const c = concertContract(pid);
+    if (!c) return null;
+    const n: Record<string, number> = {};
+    for (const r of rollMarks) {
+      const e = r.personnelId === pid && isRollMark(r.status) ? eventsById.get(r.eventId) : undefined;
+      if (e && contractCovers(c, e)) n[r.status] = (n[r.status] ?? 0) + 1;
+    }
+    return ['Absent', 'Late', 'Excused'].filter(st => n[st]).map(st => `${n[st]} ${st.toLowerCase()}`).join(' · ') || null;
   };
   const unpaid = (pid: string) => Boolean(concertContract(pid)) && owed(pid) !== 0;
   const pool = personnel.filter(p => called ? called.has(p.id) : filter === 'archived' ? p.status === 'Inactive' : p.status !== 'Inactive');
@@ -337,7 +352,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           {shownCards.map(({ card, rows }) => (
             <SectionCardView
               key={card.name || '(none)'} card={card} rows={rows} concert={concert}
-              saidYes={saidYes} contacts={contacts} owed={owed} selected={selected} openId={openId}
+              saidYes={saidYes} contacts={contacts} owed={owed} rollTag={rollTag} selected={selected} openId={openId}
               usualFeeCents={usualFee}
               onOpen={setOpenId}
               onToggle={id => setSelected(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; })}
@@ -536,9 +551,9 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   );
 }
 
-function SectionCardView({ card, rows, concert, saidYes, contacts, owed, selected, openId, usualFeeCents, onOpen, onToggle, onNeeded, onAdd }: {
+function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag, selected, openId, usualFeeCents, onOpen, onToggle, onNeeded, onAdd }: {
   card: SectionCard; rows: SeatRow[]; concert: CalendarEvent | null; saidYes: Set<string>;
-  contacts: Record<string, PersonnelContact>; owed: (id: string) => number | null; selected: Set<string>; openId: string | null;
+  contacts: Record<string, PersonnelContact>; owed: (id: string) => number | null; rollTag: (id: string) => string | null; selected: Set<string>; openId: string | null;
   usualFeeCents?: number;
   onOpen: (id: string) => void; onToggle: (id: string) => void;
   onNeeded: (n: number | undefined) => Promise<void>;
@@ -577,6 +592,7 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, selecte
                 <span className="pm-seat">{p.seat ?? '–'}</span>
                 <span className="pm-name">{displayName(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}</span>
                 <span className="pm-tags">
+                  {concert && !p.extraSeat && rollTag(p.id) && <span className="pm-tag roll" title={`Roll at this concert's services: ${rollTag(p.id)}`}>{rollTag(p.id)}</span>}
                   {concert && saidYes.has(p.id) && <span className="pm-tag ok" title="Said yes"><Check size={12} aria-label="Said yes" /></span>}
                   {concert && owed(p.id) === 0 && <span className="pm-tag paid" title="Paid"><DollarSign size={12} aria-label="Paid" /></span>}
                   {!usableEmail(email) && <span className="pm-tag warn" title="No usable email"><AtSign size={12} aria-label="No usable email" /></span>}

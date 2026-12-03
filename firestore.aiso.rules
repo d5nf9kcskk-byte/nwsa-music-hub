@@ -1724,7 +1724,10 @@ service cloud.firestore {
         && request.resource.data.personnelId is string
         && request.resource.data.eventId is string
         && doc == request.resource.data.eventId + '__' + request.resource.data.personnelId
-        && request.resource.data.status in ['Present', 'Absent', 'Excused'];
+        // Late (Dec 2026, #aiso-roll): the roll is exception-only now, so a
+        // new mark is Late, Absent or Excused; Present stays legal for the
+        // explicit marks written before that.
+        && request.resource.data.status in ['Present', 'Late', 'Absent', 'Excused'];
       // Clearing a mark back to "unmarked" IS the delete path (tapping the
       // active status again) — plain staff delete, no lifecycle.
       allow delete: if isStaff();
