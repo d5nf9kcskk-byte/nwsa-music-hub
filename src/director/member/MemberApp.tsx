@@ -4,7 +4,7 @@ import '../dirShell.css';
 import '../personnel/personnel.css';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, Music, ClipboardSignature, Wallet, FileDown, MapPin } from 'lucide-react';
+import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, Wallet, FileDown, MapPin } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -157,6 +157,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       .filter(x => x.parts.length);
   }, [calls, pieces, person, view]);
 
+  // Program (Grant, 2026-12-03): each coming concert's pieces, in order.
+  const programs = useMemo(() => calls.filter(e => e.type === 'Concert')
+    .map(c => ({ concert: c, list: concertPieces(pieces, c) }))
+    .filter(x => x.list.length), [calls, pieces]);
+
   // Part books (#part-books): per coming concert, my parts in program order, one PDF.
   const books = useMemo(() => calls.filter(e => e.type === 'Concert').map(c => ({
     concert: c,
@@ -308,6 +313,32 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         {view && personnelId && (
           <MemberRequests personnelId={personnelId} personnelName={person?.name ?? name} calls={calls} pieces={pieces} preview={!!preview}
             cardStyle={card} titleStyle={title} mutedStyle={muted} />
+        )}
+
+        {/* ── Program: every piece on my coming concerts; the icon and count
+             say music is posted (any chair), nothing when none yet. ── */}
+        {programs.length > 0 && (
+          <section style={card} aria-labelledby="m-program">
+            <h2 id="m-program" style={title}><ListMusic size={14} /> Program</h2>
+            {programs.map(({ concert, list }) => (
+              <div key={concert.id} style={{ marginBottom: 8 }}>
+                <div style={muted}>{concert.title || 'Concert'} · {formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
+                {list.map(p => (
+                  <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>{p.title}</div>
+                      {p.composer && <div style={muted}>{p.composer}</div>}
+                    </div>
+                    {p.memberParts?.length ? (
+                      <span className="dir-rep-parts" title={`${p.memberParts.length} parts posted`} aria-label={`${p.memberParts.length} parts posted`}>
+                        <FileMusic size={14} aria-hidden />{p.memberParts.length}
+                      </span>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ))}
+          </section>
         )}
 
         {/* ── My parts ── */}
