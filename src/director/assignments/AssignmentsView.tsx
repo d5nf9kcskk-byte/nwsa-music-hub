@@ -32,7 +32,7 @@ import { GradeRow, type ConfirmArgs } from './GradeRow';
 import { QuizPanel } from './QuizPanel';
 import { useQuizKey, useQuizSubmissions } from '../hooks/useQuiz';
 import {
-  latestPerStudent, parseAnswers, quizAutoPicks, quizGradeLines, quizLineNotes, selectedQuiz,
+  latestPerStudent, parseAnswers, quizAutoPicks, quizCreditLine, quizGradeLines, quizLineNotes, selectedQuiz,
 } from '../../shared/quiz';
 import {
   assignmentDraftKey, clearDraft, draftAge, readDraft, writeDraft, type AssignmentDraft,
@@ -568,8 +568,13 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
   const onTest = assignment.quiz && !assignment.rubric
     ? selectedQuiz(assignment.quiz, assignment.quizSelection)
     : null;
+  // Questions taken off the test and given to everyone ride as one line,
+  // already full, so what is left is not re-weighted upward.
+  const credit = onTest && assignment.quiz ? quizCreditLine(assignment.quiz, assignment.quizCredited) : null;
+  const withCredit = <T,>(lines: T[]): T[] => (credit ? [credit as T, ...lines] : lines);
+  const creditPick = credit ? { [credit.id]: credit.max } : {};
   const criteria = onTest
-    ? quizGradeLines(onTest)
+    ? withCredit(quizGradeLines(onTest))
     : rubricForAssignment(assignment, director?.examRubric);
 
   // "Email this student their grade" (#grade-email). The Hub fills in the
@@ -950,8 +955,10 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
               key={s.id}
               student={s}
               result={resultMap[s.id]}
-              criteria={onTest && answers ? quizGradeLines(onTest, answers) : criteria}
-              seedPicks={onTest && answers && quizKey ? quizAutoPicks(onTest, quizKey, answers) : undefined}
+              criteria={onTest && answers ? withCredit(quizGradeLines(onTest, answers)) : criteria}
+              seedPicks={onTest && answers && (quizKey || credit)
+                ? { ...(quizKey ? quizAutoPicks(onTest, quizKey, answers) : {}), ...creditPick }
+                : undefined}
               lineNotes={onTest && answers ? quizLineNotes(onTest, answers, quizKey) : undefined}
               // Only the OPEN row, for the same reason only the open row
               // renders a video: the button is not on screen otherwise, and
