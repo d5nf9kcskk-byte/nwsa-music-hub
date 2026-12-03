@@ -160,8 +160,9 @@ for (const provider of ['password', 'anonymous', 'custom', 'phone', 'microsoft.c
   // role helper first: isKnownRole(), or for the sign-in receipt that or
   // isChaperoneRole() (#chaperone). Both go through hasRole.
   const claimUses = [...fsRules.matchAll(/allow create: if ([^;]*roleClaimValid\([^;]*);/g)];
-  check(claimUses.length === 2 && claimUses.every(m => m[1].startsWith('isKnownRole()') || m[1].startsWith('(isKnownRole() || isChaperoneRole())')),
+  check(claimUses.length === 2 && claimUses.every(m => m[1].startsWith('isKnownRole()') || m[1].startsWith('(isKnownRole() || isMember())') || m[1].startsWith('(isKnownRole() || isChaperoneRole() || isMember())')),
     'roleClaimValid is used only in rules that begin with a role helper');
+  check(fsFn('isMember') === "function isMember() { return hasRole('member') && isMemberEntry(myDirectorDoc());", 'isMember reads the role through hasRole, so through the gate');
   check(fsFn('isChaperoneRole') === "function isChaperoneRole() { return hasRole('chaperone');", 'isChaperoneRole reads the role through hasRole, so through the gate');
   check(!/myDirectorDoc\(\)/.test(fsRules.slice(fsRules.indexOf('match /directors/{email}'))) , 'no rule below the helpers reads the caller\'s directors doc directly');
   const stRole = stFn('hasRole');

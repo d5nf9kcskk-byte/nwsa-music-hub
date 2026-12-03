@@ -54,6 +54,10 @@ export function refusedCell(v: string): boolean {
   return SSN_SHAPE.test(t) || EIN_SHAPE.test(t);
 }
 
+/** Digits-only value of 8-17 that is not a phone number: a bank account.
+ *  Shared by the Personnel card and the importer; firestore.rules mirrors it. */
+export const looksLikeAccount = (v: string) => { const d = v.replace(/[\s-]/g, ''); return /^\d{8,17}$/.test(d) && !/^1?\d{10}$/.test(d); };
+
 type Field =
   | 'name' | 'first' | 'last' | 'instrument' | 'section' | 'seat' | 'status' | 'email' | 'phone'
   | 'address' | 'payMethod' | 'payHandle' | 'w9' | 'position' | 'fee' | 'services' | 'extra';
@@ -114,6 +118,10 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
     return out;
   }
   const fields = headers.map(fieldFor);
+  if (rows.slice(1).some(r => r.some((c, i) => fields[i] === 'payHandle' && looksLikeAccount(c ?? '')))) {
+    out.refused = 'A payment handle looks like a bank account number. The Hub never stores those. Use a Zelle email or phone, or a Venmo or PayPal name, and import again.';
+    return out;
+  }
   if (!fields.includes('name') && !(fields.includes('first') && fields.includes('last'))) {
     out.refused = 'No name column found. Use a heading like “Name”, or “First name” and “Last name”.';
     return out;

@@ -1597,7 +1597,10 @@ service cloud.firestore {
             || request.resource.data.payMethod in ['', 'zelle', 'venmo', 'paypal', 'check'])
         && (!('payHandle' in request.resource.data)
             || (request.resource.data.payHandle is string
-                && request.resource.data.payHandle.size() <= 120));
+                && request.resource.data.payHandle.size() <= 120
+                // a bank account number is refused; a phone number is not
+                && (!request.resource.data.payHandle.matches('^[0-9][0-9 -]{6,}[0-9]$')
+                    || request.resource.data.payHandle.matches('^[ -]*(1[ -]*)?([0-9][ -]*){10}$'))));
       allow delete: if isStaff();
     }
 

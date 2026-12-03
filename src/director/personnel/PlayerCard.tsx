@@ -8,7 +8,7 @@ import { displayName } from '../../shared/personName';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
 import { formatCents, basisSuffix, contractTotalCents, paidCents, parseCentsInput } from './contractMoney';
-import { refusedCell } from './importPlan';
+import { refusedCell, looksLikeAccount } from './importPlan';
 import { usableEmail } from './concertRoster';
 import { cartageCents, cartageIsOneAmount, doublingCents, type DoubleSeat } from './doubling';
 
@@ -24,7 +24,6 @@ type Tab = 'info' | 'pay' | 'parts' | 'history';
 const TAX_ID = 'That looks like a Social Security or employer id number. The Hub never stores those.';
 const noTaxId = (v: string) => (refusedCell(v) ? TAX_ID : null);
 /** 8 to 17 bare digits that are not a phone number: a bank account's shape. */
-const looksLikeAccount = (v: string) => { const d = v.replace(/[\s-]/g, ''); return /^\d{8,17}$/.test(d) && !/^1?\d{10}$/.test(d); };
 
 /** A field that saves itself. `onSave` gets the trimmed text; a `check` that
  *  answers a sentence refuses the value and says why. */

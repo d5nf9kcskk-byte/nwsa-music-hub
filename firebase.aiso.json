@@ -1,14 +1,21 @@
 {
   "firestore": {
-    "rules": "firestore.aiso.rules"
+    "rules": "firestore.aiso.rules",
+    "predeploy": [
+      "test \"$GCLOUD_PROJECT\" = aisymphony-hub"
+    ]
   },
   "storage": {
-    "rules": "storage.aiso.rules"
+    "rules": "storage.aiso.rules",
+    "predeploy": [
+      "test \"$GCLOUD_PROJECT\" = aisymphony-hub"
+    ]
   },
   "functions": {
     "source": "functions",
     "runtime": "nodejs22",
     "predeploy": [
+      "test \"$GCLOUD_PROJECT\" = aisymphony-hub",
       "npm --prefix \"$RESOURCE_DIR\" ci",
       "npm --prefix \"$RESOURCE_DIR\" run selfcheck",
       "node --experimental-strip-types \"$RESOURCE_DIR/src/memberToken.selfcheck.ts\"",
