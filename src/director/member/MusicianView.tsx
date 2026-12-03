@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { Eye } from 'lucide-react';
@@ -28,7 +29,9 @@ export function MusicianViewButton({ user, className }: { user: User; className?
       <button className={className} onClick={() => setOpen(true)} aria-label="Musician view" title="Musician view: see the Hub as a player">
         <Eye size={20} />
       </button>
-      {open && <MusicianView user={user} onExit={() => setOpen(false)} />}
+      {/* Portalled: .dir-header's backdrop-filter makes it the containing block
+          for position:fixed, which shrank this full-screen view to the header. */}
+      {open && createPortal(<MusicianView user={user} onExit={() => setOpen(false)} />, document.body)}
     </>
   );
 }
