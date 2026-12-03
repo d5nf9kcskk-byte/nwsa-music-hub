@@ -1108,7 +1108,20 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--pub-purple); ou
 }
 .pub-required-link:active { background: #ddd6fe; }
 .pub-required-past { margin-top: 18px; }
-.pub-required-past > summary { cursor: pointer; }
+.pub-required-past .pub-tally { margin-bottom: 12px; }
+.pub-required-past .pub-ens-select { margin-bottom: 8px; }
+/* "Did I get credit?" answer at the foot of a past concert card. Icon + words,
+   never colour alone. */
+.pub-credit-line {
+  display: flex; align-items: flex-start; gap: 6px;
+  margin: 10px 0 0; padding: 7px 10px; border-radius: 9px;
+  font-size: 14px; line-height: 1.4; font-weight: 600;
+}
+.pub-credit-line svg { flex: none; margin-top: 2px; }
+.pub-credit-line.yes { background: #dcfce7; color: #14532d; }
+.pub-credit-line.no { background: #fef3c7; color: #78350f; }
+:root[data-pub-theme='dark'] .pub-credit-line.yes { background: #14532d; color: #dcfce7; }
+:root[data-pub-theme='dark'] .pub-credit-line.no { background: #78350f; color: #fef3c7; }
 .pub-hero-audience {
   display: flex; align-items: flex-start; gap: 7px;
   margin-top: 8px; padding: 7px 11px; border-radius: 9px;

@@ -45,6 +45,17 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
   },
   {
+    id: '2026-12-03-past-required-concerts',
+    date: '2026-12-03',
+    title: 'See which required concerts counted for you',
+    audience: 'public' as const,
+    expires: '2027-01-07',
+    bullets: [
+      'Required Concerts now lists this year’s past concerts at the bottom, under Past Required Concerts.',
+      'Enter the school email you check in with and each past concert says whether you got credit for it. If one looks wrong, ask a director.',
+    ],
+  },
+  {
     id: '2026-11-29-rubric-not-saved',
     date: '2026-11-29',
     title: 'Rubric grades say when they are not saved',

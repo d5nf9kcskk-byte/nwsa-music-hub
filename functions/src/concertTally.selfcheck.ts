@@ -34,11 +34,15 @@ const complete = [scan({ kind: 'in' }), scan({ kind: 'out' })];
 let t = tallyScans(complete, TERMS);
 assert(t.terms.find(r => r.termId === '2026-fall')?.required === 1, 'a completed required concert counts');
 assert(t.incomplete.length === 0, 'and is not listed as incomplete');
+assert(t.credited.length === 1 && t.credited[0] === 'faculty',
+  'and is named by id, so the Required Concerts page can mark that card credited');
 
 t = tallyScans([scan({ kind: 'in' })], TERMS);
 assert(t.terms.every(r => r.required === 0), 'checking in and leaving counts for NOTHING');
 assert(t.incomplete.length === 1 && t.incomplete[0].eventTitle === 'Faculty Concert',
   'but the student is TOLD it did not count, rather than just seeing a lower number');
+assert(t.credited.length === 0 && t.incomplete[0].eventId === 'faculty',
+  'a half-scanned concert is never in the credited list, and is named by id too');
 
 t = tallyScans([
   scan({ kind: 'in' }), scan({ kind: 'out' }),

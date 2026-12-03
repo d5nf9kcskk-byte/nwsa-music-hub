@@ -439,8 +439,8 @@ export const concertTally = https.onRequest(async (req, res) => {
     return;
   }
 
-  const { terms, incomplete } = tallyScans(scans, TALLY_TERMS, goals, entryOnly);
-  res.status(200).json({ ok: true, terms, incomplete });
+  const { terms, incomplete, credited } = tallyScans(scans, TALLY_TERMS, goals, entryOnly);
+  res.status(200).json({ ok: true, terms, incomplete, credited });
 });
 
 
