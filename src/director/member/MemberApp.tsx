@@ -68,10 +68,11 @@ function fixtureView(): MemberView {
     FIXTURE_CONCERT_PERSONNEL.map(c => ({ id: c.id, data: c as unknown as Record<string, unknown> })));
 }
 
-function useMemberView(): { view: MemberView | null; error: string } {
-  const [view, setView] = useState<MemberView | null>(FIXTURES_ON && !auth ? fixtureView() : null);
+function useMemberView(preview?: MemberView): { view: MemberView | null; error: string } {
+  const [view, setView] = useState<MemberView | null>(preview ?? (FIXTURES_ON && !auth ? fixtureView() : null));
   const [error, setError] = useState('');
   useEffect(() => {
+    if (preview) return; // Musician view: staff built it from what they already read
     const url = endpoint();
     const user = auth?.currentUser;
     if (!url || !user) return;
@@ -88,16 +89,22 @@ function useMemberView(): { view: MemberView | null; error: string } {
       }
     })();
     return () => { gone = true; };
-  }, []);
+  }, [preview]);
   return { view, error };
 }
 
 const firstLast = (name: string) => name.includes(', ') ? name.split(', ').reverse().join(' ') : name;
 const dayLabel = (d: string) => formatDate(d, { weekday: 'long', month: 'long', day: 'numeric' });
 
-export default function MemberApp({ user, signOut }: { user: User; signOut: () => void }) {
-  const { view, error } = useMemberView();
-  useEffect(() => { recordActivity('member.open'); }, []);
+/**
+ * `preview` is the staff Musician view (MusicianView.tsx): the same page over a
+ * view staff built themselves. It writes NOTHING: no activity rows, no
+ * message read stamps (Messages is left out), no parts kept on this device,
+ * and the exit button goes back to the Admin Panel without clearing anything.
+ */
+export default function MemberApp({ user, signOut, preview }: { user: User; signOut: () => void; preview?: MemberView }) {
+  const { view, error } = useMemberView(preview);
+  useEffect(() => { if (!preview) recordActivity('member.open'); }, [preview]);
   const today = todayStr();
   const until = useMemo(() => {
     const d = new Date(`${today}T12:00:00`);
@@ -109,7 +116,7 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
   const [opening, setOpening] = useState('');
   const [partError, setPartError] = useState('');
   const [reading, setReading] = useState<Reading | null>(null);
-  const uid = user.uid || (FIXTURES_ON ? 'fixtures' : '');
+  const uid = preview ? '' : user.uid || (FIXTURES_ON ? 'fixtures' : '');
   const [saved, setSaved] = useState<StoredPart[]>([]);
   const refreshSaved = useCallback(() => { if (uid) listParts(uid).then(setSaved).catch(() => {}); }, [uid]);
   useEffect(refreshSaved, [refreshSaved]);
@@ -164,7 +171,7 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
     setOpening(part.path);
     const title = `${pieceTitle}: ${part.label}`;
     const fileName = partFileName(pieceTitle, part.label);
-    recordActivity('part.open', title);
+    if (!preview) recordActivity('part.open', title);
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
       if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName }); return; }
@@ -184,6 +191,7 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
   }
 
   async function leave() {
+    if (preview) { signOut(); return; } // back to the Admin Panel; nothing to clear
     await clearParts(); // a signed-out device keeps no parts
     setSaved([]);
     signOut();
@@ -198,7 +206,7 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
   const title: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--dir-text-muted)', textTransform: 'uppercase', letterSpacing: '.04em', margin: '0 0 8px' };
   const muted: React.CSSProperties = { fontSize: 13, color: 'var(--dir-text-muted)' };
   const systemDark = useSystemDark();
-  const name = person?.preferredName || (person?.name ? firstLast(person.name) : user.displayName ?? '');
+  const name = person?.preferredName || (person?.name ? firstLast(person.name) : preview ? '' : user.displayName ?? '');
 
   return (
     // block, not the staff shell's grid: from 1024px .dir-app saves a column for the nav rail, which a player has none of.
@@ -215,7 +223,7 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
             </div>
           </div>
         </div>
-        <button className="dir-header-icon-btn" onClick={() => { void leave(); }} aria-label="Sign out" title="Sign out">
+        <button className="dir-header-icon-btn" onClick={() => { void leave(); }} aria-label={preview ? 'Back to Admin Panel' : 'Sign out'} title={preview ? 'Back to Admin Panel' : 'Sign out'}>
           <LogOut size={18} />
         </button>
       </header>
@@ -223,7 +231,7 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
       <main className="dir-content" style={{ padding: '12px 16px 32px', maxWidth: 640, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
         {error && <p role="alert" style={{ ...muted, color: '#b91c1c' }}>{error}</p>}
         {!view && !error && <p style={muted}>Loading your details…</p>}
-        <InstallCoach />
+        {!preview && <InstallCoach />}
 
         {/* ── Next call ── */}
         <section style={card} aria-labelledby="m-next">
@@ -253,7 +261,9 @@ export default function MemberApp({ user, signOut }: { user: User; signOut: () =
         </section>
 
         {/* ── Messages from the office, and my section's chat link (#messages) ── */}
-        {view && personnelId && (
+        {preview ? (
+          <section style={card}><p style={muted}>Messages with the office show here. Left out of Musician view, so opening this page never marks a player's messages read.</p></section>
+        ) : view && personnelId && (
           <MemberMessages personnelId={personnelId} section={person?.section ?? ''} cardStyle={card} titleStyle={title} mutedStyle={muted} />
         )}
 

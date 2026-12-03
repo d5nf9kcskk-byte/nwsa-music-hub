@@ -92,6 +92,7 @@ declare const __ORG_PERSONNEL__: boolean;
 // chunk loads on first open, like the director surface itself in main.tsx.
 // A player's own home (#member-sign-in): personnel builds only.
 const MemberApp = __ORG_PERSONNEL__ ? lazy(() => import('./member/MemberApp')) : null;
+const MusicianViewButton = __ORG_PERSONNEL__ ? lazy(() => import('./member/MusicianView').then(m => ({ default: m.MusicianViewButton }))) : null;
 const PersonnelManager = __ORG_PERSONNEL__
   ? lazy(() => import('./personnel/PersonnelManager'))
   : null;
@@ -741,7 +742,10 @@ export default function DirectorApp() {
                 <ThemeIcon size={20} />
               </button>
               <SeasonButton className="dir-hamburger" />
-              <LookButton className="dir-hamburger" />
+              {/* A ternary on an existing child, so the school build is unchanged (#messages). */}
+              {__ORG_PERSONNEL__ && MusicianViewButton && me && (hasDirectorRole(me, 'owner') || hasDirectorRole(me, 'director')) ? (
+                <><LookButton className="dir-hamburger" /><Suspense fallback={null}><MusicianViewButton user={user} className="dir-hamburger" /></Suspense></>
+              ) : <LookButton className="dir-hamburger" />}
               <button className="dir-hamburger" onClick={() => setSearchOpen(true)} aria-label="Search">
                 <Search size={22} />
               </button>
