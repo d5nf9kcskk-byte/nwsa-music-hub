@@ -120,16 +120,20 @@ export function MyCalendarFeedPanel() {
         </ul>
         {groups.length === 0 && classes.length === 0 && !teaches && (
           <p style={{ margin: '6px 0 0' }}>
-            Nothing is assigned to you yet, so this calendar has only the school-wide days on
+            {__ORG_PERSONNEL__
+              ? 'Nothing is assigned to you yet. Ask the Owner to assign your ensembles and they appear here on their own — no need to come back and re-subscribe.'
+              : <>Nothing is assigned to you yet, so this calendar has only the school-wide days on
             it. Ask a director to assign your ensembles or classes and they appear here on
-            their own — no need to come back and re-subscribe.
+            their own — no need to come back and re-subscribe.</>}
           </p>
         )}
         {(groups.length > 0 || classes.length > 0 || teaches) && (
           <p style={{ margin: '6px 0 0' }}>
-            Nothing from the ensembles and classes you don&rsquo;t teach. And it follows your
+            {__ORG_PERSONNEL__
+              ? 'Nothing from the ensembles you are not assigned to. And it follows your assignments — pick up an ensemble next season and it shows up here on its own, with no re-subscribing.'
+              : <>Nothing from the ensembles and classes you don&rsquo;t teach. And it follows your
             assignments — pick up a group next term and it shows up here on its own, with no
-            re-subscribing.
+            re-subscribing.</>}
           </p>
         )}
         {/* The list above IS the audit. A group nobody ticked is invisible
@@ -137,10 +141,12 @@ export function MyCalendarFeedPanel() {
             a class page — so say where it is set rather than leaving someone
             to wonder why their own class is missing (#my-calendar). */}
         <p style={{ margin: '6px 0 0' }}>
-          Something you teach not listed? It comes from your assignments on the
+          {__ORG_PERSONNEL__
+            ? 'An ensemble of yours not listed? It comes from your assignments, which only the Owner can change. Once it is ticked there it appears here by itself; you do not re-subscribe.'
+            : <>Something you teach not listed? It comes from your assignments on the
           <strong> Directors</strong> screen, which only the Owner can change — ensembles
           <em> and</em> class sections, including college courses and master classes. Once it
-          is ticked there it appears here by itself; you do not re-subscribe.
+          is ticked there it appears here by itself; you do not re-subscribe.</>}
         </p>
       </div>
 

@@ -265,7 +265,7 @@ export function SignupsView() {
         return (
           <Fragment key={group}>
             <div className="dir-signup-section">
-              {group === 'open' ? 'Open' : group === 'scheduled' ? 'Scheduled' : 'Closed — archived, not shown to students'}
+              {group === 'open' ? 'Open' : group === 'scheduled' ? 'Scheduled' : (__ORG_PERSONNEL__ ? 'Closed — archived, not shown to members' : 'Closed — archived, not shown to students')}
             </div>
             {inGroup.map(f => {
         const mine = latestPerStudent(responses.filter(r => r.formId === f.id))
@@ -512,8 +512,8 @@ function SignupDetail({
         {form.audienceMode === 'open'
           ? 'Anyone with this link can fill it in, roster or not — send it wherever the people you want are (email, a flyer, a QR code). It won’t appear on the Hub home page.'
           : form.audienceMode === 'students'
-          ? 'This form is by invitation — share the link with the students you picked. It won’t appear on the Hub home page.'
-          : 'Students also see this on the Hub home page and on their own schedule page — they don’t need the link. It stops showing once they’ve sent it.'}
+          ? (__ORG_PERSONNEL__ ? 'This form is by invitation — share the link with the players you picked. It won’t appear on the Hub home page.' : 'This form is by invitation — share the link with the students you picked. It won’t appear on the Hub home page.')
+          : (__ORG_PERSONNEL__ ? 'Members also see this on their Hub home page — they don’t need the link. It stops showing once they’ve sent it.' : 'Students also see this on the Hub home page and on their own schedule page — they don’t need the link. It stops showing once they’ve sent it.')}
       </p>
 
       {/* The workflow row. */}
@@ -612,7 +612,7 @@ function SignupDetail({
       {/* Responses. */}
       <div className="dir-signup-section">Responses</div>
       {latest.length === 0 && (
-        <div className="dir-empty-inline">Nothing in yet. Responses land here the moment a student sends one.</div>
+        <div className="dir-empty-inline">{__ORG_PERSONNEL__ ? 'Nothing in yet. Responses land here the moment someone sends one.' : 'Nothing in yet. Responses land here the moment a student sends one.'}</div>
       )}
       {latest.map(r => {
         const complete = responseIsComplete(form, r);
@@ -654,7 +654,7 @@ function SignupDetail({
                 ))}
                 {r.signature && (
                   <div className="dir-signup-answer">
-                    <div className="dir-signup-answer-q">Signed by student</div>
+                    <div className="dir-signup-answer-q">{__ORG_PERSONNEL__ ? 'Signed' : 'Signed by student'}</div>
                     <div className="dir-signup-sig">{r.signature}</div>
                   </div>
                 )}
@@ -758,7 +758,7 @@ function SignupDetail({
                 </header>
                 <dl className="signup-sheet-fields">
                   <dt>{__ORG_PERSONNEL__ ? 'Name' : 'Student'}</dt><dd>{r.studentName}</dd>
-                  <dt>Grade</dt><dd>{r.grade}</dd>
+                  {__ORG_PERSONNEL__ ? null : <><dt>Grade</dt><dd>{r.grade}</dd></>}
                   {r.instrument && <><dt>Instrument</dt><dd>{r.instrument}</dd></>}
                   {r.email && <><dt>Email</dt><dd>{r.email}</dd></>}
                   {r.phone && <><dt>Phone</dt><dd>{r.phone}</dd></>}
@@ -773,7 +773,7 @@ function SignupDetail({
                     <div className="signup-sheet-statement"><NotesText text={form.signatureStatement} /></div>
                     <div className="signup-sheet-line">
                       <span className="signup-sheet-sig">{r.signature ?? '—'}</span>
-                      <span className="signup-sheet-cap">Student signature (typed) · {new Date(r.submittedAt).toLocaleString()}</span>
+                      <span className="signup-sheet-cap">{__ORG_PERSONNEL__ ? 'Signature' : 'Student signature'} (typed) · {new Date(r.submittedAt).toLocaleString()}</span>
                     </div>
                   </div>
                 )}
@@ -1202,7 +1202,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
     // Same anchor problem for a signed PDF (#sign-pdf): storage.rules files it
     // under a student doc, and an open sign-up has none.
     if (openMode && draft.signPdf) {
-      setSaveError('“Anyone with the link” forms can’t collect a signed PDF — the signed form is filed under a student on the roster. Remove the PDF, or pick a different audience.');
+      setSaveError(__ORG_PERSONNEL__ ? '“Anyone with the link” forms can’t collect a signed PDF — the signed form is filed under a person on the roster. Remove the PDF, or pick a different audience.' : '“Anyone with the link” forms can’t collect a signed PDF — the signed form is filed under a student on the roster. Remove the PDF, or pick a different audience.');
       return;
     }
     // A question with slots/options but no label would be filtered away below.
@@ -1271,7 +1271,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               onChange={e => set('formKind', e.target.value as FormKind)}>
               {FORM_KINDS.map(k => <option key={k} value={k}>{FORM_KIND_LABEL[k]}</option>)}
             </select>
-            <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for students and for your list — it changes nothing else.</div>
+            <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for {__ORG_PERSONNEL__ ? 'members' : 'students'} and for your list — it changes nothing else.</div>
           </div>
 
           <div className="dir-field">
@@ -1314,10 +1314,10 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
           </div>
 
           <div className="dir-field">
-            <label className="dir-label">What students should know</label>
+            <label className="dir-label">{__ORG_PERSONNEL__ ? 'What members should know' : 'What students should know'}</label>
             <RichTextArea value={draft.intro ?? ''} rows={4}
               onChange={v => set('intro', v)}
-              placeholder="Dates, what auditioning involves, what happens next…" />
+              placeholder={__ORG_PERSONNEL__ ? 'Dates, what is involved, what happens next…' : 'Dates, what auditioning involves, what happens next…'} />
           </div>
 
           <div className="dir-field">
@@ -1473,7 +1473,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             </div>
             <div className="dir-signup-help">
               {openMode
-                ? 'A name is always collected. Grade or year is asked for too, but stays optional — an open form reaches people for whom “9th–12th” may not be the right answer.'
+                ? (__ORG_PERSONNEL__ ? 'A name is always collected.' : 'A name is always collected. Grade or year is asked for too, but stays optional — an open form reaches people for whom “9th–12th” may not be the right answer.')
                 : (__ORG_PERSONNEL__ ? 'A name is always collected.' : 'Name and grade are always collected.')}
             </div>
           </div>
@@ -1560,7 +1560,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
 
           <div className="dir-signup-section">Signature</div>
           <div className="dir-field">
-            <label className="dir-label">What the student is agreeing to</label>
+            <label className="dir-label">{__ORG_PERSONNEL__ ? 'What the signer is agreeing to' : 'What the student is agreeing to'}</label>
             <RichTextArea value={draft.signatureStatement ?? ''} rows={4}
               onChange={v => set('signatureStatement', v)}
               placeholder="Leave empty to just collect names and answers — no signature." />

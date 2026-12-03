@@ -67,10 +67,13 @@ const PAGES: { label: string; url: string; sub: string }[] = [
 
 /** Mirrors TypeKey in PublicCalendar — these are the ?type= values it reads. */
 const FILTER_TYPES = ['Rehearsal', 'Class', 'Concert', 'Event', 'Assignment'] as const;
+/** A personnel org has no classes or assignments to filter by. */
+const SHOWN_TYPES = __ORG_PERSONNEL__ ? FILTER_TYPES.filter(t => t !== 'Class' && t !== 'Assignment') : FILTER_TYPES;
+const ENS_GROUP = __ORG_PERSONNEL__ ? 'Ensembles' : 'Ensembles & classes';
 
 const GROUP_ICON: Record<string, typeof CalendarDays> = {
   Events: CalendarDays,
-  'Ensembles & classes': Users,
+  [ENS_GROUP]: Users,
   Documents: FileText,
   'Forms': ClipboardSignature,
   Assignments: ClipboardCheck,
@@ -152,7 +155,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
     for (const e of ensembles) {
       out.push({
         key: `ens-${e.id}`,
-        group: 'Ensembles & classes',
+        group: ENS_GROUP,
         label: e.name,
         sub: groupKindLabel(e),
         url: `/ensemble/${e.id}`,
@@ -290,7 +293,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
             autoFocus
             value={view === 'checkin' ? checkinQ : q}
             onChange={e => (view === 'checkin' ? setCheckinQ : setQ)(e.target.value)}
-            placeholder={view === 'checkin' ? 'Find a concert…' : 'Find a concert, class, document, form…'}
+            placeholder={view === 'checkin' ? 'Find a concert…' : (__ORG_PERSONNEL__ ? 'Find a concert, document, form…' : 'Find a concert, class, document, form…')}
             aria-label={view === 'checkin' ? 'Search concerts for a check-in link' : 'Search for something to link to'}
           />
           <button className="dir-linkpick-close" onClick={onClose} aria-label="Close"><X size={17} /></button>
@@ -376,7 +379,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
                 ))}
               </div>
               <div className="dir-linkpick-chips">
-                {FILTER_TYPES.map(t => (
+                {SHOWN_TYPES.map(t => (
                   <button
                     key={t}
                     type="button"

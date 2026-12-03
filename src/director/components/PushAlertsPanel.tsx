@@ -222,7 +222,7 @@ export function PushAlertsPanel({ onClose }: { onClose: () => void }) {
                       );
                     })}
                   </div>
-                  <div className="dir-label-hint">School-wide changes always come through.</div>
+                  <div className="dir-label-hint">{__ORG_PERSONNEL__ ? "Changes for everyone always come through." : "School-wide changes always come through."}</div>
                 </div>
               )}
 

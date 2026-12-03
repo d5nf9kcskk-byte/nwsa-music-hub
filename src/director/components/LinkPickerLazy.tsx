@@ -16,6 +16,8 @@ import { Search, X } from 'lucide-react';
  * The stylesheet is imported here rather than in the picker because the shell
  * below needs it in the very moment the picker's chunk has not arrived.
  */
+declare const __ORG_PERSONNEL__: boolean;
+
 const LinkPicker = lazy(() => import('./LinkPicker').then(m => ({ default: m.LinkPicker })));
 
 interface Props {
@@ -34,7 +36,7 @@ function LinkPickerShell({ onClose }: { onClose: () => void }) {
           <Search size={15} className="dir-linkpick-search-icon" />
           <input
             className="dir-linkpick-input"
-            placeholder="Find a concert, class, document, form…"
+            placeholder={__ORG_PERSONNEL__ ? 'Find a concert, document, form…' : 'Find a concert, class, document, form…'}
             aria-label="Search for something to link to"
             disabled
           />
