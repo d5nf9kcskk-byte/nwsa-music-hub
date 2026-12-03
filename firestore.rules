@@ -2031,6 +2031,39 @@ service cloud.firestore {
         allow update, delete: if false;
       }
     }
+    // Players' requests to the office (#member-requests, personnel orgs): time
+    // off from one service, or a part. A player creates one only as themself
+    // (personnelId from their own entry, isMemberOf), only waiting, and reads
+    // only their own (their query names their personnelId). Owner/Director
+    // read all and answer once: pending to approved/declined, the decision
+    // keys only. The player is told through their thread (above), and an
+    // approved time off is marked Excused in serviceAttendance by the client.
+    match /memberRequests/{doc} {
+      allow read: if isStaff() || isMemberOf(resource.data.personnelId);
+      allow create: if isMemberOf(request.resource.data.personnelId) && memberRequestOk(request.resource.data);
+      allow update: if isStaff()
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'decidedBy', 'decisionNote'])
+        && request.resource.data.status in ['approved', 'declined']
+        && request.resource.data.decidedAt is int
+        && request.resource.data.decidedBy is string && request.resource.data.decidedBy.size() <= 120
+        && (!('decisionNote' in request.resource.data) || (request.resource.data.decisionNote is string && request.resource.data.decisionNote.size() <= 1000));
+      allow delete: if isStaff();
+    }
+    function memberRequestOk(d) {
+      return d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'eventId', 'pieceId', 'label', 'note', 'submittedAt', 'status'])
+        && d.status == 'pending'
+        && d.personnelName is string && d.personnelName.size() <= 120
+        && d.label is string && d.label.size() >= 1 && d.label.size() <= 200
+        && d.note is string && d.note.size() <= 1000
+        && d.submittedAt is int
+        && d.submittedAt <= request.time.toMillis() + 600000
+        && d.submittedAt >= request.time.toMillis() - 86400000
+        && ((d.kind == 'timeOff' && !('pieceId' in d) && d.eventId is string && d.eventId.size() <= 128
+              && exists(/databases/$(database)/documents/events/$(d.eventId)))
+          || (d.kind == 'part' && !('eventId' in d) && d.pieceId is string && d.pieceId.size() <= 128 && d.note.size() >= 1));
+    }
+
     // The shape of one message. `at` may not be forged far from now (it sorts
     // the thread), and the text ceiling is the whole defence against a flood.
     function threadMessageOk(from, pid) {

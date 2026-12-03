@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * The message rules, asked on the emulator (#messages, personnel orgs):
- * broadcasts (`memberMailQueue`), office threads (`threads`) and section
+ * broadcasts (`memberMailQueue`), office threads (`threads`), players'
+ * requests (`memberRequests`) and section
  * chat links (`sectionLinks`). Asserts: a wrong answer exits 1.
  *
  * Real sign-ins on the Auth emulator (staff on Google, players on a
@@ -19,7 +20,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, addDoc, updateDoc, deleteDoc,
-  collection, query, orderBy, terminate,
+  collection, query, orderBy, where, terminate,
 } from 'firebase/firestore';
 import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
@@ -205,6 +206,34 @@ await expect('an assistant cannot read the section links', 'deny', () => getDocs
 await expect('an unbound player cannot read the section links', 'deny', () => getDocs(collection(rogue.db, 'sectionLinks')));
 await expect('a visitor cannot read the section links', 'deny', () => getDocs(collection(visitor.db, 'sectionLinks')));
 await expect('a director removes a link', 'allow', () => deleteDoc(doc(D, 'sectionLinks', 'violin-i')));
+
+// ═══ Players' requests (memberRequests, #member-requests) ═══
+await adminDb.doc('events/e1').set({ type: 'Rehearsal', date: '2027-01-02', ensembleIds: ['orchestra'] });
+const timeOff = (o = {}) => ({ personnelId: 'p1', personnelName: 'Ana Ruiz', kind: 'timeOff', eventId: 'e1', label: 'Rehearsal · Sat, Jan 2', note: '', submittedAt: now(), status: 'pending', ...o });
+const partReq = (o = {}) => ({ personnelId: 'p1', personnelName: 'Ana Ruiz', kind: 'part', pieceId: 'pc1', label: 'Radetzky March', note: 'A clean copy', submittedAt: now(), status: 'pending', ...o });
+const reqs = c => collection(c.db, 'memberRequests');
+const mineQ = (c, pid) => query(reqs(c), where('personnelId', '==', pid));
+let r1;
+await expect('a player asks for time off as themself', 'allow', async () => { r1 = (await addDoc(reqs(ana), timeOff())).id; });
+await expect('a player asks for a part as themself', 'allow', () => addDoc(reqs(ana), partReq()));
+await expect('a player cannot ask as someone else', 'deny', () => addDoc(reqs(ana), timeOff({ personnelId: 'p2' })));
+await expect('a player cannot send one already approved', 'deny', () => addDoc(reqs(ana), timeOff({ status: 'approved' })));
+await expect('a player cannot ask off a service that does not exist', 'deny', () => addDoc(reqs(ana), timeOff({ eventId: 'ghost' })));
+await expect('a part request needs a note', 'deny', () => addDoc(reqs(ana), partReq({ note: '' })));
+await expect('a player cannot add another key', 'deny', () => addDoc(reqs(ana), timeOff({ decidedBy: 'me' })));
+await expect('an unbound player cannot ask', 'deny', () => addDoc(reqs(rogue), timeOff()));
+await expect('a visitor cannot ask', 'deny', () => addDoc(reqs(visitor), timeOff()));
+await expect('a player reads their own requests', 'allow', () => getDocs(mineQ(ana, 'p1')));
+await expect('a player cannot read another player\'s requests', 'deny', () => getDocs(mineQ(ben, 'p1')));
+await expect('a player cannot list every request', 'deny', () => getDocs(reqs(ana)));
+await expect('a player cannot answer their own request', 'deny', () => updateDoc(doc(ana.db, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Ana' }));
+await expect('a player cannot delete a request', 'deny', () => deleteDoc(doc(ana.db, 'memberRequests', r1)));
+await expect('an assistant cannot read requests', 'deny', () => getDocs(reqs(staff.assistant)));
+await expect('a director reads every request', 'allow', () => getDocs(reqs(staff.director)));
+await expect('a director cannot rewrite what was asked', 'deny', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Camille', note: 'x' }));
+await expect('a director approves', 'allow', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Camille', decisionNote: 'Fine.' }));
+await expect('an answer is not changed twice', 'deny', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'declined', decidedAt: now(), decidedBy: 'Camille' }));
+await expect('the owner deletes a request', 'allow', () => deleteDoc(doc(staff.owner.db, 'memberRequests', r1)));
 
 for (const c of [...Object.values(staff), ana, ben, rogue, visitor]) await terminate(c.db);
 for (const x of apps) await deleteApp(x);

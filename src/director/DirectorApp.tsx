@@ -101,6 +101,9 @@ const PersonnelManager = __ORG_PERSONNEL__
 // so there is no new tab and no new nav row. Folded away in every other org.
 const OfficeView = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeView')) : null;
 const OfficeNavBadge = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeNavBadge')) : null;
+// Players' requests (#member-requests): the personnel org's Requests screen and badge.
+const MemberRequestsView = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView')) : null;
+const MemberRequestsBadge = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView').then(m => ({ default: m.MemberRequestsBadge }))) : null;
 
 /**
  * Navigation groups shared by the desktop rail and the phone menu (redesign
@@ -200,7 +203,7 @@ const ADULT_TABS: readonly DirTab[] = [
   // No Change a Day: an orchestra edits the event itself (Grant, 2026-11-25).
   'today', 'schedule',
   'personnel',
-  'concerts', 'repertoire', 'documents', 'signups', 'announcements', 'messages',
+  'concerts', 'repertoire', 'documents', 'signups', 'announcements', 'messages', 'requests',
   'ensembles', 'ensembleHub', 'directors',
 ];
 if (__ORG_PERSONNEL__) {
@@ -294,6 +297,7 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     scheduleSwap:  'Whole-ensemble changes for a day \u2014 swap blocks, combine into one room, change time or room, or cancel. Members see a red banner automatically.',
     ensembles:     'Create ensembles and open any ensemble\u2019s hub \u2014 schedule, repertoire, and documents.',
     documents:     'Handbooks, forms, and files for members.',
+    requests:      'What players have asked the office for \u2014 time off from a service, or a part. Approving time off marks them excused on that service\u2019s roll; either answer is sent to the player in their Hub messages.',
     announcements: 'Post news for members \u2014 for everyone or per ensemble. Urgent posts show as a red banner.',
     messages:      'Everything the office says to players \u2014 answer their messages, write to everyone, a section or one player and see who each email reached, add a chat link for each section, and read the public Contact Us form.',
     signups:       'Sign-ups and registrations \u2014 anything members fill out. On a form open to anyone with the link they type their name, answer your questions, and sign. You get a spreadsheet and the signed forms.',
@@ -457,6 +461,7 @@ export default function DirectorApp() {
   // ONE badge per screen, the same in the rail and the phone drawer (#one-nav).
   const navBadge = (id: DirTab) => {
     // Personnel orgs: unread player threads count here too (#messages).
+    if (__ORG_PERSONNEL__ && id === 'requests' && MemberRequestsBadge && isStaffShell) return <Suspense fallback={null}><MemberRequestsBadge /></Suspense>;
     if (__ORG_PERSONNEL__ && id === 'messages' && OfficeNavBadge && isStaffShell) return <Suspense fallback={null}><OfficeNavBadge extra={newMsgCount} /></Suspense>;
     const n = id === 'messages' ? newMsgCount : id === 'approvals' ? approvalCount : id === 'requests' ? requestCount : 0;
     return n > 0 ? <span className="dir-nav-badge">{n}</span> : null;
@@ -812,7 +817,9 @@ export default function DirectorApp() {
               : <MessagesView />)}
             {tab === 'approvals'       && <ApprovalsView />}
             {tab === 'readAloud'       && <ReadAloudView />}
-            {tab === 'requests'        && <RequestsView />}
+            {tab === 'requests'        && (__ORG_PERSONNEL__ && MemberRequestsView
+              ? <Suspense fallback={null}><MemberRequestsView /></Suspense>
+              : <RequestsView />)}
             {tab === 'signups'         && <SignupsView />}
             {tab === 'concertCheckin'  && <CheckinView onNavigate={go} />}
             {tab === 'juries'          && <JuriesView />}
