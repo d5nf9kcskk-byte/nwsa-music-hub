@@ -96,6 +96,9 @@ const MusicianViewButton = __ORG_PERSONNEL__ ? lazy(() => import('./member/Music
 const PersonnelManager = __ORG_PERSONNEL__
   ? lazy(() => import('./personnel/PersonnelManager'))
   : null;
+// Take Roll and Who's Out on the paid roster (#aiso-roll): same tabs, marks keyed by player.
+const TakeRollPage = __ORG_PERSONNEL__ ? lazy(() => import('./personnel/RollScreens').then(m => ({ default: m.TakeRollPage }))) : null;
+const ServiceWhosOut = __ORG_PERSONNEL__ ? lazy(() => import('./personnel/RollScreens').then(m => ({ default: m.ServiceWhosOut }))) : null;
 // Messages to players (#messages): in a personnel org the Messages screen IS
 // the Office (inbox, write, sent, chat links, and the public form as a pane),
 // so there is no new tab and no new nav row. Folded away in every other org.
@@ -194,11 +197,11 @@ const NAV_GROUPS: { head: string; items: NavItem[] }[] = [
  * its shell: off both menus (the two lists above are trimmed in place, and
  * the rail and the phone drawer both map them), and not an address either
  * (VALID_TABS below), so an old link to one opens Today rather than an empty
- * school screen. Adult roll is Personnel → Attendance.
+ * school screen. Take Roll and Who's Out run on the paid roster (#aiso-roll).
  */
 const ADULT_TABS: readonly DirTab[] = [
   // No Change a Day: an orchestra edits the event itself (Grant, 2026-11-25).
-  'today', 'schedule',
+  'today', 'roll', 'schedule', 'whosOut',
   'personnel',
   'concerts', 'repertoire', 'documents', 'signups', 'announcements', 'messages',
   'ensembles', 'ensembleHub', 'directors',
@@ -262,6 +265,10 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
   roll:            'Pick an ensemble, then mark who\u2019s here. Tap a student to cycle Present, Absent, and Tardy.',
   schedule:        'The full calendar of rehearsals, concerts, and events. Tap a day to see or add its events.',
   whosOut:         'Every absence and pull-out in one place. Switch Day and Month to spot patterns.',
+  ...(__ORG_PERSONNEL__ ? {
+    roll:    'Pick a service, then mark only who is late, absent or excused. Everyone else counts as here.',
+    whosOut: 'Every late, absent and excused mark at a service. Switch Day and Month to spot patterns.',
+  } : {}),
   scheduleSwap:    'Whole-ensemble changes for a day \u2014 swap blocks, combine into one room, change time or room, or cancel. Families see a red banner automatically.',
   scheduleChanges: 'One student somewhere different \u2014 with another ensemble for the day, at a lesson, or out. Staff-only: both rosters update instantly, and no family banner is posted.',
   rotations:       'Every standing weekly rotation in one place \u2014 who rehearses where on which weekdays. Rehearsals only: on a concert day they play with whichever ensemble is on stage.',
@@ -761,11 +768,13 @@ export default function DirectorApp() {
             {TAB_HINTS[tab] && <div className="dir-page-hint no-print">{TAB_HINTS[tab]}</div>}
             {tab === 'gradebook'       && <GradebookView />}
             {tab === 'today'           && <TodayView onNavigate={go} requestCount={requestCount} />}
-            {tab === 'roll'            && <AttendanceTab key={intentKey} initialEnsembleId={intent.ensembleId ?? null} initialDate={intent.date} initialEventId={intent.eventId} onNavigate={go} />}
+            {tab === 'roll' && TakeRollPage && <Suspense fallback={null}><TakeRollPage key={intentKey} initialEventId={intent.eventId} /></Suspense>}
+            {tab === 'whosOut' && ServiceWhosOut && <Suspense fallback={null}><ServiceWhosOut key={intentKey} initialDate={intent.date} onNavigate={go} /></Suspense>}
+            {tab === 'roll'            && !__ORG_PERSONNEL__ && <AttendanceTab key={intentKey} initialEnsembleId={intent.ensembleId ?? null} initialDate={intent.date} initialEventId={intent.eventId} onNavigate={go} />}
             {tab === 'roster'          && <RosterView key={intentKey} initialEnsembleId={intent.ensembleId ?? ''} initialStudentId={intent.studentId} initialSelectAll={intent.selectAll} onNavigate={go} />}
             {tab === 'lessons'         && <LessonsView onNavigate={go} />}
             {tab === 'myLessons'       && <MyLessonsView />}
-            {tab === 'whosOut'         && <WhosOutView key={intentKey} initialDate={intent.date} initialEnsembleId={intent.ensembleId ?? ''} onNavigate={go} />}
+            {tab === 'whosOut'         && !__ORG_PERSONNEL__ && <WhosOutView key={intentKey} initialDate={intent.date} initialEnsembleId={intent.ensembleId ?? ''} onNavigate={go} />}
             {tab === 'schedule'        && (
               <ScheduleView
                 key={intentKey}

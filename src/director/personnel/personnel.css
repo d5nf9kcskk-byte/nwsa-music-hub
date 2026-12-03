@@ -197,9 +197,9 @@
   .dir-svc-att-row { flex-wrap: wrap; }
   .dir-svc-att-btns { width: 100%; }
 }
-.dir-att-btn.svc-present.active {
-  background: var(--dir-excused);
-  border-color: var(--dir-excused);
+.dir-att-btn.svc-late.active {
+  background: var(--dir-late);
+  border-color: var(--dir-late);
   color: #fff;
 }
 .dir-att-btn.svc-absent.active {
@@ -212,7 +212,7 @@
   border-color: var(--dir-lesson);
   color: #fff;
 }
-.dir-att-btn.svc-present:not(.active):hover { border-color: var(--dir-excused); color: var(--dir-excused); }
+.dir-att-btn.svc-late:not(.active):hover    { border-color: var(--dir-late);    color: var(--dir-late); }
 .dir-att-btn.svc-absent:not(.active):hover  { border-color: var(--dir-absent);  color: var(--dir-absent); }
 .dir-att-btn.svc-excused:not(.active):hover { border-color: var(--dir-lesson);  color: var(--dir-lesson); }
 
@@ -318,6 +318,7 @@ span.pm-fill { cursor: default; }
 .pm-tag { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--dir-bg); color: var(--dir-text-muted); }
 .pm-tag.ok { background: var(--dir-excused-bg); color: #15803d; }
 .pm-tag.paid { background: var(--dir-bg); color: var(--dir-primary); }
+.pm-tag.roll { width: auto; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; background: var(--dir-absent-bg); color: var(--dir-absent); }
 .pm-tag.warn { background: var(--dir-absent-bg); color: var(--dir-absent); }
 .pm-add {
   justify-self: start; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--dir-blue-text);

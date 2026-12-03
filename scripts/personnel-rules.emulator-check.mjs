@@ -3,6 +3,7 @@
  * The pay tier's rules, asked on the Firestore emulator (#personnel).
  * Covers what the paid-roster collections added for pay: `payMethod` and
  * `payHandle` on personnelContacts, the /payments collection, and the concert
+ * roll at a service (/serviceAttendance), and the concert
  * link (/concertPersonnel: sections with chairs needed, and who said yes). It asserts
  * (unlike rules-verdicts.emulator-check.mjs, which only records): a wrong
  * answer exits 1.
@@ -127,6 +128,14 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} cannot store part changes as text`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: 'Clarinet 1 to p2' }));
   await expect(`${who} cannot store 601 part changes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: Array.from({ length: 601 }, (_, i) => ({ pieceId: 'mozart', label: `Part ${i}`, personnelIds: [] })) }));
   await expect(`${who} reads part changes back`, 'allow', call(who, 'GET', '/concertPersonnel/concert-1'));
+  // Roll at a service (#aiso-roll): exception-only marks, one per player per service.
+  await expect(`${who} marks a player late`, 'allow', call(who, 'PATCH', '/serviceAttendance/concert-1__p1', { personnelId: 'p1', eventId: 'concert-1', status: 'Late', updatedAt: 1, updatedBy: who, updatedByRole: 'director' }));
+  await expect(`${who} marks a player excused`, 'allow', call(who, 'PATCH', '/serviceAttendance/concert-1__p2', { personnelId: 'p2', eventId: 'concert-1', status: 'Excused' }));
+  await expect(`${who} reads a mark`, 'allow', call(who, 'GET', '/serviceAttendance/concert-1__p1'));
+  await expect(`${who} cannot file a mark under another player's id`, 'deny', call(who, 'PATCH', '/serviceAttendance/concert-1__p9', { personnelId: 'p1', eventId: 'concert-1', status: 'Late' }));
+  await expect(`${who} cannot write an unknown status`, 'deny', call(who, 'PATCH', '/serviceAttendance/concert-1__p1', { personnelId: 'p1', eventId: 'concert-1', status: 'Tardy' }));
+  await expect(`${who} cannot put a fee on a mark`, 'deny', call(who, 'PATCH', '/serviceAttendance/concert-1__p1', { personnelId: 'p1', eventId: 'concert-1', status: 'Absent', feeCents: 0 }));
+  await expect(`${who} clears a mark (delete)`, 'allow', call(who, 'DELETE', '/serviceAttendance/concert-1__p2'));
   await expect(`${who} cannot store 301 said-yes ids`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: Array.from({ length: 301 }, (_, i) => `p${i}`) }));
 }
 await expect('director deletes a concert link', 'allow', call('director', 'DELETE', '/concertPersonnel/concert-1'));
@@ -145,6 +154,9 @@ for (const who of ['teacher', 'unlisted', 'nobody']) {
   await expect(`${who} cannot give a player a second seat`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: [{ personnelId: 'p9', n: 2, section: 'Flute' }] }));
   await expect(`${who} cannot give anyone a part`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: [{ pieceId: 'mozart', label: 'Clarinet 1', personnelIds: ['p9'] }] }));
   await expect(`${who} cannot change who said yes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: ['p9'] }));
+  await expect(`${who} cannot read a roll mark`, 'deny', call(who, 'GET', '/serviceAttendance/concert-1__p1'));
+  await expect(`${who} cannot mark a player`, 'deny', call(who, 'PATCH', '/serviceAttendance/concert-1__p9', { personnelId: 'p9', eventId: 'concert-1', status: 'Absent' }));
+  await expect(`${who} cannot clear a mark`, 'deny', call(who, 'DELETE', '/serviceAttendance/concert-1__p1'));
   await expect(`${who} cannot delete a concert link`, 'deny', call(who, 'DELETE', '/concertPersonnel/concert-1'));
 }
 
