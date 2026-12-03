@@ -16,6 +16,7 @@ import {
 import { memberView, partsForPlayer, playerSeats, type MemberView } from '../../shared/memberView';
 import { clearParts, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds, seatLabel } from '../personnel/personnelOrder';
+import { concertPieces } from '../personnel/concertRoster';
 import { contractTotalCents, formatCents, paidCents, payState } from '../personnel/contractMoney';
 import { formatDate, formatTime, formatTimeRange, todayStr } from '../utils';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel } from '../types';
@@ -155,6 +156,41 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       })
       .filter(x => x.parts.length);
   }, [calls, pieces, person, view]);
+
+  // Part books (#part-books): per coming concert, my parts in program order, one PDF.
+  const books = useMemo(() => calls.filter(e => e.type === 'Concert').map(c => ({
+    concert: c,
+    parts: concertPieces(myParts.map(x => ({ ...x.piece, x })), c).flatMap(p => p.x.parts.map(part => ({ part, pieceTitle: p.title }))),
+  })).filter(b => b.parts.length), [calls, myParts]);
+
+  async function openBook(c: CalendarEvent, parts: { part: { path: string; label: string; sha256?: string }; pieceTitle: string }[]) {
+    setPartError('');
+    setOpening(`book:${c.id}`);
+    const title = `${c.title || 'Concert'}: part book`;
+    if (!preview) recordActivity('part.open', title);
+    try {
+      const { PDFDocument } = await import('pdf-lib');
+      const book = await PDFDocument.create();
+      for (const { part, pieceTitle } of parts) {
+        const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
+        let bytes = kept && !isUpdated(kept, part.sha256) ? kept.bytes : undefined;
+        if (!bytes) {
+          try {
+            bytes = await download(part.path, part.label, pieceTitle);
+            if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => {});
+          } catch { bytes = kept?.bytes; if (!bytes) throw new Error('missing'); }
+        }
+        const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+        (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
+      }
+      refreshSaved();
+      setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book') });
+    } catch {
+      setPartError('That part book did not build. Check your internet, or tell the librarian.');
+    } finally {
+      setOpening('');
+    }
+  }
 
   async function download(path: string, label: string, pieceTitle: string): Promise<Uint8Array> {
     if (storage) return new Uint8Array(await (await getBlob(storageRef(storage, path))).arrayBuffer());
@@ -305,6 +341,17 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
               </div>
             ))
           )}
+          {books.map(({ concert, parts }) => (
+            <div key={concert.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>{concert.title || 'Concert'}</div>
+                <div style={muted}>{formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })} · all {parts.length} parts, program order</div>
+              </div>
+              <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openBook(concert, parts); }} disabled={opening === `book:${concert.id}`}>
+                <FileDown size={14} /> {opening === `book:${concert.id}` ? 'Building…' : 'Part book'}
+              </button>
+            </div>
+          ))}
           {savedOnly.length > 0 && (
             <div style={{ marginTop: 8 }}>
               <div style={muted}>Saved on this phone</div>
