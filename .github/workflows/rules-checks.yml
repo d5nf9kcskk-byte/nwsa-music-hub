@@ -50,6 +50,8 @@ on:
       - 'functions/src/memberMail*.ts'
       - 'functions/src/memberMessages.ts'
       - 'functions/src/memberToken*.ts'
+      - 'functions/src/memberPart.ts'
+      - 'src/shared/memberView.ts'
       - 'functions/src/passwordSetup*.ts'
       - '.github/workflows/rules-checks.yml'
       - '.github/workflows/deploy-rules.yml'
@@ -137,7 +139,8 @@ jobs:
 
       # Players sign in by invitation (#member-sign-in): staff invite, the
       # player sets a password, and a signed-in player reads their own entry
-      # and the members-only parts and nothing else.
+      # and nothing else; their own parts come only from memberPart
+      # (#parts-guard), never straight from Storage.
       - name: Prove player sign-in against the real rules
         run: >
           npx --yes firebase-tools@15.28.1 emulators:exec

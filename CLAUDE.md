@@ -1398,17 +1398,29 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   payments come from the `memberHome` function through ONE projection,
   `src/shared/memberView.ts` (allowlists pinned by its self-check). Never
   loosen a pay-tier read rule for members.
-- **Parts are members-only Storage**, `members/parts/<pieceId>/<file>` (the
-  path `scripts/ingest-bottega-set.mjs` writes): any member or staff may read,
-  no client writes. Not per chair in the rule (two-document limit, and label
-  matching is word work); the app shows each player their chair's parts
-  (`partIsMine`).
+- **Parts are staff-only Storage; a player's own parts come from a function**
+  (#parts-guard, Dec 2026). `members/parts/<pieceId>/<file>` (the path
+  `scripts/ingest-bottega-set.mjs` writes) is `allow read: if isStaff()`, no
+  client writes. A member rule cannot be per chair (two-document limit, label
+  matching is word work) and Storage `read` includes LIST, so the old
+  member-read rule let any player list and download every rental part. The
+  `memberPart` function (personnelIndex.ts → `functions/src/memberPart.ts`)
+  takes `{ path }` with the member's Bearer token, asks `partAllowed()` in
+  `src/shared/memberView.ts` (the same `partsForPlayer()` answer the page
+  shows, on any concert the piece is on, with that concert's extra seats and
+  part changes; the path must be one of the piece's posted parts under
+  `members/parts/<pieceId>/`), and answers the PDF bytes (refused over 9 MB:
+  a 1st gen response is capped at 10 MB). Never a download URL. Staff,
+  including the Musician view preview, keep reading Storage directly. Pinned
+  by `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts` and the
+  member-sign-in emulator proof. Deploy order: functions FIRST, then storage
+  rules, or players lose their parts in between.
 - **Parts open in the in-app reader, and a part a player has opened stays on
   the device until sign-out** (#parts-reader). `member/PartReader.tsx`
   (pdf.js legacy, tap thirds / swipe / arrow keys, wake lock taken while open
   and dropped on close, refusals swallowed). Never a link or `window.open` to
   the PDF: a Home Screen app on iPhone can lose its way back (WebKit 290847).
-  The bytes live ONLY in IndexedDB `hub-member-parts` (`member/partStore.ts`),
+  The bytes (from `memberPart`) live ONLY in IndexedDB `hub-member-parts` (`member/partStore.ts`),
   keyed `<uid>|members/parts/...`; never Cache Storage, never the SW.
   `clearParts()` deletes the whole database on Sign out AND whenever auth
   goes null (AuthGate, personnel builds only). "Updated" = the kept copy's

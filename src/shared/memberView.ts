@@ -176,3 +176,32 @@ export function partsForPlayer<P extends { label: string; role?: string }>(
     return seat ? [{ part, seat }] : [];
   });
 }
+
+/**
+ * May this player have this part file? (#parts-guard) The `memberPart`
+ * function's one test, so the server hands over exactly what the player's
+ * page lists and never another chair's part. Storage itself is staff-only.
+ *
+ * The path must be one of THIS piece's posted parts, under
+ * `members/parts/<pieceId>/` (memberParts is staff-written, so a path pointing
+ * anywhere else is refused, not served). Then partsForPlayer() must give it to
+ * them on at least one concert the piece is on (`eventIds`), each with that
+ * concert's extra seats and part changes from their own view; a piece on no
+ * concert goes by the roster seat alone. A score is nobody's chair.
+ */
+export function partAllowed(
+  view: Pick<MemberView, 'person' | 'seats' | 'partChanges'>,
+  piece: { id: string; memberParts?: unknown },
+  eventIds: string[],
+  path: string,
+): boolean {
+  if (!piece.id || piece.id.includes('/') || path.includes('..') || !path.startsWith(`members/parts/${piece.id}/`)) return false;
+  const part = (Array.isArray(piece.memberParts) ? piece.memberParts as Doc[] : [])
+    .find(p => !!p && p.path === path && typeof p.label === 'string') as { label: string; role?: string } | undefined;
+  if (!part) return false;
+  const p = view.person;
+  const me = p ? { section: str(p.section), instrument: str(p.instrument), seat: typeof p.seat === 'number' ? p.seat : undefined } : null;
+  return (eventIds.length ? eventIds : ['']).some(id => partsForPlayer([part],
+    playerSeats(me, (view.seats ?? []).filter(s => s.eventId === id)),
+    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id)).length > 0);
+}

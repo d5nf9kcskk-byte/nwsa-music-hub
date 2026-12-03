@@ -13,6 +13,8 @@
  *   passwordSetup   a player's invitation and own password (#member-sign-in).
  *   memberHome      a player's own roster row, contracts, payments and extra seats, as a
  *                   projection (src/shared/memberView.ts).
+ *   memberPart      one of a player's own parts, as bytes (memberPart.ts):
+ *                   Storage members/parts/** is staff-only (#parts-guard).
  *   memberMailSend / memberMailStatus / officeMessageSent
  *                   tracked broadcasts, their delivery status, and the office
  *                   threads (memberMessages.ts, #messages).
@@ -31,6 +33,7 @@ import { pushAll, linkChanged, ring, doorbellCaller, stamp, connectChoices, conn
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getAppCheck } from 'firebase-admin/app-check';
+import { getStorage } from 'firebase-admin/storage';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { ALLOWED_ORIGIN } from './lessonsFeed.ts';
 import { staffFromToken } from './staffToken.ts';
@@ -38,6 +41,7 @@ import { memberFromToken } from './memberToken.ts';
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { memberView } from '../../src/shared/memberView.ts';
+import { servePart } from './memberPart.ts';
 
 // index.ts calls initializeApp() as it loads; re-exporting from it does that.
 export { bindGoogle } from './index.ts';
@@ -269,6 +273,35 @@ export const memberHome = https.onRequest(async (req, res) => {
     res.status(200).json({ ok: true, view });
   } catch (err) {
     console.error('memberHome failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
+    refuse(500, 'That did not work on our side. Try again in a moment.');
+  }
+});
+
+/**
+ * One of a signed-in player's own parts (#parts-guard). POST JSON { path },
+ * Bearer token. The same member test as memberHome; the person is the
+ * entry's `personnelId`, never anything the caller sends. Answers the PDF's
+ * bytes (application/pdf), or { ok: false, message } when the path is not
+ * theirs by partAllowed() (servePart in memberPart.ts). Staff open parts
+ * straight from Storage; this is only for members.
+ */
+export const memberPart = https.onRequest(async (req, res) => {
+  if (cors(req, res, 'Content-Type, Authorization')) return;
+  const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
+  if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
+  if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
+  const idToken = bearer(req);
+  if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
+  const member = await getAuth().verifyIdToken(idToken).then(d => memberFromToken(d, loadDirector)).catch(() => null);
+  if (!member) { refuse(401, 'Sign in again, then try.'); return; }
+  const personnelId = member.director.personnelId;
+  if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
+  try {
+    const answer = await servePart(getFirestore(), getStorage().bucket(), personnelId, req.body?.path);
+    if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
+    res.status(200).type('application/pdf').send(answer.bytes);
+  } catch (err) {
+    console.error('memberPart failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
     refuse(500, 'That did not work on our side. Try again in a moment.');
   }
 });

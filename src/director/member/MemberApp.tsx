@@ -37,11 +37,13 @@ import { useSystemDark } from '../../public/theme';
  *     memberView.ts). Members have no read on those collections at all.
  *   • the schedule and the program: `events` and `repertoire`, which are
  *     world-readable anyway.
- *   • my parts: the members-only Storage path the Bottega ingest writes,
- *     opened through the signed-in session (getBlob), never a download URL.
- *     Every member may open any part (storage.rules says why); this screen
- *     shows a player their own chair's (partsForPlayer), including a section
- *     they double in on that concert (`view.seats`, #doubling).
+ *   • my parts: the members-only Storage path the Bottega ingest writes. That
+ *     path is staff-only (#parts-guard), so a player's part comes as bytes
+ *     from the `memberPart` function, which hands over only what
+ *     partsForPlayer gives them (partAllowed); never a download URL. This
+ *     screen lists the same parts, including a section they double in on
+ *     that concert (`view.seats`, #doubling). The staff Musician view
+ *     (`preview`) reads Storage directly, as staff may.
  * In a fixture build the same projection runs over the fixture roster, for
  * the second flute (`?role=member`).
  *
@@ -55,9 +57,9 @@ const PartReader = lazy(() => import('./PartReader'));
 
 type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string };
 
-function endpoint(): string {
+function endpoint(name: 'memberHome' | 'memberPart'): string {
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
-  return projectId ? `https://us-central1-${projectId}.cloudfunctions.net/memberHome` : '';
+  return projectId ? `https://us-central1-${projectId}.cloudfunctions.net/${name}` : '';
 }
 
 function fixtureView(): MemberView {
@@ -75,7 +77,7 @@ function useMemberView(preview?: MemberView): { view: MemberView | null; error: 
   const [error, setError] = useState('');
   useEffect(() => {
     if (preview) return; // Musician view: staff built it from what they already read
-    const url = endpoint();
+    const url = endpoint('memberHome');
     const user = auth?.currentUser;
     if (!url || !user) return;
     let gone = false;
@@ -198,7 +200,18 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   }
 
   async function download(path: string, label: string, pieceTitle: string): Promise<Uint8Array> {
-    if (storage) return new Uint8Array(await (await getBlob(storageRef(storage, path))).arrayBuffer());
+    if (preview && storage) return new Uint8Array(await (await getBlob(storageRef(storage, path))).arrayBuffer());
+    const url = endpoint('memberPart');
+    const user = auth?.currentUser;
+    if (!preview && url && user) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path }),
+      });
+      if (!res.ok) throw new Error(`memberPart ${res.status}`);
+      return new Uint8Array(await res.arrayBuffer());
+    }
     if (import.meta.env.VITE_FIXTURES) {
       // The fixture's sample stands in for Storage, so it needs "the network" too.
       if (!navigator.onLine) throw new Error('offline');
