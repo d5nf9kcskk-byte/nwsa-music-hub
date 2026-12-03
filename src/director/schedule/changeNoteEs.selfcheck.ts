@@ -13,7 +13,7 @@
  * The function side (only the note is sent; not deployed) is pinned in
  * functions/src/bannerDrafter.selfcheck.ts.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { changeNoteFor, reconcileChangeNoteEs } from '../../shared/changeNoteEs.ts';
 import { revertPlan } from './changePlan.ts';
@@ -129,7 +129,13 @@ for (const f of readdirSync(join(repo, 'config/orgs')).filter(n => n.endsWith('.
   assert(org.features?.bannerDrafter === false, `config/orgs/${f}: features.bannerDrafter must be false until docs/banner-drafter.md is followed`);
   // Pinned here, not in functions/src/googleBinding.selfcheck.ts: any edit under
   // functions/ redeploys the school's Cloud Functions (deploy-functions.yml).
-  assert(org.features?.googleConfirm === (f === 'nwsa.json'), `config/orgs/${f}: features.googleConfirm is true only where the server step exists (NWSA)`);
+  // The server step is bindGoogle: the school's index.ts, or personnelIndex.ts
+  // for a personnel org that deploys its own functions (firebase.<org>.json,
+  // today AISO). The demo sites deploy no functions.
+  const name = f.replace(/\.json$/, '');
+  const hasServerStep = f === 'nwsa.json'
+    || (existsSync(join(repo, `firebase.${name}.json`)) && /export \{ bindGoogle \}/.test(read('functions/src/personnelIndex.ts')));
+  assert(org.features?.googleConfirm === hasServerStep, `config/orgs/${f}: features.googleConfirm is true only where the server step exists (NWSA, and a personnel org that deploys bindGoogle)`);
 }
 
 console.log(`changeNoteEs self-check: ok (${checks} checks)`);
