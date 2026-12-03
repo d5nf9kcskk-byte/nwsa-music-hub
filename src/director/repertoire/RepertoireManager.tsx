@@ -37,6 +37,8 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
   const { events, updateEvent } = useEvents();
   const { charts, updateChart } = useSeatingCharts();
   const [editing, setEditing] = useState<RepertoirePiece | 'new' | null>(null);
+  // A tap on a piece opens it to read, the way a musician sees it; only the pencil edits.
+  const [viewing, setViewing] = useState<RepertoirePiece | null>(null);
 
   const ensembleMap = useMemo(() => Object.fromEntries(ensembles.map(e => [e.id, e])), [ensembles]);
   const musicEns = musicEnsembles(ensembles);
@@ -135,8 +137,20 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
     );
   }
 
+  if (viewing) {
+    const live = pieces.find(p => p.id === viewing.id) ?? viewing;
+    return (
+      <PieceView
+        piece={live}
+        concerts={events.filter(e => (e.pieceIds ?? []).includes(live.id))}
+        onEdit={() => { setViewing(null); setEditing(live); }}
+        onBack={() => setViewing(null)}
+      />
+    );
+  }
+
   const pieceRow = (p: RepertoirePiece) => (
-    <div key={p.id} className="dir-ens-row" onClick={() => setEditing(p)}>
+    <div key={p.id} className="dir-ens-row" onClick={() => setViewing(p)}>
       <span className="dir-ens-swatch" style={{ background: ensembleColor(ensembleMap[pieceEnsembleIds(p)[0]]) }} />
       <div className="dir-ens-info">
         <div className="dir-ens-name">
@@ -902,6 +916,41 @@ function PostedParts({ parts }: { parts: NonNullable<RepertoirePiece['memberPart
         ))}
       </ul>
       {err && <div className="dir-error" role="alert">{err}</div>}
+    </div>
+  );
+}
+
+/** Read-only piece page: what a musician sees, plus every posted part (staff
+ *  may open any). Editing is behind the Edit button only. */
+function PieceView({ piece, concerts, onEdit, onBack }: {
+  piece: RepertoirePiece;
+  concerts: CalendarEvent[];
+  onEdit: () => void;
+  onBack: () => void;
+}) {
+  const panelRef = useModalA11y<HTMLDivElement>(onBack, true, { closeOnBack: true });
+  const byline = [piece.composer, piece.arranger ? `arr. ${piece.arranger}` : ''].filter(Boolean).join(' · ');
+  return (
+    <div className="dir-drawer-overlay" {...backdropClose(onBack)}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={piece.title} tabIndex={-1} ref={panelRef}>
+        <div className="dir-drawer-handle" />
+        <div className="dir-drawer-header">
+          <span className="dir-drawer-title">{piece.title}</span>
+          <button className="dir-link-btn" onClick={onEdit} type="button">
+            <Pencil size={14} style={{ verticalAlign: '-2px', marginRight: 4 }} />Edit
+          </button>
+          <button className="dir-drawer-close" onClick={onBack} aria-label="Close">×</button>
+        </div>
+        <div className="dir-drawer-body">
+          {byline && <p className="dir-piece-byline">{byline}{piece.duration ? ` · ${piece.duration} min` : ''}</p>}
+          {concerts.length > 0 && (
+            <p className="dir-piece-byline">{concerts.map(c => `${c.title || c.type} · ${parseDate(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`).join('; ')}</p>
+          )}
+          {piece.memberParts?.length
+            ? <PostedParts parts={piece.memberParts} />
+            : <div className="dir-empty-inline">No parts posted yet. The librarian posts them here.</div>}
+        </div>
+      </div>
     </div>
   );
 }
