@@ -45,7 +45,10 @@ export interface TallyResult {
   terms?: TermTally[];
   /** Concerts checked into but never checked out of — the student can still
    *  do nothing about it, but they should know it did not count. */
-  incomplete?: { eventTitle: string; eventDate: string }[];
+  incomplete?: { eventId?: string; eventTitle: string; eventDate: string }[];
+  /** Concerts this student got credit for, by event id, so the Required
+   *  Concerts page can say "credited" on each past concert card. */
+  credited?: string[];
 }
 
 /** The one refusal. Never distinguishes "wrong email" from "no records", so
@@ -82,7 +85,11 @@ export function tallyScans(
    *  Mirrors the `entryOnlyEventIds` argument on the director's
    *  `talliesByStudent()`; both defer to `scansCredited`. */
   entryOnlyEventIds: ReadonlySet<string> = new Set(),
-): { terms: TermTally[]; incomplete: { eventTitle: string; eventDate: string }[] } {
+): {
+  terms: TermTally[];
+  incomplete: { eventId?: string; eventTitle: string; eventDate: string }[];
+  credited: string[];
+} {
   const byConcert = new Map<string, { in?: ScanLike; out?: ScanLike }>();
   for (const s of scans) {
     if (!s.eventId) continue;
@@ -92,7 +99,8 @@ export function tallyScans(
   }
 
   const counts = new Map<string, { required: number; optional: number }>();
-  const incomplete: { eventTitle: string; eventDate: string }[] = [];
+  const incomplete: { eventId?: string; eventTitle: string; eventDate: string }[] = [];
+  const credited: string[] = [];
 
   for (const pair of byConcert.values()) {
     const any = pair.in ?? pair.out;
@@ -101,9 +109,10 @@ export function tallyScans(
     if (attendance !== 'required' && attendance !== 'optional') continue;
     const entryOnly = entryOnlyEventIds.has(any.eventId ?? '');
     if (!scansCredited(Boolean(pair.in), Boolean(pair.out), entryOnly)) {
-      incomplete.push({ eventTitle: any.eventTitle ?? '', eventDate: any.eventDate ?? '' });
+      incomplete.push({ eventId: any.eventId, eventTitle: any.eventTitle ?? '', eventDate: any.eventDate ?? '' });
       continue;
     }
+    credited.push(any.eventId ?? '');
     const termId = any.termId || (any.eventDate ? termForDate(any.eventDate, terms)?.id ?? '' : '');
     const c = counts.get(termId) ?? { required: 0, optional: 0 };
     if (attendance === 'required') c.required += 1; else c.optional += 1;
@@ -129,7 +138,7 @@ export function tallyScans(
     if (!termId || rows.some(r => r.termId === termId)) continue;
     rows.push({ termId, termName: termId, required: c.required, optional: c.optional });
   }
-  return { terms: rows, incomplete };
+  return { terms: rows, incomplete, credited };
 }
 
 /** Does this address match the one on the student's own records? */

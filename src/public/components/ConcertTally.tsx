@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Music4, AlertTriangle, Check } from 'lucide-react';
-import { emailProblem, domainsLabel, normalizeEmail } from '../../shared/concertCheckin';
+import { emailProblem, domainsLabel } from '../../shared/concertCheckin';
+import { fetchTally, rememberedEmail, type TermTally } from '../concertTallyFetch';
 import { useCheckinSettings } from '../hooks/useCheckinSettings';
 import { fmtShortDate } from '../../shared/dates';
 import { t, tn, tType, useLang } from '../../shared/i18n';
@@ -23,40 +24,8 @@ import '../checkin.css';
  * stops this page from being a roster of everyone's attendance.
  *
  * The address is remembered on the device afterwards, so it is asked once.
+ * The call itself is `fetchTally()` in ../concertTallyFetch.ts.
  */
-
-const EMAIL_KEY = 'nwsa.checkin.email.v1';
-
-interface TermTally {
-  termId: string;
-  termName: string;
-  required: number;
-  optional: number;
-  requiredGoal?: number;
-  optionalGoal?: number;
-}
-
-function rememberedEmail(): string {
-  try { return localStorage.getItem(EMAIL_KEY) ?? ''; } catch { return ''; }
-}
-
-/** The concertTally function answers in English and sends no failure code.
- *  It has exactly two refusals; map those by their exact text and show
- *  anything else as the function wrote it. */
-const SERVER_MESSAGE_KEY: Record<string, string> = {
-  'We could not match that name and email. Use the school address you check in with, or ask a director.': 'tally.srv.noMatch',
-  'The Hub is busy. Try once more.': 'tally.srv.busy',
-};
-
-function serverMessage(message: string): string {
-  const key = SERVER_MESSAGE_KEY[message];
-  return key ? t(key) : message;
-}
-
-function tallyEndpoint(): string {
-  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
-  return projectId ? `https://us-central1-${projectId}.cloudfunctions.net/concertTally` : '';
-}
 
 export function ConcertTally({ student }: { student: Student }) {
   useLang(); // re-render when the EN|ES toggle flips
@@ -72,30 +41,15 @@ export function ConcertTally({ student }: { student: Student }) {
   const badEmail = Boolean(emailProblem(email, domains));
 
   async function look() {
-    const url = tallyEndpoint();
-    if (!url) { setError(t('tally.off')); return; }
     setBusy(true);
     setError('');
     try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studentId: student.id, email: normalizeEmail(email) }),
-      });
-      const data = await res.json() as {
-        ok: boolean; message?: string; terms?: TermTally[];
-        incomplete?: { eventTitle: string; eventDate: string }[];
-      };
-      if (!data.ok) {
-        setError(data.message ? serverMessage(data.message) : t('tally.failed'));
-        setTerms(null);
-        return;
-      }
-      try { localStorage.setItem(EMAIL_KEY, normalizeEmail(email)); } catch { /* private mode */ }
-      setTerms(data.terms ?? []);
-      setIncomplete(data.incomplete ?? []);
-    } catch {
-      setError(t('tally.network'));
+      const answer = await fetchTally(student.id, email);
+      setTerms(answer.terms);
+      setIncomplete(answer.incomplete);
+    } catch (err) {
+      setError((err as Error).message);
+      setTerms(null);
     } finally {
       setBusy(false);
     }

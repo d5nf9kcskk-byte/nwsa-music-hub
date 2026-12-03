@@ -88,6 +88,20 @@ export const FIXTURE_EVENTS: CalendarEvent[] = [
     date: iso(3), startTime: '18:00', location: 'Downtown Arts Plaza',
     title: 'Jazz in the Plaza', status: 'Scheduled',
   },
+  // Two PAST audience-only concerts, so Required Concerts has a "Past Required
+  // Concerts" section and its credit lines to look at (#required-audience).
+  {
+    id: 'fx-faculty-recital', type: 'Concert', ensembleIds: [],
+    attendanceEnsembleIds: ['wind-ensemble', 'jazz-ensemble'], concertAttendance: 'required',
+    date: iso(-30), startTime: '19:00', location: 'NWSA Auditorium',
+    title: 'Faculty Recital', status: 'Scheduled',
+  },
+  {
+    id: 'fx-guest-artist', type: 'Concert', ensembleIds: [],
+    attendanceEnsembleIds: ['wind-ensemble'], concertAttendance: 'required',
+    date: iso(-12), startTime: '18:30', location: 'NWSA Auditorium',
+    title: 'Guest Artist Concert', status: 'Scheduled',
+  },
 ];
 
 export const FIXTURE_DOCUMENTS: LibraryDocument[] = [
