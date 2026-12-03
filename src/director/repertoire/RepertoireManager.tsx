@@ -1,6 +1,6 @@
 import { useState, useRef, useMemo } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
-import { Plus, Pencil, Music, Trash2, GripVertical, ChevronRight } from 'lucide-react';
+import { Plus, Pencil, Music, Trash2, GripVertical, ChevronRight, ChevronLeft } from 'lucide-react';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
@@ -508,15 +508,21 @@ function RepertoireForm({
   const canSave = title.trim() && ensembleIds.length > 0;
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onBack)}>
-      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={piece ? 'Edit Piece' : 'New Piece'} tabIndex={-1} ref={panelRef}>
-        <div className="dir-drawer-handle" />
-        <div className="dir-drawer-header">
-          <span className="dir-drawer-title">{piece ? 'Edit Piece' : 'New Piece'}</span>
-          <button className="dir-drawer-close" onClick={onBack} aria-label="Close">×</button>
+    // A PAGE, not a drawer (Grant, 2026-12-02): the same shape as the
+    // assignment editor (#assignment-page). Esc and the phone's Back still
+    // close it through useModalA11y.
+    <div className="dir-tab-page dir-assign-page dir-assign-form-page" role="region" aria-label={piece ? 'Edit Piece' : 'New Piece'} tabIndex={-1} ref={panelRef}>
+      <div>
+        <div className="dir-assign-page-top">
+          <button type="button" className="dir-drawer-back" onClick={onBack}>
+            <ChevronLeft size={16} /> Back
+          </button>
         </div>
+        <header className="dir-assign-page-head">
+          <div className="dir-assign-page-title">{piece ? 'Edit Piece' : 'New Piece'}</div>
+        </header>
 
-        <div className="dir-drawer-body">
+        <div className="dir-page-body">
           {piece && <EditedByLine updatedAt={piece.updatedAt} updatedBy={piece.updatedBy} />}
 
           {!lockedEnsembleId && (
@@ -875,7 +881,7 @@ function RepertoireForm({
         {saveError && (
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
-        <div className="dir-drawer-footer">
+        <div className="dir-assign-form-footer">
           <button className="dir-btn dir-btn-ghost" onClick={onBack}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !canSave}>
             {saving ? 'Saving…' : 'Save'}
