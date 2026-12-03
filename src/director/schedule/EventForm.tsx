@@ -525,7 +525,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           <div className="dir-field">
             <label className="dir-label">Type</label>
             <div className="dir-segment">
-              {EVENT_TYPES.map(t => (
+              {(__ORG_PERSONNEL__ ? EVENT_TYPES.filter(t => t !== 'Class') : EVENT_TYPES).map(t => (
                 <button
                   key={t}
                   className={`dir-segment-btn ${form.type === t ? 'active' : ''}`}
@@ -1006,7 +1006,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               placeholder="Full street address only (shows Get directions on the public page)"
             />
             <div className="dir-field-hint" style={{ marginTop: 4 }}>
-              Leave blank for campus rooms. Room numbers are not sent to Maps.
+              {__ORG_PERSONNEL__ ? 'Leave blank for rooms in your usual hall. Room numbers are not sent to Maps.' : 'Leave blank for campus rooms. Room numbers are not sent to Maps.'}
             </div>
           </div>
 

@@ -285,6 +285,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
         )}
       </div>
 
+      {__ORG_PERSONNEL__ ? null : (
       <div className="dir-field dir-signup-audience-fm">
         <label className="dir-label">Limit new slots to</label>
         <FilterMenu
@@ -299,6 +300,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
           Applied when you add slots below. You can change any row afterward.
         </div>
       </div>
+      )}
 
       {/* ── Multi-day calendar ── */}
       <div className="dir-signup-slot-builder-cal">

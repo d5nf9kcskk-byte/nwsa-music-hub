@@ -384,8 +384,10 @@ function LoginHistory() {
   if (events.length === 0) {
     return (
       <div className="dir-loc-empty">
-        Nothing recorded yet. A sign-in is logged each time a director, teacher,
-        or student assistant opens the Hub from now on.
+        {__ORG_PERSONNEL__
+          ? 'Nothing recorded yet. A sign-in is logged each time anyone on this list opens the Hub from now on.'
+          : <>Nothing recorded yet. A sign-in is logged each time a director, teacher,
+        or student assistant opens the Hub from now on.</>}
       </div>
     );
   }
@@ -626,7 +628,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           <div className="dir-checkbox-group">
             <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
               <input type="checkbox" checked={hasDirector} onChange={() => toggleRole('director')} />
-              <UserCog size={14} /> Director
+              <UserCog size={14} /> {__ORG_PERSONNEL__ ? 'Admin' : 'Director'}
             </label>
             {!__ORG_PERSONNEL__ && <label className={`dir-checkbox-tag ${hasTeacher ? 'checked' : ''}`}>
               <input type="checkbox" checked={hasTeacher} onChange={() => toggleRole('teacher')} />
@@ -740,7 +742,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
             Access-neutral: every firestore.rules use of the field is gated on
             isAssistantRole()/isClassroomRole(), so ids added for a director or
             an applied teacher grant nothing new. */}
-        {(hasDirector || hasClassroom || hasTeacher) && (
+        {!__ORG_PERSONNEL__ && (hasDirector || hasClassroom || hasTeacher) && (
           <div className="dir-field">
             <label className="dir-label">Class sections they teach</label>
             <GroupPicker

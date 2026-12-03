@@ -253,8 +253,10 @@ export function QrKitView({ onClose }: { onClose?: () => void }) {
 
         <div className="dir-qrkit-body">
           <p className="dir-qrkit-hint dir-qrkit-noprint">
-            First page is the bright campus launch flyer. Then wall posters and folder slips.
-            Each block prints on its own page.
+            {__ORG_PERSONNEL__
+              ? 'First page is the launch flyer. Then wall posters and folder slips. Each block prints on its own page.'
+              : <>First page is the bright campus launch flyer. Then wall posters and folder slips.
+            Each block prints on its own page.</>}
             {/* The standalone flyer page is NWSA print collateral — only
                 offer the link when this org actually ships it. */}
             {ORG.assets.includes('hub-launch-flyer.html') && (

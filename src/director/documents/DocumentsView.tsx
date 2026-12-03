@@ -114,17 +114,20 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
                 {DOC_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
+            {/* High school / college is the school's split; an orchestra has neither. */}
+            {__ORG_PERSONNEL__ ? null : (
             <div className="dir-field">
               <label className="dir-label">Audience</label>
               <select className="dir-select" value={audience} onChange={e => setAudience(e.target.value as DocumentAudience)}>
                 {DOC_AUDIENCES.map(a => <option key={a} value={a}>{a}</option>)}
               </select>
             </div>
+            )}
           </div>
 
           <div className="dir-field">
             <label className="dir-label">
-              Ensembles &amp; classes <span className="dir-label-hint">{__ORG_PERSONNEL__ ? 'leave empty for a document for everyone' : 'leave empty for a General (school-wide) document'}</span>
+              {__ORG_PERSONNEL__ ? 'Ensembles' : 'Ensembles & classes'} <span className="dir-label-hint">{__ORG_PERSONNEL__ ? 'leave empty for a document for everyone' : 'leave empty for a General (school-wide) document'}</span>
             </label>
             <GroupPicker
               ensembles={ensembles}

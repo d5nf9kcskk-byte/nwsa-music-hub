@@ -384,7 +384,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
     if (isSchoolWide) {
       return (
         <div className="dir-school-note" onClick={() => setEditing(e)}>
-          <span className="dir-school-note-icon">🏫</span>
+          <span className="dir-school-note-icon">{__ORG_PERSONNEL__ ? '📌' : '🏫'}</span>
           <span className="dir-school-note-title">{eventLabel(e)}</span>
         </div>
       );
@@ -601,7 +601,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
                   .filter(e => allowedEnsembleIds.includes(e.id))
               : musicEnsembles([...ensembles].sort((a, b) => a.order - b.order))
             ).map(e => ({ value: e.id, label: e.name, color: ensembleColor(e) })),
-            ...(!assistantMode && hasSchoolEvents ? [{ value: SCHOOL, label: 'School events' }] : []),
+            ...(!assistantMode && hasSchoolEvents ? [{ value: SCHOOL, label: __ORG_PERSONNEL__ ? 'Events for everyone' : 'School events' }] : []),
           ]}
           selected={filterEnsembleIds}
           onChange={setFilterEnsembleIds}
@@ -610,7 +610,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
           prefix="dir"
           allLabel="All types"
           ariaLabel="Filter by type"
-          options={SCHED_TYPE_OPTIONS}
+          options={__ORG_PERSONNEL__ ? SCHED_TYPE_OPTIONS.filter(o => o.value !== 'Class' && o.value !== 'Assignment') : SCHED_TYPE_OPTIONS}
           selected={typeFilters}
           onChange={next => setTypeFilters(next as SchedTypeKey[])}
         />
