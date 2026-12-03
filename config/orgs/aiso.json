@@ -1,0 +1,111 @@
+{
+  "orgId": "aiso",
+  "appName": "AISO Hub",
+  "brandName": "Atlanta International Symphony Orchestra",
+  "orgShortName": "AISO",
+  "orgFullName": "Atlanta International Symphony Orchestra",
+  "basePath": "/",
+  "publicUrl": "https://app.aisymphonyorchestra.org/",
+  "publicUrlDisplay": "app.aisymphonyorchestra.org",
+  "timezone": "America/New_York",
+  "contactEmail": "info@aisymphonyorchestra.org",
+  "logoFile": "aiso-logo.png",
+  "markFile": "aiso-mark.png",
+  "faviconFile": "aiso-favicon.png",
+  "icons": {
+    "icon192": "aiso-icon-192.png",
+    "icon512": "aiso-icon-512.png",
+    "maskable192": "aiso-icon-maskable-192.png",
+    "maskable512": "aiso-icon-maskable-512.png",
+    "svg": "aiso-icon.svg",
+    "appleTouchIcon": "aiso-apple-touch-icon.png"
+  },
+  "assets": [
+    "aiso-logo.png",
+    "aiso-mark.png",
+    "aiso-favicon.png",
+    "aiso-icon-192.png",
+    "aiso-icon-512.png",
+    "aiso-icon-maskable-192.png",
+    "aiso-icon-maskable-512.png",
+    "aiso-icon.svg",
+    "aiso-apple-touch-icon.png"
+  ],
+  "themeColor": "#0B1830",
+  "brand": {},
+  "brandDark": {},
+  "fonts": [],
+  "features": {
+    "campusMap": false,
+    "calendarSeed": false,
+    "contactForm": true,
+    "absenceReport": false,
+    "personnel": true,
+    "bannerDrafter": false,
+    "googleConfirm": true
+  },
+  "program": {
+    "missionStatement": "",
+    "wordmarkMain": "Atlanta International",
+    "wordmarkSub": "Symphony Orchestra",
+    "footerLine1": "Atlanta International Symphony Orchestra",
+    "footerLine2": "",
+    "leadership": [],
+    "partners": ""
+  },
+  "vanitySlugs": [
+    { "slug": "orch", "match": ["orchestra"] }
+  ],
+  "hub2": {
+    "forEveryone": true,
+    "light": {
+      "bg": "#F6F3EC", "surface": "#FFFDF8", "ink": "#0E1B33", "muted": "#5A6273",
+      "line": "#E4DDCD", "accent": "#0E1B33", "plum": "#7E2A40", "sun": "#E2B257",
+      "accentFill": "#0E1B33", "plumText": "#7E2A40", "sunInk": "#0E1B33"
+    },
+    "dark": {
+      "bg": "#0B1830", "surface": "#14223D", "ink": "#F4EFE4", "muted": "#A9B1C0",
+      "line": "#26344F", "accent": "#E2B257",
+      "accentFill": "#875A12", "plumText": "#E8A9BE"
+    },
+    "radius": { "card": "18px", "row": "12px" },
+    "shadow": "0 1px 2px rgba(14,27,51,.06), 0 4px 12px rgba(14,27,51,.06)",
+    "concertHall": { "gold": "#C8922E" },
+    "spotlight": {
+      "bg": "#0B1830", "surface": "rgba(255,255,255,.06)", "ink": "#F4EFE4", "gold": "#E2B257",
+      "tealGlow": "rgba(226,178,87,.28)", "plumGlow": "rgba(126,42,64,.45)"
+    },
+    "fonts": {
+      "body": "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+      "title": "'Newsreader', Georgia, 'Times New Roman', serif",
+      "spotlightDisplay": "'Newsreader', Georgia, 'Times New Roman', serif",
+      "spotlightBody": "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+    },
+    "glass": {
+      "chromeBlur": "28px",
+      "heroBlur": "22px",
+      "panelBlur": "0px",
+      "barBlur": "34px",
+      "fieldDrift": "40s",
+      "logoShine": "10s",
+      "dissolveMs": 320,
+      "dissolveBlur": "14px",
+      "dissolveHoldMs": 150
+    }
+  },
+  "breakGlassEmails": [],
+  "ics": {
+    "prodId": "-//AISO Hub//aiso//EN",
+    "uidDomain": "aiso.hub",
+    "namePrefix": "AISO",
+    "allDesc": "All Atlanta International Symphony Orchestra events",
+    "brand": "AISO",
+    "fileProdId": "-//AISO Hub//Event//EN",
+    "fileUidDomain": "aiso-music-hub"
+  },
+  "manifest": {
+    "name": "AISO Hub",
+    "shortName": "AISO",
+    "description": "Schedule, music and updates for the Atlanta International Symphony Orchestra."
+  }
+}

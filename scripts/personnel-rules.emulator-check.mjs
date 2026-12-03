@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+/**
+ * The pay tier's rules, asked on the Firestore emulator (#personnel).
+ * Covers what the paid-roster collections added for pay: `payMethod` and
+ * `payHandle` on personnelContacts, the /payments collection, and the concert
+ * roll at a service (/serviceAttendance), and the concert
+ * link (/concertPersonnel: sections with chairs needed, and who said yes). It asserts
+ * (unlike rules-verdicts.emulator-check.mjs, which only records): a wrong
+ * answer exits 1.
+ *
+ * Real Google-style sign-ins on the Auth emulator; every verdict is the real
+ * firestore.rules. Project ids must start with demo-. Everything here is made
+ * up. Run from the repo root (Java is Homebrew's keg-only openjdk here):
+ *
+ *   PATH="/opt/homebrew/opt/openjdk/bin:$PATH" firebase emulators:exec \
+ *     --config firebase.emulators.json --only auth,firestore \
+ *     --project demo-personnel-rules "node scripts/personnel-rules.emulator-check.mjs"
+ */
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider } from 'firebase/auth';
+import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
+import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
+
+const PROJECT = process.env.GCLOUD_PROJECT || 'demo-personnel-rules';
+if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must start with demo-.'); process.exit(2); }
+const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
+const FS_HOST = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
+process.env.FIRESTORE_EMULATOR_HOST = FS_HOST;
+const adminDb = getAdminFirestore(initializeAdminApp({ projectId: PROJECT }));
+
+const PEOPLE = { owner: { roles: ['owner'] }, director: { roles: ['director'] }, teacher: { roles: ['teacher'] }, unlisted: null, nobody: undefined };
+const emailOf = who => `${who}@orchestra.test`;
+const apps = [];
+const token = {};
+for (const who of Object.keys(PEOPLE)) {
+  if (PEOPLE[who] === undefined) continue;
+  const app = initializeApp({ apiKey: 'demo-key', projectId: PROJECT }, who);
+  apps.push(app);
+  const auth = getAuth(app);
+  connectAuthEmulator(auth, `http://${AUTH_HOST}`, { disableWarnings: true });
+  const cred = GoogleAuthProvider.credential(JSON.stringify({ sub: `google-${who}`, email: emailOf(who), email_verified: true }));
+  const { user } = await signInWithCredential(auth, cred);
+  token[who] = await user.getIdToken();
+  if (PEOPLE[who]) await adminDb.doc(`directors/${emailOf(who)}`).set({ email: emailOf(who), ...PEOPLE[who] });
+}
+
+// Firestore REST value encoding: integers and doubles are different types, which is the point.
+const enc = v => typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
+  : typeof v === 'boolean' ? { booleanValue: v }
+  : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } }
+  : v && typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } }
+  : { stringValue: v };
+const body = o => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, enc(v)])) });
+const base = `http://${FS_HOST}/v1/projects/${PROJECT}/databases/(default)/documents`;
+const call = (who, method, path, o) => fetch(`${base}${path}`, {
+  method,
+  headers: { 'Content-Type': 'application/json', ...(token[who] ? { Authorization: `Bearer ${token[who]}` } : {}) },
+  ...(o ? { body: JSON.stringify(body(o)) } : {}),
+}).then(r => r.status);
+
+let failed = 0;
+const expect = async (label, want, got) => {
+  const status = await got;
+  const ok = want === 'allow' ? status === 200 : status === 403 || status === 401;
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label} (wanted ${want}, got ${status})`);
+};
+
+const contact = { email: 'a@example.org', phone: '555-0100', w9Status: 'on-file', payMethod: 'zelle', payHandle: 'a@example.org' };
+const pay = { contractId: 'c1', personnelId: 'p1', amountCents: 11000, paidOn: '2027-01-03', method: 'venmo' };
+// The concert link (docs/aiso-personnel-screen.md): its doc id must be a real event.
+await adminDb.doc('events/concert-1').set({ type: 'Concert', title: 'Sample concert', date: '2027-01-03', ensembleIds: [] });
+const concert = { sections: [{ name: 'Violin 1', needed: 12 }, { name: 'Flute' }], saidYes: ['p1', 'p2'] };
+const link = { spreadsheetId: 'a'.repeat(44), sheetId: 1234567, kind: 'concertRoster', concertId: 'concert-1' };
+
+for (const who of ['owner', 'director']) {
+  await expect(`${who} saves a contact with a pay method and handle`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', contact));
+  await expect(`${who} clears the method with ''`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', { payMethod: '', payHandle: '' }));
+  await expect(`${who} saves an old-shape contact (no pay keys)`, 'allow', call(who, 'PATCH', '/personnelContacts/p2', { email: 'b@example.org', w9Status: 'requested' }));
+  await expect(`${who} cannot save an unknown pay method`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { payMethod: 'bitcoin' }));
+  await expect(`${who} cannot save a bank account key`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { bankAccount: '000123456' }));
+  await expect(`${who} cannot save a taxpayer id key`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { ssn: '000-00-0000' }));
+  await expect(`${who} cannot save a bank-number-shaped handle`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '021000021 123456789' }));
+  await expect(`${who} cannot save an 8-digit handle`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '12345678' }));
+  await expect(`${who} can save a phone number handle`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '404-555-0100' }));
+  await expect(`${who} can save a +1 phone handle`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '1 (404) 555-0100'.replace(/[()]/g, '') }));
+  await expect(`${who} can save a @venmo handle`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '@ada-lovelace' }));
+  await expect(`${who} cannot save a 121-character handle`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: 'x'.repeat(121) }));
+  await expect(`${who} records a payment`, 'allow', call(who, 'PATCH', `/payments/${who}-1`, { ...pay, reference: 'conf 123', note: 'dress' }));
+  await expect(`${who} cannot record a fractional-cent payment`, 'deny', call(who, 'PATCH', `/payments/${who}-2`, { ...pay, amountCents: 110.5 }));
+  await expect(`${who} cannot record an unknown method`, 'deny', call(who, 'PATCH', `/payments/${who}-3`, { ...pay, method: 'cash-app' }));
+  await expect(`${who} cannot add an account-number key to a payment`, 'deny', call(who, 'PATCH', `/payments/${who}-4`, { ...pay, accountNumber: '000123456' }));
+  await expect(`${who} cannot write a 61-character reference`, 'deny', call(who, 'PATCH', `/payments/${who}-5`, { ...pay, reference: 'x'.repeat(61) }));
+  await expect(`${who} cannot write a payment dated in words`, 'deny', call(who, 'PATCH', `/payments/${who}-6`, { ...pay, paidOn: 'January 3' }));
+  await expect(`${who} reads payments`, 'allow', call(who, 'GET', `/payments/${who}-1`));
+  await expect(`${who} deletes a payment`, 'allow', call(who, 'DELETE', `/payments/${who}-1`));
+  await expect(`${who} saves a concert's sections and who said yes`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { ...concert, updatedAt: 1, updatedBy: who, updatedByRole: 'director' }));
+  await expect(`${who} changes the chairs needed`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { sections: [{ name: 'Violin 1', needed: 10 }] }));
+  await expect(`${who} clears who said yes`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: [] }));
+  await expect(`${who} reads a concert's link`, 'allow', call(who, 'GET', '/concertPersonnel/concert-1'));
+  await expect(`${who} cannot link a concert that does not exist`, 'deny', call(who, 'PATCH', '/concertPersonnel/no-such-event', concert));
+  await expect(`${who} cannot put a fee on the concert link`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { ...concert, feeCents: 25000 }));
+  await expect(`${who} cannot store sections as text`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { sections: 'Violin 1 12/12' }));
+  await expect(`${who} cannot store 41 sections`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { sections: Array.from({ length: 41 }, (_, i) => ({ name: `S${i}` })) }));
+  await expect(`${who} cannot store said-yes as a flag`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: true }));
+  await expect(`${who} cannot put a sheet link on the concert record`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { ...concert, sheetId: 'a'.repeat(44) }));
+  await expect(`${who} registers a roster tab by its gid`, 'allow', call(who, 'PATCH', '/sheetLinks/concertRoster__concert-1', link));
+  await expect(`${who} keeps the server's status line on a save`, 'allow', call(who, 'PATCH', '/sheetLinks/concertRoster__concert-1', { ...link, sync: { at: 1, ok: true, note: 'Up to date.', tab: 'Roster' } }));
+  await expect(`${who} reads the registry`, 'allow', call(who, 'GET', '/sheetLinks/concertRoster__concert-1'));
+  await expect(`${who} cannot bind a tab by name`, 'deny', call(who, 'PATCH', '/sheetLinks/concertRoster__concert-1', { ...link, sheetId: 'Sheet1' }));
+  await expect(`${who} cannot register a kind that is not built`, 'deny', call(who, 'PATCH', '/sheetLinks/calendar__concert-1', { ...link, kind: 'calendar' }));
+  await expect(`${who} cannot file a link under another concert's id`, 'deny', call(who, 'PATCH', '/sheetLinks/concertRoster__other', link));
+  await expect(`${who} cannot link a concert that does not exist`, 'deny', call(who, 'PATCH', '/sheetLinks/concertRoster__no-such-event', { ...link, concertId: 'no-such-event' }));
+  await expect(`${who} cannot add a key to a link`, 'deny', call(who, 'PATCH', '/sheetLinks/concertRoster__concert-1', { ...link, tabName: 'Roster' }));
+  await expect(`${who} unlinks (delete)`, 'allow', call(who, 'DELETE', '/sheetLinks/concertRoster__concert-1'));
+  // The flat tabs (#aiso-personnel, Musicians and Schedule): one shape per kind.
+  const flat = { spreadsheetId: link.spreadsheetId, sheetId: 77 };
+  await expect(`${who} registers the Musicians tab`, 'allow', call(who, 'PATCH', '/sheetLinks/musicians__roster', { ...flat, kind: 'musicians' }));
+  await expect(`${who} cannot file Musicians under another id`, 'deny', call(who, 'PATCH', '/sheetLinks/musicians__other', { ...flat, kind: 'musicians' }));
+  await expect(`${who} cannot give the Musicians tab a concert`, 'deny', call(who, 'PATCH', '/sheetLinks/musicians__roster', { ...flat, kind: 'musicians', concertId: 'concert-1' }));
+  await expect(`${who} registers a season's Schedule tab`, 'allow', call(who, 'PATCH', '/sheetLinks/schedule__2026-27', { ...flat, kind: 'schedule', season: '2026-27' }));
+  await expect(`${who} cannot file a season under another season's id`, 'deny', call(who, 'PATCH', '/sheetLinks/schedule__2027-28', { ...flat, kind: 'schedule', season: '2026-27' }));
+  await expect(`${who} cannot name a season in words`, 'deny', call(who, 'PATCH', '/sheetLinks/schedule__this-year', { ...flat, kind: 'schedule', season: 'this-year' }));
+  await expect(`${who} cannot register a Schedule tab with no season`, 'deny', call(who, 'PATCH', '/sheetLinks/schedule__', { ...flat, kind: 'schedule' }));
+  await expect(`${who} cannot put a season on a concert's tab`, 'deny', call(who, 'PATCH', '/sheetLinks/concertRoster__concert-1', { ...link, season: '2026-27' }));
+  await expect(`${who} unlinks a Schedule tab`, 'allow', call(who, 'DELETE', '/sheetLinks/schedule__2026-27'));
+  await expect(`${who} unlinks the Musicians tab`, 'allow', call(who, 'DELETE', '/sheetLinks/musicians__roster'));
+  await expect(`${who} gives a player a second seat on a concert`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: [{ personnelId: 'p1', n: 2, section: 'Flute', seat: 3 }] }));
+  await expect(`${who} cannot store extra seats as text`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: 'p1 Flute 3' }));
+  await expect(`${who} cannot store 101 extra seats`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: Array.from({ length: 101 }, (_, i) => ({ personnelId: `p${i}`, n: 2, section: 'Flute' })) }));
+  await expect(`${who} gives a part to a player on one piece`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: [{ pieceId: 'mozart', label: 'Clarinet 1', personnelIds: ['p2'] }, { pieceId: 'mozart', label: 'Clarinet 2', personnelIds: [] }] }));
+  await expect(`${who} saves part changes beside the other fields`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { ...concert, partHolders: [], updatedAt: 1, updatedBy: who, updatedByRole: 'director' }));
+  await expect(`${who} cannot store part changes as text`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: 'Clarinet 1 to p2' }));
+  await expect(`${who} cannot store 601 part changes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: Array.from({ length: 601 }, (_, i) => ({ pieceId: 'mozart', label: `Part ${i}`, personnelIds: [] })) }));
+  await expect(`${who} reads part changes back`, 'allow', call(who, 'GET', '/concertPersonnel/concert-1'));
+  // Roll at a service (#aiso-roll): exception-only marks, one per player per service.
+  await expect(`${who} marks a player late`, 'allow', call(who, 'PATCH', '/serviceAttendance/concert-1__p1', { personnelId: 'p1', eventId: 'concert-1', status: 'Late', updatedAt: 1, updatedBy: who, updatedByRole: 'director' }));
+  await expect(`${who} marks a player excused`, 'allow', call(who, 'PATCH', '/serviceAttendance/concert-1__p2', { personnelId: 'p2', eventId: 'concert-1', status: 'Excused' }));
+  await expect(`${who} reads a mark`, 'allow', call(who, 'GET', '/serviceAttendance/concert-1__p1'));
+  await expect(`${who} cannot file a mark under another player's id`, 'deny', call(who, 'PATCH', '/serviceAttendance/concert-1__p9', { personnelId: 'p1', eventId: 'concert-1', status: 'Late' }));
+  await expect(`${who} cannot write an unknown status`, 'deny', call(who, 'PATCH', '/serviceAttendance/concert-1__p1', { personnelId: 'p1', eventId: 'concert-1', status: 'Tardy' }));
+  await expect(`${who} cannot put a fee on a mark`, 'deny', call(who, 'PATCH', '/serviceAttendance/concert-1__p1', { personnelId: 'p1', eventId: 'concert-1', status: 'Absent', feeCents: 0 }));
+  await expect(`${who} clears a mark (delete)`, 'allow', call(who, 'DELETE', '/serviceAttendance/concert-1__p2'));
+  await expect(`${who} cannot store 301 said-yes ids`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: Array.from({ length: 301 }, (_, i) => `p${i}`) }));
+}
+await expect('director deletes a concert link', 'allow', call('director', 'DELETE', '/concertPersonnel/concert-1'));
+await adminDb.doc('concertPersonnel/concert-1').set(concert);
+await adminDb.doc('sheetLinks/concertRoster__concert-1').set(link);
+for (const who of ['teacher', 'unlisted', 'nobody']) {
+  await expect(`${who} cannot read a payment`, 'deny', call(who, 'GET', '/payments/owner-1'));
+  await expect(`${who} cannot record a payment`, 'deny', call(who, 'PATCH', `/payments/${who}-1`, pay));
+  await expect(`${who} cannot read a contact`, 'deny', call(who, 'GET', '/personnelContacts/p1'));
+  await expect(`${who} cannot save a pay method`, 'deny', call(who, 'PATCH', '/personnelContacts/p9', contact));
+  await expect(`${who} cannot read a concert's link`, 'deny', call(who, 'GET', '/concertPersonnel/concert-1'));
+  await expect(`${who} cannot read the sheet registry`, 'deny', call(who, 'GET', '/sheetLinks/concertRoster__concert-1'));
+  await expect(`${who} cannot register a tab`, 'deny', call(who, 'PATCH', '/sheetLinks/concertRoster__concert-1', link));
+  await expect(`${who} cannot register the Musicians tab`, 'deny', call(who, 'PATCH', '/sheetLinks/musicians__roster', { spreadsheetId: link.spreadsheetId, sheetId: 77, kind: 'musicians' }));
+  await expect(`${who} cannot register a Schedule tab`, 'deny', call(who, 'PATCH', '/sheetLinks/schedule__2026-27', { spreadsheetId: link.spreadsheetId, sheetId: 77, kind: 'schedule', season: '2026-27' }));
+  await expect(`${who} cannot give a player a second seat`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: [{ personnelId: 'p9', n: 2, section: 'Flute' }] }));
+  await expect(`${who} cannot give anyone a part`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: [{ pieceId: 'mozart', label: 'Clarinet 1', personnelIds: ['p9'] }] }));
+  await expect(`${who} cannot change who said yes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: ['p9'] }));
+  await expect(`${who} cannot read a roll mark`, 'deny', call(who, 'GET', '/serviceAttendance/concert-1__p1'));
+  await expect(`${who} cannot mark a player`, 'deny', call(who, 'PATCH', '/serviceAttendance/concert-1__p9', { personnelId: 'p9', eventId: 'concert-1', status: 'Absent' }));
+  await expect(`${who} cannot clear a mark`, 'deny', call(who, 'DELETE', '/serviceAttendance/concert-1__p1'));
+  await expect(`${who} cannot delete a concert link`, 'deny', call(who, 'DELETE', '/concertPersonnel/concert-1'));
+}
+
+for (const a of apps) await deleteApp(a);
+console.log(failed ? `${failed} FAILED` : 'all pass');
+process.exit(failed ? 1 : 0);

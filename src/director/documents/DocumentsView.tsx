@@ -18,6 +18,8 @@ import type {
 import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 const CATEGORY_COLOR = DOC_CATEGORY_COLOR;
 
 // Sentinel for the "General (school-wide)" pick in the ensemble filter.
@@ -100,7 +102,7 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
               className="dir-input"
               value={title}
               onChange={e => setTitle(e.target.value)}
-              placeholder="e.g. Student Handbook 2025–26"
+              placeholder={__ORG_PERSONNEL__ ? "e.g. Member Handbook 2026–27" : "e.g. Student Handbook 2025–26"}
               autoFocus
             />
           </div>
@@ -112,17 +114,20 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
                 {DOC_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
+            {/* High school / college is the school's split; an orchestra has neither. */}
+            {__ORG_PERSONNEL__ ? null : (
             <div className="dir-field">
               <label className="dir-label">Audience</label>
               <select className="dir-select" value={audience} onChange={e => setAudience(e.target.value as DocumentAudience)}>
                 {DOC_AUDIENCES.map(a => <option key={a} value={a}>{a}</option>)}
               </select>
             </div>
+            )}
           </div>
 
           <div className="dir-field">
             <label className="dir-label">
-              Ensembles &amp; classes <span className="dir-label-hint">leave empty for a General (school-wide) document</span>
+              {__ORG_PERSONNEL__ ? 'Ensembles' : 'Ensembles & classes'} <span className="dir-label-hint">{__ORG_PERSONNEL__ ? 'leave empty for a document for everyone' : 'leave empty for a General (school-wide) document'}</span>
             </label>
             <GroupPicker
               ensembles={ensembles}
@@ -255,7 +260,7 @@ export function DocumentsView({
         <div className="dir-empty">
           <FileText size={40} />
           <h3>No documents yet</h3>
-          <p>Tap + to upload a syllabus, handbook, form, or other resource — tag it with an ensemble, or leave it General for the whole program.</p>
+          <p>{__ORG_PERSONNEL__ ? 'Tap + to upload a handbook, form, or other resource — tag it with an ensemble, or leave it for everyone.' : 'Tap + to upload a syllabus, handbook, form, or other resource — tag it with an ensemble, or leave it General for the whole program.'}</p>
         </div>
       )}
 
@@ -266,7 +271,7 @@ export function DocumentsView({
             value={filterEns}
             onChange={setFilterEns}
             allLabel="All ensembles"
-            extraOptions={[{ value: GENERAL, label: 'General (school-wide)' }]}
+            extraOptions={[{ value: GENERAL, label: __ORG_PERSONNEL__ ? 'Everyone' : 'General (school-wide)' }]}
           />
           <div className="dir-ens-filter">
             <label className="dir-ens-filter-label">Type</label>

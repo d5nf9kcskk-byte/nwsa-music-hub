@@ -39,6 +39,11 @@ import { ORG } from '../../org';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 
+// Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
+// adult orchestra's calendar counts no expected students and has no Who's
+// Out or Move a Student screen to send anyone to (#adult-cleanup).
+declare const __ORG_PERSONNEL__: boolean;
+
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 // Sentinel for the "school-wide events only" pick in the ensemble filter menu.
@@ -379,7 +384,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
     if (isSchoolWide) {
       return (
         <div className="dir-school-note" onClick={() => setEditing(e)}>
-          <span className="dir-school-note-icon">🏫</span>
+          <span className="dir-school-note-icon">{__ORG_PERSONNEL__ ? '📌' : '🏫'}</span>
           <span className="dir-school-note-title">{eventLabel(e)}</span>
         </div>
       );
@@ -408,7 +413,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
                    an untimed all-day item. */
                 : e.type === 'Concert' && <span><Clock size={12} /> Time TBA</span>}
               {e.location && <span><MapPin size={12} /> {e.location}</span>}
-              {e.ensembleIds.length > 0 && <span><Users size={12} /> {expectedCount(e)} expected</span>}
+              {!__ORG_PERSONNEL__ && e.ensembleIds.length > 0 && <span><Users size={12} /> {expectedCount(e)} expected</span>}
             </div>
             {e.repertoire && <div className="dir-event-rep"><Linkify text={e.repertoire} /></div>}
             {(e.pieceIds ?? []).length > 0 && (
@@ -429,13 +434,13 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               Program ↗
             </a>
           )}
-          {(e.type === 'Rehearsal' || e.type === 'Sectional') && e.ensembleIds.length > 0 && onNavigate && (
+          {!__ORG_PERSONNEL__ && (e.type === 'Rehearsal' || e.type === 'Sectional') && e.ensembleIds.length > 0 && onNavigate && (
             <button className="dir-event-roster-btn" onClick={() => onNavigate('whosOut', { date: e.date, ensembleId: e.ensembleIds[0] })} title="Who is out that day, and why">
               Who’s out
             </button>
           )}
-          {e.ensembleIds.length > 0 && onNavigate && (
-            <button className="dir-event-roster-btn" onClick={() => onNavigate('scheduleSwap', { date: e.date })} title="Swap, shift, cancel, or move a student for this day">
+          {!__ORG_PERSONNEL__ && e.ensembleIds.length > 0 && onNavigate && (
+            <button className="dir-event-roster-btn" onClick={() => onNavigate('scheduleSwap', { date: e.date })} title={__ORG_PERSONNEL__ ? 'Swap, shift, or cancel for this day' : 'Swap, shift, cancel, or move a student for this day'}>
               Change
             </button>
           )}
@@ -455,7 +460,8 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               </button>
             );
           })()}
-          {e.ensembleIds.length > 0 && (
+          {/* The student roster (EventRoster): a personnel org's roll is on Personnel. */}
+          {!__ORG_PERSONNEL__ && e.ensembleIds.length > 0 && (
             <button className="dir-event-roster-btn" onClick={() => setRosterEvent(e)}>
               Roster
               {(summary.added > 0 || summary.removed > 0) && (
@@ -500,7 +506,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
             type="button"
             className={`dir-tool-btn${myCalOpen ? ' active' : ''}`}
             onClick={() => setMyCalOpen(v => !v)}
-            title="A calendar with only your own ensembles, classes and lessons"
+            title={__ORG_PERSONNEL__ ? "A calendar with only your own ensembles" : "A calendar with only your own ensembles, classes and lessons"}
           >
             <Bell size={15} /> My calendar
           </button>
@@ -595,7 +601,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
                   .filter(e => allowedEnsembleIds.includes(e.id))
               : musicEnsembles([...ensembles].sort((a, b) => a.order - b.order))
             ).map(e => ({ value: e.id, label: e.name, color: ensembleColor(e) })),
-            ...(!assistantMode && hasSchoolEvents ? [{ value: SCHOOL, label: 'School events' }] : []),
+            ...(!assistantMode && hasSchoolEvents ? [{ value: SCHOOL, label: __ORG_PERSONNEL__ ? 'Events for everyone' : 'School events' }] : []),
           ]}
           selected={filterEnsembleIds}
           onChange={setFilterEnsembleIds}
@@ -604,7 +610,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
           prefix="dir"
           allLabel="All types"
           ariaLabel="Filter by type"
-          options={SCHED_TYPE_OPTIONS}
+          options={__ORG_PERSONNEL__ ? SCHED_TYPE_OPTIONS.filter(o => o.value !== 'Class' && o.value !== 'Assignment') : SCHED_TYPE_OPTIONS}
           selected={typeFilters}
           onChange={next => setTypeFilters(next as SchedTypeKey[])}
         />
@@ -727,12 +733,12 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
             <div className="dir-day-detail-header">
               {parseDate(selectedDate).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
               {selectedDate === today && <span className="dir-today-badge">Today</span>}
-              {onNavigate && !assistantMode && (eventsByDate[selectedDate] ?? []).some(e => e.ensembleIds.length > 0) && (
+              {!__ORG_PERSONNEL__ && onNavigate && !assistantMode && (eventsByDate[selectedDate] ?? []).some(e => e.ensembleIds.length > 0) && (
                 <button
                   className="dir-tool-btn"
                   style={{ marginLeft: 'auto' }}
                   onClick={() => onNavigate('scheduleSwap', { date: selectedDate })}
-                  title="Swap, shift, cancel, or move a student — everything different about this day"
+                  title={__ORG_PERSONNEL__ ? 'Swap, shift, or cancel — everything different about this day' : 'Swap, shift, cancel, or move a student — everything different about this day'}
                 >
                   <CalendarClock size={14} /> Change this day
                 </button>

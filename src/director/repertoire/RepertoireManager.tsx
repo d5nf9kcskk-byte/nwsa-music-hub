@@ -1,6 +1,6 @@
 import { useState, useRef, useMemo } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
-import { Plus, Pencil, Music, Trash2, GripVertical, ChevronRight } from 'lucide-react';
+import { Plus, Pencil, Music, FileMusic, Trash2, GripVertical, ChevronRight, ChevronLeft } from 'lucide-react';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
@@ -13,6 +13,8 @@ import { chartPieceIds } from '../../shared/concertRosters';
 import type { RepertoirePiece, CalendarEvent, Ensemble, PieceMovement, PiecePartLink, SeatingChart } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
+import { ref as storageRef, getBlob } from 'firebase/storage';
+import { storage } from '../firebaseAuth';
 
 interface Props {
   onClose: () => void;
@@ -35,6 +37,8 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
   const { events, updateEvent } = useEvents();
   const { charts, updateChart } = useSeatingCharts();
   const [editing, setEditing] = useState<RepertoirePiece | 'new' | null>(null);
+  // A tap on a piece opens it to read, the way a musician sees it; only the pencil edits.
+  const [viewing, setViewing] = useState<RepertoirePiece | null>(null);
 
   const ensembleMap = useMemo(() => Object.fromEntries(ensembles.map(e => [e.id, e])), [ensembles]);
   const musicEns = musicEnsembles(ensembles);
@@ -133,8 +137,20 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
     );
   }
 
+  if (viewing) {
+    const live = pieces.find(p => p.id === viewing.id) ?? viewing;
+    return (
+      <PieceView
+        piece={live}
+        concerts={events.filter(e => (e.pieceIds ?? []).includes(live.id))}
+        onEdit={() => { setViewing(null); setEditing(live); }}
+        onBack={() => setViewing(null)}
+      />
+    );
+  }
+
   const pieceRow = (p: RepertoirePiece) => (
-    <div key={p.id} className="dir-ens-row" onClick={() => setEditing(p)}>
+    <div key={p.id} className="dir-ens-row" onClick={() => setViewing(p)}>
       <span className="dir-ens-swatch" style={{ background: ensembleColor(ensembleMap[pieceEnsembleIds(p)[0]]) }} />
       <div className="dir-ens-info">
         <div className="dir-ens-name">
@@ -146,6 +162,11 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
           {p.duration ? ` · ${p.duration} min` : ''}
         </div>
       </div>
+      {p.memberParts?.length ? (
+        <span className="dir-rep-parts" title={`${p.memberParts.length} parts posted`} aria-label={`${p.memberParts.length} parts posted`}>
+          <FileMusic size={14} aria-hidden />{p.memberParts.length}
+        </span>
+      ) : null}
       <button className="dir-icon-btn" onClick={e => { e.stopPropagation(); setEditing(p); }} aria-label="Edit">
         <Pencil size={16} />
       </button>
@@ -492,15 +513,21 @@ function RepertoireForm({
   const canSave = title.trim() && ensembleIds.length > 0;
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onBack)}>
-      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={piece ? 'Edit Piece' : 'New Piece'} tabIndex={-1} ref={panelRef}>
-        <div className="dir-drawer-handle" />
-        <div className="dir-drawer-header">
-          <span className="dir-drawer-title">{piece ? 'Edit Piece' : 'New Piece'}</span>
-          <button className="dir-drawer-close" onClick={onBack} aria-label="Close">×</button>
+    // A PAGE, not a drawer (Grant, 2026-12-02): the same shape as the
+    // assignment editor (#assignment-page). Esc and the phone's Back still
+    // close it through useModalA11y.
+    <div className="dir-tab-page dir-assign-page dir-assign-form-page" role="region" aria-label={piece ? 'Edit Piece' : 'New Piece'} tabIndex={-1} ref={panelRef}>
+      <div>
+        <div className="dir-assign-page-top">
+          <button type="button" className="dir-drawer-back" onClick={onBack}>
+            <ChevronLeft size={16} /> Back
+          </button>
         </div>
+        <header className="dir-assign-page-head">
+          <div className="dir-assign-page-title">{piece ? 'Edit Piece' : 'New Piece'}</div>
+        </header>
 
-        <div className="dir-drawer-body">
+        <div className="dir-page-body">
           {piece && <EditedByLine updatedAt={piece.updatedAt} updatedBy={piece.updatedBy} />}
 
           {!lockedEnsembleId && (
@@ -721,6 +748,8 @@ function RepertoireForm({
 
           <div className="dir-form-section-label">Parts</div>
 
+          {piece?.memberParts?.length ? <PostedParts parts={piece.memberParts} /> : null}
+
           <div className="dir-field">
             <label className="dir-label">Shared folder / all-parts link</label>
             <input className="dir-input" value={partsSharedUrl} onChange={e => setPartsSharedUrl(e.target.value)} placeholder="Google Drive folder or IMSLP parts page" inputMode="url" spellCheck={false} />
@@ -857,11 +886,80 @@ function RepertoireForm({
         {saveError && (
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
-        <div className="dir-drawer-footer">
+        <div className="dir-assign-form-footer">
           <button className="dir-btn dir-btn-ghost" onClick={onBack}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !canSave}>
             {saving ? 'Saving…' : 'Save'}
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The parts the Bottega ingest posted (members/parts/<pieceId>/), score first.
+ *  Read-only: the ingest is the only writer. Staff may read them (storage.rules). */
+function PostedParts({ parts }: { parts: NonNullable<RepertoirePiece['memberParts']> }) {
+  const [err, setErr] = useState('');
+  async function open(path: string) {
+    setErr('');
+    // Open the tab inside the click, or Safari blocks it after the await.
+    const win = window.open('', '_blank');
+    try {
+      if (!storage) throw new Error('no storage');
+      const blob = await getBlob(storageRef(storage, path));
+      const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+      (win ?? window).location.replace(url);
+    } catch {
+      win?.close();
+      setErr('Could not open that part. Check your connection and try again.');
+    }
+  }
+  const sorted = [...parts].sort((a, b) => (a.role === 'score' ? 0 : 1) - (b.role === 'score' ? 0 : 1));
+  return (
+    <div className="dir-field">
+      <label className="dir-label">Posted parts <span className="dir-label-hint">{parts.length} files, members only</span></label>
+      <ul className="dir-posted-parts">
+        {sorted.map(p => (
+          <li key={p.path}>
+            <button type="button" className="dir-link-btn" onClick={() => open(p.path)}>{p.label}</button>
+          </li>
+        ))}
+      </ul>
+      {err && <div className="dir-error" role="alert">{err}</div>}
+    </div>
+  );
+}
+
+/** Read-only piece page: what a musician sees, plus every posted part (staff
+ *  may open any). Editing is behind the Edit button only. */
+function PieceView({ piece, concerts, onEdit, onBack }: {
+  piece: RepertoirePiece;
+  concerts: CalendarEvent[];
+  onEdit: () => void;
+  onBack: () => void;
+}) {
+  const panelRef = useModalA11y<HTMLDivElement>(onBack, true, { closeOnBack: true });
+  const byline = [piece.composer, piece.arranger ? `arr. ${piece.arranger}` : ''].filter(Boolean).join(' · ');
+  return (
+    <div className="dir-drawer-overlay" {...backdropClose(onBack)}>
+      <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={piece.title} tabIndex={-1} ref={panelRef}>
+        <div className="dir-drawer-handle" />
+        <div className="dir-drawer-header">
+          <span className="dir-drawer-title">{piece.title}</span>
+          <button className="dir-link-btn" onClick={onEdit} type="button">
+            <Pencil size={14} style={{ verticalAlign: '-2px', marginRight: 4 }} />Edit
+          </button>
+          <button className="dir-drawer-close" onClick={onBack} aria-label="Close">×</button>
+        </div>
+        <div className="dir-drawer-body">
+          {byline && <p className="dir-piece-byline">{byline}{piece.duration ? ` · ${piece.duration} min` : ''}</p>}
+          {concerts.length > 0 && (
+            <p className="dir-piece-byline">{concerts.map(c => `${c.title || c.type} · ${parseDate(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`).join('; ')}</p>
+          )}
+          {piece.memberParts?.length
+            ? <PostedParts parts={piece.memberParts} />
+            : <div className="dir-empty-inline">No parts posted yet. The librarian posts them here.</div>}
         </div>
       </div>
     </div>

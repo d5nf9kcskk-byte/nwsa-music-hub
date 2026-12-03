@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { bindGoogleAccount } from '../googleBindingClient';
 import type { BindAnswer } from '../googleBindingClient';
 import {
@@ -18,6 +18,17 @@ import { recordLogin } from '../hooks/useLoginEvents';
 import { setCurrentDirector, clearCurrentDirector } from '../currentDirector';
 import { ORG } from '../../org';
 import { HomeScreenHint } from './HomeScreenHint';
+
+// Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx: it
+// folds, an ORG read does not.
+declare const __ORG_PERSONNEL__: boolean;
+
+/**
+ * A personnel org's signed-out screen (#member-sign-in): players sign in with
+ * their own password, staff with Google. Loaded lazily and only in a
+ * personnel build, so the school's bundle does not change.
+ */
+const MemberSignIn = __ORG_PERSONNEL__ ? lazy(() => import('./MemberSignIn')) : null;
 
 /**
  * Break-glass allowlist. Access is normally decided by the `directors`
@@ -100,7 +111,13 @@ export function AuthGate({ children }: Props) {
 
   useEffect(() => {
     if (!auth) { setUser(null); return; }
-    return onAuthStateChanged(auth, u => setUser(u));
+    // Personnel orgs: a signed-out device keeps no parts (#parts-reader),
+    // however the session ended; the Sign out button clears first, this
+    // catches the rest. Chosen at build time so the school's bundle is unchanged.
+    return onAuthStateChanged(auth, __ORG_PERSONNEL__ ? u => {
+      setUser(u);
+      if (!u) void import('../member/partStore').then(m => m.clearParts());
+    } : u => setUser(u));
   }, []);
 
   // Consume a pending redirect sign-in (the standalone-app fallback in
@@ -127,8 +144,15 @@ export function AuthGate({ children }: Props) {
       // change can be checked in all four (#clear-cards); ?role=owner shows
       // the owner-only rows (Directors, the Hub 2.0 preview). Fixtures only.
       const asked = new URLSearchParams(window.location.search).get('role');
+      // ?role=member (personnel builds) is a player's own home (#member-sign-in).
+      if (__ORG_PERSONNEL__ && asked === 'member') {
+        setCurrentDirector({ email: 'fixtures@local', roles: ['member'] } as unknown as Director, 'Dominik Kowalczyk');
+        return;
+      }
       const role = asked === 'teacher' || asked === 'classroom' || asked === 'assistant' || asked === 'owner' ? asked : 'director';
-      setCurrentDirector({ email: 'fixtures@local', role, assignedEnsembleIds: ['symphony-orchestra'] }, 'Fixture Director');
+      // Assigned the orchestra of whichever fixture set this build serves:
+      // the school's (fixtures.ts) or the adult one's (fixturesAdult.ts).
+      setCurrentDirector({ email: 'fixtures@local', role, assignedEnsembleIds: [__ORG_PERSONNEL__ ? 'orchestra' : 'symphony-orchestra'] }, 'Fixture Director');
     }
   }, []);
 
@@ -199,7 +223,11 @@ export function AuthGate({ children }: Props) {
         // Hub with "Confirm now" and "Later". Nothing is asked of the server
         // until the person taps, and after two tries that did not finish the
         // note stays away until the Hub is next opened.
-        if (directorDoc.googleSub && directorDoc.boundUid === user.uid) {
+        // (#member-sign-in) A player who signed in with the password the
+        // server set is confirmed too: never ask them to confirm Google.
+        if (__ORG_PERSONNEL__
+          ? ((directorDoc.googleSub || directorDoc.passwordSet === true) && directorDoc.boundUid === user.uid)
+          : (directorDoc.googleSub && directorDoc.boundUid === user.uid)) {
           setAgainCount(0);
           setConfirmNote(false);
         } else {
@@ -224,7 +252,17 @@ export function AuthGate({ children }: Props) {
             setAccess('error');
           }
         };
-        if (err.code !== 'permission-denied' || !ASKS_SERVER) { fallBack(); return; }
+        // (#member-sign-in) A refused PASSWORD sign-in is a player whose
+        // entry is gone (staff removed it) or never existed: say so, instead
+        // of blaming the connection. Confirming Google cannot fix it.
+        if (__ORG_PERSONNEL__ && err.code === 'permission-denied'
+          && user.providerData.some(p => p.providerId === 'password')) {
+          if (!resolved) { resolved = true; setAccess('denied'); }
+          return;
+        }
+        if (__ORG_PERSONNEL__
+          ? (err.code !== 'permission-denied' || !ASKS_SERVER || user.providerData.some(p => p.providerId === 'password'))
+          : (err.code !== 'permission-denied' || !ASKS_SERVER)) { fallBack(); return; }
         // (#google-binding) The rules REFUSED the read. Once the rules honour
         // a sign-in only on the account an entry names, that is what an entry
         // with no record looks like: a newly listed person, a device that has
@@ -434,11 +472,20 @@ export function AuthGate({ children }: Props) {
   }
 
   if (!user) {
+    if (__ORG_PERSONNEL__ && MemberSignIn) {
+      return <Suspense fallback={null}><MemberSignIn onGoogle={signIn} googleError={signInError} /></Suspense>;
+    }
     return (
       <div className="dir-auth">
         <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
-        <h1>{ORG.appName} — Directors</h1>
-        <p>Roster, attendance, rehearsals, and notes — all in one place.</p>
+        <h1>{ORG.appName}{__ORG_PERSONNEL__ ? ' — Admins' : ' — Directors'}</h1>
+        {/* What is behind the sign-in, per org kind: an adult orchestra's
+            panel has no student roster, roll or progress notes. */}
+        <p>
+          {__ORG_PERSONNEL__
+            ? 'Personnel, schedule, library and announcements — all in one place.'
+            : 'Roster, attendance, rehearsals, and notes — all in one place.'}
+        </p>
         <button className="dir-google-btn" onClick={signIn}>
           <svg width="18" height="18" viewBox="0 0 18 18">
             <path fill="#4285F4" d="M16.51 8H8.98v3h4.3c-.18 1-.74 1.48-1.6 2.04v2.01h2.6a7.8 7.8 0 002.38-5.88c0-.57-.05-.66-.15-1.18z"/>
@@ -549,11 +596,18 @@ export function AuthGate({ children }: Props) {
       <div className="dir-auth">
         <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
         <h1>This account isn’t authorized</h1>
+        {__ORG_PERSONNEL__ && user.providerData.some(p => p.providerId === 'password') ? (
+          <p>
+            <strong>{user.email}</strong> no longer has a sign-in for {ORG.appName}.
+            If you think that’s a mistake, contact the office.
+          </p>
+        ) : (
         <p>
           You’re signed in as <strong>{user.email}</strong>, which isn’t on the
           director list for {ORG.appName}. If you should have access, ask a
           current director to add your Google email from the Directors screen.
         </p>
+        )}
         <button className="dir-google-btn" onClick={handleSignOut}>Sign in with a different account</button>
         <p><Link to="/">← Back to the public site</Link></p>
       </div>

@@ -13,6 +13,9 @@
  */
 import { ORG } from '../org';
 
+// Build-time literal (vite.config.ts `define`); see the guarded use below.
+declare const __ORG_PERSONNEL__: boolean | undefined;
+
 export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   // Shared/combined block (#shared-block): several ensembles in one room.
   'event.combined':       { en: 'Meeting together',      es: 'Ensayo conjunto' },
@@ -927,4 +930,34 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'play.title':           { en: 'Playing today', es: 'Tocan hoy' },
   'play.guest':           { en: 'guest', es: 'invitado' },
   'play.foot':            { en: 'Booked a time on a sign-up form? Your name appears here, and on this event in your subscribed calendar.', es: '¿Reservaste un horario en un formulario de inscripción? Tu nombre aparece aquí y en este evento en el calendario al que estás suscrito.' },
+  // Rows only a personnel org asks for (#adult-cleanup): its one staff door,
+  // its contact page, and the search hint and Home heading where there are no
+  // assignments or school dates. Folded out of every other build so the
+  // school's bundle stays byte-identical; `typeof` because self-checks load
+  // this table outside Vite, where the define does not exist.
+  ...(typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__ ? {
+    'nav.staffLogin':           { en: 'Staff sign-in',      es: 'Acceso para el personal' },
+    // Players sign in at the same /director screen (email + password).
+    'nav.musicianLogin':        { en: 'Musician sign-in',   es: 'Acceso para músicos' },
+    // The members-only front page (#members-gate).
+    'gate.title':      { en: 'AISO Hub', es: 'AISO Hub' },
+    'gate.who':        { en: 'The {name}.', es: 'La {name}.' },
+    'gate.what':       { en: 'This is the private hub for AISO musicians and staff: rehearsals, music, and messages. Please sign in.', es: 'Este es el espacio privado para los músicos y el personal de AISO: ensayos, música y mensajes. Inicia sesión.' },
+    'gate.adminLogin': { en: 'Admin and staff sign-in', es: 'Acceso para administración y personal' },
+    'gate.contact':    { en: 'Questions?', es: '¿Preguntas?' },
+    'contact.officeTitle':      { en: 'Message the office', es: 'Escribe a la oficina' },
+    'search.hintNoAssignments': { en: 'Find events, repertoire, announcements, and ensembles.', es: 'Encuentra eventos, repertorio, anuncios y ensambles.' },
+    'home.comingUpEventsOnly':  { en: 'Coming up — events', es: 'Próximos eventos' },
+    // A personnel org is not a school: posts for no one group are for everyone.
+    'search.schoolWide':        { en: 'Everyone', es: 'Todos' },
+    'alert.school':             { en: 'Everyone', es: 'Todos' },
+    // Sign-up forms and Home, in an adult orchestra's words (#adult-cleanup).
+    'su.tapInvite':             { en: 'Tap your name. Only invited players can submit — if you’re not on the list, email the office.', es: 'Toca tu nombre. Solo los músicos invitados pueden enviarlo. Si no estás en la lista, escribe a la oficina.' },
+    'su.tapName':               { en: 'Tap your name. Only the players this form is for are listed.', es: 'Toca tu nombre. Solo aparecen los músicos a quienes va dirigido este formulario.' },
+    'su.pdfIdPh':               { en: 'Your ID number', es: 'Tu número de ID' },
+    'su.why.pdfQuestions':      { en: 'Answer the required questions above the form — your name, at least one phone number, and a backup contact.', es: 'Contesta las preguntas obligatorias arriba del formulario: tu nombre, al menos un teléfono y un contacto de respaldo.' },
+    'su.why.pdfId':             { en: 'Add your name and ID number above the form.', es: 'Agrega tu nombre y tu número de ID arriba del formulario.' },
+    'home.comingUpEvents':      { en: 'Coming up — events',          es: 'Próximos eventos' },
+    'home.findSomeoneElse':     { en: 'Find a different player',     es: 'Buscar a otro músico' },
+  } : {}),
 };

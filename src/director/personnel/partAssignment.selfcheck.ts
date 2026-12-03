@@ -1,0 +1,69 @@
+/**
+ * Runnable self-check:
+ *   npx tsx --tsconfig tsconfig.app.json src/director/personnel/partAssignment.selfcheck.ts
+ *
+ * Pins the Parts view (#part-assignment): parts in score order with no score,
+ * "usual" vs "changed", a change that names someone off the concert or a part
+ * the card no longer has is ignored and reported, a change equal to the usual
+ * is never stored, and the view agrees with the staff card's partsFor().
+ * Everyone here is invented.
+ */
+import { pieceParts, withPartHolders } from './partAssignment.ts';
+import { partsFor } from './concertRoster.ts';
+import { playerSeats } from '../../shared/memberView.ts';
+import type { PartHolder, Personnel } from '../types.ts';
+
+function assert(cond: unknown, msg: string): asserts cond {
+  if (!cond) throw new Error(msg);
+}
+const p = (id: string, section: string, seat?: number): Personnel => ({ id, name: `Example, ${id}`, section, seat, status: 'Contracted' });
+const people = [p('ca', 'Clarinet', 1), p('cb', 'Clarinet', 2), p('t1', 'Trumpet', 1), p('t3', 'Trumpet', 3), p('f2', 'Flute', 2), p('v1', 'Violin I', 1)];
+const part = (label: string, role: 'part' | 'score' = 'part') => ({ label, role, path: `members/parts/mozart/${label}.pdf`, sha256: '' });
+const piece = { id: 'mozart', title: 'Mozart', memberParts: [part('Violins I'), part('Score', 'score'), part('Trumpet 3'), part('Clarinet 2'), part('Trumpet 1'), part('Clarinet 1'), part('Piccolo'), part('Flute 2')] };
+const ids = (xs: Personnel[]) => xs.map(x => x.id).join();
+const row = (v: ReturnType<typeof pieceParts>, label: string) => v.rows.find(r => r.part.label === label)!;
+
+// 1. Score order, no score, usual holders.
+const plain = pieceParts(piece, people, []);
+assert(plain.rows.map(r => r.part.label).join() === 'Piccolo,Flute 2,Clarinet 1,Clarinet 2,Trumpet 1,Trumpet 3,Violins I', `order: ${plain.rows.map(r => r.part.label).join()}`);
+assert(ids(row(plain, 'Clarinet 1').holders) === 'ca' && !row(plain, 'Clarinet 1').changed, 'usual holder, no change');
+assert(row(plain, 'Piccolo').holders.length === 0, 'nobody matches Piccolo');
+
+// 2. A doubler's second seat counts.
+assert(ids(pieceParts(piece, people, [{ personnelId: 'f2', n: 2, section: 'Piccolo' }]).rows[0].holders) === 'f2', 'the flute doubling Piccolo holds it');
+
+// 3. Changes: swap, cover, nobody, off-concert, vanished label.
+const changes: PartHolder[] = [
+  { pieceId: 'mozart', label: 'Clarinet 1', personnelIds: ['cb'] },
+  { pieceId: 'mozart', label: 'Clarinet 2', personnelIds: ['ca'] },
+  { pieceId: 'mozart', label: 'Trumpet 1', personnelIds: ['t3', 'gone'] },
+  { pieceId: 'mozart', label: 'Violins I', personnelIds: [] },
+  { pieceId: 'mozart', label: 'Oboe 1', personnelIds: ['ca'] },
+  { pieceId: 'haydn', label: 'Clarinet 1', personnelIds: ['t1'] },
+];
+const v = pieceParts(piece, people, [], changes);
+assert(ids(row(v, 'Clarinet 1').holders) === 'cb' && ids(row(v, 'Clarinet 1').usual) === 'ca' && row(v, 'Clarinet 1').changed, 'switched: Clarinet 1 to the second');
+assert(ids(row(v, 'Clarinet 2').holders) === 'ca', 'switched: Clarinet 2 to the first');
+assert(ids(row(v, 'Trumpet 1').holders) === 't3' && ids(row(v, 'Trumpet 3').holders) === 't3', '3rd covers 1st and keeps 3rd');
+assert(row(v, 'Trumpet 1').offConcert.join() === 'gone', 'someone not on the concert is reported, never seated');
+assert(row(v, 'Violins I').holders.length === 0 && row(v, 'Violins I').changed, '[] = nobody');
+assert(v.vanished.map(h => h.label).join() === 'Oboe 1', 'a change for a part the card no longer has is reported (and another piece\'s change is not)');
+assert(ids(row(v, 'Flute 2').holders) === 'f2' && !row(v, 'Flute 2').changed, 'untouched parts as usual');
+
+// 4. The view and the staff card's Parts tab give the same answer for every player.
+const concert = { id: 'c1', pieceIds: ['mozart'] };
+for (const who of people) {
+  const card = partsFor([piece], concert, playerSeats(who, []), { holders: changes, personnelId: who.id }).map(x => x.label).sort().join();
+  const view = v.rows.filter(r => r.holders.some(h => h.id === who.id)).map(r => r.part.label).sort().join();
+  assert(card === view, `${who.id}: card ${card} vs view ${view}`);
+}
+
+// 5. Storing: back to the usual removes; ticking exactly the usual stores nothing; others untouched.
+const once = withPartHolders(changes, 'mozart', 'Clarinet 1', null);
+assert(!once.some(h => h.pieceId === 'mozart' && h.label === 'Clarinet 1') && once.length === changes.length - 1, 'back to the usual removes only that change');
+assert(withPartHolders([], 'mozart', 'Clarinet 1', ['ca'], ['ca']).length === 0, 'the usual holders ticked again: nothing stored');
+const set = withPartHolders([], 'mozart', 'Horn 1', ['h1', 'h1', 'h2'], ['h1']);
+assert(set.length === 1 && set[0].personnelIds.join() === 'h1,h2', 'a change is stored once, ids deduplicated');
+assert(withPartHolders([], 'mozart', 'Horn 1', [], ['h1']).length === 1, 'nobody (an empty list) is a real change');
+
+console.log('partAssignment self-check: all pass');

@@ -90,9 +90,23 @@ declare const __ORG_PERSONNEL__: boolean;
 // orgs the ternary folds to null at build time, so their bundles reference
 // no personnel chunk and carry none of its strings; for adult orgs the
 // chunk loads on first open, like the director surface itself in main.tsx.
+// A player's own home (#member-sign-in): personnel builds only.
+const MemberApp = __ORG_PERSONNEL__ ? lazy(() => import('./member/MemberApp')) : null;
+const MusicianViewButton = __ORG_PERSONNEL__ ? lazy(() => import('./member/MusicianView').then(m => ({ default: m.MusicianViewButton }))) : null;
 const PersonnelManager = __ORG_PERSONNEL__
   ? lazy(() => import('./personnel/PersonnelManager'))
   : null;
+// Take Roll and Who's Out on the paid roster (#aiso-roll): same tabs, marks keyed by player.
+const TakeRollPage = __ORG_PERSONNEL__ ? lazy(() => import('./personnel/RollScreens').then(m => ({ default: m.TakeRollPage }))) : null;
+const ServiceWhosOut = __ORG_PERSONNEL__ ? lazy(() => import('./personnel/RollScreens').then(m => ({ default: m.ServiceWhosOut }))) : null;
+// Messages to players (#messages): in a personnel org the Messages screen IS
+// the Office (inbox, write, sent, chat links, and the public form as a pane),
+// so there is no new tab and no new nav row. Folded away in every other org.
+const OfficeView = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeView')) : null;
+const OfficeNavBadge = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeNavBadge')) : null;
+// Players' requests (#member-requests): the personnel org's Requests screen and badge.
+const MemberRequestsView = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView')) : null;
+const MemberRequestsBadge = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView').then(m => ({ default: m.MemberRequestsBadge }))) : null;
 
 /**
  * Navigation groups shared by the desktop rail and the phone menu (redesign
@@ -179,6 +193,28 @@ const NAV_GROUPS: { head: string; items: NavItem[] }[] = [
   },
 ];
 
+/**
+ * An adult orchestra's screens (#adult-cleanup). A personnel org has no
+ * students, guardians, classes, lessons, grades or juries, so a screen built
+ * on one of those has nothing to show there. Those screens are left out of
+ * its shell: off both menus (the two lists above are trimmed in place, and
+ * the rail and the phone drawer both map them), and not an address either
+ * (VALID_TABS below), so an old link to one opens Today rather than an empty
+ * school screen. Take Roll and Who's Out run on the paid roster (#aiso-roll).
+ */
+const ADULT_TABS: readonly DirTab[] = [
+  // No Change a Day: an orchestra edits the event itself (Grant, 2026-11-25).
+  'today', 'roll', 'schedule', 'whosOut',
+  'personnel',
+  'concerts', 'repertoire', 'documents', 'signups', 'announcements', 'messages', 'requests',
+  'ensembles', 'ensembleHub', 'directors',
+];
+if (__ORG_PERSONNEL__) {
+  const kept = (i: NavItem) => ADULT_TABS.includes(i.id);
+  NAV_TOP.splice(0, NAV_TOP.length, ...NAV_TOP.filter(kept));
+  for (const g of NAV_GROUPS) g.items = g.items.filter(kept);
+}
+
 const TAB_TITLES: Record<DirTab, string> = {
   today:           'Today',
   roll:            'Take Roll',
@@ -209,17 +245,17 @@ const TAB_TITLES: Record<DirTab, string> = {
   gradebook:       'Gradebook',
   approvals:       'Approvals',
   personnel:       'Personnel',
-  directors:       'Directors',
+  directors:       __ORG_PERSONNEL__ ? 'Admins' : 'Directors',
 };
 
-const VALID_TABS: readonly DirTab[] = [
+const VALID_TABS: readonly DirTab[] = __ORG_PERSONNEL__ ? ADULT_TABS : [
   'today', 'roll', 'lessons', 'myLessons', 'schedule', 'scheduleChanges', 'repertoire', 'documents',
   'notes', 'assignments', 'announcements', 'readAloud', 'ensembleHub', 'ensembles', 'classes', 'college', 'whosOut', 'scheduleSwap', 'rotations',
   'messages', 'requests', 'signups', 'juries', 'concerts', 'concertCheckin', 'gradebook', 'approvals', 'directors',
   // The roster URL segment follows the org kind too (#personnel), so a
   // school build has no /director/personnel route and an adult build no
   // /director/roster \u2014 an off-org deep link falls back to Today.
-  ...(__ORG_PERSONNEL__ ? ['personnel' as const] : ['roster' as const]),
+  'roster',
 ];
 
 /**
@@ -232,6 +268,10 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
   roll:            'Pick an ensemble, then mark who\u2019s here. Tap a student to cycle Present, Absent, and Tardy.',
   schedule:        'The full calendar of rehearsals, concerts, and events. Tap a day to see or add its events.',
   whosOut:         'Every absence and pull-out in one place. Switch Day and Month to spot patterns.',
+  ...(__ORG_PERSONNEL__ ? {
+    roll:    'Pick a service, then mark only who is late, absent or excused. Everyone else counts as here.',
+    whosOut: 'Every late, absent and excused mark at a service. Switch Day and Month to spot patterns.',
+  } : {}),
   scheduleSwap:    'Whole-ensemble changes for a day \u2014 swap blocks, combine into one room, change time or room, or cancel. Families see a red banner automatically.',
   scheduleChanges: 'One student somewhere different \u2014 with another ensemble for the day, at a lesson, or out. Staff-only: both rosters update instantly, and no family banner is posted.',
   rotations:       'Every standing weekly rotation in one place \u2014 who rehearses where on which weekdays. Rehearsals only: on a concert day they play with whichever ensemble is on stage.',
@@ -258,6 +298,17 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
   // Spread-conditional so the string ships only in personnel-org bundles.
   ...(__ORG_PERSONNEL__ ? {
     personnel: 'Everyone the orchestra engages \u2014 players, podium, and staff. Tap a person for private contact details and their contracts.',
+    // The screens an adult orchestra keeps, in its own words (#adult-cleanup):
+    // the lines above talk about students, families and a district.
+    today:         'Your day at a glance \u2014 everything happening today, and what is coming up.',
+    scheduleSwap:  'Whole-ensemble changes for a day \u2014 swap blocks, combine into one room, change time or room, or cancel. Members see a red banner automatically.',
+    ensembles:     'Create ensembles and open any ensemble\u2019s hub \u2014 schedule, repertoire, and documents.',
+    documents:     'Handbooks, forms, and files for members.',
+    requests:      'What players have asked the office for \u2014 time off from a service, or a part. Approving time off marks them excused on that service\u2019s roll; either answer is sent to the player in their Hub messages.',
+    announcements: 'Post news for members \u2014 for everyone or per ensemble. Urgent posts show as a red banner.',
+    messages:      'Everything the office says to players \u2014 answer their messages, write to everyone, a section or one player and see who each email reached, add a chat link for each section, and read the public Contact Us form.',
+    signups:       'Sign-ups and registrations \u2014 anything members fill out. On a form open to anyone with the link they type their name, answer your questions, and sign. You get a spreadsheet and the signed forms.',
+    directors:     'Who can sign in and at what level. Tap the pencil to edit roles and assigned ensembles.',
   } : {}),
 };
 
@@ -351,13 +402,14 @@ function AccountRow({ user, rail = false, children }: {
   );
 }
 
-function pickShell(me: CurrentDirector | null): 'staff' | 'teacher' | 'classroom' | 'assistant' | 'chaperone' {
+function pickShell(me: CurrentDirector | null): 'staff' | 'teacher' | 'classroom' | 'assistant' | 'chaperone' | 'member' {
   if (!me) return 'staff';
   if (isStaffMember(me)) return 'staff';
   if (hasDirectorRole(me, 'teacher')) return 'teacher';
   if (hasDirectorRole(me, 'classroom')) return 'classroom';
   if (hasDirectorRole(me, 'assistant')) return 'assistant';
   if (hasDirectorRole(me, 'chaperone')) return 'chaperone';
+  if (__ORG_PERSONNEL__ && (me.roles as string[]).includes('member')) return 'member';
   return 'staff';
 }
 
@@ -405,8 +457,9 @@ export default function DirectorApp() {
   // …and absence requests waiting on an answer (#requests): ONE count for the
   // badge and the Today line, through the same filter the screen opens on.
   const isStaffShell = !!me && isStaffMember(me);
-  const { requests: copyRequests } = useCopyRequests(isStaffShell);
-  const { absences: absenceRequests } = usePlannedAbsences(isStaffShell);
+  // A personnel org has neither kind of request (#adult-cleanup): no listener.
+  const { requests: copyRequests } = useCopyRequests(!__ORG_PERSONNEL__ && isStaffShell);
+  const { absences: absenceRequests } = usePlannedAbsences(!__ORG_PERSONNEL__ && isStaffShell);
   const requestMine = useMemo(() => requestMineFilter(me, ensembles), [me, ensembles]);
   const todayForCount = todayStr();
   const requestCount =
@@ -414,6 +467,9 @@ export default function DirectorApp() {
     + absenceRequests.filter(a => absenceAwaiting(a, todayForCount) && requestMine(a.ensembleIds)).length;
   // ONE badge per screen, the same in the rail and the phone drawer (#one-nav).
   const navBadge = (id: DirTab) => {
+    // Personnel orgs: unread player threads count here too (#messages).
+    if (__ORG_PERSONNEL__ && id === 'requests' && MemberRequestsBadge && isStaffShell) return <Suspense fallback={null}><MemberRequestsBadge /></Suspense>;
+    if (__ORG_PERSONNEL__ && id === 'messages' && OfficeNavBadge && isStaffShell) return <Suspense fallback={null}><OfficeNavBadge extra={newMsgCount} /></Suspense>;
     const n = id === 'messages' ? newMsgCount : id === 'approvals' ? approvalCount : id === 'requests' ? requestCount : 0;
     return n > 0 ? <span className="dir-nav-badge">{n}</span> : null;
   };
@@ -444,11 +500,14 @@ export default function DirectorApp() {
     ensembleId: searchParams.get('ensemble') ?? undefined,
     date: searchParams.get('date') ?? undefined,
     eventId: searchParams.get('event') ?? undefined,
-    studentId: searchParams.get('student') ?? undefined,
+    // The same slot names a person on the paid roster in a personnel org,
+    // where the address reads ?person= (see DirNavOpts.studentId).
+    studentId: searchParams.get(__ORG_PERSONNEL__ ? 'person' : 'student') ?? undefined,
     announcementId: searchParams.get('announcement') ?? undefined,
     assignmentId: searchParams.get('assignment') ?? undefined,
     selectAll: searchParams.get('selectall') === '1' || undefined,
-    closing: searchParams.get('closing') === '1' || undefined,
+    // School closing is a school's mode; an adult org's Today has no door to it.
+    closing: !__ORG_PERSONNEL__ && searchParams.get('closing') === '1' || undefined,
   };
 
   function go(t: DirTab, opts?: DirNavOpts) {
@@ -456,7 +515,7 @@ export default function DirectorApp() {
     if (opts?.ensembleId) p.set('ensemble', opts.ensembleId);
     if (opts?.date) p.set('date', opts.date);
     if (opts?.eventId) p.set('event', opts.eventId);
-    if (opts?.studentId) p.set('student', opts.studentId);
+    if (opts?.studentId) p.set(__ORG_PERSONNEL__ ? 'person' : 'student', opts.studentId);
     if (opts?.announcementId) p.set('announcement', opts.announcementId);
     if (opts?.assignmentId) p.set('assignment', opts.assignmentId);
     if (opts?.selectAll) p.set('selectall', '1');
@@ -487,6 +546,8 @@ export default function DirectorApp() {
   // list was empty, which was fine while People carried duplicate rows to the
   // same tabs — now that those are gone, a school with no classes yet would
   // have had no door to the Classes tab and so no way to create its first one.
+  // An adult orchestra (#personnel) has Ensembles alone: Classes and College
+  // are school groupings, and their tabs are not in its shell at all.
   const groupAccordions: DirNavGroupSpec[] = [
     ...([{
       key: 'ensembles',
@@ -498,7 +559,7 @@ export default function DirectorApp() {
       all: { tab: 'ensembles' as DirTab, label: 'All Ensembles', Icon: Music },
       items: hsEnsembles,
     }]),
-    ...([{
+    ...(__ORG_PERSONNEL__ ? [] : [{
       key: 'classes',
       label: 'Classes',
       Icon: BookOpen,
@@ -508,7 +569,7 @@ export default function DirectorApp() {
       all: { tab: 'classes' as DirTab, label: 'All Classes', Icon: BookOpen },
       items: hsClasses,
     }]),
-    ...([{
+    ...(__ORG_PERSONNEL__ ? [] : [{
       key: 'college',
       label: 'College',
       Icon: GraduationCap,
@@ -563,6 +624,8 @@ export default function DirectorApp() {
         <AssistantApp user={user} signOut={signOut} />
       ) : shell === 'chaperone' ? (
         <ChaperoneApp user={user} signOut={signOut} />
+      ) : __ORG_PERSONNEL__ && MemberApp && shell === 'member' ? (
+        <Suspense fallback={null}><MemberApp user={user} signOut={signOut} /></Suspense>
       ) : (
         // Only DARK is stamped. Four rules read `:not([data-dir-theme="dark"])`
         // (hub2.css, hub2Staff.css), and an explicit "light" would still match
@@ -573,8 +636,12 @@ export default function DirectorApp() {
               top, so the director always knows this is the editing side. */}
           <div className="dir-panel-banner no-print" role="note" onClick={onPanelTap} style={{ cursor: 'pointer' }}>
             <span className="dir-panel-banner-dot" />
-            <span>Director Panel</span>
-            <span className="dir-panel-banner-sub">· editing area — the student side shows what you set here</span>
+            <span>{__ORG_PERSONNEL__ ? 'Admin Panel' : 'Director Panel'}</span>
+            <span className="dir-panel-banner-sub">
+              {__ORG_PERSONNEL__
+                ? '· editing area — the member side shows what you set here'
+                : '· editing area — the student side shows what you set here'}
+            </span>
           </div>
           {/* Desktop/iPad-landscape rail (≥1024px): the phone drawer's list in
               the phone drawer's order, just always on screen. */}
@@ -582,7 +649,7 @@ export default function DirectorApp() {
             <div className="dir-rail-brand">
               <img src={`${import.meta.env.BASE_URL}${ORG.markFile}`} alt={ORG.orgShortName} />
               <span className="dir-rail-brand-name">{ORG.appName}</span>
-              <span className="dir-panel-tag">Director Panel</span>
+              <span className="dir-panel-tag">{__ORG_PERSONNEL__ ? 'Admin Panel' : 'Director Panel'}</span>
             </div>
             <nav aria-label="Director navigation" style={{ display: 'contents' }}>
               {NAV_TOP.map(({ id, label, Icon }) => (
@@ -609,33 +676,43 @@ export default function DirectorApp() {
               ))}
             </nav>
             <div className="dir-rail-bottom">
-              <a
-                className="dir-rail-item"
-                href={DIRECTOR_FEEDBACK_FORM_URL}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <MessageSquarePlus size={18} /> Suggest a change
-              </a>
+              {/* The form behind this is the school's own, and the start guide
+                  below is written for students, parents and school staff, so a
+                  personnel org gets neither row, here or in the drawer. */}
+              {!__ORG_PERSONNEL__ && (
+                <a
+                  className="dir-rail-item"
+                  href={DIRECTOR_FEEDBACK_FORM_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MessageSquarePlus size={18} /> Suggest a change
+                </a>
+              )}
               <button className="dir-rail-item" onClick={() => setQrOpen(true)}>
                 <QrCode size={18} /> QR Kit
               </button>
               {isOwner && (
                 <button className={`dir-rail-item${tab === 'directors' ? ' active' : ''}`} onClick={() => go('directors')}>
-                  <ShieldCheck size={18} /> Directors
+                  <ShieldCheck size={18} />{__ORG_PERSONNEL__ ? ' Admins' : ' Directors'}
                 </button>
               )}
+              {/* AISO has no public site: '/' is the members' sign-in page. */}
+              {!__ORG_PERSONNEL__ && (
               <button className="dir-rail-item" onClick={() => navigate('/')}>
                 <ExternalLink size={18} /> View public site
               </button>
+              )}
               {/* These three were in the phone drawer ONLY, and dirShell.css
                   hides the hamburger that opens it at ≥1024px — so a director
                   on a laptop could not reach the start guide, could not install
                   the app, and had no way to see which version they were running
                   (#one-nav). */}
-              <button className="dir-rail-item" onClick={() => navigate('/start?staff=1')}>
-                <HelpCircle size={18} /> Start guide (all audiences)
-              </button>
+              {!__ORG_PERSONNEL__ && (
+                <button className="dir-rail-item" onClick={() => navigate('/start?staff=1')}>
+                  <HelpCircle size={18} /> Start guide (all audiences)
+                </button>
+              )}
               <InstallAppButton rail />
               <PushAlertsButton rail />
               <AppVersionRow rail />
@@ -658,7 +735,7 @@ export default function DirectorApp() {
               <div>
                 <div className="dir-header-title">{title}</div>
                 <div className="dir-header-sub">
-                  <span className="dir-panel-tag">Director Panel</span> {ORG.appName}
+                  <span className="dir-panel-tag">{__ORG_PERSONNEL__ ? 'Admin Panel' : 'Director Panel'}</span> {ORG.appName}
                 </div>
               </div>
             </div>
@@ -677,7 +754,10 @@ export default function DirectorApp() {
                 <ThemeIcon size={20} />
               </button>
               <SeasonButton className="dir-hamburger" />
-              <LookButton className="dir-hamburger" />
+              {/* A ternary on an existing child, so the school build is unchanged (#messages). */}
+              {__ORG_PERSONNEL__ && MusicianViewButton && me && (hasDirectorRole(me, 'owner') || hasDirectorRole(me, 'director')) ? (
+                <><LookButton className="dir-hamburger" /><Suspense fallback={null}><MusicianViewButton user={user} className="dir-hamburger" /></Suspense></>
+              ) : <LookButton className="dir-hamburger" />}
               <button className="dir-hamburger" onClick={() => setSearchOpen(true)} aria-label="Search">
                 <Search size={22} />
               </button>
@@ -693,11 +773,13 @@ export default function DirectorApp() {
             {TAB_HINTS[tab] && <div className="dir-page-hint no-print">{TAB_HINTS[tab]}</div>}
             {tab === 'gradebook'       && <GradebookView />}
             {tab === 'today'           && <TodayView onNavigate={go} requestCount={requestCount} />}
-            {tab === 'roll'            && <AttendanceTab key={intentKey} initialEnsembleId={intent.ensembleId ?? null} initialDate={intent.date} initialEventId={intent.eventId} onNavigate={go} />}
+            {tab === 'roll' && TakeRollPage && <Suspense fallback={null}><TakeRollPage key={intentKey} initialEventId={intent.eventId} /></Suspense>}
+            {tab === 'whosOut' && ServiceWhosOut && <Suspense fallback={null}><ServiceWhosOut key={intentKey} initialDate={intent.date} onNavigate={go} /></Suspense>}
+            {tab === 'roll'            && !__ORG_PERSONNEL__ && <AttendanceTab key={intentKey} initialEnsembleId={intent.ensembleId ?? null} initialDate={intent.date} initialEventId={intent.eventId} onNavigate={go} />}
             {tab === 'roster'          && <RosterView key={intentKey} initialEnsembleId={intent.ensembleId ?? ''} initialStudentId={intent.studentId} initialSelectAll={intent.selectAll} onNavigate={go} />}
             {tab === 'lessons'         && <LessonsView onNavigate={go} />}
             {tab === 'myLessons'       && <MyLessonsView />}
-            {tab === 'whosOut'         && <WhosOutView key={intentKey} initialDate={intent.date} initialEnsembleId={intent.ensembleId ?? ''} onNavigate={go} />}
+            {tab === 'whosOut'         && !__ORG_PERSONNEL__ && <WhosOutView key={intentKey} initialDate={intent.date} initialEnsembleId={intent.ensembleId ?? ''} onNavigate={go} />}
             {tab === 'schedule'        && (
               <ScheduleView
                 key={intentKey}
@@ -739,16 +821,21 @@ export default function DirectorApp() {
             {tab === 'notes'           && <NotesView />}
             {tab === 'assignments'     && <AssignmentsView key={intentKey} initialAssignmentId={intent.assignmentId} initialEnsembleId={intent.ensembleId} />}
             {tab === 'announcements'   && <AnnouncementManager key={intentKey} asTab initialId={intent.announcementId} initialEnsembleId={intent.ensembleId} onClose={() => {}} />}
-            {tab === 'messages'        && <MessagesView />}
+            {tab === 'messages'        && (__ORG_PERSONNEL__ && OfficeView
+              ? <Suspense fallback={<div style={{ padding: 32, textAlign: 'center', color: '#6b7686' }}>Loading messages…</div>}><OfficeView form={<MessagesView />} /></Suspense>
+              : <MessagesView />)}
             {tab === 'approvals'       && <ApprovalsView />}
             {tab === 'readAloud'       && <ReadAloudView />}
-            {tab === 'requests'        && <RequestsView />}
+            {tab === 'requests'        && (__ORG_PERSONNEL__ && MemberRequestsView
+              ? <Suspense fallback={null}><MemberRequestsView /></Suspense>
+              : <RequestsView />)}
             {tab === 'signups'         && <SignupsView />}
             {tab === 'concertCheckin'  && <CheckinView onNavigate={go} />}
             {tab === 'juries'          && <JuriesView />}
             {tab === 'personnel' && PersonnelManager && (
               <Suspense fallback={<div style={{ padding: 32, textAlign: 'center', color: '#6b7686' }}>Loading personnel…</div>}>
-                <PersonnelManager />
+                {/* Search opens a person here; an event on Today opens its roll. */}
+                <PersonnelManager key={intentKey} initialPersonId={intent.studentId} initialEventId={intent.eventId} />
               </Suspense>
             )}
             {tab === 'ensembles'       && <EnsemblesView onNavigate={go} />}
@@ -771,7 +858,7 @@ export default function DirectorApp() {
           <DirectorSearch
             open={searchOpen}
             onClose={() => setSearchOpen(false)}
-            onOpenStudent={id => { setSearchOpen(false); go('roster', { studentId: id }); }}
+            onOpenStudent={id => { setSearchOpen(false); go(__ORG_PERSONNEL__ ? 'personnel' : 'roster', { studentId: id }); }}
             onNavigate={go}
           />
 
@@ -817,15 +904,17 @@ export default function DirectorApp() {
 
                 <div className="dir-menu-divider" />
 
-                <a
-                  className="dir-menu-item"
-                  href={DIRECTOR_FEEDBACK_FORM_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  <MessageSquarePlus size={19} /> Suggest a change
-                </a>
+                {!__ORG_PERSONNEL__ && (
+                  <a
+                    className="dir-menu-item"
+                    href={DIRECTOR_FEEDBACK_FORM_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <MessageSquarePlus size={19} /> Suggest a change
+                  </a>
+                )}
 
                 <button className="dir-menu-item" onClick={() => { setQrOpen(true); setMenuOpen(false); }}>
                   <QrCode size={19} /> QR Kit
@@ -833,16 +922,21 @@ export default function DirectorApp() {
 
                 {isOwner && (
                   <button className={`dir-menu-item${tab === 'directors' ? ' active' : ''}`} onClick={() => go('directors')}>
-                    <ShieldCheck size={19} /> Directors
+                    <ShieldCheck size={19} />{__ORG_PERSONNEL__ ? ' Admins' : ' Directors'}
                   </button>
                 )}
 
+                {/* AISO has no public site: '/' is the members' sign-in page. */}
+                {!__ORG_PERSONNEL__ && (
                 <button className="dir-menu-item" onClick={() => navigate('/')}>
                   <ExternalLink size={19} /> View public site
                 </button>
-                <button className="dir-menu-item" onClick={() => navigate('/start?staff=1')}>
-                  <HelpCircle size={19} /> Start guide (all audiences)
-                </button>
+                )}
+                {!__ORG_PERSONNEL__ && (
+                  <button className="dir-menu-item" onClick={() => navigate('/start?staff=1')}>
+                    <HelpCircle size={19} /> Start guide (all audiences)
+                  </button>
+                )}
                 <InstallAppButton />
                 <PushAlertsButton onOpen={() => { setPushOpen(true); setMenuOpen(false); }} />
                 <AppVersionRow />

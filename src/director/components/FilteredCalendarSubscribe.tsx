@@ -10,6 +10,8 @@ import { describeView, isAutoView, viewLabel, type CalendarViewSpec } from '../.
 import { icsAssignment, icsCalendar, icsEvent } from '../../shared/ics';
 import { ORG } from '../../org';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 type SheetMode = 'filter' | 'changes';
 /** Registration state for a filter mix that has no pre-built feed yet. */
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -293,7 +295,7 @@ export function FilteredCalendarSubscribe({
             {sheet === 'filter' && (
               <BundleCalendars
                 platform={platform}
-                heading="Or pick a ready-made school calendar — always live, never a wait:"
+                heading={__ORG_PERSONNEL__ ? "Or pick a ready-made calendar — always live, never a wait:" : "Or pick a ready-made school calendar — always live, never a wait:"}
                 className="dir-subw-bundles"
               />
             )}

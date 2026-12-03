@@ -27,6 +27,12 @@ import { GroupPicker } from '../components/GroupPicker';
 import { ChangeNoteEsField } from './ChangeNoteEsField';
 import { bannerDrafterOn } from './bannerDrafterFlag';
 
+// Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. Who
+// must sit in the audience, whether a concert counts for the semester, and
+// the door check-in are a school's questions about students; a personnel org
+// has no screen that reads them (#adult-cleanup), so its form does not ask.
+declare const __ORG_PERSONNEL__: boolean;
+
 interface Props {
   event: CalendarEvent | null;
   ensembles: Ensemble[];
@@ -519,7 +525,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           <div className="dir-field">
             <label className="dir-label">Type</label>
             <div className="dir-segment">
-              {EVENT_TYPES.map(t => (
+              {(__ORG_PERSONNEL__ ? EVENT_TYPES.filter(t => t !== 'Class') : EVENT_TYPES).map(t => (
                 <button
                   key={t}
                   className={`dir-segment-btn ${form.type === t ? 'active' : ''}`}
@@ -590,8 +596,8 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               ensembles={groupChoices}
               value={form.ensembleIds}
               onChange={setEnsembleIds}
-              label="Ensembles and classes this is for"
-              emptyLabel="None — a school-wide item"
+              label={__ORG_PERSONNEL__ ? "Ensembles this is for" : "Ensembles and classes this is for"}
+              emptyLabel={__ORG_PERSONNEL__ ? 'None — for everyone' : 'None — a school-wide item'}
               tools={musicIds.length > 0 ? (
                 <button
                   type="button"
@@ -619,12 +625,15 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 </span>
               </label>
             )}
+            {/* A personnel org's players are not students: no student picker. */}
+            {!__ORG_PERSONNEL__ && (
             <div className="dir-field-hint" style={{ marginTop: 8 }}>
               {masterClassEvent
                 ? 'Who is playing in this class'
                 : 'Or add individual students (performers)'}
             </div>
-            {(form.studentIds ?? []).length > 0 && (
+            )}
+            {!__ORG_PERSONNEL__ && (form.studentIds ?? []).length > 0 && (
               <div className="dir-checkbox-group" style={{ marginBottom: 8 }}>
                 {(form.studentIds ?? []).map(id => {
                   const s = students.find(x => x.id === id);
@@ -636,13 +645,15 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 })}
               </div>
             )}
+            {!__ORG_PERSONNEL__ && (
             <input
               className="dir-input"
               value={performerQuery}
               onChange={e => setPerformerQuery(e.target.value)}
               placeholder="Search a student to add as performer…"
             />
-            {performerMatches.length > 0 && (
+            )}
+            {!__ORG_PERSONNEL__ && performerMatches.length > 0 && (
               <div className="dir-add-sub-list" style={{ marginTop: 6 }}>
                 {performerMatches.map(s => (
                   <button
@@ -701,7 +712,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             )}
           </div>
 
-          {(form.type === 'Concert' || form.type === 'Event') && (
+          {!__ORG_PERSONNEL__ && (form.type === 'Concert' || form.type === 'Event') && (
             <div className="dir-field">
               <label className="dir-label">Also required to attend (not performing)</label>
               <div className="dir-field-hint">
@@ -763,7 +774,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 className="dir-input"
                 value={audienceQuery}
                 onChange={e => setAudienceQuery(e.target.value)}
-                placeholder="Search a student required to attend…"
+                placeholder={__ORG_PERSONNEL__ ? "Search a player required to attend…" : "Search a student required to attend…"}
               />
               {audienceMatches.length > 0 && (
                 <div className="dir-add-sub-list" style={{ marginTop: 6 }}>
@@ -790,7 +801,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               whether the concert COUNTS (and toward which pot), and whether
               the door station is collecting check-ins. A concert can be
               required for planning without anyone being photographed. */}
-          {(form.type === 'Concert' || form.type === 'Event') && (
+          {!__ORG_PERSONNEL__ && (form.type === 'Concert' || form.type === 'Event') && (
             <div className="dir-field">
               <label className="dir-label">Concert attendance</label>
               <div className="dir-field-hint">
@@ -971,6 +982,8 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               <input className="dir-input" type="time" value={form.endTime ?? ''} onChange={e => set('endTime', e.target.value)} />
             </div>
           </div>
+          {/* The school's period times; a personnel org has no periods. */}
+          {!__ORG_PERSONNEL__ && (
           <div className="dir-field-row" style={{ gap: 8, flexWrap: 'wrap' }}>
             {TIME_BLOCKS.map(b => (
               <button key={b.label} type="button" className="dir-tool-btn" onClick={() => { set('startTime', b.start); set('endTime', b.end); }}>
@@ -978,6 +991,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               </button>
             ))}
           </div>
+          )}
 
           <div className="dir-field">
             <label className="dir-label">Location</label>
@@ -992,7 +1006,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               placeholder="Full street address only (shows Get directions on the public page)"
             />
             <div className="dir-field-hint" style={{ marginTop: 4 }}>
-              Leave blank for campus rooms. Room numbers are not sent to Maps.
+              {__ORG_PERSONNEL__ ? 'Leave blank for rooms in your usual hall. Room numbers are not sent to Maps.' : 'Leave blank for campus rooms. Room numbers are not sent to Maps.'}
             </div>
           </div>
 
@@ -1000,7 +1014,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             <>
               <div className="dir-section-title" style={{ margin: '6px 0 2px' }}>Concert day sheet</div>
               <div className="dir-field-hint" style={{ marginBottom: 10 }}>
-                Shown to families on the public event page — call time, dress, venue, pickup.
+                {__ORG_PERSONNEL__
+                  ? 'Shown on the public event page — call time, dress, venue.'
+                  : 'Shown to families on the public event page — call time, dress, venue, pickup.'}
               </div>
               <div className="dir-field-row">
                 <div className="dir-field">
@@ -1012,6 +1028,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                     onChange={e => set('callTime', e.target.value)}
                   />
                 </div>
+                {!__ORG_PERSONNEL__ && (
                 <div className="dir-field">
                   <label className="dir-label">Pickup time</label>
                   <input
@@ -1021,6 +1038,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                     onChange={e => set('pickupTime', e.target.value)}
                   />
                 </div>
+                )}
               </div>
               <div className="dir-field">
                 <label className="dir-label">Dress</label>
@@ -1348,7 +1366,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             />
           </div>
 
-          {(form.ensembleIds.length > 0 || (form.studentIds?.length ?? 0) > 0 || (form.attendanceStudentIds?.length ?? 0) > 0) && (
+          {!__ORG_PERSONNEL__ && (form.ensembleIds.length > 0 || (form.studentIds?.length ?? 0) > 0 || (form.attendanceStudentIds?.length ?? 0) > 0) && (
             <div className="dir-expected">
               <span className="dir-expected-count">{expected.length}</span> student{expected.length !== 1 ? 's' : ''} expected
             </div>

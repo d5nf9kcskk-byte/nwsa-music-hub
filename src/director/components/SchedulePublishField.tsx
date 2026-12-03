@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Clock } from 'lucide-react';
 import { toDateStr } from '../utils';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 interface Props {
   publishAt: number | undefined;
   onChange: (publishAt: number | undefined) => void;
@@ -74,7 +76,7 @@ export function SchedulePublishField({ publishAt, onChange, label = 'Post later'
           </div>
           <div className="dir-field-hint">
             {isScheduling && preview
-              ? `Stays hidden from families until ${new Date(preview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} — it posts itself then.`
+              ? `Stays hidden from ${__ORG_PERSONNEL__ ? 'members' : 'families'} until ${new Date(preview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} — it posts itself then.`
               : 'Pick a future date and time — this stays hidden until then.'}
           </div>
         </>

@@ -1,0 +1,119 @@
+/* Personnel builds only (AISO), loaded from main.tsx behind __ORG_PERSONNEL__,
+   so the school bundle never sees it.
+
+   The staff and member shells paint <html> with --dir-bg (director.css,
+   html:has(.dir-app)), but the hub2 look re-points --dir-bg only on .dir-app.
+   Under the glass, <html> is the page, so it stayed the stock slate #f1f5f9 and
+   tinted every screen cool blue-grey. Light on both switches only: that is the
+   one case where the root's --hub2-bg is the light page colour. */
+@media screen {
+  /* Literal hexes: only AISO has both hub2 and personnel, and <html> cannot
+     read the shell's own tokens when the staff theme switch and the phone's
+     setting disagree (the root then carries the other theme's palette). */
+  :root[data-hub2="on"]:has(.dir-app:not([data-dir-theme="dark"])) {
+    --dir-bg: #F6F3EC;
+  }
+  :root[data-hub2="on"]:has(.dir-app[data-dir-theme="dark"]) {
+    --dir-bg: #0B1830;
+  }
+  /* The header reads --pub-accent, which lives on <html>; read the shell's
+     own accent instead so it is midnight in light whatever the phone says. */
+  :root[data-hub2="on"] .dir-app:not([data-dir-theme="dark"]) .dir-header {
+    --glass-bar: color-mix(in srgb, var(--hub2-accent) 92%, transparent);
+  }
+  /* Dark staff shell: hub2.css leaves --dir-primary at the stock teal there
+     (it fills under white text AND is text on the page). This bronze keeps
+     the same trade: white on it 4.72:1, it on the dark page 3.88:1 (teal was
+     3.82:1), and it is the logo's gold instead of somebody else's teal. */
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] {
+    --dir-primary: #9A6A1C;
+  }
+  /* Dark header: the midnight surface with its gold rule, not a bronze bar
+     (white on it was the "all gold" look). */
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] .dir-header {
+    --glass-bar: color-mix(in srgb, var(--hub2-surface) 92%, transparent);
+  }
+
+  /* Light glass field in the logo's paper, not the accent's hue: the accent
+     is midnight navy now (header, links), and an oklch tint of navy is
+     lavender. Low chroma so the page reads as warm paper with a hint of
+     gold and wine, not yellow (Grant, 2026-11-25: "all yellow/gold"). */
+  /* Same two arms as hub2Glass.css's light block, so this ties on
+     specificity and wins by coming later. */
+  :root[data-hub2="on"]:not([data-pub-theme='dark']):not(:has(.dir-app)),
+  :root[data-hub2="on"]:is(:has(.dir-app:not([data-dir-theme="dark"]))) {
+    --glass-field-teal: oklch(0.955 0.022 80);
+    --glass-field-warm: oklch(0.962 0.035 85);
+    --glass-field-plum: oklch(0.958 0.022 10);
+  }
+
+  /* Calendar day dots: one gold, the logo's dot, instead of each event's
+     own colour (Grant, 2026-11-25). Decoration only; the day's events are
+     listed in words below the grid. */
+  :root[data-hub2="on"] :is(.dir-cal-dot, .pub-cal-dot) {
+    background: var(--hub2-sun) !important;
+  }
+
+  /* The sign-in screen (.dir-auth) sits outside .dir-app, so none of the
+     look reached it: slate page, teal title, purple button. It now matches
+     the front page (membersGate.css): midnight page, paper card, navy
+     button. Pinned to the light palette in both themes because the logo PNG
+     has navy lettering. */
+  /* :root[data-hub2] beats hub2Glass.css's own root and body rules; the
+     glass field (body::before/::after) is the light page's glow and would
+     paint pale blobs on midnight, so it steps aside here. */
+  html:has(.dir-auth),
+  :root[data-hub2="on"]:has(.dir-auth) {
+    background:
+      radial-gradient(60% 40% at 80% 8%, rgba(226, 178, 87, .22), transparent 70%),
+      radial-gradient(70% 45% at 0% 100%, rgba(126, 42, 64, .38), transparent 70%),
+      #0B1830;
+  }
+  :root:has(.dir-auth) body { background: transparent; }
+  :root[data-hub2="on"]:has(.dir-auth) body::before,
+  :root[data-hub2="on"]:has(.dir-auth) body::after { display: none; }
+  #root:has(> .dir-auth) {
+    display: grid;
+    place-items: center;
+    padding: 24px 16px;
+    min-height: 100dvh;
+    height: auto;
+  }
+  [data-hub2="on"] .dir-auth {
+    --dir-bg: #F6F3EC;
+    --dir-surface: #FFFDF8;
+    --dir-text: #0E1B33;
+    --dir-text-muted: #5A6273;
+    --dir-border: #E4DDCD;
+    --dir-primary: #0E1B33;
+    --dir-blue: #0E1B33;
+    height: auto;
+    width: 100%;
+    max-width: 440px;
+    gap: 18px;
+    padding: 32px 24px;
+    border-radius: 22px;
+    background: #FFFDF8;
+    color: #0E1B33;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, .3);
+    font-family: var(--hub2-font-body);
+  }
+  [data-hub2="on"] .dir-auth-logo { width: 220px; max-width: 70%; margin-bottom: 0; }
+  [data-hub2="on"] .dir-auth h1 {
+    font-family: var(--hub2-font-title);
+    font-weight: 600;
+    font-size: 30px;
+    color: #0E1B33;
+  }
+  [data-hub2="on"] .dir-auth h1::before {
+    content: '';
+    display: block;
+    width: 40px;
+    height: 2px;
+    margin: 0 auto 14px;
+    border-radius: 2px;
+    background: #C8922E;
+  }
+  [data-hub2="on"] .dir-auth :is(button, input) { font-family: inherit; }
+  [data-hub2="on"] .dir-auth .dir-btn-ghost { background: transparent; color: #0E1B33; border-color: #0E1B33; }
+}

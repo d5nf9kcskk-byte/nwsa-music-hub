@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
-import { collection, doc, setDoc, deleteDoc, query, where } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { watchCollection } from '../../shared/watchCollection';
 import { trackWrite } from '../writeStatus';
 import { currentDirectorName, currentDirectorRole } from '../currentDirector';
 import type { ServiceAttendance, ServiceAttendanceStatus } from '../types';
 import { usePersonnelGate } from './personnelGate';
+import { FIXTURES_ON } from './fixtures';
+import { FIXTURE_SERVICE_ATTENDANCE } from './fixturesAdult';
+import { fxPatch, fxApply, useFxVersion } from '../personnel/fixtureWrites';
 
 /** The rules-enforced doc id: one record per person per service, ever. */
 export function serviceAttendanceDocId(eventId: string, personnelId: string) {
@@ -13,8 +16,8 @@ export function serviceAttendanceDocId(eventId: string, personnelId: string) {
 }
 
 /**
- * Attendance at ONE service for the paid roster (#personnel — build-plan
- * Step 5). Query-and-rule agreement, both halves:
+ * Roll marks at services for the paid roster (#personnel Step 5; #aiso-roll).
+ * Query-and-rule agreement, both halves:
  *   • The rule is a role check (Owner/Director only, like every #personnel
  *     sibling), so the matching query is subscribing only as that role —
  *     usePersonnelGate, the same gate as usePersonnel. A teacher or
@@ -24,53 +27,51 @@ export function serviceAttendanceDocId(eventId: string, personnelId: string) {
  *     rules enforce, so a duplicate mark is structurally impossible and two
  *     services on the same day never share a record.
  *
- * No optimistic overlay (unlike useAttendance): setDoc/deleteDoc echo
- * through the local listener immediately via Firestore latency
- * compensation, which is instant enough for a roll screen.
+ * Exception-only (Dec 2026): a record is a Late / Absent / Excused mark and
+ * no record means present, so the whole collection stays small, and Take
+ * Roll, Who's Out and the Personnel screen all read it in one listener.
+ * ponytail: whole collection, unfiltered; add a date field and a range query
+ * if a season ever holds thousands of marks.
+ *
+ * No optimistic overlay: setDoc/deleteDoc echo through the local listener
+ * immediately via Firestore latency compensation. The fixture build (no
+ * Firebase) keeps its marks in memory through fixtureWrites.
  */
-export function useServiceAttendance(eventId: string | null) {
-  // State is tagged with the event it answers for and DERIVED against the
-  // current eventId (no setState in the effect body — react-hooks lint):
-  // switching the service picker shows empty-and-loading, never the previous
-  // service's marks.
-  const [snap, setSnap] = useState<{ eventId: string; records: ServiceAttendance[] } | null>(null);
-  const [settledFor, setSettledFor] = useState<string | null>(null);
+export function useServiceAttendance() {
+  const [records, setRecords] = useState<ServiceAttendance[]>([]);
+  const [settled, setSettled] = useState(false);
   const gate = usePersonnelGate();
-  const records = snap?.eventId === eventId ? snap.records : [];
-  const loading = Boolean(db) && Boolean(eventId) && gate !== 'blocked' && settledFor !== eventId;
+  useFxVersion();
+  // Local fixtures, behind the same gate — see usePersonnel.
+  const fixtures = !db && FIXTURES_ON && gate === 'open';
+  const all = fixtures ? fxApply('serviceAttendance', FIXTURE_SERVICE_ATTENDANCE) : records;
+  const loading = Boolean(db) && gate !== 'blocked' && !settled;
 
   useEffect(() => {
-    if (!db || gate !== 'open' || !eventId) return;
+    if (!db || gate !== 'open') return;
     return watchCollection(
-      query(collection(db, 'serviceAttendance'), where('eventId', '==', eventId)),
+      collection(db, 'serviceAttendance'),
       'serviceAttendance',
-      s => setSnap({ eventId, records: s.docs.map(d => ({ id: d.id, ...d.data() } as ServiceAttendance)) }),
-      () => setSettledFor(eventId),
+      s => setRecords(s.docs.map(d => ({ id: d.id, ...d.data() } as ServiceAttendance))),
+      () => setSettled(true),
     );
-  }, [gate, eventId]);
+  }, [gate]);
 
-  const recordMap: Record<string, ServiceAttendance> = Object.fromEntries(
-    records.map(r => [r.personnelId, r]),
-  );
-
-  /** Set a mark; tapping the already-active status clears back to unmarked. */
-  async function setStatus(personnelId: string, status: ServiceAttendanceStatus) {
-    if (!db || !eventId) return;
-    const dbRef = db;
-    const ref = doc(dbRef, 'serviceAttendance', serviceAttendanceDocId(eventId, personnelId));
-    if (recordMap[personnelId]?.status === status) {
-      await trackWrite('Attendance clear', () => deleteDoc(ref));
-      return;
-    }
-    await trackWrite('Attendance mark', () => setDoc(ref, {
-      personnelId,
-      eventId,
-      status,
+  /** Set a mark; tapping the already-active status clears back to present. */
+  async function setStatus(eventId: string, personnelId: string, status: ServiceAttendanceStatus) {
+    const id = serviceAttendanceDocId(eventId, personnelId);
+    const clear = all.find(r => r.id === id)?.status === status;
+    const data = {
+      personnelId, eventId, status,
       updatedAt: Date.now(),
       updatedBy: currentDirectorName(),
       updatedByRole: currentDirectorRole(),
-    }));
+    };
+    if (!db) { if (fixtures) fxPatch('serviceAttendance', id, clear ? null : data); return; }
+    const ref = doc(db, 'serviceAttendance', id);
+    if (clear) await trackWrite('Attendance clear', () => deleteDoc(ref));
+    else await trackWrite('Attendance mark', () => setDoc(ref, data));
   }
 
-  return { records, recordMap, loading, setStatus };
+  return { records: all, loading, setStatus };
 }

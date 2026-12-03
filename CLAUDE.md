@@ -45,6 +45,10 @@ via `src/org/index.ts` (`ORG`). Rules:
 - The demo org is `asyo` (Alpharetta Symphony Youth Orchestra), Firebase
   project `asyo-hub-demo`, deployed to the `asyo-music-hub` Pages repo via
   `.github/workflows/deploy-demo.yml`. Setup: `docs/demo-asyo-setup.md`.
+- **AISO's site is published by hand. Publish only from a tree rebased onto
+  `origin/claude/aiso`**: an older checkout silently rolls back the live
+  Personnel screen and the fix that lets AISO's functions start (`e4b5825`).
+  Steps: `docs/aiso-setup.md`, "Publishing the site by hand".
 - `scripts/seed-demo-org.mjs` must only ever write to `asyo-hub-demo`
   (it hard-aborts otherwise). NEVER seed `nwsa-hub` with demo data, and
   NEVER put real student data in any org's seed — demo people are fictional.
@@ -1366,6 +1370,198 @@ for them), `boundUid` (the one Hub sign-in account that goes with it),
   also pins that these wirings stay. That script's `record` and `compare`
   modes show what a rules change moved against `main`; use them for the
   next rules change too.
+
+## Players sign in by invitation (Nov 2026, #member-sign-in, personnel orgs)
+
+AISO's players (not staff) sign in with their own email and password; staff
+keep Google. PR #244's staff password work, ported to MEMBERS only.
+
+- **A player is a Directors entry `{ roles: ['member'], personnelId }`**, the
+  chaperone pattern: a closed role NOT in `isKnownRole()`, so a member reads
+  their own entry and nothing else in firestore.rules. `roles` is exactly
+  `['member']` (`isMemberEntry()`), so a member entry can carry no staff role.
+  Staff (Owner/Director) create one from Personnel (`memberEntryOk()`: that
+  shape only, tied to a `personnel` row that exists, no binding keys), list
+  member entries only (`where('roles','==',['member'])`, query and rule agree),
+  and delete them. A member edits nothing on their own entry.
+- **The password arm of `honouredSignIn()` is for member entries only**, in
+  firestore.rules, storage.rules and `functions/src/memberToken.ts`: the bound
+  account, `passwordSet === true` (only the personnel org's passwordSetup
+  writes it). A password on a staff entry is refused everywhere. The school
+  has no member entries, so its verdicts do not move (proved with
+  `rules-verdicts.emulator-check.mjs` record/compare: 5,445 verdicts, 0 moved).
+  `functions/src/staffToken.ts` is NOT changed: staff functions never honour
+  a member, and the school's functions bundle stays byte-identical.
+- **Members get NO read on the pay tier.** `personnel.notes`, `contracts.notes`
+  ("never shown to the signer") and `payments.note` are the personnel
+  manager's, and a rule cannot hide a field. A player's own row, contracts and
+  payments come from the `memberHome` function through ONE projection,
+  `src/shared/memberView.ts` (allowlists pinned by its self-check). Never
+  loosen a pay-tier read rule for members.
+- **Parts are staff-only Storage; a player's own parts come from a function**
+  (#parts-guard, Dec 2026). `members/parts/<pieceId>/<file>` (the path
+  `scripts/ingest-bottega-set.mjs` writes) is `allow read: if isStaff()`, no
+  client writes. A member rule cannot be per chair (two-document limit, label
+  matching is word work) and Storage `read` includes LIST, so the old
+  member-read rule let any player list and download every rental part. The
+  `memberPart` function (personnelIndex.ts → `functions/src/memberPart.ts`)
+  takes `{ path }` with the member's Bearer token, asks `partAllowed()` in
+  `src/shared/memberView.ts` (the same `partsForPlayer()` answer the page
+  shows, on any concert the piece is on, with that concert's extra seats and
+  part changes; the path must be one of the piece's posted parts under
+  `members/parts/<pieceId>/`), and answers the PDF bytes (refused over 9 MB:
+  a 1st gen response is capped at 10 MB). Never a download URL. Staff,
+  including the Musician view preview, keep reading Storage directly. Pinned
+  by `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts` and the
+  member-sign-in emulator proof. Deploy order: functions FIRST, then storage
+  rules, or players lose their parts in between.
+- **Parts open in the in-app reader, and a part a player has opened stays on
+  the device until sign-out** (#parts-reader). `member/PartReader.tsx`
+  (pdf.js legacy, tap thirds / swipe / arrow keys, wake lock taken while open
+  and dropped on close, refusals swallowed). Never a link or `window.open` to
+  the PDF: a Home Screen app on iPhone can lose its way back (WebKit 290847).
+  The bytes (from `memberPart`) live ONLY in IndexedDB `hub-member-parts` (`member/partStore.ts`),
+  keyed `<uid>|members/parts/...`; never Cache Storage, never the SW.
+  `clearParts()` deletes the whole database on Sign out AND whenever auth
+  goes null (AuthGate, personnel builds only). "Updated" = the kept copy's
+  sha256 is not the card's `memberParts[].sha256`; online it refetches,
+  offline it opens the kept copy and says so. The SW caches pdf.js's chunk and
+  worker at runtime (`parts-reader-code`, personnel builds only) so the reader
+  itself opens offline; `worker-src 'self'` is in the CSP for personnel builds
+  only. Both are conditional so the school's sw.js and index.html stay
+  byte-identical. `partStore.selfcheck.ts` pins the key and the clear;
+  `csp.selfcheck.mjs` pins worker-src when a `PartReader-*` chunk is built.
+  Fixtures: the Flute 2 sample is drawn by `hooks/fixturePartPdf.ts` (pdf-lib,
+  deterministic, its sha256 is on the fixture card).
+- **Functions per org**: the school builds `functions/src/index.ts` with
+  `npm run build`, exactly as before. A personnel org builds
+  `functions/src/personnelIndex.ts` with `node functions/build-org.mjs <org>`
+  (its config swapped in for nwsa.json) and deploys with
+  `firebase deploy --config firebase.aiso.json`. NEVER deploy a personnel org
+  with firebase.json: its predeploy builds the school's bundle.
+- Client: gated on `__ORG_PERSONNEL__` and loaded lazily (`MemberSignIn`,
+  `member/MemberApp`), so the school's dist is byte-identical. Fixtures:
+  `?role=member` shows the second flute's home.
+- Proof: `scripts/member-sign-in.emulator-proof.mjs` (real rules, the real
+  invitation and password steps), in rules-checks.yml.
+
+## Personnel by concert (Nov 2026, #aiso-personnel, personnel orgs)
+
+Steps 1 and 2 of the plan to keep AISO's Personnel in step with the
+personnel manager's Google Sheet: `docs/aiso-personnel-screen.md`. The sheet
+link itself (steps 3 to 5) is not built yet.
+
+- **Who is on a concert is the contracts that call them** (`calledIds()` in
+  `personnel/personnelOrder.ts`, the service roll's own answer). Taking a
+  player off voids that contract (a Draft is deleted); the roster keeps them.
+- **`concertPersonnel/{eventId}` holds only what a contract cannot**: the
+  sections in the sheet's order with the chairs each needs, and `saidYes` (a
+  booking flag, never a signature). Owner/Director only, exact key list, the
+  event must exist; `personnel-rules.emulator-check.mjs` asks every field.
+  Seated counts are always counted, never stored.
+- `personnel/concertRoster.ts` is the screen's arithmetic (section order,
+  chairs, this concert's contract, parts by `partIsMine`), pinned by its
+  self-check. Typed values pass `refusedCell()` from `importPlan.ts`, the
+  importer's own tax-id guard.
+- **Step 3, the Hub writes the sheet** (`functions/src/sheetPush.ts`, pure
+  planner `sheetPlan.ts`). Only tabs registered in `sheetLinks` sync, each
+  bound by its GID (never a tab name or the first tab), with a `kind` that
+  picks ONE adapter behind a shared engine; `concertRoster` is the only kind.
+  Columns are found by heading words; block or flat (Section column) layouts.
+  Any paid-roster write re-plans each registered tab and sends only differing
+  cells. A row without a Hub ID is matched once and FILLS the Hub before its
+  ID is written, so the Hub never blanks what it had not heard; an unmatched
+  row is never touched. Never log the sheet id or a cell (the sheet holds
+  pay). `firestore.aiso.rules` is GENERATED: after any `firestore.rules`
+  change run `node scripts/gate-rules.mjs`, or AISO deploys the old rules.
+- **Step 4, two-way: one document shown two ways** (Nov 2026, Grant: "all
+  things, and immediately"). `planSheetSync()` is a THREE-WAY comparison per
+  cell: the sheet, the Hub, and `base` (what both held after the last pass,
+  in `sheetState/{linkId}`, matched by no rule). Whichever side moved is the
+  edit; both moved = the later edit wins (doorbell time vs the Hub's
+  updatedAt; a tie is the Hub's). A pass compares STATE, so a missed wake-up
+  loses nothing. The sheet wakes it through the workbook script
+  `docs/aiso-sheet-sync.gs` (installable onEdit/onChange + every 5 min) →
+  `sheetEdited` (Owner/Director's Google token, checked at tokeninfo); it
+  sends no cells, the pass re-reads the tab. No echo: Sheets API writes never
+  fire the workbook's triggers, and the Hub's own writes are skipped by
+  commit time (`sheetState.echo`). Typed rows become players (roster name
+  once = join) with a Draft contract; a deleted row voids (draft: deletes);
+  a typed Paid records what is owed, a cleared one deletes those payments.
+  Refused and put back: tax-id shapes, words in Seat, a fee on a non-flat,
+  signed or season contract, a season player's row; >5 rows gone at once or a
+  sort across sections is undone. Never "simplify" the base away: without it
+  a pass cannot tell which side changed. Spec: docs/aiso-personnel-screen.md
+  "Step 4".
+- **Who plays which part** (#part-assignment, Nov 2026): Personnel → a
+  concert → Parts. `concertPersonnel.partHolders` (`{ pieceId, label,
+  personnelIds }`) REPLACES the usual holders of one part on one piece at
+  that concert; it never adds anyone to the concert. `partsForPlayer()` in
+  `src/shared/memberView.ts` is the ONE answer for the player page, the staff
+  card and the Parts view. Players get only `seats` (their own doubles) and
+  `partChanges` (`mine` true/false, never another id) from `memberHome`.
+  Hub only, not the sheet. Spec: docs/aiso-personnel-screen.md.
+- `personnel/fixtureWrites.ts` makes the fixture build's edits stick in
+  memory. It lives in the screen's chunk ON PURPOSE: the shared paid-roster
+  hooks are also in the school's bundle (staff search), and putting it there
+  moved the NWSA build.
+
+## Messages to players (Nov 2026, #messages, personnel orgs)
+
+"Accountable messages, no chat room." Three things, all personnel-org only
+(the school's rules, functions bundle and dist are unchanged):
+
+- **Tracked broadcasts.** Owner/Director write to everyone, a section or one
+  player (Messages → Write to players). The press writes a REQUEST to
+  `memberMailQueue` (subject, body, audience, `byEmail` bound to the token; no
+  address anywhere in it). `memberMailSend` (functions/src/memberMessages.ts,
+  pure logic in `memberMail.ts`) re-checks it, reads recipients from the
+  stored roster (`personnel` + `personnelContacts`: Contracted players for
+  everyone/section, a SubList player only when named, never Inactive), writes
+  ONE `mail/<queueId>_<personnelId>` per person with `create()` (a retry sends
+  nothing twice) and one row per player under `memberMailQueue/<id>/to/`
+  (queued / no-address). `memberMailStatus` carries the extension's verdict
+  onto that row (sent / failed + a plain reason), exactly as the school's
+  `mailStatusWriteback` does for grades; the school's is NOT reused or
+  edited. The Sent list reads those rows. Caps: subject 150, body 5000, 200
+  recipients a request, 300 mails per UTC day (`memberMailCaps/<day>`; over
+  the cap sends NOTHING, never half a roster), reply-to the real sender,
+  `expireAt` 30 days on `mail`, 90 on the queue and its rows. Merge field:
+  `{name}` only. `mail` stays denied to every client.
+- **Office threads.** ONE `threads/<personnelId>` per player, shared by all
+  Owner/Directors (the Requests pattern: one inbox, not one per staff
+  member). A player reads and writes only their own (`isMemberOf(pid)`: their
+  honoured member entry's `personnelId`, never the request's). Messages are
+  append-only (no edit, no delete), text ≤ 2000, `at` within -1 day/+10
+  minutes of the server clock. The thread doc is the function's summary
+  (`officeMessageSent`: last message, who wrote it); the only client write
+  to it is a read stamp, one key per side (`staffReadAt` / `memberReadAt`).
+  Unread = last message is from the other side and newer than your stamp
+  (`office/officeCore.ts`). A message to a player who has set a password sends
+  an email NUDGE with no message text (it may mention pay), at most every two
+  hours per thread, inside the same daily cap. Messages is the personnel
+  org's `messages` tab (the public Contact Us inbox is its "Website form"
+  pane), so there is no new tab and no new nav row.
+- **Section chat links.** `sectionLinks/<slug of the section>` holds one
+  optional https link (WhatsApp, WeChat, GroupMe...). Staff write; any player
+  can read them all (a link is only as private as its members), and the app
+  shows each player their own section's. The Hub relays NO player-to-player
+  message and is not a custodian of any conversation between players.
+- **Not built, on purpose:** phone alerts. The push stack is the school's:
+  `pushSubscriptions` rules know staff devices and a family device tied to a
+  `students/{id}`, a member clause would CHANGE an existing school rule, the
+  same-day trigger is in the school's functions only, and an iPhone needs the
+  Home Screen app. The nudge email and a broadcast cover a same-day change.
+- Proof: `scripts/messages-rules.emulator-check.mjs` (the rules, 127 cases),
+  `scripts/member-messages.emulator-proof.mjs` (the real trigger code on the
+  emulator), `functions/src/memberMail.selfcheck.ts`,
+  `src/director/office/officeCore.selfcheck.ts` (also checks the screen's
+  "reaches N players" preview against the function's own plan).
+- Keep out of the school's bundle: the Office screen, its hooks and the badge
+  load only through `__ORG_PERSONNEL__` ternaries in DirectorApp.tsx. A
+  JSX child like `{__ORG_PERSONNEL__ && tab === 'x' && ...}` leaves a stray
+  `!1` in the school build and moves its hash: put personnel-only content
+  inside a ternary on an EXISTING child instead.
 
 ## Playing-exam grading — one line, one rubric (Sept 2026, #exam-rubric)
 

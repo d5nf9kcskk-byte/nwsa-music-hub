@@ -93,6 +93,34 @@ runs:
       run: npx tsx --tsconfig tsconfig.app.json --import ./scripts/vite-defines-shim.mjs src/director/personnel/contractSheet.selfcheck.tsx
       shell: bash
 
+    # The roster importer is the only guard against a taxpayer or bank number
+    # reaching personnelContacts.extra, which firestore.rules cannot look inside.
+    - name: Personnel import self-check (refuses tax and bank ids)
+      run: npx tsx --tsconfig tsconfig.app.json src/director/personnel/importPlan.selfcheck.ts
+      shell: bash
+
+    # The concert screen (docs/aiso-personnel-screen.md): section order and
+    # chair counts, this concert's contract, usable emails, parts by chair.
+    - name: Personnel concert screen self-check (sections, chairs, parts)
+      run: npx tsx --tsconfig tsconfig.app.json src/director/personnel/concertRoster.selfcheck.ts
+      shell: bash
+
+    # The Parts view (#part-assignment): parts in score order, who plays each,
+    # a change off the concert or for a vanished part is ignored and reported.
+    - name: Personnel Parts view self-check (part assignment)
+      run: npx tsx --tsconfig tsconfig.app.json src/director/personnel/partAssignment.selfcheck.ts
+      shell: bash
+
+    # Hub → personnel sheet (#aiso-personnel step 3): first meetings never
+    # blank the sheet, unknown rows are never touched, a second pass is empty.
+    - name: Personnel sheet planner self-check (Hub to sheet)
+      run: node --experimental-strip-types functions/src/sheetPlan.selfcheck.ts
+      shell: bash
+
+    - name: Personnel CSV self-check (payroll arithmetic, formula-safe cells, stands)
+      run: npx tsx --tsconfig tsconfig.app.json src/director/personnel/personnelCsv.selfcheck.ts
+      shell: bash
+
     # Quarter grades (#gradebook). Every assertion in these three is a rule
     # whose wrong answer is a grade in a district gradebook: a blank counted
     # as a zero, an interim computed over the wrong span, a report row put in
@@ -487,6 +515,16 @@ runs:
       run: node scripts/control-height.selfcheck.mjs
       shell: bash
 
+    # What an adult orchestra does NOT get (#adult-cleanup). A personnel org
+    # has no students, so a screen built on one opens empty there: three lists
+    # keep those screens off its staff menu, off its public menu and off its
+    # public addresses. No workflow builds a personnel org with checks, so a
+    # school screen put back on one of those lists would ship unseen. Source
+    # text, like the nav check above.
+    - name: Check the adult-orchestra shell
+      run: node scripts/adult-shell.selfcheck.mjs
+      shell: bash
+
     # Student video submissions: public GET only (the upload flow), LIST is
     # staff-only. A bare `allow read` would let anyone list a folder whose
     # path is made of public ids.
@@ -723,6 +761,39 @@ runs:
       run: node --experimental-strip-types functions/src/staffToken.selfcheck.ts
       shell: bash
 
+    # Players sign in by invitation (#member-sign-in, personnel orgs): the
+    # password arm the member functions apply, the invitation and password
+    # steps (ported from PR #244), and what a player sees of their own
+    # records (no staff notes) and which part is their chair's.
+    - name: Check the member sign-in test
+      run: node --experimental-strip-types functions/src/memberToken.selfcheck.ts
+      shell: bash
+
+    - name: Check player password setup
+      run: node --experimental-strip-types functions/src/passwordSetup.selfcheck.ts
+      shell: bash
+
+    - name: Check what a player sees
+      run: node --experimental-strip-types src/shared/memberView.selfcheck.ts
+      shell: bash
+
+    # Messages to players (#messages): who a broadcast reaches, the caps, the
+    # nudge, and what an inbox row shows.
+    - name: Check the broadcast rules
+      run: node --experimental-strip-types functions/src/memberMail.selfcheck.ts
+      shell: bash
+
+    - name: Check the messages screens' small rules
+      run: node --experimental-strip-types src/director/office/officeCore.selfcheck.ts
+      shell: bash
+
+    # The parts reader's device store (#parts-reader): a part is kept under
+    # account + members path only, "Updated" means the hash moved, and
+    # sign-out leaves no part on the device.
+    - name: Check the parts kept on a player's device
+      run: node --experimental-strip-types src/director/member/partStore.selfcheck.ts
+      shell: bash
+
     # The switch script says nothing about its result in a public log.
     - name: Check the switch script
       run: node scripts/require-google-ties.mjs --selfcheck
@@ -788,4 +859,14 @@ runs:
     # live run is the Prune College Sessions workflow.
     - name: Check college session pruning
       run: node scripts/prune-college-sessions.mjs --selfcheck
+      shell: bash
+
+    # The Bottega set ingest (#bottega-ingest, Design A). It must refuse a
+    # file whose sha256 differs from Bottega's manifest, a card that already
+    # has parts, a licence that is not public-domain or Grant's own without
+    # --licensed (rental and cc-by-nc never), a path that leaves the folder,
+    # and any tenant but aiso; and it writes only the fields it owns, under
+    # members/parts/. Pure, on an invented manifest; no Firebase.
+    - name: Check Bottega set ingest refusals
+      run: node scripts/ingest-bottega-set.mjs --selfcheck
       shell: bash

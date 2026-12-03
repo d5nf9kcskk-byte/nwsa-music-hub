@@ -28,11 +28,17 @@ import '../signups/signups.css';
 import { GroupPicker } from '../components/GroupPicker';
 import { splitAssigned, withClasses, withPerforming } from './assignedSlices';
 
+// Build-time literal (vite.config.ts `define`): an adult orchestra has no
+// teachers, classes or student assistants, so it is offered Director alone.
+declare const __ORG_PERSONNEL__: boolean;
+
 /** Human-readable label for each logged action slug. Falls back to the raw
  *  slug so a newly-added action still shows something before this map is
  *  updated. */
 const ACTIVITY_LABEL: Record<string, string> = {
   'schedule.view': 'Opened the Schedule/Calendar',
+  'member.open': 'Opened the musician hub',
+  'part.open': 'Opened a part',
   'schedule.edit': 'Edited an event',
   'schedule.create': 'Created an event',
   'roster.view': 'Opened the Roster',
@@ -199,15 +205,23 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
   return (
     <div className="dir-tab-page">
       <div className="dir-page-body">
-        <p className="dir-loc-hint" style={{ marginTop: 0 }}>
-          Only you (the Owner) can see or change this list. Each person can
-          hold one or more access levels — and assign the ensembles they
-          conduct or the class sections they teach. Applied Teachers get
-          assigned students; Student Assistants and Classroom Teachers get
-          their groups here too. What is ticked here is also what lands on
-          that person&rsquo;s own calendar, so a director who teaches a class
-          should have the class ticked as well as the ensembles.
-        </p>
+        {__ORG_PERSONNEL__ ? (
+          <p className="dir-loc-hint" style={{ marginTop: 0 }}>
+            Only you (the Owner) can see or change this list. Tick the
+            ensembles each person conducts; that is also what lands on that
+            person&rsquo;s own calendar.
+          </p>
+        ) : (
+          <p className="dir-loc-hint" style={{ marginTop: 0 }}>
+            Only you (the Owner) can see or change this list. Each person can
+            hold one or more access levels — and assign the ensembles they
+            conduct or the class sections they teach. Applied Teachers get
+            assigned students; Student Assistants and Classroom Teachers get
+            their groups here too. What is ticked here is also what lands on
+            that person&rsquo;s own calendar, so a director who teaches a class
+            should have the class ticked as well as the ensembles.
+          </p>
+        )}
 
         {/* (#google-binding) The Owner's view of who is tied to their own
             Google account. The server does the tying, by itself, the next
@@ -244,7 +258,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
 
         {loading && directors.length === 0 && <div className="dir-loc-empty">Loading…</div>}
         {!loading && directors.length === 0 && (
-          <div className="dir-loc-empty">No directors listed yet. Add the first one below.</div>
+          <div className="dir-loc-empty">{__ORG_PERSONNEL__ ? 'No admins listed yet. Add the first one below.' : 'No directors listed yet. Add the first one below.'}</div>
         )}
 
         {directors.map(d => {
@@ -344,7 +358,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
 
       <div className="dir-drawer-footer">
         <button className="dir-btn dir-btn-primary" onClick={() => setMode('add')}>
-          <Plus size={16} style={{ verticalAlign: '-3px' }} /> Add a director, teacher, or assistant
+          <Plus size={16} style={{ verticalAlign: '-3px' }} />{__ORG_PERSONNEL__ ? ' Add an admin' : ' Add a director, teacher, or assistant'}
         </button>
       </div>
     </div>
@@ -370,8 +384,10 @@ function LoginHistory() {
   if (events.length === 0) {
     return (
       <div className="dir-loc-empty">
-        Nothing recorded yet. A sign-in is logged each time a director, teacher,
-        or student assistant opens the Hub from now on.
+        {__ORG_PERSONNEL__
+          ? 'Nothing recorded yet. A sign-in is logged each time anyone on this list opens the Hub from now on.'
+          : <>Nothing recorded yet. A sign-in is logged each time a director, teacher,
+        or student assistant opens the Hub from now on.</>}
       </div>
     );
   }
@@ -589,49 +605,55 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           <input className="dir-input" value={name} placeholder="First captured automatically when they sign in" onChange={e => setName(e.target.value)} />
         </div>
         <div className="dir-field">
-          <label className="dir-label">MDC work email</label>
-          <input className="dir-input" type="email" value={mdcEmail} placeholder="name@mdc.edu" onChange={e => setMdcEmail(e.target.value)} />
-          <div className="dir-field-hint">Shown on ensemble and class pages — not the Gmail used to sign in.</div>
+          <label className="dir-label">{__ORG_PERSONNEL__ ? 'Work email' : 'MDC work email'}</label>
+          <input className="dir-input" type="email" value={mdcEmail} placeholder={__ORG_PERSONNEL__ ? 'name@example.org' : 'name@mdc.edu'} onChange={e => setMdcEmail(e.target.value)} />
+          <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'Shown on ensemble pages — not the Gmail used to sign in.' : 'Shown on ensemble and class pages — not the Gmail used to sign in.'}</div>
         </div>
         <div className="dir-field">
           <label className="dir-label">Office phone <span className="dir-label-hint">(optional)</span></label>
-          <input className="dir-input" type="tel" value={phone} placeholder="305-237-…" onChange={e => setPhone(e.target.value)} />
+          <input className="dir-input" type="tel" value={phone} placeholder={__ORG_PERSONNEL__ ? undefined : '305-237-…'} onChange={e => setPhone(e.target.value)} />
         </div>
-        {isOwnerRow && (
+        {isOwnerRow && (__ORG_PERSONNEL__ ? (
+          <div className="dir-field-hint" style={{ marginBottom: 8 }}>
+            <ShieldCheck size={14} style={{ verticalAlign: '-2px' }} /> You are the Owner — that never changes.
+          </div>
+        ) : (
           <div className="dir-field-hint" style={{ marginBottom: 8 }}>
             <ShieldCheck size={14} style={{ verticalAlign: '-2px' }} /> You are the Owner — that never changes.
             Pick any <em>additional</em> levels below (e.g. Applied Teacher if you also teach private lessons).
           </div>
-        )}
+        ))}
         <div className="dir-field">
           <label className="dir-label">{isOwnerRow ? 'Additional access levels' : 'Access levels'}</label>
           <div className="dir-checkbox-group">
             <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
               <input type="checkbox" checked={hasDirector} onChange={() => toggleRole('director')} />
-              <UserCog size={14} /> Director
+              <UserCog size={14} /> {__ORG_PERSONNEL__ ? 'Admin' : 'Director'}
             </label>
-            <label className={`dir-checkbox-tag ${hasTeacher ? 'checked' : ''}`}>
+            {!__ORG_PERSONNEL__ && <label className={`dir-checkbox-tag ${hasTeacher ? 'checked' : ''}`}>
               <input type="checkbox" checked={hasTeacher} onChange={() => toggleRole('teacher')} />
               <GraduationCap size={14} /> Applied Teacher
-            </label>
-            <label className={`dir-checkbox-tag ${hasClassroom ? 'checked' : ''}`}>
+            </label>}
+            {!__ORG_PERSONNEL__ && <label className={`dir-checkbox-tag ${hasClassroom ? 'checked' : ''}`}>
               <input type="checkbox" checked={hasClassroom} onChange={() => toggleRole('classroom')} />
               <BookOpen size={14} /> Classroom Teacher
-            </label>
-            <label className={`dir-checkbox-tag ${hasAssistant ? 'checked' : ''}`}>
+            </label>}
+            {!__ORG_PERSONNEL__ && <label className={`dir-checkbox-tag ${hasAssistant ? 'checked' : ''}`}>
               <input type="checkbox" checked={hasAssistant} onChange={() => toggleRole('assistant')} />
               <ClipboardList size={14} /> Student Asst.
-            </label>
-            <label className={`dir-checkbox-tag ${roles.includes('chaperone') ? 'checked' : ''}`}>
+            </label>}
+            {!__ORG_PERSONNEL__ && <label className={`dir-checkbox-tag ${roles.includes('chaperone') ? 'checked' : ''}`}>
               <input type="checkbox" checked={roles.includes('chaperone')} onChange={() => toggleRole('chaperone')} />
               <Eye size={14} /> Chaperone
-            </label>
+            </label>}
           </div>
           <div className="dir-field-hint">
-            {isOwnerRow
+            {__ORG_PERSONNEL__
+              ? (isOwnerRow ? 'Owner already has full Hub access.' : 'At least one level is required.')
+              : isOwnerRow
               ? 'Owner already has full Hub access. Extra levels unlock their scoped tools — My Lessons for applied teaching, class roll/docs for classroom sections, etc.'
               : 'Pick every level that applies — e.g. a director who also teaches private lessons gets Director and Applied Teacher. At least one is required.'}
-            {hasDirector && ' Director: full edit access everywhere except this screen.'}
+            {hasDirector && (__ORG_PERSONNEL__ ? ' Admin: full edit access everywhere except this screen.' : ' Director: full edit access everywhere except this screen.')}
             {hasTeacher && ' Applied Teacher: schedule and grade private lessons for assigned students.'}
             {hasClassroom && ' Classroom Teacher: roll, assignments, and documents for assigned class sections.'}
             {roles.includes('chaperone') && ' Chaperone: view field trip forms and who has turned them in. Nothing else, and cannot change anything.'}
@@ -720,7 +742,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
             Access-neutral: every firestore.rules use of the field is gated on
             isAssistantRole()/isClassroomRole(), so ids added for a director or
             an applied teacher grant nothing new. */}
-        {(hasDirector || hasClassroom || hasTeacher) && (
+        {!__ORG_PERSONNEL__ && (hasDirector || hasClassroom || hasTeacher) && (
           <div className="dir-field">
             <label className="dir-label">Class sections they teach</label>
             <GroupPicker

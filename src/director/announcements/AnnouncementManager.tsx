@@ -21,6 +21,8 @@ import { useCurrentDirector } from '../currentDirector';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
 import { backdropClose } from '../../shared/backdropClose';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 interface Props {
   onClose: () => void;
   /** Render as a full page (menu tab) instead of a bottom-sheet overlay. */
@@ -490,7 +492,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
             <div className="dir-field-hint">
               {images.length >= MAX_ANNOUNCEMENT_IMAGES
                 ? `That is the limit of ${MAX_ANNOUNCEMENT_IMAGES} — remove one to add another.`
-                : 'Shown full width inside the post, tap to open the original. Good for a flyer or a screenshot of a times list. Families can read it without downloading anything.'}
+                : 'Shown full width inside the post, tap to open the original. Good for a flyer or a screenshot of a times list. ' + (__ORG_PERSONNEL__ ? 'Members' : 'Families') + ' can read it without downloading anything.'}
             </div>
           </div>
 
@@ -512,7 +514,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
           <div className="dir-field">
             <label className="dir-label">Show to</label>
             <select className="dir-input" value={ensembleId ?? ''} onChange={e => setEnsembleId(e.target.value || null)}>
-              <option value="">All ensembles (school-wide)</option>
+              <option value="">{__ORG_PERSONNEL__ ? 'Everyone' : 'All ensembles (school-wide)'}</option>
               {ensembles.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
             </select>
           </div>
@@ -563,7 +565,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
                 </div>
                 <div className="dir-field-hint">
                   {isScheduling && scheduledPreview
-                    ? `Stays hidden from families until ${new Date(scheduledPreview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} — it posts itself then. For urgent posts, the Teams/email relay is queued around that moment (whenever a director next has the Hub open).`
+                    ? `Stays hidden from ${__ORG_PERSONNEL__ ? 'members' : 'families'} until ${new Date(scheduledPreview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} — it posts itself then. For urgent posts, the Teams/email relay is queued around that moment (whenever a director next has the Hub open).`
                     : 'Pick a future date and time — this announcement stays hidden until then.'}
                 </div>
               </>

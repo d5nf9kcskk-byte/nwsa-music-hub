@@ -2801,3 +2801,7 @@ a.dir-menu-item {
    for drawer footers (`flex: 1` to split a row), and in a column-stacked page
    that flex-basis of 0 collapsed it to a sliver (Juries' "New Jury"). */
 :is(.dir-page-body, .dir-tab-page) > .dir-btn { flex: 0 0 auto; }
+
+/* Library → piece → Posted parts: the ingest's files, one tap each. */
+.dir-posted-parts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.dir-piece-byline { margin: 0 0 10px; color: var(--dir-text-muted); font-size: 14px; }

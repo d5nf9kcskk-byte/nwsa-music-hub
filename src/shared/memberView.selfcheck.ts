@@ -1,0 +1,146 @@
+/**
+ * What a player sees of their own records (#member-sign-in). Run:
+ *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
+ */
+import { memberView, partAllowed, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+
+let failures = 0;
+const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
+
+// ── Internal notes never leave ──
+for (const keys of [MEMBER_PERSON_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_CONTACT_KEYS] as readonly (readonly string[])[]) {
+  for (const k of ['notes', 'note', 'pronunciation', 'updatedBy', 'updatedByRole', 'address', 'w9Status', 'email', 'phone', 'extra']) {
+    check(!keys.includes(k), `allowlist never carries "${k}"`);
+  }
+}
+const v = memberView('p1',
+  { name: 'Ana Ruiz', section: 'Violin I', seat: 3, notes: 'late twice', pronunciation: 'AH-na' },
+  { payMethod: 'zelle', payHandle: 'ana@x.test', address: '1 Main', w9Status: 'on-file' },
+  [
+    { id: 'c1', data: { personnelId: 'p1', status: 'Signed', baseRateCents: 15000, notes: 'do not rehire', updatedBy: 'x@y' } },
+    { id: 'c2', data: { personnelId: 'p1', status: 'Draft', baseRateCents: 1 } },
+    { id: 'c3', data: { personnelId: 'p2', status: 'Signed', baseRateCents: 99999 } },
+  ],
+  [
+    { id: 'y1', data: { personnelId: 'p1', contractId: 'c1', amountCents: 5000, note: 'short paid, ask', paidOn: '2026-12-01', method: 'zelle' } },
+    { id: 'y2', data: { personnelId: 'p1', contractId: 'c2', amountCents: 1 } },
+    { id: 'y3', data: { personnelId: 'p2', contractId: 'c3', amountCents: 2 } },
+  ]);
+const text = JSON.stringify(v);
+for (const secret of ['late twice', 'AH-na', 'do not rehire', 'x@y', 'short paid', '1 Main', 'on-file', '99999']) check(!text.includes(secret), `"${secret}" is not in the view`);
+check(v.contracts.length === 1 && v.contracts[0].id === 'c1', 'only the player\'s own contracts, and never a Draft');
+check(v.payments.length === 1 && v.payments[0].id === 'y1', 'only payments against a contract the player can see');
+check(v.person?.name === 'Ana Ruiz' && v.contact.payHandle === 'ana@x.test', 'name and their own pay handle come through');
+check(memberView('p1', undefined, undefined, [], []).person === null, 'no roster row: person is null');
+
+// ── Which part is mine ──
+const me = (section: string, seat?: number, instrument?: string) => ({ section, seat, instrument });
+check(partIsMine({ label: 'Violins I' }, me('Violin I', 5)), 'Violins I is a Violin I player\'s');
+check(!partIsMine({ label: 'Violins II' }, me('Violin I', 5)), 'Violins II is not');
+check(partIsMine({ label: 'Violins II' }, me('Violin II', 1)), 'Violins II is a Violin II player\'s');
+check(partIsMine({ label: 'Basses' }, me('Bass', 2)), 'Basses is a bassist\'s');
+check(!partIsMine({ label: 'Solo Violin' }, me('Violin 1', 1)), 'Solo Violin is not a section violinist\'s');
+check(partIsMine({ label: 'Solo Violin' }, me('Solo Violin', 1)), 'Solo Violin is the soloist\'s');
+check(partIsMine({ label: 'Basses' }, me('Double Bass', 2)), 'Basses is a double bassist\'s');
+check(partIsMine({ label: 'Cellos' }, me('Cello', 4)), 'Cellos');
+check(!partIsMine({ label: 'Violas' }, me('Violin I', 1)), 'Violas is not a violinist\'s');
+check(partIsMine({ label: 'Flute 2' }, me('Flute', 2)), 'Flute 2 is the second flute\'s');
+check(!partIsMine({ label: 'Flute 1' }, me('Flute', 2)), 'Flute 1 is not');
+check(partIsMine({ label: 'Horn 3-4' }, me('Horn', 4)), 'Horn 3-4 is the fourth horn\'s');
+check(partIsMine({ label: 'Harp' }, me('Harp', 1)), 'Harp');
+check(!partIsMine({ label: 'Bassoon 1' }, me('Bass', 1)), 'a bassist does not get the bassoon part');
+check(!partIsMine({ label: 'Score', role: 'score' }, me('Violin I', 1)), 'the score is nobody\'s chair');
+check(partIsMine({ label: 'Trumpet 1' }, me('', 1, 'Trumpet')), 'no section: the instrument decides');
+
+// ── A doubler's parts (#doubling) ──
+const card = ['Score', 'Flute 1', 'Flute 2', 'Piccolo', 'Oboe 1', 'Violins I', 'Violins II', 'Violas', 'Cellos', 'Basses', 'Horn 3-4', 'Trumpet 1', 'Harp', 'Solo Violin', 'Bassoon 1']
+  .map(label => ({ label, role: label === 'Score' ? 'score' : 'part' }));
+const labels = (r: { part: { label: string } }[]) => r.map(x => x.part.label).join();
+const flute2 = { section: 'Flute', instrument: 'Flute', seat: 2 };
+const both = partsForPlayer(card, playerSeats(flute2, [{ section: 'Piccolo' }]));
+check(labels(both) === 'Flute 2,Piccolo', `a doubler gets both sections' parts (got ${labels(both)})`);
+check(both.find(x => x.part.label === 'Flute 2')?.seat === flute2 && both.find(x => x.part.label === 'Piccolo')?.seat?.section === 'Piccolo', 'each part names the seat it is for');
+check(labels(partsForPlayer(card, playerSeats(flute2, [{ section: 'Piccolo', seat: 1 }]))) === 'Flute 2,Piccolo', 'an extra seat carries no instrument: Piccolo seat 1 does not pick up Flute 1');
+check(labels(partsForPlayer(card, playerSeats(null, [{ section: 'Piccolo' }]))) === 'Piccolo', 'no roster row: only the extra seat');
+// With only the roster seat it is exactly the old answer (the formula MemberApp used, kept verbatim).
+const oldMine = (person: Parameters<typeof partIsMine>[1]) => card.filter(part => person && partIsMine(part, person));
+for (const person of [flute2, me('Violin I', 5), me('Violin II', 1), me('Bass', 2), me('Horn', 4), me('Solo Violin', 1), me('', 1, 'Trumpet'), me('Harp', 1), me('Cello', 4)]) {
+  check(labels(partsForPlayer(card, playerSeats(person, []))) === oldMine(person).map(p => p.label).join(), `a non-doubler's parts are unchanged (${person.section || person.instrument})`);
+}
+
+// ── The seats a player is shown: their own doubles, three keys, nothing else ──
+const sv = memberView('p1', { name: 'Pat Example' }, undefined, [], [], [
+  { id: 'e1', data: { saidYes: ['p1', 'p2'], sections: [{ name: 'Flute', needed: 2 }], doubles: [
+    { personnelId: 'p1', n: 2, section: 'Piccolo' },
+    { personnelId: 'p2', n: 2, section: 'Alto Flute', seat: 1 },
+    { personnelId: 'p1', n: 3, section: 'Alto Flute', seat: 2, note: 'internal' },
+    { personnelId: 'p1', n: 4 }, null, 'junk',
+  ] } },
+  { id: 'e2', data: { doubles: 'not a list' } },
+  { id: 'e3', data: { doubles: [{ personnelId: 'p2', n: 2, section: 'Piccolo' }] } },
+]);
+const seats = sv.seats ?? [];
+check(seats.length === 2 && seats.every(x => x.eventId === 'e1'), `only this player's doubles (got ${JSON.stringify(seats)})`);
+check(seats[0].section === 'Piccolo' && seats[0].seat === undefined && seats[1].seat === 2, 'section and seat come through');
+check(seats.every(x => Object.keys(x).every(k => (MEMBER_SEAT_KEYS as readonly string[]).includes(k))), 'a seat carries only eventId, section, seat');
+const st = JSON.stringify(sv);
+for (const secret of ['p2', 'saidYes', 'needed', 'internal', '"n"']) check(!st.includes(secret), `"${secret}" is not in the view`);
+check(JSON.stringify(memberView('p1', undefined, undefined, [], []).seats) === '[]', 'no concerts: no seats');
+
+// ── Part changes (#part-assignment) ──
+const cl = [{ label: 'Clarinet 1', role: 'part' }, { label: 'Clarinet 2', role: 'part' }, { label: 'Trumpet 1', role: 'part' }, { label: 'Trumpet 3', role: 'part' }, { label: 'Contrabassoon', role: 'part' }, { label: 'Score', role: 'score' }];
+const cla = { section: 'Clarinet', seat: 1 }, clb = { section: 'Clarinet', seat: 2 }, tp1 = { section: 'Trumpet', seat: 1 }, tp3 = { section: 'Trumpet', seat: 3 };
+const ch = (holders: { label: string; ids: string[] }[], who: string) => holders.map(h => ({ label: h.label, mine: h.ids.includes(who) }));
+const swap = [{ label: 'Clarinet 1', ids: ['b'] }, { label: 'Clarinet 2', ids: ['a'] }];
+check(labels(partsForPlayer(cl, [cla], ch(swap, 'a'))) === 'Clarinet 2' && labels(partsForPlayer(cl, [clb], ch(swap, 'b'))) === 'Clarinet 1', 'clarinets switched: each gets the other\'s part only');
+const cover = [{ label: 'Trumpet 1', ids: ['t3'] }];
+check(labels(partsForPlayer(cl, [tp3], ch(cover, 't3'))) === 'Trumpet 1,Trumpet 3', '3rd covers 1st: 3rd gets both');
+check(labels(partsForPlayer(cl, [tp1], ch(cover, 't1'))) === '', '3rd covers 1st: 1st gets neither');
+check(partsForPlayer(cl, [tp3], ch(cover, 't3'))[0].assigned === true && !partsForPlayer(cl, [tp3], ch(cover, 't3'))[1].assigned, 'a part given by a change is marked assigned; a usual one is not');
+check(labels(partsForPlayer(cl, [cla], ch([{ label: 'Clarinet 1', ids: [] }], 'a'))) === '', '[] gives nobody the part');
+check(labels(partsForPlayer(cl, [{ section: 'Bassoon', seat: 3 }], ch([{ label: 'Contrabassoon', ids: ['bn3'] }], 'bn3'))) === 'Contrabassoon', 'a part nobody matches can be given by hand');
+check(labels(partsForPlayer(cl, [cla], ch([{ label: 'Clarinet 9', ids: ['a'] }], 'a'))) === 'Clarinet 1', 'a change for a label the piece no longer has does nothing');
+check(labels(partsForPlayer(cl, [cla], ch([{ label: 'Score', ids: ['a'] }], 'a'))).indexOf('Score') === -1, 'a change never hands anyone the score');
+
+// What the player is told: whether each change touches them, never who else.
+const pv = memberView('a', { name: 'Robin Sample', section: 'Clarinet', seat: 1 }, undefined, [], [], [
+  { id: 'e1', data: { saidYes: ['a', 'b'], partHolders: [
+    { pieceId: 'mozart', label: 'Clarinet 1', personnelIds: ['b'] },
+    { pieceId: 'mozart', label: 'Clarinet 2', personnelIds: ['a'] },
+    { pieceId: 'mozart', label: 'Trumpet 1', personnelIds: ['t3'] },
+    { pieceId: 'mozart', label: 'Horn 1' }, null, { pieceId: 7, label: 'x', personnelIds: [] },
+  ] } },
+]);
+const pc = pv.partChanges ?? [];
+check(pc.length === 2 && pc.find(x => x.label === 'Clarinet 1')?.mine === false && pc.find(x => x.label === 'Clarinet 2')?.mine === true,
+  `only the changes that touch this player, with mine true/false (got ${JSON.stringify(pc)})`);
+check(pc.every(x => Object.keys(x).every(k => (MEMBER_PART_CHANGE_KEYS as readonly string[]).includes(k))), 'a change carries only eventId, pieceId, label, mine');
+check(!/"b"|"t3"|personnelIds|saidYes/.test(JSON.stringify(pv)), 'no other player\'s id ever leaves');
+check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) === 'Clarinet 2', 'the player page, from the projection alone, agrees with the staff answer');
+
+// ── partAllowed: the memberPart function's test (#parts-guard) ──
+{
+  const P = (label: string, role = 'part') => ({ label, role, path: `members/parts/pc/${label}.pdf`, sha256: '' });
+  const piece = { id: 'pc', memberParts: [P('Score', 'score'), P('Flute 1'), P('Flute 2'), P('Piccolo'), P('Oboe 1')] };
+  const fl2 = { person: { section: 'Flute', instrument: 'Flute', seat: 2 }, seats: [], partChanges: [] };
+  const ok = (v: Parameters<typeof partAllowed>[0], label: string, ev: string[] = ['e1']) => partAllowed(v, piece, ev, `members/parts/pc/${label}.pdf`);
+  check(ok(fl2, 'Flute 2'), 'a player gets their own chair\'s part');
+  check(ok(fl2, 'Flute 2', []), 'and on a piece on no concert, by the roster seat');
+  check(!ok(fl2, 'Flute 1') && !ok(fl2, 'Oboe 1'), 'never another chair\'s part');
+  check(!ok(fl2, 'Score'), 'never the score');
+  check(!ok({ ...fl2, person: null }, 'Flute 2'), 'no roster row, no part');
+  check(!partAllowed(fl2, piece, ['e1'], 'members/parts/pc/Not posted.pdf'), 'only a posted part of this piece');
+  check(!partAllowed(fl2, { id: 'pc', memberParts: [{ label: 'Flute 2', path: 'signupSignedForms/x.pdf' }] }, ['e1'], 'signupSignedForms/x.pdf'),
+    'a posted path outside members/parts/<piece>/ is refused');
+  check(!partAllowed(fl2, { id: 'pc', memberParts: [{ label: 'Flute 2', path: 'members/parts/pc/../other/x.pdf' }] }, ['e1'], 'members/parts/pc/../other/x.pdf'), 'no ..');
+  check(!partAllowed(fl2, { id: 'other', memberParts: piece.memberParts }, ['e1'], 'members/parts/pc/Flute 2.pdf'), 'the path must be under the piece it names');
+  const dbl = { ...fl2, seats: [{ eventId: 'e2', section: 'Piccolo', seat: 1 }] };
+  check(ok(dbl, 'Piccolo', ['e1', 'e2']) && !ok(dbl, 'Piccolo', ['e1']), 'a doubled seat counts only on a concert the piece is on');
+  const away = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Flute 2', mine: false }] };
+  check(!ok(away, 'Flute 2', ['e1']) && ok(away, 'Flute 2', ['e1', 'e3']), 'a part taken away on its only concert is refused; kept where it is still theirs');
+  const given = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Oboe 1', mine: true }] };
+  check(ok(given, 'Oboe 1', ['e1']), 'a part given to them by a part change is theirs');
+}
+
+if (failures) { console.error(`member view self-check: ${failures} failure(s)`); process.exit(1); }
+console.log('member view self-check: ok');
