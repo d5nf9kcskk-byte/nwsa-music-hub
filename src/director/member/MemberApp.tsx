@@ -21,6 +21,7 @@ import { formatDate, formatTime, formatTimeRange, todayStr } from '../utils';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel } from '../types';
 import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
+import { MemberRequests } from './MemberRequests';
 import { InstallCoach } from './InstallCoach';
 import { recordActivity } from '../hooks/useActivityLog';
 import { useSystemDark } from '../../public/theme';
@@ -265,6 +266,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
           <section style={card}><p style={muted}>Messages with the office show here. Left out of Musician view, so opening this page never marks a player's messages read.</p></section>
         ) : view && personnelId && (
           <MemberMessages personnelId={personnelId} section={person?.section ?? ''} cardStyle={card} titleStyle={title} mutedStyle={muted} />
+        )}
+
+        {/* ── Time off and part requests (#member-requests) ── */}
+        {view && personnelId && (
+          <MemberRequests personnelId={personnelId} personnelName={person?.name ?? name} calls={calls} pieces={pieces} preview={!!preview}
+            cardStyle={card} titleStyle={title} mutedStyle={muted} />
         )}
 
         {/* ── My parts ── */}

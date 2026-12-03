@@ -1,4 +1,4 @@
-import { addDays, todayStr } from '../utils';
+import { addDays, formatDate, todayStr } from '../utils';
 import type {
   Announcement, CalendarEvent, ConcertPersonnel, Contract, ContractLineItem, ContractStatus, ContractTemplate, Ensemble,
   LibraryDocument, Payment, Personnel, PersonnelContact, RepertoirePiece, ServiceAttendance, SignupForm,
@@ -444,4 +444,20 @@ export const FIXTURE_BROADCAST_TO: Record<string, ReturnType<typeof fxTo>> = __O
 export const FIXTURE_SECTION_LINKS: { section: string; url: string }[] = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
   { section: 'Flute', url: 'https://chat.whatsapp.com/fixture-flutes' },
   { section: 'Violin I', url: 'https://groupme.com/join_group/fixture-violin-1' },
+] : [];
+
+/**
+ * Players' requests to the office (#member-requests). Shape is
+ * `MemberRequest` in useMemberRequests.ts, inlined here for the same reason as
+ * the threads above. The second flute (`?role=member`) has one waiting and one
+ * answered, so both states show on their page.
+ */
+export const FIXTURE_MEMBER_REQUESTS = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
+  { id: 'fx-r1', personnelId: 'fx-p02', personnelName: 'Kowalczyk, Dominik', kind: 'timeOff' as const, eventId: 'fx-rehearsal-2',
+    label: `Rehearsal · ${formatDate(day(1), { weekday: 'short', month: 'short', day: 'numeric' })}`, note: 'My other orchestra has a dress that night. I can cover the Fledermaus at the dress.', submittedAt: Date.now() - 5 * 3_600_000, status: 'pending' as const },
+  { id: 'fx-r2', personnelId: 'fx-p17', personnelName: 'Okwuosa, Amara', kind: 'part' as const, pieceId: 'fx-voices-of-spring',
+    label: 'Voices of Spring', note: 'A bowed concertmaster copy, if the librarian has one.', submittedAt: Date.now() - 2 * 3_600_000, status: 'pending' as const },
+  { id: 'fx-r3', personnelId: 'fx-p02', personnelName: 'Kowalczyk, Dominik', kind: 'part' as const, pieceId: 'fx-fledermaus',
+    label: 'Overture to Die Fledermaus', note: 'The piccolo part as well; I double on it.', submittedAt: ago(1), status: 'approved' as const,
+    decidedAt: Date.now() - 3 * 3_600_000, decidedBy: 'Camille', decisionNote: 'It is in your Hub now, under My parts.' },
 ] : [];
