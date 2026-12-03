@@ -80,3 +80,24 @@ export function useServiceAttendance(eventId: string | null) {
 
   return { records, recordMap, loading, setStatus };
 }
+
+/**
+ * Every Absent / Excused mark, for Who's Out (personnel orgs). Same gate and
+ * same role-only rule as above, so the query needs no matching clause.
+ * ponytail: reads all-time absences (a season is a few hundred rows); add a
+ * date field to the records if this ever needs a range query.
+ */
+export function useServiceAbsences() {
+  const [records, setRecords] = useState<ServiceAttendance[]>([]);
+  const gate = usePersonnelGate();
+  const fixtures = !db && FIXTURES_ON && gate === 'open';
+  useEffect(() => {
+    if (!db || gate !== 'open') return;
+    return watchCollection(
+      query(collection(db, 'serviceAttendance'), where('status', 'in', ['Absent', 'Excused'])),
+      'serviceAttendance',
+      s => setRecords(s.docs.map(d => ({ id: d.id, ...d.data() } as ServiceAttendance))),
+    );
+  }, [gate]);
+  return fixtures ? FIXTURE_SERVICE_ATTENDANCE.filter(r => r.status !== 'Present') : records;
+}

@@ -99,6 +99,8 @@ const PersonnelManager = __ORG_PERSONNEL__
 // Messages to players (#messages): in a personnel org the Messages screen IS
 // the Office (inbox, write, sent, chat links, and the public form as a pane),
 // so there is no new tab and no new nav row. Folded away in every other org.
+const ServiceRollPage = __ORG_PERSONNEL__ ? lazy(() => import('./personnel/ServiceRoll').then(m => ({ default: m.ServiceRollPage }))) : null;
+const ServiceWhosOut = __ORG_PERSONNEL__ ? lazy(() => import('./personnel/ServiceRoll').then(m => ({ default: m.ServiceWhosOut }))) : null;
 const OfficeView = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeView')) : null;
 const OfficeNavBadge = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeNavBadge')) : null;
 
@@ -198,7 +200,7 @@ const NAV_GROUPS: { head: string; items: NavItem[] }[] = [
  */
 const ADULT_TABS: readonly DirTab[] = [
   // No Change a Day: an orchestra edits the event itself (Grant, 2026-11-25).
-  'today', 'schedule',
+  'today', 'roll', 'whosOut', 'schedule',
   'personnel',
   'concerts', 'repertoire', 'documents', 'signups', 'announcements', 'messages',
   'ensembles', 'ensembleHub', 'directors',
@@ -291,6 +293,8 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
     // The screens an adult orchestra keeps, in its own words (#adult-cleanup):
     // the lines above talk about students, families and a district.
     today:         'Your day at a glance \u2014 everything happening today, and what is coming up.',
+    roll:          'Pick a service, then mark each player Present, Absent or Excused. Tap a mark again to clear it.',
+    whosOut:       'Every player marked Absent or Excused at a service, month by month.',
     scheduleSwap:  'Whole-ensemble changes for a day \u2014 swap blocks, combine into one room, change time or room, or cancel. Members see a red banner automatically.',
     ensembles:     'Create ensembles and open any ensemble\u2019s hub \u2014 schedule, repertoire, and documents.',
     documents:     'Handbooks, forms, and files for members.',
@@ -761,11 +765,11 @@ export default function DirectorApp() {
             {TAB_HINTS[tab] && <div className="dir-page-hint no-print">{TAB_HINTS[tab]}</div>}
             {tab === 'gradebook'       && <GradebookView />}
             {tab === 'today'           && <TodayView onNavigate={go} requestCount={requestCount} />}
-            {tab === 'roll'            && <AttendanceTab key={intentKey} initialEnsembleId={intent.ensembleId ?? null} initialDate={intent.date} initialEventId={intent.eventId} onNavigate={go} />}
+            {tab === 'roll'            && (__ORG_PERSONNEL__ && ServiceRollPage ? <Suspense fallback={null}><ServiceRollPage key={intentKey} initialEventId={intent.eventId} /></Suspense> : <AttendanceTab key={intentKey} initialEnsembleId={intent.ensembleId ?? null} initialDate={intent.date} initialEventId={intent.eventId} onNavigate={go} />)}
             {tab === 'roster'          && <RosterView key={intentKey} initialEnsembleId={intent.ensembleId ?? ''} initialStudentId={intent.studentId} initialSelectAll={intent.selectAll} onNavigate={go} />}
             {tab === 'lessons'         && <LessonsView onNavigate={go} />}
             {tab === 'myLessons'       && <MyLessonsView />}
-            {tab === 'whosOut'         && <WhosOutView key={intentKey} initialDate={intent.date} initialEnsembleId={intent.ensembleId ?? ''} onNavigate={go} />}
+            {tab === 'whosOut'         && (__ORG_PERSONNEL__ && ServiceWhosOut ? <Suspense fallback={null}><ServiceWhosOut key={intentKey} /></Suspense> : <WhosOutView key={intentKey} initialDate={intent.date} initialEnsembleId={intent.ensembleId ?? ''} onNavigate={go} />)}
             {tab === 'schedule'        && (
               <ScheduleView
                 key={intentKey}

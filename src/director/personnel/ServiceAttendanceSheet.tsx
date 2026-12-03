@@ -39,10 +39,12 @@ interface Props {
   /** Start on this service instead of the nearest one (opened from Today). */
   initialEventId?: string;
   onClose: () => void;
+  /** Render as the Take Roll PAGE (personnel orgs' nav tab), not a drawer. */
+  page?: boolean;
 }
 
-export function ServiceAttendanceSheet({ personnel, contracts, ensembles, initialEventId, onClose }: Props) {
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+export function ServiceAttendanceSheet({ personnel, contracts, ensembles, initialEventId, onClose, page }: Props) {
+  const panelRef = useModalA11y<HTMLDivElement>(onClose, !page, { closeOnBack: true });
   const today = todayStr();
   const [from, setFrom] = useState(() => addDays(today, -WINDOW_BACK_DAYS));
   const [to, setTo] = useState(() => addDays(today, WINDOW_AHEAD_DAYS));
@@ -90,15 +92,9 @@ export function ServiceAttendanceSheet({ personnel, contracts, ensembles, initia
   const marked = roster.filter(p => recordMap[p.id]).length;
   const absent = roster.filter(p => recordMap[p.id]?.status === 'Absent').length;
 
-  return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Service attendance">
-        <div className="dir-drawer-handle" />
-        <div className="dir-drawer-header">
-          <span className="dir-drawer-title">Service Attendance</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
-        </div>
+  const body = (
         <div className="dir-drawer-body">
+
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label" htmlFor="svc-from">From</label>
@@ -172,6 +168,17 @@ export function ServiceAttendanceSheet({ personnel, contracts, ensembles, initia
             </>
           )}
         </div>
+  );
+  if (page) return <div className="dir-card" style={{ margin: '0 16px 16px' }}>{body}</div>;
+  return (
+    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Service attendance">
+        <div className="dir-drawer-handle" />
+        <div className="dir-drawer-header">
+          <span className="dir-drawer-title">Service Attendance</span>
+          <button className="dir-drawer-close" onClick={onClose}>×</button>
+        </div>
+        {body}
       </div>
     </div>
   );
