@@ -264,10 +264,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const name = person?.preferredName || (person?.name ? firstLast(person.name) : preview ? '' : user.displayName ?? '');
 
   return (
-    // block, not the staff shell's grid: from 1024px .dir-app saves a column for the nav rail, which a player has none of.
+    // flex (the base .dir-app column), not the staff shell's grid: from 1024px .dir-app saves a column for the nav rail,
+    // which a player has none of. Not block: .dir-app is 100dvh + overflow hidden, and only as a flex column does
+    // .dir-content shrink to scroll; as a block the page would not scroll on a laptop (Dec 2026).
     // Follows the phone's light/dark like the staff shell; without it <html>
     // went dark and the header took the dark gold over a light page.
-    <div className="dir-app" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'block' }}>
+    <div className="dir-app" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'flex' }}>
       <header className="dir-header">
         <div className="dir-header-brand">
           <img src={`${import.meta.env.BASE_URL}${ORG.markFile}`} alt={ORG.orgShortName} className="dir-header-mark" />
