@@ -46,6 +46,9 @@ on:
       - 'src/director/personnel/importPlan.ts'
       - 'scripts/member-sign-in.emulator-proof.mjs'
       - 'scripts/messages-rules.emulator-check.mjs'
+      - 'scripts/gate-rules.mjs'
+      - 'scripts/aiso-roles.emulator-check.mjs'
+      - 'firebase.emulators.aiso.json'
       - 'scripts/member-messages.emulator-proof.mjs'
       - 'functions/src/memberMail*.ts'
       - 'functions/src/memberMessages.ts'
@@ -156,6 +159,17 @@ jobs:
           --config firebase.emulators.json --only auth,firestore
           --project demo-messages-rules
           "node scripts/messages-rules.emulator-check.mjs"
+
+      # AISO's Personnel and Librarian roles (#aiso-roles), on AISO's own
+      # GENERATED rules: Personnel never writes the music, a Librarian never
+      # reads pay or contacts, and neither raises its own role.
+      - name: Prove the AISO staff roles
+        run: >
+          node scripts/gate-rules.mjs --check &&
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore,storage
+          --project demo-aiso-roles
+          "node scripts/aiso-roles.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

@@ -24,11 +24,108 @@ const jobs = [
   ] },
 ];
 
+// AISO's two scoped staff roles (#aiso-roles, W3r; Grant, 2026-11-23):
+// Personnel (paid roster, contacts, contracts, pay, roll) and Librarian
+// (repertoire, concert programs, parts; no pay, no contacts). AISO only: the
+// school's rules know neither role, so an entry holding one gets nothing
+// there. Every edit is ADDITIVE (an Owner/Admin keeps exactly what it had)
+// and must land the exact number of times written here, or this script
+// fails rather than ship a half-applied rule.
+const STAFF_FN = `    function isStaff() {
+      return hasRole('owner') || hasRole('director');
+    }
+`;
+const ROLE_FNS = `
+    // AISO only (#aiso-roles; added by scripts/gate-rules.mjs). Neither role
+    // is in isKnownRole(), so neither reads anything else that is staff-only.
+    function isPersonnelRole() {
+      return hasRole('personnel');
+    }
+    function isLibrarianRole() {
+      return hasRole('librarian');
+    }
+    // The paid-roster tier: Owner, Admin, or Personnel.
+    function isPayroll() {
+      return isStaff() || isPersonnelRole();
+    }
+`;
+const PAY_FROM = '    match /personnel/{doc} {';
+const PAY_TO = '    match /sheetLinks/{linkId} {';
+const firestoreRoles = [
+  // 1. the helpers, right after isStaff()
+  [STAFF_FN, STAFF_FN + ROLE_FNS, 1],
+  // 2. a Librarian keeps the repertoire
+  ['match /repertoire/{doc}      { allow read: if signedIn(); allow write: if isStaff(); }',
+   'match /repertoire/{doc}      { allow read: if signedIn(); allow write: if isStaff() || isLibrarianRole(); }', 1],
+  // 3. ...and a concert's program (the piece links RepertoireManager writes), nothing else on the event
+  [`      allow update: if isStaff()
+        || (isAssistantRole()`,
+   `      allow update: if isStaff()
+        || (isLibrarianRole()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pieceIds', 'updatedAt', 'updatedBy']))
+        || (isAssistantRole()`, 1],
+  // 4. both roles leave a sign-in receipt (role claim still checked against the entry).
+  //    First in the list: nine hasRole() chains in a row exceed the rules' per-request
+  //    expression budget and the create is refused.
+  ['allow create: if (isKnownRole() || isChaperoneRole() || isMember())',
+   'allow create: if (isPersonnelRole() || isLibrarianRole() || isKnownRole() || isChaperoneRole() || isMember())', 1],
+];
+function aisoRoles(s) {
+  for (const [from, to, n] of firestoreRoles) {
+    const got = s.split(from).length - 1;
+    if (got !== n) throw new Error(`gate-rules (#aiso-roles): expected ${n} of ${JSON.stringify(from.slice(0, 60))}, found ${got}`);
+    s = s.split(from).join(to);
+  }
+  // 5. every rule in the paid-roster block (personnel through concertPersonnel)
+  const a = s.indexOf(PAY_FROM), b = s.indexOf(PAY_TO);
+  if (a < 0 || b < a) throw new Error('gate-rules (#aiso-roles): paid-roster block not found');
+  const block = s.slice(a, b);
+  const hits = block.split('if isStaff()').length - 1;
+  if (hits !== 22) throw new Error(`gate-rules (#aiso-roles): expected 22 paid-roster rules, found ${hits}`);
+  return s.slice(0, a) + block.split('if isStaff()').join('if isPayroll()') + s.slice(b);
+}
+
+const STORAGE_FN = `    function isStaff() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && firestore.exists(/databases/(default)/documents/directors/$(request.auth.token.email))
+        && honouredSignIn()
+        && (hasRole('owner') || hasRole('director'));
+    }
+`;
+const storageRoles = [
+  [STORAGE_FN, STORAGE_FN + `
+    // AISO only (#aiso-roles; added by scripts/gate-rules.mjs): the
+    // Librarian reads the posted parts. Writing them stays the ingest's.
+    function isLibrarian() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && firestore.exists(/databases/(default)/documents/directors/$(request.auth.token.email))
+        && honouredSignIn()
+        && hasRole('librarian');
+    }
+`, 1],
+  [`    match /members/parts/{pieceId}/{file} {
+      allow read: if isStaff();`, `    match /members/parts/{pieceId}/{file} {
+      allow read: if isStaff() || isLibrarian();`, 1],
+];
+function aisoStorageRoles(s) {
+  for (const [from, to, n] of storageRoles) {
+    const got = s.split(from).length - 1;
+    if (got !== n) throw new Error(`gate-rules (#aiso-roles): expected ${n} of ${JSON.stringify(from.slice(0, 60))}, found ${got}`);
+    s = s.split(from).join(to);
+  }
+  return s;
+}
+jobs[0].after = aisoRoles;
+jobs[1].after = aisoStorageRoles;
+
 const check = process.argv.includes('--check');
 let bad = 0;
-for (const { src, out, subs } of jobs) {
+for (const { src, out, subs, after } of jobs) {
   let s = readFileSync(resolve(ROOT, src), 'utf8');
   for (const [re, to] of subs) s = s.replace(re, to);
+  s = after(s);
   // Anything still world-readable is a new public path: decide it here.
   const left = s.match(/allow (read|get|list)(, [a-z, ]+)?: if true;|allow (read|get|list);/g);
   if (left) { console.error(`${out}: still public: ${left.join(' | ')}`); bad++; }

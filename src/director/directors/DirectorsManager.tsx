@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Trash2, ShieldCheck, GraduationCap, UserCog, ClipboardList, Pencil, Lock, History, Activity, ChevronDown, ChevronUp, BookOpen, ChevronLeft, Eye } from 'lucide-react';
+import { Plus, Trash2, ShieldCheck, GraduationCap, UserCog, ClipboardList, Pencil, Lock, History, Activity, ChevronDown, ChevronUp, BookOpen, ChevronLeft, Eye, Users, Music } from 'lucide-react';
 import { useDirectors, directorEmailId, directorRoles, directorRoleLabels, hasDirectorRole, primaryDirectorRole, BINDING_KEYS, isConfirmed, useSignInSwitch, useSignInAudit } from '../hooks/useDirectors';
 import type { Director, DirectorRole } from '../hooks/useDirectors';
 import { useLoginEvents, LOGIN_LOG_LIMIT } from '../hooks/useLoginEvents';
@@ -27,6 +27,7 @@ import { studentMatchesQuery } from '../studentSearch';
 import '../signups/signups.css';
 import { GroupPicker } from '../components/GroupPicker';
 import { splitAssigned, withClasses, withPerforming } from './assignedSlices';
+import { SCOPED_ROLES, SCOPED_ROLE_LABEL, SCOPED_ROLE_HINT, scopedRoleLabels, scopedRolesOf, type ScopedRole } from '../scopedRoles';
 
 // Build-time literal (vite.config.ts `define`): an adult orchestra has no
 // teachers, classes or student assistants, so it is offered Director alone.
@@ -263,7 +264,7 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
 
         {directors.map(d => {
           const roles = directorRoles(d);
-          const roleLabel = directorRoleLabels(d);
+          const roleLabel = __ORG_PERSONNEL__ ? scopedRoleLabels(d, directorRoleLabels(d)) : directorRoleLabels(d);
           const isSelf = d.email === meId;
           const Icon = ROLE_ICON[primaryDirectorRole(d)];
           return (
@@ -398,7 +399,7 @@ function LoginHistory() {
           <div className="dir-loc-info">
             <div className="dir-loc-name">{ev.name || ev.email}</div>
             <div className="dir-ens-sub">
-              {ev.name ? `${ev.email} · ` : ''}{ROLE_LABEL[ev.role] ?? ev.role}
+              {ev.name ? `${ev.email} · ` : ''}{ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ev.role : ev.role)}
             </div>
           </div>
           <span className="dir-ens-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtLoginTime(ev.at)}</span>
@@ -432,7 +433,7 @@ function ActivityHistory() {
           <div className="dir-loc-info">
             <div className="dir-loc-name">{activityLabel(ev)}</div>
             <div className="dir-ens-sub">
-              {ev.name || ev.email} · {ROLE_LABEL[ev.role] ?? ev.role}
+              {ev.name || ev.email} · {ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ev.role : ev.role)}
             </div>
           </div>
           <span className="dir-ens-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtLoginTime(ev.at)}</span>
@@ -626,10 +627,26 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         <div className="dir-field">
           <label className="dir-label">{isOwnerRow ? 'Additional access levels' : 'Access levels'}</label>
           <div className="dir-checkbox-group">
-            <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
-              <input type="checkbox" checked={hasDirector} onChange={() => toggleRole('director')} />
-              <UserCog size={14} /> {__ORG_PERSONNEL__ ? 'Admin' : 'Director'}
-            </label>
+            {__ORG_PERSONNEL__ ? (
+              <>
+                <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
+                  <input type="checkbox" checked={hasDirector} onChange={() => toggleRole('director')} />
+                  <UserCog size={14} /> Admin
+                </label>
+                {/* The two scoped roles (#aiso-roles): stored as plain strings. */}
+                {SCOPED_ROLES.map(r => (
+                  <label key={r} className={`dir-checkbox-tag ${(roles as string[]).includes(r) ? 'checked' : ''}`}>
+                    <input type="checkbox" checked={(roles as string[]).includes(r)} onChange={() => toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>)} />
+                    {r === 'personnel' ? <Users size={14} /> : <Music size={14} />} {SCOPED_ROLE_LABEL[r]}
+                  </label>
+                ))}
+              </>
+            ) : (
+              <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
+                <input type="checkbox" checked={hasDirector} onChange={() => toggleRole('director')} />
+                <UserCog size={14} /> {'Director'}
+              </label>
+            )}
             {!__ORG_PERSONNEL__ && <label className={`dir-checkbox-tag ${hasTeacher ? 'checked' : ''}`}>
               <input type="checkbox" checked={hasTeacher} onChange={() => toggleRole('teacher')} />
               <GraduationCap size={14} /> Applied Teacher
@@ -653,7 +670,10 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
               : isOwnerRow
               ? 'Owner already has full Hub access. Extra levels unlock their scoped tools — My Lessons for applied teaching, class roll/docs for classroom sections, etc.'
               : 'Pick every level that applies — e.g. a director who also teaches private lessons gets Director and Applied Teacher. At least one is required.'}
-            {hasDirector && (__ORG_PERSONNEL__ ? ' Admin: full edit access everywhere except this screen.' : ' Director: full edit access everywhere except this screen.')}
+            {__ORG_PERSONNEL__
+              ? (hasDirector ? ' Admin: full edit access everywhere except this screen.' : '')
+                + scopedRolesOf({ roles: roles as string[] }).map(r => SCOPED_ROLE_HINT[r]).join('')
+              : hasDirector && ' Director: full edit access everywhere except this screen.'}
             {hasTeacher && ' Applied Teacher: schedule and grade private lessons for assigned students.'}
             {hasClassroom && ' Classroom Teacher: roll, assignments, and documents for assigned class sections.'}
             {roles.includes('chaperone') && ' Chaperone: view field trip forms and who has turned them in. Nothing else, and cannot change anything.'}

@@ -77,6 +77,7 @@ import { hasDirectorRole, isStaffMember } from './hooks/useDirectors';
 import type { CurrentDirector } from './currentDirector';
 import type { DirTab, DirNavOpts } from './types-nav';
 import { DirNavGroup, type DirNavGroupSpec } from './DirNavGroup';
+import { scopedTab, scopedTabs } from './scopedRoles';
 import { ORG } from '../org';
 
 // ORG.features.personnel as a bare build-time boolean (vite.config.ts
@@ -478,7 +479,9 @@ export default function DirectorApp() {
   // shell at all (see the AuthGate render-prop below).
   const isOwner = me ? hasDirectorRole(me, 'owner') : false;
   const showMyLessons = !!me && isStaffMember(me) && hasDirectorRole(me, 'teacher');
-  const shellNavGroups = navGroups(showMyLessons);
+  const shellNavGroups = __ORG_PERSONNEL__
+    ? navGroups(showMyLessons).map(g => ({ ...g, items: g.items.filter(i => scopedTab(me, i.id) === i.id) })).filter(g => g.items.length)
+    : navGroups(showMyLessons);
   // Scheduled URGENT posts queue their Teams/email relay when their moment
   // passes — swept from here so any open director session fires it, not just
   // the Announcements screen. Teachers/assistants can't write the queue.
@@ -495,7 +498,11 @@ export default function DirectorApp() {
   // it into Requests; a bookmark to it still lands there.
   const rawSeg = location.pathname.split('/')[2] ?? '';
   const seg = rawSeg === 'copyRequests' ? 'requests' : rawSeg;
-  const tab: DirTab = (VALID_TABS as readonly string[]).includes(seg) ? (seg as DirTab) : 'today';
+  // Personnel and Librarian (#aiso-roles) open only their own screens: any
+  // other address lands on their first one, and the menus list only those.
+  const tab: DirTab = __ORG_PERSONNEL__
+    ? scopedTab(me, (VALID_TABS as readonly string[]).includes(seg) ? (seg as DirTab) : 'today')
+    : (VALID_TABS as readonly string[]).includes(seg) ? (seg as DirTab) : 'today';
   const intent: DirNavOpts = {
     ensembleId: searchParams.get('ensemble') ?? undefined,
     date: searchParams.get('date') ?? undefined,
@@ -548,7 +555,7 @@ export default function DirectorApp() {
   // have had no door to the Classes tab and so no way to create its first one.
   // An adult orchestra (#personnel) has Ensembles alone: Classes and College
   // are school groupings, and their tabs are not in its shell at all.
-  const groupAccordions: DirNavGroupSpec[] = [
+  const groupAccordions: DirNavGroupSpec[] = __ORG_PERSONNEL__ && scopedTabs(me) ? [] : [
     ...([{
       key: 'ensembles',
       label: 'Ensembles',
@@ -651,8 +658,8 @@ export default function DirectorApp() {
               <span className="dir-rail-brand-name">{ORG.appName}</span>
               <span className="dir-panel-tag">{__ORG_PERSONNEL__ ? 'Admin Panel' : 'Director Panel'}</span>
             </div>
-            <nav aria-label="Director navigation" style={{ display: 'contents' }}>
-              {NAV_TOP.map(({ id, label, Icon }) => (
+            <nav aria-label={__ORG_PERSONNEL__ ? 'Admin navigation' : 'Director navigation'} style={{ display: 'contents' }}>
+              {(__ORG_PERSONNEL__ ? NAV_TOP.filter(i => scopedTab(me, i.id) === i.id) : NAV_TOP).map(({ id, label, Icon }) => (
                 <button key={id} className={`dir-rail-item ${tab === id ? 'active' : ''}`} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined}>
                   <Icon size={18} /> {label}{navBadge(id)}
                 </button>
@@ -758,9 +765,10 @@ export default function DirectorApp() {
               {__ORG_PERSONNEL__ && MusicianViewButton && me && (hasDirectorRole(me, 'owner') || hasDirectorRole(me, 'director')) ? (
                 <><LookButton className="dir-hamburger" /><Suspense fallback={null}><MusicianViewButton user={user} className="dir-hamburger" /></Suspense></>
               ) : <LookButton className="dir-hamburger" />}
+              {__ORG_PERSONNEL__ && scopedTabs(me) ? null : (
               <button className="dir-hamburger" onClick={() => setSearchOpen(true)} aria-label="Search">
                 <Search size={22} />
-              </button>
+              </button>)}
               <button className="dir-hamburger dir-hamburger-menu" onClick={() => setMenuOpen(true)} aria-label="Menu">
                 <Menu size={24} />
               </button>
@@ -871,7 +879,7 @@ export default function DirectorApp() {
                   </button>
                 </AccountRow>
 
-                {NAV_TOP.map(({ id, label, Icon }) => (
+                {(__ORG_PERSONNEL__ ? NAV_TOP.filter(i => scopedTab(me, i.id) === i.id) : NAV_TOP).map(({ id, label, Icon }) => (
                   <button
                     key={id}
                     className={`dir-menu-item ${tab === id ? 'active' : ''}`}

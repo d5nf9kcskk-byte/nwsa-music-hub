@@ -870,3 +870,10 @@ runs:
     - name: Check Bottega set ingest refusals
       run: node scripts/ingest-bottega-set.mjs --selfcheck
       shell: bash
+
+    # AISO's Personnel and Librarian roles (#aiso-roles): which screens each
+    # opens, that a Librarian never opens the paid roster, and that an Admin
+    # is never limited. The rules side is scripts/aiso-roles.emulator-check.mjs.
+    - name: AISO scoped staff roles self-check
+      run: npx tsx src/director/scopedRoles.selfcheck.ts
+      shell: bash

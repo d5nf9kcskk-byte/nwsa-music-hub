@@ -71,7 +71,7 @@ function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onD
   }
   return (
     <div className="dir-detail-section">
-      <div className="dir-detail-section-title"><Wallet size={13} /> Payments <span className="dir-detail-private">directors only</span></div>
+      <div className="dir-detail-section-title"><Wallet size={13} /> Payments <span className="dir-detail-private">Admins and Personnel only</span></div>
       <p className="dir-field-hint">
         {total != null ? `Paid ${formatCents(paid)} of ${formatCents(total)}${balance != null && balance > 0 ? ` · ${formatCents(balance)} still owed` : balance != null && balance < 0 ? ' · overpaid' : ' · settled'}` : `Paid ${formatCents(paid)}`}
       </p>

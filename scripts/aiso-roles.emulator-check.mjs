@@ -1,0 +1,151 @@
+/**
+ * AISO's two scoped staff roles (#aiso-roles, W3r), asked on the emulators.
+ * Runs against the GENERATED firestore.aiso.rules / storage.aiso.rules:
+ *
+ *   node scripts/gate-rules.mjs --check && \
+ *   PATH="/opt/homebrew/opt/openjdk/bin:$PATH" firebase emulators:exec \
+ *     --config firebase.emulators.aiso.json --only auth,firestore,storage \
+ *     --project demo-aiso-roles "node scripts/aiso-roles.emulator-check.mjs"
+ *
+ * Personnel: the paid roster, contacts, contracts, pay and roll; never the
+ * repertoire or the parts. Librarian: repertoire, a concert's piece links and
+ * the posted parts; never pay or contact details. Neither may raise its own
+ * role. An Admin (stored 'director') keeps everything, and a player still
+ * cannot open a part straight from Storage (memberPart is their only door).
+ * All people here are fictional.
+ */
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, signInWithEmailAndPassword } from 'firebase/auth';
+import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
+import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import { getStorage as getAdminStorage } from 'firebase-admin/storage';
+
+const PROJECT = process.env.GCLOUD_PROJECT || 'demo-aiso-roles';
+if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must start with demo-.'); process.exit(2); }
+const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
+const FS_HOST = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
+const ST_HOST = process.env.FIREBASE_STORAGE_EMULATOR_HOST || '127.0.0.1:9199';
+Object.assign(process.env, { FIRESTORE_EMULATOR_HOST: FS_HOST, FIREBASE_AUTH_EMULATOR_HOST: AUTH_HOST, FIREBASE_STORAGE_EMULATOR_HOST: ST_HOST });
+const BUCKET = `${PROJECT}.appspot.com`;
+const admin = initializeAdminApp({ projectId: PROJECT, storageBucket: BUCKET });
+const adminDb = getAdminFirestore(admin);
+
+const apps = [];
+const token = {};
+const client = who => {
+  const app = initializeApp({ apiKey: 'demo-key', projectId: PROJECT }, who);
+  apps.push(app);
+  const auth = getAuth(app);
+  connectAuthEmulator(auth, `http://${AUTH_HOST}`, { disableWarnings: true });
+  return auth;
+};
+const STAFF = { admin: ['director'], personnel: ['personnel'], librarian: ['librarian'] };
+for (const [who, roles] of Object.entries(STAFF)) {
+  const email = `${who}@orchestra.test`;
+  const cred = GoogleAuthProvider.credential(JSON.stringify({ sub: `google-${who}`, email, email_verified: true }));
+  const { user } = await signInWithCredential(client(who), cred);
+  token[who] = await user.getIdToken();
+  // Bound, as after the Google confirm (Storage always asks for it).
+  await adminDb.doc(`directors/${email}`).set({ roles, name: who, boundUid: user.uid, googleSub: `google-${who}` });
+}
+const player = await getAdminAuth(admin).createUser({ email: 'player@orchestra.test', password: 'pw-123456', emailVerified: true });
+await adminDb.doc('directors/player@orchestra.test').set({ roles: ['member'], personnelId: 'p1', boundUid: player.uid, passwordSet: true });
+token.player = await (await signInWithEmailAndPassword(client('player'), 'player@orchestra.test', 'pw-123456')).user.getIdToken();
+
+await adminDb.doc('personnel/p1').set({ name: 'Sam Example', status: 'Contracted' });
+await adminDb.doc('personnelContacts/p1').set({ email: 'sam@example.test', payMethod: 'zelle', payHandle: '555-010-0100' });
+await adminDb.doc('payments/pay1').set({ contractId: 'c1', personnelId: 'p1', amountCents: 10000, paidOn: '2027-01-03', method: 'zelle' });
+await adminDb.doc('contracts/c1').set({ personnelId: 'p1', personnelName: 'Sam Example', category: 'chair', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Draft' });
+await adminDb.doc('events/e1').set({ title: 'New Year Concert', type: 'Concert', date: '2027-01-03', pieceIds: [] });
+await adminDb.doc('repertoire/r1').set({ title: 'Demo Overture' });
+await getAdminStorage(admin).bucket(BUCKET).file('members/parts/r1/Flute 1.pdf').save('%PDF-1.4');
+
+// Firestore REST, as each person. Values: strings, ints, string lists.
+const enc = v => Array.isArray(v) ? { arrayValue: { values: v.map(enc) } }
+  : Number.isInteger(v) ? { integerValue: String(v) } : { stringValue: String(v) };
+const hdr = who => ({ 'Content-Type': 'application/json', ...(token[who] ? { Authorization: `Bearer ${token[who]}` } : {}) });
+const base = `http://${FS_HOST}/v1/projects/${PROJECT}/databases/(default)/documents`;
+const get = (who, path) => fetch(`${base}/${path}`, { headers: hdr(who) }).then(r => r.status);
+const list = (who, c) => fetch(`${base}:runQuery`, {
+  method: 'POST', headers: hdr(who), body: JSON.stringify({ structuredQuery: { from: [{ collectionId: c }] } }),
+}).then(r => r.status);
+// PATCH with an update mask: creates or merges exactly these fields.
+const set = (who, path, data) => {
+  const mask = Object.keys(data).map(k => `updateMask.fieldPaths=${k}`).join('&');
+  const fields = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, enc(v)]));
+  return fetch(`${base}/${path}?${mask}`, { method: 'PATCH', headers: hdr(who), body: JSON.stringify({ fields }) }).then(r => r.status);
+};
+const del = (who, path) => fetch(`${base}/${path}`, { method: 'DELETE', headers: hdr(who) }).then(r => r.status);
+const stUrl = p => `http://${ST_HOST}/v0/b/${BUCKET}/o`;
+const stGet = (who, p) => fetch(`${stUrl()}/${encodeURIComponent(p)}?alt=media`, { headers: hdr(who) }).then(r => r.status);
+const stPut = (who, p) => fetch(`${stUrl()}?name=${encodeURIComponent(p)}`, {
+  method: 'POST', headers: { ...hdr(who), 'Content-Type': 'application/pdf' }, body: '%PDF-1.4 x',
+}).then(r => r.status);
+
+let failed = 0;
+const expect = async (label, want, got) => {
+  const status = await got;
+  const ok = want === 'allow' ? status === 200 : status === 403 || status === 401;
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label} (wanted ${want}, got ${status})`);
+};
+const now = Date.now();
+
+// ── Librarian: no pay, no contacts, no roster ──
+await expect('librarian reads a contact doc (payMethod, payHandle)', 'deny', get('librarian', 'personnelContacts/p1'));
+await expect('librarian lists contacts', 'deny', list('librarian', 'personnelContacts'));
+await expect('librarian reads a payment', 'deny', get('librarian', 'payments/pay1'));
+await expect('librarian lists payments', 'deny', list('librarian', 'payments'));
+await expect('librarian reads a contract', 'deny', get('librarian', 'contracts/c1'));
+await expect('librarian reads the roster', 'deny', get('librarian', 'personnel/p1'));
+await expect('librarian writes payHandle', 'deny', set('librarian', 'personnelContacts/p1', { payHandle: 'x' }));
+// ── Librarian: the music ──
+await expect('librarian edits a piece', 'allow', set('librarian', 'repertoire/r1', { title: 'Demo Overture, rev.' }));
+await expect('librarian adds a piece', 'allow', set('librarian', 'repertoire/r2', { title: 'Demo March' }));
+await expect('librarian links a piece to a concert', 'allow', set('librarian', 'events/e1', { pieceIds: ['r1'], updatedAt: now, updatedBy: 'librarian' }));
+await expect('librarian changes a concert title', 'deny', set('librarian', 'events/e1', { title: 'Renamed' }));
+await expect('librarian creates an event', 'deny', set('librarian', 'events/e2', { title: 'x' }));
+await expect('librarian opens a posted part', 'allow', stGet('librarian', 'members/parts/r1/Flute 1.pdf'));
+await expect('librarian uploads a part (the ingest is the only writer)', 'deny', stPut('librarian', 'members/parts/r1/New.pdf'));
+
+// ── Personnel: roster, contacts, contracts, pay, roll ──
+await expect('personnel reads a contact doc', 'allow', get('personnel', 'personnelContacts/p1'));
+await expect('personnel edits payHandle', 'allow', set('personnel', 'personnelContacts/p1', { payMethod: 'venmo', payHandle: '@sam-example' }));
+await expect('personnel lists payments', 'allow', list('personnel', 'payments'));
+await expect('personnel records a payment', 'allow', set('personnel', 'payments/pay2', { contractId: 'c1', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
+await expect('personnel edits the roster', 'allow', set('personnel', 'personnel/p1', { name: 'Sam Example', status: 'Contracted', seat: '2' }));
+await expect('personnel reads a contract', 'allow', get('personnel', 'contracts/c1'));
+await expect('personnel takes roll', 'allow', set('personnel', 'serviceAttendance/e1__p1', { personnelId: 'p1', eventId: 'e1', status: 'Late' }));
+// ── Personnel: not the music ──
+await expect('personnel edits a piece', 'deny', set('personnel', 'repertoire/r1', { title: 'x' }));
+await expect('personnel adds a piece', 'deny', set('personnel', 'repertoire/r3', { title: 'x' }));
+await expect('personnel deletes a piece', 'deny', del('personnel', 'repertoire/r1'));
+await expect('personnel links a piece to a concert', 'deny', set('personnel', 'events/e1', { pieceIds: [], updatedAt: now, updatedBy: 'p' }));
+await expect('personnel opens a posted part', 'deny', stGet('personnel', 'members/parts/r1/Flute 1.pdf'));
+await expect('personnel uploads a part', 'deny', stPut('personnel', 'members/parts/r1/New.pdf'));
+
+// ── Neither raises its own role ──
+for (const who of ['personnel', 'librarian']) {
+  const me = `directors/${who}@orchestra.test`;
+  await expect(`${who} changes their own name (the allowed self-edit)`, 'allow', set(who, me, { name: `${who} 2` }));
+  for (const roles of [['director'], ['owner'], [who, 'director'], ['personnel', 'librarian']]) {
+    await expect(`${who} sets own roles to ${roles.join('+')}`, 'deny', set(who, me, { roles }));
+  }
+  await expect(`${who} lists the Admins`, 'deny', list(who, 'directors'));
+  await expect(`${who} adds a new Admin`, 'deny', set(who, `directors/new-${who}@orchestra.test`, { roles: ['director'] }));
+  await expect(`${who} leaves a sign-in receipt as ${who}`, 'allow', set(who, `loginEvents/${who}1`, { email: `${who}@orchestra.test`, role: who, at: now }));
+  await expect(`${who} leaves a sign-in receipt claiming director`, 'deny', set(who, `loginEvents/${who}2`, { email: `${who}@orchestra.test`, role: 'director', at: now }));
+  await expect(`${who} reads the office threads`, 'deny', list(who, 'threads'));
+}
+
+// ── Admin keeps everything; a player still has no Storage door ──
+await expect('admin reads a payment', 'allow', get('admin', 'payments/pay1'));
+await expect('admin edits a piece', 'allow', set('admin', 'repertoire/r1', { title: 'Demo Overture' }));
+await expect('admin opens a posted part', 'allow', stGet('admin', 'members/parts/r1/Flute 1.pdf'));
+await expect('player opens a part straight from Storage', 'deny', stGet('player', 'members/parts/r1/Flute 1.pdf'));
+await expect('player reads a payment', 'deny', get('player', 'payments/pay1'));
+
+for (const a of apps) await deleteApp(a);
+console.log(failed ? `${failed} FAILED` : 'all pass');
+process.exit(failed ? 1 : 0);

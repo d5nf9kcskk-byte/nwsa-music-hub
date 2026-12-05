@@ -17,6 +17,7 @@ import type { Director } from '../hooks/useDirectors';
 import { recordLogin } from '../hooks/useLoginEvents';
 import { setCurrentDirector, clearCurrentDirector } from '../currentDirector';
 import { ORG } from '../../org';
+import { scopedLoginRole } from '../scopedRoles';
 import { HomeScreenHint } from './HomeScreenHint';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx: it
@@ -149,6 +150,11 @@ export function AuthGate({ children }: Props) {
         setCurrentDirector({ email: 'fixtures@local', roles: ['member'] } as unknown as Director, 'Dominik Kowalczyk');
         return;
       }
+      // ?role=personnel|librarian: the two scoped staff roles (#aiso-roles).
+      if (__ORG_PERSONNEL__ && (asked === 'personnel' || asked === 'librarian')) {
+        setCurrentDirector({ email: 'fixtures@local', roles: [asked] } as unknown as Director, 'Fixture Staff');
+        return;
+      }
       const role = asked === 'teacher' || asked === 'classroom' || asked === 'assistant' || asked === 'owner' ? asked : 'director';
       // Assigned the orchestra of whichever fixture set this build serves:
       // the school's (fixtures.ts) or the adult one's (fixturesAdult.ts).
@@ -208,7 +214,11 @@ export function AuthGate({ children }: Props) {
         recordLogin({
           email,
           name: directorDoc.name?.trim() || user.displayName?.trim() || undefined,
-          role: directorRole(directorDoc),
+          // A Personnel or Librarian entry claims its own role (#aiso-roles):
+          // the rules check the claim against the entry.
+          role: __ORG_PERSONNEL__
+            ? (scopedLoginRole(directorDoc) ?? directorRole(directorDoc)) as ReturnType<typeof directorRole>
+            : directorRole(directorDoc),
         });
         // Auto-capture the director's display name on first sign-in — a
         // self-service write (firestore.rules lets a director change ONLY
@@ -567,12 +577,21 @@ export function AuthGate({ children }: Props) {
             try again.
           </p>
         ) : mismatch === 'other-account' ? (
+          __ORG_PERSONNEL__ ? (
+          <p>
+            You’re signed in as <strong>{user.email}</strong>, but {ORG.appName} has
+            a different Google account on file for that address. If you changed
+            Google accounts, ask the Owner to reset your sign-in on the
+            Admins screen, then sign in again.
+          </p>
+          ) : (
           <p>
             You’re signed in as <strong>{user.email}</strong>, but {ORG.appName} has
             a different Google account on file for that address. If you changed
             Google accounts, ask the Owner to reset your sign-in on the
             Directors screen, then sign in again.
           </p>
+          )
         ) : (
           <p>
             You’re signed in as <strong>{user.email}</strong>, but this is not

@@ -150,6 +150,16 @@ service firebase.storage {
         && (hasRole('owner') || hasRole('director'));
     }
 
+    // AISO only (#aiso-roles; added by scripts/gate-rules.mjs): the
+    // Librarian reads the posted parts. Writing them stays the ingest's.
+    function isLibrarian() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && firestore.exists(/databases/(default)/documents/directors/$(request.auth.token.email))
+        && honouredSignIn()
+        && hasRole('librarian');
+    }
+
     // ponytail: Storage paths don't encode ensemble — Firestore doc writes
     // are scoped; classroom teachers need to attach syllabi and assignments.
     function mayUploadStaffFiles() {
@@ -388,7 +398,7 @@ service firebase.storage {
     // NOTHING here is public: rental and copyrighted parts never sit on a
     // world-readable path or behind a download token.
     match /members/parts/{pieceId}/{file} {
-      allow read: if isStaff();
+      allow read: if isStaff() || isLibrarian();
       allow write: if false;
     }
 
