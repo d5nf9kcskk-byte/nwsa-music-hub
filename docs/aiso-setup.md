@@ -75,20 +75,20 @@ setup script's) still goes red at the publish step, on purpose.
       builds the school's functions); then `features.googleConfirm: true` in
       `config/orgs/aiso.json`. Phone alerts are still the school's only.
 
-## Publishing the site by hand (Nov 2026)
+## Publishing the site by hand (Nov 2026; a fallback since Dec 2026)
 
-The **Deploy AISO** workflow is not on `main`, so it has never run; the live
-site (`app.aisymphonyorchestra.org`, the `aiso-music-hub` repo's `gh-pages`) is
-published by hand from a Mac. **Publish only from a tree rebased onto
-`origin/claude/aiso`.** A publish from an older checkout silently rolls back
-everything after it: on 2026-11-25 the live site carries `e4b5825` (Personnel by
-concert, the sheet link, and the fix that lets the AISO functions start), and a
-tree without it would take them away.
+Since 2026-12-03 the **Deploy AISO** workflow is on `main`. It builds `main`
+hourly at :50, and on `gh workflow run deploy-aiso.yml --ref main`, into the
+`aiso-music-hub` repo's `gh-pages` (`app.aisymphonyorchestra.org`). **Ship AISO
+work by merging `claude/aiso` into `main`.** A publish by hand is overwritten
+by `main`'s next run, so the steps below are only for a workflow that cannot
+run, and only from a tree that has all of `origin/main`: a publish from an
+older checkout silently rolls back everything after it.
 
 The steps, checked by rebuilding the then-live commit (`ea7f4bd`) and matching
 the published files byte for byte:
 
-1. A clean worktree at the commit to publish, rebased onto `origin/claude/aiso`.
+1. A clean worktree at the commit to publish, with all of `origin/main` in it.
 2. Remove from `public/` the files a plain build would publish that AISO does
    not: the other orgs' icons and fonts (`asyo-*`, plain `icon-*`,
    `apple-touch-icon.png`, `favicon.svg`, `nwsa-*`) and the school's files
