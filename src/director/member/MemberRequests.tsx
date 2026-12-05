@@ -15,9 +15,9 @@ const serviceLabel = (e: CalendarEvent) =>
 
 const STATUS: Record<string, string> = { pending: 'Waiting', approved: 'Approved', declined: 'Declined' };
 
-export function MemberRequests({ personnelId, personnelName, calls, pieces, preview, cardStyle, titleStyle, mutedStyle }: {
+export function MemberRequests({ personnelId, personnelName, calls, pieces, preview, mutedStyle }: {
   personnelId: string; personnelName: string; calls: CalendarEvent[]; pieces: RepertoirePiece[]; preview?: boolean;
-  cardStyle: React.CSSProperties; titleStyle: React.CSSProperties; mutedStyle: React.CSSProperties;
+  mutedStyle: React.CSSProperties;
 }) {
   const { requests, send } = useMyRequests(personnelId, personnelName);
   const [kind, setKind] = useState<'timeOff' | 'part'>('timeOff');
@@ -44,8 +44,8 @@ export function MemberRequests({ personnelId, personnelName, calls, pieces, prev
 
   const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', minHeight: 44, marginBottom: 8 };
   return (
-    <section style={cardStyle} aria-labelledby="m-requests">
-      <h2 id="m-requests" style={titleStyle}><Inbox size={14} /> Requests</h2>
+    <section aria-labelledby="m-requests">
+      <h2 id="m-requests"><Inbox size={14} /> Requests</h2>
       {!preview && (
         <div style={{ marginBottom: 12 }}>
           <div role="radiogroup" aria-label="What are you asking for" style={{ display: 'flex', gap: 8, marginBottom: 8 }}>

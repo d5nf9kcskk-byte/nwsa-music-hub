@@ -1,0 +1,219 @@
+/* ═══════════════════════════════════════════════════════════════
+   A player's own page (#member-sign-in), Dec 2026.
+
+   Grant, 2026-12-04, on the Musician view: "really drab... some kind of menu
+   that shows up on the left that would scroll to that area on the page...
+   some frostiness, some glassy look, and a little definition so that not all
+   of the sections blur together."
+
+   - Definition. The glass turns --dir-border transparent everywhere
+     (hub2Glass.css §2) and gives the edge back only to the panel classes it
+     names. These sections were inline-styled with no class, so they lost the
+     line and got nothing back. Here --dir-border is a hairline of the page's
+     own ink, for this page only, and every section takes the panel recipe by
+     its tokens.
+   - Frost. AISO's panelBlur is 0px, so a card blurred nothing. This page's
+     panels take the hero radius instead (--glass-hero-fx), which every way
+     off in hub2Glass.css §6 already switches off.
+   - The menu is a rail on the left from 1024px and a strip pinned under the
+     header below that: a left column would take a quarter of a phone. The
+     page scrolls UNDER the strip, which is where the frost shows.
+   - No motion of its own (#hub2-motion). The scroll to a section is the
+     browser's, and instant for reduced motion; the Next call card takes the
+     look's ambient shine by being a .dir-today-card.
+═══════════════════════════════════════════════════════════════ */
+
+.dir-member-layout {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 0 16px 40px;
+}
+
+/* ── The menu: a strip on a phone ── */
+.dir-member-nav {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -16px 14px;
+  padding: 10px 16px;
+  background: var(--dir-bg);
+  border-bottom: 1px solid var(--dir-border);
+}
+.dir-member-nav::-webkit-scrollbar { display: none; }
+.dir-member-nav a {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--dir-border);
+  border-radius: 999px;
+  background: var(--dir-surface);
+  color: var(--dir-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.dir-member-nav a:hover { background: color-mix(in srgb, var(--dir-text) 7%, var(--dir-surface)); }
+.dir-member-nav a[aria-current] { background: var(--dir-text); border-color: var(--dir-text); color: var(--dir-bg); }
+.dir-member-nav a:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
+
+/* ── Sections: a panel with an edge, a heading that names it ── */
+.dir-member-main > section {
+  scroll-margin-top: 76px;
+  margin: 0 0 18px;
+  padding: 18px;
+  background: var(--dir-surface);
+  border: 1px solid var(--dir-border);
+  border-radius: var(--dir-radius);
+  box-shadow: var(--dir-card-shadow);
+}
+.dir-member-main > section:last-child { margin-bottom: 0; }
+.dir-member-main h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 14px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--dir-text);
+}
+.dir-member-main h2:focus { outline: none; } /* focus only marks where the menu landed */
+.dir-member-main h2 > svg {
+  flex: none;
+  box-sizing: content-box;
+  width: 16px;
+  height: 16px;
+  padding: 7px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--dir-text) 8%, transparent);
+}
+.dir-member-sub { margin: 4px 0 2px; font-size: 13px; font-weight: 700; color: var(--dir-text-muted); }
+
+/* Rows: a hairline between, none after the last; a row that cannot fit
+   its buttons beside the title puts them under it. */
+.dir-member-list { list-style: none; margin: 14px 0 0; padding: 0; border-top: 1px solid var(--dir-border); }
+.dir-member-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline; /* a title lines up with the first button's label */
+  gap: 8px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--dir-border);
+}
+.dir-member-row:last-child { border-bottom: 0; }
+.dir-member-row > :first-child { flex: 1 1 auto; min-width: 0; }
+.dir-member-row-title { font-size: 15px; font-weight: 700; }
+/* A piece's parts: each button its own width, under one another. */
+.dir-member-parts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+@media (max-width: 599px) { .dir-member-parts { align-items: flex-start; } }
+
+/* ── Next call: the one thing a player opens this page for ── */
+.dir-member-hero > div { flex: 1; min-width: 0; }
+.dir-member-hero-title { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
+.dir-member-hero-when { margin: 6px 0 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dir-member-hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--dir-text-muted);
+}
+.dir-member-hero-facts > span { display: inline-flex; align-items: center; gap: 5px; }
+.dir-member-call {
+  padding: 3px 11px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--dir-text);
+  background: color-mix(in srgb, var(--dir-text) 8%, transparent);
+}
+.dir-member-hero-notes { margin: 12px 0 0; max-width: 62ch; font-size: 15px; line-height: 1.5; }
+
+/* ── The rail, from 1024px ── */
+@media (min-width: 1024px) {
+  .dir-member-layout {
+    display: grid;
+    grid-template-columns: 216px minmax(0, 680px);
+    justify-content: center;
+    align-items: start;
+    column-gap: 28px;
+    padding: 28px 24px 72px;
+  }
+  .dir-member-nav {
+    flex-direction: column;
+    gap: 2px;
+    top: 28px;
+    margin: 0;
+    padding: 10px;
+    overflow: visible;
+    border: 1px solid var(--dir-border);
+    border-radius: var(--dir-radius);
+    background: var(--dir-surface);
+    box-shadow: var(--dir-card-shadow);
+  }
+  .dir-member-nav a { border-color: transparent; border-radius: 12px; background: transparent; padding: 0 12px; }
+  .dir-member-main > section { scroll-margin-top: 28px; }
+}
+
+/* ═══ Under the look: glass, in the look's own tokens. `body` in each
+   selector is the tie-break: these load in a later chunk than
+   hub2Glass.css, and file order across chunks is not a contract. ═══ */
+@media screen {
+  :root[data-hub2="on"] body .dir-app.dir-member {
+    --dir-border: color-mix(in srgb, var(--dir-text) 12%, transparent);
+    --glass-panel-fx: var(--glass-hero-fx);
+  }
+  /* Milkier than the site's 21% in light: over a cream page a clearer panel
+     is just a paler rectangle. Mixed FROM --glass-panel, so reduced
+     transparency (a solid surface there) stays solid. Dark keeps the site's:
+     there, more white is less contrast. */
+  :root[data-hub2="on"] body .dir-app.dir-member:not([data-dir-theme="dark"]) {
+    --dir-surface: color-mix(in srgb, var(--glass-panel), white 30%);
+  }
+  :root[data-hub2="on"] body .dir-member-main > section:not(.dir-today-card) {
+    box-shadow: var(--glass-inner), var(--glass-bloom);
+    background-image: linear-gradient(var(--glass-shine), transparent var(--glass-veil-stop));
+    -webkit-backdrop-filter: var(--glass-panel-fx);
+    backdrop-filter: var(--glass-panel-fx);
+  }
+  :root[data-hub2="on"] body .dir-app .dir-today-card.dir-member-hero { --glass-pane: var(--dir-surface); }
+
+  :root[data-hub2="on"] body .dir-member-nav {
+    background: var(--glass-chrome);
+    -webkit-backdrop-filter: var(--glass-chrome-fx);
+    backdrop-filter: var(--glass-chrome-fx);
+  }
+  :root[data-hub2="on"] body .dir-member-nav a:not([aria-current]) { background: transparent; }
+  :root[data-hub2="on"] body .dir-member-nav a:not([aria-current]):hover { background: color-mix(in srgb, var(--dir-text) 7%, transparent); }
+  /* Selection is plum under the look, as every selection is (hub2Staff.css). */
+  :root[data-hub2="on"] body .dir-member-nav a[aria-current] { background: var(--hub2-plum); border-color: var(--hub2-plum); color: white; }
+
+  :root[data-hub2="on"] body .dir-member-main h2 { font-family: var(--hub2-font-title); font-size: 21px; font-weight: 600; letter-spacing: -.01em; }
+  :root[data-hub2="on"] body .dir-member-main h2 > svg {
+    color: var(--hub2-plum-text);
+    background: color-mix(in srgb, var(--hub2-plum) 11%, transparent);
+  }
+  :root[data-hub2="on"] body .dir-member-hero-title { font-family: var(--hub2-font-title); font-size: 32px; font-weight: 600; letter-spacing: -.015em; }
+  :root[data-hub2="on"] body .dir-member-call { background: color-mix(in srgb, var(--hub2-sun) 34%, transparent); }
+
+  @media (min-width: 1024px) {
+    :root[data-hub2="on"] body .dir-member-nav {
+      border-color: var(--dir-border);
+      box-shadow: var(--glass-inner), var(--glass-bloom);
+    }
+  }
+}

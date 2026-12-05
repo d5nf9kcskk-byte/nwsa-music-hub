@@ -2,9 +2,10 @@ import '../director.css';
 import '../uiUpdates.css';
 import '../dirShell.css';
 import '../personnel/personnel.css';
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import './member.css';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, Wallet, FileDown, MapPin } from 'lucide-react';
+import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, Wallet, FileDown, MapPin, MessageCircle, Inbox } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -256,12 +257,61 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const livePaths = new Set(myParts.flatMap(x => x.parts.map(p => p.path)));
   const savedOnly = saved.filter(p => !livePaths.has(p.path));
   const chip: React.CSSProperties = { fontSize: 11, fontWeight: 800, padding: '1px 6px', borderRadius: 999, marginLeft: 6 };
-
-  const card: React.CSSProperties = { background: 'var(--dir-surface)', border: '1px solid var(--dir-border)', borderRadius: 'var(--dir-radius)', padding: 16, marginBottom: 12 };
-  const title: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: 'var(--dir-text-muted)', textTransform: 'uppercase', letterSpacing: '.04em', margin: '0 0 8px' };
   const muted: React.CSSProperties = { fontSize: 13, color: 'var(--dir-text-muted)' };
   const systemDark = useSystemDark();
   const name = person?.preferredName || (person?.name ? firstLast(person.name) : preview ? '' : user.displayName ?? '');
+
+  // The menu (Grant, 2026-12-04: "a menu that shows up on the left that would
+  // scroll to that area on the page"): one entry per section on the page.
+  const sections = [
+    { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true },
+    { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId) },
+    { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId },
+    { id: 'm-program', label: 'Program', Icon: ListMusic, on: programs.length > 0 },
+    { id: 'm-parts', label: 'My parts', Icon: Music, on: true },
+    { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true },
+  ].filter(s => s.on);
+  const scroller = useRef<HTMLDivElement>(null);
+  const pinned = useRef(false); // a tap on the menu holds its answer until the player scrolls by hand
+  const [here, setHere] = useState('m-next');
+
+  // The section under the menu: the last heading past the top of the page, or
+  // the last section once the page is at its end (a short one never reaches the top).
+  function spy() {
+    const box = scroller.current;
+    if (!box || pinned.current) return;
+    const line = box.getBoundingClientRect().top + 120;
+    let id = sections[0].id;
+    for (const s of sections) {
+      const top = document.getElementById(s.id)?.getBoundingClientRect().top;
+      if (top !== undefined && top <= line) id = s.id;
+    }
+    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) id = sections[sections.length - 1].id;
+    setHere(id);
+  }
+
+  function jump(e: React.MouseEvent, id: string) {
+    e.preventDefault(); // no #hash: Back stays Back on a Home Screen app
+    const heading = document.getElementById(id);
+    if (!heading) return;
+    pinned.current = true;
+    setHere(id);
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    (heading.closest('section') ?? heading).scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    heading.setAttribute('tabindex', '-1'); // keyboard and screen readers carry on from the section
+    heading.focus({ preventScroll: true });
+  }
+  const byHand = () => { pinned.current = false; };
+
+  // On a phone the menu is a strip wider than the screen: keep the lit entry in it.
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const strip = navRef.current;
+    const lit = strip?.querySelector<HTMLElement>('[aria-current]');
+    if (!strip || !lit || strip.scrollWidth <= strip.clientWidth) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    strip.scrollTo({ left: lit.offsetLeft - 16, behavior: still ? 'auto' : 'smooth' });
+  }, [here]);
 
   return (
     // flex (the base .dir-app column), not the staff shell's grid: from 1024px .dir-app saves a column for the nav rail,
@@ -269,7 +319,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     // .dir-content shrink to scroll; as a block the page would not scroll on a laptop (Dec 2026).
     // Follows the phone's light/dark like the staff shell; without it <html>
     // went dark and the header took the dark gold over a light page.
-    <div className="dir-app" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'flex' }}>
+    <div className="dir-app dir-member" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'flex' }}>
       <header className="dir-header">
         <div className="dir-header-brand">
           <img src={`${import.meta.env.BASE_URL}${ORG.markFile}`} alt={ORG.orgShortName} className="dir-header-mark" />
@@ -285,175 +335,197 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         </button>
       </header>
 
-      <main className="dir-content" style={{ padding: '12px 16px 32px', maxWidth: 640, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
-        {error && <p role="alert" style={{ ...muted, color: '#b91c1c' }}>{error}</p>}
-        {!view && !error && <p style={muted}>Loading your details…</p>}
-        {!preview && <InstallCoach />}
+      <div className="dir-content" ref={scroller} onScroll={spy} onWheel={byHand} onTouchStart={byHand} onKeyDown={byHand}>
+        <div className="dir-member-layout">
+          <nav ref={navRef} className="dir-member-nav no-print" aria-label="On this page">
+            {sections.map(({ id, label, Icon }) => (
+              <a key={id} href={`#${id}`} aria-current={here === id ? 'location' : undefined} onClick={e => jump(e, id)}>
+                <Icon size={16} aria-hidden /> {label}
+              </a>
+            ))}
+          </nav>
 
-        {/* ── Next call ── */}
-        <section style={card} aria-labelledby="m-next">
-          <h2 id="m-next" style={title}><CalendarClock size={14} /> Next call</h2>
-          {!view ? null : !next ? (
-            <p style={muted}>No calls on the schedule for you yet.</p>
-          ) : (
-            <>
-              <div style={{ fontSize: 20, fontWeight: 800 }}>{next.title || next.type}</div>
-              <div style={{ fontSize: 15, marginTop: 4 }}>{dayLabel(next.date)} · {formatTimeRange(next.startTime, next.endTime)}</div>
-              {next.callTime && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>Call {formatTime(next.callTime)}</div>}
-              {next.location && <div style={{ ...muted, marginTop: 4, display: 'flex', gap: 4, alignItems: 'center' }}><MapPin size={13} /> {next.location}</div>}
-              {next.dress && <div style={{ ...muted, marginTop: 2 }}>Dress: {next.dress}</div>}
-              {next.notes && <p style={{ fontSize: 14, marginTop: 8, lineHeight: 1.45 }}>{next.notes}</p>}
-              {calls.length > 1 && (
-                <ul style={{ listStyle: 'none', padding: 0, margin: '12px 0 0', borderTop: '1px solid var(--dir-border)' }}>
-                  {calls.slice(1, 6).map(e => (
-                    <li key={e.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '8px 0', borderBottom: '1px solid var(--dir-border)', fontSize: 14 }}>
-                      <span>{e.title || e.type}</span>
-                      <span style={muted}>{formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })} · {formatTime(e.callTime || e.startTime)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-        </section>
+          <main className="dir-member-main">
+            {error && <p role="alert" style={{ ...muted, color: '#b91c1c' }}>{error}</p>}
+            {!view && !error && <p style={muted}>Loading your details…</p>}
+            {!preview && <InstallCoach />}
 
-        {/* ── Messages from the office, and my section's chat link (#messages) ── */}
-        {preview ? (
-          <section style={card}><p style={muted}>Messages with the office show here. Left out of Musician view, so opening this page never marks a player's messages read.</p></section>
-        ) : view && personnelId && (
-          <MemberMessages personnelId={personnelId} section={person?.section ?? ''} cardStyle={card} titleStyle={title} mutedStyle={muted} />
-        )}
+            {/* ── Next call: a .dir-today-card, so it is the look's hero pane
+                 (its frost and its slow shine, hub2Glass.css §4) ── */}
+            <section className="dir-today-card dir-member-hero" aria-labelledby="m-next">
+              <div>
+                <h2 id="m-next"><CalendarClock size={16} aria-hidden /> Next call</h2>
+                {!view ? null : !next ? (
+                  <p style={muted}>No calls on the schedule for you yet.</p>
+                ) : (
+                  <>
+                    <p className="dir-member-hero-title">{next.title || next.type}</p>
+                    <p className="dir-member-hero-when">{dayLabel(next.date)} · {formatTimeRange(next.startTime, next.endTime)}</p>
+                    {(next.callTime || next.location || next.dress) && (
+                      <div className="dir-member-hero-facts">
+                        {next.callTime && <span className="dir-member-call">Call {formatTime(next.callTime)}</span>}
+                        {next.location && <span><MapPin size={14} aria-hidden /> {next.location}</span>}
+                        {next.dress && <span>Dress: {next.dress}</span>}
+                      </div>
+                    )}
+                    {next.notes && <p className="dir-member-hero-notes">{next.notes}</p>}
+                    {calls.length > 1 && (
+                      <ul className="dir-member-list" aria-label="After that">
+                        {calls.slice(1, 6).map(e => (
+                          <li key={e.id} className="dir-member-row" style={{ fontSize: 14 }}>
+                            <span>{e.title || e.type}</span>
+                            <span style={muted}>{formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })} · {formatTime(e.callTime || e.startTime)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+              </div>
+            </section>
 
-        {/* ── Time off and part requests (#member-requests) ── */}
-        {view && personnelId && (
-          <MemberRequests personnelId={personnelId} personnelName={person?.name ?? name} calls={calls} pieces={pieces} preview={!!preview}
-            cardStyle={card} titleStyle={title} mutedStyle={muted} />
-        )}
+            {/* ── Messages from the office, and my section's chat link (#messages) ── */}
+            {preview ? (
+              <section aria-labelledby="m-office">
+                <h2 id="m-office"><MessageCircle size={16} aria-hidden /> Messages</h2>
+                <p style={muted}>Messages with the office show here. Left out of Musician view, so opening this page never marks a player's messages read.</p>
+              </section>
+            ) : view && personnelId && (
+              <MemberMessages personnelId={personnelId} section={person?.section ?? ''} mutedStyle={muted} />
+            )}
 
-        {/* ── Program: every piece on my coming concerts; the icon and count
-             say music is posted (any chair), nothing when none yet. ── */}
-        {programs.length > 0 && (
-          <section style={card} aria-labelledby="m-program">
-            <h2 id="m-program" style={title}><ListMusic size={14} /> Program</h2>
-            {programs.map(({ concert, list }) => (
-              <div key={concert.id} style={{ marginBottom: 8 }}>
-                <div style={muted}>{concert.title || 'Concert'} · {formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
-                {list.map(p => (
-                  <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 15 }}>{p.title}</div>
-                      {p.composer && <div style={muted}>{p.composer}</div>}
-                    </div>
-                    {p.memberParts?.length ? (
-                      <span className="dir-rep-parts" title={`${p.memberParts.length} parts posted`} aria-label={`${p.memberParts.length} parts posted`}>
-                        <FileMusic size={14} aria-hidden />{p.memberParts.length}
-                      </span>
-                    ) : null}
+            {/* ── Time off and part requests (#member-requests) ── */}
+            {view && personnelId && (
+              <MemberRequests personnelId={personnelId} personnelName={person?.name ?? name} calls={calls} pieces={pieces} preview={!!preview}
+                mutedStyle={muted} />
+            )}
+
+            {/* ── Program: every piece on my coming concerts; the icon and count
+                 say music is posted (any chair), nothing when none yet. ── */}
+            {programs.length > 0 && (
+              <section aria-labelledby="m-program">
+                <h2 id="m-program"><ListMusic size={16} aria-hidden /> Program</h2>
+                {programs.map(({ concert, list }) => (
+                  <div key={concert.id} style={{ marginBottom: 8 }}>
+                    <div className="dir-member-sub">{concert.title || 'Concert'} · {formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
+                    {list.map(p => (
+                      <div key={p.id} className="dir-member-row">
+                        <div>
+                          <div className="dir-member-row-title">{p.title}</div>
+                          {p.composer && <div style={muted}>{p.composer}</div>}
+                        </div>
+                        {p.memberParts?.length ? (
+                          <span className="dir-rep-parts" title={`${p.memberParts.length} parts posted`} aria-label={`${p.memberParts.length} parts posted`}>
+                            <FileMusic size={14} aria-hidden />{p.memberParts.length}
+                          </span>
+                        ) : null}
+                      </div>
+                    ))}
                   </div>
                 ))}
-              </div>
-            ))}
-          </section>
-        )}
+              </section>
+            )}
 
-        {/* ── My parts ── */}
-        <section style={card} aria-labelledby="m-parts">
-          <h2 id="m-parts" style={title}><Music size={14} /> My parts</h2>
-          {!view ? null : myParts.length === 0 && savedOnly.length === 0 ? (
-            <p style={muted}>No parts are up for your chair yet. The librarian posts them here.</p>
-          ) : (
-            myParts.map(({ piece, parts }) => (
-              <div key={piece.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 15 }}>{piece.title}</div>
-                  <div style={muted}>{piece.composer}</div>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {parts.map((part, i) => {
-                    const kept = keptByPath.get(part.path);
-                    return (
-                      <Fragment key={part.path}>
-                        {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 12 }}>Also on {part.also}</div>}
-                        <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openPart(part, piece.title); }} disabled={opening === part.path}>
-                          <FileDown size={14} /> {opening === part.path ? 'Opening…' : part.label}
-                          {part.assigned && <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Assigned for this concert</span>}
-                          {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: '#b45309', color: '#fff' }}>Updated</span>
-                            : kept ? <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Saved</span> : null}
-                        </button>
-                      </Fragment>
-                    );
-                  })}
-                </div>
-              </div>
-            ))
-          )}
-          {books.map(({ concert, parts }) => (
-            <div key={concert.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{concert.title || 'Concert'}</div>
-                <div style={muted}>{formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })} · all {parts.length} parts, program order</div>
-              </div>
-              <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openBook(concert, parts); }} disabled={opening === `book:${concert.id}`}>
-                <FileDown size={14} /> {opening === `book:${concert.id}` ? 'Building…' : 'Part book'}
-              </button>
-            </div>
-          ))}
-          {savedOnly.length > 0 && (
-            <div style={{ marginTop: 8 }}>
-              <div style={muted}>Saved on this phone</div>
-              {savedOnly.map(p => (
-                <div key={p.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
-                  <div style={{ fontWeight: 700, fontSize: 15 }}>{p.pieceTitle}</div>
-                  <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openPart(p, p.pieceTitle); }} disabled={opening === p.path}>
-                    <FileDown size={14} /> {opening === p.path ? 'Opening…' : p.label}
+            {/* ── My parts ── */}
+            <section aria-labelledby="m-parts">
+              <h2 id="m-parts"><Music size={16} aria-hidden /> My parts</h2>
+              {!view ? null : myParts.length === 0 && savedOnly.length === 0 ? (
+                <p style={muted}>No parts are up for your chair yet. The librarian posts them here.</p>
+              ) : (
+                myParts.map(({ piece, parts }) => (
+                  <div key={piece.id} className="dir-member-row">
+                    <div>
+                      <div className="dir-member-row-title">{piece.title}</div>
+                      <div style={muted}>{piece.composer}</div>
+                    </div>
+                    <div className="dir-member-parts">
+                      {parts.map((part, i) => {
+                        const kept = keptByPath.get(part.path);
+                        return (
+                          <Fragment key={part.path}>
+                            {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 12 }}>Also on {part.also}</div>}
+                            <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openPart(part, piece.title); }} disabled={opening === part.path}>
+                              <FileDown size={14} /> {opening === part.path ? 'Opening…' : part.label}
+                              {part.assigned && <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Assigned for this concert</span>}
+                              {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: '#b45309', color: '#fff' }}>Updated</span>
+                                : kept ? <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Saved</span> : null}
+                            </button>
+                          </Fragment>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+              {books.map(({ concert, parts }) => (
+                <div key={concert.id} className="dir-member-row">
+                  <div>
+                    <div className="dir-member-row-title">{concert.title || 'Concert'}</div>
+                    <div style={muted}>{formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })} · all {parts.length} parts, program order</div>
+                  </div>
+                  <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openBook(concert, parts); }} disabled={opening === `book:${concert.id}`}>
+                    <FileDown size={14} /> {opening === `book:${concert.id}` ? 'Building…' : 'Part book'}
                   </button>
                 </div>
               ))}
-            </div>
-          )}
-          {partError && <p role="alert" style={{ ...muted, color: '#b91c1c', marginTop: 8 }}>{partError}</p>}
-        </section>
+              {savedOnly.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <div style={muted}>Saved on this phone</div>
+                  {savedOnly.map(p => (
+                    <div key={p.key} className="dir-member-row">
+                      <div className="dir-member-row-title">{p.pieceTitle}</div>
+                      <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openPart(p, p.pieceTitle); }} disabled={opening === p.path}>
+                        <FileDown size={14} /> {opening === p.path ? 'Opening…' : p.label}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {partError && <p role="alert" style={{ ...muted, color: '#b91c1c', marginTop: 8 }}>{partError}</p>}
+            </section>
 
-        {/* ── My contract and pay ── */}
-        <section style={card} aria-labelledby="m-pay">
-          <h2 id="m-pay" style={title}><ClipboardSignature size={14} /> My contract and pay</h2>
-          {!view ? null : contracts.length === 0 ? (
-            <p style={muted}>No contract yet. The office will send it.</p>
-          ) : contracts.map(c => {
-            const mine = payments.filter(p => p.contractId === c.id);
-            const total = contractTotalCents(c);
-            const paid = paidCents(mine);
-            const state = payState(c, mine);
-            return (
-              <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
-                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <span className={`dir-contract-pill ${c.status}`}>{c.status === 'Sent' ? 'Waiting for your signature' : c.status}</span>
-                  <span style={{ fontWeight: 700 }}>{c.position}{c.season ? ` · ${c.season}` : ''}</span>
-                </div>
-                {total != null && <div style={{ fontSize: 14, marginTop: 6 }}>Estimated total {formatCents(total)}</div>}
-                <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>
-                  {c.status === 'Void' ? 'Replaced; nothing is owed on this one.'
-                    : state === 'paid' ? `Paid in full: ${formatCents(paid)}`
-                    : state === 'part' && total != null ? `Paid ${formatCents(paid)} of ${formatCents(total)}`
-                    : state === 'unpaid' ? 'Not paid yet'
-                    : 'Paid once it is signed'}
-                </div>
-                {mine.map(p => (
-                  <div key={p.id} style={muted}>
-                    {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}: {formatCents(p.amountCents)} by {PAY_METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ''}
+            {/* ── My contract and pay ── */}
+            <section aria-labelledby="m-pay">
+              <h2 id="m-pay"><ClipboardSignature size={16} aria-hidden /> My contract and pay</h2>
+              {!view ? null : contracts.length === 0 ? (
+                <p style={muted}>No contract yet. The office will send it.</p>
+              ) : contracts.map(c => {
+                const mine = payments.filter(p => p.contractId === c.id);
+                const total = contractTotalCents(c);
+                const paid = paidCents(mine);
+                const state = payState(c, mine);
+                return (
+                  <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span className={`dir-contract-pill ${c.status}`}>{c.status === 'Sent' ? 'Waiting for your signature' : c.status}</span>
+                      <span style={{ fontWeight: 700 }}>{c.position}{c.season ? ` · ${c.season}` : ''}</span>
+                    </div>
+                    {total != null && <div style={{ fontSize: 14, marginTop: 6 }}>Estimated total {formatCents(total)}</div>}
+                    <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>
+                      {c.status === 'Void' ? 'Replaced; nothing is owed on this one.'
+                        : state === 'paid' ? `Paid in full: ${formatCents(paid)}`
+                        : state === 'part' && total != null ? `Paid ${formatCents(paid)} of ${formatCents(total)}`
+                        : state === 'unpaid' ? 'Not paid yet'
+                        : 'Paid once it is signed'}
+                    </div>
+                    {mine.map(p => (
+                      <div key={p.id} style={muted}>
+                        {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}: {formatCents(p.amountCents)} by {PAY_METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ''}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            );
-          })}
-          {view?.contact.payMethod ? (
-            <p style={{ ...muted, marginTop: 10, display: 'flex', gap: 6, alignItems: 'center' }}>
-              <Wallet size={13} /> Paid by {PAY_METHOD_LABEL[view.contact.payMethod as keyof typeof PAY_METHOD_LABEL] ?? String(view.contact.payMethod)}
-              {view.contact.payHandle ? ` to ${String(view.contact.payHandle)}` : ''}. Wrong? Tell the office.
-            </p>
-          ) : null}
-        </section>
-      </main>
+                );
+              })}
+              {view?.contact.payMethod ? (
+                <p style={{ ...muted, marginTop: 10, display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <Wallet size={13} /> Paid by {PAY_METHOD_LABEL[view.contact.payMethod as keyof typeof PAY_METHOD_LABEL] ?? String(view.contact.payMethod)}
+                  {view.contact.payHandle ? ` to ${String(view.contact.payHandle)}` : ''}. Wrong? Tell the office.
+                </p>
+              ) : null}
+            </section>
+          </main>
+        </div>
+      </div>
       {reading && (
         <Suspense fallback={null}>
           <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} onClose={() => setReading(null)} />

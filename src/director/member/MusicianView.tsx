@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { Eye } from 'lucide-react';
 import { usePersonnel } from '../hooks/usePersonnel';
@@ -42,6 +42,16 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
   const { contracts } = useContracts();
   const { payments } = usePayments();
   const { concertDocs } = useConcertPersonnel();
+  // The Admin Panel behind goes out of sight instead of under an opaque sheet:
+  // the sheet also hid the look's colour field, so this view showed the player
+  // page flatter than a player's phone does (Dec 2026). Declared before
+  // useModalA11y so it is undone first, and focus can go back to the button.
+  useEffect(() => {
+    const root = document.getElementById('root');
+    if (!root) return;
+    root.style.visibility = 'hidden';
+    return () => { root.style.visibility = ''; };
+  }, []);
   const ref = useModalA11y<HTMLDivElement>(onExit);
 
   const people = useMemo(() => personnel
@@ -60,7 +70,7 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
 
   return (
     <div ref={ref} role="dialog" aria-modal="true" aria-label="Musician view"
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', flexDirection: 'column', background: 'var(--dir-bg)' }}>
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', flexDirection: 'column' }}>
       <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 16px', background: '#1f2937', color: '#fff', fontSize: 14 }}>
         <Eye size={16} />
         <strong>Musician view</strong>

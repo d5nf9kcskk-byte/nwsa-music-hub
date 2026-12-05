@@ -1433,6 +1433,18 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `csp.selfcheck.mjs` pins worker-src when a `PartReader-*` chunk is built.
   Fixtures: the Flute 2 sample is drawn by `hooks/fixturePartPdf.ts` (pdf-lib,
   deterministic, its sha256 is on the fixture card).
+- **The player page has a menu, panels with an edge, and frost** (Grant,
+  2026-12-04: "really drab... a menu that shows up on the left... some
+  frostiness... a little definition so that not all of the sections blur
+  together"). `member/member.css` owns it: a rail from 1024px, a strip pinned
+  under the header below that, lit by scroll position, no `#hash` (Back stays
+  Back). Every `<section>` in `.dir-member-main` is a panel by STRUCTURE, so a
+  new card needs no class; never style one inline, which is how they lost
+  their edges to the glass. On this page only, `--dir-border` is a hairline
+  (the glass's "no ring" does not apply here) and panels take
+  `--glass-hero-fx` (AISO's panelBlur is 0). Next call is a
+  `.dir-today-card`, the look's hero pane. The Musician view hides `#root`
+  instead of laying an opaque sheet over it, which hid the colour field.
 - **Functions per org**: the school builds `functions/src/index.ts` with
   `npm run build`, exactly as before. A personnel org builds
   `functions/src/personnelIndex.ts` with `node functions/build-org.mjs <org>`
