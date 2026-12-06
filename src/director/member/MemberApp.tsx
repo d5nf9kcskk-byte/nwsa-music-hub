@@ -25,6 +25,7 @@ import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
 import { MemberRequests } from './MemberRequests';
 import { InstallCoach } from './InstallCoach';
+import { liquidTap } from './liquidTap';
 import { recordActivity } from '../hooks/useActivityLog';
 import { useSystemDark } from '../../public/theme';
 
@@ -275,6 +276,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     { id: 'm-parts', label: 'My parts', Icon: Music, on: true },
     { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true },
   ].filter(s => s.on);
+  const shell = useRef<HTMLDivElement>(null);
+  useEffect(() => (shell.current ? liquidTap(shell.current) : undefined), []);
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(false); // a tap on the menu holds its answer until the player scrolls by hand
   const [here, setHere] = useState('m-next');
@@ -323,7 +326,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     // .dir-content shrink to scroll; as a block the page would not scroll on a laptop (Dec 2026).
     // Follows the phone's light/dark like the staff shell; without it <html>
     // went dark and the header took the dark gold over a light page.
-    <div className="dir-app dir-member" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'flex' }}>
+    <div ref={shell} className="dir-app dir-member" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'flex' }}>
       <header className="dir-header">
         <div className="dir-header-brand">
           <img src={`${import.meta.env.BASE_URL}${ORG.markFile}`} alt={ORG.orgShortName} className="dir-header-mark" />
