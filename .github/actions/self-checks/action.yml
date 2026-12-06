@@ -877,3 +877,10 @@ runs:
     - name: AISO scoped staff roles self-check
       run: npx tsx src/director/scopedRoles.selfcheck.ts
       shell: bash
+
+    # AISO after-concert cleanup (#aiso-retention): a contract goes only when
+    # every concert on it is finished, an Inactive player still on a concert
+    # to come is held back, and the copy carries no address or pay handle.
+    - name: AISO after-concert cleanup self-check
+      run: node scripts/aiso-after-concert.mjs --selfcheck
+      shell: bash

@@ -1576,6 +1576,27 @@ link itself (steps 3 to 5) is not built yet.
   `!1` in the school build and moves its hash: put personnel-only content
   inside a ternary on an EXISTING child instead.
 
+## After a concert: save a copy, then clear (Dec 2026, #aiso-retention, personnel orgs)
+
+Grant's call, 2026-12-06. `scripts/aiso-after-concert.mjs` (*AISO after-concert
+cleanup* workflow, `--through <last concert date>`) is the ONE place player
+data leaves the Hub. Preview by default; `--apply` saves the copy first and
+deletes only after reading it back. `aisymphony-hub` only.
+
+- **The copy lives in the project's own Storage** (`exports/`, which no rule
+  matches, so only the console opens it): every contract and payment (kept
+  four years for taxes), the roll, and the roster with email, phone, W-9
+  status and union local. Never in this repo or an Actions artifact, and the
+  log prints counts only (personnel ids can be name slugs).
+- **Deleted**: contracts whose concerts are ALL finished, and their payments;
+  roll and concertPersonnel of finished concerts; office messages, requests,
+  broadcast records and finished mail up to the date; every address,
+  emergency contact and pay method/handle; Inactive players whole (row,
+  contacts, sign-in entry and account). An Inactive player still on a concert
+  to come is held back.
+- **Kept**: Contracted and Sub list players and their sign-ins, music, parts,
+  events, chat links. Its `--selfcheck` pins all of it.
+
 ## Playing-exam grading — one line, one rubric (Sept 2026, #exam-rubric)
 
 The grade sheet used to be two lists of the SAME people: a roster row that
