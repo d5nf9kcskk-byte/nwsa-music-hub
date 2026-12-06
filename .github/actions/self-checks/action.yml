@@ -871,6 +871,14 @@ runs:
       run: node scripts/ingest-bottega-set.mjs --selfcheck
       shell: bash
 
+    # Its partner, scripts/member-parts.mjs: clear takes off only the posted
+    # set (never the next one going up), change goes only from the value it
+    # read, tacet never lands on a card with parts, check compares bytes.
+    # Pure, on an invented manifest; no Firebase.
+    - name: Check Bottega member-parts plans
+      run: node scripts/member-parts.mjs --selfcheck
+      shell: bash
+
     # AISO's Personnel and Librarian roles (#aiso-roles): which screens each
     # opens, that a Librarian never opens the paid roster, and that an Admin
     # is never limited. The rules side is scripts/aiso-roles.emulator-check.mjs.

@@ -27,7 +27,8 @@
  *   object (generation-matched). The bucket keeps a deleted object 7 days
  *   (soft delete), so it can be restored that long.
  *
- * change: text fields only, no parts touched.
+ * change: text fields only, no parts touched. An absent field reads as "", and
+ *   a change to "" deletes the field.
  * tacet: `tacet: true`, a placeholder the orchestra does not play (Grant,
  *   2026-12-06; src/director/types.ts says what the app does with it).
  *   Refused while the card carries posted parts.
@@ -56,16 +57,19 @@ const entry = p => [p?.label, p?.role, p?.path, p?.sha256].join('|');
 const sameParts = (a, b) => JSON.stringify((a ?? []).map(entry)) === JSON.stringify((b ?? []).map(entry));
 const show = v => (v === undefined ? '(absent)' : JSON.stringify(v));
 
-/** Field changes, each from its expected old value. `tacet` is boolean: use tacetPlan. */
+/** Field changes, each from its expected old value. An absent field reads as "";
+ *  a change to "" deletes the field. `tacet` is boolean: use tacetPlan. */
 export function changePlan(card, changes) {
-  const refused = [], sets = {};
+  const refused = [], sets = {}, drop = [];
   for (const { field, from, to } of changes) {
+    const now = card?.[field] ?? '';
     if (!/^[A-Za-z][A-Za-z0-9]*$/.test(field) || [...OWNED, ...STAMP, 'tacet'].includes(field)) refused.push(`--change ${field}: not a field this may change`);
-    else if (card?.[field] === to) continue;
-    else if (card?.[field] === from) sets[field] = to;
-    else refused.push(`${field} reads ${JSON.stringify(card?.[field])}, not ${JSON.stringify(from)}: changed since it was checked`);
+    else if (now === to) continue;
+    else if (now !== from) refused.push(`${field} reads ${JSON.stringify(card?.[field])}, not ${JSON.stringify(from)}: changed since it was checked`);
+    else if (to === '') drop.push(field);
+    else sets[field] = to;
   }
-  return { refused, sets };
+  return { refused, sets, drop };
 }
 
 /** What a clear would do, and every reason it may not. `card` is the doc's data, or null. */
@@ -80,8 +84,10 @@ export function clearPlan({ m, card, objects, changes = [] }) {
   }
   const c = changePlan(card, changes);
   refused.push(...c.refused);
-  for (const o of objects) if (!paths.has(o.name)) refused.push(`Storage holds ${o.name}, which is not in this manifest`);
-  return { refused, drop: OWNED.filter(f => card && f in card), sets: c.sets, deletes: objects };
+  // While the posted set is on the card, Storage must hold nothing else. Once it is
+  // off, anything else under the prefix is the next set going up: left alone.
+  if (posted) for (const o of objects) if (!paths.has(o.name)) refused.push(`Storage holds ${o.name}, which is not in this manifest`);
+  return { refused, drop: [...OWNED.filter(f => card && f in card), ...c.drop], sets: c.sets, deletes: objects.filter(o => paths.has(o.name)) };
 }
 
 /** Mark a card a tacet placeholder. A card players hold parts for is not one. */
@@ -185,7 +191,7 @@ async function apply(api, pieceId, got, p, { dry, by, prefix = '', asked = [] })
   const before = got.data;
   for (const f of p.drop) console.log(f === 'memberParts' ? `  memberParts: ${before.memberParts.length} part(s), exactly the posted set's → DELETE` : `  ${f}: ${JSON.stringify(before[f])} → DELETE`);
   if (prefix && !before.memberParts?.length) console.log('  memberParts: none on the card (already cleared)');
-  for (const f of new Set([...asked, ...Object.keys(p.sets)])) {
+  for (const f of new Set([...asked, ...Object.keys(p.sets)].filter(f => !p.drop.includes(f)))) {
     console.log(f in p.sets ? `  ${f}: ${show(before[f])} → ${show(p.sets[f])}` : `  ${f}: already ${show(before[f])}`);
   }
   if (prefix) {
@@ -251,7 +257,7 @@ async function onCard(kind, argv) {
   console.log(`${kind.toUpperCase()} repertoire/${pieceId} on ${PROJECTS.aiso} (card last written ${got?.updateTime ?? 'never'})`);
   const card = got?.data ?? null;
   const p = kind === 'tacet' ? tacetPlan(card)
-    : { ...changePlan(card, changes), drop: [], deletes: [] };
+    : { ...changePlan(card, changes), deletes: [] };
   if (!card && kind === 'change') p.refused.unshift('the card does not exist');
   await apply(api, pieceId, got, p, { dry, by: `Bottega ${kind}`, asked: kind === 'tacet' ? ['tacet'] : changes.map(c => c.field) });
 }
@@ -309,7 +315,15 @@ function selfcheck() {
   assert(clearPlan({ m, card: posted, objects: objs, changes: [{ field: 'memberParts', from: '', to: '' }] }).refused.length === 1, 'an owned field refuses');
   assert(clearPlan({ m, card: null, objects: [] }).refused.some(r => r.includes('does not exist')), 'no card refuses');
 
+  // Once the posted set is off the card, the next set's uploads are left alone.
+  p = clearPlan({ m, card: { title: 'T' }, objects: [stranger, objs[0]] });
+  assert(!p.refused.length && p.deletes.length === 1 && p.deletes[0] === objs[0], 'after the clear, a stranger is the next set: kept');
+
   // change: text only, from its old value; tacet is not text.
+  // An absent field reads as ""; a change to "" deletes the field.
+  p = changePlan({ percussion: 'glock' }, [{ field: 'composer', from: '', to: 'Liu' }, { field: 'percussion', from: 'glock', to: '' }]);
+  assert(!p.refused.length && p.sets.composer === 'Liu' && JSON.stringify(p.drop) === '["percussion"]', 'absent from, delete to');
+  assert(!changePlan({}, [{ field: 'percussion', from: 'glock', to: '' }]).drop.length, 'already deleted is done');
   assert(changePlan({ instrumentation: 'old' }, [{ field: 'instrumentation', from: 'old', to: 'new' }]).sets.instrumentation === 'new', 'a text change plans');
   assert(changePlan({ tacet: false }, [{ field: 'tacet', from: 'false', to: 'true' }]).refused.length === 1, 'tacet is refused as text');
   // tacet: set once, refused on a card with posted parts or no card.

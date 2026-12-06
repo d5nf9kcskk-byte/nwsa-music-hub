@@ -888,11 +888,11 @@ export interface RepertoirePiece {
   /** Who passed Bottega's PROOF gate: autopilot-sweep, waived-by-grant, unrecorded. */
   partsProof?: string;
   /**
-   * On a concert's program only to hold its place: the orchestra does not
-   * play it (a choir-and-piano number). Not listed as repertoire (concert
-   * cards, the printed program, the player's Program card, part requests);
-   * a player's part book carries a TACET page where it falls (Grant,
-   * 2026-12-06). Set by scripts/member-parts.mjs tacet; the form leaves it be.
+   * On a concert's program, but the orchestra does not play it (a
+   * choir-and-piano number). Players' lists leave it out (the Program card,
+   * part requests) and their part book carries a TACET page where it falls;
+   * the public concert page and printed program keep it (Grant, 2026-12-06).
+   * Set by scripts/member-parts.mjs tacet; the form leaves it be.
    */
   tacet?: boolean;
   notes?: string;             // director notes (edition, cuts, etc.)
