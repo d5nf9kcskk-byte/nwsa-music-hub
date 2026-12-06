@@ -1,5 +1,5 @@
 // The two scoped AISO roles (#aiso-roles): who is limited, and to what.
-import { scopedTabs, scopedTab, seesPayroll, scopedLoginRole } from './scopedRoles';
+import { scopedTabs, scopedTab, seesPayroll, scopedLoginRole, panelName } from './scopedRoles';
 
 const eq = (a: unknown, b: unknown, m: string) => {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)}`);
@@ -19,4 +19,8 @@ eq(seesPayroll({ roles: ['personnel'] }), true, 'personnel sees pay');
 eq(seesPayroll({ roles: ['director'] }), true, 'admin sees pay');
 eq(scopedLoginRole({ roles: ['librarian'] }), 'librarian', 'login claim');
 eq(scopedLoginRole({ roles: ['director', 'librarian'] }), null, 'admin claims its own');
+eq(panelName({ roles: ['librarian'] }), 'Librarian Panel', 'librarian badge');
+eq(panelName({ roles: ['personnel'] }), 'Personnel Panel', 'personnel badge');
+eq(panelName({ roles: ['director', 'librarian'] }), 'Admin Panel', 'admin badge');
+eq(panelName(null), 'Admin Panel', 'not loaded yet');
 console.log('scopedRoles: ok');
