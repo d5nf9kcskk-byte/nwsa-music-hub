@@ -117,3 +117,25 @@
   [data-hub2="on"] .dir-auth :is(button, input) { font-family: inherit; }
   [data-hub2="on"] .dir-auth .dir-btn-ghost { background: transparent; color: #0E1B33; border-color: #0E1B33; }
 }
+
+/* Touch targets on the staff screens (W4 release check, 2026-12-06). At
+   375-1280px every one of these measured under 44px; on a phone or tablet the
+   personnel manager taps them standing at a rehearsal. Touch screens only, so
+   a laptop keeps its compact rows, and AISO only (this file), so the school's
+   shared parts stay exactly as they are. */
+@media screen and (pointer: coarse) {
+  .dir-app :is(.dir-hamburger, .dir-logo-chip, .dir-icon-btn, .pm-fill) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .dir-app :is(.dir-tab, .dir-segment-btn, .pm-chip, .pm-add, .pm-row-btn, .pm-fill,
+    .dir-link-btn, .clamped-text-toggle, .dir-today-open, .dir-today-ens-chip,
+    .dir-up-row, .dir-rail-expand, .dir-select) {
+    min-height: 44px;
+  }
+  .dir-app :is(.pm-fill, .dir-link-btn, .clamped-text-toggle, .dir-today-ens-chip) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
