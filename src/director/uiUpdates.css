@@ -506,7 +506,7 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 
 /* ── Ensemble hub ── */
 .dir-hub-hero {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; /* its buttons ran 57px off a phone with the stock look */
   margin: 14px 16px 4px; padding: 14px;
   background: var(--dir-surface); border: 1.5px solid var(--dir-border);
   border-left-width: 6px; border-radius: var(--dir-radius);
@@ -1272,6 +1272,13 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 .dir-assign-page {
   padding-bottom: 32px;
 }
+/* Every block on the grade sheet keeps the page's 16px side gutter. The head,
+   brief and summary set their own; the test panel, the sort row and the
+   roster did not, and sat flush against the screen edge on a phone. */
+.dir-assign-page > :is(.dir-quiz, .dir-assign-sort-row, .dir-grade-list) {
+  margin-left: 16px;
+  margin-right: 16px;
+}
 
 /* ── The assignment editor, as a page (#assignment-page) ──
    It was a drawer over a dimmed backdrop, and a drag-select that overshot the
@@ -1316,6 +1323,7 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap; /* Back + CSV + Close + Edit overran a phone's right edge */
   padding: 10px 16px 0;
 }
 /* Export + Edit sit together at the right end of the grade sheet's top row. */
@@ -1573,7 +1581,17 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 .dir-grade-nosub { color: var(--dir-text-muted); font-style: italic; }
 .dir-app[data-dir-theme="dark"] .dir-grade-sub-inline { color: #5eead4; }
 
-.dir-grade-mark { flex-shrink: 0; }
+.dir-grade-mark { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; }
+/* Typed on the rubric but not Confirmed: lost on reload until it is. */
+.dir-grade-unsaved {
+  padding: 3px 7px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  background: #fef3c7;
+  border: 1.5px solid #b45309;
+  color: #78350f;
+}
 .dir-grade-score {
   display: inline-block;
   min-width: 2.6rem;
@@ -1686,7 +1704,7 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 }
 .dir-rubric-pick {
   width: 5.2rem;
-  height: 38px;
+  min-height: 38px; /* a floor, never a height: see scripts/control-height.selfcheck.mjs */
   flex-shrink: 0;
   font-weight: 800;
   text-align: center;
@@ -1801,7 +1819,7 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
   letter-spacing: 0.03em;
 }
 .dir-assign-term-select {
-  height: 34px;
+  min-height: 34px;
   font-size: 13px;
   font-weight: 700;
   width: auto;
@@ -1836,3 +1854,6 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 .dir-typed-change-row .dir-input { flex: 1 1 auto; min-width: 0; }
 .dir-typed-change-row .dir-btn { flex: 0 0 auto; padding: 0 18px; white-space: nowrap; }
 .dir-typed-change .dir-sc-error { margin-top: 6px; }
+
+/* Parts posted on a repertoire row: quiet icon + count, absent when none. */
+.dir-rep-parts { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--dir-text-muted); flex: 0 0 auto; margin-right: 4px; }

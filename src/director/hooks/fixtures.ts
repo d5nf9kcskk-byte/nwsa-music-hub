@@ -1,5 +1,5 @@
 import { slotDefsToOptions } from '../../shared/signupSlotTimes';
-import type { CalendarEvent, ConcertExcusal, Ensemble, LibraryDocument, RepertoirePiece, RosterOverride, SeatingChart, SignupForm, SignupSlotDef, Student } from '../types';
+import type { Assignment, CalendarEvent, ConcertExcusal, Ensemble, LibraryDocument, RepertoirePiece, RosterOverride, SeatingChart, SignupForm, SignupSlotDef, Student } from '../types';
 import { ADULT_DOCUMENTS, ADULT_ENSEMBLES, ADULT_EVENTS, ADULT_PIECES, ADULT_SIGNUPS } from './fixturesAdult';
 
 /**
@@ -103,6 +103,20 @@ export const FIXTURE_EVENTS: CalendarEvent[] = __ORG_PERSONNEL__ ? ADULT_EVENTS 
     id: 'fx-jazz-gig', type: 'Event', ensembleIds: ['jazz-ensemble'],
     date: iso(3), startTime: '18:00', location: 'Downtown Arts Plaza',
     title: 'Jazz in the Plaza', status: 'Scheduled',
+  },
+  // Two PAST audience-only concerts, so Required Concerts has a "Past Required
+  // Concerts" section and its credit lines to look at (#required-audience).
+  {
+    id: 'fx-faculty-recital', type: 'Concert', ensembleIds: [],
+    attendanceEnsembleIds: ['wind-ensemble', 'jazz-ensemble'], concertAttendance: 'required',
+    date: iso(-30), startTime: '19:00', location: 'NWSA Auditorium',
+    title: 'Faculty Recital', status: 'Scheduled',
+  },
+  {
+    id: 'fx-guest-artist', type: 'Concert', ensembleIds: [],
+    attendanceEnsembleIds: ['wind-ensemble'], concertAttendance: 'required',
+    date: iso(-12), startTime: '18:30', location: 'NWSA Auditorium',
+    title: 'Guest Artist Concert', status: 'Scheduled',
   },
 ];
 
@@ -306,5 +320,49 @@ export const FIXTURE_SIGNUPS: SignupForm[] = __ORG_PERSONNEL__ ? ADULT_SIGNUPS :
     signatureStatement: 'I want to audition for All-State, and I understand what preparing for it involves.',
     guardianStatement: 'I am the parent or guardian of the student above and I give permission for them to audition.',
     createdAt: 1_700_000_010_000,
+  },
+];
+
+/**
+ * One online test with a rubric (#control-height, Dec 2026), so the answer
+ * key, the grade sheet's rubric row and the student's test page can be looked
+ * at locally. Before this the fixtures had no assignment at all, and the
+ * answer key's cut-off dropdowns could only be seen on the live site. The
+ * options are long on purpose: real listening answers are a composer, a
+ * work and a movement.
+ */
+const FX_WORKS = [
+  'Thomas Weelkes, As Vesta Was from Latmos Hill Descending',
+  'Carlo Gesualdo, Moro, lasso, al mio duolo',
+  'Josquin des Prez, Ave Maria ... virgo serena',
+  'Claudio Monteverdi, L\'Orfeo, "Tu se\' morta"',
+  'Giovanni Pierluigi da Palestrina, Missa Papae Marcelli, Kyrie',
+];
+export const FIXTURE_ASSIGNMENTS: Assignment[] = [
+  {
+    id: 'fx-exam', title: 'Survey Music History 1 - Exam 3', type: 'Written Test',
+    description: 'Listening identification, terms, and short answers.',
+    dueDate: iso(2), ensembleIds: ['symphony-orchestra'], createdAt: 0,
+    acceptsQuizSubmissions: true,
+    rubric: [
+      { id: 'r1', label: 'Listening identification', max: 40 },
+      { id: 'r2', label: 'Terms', max: 30 },
+      { id: 'r3', label: 'Short answer', max: 30 },
+    ],
+    quiz: {
+      sections: [
+        {
+          id: 's1', title: 'Listening', instructions: 'Name the work you hear.',
+          questions: [1, 2, 3, 4, 5, 6].map(n => ({ id: `l${n}`, kind: 'choice' as const, prompt: `Excerpt ${n}`, options: FX_WORKS, points: 10 })),
+        },
+        {
+          id: 's2', title: 'Short answer', choose: 1,
+          questions: [
+            { id: 'w1', kind: 'text' as const, prompt: 'Explain how the madrigal paints the words of its text. Give two examples.', points: 20 },
+            { id: 'w2', kind: 'text' as const, prompt: 'What did the Council of Trent want from church music?', points: 20 },
+          ],
+        },
+      ],
+    },
   },
 ];

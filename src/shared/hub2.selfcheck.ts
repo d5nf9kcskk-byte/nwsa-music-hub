@@ -383,6 +383,36 @@ let ambientLoops = 0;
     assert.ok(!/\.animate\(|requestAnimationFrame|getAnimations\(|setInterval\(/.test(src),
       `${name}: the look's scripts animate nothing; the one mover is ${MOVER}`);
   }
+  // THE ONE OTHER MOVER, added on purpose (#tap-feel; Grant picked "E,
+  // Liquid" from the tap-feel sample, 2026-12-06): a slow squish on a tapped
+  // button or link on the AISO player page. It lives outside the look's own
+  // files, so pin it here: personnel orgs only (MemberApp alone imports it),
+  // transform only, still for reduced motion, never inside a dialog (the parts
+  // reader turns pages on taps). The only .animate( in src/ outside the dissolve.
+  {
+    const tap = strip(read('../director/member/liquidTap.ts'));
+    assert.ok(tap.includes("'(prefers-reduced-motion: reduce)'") && tap.includes(`closest('[role="dialog"]')`),
+      'liquidTap.ts: must do nothing for reduced motion or inside a dialog');
+    for (const m of tap.matchAll(/\{\s*([\w-]+)\s*:/g)) {
+      assert.ok(['transform', 'duration'].includes(m[1]), `liquidTap.ts: animates "${m[1]}"; transform only (#glass, the backdrop-root trap)`);
+    }
+    const srcRoot = new URL('../', import.meta.url);
+    const users: string[] = [];
+    const animators: string[] = [];
+    const scan = (dir: URL) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (e.isDirectory()) { scan(new URL(`${e.name}/`, dir)); continue; }
+        if (!/\.tsx?$/.test(e.name) || e.name.includes('.selfcheck.')) continue;
+        const f = new URL(e.name, dir).pathname;
+        const src = strip(readFileSync(f, 'utf8'));
+        if (/from '\.\/liquidTap'/.test(src)) users.push(e.name);
+        if (/\.animate\??\.?\(/.test(src)) animators.push(e.name);
+      }
+    };
+    scan(srcRoot);
+    assert.deepEqual(users, ['MemberApp.tsx'], 'liquidTap.ts: only the player page (personnel orgs) may use it');
+    assert.deepEqual(animators.sort(), [MOVER, 'liquidTap.ts'].sort(), 'the dissolve and the liquid tap are the only Web Animations in src/');
+  }
   const mover = scripts.find(([n]) => n === MOVER)?.[1];
   assert.ok(mover, `${MOVER} must exist: it is the page dissolve`);
   // ONE CLOCK. Every duration the dissolve uses comes from the org config

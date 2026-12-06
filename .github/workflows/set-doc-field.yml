@@ -12,6 +12,10 @@ on:
       doc_id:     { description: 'Document id (e.g. masterclass-viola)', required: true }
       field:      { description: 'Field name (e.g. conductorName)', required: true }
       value:      { description: 'New value', required: true }
+      json:
+        description: 'Value is JSON (assignments only: true/false or a list of strings)'
+        type: boolean
+        default: false
       dry_run:
         description: 'Show the before/after without writing anything'
         type: boolean
@@ -36,4 +40,5 @@ jobs:
           DOC_ID:         ${{ inputs.doc_id }}
           DOC_FIELD:      ${{ inputs.field }}
           DOC_VALUE:      ${{ inputs.value }}
+          DOC_JSON:       ${{ inputs.json }}
         run: node scripts/set-doc-field.mjs ${{ inputs.dry_run && '--dry-run' || '' }}

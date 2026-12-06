@@ -451,7 +451,7 @@ for (const [label, existing] of [
   check(squash(handler).includes("const caller = callerAddress(req.get('X-Forwarded-For'), req.socket?.remoteAddress);") && !/req\.ip\b/.test(handler),
     'callers are counted by callerAddress, never by req.ip');
   const logged = [...index.matchAll(/console\.\w+\(([^;]*)\);/g)].map(m => m[1]);
-  check(logged.length === 4 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
+  check(logged.length === 5 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberPart) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
     'it logs an error code and nothing else: no address, token, password or raw error');
   const send = squash(handler.slice(handler.indexOf("action === 'staff-send'"), handler.indexOf("action === 'request'")));
   check(/const staff = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => staffFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(send)
@@ -463,11 +463,16 @@ for (const [label, existing] of [
   const complete = handler.slice(handler.indexOf("action === 'complete'"), handler.lastIndexOf("refuse(400, 'That did not reach"));
   check((complete.match(/refuse\(/g) ?? []).length === 3 && (complete.match(/res\.status\(/g) ?? []).length === 1 && !/outcome\.status === '(weak|expired)'/.test(complete),
     'completing has one success answer, "too many tries", "busy", and one answer for every other failure, never saying why');
-  const home = squash(index.slice(index.indexOf('export const memberHome')));
+  const home = squash(index.slice(index.indexOf('export const memberHome'), index.indexOf('export const memberPart')));
   check(/const member = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => memberFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(home) && home.indexOf("if (!member) { refuse(401") < home.indexOf('db.doc(`personnel/'),
     'memberHome reads nothing until the token is a member sign-in the rules would honour');
   check(/const personnelId = member\.director\.personnelId;/.test(home) && !/req\.body/.test(home), 'and the person is the entry\'s personnelId, never anything the caller sends');
   check(/memberView\(personnelId,/.test(home), 'and it answers only through the projection (memberView)');
+  const part = squash(index.slice(index.indexOf('export const memberPart')));
+  check(/const member = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => memberFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(part) && part.indexOf("if (!member) { refuse(401") < part.indexOf('servePart('),
+    'memberPart serves nothing until the token is a member sign-in the rules would honour');
+  check(/servePart\(getFirestore\(\), getStorage\(\)\.bucket\(\), personnelId, req\.body\?\.path\)/.test(part) && /const personnelId = member\.director\.personnelId;/.test(part),
+    'and it asks servePart (partAllowed) for the entry\'s own personnelId; the caller sends only the path');
 
   const store = noComments(readFileSync(resolve(here, 'passwordSetupStore.ts'), 'utf8'));
   check(/return isMemberEntry\(d\) \? d : undefined;/.test(store), 'the store hands the password steps member entries only: staff keep Google');

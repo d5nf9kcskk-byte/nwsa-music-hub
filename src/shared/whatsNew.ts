@@ -69,6 +69,60 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
   }] : []),
   {
+    id: '2026-12-17-new-look',
+    date: '2026-12-17',
+    title: 'The Hub has a new look',
+    audience: 'both' as const,
+    expires: '2027-01-07',
+    bullets: [
+      'The Hub has a fresh new look: new colors, new type, and cards that look like frosted glass.',
+      'Everything is in the same place as before. Only how it looks has changed.',
+      'If your phone is set to reduce motion, the new look stays still for you.',
+    ],
+  },
+  {
+    id: '2026-12-03-past-required-concerts',
+    date: '2026-12-03',
+    title: 'See which required concerts counted for you',
+    audience: 'public' as const,
+    expires: '2027-01-07',
+    bullets: [
+      'Required Concerts now lists this year’s past concerts at the bottom, under Past Required Concerts.',
+      'Enter the school email you check in with and each past concert says whether you got credit for it. If one looks wrong, ask a director.',
+    ],
+  },
+  {
+    id: '2026-11-29-rubric-not-saved',
+    date: '2026-11-29',
+    title: 'Rubric grades say when they are not saved',
+    audience: 'staff' as const,
+    bullets: [
+      'On a rubric grade sheet, a student whose scores or comment you changed but did not Confirm now shows “Not saved” on their row. Open it and press Confirm, or the numbers are lost when the page closes.',
+    ],
+    expires: '2026-12-20',
+  },
+  {
+    id: '2026-11-22-email-missing',
+    date: '2026-11-22',
+    title: 'Email students who did not submit',
+    audience: 'staff' as const,
+    bullets: [
+      'On an assignment’s grade sheet, once the due date has passed, “Email missing” writes one email to each student who sent nothing, with their name and the assignment in it. You can change the wording first.',
+    ],
+    expires: '2026-12-13',
+  },
+  {
+    id: '2026-11-22-close-assignment',
+    date: '2026-11-22',
+    title: 'Close an assignment',
+    audience: 'staff' as const,
+    expires: '2026-12-06',
+    bullets: [
+      'Open an assignment and press Close. Students can no longer send videos or test answers, and it leaves their lists.',
+      'Press Reopen to take submissions again.',
+    ],
+  },
+  {
     id: '2026-11-16-chaperones',
     date: '2026-11-16',
     title: 'Chaperones can sign in now',

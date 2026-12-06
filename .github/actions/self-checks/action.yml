@@ -507,6 +507,14 @@ runs:
       run: node scripts/one-nav.selfcheck.mjs
       shell: bash
 
+    # Form controls never get a fixed height (#control-height). A select or
+    # text box carries 22px of shared padding; a later `height: 38px` left
+    # 13px for a 15px line, and iPhone Safari drew the top half of every
+    # word (the answer key, the rubric score, the Semester filter).
+    - name: Check no form control has a fixed height
+      run: node scripts/control-height.selfcheck.mjs
+      shell: bash
+
     # What an adult orchestra does NOT get (#adult-cleanup). A personnel org
     # has no students, so a screen built on one opens empty there: three lists
     # keep those screens off its staff menu, off its public menu and off its
@@ -861,4 +869,11 @@ runs:
     # members/parts/. Pure, on an invented manifest; no Firebase.
     - name: Check Bottega set ingest refusals
       run: node scripts/ingest-bottega-set.mjs --selfcheck
+      shell: bash
+
+    # AISO's Personnel and Librarian roles (#aiso-roles): which screens each
+    # opens, that a Librarian never opens the paid roster, and that an Admin
+    # is never limited. The rules side is scripts/aiso-roles.emulator-check.mjs.
+    - name: AISO scoped staff roles self-check
+      run: npx tsx src/director/scopedRoles.selfcheck.ts
       shell: bash

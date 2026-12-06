@@ -80,6 +80,11 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} cannot save an unknown pay method`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { payMethod: 'bitcoin' }));
   await expect(`${who} cannot save a bank account key`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { bankAccount: '000123456' }));
   await expect(`${who} cannot save a taxpayer id key`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { ssn: '000-00-0000' }));
+  await expect(`${who} cannot save a bank-number-shaped handle`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '021000021 123456789' }));
+  await expect(`${who} cannot save an 8-digit handle`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '12345678' }));
+  await expect(`${who} can save a phone number handle`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '404-555-0100' }));
+  await expect(`${who} can save a +1 phone handle`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '1 (404) 555-0100'.replace(/[()]/g, '') }));
+  await expect(`${who} can save a @venmo handle`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '@ada-lovelace' }));
   await expect(`${who} cannot save a 121-character handle`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: 'x'.repeat(121) }));
   await expect(`${who} records a payment`, 'allow', call(who, 'PATCH', `/payments/${who}-1`, { ...pay, reference: 'conf 123', note: 'dress' }));
   await expect(`${who} cannot record a fractional-cent payment`, 'deny', call(who, 'PATCH', `/payments/${who}-2`, { ...pay, amountCents: 110.5 }));

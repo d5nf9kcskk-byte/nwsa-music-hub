@@ -9,15 +9,29 @@ import { deleteStoredFiles } from '../storageCleanup';
 import { watchCollection } from '../../shared/watchCollection';
 import { todayStr } from '../utils';
 import { currentDirectorName } from '../currentDirector';
+import { FIXTURES_ON, FIXTURE_ASSIGNMENTS } from './fixtures';
 import type { Assignment, AssignmentResult, AssignmentResultStatus } from '../types';
 import type { RubricScore } from '../examRubric';
+
+/** Close or reopen an assignment for submissions (Assignment.closed).
+ *  Closing also closes an online test; reopening leaves the test for its own
+ *  Open button, so a test never starts taking answers by surprise. */
+export async function setAssignmentClosed(a: Pick<Assignment, 'id' | 'quiz'>, closed: boolean): Promise<void> {
+  if (!db) return;
+  await updateDoc(doc(db, 'assignments', a.id), {
+    closed,
+    ...(closed && a.quiz ? { acceptsQuizSubmissions: false } : {}),
+    updatedAt: Date.now(),
+    updatedBy: currentDirectorName(),
+  });
+}
 
 export function useAssignments() {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!db) { setLoading(false); return; }
+    if (!db) { if (FIXTURES_ON) setAssignments(FIXTURE_ASSIGNMENTS); setLoading(false); return; }
     return watchCollection(collection(db, 'assignments'), 'assignments', snap => {
       const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as Assignment));
       list.sort((a, b) => b.dueDate.localeCompare(a.dueDate));

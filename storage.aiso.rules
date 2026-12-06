@@ -150,6 +150,16 @@ service firebase.storage {
         && (hasRole('owner') || hasRole('director'));
     }
 
+    // AISO only (#aiso-roles; added by scripts/gate-rules.mjs): the
+    // Librarian reads the posted parts. Writing them stays the ingest's.
+    function isLibrarian() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && firestore.exists(/databases/(default)/documents/directors/$(request.auth.token.email))
+        && honouredSignIn()
+        && hasRole('librarian');
+    }
+
     // ponytail: Storage paths don't encode ensemble — Firestore doc writes
     // are scoped; classroom teachers need to attach syllabi and assignments.
     function mayUploadStaffFiles() {
@@ -379,15 +389,16 @@ service firebase.storage {
     // Members-only library parts (#member-sign-in, personnel orgs). The
     // path is the one scripts/ingest-bottega-set.mjs writes:
     // members/parts/<pieceId>/<file>. The Admin SDK uploads (the ingest);
-    // no client writes here, staff included. Any signed-in member may open
-    // any part, not only their own chair's: a Storage rule may read only two
-    // Firestore documents, and matching a Bottega part label to a roster
-    // section is word work a rule cannot do. The app shows each player their
-    // own chair's parts (partIsMine in src/shared/memberView.ts). The point
-    // of this path is that NOTHING is public: rental and copyrighted parts
-    // never sit on a world-readable path or behind a download token.
+    // no client writes here, staff included. STAFF ONLY to read (#parts-guard):
+    // a Storage rule may read only two Firestore documents and cannot match a
+    // Bottega part label to a roster seat, and `read` includes listing, so a
+    // member rule let any player list and download every part. A player gets
+    // their own chair's parts from the `memberPart` function instead, which
+    // checks partAllowed() (src/shared/memberView.ts) and answers the bytes.
+    // NOTHING here is public: rental and copyrighted parts never sit on a
+    // world-readable path or behind a download token.
     match /members/parts/{pieceId}/{file} {
-      allow read: if isMember() || isStaff();
+      allow read: if isStaff() || isLibrarian();
       allow write: if false;
     }
 

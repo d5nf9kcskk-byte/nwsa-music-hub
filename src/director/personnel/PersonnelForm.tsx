@@ -256,7 +256,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, onSave
             <RichTextArea value={form.notes} onChange={v => set('notes', v)} rows={2} placeholder="e.g. prefers early calls" />
           </div>
 
-          <div className="dir-contact-note">🔒 Contact and paperwork details are visible to signed-in directors only. Nothing on this screen is ever public.</div>
+          <div className="dir-contact-note">🔒 Contact and paperwork details are visible to Admins and Personnel only. Nothing on this screen is ever public.</div>
 
           <div className="dir-field-row">
             <div className="dir-field">

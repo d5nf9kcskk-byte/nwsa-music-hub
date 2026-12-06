@@ -2,7 +2,7 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { memberView, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { memberView, partAllowed, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -117,6 +117,30 @@ check(pc.length === 2 && pc.find(x => x.label === 'Clarinet 1')?.mine === false 
 check(pc.every(x => Object.keys(x).every(k => (MEMBER_PART_CHANGE_KEYS as readonly string[]).includes(k))), 'a change carries only eventId, pieceId, label, mine');
 check(!/"b"|"t3"|personnelIds|saidYes/.test(JSON.stringify(pv)), 'no other player\'s id ever leaves');
 check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) === 'Clarinet 2', 'the player page, from the projection alone, agrees with the staff answer');
+
+// ── partAllowed: the memberPart function's test (#parts-guard) ──
+{
+  const P = (label: string, role = 'part') => ({ label, role, path: `members/parts/pc/${label}.pdf`, sha256: '' });
+  const piece = { id: 'pc', memberParts: [P('Score', 'score'), P('Flute 1'), P('Flute 2'), P('Piccolo'), P('Oboe 1')] };
+  const fl2 = { person: { section: 'Flute', instrument: 'Flute', seat: 2 }, seats: [], partChanges: [] };
+  const ok = (v: Parameters<typeof partAllowed>[0], label: string, ev: string[] = ['e1']) => partAllowed(v, piece, ev, `members/parts/pc/${label}.pdf`);
+  check(ok(fl2, 'Flute 2'), 'a player gets their own chair\'s part');
+  check(ok(fl2, 'Flute 2', []), 'and on a piece on no concert, by the roster seat');
+  check(!ok(fl2, 'Flute 1') && !ok(fl2, 'Oboe 1'), 'never another chair\'s part');
+  check(!ok(fl2, 'Score'), 'never the score');
+  check(!ok({ ...fl2, person: null }, 'Flute 2'), 'no roster row, no part');
+  check(!partAllowed(fl2, piece, ['e1'], 'members/parts/pc/Not posted.pdf'), 'only a posted part of this piece');
+  check(!partAllowed(fl2, { id: 'pc', memberParts: [{ label: 'Flute 2', path: 'signupSignedForms/x.pdf' }] }, ['e1'], 'signupSignedForms/x.pdf'),
+    'a posted path outside members/parts/<piece>/ is refused');
+  check(!partAllowed(fl2, { id: 'pc', memberParts: [{ label: 'Flute 2', path: 'members/parts/pc/../other/x.pdf' }] }, ['e1'], 'members/parts/pc/../other/x.pdf'), 'no ..');
+  check(!partAllowed(fl2, { id: 'other', memberParts: piece.memberParts }, ['e1'], 'members/parts/pc/Flute 2.pdf'), 'the path must be under the piece it names');
+  const dbl = { ...fl2, seats: [{ eventId: 'e2', section: 'Piccolo', seat: 1 }] };
+  check(ok(dbl, 'Piccolo', ['e1', 'e2']) && !ok(dbl, 'Piccolo', ['e1']), 'a doubled seat counts only on a concert the piece is on');
+  const away = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Flute 2', mine: false }] };
+  check(!ok(away, 'Flute 2', ['e1']) && ok(away, 'Flute 2', ['e1', 'e3']), 'a part taken away on its only concert is refused; kept where it is still theirs');
+  const given = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Oboe 1', mine: true }] };
+  check(ok(given, 'Oboe 1', ['e1']), 'a part given to them by a part change is theirs');
+}
 
 if (failures) { console.error(`member view self-check: ${failures} failure(s)`); process.exit(1); }
 console.log('member view self-check: ok');

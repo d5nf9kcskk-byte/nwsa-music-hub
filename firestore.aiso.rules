@@ -363,6 +363,19 @@ service cloud.firestore {
       return hasRole('owner') || hasRole('director');
     }
 
+    // AISO only (#aiso-roles; added by scripts/gate-rules.mjs). Neither role
+    // is in isKnownRole(), so neither reads anything else that is staff-only.
+    function isPersonnelRole() {
+      return hasRole('personnel');
+    }
+    function isLibrarianRole() {
+      return hasRole('librarian');
+    }
+    // The paid-roster tier: Owner, Admin, or Personnel.
+    function isPayroll() {
+      return isStaff() || isPersonnelRole();
+    }
+
     // Any of the four recognized roles (legacy no-role docs count as
     // director). Shared-tier rules below are gated on THIS, never on bare
     // signedIn(), so an explicit unknown role gets nothing: a future fifth
@@ -475,6 +488,8 @@ service cloud.firestore {
       // for looking un-rolled until a director signed off. Their schedule and
       // repertoire edits go through /pendingActions instead (#approvals).
       allow update: if isStaff()
+        || (isLibrarianRole()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pieceIds', 'updatedAt', 'updatedBy']))
         || (isAssistantRole()
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rollTaken'])
             && request.resource.data.rollTaken
@@ -686,7 +701,7 @@ service cloud.firestore {
     }
     // Same as announcements: the `repertoire` capability now reaches this
     // collection only through an approved /pendingActions request.
-    match /repertoire/{doc}      { allow read: if signedIn(); allow write: if isStaff(); }
+    match /repertoire/{doc}      { allow read: if signedIn(); allow write: if isStaff() || isLibrarianRole(); }
     // Assignment DEFINITIONS (title, type, due date, target) are public so
     // students see what's assigned. Individual RESULTS/grades stay private below.
     match /assignments/{doc} {
@@ -1402,6 +1417,8 @@ service cloud.firestore {
         && request.resource.data.assignmentId is string
         && exists(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
         && get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId)).data.acceptsVideoSubmissions == true
+        // The director's Close button (Assignment.closed).
+        && get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId)).data.get('closed', false) != true
         && request.resource.data.studentId is string
         && exists(/databases/$(database)/documents/students/$(request.resource.data.studentId))
         && request.resource.data.studentName is string
@@ -1456,6 +1473,8 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
         && get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
              .data.get('acceptsQuizSubmissions', false) == true
+        && get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
+             .data.get('closed', false) != true
         && request.resource.data.studentId is string
         && exists(/databases/$(database)/documents/students/$(request.resource.data.studentId))
         && quizSubmitterAllowed(request.resource.data.assignmentId, request.resource.data.studentId)
@@ -1552,8 +1571,8 @@ service cloud.firestore {
     // read grant. Pay and contact details are structurally impossible here
     // (the allowlist has no such keys).
     match /personnel/{doc} {
-      allow read: if isStaff();
-      allow create, update: if isStaff()
+      allow read: if isPayroll();
+      allow create, update: if isPayroll()
         && request.resource.data.keys().hasOnly([
              'name', 'preferredName', 'pronunciation', 'instrument',
              'doubles', 'section', 'seat', 'sectionLeader', 'ensembleIds',
@@ -1568,7 +1587,7 @@ service cloud.firestore {
       // exist. The rule still allows staff deletes because rules cannot
       // query for referencing contracts, and a mistyped brand-new record
       // must be removable.
-      allow delete: if isStaff();
+      allow delete: if isPayroll();
     }
 
     // Private contact + payroll-adjacent details (doc id === personnel id):
@@ -1585,8 +1604,8 @@ service cloud.firestore {
     // exactly the atomic create we want. Staff-only writes don't need the
     // anchor the way the unauthenticated creates above do.
     match /personnelContacts/{doc} {
-      allow read: if isStaff();
-      allow create, update: if isStaff()
+      allow read: if isPayroll();
+      allow create, update: if isPayroll()
         && request.resource.data.keys().hasOnly([
              'email', 'phone', 'address', 'emergencyName', 'emergencyPhone',
              'unionLocal', 'w9Status', 'payMethod', 'payHandle', 'extra',
@@ -1597,8 +1616,11 @@ service cloud.firestore {
             || request.resource.data.payMethod in ['', 'zelle', 'venmo', 'paypal', 'check'])
         && (!('payHandle' in request.resource.data)
             || (request.resource.data.payHandle is string
-                && request.resource.data.payHandle.size() <= 120));
-      allow delete: if isStaff();
+                && request.resource.data.payHandle.size() <= 120
+                // a bank account number is refused; a phone number is not
+                && (!request.resource.data.payHandle.matches('^[0-9][0-9 -]{6,}[0-9]$')
+                    || request.resource.data.payHandle.matches('^[ -]*(1[ -]*)?([0-9][ -]*){10}$'))));
+      allow delete: if isPayroll();
     }
 
     // Shape guard for /contracts — create and update both run it.
@@ -1642,9 +1664,9 @@ service cloud.firestore {
     //     Status is absent from the allowed-keys list, so a Void contract
     //     can never be revived.
     match /contracts/{doc} {
-      allow read: if isStaff();
-      allow create: if isStaff() && contractShapeOk();
-      allow update: if isStaff() && contractShapeOk()
+      allow read: if isPayroll();
+      allow create: if isPayroll() && contractShapeOk();
+      allow update: if isPayroll() && contractShapeOk()
         && (resource.data.status in ['Draft', 'Sent']
             || (resource.data.status in ['Signed', 'Countersigned']
                 && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -1657,7 +1679,7 @@ service cloud.firestore {
       // Only a Draft — never shown to anyone — may be deleted. Everything
       // past Draft was communicated and is a record: void it instead.
       // (Admin SDK bypasses rules for true cleanup, e.g. demo reseeds.)
-      allow delete: if isStaff() && resource.data.status == 'Draft';
+      allow delete: if isPayroll() && resource.data.status == 'Draft';
     }
 
     // Reusable agreement prose (`ContractTemplate` in types.ts) — the
@@ -1675,8 +1697,8 @@ service cloud.firestore {
     // edit int the app stamps onto contracts at issue; `is int >= 1` keeps
     // a garbage version from muddying that provenance.
     match /contractTemplates/{doc} {
-      allow read: if isStaff();
-      allow create, update: if isStaff()
+      allow read: if isPayroll();
+      allow create, update: if isPayroll()
         && request.resource.data.keys().hasOnly([
              'name', 'category', 'bodyText', 'version',
              'updatedAt', 'updatedBy',
@@ -1689,7 +1711,7 @@ service cloud.firestore {
         && request.resource.data.bodyText.size() <= 20000
         && request.resource.data.version is int
         && request.resource.data.version >= 1;
-      allow delete: if isStaff();
+      allow delete: if isPayroll();
     }
 
     // Attendance at services for the paid roster (`ServiceAttendance` in
@@ -1715,8 +1737,8 @@ service cloud.firestore {
     // the date. No public mirror exists or may be added, and
     // scripts/generate-feeds.mjs never reads this collection.
     match /serviceAttendance/{doc} {
-      allow read: if isStaff();
-      allow create, update: if isStaff()
+      allow read: if isPayroll();
+      allow create, update: if isPayroll()
         && request.resource.data.keys().hasOnly([
              'personnelId', 'eventId', 'status',
              'updatedAt', 'updatedBy', 'updatedByRole',
@@ -1730,7 +1752,7 @@ service cloud.firestore {
         && request.resource.data.status in ['Present', 'Late', 'Absent', 'Excused'];
       // Clearing a mark back to "unmarked" IS the delete path (tapping the
       // active status again) — plain staff delete, no lifecycle.
-      allow delete: if isStaff();
+      allow delete: if isPayroll();
     }
 
     // Money paid against a contract (`Payment` in types.ts). Its own
@@ -1742,8 +1764,8 @@ service cloud.firestore {
     // so it is capped short. Delete is plain staff delete: it is how a
     // mistaken "Mark paid" is taken back.
     match /payments/{doc} {
-      allow read: if isStaff();
-      allow create, update: if isStaff()
+      allow read: if isPayroll();
+      allow create, update: if isPayroll()
         && request.resource.data.keys().hasOnly([
              'contractId', 'personnelId', 'amountCents', 'paidOn', 'method',
              'reference', 'note', 'updatedAt', 'updatedBy', 'updatedByRole',
@@ -1758,7 +1780,7 @@ service cloud.firestore {
             || (request.resource.data.reference is string && request.resource.data.reference.size() <= 60))
         && (!('note' in request.resource.data)
             || (request.resource.data.note is string && request.resource.data.note.size() <= 500));
-      allow delete: if isStaff();
+      allow delete: if isPayroll();
     }
 
     // What a concert needs from the personnel manager that no contract holds
@@ -1770,8 +1792,8 @@ service cloud.firestore {
     // mirror, no member read. Rules cannot reach inside a list's maps, so
     // `sections` is bounded by size and the app writes its shape.
     match /concertPersonnel/{eventId} {
-      allow read: if isStaff();
-      allow create, update: if isStaff()
+      allow read: if isPayroll();
+      allow create, update: if isPayroll()
         && exists(/databases/$(database)/documents/events/$(eventId))
         && request.resource.data.keys().hasOnly([
              'sections', 'saidYes', 'doubles', 'partHolders', 'updatedAt', 'updatedBy', 'updatedByRole',
@@ -1788,7 +1810,7 @@ service cloud.firestore {
         // maps; memberView.ts re-checks the shape before a player sees any of it.
         && (!('partHolders' in request.resource.data)
             || (request.resource.data.partHolders is list && request.resource.data.partHolders.size() <= 600));
-      allow delete: if isStaff();
+      allow delete: if isPayroll();
     }
 
     // Which Google Sheet tab feeds which part of the Hub (`SheetLink` in
@@ -1880,7 +1902,7 @@ service cloud.firestore {
       // server-side source of truth (it can fall back to the Google account
       // name), so it is never used for access decisions anywhere.
       // Players (member entries) sign in too: the Owner sees every login.
-      allow create: if (isKnownRole() || isChaperoneRole() || isMember())
+      allow create: if (isPersonnelRole() || isLibrarianRole() || isKnownRole() || isChaperoneRole() || isMember())
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'at'])
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)

@@ -12,6 +12,7 @@ function isDismissed(id: string): boolean {
 }
 
 function visibleFor(audience: WhatsNewAudience, entry: WhatsNewEntry, today: string): boolean {
+  if (entry.date > today) return false; // dated ahead: not shown until its day
   if (entry.expires && entry.expires < today) return false;
   if (entry.audience === 'both') return true;
   return entry.audience === audience;

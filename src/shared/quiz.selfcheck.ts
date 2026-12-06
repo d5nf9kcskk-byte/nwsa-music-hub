@@ -8,7 +8,7 @@
 import {
   QUIZ_AUTO_PREFIX, QUIZ_TEXT_MAX, QuizFileError, cleanAnswers, latestPerStudent, nameKey,
   parseAnswers, quizAutoPicks, quizGradeLines, quizLineNotes, quizResultsToCsv, quizTotalPoints,
-  reviewAnswers, scoreQuiz, selectedQuiz, splitQuizFile, unkeyedQuestions, type QuizSubmission,
+  quizCreditLine, reviewAnswers, scoreQuiz, selectedQuiz, splitQuizFile, unkeyedQuestions, type QuizSubmission,
 } from './quiz.ts';
 
 function assert(cond: unknown, msg: string): void {
@@ -92,6 +92,13 @@ assert(Object.keys(parseAnswers('{"a":1,"b":"x"}')).join() === 'b', 'non-string 
 
 assert(allIds(selectedQuiz(quiz, undefined)).length === 5, 'no selection means the whole bank, so old tests are unchanged');
 assert(selectedQuiz(quiz, []).sections.length === 0, 'an empty selection is a real answer: nothing is on the test');
+{
+  const cr = quizCreditLine(quiz, ['L-A', 'L-B']);
+  const want = quiz.sections.flatMap(s => s.questions).filter(q => q.id === 'L-A' || q.id === 'L-B').reduce((n, q) => n + q.points, 0);
+  assert(cr !== null && cr.max === want && cr.max > 0, 'credited questions come back as one line worth exactly what they were worth');
+  assert(quizCreditLine(quiz, undefined) === null && quizCreditLine(quiz, []) === null, 'nothing credited, no line');
+  assert(quizCreditLine(quiz, ['nope']) === null, 'an unknown id credits nothing');
+}
 const three = selectedQuiz(quiz, ['L-A', 'S1', 'S2']);
 assert(allIds(three).join() === 'L-A,S1,S2', 'only the ticked questions are on the test');
 assert(three.sections.length === 2 && three.sections[0].questions.length === 1, 'a section with nothing ticked drops off');

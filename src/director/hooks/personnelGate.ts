@@ -1,6 +1,9 @@
 import { useCurrentDirector } from '../currentDirector';
 import { isStaffMember } from './useDirectors';
 import { ORG } from '../../org';
+import { seesPayroll } from '../scopedRoles';
+
+declare const __ORG_PERSONNEL__: boolean;
 
 /**
  * Subscription gate shared by the paid-roster hooks (usePersonnel,
@@ -31,5 +34,6 @@ export function usePersonnelGate(): PersonnelGate {
   const me = useCurrentDirector();
   if (!ORG.features.personnel) return 'blocked';
   if (!me) return 'wait';
-  return isStaffMember(me) ? 'open' : 'blocked';
+  // The Personnel role (#aiso-roles) reads the paid roster too; a Librarian does not.
+  return (__ORG_PERSONNEL__ ? seesPayroll(me) : isStaffMember(me)) ? 'open' : 'blocked';
 }

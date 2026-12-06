@@ -109,7 +109,7 @@ export function PersonnelReports({ people, contacts, contracts, payments, onClos
         <div className="dir-drawer-body">
           <div className="dir-detail-section">
             <div className="dir-detail-section-title">Spreadsheets</div>
-            <p className="dir-field-hint">Open in Excel or Sheets. The payroll sheet has what each contract is worth, what has been paid, and how to pay the rest. Directors only, so keep the file private.</p>
+            <p className="dir-field-hint">Open in Excel or Sheets. The payroll sheet has what each contract is worth, what has been paid, and how to pay the rest. Admins and Personnel only, so keep the file private.</p>
             <div className="dir-contract-actions">
               <button className="dir-tool-btn" onClick={() => downloadCsv(`payroll-${todayStr()}.csv`, payrollCsv(contracts, payments, contacts))}>
                 <Download size={14} /> Payroll CSV

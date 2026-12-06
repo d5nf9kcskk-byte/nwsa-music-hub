@@ -153,6 +153,36 @@ export function selectedQuiz(quiz: QuizDefinition, selection?: string[]): QuizDe
   return { sections };
 }
 
+/** The grade line for points every student is given outright. */
+export const QUIZ_CREDIT_ID = 'credit:all';
+
+/**
+ * Questions taken off a test after it was set, and given to EVERYONE at full
+ * marks (`Assignment.quizCredited`). Dec 2026: Survey I Exam 3 lost its
+ * listening section when the teacher could not be in the room, and the rule
+ * was that it must not count against anybody AND the questions left must not
+ * count for more. Dropping them from `quizSelection` alone does the second
+ * wrong: the test would grade out of what is left. So they come back as ONE
+ * line worth what they were worth, seeded full. Read against the whole bank,
+ * not the selection, since a credited question is by definition not on it.
+ * null when nothing is credited.
+ */
+export function quizCreditLine(quiz: QuizDefinition, credited?: string[]): QuizGradeLine | null {
+  if (!credited?.length) return null;
+  const ids = new Set(credited);
+  let max = 0;
+  const titles: string[] = [];
+  for (const s of quiz.sections) {
+    const hit = s.questions.filter(q => ids.has(q.id));
+    if (hit.length === 0) continue;
+    max += hit.reduce((n, q) => n + q.points, 0);
+    titles.push(s.title);
+  }
+  return max > 0
+    ? { id: QUIZ_CREDIT_ID, label: `${titles.join(', ')} (full credit to everyone)`, max }
+    : null;
+}
+
 /** Points on the test as selected. */
 export function quizTotalPoints(quiz: QuizDefinition): number {
   return quiz.sections.reduce((total, s) => {

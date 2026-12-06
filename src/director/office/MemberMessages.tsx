@@ -12,8 +12,8 @@ import './office.css';
  * Director sees it. There is no player-to-player messaging here: the section
  * link points at a WhatsApp/WeChat/GroupMe group that lives elsewhere.
  */
-export function MemberMessages({ personnelId, section, cardStyle, titleStyle, mutedStyle }: {
-  personnelId: string; section: string; cardStyle: React.CSSProperties; titleStyle: React.CSSProperties; mutedStyle: React.CSSProperties;
+export function MemberMessages({ personnelId, section, mutedStyle }: {
+  personnelId: string; section: string; mutedStyle: React.CSSProperties;
 }) {
   const { messages, send } = useThread(personnelId, 'member');
   const { thread, markRead } = useMyThread(personnelId);
@@ -27,8 +27,8 @@ export function MemberMessages({ personnelId, section, cardStyle, titleStyle, mu
 
   return (
     <>
-      <section style={cardStyle} aria-labelledby="m-office">
-        <h2 id="m-office" style={titleStyle}>
+      <section aria-labelledby="m-office">
+        <h2 id="m-office">
           <MessageCircle size={14} /> Messages from the office
           {wasNew && <span className="off-badge" aria-label="New message">New</span>}
         </h2>
@@ -38,8 +38,8 @@ export function MemberMessages({ personnelId, section, cardStyle, titleStyle, mu
         <p style={{ ...mutedStyle, marginTop: 8 }}>For anything about pay, use this, not email.</p>
       </section>
       {link && linkOk(link) && (
-        <section style={cardStyle} aria-labelledby="m-chat">
-          <h2 id="m-chat" style={titleStyle}><Link2 size={14} /> {section} chat</h2>
+        <section aria-labelledby="m-chat">
+          <h2 id="m-chat"><Link2 size={14} /> {section} chat</h2>
           <a className="dir-tool-btn" style={{ minHeight: 44 }} href={link} target="_blank" rel="noopener noreferrer">Join your section chat</a>
           <p style={{ ...mutedStyle, marginTop: 8 }}>A group chat run by your section, outside the Hub. The office does not read it.</p>
         </section>

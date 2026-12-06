@@ -45,10 +45,11 @@ via `src/org/index.ts` (`ORG`). Rules:
 - The demo org is `asyo` (Alpharetta Symphony Youth Orchestra), Firebase
   project `asyo-hub-demo`, deployed to the `asyo-music-hub` Pages repo via
   `.github/workflows/deploy-demo.yml`. Setup: `docs/demo-asyo-setup.md`.
-- **AISO's site is published by hand. Publish only from a tree rebased onto
-  `origin/claude/aiso`**: an older checkout silently rolls back the live
-  Personnel screen and the fix that lets AISO's functions start (`e4b5825`).
-  Steps: `docs/aiso-setup.md`, "Publishing the site by hand".
+- **AISO's site is built from `main`** (since 2026-12-03): `deploy-aiso.yml`
+  runs hourly at :50 and on `gh workflow run deploy-aiso.yml --ref main`.
+  **Ship AISO work by merging `claude/aiso` into `main`.** A publish by hand
+  is overwritten by `main`'s next run; the by-hand steps in
+  `docs/aiso-setup.md` are only for a workflow that cannot run.
 - `scripts/seed-demo-org.mjs` must only ever write to `asyo-hub-demo`
   (it hard-aborts otherwise). NEVER seed `nwsa-hub` with demo data, and
   NEVER put real student data in any org's seed — demo people are fictional.
@@ -1398,17 +1399,29 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   payments come from the `memberHome` function through ONE projection,
   `src/shared/memberView.ts` (allowlists pinned by its self-check). Never
   loosen a pay-tier read rule for members.
-- **Parts are members-only Storage**, `members/parts/<pieceId>/<file>` (the
-  path `scripts/ingest-bottega-set.mjs` writes): any member or staff may read,
-  no client writes. Not per chair in the rule (two-document limit, and label
-  matching is word work); the app shows each player their chair's parts
-  (`partIsMine`).
+- **Parts are staff-only Storage; a player's own parts come from a function**
+  (#parts-guard, Dec 2026). `members/parts/<pieceId>/<file>` (the path
+  `scripts/ingest-bottega-set.mjs` writes) is `allow read: if isStaff()`, no
+  client writes. A member rule cannot be per chair (two-document limit, label
+  matching is word work) and Storage `read` includes LIST, so the old
+  member-read rule let any player list and download every rental part. The
+  `memberPart` function (personnelIndex.ts → `functions/src/memberPart.ts`)
+  takes `{ path }` with the member's Bearer token, asks `partAllowed()` in
+  `src/shared/memberView.ts` (the same `partsForPlayer()` answer the page
+  shows, on any concert the piece is on, with that concert's extra seats and
+  part changes; the path must be one of the piece's posted parts under
+  `members/parts/<pieceId>/`), and answers the PDF bytes (refused over 9 MB:
+  a 1st gen response is capped at 10 MB). Never a download URL. Staff,
+  including the Musician view preview, keep reading Storage directly. Pinned
+  by `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts` and the
+  member-sign-in emulator proof. Deploy order: functions FIRST, then storage
+  rules, or players lose their parts in between.
 - **Parts open in the in-app reader, and a part a player has opened stays on
   the device until sign-out** (#parts-reader). `member/PartReader.tsx`
   (pdf.js legacy, tap thirds / swipe / arrow keys, wake lock taken while open
   and dropped on close, refusals swallowed). Never a link or `window.open` to
   the PDF: a Home Screen app on iPhone can lose its way back (WebKit 290847).
-  The bytes live ONLY in IndexedDB `hub-member-parts` (`member/partStore.ts`),
+  The bytes (from `memberPart`) live ONLY in IndexedDB `hub-member-parts` (`member/partStore.ts`),
   keyed `<uid>|members/parts/...`; never Cache Storage, never the SW.
   `clearParts()` deletes the whole database on Sign out AND whenever auth
   goes null (AuthGate, personnel builds only). "Updated" = the kept copy's
@@ -1421,6 +1434,18 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `csp.selfcheck.mjs` pins worker-src when a `PartReader-*` chunk is built.
   Fixtures: the Flute 2 sample is drawn by `hooks/fixturePartPdf.ts` (pdf-lib,
   deterministic, its sha256 is on the fixture card).
+- **The player page has a menu, panels with an edge, and frost** (Grant,
+  2026-12-04: "really drab... a menu that shows up on the left... some
+  frostiness... a little definition so that not all of the sections blur
+  together"). `member/member.css` owns it: a rail from 1024px, a strip pinned
+  under the header below that, lit by scroll position, no `#hash` (Back stays
+  Back). Every `<section>` in `.dir-member-main` is a panel by STRUCTURE, so a
+  new card needs no class; never style one inline, which is how they lost
+  their edges to the glass. On this page only, `--dir-border` is a hairline
+  (the glass's "no ring" does not apply here) and panels take
+  `--glass-hero-fx` (AISO's panelBlur is 0). Next call is a
+  `.dir-today-card`, the look's hero pane. The Musician view hides `#root`
+  instead of laying an opaque sheet over it, which hid the colour field.
 - **Functions per org**: the school builds `functions/src/index.ts` with
   `npm run build`, exactly as before. A personnel org builds
   `functions/src/personnelIndex.ts` with `node functions/build-org.mjs <org>`
@@ -2543,6 +2568,13 @@ any change. Later sessions apply it page by page.
     was as its own copy and melts away. A drawer's copy sits over the REAL
     page, so its pane is the solid `--hub2-surface` (hub2Glass.css), or the
     page shows through it sharp with the form's words on top.
+  - **One tap motion, on the AISO player page only** (#tap-feel; Grant,
+    2026-12-06, picked "E, Liquid" from a tappable sample). A tapped button or
+    link squishes and settles over 900ms (`member/liquidTap.ts`, imported by
+    `MemberApp.tsx` alone, so the school never loads it). Transform only,
+    nothing for reduced motion, nothing inside a dialog (the parts reader turns
+    pages on taps). `hub2.selfcheck.ts` §7 pins all of it, and that it and the
+    dissolve are the only Web Animations in `src/`.
   - **Nothing at all** with the look off, reduced motion, reduced
     transparency, or a browser that cannot animate a backdrop filter: the page
     simply changes.

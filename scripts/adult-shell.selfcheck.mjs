@@ -52,7 +52,16 @@ const SCHOOL_TABS = [
   'lessons', 'myLessons', 'notes', 'assignments', 'juries', 'gradebook',
   'concertCheckin', 'readAloud', 'approvals', 'classes', 'college',
 ];
-const leaked = SCHOOL_TABS.filter(t => adultTabs.includes(t));
+// Three of them have an ADULT screen of their own (#aiso-take-roll,
+// #aiso-requests): the same tab id, a different screen. Allowed only while
+// the school screen is gated off and the adult one is wired in its place.
+const ADULT_VERSIONS = {
+  roll: [/tab === 'roll'\s+&& TakeRollPage &&/, /tab === 'roll'\s+&& !__ORG_PERSONNEL__ && <AttendanceTab/],
+  whosOut: [/tab === 'whosOut'\s+&& ServiceWhosOut &&/, /tab === 'whosOut'\s+&& !__ORG_PERSONNEL__ && <WhosOutView/],
+  requests: [/tab === 'requests'\s+&& \(__ORG_PERSONNEL__ && MemberRequestsView/],
+};
+const hasAdultVersion = t => (ADULT_VERSIONS[t] ?? []).length > 0 && ADULT_VERSIONS[t].every(re => re.test(shell));
+const leaked = SCHOOL_TABS.filter(t => adultTabs.includes(t) && !hasAdultVersion(t));
 assert(leaked.length === 0,
   `ADULT_TABS lists ${leaked.join(', ')} — a school screen, which opens empty in a personnel org.`);
 assert(adultTabs.includes('today') && adultTabs.includes('personnel'),
