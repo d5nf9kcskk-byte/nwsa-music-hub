@@ -1,14 +1,16 @@
 #!/usr/bin/env node
 /**
- * member-parts.mjs — read back, or take down, the members-only parts that
- * scripts/ingest-bottega-set.mjs put on a repertoire card.
+ * member-parts.mjs — read back, take down, or mark tacet the members-only
+ * parts on a repertoire card (scripts/ingest-bottega-set.mjs puts them up).
  *
  *   node scripts/member-parts.mjs check "<set folder>"
  *   node scripts/member-parts.mjs clear "<posted set folder>" [--change <field> <from> <to>]... [--dry-run]
+ *   node scripts/member-parts.mjs change <pieceId> --change <field> <from> <to>... [--dry-run]
+ *   node scripts/member-parts.mjs tacet <pieceId> [--dry-run]
  *   node scripts/member-parts.mjs --selfcheck
  *
- * Each folder holds a Bottega manifest.json (or has one in final/), the input
- * the ingest reads.
+ * A set folder holds a Bottega manifest.json (or has one in final/), the
+ * input the ingest reads. change and tacet are AISO's (its only Hub project).
  *
  * check, read-only: the card's memberParts, partsLicence and partsProof are
  *   exactly what the ingest writes for this manifest, and
@@ -20,18 +22,24 @@
  *   mode, because replacing parts players hold is Grant's call. This is the
  *   step his word sends, run through Bottega's one-key wrapper. It refuses,
  *   writing nothing, unless the card's memberParts are exactly the posted
- *   manifest's (or already gone: a re-run), nothing else sits under the
- *   prefix, and each --change field still reads <from> (or already <to>).
- *   Then ONE card write, preconditioned on the card being unchanged since the
- *   read: memberParts, partsLicence and partsProof deleted, the changes made.
- *   Then each object deleted, generation-matched. Then the read-back: those
- *   fields gone, the changes in, every other field intact, the prefix empty.
- *   The bucket keeps a deleted object 7 days (soft delete), so it can be
- *   restored that long.
+ *   manifest's (or already gone: a re-run) and nothing else sits under the
+ *   prefix. memberParts, partsLicence and partsProof are deleted, then each
+ *   object (generation-matched). The bucket keeps a deleted object 7 days
+ *   (soft delete), so it can be restored that long.
+ *
+ * change: text fields only, no parts touched.
+ * tacet: `tacet: true`, a placeholder the orchestra does not play (Grant,
+ *   2026-12-06; src/director/types.ts says what the app does with it).
+ *   Refused while the card carries posted parts.
+ *
+ * Every --change applies only while its field still reads <from> (already
+ * <to> is done, not refused). Every write is ONE card write, preconditioned on
+ * the card being unchanged since the read, then a read-back: the changes in,
+ * deleted fields gone, every other field intact, Storage as planned.
  *
  * Over REST: FIREBASE_SERVICE_ACCOUNT_JSON (aisymphony-hub only) if set, else
  * `gcloud auth print-access-token` under gcloud config `aiso`, so a check or a
- * dry run needs no key. A real clear REQUIRES the key, so only Grant's
+ * dry run needs no key. A real write REQUIRES the key, so only Grant's
  * one-key command writes. Never touches Newzik.
  */
 import { createHash } from 'node:crypto';
@@ -46,6 +54,19 @@ const OWNED = ['memberParts', 'partsLicence', 'partsProof'];
 const STAMP = ['updatedAt', 'updatedBy'];
 const entry = p => [p?.label, p?.role, p?.path, p?.sha256].join('|');
 const sameParts = (a, b) => JSON.stringify((a ?? []).map(entry)) === JSON.stringify((b ?? []).map(entry));
+const show = v => (v === undefined ? '(absent)' : JSON.stringify(v));
+
+/** Field changes, each from its expected old value. `tacet` is boolean: use tacetPlan. */
+export function changePlan(card, changes) {
+  const refused = [], sets = {};
+  for (const { field, from, to } of changes) {
+    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(field) || [...OWNED, ...STAMP, 'tacet'].includes(field)) refused.push(`--change ${field}: not a field this may change`);
+    else if (card?.[field] === to) continue;
+    else if (card?.[field] === from) sets[field] = to;
+    else refused.push(`${field} reads ${JSON.stringify(card?.[field])}, not ${JSON.stringify(from)}: changed since it was checked`);
+  }
+  return { refused, sets };
+}
 
 /** What a clear would do, and every reason it may not. `card` is the doc's data, or null. */
 export function clearPlan({ m, card, objects, changes = [] }) {
@@ -57,15 +78,18 @@ export function clearPlan({ m, card, objects, changes = [] }) {
   if (posted && !sameParts(posted, want)) {
     refused.push(`repertoire/${m.pieceId} holds ${posted.length} part(s) that are not this manifest's ${want.length}: not the posted set, so not cleared`);
   }
-  const sets = {};
-  for (const { field, from, to } of changes) {
-    if (!/^[A-Za-z][A-Za-z0-9]*$/.test(field) || [...OWNED, ...STAMP].includes(field)) refused.push(`--change ${field}: not a field this may change`);
-    else if (card?.[field] === to) continue;
-    else if (card?.[field] === from) sets[field] = to;
-    else refused.push(`${field} reads ${JSON.stringify(card?.[field])}, not ${JSON.stringify(from)}: changed since it was checked`);
-  }
+  const c = changePlan(card, changes);
+  refused.push(...c.refused);
   for (const o of objects) if (!paths.has(o.name)) refused.push(`Storage holds ${o.name}, which is not in this manifest`);
-  return { refused, drop: OWNED.filter(f => card && f in card), sets, deletes: objects };
+  return { refused, drop: OWNED.filter(f => card && f in card), sets: c.sets, deletes: objects };
+}
+
+/** Mark a card a tacet placeholder. A card players hold parts for is not one. */
+export function tacetPlan(card) {
+  const refused = [];
+  if (!card) refused.push('the card does not exist');
+  else if (card.memberParts?.length) refused.push(`it carries ${card.memberParts.length} posted part(s); a piece players have parts for is not tacet`);
+  return { refused, drop: [], sets: card?.tacet === true ? {} : { tacet: true }, deletes: [] };
 }
 
 /** [ok, text] rows: do the card and Storage hold exactly this set? `md5` maps path → base64 md5 of the file on disk. */
@@ -116,7 +140,7 @@ async function hub(project, write) {
     const { cert } = await import('firebase-admin/app');
     token = (await cert(sa).getAccessToken()).access_token;
   } else if (write) {
-    fail('A real clear needs the temporary key in FIREBASE_SERVICE_ACCOUNT_JSON (Bottega\'s one-key command sets it). Nothing was read or written.');
+    fail('A real write needs the temporary key in FIREBASE_SERVICE_ACCOUNT_JSON (Bottega\'s one-key command sets it). Nothing was read or written.');
   } else {
     try {
       token = execFileSync('gcloud', ['auth', 'print-access-token'], { env: { ...process.env, CLOUDSDK_ACTIVE_CONFIG_NAME: 'aiso' } }).toString().trim();
@@ -141,13 +165,13 @@ async function hub(project, write) {
     },
     // ponytail: one page (up to 1000 objects); a set is tens.
     objects: async prefix => (await (await go(`list ${prefix}`, `${GCS}?${new URLSearchParams({ prefix })}`)).json()).items ?? [],
-    patch: async (id, updateTime, sets, drop) => {
+    patch: async (id, updateTime, sets, drop, by) => {
       const q = new URLSearchParams();
       for (const f of [...Object.keys(sets), ...drop, ...STAMP]) q.append('updateMask.fieldPaths', f);
       q.append('currentDocument.updateTime', updateTime);
       // A masked field absent from `fields` is deleted: that is how drop works.
-      const fields = { updatedAt: { integerValue: String(Date.now()) }, updatedBy: { stringValue: 'Bottega clear' } };
-      for (const [k, v] of Object.entries(sets)) fields[k] = { stringValue: v };
+      const fields = { updatedAt: { integerValue: String(Date.now()) }, updatedBy: { stringValue: by } };
+      for (const [k, v] of Object.entries(sets)) fields[k] = typeof v === 'boolean' ? { booleanValue: v } : { stringValue: v };
       await go(`write repertoire/${id} (refused if the card changed since it was read)`, `${FS}/${id}?${q}`,
         { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
     },
@@ -155,8 +179,41 @@ async function hub(project, write) {
   };
 }
 
-async function clear(argv) {
-  const dry = argv.includes('--dry-run');
+/** Print the plan; unless dry, make it (one card write, then the deletes) and read it back. */
+async function apply(api, pieceId, got, p, { dry, by, prefix = '', asked = [] }) {
+  if (p.refused.length) fail(`REFUSED, nothing written:\n  - ${p.refused.join('\n  - ')}`);
+  const before = got.data;
+  for (const f of p.drop) console.log(f === 'memberParts' ? `  memberParts: ${before.memberParts.length} part(s), exactly the posted set's → DELETE` : `  ${f}: ${JSON.stringify(before[f])} → DELETE`);
+  if (prefix && !before.memberParts?.length) console.log('  memberParts: none on the card (already cleared)');
+  for (const f of new Set([...asked, ...Object.keys(p.sets)])) {
+    console.log(f in p.sets ? `  ${f}: ${show(before[f])} → ${show(p.sets[f])}` : `  ${f}: already ${show(before[f])}`);
+  }
+  if (prefix) {
+    console.log(`  gs://${api.bucket}/${prefix}: ${p.deletes.length} object(s) → DELETE${p.deletes.length ? '' : ' (none left)'}`);
+    for (const o of p.deletes) console.log(`    ${o.name.slice(prefix.length)}`);
+  }
+  if (dry) { console.log('  DRY RUN: nothing written.'); return; }
+
+  if (p.drop.length || Object.keys(p.sets).length) await api.patch(pieceId, got.updateTime, p.sets, p.drop, by);
+  for (const o of p.deletes) await api.remove(o);
+
+  const after = (await api.card(pieceId))?.data ?? {};
+  const left = prefix ? await api.objects(prefix) : [];
+  const wrong = [
+    ...p.drop.filter(f => f in after).map(f => `${f} is still on the card`),
+    ...Object.entries(p.sets).filter(([f, v]) => after[f] !== v).map(([f]) => `${f} did not change`),
+    ...Object.keys(before).filter(k => !STAMP.includes(k) && !p.drop.includes(k) && !(k in p.sets)
+      && JSON.stringify(before[k]) !== JSON.stringify(after[k])).map(k => `${k} changed, and was not asked to`),
+    ...left.map(o => `${o.name} is still in Storage`),
+  ];
+  if (wrong.length) fail(`READ-BACK FAILED:\n  - ${wrong.join('\n  - ')}`);
+  console.log(`  READ BACK repertoire/${pieceId}:`);
+  for (const f of p.drop) console.log(`    ${f}: gone`);
+  for (const f of Object.keys(p.sets)) console.log(`    ${f}: ${show(before[f])} → ${show(after[f])}`);
+  console.log(`    every other field intact${prefix ? `; gs://${api.bucket}/${prefix} is empty (${p.deletes.length} deleted)` : ''}`);
+}
+
+function parse(argv) {
   const changes = [], rest = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--change') {
@@ -165,44 +222,38 @@ async function clear(argv) {
       i += 3;
     } else if (argv[i] !== '--dry-run') rest.push(argv[i]);
   }
+  return { dry: argv.includes('--dry-run'), changes, rest };
+}
+
+async function clear(argv) {
+  const { dry, changes, rest } = parse(argv);
   if (rest.length !== 1) fail('usage: member-parts.mjs clear "<posted set folder>" [--change <field> <from> <to>]... [--dry-run]');
   const { dir, m } = readSet(rest[0]);
   const project = PROJECTS[m.tenant] ?? fail(`tenant "${m.tenant}" has no Hub project`);
   const api = await hub(project, !dry);
   const prefix = `members/parts/${m.pieceId}/`;
   const got = await api.card(m.pieceId);
-  const before = got?.data ?? null;
-  const objects = await api.objects(prefix);
-  const p = clearPlan({ m, card: before, objects, changes });
   console.log(`CLEAR repertoire/${m.pieceId} on ${project} (card last written ${got?.updateTime ?? 'never'})`);
   console.log(`  posted set: ${join(dir, 'manifest.json')}`);
-  if (p.refused.length) fail(`REFUSED, nothing written:\n  - ${p.refused.join('\n  - ')}`);
+  const p = clearPlan({ m, card: got?.data ?? null, objects: await api.objects(prefix), changes });
+  await apply(api, m.pieceId, got, p, { dry, by: 'Bottega clear', prefix, asked: changes.map(c => c.field) });
+}
 
-  const n = before.memberParts?.length ?? 0;
-  console.log(n ? `  memberParts: ${n} part(s), exactly the posted set's → DELETE` : '  memberParts: none on the card (already cleared)');
-  for (const f of p.drop.filter(f => f !== 'memberParts')) console.log(`  ${f}: ${JSON.stringify(before[f])} → DELETE`);
-  for (const c of changes) console.log(c.field in p.sets ? `  ${c.field}: ${JSON.stringify(c.from)} → ${JSON.stringify(c.to)}` : `  ${c.field}: already ${JSON.stringify(c.to)}`);
-  console.log(`  gs://${api.bucket}/${prefix}: ${objects.length} object(s) → DELETE${objects.length ? '' : ' (none left)'}`);
-  for (const o of objects) console.log(`    ${o.name.slice(prefix.length)}`);
-  if (dry) { console.log('  DRY RUN: nothing written.'); return; }
-
-  if (p.drop.length || Object.keys(p.sets).length) await api.patch(m.pieceId, got.updateTime, p.sets, p.drop);
-  for (const o of objects) await api.remove(o);
-
-  const after = (await api.card(m.pieceId))?.data ?? {};
-  const left = await api.objects(prefix);
-  const wrong = [
-    ...OWNED.filter(f => f in after).map(f => `${f} is still on the card`),
-    ...Object.entries(p.sets).filter(([f, v]) => after[f] !== v).map(([f]) => `${f} did not change`),
-    ...Object.keys(before).filter(k => ![...OWNED, ...STAMP].includes(k) && !(k in p.sets)
-      && JSON.stringify(before[k]) !== JSON.stringify(after[k])).map(k => `${k} changed, and was not asked to`),
-    ...left.map(o => `${o.name} is still in Storage`),
-  ];
-  if (wrong.length) fail(`READ-BACK FAILED:\n  - ${wrong.join('\n  - ')}`);
-  console.log(`  READ BACK repertoire/${m.pieceId}:`);
-  for (const f of p.drop) console.log(`    ${f}: gone`);
-  for (const f of Object.keys(p.sets)) console.log(`    ${f}: ${JSON.stringify(before[f])} → ${JSON.stringify(after[f])}`);
-  console.log(`    every other field intact; gs://${api.bucket}/${prefix} is empty (${objects.length} deleted)`);
+/** change and tacet: one card, no parts touched. */
+async function onCard(kind, argv) {
+  const { dry, changes, rest } = parse(argv);
+  if (rest.length !== 1 || !/^[a-z0-9][a-z0-9-]{0,99}$/.test(rest[0]) || (kind === 'change') !== (changes.length > 0)) {
+    fail('usage: member-parts.mjs change <pieceId> --change <field> <from> <to>... [--dry-run] | tacet <pieceId> [--dry-run]');
+  }
+  const [pieceId] = rest;
+  const api = await hub(PROJECTS.aiso, !dry);
+  const got = await api.card(pieceId);
+  console.log(`${kind.toUpperCase()} repertoire/${pieceId} on ${PROJECTS.aiso} (card last written ${got?.updateTime ?? 'never'})`);
+  const card = got?.data ?? null;
+  const p = kind === 'tacet' ? tacetPlan(card)
+    : { ...changePlan(card, changes), drop: [], deletes: [] };
+  if (!card && kind === 'change') p.refused.unshift('the card does not exist');
+  await apply(api, pieceId, got, p, { dry, by: `Bottega ${kind}`, asked: kind === 'tacet' ? ['tacet'] : changes.map(c => c.field) });
 }
 
 async function check(argv) {
@@ -258,6 +309,14 @@ function selfcheck() {
   assert(clearPlan({ m, card: posted, objects: objs, changes: [{ field: 'memberParts', from: '', to: '' }] }).refused.length === 1, 'an owned field refuses');
   assert(clearPlan({ m, card: null, objects: [] }).refused.some(r => r.includes('does not exist')), 'no card refuses');
 
+  // change: text only, from its old value; tacet is not text.
+  assert(changePlan({ instrumentation: 'old' }, [{ field: 'instrumentation', from: 'old', to: 'new' }]).sets.instrumentation === 'new', 'a text change plans');
+  assert(changePlan({ tacet: false }, [{ field: 'tacet', from: 'false', to: 'true' }]).refused.length === 1, 'tacet is refused as text');
+  // tacet: set once, refused on a card with posted parts or no card.
+  assert(tacetPlan({ title: 'Choir' }).sets.tacet === true && !tacetPlan({ title: 'Choir' }).refused.length, 'a card with no parts goes tacet');
+  assert(!Object.keys(tacetPlan({ title: 'Choir', tacet: true }).sets).length, 'already tacet is nothing to do');
+  assert(tacetPlan(posted).refused.length === 1 && tacetPlan(null).refused.length === 1, 'parts on the card, or no card, refuse');
+
   // check: the posted set passes; changed bytes, a missing or extra object, another proof each fail.
   const md5 = Object.fromEntries(objs.map(o => [o.name, o.md5Hash]));
   const bad = rows => rows.filter(([ok]) => !ok).length;
@@ -276,5 +335,6 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (cmd === '--selfcheck') selfcheck();
   else if (cmd === 'check') await check(args);
   else if (cmd === 'clear') await clear(args);
-  else fail('usage: member-parts.mjs check "<set folder>" | clear "<posted set folder>" [--change <field> <from> <to>]... [--dry-run] | --selfcheck');
+  else if (cmd === 'change' || cmd === 'tacet') await onCard(cmd, args);
+  else fail('usage: member-parts.mjs check "<set folder>" | clear "<posted set folder>" [--change <field> <from> <to>]... [--dry-run] | change <pieceId> --change <field> <from> <to>... [--dry-run] | tacet <pieceId> [--dry-run] | --selfcheck');
 }
