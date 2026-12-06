@@ -137,6 +137,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '')),
   [events, contracts, personnelId, today]);
   const next = calls[0];
+  // Concert-day screen: a call today leads with what a player needs in the hall.
+  const tonight = next?.date === today ? next : undefined;
 
   // My parts: pieces on my coming calls, the ones for my chair. A section I
   // double in on a concert (#doubling) adds its parts for that concert's
@@ -159,6 +161,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       })
       .filter(x => x.parts.length);
   }, [calls, pieces, person, view]);
+
+  const tonightParts = tonight ? myParts.filter(x => tonight.pieceIds?.includes(x.piece.id) || x.piece.eventIds?.includes(tonight.id)) : [];
 
   // Program (Grant, 2026-12-03): each coming concert's pieces, in order.
   const programs = useMemo(() => calls.filter(e => e.type === 'Concert')
@@ -347,14 +351,18 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
           <main className="dir-member-main">
             {error && <p role="alert" style={{ ...muted, color: '#b91c1c' }}>{error}</p>}
-            {!view && !error && <p style={muted}>Loading your details…</p>}
+            {!view && !error && (
+              <div className="dir-member-skel" role="status" aria-label="Loading your details">
+                <div style={{ width: '40%' }} /><div style={{ width: '75%', height: 28 }} /><div style={{ width: '55%' }} /><div style={{ width: '90%' }} />
+              </div>
+            )}
             {!preview && <InstallCoach />}
 
             {/* ── Next call: a .dir-today-card, so it is the look's hero pane
                  (its frost and its slow shine, hub2Glass.css §4) ── */}
-            <section className="dir-today-card dir-member-hero" aria-labelledby="m-next">
+            <section className={`dir-today-card dir-member-hero${tonight ? ' dir-member-tonight' : ''}`} aria-labelledby="m-next">
               <div>
-                <h2 id="m-next"><CalendarClock size={16} aria-hidden /> Next call</h2>
+                <h2 id="m-next"><CalendarClock size={16} aria-hidden /> {tonight ? (tonight.type === 'Concert' ? 'Concert today' : 'Today') : 'Next call'}</h2>
                 {!view ? null : !next ? (
                   <p style={muted}>No calls on the schedule for you yet.</p>
                 ) : (
@@ -369,6 +377,15 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       </div>
                     )}
                     {next.notes && <p className="dir-member-hero-notes">{next.notes}</p>}
+                    {tonightParts.length > 0 && (
+                      <div className="dir-member-tonight-parts" aria-label="Your parts for today">
+                        {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
+                          <button key={part.path} className="dir-tool-btn" onClick={() => { void openPart(part, piece.title); }} disabled={opening === part.path}>
+                            <FileDown size={14} /> {opening === part.path ? 'Opening…' : `${piece.title}: ${part.label}`}
+                          </button>
+                        )))}
+                      </div>
+                    )}
                     {calls.length > 1 && (
                       <ul className="dir-member-list" aria-label="After that">
                         {calls.slice(1, 6).map(e => (

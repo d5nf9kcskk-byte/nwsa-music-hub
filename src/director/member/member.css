@@ -51,7 +51,7 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--dir-border);
   border-radius: 999px;
@@ -217,3 +217,14 @@
     }
   }
 }
+
+/* ── W3c (Dec 2026): skeleton, concert-day card, 44px targets. Static: no
+   shimmer, because #hub2-motion allows no animation beyond the dissolve. ── */
+.dir-member-skel { display: grid; gap: 12px; padding: 18px; margin: 0 0 18px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-surface); }
+.dir-member-skel > div { height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--dir-text) 10%, transparent); }
+.dir-member-tonight-parts { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 14px; }
+.dir-member-tonight .dir-member-hero-title { font-size: 34px; }
+.dir-member-tonight .dir-member-hero-when { font-size: 20px; }
+.dir-member-tonight .dir-member-call { font-size: 16px; }
+.dir-member .dir-header-icon-btn { width: 44px; height: 44px; }
+.dir-member .dir-tool-btn { min-height: 44px; }
