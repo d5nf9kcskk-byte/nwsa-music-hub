@@ -9,7 +9,7 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor, partBookEntries, type BookEntry } from './concertRoster.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat } from './doubling.ts';
 import type { Contract, Personnel } from '../types.ts';
@@ -89,5 +89,17 @@ assert(playingFeeCents(mk, [], true) === 31000, 'a doubling line with no seat st
 assert(cartageCents(withCartage(lines, 4500)) === 4500 && withCartage(lines, 4500).length === 2, 'cartage changes in place');
 assert(!withCartage(lines, 0).some(l => l.type === 'Cartage') && !withDoubling(lines, 2, '', 0).some(l => l.type === 'Doubling'), '0 removes the line');
 assert(!cartageIsOneAmount([...lines, { id: 'c2', type: 'Cartage', amountCents: 100, basis: 'one-time' }]), 'two cartage lines are not one amount');
+
+// Part book (#part-books): my parts in program order, a TACET page where a tacet
+// piece falls; a piece with nothing for me is skipped; TACET pages alone are no book.
+const prog = [
+  { id: 'ov', title: 'Overture' }, { id: 'ch', title: 'Choral Pieces', composer: 'Various', tacet: true },
+  { id: 'wz', title: 'Waltz' }, { id: 'mr', title: 'March' }, { id: 'gs', title: 'Gospel', tacet: true },
+];
+const shown = (book: BookEntry<string>[]) => book.map(e => ('part' in e ? `${e.pieceTitle}:${e.part}` : `TACET ${e.pieceTitle}`)).join('|');
+const mine = new Map([['wz', ['Flute 1']], ['ov', ['Flute 1', 'Flute 2']]]);
+assert(shown(partBookEntries(prog, mine)) === 'Overture:Flute 1|Overture:Flute 2|TACET Choral Pieces|Waltz:Flute 1|TACET Gospel', `book: ${shown(partBookEntries(prog, mine))}`);
+assert(partBookEntries(prog, new Map()).length === 0, 'TACET pages alone are no book');
+assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], ['wz', ['Flute 1']]]))) === 'TACET Choral Pieces|Waltz:Flute 1', 'tacet wins over a stray part');
 
 console.log('concertRoster self-check: all pass');

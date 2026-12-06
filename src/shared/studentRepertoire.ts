@@ -28,7 +28,8 @@ import { pieceEnsembleIds } from './pureRules.ts';
 import { pieceChartsFor } from './concertRosters.ts';
 
 /** Pieces linked to an event from either direction: the event's `pieceIds`
- *  (in program order), then any piece that names the event in `eventIds`. */
+ *  (in program order), then any piece that names the event in `eventIds`.
+ *  A `tacet` placeholder is not repertoire and is left out. */
 export function eventPieces(
   e: Pick<CalendarEvent, 'id' | 'pieceIds'>,
   piecesById: Record<string, RepertoirePiece>,
@@ -36,7 +37,7 @@ export function eventPieces(
   const ordered = (e.pieceIds ?? []).map(id => piecesById[id]).filter(Boolean);
   const seen = new Set(ordered.map(p => p.id));
   const extra = Object.values(piecesById).filter(p => !seen.has(p.id) && (p.eventIds ?? []).includes(e.id));
-  return [...ordered, ...extra];
+  return [...ordered, ...extra].filter(p => !p.tacet);
 }
 
 /** What `studentExpectation()` says about this student on this event. */

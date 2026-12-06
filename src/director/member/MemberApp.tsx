@@ -17,7 +17,7 @@ import {
 import { memberView, partsForPlayer, playerSeats, type MemberView } from '../../shared/memberView';
 import { clearParts, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds, seatLabel } from '../personnel/personnelOrder';
-import { concertPieces } from '../personnel/concertRoster';
+import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
 import { contractTotalCents, formatCents, paidCents, payState } from '../personnel/contractMoney';
 import { formatDate, formatTime, formatTimeRange, todayStr } from '../utils';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel } from '../types';
@@ -165,26 +165,32 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
   const tonightParts = tonight ? myParts.filter(x => tonight.pieceIds?.includes(x.piece.id) || x.piece.eventIds?.includes(tonight.id)) : [];
 
-  // Program (Grant, 2026-12-03): each coming concert's pieces, in order.
+  // Program (Grant, 2026-12-03): each coming concert's pieces, in order. A
+  // tacet placeholder is not repertoire (Grant, 2026-12-06).
   const programs = useMemo(() => calls.filter(e => e.type === 'Concert')
-    .map(c => ({ concert: c, list: concertPieces(pieces, c) }))
+    .map(c => ({ concert: c, list: concertPieces(pieces, c).filter(p => !p.tacet) }))
     .filter(x => x.list.length), [calls, pieces]);
 
-  // Part books (#part-books): per coming concert, my parts in program order, one PDF.
-  const books = useMemo(() => calls.filter(e => e.type === 'Concert').map(c => ({
-    concert: c,
-    parts: concertPieces(myParts.map(x => ({ ...x.piece, x })), c).flatMap(p => p.x.parts.map(part => ({ part, pieceTitle: p.title }))),
-  })).filter(b => b.parts.length), [calls, myParts]);
+  // Part books (#part-books): per coming concert, my parts in program order, one
+  // PDF, with a TACET page where a piece the orchestra does not play falls.
+  const books = useMemo(() => {
+    const mine = new Map(myParts.map(x => [x.piece.id, x.parts]));
+    return calls.filter(e => e.type === 'Concert')
+      .map(c => ({ concert: c, parts: partBookEntries(concertPieces(pieces, c), mine) }))
+      .filter(b => b.parts.length);
+  }, [calls, pieces, myParts]);
 
-  async function openBook(c: CalendarEvent, parts: { part: { path: string; label: string; sha256?: string }; pieceTitle: string }[]) {
+  async function openBook(c: CalendarEvent, parts: BookEntry<{ path: string; label: string; sha256?: string }>[]) {
     setPartError('');
     setOpening(`book:${c.id}`);
     const title = `${c.title || 'Concert'}: part book`;
     if (!preview) recordActivity('part.open', title);
     try {
-      const { PDFDocument } = await import('pdf-lib');
+      const [{ PDFDocument }, { addTacetPage }] = await Promise.all([import('pdf-lib'), import('./tacetPage')]);
       const book = await PDFDocument.create();
-      for (const { part, pieceTitle } of parts) {
+      for (const entry of parts) {
+        if ('tacet' in entry) { await addTacetPage(book, entry.pieceTitle, entry.composer); continue; }
+        const { part, pieceTitle } = entry;
         const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
         let bytes = kept && !isUpdated(kept, part.sha256) ? kept.bytes : undefined;
         if (!bytes) {
@@ -481,7 +487,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 <div key={concert.id} className="dir-member-row">
                   <div>
                     <div className="dir-member-row-title">{concert.title || 'Concert'}</div>
-                    <div style={muted}>{formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })} · all {parts.length} parts, program order</div>
+                    <div style={muted}>{formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })} · all {parts.filter(e => 'part' in e).length} parts, program order</div>
                   </div>
                   <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openBook(concert, parts); }} disabled={opening === `book:${concert.id}`}>
                     <FileDown size={14} /> {opening === `book:${concert.id}` ? 'Building…' : 'Part book'}

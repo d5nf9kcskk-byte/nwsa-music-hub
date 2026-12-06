@@ -2,7 +2,7 @@
 // Run: npx tsx --import ./scripts/vite-defines-shim.mjs src/shared/studentRepertoire.selfcheck.ts
 import assert from 'node:assert/strict';
 import type { CalendarEvent, RepertoirePiece, SeatingChart } from '../director/types';
-import { studentEventPieces } from './studentRepertoire';
+import { studentEventPieces, eventPieces } from './studentRepertoire';
 
 const piece = (id: string, ensembleIds: string[], extra: Partial<RepertoirePiece> = {}) =>
   ({ id, title: id, ensembleIds, order: 0, ...extra }) as RepertoirePiece;
@@ -43,5 +43,9 @@ const chart = (seated: string[]) => ({
 const exp = { expected: true, attendanceOnly: false, ensembleIds: ['symphony'] };
 assert.ok(!ids(studentEventPieces('ava', concert, exp, piecesById, [chart(['ben'])])).includes('mozart'));
 assert.ok(ids(studentEventPieces('ava', concert, exp, piecesById, [chart(['ava'])])).includes('mozart'));
+
+// A tacet placeholder (Grant, 2026-12-06) keeps no place in a listing, from either direction.
+const tacetById = { a: piece('a', []), t: piece('t', [], { tacet: true, eventIds: ['c'] }), u: piece('u', [], { tacet: true }) };
+assert.deepEqual(eventPieces({ id: 'c', pieceIds: ['u', 'a'] }, tacetById).map(p => p.id), ['a']);
 
 console.log('studentRepertoire self-check: ok');

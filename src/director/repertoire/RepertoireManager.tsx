@@ -170,6 +170,9 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
           <FileMusic size={14} aria-hidden />{p.memberParts.length}
         </span>
       ) : null}
+      {p.tacet ? (
+        <span className="dir-rep-parts" title="Placeholder: the orchestra does not play it. Not listed on concerts; a TACET page in part books.">Tacet</span>
+      ) : null}
       <button className="dir-icon-btn" onClick={e => { e.stopPropagation(); setEditing(p); }} aria-label="Edit">
         <Pencil size={16} />
       </button>

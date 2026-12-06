@@ -14,6 +14,7 @@ import { formatTimeRange, eventPieceDuration, eventPieceMovements, pieceEnsemble
 import { fmtFullDate } from '../shared/dates';
 import { printViaPopup } from '../shared/printPopup';
 import { concertChartFor, pieceChartsFor, seatsPlaying } from '../shared/concertRosters';
+import { eventPieces } from '../shared/studentRepertoire';
 import type { Ensemble, RepertoirePiece, SeatingChart } from '../director/types';
 import './programTemplate.css';
 import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
@@ -74,13 +75,7 @@ export function PublicProgram() {
   const eventsById = useMemo(() => Object.fromEntries(events.map(e => [e.id, e])), [events]);
   const studentName = (sid: string) => students.find(s => s.id === sid)?.name ?? '—';
 
-  const programPieces = useMemo(() => {
-    if (!event) return [];
-    const ordered = (event.pieceIds ?? []).map(pid => piecesById[pid]).filter(Boolean) as RepertoirePiece[];
-    const seen = new Set(ordered.map(p => p.id));
-    const extra = pieces.filter(p => !seen.has(p.id) && (p.eventIds ?? []).includes(event.id));
-    return [...ordered, ...extra];
-  }, [event, piecesById, pieces]);
+  const programPieces = useMemo(() => (event ? eventPieces(event, piecesById) : []), [event, piecesById]);
 
   // Repertoire grouped by the performing ensemble (#program-template): each
   // ensemble's block ends with its "Ensemble Name / conductor" byline, the

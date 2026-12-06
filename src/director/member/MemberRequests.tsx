@@ -27,7 +27,7 @@ export function MemberRequests({ personnelId, personnelName, calls, pieces, prev
   const [sent, setSent] = useState(false);
 
   const pieceIds = new Set(calls.flatMap(e => e.pieceIds ?? []));
-  const myPieces = pieces.filter(p => pieceIds.has(p.id));
+  const myPieces = pieces.filter(p => pieceIds.has(p.id) && !p.tacet); // a tacet placeholder has no part to ask for
   const options = kind === 'timeOff'
     ? calls.map(e => ({ id: e.id, label: serviceLabel(e) }))
     : myPieces.map(p => ({ id: p.id, label: p.title }));

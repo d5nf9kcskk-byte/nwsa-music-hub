@@ -110,6 +110,27 @@ export function concertPieces<T extends Pick<RepertoirePiece, 'id' | 'eventIds'>
     .sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
 }
 
+/** One page run of a player's part book: a part of theirs, or a TACET placeholder. */
+export type BookEntry<P> = { part: P; pieceTitle: string } | { tacet: true; pieceTitle: string; composer?: string };
+
+/**
+ * A player's part book for one concert (#part-books): `program` is the
+ * concert's pieces in order (`concertPieces`), `mine` this player's parts by
+ * piece id. Their parts in program order, and a TACET placeholder where a
+ * `tacet` piece falls, so the book shows where the orchestra sits out (Grant,
+ * 2026-12-06). Empty when the player has no part on the concert: a book of
+ * TACET pages alone is no book.
+ */
+export function partBookEntries<P>(
+  program: Pick<RepertoirePiece, 'id' | 'title' | 'composer' | 'tacet'>[],
+  mine: ReadonlyMap<string, P[]>,
+): BookEntry<P>[] {
+  const out = program.flatMap<BookEntry<P>>(p => p.tacet
+    ? [{ tacet: true, pieceTitle: p.title, composer: p.composer }]
+    : (mine.get(p.id) ?? []).map(part => ({ part, pieceTitle: p.title })));
+  return out.some(e => 'part' in e) ? out : [];
+}
+
 /** The parts of this concert's pieces for this player's seats (`playerSeats`:
  *  roster row plus doubles), through the player page's own `partsForPlayer`. */
 export function partsFor(
