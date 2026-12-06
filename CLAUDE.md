@@ -2568,6 +2568,13 @@ any change. Later sessions apply it page by page.
     was as its own copy and melts away. A drawer's copy sits over the REAL
     page, so its pane is the solid `--hub2-surface` (hub2Glass.css), or the
     page shows through it sharp with the form's words on top.
+  - **One tap motion, on the AISO player page only** (#tap-feel; Grant,
+    2026-12-06, picked "E, Liquid" from a tappable sample). A tapped button or
+    link squishes and settles over 900ms (`member/liquidTap.ts`, imported by
+    `MemberApp.tsx` alone, so the school never loads it). Transform only,
+    nothing for reduced motion, nothing inside a dialog (the parts reader turns
+    pages on taps). `hub2.selfcheck.ts` §7 pins all of it, and that it and the
+    dissolve are the only Web Animations in `src/`.
   - **Nothing at all** with the look off, reduced motion, reduced
     transparency, or a browser that cannot animate a backdrop filter: the page
     simply changes.
