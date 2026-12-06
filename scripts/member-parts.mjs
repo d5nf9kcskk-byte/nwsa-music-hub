@@ -56,6 +56,9 @@ const STAMP = ['updatedAt', 'updatedBy'];
 const entry = p => [p?.label, p?.role, p?.path, p?.sha256].join('|');
 const sameParts = (a, b) => JSON.stringify((a ?? []).map(entry)) === JSON.stringify((b ?? []).map(entry));
 const show = v => (v === undefined ? '(absent)' : JSON.stringify(v));
+// Firestore REST returns a map's keys in no fixed order (seen 2026-12-06): compare with keys sorted.
+export const canon = v => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
 
 /** Field changes, each from its expected old value. An absent field reads as "";
  *  a change to "" deletes the field. `tacet` is boolean: use tacetPlan. */
@@ -209,7 +212,7 @@ async function apply(api, pieceId, got, p, { dry, by, prefix = '', asked = [] })
     ...p.drop.filter(f => f in after).map(f => `${f} is still on the card`),
     ...Object.entries(p.sets).filter(([f, v]) => after[f] !== v).map(([f]) => `${f} did not change`),
     ...Object.keys(before).filter(k => !STAMP.includes(k) && !p.drop.includes(k) && !(k in p.sets)
-      && JSON.stringify(before[k]) !== JSON.stringify(after[k])).map(k => `${k} changed, and was not asked to`),
+      && canon(before[k]) !== canon(after[k])).map(k => `${k} changed, and was not asked to`),
     ...left.map(o => `${o.name} is still in Storage`),
   ];
   if (wrong.length) fail(`READ-BACK FAILED:\n  - ${wrong.join('\n  - ')}`);
@@ -330,6 +333,9 @@ function selfcheck() {
   assert(tacetPlan({ title: 'Choir' }).sets.tacet === true && !tacetPlan({ title: 'Choir' }).refused.length, 'a card with no parts goes tacet');
   assert(!Object.keys(tacetPlan({ title: 'Choir', tacet: true }).sets).length, 'already tacet is nothing to do');
   assert(tacetPlan(posted).refused.length === 1 && tacetPlan(null).refused.length === 1, 'parts on the card, or no card, refuse');
+
+  assert(canon({ a: 1, b: { d: [{ y: 1, x: 2 }], c: 2 } }) === canon({ b: { c: 2, d: [{ x: 2, y: 1 }] }, a: 1 }), 'key order never counts');
+  assert(canon([1, 2]) !== canon([2, 1]), 'array order still counts');
 
   // check: the posted set passes; changed bytes, a missing or extra object, another proof each fail.
   const md5 = Object.fromEntries(objs.map(o => [o.name, o.md5Hash]));
