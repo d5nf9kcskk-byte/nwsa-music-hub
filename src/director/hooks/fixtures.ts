@@ -1,5 +1,5 @@
 import { slotDefsToOptions } from '../../shared/signupSlotTimes';
-import type { Assignment, CalendarEvent, ConcertExcusal, Ensemble, LibraryDocument, RepertoirePiece, RosterOverride, SeatingChart, SignupForm, SignupSlotDef, Student } from '../types';
+import type { Assignment, CalendarEvent, ConcertExcusal, Ensemble, LibraryDocument, RepertoirePiece, RosterOverride, SeatingChart, SignupForm, SignupResponse, SignupSlotDef, Student } from '../types';
 import { ADULT_DOCUMENTS, ADULT_ENSEMBLES, ADULT_EVENTS, ADULT_PIECES, ADULT_SIGNUPS } from './fixturesAdult';
 
 /**
@@ -338,6 +338,15 @@ const FX_WORKS = [
   'Claudio Monteverdi, L\'Orfeo, "Tu se\' morta"',
   'Giovanni Pierluigi da Palestrina, Missa Papae Marcelli, Kyrie',
 ];
+/** Two turned-in field trip forms (one with a signed PDF), so the
+ *  chaperone roster (#trip-arrivals) shows both states locally. */
+export const FIXTURE_SIGNUP_RESPONSES: SignupResponse[] = __ORG_PERSONNEL__ ? [] : [
+  { id: 'fx-resp-1', formId: 'fx-signup-fieldtrip', studentId: 'fx-s1', studentName: 'Alvarez, Maria', grade: '11th', instrument: 'Violin',
+    signedPdfPath: 'signupSignedForms/fx-signup-fieldtrip/fx-s1/form.pdf', submittedAt: 1_700_000_100_000, status: 'submitted' },
+  { id: 'fx-resp-2', formId: 'fx-signup-fieldtrip', studentId: 'fx-s7', studentName: 'Garcia, Mateo', grade: '11th', instrument: 'Bass',
+    submittedAt: 1_700_000_200_000, status: 'submitted' },
+];
+
 export const FIXTURE_ASSIGNMENTS: Assignment[] = [
   {
     id: 'fx-exam', title: 'Survey Music History 1 - Exam 3', type: 'Written Test',
