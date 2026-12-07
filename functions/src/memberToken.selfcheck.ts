@@ -29,6 +29,8 @@ check(!memberSignInHonoured(claims('password'), { ...MEMBER, boundUid: '' }), 'n
 check(!memberSignInHonoured(claims('password'), { ...MEMBER, roles: ['director'] }), 'a password on a STAFF entry is refused');
 check(!memberSignInHonoured(claims('password'), { ...MEMBER, googleSub: 'g-ana' }), 'when the entry names a Google identity, the account must still have it');
 check(memberSignInHonoured(claims('password', {}, ['g-ana']), { ...MEMBER, googleSub: 'g-ana' }), 'and with it, it is honoured');
+check(!memberSignInHonoured(claims('password'), { ...MEMBER, googleSub: null }) && !memberSignInHonoured(claims('password'), { ...MEMBER, googleSub: 7 }), 'a googleSub that is present but not text is refused, as the rules refuse it');
+check(memberSignInHonoured(claims('password'), { ...MEMBER, googleSub: '' }), 'an empty googleSub reads as none, as the rules read it');
 check(memberSignInHonoured(claims('google.com', {}, ['g-ana']), { ...MEMBER, googleSub: 'g-ana' }), 'a member\'s bound Google sign-in is honoured (staffToken\'s test)');
 check(!memberSignInHonoured(claims('google.com', {}, ['g-ana']), { ...MEMBER }), 'an unbound Google sign-in is not');
 for (const p of ['anonymous', 'custom', 'phone', 'emailLink', '', undefined]) check(!memberSignInHonoured(claims(p), MEMBER), `"${p}" is refused`);

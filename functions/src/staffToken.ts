@@ -18,6 +18,10 @@
  *     after setting a password on it (`passwordSet`). Never on a member
  *     entry: a player is not staff (memberToken.ts is their test). When
  *     the entry also names a Google identity, the account must still have it.
+ *     The school's rules have this arm; a personnel org's GENERATED rules
+ *     (scripts/gate-rules.mjs) do not, so it is honoured only when the caller
+ *     says so (`staffPasswords`): index.ts passes it for the school's org
+ *     only, personnelIndex.ts never does, and the default is off.
  *   • Anything else is refused. A new way of signing in gets a clause here,
  *     and in both rules files, on purpose, or it gets nothing.
  *
@@ -39,6 +43,25 @@ export interface StaffClaims {
 
 export type DirectorData = Record<string, unknown>;
 
+export interface SignInOptions {
+  /**
+   * Honour the school's staff password arm (#password-sign-in). True only
+   * where the deployed rules have that arm: the school's org, never a
+   * personnel org (whose generated rules drop it). Absent = off.
+   */
+  staffPasswords?: boolean;
+}
+
+/**
+ * The entry's Google identity as the rules read it: `d.get('googleSub', '')`
+ * gives '' only when the field is ABSENT. A field that is present but not a
+ * string (null included) is not "no Google identity": it matches no token,
+ * so the rules refuse it, and so does this.
+ */
+export function entryGoogleSub(d: DirectorData): unknown {
+  return d.googleSub === undefined ? '' : d.googleSub;
+}
+
 /** isBoundAccount() from the rules files: the session is on the one account the entry names. */
 function isBoundAccount(claims: StaffClaims, director: DirectorData | undefined): boolean {
   const boundUid = director?.boundUid;
@@ -59,17 +82,17 @@ function boundPasswordSignIn(claims: StaffClaims, director: DirectorData | undef
   if (!isBoundAccount(claims, director) || director?.passwordSet !== true || director.staffPassword !== true) return false;
   const roles = director.roles;
   if (Array.isArray(roles) && roles.length === 1 && roles[0] === 'member') return false;
-  const googleSub = director.googleSub ?? '';
+  const googleSub = entryGoogleSub(director);
   if (googleSub === '') return true;
   const ids = claims.firebase?.identities?.['google.com'];
   return typeof googleSub === 'string' && Array.isArray(ids) && ids.includes(googleSub);
 }
 
 /** honouredSignIn() from the rules files. */
-export function signInHonoured(claims: StaffClaims, director: DirectorData | undefined): boolean {
+export function signInHonoured(claims: StaffClaims, director: DirectorData | undefined, opts: SignInOptions = {}): boolean {
   const provider = claims.firebase?.sign_in_provider;
   if (provider === 'google.com') return boundGoogleSignIn(claims, director);
-  if (provider === 'password') return boundPasswordSignIn(claims, director);
+  if (provider === 'password') return opts.staffPasswords === true && boundPasswordSignIn(claims, director);
   return false;
 }
 
@@ -81,12 +104,13 @@ export function signInHonoured(claims: StaffClaims, director: DirectorData | und
 export async function staffFromToken(
   claims: StaffClaims,
   loadDirector: (email: string) => Promise<DirectorData | undefined>,
+  opts: SignInOptions = {},
 ): Promise<{ email: string; director: DirectorData | undefined } | null> {
   if (claims.email_verified !== true || !claims.email) return null;
   const director = await loadDirector(claims.email);
   // Not on the list at all: hand back no entry, and the caller's role check
   // refuses it exactly as it always did.
   if (!director) return { email: claims.email, director: undefined };
-  if (!signInHonoured(claims, director)) return null;
+  if (!signInHonoured(claims, director, opts)) return null;
   return { email: claims.email, director };
 }

@@ -922,8 +922,11 @@ function isOwnerDoc(d: Record<string, unknown> | undefined): boolean {
 async function staffFromIdToken(idToken: string) {
   try {
     const decoded = await getAuth().verifyIdToken(idToken);
+    // (#password-sign-in) The staff password arm is in the school's rules
+    // only; a personnel org bundles this file too, and its rules drop it.
     return await staffFromToken(decoded, async email =>
-      (await getFirestore().doc(`directors/${email}`).get()).data());
+      (await getFirestore().doc(`directors/${email}`).get()).data(),
+    { staffPasswords: !(ORG.features as { personnel?: boolean }).personnel });
   } catch {
     return null;
   }

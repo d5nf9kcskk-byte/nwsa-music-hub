@@ -1396,7 +1396,13 @@ person, made afresh by the server, named on their entry.
   the school's staff store writes (`isBoundStaffPassword`, and the same
   test in `staffToken.ts`); a member entry is the #member-sign-in arm and is
   never a staff sign-in. AISO's generated rules (`scripts/gate-rules.mjs`)
-  drop the staff arm entirely. There is no switch on this arm.
+  drop the staff arm entirely, and so do its functions: `staffToken.ts`
+  honours the staff arm only when the caller passes `staffPasswords`, which
+  `index.ts` does only when its bundle is not a personnel org's (AISO bundles
+  `index.ts` too) and `personnelIndex.ts` never does. A player with a
+  password only who signs in with Google gets "other-account" and is sent to
+  the office (Personnel: Remove sign-in, then Invite), never to a Directors
+  screen they cannot see. There is no switch on this arm.
   `passwordSet` and `staffPassword` are record fields: no browser may set or
   alter them (`bindingGuard`); the Owner may remove them from someone else's
   entry ("Remove password" on the Directors screen), and a re-Add carries

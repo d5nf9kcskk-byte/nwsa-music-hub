@@ -503,6 +503,7 @@ for (const [label, existing] of [
     && /else if \(busy\) refuse\(503, 'The Hub was still finishing something else for you\. Your link has not been used\. Wait a minute and open it again\.'\);/.test(sComplete),
   'completing has one success answer, one "too many tries" answer, one "busy, your link still works" answer in words of its own, and exactly one answer for every other failure');
   check(!/outcome\.status === '(weak|expired)'/.test(sComplete), 'and it does not tell the caller WHY it failed');
+  check(sComplete.includes("limited = outcome.status === 'limited';") && sComplete.includes("busy = outcome.status === 'busy';"), 'the school: each of the two "your link still works" answers is given for its own reason only');
   const index = noComments(readFileSync(resolve(here, 'personnelIndex.ts'), 'utf8'));
   const at = index.indexOf('export const passwordSetup');
   const handler = index.slice(at, index.indexOf('\n});', at));
@@ -526,6 +527,7 @@ for (const [label, existing] of [
   const complete = handler.slice(handler.indexOf("action === 'complete'"), handler.lastIndexOf("refuse(400, 'That did not reach"));
   check((complete.match(/refuse\(/g) ?? []).length === 3 && (complete.match(/res\.status\(/g) ?? []).length === 1 && !/outcome\.status === '(weak|expired)'/.test(complete),
     'completing has one success answer, "too many tries", "busy", and one answer for every other failure, never saying why');
+  check(complete.includes("limited = outcome.status === 'limited';") && complete.includes("busy = outcome.status === 'busy';"), 'players: each of the two "your link still works" answers is given for its own reason only');
   const home = squash(index.slice(index.indexOf('export const memberHome'), index.indexOf('export const memberPart')));
   check(/const member = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => memberFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(home) && home.indexOf("if (!member) { refuse(401") < home.indexOf('db.doc(`personnel/'),
     'memberHome reads nothing until the token is a member sign-in the rules would honour');
@@ -546,6 +548,12 @@ for (const [label, existing] of [
   const take = squash(store.slice(store.indexOf('async takeToken('), store.indexOf('async sendMail(')));
   check(take.startsWith('async takeToken(id, now) { return db.runTransaction(async tx => {') && /tx\.delete\(ref\);/.test(take),
     'a link is read and used up inside ONE transaction');
+  check(/const snap = await tx\.get\(ref\);/.test(take) && !/\bdb\.doc\([^)]*\)\.(get|delete)\(/.test(take),
+    'and nothing in it reads or deletes outside that transaction, so of several tries at once exactly one finds it');
+  const allow = squash(store.slice(store.indexOf('async allow('), store.lastIndexOf('newToken,')));
+  check(allow.startsWith('async allow(key, max, windowMs) { return db.runTransaction(async tx => {'), 'a limit is counted inside one transaction too');
+  check(/async peekToken\(id\) \{ const snap = await db\.doc\(`passwordSetup\/\$\{id\}`\)\.get\(\);/.test(squash(store)) && !/peekToken[\s\S]{0,200}\.delete\(/.test(store.slice(store.indexOf('async peekToken('), store.indexOf('async takeToken('))),
+    'looking up whose link it is reads and does not use it up');
   const core = noComments(readFileSync(resolve(here, 'passwordSetup.ts'), 'utf8'));
   for (const [name, src] of [['passwordSetup.ts', core], ['passwordSetupStore.ts', store]] as const) {
     check(!/console\./.test(src), `${name} logs nothing at all`);
@@ -562,6 +570,14 @@ for (const [label, existing] of [
     'an invitation touches no account and no record, skips the inbox\'s own caps and keeps the mailbox\'s');
   check(/const uid = await freshAccount\(deps\.auth, \{/.test(completeFn) && !/deps\.auth\.(createUser|updateUser|deleteUser|getUserByEmail)/.test(core),
     'the account is made through freshAccount and no other way');
+  check(/\.\.\.\(googleSub \? \{ google: \{ providerId: 'google\.com', uid: googleSub, email \} \} : \{\}\)/.test(completeFn) && /const googleSub = typeof director\.googleSub === 'string' \? director\.googleSub : '';/.test(completeFn),
+    'and the only Google identity it can attach is the one the entry names');
+  const lockAt = completeFn.indexOf('await deps.lock(email, async ()');
+  const locked = completeFn.slice(lockAt);
+  check(lockAt > 0 && completeFn.indexOf('deps.peekToken(') < lockAt && completeFn.indexOf('deps.takeToken(') > lockAt && completeFn.indexOf('deps.getDirector(') > lockAt
+    && /deps\.takeToken\([\s\S]*deps\.getDirector\(email\)[\s\S]*freshAccount\(deps\.auth,[\s\S]*await deps\.bind\(email, uid, deps\.now\(\)\) \? 'recorded' : \{ status: 'expired' \};\s*\}\);/.test(locked),
+  'the link is looked up outside the claim; used up, the entry read, the account replaced and the record written under it');
+  check(/retireTokens\(email\)[\s\S]*saveToken\(/.test(request), 'a new link retires the older ones before it is saved');
   check(/randomBytes\(32\)/.test(core), 'a token is 32 random bytes');
 
   // The app's side of the same promise.

@@ -64,24 +64,33 @@ check(!signInHonoured({ uid: 'acct-1', email: 'pat@school.test', email_verified:
   const PW = { role: 'director', boundUid: 'acct-1', boundAt: 1, passwordSet: true, staffPassword: true }; // never used Google
   const BOTH = { ...TIED, passwordSet: true, staffPassword: true };
   const pw = (ids: unknown = ['g-pat'], over: Partial<StaffClaims> = {}) => claims('password', ids, over);
+  const SCHOOL = { staffPasswords: true };
   const noGoogle: StaffClaims = { uid: 'acct-1', email: 'pat@school.test', email_verified: true, firebase: { sign_in_provider: 'password', identities: { email: ['pat@school.test'] } } };
-  check(signInHonoured(noGoogle, PW), 'the entry\'s own account, with a password the server set, is honoured');
-  check(signInHonoured(pw(), BOTH), 'and so it is for a person who is tied to Google as well');
-  check(!signInHonoured(noGoogle, { ...PW, passwordSet: undefined }), 'no password mark: refused');
-  check(!signInHonoured(noGoogle, { ...PW, passwordSet: 'true' }), 'a password mark that is not exactly true: refused');
-  check(!signInHonoured(pw(), TIED), 'a person tied to Google with no password mark is refused by password, even on the right account');
-  check(!signInHonoured({ ...noGoogle, uid: 'acct-2' }, PW), 'any other account on the same address is refused');
-  check(!signInHonoured(noGoogle, { role: 'director', passwordSet: true }), 'a password mark with no account on record: refused');
-  check(!signInHonoured(pw(['g-someone-else']), BOTH), 'tied to Google, but the account now has a different Google identity: refused');
-  check(!signInHonoured(noGoogle, BOTH), 'tied to Google, but the account has no Google identity any more: refused');
-  check(!signInHonoured(pw([]), BOTH), 'tied to Google, but the token lists no Google identity: refused');
-  check(!signInHonoured(claims('google.com', ['g-someone-else']), BOTH), 'a password mark does nothing for a Google sign-in with the wrong Google identity');
-  check(!signInHonoured(noGoogle, undefined), 'no directors doc: refused');
+  check(signInHonoured(noGoogle, PW, SCHOOL), 'the entry\'s own account, with a password the server set, is honoured');
+  check(signInHonoured(pw(), BOTH, SCHOOL), 'and so it is for a person who is tied to Google as well');
+  check(!signInHonoured(noGoogle, { ...PW, passwordSet: undefined }, SCHOOL), 'no password mark: refused');
+  check(!signInHonoured(noGoogle, { ...PW, passwordSet: 'true' }, SCHOOL), 'a password mark that is not exactly true: refused');
+  check(!signInHonoured(pw(), TIED, SCHOOL), 'a person tied to Google with no password mark is refused by password, even on the right account');
+  check(!signInHonoured({ ...noGoogle, uid: 'acct-2' }, PW, SCHOOL), 'any other account on the same address is refused');
+  check(!signInHonoured(noGoogle, { role: 'director', passwordSet: true }, SCHOOL), 'a password mark with no account on record: refused');
+  check(!signInHonoured(pw(['g-someone-else']), BOTH, SCHOOL), 'tied to Google, but the account now has a different Google identity: refused');
+  check(!signInHonoured(noGoogle, BOTH, SCHOOL), 'tied to Google, but the account has no Google identity any more: refused');
+  check(!signInHonoured(pw([]), BOTH, SCHOOL), 'tied to Google, but the token lists no Google identity: refused');
+  check(!signInHonoured(claims('google.com', ['g-someone-else']), BOTH, SCHOOL), 'a password mark does nothing for a Google sign-in with the wrong Google identity');
+  check(!signInHonoured(noGoogle, undefined, SCHOOL), 'no directors doc: refused');
   // (#member-sign-in / #password-sign-in) only a staff entry the school's server marked.
-  check(!signInHonoured(noGoogle, { ...PW, staffPassword: undefined }), 'a staff password without the school\'s staff mark: refused');
-  check(!signInHonoured(noGoogle, { ...PW, staffPassword: 'true' }), 'a staff mark that is not exactly true: refused');
-  check(!signInHonoured(noGoogle, { roles: ['member'], boundUid: 'acct-1', passwordSet: true }), 'a member\'s password is never a staff sign-in');
-  check(!signInHonoured(noGoogle, { roles: ['member'], boundUid: 'acct-1', passwordSet: true, staffPassword: true }), 'not even with a staff mark on a member entry');
+  check(!signInHonoured(noGoogle, { ...PW, staffPassword: undefined }, SCHOOL), 'a staff password without the school\'s staff mark: refused');
+  check(!signInHonoured(noGoogle, { ...PW, staffPassword: 'true' }, SCHOOL), 'a staff mark that is not exactly true: refused');
+  check(!signInHonoured(noGoogle, { roles: ['member'], boundUid: 'acct-1', passwordSet: true }, SCHOOL), 'a member\'s password is never a staff sign-in');
+  check(!signInHonoured(noGoogle, { roles: ['member'], boundUid: 'acct-1', passwordSet: true, staffPassword: true }, SCHOOL), 'not even with a staff mark on a member entry');
+  // The arm is the school's alone: a personnel org's rules drop it, so its functions do too.
+  check(!signInHonoured(noGoogle, PW), 'without the school\'s option the staff arm is off (the default)');
+  check(!signInHonoured(noGoogle, PW, { staffPasswords: false }) && !signInHonoured(pw(), BOTH, {}), 'and off when a personnel org says so');
+  check(signInHonoured(claims('google.com'), TIED) && signInHonoured(claims('google.com'), TIED, { staffPasswords: false }), 'Google is unaffected by the option');
+  // A googleSub that is present but not text is not "no Google identity" (rules: d.get('googleSub', '') is '' only when absent).
+  check(!signInHonoured(noGoogle, { ...PW, googleSub: null }, SCHOOL), 'a googleSub of null is refused, as the rules refuse it');
+  check(!signInHonoured(noGoogle, { ...PW, googleSub: 7 }, SCHOOL) && !signInHonoured(pw(), { ...PW, googleSub: 7 }, SCHOOL), 'and so is one that is not text');
+  check(signInHonoured(noGoogle, { ...PW, googleSub: '' }, SCHOOL), 'an empty googleSub reads as none, as the rules read it');
 }
 
 // ── Every other way in ──────────────────────────────────────────────────────
@@ -100,9 +109,10 @@ for (const provider of ['anonymous', 'custom', 'phone', 'microsoft.com', 'apple.
   check(g?.email === 'pat@school.test' && g.director === TIED, 'the entry\'s own account: the email and the directors doc come back');
   check(await staffFromToken(claims('google.com', ['g-pat'], { uid: 'other' }), load) === null, 'another account on a listed address: null');
   check(await staffFromToken(claims('google.com', ['g-someone-else']), load) === null, 'another Google identity on a listed address: null');
-  check(await staffFromToken(claims('password'), load) === null, 'a password sign-in on a listed address with no password mark: null');
+  check(await staffFromToken(claims('password'), load, { staffPasswords: true }) === null, 'a password sign-in on a listed address with no password mark: null');
   const loadPw = async (email: string) => (email === 'pat@school.test' ? { ...TIED, passwordSet: true, staffPassword: true } : undefined);
-  check((await staffFromToken(claims('password'), loadPw))?.email === 'pat@school.test', 'the entry\'s own account by password, with the mark: honoured');
+  check((await staffFromToken(claims('password'), loadPw, { staffPasswords: true }))?.email === 'pat@school.test', 'the entry\'s own account by password, with the mark, in the school: honoured');
+  check(await staffFromToken(claims('password'), loadPw) === null, 'the same, with no option (a personnel org): null');
   const strangerPw = await staffFromToken(claims('password', [], { email: 'x@elsewhere.test' }), load);
   check(strangerPw !== null && strangerPw.director === undefined, 'an unlisted password caller also comes back with NO doc');
   const stranger = await staffFromToken(claims('google.com', ['g-x'], { email: 'x@elsewhere.test' }), load);
@@ -110,6 +120,17 @@ for (const provider of ['anonymous', 'custom', 'phone', 'microsoft.com', 'apple.
 }
 
 // ── The three copies agree, read from the source ────────────────────────────
+{
+  const srcDir = dirname(fileURLToPath(import.meta.url));
+  const strip = (t: string) => t.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/\s+/g, ' ');
+  const school = strip(readFileSync(resolve(srcDir, 'index.ts'), 'utf8'));
+  const personnel = strip(readFileSync(resolve(srcDir, 'personnelIndex.ts'), 'utf8'));
+  check((school.match(/staffPasswords/g) ?? []).length === 1 && school.includes("{ staffPasswords: !(ORG.features as { personnel?: boolean }).personnel }"),
+    'index.ts turns the staff password arm on only when its bundle is not a personnel org\'s (it is bundled into AISO too)');
+  check(!/staffPasswords/.test(personnel), 'personnelIndex.ts never turns it on');
+  const member = strip(readFileSync(resolve(srcDir, 'memberToken.ts'), 'utf8'));
+  check(!/googleSub \?\? ''/.test(member) && /entryGoogleSub\(d\)/.test(member), 'memberToken.ts reads googleSub the way the rules do');
+}
 {
   const here = dirname(fileURLToPath(import.meta.url));
   const repo = resolve(here, '../..');

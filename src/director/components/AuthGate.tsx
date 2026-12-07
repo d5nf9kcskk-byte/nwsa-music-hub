@@ -170,6 +170,10 @@ export function AuthGate({ children }: Props) {
   const accessNow = useRef<Access>('checking');
   const [mismatch, setMismatch] = useState<'mismatch' | 'other-account' | 'stuck'>('mismatch');
   const [tieWarning, setTieWarning] = useState<'' | 'mismatch' | 'other-account'>('');
+  // (#member-sign-in) Is the signed-in entry a PLAYER's? Known once the entry
+  // has been read; a player has no Reset on the Admins screen (member entries
+  // are not listed there), so their way back is the office (Personnel).
+  const [memberEntry, setMemberEntry] = useState(false);
   const [confirmNote, setConfirmNote] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmError, setConfirmError] = useState('');
@@ -286,6 +290,10 @@ export function AuthGate({ children }: Props) {
         clearTimeout(failTimer);
         if (!snap.exists()) { setAccess('denied'); return; }
         const directorDoc = { email, ...snap.data() } as Director;
+        if (__ORG_PERSONNEL__) {
+          const roles = (directorDoc as { roles?: unknown }).roles;
+          setMemberEntry(Array.isArray(roles) && roles.length === 1 && roles[0] === 'member');
+        }
         setCurrentDirector(directorDoc, user.displayName);
         // This browser is a staff device: from the next load on, Firestore
         // keeps its IndexedDB cache here (firestoreCache.ts).
@@ -901,14 +909,23 @@ export function AuthGate({ children }: Props) {
             try again.
           </p>
         ) : mismatch === 'other-account' ? (
-          __ORG_PERSONNEL__ ? (
+          __ORG_PERSONNEL__ ? (memberEntry ? (
           <p>
             You’re signed in as <strong>{user.email}</strong>, but {ORG.appName} has
-            a different Google account on file for that address. If you changed
-            Google accounts, ask the Owner to reset your sign-in on the
-            Admins screen, then sign in again.
+            a different sign-in on file for that address. Sign in with your email
+            and password instead. If that does not work, contact the office: they
+            can send you a new invitation.
           </p>
           ) : (
+          <p>
+            You’re signed in as <strong>{user.email}</strong>, but {ORG.appName} has
+            a different sign-in on file for that address. If you play in the
+            orchestra, sign in with your email and password instead, or contact
+            the office for a new invitation. If you are on staff and changed
+            Google accounts, ask the Owner to reset your sign-in on the Admins
+            screen, then sign in again.
+          </p>
+          )) : (
           <p>
             You’re signed in as <strong>{user.email}</strong>, but {ORG.appName} has
             a different sign-in on file for that address. If you changed
@@ -986,7 +1003,9 @@ export function AuthGate({ children }: Props) {
           <span>
             {ORG.appName} could not confirm this Google account as yours
             {tieWarning === 'other-account' ? ' (a different one is on file)' : ''}.
-            Ask the Owner to look at the Directors screen.
+            {__ORG_PERSONNEL__ && memberEntry
+              ? ' Keep signing in with your email and password. To use Google instead, contact the office.'
+              : ' Ask the Owner to look at the Directors screen.'}
           </span>
           <button type="button" onClick={() => setTieWarning('')} aria-label="Dismiss">×</button>
         </div>

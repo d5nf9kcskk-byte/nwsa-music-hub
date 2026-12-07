@@ -26,6 +26,10 @@
  *   • a password on a STAFF entry is never honoured, and the password steps
  *     never mail a staff address; a password account the server did not bind
  *     is refused;
+ *   • a player with a password only, signing in with Google: the REAL
+ *     bindGoogle (googleBinding.ts over googleBindingStore.ts) answers
+ *     "other-account" and leaves their record and password alone; the office
+ *     (Personnel → Remove sign-in, then Invite) is how they move to Google;
  *   • staff remove a player, and the player is out.
  *
  * Project ids must start with demo-. Everyone here is made up. Run from the
@@ -54,6 +58,8 @@ import { passwordSetupStore } from '../functions/src/passwordSetupStore.ts';
 import { memberFromToken } from '../functions/src/memberToken.ts';
 import { servePart } from '../functions/src/memberPart.ts';
 import { staffFromToken } from '../functions/src/staffToken.ts';
+import { bindGoogle } from '../functions/src/googleBinding.ts';
+import { googleBindingStore } from '../functions/src/googleBindingStore.ts';
 import { readSetupLink } from '../src/shared/passwordSetupLink.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-member-sign-in';
@@ -242,13 +248,54 @@ await expect('and opens no part', 'deny', () => getBytes(ref(rogue.st, 'members/
 await adminDb.doc('directors/bo@orchestra.test').update({ boundUid: rg.user.uid, passwordSet: false });
 await expect('a member entry with passwordSet false is refused', 'deny', () => getDoc(doc(rogue.db, 'directors', 'bo@orchestra.test')));
 
+// ── A player with a password only, signing in with Google (#member-sign-in) ──
+// What Google says, as the emulator models it (googleIdToken.ts checks the
+// signature in production before reading these same fields).
+const whatGoogleSays = async token => {
+  try {
+    const c = JSON.parse(String(token));
+    return typeof c.sub === 'string' && typeof c.email === 'string' ? { sub: c.sub, email: c.email.toLowerCase(), emailVerified: c.email_verified === true } : null;
+  } catch { return null; }
+};
+const bindStore = googleBindingStore(adminDb, adminAuth, whatGoogleSays);
+const googleAna = JSON.stringify({ sub: 'google-ana', email: ANA, email_verified: true });
+const anaG = client('ana-google');
+const ag = await signInWithCredential(anaG.auth, GoogleAuthProvider.credential(googleAna));
+const before = (await adminDb.doc(`directors/${ANA}`).get()).data();
+say(await bindGoogle(bindStore, await adminAuth.verifyIdToken(await ag.user.getIdToken()), googleAna) === 'other-account',
+  'a player who has only used a password, signing in with Google: "other-account" (Google does not replace a password-only record)');
+const after = (await adminDb.doc(`directors/${ANA}`).get()).data();
+say(after.boundUid === before.boundUid && after.passwordSet === true && after.googleSub === undefined, 'and their record is exactly as it was');
+await expect('their password session still reads their own entry', 'allow', () => getDoc(doc(a, 'directors', ANA)));
+// The office's way to move them to Google: Remove sign-in, then Invite again.
+await expect('the office removes the sign-in (Personnel)', 'allow', () => deleteDoc(doc(d, 'directors', ANA)));
+await expect('and invites the player again', 'allow', () => setDoc(doc(d, 'directors', ANA), entry));
+say(await bindGoogle(bindStore, await adminAuth.verifyIdToken(await ag.user.getIdToken(true)), googleAna) === 'again',
+  'now Google ties the fresh entry: the server makes the account and asks for one more sign-in');
+const g2 = await signInWithCredential(anaG.auth, GoogleAuthProvider.credential(googleAna));
+const tied = (await adminDb.doc(`directors/${ANA}`).get()).data();
+say(tied.googleSub === 'google-ana' && tied.boundUid === g2.user.uid && tied.passwordSet === false, 'and the entry names their Google account');
+await expect('the player is in with Google', 'allow', () => getDoc(doc(anaG.db, 'directors', ANA)));
+await expect('and the old password session is not', 'deny', () => getDoc(doc(a, 'directors', ANA)));
+// Back to the player as the rest of this proof knows them: a password, set by link.
+await adminDb.doc(`directors/${ANA}`).set(entry);
+say(await staffSendLink(deps, ANA) === 'sent', 'the office invites them once more');
+// Mail docs come back in id order, not sent order: only the newest link still works, so try each.
+const links = (await adminDb.collection('mail').get()).docs.map(x => x.data()).filter(x => x.to?.[0] === ANA)
+  .map(x => x.message.text.match(/https:\S+/)?.[0]).filter(Boolean).map(h => readSetupLink(h.slice(h.indexOf('#'))));
+let relinked = '';
+for (const l of links) if ((await completeSetup(deps, l.token, 'correct horse battery 2', '3.3.3.3')).status === 'done') relinked = l.token;
+say(!!relinked, 'and they set a password again');
+await signInWithEmailAndPassword(ana.auth, ANA, 'correct horse battery 2');
+await expect('the password session reads their entry again', 'allow', () => getDoc(doc(a, 'directors', ANA)));
+
 // ── Staff remove a player ──
 await expect('a director cannot remove another director', 'deny', () => deleteDoc(doc(d, 'directors', 'owner@orchestra.test')));
 await expect('a director removes a player', 'allow', () => deleteDoc(doc(d, 'directors', ANA)));
 await expect('and the player is out', 'deny', () => getDoc(doc(a, 'directors', ANA)));
 await expect('and opens no part', 'deny', () => getBytes(ref(ana.st, 'members/parts/demo-piece/Violins I v2.pdf')));
 
-for (const c of [ana, staffPw, rogue, stranger, visitor, ...Object.values(staff)]) { await signOut(c.auth).catch(() => {}); await terminate(c.db); }
+for (const c of [ana, anaG, staffPw, rogue, stranger, visitor, ...Object.values(staff)]) { await signOut(c.auth).catch(() => {}); await terminate(c.db); }
 for (const x of apps) await deleteApp(x);
 console.log(failed ? `${failed} FAILED` : 'all pass');
 process.exit(failed ? 1 : 0);

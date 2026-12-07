@@ -109,7 +109,13 @@ const KNOWN_ROLES = ['owner', 'director', 'teacher', 'classroom', 'assistant'];
 async function functionsGate(idToken) {
   let decoded;
   try { decoded = await adminAuth.verifyIdToken(idToken); } catch { return false; }
-  const staff = await staffFromToken(decoded, async email => (await adminDb.doc(`directors/${email}`).get()).data());
+  const load = async email => (await adminDb.doc(`directors/${email}`).get()).data();
+  // The school's functions (index.ts in the school's bundle) honour the staff password arm.
+  const staff = await staffFromToken(decoded, load, { staffPasswords: true });
+  // A personnel org's functions never do, as its generated rules never do.
+  if (decoded.firebase?.sign_in_provider === 'password' && (await staffFromToken(decoded, load))?.director) {
+    throw new Error('a personnel org\'s functions honoured a staff password');
+  }
   if (!staff?.director) return false;
   const d = staff.director;
   return Array.isArray(d.roles) ? d.roles.some(r => KNOWN_ROLES.includes(String(r))) : KNOWN_ROLES.includes(d.role ?? 'director');
