@@ -12,6 +12,7 @@ import { downloadCsv } from '../attendance/attendanceCsv';
 import { StatusStrips } from '../../shared/StatusStrips';
 import { useSignupForms, useSignupResponses, useSignupAudiences, latestPerStudent } from '../hooks/useSignups';
 import { useTripArrivals } from '../hooks/useTripArrivals';
+import { FIXTURES_ON } from '../hooks/fixtures';
 import { useStudentsPublic } from '../../public/hooks/usePublicRoster';
 import { useCurrentDirector } from '../currentDirector';
 import { eligibleForSignup, signupIsPublished } from '../../shared/signupEligibility';
@@ -66,12 +67,12 @@ export function ChaperoneApp({ user, signOut }: { user: User; signOut: () => voi
             </div>
           </div>
         </div>
-        <button className="dir-header-icon-btn" onClick={signOut} aria-label="Sign out" title="Sign out">
+        <button className="dir-header-icon-btn dir-trip-signout" onClick={signOut} aria-label="Sign out" title="Sign out">
           <LogOut size={18} />
         </button>
       </header>
 
-      <main className="dir-content" style={{ padding: '0 16px 32px' }}>
+      <main className="dir-content dir-trip-main">
         <StatusStrips />
         {open ? (
           <TripDetail
@@ -113,6 +114,9 @@ export function ChaperoneApp({ user, signOut }: { user: User; signOut: () => voi
 }
 
 async function signedBytes(path: string): Promise<Blob> {
+  // Fixture builds have no Storage: hand back the sample blank form so
+  // "Open form" can be tried on a phone.
+  if (!storage && FIXTURES_ON) return (await fetch(`${import.meta.env.BASE_URL}field-trip-freedom-tower-2026-10-04.pdf`)).blob();
   if (!storage) throw new Error('Storage not initialized');
   return Promise.race([
     getBlob(storageRef(storage, path)),
@@ -170,7 +174,7 @@ function TripDetail({ form, responses, target, user, onBack }: {
   }, 'The emergency contacts could not be gathered. Check your connection and try again.');
   return (
     <div style={{ marginTop: 12 }}>
-      <button className="dir-btn dir-btn-secondary" onClick={onBack} style={{ flex: '0 0 auto' }}>
+      <button className="dir-btn dir-btn-ghost dir-trip-btn" onClick={onBack}>
         <ChevronLeft size={16} /> All forms
       </button>
       <h2 style={{ margin: '16px 0 4px' }}>{form.title}</h2>
@@ -180,10 +184,10 @@ function TripDetail({ form, responses, target, user, onBack }: {
       </p>
       {signed.length > 0 && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-          <button className="dir-btn dir-btn-primary" style={{ flex: '0 0 auto' }} disabled={!!busy} onClick={() => void openAll()}>
+          <button className="dir-btn dir-btn-primary dir-trip-btn" disabled={!!busy} onClick={() => void openAll()}>
             {busy === 'all' ? 'Opening…' : `All signed forms (${signed.length})`}
           </button>
-          <button className="dir-btn dir-btn-secondary" style={{ flex: '0 0 auto' }} disabled={!!busy} onClick={() => void contacts()}>
+          <button className="dir-btn dir-btn-ghost dir-trip-btn" disabled={!!busy} onClick={() => void contacts()}>
             {busy === 'contacts' ? 'Gathering…' : 'Emergency contacts sheet'}
           </button>
         </div>
