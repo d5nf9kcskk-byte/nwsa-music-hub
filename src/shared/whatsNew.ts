@@ -81,6 +81,17 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
   },
   {
+    id: '2026-12-07-backstage-login',
+    date: '2026-12-07',
+    title: 'One staff sign-in: Backstage Login',
+    audience: 'public' as const,
+    expires: '2026-12-21',
+    bullets: [
+      'The four staff sign-in links at the bottom of the menu are now one: Backstage Login.',
+      'Directors, teachers, assistants and chaperones all sign in there, and the Hub opens the right page for each person. Old bookmarks still work.',
+    ],
+  },
+  {
     id: '2026-12-03-past-required-concerts',
     date: '2026-12-03',
     title: 'See which required concerts counted for you',
@@ -123,15 +134,16 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
   },
   {
-    id: '2026-11-16-chaperones',
-    date: '2026-11-16',
-    title: 'Chaperones can sign in now',
+    id: '2026-12-07-trip-arrivals',
+    date: '2026-12-07',
+    title: 'Chaperones can check students in on a field trip',
     audience: 'staff' as const,
     bullets: [
-      'The Owner can add someone as a Chaperone on the Directors screen. They sign in with Google and see only field trip forms: who turned each one in, who hasn’t, and the signed forms themselves. They can’t change anything.',
-      'Permission slips always show to chaperones. For any other form, tick “Chaperones can see this form” in the form editor.',
+      'A chaperone opens the trip’s form and sees one list of everyone it is for, in ABC order. A check mark appears by each name as the form comes in, with a link to open the signed form.',
+      'Each name has an “Arrived” box the chaperone ticks at the bus or the door. It is a head count only: it is not the roll and never reaches the Gradebook.',
+      'On the Forms screen, a trip’s responses now say who has arrived.',
     ],
-    expires: '2026-12-07',
+    expires: '2026-12-21',
   },
   {
     id: '2026-11-11-stay-signed-in',

@@ -5,12 +5,14 @@ import '../hub2Staff.css';
 import '../signups/signups.css';
 import { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, ChevronLeft } from 'lucide-react';
+import { LogOut, ChevronLeft, CheckCircle2 } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
 import { downloadCsv } from '../attendance/attendanceCsv';
 import { StatusStrips } from '../../shared/StatusStrips';
 import { useSignupForms, useSignupResponses, useSignupAudiences, latestPerStudent } from '../hooks/useSignups';
+import { useTripArrivals } from '../hooks/useTripArrivals';
+import { FIXTURES_ON } from '../hooks/fixtures';
 import { useStudentsPublic } from '../../public/hooks/usePublicRoster';
 import { useCurrentDirector } from '../currentDirector';
 import { eligibleForSignup, signupIsPublished } from '../../shared/signupEligibility';
@@ -21,9 +23,11 @@ import type { SignupForm, SignupResponse, Student } from '../types';
 
 /**
  * The whole app for a Chaperone sign-in (#chaperone): field-trip forms
- * (permission slips) and who has / has not turned each one in. READ-ONLY by
- * design: this file calls no write function, and firestore.rules gives the
- * role read on signupResponses + signupAudiences and nothing else staff-only.
+ * (permission slips), one roster per form of who has turned it in, and an
+ * "Arrived" tick per student (#trip-arrivals). The tick is the ONE write a
+ * chaperone makes: a head count in /tripArrivals, never the roll, never
+ * `attendance`, never the Gradebook. Otherwise read-only: firestore.rules
+ * gives the role read on signupResponses + signupAudiences + tripArrivals.
  * Names come from studentsPublic, never the staff-only students collection.
  * The signed PDFs (emergency contacts, medical notes) are what a chaperone
  * carries them for: storage.rules lets the role READ them, and they open
@@ -50,7 +54,7 @@ export function ChaperoneApp({ user, signOut }: { user: User; signOut: () => voi
       <div className="dir-panel-banner no-print" role="note">
         <span className="dir-panel-banner-dot" />
         <span>Chaperone</span>
-        <span className="dir-panel-banner-sub">· field trip forms, view only</span>
+        <span className="dir-panel-banner-sub">· field trip forms and arrivals</span>
       </div>
 
       <header className="dir-header">
@@ -63,18 +67,19 @@ export function ChaperoneApp({ user, signOut }: { user: User; signOut: () => voi
             </div>
           </div>
         </div>
-        <button className="dir-header-icon-btn" onClick={signOut} aria-label="Sign out" title="Sign out">
+        <button className="dir-header-icon-btn dir-trip-signout" onClick={signOut} aria-label="Sign out" title="Sign out">
           <LogOut size={18} />
         </button>
       </header>
 
-      <main className="dir-content" style={{ padding: '0 16px 32px' }}>
+      <main className="dir-content dir-trip-main">
         <StatusStrips />
         {open ? (
           <TripDetail
             form={open}
             responses={responses.filter(r => r.formId === open.id)}
             target={students.filter(s => eligibleForSignup(s, audienceOf(open, audiences)))}
+            user={user}
             onBack={() => setOpenId(null)}
           />
         ) : loading ? (
@@ -109,6 +114,9 @@ export function ChaperoneApp({ user, signOut }: { user: User; signOut: () => voi
 }
 
 async function signedBytes(path: string): Promise<Blob> {
+  // Fixture builds have no Storage: hand back the sample blank form so
+  // "Open form" can be tried on a phone.
+  if (!storage && FIXTURES_ON) return (await fetch(`${import.meta.env.BASE_URL}field-trip-freedom-tower-2026-10-04.pdf`)).blob();
   if (!storage) throw new Error('Storage not initialized');
   return Promise.race([
     getBlob(storageRef(storage, path)),
@@ -129,11 +137,14 @@ function saveBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-function TripDetail({ form, responses, target, onBack }: {
-  form: SignupForm; responses: SignupResponse[]; target: Student[]; onBack: () => void;
+function TripDetail({ form, responses, target, user, onBack }: {
+  form: SignupForm; responses: SignupResponse[]; target: Student[]; user: User; onBack: () => void;
 }) {
   const { turnedIn, waiting } = tally(form, responses, target);
   const signed = turnedIn.filter(r => r.signedPdfPath);
+  const { arrived, setArrival } = useTripArrivals(form.id);
+  const rows = rosterRows(target, turnedIn);
+  const arrivedCount = rows.filter(r => arrived.has(r.id)).length;
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -151,6 +162,11 @@ function TripDetail({ form, responses, target, onBack }: {
     const merged = await mergePdfs(files);
     saveBlob(new Blob([merged as BlobPart], { type: 'application/pdf' }), `${form.title} - signed forms (${signed.length}).pdf`);
   }, 'The forms could not be put together. Check your connection, or open them one at a time.');
+  async function toggle(studentId: string, on: boolean) {
+    setError('');
+    try { await setArrival(studentId, on, user.email ?? ''); }
+    catch { setError('That tick did not save. Check your connection and try again.'); }
+  }
   const contacts = () => run('contacts', async () => {
     const { emergencyContactsCsv } = await import('../signups/emergencyContacts');
     downloadCsv(safeName(`${form.title} - emergency contacts.csv`),
@@ -158,53 +174,79 @@ function TripDetail({ form, responses, target, onBack }: {
   }, 'The emergency contacts could not be gathered. Check your connection and try again.');
   return (
     <div style={{ marginTop: 12 }}>
-      <button className="dir-btn dir-btn-secondary" onClick={onBack} style={{ flex: '0 0 auto' }}>
+      <button className="dir-btn dir-btn-ghost dir-trip-btn" onClick={onBack}>
         <ChevronLeft size={16} /> All forms
       </button>
       <h2 style={{ margin: '16px 0 4px' }}>{form.title}</h2>
       <p className="dir-field-hint">
-        {turnedIn.length} of {turnedIn.length + waiting.length} turned in{form.deadline && <> · due {form.deadline}</>}
+        {turnedIn.length} of {turnedIn.length + waiting.length} turned in · {arrivedCount} of {rows.length} arrived
+        {form.deadline && <> · due {form.deadline}</>}
       </p>
       {signed.length > 0 && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-          <button className="dir-btn dir-btn-primary" style={{ flex: '0 0 auto' }} disabled={!!busy} onClick={() => void openAll()}>
+          <button className="dir-btn dir-btn-primary dir-trip-btn" disabled={!!busy} onClick={() => void openAll()}>
             {busy === 'all' ? 'Opening…' : `All signed forms (${signed.length})`}
           </button>
-          <button className="dir-btn dir-btn-secondary" style={{ flex: '0 0 auto' }} disabled={!!busy} onClick={() => void contacts()}>
+          <button className="dir-btn dir-btn-ghost dir-trip-btn" disabled={!!busy} onClick={() => void contacts()}>
             {busy === 'contacts' ? 'Gathering…' : 'Emergency contacts sheet'}
           </button>
         </div>
       )}
       {error && <p role="alert" style={{ color: '#b91c1c' }}>{error}</p>}
 
-      <section className="dir-card" style={{ marginTop: 12 }}>
-        <h3 className="dir-label">Still waiting ({waiting.length})</h3>
-        {waiting.length === 0 ? <p className="dir-empty-inline">Everyone has turned it in.</p> : (
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {waiting.map(s => <li key={s.id}>{s.name}{s.instrument ? ` · ${s.instrument}` : ''}</li>)}
-          </ul>
-        )}
-      </section>
-
-      <section className="dir-card" style={{ marginTop: 12 }}>
-        <h3 className="dir-label">Turned in ({turnedIn.length})</h3>
-        {turnedIn.length === 0 ? <p className="dir-empty-inline">Nothing turned in yet.</p> : (
-          <ul style={{ margin: 0, paddingLeft: 18 }}>
-            {turnedIn.map(r => (
-              <li key={r.id} style={{ marginBottom: 6 }}>
-                {r.studentName} · {new Date(r.submittedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                {r.signedPdfPath && (
-                  <>{' '}<button className="dir-tool-btn" disabled={!!busy} onClick={() => void openOne(r)}>
-                    {busy === r.id ? 'Opening…' : 'Open form'}
-                  </button></>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <ul className="dir-trip-roster dir-card" aria-label="Everyone this form is for">
+        {rows.length === 0 && <li className="dir-empty-inline">Nobody is on this form's list.</li>}
+        {rows.map(row => {
+          const r = row.response;
+          const isIn = arrived.has(row.id);
+          return (
+            <li key={row.id} className="dir-trip-row">
+              <div className="dir-trip-who">
+                <div className="dir-trip-name">
+                  {row.name}
+                  {r && <CheckCircle2 size={18} className="dir-trip-done" aria-label="Form turned in" />}
+                </div>
+                <div className="dir-trip-meta">
+                  {row.instrument && <span>{row.instrument}</span>}
+                  {!r ? <span>No form yet</span>
+                    : r.signedPdfPath ? (
+                      <button className="dir-trip-open" disabled={!!busy} onClick={() => void openOne(r)}>
+                        {busy === r.id ? 'Opening…' : 'Open form'}
+                      </button>
+                    ) : <span>Form in</span>}
+                </div>
+              </div>
+              {row.canArrive && (
+                <label className={`dir-trip-arrived${isIn ? ' on' : ''}`}>
+                  <input type="checkbox" checked={isIn} onChange={e => void toggle(row.id, e.target.checked)} />
+                  <span>Arrived</span>
+                </label>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
+}
+
+interface RosterRow { id: string; name: string; instrument?: string; response?: SignupResponse; canArrive: boolean }
+
+/** ONE list for the chaperone: everyone the form is for, plus anyone who
+ *  turned it in from outside that list, alphabetical by last name. A response
+ *  with no student record (an open form) can be shown but not ticked: the
+ *  arrival doc is anchored on a students/{id}. */
+function rosterRows(target: Student[], turnedIn: SignupResponse[]): RosterRow[] {
+  const byStudent = new Map(turnedIn.filter(r => r.studentId).map(r => [r.studentId!, r]));
+  const rows: RosterRow[] = target.map(s => ({
+    id: s.id, name: s.name, instrument: s.instrument, response: byStudent.get(s.id), canArrive: true,
+  }));
+  const seen = new Set(target.map(s => s.id));
+  for (const r of turnedIn) {
+    if (r.studentId && seen.has(r.studentId)) continue;
+    rows.push({ id: r.studentId ?? r.id, name: r.studentName, instrument: r.instrument, response: r, canArrive: !!r.studentId });
+  }
+  return rows.sort((a, b) => lastName(a.name).localeCompare(lastName(b.name)) || a.name.localeCompare(b.name));
 }
 
 function lastName(name: string): string {

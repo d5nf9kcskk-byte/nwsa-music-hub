@@ -1092,6 +1092,22 @@ those marks onto the original file. Everything else — audience, deadline,
   two minutes. That was "Open signed form" stuck on "Opening…". CORS grants no
   access; storage.rules still does.
 
+## Field trip arrivals (Dec 2026, #trip-arrivals)
+
+The Chaperone shell (`src/director/chaperone/ChaperoneApp.tsx`) shows ONE
+roster per field-trip form: everyone the form is for (`eligibleForSignup`),
+alphabetical, a check once their form is in, "Open form" (getBlob, never a
+URL), and an "Arrived" box. The box is a HEAD COUNT, not the roll: it writes
+`tripArrivals/{formId}_{studentId}` (`hooks/useTripArrivals.ts`) and never
+`attendance`, and nothing reads it for grades. Rules: chaperone or
+`canManageSignups()` reads, creates and deletes; no update (untick deletes);
+exact keys `formId, studentId, arrivedAt, byEmail`, id pinned to its fields,
+both ids must exist, `byEmail` is the signer. No public read, no mirror.
+`isChaperoneRole()` is checked FIRST on purpose: chaining many role helpers
+hits the rules evaluation limit and an error reads as deny.
+`scripts/trip-arrivals.emulator-check.mjs` proves it (switch off and on) in
+`rules-checks.yml`. Fixtures: `?role=chaperone`.
+
 ## Roles & Firestore rules — invariants (Aug 2026, PR #44)
 
 - **The `teacher` role is the Applied Teacher** (Aug 2026) — a private

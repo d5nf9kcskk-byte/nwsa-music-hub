@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { formPath } from '../../shared/formLink';
-import { FORM_KINDS, FORM_KIND_HINT, FORM_KIND_LABEL, FORM_KIND_PLURAL, formKindOf, type FormKind } from '../../shared/formKind';
+import { FORM_KINDS, FORM_KIND_HINT, FORM_KIND_LABEL, FORM_KIND_PLURAL, chaperoneSees, formKindOf, type FormKind } from '../../shared/formKind';
+import { useTripArrivals } from '../hooks/useTripArrivals';
 import { NotesText } from '../../public/components/NotesText';
 import { RichTextArea } from '../components/RichTextArea';
 import {
@@ -353,6 +354,8 @@ function SignupDetail({
   const [openRow, setOpenRow] = useState<string | null>(null);
   const [freeingId, setFreeingId] = useState<string | null>(null);
   const { bookings: slotBookings } = useSignupSlotBookings(form.id);
+  // Chaperones' "Arrived" ticks (#trip-arrivals), only for a form they see.
+  const { arrived } = useTripArrivals(chaperoneSees(form) ? form.id : null);
 
   const latest = useMemo(() => latestPerStudent(responses).sort(byLastName), [responses]);
   const active = latest.filter(r => r.status !== 'withdrawn');
@@ -610,7 +613,7 @@ function SignupDetail({
       )}
 
       {/* Responses. */}
-      <div className="dir-signup-section">Responses</div>
+      <div className="dir-signup-section">Responses{arrived.size > 0 && <> · {arrived.size} arrived</>}</div>
       {latest.length === 0 && (
         <div className="dir-empty-inline">{__ORG_PERSONNEL__ ? 'Nothing in yet. Responses land here the moment someone sends one.' : 'Nothing in yet. Responses land here the moment a student sends one.'}</div>
       )}
@@ -630,6 +633,7 @@ function SignupDetail({
                   ? <span className="dir-signup-tag done"><Check size={12} /> Complete</span>
                   : <span className="dir-signup-tag partial">Interest only</span>)}
                 {form.signPdf && !r.signedPdfPath && <span className="dir-signup-tag partial">No signed PDF</span>}
+                {r.studentId && arrived.has(r.studentId) && <span className="dir-signup-tag done"><Check size={12} /> Arrived</span>}
                 {r.status === 'entered' && <span className="dir-signup-tag entered">In the system</span>}
                 {r.status === 'withdrawn' && <span className="dir-signup-tag withdrawn">Withdrawn</span>}
               </span>
@@ -724,7 +728,7 @@ function SignupDetail({
           <div className="dir-signup-waiting">
             {waiting.map(s => (
               <span key={s.id} className="dir-signup-waiting-chip">
-                {s.name}{s.grade ? ` · ${s.grade}` : ''}
+                {s.name}{s.grade ? ` · ${s.grade}` : ''}{arrived.has(s.id) ? ' · arrived' : ''}
               </span>
             ))}
           </div>

@@ -46,6 +46,7 @@ on:
       - 'src/director/personnel/importPlan.ts'
       - 'scripts/member-sign-in.emulator-proof.mjs'
       - 'scripts/messages-rules.emulator-check.mjs'
+      - 'scripts/trip-arrivals.emulator-check.mjs'
       - 'scripts/gate-rules.mjs'
       - 'scripts/aiso-roles.emulator-check.mjs'
       - 'firebase.emulators.aiso.json'
@@ -159,6 +160,15 @@ jobs:
           --config firebase.emulators.json --only auth,firestore
           --project demo-messages-rules
           "node scripts/messages-rules.emulator-check.mjs"
+
+      # Field-trip arrival ticks (#trip-arrivals): a chaperone or sign-up
+      # staff ticks and unticks, nobody else reads or writes, shape pinned.
+      - name: Prove the trip arrival rules
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.json --only auth,firestore
+          --project demo-trip-arrivals
+          "node scripts/trip-arrivals.emulator-check.mjs"
 
       # AISO's Personnel and Librarian roles (#aiso-roles), on AISO's own
       # GENERATED rules: Personnel never writes the music, a Librarian never

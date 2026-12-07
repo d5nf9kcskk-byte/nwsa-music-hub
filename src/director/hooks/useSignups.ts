@@ -16,7 +16,7 @@ import {
 import {
   appointmentsForForms, parseAnswers, responseIsComplete,
 } from '../../shared/signupAppointments';
-import { FIXTURES_ON, FIXTURE_SIGNUPS } from './fixtures';
+import { FIXTURES_ON, FIXTURE_SIGNUPS, FIXTURE_SIGNUP_RESPONSES } from './fixtures';
 import { currentDirectorName } from '../currentDirector';
 import type { SignupForm, SignupResponse, SignupSlotBooking } from '../types';
 import { proposeWrite } from './usePendingActions';
@@ -280,7 +280,7 @@ export function useSignupResponses() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!db) { setLoading(false); return; }
+    if (!db) { if (FIXTURES_ON) setResponses(FIXTURE_SIGNUP_RESPONSES); setLoading(false); return; }
     return watchCollection(collection(db, 'signupResponses'), 'signupResponses', snap => {
       setResponses(snap.docs.map(d => ({ id: d.id, ...d.data() } as SignupResponse)));
       setLoading(false);

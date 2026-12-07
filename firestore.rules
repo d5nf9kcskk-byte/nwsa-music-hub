@@ -305,7 +305,8 @@ service cloud.firestore {
     // Chaperone (#chaperone): READ-ONLY, field-trip forms only. Deliberately
     // NOT in isKnownRole(): a chaperone reads signupResponses and
     // signupAudiences (to see who turned a form in) and nothing else that is
-    // staff-only, and writes nothing but their own sign-in receipt.
+    // staff-only, and writes nothing but their own sign-in receipt and the
+    // trip head count (/tripArrivals).
     function isChaperoneRole() {
       return hasRole('chaperone');
     }
@@ -732,6 +733,28 @@ service cloud.firestore {
         && request.resource.data.studentIds is list
         && request.resource.data.studentIds.size() <= 500;
       allow delete: if canManageSignups();
+    }
+
+    // Who has ARRIVED for a field trip (#trip-arrivals). A chaperone ticks a
+    // student off on the bus or at the door. A head count, nothing more: it
+    // is NOT the concert roll, never touches `attendance`, and never reaches
+    // the Gradebook. Staff-only (it says where a minor is), no public mirror.
+    // Doc id `${formId}_${studentId}`, pinned to its own fields; both ids must
+    // be real. No update: unticking deletes the doc, ticking again creates it.
+    match /tripArrivals/{docId} {
+      allow read, delete: if isChaperoneRole() || canManageSignups();
+      allow create: if (isChaperoneRole() || canManageSignups())
+        && request.resource.data.keys().hasOnly(['formId', 'studentId', 'arrivedAt', 'byEmail'])
+        && request.resource.data.keys().hasAll(['formId', 'studentId', 'arrivedAt', 'byEmail'])
+        && request.resource.data.formId is string
+        && request.resource.data.studentId is string
+        && docId == request.resource.data.formId + '_' + request.resource.data.studentId
+        && exists(/databases/$(database)/documents/signupForms/$(request.resource.data.formId))
+        && exists(/databases/$(database)/documents/students/$(request.resource.data.studentId))
+        && request.resource.data.byEmail == request.auth.token.email
+        && request.resource.data.arrivedAt is number
+        && request.resource.data.arrivedAt > request.time.toMillis() - 86400000
+        && request.resource.data.arrivedAt < request.time.toMillis() + 600000;
     }
 
     // Who a sign-up BELONGS to (#signup-appointments) — the staff member whose

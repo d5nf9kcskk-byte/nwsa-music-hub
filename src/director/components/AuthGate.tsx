@@ -155,7 +155,8 @@ export function AuthGate({ children }: Props) {
         setCurrentDirector({ email: 'fixtures@local', roles: [asked] } as unknown as Director, 'Fixture Staff');
         return;
       }
-      const role = asked === 'teacher' || asked === 'classroom' || asked === 'assistant' || asked === 'owner' ? asked : 'director';
+      // ?role=chaperone: the field-trip shell (#chaperone, #trip-arrivals).
+      const role = asked === 'teacher' || asked === 'classroom' || asked === 'assistant' || asked === 'owner' || asked === 'chaperone' ? asked : 'director';
       // Assigned the orchestra of whichever fixture set this build serves:
       // the school's (fixtures.ts) or the adult one's (fixturesAdult.ts).
       setCurrentDirector({ email: 'fixtures@local', role, assignedEnsembleIds: [__ORG_PERSONNEL__ ? 'orchestra' : 'symphony-orchestra'] }, 'Fixture Director');

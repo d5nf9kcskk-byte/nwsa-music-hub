@@ -41,10 +41,11 @@ const STAFF_LOGINS: readonly { to: string; label: string }[] = __ORG_PERSONNEL__
   { to: '/director?musician', label: 'nav.musicianLogin' },
   { to: '/director', label: 'nav.staffLogin' },
 ] : [
-  { to: '/director', label: 'nav.directorLogin' },
-  { to: '/assistant', label: 'nav.assistantLogin' },
-  { to: '/teacher', label: 'nav.teacherLogin' },
-  { to: '/classroom', label: 'nav.classroomLogin' },
+  // ONE door for every staff role (#backstage-login): /assistant, /teacher
+  // and /classroom render the same DirectorApp, and pickShell() picks the
+  // panel from the Directors entry's role after sign-in. Those routes stay
+  // mounted for bookmarks.
+  { to: '/director', label: 'nav.backstageLogin' },
 ];
 
 /** Daily destinations — the ONE list, mapped by the phone drawer AND the
