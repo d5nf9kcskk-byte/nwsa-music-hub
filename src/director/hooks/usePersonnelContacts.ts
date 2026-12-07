@@ -5,6 +5,8 @@ import { watchCollection } from '../../shared/watchCollection';
 import { reportWriteError } from '../writeStatus';
 import type { PersonnelContact } from '../types';
 import { usePersonnelGate } from './personnelGate';
+import { FIXTURES_ON } from './fixtures';
+import { FIXTURE_PERSONNEL_CONTACTS } from './fixturesAdult';
 
 /**
  * Private contact + payroll-adjacent details, keyed by personnel id (doc id
@@ -42,7 +44,7 @@ export function usePersonnelContacts() {
     // To clear a field, pass '' explicitly. The key list is the rules
     // allowlist; anything else would be rejected server-side by hasOnly().
     const clean: Record<string, unknown> = {};
-    for (const k of ['email', 'phone', 'address', 'emergencyName', 'emergencyPhone', 'unionLocal', 'w9Status'] as const) {
+    for (const k of ['email', 'phone', 'address', 'emergencyName', 'emergencyPhone', 'unionLocal', 'w9Status', 'payMethod', 'payHandle'] as const) {
       if (data[k] !== undefined) clean[k] = data[k];
     }
     if (data.extra !== undefined) clean.extra = data.extra;
@@ -55,5 +57,7 @@ export function usePersonnelContacts() {
     }
   }
 
-  return { contacts, loading, savePersonnelContact };
+  // Local fixtures, behind the same gate — see usePersonnel.
+  const fixtures = !db && FIXTURES_ON && gate === 'open';
+  return { contacts: fixtures ? FIXTURE_PERSONNEL_CONTACTS : contacts, loading, savePersonnelContact };
 }

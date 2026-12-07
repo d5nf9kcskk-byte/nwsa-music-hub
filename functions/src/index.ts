@@ -442,8 +442,8 @@ export const concertTally = https.onRequest(async (req, res) => {
     return;
   }
 
-  const { terms, incomplete } = tallyScans(scans, TALLY_TERMS, goals, entryOnly);
-  res.status(200).json({ ok: true, terms, incomplete });
+  const { terms, incomplete, credited } = tallyScans(scans, TALLY_TERMS, goals, entryOnly);
+  res.status(200).json({ ok: true, terms, incomplete, credited });
 });
 
 
@@ -1194,7 +1194,7 @@ export const passwordSetup = https.onRequest(async (req, res) => {
     return;
   }
 
-  const deps = passwordSetupStore(getFirestore(), getAuth(), { publicUrl: ORG.publicUrl, appName: ORG.appName });
+  const deps = passwordSetupStore(getFirestore(), getAuth(), { publicUrl: ORG.publicUrl, appName: ORG.appName }, 'staff');
   // Counted by the address Google's front end appended, never by one the
   // caller sent (passwordSetup.ts callerAddress).
   const caller = callerAddress(req.get('X-Forwarded-For'), req.socket?.remoteAddress);

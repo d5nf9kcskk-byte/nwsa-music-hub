@@ -1,0 +1,556 @@
+import '../director.css';
+import '../uiUpdates.css';
+import '../dirShell.css';
+import '../personnel/personnel.css';
+import './member.css';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
+import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, Wallet, FileDown, MapPin, MessageCircle, Inbox } from 'lucide-react';
+import { ref as storageRef, getBlob } from 'firebase/storage';
+import { auth, storage } from '../firebaseAuth';
+import { useEvents } from '../hooks/useEvents';
+import { useRepertoire } from '../hooks/useRepertoire';
+import { FIXTURES_ON } from '../hooks/fixtures';
+import {
+  FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
+} from '../hooks/fixturesAdult';
+import { memberView, partsForPlayer, playerSeats, type MemberView } from '../../shared/memberView';
+import { clearParts, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
+import { calledIds, seatLabel } from '../personnel/personnelOrder';
+import { concertPieces } from '../personnel/concertRoster';
+import { contractTotalCents, formatCents, paidCents, payState } from '../personnel/contractMoney';
+import { formatDate, formatTime, formatTimeRange, todayStr } from '../utils';
+import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel } from '../types';
+import { ORG } from '../../org';
+import { MemberMessages } from '../office/MemberMessages';
+import { MemberRequests } from './MemberRequests';
+import { InstallCoach } from './InstallCoach';
+import { liquidTap } from './liquidTap';
+import { recordActivity } from '../hooks/useActivityLog';
+import { useSystemDark } from '../../public/theme';
+
+/**
+ * A player's own home (#member-sign-in, personnel orgs only): the next call,
+ * my part(s), my contract and whether I have been paid. READ-ONLY.
+ *
+ * Where each thing comes from, and why:
+ *   • my roster row, contracts and payments: the `memberHome` function, a
+ *     projection without the personnel manager's notes (src/shared/
+ *     memberView.ts). Members have no read on those collections at all.
+ *   • the schedule and the program: `events` and `repertoire`, which are
+ *     world-readable anyway.
+ *   • my parts: the members-only Storage path the Bottega ingest writes. That
+ *     path is staff-only (#parts-guard), so a player's part comes as bytes
+ *     from the `memberPart` function, which hands over only what
+ *     partsForPlayer gives them (partAllowed); never a download URL. This
+ *     screen lists the same parts, including a section they double in on
+ *     that concert (`view.seats`, #doubling). The staff Musician view
+ *     (`preview`) reads Storage directly, as staff may.
+ * In a fixture build the same projection runs over the fixture roster, for
+ * the second flute (`?role=member`).
+ *
+ * A part opens in the in-app reader (PartReader) and is kept on this device
+ * (partStore: IndexedDB, keyed by account + path, deleted on sign-out), so it
+ * opens again with no signal. "Updated" = the kept copy's sha256 is not the
+ * card's, and opening it fetches the new one.
+ */
+
+const PartReader = lazy(() => import('./PartReader'));
+
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string };
+
+function endpoint(name: 'memberHome' | 'memberPart'): string {
+  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
+  return projectId ? `https://us-central1-${projectId}.cloudfunctions.net/${name}` : '';
+}
+
+function fixtureView(): MemberView {
+  const id = FIXTURE_MEMBER_PERSONNEL_ID;
+  return memberView(id,
+    FIXTURE_PERSONNEL.find(p => p.id === id) as unknown as Record<string, unknown> | undefined,
+    FIXTURE_PERSONNEL_CONTACTS[id] as unknown as Record<string, unknown> | undefined,
+    FIXTURE_CONTRACTS.map(c => ({ id: c.id, data: c as unknown as Record<string, unknown> })),
+    FIXTURE_PAYMENTS.map(p => ({ id: p.id, data: p as unknown as Record<string, unknown> })),
+    FIXTURE_CONCERT_PERSONNEL.map(c => ({ id: c.id, data: c as unknown as Record<string, unknown> })));
+}
+
+function useMemberView(preview?: MemberView): { view: MemberView | null; error: string } {
+  const [view, setView] = useState<MemberView | null>(preview ?? (FIXTURES_ON && !auth ? fixtureView() : null));
+  const [error, setError] = useState('');
+  useEffect(() => {
+    if (preview) return; // Musician view: staff built it from what they already read
+    const url = endpoint('memberHome');
+    const user = auth?.currentUser;
+    if (!url || !user) return;
+    let gone = false;
+    void (async () => {
+      try {
+        const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
+        const data = await res.json().catch(() => null) as { ok?: boolean; view?: MemberView; message?: string } | null;
+        if (gone) return;
+        if (res.ok && data?.ok && data.view) setView(data.view);
+        else setError(data?.message ?? 'Your details did not load. Try again in a moment.');
+      } catch {
+        if (!gone) setError('That did not reach the Hub. Check your internet and try again.');
+      }
+    })();
+    return () => { gone = true; };
+  }, [preview]);
+  return { view, error };
+}
+
+const firstLast = (name: string) => name.includes(', ') ? name.split(', ').reverse().join(' ') : name;
+const dayLabel = (d: string) => formatDate(d, { weekday: 'long', month: 'long', day: 'numeric' });
+
+/**
+ * `preview` is the staff Musician view (MusicianView.tsx): the same page over a
+ * view staff built themselves. It writes NOTHING: no activity rows, no
+ * message read stamps (Messages is left out), no parts kept on this device,
+ * and the exit button goes back to the Admin Panel without clearing anything.
+ */
+export default function MemberApp({ user, signOut, preview }: { user: User; signOut: () => void; preview?: MemberView }) {
+  const { view, error } = useMemberView(preview);
+  useEffect(() => { if (!preview) recordActivity('member.open'); }, [preview]);
+  const today = todayStr();
+  const until = useMemo(() => {
+    const d = new Date(`${today}T12:00:00`);
+    d.setDate(d.getDate() + 180);
+    return d.toISOString().slice(0, 10);
+  }, [today]);
+  const { events } = useEvents({ from: today, to: until });
+  const { pieces } = useRepertoire();
+  const [opening, setOpening] = useState('');
+  const [partError, setPartError] = useState('');
+  const [reading, setReading] = useState<Reading | null>(null);
+  const uid = preview ? '' : user.uid || (FIXTURES_ON ? 'fixtures' : '');
+  const [saved, setSaved] = useState<StoredPart[]>([]);
+  const refreshSaved = useCallback(() => { if (uid) listParts(uid).then(setSaved).catch(() => {}); }, [uid]);
+  useEffect(refreshSaved, [refreshSaved]);
+
+  const person = (view?.person ?? null) as Partial<Personnel> | null;
+  const contracts = useMemo(() => (view?.contracts ?? []) as unknown as Contract[], [view]);
+  const payments = useMemo(() => (view?.payments ?? []) as unknown as Payment[], [view]);
+  const personnelId = view?.personnelId ?? '';
+
+  // My calls: every coming service my contracts call me to (the roll's own rule, calledIds).
+  const calls = useMemo(() => events
+    .filter((e: CalendarEvent) => e.date >= today && e.status !== 'Cancelled' && calledIds(contracts, e).has(personnelId))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '')),
+  [events, contracts, personnelId, today]);
+  const next = calls[0];
+  // Concert-day screen: a call today leads with what a player needs in the hall.
+  const tonight = next?.date === today ? next : undefined;
+
+  // My parts: pieces on my coming calls, the ones for my chair. A section I
+  // double in on a concert (#doubling) adds its parts for that concert's
+  // pieces, at its rehearsals too; `also` names that section ('' = my own).
+  // A part change on that concert (#part-assignment) overrides both;
+  // `assigned` marks a part that is mine only because of one.
+  const myParts = useMemo(() => {
+    const ids = new Set(calls.flatMap(e => e.pieceIds ?? []));
+    const extra = view?.seats ?? [];
+    const changes = view?.partChanges ?? [];
+    return pieces
+      .filter(p => ids.has(p.id) && p.memberParts?.length)
+      .map(p => {
+        const on = new Set(calls.filter(e => e.pieceIds?.includes(p.id) || p.eventIds?.includes(e.id)).map(e => e.id));
+        const parts = partsForPlayer(p.memberParts ?? [], playerSeats(person, extra.filter(s => on.has(s.eventId))),
+          changes.filter(c => c.pieceId === p.id && on.has(c.eventId)))
+          .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: !seat || seat === person ? '' : seat.section ?? '' }))
+          .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
+        return { piece: p, parts };
+      })
+      .filter(x => x.parts.length);
+  }, [calls, pieces, person, view]);
+
+  const tonightParts = tonight ? myParts.filter(x => tonight.pieceIds?.includes(x.piece.id) || x.piece.eventIds?.includes(tonight.id)) : [];
+
+  // Program (Grant, 2026-12-03): each coming concert's pieces, in order.
+  const programs = useMemo(() => calls.filter(e => e.type === 'Concert')
+    .map(c => ({ concert: c, list: concertPieces(pieces, c) }))
+    .filter(x => x.list.length), [calls, pieces]);
+
+  // Part books (#part-books): per coming concert, my parts in program order, one PDF.
+  const books = useMemo(() => calls.filter(e => e.type === 'Concert').map(c => ({
+    concert: c,
+    parts: concertPieces(myParts.map(x => ({ ...x.piece, x })), c).flatMap(p => p.x.parts.map(part => ({ part, pieceTitle: p.title }))),
+  })).filter(b => b.parts.length), [calls, myParts]);
+
+  async function openBook(c: CalendarEvent, parts: { part: { path: string; label: string; sha256?: string }; pieceTitle: string }[]) {
+    setPartError('');
+    setOpening(`book:${c.id}`);
+    const title = `${c.title || 'Concert'}: part book`;
+    if (!preview) recordActivity('part.open', title);
+    try {
+      const { PDFDocument } = await import('pdf-lib');
+      const book = await PDFDocument.create();
+      for (const { part, pieceTitle } of parts) {
+        const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
+        let bytes = kept && !isUpdated(kept, part.sha256) ? kept.bytes : undefined;
+        if (!bytes) {
+          try {
+            bytes = await download(part.path, part.label, pieceTitle);
+            if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => {});
+          } catch { bytes = kept?.bytes; if (!bytes) throw new Error('missing'); }
+        }
+        const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+        (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
+      }
+      refreshSaved();
+      setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book') });
+    } catch {
+      setPartError('That part book did not build. Check your internet, or tell the librarian.');
+    } finally {
+      setOpening('');
+    }
+  }
+
+  async function download(path: string, label: string, pieceTitle: string): Promise<Uint8Array> {
+    if (preview && storage) return new Uint8Array(await (await getBlob(storageRef(storage, path))).arrayBuffer());
+    const url = endpoint('memberPart');
+    const user = auth?.currentUser;
+    if (!preview && url && user) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path }),
+      });
+      if (!res.ok) throw new Error(`memberPart ${res.status}`);
+      return new Uint8Array(await res.arrayBuffer());
+    }
+    if (import.meta.env.VITE_FIXTURES) {
+      // The fixture's sample stands in for Storage, so it needs "the network" too.
+      if (!navigator.onLine) throw new Error('offline');
+      const { fixturePartPdf } = await import('../hooks/fixturePartPdf');
+      return fixturePartPdf(label, pieceTitle);
+    }
+    throw new Error('no storage');
+  }
+
+  async function openPart(part: { path: string; label: string; sha256?: string }, pieceTitle: string) {
+    setPartError('');
+    setOpening(part.path);
+    const title = `${pieceTitle}: ${part.label}`;
+    const fileName = partFileName(pieceTitle, part.label);
+    if (!preview) recordActivity('part.open', title);
+    try {
+      const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
+      if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName }); return; }
+      try {
+        const bytes = await download(part.path, part.label, pieceTitle);
+        // A full or private-mode disk still lets them read it now.
+        if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => {});
+        refreshSaved();
+        setReading({ bytes, title, fileName });
+      } catch {
+        if (kept) setReading({ bytes: kept.bytes, title, fileName, note: 'Your saved copy. A newer one is up: open it again with internet.' });
+        else setPartError('That part did not open. Check your internet, or tell the librarian.');
+      }
+    } finally {
+      setOpening('');
+    }
+  }
+
+  async function leave() {
+    if (preview) { signOut(); return; } // back to the Admin Panel; nothing to clear
+    await clearParts(); // a signed-out device keeps no parts
+    setSaved([]);
+    signOut();
+  }
+
+  const keptByPath = new Map(saved.map(p => [p.path, p]));
+  const livePaths = new Set(myParts.flatMap(x => x.parts.map(p => p.path)));
+  const savedOnly = saved.filter(p => !livePaths.has(p.path));
+  const chip: React.CSSProperties = { fontSize: 11, fontWeight: 800, padding: '1px 6px', borderRadius: 999, marginLeft: 6 };
+  const muted: React.CSSProperties = { fontSize: 13, color: 'var(--dir-text-muted)' };
+  const systemDark = useSystemDark();
+  const name = person?.preferredName || (person?.name ? firstLast(person.name) : preview ? '' : user.displayName ?? '');
+
+  // The menu (Grant, 2026-12-04: "a menu that shows up on the left that would
+  // scroll to that area on the page"): one entry per section on the page.
+  const sections = [
+    { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true },
+    { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId) },
+    { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId },
+    { id: 'm-program', label: 'Program', Icon: ListMusic, on: programs.length > 0 },
+    { id: 'm-parts', label: 'My parts', Icon: Music, on: true },
+    { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true },
+  ].filter(s => s.on);
+  const shell = useRef<HTMLDivElement>(null);
+  useEffect(() => (shell.current ? liquidTap(shell.current) : undefined), []);
+  const scroller = useRef<HTMLDivElement>(null);
+  const pinned = useRef(false); // a tap on the menu holds its answer until the player scrolls by hand
+  const [here, setHere] = useState('m-next');
+
+  // The section under the menu: the last heading past the top of the page, or
+  // the last section once the page is at its end (a short one never reaches the top).
+  function spy() {
+    const box = scroller.current;
+    if (!box || pinned.current) return;
+    const line = box.getBoundingClientRect().top + 120;
+    let id = sections[0].id;
+    for (const s of sections) {
+      const top = document.getElementById(s.id)?.getBoundingClientRect().top;
+      if (top !== undefined && top <= line) id = s.id;
+    }
+    if (box.scrollTop + box.clientHeight >= box.scrollHeight - 4) id = sections[sections.length - 1].id;
+    setHere(id);
+  }
+
+  function jump(e: React.MouseEvent, id: string) {
+    e.preventDefault(); // no #hash: Back stays Back on a Home Screen app
+    const heading = document.getElementById(id);
+    if (!heading) return;
+    pinned.current = true;
+    setHere(id);
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    (heading.closest('section') ?? heading).scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    heading.setAttribute('tabindex', '-1'); // keyboard and screen readers carry on from the section
+    heading.focus({ preventScroll: true });
+  }
+  const byHand = () => { pinned.current = false; };
+
+  // On a phone the menu is a strip wider than the screen: keep the lit entry in it.
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const strip = navRef.current;
+    const lit = strip?.querySelector<HTMLElement>('[aria-current]');
+    if (!strip || !lit || strip.scrollWidth <= strip.clientWidth) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    strip.scrollTo({ left: lit.offsetLeft - 16, behavior: still ? 'auto' : 'smooth' });
+  }, [here]);
+
+  return (
+    // flex (the base .dir-app column), not the staff shell's grid: from 1024px .dir-app saves a column for the nav rail,
+    // which a player has none of. Not block: .dir-app is 100dvh + overflow hidden, and only as a flex column does
+    // .dir-content shrink to scroll; as a block the page would not scroll on a laptop (Dec 2026).
+    // Follows the phone's light/dark like the staff shell; without it <html>
+    // went dark and the header took the dark gold over a light page.
+    <div ref={shell} className="dir-app dir-member" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'flex' }}>
+      <header className="dir-header">
+        <div className="dir-header-brand">
+          <img src={`${import.meta.env.BASE_URL}${ORG.markFile}`} alt={ORG.orgShortName} className="dir-header-mark" />
+          <div>
+            <div className="dir-header-title">{name || ORG.appName}</div>
+            <div className="dir-header-sub">
+              {[person?.section || person?.instrument, person ? seatLabel(person) : ''].filter(Boolean).join(' · ') || ORG.orgShortName}
+            </div>
+          </div>
+        </div>
+        <button className="dir-header-icon-btn" onClick={() => { void leave(); }} aria-label={preview ? 'Back to Admin Panel' : 'Sign out'} title={preview ? 'Back to Admin Panel' : 'Sign out'}>
+          <LogOut size={18} />
+        </button>
+      </header>
+
+      <div className="dir-content" ref={scroller} onScroll={spy} onWheel={byHand} onTouchStart={byHand} onKeyDown={byHand}>
+        <div className="dir-member-layout">
+          <nav ref={navRef} className="dir-member-nav no-print" aria-label="On this page">
+            {sections.map(({ id, label, Icon }) => (
+              <a key={id} href={`#${id}`} aria-current={here === id ? 'location' : undefined} onClick={e => jump(e, id)}>
+                <Icon size={16} aria-hidden /> {label}
+              </a>
+            ))}
+          </nav>
+
+          <main className="dir-member-main">
+            {error && <p role="alert" style={{ ...muted, color: '#b91c1c' }}>{error}</p>}
+            {!view && !error && (
+              <div className="dir-member-skel" role="status" aria-label="Loading your details">
+                <div style={{ width: '40%' }} /><div style={{ width: '75%', height: 28 }} /><div style={{ width: '55%' }} /><div style={{ width: '90%' }} />
+              </div>
+            )}
+            {!preview && <InstallCoach />}
+
+            {/* ── Next call: a .dir-today-card, so it is the look's hero pane
+                 (its frost and its slow shine, hub2Glass.css §4) ── */}
+            <section className={`dir-today-card dir-member-hero${tonight ? ' dir-member-tonight' : ''}`} aria-labelledby="m-next">
+              <div>
+                <h2 id="m-next"><CalendarClock size={16} aria-hidden /> {tonight ? (tonight.type === 'Concert' ? 'Concert today' : 'Today') : 'Next call'}</h2>
+                {!view ? null : !next ? (
+                  <p style={muted}>No calls on the schedule for you yet.</p>
+                ) : (
+                  <>
+                    <p className="dir-member-hero-title">{next.title || next.type}</p>
+                    <p className="dir-member-hero-when">{dayLabel(next.date)} · {formatTimeRange(next.startTime, next.endTime)}</p>
+                    {(next.callTime || next.location || next.dress) && (
+                      <div className="dir-member-hero-facts">
+                        {next.callTime && <span className="dir-member-call">Call {formatTime(next.callTime)}</span>}
+                        {next.location && <span><MapPin size={14} aria-hidden /> {next.location}</span>}
+                        {next.dress && <span>Dress: {next.dress}</span>}
+                      </div>
+                    )}
+                    {next.notes && <p className="dir-member-hero-notes">{next.notes}</p>}
+                    {tonightParts.length > 0 && (
+                      <div className="dir-member-tonight-parts" aria-label="Your parts for today">
+                        {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
+                          <button key={part.path} className="dir-tool-btn" onClick={() => { void openPart(part, piece.title); }} disabled={opening === part.path}>
+                            <FileDown size={14} /> {opening === part.path ? 'Opening…' : `${piece.title}: ${part.label}`}
+                          </button>
+                        )))}
+                      </div>
+                    )}
+                    {calls.length > 1 && (
+                      <ul className="dir-member-list" aria-label="After that">
+                        {calls.slice(1, 6).map(e => (
+                          <li key={e.id} className="dir-member-row" style={{ fontSize: 14 }}>
+                            <span>{e.title || e.type}</span>
+                            <span style={muted}>{formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })} · {formatTime(e.callTime || e.startTime)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
+              </div>
+            </section>
+
+            {/* ── Messages from the office, and my section's chat link (#messages) ── */}
+            {preview ? (
+              <section aria-labelledby="m-office">
+                <h2 id="m-office"><MessageCircle size={16} aria-hidden /> Messages</h2>
+                <p style={muted}>Messages with the office show here. Left out of Musician view, so opening this page never marks a player's messages read.</p>
+              </section>
+            ) : view && personnelId && (
+              <MemberMessages personnelId={personnelId} section={person?.section ?? ''} mutedStyle={muted} />
+            )}
+
+            {/* ── Time off and part requests (#member-requests) ── */}
+            {view && personnelId && (
+              <MemberRequests personnelId={personnelId} personnelName={person?.name ?? name} calls={calls} pieces={pieces} preview={!!preview}
+                mutedStyle={muted} />
+            )}
+
+            {/* ── Program: every piece on my coming concerts; the icon and count
+                 say music is posted (any chair), nothing when none yet. ── */}
+            {programs.length > 0 && (
+              <section aria-labelledby="m-program">
+                <h2 id="m-program"><ListMusic size={16} aria-hidden /> Program</h2>
+                {programs.map(({ concert, list }) => (
+                  <div key={concert.id} style={{ marginBottom: 8 }}>
+                    <div className="dir-member-sub">{concert.title || 'Concert'} · {formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
+                    {list.map(p => (
+                      <div key={p.id} className="dir-member-row">
+                        <div>
+                          <div className="dir-member-row-title">{p.title}</div>
+                          {p.composer && <div style={muted}>{p.composer}</div>}
+                        </div>
+                        {p.memberParts?.length ? (
+                          <span className="dir-rep-parts" title={`${p.memberParts.length} parts posted`} aria-label={`${p.memberParts.length} parts posted`}>
+                            <FileMusic size={14} aria-hidden />{p.memberParts.length}
+                          </span>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {/* ── My parts ── */}
+            <section aria-labelledby="m-parts">
+              <h2 id="m-parts"><Music size={16} aria-hidden /> My parts</h2>
+              {!view ? null : myParts.length === 0 && savedOnly.length === 0 ? (
+                <p style={muted}>No parts are up for your chair yet. The librarian posts them here.</p>
+              ) : (
+                myParts.map(({ piece, parts }) => (
+                  <div key={piece.id} className="dir-member-row">
+                    <div>
+                      <div className="dir-member-row-title">{piece.title}</div>
+                      <div style={muted}>{piece.composer}</div>
+                    </div>
+                    <div className="dir-member-parts">
+                      {parts.map((part, i) => {
+                        const kept = keptByPath.get(part.path);
+                        return (
+                          <Fragment key={part.path}>
+                            {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 12 }}>Also on {part.also}</div>}
+                            <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openPart(part, piece.title); }} disabled={opening === part.path}>
+                              <FileDown size={14} /> {opening === part.path ? 'Opening…' : part.label}
+                              {part.assigned && <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Assigned for this concert</span>}
+                              {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: '#b45309', color: '#fff' }}>Updated</span>
+                                : kept ? <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Saved</span> : null}
+                            </button>
+                          </Fragment>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))
+              )}
+              {books.map(({ concert, parts }) => (
+                <div key={concert.id} className="dir-member-row">
+                  <div>
+                    <div className="dir-member-row-title">{concert.title || 'Concert'}</div>
+                    <div style={muted}>{formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })} · all {parts.length} parts, program order</div>
+                  </div>
+                  <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openBook(concert, parts); }} disabled={opening === `book:${concert.id}`}>
+                    <FileDown size={14} /> {opening === `book:${concert.id}` ? 'Building…' : 'Part book'}
+                  </button>
+                </div>
+              ))}
+              {savedOnly.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <div style={muted}>Saved on this phone</div>
+                  {savedOnly.map(p => (
+                    <div key={p.key} className="dir-member-row">
+                      <div className="dir-member-row-title">{p.pieceTitle}</div>
+                      <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openPart(p, p.pieceTitle); }} disabled={opening === p.path}>
+                        <FileDown size={14} /> {opening === p.path ? 'Opening…' : p.label}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {partError && <p role="alert" style={{ ...muted, color: '#b91c1c', marginTop: 8 }}>{partError}</p>}
+            </section>
+
+            {/* ── My contract and pay ── */}
+            <section aria-labelledby="m-pay">
+              <h2 id="m-pay"><ClipboardSignature size={16} aria-hidden /> My contract and pay</h2>
+              {!view ? null : contracts.length === 0 ? (
+                <p style={muted}>No contract yet. The office will send it.</p>
+              ) : contracts.map(c => {
+                const mine = payments.filter(p => p.contractId === c.id);
+                const total = contractTotalCents(c);
+                const paid = paidCents(mine);
+                const state = payState(c, mine);
+                return (
+                  <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span className={`dir-contract-pill ${c.status}`}>{c.status === 'Sent' ? 'Waiting for your signature' : c.status}</span>
+                      <span style={{ fontWeight: 700 }}>{c.position}{c.season ? ` · ${c.season}` : ''}</span>
+                    </div>
+                    {total != null && <div style={{ fontSize: 14, marginTop: 6 }}>Estimated total {formatCents(total)}</div>}
+                    <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>
+                      {c.status === 'Void' ? 'Replaced; nothing is owed on this one.'
+                        : state === 'paid' ? `Paid in full: ${formatCents(paid)}`
+                        : state === 'part' && total != null ? `Paid ${formatCents(paid)} of ${formatCents(total)}`
+                        : state === 'unpaid' ? 'Not paid yet'
+                        : 'Paid once it is signed'}
+                    </div>
+                    {mine.map(p => (
+                      <div key={p.id} style={muted}>
+                        {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}: {formatCents(p.amountCents)} by {PAY_METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ''}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+              {view?.contact.payMethod ? (
+                <p style={{ ...muted, marginTop: 10, display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <Wallet size={13} /> Paid by {PAY_METHOD_LABEL[view.contact.payMethod as keyof typeof PAY_METHOD_LABEL] ?? String(view.contact.payMethod)}
+                  {view.contact.payHandle ? ` to ${String(view.contact.payHandle)}` : ''}. Wrong? Tell the office.
+                </p>
+              ) : null}
+            </section>
+          </main>
+        </div>
+      </div>
+      {reading && (
+        <Suspense fallback={null}>
+          <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} onClose={() => setReading(null)} />
+        </Suspense>
+      )}
+    </div>
+  );
+}

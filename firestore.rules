@@ -114,16 +114,26 @@ service cloud.firestore {
     //     identity (`googleSub`). Once this is REQUIRED (the switch below),
     //     an entry with no record lets nobody in; the app asks the server to
     //     make the record at the next sign-in, by itself.
-    //   • An email-and-password sign-in is honoured on that same account,
-    //     and only when the server has set a password on it for the person
-    //     (`passwordSet`, functions/src/passwordSetup.ts). There is no
-    //     switch on this arm.
+    //   • An email-and-password sign-in is honoured on the account the
+    //     server bound (`boundUid`), with `passwordSet` true, on one of two
+    //     kinds of entry and no other:
+    //       - a MEMBER entry (#member-sign-in, personnel orgs:
+    //         `roles == ['member']`), written by the personnel org's
+    //         passwordSetup function;
+    //       - a STAFF entry the school's passwordSetup function marked
+    //         `staffPassword` (#password-sign-in, built and switched off:
+    //         nothing writes it until `features.passwordSignIn` is on).
+    //     A password on any other staff entry is refused, and AISO's
+    //     generated rules (scripts/gate-rules.mjs) drop the staff kind
+    //     entirely: there, staff keep Google. No switch on this arm.
+
     //   • Anything else (anonymous, a custom token, a provider nobody turned
     //     on deliberately) is refused. A new way of signing in gets a clause
     //     here on purpose or it gets nothing.
     //
     // The bound clause comes FIRST, so for a bound person the switch is
-    // never even read: no extra document, no changed verdict.
+    // never even read: no extra document, no changed verdict. A Google token
+    // never reaches the password arm's document read either.
     //
     // storage.rules (honouredSignIn) and the Cloud Functions that check a
     // staff token (functions/src/staffToken.ts) apply the same test WITHOUT
@@ -132,7 +142,7 @@ service cloud.firestore {
       return (request.auth.token.firebase.sign_in_provider == 'google.com'
               && (boundGoogleSignIn() || !googleTieRequired()))
         || (request.auth.token.firebase.sign_in_provider == 'password'
-            && boundPasswordSignIn());
+            && (boundMemberPasswordSignIn() || boundStaffPasswordSignIn()));
     }
 
     // The switch: `serverConfig/signIn.googleTieRequired == true`. It is data
@@ -161,18 +171,72 @@ service cloud.firestore {
       return isBoundAccount(d.get('boundUid', ''))
         && isTiedGoogleId(d.get('googleSub', ''));
     }
-    function boundPasswordSignIn() {
+    // The password arm, two kinds of entry, one test: the entry's own
+    // account, with a password the server set on it. When the entry also
+    // names a Google identity, the account must still have it: the two
+    // belong to one person.
+    // (#member-sign-in) a member entry.
+    function boundMemberPasswordSignIn() {
       return exists(/databases/$(database)/documents/directors/$(request.auth.token.email))
-        && isBoundPasswordAccount(myDirectorDoc());
+        && isBoundMemberPassword(myDirectorDoc());
     }
-    // The entry's own account, with a password the server set on it. When
-    // the entry also names a Google identity, the account must still have
-    // it: the two belong to one person.
-    function isBoundPasswordAccount(d) {
-      return isBoundAccount(d.get('boundUid', ''))
+    function isBoundMemberPassword(d) {
+      return isMemberEntry(d)
+        && isBoundAccount(d.get('boundUid', ''))
         && d.get('passwordSet', false) == true
         && (d.get('googleSub', '') == '' || isTiedGoogleId(d.get('googleSub', '')));
     }
+    // (#password-sign-in) a staff entry the school's server marked.
+    function boundStaffPasswordSignIn() {
+      return exists(/databases/$(database)/documents/directors/$(request.auth.token.email))
+        && isBoundStaffPassword(myDirectorDoc());
+    }
+    function isBoundStaffPassword(d) {
+      return !isMemberEntry(d)
+        && d.get('staffPassword', false) == true
+        && isBoundAccount(d.get('boundUid', ''))
+        && d.get('passwordSet', false) == true
+        && (d.get('googleSub', '') == '' || isTiedGoogleId(d.get('googleSub', '')));
+    }
+    // A member (#member-sign-in): a player on a personnel org's paid roster,
+    // and nothing else. `roles` is exactly ['member'], so a member entry can
+    // carry no staff role. Deliberately NOT in isKnownRole() (the chaperone
+    // pattern): a member reads their own Directors entry and nothing else in
+    // this file. Their roster row, contracts and payments reach them through
+    // the memberHome function's projection (src/shared/memberView.ts), never
+    // a read rule, because those documents carry the personnel manager's
+    // own notes and a rule cannot hide one field.
+    function isMemberEntry(d) {
+      return d.get('roles', []) == ['member'];
+    }
+    // The shape staff may create for a player (Personnel → Invite): a member
+    // entry tied to a roster row that exists, and nothing else. No binding
+    // keys (only the server writes those).
+    function memberEntryOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['roles', 'personnelId', 'name', 'invitedAt', 'invitedBy'])
+        && d.roles == ['member']
+        && d.personnelId is string
+        && d.personnelId.size() > 0
+        && d.personnelId.size() <= 128
+        && exists(/databases/$(database)/documents/personnel/$(d.personnelId))
+        && (!('name' in d) || (d.name is string && d.name.size() <= 120));
+    }
+
+    // (#messages) A signed-in, honoured player (any player). Asks hasRole first
+    // (so through signedIn(), the honoured-sign-in gate) like every function
+    // that reads the caller's own entry; the entry must also be EXACTLY a
+    // member's, so an entry that carries a staff role as well is not one.
+    function isMember() {
+      return hasRole('member') && isMemberEntry(myDirectorDoc());
+    }
+    // The player whose roster row is `pid`. A player's thread id IS their
+    // personnelId, taken from their own entry, never from the request.
+    function isMemberOf(pid) {
+      return hasRole('member') && isMemberEntry(myDirectorDoc())
+        && myDirectorDoc().get('personnelId', '') == pid;
+    }
+
     // The session is on the one account the entry names.
     function isBoundAccount(boundUid) {
       return boundUid is string
@@ -201,26 +265,28 @@ service cloud.firestore {
 
     // Who may edit a Directors entry: the Owner anything, a person a short
     // list of their own fields.
+    // A member edits nothing on their own entry (#member-sign-in).
     function directorEditAllowed(email) {
       return isOwner()
         || (verifiedSelf(email)
+            && !isMemberEntry(resource.data)
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['name', 'assignedStudentIds', 'lessonSlots', 'lessonLogSheets', 'examRubric', 'extraEventIds']));
     }
 
     // (#google-binding, #password-sign-in) `googleSub`, `boundUid`, `boundAt`
-    // and `passwordSet` on an entry record which sign-in account is that
+    // `passwordSet` and `staffPassword` on an entry record which sign-in account is that
     // person's and how it may be opened. The server writes them
     // (functions/src/googleBinding.ts, passwordSetup.ts) and nothing else may: no browser can
     // set or alter them, the Owner's included. They may only be REMOVED, and
     // only by the Owner from someone else's entry (Reset on the Directors
     // screen), which the Hub puts right the next time that person opens it.
     function bindingKept() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet']);
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword']);
     }
     function bindingOnlyRemoved() {
-      return !request.resource.data.diff(resource.data).addedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet'])
-        && !request.resource.data.diff(resource.data).changedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet']);
+      return !request.resource.data.diff(resource.data).addedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword'])
+        && !request.resource.data.diff(resource.data).changedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword']);
     }
     function bindingGuard(email) {
       return bindingKept()
@@ -1354,6 +1420,8 @@ service cloud.firestore {
         && request.resource.data.assignmentId is string
         && exists(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
         && get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId)).data.acceptsVideoSubmissions == true
+        // The director's Close button (Assignment.closed).
+        && get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId)).data.get('closed', false) != true
         && request.resource.data.studentId is string
         && exists(/databases/$(database)/documents/students/$(request.resource.data.studentId))
         && request.resource.data.studentName is string
@@ -1408,6 +1476,8 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
         && get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
              .data.get('acceptsQuizSubmissions', false) == true
+        && get(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
+             .data.get('closed', false) != true
         && request.resource.data.studentId is string
         && exists(/databases/$(database)/documents/students/$(request.resource.data.studentId))
         && quizSubmitterAllowed(request.resource.data.assignmentId, request.resource.data.studentId)
@@ -1541,10 +1611,18 @@ service cloud.firestore {
       allow create, update: if isStaff()
         && request.resource.data.keys().hasOnly([
              'email', 'phone', 'address', 'emergencyName', 'emergencyPhone',
-             'unionLocal', 'w9Status', 'extra',
+             'unionLocal', 'w9Status', 'payMethod', 'payHandle', 'extra',
            ])
         && (!('w9Status' in request.resource.data)
-            || request.resource.data.w9Status in ['not-requested', 'requested', 'on-file']);
+            || request.resource.data.w9Status in ['not-requested', 'requested', 'on-file'])
+        && (!('payMethod' in request.resource.data)
+            || request.resource.data.payMethod in ['', 'zelle', 'venmo', 'paypal', 'check'])
+        && (!('payHandle' in request.resource.data)
+            || (request.resource.data.payHandle is string
+                && request.resource.data.payHandle.size() <= 120
+                // a bank account number is refused; a phone number is not
+                && (!request.resource.data.payHandle.matches('^[0-9][0-9 -]{6,}[0-9]$')
+                    || request.resource.data.payHandle.matches('^[ -]*(1[ -]*)?([0-9][ -]*){10}$'))));
       allow delete: if isStaff();
     }
 
@@ -1671,9 +1749,109 @@ service cloud.firestore {
         && request.resource.data.personnelId is string
         && request.resource.data.eventId is string
         && doc == request.resource.data.eventId + '__' + request.resource.data.personnelId
-        && request.resource.data.status in ['Present', 'Absent', 'Excused'];
+        // Late (Dec 2026, #aiso-roll): the roll is exception-only now, so a
+        // new mark is Late, Absent or Excused; Present stays legal for the
+        // explicit marks written before that.
+        && request.resource.data.status in ['Present', 'Late', 'Absent', 'Excused'];
       // Clearing a mark back to "unmarked" IS the delete path (tapping the
       // active status again) — plain staff delete, no lifecycle.
+      allow delete: if isStaff();
+    }
+
+    // Money paid against a contract (`Payment` in types.ts). Its own
+    // collection because a signed contract's terms are frozen above and
+    // "paid" keeps moving after signing. Owner/Director only, like every
+    // #personnel sibling; no public mirror. `amountCents is int` for the same
+    // reason as baseRateCents. `reference` is a confirmation or check number:
+    // there is no key an account number could ride in on besides free text,
+    // so it is capped short. Delete is plain staff delete: it is how a
+    // mistaken "Mark paid" is taken back.
+    match /payments/{doc} {
+      allow read: if isStaff();
+      allow create, update: if isStaff()
+        && request.resource.data.keys().hasOnly([
+             'contractId', 'personnelId', 'amountCents', 'paidOn', 'method',
+             'reference', 'note', 'updatedAt', 'updatedBy', 'updatedByRole',
+           ])
+        && request.resource.data.contractId is string
+        && request.resource.data.personnelId is string
+        && request.resource.data.amountCents is int
+        && request.resource.data.paidOn is string
+        && request.resource.data.paidOn.size() == 10
+        && request.resource.data.method in ['zelle', 'venmo', 'paypal', 'check']
+        && (!('reference' in request.resource.data)
+            || (request.resource.data.reference is string && request.resource.data.reference.size() <= 60))
+        && (!('note' in request.resource.data)
+            || (request.resource.data.note is string && request.resource.data.note.size() <= 500));
+      allow delete: if isStaff();
+    }
+
+    // What a concert needs from the personnel manager that no contract holds
+    // (`ConcertPersonnel` in types.ts; docs/aiso-personnel-screen.md): the
+    // sections in the sheet's order with the chairs each needs, and who said
+    // yes to the date (a booking flag, not a signature). Doc id = the event
+    // id, and the event must exist. Who PLAYS is the contracts, never a list
+    // here. Owner/Director only like every #personnel sibling; no public
+    // mirror, no member read. Rules cannot reach inside a list's maps, so
+    // `sections` is bounded by size and the app writes its shape.
+    match /concertPersonnel/{eventId} {
+      allow read: if isStaff();
+      allow create, update: if isStaff()
+        && exists(/databases/$(database)/documents/events/$(eventId))
+        && request.resource.data.keys().hasOnly([
+             'sections', 'saidYes', 'doubles', 'partHolders', 'updatedAt', 'updatedBy', 'updatedByRole',
+           ])
+        && (!('sections' in request.resource.data)
+            || (request.resource.data.sections is list && request.resource.data.sections.size() <= 40))
+        && (!('saidYes' in request.resource.data)
+            || (request.resource.data.saidYes is list && request.resource.data.saidYes.size() <= 300))
+        // A player's extra seats on this concert (#doubling): { personnelId, n, section, seat? }.
+        && (!('doubles' in request.resource.data)
+            || (request.resource.data.doubles is list && request.resource.data.doubles.size() <= 100))
+        // Who plays a part on one piece at this concert (#part-assignment):
+        // { pieceId, label, personnelIds }. Rules cannot reach inside the list's
+        // maps; memberView.ts re-checks the shape before a player sees any of it.
+        && (!('partHolders' in request.resource.data)
+            || (request.resource.data.partHolders is list && request.resource.data.partHolders.size() <= 600));
+      allow delete: if isStaff();
+    }
+
+    // Which Google Sheet tab feeds which part of the Hub (`SheetLink` in
+    // types.ts; functions/src/sheetPush.ts). Only a registered tab syncs. A
+    // tab is bound by its permanent numeric id (gid), never by its name or
+    // position, so renaming or reordering tabs cannot break a link and moving
+    // to a new tab is one record. `kind` picks the adapter; the only kind is
+    // 'concertRoster' (one concert's personnel), and the doc id is
+    // kind + '__' + concertId so a concert has one roster tab. `sync` is the
+    // function's status line, in counts only. Owner/Director only; unlinking
+    // is a delete.
+    match /sheetLinks/{linkId} {
+      allow read: if isStaff();
+      allow create, update: if isStaff()
+        && request.resource.data.keys().hasOnly([
+             'spreadsheetId', 'sheetId', 'kind', 'concertId', 'season', 'sync',
+             'updatedAt', 'updatedBy', 'updatedByRole',
+           ])
+        && request.resource.data.spreadsheetId is string
+        && request.resource.data.spreadsheetId.size() >= 20
+        && request.resource.data.spreadsheetId.size() <= 100
+        && request.resource.data.sheetId is int
+        && request.resource.data.sheetId >= 0
+        // One shape per kind: a concert's players (by concert), the one
+        // Musicians roster tab, a season's Schedule ("2026-27").
+        && ((request.resource.data.kind == 'concertRoster'
+              && !('season' in request.resource.data)
+              && request.resource.data.concertId is string
+              && linkId == 'concertRoster__' + request.resource.data.concertId
+              && exists(/databases/$(database)/documents/events/$(request.resource.data.concertId)))
+          || (request.resource.data.kind == 'musicians'
+              && !('season' in request.resource.data) && !('concertId' in request.resource.data)
+              && linkId == 'musicians__roster')
+          || (request.resource.data.kind == 'schedule'
+              && !('concertId' in request.resource.data)
+              && request.resource.data.season is string
+              && request.resource.data.season.matches('^20[0-9]{2}-[0-9]{2}$')
+              && linkId == 'schedule__' + request.resource.data.season));
       allow delete: if isStaff();
     }
 
@@ -1695,17 +1873,22 @@ service cloud.firestore {
       // unverified claim to an allowlisted address could read the doc and
       // poison `name` (which stamps updatedBy/rollTaken attribution).
       allow get:  if verifiedSelf(email) || isOwner();
-      allow list: if isOwner();
+      // Staff see which players have been invited, and whether they have
+      // set a password (#member-sign-in): member entries only. The app's
+      // query asks for exactly those (where roles == ['member']).
+      allow list: if isOwner() || (isStaff() && isMemberEntry(resource.data));
       // Existing directors are seeded out-of-band (Admin SDK bypasses these
       // rules); from here on, only the Owner adds or edits others.
       // The binding record is the server's alone (see bindingGuard above):
       // no create may carry it and every update goes through the guard.
-      allow create: if isOwner()
-        && !request.resource.data.keys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet']);
+      allow create: if (isOwner()
+        && !request.resource.data.keys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword']))
+        || (isStaff() && memberEntryOk());
       allow update: if directorEditAllowed(email) && bindingGuard(email);
       // The Owner may remove any OTHER director, but never their own
       // account — the app can never end up ownerless.
-      allow delete: if isOwner() && request.auth.token.email != email;
+      allow delete: if (isOwner() && request.auth.token.email != email)
+        || (isStaff() && isMemberEntry(resource.data));
     }
 
     // ── Sign-in log (#login-history) ────────────────────
@@ -1721,7 +1904,8 @@ service cloud.firestore {
       // display-only — it is the resolved display name, which has no
       // server-side source of truth (it can fall back to the Google account
       // name), so it is never used for access decisions anywhere.
-      allow create: if (isKnownRole() || isChaperoneRole())
+      // Players (member entries) sign in too: the Owner sees every login.
+      allow create: if (isKnownRole() || isChaperoneRole() || isMember())
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'at'])
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)
@@ -1739,7 +1923,7 @@ service cloud.firestore {
       allow read: if isOwner();
       // Same as loginEvents: `role` is verified against the directors doc,
       // `name` is display-only (audit rec #5).
-      allow create: if isKnownRole()
+      allow create: if (isKnownRole() || isMember())
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at'])
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)
@@ -1818,6 +2002,126 @@ service cloud.firestore {
     // Denied explicitly rather than left to the catch-all below, so that
     // intent is visible at the point someone would otherwise edit it.
     match /mail/{doc}            { allow read, write: if false; }
+
+    // ── Messages to players (#messages, personnel orgs; W3b) ──────────────
+    // Three NEW collections, nothing existing touched. A player is a Directors
+    // entry with roles == ['member'] (#member-sign-in); `isMemberOf(pid)` (in
+    // the helpers above) is that entry, honoured, and tied to THIS roster
+    // row. Everything a client
+    // may not write (a thread's summary, who a broadcast reached) is written
+    // by the Cloud Functions with the Admin SDK, which bypasses these rules.
+
+    // Broadcasts: staff write one REQUEST (who, what); `memberMailSend` makes
+    // one `mail` doc per person from the stored roster and writes back, per
+    // player, sent / failed / no-address under `to/`. The doc carries no
+    // address: recipients are read from `personnelContacts` by the function.
+    // `byEmail` is bound to the caller so a reply goes to the real sender.
+    function memberMailOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['byEmail', 'subject', 'body', 'audience', 'section', 'personnelId', 'queuedAt'])
+        && d.byEmail == request.auth.token.email
+        && d.subject is string && d.subject.size() >= 1 && d.subject.size() <= 150
+        && d.body is string && d.body.size() >= 1 && d.body.size() <= 5000
+        && d.audience in ['all', 'section', 'person']
+        && (d.audience != 'section' || (d.section is string && d.section.size() >= 1 && d.section.size() <= 80))
+        && (d.audience != 'person' || (d.personnelId is string && d.personnelId.size() >= 1 && d.personnelId.size() <= 128))
+        && d.queuedAt is int;
+    }
+    match /memberMailQueue/{id} {
+      allow read: if isStaff();
+      allow create: if isStaff() && memberMailOk();
+      allow update, delete: if false;
+      match /to/{pid} {
+        allow read: if isStaff();
+        allow write: if false;
+      }
+    }
+
+    // Office threads: ONE thread per player, id == personnelId, shared by all
+    // staff (the Requests pattern: one inbox, not one per staff member). The
+    // thread doc is the function's summary (last message, who wrote it); the
+    // only client write is a read stamp, one key each side, whose own side
+    // alone may move it. Messages are append-only: no edit, no delete.
+    match /threads/{pid} {
+      allow read: if isStaff() || isMemberOf(pid);
+      allow create, delete: if false;
+      allow update: if (isStaff()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffReadAt'])
+            && request.resource.data.staffReadAt is int)
+        || (isMemberOf(pid)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberReadAt'])
+            && request.resource.data.memberReadAt is int);
+
+      match /messages/{mid} {
+        allow read: if isStaff() || isMemberOf(pid);
+        allow create: if (isMemberOf(pid) && threadMessageOk('member', pid))
+          || (isStaff() && threadMessageOk('staff', pid)
+              && request.resource.data.byEmail == request.auth.token.email
+              && exists(/databases/$(database)/documents/personnel/$(pid)));
+        allow update, delete: if false;
+      }
+    }
+    // Players' requests to the office (#member-requests, personnel orgs): time
+    // off from one service, or a part. A player creates one only as themself
+    // (personnelId from their own entry, isMemberOf), only waiting, and reads
+    // only their own (their query names their personnelId). Owner/Director
+    // read all and answer once: pending to approved/declined, the decision
+    // keys only. The player is told through their thread (above), and an
+    // approved time off is marked Excused in serviceAttendance by the client.
+    match /memberRequests/{doc} {
+      allow read: if isStaff() || isMemberOf(resource.data.personnelId);
+      allow create: if isMemberOf(request.resource.data.personnelId) && memberRequestOk(request.resource.data);
+      allow update: if isStaff()
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt', 'decidedBy', 'decisionNote'])
+        && request.resource.data.status in ['approved', 'declined']
+        && request.resource.data.decidedAt is int
+        && request.resource.data.decidedBy is string && request.resource.data.decidedBy.size() <= 120
+        && (!('decisionNote' in request.resource.data) || (request.resource.data.decisionNote is string && request.resource.data.decisionNote.size() <= 1000));
+      allow delete: if isStaff();
+    }
+    function memberRequestOk(d) {
+      return d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'eventId', 'pieceId', 'label', 'note', 'submittedAt', 'status'])
+        && d.status == 'pending'
+        && d.personnelName is string && d.personnelName.size() <= 120
+        && d.label is string && d.label.size() >= 1 && d.label.size() <= 200
+        && d.note is string && d.note.size() <= 1000
+        && d.submittedAt is int
+        && d.submittedAt <= request.time.toMillis() + 600000
+        && d.submittedAt >= request.time.toMillis() - 86400000
+        && ((d.kind == 'timeOff' && !('pieceId' in d) && d.eventId is string && d.eventId.size() <= 128
+              && exists(/databases/$(database)/documents/events/$(d.eventId)))
+          || (d.kind == 'part' && !('eventId' in d) && d.pieceId is string && d.pieceId.size() <= 128 && d.note.size() >= 1));
+    }
+
+    // The shape of one message. `at` may not be forged far from now (it sorts
+    // the thread), and the text ceiling is the whole defence against a flood.
+    function threadMessageOk(from, pid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(from == 'staff' ? ['from', 'text', 'at', 'byEmail', 'byName'] : ['from', 'text', 'at'])
+        && d.from == from
+        && d.text is string && d.text.size() >= 1 && d.text.size() <= 2000
+        && d.at is int
+        && d.at <= request.time.toMillis() + 600000
+        && d.at >= request.time.toMillis() - 86400000
+        && (from == 'member' || (d.byName is string && d.byName.size() <= 120));
+    }
+
+    // One optional group-chat link per section (WeChat, WhatsApp, GroupMe...).
+    // Doc id is a slug of the section name. Players read all of them (the app
+    // shows each player their own section's); staff write. https only.
+    match /sectionLinks/{doc} {
+      allow read: if isStaff() || isMember();
+      allow create, update: if isStaff()
+        && request.resource.data.keys().hasOnly(['section', 'url', 'updatedAt', 'updatedBy'])
+        && request.resource.data.section is string
+        && request.resource.data.section.size() >= 1 && request.resource.data.section.size() <= 80
+        && request.resource.data.url is string
+        && request.resource.data.url.matches('^https://[^ ]+$')
+        && request.resource.data.url.size() <= 300
+        && request.resource.data.updatedAt is int;
+      allow delete: if isStaff();
+    }
 
     // Server-only switches the rules themselves read (#google-binding:
     // serverConfig/signIn.googleTieRequired). Written by the Admin SDK alone

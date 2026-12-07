@@ -1,0 +1,86 @@
+/**
+ * Two scoped staff roles for personnel orgs (#aiso-roles, W3r; Grant,
+ * 2026-11-23): "lower level just to deal with specific areas should be
+ * Personnel and Librarian". Admin (stored as 'director') keeps everything.
+ *
+ *   • personnel — the paid roster, contacts, contracts, pay and service roll.
+ *   • librarian — repertoire, concert programs and the posted parts. No pay,
+ *                 no contacts, no roster.
+ *
+ * Stored as plain strings in `roles` on directors/{email}. Kept OUT of
+ * StaffRole / STAFF_ROLE_LABEL (types.ts) on purpose: those load in the
+ * school's bundle and Cloud Functions, which must not change. Every caller
+ * reaches this module only through an `__ORG_PERSONNEL__` ternary, so the
+ * school build drops it. The rules side is AISO's own generated files
+ * (scripts/gate-rules.mjs); the school's rules know neither role, so an
+ * entry holding one gets nothing there.
+ */
+import type { DirTab } from './types-nav';
+
+export type ScopedRole = 'personnel' | 'librarian';
+export const SCOPED_ROLES: readonly ScopedRole[] = ['personnel', 'librarian'];
+
+export const SCOPED_ROLE_LABEL: Record<ScopedRole, string> = {
+  personnel: 'Personnel',
+  librarian: 'Librarian',
+};
+
+export const SCOPED_ROLE_HINT: Record<ScopedRole, string> = {
+  personnel: ' Personnel: roster, contacts, contracts, pay and roll. Nothing else.',
+  librarian: ' Librarian: repertoire, concert programs and parts. No pay, no contact details.',
+};
+
+/** The screens each role opens. The first one is where they land. */
+const TABS: Record<ScopedRole, DirTab[]> = {
+  personnel: ['personnel', 'roll', 'whosOut'],
+  librarian: ['repertoire'],
+};
+
+type RoleDoc = { role?: string; roles?: readonly string[] } | null | undefined;
+
+const isAdmin = (d: RoleDoc) => {
+  const r = d?.roles?.length ? d.roles : [d?.role ?? 'director'];
+  return r.includes('owner') || r.includes('director');
+};
+
+export function scopedRolesOf(d: RoleDoc): ScopedRole[] {
+  const r = d?.roles ?? [];
+  return SCOPED_ROLES.filter(x => r.includes(x));
+}
+
+/** The tabs this person may open, or null when they are not limited
+ *  (Owner, Admin, nobody signed in yet, or no scoped role at all). */
+export function scopedTabs(d: RoleDoc): DirTab[] | null {
+  if (!d || isAdmin(d)) return null;
+  const rs = scopedRolesOf(d);
+  return rs.length ? [...new Set(rs.flatMap(r => TABS[r]))] : null;
+}
+
+/** The tab to show: the asked one when allowed, else the first allowed. */
+export function scopedTab(d: RoleDoc, asked: DirTab): DirTab {
+  const tabs = scopedTabs(d);
+  return !tabs || tabs.includes(asked) ? asked : tabs[0];
+}
+
+/** May this person read the paid roster (usePersonnelGate)? */
+export function seesPayroll(d: RoleDoc): boolean {
+  return !!d && (isAdmin(d) || scopedRolesOf(d).includes('personnel'));
+}
+
+/** The role a sign-in receipt claims: firestore rules check it against the
+ *  entry, so a Personnel-only entry must not claim 'director'. */
+export function scopedLoginRole(d: RoleDoc): ScopedRole | null {
+  return d && !isAdmin(d) ? scopedRolesOf(d)[0] ?? null : null;
+}
+
+/** "Admin · Librarian" for the Admins list. */
+export function scopedRoleLabels(d: RoleDoc, base: string): string {
+  return [base, ...scopedRolesOf(d).map(r => SCOPED_ROLE_LABEL[r])].filter(Boolean).join(' · ');
+}
+
+/** The panel badge: "Librarian Panel", "Personnel Panel", or "Admin Panel"
+ *  for an Admin and anyone not limited to a scoped role. */
+export function panelName(d: RoleDoc): string {
+  const rs = d && !isAdmin(d) ? scopedRolesOf(d) : [];
+  return `${rs.length ? rs.map(r => SCOPED_ROLE_LABEL[r]).join(' · ') : 'Admin'} Panel`;
+}

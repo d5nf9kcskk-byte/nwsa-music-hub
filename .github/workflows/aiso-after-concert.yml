@@ -1,0 +1,50 @@
+name: AISO after-concert cleanup
+
+# After a concert: saves a private copy of the contracts, payments, roll and
+# roster INSIDE the aisymphony-hub project's Storage (exports/, opened from the
+# Firebase console), then deletes the player data the Hub no longer needs.
+# What is kept and what goes was decided 2026-12-06; the full list is at the
+# top of scripts/aiso-after-concert.mjs.
+#
+# Preview by default: the run prints counts only. Tick "apply" to save the
+# copy and delete. The script refuses any project but aisymphony-hub, and this
+# log is public, so it prints counts only: no names, emails, pay or ids.
+
+on:
+  workflow_dispatch:
+    inputs:
+      through:
+        description: 'Date of the last finished concert (YYYY-MM-DD). Everything up to and including this day is cleaned.'
+        required: true
+      apply:
+        description: 'Save the copy and delete (leave unticked to preview the counts)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aiso-after-concert
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Clean up
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.AISO_FIREBASE_STORAGE_BUCKET }}
+          THROUGH: ${{ inputs.through }}
+          APPLY: ${{ inputs.apply && '--apply' || '' }}
+        run: node scripts/aiso-after-concert.mjs --through "$THROUGH" $APPLY

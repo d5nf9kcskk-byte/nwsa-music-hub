@@ -518,7 +518,7 @@ check(googleSubOf(claims()) === 'g-pat' && googleSubOf(claims({ firebase: { sign
     const at2 = rules.indexOf(`function ${name}(`);
     return at2 < 0 ? '' : squash(rules.slice(at2, rules.indexOf('\n    }', at2)));
   };
-  const KEYS = "['googleSub', 'boundUid', 'boundAt', 'passwordSet']";
+  const KEYS = "['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword']";
   check(fn('bindingKept') === `function bindingKept() { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(${KEYS});`,
     'bindingKept: none of the record\'s fields is touched');
   check(fn('bindingOnlyRemoved') === `function bindingOnlyRemoved() { return !request.resource.data.diff(resource.data).addedKeys().hasAny(${KEYS}) && !request.resource.data.diff(resource.data).changedKeys().hasAny(${KEYS});`,
@@ -527,13 +527,15 @@ check(googleSubOf(claims()) === 'g-pat' && googleSubOf(claims({ firebase: { sign
     'bindingGuard: untouched, or the Owner removing someone ELSE\'s');
   const directors = rules.slice(rules.indexOf('match /directors/{email} {'));
   const block = squash(directors.slice(0, directors.indexOf('\n    }')));
-  check(block.includes(`allow create: if isOwner() && !request.resource.data.keys().hasAny(${KEYS});`), 'no create may carry the record');
+  check(block.includes(`allow create: if (isOwner() && !request.resource.data.keys().hasAny(${KEYS})) || (isStaff() && memberEntryOk());`), 'no create may carry the record');
+  // (#member-sign-in) Staff may create a player's member entry, whose key list has no room for the record.
+  check(fn('memberEntryOk').includes("d.keys().hasOnly(['roles', 'personnelId', 'name', 'invitedAt', 'invitedBy'])"), 'a member entry staff create cannot carry the record either');
   check(block.includes('allow update: if directorEditAllowed(email) && bindingGuard(email);'), 'every update goes through the guard: two named conditions, joined once');
   check((block.match(/allow update/g) ?? []).length === 1 && (block.match(/allow create/g) ?? []).length === 1 && !/allow write/.test(block), 'and there is exactly one update rule and one create rule for an entry');
   check((rules.match(/match \/directors\//g) ?? []).length === 1, 'and exactly one place that matches an entry');
   check(!/match \/signInLocks/.test(rules), 'no rule matches the one-at-a-time claims: they are the server\'s alone');
   const selfList = fn('directorEditAllowed').match(/hasOnly\(\[([^\]]*)\]\)/)?.[1] ?? 'googleSub';
-  check(!/googleSub|boundUid|boundAt|passwordSet/.test(selfList), 'the self-service key list does not name the record');
+  check(!/googleSub|boundUid|boundAt|passwordSet|staffPassword/.test(selfList), 'the self-service key list does not name the record');
 
   // The hand tool that writes one field refuses the places the server keeps for itself.
   const tool = readFileSync(resolve(repo, 'scripts/set-doc-field.mjs'), 'utf8');

@@ -1,0 +1,31 @@
+{
+  "firestore": {
+    "rules": "firestore.aiso.rules",
+    "predeploy": [
+      "test \"$GCLOUD_PROJECT\" = aisymphony-hub"
+    ]
+  },
+  "storage": {
+    "rules": "storage.aiso.rules",
+    "predeploy": [
+      "test \"$GCLOUD_PROJECT\" = aisymphony-hub"
+    ]
+  },
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs22",
+    "predeploy": [
+      "test \"$GCLOUD_PROJECT\" = aisymphony-hub",
+      "npm --prefix \"$RESOURCE_DIR\" ci",
+      "npm --prefix \"$RESOURCE_DIR\" run selfcheck",
+      "node --experimental-strip-types \"$RESOURCE_DIR/src/memberToken.selfcheck.ts\"",
+      "node --experimental-strip-types \"$RESOURCE_DIR/src/passwordSetup.selfcheck.ts\"",
+      "node --experimental-strip-types \"$RESOURCE_DIR/src/sheetPlan.selfcheck.ts\"",
+      "node --experimental-strip-types \"$RESOURCE_DIR/src/sheetTable.selfcheck.ts\"",
+      "node \"$RESOURCE_DIR/build-org.mjs\" aiso"
+    ]
+  },
+  "extensions": {
+    "firestore-send-email": "firebase/firestore-send-email@0.2.10"
+  }
+}

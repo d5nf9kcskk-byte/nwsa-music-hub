@@ -3,6 +3,7 @@ import { dateLocale, fmtDate } from '../shared/dates';
 import { scoreOrderRank, lastName } from './scoreOrder';
 import { isClassGroup, isMasterClass, isCollegeGroup, isAdultStudent } from './groupKind';
 import { plannedAbsenceAppliesToRoll } from './plannedAbsenceScope';
+declare const __ORG_PERSONNEL__: boolean;
 import { takesAttendance, pieceEnsembleIds, isPublished, isAssignmentOpen, byDueDateOpenFirst, studentHasAssignment } from '../shared/pureRules';
 
 // ── Date helpers (work in local time, store as YYYY-MM-DD) ──────────────────────
@@ -207,7 +208,10 @@ export const APPT_COLOR = '#475569';
 // Gold (#ca8a04) is reserved for concerts, violet (#7c3aed) for assignment
 // dots, and slate (#475569) for sign-up appointments — the auto palette
 // avoids all three so an ensemble's dots can never be mistaken for any of them.
-const PALETTE = [
+const PALETTE = typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__ ? [
+  // AISO: the logo's wine, bronze and navy first, not blue (Grant, 2026-11-25).
+  '#7E2A40', '#875A12', '#0E1B33', '#16a34a', '#0f766e', '#ea580c', '#db2777', '#dc2626',
+] : [
   '#2563eb', // blue
   '#16a34a', // green
   '#0f766e', // teal
@@ -280,11 +284,33 @@ export function rollTarget(e: Pick<CalendarEvent, 'id' | 'date' | 'type' | 'ense
 
 // ── Repertoire helpers ─────────────────────────────────────────────────
 
+/** A word that NAMES an instrument when it follows another word: in "bass
+ *  trombone", "bass clarinet" or "bass drum" the first word only modifies it. */
+const HEAD_NOUN = /^[\s-]+(trombone|clarinet|drums?|guitar|flute|sax(ophone)?|oboe|trumpet|tuba|horn|voice|recorder)\b/;
+
+/**
+ * Does `hay` name the instrument `needle`? It may END a longer word ("cello" in
+ * "violoncello", "bass" in "contrabass") or be plural ("basses"), but never
+ * START one ("bass" is not "bassoon") and never merely modify another
+ * instrument ("bass" is not "bass trombone"). Both already normalized.
+ */
+function namesInstrument(hay: string, needle: string): boolean {
+  if (!needle) return false;
+  const re = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(e?s)?(?![a-z])', 'g');
+  for (const m of hay.matchAll(re)) {
+    if (!HEAD_NOUN.test(hay.slice((m.index ?? 0) + m[0].length))) return true;
+  }
+  return false;
+}
+
 /**
  * Find the part link matching a student's instrument. An exact name match wins;
- * otherwise names may contain each other ("Trumpet in B♭" ↔ "Trumpet") — but
- * never across DIFFERENT part numbers, so a Violin II student is never handed
- * the Violin I part just because the names overlap.
+ * otherwise names may contain each other as whole instruments ("Trumpet in B♭"
+ * ↔ "Trumpet", "Cello" ↔ "Violoncello 1"; see `namesInstrument`, which is why a
+ * Bass player is never handed a Bassoon or Bass Trombone book, nor a bassoonist
+ * the Bass book) — but never across DIFFERENT part numbers, so a Violin II
+ * student is never handed the Violin I part just because the names overlap.
+ * `partForInstrument.selfcheck.ts` pins this against real card labels.
  */
 export function findPartForInstrument(
   piece: Pick<RepertoirePiece, 'partsLinks'>,
@@ -313,7 +339,7 @@ export function findPartForInstrument(
   return links.find(l => {
     const li = norm(l.instrument);
     const lBase = baseOf(li);
-    if (!(lBase.includes(iBase) || iBase.includes(lBase))) return false;
+    if (!(namesInstrument(lBase, iBase) || namesInstrument(iBase, lBase))) return false;
     const lNo = partNo(li);
     return lNo === null || iNo === null || lNo === iNo;
   });

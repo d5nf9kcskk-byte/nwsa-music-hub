@@ -13,6 +13,9 @@
  */
 import { ORG } from '../org';
 
+// Build-time literal (vite.config.ts `define`); see the guarded use below.
+declare const __ORG_PERSONNEL__: boolean | undefined;
+
 export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   // Shared/combined block (#shared-block): several ensembles in one room.
   'event.combined':       { en: 'Meeting together',      es: 'Ensayo conjunto' },
@@ -36,10 +39,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'nav.requiredConcerts': { en: 'Required Concerts',   es: 'Conciertos obligatorios' },
   'nav.concertsShort':    { en: 'Concerts',            es: 'Conciertos' },
   'nav.checkin':          { en: 'Concert Check-In',    es: 'Registro de conciertos' },
-  'nav.directorLogin':    { en: 'Director login',      es: 'Acceso para directores' },
-  'nav.assistantLogin':   { en: 'Student Assistant login', es: 'Acceso para asistentes estudiantiles' },
-  'nav.teacherLogin':     { en: 'Applied Teacher login', es: 'Acceso para maestros aplicados' },
-  'nav.classroomLogin':   { en: 'Classroom Teacher login', es: 'Acceso para maestros de clase' },
+  'nav.backstageLogin':   { en: 'Backstage Login',     es: 'Acceso al backstage' },
   'nav.more':             { en: 'More',                es: 'Más' },
   'nav.menu':             { en: 'Menu',                es: 'Menú' },
   'nav.closeMenu':        { en: 'Close menu',          es: 'Cerrar menú' },
@@ -369,6 +369,18 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'required.mine':       { en: 'Mine ({name})',        es: 'Los míos ({name})' },
   'required.none':       { en: 'No required-attendance concerts coming up.', es: 'No hay conciertos de asistencia obligatoria próximos.' },
   'required.noneMine':   { en: 'Nothing coming up that you have to attend without playing. Pick a group above to see the others.', es: 'No tienes conciertos próximos a los que debas asistir sin tocar. Elige un grupo arriba para ver los demás.' },
+  'required.past':       { en: 'Past Required Concerts', es: 'Conciertos obligatorios pasados' },
+  'required.credit.title': { en: 'Did I get credit?', es: '¿Recibí crédito?' },
+  'required.credit.intro': {
+    en: 'Enter the school email you check in with and each past concert below will say whether it counted for {name}.',
+    es: 'Escribe el correo escolar con el que registras tu llegada y cada concierto pasado dirá si contó para {name}.',
+  },
+  'required.credit.check': { en: 'Check my credit', es: 'Ver mi crédito' },
+  'required.credit.who':   { en: 'Student', es: 'Estudiante' },
+  'required.credit.yes':   { en: 'You got credit for this concert.', es: 'Recibiste crédito por este concierto.' },
+  'required.credit.half':  { en: 'Checked in but not out, so this one did not count. Ask a director if that is wrong.', es: 'Registraste la llegada pero no la salida, así que este no contó. Pregúntale a un director si es un error.' },
+  'required.credit.none':  { en: 'No check-in on file, so this one did not count. Ask a director if that is wrong.', es: 'No hay registro de llegada, así que este no contó. Pregúntale a un director si es un error.' },
+  'required.credit.save':  { en: 'Save your name on My Schedule, then come back here to check which concerts counted for you.', es: 'Guarda tu nombre en Mi horario y vuelve aquí para ver qué conciertos contaron para ti.' },
   'season.print':       { en: 'Print season', es: 'Imprimir temporada' },
   'season.none':        { en: 'No concerts on the calendar yet.', es: 'Aún no hay conciertos en el calendario.' },
   'season.noUpcoming':  { en: 'No upcoming concerts — the rest of the season is below.', es: 'No hay conciertos próximos — el resto de la temporada está abajo.' },
@@ -513,6 +525,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'vid.alreadySubmitted': { en: 'Submitted {date}.',               es: 'Enviado el {date}.' },
   'vid.uploadAnother':  { en: 'Upload another version?',           es: '¿Subir otra versión?' },
   'vid.submittedBadge': { en: 'Submitted',                         es: 'Enviado' },
+  'assign.closed':      { en: 'This assignment is closed. Your teacher is no longer taking submissions.', es: 'Esta tarea está cerrada. Tu maestro ya no recibe entregas.' },
   'vid.noSubmissions':  { en: 'No submissions yet.',           es: 'Aún no hay entregas.' },
   'vid.reviewed':       { en: 'Reviewed',                      es: 'Revisado' },
   'vid.markReviewed':   { en: 'Mark reviewed',                 es: 'Marcar como revisado' },
@@ -914,4 +927,34 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'play.title':           { en: 'Playing today', es: 'Tocan hoy' },
   'play.guest':           { en: 'guest', es: 'invitado' },
   'play.foot':            { en: 'Booked a time on a sign-up form? Your name appears here, and on this event in your subscribed calendar.', es: '¿Reservaste un horario en un formulario de inscripción? Tu nombre aparece aquí y en este evento en el calendario al que estás suscrito.' },
+  // Rows only a personnel org asks for (#adult-cleanup): its one staff door,
+  // its contact page, and the search hint and Home heading where there are no
+  // assignments or school dates. Folded out of every other build so the
+  // school's bundle stays byte-identical; `typeof` because self-checks load
+  // this table outside Vite, where the define does not exist.
+  ...(typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__ ? {
+    'nav.staffLogin':           { en: 'Staff sign-in',      es: 'Acceso para el personal' },
+    // Players sign in at the same /director screen (email + password).
+    'nav.musicianLogin':        { en: 'Musician sign-in',   es: 'Acceso para músicos' },
+    // The members-only front page (#members-gate).
+    'gate.title':      { en: 'AISO Hub', es: 'AISO Hub' },
+    'gate.who':        { en: 'The {name}.', es: 'La {name}.' },
+    'gate.what':       { en: 'This is the private hub for AISO musicians and staff: rehearsals, music, and messages. Please sign in.', es: 'Este es el espacio privado para los músicos y el personal de AISO: ensayos, música y mensajes. Inicia sesión.' },
+    'gate.adminLogin': { en: 'Admin and staff sign-in', es: 'Acceso para administración y personal' },
+    'gate.contact':    { en: 'Questions?', es: '¿Preguntas?' },
+    'contact.officeTitle':      { en: 'Message the office', es: 'Escribe a la oficina' },
+    'search.hintNoAssignments': { en: 'Find events, repertoire, announcements, and ensembles.', es: 'Encuentra eventos, repertorio, anuncios y ensambles.' },
+    'home.comingUpEventsOnly':  { en: 'Coming up — events', es: 'Próximos eventos' },
+    // A personnel org is not a school: posts for no one group are for everyone.
+    'search.schoolWide':        { en: 'Everyone', es: 'Todos' },
+    'alert.school':             { en: 'Everyone', es: 'Todos' },
+    // Sign-up forms and Home, in an adult orchestra's words (#adult-cleanup).
+    'su.tapInvite':             { en: 'Tap your name. Only invited players can submit — if you’re not on the list, email the office.', es: 'Toca tu nombre. Solo los músicos invitados pueden enviarlo. Si no estás en la lista, escribe a la oficina.' },
+    'su.tapName':               { en: 'Tap your name. Only the players this form is for are listed.', es: 'Toca tu nombre. Solo aparecen los músicos a quienes va dirigido este formulario.' },
+    'su.pdfIdPh':               { en: 'Your ID number', es: 'Tu número de ID' },
+    'su.why.pdfQuestions':      { en: 'Answer the required questions above the form — your name, at least one phone number, and a backup contact.', es: 'Contesta las preguntas obligatorias arriba del formulario: tu nombre, al menos un teléfono y un contacto de respaldo.' },
+    'su.why.pdfId':             { en: 'Add your name and ID number above the form.', es: 'Agrega tu nombre y tu número de ID arriba del formulario.' },
+    'home.comingUpEvents':      { en: 'Coming up — events',          es: 'Próximos eventos' },
+    'home.findSomeoneElse':     { en: 'Find a different player',     es: 'Buscar a otro músico' },
+  } : {}),
 };

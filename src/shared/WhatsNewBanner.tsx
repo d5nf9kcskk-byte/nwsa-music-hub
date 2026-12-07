@@ -12,10 +12,15 @@ function isDismissed(id: string): boolean {
 }
 
 function visibleFor(audience: WhatsNewAudience, entry: WhatsNewEntry, today: string): boolean {
+  if (entry.date > today) return false; // dated ahead: not shown until its day
   if (entry.expires && entry.expires < today) return false;
   if (entry.audience === 'both') return true;
   return entry.audience === audience;
 }
+
+// Build-time literal (vite.config.ts `define`): a personnel org sees only
+// entries marked `personnel` (whatsNew.ts).
+declare const __ORG_PERSONNEL__: boolean;
 
 /**
  * One roll-up of everything shipped that this device hasn't seen yet.
@@ -27,7 +32,7 @@ export function WhatsNewBanner({ audience }: { audience: WhatsNewAudience }) {
   const today = todayStr();
   const entries = useMemo(
     () => WHATS_NEW
-      .filter(e => visibleFor(audience, e, today) && !isDismissed(e.id))
+      .filter(e => (!__ORG_PERSONNEL__ || e.personnel) && visibleFor(audience, e, today) && !isDismissed(e.id))
       .sort((a, b) => b.date.localeCompare(a.date)),
     [audience, today],
   );

@@ -27,6 +27,7 @@
 import { readFileSync } from 'node:fs';
 import { initializeApp, cert, getApps } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { rubricProblem, normalizeRubric } from '../src/director/examRubric.ts';
 
 const TYPES = ['Playing Exam', 'Written Test', 'Performance', 'Other'];
 /** Written by the director in the app; never clobbered by a re-run here. */
@@ -56,6 +57,14 @@ if (spec.acceptsVideoSubmissions) {
   if (!Number.isInteger(mb) || mb < 10 || mb > 500) fail('`maxVideoSizeMB` must be 10–500');
 }
 
+// A rubric in the file is this exam's own (#exam-rubric). Absent = leave it to
+// the app (carried forward below); a list must pass the editor's own check.
+if (spec.rubric !== undefined) {
+  if (!Array.isArray(spec.rubric) || spec.rubric.some(c => !c?.id || typeof c.label !== 'string')) fail('`rubric` must be a list of {id, label, max}');
+  const problem = rubricProblem(spec.rubric);
+  if (problem) fail(`\`rubric\`: ${problem}`);
+}
+
 const doc = {
   title: spec.title.trim(),
   type: spec.type,
@@ -69,6 +78,7 @@ const doc = {
     maxVideoSizeMB: spec.maxVideoSizeMB,
   } : {}),
   ...(spec.pieceIds?.length ? { pieceIds: spec.pieceIds } : {}),
+  ...(spec.rubric !== undefined ? { rubric: normalizeRubric(spec.rubric) } : {}),
 };
 
 if (dryRun && !process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {

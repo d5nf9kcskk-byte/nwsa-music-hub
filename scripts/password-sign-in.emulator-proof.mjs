@@ -76,7 +76,8 @@ const BUCKET = `${PROJECT}.appspot.com`;
 const adminApp = initializeAdminApp({ projectId: PROJECT });
 const adminAuth = getAdminAuth(adminApp);
 const adminDb = getAdminFirestore(adminApp);
-const store = passwordSetupStore(adminDb, adminAuth, { publicUrl: 'https://example.test/hub/', appName: 'Proof Hub' });
+// The school's STAFF store (index.ts): staff entries only, and it writes the staff mark.
+const store = passwordSetupStore(adminDb, adminAuth, { publicUrl: 'https://example.test/hub/', appName: 'Proof Hub' }, 'staff');
 /** What Google said at a sign-in. On the emulators the "token" is the JSON the sign-in was made with. */
 const whatGoogleSays = async token => {
   try {
@@ -376,11 +377,12 @@ async function s4_theRecordIsTheServers() {
   const ownerToken = await o.d.auth.currentUser.getIdToken();
   const dan = await byPassword('dan-phone', email, 'dans own pass 1');
   const danToken = await dan.d.auth.currentUser.getIdToken();
-  const KEYS = ['googleSub', 'boundUid', 'boundAt', 'passwordSet'];
+  const KEYS = ['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword'];
 
   must(await patch(`directors/${email}`, { boundUid: s('some-other-account') }, ['boundUid'], ownerToken) === 403, 'the Owner cannot point the record at another account');
   must(await patch('directors/quin@school.test', { email: s('quin@school.test'), roles }, null, ownerToken) === 200, 'the Owner can add a person the ordinary way');
   must(await patch('directors/quin@school.test', { passwordSet: b(true) }, ['passwordSet'], ownerToken) === 403, 'and cannot mark them as having a password');
+  must(await patch('directors/quin@school.test', { staffPassword: b(true) }, ['staffPassword'], ownerToken) === 403, 'or give them the staff password mark');
   must(await patch('directors/new@school.test', { email: s('new@school.test'), roles, boundUid: s('x'), passwordSet: b(true) }, null, ownerToken) === 403, 'the Owner cannot add a person who already has a record');
   must(await patch(`directors/${email}`, { name: s('Dan Example') }, ['name'], ownerToken) === 200, 'an ordinary edit by the Owner goes through');
   must(await patch(`directors/${email}`, { name: s('Dan E.') }, ['name'], danToken) === 200, 'the person can still edit their own name');
@@ -660,6 +662,11 @@ async function s12_theRecordItself() {
   const max = await byPassword('max-phone', email, 'maxs own pass 1');
   const entry = adminDb.doc(`directors/${email}`);
   must(await getsIn(max.d, email) === true, 'a whole record: in');
+  must(good.staffPassword === true, 'the staff store marked the staff entry');
+  await entry.update({ staffPassword: FieldValue.delete() });
+  must(await getsIn(max.d, email) === false, 'a password on a staff entry without the school\'s staff mark: refused');
+  await entry.update({ staffPassword: true });
+  must(await getsIn(max.d, email) === true, 'and with it back: in');
   await entry.update({ passwordSet: FieldValue.delete() });
   must(await getsIn(max.d, email) === false, 'the account on record, but no password mark: refused');
   await entry.update({ passwordSet: false });

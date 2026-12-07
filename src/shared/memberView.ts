@@ -1,0 +1,207 @@
+/**
+ * What a player sees of their own paid-roster records (#member-sign-in).
+ *
+ * The ONE definition, used by the `memberHome` function (personnel orgs) and
+ * by the fixture build's player home, so the two cannot drift.
+ *
+ * Why a projection and not a rules read: `personnel.notes`, `contracts.notes`
+ * ("Never shown to the signer") and `payments.note` are the personnel
+ * manager's own notes, and a Firestore rule cannot hide one field of a
+ * document. So members get NO read on the pay tier at all; the function reads
+ * with the Admin SDK and hands back only what is listed here. The same
+ * reasoning as the student projection model (CLAUDE.md #privacy): a new
+ * view with its own pinned allowlist, never a loosened read rule.
+ * `memberView.selfcheck.ts` pins the allowlists.
+ *
+ * Zero imports on purpose: it is bundled into a function.
+ */
+
+type Doc = Record<string, unknown>;
+
+/** Fields of the player's own roster row. Not `notes`, not `pronunciation` (staff aids). */
+export const MEMBER_PERSON_KEYS = ['name', 'preferredName', 'instrument', 'doubles', 'section', 'seat', 'ensembleIds', 'status'] as const;
+/** Their own pay details: how they are paid. Never more (no address, no W-9 status). */
+export const MEMBER_CONTACT_KEYS = ['payMethod', 'payHandle'] as const;
+/** Contract fields. Not `notes` (internal), not `updatedBy` and friends. */
+export const MEMBER_CONTRACT_KEYS = [
+  'personnelId', 'personnelName', 'category', 'position', 'section', 'seat', 'ensembleIds', 'eventIds',
+  'startDate', 'endDate', 'season', 'baseRateCents', 'baseRateBasis', 'baseRateQuantity', 'lineItems',
+  'termsText', 'status', 'signedAt', 'countersignedAt',
+] as const;
+/** Payment fields. Not `note` (internal). */
+export const MEMBER_PAYMENT_KEYS = ['contractId', 'amountCents', 'paidOn', 'method', 'reference'] as const;
+/** A Draft was never sent: the player never sees it. */
+export const MEMBER_CONTRACT_STATUSES = ['Sent', 'Signed', 'Countersigned', 'Void'];
+
+const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+
+function pick(d: Doc, keys: readonly string[]): Doc {
+  const out: Doc = {};
+  for (const k of keys) if (d[k] !== undefined) out[k] = d[k];
+  return out;
+}
+
+/** One extra seat a player doubles on, on one concert (#doubling): their own
+ *  `concertPersonnel/{eventId}.doubles` entries and nothing else of that doc
+ *  (never `saidYes`, `sections` or anyone else's seat). */
+export const MEMBER_SEAT_KEYS = ['eventId', 'section', 'seat'] as const;
+export interface MemberSeat { eventId: string; section: string; seat?: number }
+
+/** A part change on one concert (#part-assignment), as the player sees it:
+ *  whether that part is theirs on that piece now. Never who else holds it. */
+export const MEMBER_PART_CHANGE_KEYS = ['eventId', 'pieceId', 'label', 'mine'] as const;
+export interface MemberPartChange { eventId: string; pieceId: string; label: string; mine: boolean }
+
+export interface MemberView {
+  personnelId: string;
+  person: Doc | null;
+  contact: Doc;
+  contracts: Doc[];
+  payments: Doc[];
+  /** Absent from a function deployed before #doubling: read it as `[]`. */
+  seats?: MemberSeat[];
+  /** Absent from a function deployed before #part-assignment: read it as `[]`. */
+  partChanges?: MemberPartChange[];
+}
+
+/**
+ * The player's view. Every list is filtered to `personnelId` AGAIN here, so a
+ * caller that passed too much still hands back only this person's rows.
+ * Payments are kept only against contracts the player can see.
+ */
+export function memberView(
+  personnelId: string,
+  person: Doc | undefined,
+  contact: Doc | undefined,
+  contracts: { id: string; data: Doc }[],
+  payments: { id: string; data: Doc }[],
+  concerts: { id: string; data: Doc }[] = [],
+): MemberView {
+  const mine = contracts.filter(c => c.data.personnelId === personnelId
+    && MEMBER_CONTRACT_STATUSES.includes(String(c.data.status)));
+  const shown = new Set(mine.map(c => c.id));
+  const list = (v: unknown): Doc[] => (Array.isArray(v) ? v : []).filter((d): d is Doc => !!d && typeof d === 'object');
+  const seats = concerts.flatMap(c => list(c.data.doubles)
+    .filter(d => d.personnelId === personnelId && typeof d.section === 'string')
+    .map(d => pick({ eventId: c.id, section: d.section, seat: typeof d.seat === 'number' ? d.seat : undefined }, MEMBER_SEAT_KEYS) as unknown as MemberSeat));
+  const me = person ? { section: str(person.section), instrument: str(person.instrument), seat: typeof person.seat === 'number' ? person.seat : undefined } : null;
+  // A change reaches the player only when it touches them: the part is theirs
+  // now, or it is one of their usual parts on that concert (and so taken away).
+  const partChanges = concerts.flatMap(c => list(c.data.partHolders)
+    .filter(h => typeof h.pieceId === 'string' && typeof h.label === 'string' && Array.isArray(h.personnelIds))
+    .map(h => ({ eventId: c.id, pieceId: h.pieceId as string, label: h.label as string, mine: (h.personnelIds as unknown[]).includes(personnelId) }))
+    .filter(h => h.mine || playerSeats(me, seats.filter(x => x.eventId === c.id)).some(x => partIsMine({ label: h.label }, x))));
+  return {
+    personnelId,
+    person: person ? pick(person, MEMBER_PERSON_KEYS) : null,
+    contact: contact ? pick(contact, MEMBER_CONTACT_KEYS) : {},
+    contracts: mine.map(c => ({ id: c.id, ...pick(c.data, MEMBER_CONTRACT_KEYS) })),
+    payments: payments
+      .filter(p => p.data.personnelId === personnelId && shown.has(String(p.data.contractId)))
+      .map(p => ({ id: p.id, ...pick(p.data, MEMBER_PAYMENT_KEYS) })),
+    seats,
+    partChanges,
+  };
+}
+
+/**
+ * Is this library part the player's? (#member-sign-in) Matches a part's label
+ * from the Bottega manifest ("Violins I", "Basses", "Flute 2", "Horn 3-4")
+ * to the player's section/instrument and seat. Plural "s" is dropped, roman
+ * numerals become numbers, and a numbered part must agree with the
+ * section's number (Violin II) or, for winds and brass, the seat (Flute 2).
+ * A score is nobody's chair: it is shown to staff, not here.
+ *
+ * ponytail: word match, not a part-name dictionary. "Contrabassoon" vs
+ * "Bassoon 3" or "Cor anglais" vs "English horn" will not match; give those
+ * players their part by hand until a real alias list exists.
+ */
+const ROMAN: Record<string, string> = { i: '1', ii: '2', iii: '3', iv: '4' };
+function words(s: string): string[] {
+  return s.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/[\s-]+/).filter(Boolean)
+    .map(w => ROMAN[w] ?? w)
+    .map(w => (/^[a-z]+sses$/.test(w) ? w.slice(0, -2) : /^[a-z]{3,}s$/.test(w) && !w.endsWith('ss') ? w.slice(0, -1) : w))
+    .map(w => (w === 'violoncello' ? 'cello' : w === 'contrabas' ? 'bass' : w));
+}
+export function partIsMine(
+  part: { label: string; role?: string },
+  me: { section?: string; instrument?: string; seat?: number },
+): boolean {
+  if (part.role === 'score') return false;
+  const label = words(part.label);
+  // A soloist's book is not the section's: "Solo Violin" goes only to a
+  // player whose section or instrument says solo (or soloist).
+  const solo = (ws: string[]) => ws.some(w => w === 'solo' || w === 'soloist');
+  if (solo(label) && !solo([...words(me.section || ''), ...words(me.instrument || '')])) return false;
+  const labelNums = label.filter(w => /^\d+$/.test(w));
+  const labelWords = label.filter(w => !/^\d+$/.test(w));
+  const section = words(me.section || me.instrument || '');
+  const sectionNums = section.filter(w => /^\d+$/.test(w));
+  const mine = [...section, ...words(me.instrument || '')].filter(w => !/^\d+$/.test(w));
+  if (!mine.some(w => labelWords.includes(w))) return false;
+  if (!labelNums.length) return true;
+  // "Horn 3-4" names two seats; any one of them is enough.
+  if (sectionNums.length) return sectionNums.some(n => labelNums.includes(n));
+  return me.seat != null && labelNums.includes(String(me.seat));
+}
+
+/** One of a player's seats on a concert: their roster row, or a section they double in. */
+export type PlayerSeat = { section?: string; instrument?: string; seat?: number };
+
+/**
+ * A player's seats on one concert: the roster row first (as is, so callers can
+ * tell it apart by identity), then each extra seat. An extra seat carries no
+ * instrument: a flutist doubling on Piccolo, seat 1, must not pick up Flute 1.
+ */
+export function playerSeats(person: PlayerSeat | null | undefined, doubles: { section: string; seat?: number }[]): PlayerSeat[] {
+  return [...(person ? [person] : []), ...doubles.map(d => ({ section: d.section, seat: d.seat }))];
+}
+
+/**
+ * The ONE answer to which parts of a piece a player gets (#doubling,
+ * #part-assignment): each part once. `changes` are this piece's part changes
+ * on this concert, as `{ label, mine }`; a part with a change goes by the
+ * change alone (`assigned` when it is theirs that way), every other part by
+ * the first of their seats it matches. The player's page, the staff player
+ * card and the Parts view all ask this, so they cannot disagree. With only the
+ * roster seat and no changes it is exactly `partIsMine`.
+ */
+export function partsForPlayer<P extends { label: string; role?: string }>(
+  parts: P[], seats: PlayerSeat[], changes: { label: string; mine: boolean }[] = [],
+): { part: P; seat?: PlayerSeat; assigned?: true }[] {
+  return parts.flatMap((part): { part: P; seat?: PlayerSeat; assigned?: true }[] => {
+    const c = changes.filter(x => x.label === part.label);
+    if (c.length) return c.some(x => x.mine) && part.role !== 'score' ? [{ part, assigned: true as const }] : [];
+    const seat = seats.find(s => partIsMine(part, s));
+    return seat ? [{ part, seat }] : [];
+  });
+}
+
+/**
+ * May this player have this part file? (#parts-guard) The `memberPart`
+ * function's one test, so the server hands over exactly what the player's
+ * page lists and never another chair's part. Storage itself is staff-only.
+ *
+ * The path must be one of THIS piece's posted parts, under
+ * `members/parts/<pieceId>/` (memberParts is staff-written, so a path pointing
+ * anywhere else is refused, not served). Then partsForPlayer() must give it to
+ * them on at least one concert the piece is on (`eventIds`), each with that
+ * concert's extra seats and part changes from their own view; a piece on no
+ * concert goes by the roster seat alone. A score is nobody's chair.
+ */
+export function partAllowed(
+  view: Pick<MemberView, 'person' | 'seats' | 'partChanges'>,
+  piece: { id: string; memberParts?: unknown },
+  eventIds: string[],
+  path: string,
+): boolean {
+  if (!piece.id || piece.id.includes('/') || path.includes('..') || !path.startsWith(`members/parts/${piece.id}/`)) return false;
+  const part = (Array.isArray(piece.memberParts) ? piece.memberParts as Doc[] : [])
+    .find(p => !!p && p.path === path && typeof p.label === 'string') as { label: string; role?: string } | undefined;
+  if (!part) return false;
+  const p = view.person;
+  const me = p ? { section: str(p.section), instrument: str(p.instrument), seat: typeof p.seat === 'number' ? p.seat : undefined } : null;
+  return (eventIds.length ? eventIds : ['']).some(id => partsForPlayer([part],
+    playerSeats(me, (view.seats ?? []).filter(s => s.eventId === id)),
+    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id)).length > 0);
+}

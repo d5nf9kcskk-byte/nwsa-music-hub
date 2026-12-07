@@ -40,6 +40,24 @@ on:
       - 'scripts/google-binding.emulator-proof.mjs'
       - 'scripts/password-sign-in.emulator-proof.mjs'
       - 'scripts/rules-verdicts.emulator-check.mjs'
+      - 'scripts/personnel-rules.emulator-check.mjs'
+      - 'scripts/personnel-import.emulator-check.mjs'
+      - 'scripts/sheet-push.emulator-proof.mjs'
+      - 'functions/src/sheetPush.ts'
+      - 'functions/src/sheetPlan.ts'
+      - 'src/director/personnel/importWrite.ts'
+      - 'src/director/personnel/importPlan.ts'
+      - 'scripts/member-sign-in.emulator-proof.mjs'
+      - 'scripts/messages-rules.emulator-check.mjs'
+      - 'scripts/gate-rules.mjs'
+      - 'scripts/aiso-roles.emulator-check.mjs'
+      - 'firebase.emulators.aiso.json'
+      - 'scripts/member-messages.emulator-proof.mjs'
+      - 'functions/src/memberMail*.ts'
+      - 'functions/src/memberMessages.ts'
+      - 'functions/src/memberToken*.ts'
+      - 'functions/src/memberPart.ts'
+      - 'src/shared/memberView.ts'
       - '.github/workflows/rules-checks.yml'
       - '.github/workflows/deploy-rules.yml'
       - '.github/workflows/deploy-functions.yml'
@@ -71,6 +89,9 @@ jobs:
 
       - name: Check password setup
         run: node --experimental-strip-types functions/src/passwordSetup.selfcheck.ts
+
+      - name: Check the member sign-in test
+        run: node --experimental-strip-types functions/src/memberToken.selfcheck.ts
 
       # The two checks below ask the REAL rules, on local emulators. A text
       # check cannot see a rule that lets the same thing through another way;
@@ -105,3 +126,69 @@ jobs:
           --config firebase.emulators.json --only auth,firestore,storage
           --project demo-rules-verdicts
           "node scripts/rules-verdicts.emulator-check.mjs visitor"
+
+      # The paid-roster pay tier: pay method and handle, and /payments.
+      - name: Check the pay tier's rules (personnel)
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.json --only auth,firestore
+          --project demo-personnel-rules
+          "node scripts/personnel-rules.emulator-check.mjs"
+
+      # The roster importer's real batched write, under the real rules.
+      - name: Check the roster importer's write path (personnel)
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.json --only auth,firestore
+          --project demo-personnel-import
+          "npx tsx --tsconfig tsconfig.app.json scripts/personnel-import.emulator-check.mjs"
+
+      # Hub → personnel sheet (#aiso-personnel step 3): the real sheetPush.ts
+      # against a fake Google Sheets server. Needs functions/node_modules.
+      - name: Prove the Hub writes the personnel sheet (personnel)
+        run: >
+          npm --prefix functions ci &&
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.json --only firestore
+          --project demo-sheet-push
+          "npx tsx --import ./scripts/vite-defines-shim.mjs scripts/sheet-push.emulator-proof.mjs"
+
+      # Players sign in by invitation (#member-sign-in): staff invite, the
+      # player sets a password, and a signed-in player reads their own entry
+      # and nothing else; their own parts come only from memberPart
+      # (#parts-guard), never straight from Storage.
+      - name: Prove player sign-in against the real rules
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.json --only auth,firestore,storage
+          --project demo-member-sign-in
+          "node scripts/member-sign-in.emulator-proof.mjs"
+
+      # Messages to players (#messages): broadcasts, office threads, section
+      # chat links. Additive collections only.
+      - name: Prove the message rules
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.json --only auth,firestore
+          --project demo-messages-rules
+          "node scripts/messages-rules.emulator-check.mjs"
+
+      # AISO's Personnel and Librarian roles (#aiso-roles), on AISO's own
+      # GENERATED rules: Personnel never writes the music, a Librarian never
+      # reads pay or contacts, and neither raises its own role.
+      - name: Prove the AISO staff roles
+        run: >
+          node scripts/gate-rules.mjs --check &&
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore,storage
+          --project demo-aiso-roles
+          "node scripts/aiso-roles.emulator-check.mjs"
+
+      # The real trigger code (#messages): one mail per player, per-player
+      # status, the daily cap, the office nudge.
+      - name: Prove the message triggers
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.json --only firestore
+          --project demo-member-messages
+          "node --experimental-strip-types scripts/member-messages.emulator-proof.mjs"

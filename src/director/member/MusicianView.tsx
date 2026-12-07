@@ -1,0 +1,92 @@
+import { createPortal } from 'react-dom';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import type { User } from 'firebase/auth';
+import { Eye } from 'lucide-react';
+import { usePersonnel } from '../hooks/usePersonnel';
+import { usePersonnelContacts } from '../hooks/usePersonnelContacts';
+import { useContracts } from '../hooks/useContracts';
+import { usePayments } from '../hooks/usePayments';
+import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
+import { memberView } from '../../shared/memberView';
+import { useModalA11y } from '../../shared/useModalA11y';
+
+/**
+ * Musician view (personnel orgs, Owner/Director): the player page exactly as a
+ * signed-in musician sees it, for any player on the roster. Built with the
+ * SAME projection the `memberHome` function uses (memberView), over the rows
+ * staff already read, so it shows a player nothing more than they would see.
+ * Read-only: MemberApp's `preview` mode writes nothing (see there).
+ */
+const MemberApp = lazy(() => import('./MemberApp'));
+
+type Row = Record<string, unknown>;
+const rows = <T extends { id: string }>(list: T[]) => list.map(x => ({ id: x.id, data: x as unknown as Row }));
+
+export function MusicianViewButton({ user, className }: { user: User; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button className={className} onClick={() => setOpen(true)} aria-label="Musician view" title="Musician view: see the Hub as a player">
+        <Eye size={20} />
+      </button>
+      {/* Portalled: .dir-header's backdrop-filter makes it the containing block
+          for position:fixed, which shrank this full-screen view to the header. */}
+      {open && createPortal(<MusicianView user={user} onExit={() => setOpen(false)} />, document.body)}
+    </>
+  );
+}
+
+function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
+  const { personnel } = usePersonnel();
+  const { contacts } = usePersonnelContacts();
+  const { contracts } = useContracts();
+  const { payments } = usePayments();
+  const { concertDocs } = useConcertPersonnel();
+  // The Admin Panel behind goes out of sight instead of under an opaque sheet:
+  // the sheet also hid the look's colour field, so this view showed the player
+  // page flatter than a player's phone does (Dec 2026). Declared before
+  // useModalA11y so it is undone first, and focus can go back to the button.
+  useEffect(() => {
+    const root = document.getElementById('root');
+    if (!root) return;
+    root.style.visibility = 'hidden';
+    return () => { root.style.visibility = ''; };
+  }, []);
+  const ref = useModalA11y<HTMLDivElement>(onExit);
+
+  const people = useMemo(() => personnel
+    .filter(p => p.status !== 'Inactive')
+    .sort((a, b) => a.name.localeCompare(b.name)), [personnel]);
+  // Default: the first player with a live contract (they have calls and parts to show).
+  const sample = people.find(p => contracts.some(c => c.personnelId === p.id && c.status !== 'Void')) ?? people[0];
+  const [picked, setPicked] = useState('');
+  const id = picked || sample?.id || '';
+
+  const view = useMemo(() => id ? memberView(id,
+    people.find(p => p.id === id) as unknown as Row | undefined,
+    contacts[id] as unknown as Row | undefined,
+    rows(contracts), rows(payments), rows(concertDocs)) : undefined,
+  [id, people, contacts, contracts, payments, concertDocs]);
+
+  return (
+    <div ref={ref} role="dialog" aria-modal="true" aria-label="Musician view"
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', flexDirection: 'column' }}>
+      <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 16px', background: '#1f2937', color: '#fff', fontSize: 14 }}>
+        <Eye size={16} />
+        <strong>Musician view</strong>
+        <span style={{ opacity: 0.8 }}>read-only, as</span>
+        <select value={id} onChange={e => setPicked(e.target.value)} aria-label="Musician to view as" style={{ minHeight: 36, maxWidth: 260 }}>
+          {people.map(p => <option key={p.id} value={p.id}>{p.name}{p.section ? ` (${p.section})` : ''}</option>)}
+        </select>
+        <button className="dir-tool-btn" style={{ marginLeft: 'auto' }} onClick={onExit}>Back to Admin Panel</button>
+      </div>
+      <div style={{ flex: 1, minHeight: 0, overflow: 'auto', position: 'relative' }}>
+        {view ? (
+          <Suspense fallback={null}>
+            <MemberApp key={id} user={user} signOut={onExit} preview={view} />
+          </Suspense>
+        ) : <p style={{ padding: 16 }}>No players on the roster yet.</p>}
+      </div>
+    </div>
+  );
+}

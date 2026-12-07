@@ -20,6 +20,14 @@ const ORG_ID = process.env.VITE_ORG || 'nwsa';
 const ORG: OrgConfig = JSON.parse(
   readFileSync(resolve(ROOT, 'config', 'orgs', `${ORG_ID}.json`), 'utf8'),
 );
+// hub2.forEveryoneFrom (#hub2-date): the new look turns itself on for everyone
+// on that date in the org's own timezone. The hourly deploy cron rebuilds, so
+// the first build on or after the date flips forEveryone. Before it, the build
+// is byte-identical to one without the field (determinism contract).
+if (ORG.hub2?.forEveryoneFrom) {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: ORG.timezone }).format(new Date());
+  if (today >= ORG.hub2.forEveryoneFrom) ORG.hub2.forEveryone = true;
+}
 const BASE = ORG.basePath;
 
 /**
@@ -34,7 +42,7 @@ const BASE = ORG.basePath;
 /** App Check's reCAPTCHA (Fraud Defense) script origins (see script-src below). */
 const RECAPTCHA = ['https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'];
 
-function cspPlugin(authDomain: string | undefined, functionsOrigin: string | undefined): Plugin {
+function cspPlugin(authDomain: string | undefined, functionsOrigin: string | undefined, partsReader: boolean): Plugin {
   return {
     name: 'nwsa-csp',
     apply: 'build',
@@ -112,6 +120,12 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
             'https://www.google.com/recaptcha/',
             'https://recaptcha.google.com/recaptcha/',
           ].join(' '),
+          // The parts reader (#parts-reader, personnel orgs only) runs pdf.js in
+          // a worker from the app's own assets/ and nothing else: no blob:, no
+          // data:. Named outright rather than left to fall back to script-src,
+          // which would also let a worker load from Google's script hosts.
+          // School orgs: no directive, so their policy is byte-identical.
+          ...(partsReader ? ["worker-src 'self'"] : []),
           "object-src 'none'",
           "base-uri 'self'",
           "form-action 'self'",
@@ -211,6 +225,22 @@ function orgStatics(): Plugin {
           .replaceAll(JSON.stringify(nwsa.description), JSON.stringify(ORG.manifest.description))
           .replaceAll(JSON.stringify(nwsa.theme_color), JSON.stringify(ORG.themeColor));
         for (const [from, to] of Object.entries(iconMap)) manifest = manifest.replaceAll(from, to);
+        // An adult orchestra (#personnel) is not a school: its install prompt
+        // gets no "education" category, no Take Roll / Find My Schedule
+        // shortcuts and none of the school's calendar screenshots. This one
+        // branch may re-stringify, because the NWSA build never takes it.
+        if (ORG.features.personnel) {
+          const adult = JSON.parse(manifest);
+          const icons = adult.shortcuts[0].icons;
+          delete adult.screenshots;
+          adult.categories = ['music', 'productivity'];
+          adult.shortcuts = [
+            { name: 'Calendar', url: `${BASE}calendar`, icons },
+            { name: 'Music', url: `${BASE}repertoire`, icons },
+          ];
+          manifest = `${JSON.stringify(adult, null, 2)}\n`;
+          rmSync(resolve(ROOT, 'dist', 'screenshots'), { recursive: true, force: true });
+        }
         writeFileSync(manifestPath, manifest);
       }
       const notFoundPath = resolve(ROOT, 'dist', '404.html');
@@ -270,6 +300,13 @@ export default defineConfig(({ mode }) => {
     // keeps the chunk out of an NWSA/ASYO dist. Mirrored in
     // scripts/vite-defines-shim.mjs like every other define here.
     __ORG_PERSONNEL__: JSON.stringify(ORG.features.personnel),
+    // Does this deployment have Cloud Functions behind it? Today
+    // features.googleConfirm is true exactly where they are deployed (NWSA).
+    // A bare literal for the same reason as above: entry points to features a
+    // function has to finish (a phone alert is SENT by one) fold out where it
+    // is false, and the school's bundle stays byte-identical.
+    // ponytail: one flag stands for server functions until a second server feature needs its own
+    __ORG_SERVER_FUNCTIONS__: JSON.stringify(ORG.features.googleConfirm),
     // Build stamp shown in the director menu (#stale-client). MUST stay
     // deterministic: the deploy cron rebuilds the SAME commit every 4 hours
     // to refresh ICS feeds, and anything that varies between those rebuilds
@@ -342,10 +379,21 @@ export default defineConfig(({ mode }) => {
           urlPattern: ({ sameOrigin, url }) => sameOrigin && /\/assets\/[^/]+\.woff2$/.test(url.pathname),
           handler: 'CacheFirst',
           options: { cacheName: 'hub2-fonts', expiration: { maxEntries: 24 } },
-        }],
+        },
+        // Personnel orgs: pdf.js (its chunk and its worker, kept out of the
+        // precache above) cached the first time a player opens a part, so the
+        // reader opens offline afterwards. Public app CODE only, same-origin,
+        // hashed names; a member's part itself never touches the SW
+        // (src/director/member/partStore.ts). School orgs: no entry, so their
+        // sw.js is byte-identical.
+        ...(ORG.features.personnel ? [{
+          urlPattern: ({ sameOrigin, url }: { sameOrigin: boolean; url: URL }) => sameOrigin && /\/assets\/pdf\.worker\.min-[^/]+\.m?js$/.test(url.pathname),
+          handler: 'CacheFirst' as const,
+          options: { cacheName: 'parts-reader-code', expiration: { maxEntries: 4 } },
+        }] : [])],
       },
     }),
-    cspPlugin(authDomain, functionsOrigin),
+    cspPlugin(authDomain, functionsOrigin, ORG.features.personnel),
     swStamp(),
   ],
   };

@@ -29,9 +29,110 @@ export interface WhatsNewEntry {
   audience: WhatsNewAudience;
   /** Optional: hide after this date (inclusive). */
   expires?: string;
+  /** For a personnel org (adult orchestra). A personnel build shows ONLY
+   *  these: its staff never used the school's Hub, so the school's history is
+   *  noise to them (WhatsNewBanner.tsx). */
+  personnel?: boolean;
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Part assignment (#part-assignment). Personnel orgs only, folded out of
+  // school builds at build time like the entry below.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-11-30-parts',
+    personnel: true,
+    date: '2026-11-30',
+    title: 'Choose who plays each part',
+    audience: 'staff' as const,
+    expires: '2026-12-21',
+    bullets: [
+      'Personnel → pick a concert → Parts lists each piece, its parts, and who plays each one. Tap a part to choose who plays it on that piece, for example when first and second clarinet switch, or the 3rd trumpet covers 1st. “Back to the usual” undoes it.',
+      'A player who doubles now finds the second section’s parts on their own page too, under “Also on …”. A part given by hand shows there as “Assigned for this concert”.',
+      'Giving someone a part never adds them to a concert. That is still their contract.',
+    ],
+  }] : []),
+  // An adult orchestra's panel without the school screens (#adult-cleanup).
+  // Nothing changed for a school, so the entry is folded out of school builds
+  // at build time, like the two personnel entries further down.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-11-21-adult-panel',
+    personnel: true,
+    date: '2026-11-21',
+    title: 'The menu now lists only what an orchestra uses',
+    audience: 'staff' as const,
+    expires: '2026-12-05',
+    bullets: [
+      'The menu is Today, Calendar, Personnel, the Library (Concerts, Repertoire, Documents, Forms, Announcements, Messages) and Ensembles. The screens built for a school are gone: Take Roll, Requests, Move a Student, Rotations, Who’s Out, lessons, progress notes, assignments, juries, concert check-in, and the Classes and College lists.',
+      'Attendance is under Personnel → Attendance. On Today, each rehearsal and concert has an Attendance button that opens the roll on that service.',
+      'Search (the magnifying glass) now finds people on the personnel roster by name, instrument or section, and opens them.',
+      'The public site matches: one Staff sign-in link, no student lookup, and its contact page reads “Message the office”.',
+    ],
+  }] : []),
+  {
+    id: '2026-12-17-new-look',
+    date: '2026-12-17',
+    title: 'The Hub has a new look',
+    audience: 'both' as const,
+    expires: '2027-01-07',
+    bullets: [
+      'The Hub has a fresh new look: new colors, new type, and cards that look like frosted glass.',
+      'Everything is in the same place as before. Only how it looks has changed.',
+      'If your phone is set to reduce motion, the new look stays still for you.',
+    ],
+  },
+  {
+    id: '2026-12-07-backstage-login',
+    date: '2026-12-07',
+    title: 'One staff sign-in: Backstage Login',
+    audience: 'public' as const,
+    expires: '2026-12-21',
+    bullets: [
+      'The four staff sign-in links at the bottom of the menu are now one: Backstage Login.',
+      'Directors, teachers, assistants and chaperones all sign in there, and the Hub opens the right page for each person. Old bookmarks still work.',
+    ],
+  },
+  {
+    id: '2026-12-03-past-required-concerts',
+    date: '2026-12-03',
+    title: 'See which required concerts counted for you',
+    audience: 'public' as const,
+    expires: '2027-01-07',
+    bullets: [
+      'Required Concerts now lists this year’s past concerts at the bottom, under Past Required Concerts.',
+      'Enter the school email you check in with and each past concert says whether you got credit for it. If one looks wrong, ask a director.',
+    ],
+  },
+  {
+    id: '2026-11-29-rubric-not-saved',
+    date: '2026-11-29',
+    title: 'Rubric grades say when they are not saved',
+    audience: 'staff' as const,
+    bullets: [
+      'On a rubric grade sheet, a student whose scores or comment you changed but did not Confirm now shows “Not saved” on their row. Open it and press Confirm, or the numbers are lost when the page closes.',
+    ],
+    expires: '2026-12-20',
+  },
+  {
+    id: '2026-11-22-email-missing',
+    date: '2026-11-22',
+    title: 'Email students who did not submit',
+    audience: 'staff' as const,
+    bullets: [
+      'On an assignment’s grade sheet, once the due date has passed, “Email missing” writes one email to each student who sent nothing, with their name and the assignment in it. You can change the wording first.',
+    ],
+    expires: '2026-12-13',
+  },
+  {
+    id: '2026-11-22-close-assignment',
+    date: '2026-11-22',
+    title: 'Close an assignment',
+    audience: 'staff' as const,
+    expires: '2026-12-06',
+    bullets: [
+      'Open an assignment and press Close. Students can no longer send videos or test answers, and it leaves their lists.',
+      'Press Reopen to take submissions again.',
+    ],
+  },
   {
     id: '2026-11-16-chaperones',
     date: '2026-11-16',
@@ -1947,6 +2048,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   // fold as the contracts entry below.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-08-24-service-attendance',
+    personnel: true,
     date: '2026-08-24',
     title: 'Attendance, taken per service',
     audience: 'staff' as const,
@@ -1962,6 +2064,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   // or the strings ship in every org's bundle.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-08-24-contracts',
+    personnel: true,
     date: '2026-08-24',
     title: 'Contracts: issue, sign, and print from Personnel',
     audience: 'staff' as const,

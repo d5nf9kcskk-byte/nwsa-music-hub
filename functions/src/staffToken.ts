@@ -14,7 +14,9 @@
  *     the entry names (`boundUid`) and that account has the entry's Google
  *     identity (`googleSub`).
  *   • An email-and-password sign-in is honoured on that same account, and
- *     only when the server has set a password on it (`passwordSet`). When
+ *     only on a staff entry the school's server marked (`staffPassword`)
+ *     after setting a password on it (`passwordSet`). Never on a member
+ *     entry: a player is not staff (memberToken.ts is their test). When
  *     the entry also names a Google identity, the account must still have it.
  *   • Anything else is refused. A new way of signing in gets a clause here,
  *     and in both rules files, on purpose, or it gets nothing.
@@ -54,7 +56,9 @@ function boundGoogleSignIn(claims: StaffClaims, director: DirectorData | undefin
 
 /** boundPasswordSignIn() from the rules files. */
 function boundPasswordSignIn(claims: StaffClaims, director: DirectorData | undefined): boolean {
-  if (!isBoundAccount(claims, director) || director?.passwordSet !== true) return false;
+  if (!isBoundAccount(claims, director) || director?.passwordSet !== true || director.staffPassword !== true) return false;
+  const roles = director.roles;
+  if (Array.isArray(roles) && roles.length === 1 && roles[0] === 'member') return false;
   const googleSub = director.googleSub ?? '';
   if (googleSub === '') return true;
   const ids = claims.firebase?.identities?.['google.com'];

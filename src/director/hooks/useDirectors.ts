@@ -62,7 +62,7 @@ export {
  * (#google-binding). The server writes them; nothing here may, and the rules
  * refuse it. `addDirector` and "Reset" are the only places that name them.
  */
-export const BINDING_KEYS = ['googleSub', 'boundUid', 'boundAt', 'passwordSet'] as const;
+export const BINDING_KEYS = ['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword'] as const;
 
 /**
  * Has the server recorded this person's sign-in account? An account on
@@ -97,6 +97,8 @@ export interface Director {
   boundAt?: number;
   /** The server has set a password on that account, by the Hub's emailed link (#password-sign-in). */
   passwordSet?: boolean;
+  /** The school's server marked this STAFF entry's password (#password-sign-in); the rules' staff arm asks for it. */
+  staffPassword?: boolean;
   /** Applied-teacher only: instrument(s) they teach, e.g. ["Violin"]. */
   instruments?: string[];
   /** Applied-teacher only: students they give private lessons to. An Owner/Director
@@ -175,6 +177,8 @@ export function directorEmailId(email: string): string {
   return email.trim().toLowerCase();
 }
 
+declare const __ORG_PERSONNEL__: boolean;
+
 export function useDirectors() {
   const [directors, setDirectors] = useState<Director[]>([]);
   const [loading, setLoading] = useState(true);
@@ -192,7 +196,11 @@ export function useDirectors() {
     if (!db || !isOwner) { setLoading(false); return; }
     const q = query(collection(db, 'directors'), orderBy('email'));
     return onSnapshot(q, snap => {
-      setDirectors(snap.docs.map(d => ({ email: d.id, ...d.data() } as Director)));
+      // (#member-sign-in) Players are Directors entries too; they are managed
+      // from Personnel, never on the Directors screen.
+      setDirectors(__ORG_PERSONNEL__
+        ? snap.docs.map(d => ({ email: d.id, ...d.data() } as Director)).filter(d => !(d.roles as string[] | undefined)?.includes('member'))
+        : snap.docs.map(d => ({ email: d.id, ...d.data() } as Director)));
       noteLoadOk('directors');
       setLoading(false);
     }, () => { noteLoadError('directors'); setLoading(false); });

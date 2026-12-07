@@ -46,11 +46,16 @@ import type { FormKind } from '../shared/formKind';
  */
 export type StaffRole = 'owner' | 'director' | 'teacher' | 'classroom' | 'assistant' | 'chaperone';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 /** The ONE place each role's user-facing words live. Anything that prints a
  *  role reads this — so a future rename is a label edit, never a data one. */
 export const STAFF_ROLE_LABEL: Record<StaffRole, string> = {
   owner: 'Owner',
-  director: 'Director',
+  // An orchestra calls this level Admin (Grant, 2026-11-25); the school keeps Director.
+  // `typeof` first: Cloud Functions and plain-node self-checks load this file
+  // without Vite's define, and a bare read there throws on load.
+  director: typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__ ? 'Admin' : 'Director',
   teacher: 'Applied Teacher',
   classroom: 'Classroom Teacher',
   assistant: 'Student Assistant',
@@ -871,6 +876,17 @@ export interface RepertoirePiece {
   partsLinks?: PiecePartLink[]; // per-instrument downloadable parts
   partsSharedUrl?: string;    // shared folder / IMSLP all-parts link
   partsUrl?: string;          // legacy single-link field (backward compat)
+  /**
+   * Members-only parts (#bottega-ingest). Written ONLY by
+   * scripts/ingest-bottega-set.mjs from a Bottega `final/manifest.json`; the
+   * app never writes them. Each `path` is a Storage object under
+   * `members/parts/<pieceId>/`, read through the SDK under rules (Wave 2),
+   * never a tokenized URL. ABSENT = no ingested parts.
+   */
+  memberParts?: { label: string; role: 'score' | 'part'; path: string; sha256: string }[];
+  partsLicence?: { status: string; credit: string };
+  /** Who passed Bottega's PROOF gate: autopilot-sweep, waived-by-grant, unrecorded. */
+  partsProof?: string;
   notes?: string;             // director notes (edition, cuts, etc.)
   eventIds?: string[];        // concerts/events this piece is programmed for
   order: number;
@@ -977,6 +993,13 @@ export interface Assignment {
    *  existed keep doing. Empty = nothing chosen yet, and the student form says
    *  so — it is a real state, not a missing one. */
   quizSelection?: string[];
+  /** Questions taken off this test and given to everyone at full marks, so
+   *  the questions left keep their weight (`quizCreditLine`). Absent = none. */
+  quizCredited?: string[];
+  /** The director closed this assignment: no more videos and no more test
+   *  answers. firestore.rules and composeSubmission both refuse a submission
+   *  while it is true; Reopen sets it back to false. Absent = open. */
+  closed?: boolean;
   createdAt: number;
   attachments?: Attachment[];
   /** Scheduled publishing (mirrors Announcement.publishAt): epoch ms. If set
@@ -1769,9 +1792,24 @@ export interface PersonnelContact {
    * someone still has to chase it.
    */
   w9Status?: 'not-requested' | 'requested' | 'on-file';
+  /**
+   * How this person is paid, and the HANDLE to pay them at: a Zelle email or
+   * phone, a Venmo or PayPal name, or (for a check) a note like "mail to
+   * address above". A handle only. NEVER a bank account, routing or card
+   * number: the same ban as the taxpayer id above, for the same reason.
+   */
+  payMethod?: PayMethod | '';
+  payHandle?: string;
   /** Unrecognized import columns, preserved verbatim so nothing is lost. */
   extra?: Record<string, string>;
 }
+
+/** Stored values; the rules list in firestore.rules says the same four. */
+export const PAY_METHODS = ['zelle', 'venmo', 'paypal', 'check'] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
+export const PAY_METHOD_LABEL: Record<PayMethod, string> = {
+  zelle: 'Zelle', venmo: 'Venmo', paypal: 'PayPal', check: 'Check',
+};
 
 /**
  * How a rate multiplies out. `flat` is one agreed sum for the whole contract
@@ -1795,6 +1833,8 @@ export const LINE_ITEM_TYPES = [
   'Mileage',
   'Per Diem',
   'Overscale',
+  'Concert',
+  'Principal premium',
   'Deduction',
   'Other',
 ] as const;
@@ -1953,7 +1993,12 @@ export interface Contract {
  *     so presence is a positive fact worth a record; unmarked just means
  *     roll hasn't reached that person yet.
  */
-export type ServiceAttendanceStatus = 'Present' | 'Absent' | 'Excused';
+// Dec 2026 (#aiso-roll, Grant): the roll is now EXCEPTION-ONLY like the
+// school's — unmarked = present, and a mark is Late, Absent or Excused.
+// 'Present' stays in the type for the explicit marks written before; it reads
+// as present. How marks feed pay is not decided: nothing in contractMoney
+// reads them.
+export type ServiceAttendanceStatus = 'Present' | 'Late' | 'Absent' | 'Excused';
 
 export interface ServiceAttendance {
   /**
@@ -1966,6 +2011,87 @@ export interface ServiceAttendance {
   eventId: string;
   status: ServiceAttendanceStatus;
   /* ── Attribution: who last set/changed this mark ── */
+  updatedAt?: number;
+  updatedBy?: string;
+  updatedByRole?: StaffRole;
+}
+
+/**
+ * Money actually paid against a contract (#personnel). A separate collection,
+ * never fields on the contract: signed terms are frozen by firestore.rules,
+ * and "paid" keeps changing after signing. Integer cents like everything
+ * here. `paidOn` is a calendar day (YYYY-MM-DD), the day the money moved.
+ * `reference` is a confirmation or check number, never an account number.
+ */
+export interface Payment {
+  id: string;
+  contractId: string;
+  personnelId: string;
+  amountCents: number;
+  paidOn: string;
+  method: PayMethod;
+  reference?: string;
+  note?: string;
+  updatedAt?: number;
+  updatedBy?: string;
+  updatedByRole?: StaffRole;
+}
+
+/**
+ * What one concert needs from the personnel manager that no contract holds
+ * (#aiso-personnel, docs/aiso-personnel-screen.md). Doc id === the concert's
+ * `CalendarEvent.id`; one sheet tab is one concert. WHO plays is not here: it
+ * is the contracts that call them (`calledIds()` in personnel/personnelOrder).
+ * Owner/Director only, exact key allowlist in firestore.rules.
+ */
+export interface PartHolder { pieceId: string; label: string; personnelIds: string[] }
+
+export interface ConcertPersonnel {
+  id: string;
+  /** Sections in the sheet's order. `needed` is the "/12" in "Violin 1 · 12/12";
+   *  the seated number is always counted, never stored. */
+  sections?: { name: string; needed?: number }[];
+  /** Personnel ids who said yes to this concert: a booking, not a signature. */
+  saidYes?: string[];
+  /** A player's extra seats on this concert, beyond their roster section
+   *  (#doubling, personnel/doubling.ts). `n` (2, 3, …) is permanent: it names
+   *  the sheet row (`<personnelId>#<n>`) and the contract's `double-<n>` line. */
+  doubles?: { personnelId: string; n: number; section: string; seat?: number }[];
+  /** Part changes for this concert (#part-assignment): each entry REPLACES the
+   *  usual holders of one part on one piece (`[]` = nobody plays it). Keyed by
+   *  the part's label, as on the piece card. Absent = every part as usual.
+   *  Never adds anyone to the concert: that is still the contracts. */
+  partHolders?: PartHolder[];
+  updatedAt?: number;
+  updatedBy?: string;
+  updatedByRole?: StaffRole;
+}
+
+/** The kinds of Hub area a sheet tab can feed. Each is one adapter behind
+ *  functions/src/sheetPush.ts (concertRoster: sheetPlan.ts; musicians and
+ *  schedule: sheetTable.ts + sheetAreas.ts); add a kind there AND in
+ *  firestore.rules. */
+export type SheetLinkKind = 'concertRoster' | 'musicians' | 'schedule';
+
+/**
+ * Which Google Sheet tab feeds which part of the Hub: `sheetLinks/concertRoster__<concertId>`,
+ * `sheetLinks/musicians__roster` (the one roster tab), `sheetLinks/schedule__<season>`.
+ * Only a registered tab syncs. The tab is bound by its permanent numeric id
+ * (the `gid` in its address), never its name or position, so renaming tabs
+ * cannot break the link and moving to a new tab is a change to this record.
+ */
+export interface SheetLink {
+  id: string;
+  spreadsheetId: string;
+  /** The tab's gid. */
+  sheetId: number;
+  kind: SheetLinkKind;
+  /** concertRoster only. */
+  concertId?: string;
+  /** schedule only: "2026-27" = Aug 1, 2026 to Jul 31, 2027. */
+  season?: string;
+  /** The function's last pass, in counts only; `tab` is the tab's name then, `problems` the rows to look at (row number and why, never a value). */
+  sync?: { at: number; ok: boolean; note: string; tab?: string; problems?: { row: number; why: string }[] };
   updatedAt?: number;
   updatedBy?: string;
   updatedByRole?: StaffRole;

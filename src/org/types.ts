@@ -152,9 +152,15 @@ export interface Hub2Look {
    * The look for EVERY visitor, not only the owner's on-device preview.
    * Written into index.html's boot script at build time (org-statics in
    * vite.config.ts) and read by hub2PreviewOn(). Absent or false = preview
-   * only. NWSA's date for it is Sun Dec 13, 2026, after the last concert.
+   * only. NWSA's date for it is Sun Dec 17, 2026.
    */
   forEveryone?: boolean;
+  /**
+   * YYYY-MM-DD in the org's timezone. On or after this date the build sets
+   * forEveryone itself (vite.config.ts), so the hourly deploy cron flips the
+   * look with no merge. Leave `forEveryone` false until then.
+   */
+  forEveryoneFrom?: string;
 }
 
 /**

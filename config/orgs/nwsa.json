@@ -138,6 +138,7 @@
   ],
   "hub2": {
     "forEveryone": false,
+    "forEveryoneFrom": "2026-12-17",
     "light": {
       "bg": "#F4F6F8", "surface": "#FFFFFF", "ink": "#18212F", "muted": "#66717F",
       "line": "#E2E6EB", "accent": "#0E7585", "plum": "#7B3578", "sun": "#F5C84C",

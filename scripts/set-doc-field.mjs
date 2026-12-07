@@ -13,6 +13,9 @@
  *   • the document must already exist — this never creates one;
  *   • one top-level field, one string value — no nested paths, no deletes,
  *     no arrays, no maps;
+ *     (One exception, DOC_JSON=1, for `assignments` only: a true/false or a
+ *     list of strings, for opening a test or picking its questions when the
+ *     director is away from the app. Dec 2026, Survey I Exam 3.)
  *   • it refuses when the field is already right, so a re-run is a no-op;
  *   • --dry-run prints the before/after and writes nothing.
  *
@@ -38,7 +41,16 @@ const DRY = process.argv.includes('--dry-run');
 const collection = (process.env.DOC_COLLECTION ?? '').trim();
 const docId = (process.env.DOC_ID ?? '').trim();
 const field = (process.env.DOC_FIELD ?? '').trim();
-const value = process.env.DOC_VALUE ?? '';
+let value = process.env.DOC_VALUE ?? '';
+if (process.env.DOC_JSON === 'true') {
+  if ((process.env.DOC_COLLECTION ?? '').trim() !== 'assignments') {
+    console.error('JSON values are allowed on assignments only.'); process.exit(1);
+  }
+  try { value = JSON.parse(value); } catch { console.error('DOC_VALUE is not valid JSON.'); process.exit(1); }
+  const ok = typeof value === 'boolean'
+    || (Array.isArray(value) && value.every(v => typeof v === 'string'));
+  if (!ok) { console.error('JSON value must be true/false or a list of strings.'); process.exit(1); }
+}
 
 for (const [k, v] of [['DOC_COLLECTION', collection], ['DOC_ID', docId], ['DOC_FIELD', field]]) {
   if (!v) { console.error(`${k} is required.`); process.exit(1); }
@@ -72,7 +84,7 @@ const before = snap.get(field);
 console.log(`${collection}/${docId}`);
 console.log(`  ${field}: ${JSON.stringify(before)} → ${JSON.stringify(value)}`);
 
-if (before === value) { console.log('Already correct — nothing to do.'); process.exit(0); }
+if (JSON.stringify(before) === JSON.stringify(value)) { console.log('Already correct — nothing to do.'); process.exit(0); }
 if (DRY) { console.log('--dry-run: nothing written.'); process.exit(0); }
 
 await ref.update({ [field]: value });

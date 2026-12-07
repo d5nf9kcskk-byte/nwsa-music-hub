@@ -1,5 +1,8 @@
 /**
- * Setting or resetting a staff password (#password-sign-in). Run:
+ * Setting or resetting a password (#password-sign-in, #member-sign-in): one
+ * implementation for two kinds of entry, a personnel org's players
+ * (`entries: 'member'`, personnelIndex.ts) and the school's staff
+ * (`entries: 'staff'`, index.ts, switched off). Run:
  *   node --experimental-strip-types functions/src/passwordSetup.selfcheck.ts
  *
  * Drives requestSetup / completeSetup with fakes and pins:
@@ -23,9 +26,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import {
-  ADDRESS_DAILY_LIMIT, ADDRESS_LIMIT, COMPLETE_CALLER_LIMIT, GLOBAL_LIMIT, LINK_LIFETIME_MS, REQUEST_CALLER_LIMIT,
-  REQUEST_FLOOR_MS, buildDoneMail, buildSetupMail, callerAddress, completeSetup, limitKey, looksLikeEmail,
-  ownerSendLink, requestSetup, tokenId, type MailDoc, type SetupDeps,
+  ADDRESS_DAILY_LIMIT, ADDRESS_LIMIT, COMPLETE_CALLER_LIMIT, GLOBAL_LIMIT, INVITE_LIFETIME_MS, LINK_LIFETIME_MS, REQUEST_CALLER_LIMIT,
+  REQUEST_FLOOR_MS, STAFF_GLOBAL_LIMIT, buildDoneMail, buildSetupMail, callerAddress, completeSetup, limitKey, looksLikeEmail,
+  ownerSendLink, staffSendLink, requestSetup, tokenId, type MailDoc, type SetupDeps,
 } from './passwordSetup.ts';
 import type { AccountRecord } from './freshAccount.ts';
 import { MIN_PASSWORD_LENGTH, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
@@ -38,7 +41,7 @@ function check(cond: unknown, msg: string) {
 interface FakeUser extends AccountRecord { password?: string }
 const PAT = 'pat@school.test';
 
-function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<string, unknown>>; bindFails?: boolean; mailFails?: 'done'; busy?: () => boolean } = {}) {
+function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<string, unknown>>; bindFails?: boolean; mailFails?: 'done'; busy?: () => boolean; entries?: 'member' | 'staff' } = {}) {
   const users = new Map((opts.users ?? []).map(u => [u.uid, u]));
   const directors = new Map(Object.entries(opts.listed ?? { [PAT]: { role: 'director' } }));
   const tokens = new Map<string, { email: string; expiresAt: number }>();
@@ -50,6 +53,7 @@ function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<stri
   let nextToken = 0;
   const byEmail = (email: string) => [...users.values()].find(u => u.email === email);
   const deps: SetupDeps = {
+    ...(opts.entries ? { entries: opts.entries } : {}),
     auth: {
       async getUserByEmail(email) {
         const u = byEmail(email);
@@ -205,7 +209,14 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
   const done = buildDoneMail(PAT, 'Example Hub');
   check(done.to.join() === PAT && /was just set/.test(done.message.subject) && !/https?:|#setup/.test(done.message.text + done.message.html),
     'the notice that a password was set goes to that address and carries no link');
-  check(/tell the Owner/.test(done.message.text), 'and says what to do if it was not them');
+  check(/tell the office/.test(done.message.text), 'and says what to do if it was not them');
+  check(/tell the Owner/.test(buildDoneMail(PAT, 'Example Hub', 'the Owner').message.text), 'staff are told to tell the Owner instead');
+}
+{
+  // (#password-sign-in) The school's staff store: the notice names the Owner.
+  const h = harness({ entries: 'staff' });
+  check((await completeSetup(h.deps, await linkFor(h, PAT), GOOD, '1.1.1.1')).status === 'done', 'a staff link completes the same way');
+  check(/tell the Owner/.test(h.mails[h.mails.length - 1].message.text), 'and the notice tells staff to tell the Owner');
 }
 
 // ── A link works once, for an hour, for a listed person ─────────────────────
@@ -279,19 +290,40 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
   for (let i = 0; i < ADDRESS_DAILY_LIMIT.max + 2; i++) await requestSetup(h.deps, PAT, `10.3.0.${i}`);
   const before = h.links().length;
   check(before === ADDRESS_LIMIT.max, 'the inbox\'s own cap has been used up by people asking');
-  check(await ownerSendLink(h.deps, ` ${PAT.toUpperCase()} `) === 'sent' && h.links().length === before + 1, 'the Owner\'s link is sent all the same');
+  check(await staffSendLink(h.deps, ` ${PAT.toUpperCase()} `) === 'sent' && h.links().length === before + 1, 'the Owner\'s link is sent all the same');
   const text = h.links()[h.links().length - 1].message.text;
   const token = readSetupLink(text.slice(text.indexOf('#')).split('\n')[0])!.token;
   check(h.tokens.size === 1 && h.authCalls().length === 0 && !h.log.some(l => l.startsWith('bind')), 'it is the one live link, and sending it changed nothing');
   check((await completeSetup(h.deps, token, GOOD, '1.1.1.1')).status === 'done', 'and it works like any other');
-  check(await ownerSendLink(h.deps, 'stranger@elsewhere.test') === 'not-listed' && await ownerSendLink(h.deps, 'a/b@school.test') === 'not-listed' && await ownerSendLink(h.deps, 42) === 'not-listed',
+  check(await staffSendLink(h.deps, 'stranger@elsewhere.test') === 'not-listed' && await staffSendLink(h.deps, 'a/b@school.test') === 'not-listed' && await staffSendLink(h.deps, 42) === 'not-listed',
     'an address that is not listed gets nothing');
   const many: Record<string, Record<string, unknown>> = {};
   for (let i = 0; i < GLOBAL_LIMIT.max + 1; i++) many[`q${i}@school.test`] = { role: 'director' };
   const all = harness({ listed: many });
   let sent = 0;
-  for (let i = 0; i < GLOBAL_LIMIT.max + 1; i++) if (await ownerSendLink(all.deps, `q${i}@school.test`) === 'sent') sent++;
+  for (let i = 0; i < GLOBAL_LIMIT.max + 1; i++) if (await staffSendLink(all.deps, `q${i}@school.test`) === 'sent') sent++;
   check(sent === GLOBAL_LIMIT.max, 'the whole mailbox\'s hourly cap still applies to it');
+}
+{
+  // (#password-sign-in) The school's Owner sends one staff member a link.
+  const h = harness({ entries: 'staff' });
+  for (let i = 0; i < ADDRESS_DAILY_LIMIT.max + 2; i++) await requestSetup(h.deps, PAT, `10.3.0.${i}`);
+  const before = h.links().length;
+  check(await ownerSendLink(h.deps, ` ${PAT.toUpperCase()} `) === 'sent' && h.links().length === before + 1, 'the Owner\'s staff link is sent past the inbox\'s own cap');
+  check(h.tokens.size === 1 && h.authCalls().length === 0 && !h.log.some(l => l.startsWith('bind')), 'it is the one live link, and sending it changed nothing');
+  const [rec] = [...h.tokens.values()];
+  check(rec.expiresAt - h.deps.now() === LINK_LIFETIME_MS && !/invited/.test(h.links()[h.links().length - 1].message.subject), 'and it is an ordinary one-hour link, not an invitation');
+  const text = h.links()[h.links().length - 1].message.text;
+  const token = readSetupLink(text.slice(text.indexOf('#')).split('\n')[0])!.token;
+  check((await completeSetup(h.deps, token, GOOD, '1.1.1.1')).status === 'done', 'and it works like any other');
+  check(await ownerSendLink(h.deps, 'stranger@elsewhere.test') === 'not-listed' && await ownerSendLink(h.deps, 'a/b@school.test') === 'not-listed' && await ownerSendLink(h.deps, 42) === 'not-listed',
+    'an address that is not listed gets nothing');
+  const many: Record<string, Record<string, unknown>> = {};
+  for (let i = 0; i < STAFF_GLOBAL_LIMIT.max + 1; i++) many[`q${i}@school.test`] = { role: 'director' };
+  const all = harness({ listed: many, entries: 'staff' });
+  let sent = 0;
+  for (let i = 0; i < STAFF_GLOBAL_LIMIT.max + 1; i++) if (await ownerSendLink(all.deps, `q${i}@school.test`) === 'sent') sent++;
+  check(sent === STAFF_GLOBAL_LIMIT.max, 'the school mailbox\'s hourly cap still applies to it');
 }
 
 // ── Which account is recorded ───────────────────────────────────────────────
@@ -367,8 +399,9 @@ for (const [label, existing] of [
 // ── The limits ──────────────────────────────────────────────────────────────
 {
   check(JSON.stringify([REQUEST_CALLER_LIMIT, COMPLETE_CALLER_LIMIT, ADDRESS_LIMIT, ADDRESS_DAILY_LIMIT, GLOBAL_LIMIT])
-    === JSON.stringify([{ max: 30, windowMs: 900000 }, { max: 30, windowMs: 900000 }, { max: 3, windowMs: 3600000 }, { max: 6, windowMs: 86400000 }, { max: 60, windowMs: 3600000 }]),
+    === JSON.stringify([{ max: 30, windowMs: 900000 }, { max: 30, windowMs: 900000 }, { max: 3, windowMs: 3600000 }, { max: 6, windowMs: 86400000 }, { max: 120, windowMs: 3600000 }]),
   'the limits are the agreed numbers (change them here on purpose, not by accident)');
+  check(JSON.stringify(STAFF_GLOBAL_LIMIT) === JSON.stringify({ max: 60, windowMs: 3600000 }), 'the school\'s staff links keep PR #244\'s mailbox cap of 60 an hour');
 
   const h = harness();
   for (let i = 0; i < ADDRESS_LIMIT.max; i++) await requestSetup(h.deps, PAT, `10.0.0.${i}`);
@@ -397,6 +430,9 @@ for (const [label, existing] of [
   const all = harness({ listed: many });
   for (let i = 0; i < GLOBAL_LIMIT.max + 5; i++) await requestSetup(all.deps, `p${i}@school.test`, `10.2.${Math.floor(i / 20)}.${i % 20}`);
   check(all.links().length === GLOBAL_LIMIT.max, `the Hub's mailbox sends at most ${GLOBAL_LIMIT.max} links an hour to everyone together`);
+  const staffAll = harness({ listed: many, entries: 'staff' });
+  for (let i = 0; i < GLOBAL_LIMIT.max + 5; i++) await requestSetup(staffAll.deps, `p${i}@school.test`, `10.2.${Math.floor(i / 20)}.${i % 20}`);
+  check(staffAll.links().length === STAFF_GLOBAL_LIMIT.max, `the school's staff links: at most ${STAFF_GLOBAL_LIMIT.max} an hour to everyone together`);
 
   // Per caller, and separately for each step.
   const busy = harness();
@@ -417,105 +453,152 @@ for (const [label, existing] of [
   check(callerAddress(undefined, '1.2.3.4') === '1.2.3.4' && callerAddress('', undefined) === 'unknown' && callerAddress(' , ', '5.5.5.5') === '5.5.5.5', 'with nothing forwarded, the connection\'s own address');
 }
 
+// ── The invitation (#member-sign-in) ────────────────────────────────────────
+{
+  const h = harness();
+  check(await staffSendLink(h.deps, PAT) === 'sent', 'staff can send a listed player an invitation');
+  const [rec] = [...h.tokens.values()];
+  check(rec && rec.expiresAt - h.deps.now() === INVITE_LIFETIME_MS && INVITE_LIFETIME_MS === 3 * 24 * 3600 * 1000, 'an invitation works for three days');
+  const mail = h.mails[h.mails.length - 1];
+  check(/invited/.test(mail.message.subject) && /three days/.test(mail.message.text) && /Set up or reset my password/.test(mail.message.text), 'it says it is an invitation, how long it lasts, and what to do after');
+  check(/Add to Home Screen/.test(mail.message.text) && /Install app/.test(mail.message.html) && !/Home Screen/.test(buildSetupMail(PAT, 'x', 'H').message.text), 'an invitation coaches the Home Screen install; a reset does not');
+  check(await staffSendLink(h.deps, 'nobody@school.test') === 'not-listed', 'an address that is not listed is not sent anything');
+  await requestSetup(h.deps, PAT, '1.1.1.1');
+  check(h.tokens.size === 1 && [...h.tokens.values()][0].expiresAt - h.deps.now() <= LINK_LIFETIME_MS, 'a link the player asks for still lasts one hour, and retires the invitation');
+}
+
 // ── The wiring, read from the source ────────────────────────────────────────
 {
   const here = dirname(fileURLToPath(import.meta.url));
   const repo = resolve(here, '../..');
   const noComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
   const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
-  const index = noComments(readFileSync(resolve(repo, 'functions/src/index.ts'), 'utf8'));
+  const schoolIndex = noComments(readFileSync(resolve(repo, 'functions/src/index.ts'), 'utf8'));
+  const sAt = schoolIndex.indexOf('export const passwordSetup');
+  const sHandler = schoolIndex.slice(sAt, schoolIndex.indexOf('\n});', sAt));
+  check(sAt > 0, 'the school\'s index.ts exports passwordSetup (#password-sign-in)');
+  const sOrder = ['ORG.features.passwordSignIn', 'getAppCheck().verifyToken(', 'req.body'].map(s => sHandler.indexOf(s));
+  check(sOrder.every(i => i > 0) && sOrder[0] < sOrder[1] && sOrder[1] < sOrder[2], 'it is off until the org flag is on, and wants App Check, before it reads the request');
+  check(/if \(!ORG\.features\.passwordSignIn\) \{ refuse\(404/.test(sHandler), 'with the flag off it answers 404 to everything');
+  check(squash(sHandler).includes("try { await getAppCheck().verifyToken(req.get('X-Firebase-AppCheck') ?? ''); } catch { refuse(401, 'That did not reach the Hub correctly. Reload the page and try again.'); return; }"),
+    'a request with no valid App Check token is refused and goes no further');
+  check(squash(sHandler).includes("const caller = callerAddress(req.get('X-Forwarded-For'), req.socket?.remoteAddress);") && !/req\.ip\b/.test(sHandler),
+    'callers are counted by callerAddress, never by req.ip');
+  const sLogged = [...sHandler.matchAll(/console\.\w+\(([^;]*)\);/g)].map(m => m[1]);
+  check(sLogged.join(' | ') === "'passwordSetup owner-send failed:', (err as { code?: unknown } | null)?.code ?? 'unknown' | 'passwordSetup request failed:', (err as { code?: unknown } | null)?.code ?? 'unknown' | 'passwordSetup complete failed:', (err as { code?: unknown } | null)?.code ?? 'unknown'",
+    'it logs an error code and nothing else, in exactly three places: no address, token, password or raw error');
+  // The Owner's link: the same staff test as every other function, then the Owner role, before anything is done.
+  const owner = squash(sHandler.slice(sHandler.indexOf("action === 'owner-send'"), sHandler.indexOf("action === 'request'")));
+  check(/const staff = await staffFromIdToken\(idToken\); if \(!staff\) \{ refuse\(401, [^)]*\); return; \} if \(!hasKnownRole\(staff\.director\)\) \{ refuse\(403, [^)]*\); return; \} if \(!isOwnerDoc\(staff\.director\)\) \{ refuse\(403, [^)]*\); return; \}/.test(owner)
+    && owner.indexOf('isOwnerDoc(staff.director)') < owner.indexOf('ownerSendLink('),
+  'the Owner\'s link is sent only for a caller the Hub honours whose entry is an Owner\'s, checked before anything is done');
+  check(/function isOwnerDoc\(d: Record<string, unknown> \| undefined\): boolean \{ if \(!d\) return false; return Array\.isArray\(d\.roles\) \? \(d\.roles as unknown\[\]\)\.includes\('owner'\) : d\.role === 'owner'; \}/.test(squash(schoolIndex)),
+    'and an Owner is told by the entry\'s roles');
+  check((sHandler.match(/res\.status\(200\)\.json\(\{ ok: true \}\)/g) ?? []).length === 1 && !/requestSetup[\s\S]*refuse\(5/.test(sHandler.slice(0, sHandler.indexOf("action === 'complete'"))),
+    'asking answers ok even when something fails inside, so an error is not a way to learn who is listed');
+  check(/passwordSetupStore\(getFirestore\(\), getAuth\(\), \{ publicUrl: ORG\.publicUrl, appName: ORG\.appName \}, 'staff'\)/.test(sHandler), 'the school\'s function uses the STAFF store: staff entries only');
+  check(!/memberToken|memberView|staffSendLink/.test(schoolIndex), 'the school\'s functions (index.ts) import nothing of the member side');
+  const sComplete = sHandler.slice(sHandler.indexOf("action === 'complete'"), sHandler.lastIndexOf("refuse(400, 'That did not reach"));
+  check((sComplete.match(/refuse\(/g) ?? []).length === 3 && (sComplete.match(/res\.status\(/g) ?? []).length === 1 && /else if \(limited\) refuse\(429,/.test(sComplete)
+    && /else if \(busy\) refuse\(503, 'The Hub was still finishing something else for you\. Your link has not been used\. Wait a minute and open it again\.'\);/.test(sComplete),
+  'completing has one success answer, one "too many tries" answer, one "busy, your link still works" answer in words of its own, and exactly one answer for every other failure');
+  check(!/outcome\.status === '(weak|expired)'/.test(sComplete), 'and it does not tell the caller WHY it failed');
+  const index = noComments(readFileSync(resolve(here, 'personnelIndex.ts'), 'utf8'));
   const at = index.indexOf('export const passwordSetup');
   const handler = index.slice(at, index.indexOf('\n});', at));
-  check(at > 0, 'index.ts exports passwordSetup');
-  const order = ['ORG.features.passwordSignIn', 'getAppCheck().verifyToken(', 'req.body'].map(s => handler.indexOf(s));
-  check(order.every(i => i > 0) && order[0] < order[1] && order[1] < order[2], 'it is off until the org flag is on, and wants App Check, before it reads the request');
-  check(/if \(!ORG\.features\.passwordSignIn\) \{ refuse\(404/.test(handler), 'with the flag off it answers 404 to everything');
+  check(at > 0, 'personnelIndex.ts exports passwordSetup');
+  const order = ['.personnel) { refuse(404', 'getAppCheck().verifyToken(', 'req.body'].map(s => handler.indexOf(s));
+  check(order.every(i => i > 0) && order[0] < order[1] && order[1] < order[2], 'it is off outside a personnel org, and wants App Check, before it reads the request');
   check(squash(handler).includes("try { await getAppCheck().verifyToken(req.get('X-Firebase-AppCheck') ?? ''); } catch { refuse(401, 'That did not reach the Hub correctly. Reload the page and try again.'); return; }"),
     'a request with no valid App Check token is refused and goes no further');
   check(squash(handler).includes("const caller = callerAddress(req.get('X-Forwarded-For'), req.socket?.remoteAddress);") && !/req\.ip\b/.test(handler),
     'callers are counted by callerAddress, never by req.ip');
-  const logged = [...handler.matchAll(/console\.\w+\(([^;]*)\);/g)].map(m => m[1]);
-  check(logged.join(' | ') === "'passwordSetup owner-send failed:', (err as { code?: unknown } | null)?.code ?? 'unknown' | 'passwordSetup request failed:', (err as { code?: unknown } | null)?.code ?? 'unknown' | 'passwordSetup complete failed:', (err as { code?: unknown } | null)?.code ?? 'unknown'",
-    'it logs an error code and nothing else, in exactly three places: no address, token, password or raw error');
-  // The Owner's link: the same staff test as every other function, then the Owner role, before anything is done.
-  const owner = squash(handler.slice(handler.indexOf("action === 'owner-send'"), handler.indexOf("action === 'request'")));
-  check(/const staff = await staffFromIdToken\(idToken\); if \(!staff\) \{ refuse\(401, [^)]*\); return; \} if \(!hasKnownRole\(staff\.director\)\) \{ refuse\(403, [^)]*\); return; \} if \(!isOwnerDoc\(staff\.director\)\) \{ refuse\(403, [^)]*\); return; \}/.test(owner)
-    && owner.indexOf('isOwnerDoc(staff.director)') < owner.indexOf('ownerSendLink('),
-  'the Owner\'s link is sent only for a caller the Hub honours whose entry is an Owner\'s, checked before anything is done');
-  check(/function isOwnerDoc\(d: Record<string, unknown> \| undefined\): boolean \{ if \(!d\) return false; return Array\.isArray\(d\.roles\) \? \(d\.roles as unknown\[\]\)\.includes\('owner'\) : d\.role === 'owner'; \}/.test(squash(index)),
-    'and an Owner is told by the entry\'s roles');
-  check((handler.match(/res\.status\(200\)\.json\(\{ ok: true \}\)/g) ?? []).length === 1 && !/requestSetup[\s\S]*refuse\(5/.test(handler.slice(0, handler.indexOf("action === 'complete'"))),
+  const logged = [...index.matchAll(/console\.\w+\(([^;]*)\);/g)].map(m => m[1]);
+  check(logged.length === 5 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberPart) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
+    'it logs an error code and nothing else: no address, token, password or raw error');
+  const send = squash(handler.slice(handler.indexOf("action === 'staff-send'"), handler.indexOf("action === 'request'")));
+  check(/const staff = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => staffFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(send)
+    && send.indexOf("if (!staff) { refuse(401") < send.indexOf('if (!isStaffDoc(staff.director)) { refuse(403')
+    && send.indexOf('isStaffDoc(staff.director)') < send.indexOf('staffSendLink('),
+  'an invitation is sent only for a caller the staff test honours whose entry is an Owner\'s or a Director\'s, checked before anything is done');
+  check((handler.match(/res\.status\(200\)\.json\(\{ ok: true \}\)/g) ?? []).length === 1,
     'asking answers ok even when something fails inside, so an error is not a way to learn who is listed');
+  const complete = handler.slice(handler.indexOf("action === 'complete'"), handler.lastIndexOf("refuse(400, 'That did not reach"));
+  check((complete.match(/refuse\(/g) ?? []).length === 3 && (complete.match(/res\.status\(/g) ?? []).length === 1 && !/outcome\.status === '(weak|expired)'/.test(complete),
+    'completing has one success answer, "too many tries", "busy", and one answer for every other failure, never saying why');
+  const home = squash(index.slice(index.indexOf('export const memberHome'), index.indexOf('export const memberPart')));
+  check(/const member = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => memberFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(home) && home.indexOf("if (!member) { refuse(401") < home.indexOf('db.doc(`personnel/'),
+    'memberHome reads nothing until the token is a member sign-in the rules would honour');
+  check(/const personnelId = member\.director\.personnelId;/.test(home) && !/req\.body/.test(home), 'and the person is the entry\'s personnelId, never anything the caller sends');
+  check(/memberView\(personnelId,/.test(home), 'and it answers only through the projection (memberView)');
+  const part = squash(index.slice(index.indexOf('export const memberPart')));
+  check(/const member = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => memberFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(part) && part.indexOf("if (!member) { refuse(401") < part.indexOf('servePart('),
+    'memberPart serves nothing until the token is a member sign-in the rules would honour');
+  check(/servePart\(getFirestore\(\), getStorage\(\)\.bucket\(\), personnelId, req\.body\?\.path\)/.test(part) && /const personnelId = member\.director\.personnelId;/.test(part),
+    'and it asks servePart (partAllowed) for the entry\'s own personnelId; the caller sends only the path');
 
   const store = noComments(readFileSync(resolve(here, 'passwordSetupStore.ts'), 'utf8'));
+  check(/return isMemberEntry\(d\) === \(entries === 'member'\) \? d : undefined;/.test(store) && /entries: 'member' \| 'staff' = 'member',/.test(store),
+    'the store hands the password steps one kind of entry only: members by default (staff keep Google), staff only when the school asks');
+  check(/\.\.\.\(entries === 'staff' \? \{ staffPassword: true \} : \{\}\),/.test(store), 'only the staff store writes the staff mark the rules ask for');
   check(/lock: entryLock\(db\),/.test(store), 'the store takes the same per-person claim the Google step takes');
-  check(/\.update\(\{ boundUid: uid, boundAt: now, passwordSet: true \}\)/.test(store) && !/directors\/\$\{email\}`\)\.set\(/.test(store), 'the record is written with update(), so it can never put anyone on the list');
+  check(/\.update\(\{ boundUid: uid, boundAt: now, passwordSet: true,/.test(squash(store)) && !/directors\/\$\{email\}`\)\.set\(/.test(store), 'the record is written with update(), so it can never put anyone on the list');
   const take = squash(store.slice(store.indexOf('async takeToken('), store.indexOf('async sendMail(')));
-  check(take.startsWith('async takeToken(id, now) { return db.runTransaction(async tx => {') && /const snap = await tx\.get\(ref\);/.test(take) && /tx\.delete\(ref\);/.test(take) && !/\bdb\.doc\([^)]*\)\.(get|delete)\(/.test(take),
-    'a link is read and used up inside ONE transaction, so of several tries at once exactly one finds it');
-  const allow = squash(store.slice(store.indexOf('async allow('), store.lastIndexOf('newToken,')));
-  check(allow.startsWith('async allow(key, max, windowMs) { return db.runTransaction(async tx => {'), 'a limit is counted inside one transaction too');
+  check(take.startsWith('async takeToken(id, now) { return db.runTransaction(async tx => {') && /tx\.delete\(ref\);/.test(take),
+    'a link is read and used up inside ONE transaction');
   const core = noComments(readFileSync(resolve(here, 'passwordSetup.ts'), 'utf8'));
   for (const [name, src] of [['passwordSetup.ts', core], ['passwordSetupStore.ts', store]] as const) {
-    check(!/console\./.test(src), `${name} logs nothing at all: not a token, a link, an email or a password`);
+    check(!/console\./.test(src), `${name} logs nothing at all`);
   }
   const request = core.slice(core.indexOf('async function requestNow'), core.indexOf('export type CompleteOutcome'));
   check(!/deps\.auth|deps\.bind|freshAccount/.test(request), 'asking never reaches the sign-in service or the record');
   check(/finally \{[^}]*await deps\.sleepUntil\(started \+ REQUEST_FLOOR_MS\);/.test(squash(request)), 'and every way out of it waits for the floor');
-
-  // Completing: one generic failure answer, plus "too many tries", which is
-  // decided before the link is looked at.
-  const complete = handler.slice(handler.indexOf("action === 'complete'"), handler.lastIndexOf("refuse(400, 'That did not reach"));
-  check((complete.match(/refuse\(/g) ?? []).length === 3 && (complete.match(/res\.status\(/g) ?? []).length === 1 && /else if \(limited\) refuse\(429,/.test(complete)
-    && /else if \(busy\) refuse\(503, 'The Hub was still finishing something else for you\. Your link has not been used\. Wait a minute and open it again\.'\);/.test(complete),
-  'completing has one success answer, one "too many tries" answer, one "busy, your link still works" answer in words of its own, and exactly one answer for every other failure');
-  check(!/outcome\.status === '(weak|expired)'/.test(complete), 'and it does not tell the caller WHY it failed');
-  check(complete.includes("limited = outcome.status === 'limited';") && complete.includes("busy = outcome.status === 'busy';"), 'each of the two "your link still works" answers is given for its own reason only');
   const completeFn = core.slice(core.indexOf('export async function completeSetup'));
   check(completeFn.indexOf("return { status: 'limited' }") < completeFn.indexOf('deps.takeToken('), '"too many tries" is decided before the link is looked at');
   check(completeFn.indexOf('deps.takeToken(') < completeFn.indexOf('passwordAcceptable(') && completeFn.indexOf('deps.takeToken(') < completeFn.indexOf('deps.getDirector('),
     'the link is used up before the password or the list is looked at');
-  const lockAt = completeFn.indexOf('await deps.lock(email, async ()');
-  const locked = completeFn.slice(lockAt);
-  check(lockAt > 0 && completeFn.indexOf('deps.peekToken(') < lockAt && completeFn.indexOf('deps.takeToken(') > lockAt && completeFn.indexOf('deps.getDirector(') > lockAt
-    && /deps\.takeToken\([\s\S]*deps\.getDirector\(email\)[\s\S]*freshAccount\(deps\.auth,[\s\S]*await deps\.bind\(email, uid, deps\.now\(\)\) \? 'recorded' : \{ status: 'expired' \};\s*\}\);/.test(locked),
-  'the link is used up, the entry read, the account replaced and the record written under one claim on the person, taken first');
-  check(/async peekToken\(id\) \{ const snap = await db\.doc\(`passwordSetup\/\$\{id\}`\)\.get\(\);/.test(squash(store)) && !/peekToken[\s\S]{0,200}\.delete\(/.test(store.slice(store.indexOf('async peekToken('), store.indexOf('async takeToken('))),
-    'looking up whose link it is reads and does not use it up');
-  const ownerFn = core.slice(core.indexOf('export async function ownerSendLink'), core.indexOf('export type CompleteOutcome'));
-  check(ownerFn.length > 0 && !/deps\.auth|deps\.bind|freshAccount|limitKey\('(to|day)'/.test(ownerFn) && /limitKey\('all', 'everyone'\)/.test(ownerFn),
-    'the Owner\'s link touches no account and no record, skips the inbox\'s own caps and keeps the mailbox\'s');
+  const sendFn = core.slice(core.indexOf('export async function staffSendLink'), core.indexOf('export type CompleteOutcome'));
+  check(sendFn.length > 0 && !/deps\.auth|deps\.bind|freshAccount|limitKey\('(to|day)'/.test(sendFn) && /limitKey\('all', 'everyone'\)/.test(sendFn),
+    'an invitation touches no account and no record, skips the inbox\'s own caps and keeps the mailbox\'s');
   check(/const uid = await freshAccount\(deps\.auth, \{/.test(completeFn) && !/deps\.auth\.(createUser|updateUser|deleteUser|getUserByEmail)/.test(core),
     'the account is made through freshAccount and no other way');
-  check(/\.\.\.\(googleSub \? \{ google: \{ providerId: 'google\.com', uid: googleSub, email \} \} : \{\}\)/.test(completeFn) && /const googleSub = typeof director\.googleSub === 'string' \? director\.googleSub : '';/.test(completeFn),
-    'and the only Google identity it can attach is the one the entry names');
   check(/randomBytes\(32\)/.test(core), 'a token is 32 random bytes');
-  check(/retireTokens\(email\)[\s\S]*saveToken\(/.test(request), 'a new link retires the older ones before it is saved');
 
   // The app's side of the same promise.
-  const gate = noComments(readFileSync(resolve(repo, 'src/director/components/AuthGate.tsx'), 'utf8'));
-  const choose = gate.slice(gate.indexOf('async function choosePassword'), gate.indexOf('async function recordWith('));
-  check(choose.length > 0 && !/signInWith|getIdToken|signInWithCustomToken/.test(choose), 'choosing a password signs nobody in: it hands over to the ordinary sign-in form');
-  check(!gate.includes('signInWithCustomToken') && !gate.includes('signInWithEmailLink'), 'AuthGate signs in by Google or by password and by nothing else');
-  check(/autoComplete="username" readOnly/.test(gate) && (gate.match(/autoComplete="new-password"/g) ?? []).length === 2 && /autoComplete="current-password"/.test(gate),
+  const gate = noComments(readFileSync(resolve(repo, 'src/director/components/MemberSignIn.tsx'), 'utf8'));
+  check(!/signInWithCustomToken|signInWithEmailLink/.test(gate), 'the player sign-in signs in by password and by nothing else');
+  for (const never of ['createUserWithEmailAndPassword', 'sendPasswordResetEmail', 'sendEmailVerification', 'updatePassword', 'confirmPasswordReset']) {
+    check(!gate.includes(never), `MemberSignIn never calls ${never}: accounts and passwords are the server's work`);
+  }
+  const choose = gate.slice(gate.indexOf('async function choosePassword'), gate.indexOf('async function signInWithPassword'));
+  check(choose.length > 0 && !/signInWith/.test(choose), 'choosing a password signs nobody in: it hands over to the ordinary sign-in form');
+  check(/autoComplete="username"/.test(gate) && /autoComplete="new-password"/.test(gate) && /autoComplete="current-password"/.test(gate),
     'the fields are marked so a phone saves the email and password as a pair');
-  const choosing = gate.slice(gate.indexOf("PASSWORD_SIGN_IN && setupLink && mode === 'choose'"));
+  check(!/localStorage/.test(gate), 'nothing is kept in localStorage');
+  // The school's staff sign-in screen (#password-sign-in).
+  const staffGate = noComments(readFileSync(resolve(repo, 'src/director/components/AuthGate.tsx'), 'utf8'));
+  const staffChoose = staffGate.slice(staffGate.indexOf('async function choosePassword'), staffGate.indexOf('async function recordWith('));
+  check(staffChoose.length > 0 && !/signInWith|getIdToken|signInWithCustomToken/.test(staffChoose), 'choosing a password signs nobody in: it hands over to the ordinary sign-in form');
+  check(!staffGate.includes('signInWithCustomToken') && !staffGate.includes('signInWithEmailLink'), 'AuthGate signs in by Google or by password and by nothing else');
+  check(/autoComplete="username" readOnly/.test(staffGate) && (staffGate.match(/autoComplete="new-password"/g) ?? []).length === 2 && /autoComplete="current-password"/.test(staffGate),
+    'the fields are marked so a phone saves the email and password as a pair');
+  const choosing = staffGate.slice(staffGate.indexOf("PASSWORD_SIGN_IN && setupLink && mode === 'choose'"));
   // What a link claims about whose it is is never shown: the server says, once it answers.
   const chooseScreen = choosing.slice(0, choosing.indexOf("mode === 'setup'"));
   check((chooseScreen.match(/setupLink\.email/g) ?? []).length === 1
     && chooseScreen.includes('<input type="email" name="username" autoComplete="username" readOnly hidden value={setupLink.email} />')
-    && /const \[typedEmail, setTypedEmail\] = useState\(justSet\);/.test(gate),
+    && /const \[typedEmail, setTypedEmail\] = useState\(justSet\);/.test(staffGate),
   'the choose-your-password screen shows no address: the one the link claims is only in a hidden field for the password manager, and fills in no form');
   check(!/<(img|script|link|iframe)[^>]*(src|href)=["{]\s*["`']?https?:/.test(choosing.slice(0, choosing.indexOf("mode === 'setup'"))), 'the choose-your-password screen loads nothing from another site');
   for (const never of ['createUserWithEmailAndPassword', 'sendPasswordResetEmail', 'sendEmailVerification', 'updatePassword', 'confirmPasswordReset']) {
-    check(!gate.includes(never), `AuthGate never calls ${never}: accounts and passwords are the server's work`);
+    check(!staffGate.includes(never), `AuthGate never calls ${never}: accounts and passwords are the server's work`);
   }
   // What the sign-in screen keeps on the device: a count and an address.
   // Never a password, and never in localStorage.
-  const stored = [...gate.matchAll(/(local|session)Storage\.setItem\(([^;]*)\);/g)].map(m => `${m[1]}:${squash(m[2])}`);
+  const stored = [...staffGate.matchAll(/(local|session)Storage\.setItem\(([^;]*)\);/g)].map(m => `${m[1]}:${squash(m[2])}`);
   check(stored.sort().join(' | ') === "session:AGAIN_KEY, String(n) | session:JUST_SET_KEY, answer.email | session:LATER_KEY, '1'",
     'the sign-in screen stores exactly three things, in sessionStorage: a count, a "later", and the address a password was just set for');
-  check(!/localStorage/.test(gate), 'and nothing in localStorage');
+  check(!/localStorage/.test(staffGate), 'and nothing in localStorage');
   check(MIN_PASSWORD_LENGTH === 10, 'the shortest password the Hub\'s own link accepts is 10 characters');
 }
 

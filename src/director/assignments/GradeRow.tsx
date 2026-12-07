@@ -91,6 +91,12 @@ export function GradeRow({
     : result?.rubric ? scoresToPicks(result.rubric)
     : { ...(seedPicks ?? {}) };
   const notes = live ? draft.notes : (result?.notes ?? '');
+  // Picks or a comment typed but not yet Confirmed live only in this tab and
+  // are gone on reload or leaving the screen. Say so on the row's own header,
+  // where a closed row otherwise reads exactly like an untouched one.
+  const basePicks: Record<string, number> = result?.rubric ? scoresToPicks(result.rubric) : { ...(seedPicks ?? {}) };
+  const unsaved = !!live && (notes !== (result?.notes ?? '')
+    || JSON.stringify(Object.entries(picks).sort()) !== JSON.stringify(Object.entries(basePicks).sort()));
   const edit = (next: Partial<{ picks: Record<string, number>; notes: string }>) =>
     setDraft({ key: storedKey, picks, notes, ...next });
 
@@ -156,6 +162,7 @@ export function GradeRow({
           </span>
         </span>
         <span className="dir-grade-mark">
+          {unsaved && hasRubric && <span className="dir-grade-unsaved">Not saved</span>}
           {result?.score ? (
             <span className={`dir-grade-score dir-grade-score-${status.toLowerCase()}`}>{result.score}</span>
           ) : status !== 'Pending' ? (

@@ -22,6 +22,11 @@ import type { CalendarEvent, Ensemble, RosterOverride } from '../types';
 import type { DirNavigate } from '../types-nav';
 import { backdropClose } from '../../shared/backdropClose';
 
+// Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
+// adult orchestra has no Move a Student screen for this one to hand off to,
+// and the people its banners reach are members, not families (#adult-cleanup).
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * The day board's two rehearsal periods (TIME_BLOCKS[0] and [1]). An event
  * belongs to the period its start time falls in; the 14:25 boundary also
@@ -76,7 +81,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
    * listener itself, so stepping through days costs one small query each
    * rather than a school year of lesson docs up front.
    */
-  const { lessons: dayLessons, cancelLessonForDay, revertLessonForDay } = useLessons({ date });
+  const { lessons: dayLessons, cancelLessonForDay, revertLessonForDay, deleteLesson } = useLessons({ date });
   // Pick-mode: tapping blocks to swap (exactly two) or combine (host first,
   // then any number of blocks to absorb). One grammar for both (#2.3).
   const [pick, setPick] = useState<{ mode: 'swap' | 'combine'; ids: string[] } | null>(null);
@@ -344,6 +349,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
         // go through useLessons rather than the event machinery. Skipped if
         // the lesson vanished between planning and pressing.
         else if (w.op === 'cancelLesson') { const l = lessonById[w.id]; if (l) await cancelLessonForDay(l); }
+        else if (w.op === 'deleteLesson') { if (lessonById[w.id]) await deleteLesson(w.id); }
         else if (w.op === 'revertLesson') { const l = lessonById[w.id]; if (l) await revertLessonForDay(l.id, l.changeFrom); }
         else if (byId[w.id]) await revertOne(byId[w.id]);
       }
@@ -493,7 +499,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
             {pick.mode === 'swap' ? <><ArrowLeftRight size={14} /> Swap</> : <><Merge size={14} /> Combine</>}
           </button>
         ) : (
-          <button className="dir-tool-btn" onClick={() => setMenuFor(e)} title="Swap, shift, move rooms, cancel, or move a student">
+          <button className="dir-tool-btn" onClick={() => setMenuFor(e)} title={__ORG_PERSONNEL__ ? 'Swap, shift, move rooms, or cancel' : 'Swap, shift, move rooms, cancel, or move a student'}>
             <Pencil size={14} /> Change ▾
           </button>
         )}
@@ -540,6 +546,13 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
             closed below. Closing the high school cancels that day’s private lessons too.
             You see everything before it saves, and Back to normal undoes it.
           </div>
+        ) : __ORG_PERSONNEL__ ? (
+        <div className="dir-field-hint">
+          Whole-ensemble changes for this day — pick a ready-made option below,
+          or tap <strong>Change</strong> on a block
+          to swap, combine, move time or room, or cancel.
+          Members see a red “Schedule change” banner automatically.
+        </div>
         ) : (
         <div className="dir-field-hint">
           Whole-ensemble changes for this day — pick a ready-made option below,
@@ -896,9 +909,12 @@ function ChangeMenu({ event, name, onClose, onTimeRoom, onCancel, onSwap, onComb
     { icon: <Merge size={16} />, title: 'Combine with another block…', sub: 'Meet together — one room, one downbeat, roll still per ensemble', run: onCombine },
     cancelled
       ? { icon: <RotateCcw size={16} />, title: 'Un-cancel…', sub: 'Put it back on as originally scheduled', run: onCancel }
-      : { icon: <XCircle size={16} />, title: `Cancel this ${event.type.toLowerCase()}…`, sub: 'Families can be told automatically', run: onCancel, danger: true },
+      : { icon: <XCircle size={16} />, title: `Cancel this ${event.type.toLowerCase()}…`, sub: __ORG_PERSONNEL__ ? 'Members can be told automatically' : 'Families can be told automatically', run: onCancel, danger: true },
     // The PEOPLE door — deep-links to Move a Student on this block's roster.
-    { icon: <UserCog size={16} />, title: 'Move a student…', sub: 'Opens Move a Student with this block’s roster', run: onStudent },
+    // A school's door: a personnel org has no such screen.
+    ...(__ORG_PERSONNEL__ ? [] : [
+      { icon: <UserCog size={16} />, title: 'Move a student…', sub: 'Opens Move a Student with this block’s roster', run: onStudent },
+    ]),
   ];
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
@@ -1084,7 +1100,7 @@ function PlanReviewSheet({ action, planned, dayEvents, labelOf, combineLabelOf, 
   // Private lessons in this plan. They are in another collection and have no
   // card on the day board, so the "after" boards cannot show them — this line
   // is the only place the director sees them before pressing.
-  const lessonsCancelled = planned.writes.filter(w => w.op === 'cancelLesson').length;
+  const lessonsCancelled = planned.writes.filter(w => w.op === 'cancelLesson' || w.op === 'deleteLesson').length;
   const lessonsRestored = planned.writes.filter(w => w.op === 'revertLesson').length;
   // Live blocks this plan does NOT touch — read off the plan itself, so the
   // sheet cannot claim one thing while the writes do another.

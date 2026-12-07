@@ -1,5 +1,6 @@
 /**
- * The app's side of setting a staff password (#password-sign-in): three calls
+ * The app's side of setting a password (#password-sign-in for staff at the
+ * school, switched off; #member-sign-in for players): calls
  * to the `passwordSetup` Cloud Function and nothing else. The app never
  * creates an account and never sets a password itself; the server does both,
  * and only for someone holding the link from their own inbox
@@ -59,6 +60,13 @@ export const requestPasswordLink = (email: string) => call({ action: 'request', 
  */
 export const ownerSendPasswordLink = (idToken: string, email: string) =>
   call({ action: 'owner-send', email }, idToken);
+
+/**
+ * Staff invite one listed player (Personnel). `idToken` is the staff
+ * member's own sign-in; the server checks it is an Owner's or a Director's.
+ */
+export const staffSendPasswordLink = (idToken: string, email: string) =>
+  call({ action: 'staff-send', email }, idToken);
 
 /** The link was opened and a password chosen. On success the server has set it. */
 export const completePasswordSetup = (token: string, password: string) =>

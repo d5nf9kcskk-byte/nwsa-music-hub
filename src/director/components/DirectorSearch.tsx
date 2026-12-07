@@ -1,5 +1,5 @@
 import './directorSearch.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, use, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Search, X, CalendarDays, Music, Megaphone, Users, ClipboardCheck,
@@ -13,9 +13,15 @@ import { useRepertoire } from '../hooks/useRepertoire';
 import { useAnnouncements } from '../hooks/useAnnouncements';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useAssignments } from '../hooks/useAssignments';
+import { usePersonnel } from '../hooks/usePersonnel';
 import { formatDate, formatTimeRange, todayStr, pieceEnsembleIds } from '../utils';
 import { rankMatches } from '../../shared/fuzzy';
-import type { CalendarEvent, Ensemble, RosterOverride, Student } from '../types';
+import type { CalendarEvent, Ensemble, Personnel, RosterOverride, Student } from '../types';
+
+// Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. In a
+// personnel org the people this finds are the paid roster, not students, and
+// nothing here names a screen that org's shell does not have (#adult-cleanup).
+declare const __ORG_PERSONNEL__: boolean;
 
 /* ── "Where are they now" helpers ─────────────────────────────────────── */
 
@@ -113,7 +119,8 @@ interface DirectorSearchProps {
   onNavigate?: import('../types-nav').DirNavigate;
   open: boolean;
   onClose: () => void;
-  /** Open the director-side view for a student (roster profile, etc.). */
+  /** Open the director-side view for a student (roster profile, etc.), or in
+   *  a personnel org for a person on the paid roster. */
   onOpenStudent: (studentId: string) => void;
 }
 
@@ -125,19 +132,68 @@ interface DirectorSearchProps {
  */
 export function DirectorSearch({ open, onClose, onOpenStudent, onNavigate }: DirectorSearchProps) {
   if (!open) return null;
-  return <DirectorSearchInner onClose={onClose} onOpenStudent={onOpenStudent} onNavigate={onNavigate} />;
+  return __ORG_PERSONNEL__
+    ? <PersonnelSearch onClose={onClose} onOpenStudent={onOpenStudent} onNavigate={onNavigate} />
+    : <DirectorSearchInner onClose={onClose} onOpenStudent={onOpenStudent} onNavigate={onNavigate} />;
 }
 
+/**
+ * The same overlay for a personnel org, with the paid roster standing where
+ * students do. The roster reaches the inner overlay through a context read
+ * with `use()` (which may be conditional), so a school build folds every
+ * trace of it away and its bundle stays byte-identical. The hook subscribes
+ * only for an Owner or Director (personnelGate.ts).
+ */
+const PeopleContext = __ORG_PERSONNEL__ ? createContext<Personnel[] | undefined>(undefined) : null;
+function PersonnelSearch(props: Omit<DirectorSearchProps, 'open'>) {
+  const { personnel } = usePersonnel();
+  const Provider = PeopleContext!.Provider;
+  return <Provider value={personnel}><DirectorSearchInner {...props} /></Provider>;
+}
+
+/** The paid roster's results, ahead of everything else. */
+function withPeople(groups: ResultGroup[], people: Personnel[] | undefined, q: string, onOpen: (id: string) => void, onClose: () => void): ResultGroup[] {
+  if (!people || q.length < 2) return groups;
+  const persons = rankMatches(
+    people, q, p => [p.name, p.preferredName, p.instrument, p.section], 8,
+    (a, b) =>
+      (a.status === 'Inactive' ? 1 : 0) - (b.status === 'Inactive' ? 1 : 0)
+      || a.name.localeCompare(b.name),
+  );
+  if (!persons.length) return groups;
+  return [{
+    label: 'Personnel', Icon: Users,
+    items: persons.map(p => ({
+      key: `per-${p.id}`,
+      label: p.preferredName ? `${p.name} “${p.preferredName}”` : p.name,
+      sub: [p.instrument, p.section, p.status === 'SubList' ? 'Sub list' : p.status === 'Inactive' ? 'Archived' : undefined]
+        .filter(Boolean).join(' · '),
+      onSelect: () => { onOpen(p.id); onClose(); },
+    })),
+  }, ...groups];
+}
+
+// Stable empties for a personnel build (see DirectorSearchInner).
+const NO_ROWS: never[] = [];
+const NO_CONTACTS: Record<string, never> = {};
+
 function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<DirectorSearchProps, 'open'>) {
+  // Personnel orgs only (see PersonnelSearch); folds away in a school build.
+  const people = __ORG_PERSONNEL__ ? use(PeopleContext!) : undefined;
   const navigate = useNavigate();
-  const { students } = useStudents();
-  const { contacts } = useContacts();
+  // A personnel org has no students, contacts, pull-outs or assignments, so it
+  // opens no listener on them. The condition is a build-time literal: the hook
+  // order is fixed for any one build, and a school build folds it away.
+  /* eslint-disable react-hooks/rules-of-hooks */
+  const { students } = __ORG_PERSONNEL__ ? { students: NO_ROWS } : useStudents();
+  const { contacts } = __ORG_PERSONNEL__ ? { contacts: NO_CONTACTS } : useContacts();
   const { events } = useEvents();
-  const { overrides } = useRosterOverrides();
+  const { overrides } = __ORG_PERSONNEL__ ? { overrides: NO_ROWS } : useRosterOverrides();
   const { pieces } = useRepertoire();
   const { announcements } = useAnnouncements();
   const { ensembles } = useEnsembles();
-  const { assignments } = useAssignments();
+  const { assignments } = __ORG_PERSONNEL__ ? { assignments: NO_ROWS } : useAssignments();
+  /* eslint-enable react-hooks/rules-of-hooks */
 
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -182,7 +238,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
 
   const q = query.trim();
 
-  const groups = useMemo<ResultGroup[]>(() => {
+  const schoolGroups = useMemo<ResultGroup[]>(() => {
     if (q.length < 2) return [];
     const now = new Date();
     const nowHM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -196,7 +252,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
     const out: ResultGroup[] = [];
 
     // Students first — Active students ahead of Inactive/Graduated on ties.
-    const studs = rankMatches(
+    const studs = __ORG_PERSONNEL__ ? [] : rankMatches(
       students, q, s => [s.name, s.preferredName, s.instrument, s.grade], 8,
       (a, b) =>
         (a.status === 'Active' ? 0 : 1) - (b.status === 'Active' ? 0 : 1)
@@ -262,7 +318,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
         items: anns.map(a => ({
           key: `ann-${a.id}`,
           label: a.title,
-          sub: a.ensembleId ? ensembleMap[a.ensembleId]?.name : 'School-wide',
+          sub: a.ensembleId ? ensembleMap[a.ensembleId]?.name : __ORG_PERSONNEL__ ? 'Everyone' : 'School-wide',
           onSelect: () => onNavigate ? goTab('announcements') : go('/announcements'),
         })),
       });
@@ -281,7 +337,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
       });
     }
 
-    const asgs = rankMatches(assignments, q, a => [a.title, a.type]);
+    const asgs = __ORG_PERSONNEL__ ? [] : rankMatches(assignments, q, a => [a.title, a.type]);
     if (asgs.length) {
       out.push({
         label: 'Assignments', Icon: ClipboardCheck,
@@ -299,6 +355,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
     q, students, contacts, events, pieces, announcements, ensembles, assignments,
     todaysEvents, todaysLessons, ensembleMap, today, navigate, onClose, onOpenStudent, onNavigate,
   ]);
+  const groups = __ORG_PERSONNEL__ ? withPeople(schoolGroups, people, q, onOpenStudent, onClose) : schoolGroups;
 
   const flat = useMemo(() => groups.flatMap(g => g.items), [groups]);
 
@@ -334,7 +391,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
           <input
             className="dir-search-input"
             type="search"
-            placeholder="Search students, events, music…"
+            placeholder={__ORG_PERSONNEL__ ? 'Search personnel, events, music…' : 'Search students, events, music…'}
             value={query}
             onChange={e => setQuery(e.target.value)}
             onKeyDown={onInputKeyDown}
@@ -352,7 +409,9 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
         <div className="dir-search-results" ref={listRef}>
           {q.length < 2 && (
             <div className="dir-search-hint">
-              Find students, events, repertoire, announcements, ensembles, and assignments.
+              {__ORG_PERSONNEL__
+                ? 'Find personnel, events, repertoire, announcements, and ensembles.'
+                : 'Find students, events, repertoire, announcements, ensembles, and assignments.'}
             </div>
           )}
           {q.length >= 2 && flat.length === 0 && (
@@ -364,6 +423,10 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
                 <g.Icon size={13} /> {g.label}
               </div>
               {g.items.map(item => {
+                // A per-render counter, reset above on every render. The
+                // compiler lint flags it once `groups` is not a memo result
+                // (a personnel build adds its roster rows after the memo).
+                // eslint-disable-next-line react-hooks/immutability
                 idx += 1;
                 const isActive = idx === active;
                 return (

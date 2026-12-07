@@ -1,0 +1,21 @@
+{
+  "_comment": [
+    "String Pedagogy final, graded live in class (spec approved 2026-11-29).",
+    "ASSIGNMENTS ARE WORLD-READABLE: fault cards, follow-up questions and rubric descriptors stay OFF this file. Labels only.",
+    "Due Dec 2, the calendar's Final Exam Part 2 (Part 1 is Nov 30). Grading is not gated on the due date."
+  ],
+  "id": "string-pedagogy-peer-teaching-2-final",
+  "title": "Peer Teaching Round 2 (Final)",
+  "type": "Other",
+  "dueDate": "2026-12-02",
+  "ensembleIds": ["class-college-string-pedagogy"],
+  "description": "Live peer teaching in class. Fault cards and follow-up questions are drawn in the room.",
+  "rubric": [
+    { "id": "diagnosis", "label": "Diagnosis", "max": 5 },
+    { "id": "why", "label": "The why", "max": 5 },
+    { "id": "fix", "label": "The fix", "max": 5 },
+    { "id": "result", "label": "Result", "max": 5 },
+    { "id": "followup-principle", "label": "Follow-up: principle", "max": 5 },
+    { "id": "followup-applied", "label": "Follow-up: applied", "max": 5 }
+  ]
+}

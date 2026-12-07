@@ -21,6 +21,11 @@ import { formatDate, todayStr, groupKindLabel, isClassGroup, checkinCandidateEve
 import { enableCheckinPatch } from '../../shared/concertCheckin';
 import type { CalendarEvent, Ensemble } from '../types';
 
+// Build-time literal (vite.config.ts `define`). A personnel org has no
+// assignments, classes, college, Start Guide or door check-in (#adult-cleanup),
+// so the picker does not offer links to them.
+declare const __ORG_PERSONNEL__: boolean;
+
 interface Props {
   /** Called with the label and URL to insert. Closing is the caller's job. */
   onPick: (label: string, url: string) => void;
@@ -53,7 +58,7 @@ const PAGES: { label: string; url: string; sub: string }[] = [
   // One index per group (#one-nav) — /ensembles is high-school performing
   // groups only, so a link meant for a class or a college course has to name
   // its own page or it lands somewhere that does not list the group.
-  { label: 'Ensembles', url: '/ensembles', sub: 'High school performing groups' },
+  { label: 'Ensembles', url: '/ensembles', sub: __ORG_PERSONNEL__ ? 'Every ensemble' : 'High school performing groups' },
   { label: 'Classes', url: '/classes', sub: 'Theory, history and other classes' },
   { label: 'College', url: '/college', sub: 'Dual-enrollment groups and courses' },
   { label: 'Repertoire', url: '/repertoire', sub: 'What everyone is playing' },
@@ -62,10 +67,13 @@ const PAGES: { label: string; url: string; sub: string }[] = [
 
 /** Mirrors TypeKey in PublicCalendar — these are the ?type= values it reads. */
 const FILTER_TYPES = ['Rehearsal', 'Class', 'Concert', 'Event', 'Assignment'] as const;
+/** A personnel org has no classes or assignments to filter by. */
+const SHOWN_TYPES = __ORG_PERSONNEL__ ? FILTER_TYPES.filter(t => t !== 'Class' && t !== 'Assignment') : FILTER_TYPES;
+const ENS_GROUP = __ORG_PERSONNEL__ ? 'Ensembles' : 'Ensembles & classes';
 
 const GROUP_ICON: Record<string, typeof CalendarDays> = {
   Events: CalendarDays,
-  'Ensembles & classes': Users,
+  [ENS_GROUP]: Users,
   Documents: FileText,
   'Forms': ClipboardSignature,
   Assignments: ClipboardCheck,
@@ -140,14 +148,14 @@ export function LinkPicker({ onPick, onClose }: Props) {
     // entry here competed with everything else for the top-6-upcoming slots
     // shown on an empty query and was routinely crowded out — see the `view`
     // state above. Picking this opens the dedicated concert list instead.
-    out.push({
+    if (!__ORG_PERSONNEL__) out.push({
       key: 'checkin-picker', group: 'Concert check-in', label: 'Concert check-in',
       sub: 'Pick a concert to link its check-in', url: CHECKIN_PICKER,
     });
     for (const e of ensembles) {
       out.push({
         key: `ens-${e.id}`,
-        group: 'Ensembles & classes',
+        group: ENS_GROUP,
         label: e.name,
         sub: groupKindLabel(e),
         url: `/ensemble/${e.id}`,
@@ -165,7 +173,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
     for (const f of forms) {
       out.push({ key: `su-${f.id}`, group: 'Forms', label: f.title, url: formPath(f.id) });
     }
-    for (const a of assignments) {
+    if (!__ORG_PERSONNEL__) for (const a of assignments) {
       out.push({
         key: `asg-${a.id}`,
         group: 'Assignments',
@@ -188,6 +196,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
       });
     }
     for (const p of PAGES) {
+      if (__ORG_PERSONNEL__ && ['/assignments', '/classes', '/college', '/start'].includes(p.url)) continue;
       out.push({ key: `pg-${p.url}`, group: 'Pages', label: p.label, sub: p.sub, url: p.url });
     }
     return out;
@@ -284,7 +293,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
             autoFocus
             value={view === 'checkin' ? checkinQ : q}
             onChange={e => (view === 'checkin' ? setCheckinQ : setQ)(e.target.value)}
-            placeholder={view === 'checkin' ? 'Find a concert…' : 'Find a concert, class, document, form…'}
+            placeholder={view === 'checkin' ? 'Find a concert…' : (__ORG_PERSONNEL__ ? 'Find a concert, document, form…' : 'Find a concert, class, document, form…')}
             aria-label={view === 'checkin' ? 'Search concerts for a check-in link' : 'Search for something to link to'}
           />
           <button className="dir-linkpick-close" onClick={onClose} aria-label="Close"><X size={17} /></button>
@@ -370,7 +379,7 @@ export function LinkPicker({ onPick, onClose }: Props) {
                 ))}
               </div>
               <div className="dir-linkpick-chips">
-                {FILTER_TYPES.map(t => (
+                {SHOWN_TYPES.map(t => (
                   <button
                     key={t}
                     type="button"

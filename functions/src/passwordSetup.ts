@@ -1,5 +1,18 @@
 /**
- * Setting or resetting a staff password (#password-sign-in).
+ * Setting or resetting a password (#password-sign-in, #member-sign-in). ONE
+ * implementation for two kinds of entry, chosen by whoever builds the store
+ * (passwordSetupStore.ts `entries`), never by the caller:
+ *
+ *   'member'  a personnel org (AISO, personnelIndex.ts): the players on the
+ *             Directors list as `member` entries only. Staff keep Google.
+ *   'staff'   the school (index.ts, PR #244): staff entries only, never a
+ *             member's. Built and switched off: the function answers nothing
+ *             until `features.passwordSignIn` is on.
+ *
+ * The store hands this file no entry of the other kind, so a link is never
+ * sent to, or used on, an address of the wrong kind. The rules agree
+ * (firestore.rules / storage.rules honouredSignIn; AISO's generated rules
+ * have no staff arm at all).
  *
  * One promise holds the whole design together: NOTHING ABOUT ANYONE'S
  * ACCOUNT CHANGES UNLESS SOMEONE WHO CAN READ THEIR MAIL ASKS FOR IT.
@@ -57,8 +70,24 @@ export const COMPLETE_CALLER_LIMIT = { max: 30, windowMs: 15 * 60 * 1000 };
  */
 export const ADDRESS_LIMIT = { max: 3, windowMs: 60 * 60 * 1000 };
 export const ADDRESS_DAILY_LIMIT = { max: 6, windowMs: 24 * 60 * 60 * 1000 };
-/** Links the Hub's mailbox may send to everyone together in an hour. It also carries lesson logs and absence answers. */
-export const GLOBAL_LIMIT = { max: 60, windowMs: 60 * 60 * 1000 };
+/**
+ * Links the Hub's mailbox may send to everyone together in an hour. 120, not
+ * PR #244's 60: an orchestra invites about 85 players in one sitting.
+ */
+export const GLOBAL_LIMIT = { max: 120, windowMs: 60 * 60 * 1000 };
+/**
+ * The school's staff links (#password-sign-in) keep PR #244's 60: the
+ * school's mailbox also carries lesson logs and absence answers, and a staff
+ * list never needs an orchestra's mass invitation.
+ */
+export const STAFF_GLOBAL_LIMIT = { max: 60, windowMs: 60 * 60 * 1000 };
+/**
+ * How long an INVITATION works (staff sent it from Personnel). Longer than a
+ * link the person asked for themselves, because a player reads the invitation
+ * whenever they next read mail, not within the hour. Still one use, and a
+ * newer link still retires it.
+ */
+export const INVITE_LIFETIME_MS = 3 * 24 * 60 * 60 * 1000;
 /** Every answer to "request" takes at least this long, so the time it takes says nothing about the address. */
 export const REQUEST_FLOOR_MS = 700;
 
@@ -71,6 +100,8 @@ export interface MailDoc {
 
 export interface SetupDeps {
   auth: SetupAuth;
+  /** Which kind of entry this store serves (passwordSetupStore.ts). Absent = 'member'. */
+  entries?: 'member' | 'staff';
   /** One request at a time per address, shared with the Google step (entryLock.ts). */
   lock<T>(email: string, fn: () => Promise<T>): Promise<T>;
   /** The directors doc for a lowercased address, or undefined when not listed. */
@@ -125,31 +156,38 @@ export function looksLikeEmail(email: string): boolean {
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
-export function buildSetupMail(email: string, link: string, appName: string): MailDoc {
-  const subject = `${appName}: choose your password`;
-  const text = [
-    `Someone asked to set or reset the password for ${email} on ${appName}.`,
-    '',
-    'If that was you, open this link and choose your password:',
-    link,
-    '',
-    'The link works once, for one hour.',
-    'If it was not you, ignore this email. Nothing has changed, and nothing will unless the link is used.',
-  ].join('\n');
-  const html = `<p>Someone asked to set or reset the password for <strong>${escapeHtml(email)}</strong> on ${escapeHtml(appName)}.</p>`
-    + `<p>If that was you, open this link and choose your password:</p>`
+export function buildSetupMail(email: string, link: string, appName: string, invite = false): MailDoc {
+  const subject = invite ? `${appName}: you are invited, choose your password` : `${appName}: choose your password`;
+  const opening = invite
+    ? `You are invited to ${appName}, where you will find your calls, your parts and your contract. Your sign-in is ${email}.`
+    : `Someone asked to set or reset the password for ${email} on ${appName}.`;
+  const lasts = invite ? 'The link works once, for three days. After that, open the Hub and tap "Set up or reset my password".' : 'The link works once, for one hour.';
+  const ignore = invite ? 'If you did not expect this, ignore this email.' : 'If it was not you, ignore this email. Nothing has changed, and nothing will unless the link is used.';
+  // Install coaching (#member-sign-in): the Home Screen app keeps its own sign-in.
+  const install = invite ? 'Then put the Hub on your Home Screen so it stays signed in. iPhone: in Safari tap Share, then Add to Home Screen. Android: in Chrome tap ⋮, then Install app.' : '';
+  const text = [opening, '', invite ? 'Open this link and choose your password:' : 'If that was you, open this link and choose your password:', link, '', ...(install ? [install, ''] : []), lasts, ignore].join('\n');
+  const html = `<p>${escapeHtml(opening)}</p>`
+    + `<p>${invite ? 'Open this link and choose your password:' : 'If that was you, open this link and choose your password:'}</p>`
     + `<p><a href="${escapeHtml(link)}">Choose my password</a></p>`
-    + `<p style="color:#52525b">The link works once, for one hour. If it was not you, ignore this email. Nothing has changed, and nothing will unless the link is used.</p>`;
+    + (install ? `<p>${escapeHtml(install)}</p>` : '')
+    + `<p style="color:#52525b">${escapeHtml(lasts)} ${escapeHtml(ignore)}</p>`;
   return { to: [email], message: { subject, text, html } };
 }
 
-/** Sent after a password is set, so its owner hears about it even if someone else did it. No link, no password. */
-export function buildDoneMail(email: string, appName: string): MailDoc {
+/** The mailbox's hourly cap for this store's kind of entry. */
+const globalLimit = (deps: SetupDeps) => (deps.entries === 'staff' ? STAFF_GLOBAL_LIMIT : GLOBAL_LIMIT);
+
+/**
+ * Sent after a password is set, so its owner hears about it even if someone
+ * else did it. No link, no password. `tellWhom`: a player tells the office,
+ * staff tell the Owner.
+ */
+export function buildDoneMail(email: string, appName: string, tellWhom = 'the office'): MailDoc {
   const subject = `${appName}: a password was just set`;
   const lines = [
     `A password was just set for ${email} on ${appName}, using a link that was emailed to this address.`,
     'If that was you, there is nothing more to do.',
-    `If it was not you, open ${appName}, tap "Set up or reset my password" to choose a new one, and tell the Owner.`,
+    `If it was not you, open ${appName}, tap "Set up or reset my password" to choose a new one, and tell ${tellWhom}.`,
   ];
   return { to: [email], message: { subject, text: lines.join('\n\n'), html: lines.map(l => `<p>${escapeHtml(l)}</p>`).join('') } };
 }
@@ -164,7 +202,8 @@ async function requestNow(deps: SetupDeps, rawEmail: unknown, caller: string): P
   if (!await deps.getDirector(email)) return 'ok';
   if (!await deps.allow(limitKey('to', email), ADDRESS_LIMIT.max, ADDRESS_LIMIT.windowMs)) return 'ok';
   if (!await deps.allow(limitKey('day', email), ADDRESS_DAILY_LIMIT.max, ADDRESS_DAILY_LIMIT.windowMs)) return 'ok';
-  if (!await deps.allow(limitKey('all', 'everyone'), GLOBAL_LIMIT.max, GLOBAL_LIMIT.windowMs)) return 'ok';
+  const all = globalLimit(deps);
+  if (!await deps.allow(limitKey('all', 'everyone'), all.max, all.windowMs)) return 'ok';
   await issueLink(deps, email);
   return 'ok';
 }
@@ -174,29 +213,50 @@ async function requestNow(deps: SetupDeps, rawEmail: unknown, caller: string): P
  * newest email in the inbox is always the one that works. (Past a cap
  * nothing new is issued, so nothing is retired either.)
  */
-async function issueLink(deps: SetupDeps, email: string): Promise<void> {
+async function issueLink(deps: SetupDeps, email: string, invite = false): Promise<void> {
   await deps.retireTokens(email);
   const token = deps.newToken();
-  await deps.saveToken(tokenId(token), { email, expiresAt: deps.now() + LINK_LIFETIME_MS });
-  await deps.sendMail(buildSetupMail(email, setupLink(deps.publicUrl, token, email), deps.appName));
+  await deps.saveToken(tokenId(token), { email, expiresAt: deps.now() + (invite ? INVITE_LIFETIME_MS : LINK_LIFETIME_MS) });
+  await deps.sendMail(buildSetupMail(email, setupLink(deps.publicUrl, token, email), deps.appName, invite));
 }
 
-export type OwnerSendOutcome = 'sent' | 'not-listed' | 'limited';
+export type StaffSendOutcome = 'sent' | 'not-listed' | 'limited';
+export type OwnerSendOutcome = StaffSendOutcome;
 
 /**
- * The Owner sends one listed person a link (Directors screen). It is the
- * same link by the same email, and it too changes nothing until the person
- * uses it. It does not count against that inbox's hourly and daily caps:
- * those can be used up by anyone asking in the person's name, and the Owner
- * is who a person turns to when that has happened. The caller (index.ts)
- * has already established that it IS the Owner asking. The whole mailbox's
- * cap still applies.
+ * (#password-sign-in, the school) The Owner sends one listed staff member a
+ * link (Directors screen). It is the same link by the same email, and it too
+ * changes nothing until the person uses it. It is an ordinary one-hour link,
+ * not an invitation. It does not count against that inbox's hourly and daily
+ * caps: those can be used up by anyone asking in the person's name, and the
+ * Owner is who a person turns to when that has happened. The caller
+ * (index.ts) has already established that it IS the Owner asking. The whole
+ * mailbox's cap still applies.
  */
 export async function ownerSendLink(deps: SetupDeps, rawEmail: unknown): Promise<OwnerSendOutcome> {
   const email = normaliseEmail(rawEmail);
   if (!looksLikeEmail(email) || !await deps.getDirector(email)) return 'not-listed';
-  if (!await deps.allow(limitKey('all', 'everyone'), GLOBAL_LIMIT.max, GLOBAL_LIMIT.windowMs)) return 'limited';
+  const all = globalLimit(deps);
+  if (!await deps.allow(limitKey('all', 'everyone'), all.max, all.windowMs)) return 'limited';
   await issueLink(deps, email);
+  return 'sent';
+}
+
+/**
+ * Staff invite one listed player (Personnel → the person → Invite). It is the
+ * same kind of link by the same email, and it too changes nothing until the
+ * player uses it. It lasts three days (INVITE_LIFETIME_MS) and does not count
+ * against that inbox's hourly and daily caps: those can be used up by anyone
+ * asking in the player's name, and the office is who a player turns to when
+ * that has happened. The caller (personnelIndex.ts) has already established
+ * that an Owner or Director is asking. The whole mailbox's cap still applies.
+ */
+export async function staffSendLink(deps: SetupDeps, rawEmail: unknown): Promise<StaffSendOutcome> {
+  const email = normaliseEmail(rawEmail);
+  if (!looksLikeEmail(email) || !await deps.getDirector(email)) return 'not-listed';
+  const all = globalLimit(deps);
+  if (!await deps.allow(limitKey('all', 'everyone'), all.max, all.windowMs)) return 'limited';
+  await issueLink(deps, email, true);
   return 'sent';
 }
 
@@ -288,6 +348,6 @@ export async function completeSetup(
   if (outcome !== 'recorded') return outcome;
   // Tell the person, at the address the link went to. If the notice cannot
   // be sent the password is still set; that is not a reason to fail.
-  try { await deps.sendMail(buildDoneMail(email, deps.appName)); } catch { /* the password stands */ }
+  try { await deps.sendMail(buildDoneMail(email, deps.appName, deps.entries === 'staff' ? 'the Owner' : 'the office')); } catch { /* the password stands */ }
   return { status: 'done', email };
 }

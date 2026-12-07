@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { MapPin, Music, ExternalLink, ScrollText, ChevronRight, StickyNote, BookOpen, Armchair, Link2 as LinkIcon } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import type { CalendarEvent, Ensemble, RepertoirePiece } from '../../director/types';
@@ -40,6 +41,9 @@ interface Props {
    *  (`studentEventPieces`). Anything else on the program is left off the
    *  card, so an audience-only concert shows no repertoire at all. */
   onlyPieceIds?: ReadonlySet<string>;
+  /** Extra line at the bottom of the card (Required Concerts' "did I get
+   *  credit" answer for a past concert). */
+  footer?: ReactNode;
 }
 
 /**
@@ -49,7 +53,7 @@ interface Props {
  * (#31). Cancellation grammar (#30): struck title, red tag, dimmed time.
  */
 export function PubEventCard({
-  event: e, ensembleMap, showDate, showNotes, isSub, attendanceOnly, ensembleIds, piecesById, studentInstrument, detailLink = true, onlyPieceIds,
+  event: e, ensembleMap, showDate, showNotes, isSub, attendanceOnly, ensembleIds, piecesById, studentInstrument, detailLink = true, onlyPieceIds, footer,
 }: Props) {
   useLang(); // tags/labels re-render on EN/ES switch
   const navigate = useNavigate();
@@ -263,6 +267,7 @@ export function PubEventCard({
             )}
           </div>
         )}
+        {footer}
       </div>
     </div>
   );

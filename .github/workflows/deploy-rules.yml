@@ -26,6 +26,9 @@ on:
       - 'storage.rules'
       - 'firebase.json'
       - '.firebaserc'
+      - 'firebase.aiso.json'
+      - 'firestore.aiso.rules'
+      - 'storage.aiso.rules'
       - '.github/workflows/deploy-rules.yml'
 
 # Never let two rule deploys race.
@@ -156,6 +159,58 @@ jobs:
             --project as-hub-demo \
             --non-interactive
 
+      # ── AISO (#org-config) ─────────────────────────────────────────────
+      # Fourth project, same pattern as AS above, and the first that is a
+      # real org rather than a demo, which is why its project is `aisymphony-hub`
+      # (docs/aiso-setup.md). Skips cleanly until that project and its secret
+      # exist. Like AS it holds the paid-roster tier, so this is here BEFORE
+      # the project is.
+      - name: Write AISO service-account key
+        id: aiso_key
+        env:
+          AISO_SERVICE_ACCOUNT_JSON: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$AISO_SERVICE_ACCOUNT_JSON" ]; then
+            echo "AISO_SERVICE_ACCOUNT_JSON not set — skipping the AISO rules deploy."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s' "$AISO_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/aiso-sa.json"
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      # AISO is members-only (#members-gate): it deploys the GENERATED
+      # *.aiso.rules (firebase.aiso.json), never the school's files. Stale
+      # copies fail here rather than reopening the public reads.
+      - name: AISO rules match the school rules they come from
+        if: steps.aiso_key.outputs.configured == 'true'
+        run: node scripts/gate-rules.mjs --check
+
+      - name: Deploy Firestore rules (AISO)
+        if: steps.aiso_key.outputs.configured == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/aiso-sa.json
+        run: |
+          npx --yes firebase-tools@13 deploy \
+            --config firebase.aiso.json \
+            --only firestore:rules \
+            --project aisymphony-hub \
+            --non-interactive
+
+      # Storage (#member-sign-in): AISO is on Blaze with a bucket, and its
+      # members-only parts live there. Its own step, after Firestore, so a
+      # Storage failure cannot take the Firestore deploy with it (the
+      # school's pattern above).
+      - name: Deploy Storage rules (AISO)
+        if: steps.aiso_key.outputs.configured == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/aiso-sa.json
+        run: |
+          npx --yes firebase-tools@13 deploy \
+            --config firebase.aiso.json \
+            --only storage \
+            --project aisymphony-hub \
+            --non-interactive
+
       - name: Clean up credentials
         if: always()
-        run: rm -f "$RUNNER_TEMP/sa.json" "$RUNNER_TEMP/asyo-sa.json" "$RUNNER_TEMP/as-sa.json"
+        run: rm -f "$RUNNER_TEMP/sa.json" "$RUNNER_TEMP/asyo-sa.json" "$RUNNER_TEMP/as-sa.json" "$RUNNER_TEMP/aiso-sa.json"
