@@ -81,6 +81,17 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     ],
   },
   {
+    id: '2026-12-07-backstage-login',
+    date: '2026-12-07',
+    title: 'One staff sign-in: Backstage Login',
+    audience: 'public' as const,
+    expires: '2026-12-21',
+    bullets: [
+      'The four staff sign-in links at the bottom of the menu are now one: Backstage Login.',
+      'Directors, teachers, assistants and chaperones all sign in there, and the Hub opens the right page for each person. Old bookmarks still work.',
+    ],
+  },
+  {
     id: '2026-12-03-past-required-concerts',
     date: '2026-12-03',
     title: 'See which required concerts counted for you',
