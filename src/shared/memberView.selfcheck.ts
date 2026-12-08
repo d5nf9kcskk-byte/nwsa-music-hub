@@ -52,6 +52,23 @@ check(!partIsMine({ label: 'Bassoon 1' }, me('Bass', 1)), 'a bassist does not ge
 check(!partIsMine({ label: 'Score', role: 'score' }, me('Violin I', 1)), 'the score is nobody\'s chair');
 check(partIsMine({ label: 'Trumpet 1' }, me('', 1, 'Trumpet')), 'no section: the instrument decides');
 
+// Two words, one instrument (Grant, 2026-12-08): Nessun dorma's "Bass Trombone (Tuba)" went to every
+// bassist and every trombonist. It is the bass trombonist's and the tuba's, and no one else's.
+const lowBrass = { label: 'Bass Trombone (Tuba)' };
+check(!partIsMine(lowBrass, me('Bass', 1, 'Double Bass')), 'a bassist does not get the bass trombone book');
+check(!partIsMine(lowBrass, me('Trombone', 1, 'Trombone')), 'a tenor trombonist does not get the bass trombone book');
+check(partIsMine(lowBrass, me('Trombone', 3, 'Bass Trombone')), 'the bass trombonist does (Instrument: Bass Trombone)');
+check(partIsMine(lowBrass, me('Bass Trombone')), 'the bass trombonist does (Section: Bass Trombone)');
+check(partIsMine(lowBrass, me('Tuba', 1)), 'the tuba does');
+check(!partIsMine({ label: 'Bass Trombone' }, me('Tuba', 1)), 'a Bass Trombone book with no tuba is not the tuba\'s');
+check(partIsMine({ label: 'Trombone 3' }, me('Trombone', 3, 'Bass Trombone')), 'the bass trombonist keeps the trombone section\'s Trombone 3');
+check(!partIsMine({ label: 'Bass' }, me('Trombone', 3, 'Bass Trombone')), 'the bass trombonist is never handed the string Bass book');
+check(!partIsMine({ label: 'Bass Clarinet' }, me('Clarinet', 2)) && !partIsMine({ label: 'Bass Clarinet' }, me('Bass', 1)), 'Bass Clarinet is neither a clarinetist\'s nor a bassist\'s');
+check(partIsMine({ label: 'Bass Clarinet' }, me('Bass Clarinet')), 'Bass Clarinet is the bass clarinetist\'s');
+check(!partIsMine({ label: 'English Horn' }, me('Horn', 1)) && partIsMine({ label: 'English Horn' }, me('English Horn')), 'English Horn is not a horn player\'s');
+check(!partIsMine({ label: 'Percussion (Bass Drum, Gong)' }, me('Bass', 1)) && partIsMine({ label: 'Percussion (Bass Drum, Gong)' }, me('Percussion', 1)), 'a bass drum book is the percussion\'s, not a bassist\'s');
+check(partIsMine({ label: 'Cello-Bass' }, me('Bass', 1)) && partIsMine({ label: 'Electric Bass' }, me('Bass', 1)), 'a book where "bass" names no other instrument is still a bassist\'s');
+
 // ── A doubler's parts (#doubling) ──
 const card = ['Score', 'Flute 1', 'Flute 2', 'Piccolo', 'Oboe 1', 'Violins I', 'Violins II', 'Violas', 'Cellos', 'Basses', 'Horn 3-4', 'Trumpet 1', 'Harp', 'Solo Violin', 'Bassoon 1']
   .map(label => ({ label, role: label === 'Score' ? 'score' : 'part' }));
