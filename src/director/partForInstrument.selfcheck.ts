@@ -52,8 +52,8 @@ assert(part(['Score', 'Bass', 'Trombone 1', 'Bass Trombone, Tuba'], 'Bass Trombo
 
 // The other half (2026-12-08): a two-word instrument is not its last word either.
 // A trombonist is not handed "Bass Trombone", a horn player not "English Horn".
-// The same four pairs as AISO's `PAIR` (src/shared/memberView.ts). Ordered like
-// Nessun dorma's card, where the first match used to win:
+// AISO's four pairs (`PAIR`, src/shared/memberView.ts) plus Bass Trumpet. Ordered
+// like Nessun dorma's card, where the first match used to win:
 const NESSUN = ['Bass Clarinet', 'Bass Trombone (Tuba)', 'Bass', 'Clarinet 1', 'English Horn', 'Horn 1', 'Trombone 1'];
 assert(part(NESSUN, 'Clarinet') === 'Clarinet 1', 'Clarinet skips "Bass Clarinet"');
 assert(part(NESSUN, 'Horn') === 'Horn 1', 'Horn skips "English Horn"');
@@ -66,10 +66,23 @@ assert(part(['Score', 'Bass', 'Trombone 1', 'Bass Trombone, Tuba'], 'Tuba') === 
 assert(part(['Score', 'Bass Drum', 'Snare Drum'], 'Drum') === 'Snare Drum', 'Drum skips "Bass Drum"');
 assert(part(['Score', 'Oboe 1-2 and English Horn', 'Horn 1-2'], 'English Horn') === 'Oboe 1-2 and English Horn',
   'English Horn finds the oboe book that names it');
+// Korngold's Glück set lists its bass trumpet book ahead of its trumpet book.
+assert(part(['Score', 'Bass Trumpet in C', 'Trombone 3', 'Trumpet in C'], 'Trumpet') === 'Trumpet in C',
+  'Trumpet skips "Bass Trumpet in C"');
 // And the other way round: the two-word player is not handed the one-word book.
 assert(part(['Score', 'Horn 1', 'Oboe 1'], 'English Horn') === undefined, 'English Horn is never handed a Horn book');
-assert(part(BATTLE_HYMN, 'Bass Trombone') === undefined,
-  'no bass trombone book: Bass Trombone gets nothing, not "Trombone 3" (the player picks it from the list)');
+
+// Grant, 2026-12-08: "Trombone 3 is always Bass Trombone, 100% of the time."
+assert(part(BATTLE_HYMN, 'Bass Trombone') === 'Trombone 3', 'Bass Trombone ↔ "Trombone 3"');
+assert(part(['Score', 'Trombone 1', 'Trombone 2', 'Trombone 3'], 'Bass Trombone') === 'Trombone 3',
+  'the bass trombonist gets Trombone 3, not the first trombone book');
+assert(part(['Score', 'Trombone 3', 'Trombone 1'], 'Trombone') === 'Trombone 1', 'a trombonist is not handed Trombone 3');
+assert(part(['Score', 'Trombone 1', 'Bass Trombone'], 'Trombone 3') === 'Bass Trombone', 'Trombone 3 ↔ "Bass Trombone"');
+// Tchaikovsky 5's one low brass book carries Trombone 3, so it is the bass trombonist's too.
+assert(part(['Score', 'Trombone 1, 2, 3 and Tuba', 'Trumpet 1'], 'Bass Trombone') === 'Trombone 1, 2, 3 and Tuba',
+  'a book that carries Trombone 3 is the bass trombonist\'s');
+assert(part(['Score', 'Trombone 1, 2, 3 and Tuba', 'Trumpet 1'], 'Trombone') === 'Trombone 1, 2, 3 and Tuba',
+  'and still the trombonists\'');
 
 // Plurals and doubling notes on real labels.
 assert(part(['Score', 'Bassoons 1, 2', 'Cellos and Basses'], 'Bass') === 'Cellos and Basses', 'plural "Basses"');

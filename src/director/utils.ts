@@ -289,9 +289,13 @@ export function rollTarget(e: Pick<CalendarEvent, 'id' | 'date' | 'type' | 'ense
 const HEAD_NOUN = /^[\s-]+(trombone|clarinet|drums?|guitar|flute|sax(ophone)?|oboe|trumpet|tuba|horn|voice|recorder)\b/;
 
 /** Two-word instruments, each its own instrument: "trombone" is not "bass
- *  trombone", nor "horn" "english horn". The same four as AISO's `PAIR`
- *  (src/shared/memberView.ts); add one when a card first carries it. */
-const PAIRED = /\b(?:bass[\s-]+(?:trombone|clarinet|drum)|english[\s-]+horn)$/;
+ *  trombone", nor "horn" "english horn". AISO's four (`PAIR`,
+ *  src/shared/memberView.ts) plus Bass Trumpet (Korngold's Glück); add one
+ *  when a card first carries it. */
+const PAIRED = /\b(?:bass[\s-]+(?:trombone|clarinet|drum|trumpet)|english[\s-]+horn)$/;
+
+/** A book carrying Trombone 3 among others: "Trombone 1, 2, 3 and Tuba". */
+const CARRIES_TROMBONE_3 = /\btrombones? (?:[1-4](?:[\s,&-]|and)+)*3\b/;
 
 /**
  * Does `hay` name the instrument `needle`? It may END a longer word ("cello" in
@@ -337,16 +341,22 @@ export function findPartForInstrument(
   };
   const baseOf = (s: string) =>
     s.replace(/\s*\b(i{1,3}|iv|[1-4])(?:st|nd|rd|th)?$/, '').replace(/^([1-4])(?:st|nd|rd|th)?\s+/, '').trim() || s;
+  // Grant, 2026-12-08: "Trombone 3 is always Bass Trombone, 100% of the time."
+  const canon = (s: string) => {
+    const n = norm(s);
+    return baseOf(n) === 'trombone' && partNo(n) === 3 ? 'bass trombone' : n;
+  };
 
-  const instr = norm(instrument);
+  const instr = canon(instrument);
   const links = piece.partsLinks ?? [];
-  const exact = links.find(l => norm(l.instrument) === instr);
+  const exact = links.find(l => canon(l.instrument) === instr);
   if (exact) return exact;
 
   const iNo = partNo(instr);
   const iBase = baseOf(instr);
   return links.find(l => {
-    const li = norm(l.instrument);
+    const li = canon(l.instrument);
+    if (instr === 'bass trombone' && CARRIES_TROMBONE_3.test(li)) return true;
     const lBase = baseOf(li);
     if (!(namesInstrument(lBase, iBase) || namesInstrument(iBase, lBase))) return false;
     const lNo = partNo(li);
