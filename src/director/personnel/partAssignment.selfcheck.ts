@@ -8,7 +8,7 @@
  * is never stored, and the view agrees with the staff card's partsFor().
  * Everyone here is invented.
  */
-import { pieceParts, withPartHolders } from './partAssignment.ts';
+import { bySeat, pieceParts, withPartHolders } from './partAssignment.ts';
 import { partsFor } from './concertRoster.ts';
 import { playerSeats } from '../../shared/memberView.ts';
 import type { PartHolder, Personnel } from '../types.ts';
@@ -91,5 +91,8 @@ assert(withPartHolders([], 'mozart', 'Horn 1', [], ['h1']).length === 1, 'nobody
   // Under a whole-file change, storing the usual set keeps it (usualIds null).
   assert(withPartHolders(old6, 'yao', 'Flute 2', ['fb'], null).length === 2, 'the usual set is stored when a whole-file change would otherwise govern');
 }
+
+// 7. The picker lists everyone in score order (bySeat): woodwinds, brass, strings; seat within a section.
+assert(ids([...people].reverse().sort(bySeat)) === 'f2,ca,cb,t1,t3,v1', `picker order: ${ids([...people].reverse().sort(bySeat))}`);
 
 console.log('partAssignment self-check: all pass');

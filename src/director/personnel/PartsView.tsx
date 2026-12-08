@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { displayName } from '../../shared/personName';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
-import { pieceParts, withPartHolders, type PartRow } from './partAssignment';
+import { bySeat, pieceParts, withPartHolders, type PartRow } from './partAssignment';
 import type { DoubleSeat } from './doubling';
 import type { PartHolder, Personnel, RepertoirePiece } from '../types';
 
@@ -37,14 +37,22 @@ export function PartsView({ pieces, people, doubles, holders, nameOf, onSave }: 
     );
   }
   return (
-    <div className="pm-grid">
+    <div className="pm-parts-list">
       {withParts.map(piece => {
         const v = pieceParts(piece, people, doubles, holders);
+        const changed = v.rows.filter(r => r.changed).length;
+        // Closed by default, any number open at once: a piece is opened to
+        // compare or fix it, and comparing two pieces is a real use.
         return (
-          <article key={piece.id} className="pm-sec pm-parts">
-            <header className="pm-sec-head">
+          <details key={piece.id} className="pm-sec pm-parts">
+            <summary className="pm-sec-head pm-parts-sum">
               <h3>{piece.title}{piece.composer ? <small className="pm-parts-composer"> · {piece.composer}</small> : null}</h3>
-            </header>
+              <small className="pm-parts-hint">
+                {v.rows.length} {v.rows.length === 1 ? 'part' : 'parts'}
+                {changed > 0 && <> · {changed} changed</>}
+                {v.vanished.length > 0 && <> · <span className="pm-parts-hint-warn">needs a look</span></>}
+              </small>
+            </summary>
             {v.vanished.map(h => (
               <div key={h.label} className="pm-parts-warn">
                 A change for “{h.label}”, a part this piece no longer has.
@@ -71,7 +79,7 @@ export function PartsView({ pieces, people, doubles, holders, nameOf, onSave }: 
                 </li>
               ))}
             </ol>
-          </article>
+          </details>
         );
       })}
       {editing && (
@@ -103,8 +111,8 @@ function PartSheet({ title, row, people, nameOf, onClose, onSave }: {
   const [ticked, setTicked] = useState(() => new Set([...row.holders.map(p => p.id), ...row.offConcert]));
   const usual = new Set(row.usual.map(p => p.id));
   const toggle = (id: string) => setTicked(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
-  // The usual holders first, then everyone else on the concert by section.
-  const list = [...row.usual, ...people.filter(p => !usual.has(p.id))];
+  // Everyone on the concert in score order (section, seat, last name); "usually" is a tag, not a position.
+  const list = [...people].sort(bySeat);
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}>

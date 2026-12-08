@@ -42,7 +42,7 @@ export interface PieceParts {
   books: PartHolder[];
 }
 
-const bySeat = (a: Personnel, b: Personnel) =>
+export const bySeat =(a: Personnel, b: Personnel) =>
   scoreOrderRank(a.section || a.instrument) - scoreOrderRank(b.section || b.instrument)
   || (a.seat ?? 999) - (b.seat ?? 999) || lastName(a.name).localeCompare(lastName(b.name));
 

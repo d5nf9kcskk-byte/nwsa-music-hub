@@ -21,6 +21,10 @@ on:
         type: choice
         default: full
         options: [full, sweep-only]
+      only:
+        description: One concert event id (e.g. oc26-we-jazz-dec). Seeds just that concert and its pieces; overrides mode.
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -37,4 +41,9 @@ jobs:
       - name: Upsert season repertoire
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-        run: node scripts/seed-season-repertoire.mjs ${{ inputs.mode == 'sweep-only' && '--sweep-only' || '' }}
+          ONLY: ${{ inputs.only }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          if [ -n "$ONLY" ]; then node scripts/seed-season-repertoire.mjs "--only=$ONLY"
+          elif [ "$MODE" = sweep-only ]; then node scripts/seed-season-repertoire.mjs --sweep-only
+          else node scripts/seed-season-repertoire.mjs; fi
