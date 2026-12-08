@@ -8,7 +8,7 @@
  * is never stored, and the view agrees with the staff card's partsFor().
  * Everyone here is invented.
  */
-import { pieceParts, withPartHolders } from './partAssignment.ts';
+import { bySeat, pieceParts, withPartHolders } from './partAssignment.ts';
 import { partsFor } from './concertRoster.ts';
 import { playerSeats } from '../../shared/memberView.ts';
 import type { PartHolder, Personnel } from '../types.ts';
@@ -65,5 +65,8 @@ assert(withPartHolders([], 'mozart', 'Clarinet 1', ['ca'], ['ca']).length === 0,
 const set = withPartHolders([], 'mozart', 'Horn 1', ['h1', 'h1', 'h2'], ['h1']);
 assert(set.length === 1 && set[0].personnelIds.join() === 'h1,h2', 'a change is stored once, ids deduplicated');
 assert(withPartHolders([], 'mozart', 'Horn 1', [], ['h1']).length === 1, 'nobody (an empty list) is a real change');
+
+// 6. The picker lists everyone in score order (bySeat): woodwinds, brass, strings; seat within a section.
+assert(ids([...people].reverse().sort(bySeat)) === 'f2,ca,cb,t1,t3,v1', `picker order: ${ids([...people].reverse().sort(bySeat))}`);
 
 console.log('partAssignment self-check: all pass');
