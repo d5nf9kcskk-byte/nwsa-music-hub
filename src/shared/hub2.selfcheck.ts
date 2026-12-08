@@ -389,10 +389,15 @@ let ambientLoops = 0;
   // files, so pin it here: personnel orgs only (MemberApp alone imports it),
   // transform only, still for reduced motion, never inside a dialog (the parts
   // reader turns pages on taps). The only .animate( in src/ outside the dissolve.
+  // Its partner, liquidArrive (#spring-feel; Grant picked "D, Liquid spring"
+  // from the spring-feel sample, 2026-12-08), lives in the same file under the
+  // same rules: the section panels land with that squish when the details load.
   {
     const tap = strip(read('../director/member/liquidTap.ts'));
     assert.ok(tap.includes("'(prefers-reduced-motion: reduce)'") && tap.includes(`closest('[role="dialog"]')`),
       'liquidTap.ts: must do nothing for reduced motion or inside a dialog');
+    assert.equal(tap.match(/'\(prefers-reduced-motion: reduce\)'/g)?.length, 2,
+      'liquidTap.ts: the tap AND the arrive must each do nothing for reduced motion');
     for (const m of tap.matchAll(/\{\s*([\w-]+)\s*:/g)) {
       assert.ok(['transform', 'duration'].includes(m[1]), `liquidTap.ts: animates "${m[1]}"; transform only (#glass, the backdrop-root trap)`);
     }

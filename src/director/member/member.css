@@ -18,7 +18,8 @@
    - The menu is a rail on the left from 1024px and a strip pinned under the
      header below that: a left column would take a quarter of a phone. The
      page scrolls UNDER the strip, which is where the frost shows.
-   - No motion of its own (#hub2-motion). The scroll to a section is the
+   - No CSS motion of its own (#hub2-motion); the tap squish and the panels
+     landing when the details load are liquidTap.ts. The scroll to a section is the
      browser's, and instant for reduced motion; the Next call card takes the
      look's ambient shine by being a .dir-today-card.
 ═══════════════════════════════════════════════════════════════ */

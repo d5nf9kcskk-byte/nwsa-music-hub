@@ -25,7 +25,7 @@ import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
 import { MemberRequests } from './MemberRequests';
 import { InstallCoach } from './InstallCoach';
-import { liquidTap } from './liquidTap';
+import { liquidArrive, liquidTap } from './liquidTap';
 import { recordActivity } from '../hooks/useActivityLog';
 import { useSystemDark } from '../../public/theme';
 
@@ -294,6 +294,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   ].filter(s => s.on);
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => (shell.current ? liquidTap(shell.current) : undefined), []);
+  const landed = !!view;
+  useEffect(() => { if (landed && shell.current) liquidArrive(shell.current); }, [landed]);
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(false); // a tap on the menu holds its answer until the player scrolls by hand
   const [here, setHere] = useState('m-next');
