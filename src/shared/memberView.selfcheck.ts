@@ -121,13 +121,24 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
 // ── Chairs in one file (#parts-per-chair) ──
 {
   const cs = (l: string) => partChairs(l).join('|');
-  check(cs('Flute 1-2') === 'Flute 1|Flute 2' && cs('Horn 1-4') === 'Horn 1|Horn 2|Horn 3|Horn 4' && cs('Oboe 1 & 2') === 'Oboe 1|Oboe 2', 'combined books split into chairs');
+  // Every multi-chair label on AISO's posted cards (session D's table, 2026-12-08). A hyphen is a list, never a range.
+  const multi: Record<string, string> = {
+    'Flute 1-2': 'Flute 1|Flute 2', 'Oboe 1-2': 'Oboe 1|Oboe 2', 'Clarinet 1-2': 'Clarinet 1|Clarinet 2', 'Bassoon 1-2': 'Bassoon 1|Bassoon 2',
+    'Trumpet 1-2': 'Trumpet 1|Trumpet 2', 'Trombone 1-2': 'Trombone 1|Trombone 2', 'Horn 1-2': 'Horn 1|Horn 2', 'Horn 3-4': 'Horn 3|Horn 4',
+    'Horn 1-3': 'Horn 1|Horn 3', 'Horn 2-4': 'Horn 2|Horn 4', 'Clarinet 1-3': 'Clarinet 1|Clarinet 3', 'Bassoon 1-3': 'Bassoon 1|Bassoon 3',
+    'Horn 1-2-3': 'Horn 1|Horn 2|Horn 3', 'Trumpet 1-2-3': 'Trumpet 1|Trumpet 2|Trumpet 3', 'Trombone 1-2-3': 'Trombone 1|Trombone 2|Trombone 3',
+    'Bassoon 1-2-3': 'Bassoon 1|Bassoon 2|Bassoon 3', 'Oboe 1 & 2': 'Oboe 1|Oboe 2',
+  };
+  for (const [l, want] of Object.entries(multi)) check(cs(l) === want, `${l} -> ${want} (got ${cs(l)})`);
+  for (const l of ['Flute 2 (Clarinet)', 'Percussion 1 (Bells)', 'Percussion 1 (Timpani)', 'Trumpet 3 (Tromba Bassa)', 'Bass Trombone (Tuba)', 'Clarinet 1 in A',
+    'Timpani and Percussion (Triangle)', 'Percussion (Snare Drum and Tambourine)', 'Piano-Vocal', 'Choir (SATB)', 'Violin 1', 'Violin 2']) check(cs(l) === l, `${l} stays one chair (got ${cs(l)})`);
   check(cs('Clarinet in Bb 1-2') === 'Clarinet in Bb 1|Clarinet in Bb 2', 'the number group is replaced in place');
   check(cs('Violins I') === 'Violins I' && cs('Flute 2') === 'Flute 2' && cs('Harp') === 'Harp', 'one chair: the label itself');
   const book = [{ label: 'Flute 1-2', role: 'part' }];
   const f1 = { section: 'Flute', seat: 1 }, f2 = { section: 'Flute', seat: 2 }, f3 = { section: 'Flute', seat: 3 };
   check(labels(partsForPlayer(book, [f1])) === 'Flute 1-2' && labels(partsForPlayer(book, [f2])) === 'Flute 1-2' && labels(partsForPlayer(book, [f3])) === '', 'each chair\'s player gets the file');
-  check(labels(partsForPlayer([{ label: 'Horn 1-4' }], [{ section: 'Horn', seat: 2 }])) === 'Horn 1-4', 'the 2nd horn gets the Horn 1-4 book');
+  check(labels(partsForPlayer([{ label: 'Horn 1-2-3' }], [{ section: 'Horn', seat: 2 }])) === 'Horn 1-2-3' && labels(partsForPlayer([{ label: 'Horn 1-3' }], [{ section: 'Horn', seat: 2 }])) === '',
+    'the 2nd horn gets Horn 1-2-3, not Horn 1-3');
   const give = [{ label: 'Flute 2', mine: true }];
   check(labels(partsForPlayer(book, [f3], give)) === 'Flute 1-2' && partsForPlayer(book, [f3], give)[0].assigned === true, 'given one chair: the whole file, marked assigned');
   check(labels(partsForPlayer(book, [f2], [{ label: 'Flute 2', mine: false }])) === '', 'chair taken away: no file');

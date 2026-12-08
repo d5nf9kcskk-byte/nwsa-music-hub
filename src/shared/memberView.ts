@@ -179,23 +179,21 @@ export function partsForPlayer<P extends { label: string; role?: string }>(
 
 /**
  * The chairs one part FILE carries (#parts-per-chair): "Flute 1-2" is Flute 1
- * and Flute 2, "Horn 1-4" four horns, "Oboe 1 & 2" two oboes. A label with
+ * and Flute 2, "Horn 1-2-3" three horns, "Horn 1-3" Horn 1 and Horn 3 (every
+ * number is a chair; no AISO label uses a range), "Oboe 1 & 2" two oboes. A label with
  * one number or none is one chair, itself ("Violins I", "Harp"), so strings
  * stay one row. A part change is stored per CHAIR; one stored under the file's
  * own label (before chairs existed) still applies to every chair of that file
  * that has no change of its own.
  *
- * ponytail: numbers only. "Oboe I-II" (roman) or an unnumbered "Flutes" book
- * stays one chair; split those when a real card needs it (session D's
- * instrumentation could pass a count).
+ * Numbers only: an unnumbered book that carries two chairs gets relabelled
+ * "… 1-2" in the library, never a Hub-side override (agreed 2026-12-08).
  */
 export function partChairs(label: string): string[] {
   const m = /\d+(?:\s*(?:[-–&,/+]|and)\s*\d+)+/.exec(label);
   if (!m) return [label];
-  const n = (m[0].match(/\d+/g) ?? []).map(Number);
-  const range = n.length === 2 && /[-–]/.test(m[0]) && n[1] > n[0] && n[1] - n[0] < 12;
-  const list = range ? Array.from({ length: n[1] - n[0] + 1 }, (_, i) => n[0] + i) : n;
-  return [...new Set(list)].map(x => label.slice(0, m.index) + x + label.slice(m.index + m[0].length));
+  // A hyphen is a LIST, never a range (Copista's convention): "Horn 1-3" is Horn 1 and Horn 3.
+  return [...new Set(m[0].match(/\d+/g) ?? [])].map(x => label.slice(0, m.index) + x + label.slice(m.index + m[0].length));
 }
 
 /**
