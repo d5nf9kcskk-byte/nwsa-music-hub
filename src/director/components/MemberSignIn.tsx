@@ -22,6 +22,9 @@ import { completePasswordSetup, requestPasswordLink } from '../passwordSetupClie
  * The app never creates an account and never sets a password itself.
  * Loaded only in a personnel build (AuthGate imports it lazily behind
  * __ORG_PERSONNEL__), so the school's bundle does not carry it.
+ *
+ * It is also the front page (#members-gate): signed out, every public address
+ * comes here, so it says who the orchestra is and how to reach the office.
  */
 const JUST_SET_KEY = 'hub.passwordJustSet';
 function justSetEmail(): string {
@@ -107,6 +110,12 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
     <div className="dir-auth">
       <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
       <h1>{ORG.appName}</h1>
+      {mode === 'signin' && (
+        <div style={{ display: 'grid', gap: 8, maxWidth: 340 }}>
+          <p style={{ ...text, fontSize: 16, color: 'var(--dir-text)' }}>The {ORG.orgFullName}.</p>
+          <p style={text}>This is the private hub for {ORG.orgShortName} musicians and staff: rehearsals, music, and messages. Please sign in.</p>
+        </div>
+      )}
 
       {mode === 'choose' && link ? (
         <form style={form} onSubmit={choosePassword}>
@@ -132,7 +141,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
         </form>
       ) : (
         <form style={form} onSubmit={signInWithPassword}>
-          <p style={text}>Your calls, your parts, your contract and your pay.</p>
+          <p style={text}>Musicians: your calls, your parts, your contract and your pay.</p>
           <label className="dir-field"><span className="dir-label">Email</span>
             <input className="dir-input" type="email" name="username" autoComplete="username" value={typedEmail} onChange={e => setTypedEmail(e.target.value)} required />
           </label>
@@ -153,6 +162,9 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
           <button className="dir-google-btn" type="button" onClick={onGoogle}>Sign in with Google</button>
         </div>
       )}
+      <p style={{ ...text, fontSize: 13 }}>
+        Questions? <a href={`mailto:${ORG.contactEmail}`} style={{ color: 'var(--dir-text)' }}>{ORG.contactEmail}</a>
+      </p>
     </div>
   );
 }
