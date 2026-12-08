@@ -29,7 +29,7 @@ Daniels shorthand: winds — brass — percussion — keyboards/harp — strings
 | 11 | Granada, arr. Tacca (`ny27-granada`) | 18 | Flute 1-2 → Fl 1, Fl 2 · Trombone 1-2 → Tb 1, Tb 2. "Oboe" one chair | 2 1 2 0 — 3 3 2 0 — tmp, perc — str; solo accordion | **inferred**: no score exists in any file; from the parts |
 | 12 | Csárdás, arr. Corozine (`ny27-czardas`) | 21 | Oboe 1-2 → Ob 1, Ob 2 · Clarinet 1-3 → Cl 1, Cl 3 · Bassoon 1-3 → Bn 1, Bn 3 · Horn 1-3 → Hn 1, Hn 3 · Horn 2-4 → Hn 2, Hn 4 · Trumpet 1-2 → Tp 1, Tp 2 · Trombone 1-2 → Tb 1, Tb 2. "Cello" is the section (printed "Cello 1&2") | 2 2 3 3 — 4 2 3 0 — tmp+3 — str; solo accordion | **inferred**: no score; from the parts (printed "1&3") |
 | 13 | Torna a Surriento (`ny27-torna-a-surriento`) | 19 | Flute 1-2 → Fl 1, Fl 2 · Oboe 1-2 → Ob 1, Ob 2 · Clarinet 1-2 → Cl 1, Cl 2 · **override: "Bassoon" → Bn 1, Bn 2** (two-note chords, bars 6-8, 30-34) · Horn 1-2-3 → Hn 1, Hn 2, Hn 3 · Trumpet 1-2-3 → Tp 1, Tp 2, Tp 3 · Trombone 1-2-3 → Tb 1, Tb 2, Tb 3. Voice one chair | 2 2 2 2 — 3 3 3 1 — tmp+3 — hp — str; voice | score (card corrected 2026-12-02) |
-| 14 | Romanian Spring (`ny27-romanian-spring`) | 19 | Flute 1-2 → Fl 1, Fl 2 · Oboe 1-2 → Ob 1, Ob 2 · Clarinet 1-2 → Cl 1, Cl 2 · Horn 1-2 → Hn 1, Hn 2 · Horn 3-4 → Hn 3, Hn 4 · Trumpet 1-2 → Tp 1, Tp 2 · Trombone 1-2 → Tb 1, Tb 2. "Bassoon" one chair | 2+pic 2 2 1 — 4 2 2+btbn 0 — tmp+3 — str | score (19 staves; the score names a single "Bassoon" staff where every pair says "1.2"; chords not checked) |
+| 14 | Romanian Spring (`ny27-romanian-spring`) | 19 | Flute 1-2 → Fl 1, Fl 2 · Oboe 1-2 → Ob 1, Ob 2 · Clarinet 1-2 → Cl 1, Cl 2 · Horn 1-2 → Hn 1, Hn 2 · Horn 3-4 → Hn 3, Hn 4 · Trumpet 1-2 → Tp 1, Tp 2 · Trombone 1-2 → Tb 1, Tb 2. "Bassoon" one chair | 2+pic 2 2 1 — 4 2 2+btbn 0 — tmp+3 — str | score (19 staves; a single "Bassoon" staff where every pair says "1.2"; the book checked by eye 2026-12-08: single notes throughout, no chord, no a2 or divisi, so one player) |
 | 15 | Song from a Secret Garden (`ny27-secret-garden`) | 9 | none | 1 1 0 0 — 1 0 0 0 — pf — str | score (no solo cello part exists in the set) |
 | 16 | The Butterfly Lovers | 0 | not posted yet (`final/` empty, cut held for Dr. Song); when it is: 24 books, all one chair each, the book printed 小提琴 1 is the solo violin | 2 1 1 1 — 2 1 2 0 — tmp+3 — hp, pf — str; solo vn | score |
 | 17 | Sunset Accompanies Me Home | 0 | tacet, no chairs | — | card `tacet: true` |
@@ -49,8 +49,8 @@ Daniels shorthand: winds — brass — percussion — keyboards/harp — strings
   second bassoonist can be added to it by hand.
 - **Inferred, no score:** Granada and Csárdás. Their chairs follow the printed book titles; recheck when Dr. Song
   sends a score.
-- **Unsure, one look away:** Romanian Spring's single "Bassoon" (one player presumed; a chord in the book would
-  make it two).
+- **Checked:** Romanian Spring's single "Bassoon" is one player (all 3 pages, bars 1-236: single notes only, no
+  chord, no a2 or divisi mark).
 - The `instrumentation` line is display only (`PublicPiece`, `copyRequest.partNotInPiece`). The column above is the
   proposed value per card; the live cards were not read here, so which ones differ is not yet known.
 
