@@ -14,11 +14,17 @@ export function useProgressNotes(studentId?: string) {
 
   useEffect(() => {
     if (!db) { setLoading(false); return; }
+    // Per student: equality filter only, sorted here. `where studentId` plus
+    // `orderBy date` needs a composite index this project has never had, so
+    // that query failed on every student record and latched the "Some data
+    // couldn't load" banner. Same shape as useAttendanceHistory.
     const q = studentId
-      ? query(collection(db, 'progressNotes'), where('studentId', '==', studentId), orderBy('date', 'desc'))
+      ? query(collection(db, 'progressNotes'), where('studentId', '==', studentId))
       : query(collection(db, 'progressNotes'), orderBy('date', 'desc'));
     return watchCollection(q, 'progressNotes', snap => {
-      setNotes(snap.docs.map(d => ({ id: d.id, ...d.data() } as ProgressNote)));
+      const all = snap.docs.map(d => ({ id: d.id, ...d.data() } as ProgressNote));
+      if (studentId) all.sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+      setNotes(all);
     }, () => setLoading(false));
   }, [studentId]);
 

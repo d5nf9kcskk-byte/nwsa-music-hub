@@ -112,16 +112,27 @@ export function memberView(
  * section's number (Violin II) or, for winds and brass, the seat (Flute 2).
  * A score is nobody's chair: it is shown to staff, not here.
  *
+ * Some instruments are two words, kept as one (Grant, 2026-12-08: Nessun
+ * dorma's "Bass Trombone (Tuba)" went to every bassist and every trombonist).
+ * "Bass Trombone" is neither a bass nor a trombone: it goes to a player whose
+ * section or instrument says Bass Trombone, so "Bass Trombone (Tuba)" is the
+ * bass trombonist's and the tuba's. Likewise Bass Clarinet, Bass Drum and
+ * English Horn (not a horn).
+ *
  * ponytail: word match, not a part-name dictionary. "Contrabassoon" vs
  * "Bassoon 3" or "Cor anglais" vs "English horn" will not match; give those
- * players their part by hand until a real alias list exists.
+ * players their part by hand until a real alias list exists. PAIR names only
+ * the two-word instruments on AISO's cards so far; add one (Bass Flute,
+ * Piccolo Trumpet) when a card first carries it.
  */
 const ROMAN: Record<string, string> = { i: '1', ii: '2', iii: '3', iv: '4' };
+const PAIR = /\b(?:bass (?:trombone|clarinet|drum)|english horn)\b|\S+/g;
 function words(s: string): string[] {
   return s.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/[\s-]+/).filter(Boolean)
     .map(w => ROMAN[w] ?? w)
     .map(w => (/^[a-z]+sses$/.test(w) ? w.slice(0, -2) : /^[a-z]{3,}s$/.test(w) && !w.endsWith('ss') ? w.slice(0, -1) : w))
-    .map(w => (w === 'violoncello' ? 'cello' : w === 'contrabas' ? 'bass' : w));
+    .map(w => (w === 'violoncello' ? 'cello' : w === 'contrabas' ? 'bass' : w))
+    .join(' ').match(PAIR) ?? [];
 }
 export function partIsMine(
   part: { label: string; role?: string },

@@ -23,6 +23,10 @@ import { getFirestore } from 'firebase-admin/firestore';
 const SELFCHECK = process.argv.includes('--selfcheck');
 // `--sweep-only` skips the seed and runs only the events pass (see run()).
 const SWEEP_ONLY = process.argv.includes('--sweep-only');
+// `--only=<eventId>` seeds ONE concert: its CONCERTS link and the pieces that
+// name it in `eventIds`, nothing else (no sweep, no other concert re-linked),
+// so adding a new program cannot hand a re-programmed concert its seeded one.
+const ONLY = (process.argv.find(a => a.startsWith('--only=')) || '').slice('--only='.length);
 
 const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
 if (!raw && !SELFCHECK) {
@@ -585,9 +589,83 @@ piece('rp26-cendrillon-opera', {
   eventIds: ['oc26-cendrillon-1', 'oc26-cendrillon-2'],
 });
 
+/* ─── Dec 9 — High School Jazz Ensemble (Jim Gasior) ──────────────────── */
+
+const JAZZ = 'jazz-ensemble';
+const JAZZ_DEC = 'oc26-we-jazz-dec';
+// Standard big band: 5 saxes (AATTB), 4 trumpets, 4 trombones, rhythm.
+const BIG_BAND = 'sax 2A 2T B — tpt 4 — tbn 4 — pf, gtr, bass, drums';
+
+piece('rp26-jazz-oclupaca', {
+  order: 500,
+  ensembleIds: [JAZZ],
+  title: 'Oclupaca',
+  fullTitle: 'Oclupaca, from Latin American Suite',
+  composer: 'Duke Ellington',
+  composerDates: '1899–1974',
+  year: '1968',
+  instrumentation: BIG_BAND,
+  percussion: 'drum set',
+  duration: 4,
+  programNotes:
+    'Ellington wrote his Latin American Suite after the orchestra’s 1968 tour of Central and South America. “Oclupaca” is Acapulco spelled backwards, and it opens the suite with a relaxed Latin groove under the full band.',
+  eventIds: [JAZZ_DEC],
+});
+
+piece('rp26-jazz-lets-face-the-music', {
+  order: 510,
+  ensembleIds: [JAZZ],
+  title: 'Let’s Face the Music and Dance',
+  fullTitle: 'Let’s Face the Music and Dance',
+  composer: 'Irving Berlin',
+  composerDates: '1888–1989',
+  arranger: 'Paul Weston',
+  year: '1936; arr. 1958',
+  instrumentation: `voice — ${BIG_BAND} (reeds double flute, clarinet)`,
+  percussion: 'drum set',
+  duration: 4,
+  soloists: [{ name: 'Alleica Philias', instrument: 'Voice' }],
+  programNotes:
+    'Berlin wrote the song for Fred Astaire and Ginger Rogers in the 1936 film Follow the Fleet. Paul Weston arranged it for Ella Fitzgerald’s Irving Berlin Songbook (1958), a medium swing chart built around the singer.',
+  eventIds: [JAZZ_DEC],
+});
+
+piece('rp26-jazz-our-love-is-here-to-stay', {
+  order: 520,
+  ensembleIds: [JAZZ],
+  title: 'Our Love Is Here to Stay',
+  fullTitle: '(Our) Love Is Here to Stay',
+  composer: 'George Gershwin',
+  composerDates: '1898–1937',
+  arranger: 'Nelson Riddle',
+  year: '1937–38',
+  instrumentation: `voice — ${BIG_BAND}`,
+  percussion: 'drum set',
+  duration: 4,
+  soloists: [{ name: 'Alleica Philias', instrument: 'Voice' }],
+  programNotes:
+    'The last song George Gershwin wrote before his death in 1937, with lyrics by his brother Ira, introduced in The Goldwyn Follies (1938). Nelson Riddle arranged it for both Frank Sinatra and Ella Fitzgerald, with muted brass behind an easy swing.',
+  eventIds: [JAZZ_DEC],
+});
+
+piece('rp26-jazz-two-birds-one-stone', {
+  order: 530,
+  ensembleIds: [JAZZ],
+  title: 'Two Birds, One Stone',
+  fullTitle: 'Two Birds, One Stone',
+  composer: 'Steve Brown',
+  catalogNumber: 'Kendor',
+  instrumentation: BIG_BAND,
+  percussion: 'drum set',
+  duration: 4,
+  programNotes:
+    'An original chart by Steve Brown, published by Kendor Music. Bass and guitar double the alto sax line at the opening and again at the close, which gives the piece its signature sound.',
+  eventIds: [JAZZ_DEC],
+});
+
 /* ─── Concert ↔ piece links (ordered programs) ────────────────────────── */
 
-/** @type {Record<string, { pieceIds: string[], pieceMovements?: Record<string, number[]>, title?: string, notesPatch?: string }>} */
+/** @type {Record<string, { pieceIds: string[], pieceMovements?: Record<string, number[]>, title?: string, notesPatch?: string, notes?: string, studentIds?: string[] }>} */
 const CONCERTS = {
   'oc26-hs-pops': {
     pieceIds: [
@@ -678,6 +756,23 @@ const CONCERTS = {
   'oc26-cendrillon-2': {
     pieceIds: ['rp26-cendrillon-opera'],
   },
+  // The Jazz Ensemble's half of the shared Wind Ensemble & Jazz concert.
+  // Only the jazz program is known (Grant, 2026-12-08); the Wind Ensemble's
+  // pieces are added in the app or here when they arrive.
+  [JAZZ_DEC]: {
+    pieceIds: [
+      'rp26-jazz-oclupaca',
+      'rp26-jazz-lets-face-the-music',
+      'rp26-jazz-our-love-is-here-to-stay',
+      'rp26-jazz-two-birds-one-stone',
+    ],
+    // Guest vocalist from the choir: not on the Jazz Ensemble roster, so she
+    // is named on the event to put the concert on her schedule.
+    studentIds: ['kqJhTTYI80jKom9acCag'], // Alleica Philias
+    notes:
+      'Jazz Ensemble directed by Jim Gasior. Guest vocalist: Alleica Philias. ' +
+      'Tickets: General admission $10; students & seniors $5.',
+  },
 };
 
 // Remap events still pointing at the retired Act II doc, and drop any
@@ -737,17 +832,24 @@ async function run() {
     return sweepEvents();
   }
 
+  if (ONLY && !CONCERTS[ONLY]) {
+    console.error(`--only=${ONLY}: no such concert in CONCERTS — aborting.`);
+    process.exit(1);
+  }
+
   const writer = db.bulkWriter();
   let nPieces = 0;
   for (const [id, data] of Object.entries(PIECES)) {
+    if (ONLY && !(data.eventIds || []).includes(ONLY)) continue;
     writer.set(db.collection('repertoire').doc(id), data, { merge: true });
     nPieces++;
   }
   // Retired: Act II was a second Nutcracker doc. One ballet entry now.
-  writer.delete(db.collection('repertoire').doc('rp26-nutcracker-act-ii'));
+  if (!ONLY) writer.delete(db.collection('repertoire').doc('rp26-nutcracker-act-ii'));
 
   let nConcerts = 0;
   for (const [eventId, patch] of Object.entries(CONCERTS)) {
+    if (ONLY && eventId !== ONLY) continue;
     const ref = db.collection('events').doc(eventId);
     const snap = await ref.get();
     if (!snap.exists) {
@@ -759,6 +861,8 @@ async function run() {
       pieceMovements: patch.pieceMovements || {},
     };
     if (patch.title) update.title = patch.title;
+    if (patch.notes) update.notes = patch.notes;
+    if (patch.studentIds) update.studentIds = patch.studentIds;
     // mergeFields, NOT { merge: true }: merge builds its update mask from the
     // LEAVES of the data, so `pieceMovements` deep-merges and keys from retired
     // piece ids survive every run (which is the opposite of what this write
@@ -770,6 +874,10 @@ async function run() {
 
   await writer.close();
 
+  if (ONLY) {
+    console.log(`only ${ONLY}: upserted ${nPieces} repertoire pieces; linked ${nConcerts} concert.`);
+    return;
+  }
   const nMigrated = await sweepEvents();
 
   console.log(`Upserted ${nPieces} repertoire pieces; linked ${nConcerts} concerts; migrated/swept ${nMigrated} events.`);
