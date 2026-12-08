@@ -40,7 +40,9 @@ export function InstallCoach() {
       {platform === 'ios' ? (
         <ol style={{ fontSize: 14, lineHeight: 1.6, margin: 0, paddingLeft: 20 }}>
           <li>Open this page in <strong>Safari</strong>.</li>
-          <li>Tap <strong>Share</strong> (the square with the arrow).</li>
+          {/* Newer Safari (seen on iOS 27) has no Share square in the bottom
+              bar; Share is inside the menu button there. Both are named. */}
+          <li>Tap <strong>Share</strong> (the square with the arrow). No square? Tap the <strong>menu</strong> button (three lines) first, then <strong>Share</strong>.</li>
           <li>Tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
           <li>Open the Hub from the new icon and sign in once more.</li>
         </ol>
