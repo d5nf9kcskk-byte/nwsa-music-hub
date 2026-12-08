@@ -53,3 +53,27 @@ Daniels shorthand: winds — brass — percussion — keyboards/harp — strings
   make it two).
 - The `instrumentation` line is display only (`PublicPiece`, `copyRequest.partNotInPiece`). The column above is the
   proposed value per card; the live cards were not read here, so which ones differ is not yet known.
+
+## The live cards, read 2026-12-08 (staged changes)
+
+Read with Grant's own `aiso` gcloud login over Firestore REST (no service-account key made). One concert,
+`new-years-concert-2027`, carries all 20 `ny27-` cards; nothing else on the Hub has pieces. 13 of the 20
+`instrumentation` lines already match the books (Festive Overture, Zigeunerweisen, Tico-Tico, Fifth of Beethoven,
+Csárdás, Torna a Surriento, Romanian Spring, Sky Full of Stars, the four tacet cards, Butterfly Lovers not posted).
+Seven do not. Staged, not written; card style kept (`3[1.2.pic]` = third player on piccolo, `/` = doubles):
+
+| Card | Field | Live now | Proposed | Why |
+|---|---|---|---|---|
+| `ny27-thunder-and-lightning` | instrumentation | 2[1.2/pic] 2 2 2 — 4 2 3 1 — timp, 3perc — str | 2[1.pic] 2 2 2 — 4 2 3[1.2.btbn] 0 — timp, 3perc — str | one Flute book + its own Piccolo book (no doubling); one "Bass Trombone (Tuba)" book, no fourth low brass |
+| `ny27-yao-dance` | instrumentation | 3[1.2.pic] 2 2 2 — 4 2 3 1 — timp, 3perc — hp (opt.), solo guzheng — str | 3[1.2.pic] 2 2 2 — 4 2 3 1 — timp, 3perc — str | no harp book; the guzheng music is a separate piece (Dr. Song) |
+| `ny27-yao-dance` | percussion | Yao long drum (or bongos / high tom-toms), triangle, tambourine, cymbals, bass drum, xylophone | triangle, tambourine, cymbals | the three books the score has |
+| `ny27-memory` | instrumentation | 2 2[1.2/eh] 2 2 — 4 3 3 1 — timp, 2perc — hp, pf/synth, e-bass (opt.) — str | 2[1.2/cl] 2 2 3 — 4 3 2 0 — timp, 2perc — pf — str | Flute 2 doubles clarinet; Bassoon 1-2-3; two trombones, no tuba; no harp or bass books. Cor anglais in the oboe book not checked, so dropped only if Grant agrees |
+| `ny27-memory` | percussion | suspended cymbal, glockenspiel (or vibraphone), wind chimes, drum kit (or tom-toms & bass drum) | drums, bells | the two percussion books as printed |
+| `ny27-i-love-you-china` | instrumentation | 2[1.2/pic] 2[1.2/eh] 2 2 — 4 2 3 1 — timp, 2perc — hp — str | 2[1.2/pic] 2[1.2/eh] 2 2 — 4 3 3 0 — timp, perc — hp, pf — str | three trumpet books, no tuba, one percussion book (cymbals), a piano book. Piccolo / cor anglais doublings kept unchecked |
+| `ny27-granada` | instrumentation | solo accordion | 2 1 2 0 — 3 3 2 0 — timp, perc — solo accordion — str | **inferred** from the 18 books; no score |
+| `ny27-secret-garden` | instrumentation | solo cello, piano | 1 1 0 0 — 1 0 0 0 — solo cello, pf — str | flute, oboe, horn, piano and strings books; the solo cello part is still missing |
+| `ny27-nessun-dorma` | instrumentation | 3[1.2.3/pic] 2 3[1.2.3/bcl] 2 — 4 3 3 1 — timp, 3perc — 2hp, cel — str | 3[1.2.pic] 3[1.2.eh] 3[1.2.bcl] 3[1.2.cbn] — 4 3 3 1 — timp, perc — 2hp, cel — str | own Piccolo, English Horn, Bass Clarinet, Contrabassoon books; one percussion book |
+| `ny27-nessun-dorma` | percussion | triangle, glockenspiel, tam-tam, bass drum | bass drum, gong | the one percussion book |
+
+Writing these is ten field updates on seven cards, each with the update-time precondition of this read; Grant's
+yes needed first.
