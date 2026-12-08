@@ -50,6 +50,27 @@ assert(part(['Score', 'Bass', 'Cello', 'Viola'], 'Bassoon') === undefined, 'no b
 assert(part(['Score', 'Bass', 'Trombone 1', 'Bass Trombone, Tuba'], 'Bass Trombone') !== 'Bass',
   'a bass trombonist is never handed the string Bass book');
 
+// The other half (2026-12-08): a two-word instrument is not its last word either.
+// A trombonist is not handed "Bass Trombone", a horn player not "English Horn".
+// The same four pairs as AISO's `PAIR` (src/shared/memberView.ts). Ordered like
+// Nessun dorma's card, where the first match used to win:
+const NESSUN = ['Bass Clarinet', 'Bass Trombone (Tuba)', 'Bass', 'Clarinet 1', 'English Horn', 'Horn 1', 'Trombone 1'];
+assert(part(NESSUN, 'Clarinet') === 'Clarinet 1', 'Clarinet skips "Bass Clarinet"');
+assert(part(NESSUN, 'Horn') === 'Horn 1', 'Horn skips "English Horn"');
+assert(part(NESSUN, 'Trombone') === 'Trombone 1', 'Trombone skips "Bass Trombone (Tuba)"');
+assert(part(NESSUN, 'Tuba') === 'Bass Trombone (Tuba)', 'Tuba still finds the book that names it');
+assert(part(POLOVTSIAN, 'Trombone') === 'Tenor Trombone', 'Trombone skips "Bass Trombone" for "Tenor Trombone"');
+assert(part(POLOVTSIAN, 'Bass Trombone') === 'Bass Trombone', 'a bass trombonist keeps their own book');
+assert(part(['Score', 'Bass', 'Trombone 1', 'Bass Trombone, Tuba'], 'Tuba') === 'Bass Trombone, Tuba',
+  'Tuba ↔ "Bass Trombone, Tuba"');
+assert(part(['Score', 'Bass Drum', 'Snare Drum'], 'Drum') === 'Snare Drum', 'Drum skips "Bass Drum"');
+assert(part(['Score', 'Oboe 1-2 and English Horn', 'Horn 1-2'], 'English Horn') === 'Oboe 1-2 and English Horn',
+  'English Horn finds the oboe book that names it');
+// And the other way round: the two-word player is not handed the one-word book.
+assert(part(['Score', 'Horn 1', 'Oboe 1'], 'English Horn') === undefined, 'English Horn is never handed a Horn book');
+assert(part(BATTLE_HYMN, 'Bass Trombone') === undefined,
+  'no bass trombone book: Bass Trombone gets nothing, not "Trombone 3" (the player picks it from the list)');
+
 // Plurals and doubling notes on real labels.
 assert(part(['Score', 'Bassoons 1, 2', 'Cellos and Basses'], 'Bass') === 'Cellos and Basses', 'plural "Basses"');
 assert(part(['Score', 'Bassoons 1, 2', 'Cellos and Basses'], 'Bassoon') === 'Bassoons 1, 2', 'plural "Bassoons"');

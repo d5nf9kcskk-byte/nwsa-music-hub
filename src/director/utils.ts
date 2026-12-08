@@ -288,17 +288,26 @@ export function rollTarget(e: Pick<CalendarEvent, 'id' | 'date' | 'type' | 'ense
  *  trombone", "bass clarinet" or "bass drum" the first word only modifies it. */
 const HEAD_NOUN = /^[\s-]+(trombone|clarinet|drums?|guitar|flute|sax(ophone)?|oboe|trumpet|tuba|horn|voice|recorder)\b/;
 
+/** Two-word instruments, each its own instrument: "trombone" is not "bass
+ *  trombone", nor "horn" "english horn". The same four as AISO's `PAIR`
+ *  (src/shared/memberView.ts); add one when a card first carries it. */
+const PAIRED = /\b(?:bass[\s-]+(?:trombone|clarinet|drum)|english[\s-]+horn)$/;
+
 /**
  * Does `hay` name the instrument `needle`? It may END a longer word ("cello" in
  * "violoncello", "bass" in "contrabass") or be plural ("basses"), but never
- * START one ("bass" is not "bassoon") and never merely modify another
- * instrument ("bass" is not "bass trombone"). Both already normalized.
+ * START one ("bass" is not "bassoon"), never merely modify another
+ * instrument ("bass" is not "bass trombone") and never be the last word of a
+ * two-word one ("trombone" is not "bass trombone"). Both already normalized.
  */
 function namesInstrument(hay: string, needle: string): boolean {
   if (!needle) return false;
   const re = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(e?s)?(?![a-z])', 'g');
   for (const m of hay.matchAll(re)) {
-    if (!HEAD_NOUN.test(hay.slice((m.index ?? 0) + m[0].length))) return true;
+    const at = m.index ?? 0;
+    if (HEAD_NOUN.test(hay.slice(at + m[0].length))) continue;
+    if (PAIRED.test(hay.slice(0, at) + needle) && !PAIRED.test(needle)) continue;
+    return true;
   }
   return false;
 }
