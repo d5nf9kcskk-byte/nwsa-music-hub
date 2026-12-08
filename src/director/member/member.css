@@ -228,3 +228,11 @@
 .dir-member-tonight .dir-member-call { font-size: 16px; }
 .dir-member .dir-header-icon-btn { width: 44px; height: 44px; }
 .dir-member .dir-tool-btn { min-height: 44px; }
+
+/* Spring tokens (W3c, Grant's yes 2026-12-08). Values only: nothing reads
+   them yet, and hub2.selfcheck.ts §7 pins that this sheet animates nothing.
+   A tap feel starts from a sample Grant picks, then reads these. */
+.dir-member {
+  --hub2-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --hub2-spring-ms: 320ms;
+}
