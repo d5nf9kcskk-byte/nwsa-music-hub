@@ -227,5 +227,10 @@
 .dir-member-tonight .dir-member-hero-title { font-size: 34px; }
 .dir-member-tonight .dir-member-hero-when { font-size: 20px; }
 .dir-member-tonight .dir-member-call { font-size: 16px; }
+/* No grey iOS press box: it covered a third of the music in the parts reader
+   and blotted the menu pills. Inherited, so this one line reaches every tap
+   on the player page, the reader included (it renders inside .dir-member).
+   The squish (liquidTap.ts) and :focus-visible are the press feedback. */
+.dir-member { -webkit-tap-highlight-color: transparent; }
 .dir-member .dir-header-icon-btn { width: 44px; height: 44px; }
 .dir-member .dir-tool-btn { min-height: 44px; }
