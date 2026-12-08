@@ -372,6 +372,15 @@ let ambientLoops = 0;
     // layer hint that goes with an animation.
     assert.ok(!/animation-timeline|will-change/.test(src), `${name}: scroll-driven animation and will-change went with the motion`);
   }
+  // The player page's spring tokens (W3c) are values, not motion: the sheet
+  // defines them and must not animate, transition or keyframe anything.
+  {
+    const member = strip(read('../director/member/member.css'));
+    assert.match(member, /--hub2-spring:\s*cubic-bezier\(/, 'member.css: the spring curve token is missing');
+    assert.match(member, /--hub2-spring-ms:\s*\d+ms/, 'member.css: the spring duration token is missing');
+    assert.ok(!/@keyframes|(?<![\w-])(?:animation|transition)(?:-[a-z-]+)?\s*:/.test(member),
+      'member.css: spring tokens are values only; the player page animates nothing until Grant picks a sample');
+  }
   // And the list cannot rot: every name on it is a loop the glass really runs.
   assert.deepEqual([...used].sort(), [...AMBIENT].sort(), 'the ambient allowlist names a loop hub2Glass.css no longer runs (or the scan is broken)');
   // Scripts move nothing, except the dissolve. No Web Animations call, no
