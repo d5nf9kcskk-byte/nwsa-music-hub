@@ -18,7 +18,7 @@ const key = (s?: string) => (s ?? '').trim().toLowerCase();
 
 /** A row on a section card. `extraSeat` (its n) marks a player's second seat
  *  on this concert (#doubling): the same person, in another section and seat. */
-export type SeatRow = Personnel & { extraSeat?: number };
+export type SeatRow = Personnel & { extraSeat?: number; principal?: true };
 
 export interface SectionCard {
   /** '' is the closing card for people with no section (podium, staff). */
@@ -29,11 +29,13 @@ export interface SectionCard {
 
 /** Everyone on the concert plus a row per extra seat, so a player who doubles
  *  counts in each section's chairs. People are still counted from `people`. */
-export function seatRows(people: Personnel[], doubles: DoubleSeat[] = []): SeatRow[] {
+export function seatRows(people: SeatRow[], doubles: (DoubleSeat & { principal?: true })[] = []): SeatRow[] {
   const by = new Map(people.map(p => [p.id, p]));
   return [...people, ...doubles.flatMap(d => {
     const p = by.get(d.personnelId);
-    return p ? [{ ...p, section: d.section, seat: d.seat, extraSeat: d.n }] : [];
+    if (!p) return [];
+    const { principal: _roster, ...rest } = p;
+    return [{ ...rest, section: d.section, seat: d.seat, extraSeat: d.n, ...(d.principal ? { principal: true as const } : {}) }];
   })];
 }
 

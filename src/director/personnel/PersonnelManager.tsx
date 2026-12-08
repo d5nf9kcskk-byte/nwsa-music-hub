@@ -29,7 +29,7 @@ import { calledIds, contractCovers, isRollMark } from './personnelOrder';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
-import { playerSeats } from '../../shared/memberView';
+import { playerSeats, withPrincipals } from '../../shared/memberView';
 import { PartsView } from './PartsView';
 import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor, concertPieces, type SectionCard, type SeatRow } from './concertRoster';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
@@ -87,7 +87,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   } = useFixtureWrites(live);
   const { templates, addTemplate, updateTemplate, deleteTemplate } = useContractTemplates();
   const { members, invite, remove: removeSignIn } = useMemberEntries();
-  const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, linkSheet } = useConcertPersonnel();
+  const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, linkSheet } = useConcertPersonnel();
 
   useEffect(() => { recordActivity('personnel.view'); }, []);
 
@@ -161,8 +161,11 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const unpaid = (pid: string) => Boolean(concertContract(pid)) && owed(pid) !== 0;
   const pool = personnel.filter(p => called ? called.has(p.id) : filter === 'archived' ? p.status === 'Inactive' : p.status !== 'Inactive');
   const rosterSections = personnel.filter(p => p.status !== 'Inactive').map(p => p.section ?? '');
+  // This concert's principals take chair 1 (#section-principal): the seats every
+  // concert view shows. The roster itself (`pool`, `personnel`) is never moved.
+  const led = concert ? withPrincipals(pool, doubles, cdoc?.principals) : { people: pool, doubles };
   // A player who doubles has a row in each section; the people count stays `pool`.
-  const cards = sectionCards(concert ? seatRows(pool, doubles) : pool, concert ? cdoc?.sections : undefined, concert ? rosterSections : []);
+  const cards = sectionCards(concert ? seatRows(led.people, led.doubles) : pool, concert ? cdoc?.sections : undefined, concert ? rosterSections : []);
   const sectionNames = cards.map(c => c.name).filter(Boolean);
 
   const q = search.trim().toLowerCase();
@@ -323,8 +326,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         <PartsView
           key={concert.id}
           pieces={concertPieces(pieces, concert)}
-          people={pool}
-          doubles={doubles}
+          people={led.people}
+          doubles={led.doubles}
           holders={cdoc?.partHolders ?? []}
           nameOf={id => personnel.find(p => p.id === id)?.name ?? 'Someone no longer on the roster'}
           onSave={list => void savePartHolders(concert.id, list)}
@@ -419,7 +422,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           payments={payments.filter(p => p.personnelId === open.id)}
           saidYes={saidYes.has(open.id)}
           sections={sectionNames}
-          parts={concert ? partsFor(pieces, concert, playerSeats(open, doubles.filter(d => d.personnelId === open.id)), { holders: cdoc?.partHolders, personnelId: open.id }) : []}
+          parts={concert ? partsFor(pieces, concert, playerSeats(led.people.find(p => p.id === open.id) ?? open, led.doubles.filter(d => d.personnelId === open.id)), { holders: cdoc?.partHolders, personnelId: open.id }) : []}
+          concertSeat={(led.people.find(p => p.id === open.id) ?? open).seat}
+          principalOf={concert ? (cdoc?.principals ?? []).filter(x => x.personnelId === open.id).map(x => x.section) : []}
+          onPrincipal={(section, on) => { if (concert) void setPrincipal(concert.id, section, on ? open.id : null); }}
           extraSeats={concert ? doubles.filter(d => d.personnelId === open.id) : []}
           onAddSeat={section => addSeat(open.id, section)}
           onChangeSeat={changeSeat}
@@ -590,7 +596,7 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag
               <input type="checkbox" className="pers-tick" checked={selected.has(p.id)} aria-label={`Select ${p.name}`} onChange={() => onToggle(p.id)} />
               <button className="pm-row-btn" onClick={() => onOpen(p.id)}>
                 <span className="pm-seat">{p.seat ?? '–'}</span>
-                <span className="pm-name">{displayName(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}</span>
+                <span className="pm-name">{displayName(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal ? <small className="pm-principal"> · Principal</small> : null}</span>
                 <span className="pm-tags">
                   {concert && !p.extraSeat && rollTag(p.id) && <span className="pm-tag roll" title={`Roll at this concert's services: ${rollTag(p.id)}`}>{rollTag(p.id)}</span>}
                   {concert && saidYes.has(p.id) && <span className="pm-tag ok" title="Said yes"><Check size={12} aria-label="Said yes" /></span>}

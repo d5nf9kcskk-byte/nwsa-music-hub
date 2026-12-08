@@ -1539,6 +1539,16 @@ link itself (steps 3 to 5) is not built yet.
   shown with a Remove. `memberPart` reads `partAllowed()`, so deploy the
   personnel functions with the site or a player given a chair is refused the
   file the page lists.
+- **A section's principal is per concert** (#section-principal, Grant
+  2026-12-08): `concertPersonnel.principals` (`{ section, personnelId }`, one
+  per section), ticked on the player's card. Not the roster
+  (`sectionLeader` is standing) and not the contract: no pay moves. The
+  principal takes chair 1 and the usual chair 1 takes their seat, on that
+  concert only. `withPrincipals()` in `src/shared/memberView.ts` is the ONE
+  answer, applied to the section cards, the Parts tab, the staff card and
+  (through `memberHome`'s `chairs`) the player's own page and `memberPart`.
+  Rehearsals carry no mark, so the player page reads seats from concerts
+  only. The roster's own seat is never written. The sheet is not told.
 - `personnel/fixtureWrites.ts` makes the fixture build's edits stick in
   memory. It lives in the screen's chunk ON PURPOSE: the shared paid-roster
   hooks are also in the school's bundle (staff search), and putting it there

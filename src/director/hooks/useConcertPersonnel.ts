@@ -74,6 +74,17 @@ export function useConcertPersonnel() {
     await trackWrite('Part change', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { partHolders: clean, ...stamps() }, { merge: true }));
   }
 
+  /** Mark (or, with null, clear) a section's principal on this concert
+   *  (#section-principal): one per section, so a new mark replaces the old. */
+  async function setPrincipal(eventId: string, section: string, personnelId: string | null) {
+    const k = section.trim().toLowerCase();
+    const cur = all.find(d => d.id === eventId)?.principals ?? [];
+    const next = [...cur.filter(x => x.section.trim().toLowerCase() !== k), ...(personnelId ? [{ section: section.trim(), personnelId }] : [])];
+    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, { principals: next }); return; }
+    const dbRef = db;
+    await trackWrite('Principal', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { principals: next, ...stamps() }, { merge: true }));
+  }
+
   /** Register a sheet tab as this concert's roster (bound by its gid), or,
    *  with null, unlink it. The registry: `sheetLinks/concertRoster__<id>`. */
   async function linkSheet(concertId: string, tab: { spreadsheetId: string; sheetId: number } | null) {
@@ -85,5 +96,5 @@ export function useConcertPersonnel() {
   }
 
   const sheetLinks = fixtures ? fxApply('sheetLinks', [] as SheetLink[]) : links;
-  return { concertDocs: all, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, linkSheet };
+  return { concertDocs: all, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, linkSheet };
 }

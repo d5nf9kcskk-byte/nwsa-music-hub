@@ -2,7 +2,7 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { memberView, partAllowed, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { memberView, withPrincipals, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -177,6 +177,53 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(!ok(away, 'Flute 2', ['e1']) && ok(away, 'Flute 2', ['e1', 'e3']), 'a part taken away on its only concert is refused; kept where it is still theirs');
   const given = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Oboe 1', mine: true }] };
   check(ok(given, 'Oboe 1', ['e1']), 'a part given to them by a part change is theirs');
+}
+
+// ── A section's principal on one concert takes chair 1 (#section-principal) ──
+{
+  const people = [
+    { id: 'a', section: 'Flute', seat: 1 }, { id: 'b', section: 'Flute', seat: 2 }, { id: 'c', section: 'Flute', seat: 3 },
+    { id: 'o', section: 'Oboe', seat: 1 },
+  ];
+  const seatOf = (r: { people: { id: string; seat?: number }[] }, id: string) => r.people.find(p => p.id === id)?.seat;
+  const none = withPrincipals(people, []);
+  check(JSON.stringify(none.people) === JSON.stringify(people), 'no principals: every seat as on the roster');
+  const r = withPrincipals(people, [], [{ section: 'flute', personnelId: 'c' }]);
+  check(seatOf(r, 'c') === 1 && seatOf(r, 'a') === 3 && seatOf(r, 'b') === 2, 'the principal takes chair 1; chair 1 takes the principal\'s seat; the rest stay');
+  check(r.people.find(p => p.id === 'c')?.principal === true && !r.people.some(p => p.id !== 'c' && p.principal), 'only the principal is marked');
+  check(seatOf(r, 'o') === 1, 'another section is untouched');
+  check(people[0].seat === 1 && people[2].seat === 3, 'the roster rows passed in are never changed');
+  const already = withPrincipals(people, [], [{ section: 'Flute', personnelId: 'a' }]);
+  check(seatOf(already, 'a') === 1 && seatOf(already, 'b') === 2 && already.people[0].principal === true, 'a principal already in chair 1 moves nobody');
+  const gone = withPrincipals(people, [], [{ section: 'Flute', personnelId: 'o' }]);
+  check(JSON.stringify(gone.people) === JSON.stringify(people), 'a principal with no seat in the section changes nothing');
+  // A principal by an extra seat (#doubling): Oboe 1 doubling Flute, seat 4, leads the flutes.
+  const d = withPrincipals(people, [{ personnelId: 'o', n: 2, section: 'Flute', seat: 4 }], [{ section: 'Flute', personnelId: 'o' }]);
+  check(d.doubles[0].seat === 1 && d.doubles[0].principal === true && seatOf(d, 'a') === 4 && seatOf(d, 'o') === 1 && !d.people.find(p => p.id === 'o')?.principal,
+    'a principal by an extra seat takes chair 1 there; their own section is untouched');
+
+  // The player's own view: per concert, and never anyone else's seat.
+  const concerts = [
+    { id: 'e1', data: { principals: [{ section: 'Flute', personnelId: 'c' }], saidYes: ['a', 'c'] } },
+    { id: 'e2', data: {} },
+  ];
+  const roster = [{ id: 'c', data: { section: 'Flute', seat: 3, notes: 'secret note', name: 'Cee' } }];
+  const va = memberView('a', { section: 'Flute', instrument: 'Flute', seat: 1 }, undefined, [], [], concerts, roster);
+  check(JSON.stringify(va.chairs) === JSON.stringify([{ eventId: 'e1', seat: 3 }]), 'chair 1 moved out sees the principal\'s seat on that concert only');
+  check(!JSON.stringify(va).includes('secret note') && !JSON.stringify(va).includes('Cee') && !JSON.stringify(va).includes('"c"'), 'the principal\'s row and id never reach another player');
+  const vc = memberView('c', { section: 'Flute', instrument: 'Flute', seat: 3 }, undefined, [], [], concerts, []);
+  check(JSON.stringify(vc.chairs) === JSON.stringify([{ eventId: 'e1', seat: 1, principal: true }]), 'the principal sees chair 1 and the mark');
+  for (const c of [...(va.chairs ?? []), ...(vc.chairs ?? [])]) check(Object.keys(c).every(k => (MEMBER_CHAIR_KEYS as readonly string[]).includes(k)), 'a chair carries only its allowlisted keys');
+  const meA = { section: 'Flute', instrument: 'Flute', seat: 1 };
+  const fl = [{ label: 'Flute 1' }, { label: 'Flute 3' }];
+  check(partsForPlayer(fl, concertSeats(meA, va, 'e1')).map(x => x.part.label).join() === 'Flute 3', 'on e1 the usual chair 1 gets the Flute 3 part');
+  check(partsForPlayer(fl, concertSeats(meA, va, 'e2')).map(x => x.part.label).join() === 'Flute 1', 'on e2 (no principal) Flute 1 as usual');
+  check(partsForPlayer(fl, concertSeats({ section: 'Flute', instrument: 'Flute', seat: 3 }, vc, 'e1')).map(x => x.part.label).join() === 'Flute 1', 'the principal gets the Flute 1 part');
+  const pc = { id: 'pc', memberParts: [{ label: 'Flute 1', path: 'members/parts/pc/Flute 1.pdf' }, { label: 'Flute 3', path: 'members/parts/pc/Flute 3.pdf' }] };
+  check(partAllowed(vc, pc, ['e1'], 'members/parts/pc/Flute 1.pdf') && !partAllowed(vc, pc, ['e1'], 'members/parts/pc/Flute 3.pdf'), 'the server hands the principal Flute 1, not their usual Flute 3');
+  check(!partAllowed(va, pc, ['e1'], 'members/parts/pc/Flute 1.pdf') && partAllowed(va, pc, ['e1', 'e2'], 'members/parts/pc/Flute 1.pdf'), 'chair 1 moved out loses Flute 1 on that concert only');
+  const vb = memberView('b', { section: 'Flute', seat: 2 }, undefined, [], [], concerts, roster);
+  check(!vb.chairs?.length, 'a player the mark does not move gets no chair entry');
 }
 
 if (failures) { console.error(`member view self-check: ${failures} failure(s)`); process.exit(1); }

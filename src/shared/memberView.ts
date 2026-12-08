@@ -44,8 +44,15 @@ function pick(d: Doc, keys: readonly string[]): Doc {
 /** One extra seat a player doubles on, on one concert (#doubling): their own
  *  `concertPersonnel/{eventId}.doubles` entries and nothing else of that doc
  *  (never `saidYes`, `sections` or anyone else's seat). */
-export const MEMBER_SEAT_KEYS = ['eventId', 'section', 'seat'] as const;
-export interface MemberSeat { eventId: string; section: string; seat?: number }
+export const MEMBER_SEAT_KEYS = ['eventId', 'section', 'seat', 'principal'] as const;
+export interface MemberSeat { eventId: string; section: string; seat?: number; principal?: true }
+
+/** The player's roster row on one concert where a principal mark moved it
+ *  (#section-principal, `withPrincipals`): its seat there (absent = none), and
+ *  `principal` when they lead their section. Absent = as on the roster. Never
+ *  who else leads or sits where. */
+export const MEMBER_CHAIR_KEYS = ['eventId', 'seat', 'principal'] as const;
+export interface MemberChair { eventId: string; seat?: number; principal?: true }
 
 /** A part change on one concert (#part-assignment), as the player sees it:
  *  whether that part is theirs on that piece now. Never who else holds it. */
@@ -62,6 +69,22 @@ export interface MemberView {
   seats?: MemberSeat[];
   /** Absent from a function deployed before #part-assignment: read it as `[]`. */
   partChanges?: MemberPartChange[];
+  /** Absent from a function deployed before #section-principal: read it as `[]`. */
+  chairs?: MemberChair[];
+}
+
+/** A player's seats on one concert, from their own view: the roster row (moved
+ *  by a principal mark when `chairs` says so) and their extra seats there. */
+export function concertSeats(
+  person: PlayerSeat | null | undefined, view: Pick<MemberView, 'seats' | 'chairs'> | null | undefined, eventId: string,
+): PlayerSeat[] {
+  const chair = view?.chairs?.find(c => c.eventId === eventId);
+  let me = person;
+  if (person && chair) {
+    const { seat: _usual, ...rest } = person;
+    me = { ...rest, ...(chair.seat != null ? { seat: chair.seat } : {}) };
+  }
+  return playerSeats(me, (view?.seats ?? []).filter(s => s.eventId === eventId));
 }
 
 /**
@@ -76,21 +99,45 @@ export function memberView(
   contracts: { id: string; data: Doc }[],
   payments: { id: string; data: Doc }[],
   concerts: { id: string; data: Doc }[] = [],
+  /** Roster rows of the concerts' principals (#section-principal), so a player
+   *  moved out of chair 1 can be given the principal's usual seat. Only the
+   *  principals' section and seat are read; nothing else reaches the view. */
+  roster: { id: string; data: Doc }[] = [],
 ): MemberView {
   const mine = contracts.filter(c => c.data.personnelId === personnelId
     && MEMBER_CONTRACT_STATUSES.includes(String(c.data.status)));
   const shown = new Set(mine.map(c => c.id));
   const list = (v: unknown): Doc[] => (Array.isArray(v) ? v : []).filter((d): d is Doc => !!d && typeof d === 'object');
-  const seats = concerts.flatMap(c => list(c.data.doubles)
-    .filter(d => d.personnelId === personnelId && typeof d.section === 'string')
-    .map(d => pick({ eventId: c.id, section: d.section, seat: typeof d.seat === 'number' ? d.seat : undefined }, MEMBER_SEAT_KEYS) as unknown as MemberSeat));
   const me = person ? { section: str(person.section), instrument: str(person.instrument), seat: typeof person.seat === 'number' ? person.seat : undefined } : null;
-  // A change reaches the player only when it touches them: the part is theirs
-  // now, or it is one of their usual parts on that concert (and so taken away).
-  const partChanges = concerts.flatMap(c => list(c.data.partHolders)
-    .filter(h => typeof h.pieceId === 'string' && typeof h.label === 'string' && Array.isArray(h.personnelIds))
-    .map(h => ({ eventId: c.id, pieceId: h.pieceId as string, label: h.label as string, mine: (h.personnelIds as unknown[]).includes(personnelId) }))
-    .filter(h => h.mine || playerSeats(me, seats.filter(x => x.eventId === c.id)).some(x => partIsMine({ label: h.label }, x))));
+  const seatOf = (d: Doc) => (typeof d.seat === 'number' ? d.seat : undefined);
+  const seats: MemberSeat[] = [];
+  const chairs: MemberChair[] = [];
+  const partChanges: MemberPartChange[] = [];
+  for (const c of concerts) {
+    const doubles = list(c.data.doubles).filter(d => typeof d.personnelId === 'string' && typeof d.section === 'string')
+      .map(d => ({ personnelId: d.personnelId as string, section: d.section as string, seat: seatOf(d) }));
+    const principals = list(c.data.principals).filter(x => typeof x.section === 'string' && typeof x.personnelId === 'string') as unknown as Principal[];
+    // A principal's usual seat is needed only to seat whoever they move out of chair 1.
+    const others = roster.filter(r => r.id !== personnelId && principals.some(x => x.personnelId === r.id))
+      .map(r => ({ id: r.id, section: str(r.data.section), seat: seatOf(r.data) }));
+    const lead = withPrincipals([...(me ? [{ id: personnelId, section: me.section, seat: me.seat }] : []), ...others], doubles, principals);
+    const row = me ? lead.people[0] : undefined;
+    if (row && (row.seat !== me?.seat || row.principal)) {
+      chairs.push(pick({ eventId: c.id, seat: row.seat, principal: row.principal }, MEMBER_CHAIR_KEYS) as unknown as MemberChair);
+    }
+    for (const d of lead.doubles) if (d.personnelId === personnelId) {
+      seats.push(pick({ eventId: c.id, section: d.section, seat: d.seat, principal: d.principal }, MEMBER_SEAT_KEYS) as unknown as MemberSeat);
+    }
+    // A change reaches the player only when it touches them: the part is theirs
+    // now, or it is one of their usual parts on that concert (and so taken away).
+    const mySeats = concertSeats(me, { seats, chairs }, c.id);
+    for (const h of list(c.data.partHolders)) {
+      const { pieceId, label, personnelIds } = h;
+      if (typeof pieceId !== 'string' || typeof label !== 'string' || !Array.isArray(personnelIds)) continue;
+      const ch = { eventId: c.id, pieceId, label, mine: personnelIds.includes(personnelId) };
+      if (ch.mine || mySeats.some(x => partIsMine({ label }, x))) partChanges.push(ch);
+    }
+  }
   return {
     personnelId,
     person: person ? pick(person, MEMBER_PERSON_KEYS) : null,
@@ -101,6 +148,7 @@ export function memberView(
       .map(p => ({ id: p.id, ...pick(p.data, MEMBER_PAYMENT_KEYS) })),
     seats,
     partChanges,
+    chairs,
   };
 }
 
@@ -143,6 +191,51 @@ export function partIsMine(
   // "Horn 3-4" names two seats; any one of them is enough.
   if (sectionNums.length) return sectionNums.some(n => labelNums.includes(n));
   return me.seat != null && labelNums.includes(String(me.seat));
+}
+
+/** A section's principal on one concert (#section-principal):
+ *  `concertPersonnel/{eventId}.principals`, at most one per section. */
+export interface Principal { section: string; personnelId: string }
+
+const secKey = (s?: string) => (s ?? '').trim().toLowerCase();
+
+/**
+ * The seats on one concert once its principals take chair 1 (#section-principal,
+ * Grant 2026-12-08: "principal = chair 1"). The ONE answer, for the section
+ * cards, the Parts tab, the staff card and the player's own page: a section's
+ * principal sits in seat 1, and whoever usually sits in seat 1 takes the
+ * principal's usual seat. Everyone else is as on the roster. A principal's row
+ * is their roster row when their roster section is that section, else their
+ * extra seat there; a principal with no row in the section changes nothing.
+ * Returns copies, `principal: true` on the principal's row; never the roster.
+ */
+export function withPrincipals<
+  P extends { id: string; section?: string; seat?: number },
+  D extends { personnelId: string; section: string; seat?: number },
+>(people: P[], doubles: D[], principals: Principal[] = []): { people: (P & { principal?: true })[]; doubles: (D & { principal?: true })[] } {
+  const rows = [
+    ...people.map(p => ({ id: p.id, section: p.section, seat: p.seat, isDouble: false })),
+    ...doubles.map(d => ({ id: d.personnelId, section: d.section, seat: d.seat, isDouble: true })),
+  ];
+  const moved = new Map<string, { seat?: number; principal?: true }>();
+  const at = (id: string, isDouble: boolean, section?: string) => `${isDouble ? 'd' : 'p'}|${id}|${secKey(section)}`;
+  for (const pr of principals) {
+    const inSec = rows.filter(r => secKey(r.section) === secKey(pr.section) && secKey(pr.section));
+    const mine = inSec.find(r => r.id === pr.personnelId && !r.isDouble) ?? inSec.find(r => r.id === pr.personnelId);
+    if (!mine) continue;
+    if (mine.seat !== 1) for (const r of inSec) if (r.seat === 1 && r.id !== pr.personnelId) moved.set(at(r.id, r.isDouble, r.section), { seat: mine.seat });
+    moved.set(at(mine.id, mine.isDouble, mine.section), { seat: 1, principal: true });
+  }
+  const apply = <T extends { seat?: number }>(row: T, k: string): T & { principal?: true } => {
+    const m = moved.get(k);
+    if (!m) return row;
+    const { seat: _old, ...rest } = row;
+    return { ...rest, ...(m.seat != null ? { seat: m.seat } : {}), ...(m.principal ? { principal: true as const } : {}) } as T & { principal?: true };
+  };
+  return {
+    people: people.map(p => apply(p, at(p.id, false, p.section))),
+    doubles: doubles.map(d => apply(d, at(d.personnelId, true, d.section))),
+  };
 }
 
 /** One of a player's seats on a concert: their roster row, or a section they double in. */
@@ -224,7 +317,7 @@ export function chairHeld(
  * concert goes by the roster seat alone. A score is nobody's chair.
  */
 export function partAllowed(
-  view: Pick<MemberView, 'person' | 'seats' | 'partChanges'>,
+  view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'>,
   piece: { id: string; memberParts?: unknown },
   eventIds: string[],
   path: string,
@@ -236,6 +329,6 @@ export function partAllowed(
   const p = view.person;
   const me = p ? { section: str(p.section), instrument: str(p.instrument), seat: typeof p.seat === 'number' ? p.seat : undefined } : null;
   return (eventIds.length ? eventIds : ['']).some(id => partsForPlayer([part],
-    playerSeats(me, (view.seats ?? []).filter(s => s.eventId === id)),
+    concertSeats(me, view, id),
     (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id)).length > 0);
 }

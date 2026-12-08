@@ -14,7 +14,7 @@ import { FIXTURES_ON } from '../hooks/fixtures';
 import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
 } from '../hooks/fixturesAdult';
-import { memberView, partsForPlayer, playerSeats, type MemberView } from '../../shared/memberView';
+import { memberView, partsForPlayer, playerSeats, concertSeats, type MemberView } from '../../shared/memberView';
 import { clearParts, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds, seatLabel } from '../personnel/personnelOrder';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
@@ -148,20 +148,30 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // `assigned` marks a part that is mine only because of one.
   const myParts = useMemo(() => {
     const ids = new Set(calls.flatMap(e => e.pieceIds ?? []));
-    const extra = view?.seats ?? [];
     const changes = view?.partChanges ?? [];
     return pieces
       .filter(p => ids.has(p.id) && p.memberParts?.length)
       .map(p => {
-        const on = new Set(calls.filter(e => e.pieceIds?.includes(p.id) || p.eventIds?.includes(e.id)).map(e => e.id));
-        const parts = partsForPlayer(p.memberParts ?? [], playerSeats(person, extra.filter(s => on.has(s.eventId))),
+        const onCalls = calls.filter(e => e.pieceIds?.includes(p.id) || p.eventIds?.includes(e.id));
+        const on = new Set(onCalls.map(e => e.id));
+        // Per concert, so a principal mark (#section-principal) moves the roster row on that concert only.
+        // Concerts only: a rehearsal carries no mark, and would hand chair 1 back to the usual player.
+        const shows = onCalls.filter(e => e.type === 'Concert').map(e => e.id);
+        const seats = shows.length ? shows.flatMap(id => concertSeats(person, view, id)) : playerSeats(person, []);
+        const own = (seat?: { section?: string; instrument?: string }) => !seat || (seat.section === person?.section && seat.instrument === person?.instrument);
+        const parts = partsForPlayer(p.memberParts ?? [], seats,
           changes.filter(c => c.pieceId === p.id && on.has(c.eventId)))
-          .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: !seat || seat === person ? '' : seat.section ?? '' }))
+          .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: own(seat) ? '' : seat?.section ?? '' }))
           .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
         return { piece: p, parts };
       })
       .filter(x => x.parts.length);
   }, [calls, pieces, person, view]);
+
+  // The section I lead on this concert, if any (#section-principal).
+  const leadOn = (eventId: string) => view?.chairs?.some(c => c.eventId === eventId && c.principal)
+    ? person?.section || person?.instrument || 'your section'
+    : view?.seats?.find(s => s.eventId === eventId && s.principal)?.section;
 
   const tonightParts = tonight ? myParts.filter(x => tonight.pieceIds?.includes(x.piece.id) || x.piece.eventIds?.includes(tonight.id)) : [];
 
@@ -434,6 +444,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 {programs.map(({ concert, list }) => (
                   <div key={concert.id} style={{ marginBottom: 8 }}>
                     <div className="dir-member-sub">{concert.title || 'Concert'} · {formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
+                    {leadOn(concert.id) && <div className="dir-member-row-title" style={{ fontSize: 14 }}>You are principal, {leadOn(concert.id)}</div>}
                     {list.map(p => (
                       <div key={p.id} className="dir-member-row">
                         <div>

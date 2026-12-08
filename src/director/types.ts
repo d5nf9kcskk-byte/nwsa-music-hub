@@ -2070,6 +2070,11 @@ export interface ConcertPersonnel {
    *  the part's label, as on the piece card. Absent = every part as usual.
    *  Never adds anyone to the concert: that is still the contracts. */
   partHolders?: PartHolder[];
+  /** Each section's principal on this concert (#section-principal), at most
+   *  one per section. Not the roster (`Personnel.sectionLeader` is standing)
+   *  and not the contract: no pay moves. The principal takes chair 1 and the
+   *  usual chair 1 takes their seat, for this concert only (`withPrincipals`). */
+  principals?: { section: string; personnelId: string }[];
   updatedAt?: number;
   updatedBy?: string;
   updatedByRole?: StaffRole;

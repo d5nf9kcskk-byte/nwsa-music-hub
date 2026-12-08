@@ -314,6 +314,7 @@ span.pm-fill { cursor: default; }
 .pm-seat { width: 22px; text-align: right; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; font-size: 13px; }
 .pm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
 .pm-name small { color: var(--dir-text-muted); }
+.pm-name small.pm-principal { color: var(--dir-text); font-weight: 600; }
 .pm-tags { display: flex; gap: 4px; }
 .pm-tag { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--dir-bg); color: var(--dir-text-muted); }
 .pm-tag.ok { background: var(--dir-excused-bg); color: #15803d; }

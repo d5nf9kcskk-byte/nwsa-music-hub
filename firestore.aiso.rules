@@ -1819,7 +1819,7 @@ service cloud.firestore {
       allow create, update: if isPayroll()
         && exists(/databases/$(database)/documents/events/$(eventId))
         && request.resource.data.keys().hasOnly([
-             'sections', 'saidYes', 'doubles', 'partHolders', 'updatedAt', 'updatedBy', 'updatedByRole',
+             'sections', 'saidYes', 'doubles', 'partHolders', 'principals', 'updatedAt', 'updatedBy', 'updatedByRole',
            ])
         && (!('sections' in request.resource.data)
             || (request.resource.data.sections is list && request.resource.data.sections.size() <= 40))
@@ -1832,7 +1832,11 @@ service cloud.firestore {
         // { pieceId, label, personnelIds }. Rules cannot reach inside the list's
         // maps; memberView.ts re-checks the shape before a player sees any of it.
         && (!('partHolders' in request.resource.data)
-            || (request.resource.data.partHolders is list && request.resource.data.partHolders.size() <= 600));
+            || (request.resource.data.partHolders is list && request.resource.data.partHolders.size() <= 600))
+        // Each section's principal on this concert (#section-principal):
+        // { section, personnelId }, one per section (sections are <= 40).
+        && (!('principals' in request.resource.data)
+            || (request.resource.data.principals is list && request.resource.data.principals.size() <= 40));
       allow delete: if isPayroll();
     }
 

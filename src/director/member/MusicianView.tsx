@@ -65,7 +65,7 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
   const view = useMemo(() => id ? memberView(id,
     people.find(p => p.id === id) as unknown as Row | undefined,
     contacts[id] as unknown as Row | undefined,
-    rows(contracts), rows(payments), rows(concertDocs)) : undefined,
+    rows(contracts), rows(payments), rows(concertDocs), rows(people)) : undefined,
   [id, people, contacts, contracts, payments, concertDocs]);
 
   return (
