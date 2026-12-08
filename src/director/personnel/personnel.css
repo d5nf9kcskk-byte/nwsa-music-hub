@@ -385,3 +385,23 @@ span.pm-fill { cursor: default; }
 .pm-parts .pm-row { min-width: 0; }
 .pm-parts .pm-name { white-space: normal; overflow: visible; }
 .pm-parts .pm-row-btn { align-items: baseline; }
+/* Pieces first, each opens downward (#parts-accordion). A <details> is not a
+   reliable grid container in every engine, so it is a block with spacing. */
+.pm-parts-list { display: grid; gap: 10px; max-width: 760px; }
+details.pm-parts { display: block; padding: 0; }
+details.pm-parts > :not(summary) { margin: 0 12px 10px; }
+.pm-parts-sum {
+  list-style: none; cursor: pointer; padding: 12px 40px 12px 12px; min-height: 44px;
+  position: relative; flex-wrap: wrap; justify-content: flex-start; column-gap: 10px; row-gap: 2px;
+}
+.pm-parts-sum::-webkit-details-marker { display: none; }
+.pm-parts-sum::after {
+  content: ""; position: absolute; right: 16px; top: 50%; width: 8px; height: 8px;
+  border-right: 2px solid var(--dir-text-muted); border-bottom: 2px solid var(--dir-text-muted);
+  transform: translateY(-70%) rotate(45deg);
+}
+details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135deg); }
+.pm-parts-sum:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: -2px; border-radius: var(--dir-radius); }
+.pm-parts-sum h3 { flex: 1 1 auto; min-width: 0; }
+.pm-parts-hint { font-size: 12.5px; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
+.pm-parts-hint-warn { color: var(--dir-text); font-weight: 700; background: var(--dir-late-bg); border-radius: 999px; padding: 0 6px; }
