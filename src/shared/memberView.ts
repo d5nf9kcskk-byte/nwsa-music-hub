@@ -181,11 +181,45 @@ export function partsForPlayer<P extends { label: string; role?: string }>(
   parts: P[], seats: PlayerSeat[], changes: { label: string; mine: boolean }[] = [],
 ): { part: P; seat?: PlayerSeat; assigned?: true }[] {
   return parts.flatMap((part): { part: P; seat?: PlayerSeat; assigned?: true }[] => {
-    const c = changes.filter(x => x.label === part.label);
-    if (c.length) return c.some(x => x.mine) && part.role !== 'score' ? [{ part, assigned: true as const }] : [];
-    const seat = seats.find(s => partIsMine(part, s));
-    return seat ? [{ part, seat }] : [];
+    if (part.role === 'score') return [];
+    const held = partChairs(part.label).map(chair => chairHeld(part.label, chair, seats, changes)).filter(x => x != null);
+    const bySeat = held.find(x => x.seat);
+    return bySeat ? [{ part, seat: bySeat.seat }] : held.length ? [{ part, assigned: true as const }] : [];
   });
+}
+
+/**
+ * The chairs one part FILE carries (#parts-per-chair): "Flute 1-2" is Flute 1
+ * and Flute 2, "Horn 1-2-3" three horns, "Horn 1-3" Horn 1 and Horn 3 (every
+ * number is a chair; no AISO label uses a range), "Oboe 1 & 2" two oboes. A label with
+ * one number or none is one chair, itself ("Violins I", "Harp"), so strings
+ * stay one row. A part change is stored per CHAIR; one stored under the file's
+ * own label (before chairs existed) still applies to every chair of that file
+ * that has no change of its own.
+ *
+ * Numbers only: an unnumbered book that carries two chairs gets relabelled
+ * "… 1-2" in the library, never a Hub-side override (agreed 2026-12-08).
+ */
+export function partChairs(label: string): string[] {
+  const m = /\d+(?:\s*(?:[-–&,/+]|and)\s*\d+)+/.exec(label);
+  if (!m) return [label];
+  // A hyphen is a LIST, never a range (Copista's convention): "Horn 1-3" is Horn 1 and Horn 3.
+  return [...new Set(m[0].match(/\d+/g) ?? [])].map(x => label.slice(0, m.index) + x + label.slice(m.index + m[0].length));
+}
+
+/**
+ * Does this player hold this chair of this file? A change for the chair goes
+ * first, then a change for the whole file, then their seats. `null` = no;
+ * `{ seat }` = theirs as usual; `{}` = theirs by a change.
+ */
+export function chairHeld(
+  file: string, chair: string, seats: PlayerSeat[], changes: { label: string; mine: boolean }[] = [],
+): { seat?: PlayerSeat } | null {
+  const own = changes.filter(x => x.label === chair);
+  const c = own.length ? own : changes.filter(x => x.label === file);
+  if (c.length) return c.some(x => x.mine) ? {} : null;
+  const seat = seats.find(s => partIsMine({ label: chair }, s));
+  return seat ? { seat } : null;
 }
 
 /**

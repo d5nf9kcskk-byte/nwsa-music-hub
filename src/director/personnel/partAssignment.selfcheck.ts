@@ -8,7 +8,7 @@
  * is never stored, and the view agrees with the staff card's partsFor().
  * Everyone here is invented.
  */
-import { pieceParts, withPartHolders } from './partAssignment.ts';
+import { bySeat, pieceParts, withPartHolders } from './partAssignment.ts';
 import { partsFor } from './concertRoster.ts';
 import { playerSeats } from '../../shared/memberView.ts';
 import type { PartHolder, Personnel } from '../types.ts';
@@ -65,5 +65,34 @@ assert(withPartHolders([], 'mozart', 'Clarinet 1', ['ca'], ['ca']).length === 0,
 const set = withPartHolders([], 'mozart', 'Horn 1', ['h1', 'h1', 'h2'], ['h1']);
 assert(set.length === 1 && set[0].personnelIds.join() === 'h1,h2', 'a change is stored once, ids deduplicated');
 assert(withPartHolders([], 'mozart', 'Horn 1', [], ['h1']).length === 1, 'nobody (an empty list) is a real change');
+
+// 6. A combined book is one row per chair (#parts-per-chair); strings stay one row.
+{
+  const fl = [p('fa', 'Flute', 1), p('fb', 'Flute', 2), p('fc', 'Flute', 3), p('va', 'Violin I', 1), p('vb', 'Violin I', 2)];
+  const yao = { id: 'yao', memberParts: [part('Flute 1-2'), part('Violins I')] };
+  const plain6 = pieceParts(yao, fl, []);
+  const chairs = (x: ReturnType<typeof pieceParts>) => x.rows.map(r => `${r.chair}:${ids(r.holders)}`).join(' ');
+  assert(chairs(plain6) === 'Flute 1:fa Flute 2:fb Violins I:va,vb', `chairs: ${chairs(plain6)}`);
+  assert(plain6.rows[0].part.label === 'Flute 1-2' && plain6.rows[1].part.label === 'Flute 1-2', 'both chairs name the file they are printed in');
+  // Give Flute 2 to the third flute: Flute 1 stays as usual.
+  const set6 = withPartHolders([], 'yao', 'Flute 2', ['fc'], ['fb']);
+  const v6 = pieceParts(yao, fl, [], set6);
+  assert(chairs(v6) === 'Flute 1:fa Flute 2:fc Violins I:va,vb' && v6.rows[1].own && !v6.rows[0].changed, `per chair: ${chairs(v6)}`);
+  // Both holders still get the FILE, on the staff card (and so on their page).
+  const concert6 = { id: 'c1', pieceIds: ['yao'] };
+  const card6 = (who: Personnel) => partsFor([{ ...yao, title: 'Yao' }], concert6, playerSeats(who, []), { holders: set6, personnelId: who.id }).map(x => x.label).join();
+  assert(card6(fl[0]) === 'Flute 1-2' && card6(fl[2]) === 'Flute 1-2' && card6(fl[1]) === '', 'Flute 1 and the new Flute 2 get "Flute 1-2"; the old Flute 2 does not');
+  // A change stored for the whole file before chairs existed keeps working and is shown.
+  const old6: PartHolder[] = [{ pieceId: 'yao', label: 'Flute 1-2', personnelIds: ['fc'] }];
+  const b6 = pieceParts(yao, fl, [], old6);
+  assert(chairs(b6).startsWith('Flute 1:fc Flute 2:fc') && b6.rows[0].book && b6.books.length === 1 && b6.vanished.length === 0, `whole-file change: ${chairs(b6)}`);
+  const mixed = pieceParts(yao, fl, [], [...old6, { pieceId: 'yao', label: 'Flute 1', personnelIds: ['fa'] }]);
+  assert(chairs(mixed).startsWith('Flute 1:fa Flute 2:fc') && mixed.rows[0].own && !mixed.rows[0].book, 'a chair\'s own change beats the whole-file one');
+  // Under a whole-file change, storing the usual set keeps it (usualIds null).
+  assert(withPartHolders(old6, 'yao', 'Flute 2', ['fb'], null).length === 2, 'the usual set is stored when a whole-file change would otherwise govern');
+}
+
+// 7. The picker lists everyone in score order (bySeat): woodwinds, brass, strings; seat within a section.
+assert(ids([...people].reverse().sort(bySeat)) === 'f2,ca,cb,t1,t3,v1', `picker order: ${ids([...people].reverse().sort(bySeat))}`);
 
 console.log('partAssignment self-check: all pass');

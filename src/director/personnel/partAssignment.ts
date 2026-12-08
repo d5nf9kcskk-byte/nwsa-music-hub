@@ -1,5 +1,5 @@
 import { scoreOrderRank, lastName } from '../scoreOrder.ts';
-import { partsForPlayer, playerSeats } from '../../shared/memberView.ts';
+import { chairHeld, partChairs, playerSeats } from '../../shared/memberView.ts';
 import { changesFor } from './concertRoster.ts';
 import type { DoubleSeat } from './doubling.ts';
 import type { PartHolder, Personnel, RepertoirePiece } from '../types.ts';
@@ -16,13 +16,20 @@ import type { PartHolder, Personnel, RepertoirePiece } from '../types.ts';
 type Part = NonNullable<RepertoirePiece['memberParts']>[number];
 
 export interface PartRow {
+  /** The file this chair is printed in ("Flute 1-2"). */
   part: Part;
+  /** The chair (#parts-per-chair): "Flute 2". Equal to the file's label when the file is one chair. */
+  chair: string;
   /** Who plays it on this concert now (a change, or else the usual match). */
   holders: Personnel[];
   /** Who would play it with no change. */
   usual: Personnel[];
-  /** A change is stored for this part. */
+  /** A change governs this chair: its own, or one for the whole file (`book`). */
   changed: boolean;
+  /** A change stored for this chair itself. */
+  own: boolean;
+  /** A change for the whole file (stored before chairs existed), governing this chair because it has none of its own. */
+  book?: PartHolder;
   /** Ids the change names who are not on this concert: ignored, shown as a warning. */
   offConcert: string[];
 }
@@ -31,9 +38,11 @@ export interface PieceParts {
   rows: PartRow[];
   /** Changes for a label this piece's card no longer has: never applied, offered for removal. */
   vanished: PartHolder[];
+  /** Changes for a whole multi-chair file: still applied to each chair without its own, shown so they can be removed. */
+  books: PartHolder[];
 }
 
-const bySeat = (a: Personnel, b: Personnel) =>
+export const bySeat =(a: Personnel, b: Personnel) =>
   scoreOrderRank(a.section || a.instrument) - scoreOrderRank(b.section || b.instrument)
   || (a.seat ?? 999) - (b.seat ?? 999) || lastName(a.name).localeCompare(lastName(b.name));
 
@@ -47,34 +56,42 @@ export function pieceParts(
       || a.part.label.localeCompare(b.part.label, undefined, { numeric: true }) || a.i - b.i)
     .map(x => x.part);
   const seatsOf = (p: Personnel) => playerSeats(p, doubles.filter(d => d.personnelId === p.id));
-  const plays = (p: Personnel, part: Part, withChanges: boolean) =>
-    partsForPlayer([part], seatsOf(p), withChanges ? changesFor(holders, piece.id, p.id) : []).length > 0;
+  const plays = (p: Personnel, file: string, chair: string, withChanges: boolean) =>
+    chairHeld(file, chair, seatsOf(p), withChanges ? changesFor(holders, piece.id, p.id) : []) != null;
   const on = new Set(people.map(p => p.id));
-  const labels = new Set(parts.map(p => p.label));
+  const mine = holders.filter(h => h.pieceId === piece.id);
+  const chairsOf = parts.map(part => ({ part, chairs: partChairs(part.label) }));
+  const labels = new Set(chairsOf.flatMap(x => [x.part.label, ...x.chairs]));
+  const multi = new Set(chairsOf.filter(x => x.chairs.length > 1).map(x => x.part.label));
   return {
-    rows: parts.map(part => {
-      const entry = holders.find(h => h.pieceId === piece.id && h.label === part.label);
+    rows: chairsOf.flatMap(({ part, chairs }) => chairs.map(chair => {
+      const own = mine.find(h => h.label === chair);
+      const book = own || chair === part.label ? undefined : mine.find(h => h.label === part.label);
+      const entry = own ?? book;
       return {
-        part,
-        holders: people.filter(p => plays(p, part, true)).sort(bySeat),
-        usual: people.filter(p => plays(p, part, false)).sort(bySeat),
-        changed: Boolean(entry),
+        part, chair,
+        holders: people.filter(p => plays(p, part.label, chair, true)).sort(bySeat),
+        usual: people.filter(p => plays(p, part.label, chair, false)).sort(bySeat),
+        changed: Boolean(entry), own: Boolean(own), book,
         offConcert: entry ? entry.personnelIds.filter(id => !on.has(id)) : [],
       };
-    }),
-    vanished: holders.filter(h => h.pieceId === piece.id && !labels.has(h.label)),
+    })),
+    vanished: mine.filter(h => !labels.has(h.label)),
+    books: mine.filter(h => multi.has(h.label)),
   };
 }
 
 /**
- * The concert's changes with one part set to these players. `null`, or the
- * same set as the usual holders, removes the change ("Back to the usual"), so
- * a change is only ever stored where it differs.
+ * The concert's changes with one chair (or part) set to these players. `null`,
+ * or the same set as the usual holders, removes the change ("Back to the
+ * usual"), so a change is only ever stored where it differs. `usualIds: null`
+ * stores even the usual set: a chair a whole-file change governs would
+ * otherwise fall back to that change, not to the usual.
  */
 export function withPartHolders(
-  holders: PartHolder[] | undefined, pieceId: string, label: string, ids: string[] | null, usualIds: string[] = [],
+  holders: PartHolder[] | undefined, pieceId: string, label: string, ids: string[] | null, usualIds: string[] | null = [],
 ): PartHolder[] {
   const rest = (holders ?? []).filter(h => !(h.pieceId === pieceId && h.label === label));
-  const same = ids != null && ids.length === usualIds.length && ids.every(id => usualIds.includes(id));
+  const same = ids != null && usualIds != null && ids.length === usualIds.length && ids.every(id => usualIds.includes(id));
   return ids == null || same ? rest : [...rest, { pieceId, label, personnelIds: [...new Set(ids)] }];
 }

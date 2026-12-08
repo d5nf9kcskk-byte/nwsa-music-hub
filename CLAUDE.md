@@ -1530,6 +1530,15 @@ link itself (steps 3 to 5) is not built yet.
   card and the Parts view. Players get only `seats` (their own doubles) and
   `partChanges` (`mine` true/false, never another id) from `memberHome`.
   Hub only, not the sheet. Spec: docs/aiso-personnel-screen.md.
+  **Per chair** (#parts-per-chair, Grant 2026-12-08: "assignments are to the
+  notes that they are playing"): a file printed for several chairs ("Flute
+  1-2") is one row per chair (`partChairs()`), a change is stored under the
+  CHAIR label in the same `PartHolder` shape (no rules change), and each
+  chair's holder gets the whole file. A change stored under the file's own
+  label (before chairs) still governs every chair without its own and is
+  shown with a Remove. `memberPart` reads `partAllowed()`, so deploy the
+  personnel functions with the site or a player given a chair is refused the
+  file the page lists.
 - `personnel/fixtureWrites.ts` makes the fixture build's edits stick in
   memory. It lives in the screen's chunk ON PURPOSE: the shared paid-roster
   hooks are also in the school's bundle (staff search), and putting it there
