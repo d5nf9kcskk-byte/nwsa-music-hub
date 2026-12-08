@@ -55,10 +55,10 @@
   }
 
   /* The sign-in screen (.dir-auth) sits outside .dir-app, so none of the
-     look reached it: slate page, teal title, purple button. It now matches
-     the front page (membersGate.css): midnight page, paper card, navy
-     button. Pinned to the light palette in both themes because the logo PNG
-     has navy lettering. */
+     look reached it: slate page, teal title, purple button. It took the
+     old front page's look (#members-gate), and is now the front page itself:
+     midnight page, paper card, navy button. Pinned to the light palette in
+     both themes because the logo PNG has navy lettering. */
   /* :root[data-hub2] beats hub2Glass.css's own root and body rules; the
      glass field (body::before/::after) is the light page's glow and would
      paint pale blobs on midnight, so it steps aside here. */
