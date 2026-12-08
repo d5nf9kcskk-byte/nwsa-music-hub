@@ -46,7 +46,7 @@ Daniels shorthand: winds — brass — percussion — keyboards/harp — strings
 - **The one book that hid a chair is fixed:** Torna a Surriento's "Bassoon" carries Bassoon 1 and Bassoon 2. On
   Grant's word (2026-12-08) it was rebuilt with the header "BASSOON 1-2", renamed "Bassoon 1-2" in `final/` and the
   manifest, and the set cleared and re-posted on the Hub (20 files, `member-parts check` CONFIRMED, temporary key
-  deleted and checked). Newzik synced the same day: "Bassoon 1-2" uploaded and read back; the sync never deletes, so the old "Bassoon" book is still there beside it.
+  deleted and checked). Newzik synced the same day: "Bassoon 1-2" uploaded and read back; the old "Bassoon" book was then deleted in Newzik Web on Grant's word; Newzik lists 20 parts, the Hub's 20.
 - **Inferred, no score:** Granada and Csárdás. Their chairs follow the printed book titles; recheck when Dr. Song
   sends a score.
 - **Checked:** Romanian Spring's single "Bassoon" is one player (all 3 pages, bars 1-236: single notes only, no
