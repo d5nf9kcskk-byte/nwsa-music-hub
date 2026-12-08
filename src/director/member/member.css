@@ -231,5 +231,10 @@
    on the player page, the reader included (it renders inside .dir-member).
    The squish (liquidTap.ts) and :focus-visible are the press feedback. */
 .dir-member { -webkit-tap-highlight-color: transparent; }
+/* One Home Screen prompt on the player page: InstallCoach (the card) says it
+   all, so AuthGate's staff strip (HomeScreenHint) is hidden here. It was
+   pinned over the Today card. Done in this file, not AuthGate, so the
+   school's build is untouched. */
+:root:has(.dir-member) .dir-home-hint { display: none; }
 .dir-member .dir-header-icon-btn { width: 44px; height: 44px; }
 .dir-member .dir-tool-btn { min-height: 44px; }
