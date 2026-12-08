@@ -54,7 +54,7 @@ Daniels shorthand: winds — brass — percussion — keyboards/harp — strings
 - The `instrumentation` line is display only (`PublicPiece`, `copyRequest.partNotInPiece`). The column above is the
   proposed value per card; the live cards were not read here, so which ones differ is not yet known.
 
-## The live cards, read 2026-12-08 (staged changes)
+## The live cards, read and corrected 2026-12-08
 
 Read with Grant's own `aiso` gcloud login over Firestore REST (no service-account key made). One concert,
 `new-years-concert-2027`, carries all 20 `ny27-` cards; nothing else on the Hub has pieces. 13 of the 20
@@ -75,5 +75,6 @@ Seven do not. Staged, not written; card style kept (`3[1.2.pic]` = third player 
 | `ny27-nessun-dorma` | instrumentation | 3[1.2.3/pic] 2 3[1.2.3/bcl] 2 — 4 3 3 1 — timp, 3perc — 2hp, cel — str | 3[1.2.pic] 3[1.2.eh] 3[1.2.bcl] 3[1.2.cbn] — 4 3 3 1 — timp, perc — 2hp, cel — str | own Piccolo, English Horn, Bass Clarinet, Contrabassoon books; one percussion book |
 | `ny27-nessun-dorma` | percussion | triangle, glockenspiel, tam-tam, bass drum | bass drum, gong | the one percussion book |
 
-Writing these is ten field updates on seven cards, each with the update-time precondition of this read; Grant's
-yes needed first.
+**Written 2026-12-08 15:57 UTC** on Grant's "Yes, write all 10": one Firestore commit, ten field updates on seven
+cards, each with the update-time precondition of the read. Read back: exactly these ten fields changed on the 20
+cards, nothing else.
