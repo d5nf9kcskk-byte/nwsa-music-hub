@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { displayName } from '../../shared/personName';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
-import { pieceParts, withPartHolders, type PartRow } from './partAssignment';
+import { bySeat, pieceParts, withPartHolders, type PartRow } from './partAssignment';
 import type { DoubleSeat } from './doubling';
 import type { PartHolder, Personnel, RepertoirePiece } from '../types';
 
@@ -103,8 +103,8 @@ function PartSheet({ title, row, people, nameOf, onClose, onSave }: {
   const [ticked, setTicked] = useState(() => new Set([...row.holders.map(p => p.id), ...row.offConcert]));
   const usual = new Set(row.usual.map(p => p.id));
   const toggle = (id: string) => setTicked(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
-  // The usual holders first, then everyone else on the concert by section.
-  const list = [...row.usual, ...people.filter(p => !usual.has(p.id))];
+  // Everyone on the concert in score order (section, seat, last name); "usually" is a tag, not a position.
+  const list = [...people].sort(bySeat);
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}>
