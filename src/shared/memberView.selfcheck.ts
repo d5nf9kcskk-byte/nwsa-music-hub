@@ -2,7 +2,7 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { memberView, partAllowed, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { memberView, partAllowed, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -117,6 +117,32 @@ check(pc.length === 2 && pc.find(x => x.label === 'Clarinet 1')?.mine === false 
 check(pc.every(x => Object.keys(x).every(k => (MEMBER_PART_CHANGE_KEYS as readonly string[]).includes(k))), 'a change carries only eventId, pieceId, label, mine');
 check(!/"b"|"t3"|personnelIds|saidYes/.test(JSON.stringify(pv)), 'no other player\'s id ever leaves');
 check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) === 'Clarinet 2', 'the player page, from the projection alone, agrees with the staff answer');
+
+// ── Chairs in one file (#parts-per-chair) ──
+{
+  const cs = (l: string) => partChairs(l).join('|');
+  check(cs('Flute 1-2') === 'Flute 1|Flute 2' && cs('Horn 1-4') === 'Horn 1|Horn 2|Horn 3|Horn 4' && cs('Oboe 1 & 2') === 'Oboe 1|Oboe 2', 'combined books split into chairs');
+  check(cs('Clarinet in Bb 1-2') === 'Clarinet in Bb 1|Clarinet in Bb 2', 'the number group is replaced in place');
+  check(cs('Violins I') === 'Violins I' && cs('Flute 2') === 'Flute 2' && cs('Harp') === 'Harp', 'one chair: the label itself');
+  const book = [{ label: 'Flute 1-2', role: 'part' }];
+  const f1 = { section: 'Flute', seat: 1 }, f2 = { section: 'Flute', seat: 2 }, f3 = { section: 'Flute', seat: 3 };
+  check(labels(partsForPlayer(book, [f1])) === 'Flute 1-2' && labels(partsForPlayer(book, [f2])) === 'Flute 1-2' && labels(partsForPlayer(book, [f3])) === '', 'each chair\'s player gets the file');
+  check(labels(partsForPlayer([{ label: 'Horn 1-4' }], [{ section: 'Horn', seat: 2 }])) === 'Horn 1-4', 'the 2nd horn gets the Horn 1-4 book');
+  const give = [{ label: 'Flute 2', mine: true }];
+  check(labels(partsForPlayer(book, [f3], give)) === 'Flute 1-2' && partsForPlayer(book, [f3], give)[0].assigned === true, 'given one chair: the whole file, marked assigned');
+  check(labels(partsForPlayer(book, [f2], [{ label: 'Flute 2', mine: false }])) === '', 'chair taken away: no file');
+  check(labels(partsForPlayer(book, [f1], [{ label: 'Flute 2', mine: false }])) === 'Flute 1-2', 'the other chair is untouched');
+  check(labels(partsForPlayer(book, [f1], [{ label: 'Flute 1-2', mine: false }])) === '' && labels(partsForPlayer(book, [f1], [{ label: 'Flute 1-2', mine: false }, { label: 'Flute 1', mine: true }])) === 'Flute 1-2',
+    'a whole-file change still applies; a chair\'s own change beats it');
+  // The projection tells the Flute 2 player about the chair change that takes Flute 2 away, and not about Flute 1.
+  const yv = memberView('f2', { name: 'Sam Example', section: 'Flute', seat: 2 }, undefined, [], [], [
+    { id: 'e1', data: { partHolders: [{ pieceId: 'yao', label: 'Flute 2', personnelIds: ['f3'] }, { pieceId: 'yao', label: 'Flute 1', personnelIds: ['f9'] }] } },
+  ]);
+  check((yv.partChanges ?? []).map(x => `${x.label}:${x.mine}`).join() === 'Flute 2:false', `chair changes reach only the chair's players (got ${JSON.stringify(yv.partChanges)})`);
+  const pc2 = { label: 'Flute 1-2', path: 'members/parts/yao/Flute 1-2.pdf' };
+  check(!partAllowed(yv, { id: 'yao', memberParts: [pc2] }, ['e1'], pc2.path) && partAllowed({ ...yv, partChanges: [] }, { id: 'yao', memberParts: [pc2] }, ['e1'], pc2.path),
+    'the function serves the file exactly when the page lists it');
+}
 
 // ── partAllowed: the memberPart function's test (#parts-guard) ──
 {
