@@ -77,6 +77,9 @@ export const ADULT_PIECES: RepertoirePiece[] = __ORG_PERSONNEL__ && import.meta.
     composerDates: '1825–1899', catalogNumber: 'Op. 410', year: '1882', duration: 7,
     instrumentation: '2 2 2 2 — 4 2 3 0 — timp, perc — hp — str',
     eventIds: ['fx-new-years-concert'],
+    // Combined books (#parts-per-chair): one file, two chairs each.
+    memberParts: ['Score', 'Flute 1-2', 'Oboe 1-2', 'Horn 1-2-3-4', 'Violins I', 'Violins II', 'Violas', 'Cellos', 'Basses']
+      .map(label => ({ label, role: label === 'Score' ? 'score' as const : 'part' as const, path: `members/parts/fx-voices-of-spring/${label}.pdf`, sha256: '' })),
   },
   {
     id: 'fx-feuerfest', ensembleIds: ['orchestra'], order: 5, title: 'Feuerfest! Polka',

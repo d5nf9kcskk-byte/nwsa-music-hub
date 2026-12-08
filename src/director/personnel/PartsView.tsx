@@ -8,7 +8,10 @@ import type { PartHolder, Personnel, RepertoirePiece } from '../types';
 
 /**
  * Personnel → a concert → Parts (#part-assignment): each piece on the concert,
- * its parts in score order, and who plays each one. Tap a part to choose who
+ * its chairs in score order, and who plays each one. A file printed for
+ * several chairs ("Flute 1-2") is one row per chair (#parts-per-chair): the
+ * assignment is to the notes a player plays, and each holder still gets the
+ * whole file. Tap a chair to choose who
  * plays it on this piece at this concert ("On one piece first and second
  * clarinet may switch"). A change never adds anyone to the concert; that is
  * still the contracts. Arithmetic in partAssignment.ts.
@@ -48,11 +51,17 @@ export function PartsView({ pieces, people, doubles, holders, nameOf, onSave }: 
                 <button className="pm-add" onClick={() => onSave(withPartHolders(holders, piece.id, h.label, null))}>Remove</button>
               </div>
             ))}
+            {v.books.map(h => (
+              <div key={h.label} className="pm-parts-warn">
+                A change for the whole “{h.label}” book: {h.personnelIds.length ? h.personnelIds.map(id => displayName(nameOf(id))).join(', ') : 'nobody'}. It applies to each of its chairs without a change of its own.
+                <button className="pm-add" onClick={() => onSave(withPartHolders(holders, piece.id, h.label, null))}>Remove</button>
+              </div>
+            ))}
             <ol className="pm-rows">
               {v.rows.map(row => (
-                <li key={row.part.label} className="pm-row">
+                <li key={`${row.part.label}|${row.chair}`} className="pm-row">
                   <button className="pm-row-btn" onClick={() => setEditing({ pieceId: piece.id, title: piece.title, row })}>
-                    <span className="pm-parts-label">{row.part.label}</span>
+                    <span className="pm-parts-label">{row.chair}{row.chair !== row.part.label && <small> · {row.part.label}</small>}</span>
                     <span className="pm-name">
                       {row.holders.length ? row.holders.map(p => displayName(p.name)).join(', ') : <small>Nobody</small>}
                       {row.changed && <small> · changed</small>}
@@ -67,11 +76,16 @@ export function PartsView({ pieces, people, doubles, holders, nameOf, onSave }: 
       })}
       {editing && (
         <PartSheet
-          title={`${editing.title}: ${editing.row.part.label}`}
+          title={`${editing.title}: ${editing.row.chair}`}
           row={editing.row} people={people} nameOf={nameOf}
           onClose={() => setEditing(null)}
           onSave={ids => {
-            onSave(withPartHolders(holders, editing.pieceId, editing.row.part.label, ids, editing.row.usual.map(p => p.id)));
+            const { row } = editing;
+            const usual = row.usual.map(p => p.id);
+            // Under a whole-file change, "Back to the usual" stores the usual players for this chair.
+            onSave(row.book
+              ? withPartHolders(holders, editing.pieceId, row.chair, ids ?? usual, null)
+              : withPartHolders(holders, editing.pieceId, row.chair, ids, usual));
             setEditing(null);
           }}
         />
@@ -100,7 +114,7 @@ function PartSheet({ title, row, people, nameOf, onClose, onSave }: {
           <button className="dir-drawer-close" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="dir-drawer-body">
-          <p className="pc-note">Who plays this part on this piece at this concert. Usually: {row.usual.length ? row.usual.map(p => displayName(p.name)).join(', ') : 'nobody matches it'}.</p>
+          <p className="pc-note">Who plays this {row.chair === row.part.label ? 'part' : `chair (printed in the “${row.part.label}” book)`} on this piece at this concert. Usually: {row.usual.length ? row.usual.map(p => displayName(p.name)).join(', ') : 'nobody matches it'}.</p>
           <ul className="pm-rows">
             {row.offConcert.map(id => (
               <li key={id} className="pm-row">
