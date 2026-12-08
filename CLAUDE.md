@@ -1600,7 +1600,13 @@ link itself (steps 3 to 5) is not built yet.
   `students/{id}`, a member clause would CHANGE an existing school rule, the
   same-day trigger is in the school's functions only, and an iPhone needs the
   Home Screen app. The nudge email and a broadcast cover a same-day change.
-- Proof: `scripts/messages-rules.emulator-check.mjs` (the rules, 127 cases),
+- **A player on Google counts only on the tied account** (review,
+  2026-12-08): `memberGoogleTied()` in `isMember()` / `isMemberOf()`, the
+  member functions' own test (`memberToken.ts`), with or without the
+  sign-in switch. Before it, while the switch was off, a Google session on
+  an invited address that was never tied read and wrote that player's
+  thread and requests. Pinned in `staffToken.selfcheck.ts`.
+- Proof: `scripts/messages-rules.emulator-check.mjs` (the rules, 155 cases),
   `scripts/member-messages.emulator-proof.mjs` (the real trigger code on the
   emulator), `functions/src/memberMail.selfcheck.ts`,
   `src/director/office/officeCore.selfcheck.ts` (also checks the screen's

@@ -208,13 +208,24 @@ service cloud.firestore {
     // that reads the caller's own entry; the entry must also be EXACTLY a
     // member's, so an entry that carries a staff role as well is not one.
     function isMember() {
-      return hasRole('member') && isMemberEntry(myDirectorDoc());
+      return hasRole('member') && isMemberEntry(myDirectorDoc())
+        && memberGoogleTied(myDirectorDoc());
     }
     // The player whose roster row is `pid`. A player's thread id IS their
     // personnelId, taken from their own entry, never from the request.
     function isMemberOf(pid) {
       return hasRole('member') && isMemberEntry(myDirectorDoc())
+        && memberGoogleTied(myDirectorDoc())
         && myDirectorDoc().get('personnelId', '') == pid;
+    }
+    // (#messages review, 2026-12-08) A player reached through GOOGLE counts
+    // only on the account the server tied, with or without the switch: the
+    // member functions' own test (functions/src/memberToken.ts). Without it,
+    // while the switch is off, a Google session on an invited address that
+    // was never tied read and wrote that player's thread and requests.
+    function memberGoogleTied(d) {
+      return request.auth.token.firebase.sign_in_provider != 'google.com'
+        || isBoundGoogleAccount(d);
     }
 
     // The session is on the one account the entry names.

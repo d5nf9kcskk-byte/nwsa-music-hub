@@ -83,6 +83,17 @@ const rg = await createUserWithEmailAndPassword(rogue.auth, 'rogue@orchestra.tes
 await adminAuth.updateUser(rg.user.uid, { emailVerified: true });
 await adminDb.doc('directors/rogue@orchestra.test').set({ roles: ['member'], personnelId: 'p1', boundUid: 'someone-else', passwordSet: true });
 await rg.user.getIdToken(true);
+// A player's invited entry (no tie recorded yet, the state Personnel → Invite
+// leaves) reached through a GOOGLE sign-in with the sign-in switch off. The
+// member functions refuse this (memberToken.ts: a Google member must be
+// bound), so the rules must too: an unbound Google session is not the player.
+const ghost = client('ghost');
+await google(ghost, 'ghost');
+await adminDb.doc('directors/ghost@orchestra.test').set({ roles: ['member'], personnelId: 'p1', name: 'Ana Ruiz', invitedAt: 1, invitedBy: 'owner@orchestra.test' });
+// The same player bound to their Google account by the server: honoured.
+const gana = client('gana');
+const ga = await google(gana, 'gana');
+await adminDb.doc('directors/gana@orchestra.test').set({ roles: ['member'], personnelId: 'p1', name: 'Ana Ruiz', googleSub: 'google-gana', boundUid: ga.user.uid, boundAt: 1 });
 const visitor = client('visitor');
 
 const now = () => Date.now();
@@ -144,6 +155,11 @@ await expect('a player cannot read another player\'s thread', 'deny', () => getD
 await expect('a player cannot list all threads', 'deny', () => getDocs(collection(ana.db, 'threads')));
 await expect('an unbound player reads nothing in a thread', 'deny', () => getDocs(query(mine(rogue), orderBy('at'))));
 await expect('an unbound player cannot write one', 'deny', () => addDoc(mine(rogue), msg()));
+await expect('an unbound Google sign-in on a player\'s entry reads nothing in the thread', 'deny', () => getDocs(query(mine(ghost), orderBy('at'))));
+await expect('an unbound Google sign-in on a player\'s entry reads no thread summary', 'deny', () => getDoc(doc(ghost.db, 'threads', 'p1')));
+await expect('an unbound Google sign-in on a player\'s entry cannot write as the player', 'deny', () => addDoc(mine(ghost), msg()));
+await expect('a player bound to their own Google account reads their thread', 'allow', () => getDocs(query(mine(gana), orderBy('at'))));
+await expect('a player bound to their own Google account writes to the office', 'allow', () => addDoc(mine(gana), msg()));
 await expect('a visitor reads nothing', 'deny', () => getDocs(query(mine(visitor), orderBy('at'))));
 await expect('a visitor writes nothing', 'deny', () => addDoc(mine(visitor), msg()));
 
@@ -204,6 +220,7 @@ await expect('a player cannot set a link', 'deny', () => setDoc(doc(ana.db, 'sec
 await expect('a player cannot delete a link', 'deny', () => deleteDoc(doc(ana.db, 'sectionLinks', 'violin-i')));
 await expect('an assistant cannot read the section links', 'deny', () => getDocs(collection(staff.assistant.db, 'sectionLinks')));
 await expect('an unbound player cannot read the section links', 'deny', () => getDocs(collection(rogue.db, 'sectionLinks')));
+await expect('an unbound Google sign-in on a player\'s entry cannot read the section links', 'deny', () => getDocs(collection(ghost.db, 'sectionLinks')));
 await expect('a visitor cannot read the section links', 'deny', () => getDocs(collection(visitor.db, 'sectionLinks')));
 await expect('a director removes a link', 'allow', () => deleteDoc(doc(D, 'sectionLinks', 'violin-i')));
 
@@ -222,6 +239,8 @@ await expect('a player cannot ask off a service that does not exist', 'deny', ()
 await expect('a part request needs a note', 'deny', () => addDoc(reqs(ana), partReq({ note: '' })));
 await expect('a player cannot add another key', 'deny', () => addDoc(reqs(ana), timeOff({ decidedBy: 'me' })));
 await expect('an unbound player cannot ask', 'deny', () => addDoc(reqs(rogue), timeOff()));
+await expect('an unbound Google sign-in on a player\'s entry cannot ask', 'deny', () => addDoc(reqs(ghost), timeOff()));
+await expect('an unbound Google sign-in on a player\'s entry cannot read the player\'s requests', 'deny', () => getDocs(mineQ(ghost, 'p1')));
 await expect('a visitor cannot ask', 'deny', () => addDoc(reqs(visitor), timeOff()));
 await expect('a player reads their own requests', 'allow', () => getDocs(mineQ(ana, 'p1')));
 await expect('a player cannot read another player\'s requests', 'deny', () => getDocs(mineQ(ben, 'p1')));
