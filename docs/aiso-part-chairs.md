@@ -49,6 +49,8 @@ Daniels shorthand: winds — brass — percussion — keyboards/harp — strings
   deleted and checked). Newzik synced the same day: "Bassoon 1-2" uploaded and read back; the old "Bassoon" book was then deleted in Newzik Web on Grant's word; Newzik lists 20 parts, the Hub's 20.
 - **Granada's Flute 1-2 in Newzik is the whole book** (2026-12-08, on Grant's word): the old 2-page book was deleted in
   Newzik Web and the sync uploaded the Hub's 3-page book; read-back 18/18. Newzik and the Hub now hold the same Flute 1-2.
+- **Csárdás in Newzik is Corozine's 21 only** (2026-12-08, on Grant's word): the withdrawn Abdelsalam six were deleted
+  in Newzik Web and the sync uploaded the Hub's Violin 1, Violin 2 and Viola; read-back 21/21.
 - **Inferred, no score:** Granada and Csárdás. Their chairs follow the printed book titles; recheck when Dr. Song
   sends a score.
 - **Checked:** Romanian Spring's single "Bassoon" is one player (all 3 pages, bars 1-236: single notes only, no
