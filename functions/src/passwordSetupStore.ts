@@ -7,6 +7,7 @@
  * Three server-only places, none of which any client may write (and only the
  * first of which a client may even read, on its own entry):
  *   directors/{email}.boundUid / .boundAt / .passwordSet   the record
+ *     (+ .staffPassword on a staff entry, the school only)
  *   passwordSetup/{sha256 of the token}                    a link not yet used
  *   passwordSetupLimits/{hashed key}                       the rate-limit counters
  * and the short per-person claim it shares with the Google step
@@ -24,23 +25,36 @@ import { isMemberEntry } from './memberToken.ts';
 
 const NOT_FOUND = 5; // gRPC status: the document does not exist
 
+/**
+ * `entries` says which kind of Directors entry the password steps may see,
+ * and nothing else does. 'member' (the default, a personnel org's functions,
+ * #member-sign-in): member entries only; staff keep Google. 'staff' (the
+ * school's functions, #password-sign-in): staff entries only, never a
+ * member's. An entry of the other kind is handed over as "not listed", so no
+ * link is ever sent to, or used on, it.
+ */
 export function passwordSetupStore(
   db: Firestore, auth: SetupAuth, org: { publicUrl: string; appName: string },
+  entries: 'member' | 'staff' = 'member',
 ): SetupDeps {
   return {
     auth,
+    entries,
     lock: entryLock(db),
     async getDirector(email) {
-      // Members only (#member-sign-in): a staff entry is never handed to the
-      // password steps, so no link is ever sent to, or used on, a staff
-      // address. Staff keep Google.
       const d = (await db.doc(`directors/${email}`).get()).data();
-      return isMemberEntry(d) ? d : undefined;
+      if (!d) return undefined;
+      return isMemberEntry(d) === (entries === 'member') ? d : undefined;
     },
     async bind(email, uid, now) {
       // update(), never set(): this must not be able to put anyone ON the list.
+      // A staff entry also carries `staffPassword`, the mark the rules'
+      // staff arm asks for (firestore.rules isBoundStaffPassword).
       try {
-        await db.doc(`directors/${email}`).update({ boundUid: uid, boundAt: now, passwordSet: true });
+        await db.doc(`directors/${email}`).update({
+          boundUid: uid, boundAt: now, passwordSet: true,
+          ...(entries === 'staff' ? { staffPassword: true } : {}),
+        });
         return true;
       } catch (e) {
         if ((e as { code?: unknown } | null)?.code === NOT_FOUND) return false;

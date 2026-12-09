@@ -30,12 +30,15 @@ on:
       - 'functions/src/googleIdToken.ts'
       - 'functions/src/entryLock.ts'
       - 'functions/src/staffToken*.ts'
+      - 'functions/src/passwordSetup*.ts'
       - 'functions/src/index.ts'
+      - 'src/shared/passwordSetupLink.ts'
       - 'src/director/components/AuthGate.tsx'
       - 'scripts/sign-in-accounts-audit.mjs'
       - 'scripts/set-doc-field.mjs'
       - 'scripts/require-google-ties.mjs'
       - 'scripts/google-binding.emulator-proof.mjs'
+      - 'scripts/password-sign-in.emulator-proof.mjs'
       - 'scripts/rules-verdicts.emulator-check.mjs'
       - 'scripts/personnel-rules.emulator-check.mjs'
       - 'scripts/personnel-import.emulator-check.mjs'
@@ -56,7 +59,6 @@ on:
       - 'functions/src/memberToken*.ts'
       - 'functions/src/memberPart.ts'
       - 'src/shared/memberView.ts'
-      - 'functions/src/passwordSetup*.ts'
       - '.github/workflows/rules-checks.yml'
       - '.github/workflows/deploy-rules.yml'
       - '.github/workflows/deploy-functions.yml'
@@ -86,6 +88,9 @@ jobs:
       - name: Check the switch script
         run: node scripts/require-google-ties.mjs --selfcheck
 
+      - name: Check password setup
+        run: node --experimental-strip-types functions/src/passwordSetup.selfcheck.ts
+
       - name: Check the member sign-in test
         run: node --experimental-strip-types functions/src/memberToken.selfcheck.ts
 
@@ -106,6 +111,14 @@ jobs:
           --config firebase.emulators.json --only auth,firestore,storage
           --project demo-google-binding
           "node scripts/google-binding.emulator-proof.mjs"
+
+      # The password arm: real sign-ins by password and by Google together.
+      - name: Prove password sign-in against the real rules
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.json --only auth,firestore,storage
+          --project demo-password-sign-in
+          "node scripts/password-sign-in.emulator-proof.mjs"
 
       # Being on the list must open nothing by itself.
       - name: Check a listed person with no record gets no more than a visitor

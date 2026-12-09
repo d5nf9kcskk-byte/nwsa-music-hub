@@ -1,11 +1,14 @@
 /**
- * The staff sign-in test (#google-binding). Run:
+ * The staff sign-in test (#google-binding, #password-sign-in). Run:
  *   node --experimental-strip-types functions/src/staffToken.selfcheck.ts
  *
  * Pins signInHonoured / staffFromToken, and reads the two rules files and
  * index.ts to keep the three copies of the test telling the same story:
  *   • a Google sign-in is honoured only on the account the entry names, and
  *     only when that account has the entry's Google identity;
+ *   • a password is honoured only on that same account, only on a member
+ *     entry or a staff entry the school's server marked, and only when the
+ *     server has set one on it;
  *   • every other way in is refused;
  *   • every staff gate in firestore.rules and storage.rules applies the
  *     test, and every role helper goes through the gate;
@@ -56,9 +59,43 @@ check(!signInHonoured(claims('google.com', 'g-pat'), TIED), 'a Google identity t
 check(!signInHonoured(claims('google.com'), undefined), 'no directors doc: refused');
 check(!signInHonoured({ uid: 'acct-1', email: 'pat@school.test', email_verified: true }, TIED), 'a token with no firebase claim is refused');
 
+// ── Password: the same account, with a password the server set ──────────────
+{
+  const PW = { role: 'director', boundUid: 'acct-1', boundAt: 1, passwordSet: true, staffPassword: true }; // never used Google
+  const BOTH = { ...TIED, passwordSet: true, staffPassword: true };
+  const pw = (ids: unknown = ['g-pat'], over: Partial<StaffClaims> = {}) => claims('password', ids, over);
+  const SCHOOL = { staffPasswords: true };
+  const noGoogle: StaffClaims = { uid: 'acct-1', email: 'pat@school.test', email_verified: true, firebase: { sign_in_provider: 'password', identities: { email: ['pat@school.test'] } } };
+  check(signInHonoured(noGoogle, PW, SCHOOL), 'the entry\'s own account, with a password the server set, is honoured');
+  check(signInHonoured(pw(), BOTH, SCHOOL), 'and so it is for a person who is tied to Google as well');
+  check(!signInHonoured(noGoogle, { ...PW, passwordSet: undefined }, SCHOOL), 'no password mark: refused');
+  check(!signInHonoured(noGoogle, { ...PW, passwordSet: 'true' }, SCHOOL), 'a password mark that is not exactly true: refused');
+  check(!signInHonoured(pw(), TIED, SCHOOL), 'a person tied to Google with no password mark is refused by password, even on the right account');
+  check(!signInHonoured({ ...noGoogle, uid: 'acct-2' }, PW, SCHOOL), 'any other account on the same address is refused');
+  check(!signInHonoured(noGoogle, { role: 'director', passwordSet: true }, SCHOOL), 'a password mark with no account on record: refused');
+  check(!signInHonoured(pw(['g-someone-else']), BOTH, SCHOOL), 'tied to Google, but the account now has a different Google identity: refused');
+  check(!signInHonoured(noGoogle, BOTH, SCHOOL), 'tied to Google, but the account has no Google identity any more: refused');
+  check(!signInHonoured(pw([]), BOTH, SCHOOL), 'tied to Google, but the token lists no Google identity: refused');
+  check(!signInHonoured(claims('google.com', ['g-someone-else']), BOTH, SCHOOL), 'a password mark does nothing for a Google sign-in with the wrong Google identity');
+  check(!signInHonoured(noGoogle, undefined, SCHOOL), 'no directors doc: refused');
+  // (#member-sign-in / #password-sign-in) only a staff entry the school's server marked.
+  check(!signInHonoured(noGoogle, { ...PW, staffPassword: undefined }, SCHOOL), 'a staff password without the school\'s staff mark: refused');
+  check(!signInHonoured(noGoogle, { ...PW, staffPassword: 'true' }, SCHOOL), 'a staff mark that is not exactly true: refused');
+  check(!signInHonoured(noGoogle, { roles: ['member'], boundUid: 'acct-1', passwordSet: true }, SCHOOL), 'a member\'s password is never a staff sign-in');
+  check(!signInHonoured(noGoogle, { roles: ['member'], boundUid: 'acct-1', passwordSet: true, staffPassword: true }, SCHOOL), 'not even with a staff mark on a member entry');
+  // The arm is the school's alone: a personnel org's rules drop it, so its functions do too.
+  check(!signInHonoured(noGoogle, PW), 'without the school\'s option the staff arm is off (the default)');
+  check(!signInHonoured(noGoogle, PW, { staffPasswords: false }) && !signInHonoured(pw(), BOTH, {}), 'and off when a personnel org says so');
+  check(signInHonoured(claims('google.com'), TIED) && signInHonoured(claims('google.com'), TIED, { staffPasswords: false }), 'Google is unaffected by the option');
+  // A googleSub that is present but not text is not "no Google identity" (rules: d.get('googleSub', '') is '' only when absent).
+  check(!signInHonoured(noGoogle, { ...PW, googleSub: null }, SCHOOL), 'a googleSub of null is refused, as the rules refuse it');
+  check(!signInHonoured(noGoogle, { ...PW, googleSub: 7 }, SCHOOL) && !signInHonoured(pw(), { ...PW, googleSub: 7 }, SCHOOL), 'and so is one that is not text');
+  check(signInHonoured(noGoogle, { ...PW, googleSub: '' }, SCHOOL), 'an empty googleSub reads as none, as the rules read it');
+}
+
 // ── Every other way in ──────────────────────────────────────────────────────
-for (const provider of ['password', 'anonymous', 'custom', 'phone', 'microsoft.com', 'apple.com', '', undefined]) {
-  check(!signInHonoured(claims(provider), TIED), `"${provider}" is refused even on the right account with the right Google identity`);
+for (const provider of ['anonymous', 'custom', 'phone', 'microsoft.com', 'apple.com', '', undefined]) {
+  check(!signInHonoured(claims(provider), { ...TIED, passwordSet: true, staffPassword: true }), `"${provider}" is refused even on the right account with the right Google identity and a password`);
 }
 
 // ── staffFromToken ──────────────────────────────────────────────────────────
@@ -72,12 +109,28 @@ for (const provider of ['password', 'anonymous', 'custom', 'phone', 'microsoft.c
   check(g?.email === 'pat@school.test' && g.director === TIED, 'the entry\'s own account: the email and the directors doc come back');
   check(await staffFromToken(claims('google.com', ['g-pat'], { uid: 'other' }), load) === null, 'another account on a listed address: null');
   check(await staffFromToken(claims('google.com', ['g-someone-else']), load) === null, 'another Google identity on a listed address: null');
-  check(await staffFromToken(claims('password'), load) === null, 'a password sign-in on a listed address: null');
+  check(await staffFromToken(claims('password'), load, { staffPasswords: true }) === null, 'a password sign-in on a listed address with no password mark: null');
+  const loadPw = async (email: string) => (email === 'pat@school.test' ? { ...TIED, passwordSet: true, staffPassword: true } : undefined);
+  check((await staffFromToken(claims('password'), loadPw, { staffPasswords: true }))?.email === 'pat@school.test', 'the entry\'s own account by password, with the mark, in the school: honoured');
+  check(await staffFromToken(claims('password'), loadPw) === null, 'the same, with no option (a personnel org): null');
+  const strangerPw = await staffFromToken(claims('password', [], { email: 'x@elsewhere.test' }), load);
+  check(strangerPw !== null && strangerPw.director === undefined, 'an unlisted password caller also comes back with NO doc');
   const stranger = await staffFromToken(claims('google.com', ['g-x'], { email: 'x@elsewhere.test' }), load);
   check(stranger !== null && stranger.director === undefined, 'an address that is not listed comes back with NO doc, for the role check to refuse as it always did');
 }
 
 // ── The three copies agree, read from the source ────────────────────────────
+{
+  const srcDir = dirname(fileURLToPath(import.meta.url));
+  const strip = (t: string) => t.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/\s+/g, ' ');
+  const school = strip(readFileSync(resolve(srcDir, 'index.ts'), 'utf8'));
+  const personnel = strip(readFileSync(resolve(srcDir, 'personnelIndex.ts'), 'utf8'));
+  check((school.match(/staffPasswords/g) ?? []).length === 1 && school.includes("{ staffPasswords: !(ORG.features as { personnel?: boolean }).personnel }"),
+    'index.ts turns the staff password arm on only when its bundle is not a personnel org\'s (it is bundled into AISO too)');
+  check(!/staffPasswords/.test(personnel), 'personnelIndex.ts never turns it on');
+  const member = strip(readFileSync(resolve(srcDir, 'memberToken.ts'), 'utf8'));
+  check(!/googleSub \?\? ''/.test(member) && /entryGoogleSub\(d\)/.test(member), 'memberToken.ts reads googleSub the way the rules do');
+}
 {
   const here = dirname(fileURLToPath(import.meta.url));
   const repo = resolve(here, '../..');
@@ -92,27 +145,35 @@ for (const provider of ['password', 'anonymous', 'custom', 'phone', 'microsoft.c
   const fsFn = fnIn(fsRules);
   const stFn = fnIn(stRules);
 
-  // Firestore: bound, or (only while the server-only switch is off) no
-  // record yet. The bound clause first, so a bound person never costs a
-  // switch read.
-  check(fsFn('honouredSignIn') === "function honouredSignIn() { return (request.auth.token.firebase.sign_in_provider == 'google.com' && (boundGoogleSignIn() || !googleTieRequired())) || (request.auth.token.firebase.sign_in_provider == 'password' && boundMemberPasswordSignIn());",
-    'firestore.rules honouredSignIn: Google, and bound or the requirement not yet on; or a MEMBER\'s bound password (#member-sign-in)');
+  // Firestore: Google and bound, or (only while the server-only switch is
+  // off) no record yet; or a bound password, on a member entry
+  // (#member-sign-in) or a staff entry the school's server marked
+  // (#password-sign-in). The bound clause first, so a bound person never
+  // costs a switch read. The password arm has no switch.
+  check(fsFn('honouredSignIn') === "function honouredSignIn() { return (request.auth.token.firebase.sign_in_provider == 'google.com' && (boundGoogleSignIn() || !googleTieRequired())) || (request.auth.token.firebase.sign_in_provider == 'password' && (boundMemberPasswordSignIn() || boundStaffPasswordSignIn()));",
+    'firestore.rules honouredSignIn: Google, and bound or the requirement not yet on; or a bound password on a member entry or a marked staff entry');
   check(fsFn('googleTieRequired') === "function googleTieRequired() { return exists(/databases/$(database)/documents/serverConfig/signIn) && get(/databases/$(database)/documents/serverConfig/signIn).data.get('googleTieRequired', false) == true;",
     'the switch is serverConfig/signIn.googleTieRequired, and a missing document means "not required"');
   // Storage: always bound. No switch (a Storage rule may read two Firestore
   // documents and these already use both).
-  check(stFn('honouredSignIn') === "function honouredSignIn() { return (request.auth.token.firebase.sign_in_provider == 'google.com' && boundGoogleSignIn()) || (request.auth.token.firebase.sign_in_provider == 'password' && boundMemberPasswordSignIn());",
-    'storage.rules honouredSignIn: Google and bound, always; or a MEMBER\'s bound password (#member-sign-in)');
+  check(stFn('honouredSignIn') === "function honouredSignIn() { return (request.auth.token.firebase.sign_in_provider == 'google.com' && boundGoogleSignIn()) || (request.auth.token.firebase.sign_in_provider == 'password' && (boundMemberPasswordSignIn() || boundStaffPasswordSignIn()));",
+    'storage.rules honouredSignIn: Google and bound, always; or a bound password on a member entry or a marked staff entry');
   // (#member-sign-in) The password arm: member entries only, bound, server-set.
   // memberToken.ts is its copy for the member functions (memberToken.selfcheck.ts).
   check(fsFn('isMemberEntry') === "function isMemberEntry(d) { return d.get('roles', []) == ['member'];", 'firestore.rules: a member entry has exactly the one role');
   check(fsFn('isBoundMemberPassword') === "function isBoundMemberPassword(d) { return isMemberEntry(d) && isBoundAccount(d.get('boundUid', '')) && d.get('passwordSet', false) == true && (d.get('googleSub', '') == '' || isTiedGoogleId(d.get('googleSub', '')));",
-    'firestore.rules: a password counts only on a member entry\'s bound account, with a server-set password');
+    'firestore.rules: a password counts on a member entry\'s bound account, with a server-set password');
   check(stFn('isBoundMemberPassword') === "function isBoundMemberPassword(d) { return d.get('roles', []) == ['member'] && isBoundAccount(d.get('boundUid', '')) && d.get('passwordSet', false) == true && (d.get('googleSub', '') == '' || isTiedGoogleId(d.get('googleSub', '')));",
     'storage.rules: the same password arm');
   check(fsFn('boundMemberPasswordSignIn') === 'function boundMemberPasswordSignIn() { return exists(/databases/$(database)/documents/directors/$(request.auth.token.email)) && isBoundMemberPassword(myDirectorDoc());',
     'firestore.rules reads the password record off the caller\'s own directors doc, and a missing doc is a plain no');
   check(!/isMember|'member'/.test(fsFn('isKnownRole')), 'a member is not a known (staff) role');
+  // (#password-sign-in) The staff arm: never a member entry, only one the
+  // school's server marked, bound, server-set. staffToken.ts is its copy.
+  check(fsFn('isBoundStaffPassword') === "function isBoundStaffPassword(d) { return !isMemberEntry(d) && d.get('staffPassword', false) == true && isBoundAccount(d.get('boundUid', '')) && d.get('passwordSet', false) == true && (d.get('googleSub', '') == '' || isTiedGoogleId(d.get('googleSub', '')));",
+    'firestore.rules: a staff password counts only on a marked staff entry\'s bound account, with a server-set password');
+  check(stFn('isBoundStaffPassword') === "function isBoundStaffPassword(d) { return d.get('roles', []) != ['member'] && d.get('staffPassword', false) == true && isBoundAccount(d.get('boundUid', '')) && d.get('passwordSet', false) == true && (d.get('googleSub', '') == '' || isTiedGoogleId(d.get('googleSub', '')));",
+    'storage.rules: the same staff arm');
   check(!/serverConfig/.test(stRules), 'storage.rules reads no switch');
   const same: [string, string][] = [
     ['isBoundGoogleAccount', "function isBoundGoogleAccount(d) { return isBoundAccount(d.get('boundUid', '')) && isTiedGoogleId(d.get('googleSub', ''));"],
@@ -127,6 +188,14 @@ for (const provider of ['password', 'anonymous', 'custom', 'phone', 'microsoft.c
     'firestore.rules reads the record off the caller\'s own directors doc, and a missing doc is a plain no');
   check(stFn('boundGoogleSignIn') === 'function boundGoogleSignIn() { return isBoundGoogleAccount(directorDoc());',
     'storage.rules reads the record off the caller\'s own directors doc');
+  check(fsFn('boundStaffPasswordSignIn') === 'function boundStaffPasswordSignIn() { return exists(/databases/$(database)/documents/directors/$(request.auth.token.email)) && isBoundStaffPassword(myDirectorDoc());',
+    'firestore.rules reads the staff password mark off the caller\'s own directors doc, and a missing doc is a plain no');
+  check(stFn('boundStaffPasswordSignIn') === 'function boundStaffPasswordSignIn() { return isBoundStaffPassword(directorDoc());',
+    'storage.rules reads the staff password mark off the caller\'s own directors doc');
+  for (const server of ['passwordSetup', 'passwordSetupLimits']) {
+    check(!new RegExp(`match /${server}/`).test(fsRules), `firestore.rules has no match for ${server}: it is the server's alone`);
+  }
+  check(/match \/mail\/\{doc\}\s*\{ allow read, write: if false; \}/.test(fsRules), 'mail (where the link email is queued) is denied to every client');
   for (const g of [...stRules.matchAll(/function (\w+)\([^)]*\) \{[^}]*honouredSignIn\(\)[^}]*\}/g)]) {
     check(g[0].indexOf('firestore.exists(') >= 0 && g[0].indexOf('firestore.exists(') < g[0].indexOf('honouredSignIn()'), `storage.rules: ${g[1]}() checks the directors doc exists before reading the record off it`);
   }
@@ -153,7 +222,7 @@ for (const provider of ['password', 'anonymous', 'custom', 'phone', 'microsoft.c
   const readers = [...fsRules.matchAll(/function (\w+)\([^)]*\) \{([\s\S]*?)\n    \}/g)].filter(m => /myDirectorDoc\(\)/.test(m[2]));
   check(readers.length >= 5, 'found the functions that read the caller\'s directors doc');
   for (const [, name, body] of readers) {
-    if (name === 'hasRole' || name === 'boundGoogleSignIn' || name === 'boundMemberPasswordSignIn' || name === 'roleClaimValid') continue;
+    if (name === 'hasRole' || name === 'boundGoogleSignIn' || name === 'boundMemberPasswordSignIn' || name === 'boundStaffPasswordSignIn' || name === 'roleClaimValid') continue;
     check(/\b(is\w+Role|hasRole)\(/.test(body), `${name}() reads the caller's directors doc only behind a role helper`);
   }
   // roleClaimValid only compares a label; each rule that uses it asks a

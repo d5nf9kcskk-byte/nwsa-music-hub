@@ -106,7 +106,7 @@ service cloud.firestore {
         && honouredSignIn();
     }
 
-    // WHICH account signed in (#google-binding). Being on the list is not
+    // WHICH account signed in (#google-binding, #password-sign-in). Being on the list is not
     // enough by itself. The server records on each entry which sign-in
     // account is that person's (functions/src/googleBinding.ts), and a
     // sign-in is honoured only on that account:
@@ -116,13 +116,19 @@ service cloud.firestore {
     //     identity (`googleSub`). Once this is REQUIRED (the switch below),
     //     an entry with no record lets nobody in; the app asks the server to
     //     make the record at the next sign-in, by itself.
-    //   • An email-and-password sign-in (#member-sign-in, personnel orgs) is
-    //     honoured ONLY on a MEMBER entry (`roles == ['member']`), on the
-    //     account the server bound (`boundUid`), with `passwordSet` true (only
-    //     the personnel org's passwordSetup function writes either). Staff
-    //     keep Google: a password on a staff entry is refused. No switch on
-    //     this arm. The school has no member entries, so for the school this
-    //     arm is never true and every verdict is as before.
+    //   • An email-and-password sign-in is honoured on the account the
+    //     server bound (`boundUid`), with `passwordSet` true, on one of two
+    //     kinds of entry and no other:
+    //       - a MEMBER entry (#member-sign-in, personnel orgs:
+    //         `roles == ['member']`), written by the personnel org's
+    //         passwordSetup function;
+    //       - a STAFF entry the school's passwordSetup function marked
+    //         `staffPassword` (#password-sign-in, built and switched off:
+    //         nothing writes it until `features.passwordSignIn` is on).
+    //     A password on any other staff entry is refused, and AISO's
+    //     generated rules (scripts/gate-rules.mjs) drop the staff kind
+    //     entirely: there, staff keep Google. No switch on this arm.
+
     //   • Anything else (anonymous, a custom token, a provider nobody turned
     //     on deliberately) is refused. A new way of signing in gets a clause
     //     here on purpose or it gets nothing.
@@ -167,15 +173,29 @@ service cloud.firestore {
       return isBoundAccount(d.get('boundUid', ''))
         && isTiedGoogleId(d.get('googleSub', ''));
     }
-    // (#member-sign-in) The password arm: a member entry, its own account,
-    // a password the server set on it. When the entry also names a Google
-    // identity, the account must still have it (PR #244's test, for members).
+    // The password arm, two kinds of entry, one test: the entry's own
+    // account, with a password the server set on it. When the entry also
+    // names a Google identity, the account must still have it: the two
+    // belong to one person.
+    // (#member-sign-in) a member entry.
     function boundMemberPasswordSignIn() {
       return exists(/databases/$(database)/documents/directors/$(request.auth.token.email))
         && isBoundMemberPassword(myDirectorDoc());
     }
     function isBoundMemberPassword(d) {
       return isMemberEntry(d)
+        && isBoundAccount(d.get('boundUid', ''))
+        && d.get('passwordSet', false) == true
+        && (d.get('googleSub', '') == '' || isTiedGoogleId(d.get('googleSub', '')));
+    }
+    // (#password-sign-in) a staff entry the school's server marked.
+    function boundStaffPasswordSignIn() {
+      return exists(/databases/$(database)/documents/directors/$(request.auth.token.email))
+        && isBoundStaffPassword(myDirectorDoc());
+    }
+    function isBoundStaffPassword(d) {
+      return !isMemberEntry(d)
+        && d.get('staffPassword', false) == true
         && isBoundAccount(d.get('boundUid', ''))
         && d.get('passwordSet', false) == true
         && (d.get('googleSub', '') == '' || isTiedGoogleId(d.get('googleSub', '')));
@@ -267,19 +287,19 @@ service cloud.firestore {
                  .hasOnly(['name', 'assignedStudentIds', 'lessonSlots', 'lessonLogSheets', 'examRubric', 'extraEventIds']));
     }
 
-    // (#google-binding) `googleSub`, `boundUid`, `boundAt` and `passwordSet` on an
-    // entry record which sign-in account is that person's and how it may be
-    // opened. The server writes them
-    // (functions/src/googleBinding.ts) and nothing else may: no browser can
+    // (#google-binding, #password-sign-in) `googleSub`, `boundUid`, `boundAt`
+    // `passwordSet` and `staffPassword` on an entry record which sign-in account is that
+    // person's and how it may be opened. The server writes them
+    // (functions/src/googleBinding.ts, passwordSetup.ts) and nothing else may: no browser can
     // set or alter them, the Owner's included. They may only be REMOVED, and
     // only by the Owner from someone else's entry (Reset on the Directors
     // screen), which the Hub puts right the next time that person opens it.
     function bindingKept() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet']);
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword']);
     }
     function bindingOnlyRemoved() {
-      return !request.resource.data.diff(resource.data).addedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet'])
-        && !request.resource.data.diff(resource.data).changedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet']);
+      return !request.resource.data.diff(resource.data).addedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword'])
+        && !request.resource.data.diff(resource.data).changedKeys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword']);
     }
     function bindingGuard(email) {
       return bindingKept()
@@ -1917,7 +1937,7 @@ service cloud.firestore {
       // The binding record is the server's alone (see bindingGuard above):
       // no create may carry it and every update goes through the guard.
       allow create: if (isOwner()
-        && !request.resource.data.keys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet']))
+        && !request.resource.data.keys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet', 'staffPassword']))
         || (isStaff() && memberEntryOk());
       allow update: if directorEditAllowed(email) && bindingGuard(email);
       // The Owner may remove any OTHER director, but never their own

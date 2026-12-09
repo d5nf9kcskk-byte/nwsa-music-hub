@@ -1,13 +1,18 @@
 /**
- * Setting or resetting a MEMBER's password (#password-sign-in, #member-sign-in).
+ * Setting or resetting a password (#password-sign-in, #member-sign-in). ONE
+ * implementation for two kinds of entry, chosen by whoever builds the store
+ * (passwordSetupStore.ts `entries`), never by the caller:
  *
- * Ported from PR #244 (built there for staff, switched off). In a personnel
- * org (AISO) it serves the players on the Directors list as `member` entries
- * only: passwordSetupStore.ts hands this file no other kind of entry, and the
- * rules honour a password only on a member entry. Staff keep Google.
+ *   'member'  a personnel org (AISO, personnelIndex.ts): the players on the
+ *             Directors list as `member` entries only. Staff keep Google.
+ *   'staff'   the school (index.ts, PR #244): staff entries only, never a
+ *             member's. Built and switched off: the function answers nothing
+ *             until `features.passwordSignIn` is on.
  *
- * Bundled only into a personnel org's functions (personnelIndex.ts), never
- * into the school's: functions/src/index.ts does not import it.
+ * The store hands this file no entry of the other kind, so a link is never
+ * sent to, or used on, an address of the wrong kind. The rules agree
+ * (firestore.rules / storage.rules honouredSignIn; AISO's generated rules
+ * have no staff arm at all).
  *
  * One promise holds the whole design together: NOTHING ABOUT ANYONE'S
  * ACCOUNT CHANGES UNLESS SOMEONE WHO CAN READ THEIR MAIL ASKS FOR IT.
@@ -71,6 +76,12 @@ export const ADDRESS_DAILY_LIMIT = { max: 6, windowMs: 24 * 60 * 60 * 1000 };
  */
 export const GLOBAL_LIMIT = { max: 120, windowMs: 60 * 60 * 1000 };
 /**
+ * The school's staff links (#password-sign-in) keep PR #244's 60: the
+ * school's mailbox also carries lesson logs and absence answers, and a staff
+ * list never needs an orchestra's mass invitation.
+ */
+export const STAFF_GLOBAL_LIMIT = { max: 60, windowMs: 60 * 60 * 1000 };
+/**
  * How long an INVITATION works (staff sent it from Personnel). Longer than a
  * link the person asked for themselves, because a player reads the invitation
  * whenever they next read mail, not within the hour. Still one use, and a
@@ -89,6 +100,8 @@ export interface MailDoc {
 
 export interface SetupDeps {
   auth: SetupAuth;
+  /** Which kind of entry this store serves (passwordSetupStore.ts). Absent = 'member'. */
+  entries?: 'member' | 'staff';
   /** One request at a time per address, shared with the Google step (entryLock.ts). */
   lock<T>(email: string, fn: () => Promise<T>): Promise<T>;
   /** The directors doc for a lowercased address, or undefined when not listed. */
@@ -161,13 +174,20 @@ export function buildSetupMail(email: string, link: string, appName: string, inv
   return { to: [email], message: { subject, text, html } };
 }
 
-/** Sent after a password is set, so its owner hears about it even if someone else did it. No link, no password. */
-export function buildDoneMail(email: string, appName: string): MailDoc {
+/** The mailbox's hourly cap for this store's kind of entry. */
+const globalLimit = (deps: SetupDeps) => (deps.entries === 'staff' ? STAFF_GLOBAL_LIMIT : GLOBAL_LIMIT);
+
+/**
+ * Sent after a password is set, so its owner hears about it even if someone
+ * else did it. No link, no password. `tellWhom`: a player tells the office,
+ * staff tell the Owner.
+ */
+export function buildDoneMail(email: string, appName: string, tellWhom = 'the office'): MailDoc {
   const subject = `${appName}: a password was just set`;
   const lines = [
     `A password was just set for ${email} on ${appName}, using a link that was emailed to this address.`,
     'If that was you, there is nothing more to do.',
-    `If it was not you, open ${appName}, tap "Set up or reset my password" to choose a new one, and tell the office.`,
+    `If it was not you, open ${appName}, tap "Set up or reset my password" to choose a new one, and tell ${tellWhom}.`,
   ];
   return { to: [email], message: { subject, text: lines.join('\n\n'), html: lines.map(l => `<p>${escapeHtml(l)}</p>`).join('') } };
 }
@@ -182,7 +202,8 @@ async function requestNow(deps: SetupDeps, rawEmail: unknown, caller: string): P
   if (!await deps.getDirector(email)) return 'ok';
   if (!await deps.allow(limitKey('to', email), ADDRESS_LIMIT.max, ADDRESS_LIMIT.windowMs)) return 'ok';
   if (!await deps.allow(limitKey('day', email), ADDRESS_DAILY_LIMIT.max, ADDRESS_DAILY_LIMIT.windowMs)) return 'ok';
-  if (!await deps.allow(limitKey('all', 'everyone'), GLOBAL_LIMIT.max, GLOBAL_LIMIT.windowMs)) return 'ok';
+  const all = globalLimit(deps);
+  if (!await deps.allow(limitKey('all', 'everyone'), all.max, all.windowMs)) return 'ok';
   await issueLink(deps, email);
   return 'ok';
 }
@@ -200,6 +221,26 @@ async function issueLink(deps: SetupDeps, email: string, invite = false): Promis
 }
 
 export type StaffSendOutcome = 'sent' | 'not-listed' | 'limited';
+export type OwnerSendOutcome = StaffSendOutcome;
+
+/**
+ * (#password-sign-in, the school) The Owner sends one listed staff member a
+ * link (Directors screen). It is the same link by the same email, and it too
+ * changes nothing until the person uses it. It is an ordinary one-hour link,
+ * not an invitation. It does not count against that inbox's hourly and daily
+ * caps: those can be used up by anyone asking in the person's name, and the
+ * Owner is who a person turns to when that has happened. The caller
+ * (index.ts) has already established that it IS the Owner asking. The whole
+ * mailbox's cap still applies.
+ */
+export async function ownerSendLink(deps: SetupDeps, rawEmail: unknown): Promise<OwnerSendOutcome> {
+  const email = normaliseEmail(rawEmail);
+  if (!looksLikeEmail(email) || !await deps.getDirector(email)) return 'not-listed';
+  const all = globalLimit(deps);
+  if (!await deps.allow(limitKey('all', 'everyone'), all.max, all.windowMs)) return 'limited';
+  await issueLink(deps, email);
+  return 'sent';
+}
 
 /**
  * Staff invite one listed player (Personnel → the person → Invite). It is the
@@ -213,7 +254,8 @@ export type StaffSendOutcome = 'sent' | 'not-listed' | 'limited';
 export async function staffSendLink(deps: SetupDeps, rawEmail: unknown): Promise<StaffSendOutcome> {
   const email = normaliseEmail(rawEmail);
   if (!looksLikeEmail(email) || !await deps.getDirector(email)) return 'not-listed';
-  if (!await deps.allow(limitKey('all', 'everyone'), GLOBAL_LIMIT.max, GLOBAL_LIMIT.windowMs)) return 'limited';
+  const all = globalLimit(deps);
+  if (!await deps.allow(limitKey('all', 'everyone'), all.max, all.windowMs)) return 'limited';
   await issueLink(deps, email, true);
   return 'sent';
 }
@@ -306,6 +348,6 @@ export async function completeSetup(
   if (outcome !== 'recorded') return outcome;
   // Tell the person, at the address the link went to. If the notice cannot
   // be sent the password is still set; that is not a reason to fail.
-  try { await deps.sendMail(buildDoneMail(email, deps.appName)); } catch { /* the password stands */ }
+  try { await deps.sendMail(buildDoneMail(email, deps.appName, deps.entries === 'staff' ? 'the Owner' : 'the office')); } catch { /* the password stands */ }
   return { status: 'done', email };
 }

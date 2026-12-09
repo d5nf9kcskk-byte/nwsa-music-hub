@@ -1,6 +1,6 @@
 /**
- * The app's side of setting a player's password (#member-sign-in, ported from
- * PR #244's #password-sign-in): three calls
+ * The app's side of setting a password (#password-sign-in for staff at the
+ * school, switched off; #member-sign-in for players): calls
  * to the `passwordSetup` Cloud Function and nothing else. The app never
  * creates an account and never sets a password itself; the server does both,
  * and only for someone holding the link from their own inbox
@@ -53,6 +53,13 @@ async function call(body: Record<string, string>, idToken = ''): Promise<SetupAn
 
 /** Ask for the link. The answer is the same whether or not the address is on the staff list. */
 export const requestPasswordLink = (email: string) => call({ action: 'request', email });
+
+/**
+ * The Owner has the Hub email one listed person their link (Directors
+ * screen). `idToken` is the Owner's own sign-in; the server checks it.
+ */
+export const ownerSendPasswordLink = (idToken: string, email: string) =>
+  call({ action: 'owner-send', email }, idToken);
 
 /**
  * Staff invite one listed player (Personnel). `idToken` is the staff

@@ -42,7 +42,8 @@
     "absenceReport": false,
     "personnel": true,
     "bannerDrafter": false,
-    "googleConfirm": true
+    "googleConfirm": true,
+    "passwordSignIn": false
   },
   "program": {
     "missionStatement": "",

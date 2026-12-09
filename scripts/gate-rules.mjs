@@ -70,6 +70,11 @@ const firestoreRoles = [
   ['allow create: if (isKnownRole() || isChaperoneRole() || isMember())',
    'allow create: if (isPersonnelRole() || isLibrarianRole() || isKnownRole() || isChaperoneRole() || isMember())', 1],
 ];
+// (#password-sign-in) The school's staff-password arm, switched off there,
+// is not in AISO's rules at all: in a personnel org a password counts on a
+// member entry only, and staff keep Google (#member-sign-in).
+const STAFF_PASSWORD_ARM = ['(boundMemberPasswordSignIn() || boundStaffPasswordSignIn())', 'boundMemberPasswordSignIn()', 1];
+firestoreRoles.push(STAFF_PASSWORD_ARM);
 function aisoRoles(s) {
   for (const [from, to, n] of firestoreRoles) {
     const got = s.split(from).length - 1;
@@ -109,6 +114,7 @@ const storageRoles = [
       allow read: if isStaff();`, `    match /members/parts/{pieceId}/{file} {
       allow read: if isStaff() || isLibrarian();`, 1],
 ];
+storageRoles.push(STAFF_PASSWORD_ARM);
 function aisoStorageRoles(s) {
   for (const [from, to, n] of storageRoles) {
     const got = s.split(from).length - 1;
