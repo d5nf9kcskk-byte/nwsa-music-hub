@@ -247,3 +247,11 @@
   --hub2-spring: cubic-bezier(.34, 1.56, .64, 1);
   --hub2-spring-ms: 320ms;
 }
+
+/* ── The header clears the notch / Dynamic Island ──
+   Staff screens get this from the dark .dir-panel-banner above the header;
+   the player page has no banner, so its header sat under the Island
+   (Grant, 2026-12-08, iPhone simulator). */
+:root .dir-app.dir-member:not([aria-modal] *) > .dir-header.dir-header {
+  margin-top: calc(9px + env(safe-area-inset-top));
+}

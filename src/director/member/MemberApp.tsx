@@ -111,6 +111,11 @@ const dayLabel = (d: string) => formatDate(d, { weekday: 'long', month: 'long', 
 export default function MemberApp({ user, signOut, preview }: { user: User; signOut: () => void; preview?: MemberView }) {
   const { view, error } = useMemberView(preview);
   useEffect(() => { if (!preview) recordActivity('member.open'); }, [preview]);
+  // Typing the password scrolls the whole document up for the keyboard; the
+  // page then swaps to this one (100dvh, overflow hidden), which can't scroll
+  // the document back, so the header stayed under the Dynamic Island
+  // (Grant, 2026-12-08, iPhone simulator).
+  useEffect(() => { if (!preview) window.scrollTo(0, 0); }, [preview]);
   const today = todayStr();
   const until = useMemo(() => {
     const d = new Date(`${today}T12:00:00`);
