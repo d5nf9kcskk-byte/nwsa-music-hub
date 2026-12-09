@@ -656,7 +656,8 @@ export default function DirectorApp() {
             <div className="dir-rail-brand">
               <img src={`${import.meta.env.BASE_URL}${ORG.markFile}`} alt={ORG.orgShortName} />
               <span className="dir-rail-brand-name">{ORG.appName}</span>
-              <span className="dir-panel-tag">{__ORG_PERSONNEL__ ? panelName(me) : 'Director Panel'}</span>
+              {/* AISO: the dark strip above already names the panel; once is enough. */}
+              {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag">Director Panel</span>}
             </div>
             <nav aria-label={__ORG_PERSONNEL__ ? 'Admin navigation' : 'Director navigation'} style={{ display: 'contents' }}>
               {(__ORG_PERSONNEL__ ? NAV_TOP.filter(i => scopedTab(me, i.id) === i.id) : NAV_TOP).map(({ id, label, Icon }) => (
@@ -742,7 +743,7 @@ export default function DirectorApp() {
               <div>
                 <div className="dir-header-title">{title}</div>
                 <div className="dir-header-sub">
-                  <span className="dir-panel-tag">{__ORG_PERSONNEL__ ? panelName(me) : 'Director Panel'}</span> {ORG.appName}
+                  {__ORG_PERSONNEL__ ? null : <span className="dir-panel-tag">Director Panel</span>} {ORG.appName}
                 </div>
               </div>
             </div>
