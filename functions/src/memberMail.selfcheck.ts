@@ -86,6 +86,9 @@ const alert = src.slice(src.indexOf('async function alertOffice'), src.indexOf('
 assert(alert.includes('ORG.contactEmail') && alert.includes('db.runTransaction(') && alert.includes('officeAlerts/${personnelId}') && alert.includes('withinCap(used, 1)') && alert.includes('nudgeDue(stamp.get('),
   'the office alert claims one per-player stamp and its place in the whole cap in one transaction');
 assert(!/takeCap\(|nudgedAt/.test(alert), 'the alert neither stops at the reserve nor reads the player\'s nudge stamp');
+const inTx = alert.slice(alert.indexOf('db.runTransaction('));
+assert(/tx\.get\(mailRef\)/.test(inTx) && /tx\.set\(mailRef, mail\)/.test(inTx) && !/\.create\(/.test(alert),
+  'the mail doc is written in the same transaction as the stamp and the cap: all or nothing');
 assert(!/m\.text|lastText|\.note\b|label/.test(alert), 'the office alert is built from no message or request text');
 const memberPath = src.slice(src.indexOf("if (m.from === 'member')"), src.indexOf("if (!nudgeDue(thread?.nudgedAt"));
 assert(/alertOffice\(db, personnelId, /.test(memberPath) && !/nudgedAt|staffNudgedAt/.test(memberPath), "a player's message alerts through the shared stamp, never the player's nudgedAt");

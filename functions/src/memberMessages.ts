@@ -25,7 +25,9 @@
  * `nudgedAt`, so neither silences the other.
  *
  * Every mail here counts against the same daily cap as the broadcasts. The
- * last OFFICE_RESERVE of it is for the office's alerts only.
+ * last OFFICE_RESERVE of it is for the office's alerts only (the Hub's own
+ * count; Gmail's daily limit also counts invitations, which are counted
+ * elsewhere, so it is not a guarantee).
  *
  * Every send is a press: nothing here fires from a save. Logged, never
  * rethrown: a retried trigger is a player receiving a message twice.
@@ -59,32 +61,32 @@ async function takeCap(db: Firestore, n: number): Promise<boolean> {
 /**
  * One email to the office's own inbox saying a player wrote or asked, with no
  * text. One stamp per player (`officeAlerts/{personnelId}`, server only),
- * shared by messages and requests, is claimed in the same transaction as the
- * mail's place in the day (the whole cap, reserve included): at most one
- * alert per player every two hours, however many arrive at once.
+ * shared by messages and requests, the mail's place in the day (the whole
+ * cap, reserve included) and the `mail` doc itself are written in ONE
+ * transaction: all or nothing, so a claimed alert is always a queued email.
+ * At most one alert per player every two hours, however many arrive at once.
  */
 async function alertOffice(db: Firestore, personnelId: string, mailId: string, person: Record<string, unknown>, kind: OfficeAlertKind, now: number): Promise<boolean> {
   const to = String(ORG.contactEmail ?? '').trim();
   if (!EMAIL_RE.test(to)) return false;
-  const stampRef = db.doc(`officeAlerts/${personnelId}`);
-  const capRef = db.doc(`memberMailCaps/${capDay(now)}`);
-  const claimed = await db.runTransaction(async tx => {
-    const stamp = await tx.get(stampRef);
-    const used = Number((await tx.get(capRef)).get('count') ?? 0);
-    const next = withinCap(used, 1);
-    if (!nudgeDue(stamp.get('at'), now) || next === null) return false;
-    tx.set(capRef, { count: next, expireAt: expireIn(3 * 86_400_000) });
-    tx.set(stampRef, { at: now, expireAt: expireIn(86_400_000) });
-    return true;
-  });
-  if (!claimed) return false;
   const mail = buildOfficeAlertMail({
     to, playerName: displayName(String(person.name ?? '')), kind, appName: ORG.appName,
     url: hubLink(ORG.publicUrl, kind === 'message' ? 'messages' : 'requests'), now,
   });
-  try { await db.doc(`mail/${mailId}`).create(mail); }
-  catch (e) { if ((e as { code?: unknown } | null)?.code !== ALREADY_EXISTS) throw e; }
-  return true;
+  const stampRef = db.doc(`officeAlerts/${personnelId}`);
+  const capRef = db.doc(`memberMailCaps/${capDay(now)}`);
+  const mailRef = db.doc(`mail/${mailId}`);
+  return db.runTransaction(async tx => {
+    const stamp = await tx.get(stampRef);
+    const used = Number((await tx.get(capRef)).get('count') ?? 0);
+    const queued = (await tx.get(mailRef)).exists;
+    const next = withinCap(used, 1);
+    if (queued || !nudgeDue(stamp.get('at'), now) || next === null) return false;
+    tx.set(capRef, { count: next, expireAt: expireIn(3 * 86_400_000) });
+    tx.set(stampRef, { at: now, expireAt: expireIn(86_400_000) });
+    tx.set(mailRef, mail);
+    return true;
+  });
 }
 
 async function refuse(ref: FirebaseFirestore.DocumentReference, reason: string) {

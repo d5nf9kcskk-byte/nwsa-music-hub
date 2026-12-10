@@ -450,6 +450,8 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
     const link = { id: linkId, ...snap.data() } as SheetLink;
     // The sheet's side of a clash: when this tab last rang the doorbell, one
     // server time for every row (sheetDoorbell.ts). The Hub wins a tie.
+    // Accepted: a ring at the moment of a genuine two-sided edit (both sides
+    // changed one cell within seconds) gives that clash to the sheet.
     const editAt = Number((await db.doc(`sheetRings/${ringKey(link.spreadsheetId, link.sheetId)}`).get()).get('editAt') ?? 0);
     const sheetAt = (ids: string[]) => Object.fromEntries(ids.map(id => [id, editAt]));
     let note: string, ok = true, title: string | undefined, tabs: Tab[] | undefined, problems: SheetEdits['problems'] = [];

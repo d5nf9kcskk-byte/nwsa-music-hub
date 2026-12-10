@@ -13,7 +13,7 @@
  * cell values and no sign-in. On every edit, paste, row insert or delete it
  * tells the Hub "this workbook (or this tab) changed", and nothing else; the
  * Hub then reads the sheet itself, a few seconds later, and syncs both ways.
- * Every five minutes it rings once more, so nothing is missed. The Hub acts
+ * Every five minutes it rings once for the whole workbook, so nothing is missed. The Hub acts
  * only on tabs already linked in the Hub, so a ring for any other tab
  * (Sheet1) does nothing.
  *
@@ -51,10 +51,12 @@ function edited(e) {
   post_(e.range.getSheet().getSheetId());
 }
 
-/** Rows or columns added or removed, a sort, a new tab: ring for the whole workbook. */
+/** Rows or columns added or removed, a sort, a new tab: ring for the tab in front (the whole workbook if none). */
 function changed(e) {
   if (e && (e.changeType === 'FORMAT' || e.changeType === 'EDIT')) return; // edits ring through edited()
-  post_(null);
+  var sheet = null;
+  try { sheet = e.source.getActiveSheet(); } catch (err) { sheet = null; }
+  post_(sheet ? sheet.getSheetId() : null);
 }
 
 function ring() { return post_(null); }

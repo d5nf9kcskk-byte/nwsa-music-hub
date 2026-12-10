@@ -77,8 +77,10 @@ setup script's) still goes red at the publish step, on purpose.
       that inbox (no message text, only who wrote and a link to the Admin
       Panel), at most once every two hours per player, messages and requests
       together. It is the only signal the office gets outside the Hub. The
-      last 25 of the day's 300 emails are kept for these alerts, so a day of
-      broadcasts cannot crowd one out.
+      last 25 of the Hub's 300 emails a day are kept for these alerts, so
+      broadcasts cannot use them up. Gmail's own daily limit also counts the
+      invitation emails, which the Hub counts separately, so on a heavy
+      invitation day Gmail can still refuse one.
 
 ## Publishing the site by hand (Nov 2026; a fallback since Dec 2026)
 

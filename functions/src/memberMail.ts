@@ -22,7 +22,10 @@ export const BODY_MAX = 5000;
  *  invitations (passwordSetup, 120 an hour) share that account. */
 export const DAILY_CAP = 300;
 /** The slice of DAILY_CAP only the office's alerts may use (a player wrote or
- *  asked for something), so a day of broadcasts can never crowd one out. */
+ *  asked for something), so a day of broadcasts cannot use up the Hub's own
+ *  count before an alert. Not a promise against Gmail's own daily limit: the
+ *  invitations (passwordSetup) go through the same account and are counted
+ *  elsewhere, so on a heavy invitation day Gmail can still refuse an alert. */
 export const OFFICE_RESERVE = 25;
 /** One request may not reach more people than this (a roster is ~85). */
 export const MAX_RECIPIENTS = 200;

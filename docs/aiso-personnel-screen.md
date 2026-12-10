@@ -181,13 +181,18 @@ From Google's own docs (Nov 2026):
   Hub already registered for that workbook id. A workbook id no `sheetLinks`
   record names gets nothing done and nothing written, anything else a ring
   asks for is refused, and every ring gets the same answer at once, linked or
-  not. The pass itself runs in the background (`sheetRingPass`, a trigger on
-  `sheetRingQueue/`), one at a time per tab and at most one every five
-  seconds: a ring while one is booked or running only says one more is owed.
-  At most 500 passes a day per workbook (`sheetRingDays/`). Each tab's stamp
-  (`sheetRings/`) is a fixed handful of fields, so rings cannot make it grow.
-  None of the three is matched by any rule. Logic:
-  `functions/src/sheetDoorbell.ts`.
+  not, and so does a ring the Hub could not record. The pass itself runs in
+  the background (`sheetRingPass`, a trigger on `sheetRingQueue/`, five
+  minutes at most), one at a time per lane, and each booked pass runs once.
+  A ring for one tab: at most one pass every five seconds, a ring while one is
+  booked or running only says one more is owed, and at most 500 a day per
+  workbook (`sheetRingDays/`). The five-minute heartbeat rings for the whole
+  workbook: its own lane, at most one pass every four minutes, never counted
+  against the 500, so however the day's passes go, the sync never falls
+  behind the five-minute rhythm. A row added or removed, or a sort, rings for
+  the tab in front. Each stamp (`sheetRings/`) is a fixed handful of fields,
+  so rings cannot make it grow. None of the three is matched by any rule.
+  Logic: `functions/src/sheetDoorbell.ts`.
 - **No echo.** The Hub's writes to the sheet go through the Sheets API, which
   never fires the workbook's triggers. The sheet's writes to the Hub do fire
   the Firestore triggers, so a pass records the commit time of each document
@@ -260,7 +265,9 @@ Grant's "Step 4 in the sheet" (below, Tab-per-area decisions), built:
   reads the tab and writes. Two people typing in the same cell within those
   seconds is a clash: **the later edit wins** (the sheet's time is the server's
   time of that tab's latest ring, one time for the whole tab; the Hub's comes
-  from its records; a tie, or a tab that never rang, is the Hub's). The status
+  from its records; a tie, or a tab that never rang, is the Hub's). Accepted:
+  a ring at the moment of a genuine two-sided edit gives that clash to the
+  sheet. The status
   line counts clashes.
 - **Refused, and put back**: anything shaped like a tax ID, a word in Seat, a
   fee on a signed, void or season contract, and deleting the row of a player
@@ -313,7 +320,8 @@ refusals, row deletes, Google's refusals in words).
 `functions/src/sheetDoorbell.selfcheck.ts` pins the doorbell: an unregistered
 workbook or tab gets no pass and no write, every ring gets the same answer, a
 ring that asks for anything else is refused, nothing a ring sends is stored,
-one pass at a time per tab, the gap, and the daily ceiling.
+one pass at a time per lane, each booked pass run once, the gap, the daily
+ceiling, and the heartbeat's own uncounted lane.
 
 ## Doubling and cartage (2026-11-29, #doubling)
 

@@ -29,9 +29,9 @@
  * Nothing else in index.ts is exported here: the feeds, check-in, tallies,
  * student mail, push and the drafter are the school's.
  */
-import { https, firestore } from 'firebase-functions/v1';
+import { https, firestore, runWith } from 'firebase-functions/v1';
 import { pushAll, linkChanged, ring, stamp } from './sheetPush.ts';
-import { doorbell, runKick } from './sheetDoorbell.ts';
+import { PASS_TIMEOUT_S, doorbell, runKick } from './sheetDoorbell.ts';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getAppCheck } from 'firebase-admin/app-check';
@@ -94,8 +94,8 @@ export const sheetEdited = https.onRequest(async (req, res) => {
   }
 });
 
-/** The doorbell's pass, one at a time per tab (sheetDoorbell.ts `runKick`). */
-export const sheetRingPass = firestore.document('sheetRingQueue/{key}').onWrite((change, ctx) => {
+/** The doorbell's pass, one at a time per lane (sheetDoorbell.ts `runKick`). Its timeout is the one LEASE_MS is built from. */
+export const sheetRingPass = runWith({ timeoutSeconds: PASS_TIMEOUT_S }).firestore.document('sheetRingQueue/{key}').onWrite((change, ctx) => {
   if (!change.after.exists) return null;
   const db = getFirestore();
   return runKick(db, ctx.params.key, change.after.data(), (id, tab) => ring(db, id, tab));

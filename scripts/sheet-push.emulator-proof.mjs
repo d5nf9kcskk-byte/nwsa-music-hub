@@ -230,7 +230,7 @@ const stateBefore = JSON.stringify((await db.doc(`sheetState/${LINK}`).get()).da
 for (let i = 0; i < 40; i++) await doorbell(db, { spreadsheetId: SHEET, sheetId: GID, ids: Array.from({ length: 200 }, (_, j) => `p${i}x${j}`), sheetAt: { pAda: 9e15 } });
 const [ringKeys, ringSize] = await shape(`sheetRings/${KEY}`);
 check(`forty rings: one pass booked, the stamp a fixed handful of fields (${ringKeys}, ${ringSize} bytes)`,
-  ringKeys === 'editAt,lease,leaseUntil,owed,startAt' && ringSize < 200 && JSON.stringify((await db.doc(`sheetState/${LINK}`).get()).data()) === stateBefore
+  ringKeys === 'editAt,lease,leaseUntil,owed,ran,startAt' && ringSize < 200 && JSON.stringify((await db.doc(`sheetState/${LINK}`).get()).data()) === stateBefore
   && (await db.collection('sheetRingQueue').get()).size === 1);
 check('and they drain to Up to date, one pass at a time', /^Up to date/.test((await drain())[0]) && (await db.doc(`sheetRings/${KEY}`).get()).data().leaseUntil === 0);
 // A clash, both sides on one cell: the later edit wins, and the sheet's time is the tab's ring.
