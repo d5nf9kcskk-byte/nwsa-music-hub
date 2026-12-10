@@ -1347,7 +1347,14 @@ for them), `boundUid` (the one Hub sign-in account that goes with it),
   switch script (`isConfirmed` there) and the Directors screen
   (`isConfirmed` in `useDirectors.ts`) both use it. Turning the switch on
   counts EVERYONE listed, so an unused entry makes it refuse; remove the
-  entry rather than forcing it.
+  entry rather than forcing it. Player entries (roles exactly `['member']`,
+  #member-sign-in) are not counted: they sign in with a password and the
+  Directors screen does not list them. The school has none.
+- **The switch runs for AISO too** (Dec 2026): *Require Google Ties* takes a
+  project (`nwsa-hub`, the default, or `aisymphony-hub`). AISO's run uses
+  AISO's own key with `EXPECT_PROJECT`, and aborts if the key is for any
+  other project. It, and *Deploy AISO functions*, refuse to run from
+  anything but `main`.
 - **Storage and the functions always require the record, with no switch.** A
   Storage rule may look at only two Firestore documents and these already use
   both, and both exist only for the school's project. So a person with no
@@ -1467,7 +1474,9 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `functions/src/personnelIndex.ts` with `node functions/build-org.mjs <org>`
   (its config swapped in for nwsa.json) and deploys with
   `firebase deploy --config firebase.aiso.json`. NEVER deploy a personnel org
-  with firebase.json: its predeploy builds the school's bundle.
+  with firebase.json: its predeploy builds the school's bundle. For AISO the
+  *Deploy AISO functions* workflow (`deploy-functions-aiso.yml`, run by hand
+  from `main`) does exactly that, after the self-checks.
 - Client: gated on `__ORG_PERSONNEL__` and loaded lazily (`MemberSignIn`,
   `member/MemberApp`), so the school's dist is byte-identical. Fixtures:
   `?role=member` shows the second flute's home.
@@ -1544,8 +1553,16 @@ link itself (steps 3 to 5) is not built yet.
   updatedAt; a tie is the Hub's). A pass compares STATE, so a missed wake-up
   loses nothing. The sheet wakes it through the workbook script
   `docs/aiso-sheet-sync.gs` (installable onEdit/onChange + every 5 min) →
-  `sheetEdited` (Owner/Director's Google token, checked at tokeninfo); it
-  sends no cells, the pass re-reads the tab. No echo: Sheets API writes never
+  `sheetEdited`, a DOORBELL (`functions/src/sheetDoorbell.ts`, Dec 2026). A
+  ring carries only a workbook id and a tab id; it sends no cells and no
+  identity, and the pass re-reads the tab. Tabs are linked in the Hub only,
+  never from the sheet. Every well-formed ring gets the same answer; a
+  workbook no `sheetLinks` doc names gets nothing. Passes run in the
+  background (`sheetRingPass`), one at a time per lane: a tab lane at most
+  one per 5 s and 500 a day per workbook, the whole-workbook heartbeat lane
+  at most one per 4 minutes and never counted, so the sync never falls
+  behind its five-minute rhythm. The ring's server time is the sheet's side
+  of a clash. Pinned by `sheetDoorbell.selfcheck.ts`. No echo: Sheets API writes never
   fire the workbook's triggers, and the Hub's own writes are skipped by
   commit time (`sheetState.echo`). Typed rows become players (roster name
   once = join) with a Draft contract; a deleted row voids (draft: deletes);
@@ -1623,6 +1640,16 @@ link itself (steps 3 to 5) is not built yet.
   hours per thread, inside the same daily cap. Messages is the personnel
   org's `messages` tab (the public Contact Us inbox is its "Website form"
   pane), so there is no new tab and no new nav row.
+- **The office hears about it** (Dec 2026). A player's message
+  (`officeMessageSent`) or new request (`memberRequestFiled`) sends the
+  office (`contactEmail`) a short email with no text, linking to Messages or
+  Requests. One stamp per player (`officeAlerts/{personnelId}`, server only)
+  covers both, so at most one alert per player every two hours. The stamp,
+  the day's count and the `mail` doc are written in ONE transaction. The
+  last `OFFICE_RESERVE` (25) of the daily cap is the office's: broadcasts and
+  nudges stop at 275. That is the Hub's own count, not a promise against
+  Gmail's limit, which also counts invitations. The staff phone menu shows a
+  dot while something waits.
 - **Section chat links.** `sectionLinks/<slug of the section>` holds one
   optional https link (WhatsApp, WeChat, GroupMe...). Staff write; any player
   can read them all (a link is only as private as its members), and the app

@@ -783,6 +783,12 @@ runs:
       run: node --experimental-strip-types functions/src/memberMail.selfcheck.ts
       shell: bash
 
+    # The workbook's doorbell (#aiso-personnel step 4): a ring carries no
+    # data, an unlinked workbook gets nothing, and the sync keeps its rhythm.
+    - name: Check the sheet doorbell
+      run: node --experimental-strip-types functions/src/sheetDoorbell.selfcheck.ts
+      shell: bash
+
     - name: Check the messages screens' small rules
       run: node --experimental-strip-types src/director/office/officeCore.selfcheck.ts
       shell: bash
