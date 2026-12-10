@@ -34,23 +34,83 @@ export function seatLabel(p: Pick<Personnel, 'section' | 'instrument' | 'seat'>)
   return `Part ${p.seat}`;
 }
 
+type Service = Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'> & Partial<Pick<CalendarEvent, 'type' | 'status'>>;
+
 /** Who a service calls, by contract: a contract that names services
  *  (`eventIds`) calls its person to exactly those; one that names none is a
  *  season contract and calls them to every service of its ensembles inside
- *  its dates (a contract with no ensemble calls nobody). Void contracts call nobody. */
-export function calledIds(contracts: Contract[], service: Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'>): Set<string> {
+ *  its dates (a contract with no ensemble calls nobody). Void contracts call nobody.
+ *  A contract that names concerts only also calls its person to the
+ *  rehearsals before each (`leadsUpTo`), which needs `events` to know what a
+ *  named id is; without `events` every contract is taken as written. */
+export function calledIds(contracts: Contract[], service: Service, events?: readonly Service[]): Set<string> {
   const out = new Set<string>();
-  for (const c of contracts) if (contractCovers(c, service)) out.add(c.personnelId);
+  for (const c of contracts) if (contractCovers(c, service, events)) out.add(c.personnelId);
   return out;
 }
 
 /** Does this one contract call its player to this service? (calledIds' test.) */
-export function contractCovers(c: Contract, service: Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'>): boolean {
+export function contractCovers(c: Contract, service: Service, events?: readonly Service[]): boolean {
   if (c.status === 'Void') return false;
-  if (c.eventIds?.length) return c.eventIds.includes(service.id);
-  return Boolean(c.ensembleIds?.some(id => service.ensembleIds.includes(id)))
+  if (c.eventIds?.length) return c.eventIds.includes(service.id) || (!!events && leadsUpTo(c, service, events));
+  return Boolean(c.ensembleIds?.some(id => (service.ensembleIds ?? []).includes(id)))
     && (!c.startDate || c.startDate <= service.date)
     && (!c.endDate || service.date <= c.endDate);
+}
+
+/**
+ * "+ Add player", a typed sheet row and the importer write a contract that
+ * names the concert alone, and a player on one plays its rehearsals too. So
+ * when EVERY named id is a concert in `events`, a rehearsal (the dress is a
+ * rehearsal) that shares an ensemble with a named concert is covered when it
+ * falls on or before that concert and after the rehearsal's own ensembles'
+ * previous concert. With no previous concert the window starts at the
+ * contract's `startDate` when that is earlier than the concert (those writers
+ * set it to the concert's own date, which is no floor), else
+ * `LEAD_UP_FLOOR_DAYS` before the concert. A contract naming any rehearsal,
+ * or an id `events` does not hold, is taken as written: the office picked
+ * those services on purpose. Pay never reads this; a contract's money is its
+ * own stored rate and quantity.
+ */
+// ponytail: a fixed 8 weeks; a first concert whose rehearsals start earlier
+// loses the earliest ones. Upgrade: an org setting, or an earlier startDate.
+export const LEAD_UP_FLOOR_DAYS = 56;
+
+function daysBefore(date: string, days: number): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+function leadsUpTo(c: Contract, service: Service, events: readonly Service[]): boolean {
+  if (service.type !== 'Rehearsal') return false;
+  const named = (c.eventIds ?? []).map(id => events.find(e => e.id === id));
+  if (named.some(k => k?.type !== 'Concert')) return false;
+  const mine = service.ensembleIds ?? [];
+  const sharesMine = (e: Service) => (e.ensembleIds ?? []).some(id => mine.includes(id));
+  return named.some(k => {
+    if (!sharesMine(k!) || service.date > k!.date) return false;
+    const before = events.filter(e => e.type === 'Concert' && e.status !== 'Cancelled' && e.date < k!.date && sharesMine(e));
+    if (before.length) return before.every(e => e.date < service.date);
+    const floor = c.startDate && c.startDate < k!.date ? c.startDate : daysBefore(k!.date, LEAD_UP_FLOOR_DAYS);
+    return service.date >= floor;
+  });
+}
+
+/** Should Invite wait on a Draft? Only for a player with no sign-in yet: one
+ *  who already has one keeps "Send the invitation again" and the new
+ *  password link whatever their contracts say. */
+export function draftBlocksInvite(contracts: readonly Pick<Contract, 'status' | 'endDate'>[], hasSignIn: boolean, today: string): boolean {
+  return !hasSignIn && waitsOnDraft(contracts, today);
+}
+
+/** Would an invitation open onto an empty Hub? True when the player's
+ *  contracts still to come (not Void, ending today or later, or undated)
+ *  include a Draft and none the player can see (Sent or later). A player
+ *  sees no Draft (memberView), so they would open no calls and no contract. */
+export function waitsOnDraft(contracts: readonly Pick<Contract, 'status' | 'endDate'>[], today: string): boolean {
+  const coming = contracts.filter(c => c.status !== 'Void' && (!c.endDate || c.endDate >= today));
+  return coming.some(c => c.status === 'Draft') && coming.every(c => c.status === 'Draft');
 }
 
 /** The roll's marks (#aiso-roll): exception-only, unmarked is present. */

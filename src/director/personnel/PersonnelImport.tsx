@@ -6,15 +6,16 @@ import { trackWrite } from '../writeStatus';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
 import { looksBinary } from '../roster/rosterCsv';
-import { musicEnsembles } from '../utils';
-import type { Ensemble } from '../types';
+import { formatDate, musicEnsembles } from '../utils';
+import type { CalendarEvent, Ensemble } from '../types';
 import { planPersonnelImport } from './importPlan';
 import { writeImport } from './importWrite';
 import { formatCents } from './contractMoney';
 
 /**
  * Bring a spreadsheet of players in (#personnel): personnel doc, private
- * contact doc, and a Draft contract for every row that has a fee. Paste or
+ * contact doc, and a Draft contract for the picked concert for every row
+ * that has a fee. Paste or
  * choose a file, read the preview, then import. What is refused and why is
  * importPlan.ts's job; this file only shows it and writes the plan.
  *
@@ -24,21 +25,26 @@ import { formatCents } from './contractMoney';
 
 interface Props {
   ensembles: Ensemble[];
+  /** Coming concerts, soonest first: a fee drafts a contract for the one picked. */
+  concerts: CalendarEvent[];
   existingNames: string[];
   onClose: () => void;
 }
 
-export function PersonnelImport({ ensembles, existingNames, onClose }: Props) {
+export function PersonnelImport({ ensembles, concerts, existingNames, onClose }: Props) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   const choices = musicEnsembles(ensembles);
   const [text, setText] = useState('');
   const [ensembleId, setEnsembleId] = useState(choices[0]?.id ?? '');
+  const [concertId, setConcertId] = useState(concerts[0]?.id ?? '');
+  const concert = concerts.find(c => c.id === concertId) ?? null;
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState('');
   const [error, setError] = useState('');
 
   const plan = useMemo(() => (text.trim() && !looksBinary(text) ? planPersonnelImport(text, existingNames) : null), [text, existingNames]);
-  const drafts = plan?.people.filter(p => p.feeCents != null).length ?? 0;
+  const fees = plan?.people.filter(p => p.feeCents != null).length ?? 0;
+  const drafts = concert ? fees : 0;
 
   async function readFile(f: File | undefined) {
     if (!f) return;
@@ -56,7 +62,7 @@ export function PersonnelImport({ ensembles, existingNames, onClose }: Props) {
     setError('');
     const stamp = { updatedAt: Date.now(), updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole() };
     try {
-      await writeImport(dbRef, plan.people, ensembleId, stamp, batch => trackWrite('Roster import', () => batch.commit()));
+      await writeImport(dbRef, plan.people, ensembleId, concert, stamp, batch => trackWrite('Roster import', () => batch.commit()));
       setDone(`Imported ${plan.people.length} ${plan.people.length === 1 ? 'person' : 'people'}${drafts ? ` and ${drafts} draft contracts` : ''}.`);
       setText('');
     } catch (e) {
@@ -78,7 +84,8 @@ export function PersonnelImport({ ensembles, existingNames, onClose }: Props) {
           <p className="dir-field-hint">
             A CSV with a heading row. Recognized: Name (or First and Last), Instrument, Section, Seat, Status (“sub”),
             Email, Phone, Address, Pay method, Zelle / Venmo / PayPal / Handle, W-9, Position, Fee, Services. Any other
-            column is kept as a note. A Fee makes a Draft contract: per service when Services is given, otherwise one flat sum.
+            column is kept as a note. A Fee makes a Draft contract for the concert picked below: per service when Services is
+            given, otherwise one flat sum. It calls them to that concert and its rehearsals, not to every service.
             Never put a Social Security, tax id or bank number in the file: those are refused.
           </p>
           {choices.length > 0 && (
@@ -90,6 +97,13 @@ export function PersonnelImport({ ensembles, existingNames, onClose }: Props) {
               </select>
             </div>
           )}
+          <div className="dir-field">
+            <label className="dir-label" htmlFor="pers-import-concert">Fees are for</label>
+            <select id="pers-import-concert" className="dir-select" value={concertId} onChange={e => setConcertId(e.target.value)}>
+              <option value="">No concert: make no contracts</option>
+              {concerts.map(c => <option key={c.id} value={c.id}>{c.title || 'Concert'} · {formatDate(c.date, { month: 'short', day: 'numeric' })}</option>)}
+            </select>
+          </div>
           <div className="dir-field">
             <label className="dir-tool-btn" style={{ display: 'inline-flex' }}>
               <Upload size={14} /> Choose a CSV file
@@ -111,6 +125,7 @@ export function PersonnelImport({ ensembles, existingNames, onClose }: Props) {
                 ))}
                 {plan.people.length > 8 && <li>…and {plan.people.length - 8} more</li>}
               </ul>
+              {fees > 0 && !concert && <p className="dir-field-hint">{fees} {fees === 1 ? 'row has a fee' : 'rows have a fee'}, but no concert is picked, so no contracts are made.</p>}
               {[...plan.skipped, ...plan.notes].map(n => <p key={n} className="dir-field-hint">{n}</p>)}
             </div>
           )}

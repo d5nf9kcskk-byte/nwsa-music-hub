@@ -59,6 +59,7 @@ function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onD
   const [method, setMethod] = useState<PayMethod>(defaultMethod || 'check');
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const typed = amount.trim() ? parseCentsInput(amount) : balance;
   const bad = typed == null || typed === 0 || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn);
   async function mark() {
@@ -67,7 +68,7 @@ function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onD
     try {
       await onMarkPaid({ amountCents: typed, paidOn, method, reference: reference.trim() });
       setAmount(''); setReference('');
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setConfirming(false); }
   }
   return (
     <div className="dir-detail-section">
@@ -81,7 +82,8 @@ function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onD
           <button className="dir-tool-btn" aria-label="Delete this payment" onClick={() => void onDeletePayment(p.id)}><Trash2 size={13} /></button>
         </div>
       ))}
-      {c.status !== 'Void' && (
+      {c.status === 'Draft' && <p className="dir-field-hint">A Draft is not sent yet, so it takes no payment. Mark it sent first.</p>}
+      {c.status !== 'Void' && c.status !== 'Draft' && (
         <div className="dir-pay-form">
           <div className="dir-signup-qedit-row">
             <input className="dir-input" inputMode="decimal" aria-label="Amount paid" value={amount} onChange={e => setAmount(e.target.value)}
@@ -94,9 +96,17 @@ function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onD
             </select>
             <input className="dir-input" aria-label="Confirmation or check number" maxLength={60} value={reference} onChange={e => setReference(e.target.value)} placeholder="confirmation or check # (optional)" />
           </div>
-          <button className="dir-btn dir-btn-primary" disabled={busy || bad} onClick={() => void mark()}>
-            Mark paid{typed != null && typed !== 0 ? ` ${formatCents(typed)}` : ''}
-          </button>
+          {confirming && typed != null ? (
+            <div className="dir-signup-qedit-row">
+              <span className="dir-field-hint">Record {formatCents(typed)} paid to {c.personnelName} {paidOn === todayStr() ? 'today' : `on ${formatDate(paidOn, { month: 'short', day: 'numeric' })}`}?</span>
+              <button className="dir-btn dir-btn-primary" disabled={busy || bad} onClick={() => void mark()}>Record it</button>
+              <button className="dir-tool-btn" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
+            </div>
+          ) : (
+            <button className="dir-btn dir-btn-primary" disabled={busy || bad} onClick={() => setConfirming(true)}>
+              Mark paid{typed != null && typed !== 0 ? ` ${formatCents(typed)}` : ''}
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -247,7 +257,7 @@ export function ContractSheet({
               <button className="dir-tool-btn" onClick={onEdit}><Pencil size={14} /> Edit</button>
             )}
             {c.status === 'Draft' && (
-              <button className="dir-tool-btn" onClick={onMarkSent}><Send size={14} /> Mark sent</button>
+              <button className="dir-tool-btn" disabled={!c.termsText?.trim()} onClick={onMarkSent}><Send size={14} /> Mark sent</button>
             )}
             {c.status === 'Signed' && (
               <button className="dir-tool-btn" disabled={busy} onClick={() => void run(onCountersign)}>
@@ -280,6 +290,9 @@ export function ContractSheet({
               )
             )}
           </div>
+          {c.status === 'Draft' && !c.termsText?.trim() && (
+            <p className="dir-field-hint">Mark sent needs the agreement text, so the player can read what they agree to. Press Edit and insert a template first.</p>
+          )}
           {c.status === 'Void' && (
             <p className="dir-field-hint">Void is terminal — the record stays for the season’s history; only the internal note can change.</p>
           )}

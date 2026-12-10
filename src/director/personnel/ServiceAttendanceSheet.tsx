@@ -60,6 +60,10 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
   const [to, setTo] = useState(() => addDays(today, WINDOW_AHEAD_DAYS));
   const [everyone, setEveryone] = useState(false);
   const { events, loading: eventsLoading } = useEvents({ from, to });
+  // Every concert, not just this window's: a concert-only contract calls its
+  // player to the rehearsals before that concert (calledIds), which may be
+  // weeks past the window's end.
+  const { events: concerts } = useEvents({ types: ['Concert'] });
 
   // Services = anything called with an orchestra on it. Cancelled services
   // take no roll.
@@ -92,7 +96,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
   // Who is called: the people whose contracts cover this service. A service no
   // contract covers (a roster not yet contracted) falls back to every active
   // member of its ensembles, sub list included, and says so.
-  const called = useMemo(() => (service ? calledIds(contracts, service) : new Set<string>()), [contracts, service]);
+  const called = useMemo(() => (service ? calledIds(contracts, service, concerts) : new Set<string>()), [contracts, service, concerts]);
   const byContract = !everyone && called.size > 0;
   const roster = useMemo(() => {
     if (!service) return [];

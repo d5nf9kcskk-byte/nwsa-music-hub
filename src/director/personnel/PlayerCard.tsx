@@ -62,7 +62,8 @@ function AutoField({ label, value, onSave, type = 'text', check = noTaxId, class
 export interface PlayerCardProps {
   person: Personnel;
   contact: PersonnelContact | null;
-  member?: MemberEntry;
+  /** Every Hub sign-in on this roster row. One is normal; Invite removes any others. */
+  signIns: MemberEntry[];
   /** null on the whole-roster view. */
   concert: CalendarEvent | null;
   /** This concert's contract, if they are on it. */
@@ -216,7 +217,9 @@ function ExtraSeats(props: PlayerCardProps & { sectionOptions: string[] }) {
 }
 
 function InfoTab(props: PlayerCardProps & { email: string }) {
-  const { person, contact, concert, member, email } = props;
+  const { person, contact, concert, signIns, email } = props;
+  const typed = email.trim().toLowerCase();
+  const member = signIns.find(m => m.email === typed) ?? signIns[0];
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -263,16 +266,21 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
             : member.passwordSet ? `Signs in as ${member.email} with a password of their own.`
             : `Invited as ${member.email}${member.invitedAt ? ` on ${dateOf(member.invitedAt)}` : ''}. Waiting for them to choose a password.`}
         </p>
+        {signIns.length > 1 && (
+          <p className="pc-field-err" role="alert">
+            This player has {signIns.length} sign-ins: {signIns.map(m => m.email).join(', ')}. Invite again from the right address to remove the others, or Remove sign-in to remove them all.
+          </p>
+        )}
         <div className="pc-row">
           {usableEmail(email) && (
             <button className="dir-tool-btn" disabled={busy} onClick={async () => { setBusy(true); setNote(await props.onInvite()); setBusy(false); }}>
-              <Mail size={13} /> {busy ? 'Sending…' : !member ? 'Invite to the Hub' : member.passwordSet ? 'Email a new password link' : 'Send the invitation again'}
+              <Mail size={13} /> {busy ? 'Sending…' : !member ? 'Invite to the Hub' : member.email !== typed ? 'Invite this address instead' : member.passwordSet ? 'Email a new password link' : 'Send the invitation again'}
             </button>
           )}
           {member && !confirmRemove && <button className="dir-tool-btn" onClick={() => setConfirmRemove(true)}>Remove sign-in</button>}
           {member && confirmRemove && (
             <>
-              <span className="pc-note">Remove {member.email}'s sign-in? Their roster row and contracts stay.</span>
+              <span className="pc-note">Remove the sign-in for {signIns.map(m => m.email).join(' and ')}? Their roster row and contracts stay.</span>
               <button className="dir-tool-btn" disabled={busy} onClick={async () => { setBusy(true); setNote(await props.onRemoveSignIn()); setBusy(false); setConfirmRemove(false); }}>Remove</button>
               <button className="dir-tool-btn" onClick={() => setConfirmRemove(false)}>Cancel</button>
             </>
@@ -290,6 +298,7 @@ function PayTab(props: PlayerCardProps & { total: number | null; paid: number })
   const { concert, contract, total, paid } = props;
   const [fee, setFee] = useState(props.usualFeeCents != null ? (props.usualFeeCents / 100).toFixed(2) : '');
   const [confirmOff, setConfirmOff] = useState(false);
+  const [confirmPaid, setConfirmPaid] = useState(false);
   const editable = contract && (contract.status === 'Draft' || contract.status === 'Sent');
   const mine = contract ? props.payments.filter(p => p.contractId === contract.id) : [];
   const feeCheck = (v: string) => (parseCentsInput(v) == null || (parseCentsInput(v) ?? 0) < 0 ? 'Type a dollar amount, like 250 or 250.00.' : null);
@@ -338,8 +347,16 @@ function PayTab(props: PlayerCardProps & { total: number | null; paid: number })
             {total == null ? <span className="pc-note">The total is not known until the contract has its service count.</span>
               : paid >= total && total > 0 ? <b className="pc-yes">Paid {formatCents(paid)}</b>
               : <b>{paid > 0 ? `Paid ${formatCents(paid)} of ${formatCents(total)}` : `Not paid yet · ${formatCents(total)}`}</b>}
-            {total != null && paid < total && <button className="dir-btn dir-btn-primary" onClick={props.onMarkPaid}>Mark paid</button>}
+            {total != null && paid < total && contract.status !== 'Draft' && !confirmPaid && <button className="dir-btn dir-btn-primary" onClick={() => setConfirmPaid(true)}>Mark paid</button>}
           </div>
+          {total != null && paid < total && contract.status !== 'Draft' && confirmPaid && (
+            <div className="pc-row">
+              <span className="pc-note">Record {formatCents(total - paid)} paid to {displayName(props.person.name)} today?</span>
+              <button className="dir-btn dir-btn-primary" onClick={() => { setConfirmPaid(false); props.onMarkPaid(); }}>Record it</button>
+              <button className="dir-tool-btn" onClick={() => setConfirmPaid(false)}>Cancel</button>
+            </div>
+          )}
+          {contract.status === 'Draft' && <p className="pc-note">A Draft is not sent yet, so it takes no payment. Mark the contract Sent first.</p>}
           {mine.map(p => (
             <div key={p.id} className="pc-row pc-payment">
               <span>{formatCents(p.amountCents)} · {formatDate(p.paidOn, { month: 'short', day: 'numeric' })} · {PAY_METHOD_LABEL[p.method]}</span>
@@ -382,7 +399,7 @@ function PayTab(props: PlayerCardProps & { total: number | null; paid: number })
 
 /** What the records already say happened, newest first. Field-by-field
  *  changes arrive with the sheet link, which is what writes them. */
-function HistoryTab({ person, contracts, payments, member }: PlayerCardProps) {
+function HistoryTab({ person, contracts, payments, signIns }: PlayerCardProps) {
   const rows: { at: number; what: string; who?: string }[] = [];
   if (person.updatedAt) rows.push({ at: person.updatedAt, what: 'Roster record changed', who: person.updatedBy });
   for (const c of contracts) {
@@ -392,7 +409,7 @@ function HistoryTab({ person, contracts, payments, member }: PlayerCardProps) {
     if (c.status === 'Void' && c.updatedAt) rows.push({ at: c.updatedAt, what: 'Contract voided', who: c.updatedBy });
   }
   for (const p of payments) rows.push({ at: Date.parse(`${p.paidOn}T12:00:00`), what: `Paid ${formatCents(p.amountCents)} by ${PAY_METHOD_LABEL[p.method]}`, who: p.updatedBy });
-  if (member?.invitedAt) rows.push({ at: member.invitedAt, what: 'Invited to sign in to the Hub' });
+  for (const m of signIns) if (m.invitedAt) rows.push({ at: m.invitedAt, what: `Invited to sign in to the Hub as ${m.email}` });
   rows.sort((a, b) => b.at - a.at);
   if (!rows.length) return <p className="pc-note">Nothing recorded yet.</p>;
   return (

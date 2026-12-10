@@ -15,8 +15,10 @@ import type { Personnel, PersonnelContact } from '../types';
 interface Props {
   people: Personnel[];
   contacts: Record<string, PersonnelContact>;
-  /** Selected people whose newest contract is a Draft. */
+  /** Selected people whose newest contract is a Draft with agreement text. */
   draftCount: number;
+  /** Names on a selected Draft with no agreement text: Mark sent leaves it. */
+  bareDrafts: string[];
   onMarkSent: () => void;
   /** Ticked people with an email and no Hub sign-in yet (#member-sign-in). */
   inviteCount: number;
@@ -25,7 +27,7 @@ interface Props {
   onClear: () => void;
 }
 
-export function PersonnelEmailBar({ people, contacts, draftCount, onMarkSent, inviteCount, onInvite, onClear }: Props) {
+export function PersonnelEmailBar({ people, contacts, draftCount, bareDrafts, onMarkSent, inviteCount, onInvite, onClear }: Props) {
   const [message, setMessage] = useState('');
   const [inviting, setInviting] = useState(false);
   const [inviteNote, setInviteNote] = useState('');
@@ -88,6 +90,11 @@ export function PersonnelEmailBar({ people, contacts, draftCount, onMarkSent, in
       )}
       {inviteNote && <p className="dir-field-hint" role="status">{inviteNote}</p>}
       {draftCount > 0 && <p className="dir-field-hint">Mark sent records that you sent the contract. It sends nothing itself.</p>}
+      {bareDrafts.length > 0 && (
+        <p className="dir-field-hint">
+          {bareDrafts.join(', ')}: the contract has no agreement text, so it stays Draft. Open it, press Edit and insert a template first.
+        </p>
+      )}
     </div>
   );
 }

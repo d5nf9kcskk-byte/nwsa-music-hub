@@ -259,12 +259,17 @@ service cloud.firestore {
     // Who may edit a Directors entry: the Owner anything, a person a short
     // list of their own fields.
     // A member edits nothing on their own entry (#member-sign-in).
+    // A staff entry never becomes a player's entry (#member-sign-in): a
+    // player is invited on an address of their own, so an edit may keep a
+    // member entry a member, or leave a staff entry staff, never turn the one
+    // into the other. (The self-service list cannot touch `roles` anyway.)
     function directorEditAllowed(email) {
-      return isOwner()
+      return (isOwner()
         || (verifiedSelf(email)
             && !isMemberEntry(resource.data)
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['name', 'assignedStudentIds', 'lessonSlots', 'lessonLogSheets', 'examRubric', 'extraEventIds']));
+                 .hasOnly(['name', 'assignedStudentIds', 'lessonSlots', 'lessonLogSheets', 'examRubric', 'extraEventIds'])))
+        && (isMemberEntry(resource.data) || !isMemberEntry(request.resource.data));
     }
 
     // (#google-binding) `googleSub`, `boundUid`, `boundAt` and `passwordSet` on an
