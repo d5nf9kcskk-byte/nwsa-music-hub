@@ -125,6 +125,31 @@ function fetchMail(sinceIso) {
   catch { return { ok: false, denied: false, error: `Could not parse mail-fetch output: ${r.stdout?.slice(0, 200)}` }; }
 }
 
+/**
+ * 2026-12-10: Mail can hang for hours inside another script's `content of`
+ * request (a body download that never finishes), and then answers no script
+ * at all (-1712, or osascript killed at the 60 s timeout). After a failed
+ * fetch, one more 60 s check; if Mail ignores that too, reopen it and fetch
+ * again. No check for a message being written: launchd jobs may not read
+ * window titles (-1728), and Mail restores open drafts on relaunch. Grant
+ * chose this, knowing text typed since Mail's last autosave can be lost.
+ */
+function mailFrozen() {
+  if (spawnSync('pgrep', ['-x', 'Mail']).status !== 0) return false;
+  const r = spawnSync('osascript', ['-l', 'JavaScript', '-e', 'Application("Mail").accounts().length'],
+    { encoding: 'utf8', timeout: 60_000 });
+  return r.status === null || /-1712/.test(r.stderr || '');
+}
+
+function relaunchMail() {
+  const running = () => spawnSync('pgrep', ['-x', 'Mail']).status === 0;
+  spawnSync('pkill', ['-x', 'Mail']);
+  for (let i = 0; i < 20 && running(); i++) spawnSync('sleep', ['1']);
+  if (running()) { spawnSync('pkill', ['-9', '-x', 'Mail']); spawnSync('sleep', ['2']); }
+  spawnSync('open', ['-g', '-a', 'Mail']);
+  spawnSync('sleep', ['30']); // let Mail load its accounts before the fetch
+}
+
 function run() {
   trimLog();
 
@@ -136,7 +161,13 @@ function run() {
     : now - DEFAULT_LOOKBACK_HOURS * 3600_000;
   const queryFrom = new Date(watermark - QUERY_OVERLAP_HOURS * 3600_000).toISOString();
 
-  const fetched = fetchMail(queryFrom);
+  let fetched = fetchMail(queryFrom);
+  if (!fetched.ok && !fetched.denied && mailFrozen()) {
+    log('Mail is frozen (ignored the fetch and a 60s check); relaunching it');
+    notify('Mail was frozen. Reopened it; check any message you were writing.');
+    relaunchMail();
+    fetched = fetchMail(queryFrom);
+  }
   if (!fetched.ok) {
     if (fetched.denied) {
       log(denialHelp(fetched.error));
