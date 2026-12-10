@@ -794,6 +794,13 @@ runs:
       run: node --experimental-strip-types src/director/member/partStore.selfcheck.ts
       shell: bash
 
+    # The player page's calls and contract words: a cancelled call stays on
+    # the page and is never "Next call", a call over earlier today drops off,
+    # a changed call says what it was, and nothing about pay until signed.
+    - name: Check the player page's calls and contract words
+      run: npx tsx --import ./scripts/vite-defines-shim.mjs src/director/member/playerPage.selfcheck.ts
+      shell: bash
+
     # The switch script says nothing about its result in a public log.
     - name: Check the switch script
       run: node scripts/require-google-ties.mjs --selfcheck

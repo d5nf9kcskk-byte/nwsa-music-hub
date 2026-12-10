@@ -3,10 +3,11 @@
  *   npx tsx --import ./scripts/vite-defines-shim.mjs src/director/member/playerPage.selfcheck.ts
  *
  * Pins: a cancelled call stays on the page and never becomes "Next call"; a
- * cancellation before the next call (tonight's) is shown above it; parts and
- * requests get live calls only; a moved call says what it was, and only what
- * changed; a time is labelled when there is a call time; and a contract says
- * nothing about pay until it is signed.
+ * cancellation before the next call (tonight's) is shown above it; a call that
+ * ended earlier today drops off; parts and requests get live calls only; a
+ * moved call says what it was, and only what changed (a time or room that was
+ * blank says so); a time is labelled when there is a call time; and a contract
+ * says nothing about pay until it is signed.
  */
 import { callPlan, callTimes, contractWords, isChanged, wasLine } from './playerPage';
 import type { CalendarEvent, Contract } from '../types';
@@ -31,6 +32,17 @@ const allOff = callPlan([tonightOff, satOff]);
 check(!allOff.next && allOff.ahead.length === 2 && allOff.live.length === 0, 'with every call cancelled, all of them still show');
 check(callPlan([fri, sun]).ahead.length === 0, 'nothing cancelled, nothing above the next call');
 check(callPlan(Array.from({ length: 9 }, (_, i) => ev(`x${i}`, `2026-12-${11 + i}`))).after.length === 5, 'five calls after the next one, as before');
+// Today, after the call is over: it drops, cancelled or not.
+const early = ev('t1', '2026-12-10', { startTime: '10:00', endTime: '12:00' });
+const earlyOff = ev('t0', '2026-12-10', { startTime: '09:00', endTime: '09:30', status: 'Cancelled' });
+const evening = ev('t2', '2026-12-10', { startTime: '19:00', endTime: '21:30' });
+const at13 = callPlan([earlyOff, early, evening, fri], '2026-12-10', '13:00');
+check(at13.next?.id === 't2' && at13.ahead.length === 0, 'at 1 PM, the call that ended at noon and the cancelled morning one are gone');
+check(callPlan([early, evening], '2026-12-10', '11:00').next?.id === 't1', 'a call under way is still next');
+check(callPlan([evening, fri], '2026-12-10', '21:30').next?.id === 'b', 'at its end time, a call is over');
+check(callPlan([ev('s', '2026-12-10', { startTime: '08:00', endTime: undefined })], '2026-12-10', '09:00').live.length === 0, 'with no end, the start decides');
+check(callPlan([ev('u', '2026-12-10', { startTime: undefined, endTime: undefined })], '2026-12-10', '23:00').next?.id === 'u', 'a call with no time stays all day');
+check(callPlan([early], '2026-12-09', '13:00').next?.id === 't1', 'only today is checked against the clock');
 
 // ── Times: labelled when there is a call time ──
 check(callTimes(sun) === 'Call 6:30 PM · Starts 7:30 PM', `concert times are labelled (${callTimes(sun)})`);
@@ -46,8 +58,16 @@ const roomOnly = ev('r', '2026-12-11', { location: 'Studio B', changeFrom: { sta
 check(wasLine(roomOnly) === 'Was Rehearsal Hall', `only the room moved, only the room is named (${wasLine(roomOnly)})`);
 const dayMoved = ev('d2', '2026-12-12', { changeFrom: { status: 'Scheduled', date: '2026-12-11', startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall' } });
 check(wasLine(dayMoved).startsWith('Was ') && wasLine(dayMoved).includes('11'), `a call moved to another day names the old day (${wasLine(dayMoved)})`);
-const combined = ev('k', '2026-12-11', { changeFrom: { ensembleIds: ['orchestra'], sharedBlock: false } });
-check(wasLine(combined) === '' && !isChanged(combined), 'a snapshot with no times or room is not a change');
+const combined = ev('k', '2026-12-11', { changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall', ensembleIds: ['orchestra'], sharedBlock: false } });
+check(wasLine(combined) === '' && !isChanged(combined), 'a combine that kept the time and room is not a change');
+const noEnd = ev('e', '2026-12-11', { startTime: '18:00', changeFrom: { status: 'Scheduled', startTime: '19:00', location: 'Rehearsal Hall' } });
+check(wasLine(noEnd) === 'Was 7:00 PM', `an old time with no end prints the start only (${wasLine(noEnd)})`);
+const roomAdded = ev('ra', '2026-12-11', { location: 'Studio B', changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30' } });
+check(wasLine(roomAdded) === 'Was no room set' && isChanged(roomAdded), `a room set where there was none is Changed (${wasLine(roomAdded)})`);
+const timeAdded = ev('ta', '2026-12-11', { location: 'Rehearsal Hall', changeFrom: { status: 'Scheduled', location: 'Rehearsal Hall' } });
+check(wasLine(timeAdded) === 'Was no time set' && isChanged(timeAdded), `a time set where there was none is Changed (${wasLine(timeAdded)})`);
+const emptyRoom = ev('er', '2026-12-11', { location: '', changeFrom: { status: 'Scheduled', startTime: '19:00', endTime: '21:30' } });
+check(!isChanged(emptyRoom), 'a blank room and no room read the same');
 check(isChanged(ev('n', '2026-12-11', { changeNote: 'Bring the new Fledermaus parts.' })), 'a note alone marks a call Changed');
 check(!isChanged(tonightOff), 'a cancelled call is Cancelled, not Changed');
 check(!isChanged(fri), 'an untouched call is not marked');

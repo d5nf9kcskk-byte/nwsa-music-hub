@@ -14,9 +14,15 @@ import type { CalendarEvent, Contract, Payment } from '../types';
  */
 export const isCancelled = (e: CalendarEvent) => e.status === 'Cancelled';
 
-export function callPlan(calls: CalendarEvent[]): {
+/** Over already: today, and its end (or its start, with no end) is behind the
+ *  clock. `now` is the device's "HH:MM". A call with no time stays all day. */
+export const isOver = (e: CalendarEvent, today: string, now: string) =>
+  e.date === today && !!(e.endTime || e.startTime) && (e.endTime || e.startTime)! <= now;
+
+export function callPlan(all: CalendarEvent[], today = '', now = ''): {
   live: CalendarEvent[]; next?: CalendarEvent; ahead: CalendarEvent[]; after: CalendarEvent[];
 } {
+  const calls = all.filter(e => !isOver(e, today, now));
   const live = calls.filter(e => !isCancelled(e));
   const next = live[0];
   const at = next ? calls.indexOf(next) : calls.length;
@@ -31,19 +37,21 @@ export function callTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime' | 'end
 }
 
 /** What a changed call used to be, only the parts that differ now: "Was Thu,
- *  Dec 10 · 6:00 PM – 8:30 PM · Fellowship Hall". '' when nothing moved. A key
- *  the snapshot never took (a combine keeps no times) is not a change. */
+ *  Dec 10 · 6:00 PM – 8:30 PM · Fellowship Hall". '' when nothing moved.
+ *  A time or room the snapshot does not hold was BLANK before the change:
+ *  snapshot() in changePlan.ts leaves out what was unset, and revertPlan reads
+ *  it the same way. So a call given a room says "no room set" before. */
 export function wasLine(e: CalendarEvent): string {
   const f = e.changeFrom;
   if (!f) return '';
+  type K = 'startTime' | 'endTime' | 'location';
+  const was = (k: K) => f[k] ?? '';
+  const moved = (k: K) => was(k) !== (e[k] ?? '');
   const bits: string[] = [];
   if (f.date && f.date !== e.date) bits.push(formatDate(f.date, { weekday: 'short', month: 'short', day: 'numeric' }));
-  if (('startTime' in f && f.startTime !== e.startTime) || ('endTime' in f && f.endTime !== e.endTime)) {
-    bits.push(formatTimeRange('startTime' in f ? f.startTime : e.startTime, 'endTime' in f ? f.endTime : e.endTime));
-  }
-  if ('location' in f && (f.location ?? '') !== (e.location ?? '')) bits.push(f.location ?? '');
-  const said = bits.filter(Boolean);
-  return said.length ? `Was ${said.join(' · ')}` : '';
+  if (moved('startTime') || moved('endTime')) bits.push(formatTimeRange(was('startTime'), was('endTime')) || 'no time set');
+  if (moved('location')) bits.push(was('location') || 'no room set');
+  return bits.length ? `Was ${bits.join(' · ')}` : '';
 }
 
 /** A call still on that the office changed: a note, or a different day, time or place. */

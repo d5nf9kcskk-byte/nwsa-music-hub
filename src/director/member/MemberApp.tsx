@@ -164,7 +164,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     .filter((e: CalendarEvent) => e.date >= today && calledIds(contracts, e).has(personnelId))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '')),
   [events, contracts, personnelId, today]);
-  const { live: calls, next, ahead, after } = useMemo(() => callPlan(allCalls), [allCalls]);
+  // The clock as of this render: a call that ended earlier today drops off.
+  const nowAt = new Date().toTimeString().slice(0, 5);
+  const { live: calls, next, ahead, after } = useMemo(() => callPlan(allCalls, today, nowAt), [allCalls, today, nowAt]);
   // Concert-day screen: a call today leads with what a player needs in the hall.
   const tonight = next?.date === today ? next : undefined;
 
