@@ -12,8 +12,18 @@
  *                       is NOT touched or reused, so the school bundle is
  *                       unchanged).
  *   officeMessageSent   a new message in a player's thread -> the thread's
- *                       summary (what the inbox lists) and, for an office
- *                       message, an email nudge with no message text.
+ *                       summary (what the inbox lists) and an email with no
+ *                       message text: to the player for an office message
+ *                       (stamp `nudgedAt`), to the office's own inbox
+ *                       (ORG.contactEmail) for a player's message (stamp
+ *                       `staffNudgedAt`). Each at most every two hours per
+ *                       thread, on its own stamp, so one never silences the
+ *                       other.
+ *   memberRequestFiled  a player's new request (time off, a part) -> the same
+ *                       office email, at most every two hours per player
+ *                       (`staffNudgedAt` on their newest alerted request).
+ *
+ * Every mail here counts against the same daily cap as the broadcasts.
  *
  * Every send is a press: nothing here fires from a save. Logged, never
  * rethrown: a retried trigger is a player receiving a message twice.
@@ -21,14 +31,16 @@
 import { firestore } from 'firebase-functions/v1';
 import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
+import { displayName } from '../../src/shared/personName.ts';
 import { mailVerdict } from './mailStatus.ts';
 import {
-  RECORD_TTL_MS, buildBroadcastMail, buildNudgeMail, capDay, greetingName, isDocId, isStaffEntry,
-  nudgeDue, parseRequest, planRecipients, preview, withinCap,
+  RECORD_TTL_MS, buildBroadcastMail, buildNudgeMail, buildOfficeAlertMail, capDay, greetingName, hubLink, isDocId, isStaffEntry,
+  nudgeDue, parseRequest, planRecipients, preview, withinCap, type OfficeAlertKind,
 } from './memberMail.ts';
 
 const ALREADY_EXISTS = 6;
 const expireIn = (ms: number) => new Date(Date.now() + ms);
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Take `n` mails out of today's allowance, or say there is not room. */
 async function takeCap(db: Firestore, n: number): Promise<boolean> {
@@ -40,6 +52,23 @@ async function takeCap(db: Firestore, n: number): Promise<boolean> {
     tx.set(ref, { count: next, expireAt: expireIn(3 * 86_400_000) });
     return true;
   });
+}
+
+/**
+ * One email to the office's own inbox saying a player wrote, with no text.
+ * Answers whether it went into the queue (false: no office address, or the
+ * daily cap is spent), so the caller stamps its throttle only on a real send.
+ */
+async function alertOffice(db: Firestore, mailId: string, person: Record<string, unknown>, kind: OfficeAlertKind, now: number): Promise<boolean> {
+  const to = String(ORG.contactEmail ?? '').trim();
+  if (!EMAIL_RE.test(to) || !(await takeCap(db, 1))) return false;
+  const mail = buildOfficeAlertMail({
+    to, playerName: displayName(String(person.name ?? '')), kind, appName: ORG.appName,
+    url: hubLink(ORG.publicUrl, kind === 'message' ? 'messages' : 'requests'), now,
+  });
+  try { await db.doc(`mail/${mailId}`).create(mail); }
+  catch (e) { if ((e as { code?: unknown } | null)?.code !== ALREADY_EXISTS) throw e; }
+  return true;
 }
 
 async function refuse(ref: FirebaseFirestore.DocumentReference, reason: string) {
@@ -133,18 +162,43 @@ export const officeMessageSent = firestore
         lastAt: now, lastFrom: m.from, lastText: preview(m.text),
         ...(thread ? {} : { createdAt: now }),
       }, { merge: true });
-      if (m.from !== 'staff' || !nudgeDue(thread?.nudgedAt, now)) return;
+      if (m.from === 'member') {
+        if (nudgeDue(thread?.staffNudgedAt, now) && await alertOffice(db, `office_${personnelId}_${snap.id}`, person, 'message', now)) {
+          await threadRef.update({ staffNudgedAt: now });
+        }
+        return;
+      }
+      if (!nudgeDue(thread?.nudgedAt, now)) return;
 
       // Nudge only a player who can actually open the Hub: a member entry on this roster row.
       const entries = await db.collection('directors').where('personnelId', '==', personnelId).limit(5).get();
       if (!entries.docs.some(d => d.get('roles')?.length === 1 && d.get('roles')[0] === 'member')) return;
       const to = String((await db.doc(`personnelContacts/${personnelId}`).get()).get('email') ?? '').trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to) || !(await takeCap(db, 1))) return;
-      const mail = buildNudgeMail({ to, recipientName: greetingName(person) || 'there', orgName: ORG.orgFullName, url: ORG.publicUrl, now });
+      if (!EMAIL_RE.test(to) || !(await takeCap(db, 1))) return;
+      const mail = buildNudgeMail({ to, recipientName: greetingName(person) || 'there', orgName: ORG.orgFullName, url: hubLink(ORG.publicUrl), now });
       try { await db.doc(`mail/nudge_${personnelId}_${snap.id}`).create(mail); }
       catch (e) { if ((e as { code?: unknown } | null)?.code !== ALREADY_EXISTS) throw e; }
       await threadRef.update({ nudgedAt: now });
     } catch (err) {
       console.error('officeMessageSent failed:', (err as { code?: unknown } | null)?.code ?? err);
+    }
+  });
+
+export const memberRequestFiled = firestore
+  .document('memberRequests/{requestId}')
+  .onCreate(async (snap, ctx) => {
+    try {
+      const db = getFirestore();
+      const requestId = ctx.params.requestId as string;
+      // The rules bind personnelId to the player's own entry; the name comes from the roster, never the request.
+      const personnelId = snap.get('personnelId');
+      if (!isDocId(requestId) || !isDocId(personnelId)) return;
+      const now = Date.now();
+      const theirs = await db.collection('memberRequests').where('personnelId', '==', personnelId).get();
+      if (theirs.docs.some(d => !nudgeDue(d.get('staffNudgedAt'), now))) return;
+      const person = (await db.doc(`personnel/${personnelId}`).get()).data() ?? {};
+      if (await alertOffice(db, `office_request_${requestId}`, person, 'request', now)) await snap.ref.update({ staffNudgedAt: now });
+    } catch (err) {
+      console.error('memberRequestFiled failed:', (err as { code?: unknown } | null)?.code ?? err);
     }
   });

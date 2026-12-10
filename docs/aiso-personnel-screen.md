@@ -17,7 +17,7 @@ and fees stay in the sheet. Fixtures are invented people.
    It is separate from signing the contract, which stays the player's own act.
 3. One sheet tab is one concert.
 4. The sheet belongs to the AISO Google account, which is Grant's own. In
-   step 5 Grant clicks Connect while signed in as that account, so the sheet's
+   step 5 Grant turns on sync while signed in as that account, so the sheet's
    installable trigger runs under the AISO account, not anyone's personal one.
    No one needs to grant him edit rights first. (Corrected 2026-11-25: an
    earlier "view-only" finding came from a browser signed in to a different
@@ -177,8 +177,13 @@ From Google's own docs (Nov 2026):
   (`docs/aiso-sheet-sync.gs`) posts to `sheetEdited` on every edit, paste,
   row insert or delete, and once every five minutes. It sends no cell values:
   only which workbook and tab, and the Hub ids on the edited rows (for
-  clashes). The function re-reads the real sheet. The caller must be a
-  verified Owner or Director (its Google token, checked with Google).
+  clashes). The function re-reads the real sheet. The ring carries no sign-in
+  (2026-12-10): all it can do is ask for a pass on tabs the Hub already
+  registered for that workbook id. A workbook id no `sheetLinks` record names
+  gets nothing done and nothing written, and anything else a ring asks for
+  is refused. Rings are paced per workbook (and per tab): at most one pass
+  every five seconds, the rest wait or ride on the pass already booked
+  (`sheetRings/`, matched by no rule). Logic: `functions/src/sheetDoorbell.ts`.
 - **No echo.** The Hub's writes to the sheet go through the Sheets API, which
   never fires the workbook's triggers. The sheet's writes to the Hub do fire
   the Firestore triggers, so a pass records the commit time of each document
@@ -199,29 +204,23 @@ From Google's own docs (Nov 2026):
 - **A row deleted from the tab** takes that player off the concert (a draft
   is deleted, anything else voided), never off the roster (decision 6).
 
-### In the workbook: Connect this tab, and the Hub tab (2026-11-26)
+### In the workbook: the menu, and the Hub tab (2026-11-26, changed 2026-12-10)
 
 Grant's "Step 4 in the sheet" (below, Tab-per-area decisions), built:
 
-- **AISO Hub → Connect this tab…** opens a small window on the tab you are
-  looking at, with two choices: what the tab is (today only "A concert's
-  players") and which concert (the calendar's concerts from 60 days ago on,
-  plus the tab's current one, which is picked). Connect writes the same
-  `sheetLinks/{kind__concertId}` record as Personnel's "Link the personnel
-  sheet", by the tab's gid. The window asks the Hub through `sheetEdited`
-  (`action: 'choices'` / `'connect'`, `connectChoices` / `connectTab` in
-  `sheetPush.ts`) with the clicker's own Google token, so the Hub acts only
-  for an Owner or Director, as the Personnel screen does. One tab is one
-  concert: the tab's other link goes. Choosing a concert that was on another
-  tab moves it here, and the window says the other tab stopped syncing.
-  Sheet1 and the Hub tab are refused. The menu exists only when the script is
-  inside the workbook: Google lets no standalone script add a menu.
-  The Connect button posts to `sheetEdited` from the window's own page (the
-  token rides in the window), never through `google.script.run`: that fails
-  with PERMISSION_DENIED in any browser with several Google accounts signed
-  in (found live 2026-11-26). So `sheetEdited` answers CORS for
-  `*-script.googleusercontent.com` origins only; the bearer token is still
-  the whole of its access control.
+- **Tabs are linked in the Hub, never from the sheet** (2026-12-10). The
+  first build had an "AISO Hub, Connect this tab" window that asked the Hub
+  through `sheetEdited` with the clicker's Google token. That is gone: the
+  doorbell now carries no sign-in and only asks for a pass on tabs already
+  registered. The menu's "Link a tab in the Hub" opens Admin Panel,
+  Personnel, where "Link the personnel sheet" writes the
+  `sheetLinks/{kind__concertId}` record by the tab's gid. The script declares
+  `@OnlyCurrentDoc`, so it can open only the workbook it lives in, and the
+  standalone mode (a `WORKBOOK` address) is gone with it.
+- **What the app can link today**: a concert's players (`concertRoster`).
+  The Musicians and Schedule kinds are allowed by the rules and synced by
+  the engine, but no screen creates them yet, so a workbook that needs them
+  has to wait for a Personnel screen that offers them.
 - **Putting the script inside the workbook when Extensions → Apps Script
   fails** (the same several-accounts bug, "Page Not Found"): with the AISO
   account's Apps Script API setting on, a standalone helper can create the
@@ -267,10 +266,10 @@ Grant's "Step 4 in the sheet" (below, Tab-per-area decisions), built:
 - **Extra, Email 1 and Category 2** are the sheet's own: the Hub has no place
   for them, so they are never read and never overwritten (a moved row carries
   them along).
-- **The script runs as the account that pressed Connect** (the AISO account),
-  for everyone's edits. If that account loses access, or someone deletes the
-  script, the sheet's edits wait until the next Hub change or until Connect is
-  pressed again. The Hub's edits keep reaching the sheet regardless.
+- **The script runs as the account that turned on sync** (the AISO
+  account), for everyone's edits. If that account loses access, or someone
+  deletes the script, the sheet's edits wait until the next Hub change or
+  until sync is turned on again. The Hub's edits keep reaching the sheet regardless.
 - A gmail account's 90 minutes a day of trigger time is roughly 1,500 to
   3,000 edits a day.
 
@@ -280,21 +279,18 @@ Grant's "Step 4 in the sheet" (below, Tab-per-area decisions), built:
    Google Cloud console).
 2. Share the workbook (Editor) with the Hub's service account
    (`aisymphony-hub@appspot.gserviceaccount.com`).
-3. Link the tab in Personnel (paste the tab's address), or use the
-   workbook's menu once step 4 is done.
+3. Link each concert's tab in the Hub: Admin Panel, Personnel, the concert,
+   "Link the personnel sheet" (paste the tab's address).
 4. In the workbook: Extensions → Apps Script, paste
    `docs/aiso-sheet-sync.gs`, Save, reload the sheet, then AISO Hub → Turn
    on sync, signed in as the AISO account, and allow it. When Google says
    "unable to open the file" (its bug when several Google accounts are signed
    in to one browser), open the workbook in a browser window signed in to the
-   AISO account only. A standalone project (the AISO account's
-   script.google.com → New project, paste, put the workbook's address in
-   `WORKBOOK`, Save, run `connect`) syncs too, but has no menu.
-5. Connect each tab: open it, AISO Hub → Connect this tab… and choose what
-   it is (a concert's players, Musicians, or a season's Schedule). A
-   concert's tab can also be linked from Personnel (step 3). After the
-   2026-11-26 update, paste the new `docs/aiso-sheet-sync.gs` over the old
-   one so the window offers the new kinds.
+   AISO account only. The script must live inside the workbook: it declares
+   `@OnlyCurrentDoc`, so a standalone project cannot reach the sheet.
+5. After the 2026-12-10 update, paste the new `docs/aiso-sheet-sync.gs` over
+   the old one and run AISO Hub → Turn on sync once more. Until then the old
+   script keeps sending its sign-in with every ring; the Hub ignores it.
 
 Proven live on 2026-11-26 on Grant's test copy (a "Sync test" tab of three
 made-up players, linked to a throwaway past-dated concert): an email typed
@@ -306,7 +302,10 @@ Proof: `functions/src/sheetPlan.selfcheck.ts` (every rule above, and "after
 any pass, a second pass changes nothing on either side") and
 `scripts/sheet-push.emulator-proof.mjs` (the real engine against the
 Firestore emulator and a fake Sheets server: both directions, echo skip, the
-doorbell's caller check, refusals, row deletes, Google's refusals in words).
+doorbell doing nothing for a workbook the Hub never registered, refusals, row
+deletes, Google's refusals in words). `functions/src/sheetDoorbell.selfcheck.ts`
+pins the doorbell: an unregistered workbook or tab gets no pass and no write,
+a ring that asks for anything else is refused, and the pacing.
 
 ## Doubling and cartage (2026-11-29, #doubling)
 
@@ -442,10 +441,11 @@ in shape (`ADAPTERS` became `areaFor()` beside the concert roster).
   are never read or written.
 - **What wakes a pass**: the same doorbell, and any Hub write to the roster
   (Musicians) or to `events` (Schedule; a new trigger, `sheetPushEvents`).
-- **Connect this tab…** now asks what the tab is (a concert's players,
-  Musicians, a season's Schedule); a concert asks which concert, a Schedule
-  asks which season (last season, this one and the next two), Musicians
-  asks nothing. The Hub tab names each ("Musicians: the roster and sub
+- **The sheet's Connect window** (removed 2026-12-10, see "In the workbook")
+  asked what the tab is (a concert's players, Musicians, a season's
+  Schedule); a concert asked which concert, a Schedule which season, and
+  Musicians nothing. No Hub screen offers Musicians or Schedule yet. The Hub
+  tab names each ("Musicians: the roster and sub
   list", "Schedule: the 2026-27 season (Aug 1, 2026 to Jul 31, 2027)").
 - **Rules**: `/sheetLinks` takes one shape per kind (the doc id must be
   `concertRoster__<event>`, `musicians__roster` or `schedule__<season>`);
@@ -461,7 +461,7 @@ Proof: `functions/src/sheetTable.selfcheck.ts` (both tabs: first pass, a
 second pass changes nothing, one edit each way, a clash, rows added and
 deleted, refusals, a mass delete, an empty tab) and
 `scripts/sheet-tabs.emulator-proof.mjs` (the real engine, emulator, fake
-Sheets: the menu, first passes, both directions, the change receipt, echo
+Sheets: links written as the Personnel screen writes them, first passes, both directions, the change receipt, echo
 skip, rows, refusals, the Hub tab, Sheet1 untouched). Both emulator proofs
 now run under `npx tsx --import ./scripts/vite-defines-shim.mjs`.
 
@@ -484,11 +484,9 @@ script to `aisymphony-hub` waits for Grant's yes.
   dropdowns (what the tab is; which concert or season), and a locked "Hub"
   status tab listing each connected tab, its last sync, and rows with
   problems. "Change tab" in Personnel stays as the staff-side way to connect.
-  Built 2026-11-26 (above, "In the workbook"). One difference from "who may
-  connect a tab: anyone who can edit the workbook": the Hub registers a tab
-  only for an Owner or Director, the same rule as the Personnel screen,
-  because the Hub cannot check from a Google token that the person can edit
-  that workbook.
+  Built 2026-11-26. Changed 2026-12-10: the Connect window is gone and a tab
+  is registered only from the Personnel screen, by an Owner or Director (so
+  not "anyone who can edit the workbook"). The menu now opens that screen.
 
 ## Not here, on purpose
 

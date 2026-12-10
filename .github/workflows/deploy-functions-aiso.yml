@@ -1,0 +1,89 @@
+name: Deploy AISO functions
+
+# AISO's Cloud Functions (functions/src/personnelIndex.ts, built with AISO's
+# config by functions/build-org.mjs) to the aisymphony-hub project. The
+# school's functions have their own workflow (deploy-functions.yml) and are
+# never built or deployed here.
+#
+# Started by hand only (Actions tab, or
+# `gh workflow run deploy-functions-aiso.yml --ref main`). The checks run
+# first, and no credential is written until the bundle has built.
+#
+# The deploying account is the one in AISO_SERVICE_ACCOUNT_JSON. Its client
+# email is printed below (an identifier, not a credential) so a refused
+# permission names the row to edit in IAM. A functions deploy needs, on that
+# account: Cloud Functions Admin, and Service Account User covering the
+# account the functions run as (aisymphony-hub@appspot.gserviceaccount.com).
+# The APIs the school's workflow lists (cloudfunctions, cloudbuild,
+# artifactregistry, cloudbilling) must be on for the project too.
+#
+# No --force, on purpose. Without it, a function that is live on the project
+# but no longer in the source stops the deploy with its name instead of
+# being deleted. The cost: if the account cannot set the container image
+# cleanup policy, firebase-tools may report the deploy as failed after the
+# functions are already updated. Granting the account Artifact Registry
+# Repository Administrator removes that, as it did for the school.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-functions-aiso
+  cancel-in-progress: false
+
+jobs:
+  # Who the rules and the functions let in, on local emulators (no secrets).
+  rules-checks:
+    uses: ./.github/workflows/rules-checks.yml
+
+  deploy:
+    needs: rules-checks
+    runs-on: ubuntu-latest
+    if: github.repository == 'd5nf9kcskk-byte/nwsa-music-hub'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # The root install too: AISO's bundle reaches modules under src/ that
+      # import from the root node_modules (react, today), so it cannot build
+      # without them.
+      - name: Functions self-checks
+        run: |
+          npm ci --no-audit --no-fund
+          npm --prefix functions ci
+          npm --prefix functions run selfcheck
+          node --experimental-strip-types functions/src/memberToken.selfcheck.ts
+          node --experimental-strip-types functions/src/passwordSetup.selfcheck.ts
+          node --experimental-strip-types functions/src/sheetPlan.selfcheck.ts
+          node --experimental-strip-types functions/src/sheetTable.selfcheck.ts
+          node --experimental-strip-types functions/src/memberMail.selfcheck.ts
+          node --experimental-strip-types functions/src/sheetDoorbell.selfcheck.ts
+
+      - name: Build AISO's functions
+        run: node functions/build-org.mjs aiso
+
+      # firebase.aiso.json's predeploy checks the project, runs the
+      # self-checks again and rebuilds, so what ships is what was checked.
+      - name: Deploy
+        env:
+          SA: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::error::AISO_SERVICE_ACCOUNT_JSON is not set. Cannot deploy."
+            exit 1
+          fi
+          # Delete the key on every way out, a failed deploy included.
+          trap 'shred -u "$RUNNER_TEMP/sa.json" 2>/dev/null || rm -f "$RUNNER_TEMP/sa.json"' EXIT
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          echo "Deploying as: $(python3 -c 'import json,os;print(json.load(open(os.environ["RUNNER_TEMP"]+"/sa.json")).get("client_email","<unknown>"))')"
+          npx --yes firebase-tools@15.28.1 deploy \
+            --config firebase.aiso.json \
+            --only functions \
+            --project aisymphony-hub \
+            --non-interactive

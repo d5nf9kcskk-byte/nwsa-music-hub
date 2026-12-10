@@ -30,7 +30,14 @@
  * It refuses to run against a demo project: those have no server step to
  * make a record with, so requiring one there would lock everyone out.
  *
+ * Players (#member-sign-in, entries whose roles are exactly ['member']) are
+ * not counted: they sign in with a password, the switch is about Google
+ * sign-ins, and the Directors screen does not list them either. The school
+ * has none, so its count is unchanged.
+ *
  * Env: FIREBASE_SERVICE_ACCOUNT_JSON (the service-account key JSON).
+ *      EXPECT_PROJECT, when set, must be the key's project, or it aborts
+ *      (the workflow sets it for AISO, so the wrong key never runs there).
  *      By hand, outside Actions: MODE=on|off|clear-owner, FORCE=1.
  *   node scripts/require-google-ties.mjs --selfcheck   (no credentials)
  */
@@ -45,6 +52,9 @@ export const RECORD_KEYS = ['googleSub', 'boundUid', 'boundAt', 'passwordSet'];
  */
 export const confirmed = d => typeof d.boundUid === 'string' && !!d.boundUid
   && ((typeof d.googleSub === 'string' && !!d.googleSub) || d.passwordSet === true);
+
+/** Is this entry a player's? The same test as isMemberEntry() in firestore.rules. */
+export const isMemberEntry = d => Array.isArray(d.roles) && d.roles.length === 1 && d.roles[0] === 'member';
 
 /** Is this entry an Owner's? */
 export const isOwnerEntry = d => (Array.isArray(d.roles) ? d.roles.includes('owner') : d.role === 'owner');
@@ -93,6 +103,7 @@ if (process.argv.includes('--selfcheck')) {
     [choice({ GITHUB_EVENT_PATH: '/e' }, () => '{"inputs":{"mode":"on","force":"true"}}').force === true, 'and so does the box'],
     [choice({ GITHUB_EVENT_PATH: '/e' }, () => 'not json').mode === '', 'an unreadable event file is "no mode"'],
     [choice({ MODE: ' Clear-Owner ', FORCE: '1' }, () => '').mode === 'clear-owner', 'by hand, the mode comes from the environment'],
+    [isMemberEntry({ roles: ['member'] }) && !isMemberEntry({ roles: ['member', 'director'] }) && !isMemberEntry({ roles: ['director'] }) && !isMemberEntry({ role: 'member' }) && !isMemberEntry({}), 'a player entry is roles exactly [member]'],
   ];
   const failed = cases.filter(([ok]) => !ok);
   for (const [, label] of failed) console.error(`  ✗ ${label}`);
@@ -108,7 +119,19 @@ if (process.argv.includes('--selfcheck')) {
   const workflow = readFileSync(new URL('../.github/workflows/require-google-ties.yml', import.meta.url), 'utf8');
   const noInputs = !/\$\{\{\s*(inputs|github\.event\.inputs)\./.test(workflow);
   if (!noInputs) console.error('  ✗ the workflow never puts the choice where the log would print it');
-  const bad = failed.length + (fixed ? 0 : 1) + (quiet ? 0 : 1) + (noInputs ? 0 : 1);
+  // The school keeps its own key; AISO's key is used only for AISO, and only
+  // with EXPECT_PROJECT naming it, so a mixed-up secret aborts rather than runs.
+  const steps = workflow.split(/\n\s*- name: /).slice(1);
+  const usesKey = name => steps.filter(st => st.includes(`secrets.${name}`));
+  const aisoSteps = usesKey('AISO_SERVICE_ACCOUNT_JSON');
+  const schoolSteps = usesKey('FIREBASE_SERVICE_ACCOUNT_JSON');
+  const keyed = aisoSteps.length === 1 && schoolSteps.length === 1
+    && /if: inputs\.project == 'aisymphony-hub'/.test(aisoSteps[0]) && /EXPECT_PROJECT: aisymphony-hub/.test(aisoSteps[0])
+    && /if: inputs\.project != 'aisymphony-hub'/.test(schoolSteps[0]) && !schoolSteps[0].includes('AISO_');
+  if (!keyed) console.error('  ✗ each project runs with its own key, AISO only with EXPECT_PROJECT');
+  const counted = /\.get\(\)\)\.docs\.filter\(d => !isMemberEntry\(d\.data\(\)\)\)/.test(live);
+  if (!counted) console.error('  ✗ the real run counts staff entries only');
+  const bad = failed.length + (fixed ? 0 : 1) + (quiet ? 0 : 1) + (noInputs ? 0 : 1) + (keyed ? 0 : 1) + (counted ? 0 : 1);
   console.log(bad ? `require-google-ties self-check: ${bad} failure(s)` : 'require-google-ties self-check: ok');
   process.exit(bad ? 1 : 0);
 }
@@ -127,6 +150,10 @@ if (/demo/i.test(account.project_id ?? '')) {
   console.error('This is a demo project. It has no server step, so this must never be required here. Aborting.');
   process.exit(1);
 }
+if (process.env.EXPECT_PROJECT && account.project_id !== process.env.EXPECT_PROJECT) {
+  console.error('This key is for a different project than the one chosen. Aborting.');
+  process.exit(1);
+}
 const { mode, force } = choice(process.env, p => readFileSync(p, 'utf8'));
 
 const { initializeApp, cert } = await import('firebase-admin/app');
@@ -134,13 +161,13 @@ const { getFirestore, FieldValue } = await import('firebase-admin/firestore');
 initializeApp({ credential: cert(account) });
 const db = getFirestore();
 
-const listed = await db.collection('directors').get();
-const tied = listed.docs.filter(d => confirmed(d.data())).length;
-const { write, result } = decide(mode, listed.size, tied, force);
+const listed = (await db.collection('directors').get()).docs.filter(d => !isMemberEntry(d.data()));
+const tied = listed.filter(d => confirmed(d.data())).length;
+const { write, result } = decide(mode, listed.length, tied, force);
 
 let cleared = 0;
 if (result === 'cleared') {
-  for (const d of listed.docs.filter(x => isOwnerEntry(x.data()))) {
+  for (const d of listed.filter(x => isOwnerEntry(x.data()))) {
     await d.ref.update(Object.fromEntries(RECORD_KEYS.map(k => [k, FieldValue.delete()])));
     cleared++;
   }
@@ -149,6 +176,6 @@ await db.doc('serverConfig/signIn').set({
   ...(write === null ? {} : { googleTieRequired: write }),
   // For the Owner's screen only (the Owner can read this document; nobody
   // else can, and no browser can write it).
-  lastRun: { mode, result, at: Date.now(), listed: listed.size, notConfirmed: listed.size - tied, cleared },
+  lastRun: { mode, result, at: Date.now(), listed: listed.length, notConfirmed: listed.length - tied, cleared },
 }, { merge: true });
 console.log('Done. The result is on the Directors screen, for the Owner.');

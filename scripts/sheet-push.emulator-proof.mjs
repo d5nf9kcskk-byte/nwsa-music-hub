@@ -80,11 +80,6 @@ const server = http.createServer((req, res) => {
   req.on('end', () => {
     const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
     const url = decodeURIComponent(req.url);
-    if (url.startsWith('/tokeninfo')) {
-      const t = new URL(req.url, 'http://x').searchParams.get('access_token');
-      return t === 'token-of-a-director-000000' ? send(200, { email: 'boss@example.org', email_verified: 'true' })
-        : t === 'token-of-a-player-0000000000' ? send(200, { email: 'player@example.org', email_verified: 'true' }) : send(400, {});
-    }
     if (req.headers.authorization !== 'Bearer test-token') return send(401, {});
     if (url.startsWith('/switched-off')) return send(403, { error: { code: 403, status: 'PERMISSION_DENIED', details: [{ reason: 'SERVICE_DISABLED' }] } });
     if (url.startsWith('/not-shared')) return send(403, { error: { code: 403, status: 'PERMISSION_DENIED' } });
@@ -107,10 +102,10 @@ const server = http.createServer((req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 process.env.SHEETS_API_BASE = `http://127.0.0.1:${server.address().port}`;
 process.env.SHEETS_TEST_TOKEN = 'test-token';
-process.env.TOKENINFO_URL = `http://127.0.0.1:${server.address().port}/tokeninfo`;
 
 const db = getFirestore(initializeApp({ projectId: PROJECT }));
-const { pushLink, ring, doorbellCaller, stamp, connectChoices, connectTab, linkChanged } = await import('../functions/src/sheetPush.ts');
+const { pushLink, ring, stamp, linkChanged } = await import('../functions/src/sheetPush.ts');
+const { doorbell } = await import('../functions/src/sheetDoorbell.ts');
 const LINK = 'concertRoster__nyc';
 const pushConcert = () => pushLink(db, LINK);
 
@@ -186,8 +181,14 @@ const changed = grid.flatMap((r, i) => r.map((v, j) => (v !== (snapshot[i]?.[j] 
 check(`a real Hub write is not an echo; the phone is the one cell written (${changed})`, changed.join() === '2,4' && grid[2][4] === '555-0199');
 
 // 5. Sheet → Hub: the personnel manager edits the tab; the doorbell rings.
-check('the doorbell answers only an Owner or Director', await doorbellCaller(db, 'token-of-a-director-000000') === 'boss@example.org'
-  && await doorbellCaller(db, 'token-of-a-player-0000000000') === null && await doorbellCaller(db, 'nonsense') === null);
+// The door links nothing and serves only a registered workbook (sheetDoorbell.ts).
+const rangBefore = (await db.collection('sheetRings').get()).size;
+let rang = 0;
+const stranger = await doorbell(db, { spreadsheetId: 'someone-elses-workbook-000000', ids: ['pAda'] }, async () => { rang++; });
+check('a ring for a workbook the Hub never registered does nothing', stranger.body.linked === false && rang === 0
+  && (await db.collection('sheetRings').get()).size === rangBefore && !(await db.collection('sheetLinks').where('spreadsheetId', '==', 'someone-elses-workbook-000000').get()).size);
+const asked = await doorbell(db, { action: 'connect', spreadsheetId: SHEET, sheetId: GID, kind: 'concertRoster', concertId: 'nyc' }, async () => { rang++; });
+check('the door links no tab; it points to the Hub', asked.status === 400 && /Personnel/.test(asked.body.message) && rang === 0);
 grid[2][3] = 'ada.whitlock@example.org';  // email
 grid[2][1] = 3;                            // seat
 grid[3][5] = '';                           // Bram: no longer confirmed
@@ -315,27 +316,13 @@ check(`not shared: says so (${bad.note})`, /not shared with the Hub/.test(bad.no
 bad = await says('no-such-sheet-0000000000000');
 check(`no such spreadsheet: says so (${bad.note})`, /no spreadsheet at that link/.test(bad.note));
 
-// 12. The workbook's menu: AISO Hub → Connect this tab…
+// 12. The Personnel screen moves this tab to another concert: Unlink, then Link (useConcertPersonnel.linkSheet).
 await says(SHEET); // back on the real tab
 await db.doc('events/spring').set({ type: 'Concert', title: 'Spring <Gala> & co', date: '2099-04-01', ensembleIds: ['orch'], status: 'Scheduled' });
-await db.doc('events/gone').set({ type: 'Concert', title: 'Called off', date: '2099-05-01', status: 'Cancelled' });
-await db.doc('events/old').set({ type: 'Concert', title: 'Long past', date: '2020-01-01', status: 'Scheduled' });
-const choices = await connectChoices(db, SHEET, GID);
-check(`the menu offers the concerts, this tab's current one picked (${choices.concerts.map(c => c.id)})`,
-  choices.tab === 'Cuong renamed it' && choices.current?.concertId === 'nyc' && choices.kinds[0].id === 'concertRoster'
-  && choices.concerts.map(c => c.id).join() === 'nyc,spring');
-const refusal = async (gid) => connectChoices(db, SHEET, gid).then(() => 'no refusal', e => e.message);
-check('Sheet1 cannot be connected', /Sheet1 stays unconnected/.test(await refusal(OLD_GID)));
-check('nor the Hub\'s own status tab', /status tab/.test(await refusal(status.gid)));
-check('a cancelled or unknown concert is refused', /not on the calendar/.test(await connectTab(db, 'boss@example.org', SHEET, GID, 'concertRoster', 'gone').catch(e => e.message))
-  && /Choose what the tab is/.test(await connectTab(db, 'boss@example.org', SHEET, GID, 'calendar', 'spring').catch(e => e.message)));
-// Move this tab to the spring concert: one tab is one concert, so the nyc link goes.
 const nycBefore = (await db.doc(`sheetLinks/${LINK}`).get()).data();
-const said = await connectTab(db, 'boss@example.org', SHEET, GID, 'concertRoster', 'spring');
+await db.doc(`sheetLinks/${LINK}`).delete();
+await db.doc('sheetLinks/concertRoster__spring').set({ spreadsheetId: SHEET, sheetId: GID, kind: 'concertRoster', concertId: 'spring', updatedAt: Date.now(), updatedBy: 'boss@example.org' });
 const spring = (await db.doc('sheetLinks/concertRoster__spring').get()).data();
-check(`connecting writes the same record Personnel does (${said})`, /^Connected/.test(said)
-  && spring.spreadsheetId === SHEET && spring.sheetId === GID && spring.kind === 'concertRoster' && spring.concertId === 'spring' && spring.updatedBy === 'boss@example.org'
-  && !(await db.doc(`sheetLinks/${LINK}`).get()).exists);
 // What the registry trigger does with those two writes.
 const playersOnTab = grid.filter(r => /^p|^[A-Za-z0-9]{20}$/.test(String(r[11] ?? '')) && r[11] !== 'Hub ID').length;
 await linkChanged(db, LINK, nycBefore, undefined);

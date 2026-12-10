@@ -8,6 +8,11 @@ name: Require Google Ties
 # same reason the choice below is never passed through a step's environment
 # (the log prints those); the script reads it from the run's own event file.
 # docs/google-binding.md has the order of steps.
+#
+# The project picks the key: the school (nwsa-hub, the default) runs exactly
+# as before; aisymphony-hub runs with AISO's own key, and the script aborts
+# if that key is for any other project. Which project was picked is not a
+# result, so it may show in the log.
 on:
   workflow_dispatch:
     inputs:
@@ -19,6 +24,11 @@ on:
         description: 'For "on": turn it on even if some listed people are not confirmed yet'
         type: boolean
         default: false
+      project:
+        description: 'Which Hub'
+        type: choice
+        options: [nwsa-hub, aisymphony-hub]
+        default: nwsa-hub
 
 permissions:
   contents: read
@@ -35,6 +45,13 @@ jobs:
       - name: Check the decision and the says-nothing promise
         run: node scripts/require-google-ties.mjs --selfcheck
       - name: Run
+        if: inputs.project != 'aisymphony-hub'
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: node scripts/require-google-ties.mjs
+      - name: Run for AISO
+        if: inputs.project == 'aisymphony-hub'
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
+          EXPECT_PROJECT: aisymphony-hub
         run: node scripts/require-google-ties.mjs

@@ -89,7 +89,7 @@ process.env.SHEETS_API_BASE = `http://127.0.0.1:${server.address().port}`;
 process.env.SHEETS_TEST_TOKEN = 'test-token';
 
 const db = getFirestore(initializeApp({ projectId: PROJECT }));
-const { pushLink, ring, stamp, connectChoices, connectTab, linkChanged } = await import('../functions/src/sheetPush.ts');
+const { pushLink, ring, stamp, linkChanged } = await import('../functions/src/sheetPush.ts');
 
 let failed = 0;
 const check = (label, ok) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`); };
@@ -113,16 +113,12 @@ await db.doc('events/eReh').set({ type: 'Rehearsal', title: '', date: '2026-12-0
 await db.doc('events/eLast').set({ type: 'Concert', title: 'Last season', date: '2026-05-01', ensembleIds: ['orch'], status: 'Scheduled' });
 await db.doc('directors/boss@example.org').set({ role: 'director' });
 
-// 1. The workbook's menu offers the new kinds and the seasons.
-const choices = await connectChoices(db, SHEET, SCH);
-check(`the menu offers three kinds and the seasons (${choices.kinds.map(k => k.id)}; ${choices.seasons.map(s => s.id)})`,
-  choices.kinds.map(k => k.id).join() === 'concertRoster,musicians,schedule' && choices.seasons.length >= 4 && choices.seasons.every(s => /^\d{4}-\d{2}$/.test(s.id)));
-check('a made-up season is refused', /Choose a season/.test(await connectTab(db, 'boss@example.org', SHEET, SCH, 'schedule', undefined, '2026-28').catch(e => e.message)));
-const musSaid = await connectTab(db, 'boss@example.org', SHEET, MUS, 'musicians');
-const schSaid = await connectTab(db, 'boss@example.org', SHEET, SCH, 'schedule', undefined, '2026-27');
+// 1. Link the two tabs: the record the Hub keeps per tab (the rules' sheetLinks shapes), written as a signed-in screen would.
+await db.doc('sheetLinks/musicians__roster').set({ spreadsheetId: SHEET, sheetId: MUS, kind: 'musicians', updatedAt: Date.now(), updatedBy: 'boss@example.org' });
+await db.doc('sheetLinks/schedule__2026-27').set({ spreadsheetId: SHEET, sheetId: SCH, kind: 'schedule', season: '2026-27', updatedAt: Date.now(), updatedBy: 'boss@example.org' });
 const musLink = (await db.doc('sheetLinks/musicians__roster').get()).data();
 const schLink = (await db.doc('sheetLinks/schedule__2026-27').get()).data();
-check(`connecting writes one record per tab (${musSaid} / ${schSaid})`, musLink?.kind === 'musicians' && musLink.sheetId === MUS && !('concertId' in musLink)
+check('one record per tab', musLink?.kind === 'musicians' && musLink.sheetId === MUS && !('concertId' in musLink)
   && schLink?.kind === 'schedule' && schLink.season === '2026-27' && schLink.sheetId === SCH);
 
 // 2. First passes (what the registry trigger runs).

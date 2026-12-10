@@ -19,7 +19,7 @@ if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must
 process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
 initializeApp({ projectId: PROJECT });
 const db = getFirestore();
-const { memberMailSend, memberMailStatus, officeMessageSent } = await import('../functions/src/memberMessages.ts');
+const { memberMailSend, memberMailStatus, officeMessageSent, memberRequestFiled } = await import('../functions/src/memberMessages.ts');
 
 let failed = 0;
 const say = (ok, label, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? ` (${detail})` : ''}`); };
@@ -113,7 +113,12 @@ const msg = async (pid, id, data) => {
 await msg('ana', 'm1', { from: 'member', text: 'Can I get the harp part?' });
 let t = (await db.doc('threads/ana').get()).data();
 say(t.lastFrom === 'member' && t.name === 'Ana Ruiz' && t.lastText.startsWith('Can I'), 'a player\'s message makes the thread summary (inbox row)');
-say(!(await mailIds()).some(i => i.startsWith('nudge_')), 'a message to the office emails nobody');
+say(!(await mailIds()).some(i => i.startsWith('nudge_')), 'a message to the office sends the player no nudge');
+const alert = (await db.doc('mail/office_ana_m1').get()).data();
+say(alert && alert.to.length === 1 && alert.to[0] !== 'ana@x.test' && /Ana Ruiz/.test(alert.message.text) && /director\/messages/.test(alert.message.text) && !/harp/i.test(alert.message.text + alert.message.html),
+  'it emails the office once: who wrote and a link to Messages, never what they wrote');
+t = (await db.doc('threads/ana').get()).data();
+say(typeof t.staffNudgedAt === 'number' && t.nudgedAt === undefined, 'the office throttle has its own stamp; the player\'s is untouched');
 await msg('ana', 'm2', { from: 'staff', text: 'Yes, pay is $120.', byEmail: 'boss@x.test', byName: 'Camille' });
 const nudge = (await db.doc('mail/nudge_ana_m2').get()).data();
 say(nudge && nudge.to[0] === 'ana@x.test' && !/120|pay/.test(nudge.message.text), 'an office message to a signed-in player sends a nudge with NO message text');
@@ -121,6 +126,18 @@ t = (await db.doc('threads/ana').get()).data();
 say(t.lastFrom === 'staff' && typeof t.nudgedAt === 'number', 'and the thread remembers it');
 await msg('ana', 'm3', { from: 'staff', text: 'One more thing.', byEmail: 'boss@x.test', byName: 'Camille' });
 say(!(await mailIds()).includes('nudge_ana_m3'), 'a second message within two hours sends no second nudge');
+await msg('ana', 'm4', { from: 'member', text: 'Also the cello part?' });
+say(!(await mailIds()).includes('office_ana_m4'), 'a second message from the player within two hours sends the office no second email');
+const req = async (id, data) => {
+  await db.doc(`memberRequests/${id}`).set({ at: Date.now(), ...data });
+  await memberRequestFiled.run(await db.doc(`memberRequests/${id}`).get(), { params: { requestId: id } });
+};
+await req('r1', { personnelId: 'ben', kind: 'absence', text: 'I am sick tonight' });
+const ra = (await db.doc('mail/office_request_r1').get()).data();
+say(ra && /Ben Okoye/.test(ra.message.text) && /director\/requests/.test(ra.message.text) && !/sick/i.test(ra.message.text + ra.message.html),
+  'a new request emails the office: who and a link to Requests, never what it says');
+await req('r2', { personnelId: 'ben', kind: 'absence', text: 'Still sick' });
+say(!(await mailIds()).includes('office_request_r2'), 'a second request from that player within two hours sends no second email');
 await msg('ben', 'm1', { from: 'staff', text: 'Hello Ben', byEmail: 'boss@x.test', byName: 'Camille' });
 say(!(await mailIds()).includes('nudge_ben_m1') && (await db.doc('threads/ben').get()).exists, 'a player who cannot sign in yet gets the message in the thread and no nudge');
 await db.doc('personnelContacts/cam').set({ email: 'cam@x.test' }); await db.doc('directors/cam@x.test').set({ roles: ['member'], personnelId: 'cam' });
