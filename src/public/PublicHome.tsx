@@ -198,8 +198,10 @@ export function PublicHome() {
       {/* Find my schedule — the #1 student action, front and center.
           Returning visitors get a direct link to their own schedule instead. */}
       {__ORG_PERSONNEL__ ? (
+        // Literals, not a translation key: translations.ts ships in the
+        // school's bundle, and this branch does not.
         <Link to="/director" className="pub-cta-btn">
-          <LogIn size={22} /> {t('nav.musicianLogin')}
+          <LogIn size={22} /> {getLang() === 'es' ? 'Mi página' : 'My page'}
         </Link>
       ) : savedStudents.length > 0 ? (
         <>

@@ -42,7 +42,7 @@ const BASE = ORG.basePath;
 /** App Check's reCAPTCHA (Fraud Defense) script origins (see script-src below). */
 const RECAPTCHA = ['https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'];
 
-function cspPlugin(authDomain: string | undefined, functionsOrigin: string | undefined, partsReader: boolean): Plugin {
+function cspPlugin(authDomain: string | undefined, functionsOrigin: string | undefined, personnel: boolean): Plugin {
   return {
     name: 'nwsa-csp',
     apply: 'build',
@@ -104,6 +104,13 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
             ...(authDomain ? [`https://${authDomain}`] : []),
             // App Check trades the reCAPTCHA answer for a token here.
             'https://content-firebaseappcheck.googleapis.com',
+            // reCAPTCHA Enterprise also fetches from its own path, and Google
+            // lists it for connect-src. Personnel orgs only for now: their
+            // sign-in door (passwordSetup) refuses a request without App
+            // Check, so a refusal here reads as "check your internet" to a
+            // player choosing a password. The school's policy stays
+            // byte-identical until it is added there on purpose.
+            ...(personnel ? [RECAPTCHA[0]] : []),
             // Web push (#push). getToken() registers the device with FCM in
             // two calls: an installation id from Firebase Installations, then
             // the token from the FCM registration API. Refused by the policy,
@@ -125,7 +132,7 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
           // data:. Named outright rather than left to fall back to script-src,
           // which would also let a worker load from Google's script hosts.
           // School orgs: no directive, so their policy is byte-identical.
-          ...(partsReader ? ["worker-src 'self'"] : []),
+          ...(personnel ? ["worker-src 'self'"] : []),
           "object-src 'none'",
           "base-uri 'self'",
           "form-action 'self'",
@@ -233,6 +240,12 @@ function orgStatics(): Plugin {
           const adult = JSON.parse(manifest);
           const icons = adult.shortcuts[0].icons;
           delete adult.screenshots;
+          // The Home Screen icon opens the player's own page (signed out, the
+          // sign-in), not the public front page. `id` stays the base, so an
+          // install keeps its identity; /director is inside `scope`. Must ship
+          // before players install: an iPhone keeps the address it was
+          // installed with.
+          adult.start_url = `${BASE}director`;
           adult.categories = ['music', 'productivity'];
           adult.shortcuts = [
             { name: 'Calendar', url: `${BASE}calendar`, icons },

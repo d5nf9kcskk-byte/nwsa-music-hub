@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../firebaseAuth';
 import { ORG } from '../../org';
-import { MIN_PASSWORD_LENGTH, normaliseEmail, readSetupLink } from '../../shared/passwordSetupLink';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, normaliseEmail, readSetupLink } from '../../shared/passwordSetupLink';
 import { completePasswordSetup, requestPasswordLink } from '../passwordSetupClient';
 
 /**
@@ -52,18 +52,40 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  /** Take the link's code out of the address, so a reload does not reopen a spent link. */
+  function forgetLink() {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+
+  /** Leave the choose form for another one, carrying the link's address over. */
+  function leaveChoose(to: 'signin' | 'reset') {
+    setError('');
+    setNote('');
+    if (link?.email && !typedEmail) setTypedEmail(link.email);
+    setMode(to);
+  }
+
   async function choosePassword(e: React.FormEvent) {
     e.preventDefault();
     setError('');
+    // Every check the server makes, made here first: the server uses the link
+    // up before it looks at the password, so a refused password costs the link.
     if (password.length < MIN_PASSWORD_LENGTH) { setError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`); return; }
+    if (password.length > MAX_PASSWORD_LENGTH) { setError(`Use at most ${MAX_PASSWORD_LENGTH} characters.`); return; }
     if (password !== again) { setError('The two passwords are not the same.'); return; }
     if (link && normaliseEmail(password) === link.email) { setError('Your email address cannot be your password.'); return; }
     setBusy(true);
     const answer = await completePasswordSetup(link?.token ?? '', password);
     setBusy(false);
-    if (!answer.ok) { setError(answer.message ?? 'That link did not work. Ask for a new one.'); return; }
+    if (!answer.ok) {
+      setError(answer.message ?? 'That link did not work. Ask for a new one.');
+      // 400 only: the link is used or expired, so offer a new one by email.
+      // A 429 or 503 leaves the link working, and it must stay in the address.
+      if (answer.status === 400) { forgetLink(); setTypedEmail(link?.email ?? ''); setMode('reset'); }
+      return;
+    }
     try { sessionStorage.setItem(JUST_SET_KEY, answer.email ?? ''); } catch { /* private mode */ }
-    history.replaceState(null, '', window.location.pathname + window.location.search);
+    forgetLink();
     setTypedEmail(answer.email ?? '');
     setPassword('');
     setAgain('');
@@ -129,6 +151,8 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
             <input className="dir-input" type="password" autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} required />
           </label>
           <button style={btn} className="dir-btn dir-btn-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save my password'}</button>
+          <button style={btn} className="dir-btn dir-btn-ghost" type="button" onClick={() => leaveChoose('signin')}>I already have a password: sign in</button>
+          <button style={btn} className="dir-btn dir-btn-ghost" type="button" onClick={() => leaveChoose('reset')}>Email me a new link</button>
         </form>
       ) : mode === 'reset' ? (
         <form style={form} onSubmit={askForLink}>

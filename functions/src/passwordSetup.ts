@@ -45,6 +45,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { normaliseEmail, passwordAcceptable, setupLink } from '../../src/shared/passwordSetupLink.ts';
 import { freshAccount, type AccountAuth } from './freshAccount.ts';
+// build-org.mjs resolves this to the personnel org's own config.
+import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 
 /** How long an emailed link works. */
 export const LINK_LIFETIME_MS = 60 * 60 * 1000;
@@ -73,10 +75,12 @@ export const GLOBAL_LIMIT = { max: 120, windowMs: 60 * 60 * 1000 };
 /**
  * How long an INVITATION works (staff sent it from Personnel). Longer than a
  * link the person asked for themselves, because a player reads the invitation
- * whenever they next read mail, not within the hour. Still one use, and a
- * newer link still retires it.
+ * whenever they next read mail, not within the hour. Two weeks, because
+ * invitations go out in the busiest gig weeks of the year. Still one use, and
+ * a newer link still retires it.
  */
-export const INVITE_LIFETIME_MS = 3 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const INVITE_LIFETIME_MS = 14 * DAY_MS;
 /** Every answer to "request" takes at least this long, so the time it takes says nothing about the address. */
 export const REQUEST_FLOOR_MS = 700;
 
@@ -84,6 +88,8 @@ export type SetupAuth = AccountAuth;
 
 export interface MailDoc {
   to: string[];
+  /** Where a reply goes: the office, so "just reply" reaches a person. */
+  replyTo?: string;
   message: { subject: string; text: string; html: string };
 }
 
@@ -143,33 +149,70 @@ export function looksLikeEmail(email: string): boolean {
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
-export function buildSetupMail(email: string, link: string, appName: string, invite = false): MailDoc {
-  const subject = invite ? `${appName}: you are invited, choose your password` : `${appName}: choose your password`;
-  const opening = invite
-    ? `You are invited to ${appName}, where you will find your calls, your parts and your contract. Your sign-in is ${email}.`
-    : `Someone asked to set or reset the password for ${email} on ${appName}.`;
-  const lasts = invite ? 'The link works once, for three days. After that, open the Hub and tap "Set up or reset my password".' : 'The link works once, for one hour.';
-  const ignore = invite ? 'If you did not expect this, ignore this email.' : 'If it was not you, ignore this email. Nothing has changed, and nothing will unless the link is used.';
-  // Install coaching (#member-sign-in): the Home Screen app keeps its own sign-in.
-  const install = invite ? 'Then put the Hub on your Home Screen so it stays signed in. iPhone: in Safari tap Share, then Add to Home Screen. Android: in Chrome tap ⋮, then Install app.' : '';
-  const text = [opening, '', invite ? 'Open this link and choose your password:' : 'If that was you, open this link and choose your password:', link, '', ...(install ? [install, ''] : []), lasts, ignore].join('\n');
-  const html = `<p>${escapeHtml(opening)}</p>`
-    + `<p>${invite ? 'Open this link and choose your password:' : 'If that was you, open this link and choose your password:'}</p>`
-    + `<p><a href="${escapeHtml(link)}">Choose my password</a></p>`
-    + (install ? `<p>${escapeHtml(install)}</p>` : '')
-    + `<p style="color:#52525b">${escapeHtml(lasts)} ${escapeHtml(ignore)}</p>`;
-  return { to: [email], message: { subject, text, html } };
+/**
+ * Who the emails come from and where the Hub is. A player who has never heard
+ * of the Hub must be able to tell, from the email alone, that it is their
+ * orchestra's office writing and where to go without the button.
+ */
+export interface MailOrg {
+  appName: string;
+  orgFullName: string;
+  orgShortName: string;
+  /** The Hub's address as printed, no scheme: "app.example.org". */
+  hubAt: string;
+  /** The office's inbox; every one of these emails replies to it. */
+  contactEmail: string;
+}
+
+/** The deps' name and address (the link is made from the same address), the org config for the rest. */
+export const mailOrg = (deps: Pick<SetupDeps, 'appName' | 'publicUrl'>): MailOrg => ({
+  appName: deps.appName,
+  orgFullName: ORG.orgFullName,
+  orgShortName: ORG.orgShortName,
+  hubAt: deps.publicUrl.replace(/^https?:\/\//, '').replace(/\/$/, ''),
+  contactEmail: ORG.contactEmail,
+});
+
+/** A paragraph; a list is lines of one paragraph; `{ link }` is the one-time link. */
+type Para = string | string[] | { link: string };
+
+function renderMail(email: string, org: MailOrg, subject: string, body: Para[]): MailDoc {
+  const paras: Para[] = ['Hello,', ...body, ['Questions? Just reply to this email.', `The ${org.orgShortName} office`]];
+  const text = paras.map(p => typeof p === 'string' ? p : Array.isArray(p) ? p.join('\n') : p.link).join('\n\n');
+  const html = paras.map(p => `<p>${typeof p === 'string' ? escapeHtml(p)
+    : Array.isArray(p) ? p.map(escapeHtml).join('<br>')
+      : `<a href="${escapeHtml(p.link)}">Choose my password</a>`}</p>`).join('');
+  return { to: [email], replyTo: org.contactEmail, message: { subject, text, html } };
+}
+
+export function buildSetupMail(email: string, link: string, org: MailOrg, invite = false): MailDoc {
+  const { appName, hubAt } = org;
+  if (invite) {
+    return renderMail(email, org, `The ${org.orgShortName} office invited you to the ${appName}`, [
+      `The office of the ${org.orgFullName} has invited you to the ${appName}, where you will find your calls, your parts and your contract. The Hub is at ${hubAt}, and your sign-in is ${email}.`,
+      'Open this link and choose your password:',
+      { link },
+      // Install coaching (#member-sign-in): the Home Screen app keeps its own sign-in.
+      'Then put the Hub on your Home Screen so it stays signed in. iPhone: in Safari tap Share, then Add to Home Screen. Android: in Chrome tap ⋮, then Install app.',
+      'To reach the office once you are in, use Messages.',
+      `The link works once, for ${INVITE_LIFETIME_MS / DAY_MS} days. After that, go to ${hubAt} and tap "Set up or reset my password". You are getting this email because the office added you to the Hub.`,
+    ]);
+  }
+  return renderMail(email, org, `${appName}: choose your password`, [
+    `Someone asked to set or reset the password for ${email} on the ${appName}, at ${hubAt}.`,
+    'If that was you, open this link and choose your password:',
+    { link },
+    'The link works once, for one hour. If it was not you, ignore this email. Nothing has changed, and nothing will unless the link is used.',
+  ]);
 }
 
 /** Sent after a password is set, so its owner hears about it even if someone else did it. No link, no password. */
-export function buildDoneMail(email: string, appName: string): MailDoc {
-  const subject = `${appName}: a password was just set`;
-  const lines = [
-    `A password was just set for ${email} on ${appName}, using a link that was emailed to this address.`,
+export function buildDoneMail(email: string, org: MailOrg): MailDoc {
+  return renderMail(email, org, `${org.appName}: a password was just set`, [
+    `A password was just set for ${email} on the ${org.appName} (${org.hubAt}), using a link that was emailed to this address.`,
     'If that was you, there is nothing more to do.',
-    `If it was not you, open ${appName}, tap "Set up or reset my password" to choose a new one, and tell the office.`,
-  ];
-  return { to: [email], message: { subject, text: lines.join('\n\n'), html: lines.map(l => `<p>${escapeHtml(l)}</p>`).join('') } };
+    `If it was not you, go to ${org.hubAt}, tap "Set up or reset my password" to choose a new one, and reply to this email to tell the office.`,
+  ]);
 }
 
 /** 'ok' is the answer whether or not the address is listed. */
@@ -196,7 +239,7 @@ async function issueLink(deps: SetupDeps, email: string, invite = false): Promis
   await deps.retireTokens(email);
   const token = deps.newToken();
   await deps.saveToken(tokenId(token), { email, expiresAt: deps.now() + (invite ? INVITE_LIFETIME_MS : LINK_LIFETIME_MS) });
-  await deps.sendMail(buildSetupMail(email, setupLink(deps.publicUrl, token, email), deps.appName, invite));
+  await deps.sendMail(buildSetupMail(email, setupLink(deps.publicUrl, token, email), mailOrg(deps), invite));
 }
 
 export type StaffSendOutcome = 'sent' | 'not-listed' | 'limited';
@@ -204,7 +247,7 @@ export type StaffSendOutcome = 'sent' | 'not-listed' | 'limited';
 /**
  * Staff invite one listed player (Personnel → the person → Invite). It is the
  * same kind of link by the same email, and it too changes nothing until the
- * player uses it. It lasts three days (INVITE_LIFETIME_MS) and does not count
+ * player uses it. It lasts two weeks (INVITE_LIFETIME_MS) and does not count
  * against that inbox's hourly and daily caps: those can be used up by anyone
  * asking in the player's name, and the office is who a player turns to when
  * that has happened. The caller (personnelIndex.ts) has already established
@@ -241,15 +284,31 @@ export type CompleteOutcome =
   | { status: 'done'; email: string }
   /** The password is too short, too long, or is the email address itself. The link is used up all the same. */
   | { status: 'weak' }
-  /** The link is unknown, used, retired, expired, or its person is no longer listed. */
+  /** The link is unknown, used, retired, expired, or its person is no longer listed; or something failed after it was used up. */
   | { status: 'expired' }
   /** Too many tries from this network address. Nothing was looked at; the link still works. */
   | { status: 'limited' }
-  /** Another request for this person is still running. The link was NOT used; it still works. */
+  /** Another request for this person is still running, or something failed before the link was used. It still works. */
   | { status: 'busy' };
 
 export async function completeSetup(
   deps: SetupDeps, token: unknown, password: unknown, caller: string,
+): Promise<CompleteOutcome> {
+  let spent = false;
+  try {
+    return await completeNow(deps, token, password, caller, () => { spent = true; });
+  } catch {
+    // Nothing escapes as a fault the function would answer "bad link" (400),
+    // which the page takes as "throw the link away". Before the link was used
+    // up it still works: "busy", try again. After, it is gone: "expired".
+    // That includes a claim that could not be had in time (entryLock's
+    // hub/busy), which is thrown before anything is looked at.
+    return { status: spent ? 'expired' : 'busy' };
+  }
+}
+
+async function completeNow(
+  deps: SetupDeps, token: unknown, password: unknown, caller: string, onSpent: () => void,
 ): Promise<CompleteOutcome> {
   if (!await deps.allow(limitKey('done', caller), COMPLETE_CALLER_LIMIT.max, COMPLETE_CALLER_LIMIT.windowMs)) return { status: 'limited' };
   if (typeof token !== 'string' || !token) return { status: 'expired' };
@@ -263,49 +322,41 @@ export async function completeSetup(
   // (entryLock.ts): the link is used up, the entry read, the account
   // replaced and the record written with no other request for this person
   // in between.
-  let outcome: CompleteOutcome | 'recorded';
-  try {
-    outcome = await deps.lock(email, async (): Promise<CompleteOutcome | 'recorded'> => {
-      // The token is used up HERE, before anything else is looked at: a link
-      // works once, whether or not what follows succeeds. A failure leaves at
-      // worst an account the entry does not name, which the rules refuse, and
-      // the person asks for a new link. (The token is never compared with a
-      // stored secret, so there is no comparison to time: its hash is the name
-      // of the record, and the lookup finds that record or does not.)
-      const record = await deps.takeToken(tokenId(token), deps.now());
-      if (!record || record.email !== email) return { status: 'expired' };
-      // The screen checks these before it sends, so a person never loses a link
-      // to a typo. They are checked again here because the screen is not the
-      // only thing that can call this.
-      if (!passwordAcceptable(password) || normaliseEmail(password) === email) return { status: 'weak' };
-      // Still on the list at this moment, not just when the link was sent.
-      const director = await deps.getDirector(email);
-      if (!director) return { status: 'expired' };
+  const outcome = await deps.lock(email, async (): Promise<CompleteOutcome | 'recorded'> => {
+    // The token is used up HERE, before anything else is looked at: a link
+    // works once, whether or not what follows succeeds. A failure leaves at
+    // worst an account the entry does not name, which the rules refuse, and
+    // the person asks for a new link. (The token is never compared with a
+    // stored secret, so there is no comparison to time: its hash is the name
+    // of the record, and the lookup finds that record or does not.)
+    const record = await deps.takeToken(tokenId(token), deps.now());
+    if (record) onSpent();
+    if (!record || record.email !== email) return { status: 'expired' };
+    // The screen checks these before it sends, so a person never loses a link
+    // to a typo. They are checked again here because the screen is not the
+    // only thing that can call this.
+    if (!passwordAcceptable(password) || normaliseEmail(password) === email) return { status: 'weak' };
+    // Still on the list at this moment, not just when the link was sent.
+    const director = await deps.getDirector(email);
+    if (!director) return { status: 'expired' };
 
-      // The account that gets recorded is ALWAYS a fresh one (freshAccount.ts).
-      // The only thing attached to it besides the password is the Google
-      // identity the ENTRY names, if it names one.
-      const googleSub = typeof director.googleSub === 'string' ? director.googleSub : '';
-      const uid = await freshAccount(deps.auth, {
-        email,
-        password,
-        ...(googleSub ? { google: { providerId: 'google.com', uid: googleSub, email } } : {}),
+    // The account that gets recorded is ALWAYS a fresh one (freshAccount.ts).
+    // The only thing attached to it besides the password is the Google
+    // identity the ENTRY names, if it names one.
+    const googleSub = typeof director.googleSub === 'string' ? director.googleSub : '';
+    const uid = await freshAccount(deps.auth, {
+      email,
+      password,
+      ...(googleSub ? { google: { providerId: 'google.com', uid: googleSub, email } } : {}),
     });
     // An account on the address was switched off on purpose. A link must not
     // be a way to switch it back on.
     if (!uid) return { status: 'expired' };
     return await deps.bind(email, uid, deps.now()) ? 'recorded' : { status: 'expired' };
-    });
-  } catch (e) {
-    // The claim could not be had in time (another request for this person
-    // is still running, or one died a moment ago). Nothing was looked at
-    // and the link has NOT been used: the person tries again shortly.
-    if ((e as { code?: unknown } | null)?.code === 'hub/busy') return { status: 'busy' };
-    throw e;
-  }
+  });
   if (outcome !== 'recorded') return outcome;
   // Tell the person, at the address the link went to. If the notice cannot
   // be sent the password is still set; that is not a reason to fail.
-  try { await deps.sendMail(buildDoneMail(email, deps.appName)); } catch { /* the password stands */ }
+  try { await deps.sendMail(buildDoneMail(email, mailOrg(deps))); } catch { /* the password stands */ }
   return { status: 'done', email };
 }

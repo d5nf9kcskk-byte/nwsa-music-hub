@@ -25,8 +25,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import {
   ADDRESS_DAILY_LIMIT, ADDRESS_LIMIT, COMPLETE_CALLER_LIMIT, GLOBAL_LIMIT, INVITE_LIFETIME_MS, LINK_LIFETIME_MS, REQUEST_CALLER_LIMIT,
-  REQUEST_FLOOR_MS, buildDoneMail, buildSetupMail, callerAddress, completeSetup, limitKey, looksLikeEmail,
-  staffSendLink, requestSetup, tokenId, type MailDoc, type SetupDeps,
+  REQUEST_FLOOR_MS, buildDoneMail, buildSetupMail, callerAddress, completeSetup, limitKey, looksLikeEmail, mailOrg,
+  staffSendLink, requestSetup, tokenId, type MailDoc, type MailOrg, type SetupDeps,
 } from './passwordSetup.ts';
 import type { AccountRecord } from './freshAccount.ts';
 import { MIN_PASSWORD_LENGTH, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
@@ -38,6 +38,7 @@ function check(cond: unknown, msg: string) {
 
 interface FakeUser extends AccountRecord { password?: string }
 const PAT = 'pat@school.test';
+const EXAMPLE_ORG: MailOrg = { appName: 'Example Hub', orgFullName: 'Example Orchestra', orgShortName: 'EX', hubAt: 'example.org/hub', contactEmail: 'office@example.org' };
 
 function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<string, unknown>>; bindFails?: boolean; mailFails?: 'done'; busy?: () => boolean } = {}) {
   const users = new Map((opts.users ?? []).map(u => [u.uid, u]));
@@ -128,7 +129,7 @@ function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<stri
     appName: 'Example Hub',
   };
   const authCalls = () => log.filter(l => /^(create|link|unlink|address|delete)/.test(l));
-  const links = () => mails.filter(m => /choose your password/.test(m.message.subject));
+  const links = () => mails.filter(m => /choose your password|invited you/.test(m.message.subject));
   return { deps, users, byEmail, directors, tokens, mails, links, log, authCalls, advance: (ms: number) => { clock += ms; } };
 }
 
@@ -199,14 +200,24 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
   const back = readSetupLink(new URL(link).hash);
   check(back?.token === 'abc_DEF-123456789012345' && back.email === 'pat+x@school.test', 'and the page reads the same link back');
   check(readSetupLink('') === null && readSetupLink('#setup=short') === null && readSetupLink('#setup=has spaces in it, quite long') === null, 'anything that is not a token is not a link');
-  const mail = buildSetupMail(PAT, link, 'Example Hub');
+  const mail = buildSetupMail(PAT, link, EXAMPLE_ORG);
   check(mail.message.text.includes(link) && mail.message.html.includes('#setup=abc_DEF-123456789012345'), 'the email carries the link in both forms');
   check(/Nothing has changed/.test(mail.message.text), 'and says nothing has changed unless the link is used');
-  check(!buildSetupMail('<b>x</b>@school.test', link, 'A & B').message.html.includes('<b>x</b>'), 'an address is escaped in the HTML');
-  const done = buildDoneMail(PAT, 'Example Hub');
+  check(!buildSetupMail('<b>x</b>@school.test', link, { ...EXAMPLE_ORG, appName: 'A & B' }).message.html.includes('<b>x</b>'), 'an address is escaped in the HTML');
+  const done = buildDoneMail(PAT, EXAMPLE_ORG);
   check(done.to.join() === PAT && /was just set/.test(done.message.subject) && !/https?:|#setup/.test(done.message.text + done.message.html),
     'the notice that a password was set goes to that address and carries no link');
   check(/tell the office/.test(done.message.text), 'and says what to do if it was not them');
+  const invite = buildSetupMail(PAT, link, EXAMPLE_ORG, true);
+  for (const [name, m] of [['an invitation', invite], ['a reset', mail], ['the notice', done]] as const) {
+    check(m.message.text.includes('example.org/hub') && m.message.html.includes('example.org/hub'), `${name} writes out where the Hub is, apart from any link`);
+    check(m.message.text.endsWith('Questions? Just reply to this email.\nThe EX office') && m.message.html.endsWith('<p>Questions? Just reply to this email.<br>The EX office</p>')
+      && m.replyTo === 'office@example.org', `${name} signs off as the office, and a reply goes to the office`);
+  }
+  check(/^The EX office invited you/.test(invite.message.subject) && invite.message.text.includes('The office of the Example Orchestra has invited you'),
+    'an invitation says who it is from in the subject and the first line');
+  check(/use Messages/.test(invite.message.text) && !/did not expect|ignore this/.test(invite.message.text), 'it says how to reach the office, and does not tell the player to ignore it');
+  check(mailOrg({ appName: 'X', publicUrl: 'https://app.example.org/' }).hubAt === 'app.example.org', 'the address in the text is the link\'s own, with no scheme');
 }
 
 // ── A link works once, for an hour, for a listed person ─────────────────────
@@ -272,6 +283,25 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
   const t3 = await linkFor(gone, PAT);
   gone.directors.delete(PAT);
   check((await completeSetup(gone.deps, t3, GOOD, '1.1.1.1')).status === 'expired' && gone.authCalls().length === 0, 'a person taken off the list meanwhile: expired, nothing touched');
+
+  // A fault in the store never escapes: the function would answer it "bad
+  // link" (400), and the page throws a bad link away.
+  const down = new Error('store down');
+  for (const step of ['allow', 'peekToken', 'takeToken'] as const) {
+    const h = harness();
+    const t = await linkFor(h, PAT);
+    const real = h.deps[step];
+    h.deps[step] = (async () => { throw down; }) as never;
+    const r = await completeSetup(h.deps, t, GOOD, '1.1.1.1');
+    h.deps[step] = real as never;
+    check(r.status === 'busy' && h.tokens.size === 1, `a fault in ${step}, before the link is used up: "busy" (try again), and the link still works`);
+    check((await completeSetup(h.deps, t, GOOD, '1.1.1.1')).status === 'done', `and the same link works once ${step} answers again`);
+  }
+  const after = harness();
+  const t5 = await linkFor(after, PAT);
+  after.deps.getDirector = async () => { throw down; };
+  check((await completeSetup(after.deps, t5, GOOD, '1.1.1.1')).status === 'expired' && after.tokens.size === 0,
+    'a fault after the link is used up: "expired", so the page offers a new one');
 }
 
 // ── The Owner sends one person a link ───────────────────────────────────────
@@ -423,10 +453,10 @@ for (const [label, existing] of [
   const h = harness();
   check(await staffSendLink(h.deps, PAT) === 'sent', 'staff can send a listed player an invitation');
   const [rec] = [...h.tokens.values()];
-  check(rec && rec.expiresAt - h.deps.now() === INVITE_LIFETIME_MS && INVITE_LIFETIME_MS === 3 * 24 * 3600 * 1000, 'an invitation works for three days');
+  check(rec && rec.expiresAt - h.deps.now() === INVITE_LIFETIME_MS && INVITE_LIFETIME_MS === 14 * 24 * 3600 * 1000, 'an invitation works for 14 days');
   const mail = h.mails[h.mails.length - 1];
-  check(/invited/.test(mail.message.subject) && /three days/.test(mail.message.text) && /Set up or reset my password/.test(mail.message.text), 'it says it is an invitation, how long it lasts, and what to do after');
-  check(/Add to Home Screen/.test(mail.message.text) && /Install app/.test(mail.message.html) && !/Home Screen/.test(buildSetupMail(PAT, 'x', 'H').message.text), 'an invitation coaches the Home Screen install; a reset does not');
+  check(/invited/.test(mail.message.subject) && /for 14 days\./.test(mail.message.text) && /Set up or reset my password/.test(mail.message.text), 'it says it is an invitation, how long it lasts, and what to do after');
+  check(/Add to Home Screen/.test(mail.message.text) && /Install app/.test(mail.message.html) && !/Home Screen/.test(buildSetupMail(PAT, 'x', EXAMPLE_ORG).message.text), 'an invitation coaches the Home Screen install; a reset does not');
   check(await staffSendLink(h.deps, 'nobody@school.test') === 'not-listed', 'an address that is not listed is not sent anything');
   await requestSetup(h.deps, PAT, '1.1.1.1');
   check(h.tokens.size === 1 && [...h.tokens.values()][0].expiresAt - h.deps.now() <= LINK_LIFETIME_MS, 'a link the player asks for still lasts one hour, and retires the invitation');
@@ -510,6 +540,17 @@ for (const [label, existing] of [
   check(/autoComplete="username"/.test(gate) && /autoComplete="new-password"/.test(gate) && /autoComplete="current-password"/.test(gate),
     'the fields are marked so a phone saves the email and password as a pair');
   check(!/localStorage/.test(gate), 'nothing is kept in localStorage');
+  const sends = choose.indexOf('completePasswordSetup(');
+  check(choose.indexOf('MAX_PASSWORD_LENGTH') > 0 && choose.indexOf('MAX_PASSWORD_LENGTH') < sends && choose.indexOf('MIN_PASSWORD_LENGTH') < sends,
+    'the screen refuses a password that is too short or too long BEFORE sending, since the server spends the link first');
+  check(/if \(answer\.status === 400\) \{ forgetLink\(\); setTypedEmail\(link\?\.email \?\? ''\); setMode\('reset'\); \}/.test(choose) && (choose.match(/forgetLink\(\)/g) ?? []).length === 2,
+    'a spent link (400) leaves the address and opens "email me a new link" with the address filled; nothing else clears it but success');
+  check(/onClick=\{\(\) => leaveChoose\('signin'\)\}>I already have a password: sign in</.test(gate) && /onClick=\{\(\) => leaveChoose\('reset'\)\}>Email me a new link</.test(gate),
+    'the choose form has a way to sign in and a way to ask for a new link');
+  const client = noComments(readFileSync(resolve(repo, 'src/director/passwordSetupClient.ts'), 'utf8'));
+  check(/const offline = \(e as \{ code\?: unknown \} \| null\)\?\.code === 'appCheck\/fetch-network-error' \|\| !navigator\.onLine;\s*return \{ ok: false, message: offline \? NO_REACH : NOT_CHECKED \};/.test(client)
+    && /const NOT_CHECKED = 'This page could not be checked\. Reload it and try again\.';/.test(client),
+    'a failed App Check says to reload the page; only a network failure says to check the internet');
   check(MIN_PASSWORD_LENGTH === 10, 'the shortest password the Hub\'s own link accepts is 10 characters');
 }
 

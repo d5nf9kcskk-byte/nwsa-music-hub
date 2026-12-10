@@ -19,9 +19,17 @@ export interface SetupAnswer {
   email?: string;
   /** What to tell the person when it did not work. Always says what to do next. */
   message?: string;
+  /** The function's HTTP status when it answered: 400 on "complete" means the link is spent. */
+  status?: number;
 }
 
 const NO_REACH = 'That did not reach the Hub. Check your internet and try again.';
+/**
+ * App Check could not vouch for this page (reCAPTCHA refused or failed). Not
+ * the internet: the SDK backs off for a day in memory, so every retry on this
+ * page fails at once, and only a reload clears it.
+ */
+const NOT_CHECKED = 'This page could not be checked. Reload it and try again.';
 
 async function call(body: Record<string, string>, idToken = ''): Promise<SetupAnswer> {
   const url = endpoint();
@@ -32,7 +40,12 @@ async function call(body: Record<string, string>, idToken = ''): Promise<SetupAn
     let token = '';
     if (appCheck) {
       const { getToken } = await import('firebase/app-check');
-      token = (await getToken(appCheck)).token;
+      try {
+        token = (await getToken(appCheck)).token;
+      } catch (e) {
+        const offline = (e as { code?: unknown } | null)?.code === 'appCheck/fetch-network-error' || !navigator.onLine;
+        return { ok: false, message: offline ? NO_REACH : NOT_CHECKED };
+      }
     }
     const res = await fetch(url, {
       method: 'POST',
@@ -45,7 +58,7 @@ async function call(body: Record<string, string>, idToken = ''): Promise<SetupAn
     });
     const data = await res.json().catch(() => null) as { ok?: boolean; email?: string; message?: string } | null;
     if (res.ok && data?.ok) return { ok: true, email: data.email };
-    return { ok: false, message: data?.message || NO_REACH };
+    return { ok: false, status: res.status, message: data?.message || NO_REACH };
   } catch {
     return { ok: false, message: NO_REACH };
   }
