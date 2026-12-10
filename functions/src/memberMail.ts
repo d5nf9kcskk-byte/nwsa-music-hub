@@ -21,6 +21,9 @@ export const BODY_MAX = 5000;
  *  Gmail's documented ceiling for the sender account is about 500 a day, and
  *  invitations (passwordSetup, 120 an hour) share that account. */
 export const DAILY_CAP = 300;
+/** The slice of DAILY_CAP only the office's alerts may use (a player wrote or
+ *  asked for something), so a day of broadcasts can never crowd one out. */
+export const OFFICE_RESERVE = 25;
 /** One request may not reach more people than this (a roster is ~85). */
 export const MAX_RECIPIENTS = 200;
 /** `mail` docs bodies may mention pay: gone after 30 days. Needs the Firestore
@@ -198,7 +201,8 @@ export function withinCap(used: number, n: number, cap = DAILY_CAP): number | nu
 }
 
 /** Has a nudge gone out too recently for another? The office's alert uses
- *  the same two hours, on its own stamp (`staffNudgedAt`), never the player's. */
+ *  the same two hours, on its own per-player stamp (`officeAlerts/{id}`),
+ *  never the player's `nudgedAt`. */
 export const nudgeDue = (lastNudgedAt: unknown, now: number) =>
   typeof lastNudgedAt !== 'number' || now - lastNudgedAt >= NUDGE_EVERY_MS;
 

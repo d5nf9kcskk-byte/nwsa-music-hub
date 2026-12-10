@@ -21,7 +21,7 @@
  *                   files a request (memberMessages.ts, #messages).
  *   sheetPush*      the Hub's roster and calendar changes, written into each
  *   sheetEdited     Google Sheet tab registered in sheetLinks (a concert's
- *                   players, Musicians, a season's Schedule), and the sheet's
+ *   sheetRingPass   players, Musicians, a season's Schedule), and the sheet's
  *                   edits written into the Hub (sheetPush.ts, #aiso-personnel).
  *
  * Mail the Hub sends (the invitation, "a password was just set") is a `mail`
@@ -31,7 +31,7 @@
  */
 import { https, firestore } from 'firebase-functions/v1';
 import { pushAll, linkChanged, ring, stamp } from './sheetPush.ts';
-import { doorbell } from './sheetDoorbell.ts';
+import { doorbell, runKick } from './sheetDoorbell.ts';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getAppCheck } from 'firebase-admin/app-check';
@@ -75,24 +75,30 @@ export const sheetPushLink = firestore.document('sheetLinks/{id}').onWrite((chan
  * The workbook's doorbell (#aiso-personnel step 4). The Apps Script in the
  * personnel manager's workbook (docs/aiso-sheet-sync.gs) POSTs here on every
  * edit, paste, row insert or delete, and every five minutes:
- *   { spreadsheetId, sheetId?, ids? }
+ *   { spreadsheetId, sheetId? }
  * It means only "re-read the tabs already registered for this workbook". No
  * sign-in rides on it and nothing is taken from it but which workbook (and
- * tab) and which Hub ids sat on the edited rows; the pass re-reads the real
- * sheet itself. Tabs are linked in the Hub (Personnel), never from here.
- * The rules are in sheetDoorbell.ts. Answers { ok, linked }: how a pass went
- * is on the link's status line and the workbook's Hub tab, never in here.
+ * tab). Tabs are linked in the Hub (Personnel), never from here. It answers
+ * { ok: true } at once, linked or not; the pass runs in sheetRingPass below.
+ * The rules are in sheetDoorbell.ts. How a pass went is on the link's status
+ * line and the workbook's Hub tab, never in here.
  */
 export const sheetEdited = https.onRequest(async (req, res) => {
   if (req.method !== 'POST') { res.status(405).json({ ok: false, message: 'POST only.' }); return; }
   try {
-    const db = getFirestore();
-    const answer = await doorbell(db, req.body, (id, tab, ids) => ring(db, id, tab, ids));
+    const answer = await doorbell(getFirestore(), req.body);
     res.status(answer.status).json(answer.body);
   } catch {
     // Nothing logged (the sheet holds pay): a pass's failure is on the link's status line.
     res.status(500).json({ ok: false, message: 'That did not work on our side. The Hub catches up on the next change.' });
   }
+});
+
+/** The doorbell's pass, one at a time per tab (sheetDoorbell.ts `runKick`). */
+export const sheetRingPass = firestore.document('sheetRingQueue/{key}').onWrite((change, ctx) => {
+  if (!change.after.exists) return null;
+  const db = getFirestore();
+  return runKick(db, ctx.params.key, change.after.data(), (id, tab) => ring(db, id, tab));
 });
 
 type Req = Parameters<Parameters<typeof https.onRequest>[0]>[0];

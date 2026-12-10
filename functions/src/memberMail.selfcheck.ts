@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  BODY_MAX, DAILY_CAP, MAIL_TTL_MS, MAX_RECIPIENTS, SUBJECT_MAX, buildBroadcastMail, buildNudgeMail, buildOfficeAlertMail, greetingName,
+  BODY_MAX, DAILY_CAP, MAIL_TTL_MS, OFFICE_RESERVE, MAX_RECIPIENTS, SUBJECT_MAX, buildBroadcastMail, buildNudgeMail, buildOfficeAlertMail, greetingName,
   hubLink, isStaffEntry, mergeName, nudgeDue, parseRequest, planRecipients, preview, withinCap,
 } from './memberMail.ts';
 
@@ -76,15 +76,22 @@ const ra = buildOfficeAlertMail({ to: 'office@x.org', playerName: ' ', kind: 're
 assert(/^A player sent the office a request in the AISO Hub$/.test(ra.message.subject) && ra.message.text.startsWith('A player sent') && ra.message.text.includes('Requests'), 'a request alert names Requests; no name reads "A player"');
 assert(!/—/.test(oa.message.text + ra.message.text), 'no em dashes in the words');
 
-/* ── the triggers: separate stamps, the cap, the export ── */
+/* ── the triggers: one office stamp per player, the reserve, the export ── */
+assert(OFFICE_RESERVE > 0 && OFFICE_RESERVE < DAILY_CAP / 10, 'the office keeps a small slice of the day');
+assert(withinCap(DAILY_CAP - OFFICE_RESERVE, 1, DAILY_CAP - OFFICE_RESERVE) === null && withinCap(DAILY_CAP - OFFICE_RESERVE, 1) !== null, 'past the broadcasts\' share, an alert still has room');
 const src = readFileSync(new URL('./memberMessages.ts', import.meta.url), 'utf8');
-const memberPath = src.slice(src.indexOf("if (m.from === 'member')"), src.indexOf("if (!nudgeDue(thread?.nudgedAt"));
-assert(memberPath.includes('staffNudgedAt') && !/\bnudgedAt\b/.test(memberPath.replace(/staffNudgedAt/g, '')), "a player's message is throttled on staffNudgedAt, never the player's nudgedAt");
+const take = src.slice(src.indexOf('async function takeCap'), src.indexOf('async function alertOffice'));
+assert(take.includes('withinCap(used, n, DAILY_CAP - OFFICE_RESERVE)'), 'broadcasts and player nudges stop short of the office\'s reserve');
 const alert = src.slice(src.indexOf('async function alertOffice'), src.indexOf('async function refuse'));
-assert(alert.includes('ORG.contactEmail') && alert.includes('takeCap(db, 1)'), 'the office alert goes to the configured office address, inside the daily cap');
+assert(alert.includes('ORG.contactEmail') && alert.includes('db.runTransaction(') && alert.includes('officeAlerts/${personnelId}') && alert.includes('withinCap(used, 1)') && alert.includes('nudgeDue(stamp.get('),
+  'the office alert claims one per-player stamp and its place in the whole cap in one transaction');
+assert(!/takeCap\(|nudgedAt/.test(alert), 'the alert neither stops at the reserve nor reads the player\'s nudge stamp');
 assert(!/m\.text|lastText|\.note\b|label/.test(alert), 'the office alert is built from no message or request text');
+const memberPath = src.slice(src.indexOf("if (m.from === 'member')"), src.indexOf("if (!nudgeDue(thread?.nudgedAt"));
+assert(/alertOffice\(db, personnelId, /.test(memberPath) && !/nudgedAt|staffNudgedAt/.test(memberPath), "a player's message alerts through the shared stamp, never the player's nudgedAt");
 const reqTrigger = src.slice(src.indexOf("export const memberRequestFiled"));
-assert(reqTrigger.includes("'memberRequests/{requestId}'") && reqTrigger.includes('.onCreate(') && reqTrigger.includes('staffNudgedAt') && reqTrigger.includes('nudgeDue('), 'a new request alerts the office, throttled per player');
+assert(reqTrigger.includes("'memberRequests/{requestId}'") && reqTrigger.includes('.onCreate(') && /alertOffice\(db, personnelId, /.test(reqTrigger), 'a new request alerts the office through the same stamp');
+assert(!/collection\('memberRequests'\)|staffNudgedAt/.test(src), 'no query over requests, and no second stamp');
 assert(src.includes('url: hubLink(ORG.publicUrl), now'), "the player's nudge links their own page");
 assert(/export \{[^}]*\bmemberRequestFiled\b[^}]*\} from '\.\/memberMessages\.ts'/.test(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8')), 'the request trigger is exported, so the AISO deploy ships it');
 console.log('memberMail self-check: all pass');

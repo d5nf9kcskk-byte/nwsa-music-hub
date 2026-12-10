@@ -131,7 +131,19 @@ if (process.argv.includes('--selfcheck')) {
   if (!keyed) console.error('  ✗ each project runs with its own key, AISO only with EXPECT_PROJECT');
   const counted = /\.get\(\)\)\.docs\.filter\(d => !isMemberEntry\(d\.data\(\)\)\)/.test(live);
   if (!counted) console.error('  ✗ the real run counts staff entries only');
-  const bad = failed.length + (fixed ? 0 : 1) + (quiet ? 0 : 1) + (noInputs ? 0 : 1) + (keyed ? 0 : 1) + (counted ? 0 : 1);
+  // This workflow and AISO's functions deploy both hold a live key: each
+  // refuses, as its first step, to run from anything but main, and the
+  // deploy writes its key file readable by its own user only.
+  const deploy = readFileSync(new URL('../.github/workflows/deploy-functions-aiso.yml', import.meta.url), 'utf8');
+  const mainOnly = [workflow, deploy].every(w => {
+    const first = w.split(/\n\s*- name: /)[1] ?? '';
+    return first.startsWith('Run from main only') && first.includes('[ "$GITHUB_REF" != "refs/heads/main" ]') && /\n\s*exit 1\n/.test(first);
+  });
+  if (!mainOnly) console.error('  ✗ both workflows refuse to run from anything but main');
+  const keyStep = deploy.slice(deploy.indexOf('- name: Deploy'));
+  const umask = /umask 077\n[\s\S]*printf '%s' "\$SA" >/.test(keyStep) && keyStep.indexOf('umask 077') < keyStep.indexOf('printf');
+  if (!umask) console.error('  ✗ the deploy sets umask 077 before writing its key');
+  const bad = failed.length + (fixed ? 0 : 1) + (quiet ? 0 : 1) + (noInputs ? 0 : 1) + (keyed ? 0 : 1) + (counted ? 0 : 1) + (mainOnly ? 0 : 1) + (umask ? 0 : 1);
   console.log(bad ? `require-google-ties self-check: ${bad} failure(s)` : 'require-google-ties self-check: ok');
   process.exit(bad ? 1 : 0);
 }

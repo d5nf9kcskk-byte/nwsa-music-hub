@@ -11,10 +11,11 @@
  *
  * It can reach only this workbook (the line at the top), and it sends no
  * cell values and no sign-in. On every edit, paste, row insert or delete it
- * tells the Hub "this workbook changed" (and which Hub ids were on the edited
- * rows); the Hub then reads the sheet itself and syncs both ways. Every five
- * minutes it rings once more, so nothing is missed. The Hub acts only on tabs
- * already linked in the Hub, so a ring for any other tab (Sheet1) does nothing.
+ * tells the Hub "this workbook (or this tab) changed", and nothing else; the
+ * Hub then reads the sheet itself, a few seconds later, and syncs both ways.
+ * Every five minutes it rings once more, so nothing is missed. The Hub acts
+ * only on tabs already linked in the Hub, so a ring for any other tab
+ * (Sheet1) does nothing.
  *
  * Tabs are linked in the Hub, never from here: Admin Panel, Personnel, a
  * concert, "Link the personnel sheet". AISO Hub → Link a tab in the Hub opens
@@ -45,19 +46,18 @@ function connect() {
   say_('Sync is on for this workbook.\n\n' + ring());
 }
 
-/** An edit or a paste: which tab, and the Hub ids on the edited rows. */
+/** An edit or a paste: which tab. */
 function edited(e) {
-  var sheet = e.range.getSheet();
-  post_(sheet.getSheetId(), idsIn_(sheet, e.range));
+  post_(e.range.getSheet().getSheetId());
 }
 
 /** Rows or columns added or removed, a sort, a new tab: ring for the whole workbook. */
 function changed(e) {
   if (e && (e.changeType === 'FORMAT' || e.changeType === 'EDIT')) return; // edits ring through edited()
-  post_(null, []);
+  post_(null);
 }
 
-function ring() { return post_(null, []); }
+function ring() { return post_(null); }
 
 function syncNow() { say_(ring()); }
 
@@ -73,24 +73,9 @@ function say_(message) {
   try { SpreadsheetApp.getUi().alert(message); } catch (err) { Logger.log(message); }
 }
 
-function idsIn_(sheet, range) {
-  var top = sheet.getRange(1, 1, Math.min(10, sheet.getMaxRows()), sheet.getLastColumn() || 1).getValues();
-  for (var r = 0; r < top.length; r++) {
-    for (var c = 0; c < top[r].length; c++) {
-      if (String(top[r][c]).trim().toLowerCase() === 'hub id') {
-        var rows = Math.min(range.getNumRows(), 500);
-        return sheet.getRange(range.getRow(), c + 1, rows, 1).getValues()
-          .map(function (x) { return String(x[0]).trim(); })
-          .filter(function (x) { return /^[A-Za-z0-9]{10,40}$/.test(x); });
-      }
-    }
-  }
-  return [];
-}
-
-/** The doorbell: which workbook (and tab) changed, and the Hub ids on the edited rows. Nothing else. */
-function post_(sheetId, ids) {
-  var body = { spreadsheetId: SpreadsheetApp.getActive().getId(), ids: ids };
+/** The doorbell: which workbook (and tab) changed. Nothing else. */
+function post_(sheetId) {
+  var body = { spreadsheetId: SpreadsheetApp.getActive().getId() };
   if (sheetId !== null) body.sheetId = sheetId;
   var res = UrlFetchApp.fetch(HUB, {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
@@ -99,7 +84,6 @@ function post_(sheetId, ids) {
   var out = {};
   try { out = JSON.parse(res.getContentText()); } catch (err) { out = {}; }
   if (res.getResponseCode() !== 200 || !out.ok) return 'The Hub said: ' + (out.message || ('it answered ' + res.getResponseCode()));
-  return out.linked
-    ? 'The Hub is syncing this workbook. The Hub tab shows how it went.'
-    : 'No tab of this workbook is linked in the Hub yet. Link one there: AISO Hub, Link a tab in the Hub.';
+  return 'The Hub has it. Linked tabs sync in a few seconds; the Hub tab shows how it went. '
+    + 'No Hub tab? Link a tab first: AISO Hub, Link a tab in the Hub.';
 }

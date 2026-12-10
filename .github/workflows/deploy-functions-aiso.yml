@@ -43,6 +43,14 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'd5nf9kcskk-byte/nwsa-music-hub'
     steps:
+      # Only main deploys: a branch picked in the Actions tab is refused.
+      - name: Run from main only
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Deploy AISO functions runs from main only."
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
@@ -77,7 +85,9 @@ jobs:
             echo "::error::AISO_SERVICE_ACCOUNT_JSON is not set. Cannot deploy."
             exit 1
           fi
-          # Delete the key on every way out, a failed deploy included.
+          # Delete the key on every way out, a failed deploy included, and
+          # let nobody but this step's user read it while it exists.
+          umask 077
           trap 'shred -u "$RUNNER_TEMP/sa.json" 2>/dev/null || rm -f "$RUNNER_TEMP/sa.json"' EXIT
           printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"

@@ -15,9 +15,9 @@
  *   • the sheet's doorbell: an Apps Script in the workbook
  *     (docs/aiso-sheet-sync.gs) posts to `sheetEdited` on every edit, paste,
  *     row insert or delete, and every five minutes as a safety net.
- * The doorbell carries no sign-in and no data the pass trusts: only "this
- * workbook changed, these Hub ids were on the edited rows", and it reaches
- * only tabs already registered here (sheetDoorbell.ts). Tabs are registered
+ * The doorbell carries no sign-in and no data: only "this workbook (or this
+ * tab) changed", and it reaches only tabs already registered here, one pass
+ * at a time in the background (sheetDoorbell.ts). Tabs are registered
  * from the Hub's Personnel screen, never from the sheet. The pass re-reads
  * the real sheet.
  *
@@ -47,6 +47,7 @@ import { entryLock } from './entryLock.ts';
 import { planSheetSync, rowOps, sectionKey, hasColumn, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
 import { planTableSync, seasonRange, type Out, type TableBase, type TableEdits, type TableSpec } from './sheetTable.ts';
 import { areaFor, type Write } from './sheetAreas.ts';
+import { ringKey } from './sheetDoorbell.ts';
 import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
 import { contractTotalCents } from '../../src/director/personnel/contractMoney.ts';
 import {
@@ -432,7 +433,7 @@ async function commit(db: Firestore, writes: Write[]): Promise<Record<string, st
 /** One Hub write, as a trigger sees it: which document, and its commit time ('deleted' when gone). */
 export interface Cause { path: string; stamp: string }
 
-interface State { base?: SheetBase | TableBase; sheetAt?: Record<string, number>; echo?: Record<string, string> }
+interface State { base?: SheetBase | TableBase; echo?: Record<string, string> }
 const isEcho = (s: State | undefined, cause?: Cause) => !!cause && s?.echo?.[cause.path] === cause.stamp;
 
 /** One pass for one registered tab. Answers the status line it saved, or
@@ -447,6 +448,10 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
     const state = stateSnap.data() as State | undefined;
     if (isEcho(state, cause)) return 'echo';
     const link = { id: linkId, ...snap.data() } as SheetLink;
+    // The sheet's side of a clash: when this tab last rang the doorbell, one
+    // server time for every row (sheetDoorbell.ts). The Hub wins a tie.
+    const editAt = Number((await db.doc(`sheetRings/${ringKey(link.spreadsheetId, link.sheetId)}`).get()).get('editAt') ?? 0);
+    const sheetAt = (ids: string[]) => Object.fromEntries(ids.map(id => [id, editAt]));
     let note: string, ok = true, title: string | undefined, tabs: Tab[] | undefined, problems: SheetEdits['problems'] = [];
     try {
       const area = areaFor(db, link);
@@ -463,7 +468,7 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
         const a = await area;
         spec = a.spec;
         edits = planTableSync(values.values ?? [], a.spec, a.recs, {
-          base: state?.base as TableBase | undefined, sheetAt: state?.sheetAt,
+          base: state?.base as TableBase | undefined, sheetAt: sheetAt(a.recs.map(r => r.id)),
           newId: () => db.collection(a.collection).doc().id,
         });
         // The Hub first: if the sheet write then fails, the next pass finds the
@@ -478,7 +483,7 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
         const layout: Layout = { merges: s0?.merges, backgrounds: (s0?.data?.[0]?.rowData ?? []).map(r => (r.values ?? []).map(v => v.effectiveFormat?.backgroundColor)) };
         const roster = planSheetSync(values.values ?? [], model, {
           layout,
-          base: state?.base as SheetBase | undefined, sheetAt: state?.sheetAt,
+          base: state?.base as SheetBase | undefined, sheetAt: sheetAt(model.players.map(p => p.id)),
           newId: () => db.collection('personnel').doc().id,
         });
         edits = roster;
@@ -488,7 +493,8 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
       if (requests.length) await google(`${base}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) });
       // Echo marks live two minutes: a trigger for our own write arrives in seconds.
       const fresh = Object.fromEntries(Object.entries(state?.echo ?? {}).filter(([, v]) => Number(v.split('.')[0]) * 1000 > Date.now() - 120_000));
-      await stateRef.set({ base: edits.base, echo: { ...fresh, ...echo }, at: Date.now() }, { mergeFields: ['base', 'echo', 'at'] });
+      // sheetAt: the per-row times older doorbells kept here, gone for good.
+      await stateRef.set({ base: edits.base, echo: { ...fresh, ...echo }, at: Date.now(), sheetAt: FieldValue.delete() }, { mergeFields: ['base', 'echo', 'at', 'sheetAt'] });
       note = spec ? tableNote(edits as TableEdits, requests.length, spec) : statusNote(edits as SheetEdits, requests.length);
       problems = edits.problems;
     } catch (e) {
@@ -552,21 +558,16 @@ export function onlyStatusChanged(before: Record<string, unknown> | undefined, a
 }
 
 /**
- * The doorbell: something changed in this workbook (one tab, or any). Notes
- * the time against the Hub ids on the edited rows (a clash goes to the later
- * edit), then runs a pass for each registered tab it names. Unregistered
- * tabs are ignored; Sheet1 included.
+ * The doorbell's pass: something changed in this workbook (one tab, or any),
+ * so run a pass for each registered tab it names. Unregistered tabs are
+ * ignored; Sheet1 included. When and how often is sheetDoorbell.ts.
  */
-export async function ring(db: Firestore, spreadsheetId: string, sheetId: number | null, ids: string[]): Promise<string[]> {
+export async function ring(db: Firestore, spreadsheetId: string, sheetId: number | null): Promise<string[]> {
   let q = db.collection('sheetLinks').where('spreadsheetId', '==', spreadsheetId);
   if (sheetId != null) q = q.where('sheetId', '==', sheetId);
   const links = await q.get();
-  const now = Date.now();
   const notes: string[] = [];
-  for (const d of links.docs) {
-    if (ids.length) await db.doc(`sheetState/${d.id}`).set({ sheetAt: Object.fromEntries(ids.map(id => [id, now])) }, { merge: true });
-    notes.push(await pushLink(db, d.id).catch(e => (e instanceof Error ? e.message : 'busy')));
-  }
+  for (const d of links.docs) notes.push(await pushLink(db, d.id).catch(e => (e instanceof Error ? e.message : 'busy')));
   return notes;
 }
 

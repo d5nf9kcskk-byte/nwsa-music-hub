@@ -20,6 +20,7 @@ process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
 initializeApp({ projectId: PROJECT });
 const db = getFirestore();
 const { memberMailSend, memberMailStatus, officeMessageSent, memberRequestFiled } = await import('../functions/src/memberMessages.ts');
+const { DAILY_CAP, OFFICE_RESERVE } = await import('../functions/src/memberMail.ts');
 
 let failed = 0;
 const say = (ok, label, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? ` (${detail})` : ''}`); };
@@ -118,7 +119,8 @@ const alert = (await db.doc('mail/office_ana_m1').get()).data();
 say(alert && alert.to.length === 1 && alert.to[0] !== 'ana@x.test' && /Ana Ruiz/.test(alert.message.text) && /director\/messages/.test(alert.message.text) && !/harp/i.test(alert.message.text + alert.message.html),
   'it emails the office once: who wrote and a link to Messages, never what they wrote');
 t = (await db.doc('threads/ana').get()).data();
-say(typeof t.staffNudgedAt === 'number' && t.nudgedAt === undefined, 'the office throttle has its own stamp; the player\'s is untouched');
+say(typeof (await db.doc('officeAlerts/ana').get()).data()?.at === 'number' && t.nudgedAt === undefined && t.staffNudgedAt === undefined,
+  'the office throttle is one stamp per player, off the thread; the player\'s is untouched');
 await msg('ana', 'm2', { from: 'staff', text: 'Yes, pay is $120.', byEmail: 'boss@x.test', byName: 'Camille' });
 const nudge = (await db.doc('mail/nudge_ana_m2').get()).data();
 say(nudge && nudge.to[0] === 'ana@x.test' && !/120|pay/.test(nudge.message.text), 'an office message to a signed-in player sends a nudge with NO message text');
@@ -132,6 +134,11 @@ const req = async (id, data) => {
   await db.doc(`memberRequests/${id}`).set({ at: Date.now(), ...data });
   await memberRequestFiled.run(await db.doc(`memberRequests/${id}`).get(), { params: { requestId: id } });
 };
+await req('r0', { personnelId: 'ana', kind: 'part', text: 'The harp part' });
+say(!(await mailIds()).includes('office_request_r0'), 'a request right after a message from the same player shares the same two hours');
+await Promise.all([msg('eli', 'm1', { from: 'member', text: 'One' }), msg('eli', 'm2', { from: 'member', text: 'Two' })]);
+const eliMails = (await mailIds()).filter(i => i.startsWith('office_eli_'));
+say(eliMails.length === 1, 'two messages at once from one player: one office email, the stamp claimed once', eliMails.join());
 await req('r1', { personnelId: 'ben', kind: 'absence', text: 'I am sick tonight' });
 const ra = (await db.doc('mail/office_request_r1').get()).data();
 say(ra && /Ben Okoye/.test(ra.message.text) && /director\/requests/.test(ra.message.text) && !/sick/i.test(ra.message.text + ra.message.html),
@@ -140,6 +147,12 @@ await req('r2', { personnelId: 'ben', kind: 'absence', text: 'Still sick' });
 say(!(await mailIds()).includes('office_request_r2'), 'a second request from that player within two hours sends no second email');
 await msg('ben', 'm1', { from: 'staff', text: 'Hello Ben', byEmail: 'boss@x.test', byName: 'Camille' });
 say(!(await mailIds()).includes('nudge_ben_m1') && (await db.doc('threads/ben').get()).exists, 'a player who cannot sign in yet gets the message in the thread and no nudge');
+await db.doc(`memberMailCaps/${day}`).set({ count: DAILY_CAP - OFFICE_RESERVE });
+const q9 = await send('q9', { audience: 'person', personnelId: 'ana' });
+say(q9.status === 'refused' && /daily limit/.test(q9.reason), 'once broadcasts have used their share of the day, a broadcast is refused', q9.reason);
+await msg('dee', 'm1', { from: 'member', text: 'Running late' });
+say((await mailIds()).includes('office_dee_m1') && (await db.doc(`memberMailCaps/${day}`).get()).data().count === DAILY_CAP - OFFICE_RESERVE + 1,
+  'and an office alert still goes, from the slice kept for it');
 await db.doc('personnelContacts/cam').set({ email: 'cam@x.test' }); await db.doc('directors/cam@x.test').set({ roles: ['member'], personnelId: 'cam' });
 await db.doc(`memberMailCaps/${day}`).set({ count: 300 });
 await msg('cam', 'm1', { from: 'staff', text: 'Hi Cam', byEmail: 'boss@x.test', byName: 'Camille' });

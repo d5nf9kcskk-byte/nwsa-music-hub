@@ -75,8 +75,10 @@ setup script's) still goes red at the publish step, on purpose.
       are still the school's only.
 - [ ] **Someone reads `contactEmail`.** A player's message or request emails
       that inbox (no message text, only who wrote and a link to the Admin
-      Panel), at most once every two hours per player. It is the only signal
-      the office gets outside the Hub.
+      Panel), at most once every two hours per player, messages and requests
+      together. It is the only signal the office gets outside the Hub. The
+      last 25 of the day's 300 emails are kept for these alerts, so a day of
+      broadcasts cannot crowd one out.
 
 ## Publishing the site by hand (Nov 2026; a fallback since Dec 2026)
 
@@ -113,7 +115,8 @@ the published files byte for byte:
 
 Functions ship with the **Deploy AISO functions** workflow
 (`deploy-functions-aiso.yml`, started by hand from the Actions tab or with
-`gh workflow run deploy-functions-aiso.yml --ref main`). It runs the rules
+`gh workflow run deploy-functions-aiso.yml --ref main`; it refuses to run
+from any other branch). It runs the rules
 checks and the functions self-checks, builds with
 `node functions/build-org.mjs aiso`, and deploys with
 `firebase deploy --config firebase.aiso.json --only functions` as the
@@ -128,7 +131,7 @@ the default `firebase.json`, whose predeploy builds the school's functions.
 After any `firestore.rules` change, run `node scripts/gate-rules.mjs` first:
 AISO deploys the generated `firestore.aiso.rules`.
 
-The **Require Google ties** workflow takes a project: pick `aisymphony-hub`
+The **Require Google ties** workflow (from `main` only) takes a project: pick `aisymphony-hub`
 to switch AISO's requirement (it uses `AISO_SERVICE_ACCOUNT_JSON`). Only
 staff entries count toward "everyone is confirmed": players sign in with a
 password and are tied by their invitation.

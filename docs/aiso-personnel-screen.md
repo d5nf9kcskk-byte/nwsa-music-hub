@@ -175,15 +175,19 @@ From Google's own docs (Nov 2026):
 - **What wakes a pass**: any Hub write to the paid roster (the existing
   triggers), and the workbook's doorbell. The script
   (`docs/aiso-sheet-sync.gs`) posts to `sheetEdited` on every edit, paste,
-  row insert or delete, and once every five minutes. It sends no cell values:
-  only which workbook and tab, and the Hub ids on the edited rows (for
-  clashes). The function re-reads the real sheet. The ring carries no sign-in
-  (2026-12-10): all it can do is ask for a pass on tabs the Hub already
-  registered for that workbook id. A workbook id no `sheetLinks` record names
-  gets nothing done and nothing written, and anything else a ring asks for
-  is refused. Rings are paced per workbook (and per tab): at most one pass
-  every five seconds, the rest wait or ride on the pass already booked
-  (`sheetRings/`, matched by no rule). Logic: `functions/src/sheetDoorbell.ts`.
+  row insert or delete, and once every five minutes. It sends which workbook
+  and which tab, and nothing else: no cell values, no ids, no times. The ring
+  carries no sign-in (2026-12-10): all it can do is ask for a pass on tabs the
+  Hub already registered for that workbook id. A workbook id no `sheetLinks`
+  record names gets nothing done and nothing written, anything else a ring
+  asks for is refused, and every ring gets the same answer at once, linked or
+  not. The pass itself runs in the background (`sheetRingPass`, a trigger on
+  `sheetRingQueue/`), one at a time per tab and at most one every five
+  seconds: a ring while one is booked or running only says one more is owed.
+  At most 500 passes a day per workbook (`sheetRingDays/`). Each tab's stamp
+  (`sheetRings/`) is a fixed handful of fields, so rings cannot make it grow.
+  None of the three is matched by any rule. Logic:
+  `functions/src/sheetDoorbell.ts`.
 - **No echo.** The Hub's writes to the sheet go through the Sheets API, which
   never fires the workbook's triggers. The sheet's writes to the Hub do fire
   the Firestore triggers, so a pass records the commit time of each document
@@ -254,9 +258,10 @@ Grant's "Step 4 in the sheet" (below, Tab-per-area decisions), built:
 
 - **"Immediately" means a few seconds** each way: the script wakes, the Hub
   reads the tab and writes. Two people typing in the same cell within those
-  seconds is a clash: **the later edit wins** (the sheet's time comes from the
-  doorbell, the Hub's from its records; when the Hub cannot tell, the Hub's
-  wins). The status line counts clashes.
+  seconds is a clash: **the later edit wins** (the sheet's time is the server's
+  time of that tab's latest ring, one time for the whole tab; the Hub's comes
+  from its records; a tie, or a tab that never rang, is the Hub's). The status
+  line counts clashes.
 - **Refused, and put back**: anything shaped like a tax ID, a word in Seat, a
   fee on a signed, void or season contract, and deleting the row of a player
   a season contract calls (take them off in the Hub).
@@ -302,10 +307,13 @@ Proof: `functions/src/sheetPlan.selfcheck.ts` (every rule above, and "after
 any pass, a second pass changes nothing on either side") and
 `scripts/sheet-push.emulator-proof.mjs` (the real engine against the
 Firestore emulator and a fake Sheets server: both directions, echo skip, the
-doorbell doing nothing for a workbook the Hub never registered, refusals, row
-deletes, Google's refusals in words). `functions/src/sheetDoorbell.selfcheck.ts`
-pins the doorbell: an unregistered workbook or tab gets no pass and no write,
-a ring that asks for anything else is refused, and the pacing.
+doorbell doing nothing for a workbook the Hub never registered, forty rings
+leaving every document the same size, a clash won each way by the later edit,
+refusals, row deletes, Google's refusals in words).
+`functions/src/sheetDoorbell.selfcheck.ts` pins the doorbell: an unregistered
+workbook or tab gets no pass and no write, every ring gets the same answer, a
+ring that asks for anything else is refused, nothing a ring sends is stored,
+one pass at a time per tab, the gap, and the daily ceiling.
 
 ## Doubling and cartage (2026-11-29, #doubling)
 
