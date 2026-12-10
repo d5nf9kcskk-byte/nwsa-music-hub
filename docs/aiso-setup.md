@@ -70,10 +70,17 @@ setup script's) still goes red at the publish step, on purpose.
       protection on); App Check with its key in `AISO_RECAPTCHA_SITE_KEY`;
       the Trigger Email extension with an
       `extensions/firestore-send-email.env.aisymphony-hub` of AISO's own sender;
-      then `firebase deploy --config firebase.aiso.json --project aisymphony-hub
-      --only functions` (never the default firebase.json, whose predeploy
-      builds the school's functions); then `features.googleConfirm: true` in
-      `config/orgs/aiso.json`. Phone alerts are still the school's only.
+      then the functions (below, "Functions and rules"); then
+      `features.googleConfirm: true` in `config/orgs/aiso.json`. Phone alerts
+      are still the school's only.
+- [ ] **Someone reads `contactEmail`.** A player's message or request emails
+      that inbox (no message text, only who wrote and a link to the Admin
+      Panel), at most once every two hours per player, messages and requests
+      together. It is the only signal the office gets outside the Hub. The
+      last 25 of the Hub's 300 emails a day are kept for these alerts, so
+      broadcasts cannot use them up. Gmail's own daily limit also counts the
+      invitation emails, which the Hub counts separately, so on a heavy
+      invitation day Gmail can still refuse one.
 
 ## Publishing the site by hand (Nov 2026; a fallback since Dec 2026)
 
@@ -106,8 +113,27 @@ the published files byte for byte:
    (`app.aisymphonyorchestra.org`), commit "Deploy AISO from <sha> (...)",
    push, and wait until the live `index.html` names the new `assets/index-*.js`.
 
-Functions and rules are separate: `firebase deploy --config firebase.aiso.json
+## Functions and rules
+
+Functions ship with the **Deploy AISO functions** workflow
+(`deploy-functions-aiso.yml`, started by hand from the Actions tab or with
+`gh workflow run deploy-functions-aiso.yml --ref main`; it refuses to run
+from any other branch). It runs the rules
+checks and the functions self-checks, builds with
+`node functions/build-org.mjs aiso`, and deploys with
+`firebase deploy --config firebase.aiso.json --only functions` as the
+`AISO_SERVICE_ACCOUNT_JSON` service account. That account needs the roles a
+functions deploy needs (Cloud Functions Admin, and Service Account User on
+the runtime account); if the run is refused for a permission, add the role it
+names in the Google Cloud console and run it again.
+
+By hand, the same thing is `firebase deploy --config firebase.aiso.json
 --project aisymphony-hub --only functions` (or `--only firestore:rules`), never
-the default `firebase.json`. After any `firestore.rules` change, run
-`node scripts/gate-rules.mjs` first: AISO deploys the generated
-`firestore.aiso.rules`.
+the default `firebase.json`, whose predeploy builds the school's functions.
+After any `firestore.rules` change, run `node scripts/gate-rules.mjs` first:
+AISO deploys the generated `firestore.aiso.rules`.
+
+The **Require Google ties** workflow (from `main` only) takes a project: pick `aisymphony-hub`
+to switch AISO's requirement (it uses `AISO_SERVICE_ACCOUNT_JSON`). Only
+staff entries count toward "everyone is confirmed": players sign in with a
+password and are tied by their invitation.

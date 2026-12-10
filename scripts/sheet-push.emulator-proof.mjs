@@ -80,11 +80,6 @@ const server = http.createServer((req, res) => {
   req.on('end', () => {
     const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
     const url = decodeURIComponent(req.url);
-    if (url.startsWith('/tokeninfo')) {
-      const t = new URL(req.url, 'http://x').searchParams.get('access_token');
-      return t === 'token-of-a-director-000000' ? send(200, { email: 'boss@example.org', email_verified: 'true' })
-        : t === 'token-of-a-player-0000000000' ? send(200, { email: 'player@example.org', email_verified: 'true' }) : send(400, {});
-    }
     if (req.headers.authorization !== 'Bearer test-token') return send(401, {});
     if (url.startsWith('/switched-off')) return send(403, { error: { code: 403, status: 'PERMISSION_DENIED', details: [{ reason: 'SERVICE_DISABLED' }] } });
     if (url.startsWith('/not-shared')) return send(403, { error: { code: 403, status: 'PERMISSION_DENIED' } });
@@ -107,10 +102,24 @@ const server = http.createServer((req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 process.env.SHEETS_API_BASE = `http://127.0.0.1:${server.address().port}`;
 process.env.SHEETS_TEST_TOKEN = 'test-token';
-process.env.TOKENINFO_URL = `http://127.0.0.1:${server.address().port}/tokeninfo`;
 
 const db = getFirestore(initializeApp({ projectId: PROJECT }));
-const { pushLink, ring, doorbellCaller, stamp, connectChoices, connectTab, linkChanged } = await import('../functions/src/sheetPush.ts');
+const { pushLink, ring, stamp, linkChanged } = await import('../functions/src/sheetPush.ts');
+const { doorbell, runKick, HEARD, ringKey } = await import('../functions/src/sheetDoorbell.ts');
+const KEY = ringKey(SHEET, GID);
+// The doorbell as the workbook rings it, then its background pass as the
+// sheetRingPass trigger runs it (no waiting: this proof does not sleep).
+const drain = async () => {
+  let notes = [];
+  for (let i = 0; i < 4; i++) {
+    const kick = (await db.doc(`sheetRingQueue/${KEY}`).get()).data();
+    const held = Number((await db.doc(`sheetRings/${KEY}`).get()).data()?.leaseUntil ?? 0) > 0;
+    if (!kick || !held) break;
+    await runKick(db, KEY, kick, async (id, tab) => { notes = await ring(db, id, tab); }, Date.now, async () => {});
+  }
+  return notes;
+};
+const bell = async (body = {}) => ({ answer: await doorbell(db, { spreadsheetId: SHEET, sheetId: GID, ...body }), notes: await drain() });
 const LINK = 'concertRoster__nyc';
 const pushConcert = () => pushLink(db, LINK);
 
@@ -186,16 +195,23 @@ const changed = grid.flatMap((r, i) => r.map((v, j) => (v !== (snapshot[i]?.[j] 
 check(`a real Hub write is not an echo; the phone is the one cell written (${changed})`, changed.join() === '2,4' && grid[2][4] === '555-0199');
 
 // 5. Sheet → Hub: the personnel manager edits the tab; the doorbell rings.
-check('the doorbell answers only an Owner or Director', await doorbellCaller(db, 'token-of-a-director-000000') === 'boss@example.org'
-  && await doorbellCaller(db, 'token-of-a-player-0000000000') === null && await doorbellCaller(db, 'nonsense') === null);
+// The door links nothing and serves only a registered workbook (sheetDoorbell.ts).
+const rangBefore = (await db.collection('sheetRings').get()).size;
+const stranger = await doorbell(db, { spreadsheetId: 'someone-elses-workbook-000000', ids: ['pAda'] });
+check('a ring for a workbook the Hub never registered: the usual answer, nothing written', JSON.stringify(stranger) === JSON.stringify(HEARD)
+  && (await db.collection('sheetRings').get()).size === rangBefore && (await db.collection('sheetRingQueue').get()).empty
+  && !(await db.collection('sheetLinks').where('spreadsheetId', '==', 'someone-elses-workbook-000000').get()).size);
+const asked = await doorbell(db, { action: 'connect', spreadsheetId: SHEET, sheetId: GID, kind: 'concertRoster', concertId: 'nyc' });
+check('the door links no tab; it points to the Hub', asked.status === 400 && /Personnel/.test(asked.body.message) && (await db.collection('sheetRingQueue').get()).empty);
 grid[2][3] = 'ada.whitlock@example.org';  // email
 grid[2][1] = 3;                            // seat
 grid[3][5] = '';                           // Bram: no longer confirmed
 grid[3][6] = 275;                          // Bram's fee
 grid[5][8] = 46346;                        // Celia paid, a Sheets date (2026-11-20)
 grid[4][1] = '2/3';                        // Flute needs 3
-const notes = await ring(db, SHEET, GID, ['pAda', 'pBram']);
-check(`ring runs the pass (${notes})`, /took 6 changes from the sheet/i.test(notes[0]));
+const { answer: heard, notes } = await bell({ ids: ['pAda', 'pBram'] });
+check('a registered tab gets the same answer as a stranger', JSON.stringify(heard) === JSON.stringify(HEARD));
+check(`the background pass runs (${notes})`, /took 6 changes from the sheet/i.test(notes[0]));
 const adaC = (await db.doc('personnelContacts/pAda').get()).data();
 const adaP = (await db.doc('personnel/pAda').get()).data();
 cp = (await db.doc('concertPersonnel/nyc').get()).data();
@@ -205,15 +221,38 @@ check('the fee reached the Sent contract', (await db.doc('contracts/kBram').get(
 const celiaPays = (await db.collection('payments').where('contractId', '==', 'kCelia').get()).docs.map(d => d.data());
 check('Paid became a payment of the full fee on that day', celiaPays.length === 1 && celiaPays[0].amountCents === 30000 && celiaPays[0].paidOn === '2026-11-20');
 check('Flute needs 3 now', cp.sections.find(x => x.name === 'Flute')?.needed === 3);
-check('the doorbell noted when the sheet changed those rows', (await db.doc(`sheetState/${LINK}`).get()).data().sheetAt.pAda > 0);
+check('the doorbell kept the tab\'s ring time, one field, and nothing it was sent', (await db.doc(`sheetRings/${KEY}`).get()).data().editAt > 0
+  && !('sheetAt' in (await db.doc(`sheetState/${LINK}`).get()).data()));
 check('and then settled, both sides', /^Up to date/.test(await pushConcert()));
+// Rings cannot make a document grow: forty rings, each with a long list of ids.
+const shape = async p => { const d = (await db.doc(p).get()).data() ?? {}; return [Object.keys(d).sort().join(), JSON.stringify(d).length]; };
+const stateBefore = JSON.stringify((await db.doc(`sheetState/${LINK}`).get()).data());
+for (let i = 0; i < 40; i++) await doorbell(db, { spreadsheetId: SHEET, sheetId: GID, ids: Array.from({ length: 200 }, (_, j) => `p${i}x${j}`), sheetAt: { pAda: 9e15 } });
+const [ringKeys, ringSize] = await shape(`sheetRings/${KEY}`);
+check(`forty rings: one pass booked, the stamp a fixed handful of fields (${ringKeys}, ${ringSize} bytes)`,
+  ringKeys === 'editAt,lease,leaseUntil,owed,ran,startAt' && ringSize < 200 && JSON.stringify((await db.doc(`sheetState/${LINK}`).get()).data()) === stateBefore
+  && (await db.collection('sheetRingQueue').get()).size === 1);
+check('and they drain to Up to date, one pass at a time', /^Up to date/.test((await drain())[0]) && (await db.doc(`sheetRings/${KEY}`).get()).data().leaseUntil === 0);
+// A clash, both sides on one cell: the later edit wins, and the sheet's time is the tab's ring.
+const seatCell = () => grid[rowOf('pAda')][1];
+grid[rowOf('pAda')][1] = 4;
+await db.doc('personnel/pAda').update({ seat: 5, updatedAt: Date.now() + 600_000 });
+await bell();
+check(`the Hub's later edit wins the clash (${seatCell()})`, (await db.doc('personnel/pAda').get()).data().seat === 5 && seatCell() === 5);
+grid[rowOf('pAda')][1] = 6;
+await db.doc('personnel/pAda').update({ seat: 7, updatedAt: 1 });
+await bell();
+check(`the sheet's later ring wins the clash (${seatCell()})`, (await db.doc('personnel/pAda').get()).data().seat === 6 && seatCell() === 6);
+grid[rowOf('pAda')][1] = 3;
+await bell();
+check('and back to seat 3, settled', (await db.doc('personnel/pAda').get()).data().seat === 3 && /^Up to date/.test(await pushConcert()));
 
 // 6. Refused: a tax id's shape in Phone, a fee on a signed contract. Both are put back.
 await db.doc('contracts/kCelia').update({ status: 'Signed' });
 await pushConcert();
 grid[5][4] = '123-45-6789';
 grid[5][6] = 999;
-note = (await ring(db, SHEET, GID, ['pCelia']))[0];
+note = (await ring(db, SHEET, GID))[0];
 check(`refused values put back (${note})`, /2 values the Hub cannot take/.test(note) && grid[5][4] === '555-0101' && grid[5][6] === 300);
 check('and never stored', (await db.doc('personnelContacts/pCelia').get()).data().phone === '555-0101' && (await db.doc('contracts/kCelia').get()).data().baseRateCents === 30000);
 const listed = status.grid.filter(r => r[1] === `Row ${rowOf('pCelia') + 1}`).map(r => r[3]);
@@ -224,7 +263,7 @@ check('and never the refused value itself', !JSON.stringify(status.grid).include
 // 7. A row deleted in the sheet takes the player off the concert: Sent → Void, Draft → deleted. They stay on the roster.
 const bramRow = rowOf('pBram'), elseRow = rowOf(elseId);
 grid.splice(Math.max(bramRow, elseRow), 1); grid.splice(Math.min(bramRow, elseRow), 1);
-await ring(db, SHEET, GID, []);
+await ring(db, SHEET, GID);
 check('Bram\'s contract voided, still on the roster', (await db.doc('contracts/kBram').get()).data().status === 'Void' && (await db.doc('personnel/pBram').get()).exists);
 check('the typed-in player\'s draft deleted', (await db.collection('contracts').where('personnelId', '==', elseId).get()).empty);
 check('Violin 1 header follows: 1/2', grid[1][1] === '1/2');
@@ -250,7 +289,7 @@ check(`the Hub's second seat is a row in Flute, Payment = the doubling fee (${JS
   ada2 > grid.findIndex(r => r[0] === 'Flute') && grid[ada2][2] === 'Ada Whitlock' && grid[ada2][1] === 3 && grid[ada2][6] === 50 && grid[rowOf('pAda')][6] === 250);
 check('Flute counts her chair: 2/3', grid[grid.findIndex(r => r[0] === 'Flute')][1] === '2/3');
 grid[ada2][6] = 60;
-note = (await ring(db, SHEET, GID, ['pAda']))[0];
+note = (await ring(db, SHEET, GID))[0];
 const adaK = (await db.doc('contracts/kAda').get()).data();
 check(`the sheet's doubling fee reaches only her Doubling line (${note})`, adaK.baseRateCents === 25000 && adaK.lineItems.length === 1 && adaK.lineItems[0].amountCents === 6000);
 // A Cartage column: cartage leaves Pay for its own cell, both ways.
@@ -259,13 +298,13 @@ await db.doc('contracts/kNew').update({ lineItems: [{ id: 'cartage', type: 'Cart
 await pushConcert();
 check(`Felix's cartage in its own column, his Payment the playing fee (${JSON.stringify(grid[rowOf('pNew')])})`, grid[rowOf('pNew')][12] === 40 && grid[rowOf('pNew')][6] === 250);
 grid[rowOf('pNew')][12] = 45;
-await ring(db, SHEET, GID, ['pNew']);
+await ring(db, SHEET, GID);
 check('the sheet\'s cartage reaches his Cartage line', JSON.stringify((await kLines('kNew')).map(l => [l.type, l.amountCents])) === '[["Cartage",4500]]'
   && (await db.doc('contracts/kNew').get()).data().baseRateCents === 25000);
 // Felix typed into Violin I: a second seat for Felix, never a second Felix.
 const v1end = grid.findIndex(r => r[0] === 'Flute');
 grid.splice(v1end, 0, ['', 2, 'Felix Marchetti', '', '', '', 30, '', '', '', 'Violin 1']);
-await ring(db, SHEET, GID, []);
+await ring(db, SHEET, GID);
 cp = (await db.doc('concertPersonnel/nyc').get()).data();
 const felixes = (await db.collection('personnel').where('name', '==', 'Marchetti, Felix').get()).size;
 check(`typed into another section: his second seat, at the typed fee (${JSON.stringify(cp.doubles)})`,
@@ -275,7 +314,7 @@ check('and settled', /^Up to date/.test(await pushConcert()));
 // Someone new typed into two sections at once: one player, a Draft carrying the doubling fee.
 grid.splice(grid.findIndex(r => r[0] === 'Flute'), 0, ['', 3, 'Uma Vale', 'uma@example.org', '', '', 250, '', '', '', 'Violin 1']);
 grid.splice(grid.length, 0, ['', 4, 'Uma Vale', 'uma@example.org', '', '', 20, '', '', '', 'Flute']);
-await ring(db, SHEET, GID, []);
+await ring(db, SHEET, GID);
 const umas = (await db.collection('personnel').where('name', '==', 'Vale, Uma').get()).docs;
 const umaK = umas.length === 1 && (await db.collection('contracts').where('personnelId', '==', umas[0].id).get()).docs.map(d => d.data());
 cp = (await db.doc('concertPersonnel/nyc').get()).data();
@@ -285,7 +324,7 @@ check(`typed into two sections at once: one Uma, her Flute seat, its fee on her 
 // Their extra rows deleted in the sheet: only those seats come off, and their doubling lines with them.
 // (Uma's first row goes too: she comes off the concert, every seat of hers with her.)
 for (const id of [`pNew#${cp.doubles.find(d => d.personnelId === 'pNew').n}`, 'pAda#2', umas[0].id]) grid.splice(rowOf(id), 1);
-await ring(db, SHEET, GID, []);
+await ring(db, SHEET, GID);
 cp = (await db.doc('concertPersonnel/nyc').get()).data();
 check('extra rows deleted: the seats and their doubling lines go, the players stay', cp.doubles.length === 0
   && !(await kLines('kAda')).length && JSON.stringify((await kLines('kNew')).map(l => l.type)) === '["Cartage"]'
@@ -298,7 +337,7 @@ title = 'Cuong renamed it';
 await db.doc('personnelContacts/pAda').set({ phone: '555-0177' }, { merge: true });
 note = await pushConcert();
 check(`a renamed tab still syncs (${note})`, grid[2][4] === '555-0177' && (await db.doc(`sheetLinks/${LINK}`).get()).data().sync.tab === 'Cuong renamed it');
-check('an edit on the unregistered tab rings nothing', (await ring(db, SHEET, OLD_GID, [])).length === 0);
+check('an edit on the unregistered tab rings nothing', (await ring(db, SHEET, OLD_GID)).length === 0);
 check('the unregistered tab (Sheet1) is never read into a plan or written', JSON.stringify(old) === oldBefore && otherTabWrites === 0);
 
 // 10. Moving to a new tab is one record: point the link at a gid that is gone and the status says so.
@@ -315,27 +354,13 @@ check(`not shared: says so (${bad.note})`, /not shared with the Hub/.test(bad.no
 bad = await says('no-such-sheet-0000000000000');
 check(`no such spreadsheet: says so (${bad.note})`, /no spreadsheet at that link/.test(bad.note));
 
-// 12. The workbook's menu: AISO Hub → Connect this tab…
+// 12. The Personnel screen moves this tab to another concert: Unlink, then Link (useConcertPersonnel.linkSheet).
 await says(SHEET); // back on the real tab
 await db.doc('events/spring').set({ type: 'Concert', title: 'Spring <Gala> & co', date: '2099-04-01', ensembleIds: ['orch'], status: 'Scheduled' });
-await db.doc('events/gone').set({ type: 'Concert', title: 'Called off', date: '2099-05-01', status: 'Cancelled' });
-await db.doc('events/old').set({ type: 'Concert', title: 'Long past', date: '2020-01-01', status: 'Scheduled' });
-const choices = await connectChoices(db, SHEET, GID);
-check(`the menu offers the concerts, this tab's current one picked (${choices.concerts.map(c => c.id)})`,
-  choices.tab === 'Cuong renamed it' && choices.current?.concertId === 'nyc' && choices.kinds[0].id === 'concertRoster'
-  && choices.concerts.map(c => c.id).join() === 'nyc,spring');
-const refusal = async (gid) => connectChoices(db, SHEET, gid).then(() => 'no refusal', e => e.message);
-check('Sheet1 cannot be connected', /Sheet1 stays unconnected/.test(await refusal(OLD_GID)));
-check('nor the Hub\'s own status tab', /status tab/.test(await refusal(status.gid)));
-check('a cancelled or unknown concert is refused', /not on the calendar/.test(await connectTab(db, 'boss@example.org', SHEET, GID, 'concertRoster', 'gone').catch(e => e.message))
-  && /Choose what the tab is/.test(await connectTab(db, 'boss@example.org', SHEET, GID, 'calendar', 'spring').catch(e => e.message)));
-// Move this tab to the spring concert: one tab is one concert, so the nyc link goes.
 const nycBefore = (await db.doc(`sheetLinks/${LINK}`).get()).data();
-const said = await connectTab(db, 'boss@example.org', SHEET, GID, 'concertRoster', 'spring');
+await db.doc(`sheetLinks/${LINK}`).delete();
+await db.doc('sheetLinks/concertRoster__spring').set({ spreadsheetId: SHEET, sheetId: GID, kind: 'concertRoster', concertId: 'spring', updatedAt: Date.now(), updatedBy: 'boss@example.org' });
 const spring = (await db.doc('sheetLinks/concertRoster__spring').get()).data();
-check(`connecting writes the same record Personnel does (${said})`, /^Connected/.test(said)
-  && spring.spreadsheetId === SHEET && spring.sheetId === GID && spring.kind === 'concertRoster' && spring.concertId === 'spring' && spring.updatedBy === 'boss@example.org'
-  && !(await db.doc(`sheetLinks/${LINK}`).get()).exists);
 // What the registry trigger does with those two writes.
 const playersOnTab = grid.filter(r => /^p|^[A-Za-z0-9]{20}$/.test(String(r[11] ?? '')) && r[11] !== 'Hub ID').length;
 await linkChanged(db, LINK, nycBefore, undefined);

@@ -15,8 +15,11 @@
  *   • the sheet's doorbell: an Apps Script in the workbook
  *     (docs/aiso-sheet-sync.gs) posts to `sheetEdited` on every edit, paste,
  *     row insert or delete, and every five minutes as a safety net.
- * The doorbell carries no data the pass trusts: only "this workbook changed,
- * these Hub ids were on the edited rows". The pass re-reads the real sheet.
+ * The doorbell carries no sign-in and no data: only "this workbook (or this
+ * tab) changed", and it reaches only tabs already registered here, one pass
+ * at a time in the background (sheetDoorbell.ts). Tabs are registered
+ * from the Hub's Personnel screen, never from the sheet. The pass re-reads
+ * the real sheet.
  *
  * No echo. The Sheets API's own writes never fire the workbook's triggers
  * (Google: "Script executions and API requests don't cause triggers to run").
@@ -42,8 +45,9 @@ import type { Firestore, DocumentReference, Timestamp } from 'firebase-admin/fir
 import { FieldValue } from 'firebase-admin/firestore';
 import { entryLock } from './entryLock.ts';
 import { planSheetSync, rowOps, sectionKey, hasColumn, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
-import { planTableSync, seasonOf, seasonRange, isSeason, type Out, type TableBase, type TableEdits, type TableSpec } from './sheetTable.ts';
+import { planTableSync, seasonRange, type Out, type TableBase, type TableEdits, type TableSpec } from './sheetTable.ts';
 import { areaFor, type Write } from './sheetAreas.ts';
+import { ringKey } from './sheetDoorbell.ts';
 import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
 import { contractTotalCents } from '../../src/director/personnel/contractMoney.ts';
 import {
@@ -56,7 +60,6 @@ import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 
 /** Overridable only by the emulator proof, which points them at a fake. */
 const API = process.env.SHEETS_API_BASE || 'https://sheets.googleapis.com/v4/spreadsheets';
-const TOKENINFO = process.env.TOKENINFO_URL || 'https://oauth2.googleapis.com/tokeninfo';
 const META = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default';
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
 const BY = 'Personnel sheet';
@@ -430,7 +433,7 @@ async function commit(db: Firestore, writes: Write[]): Promise<Record<string, st
 /** One Hub write, as a trigger sees it: which document, and its commit time ('deleted' when gone). */
 export interface Cause { path: string; stamp: string }
 
-interface State { base?: SheetBase | TableBase; sheetAt?: Record<string, number>; echo?: Record<string, string> }
+interface State { base?: SheetBase | TableBase; echo?: Record<string, string> }
 const isEcho = (s: State | undefined, cause?: Cause) => !!cause && s?.echo?.[cause.path] === cause.stamp;
 
 /** One pass for one registered tab. Answers the status line it saved, or
@@ -445,6 +448,12 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
     const state = stateSnap.data() as State | undefined;
     if (isEcho(state, cause)) return 'echo';
     const link = { id: linkId, ...snap.data() } as SheetLink;
+    // The sheet's side of a clash: when this tab last rang the doorbell, one
+    // server time for every row (sheetDoorbell.ts). The Hub wins a tie.
+    // Accepted: a ring at the moment of a genuine two-sided edit (both sides
+    // changed one cell within seconds) gives that clash to the sheet.
+    const editAt = Number((await db.doc(`sheetRings/${ringKey(link.spreadsheetId, link.sheetId)}`).get()).get('editAt') ?? 0);
+    const sheetAt = (ids: string[]) => Object.fromEntries(ids.map(id => [id, editAt]));
     let note: string, ok = true, title: string | undefined, tabs: Tab[] | undefined, problems: SheetEdits['problems'] = [];
     try {
       const area = areaFor(db, link);
@@ -461,7 +470,7 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
         const a = await area;
         spec = a.spec;
         edits = planTableSync(values.values ?? [], a.spec, a.recs, {
-          base: state?.base as TableBase | undefined, sheetAt: state?.sheetAt,
+          base: state?.base as TableBase | undefined, sheetAt: sheetAt(a.recs.map(r => r.id)),
           newId: () => db.collection(a.collection).doc().id,
         });
         // The Hub first: if the sheet write then fails, the next pass finds the
@@ -476,7 +485,7 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
         const layout: Layout = { merges: s0?.merges, backgrounds: (s0?.data?.[0]?.rowData ?? []).map(r => (r.values ?? []).map(v => v.effectiveFormat?.backgroundColor)) };
         const roster = planSheetSync(values.values ?? [], model, {
           layout,
-          base: state?.base as SheetBase | undefined, sheetAt: state?.sheetAt,
+          base: state?.base as SheetBase | undefined, sheetAt: sheetAt(model.players.map(p => p.id)),
           newId: () => db.collection('personnel').doc().id,
         });
         edits = roster;
@@ -486,7 +495,8 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
       if (requests.length) await google(`${base}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) });
       // Echo marks live two minutes: a trigger for our own write arrives in seconds.
       const fresh = Object.fromEntries(Object.entries(state?.echo ?? {}).filter(([, v]) => Number(v.split('.')[0]) * 1000 > Date.now() - 120_000));
-      await stateRef.set({ base: edits.base, echo: { ...fresh, ...echo }, at: Date.now() }, { mergeFields: ['base', 'echo', 'at'] });
+      // sheetAt: the per-row times older doorbells kept here, gone for good.
+      await stateRef.set({ base: edits.base, echo: { ...fresh, ...echo }, at: Date.now(), sheetAt: FieldValue.delete() }, { mergeFields: ['base', 'echo', 'at', 'sheetAt'] });
       note = spec ? tableNote(edits as TableEdits, requests.length, spec) : statusNote(edits as SheetEdits, requests.length);
       problems = edits.problems;
     } catch (e) {
@@ -550,38 +560,16 @@ export function onlyStatusChanged(before: Record<string, unknown> | undefined, a
 }
 
 /**
- * Who rang the doorbell: the Google account behind an access token, if it is
- * a verified Owner or Director. The workbook's script sends its own token
- * (ScriptApp.getOAuthToken(), which carries userinfo.email).
+ * The doorbell's pass: something changed in this workbook (one tab, or any),
+ * so run a pass for each registered tab it names. Unregistered tabs are
+ * ignored; Sheet1 included. When and how often is sheetDoorbell.ts.
  */
-export async function doorbellCaller(db: Firestore, accessToken: string): Promise<string | null> {
-  if (!/^[\w.~+/=-]{20,4096}$/.test(accessToken)) return null;
-  const r = await fetch(`${TOKENINFO}?access_token=${encodeURIComponent(accessToken)}`).catch(() => null);
-  if (!r?.ok) return null;
-  const info = (await r.json()) as { email?: string; email_verified?: string | boolean };
-  const email = info.email?.toLowerCase();
-  if (!email || String(info.email_verified) !== 'true') return null;
-  const d = (await db.doc(`directors/${email}`).get()).data();
-  const roles = Array.isArray(d?.roles) ? d!.roles as string[] : d ? [d.role ?? 'director'] : [];
-  return roles.some(x => x === 'owner' || x === 'director') ? email : null;
-}
-
-/**
- * The doorbell: something changed in this workbook (one tab, or any). Notes
- * the time against the Hub ids on the edited rows (a clash goes to the later
- * edit), then runs a pass for each registered tab it names. Unregistered
- * tabs are ignored; Sheet1 included.
- */
-export async function ring(db: Firestore, spreadsheetId: string, sheetId: number | null, ids: string[]): Promise<string[]> {
+export async function ring(db: Firestore, spreadsheetId: string, sheetId: number | null): Promise<string[]> {
   let q = db.collection('sheetLinks').where('spreadsheetId', '==', spreadsheetId);
   if (sheetId != null) q = q.where('sheetId', '==', sheetId);
   const links = await q.get();
-  const now = Date.now();
   const notes: string[] = [];
-  for (const d of links.docs) {
-    if (ids.length) await db.doc(`sheetState/${d.id}`).set({ sheetAt: Object.fromEntries(ids.map(id => [id, now])) }, { merge: true });
-    notes.push(await pushLink(db, d.id).catch(e => (e instanceof Error ? e.message : 'busy')));
-  }
+  for (const d of links.docs) notes.push(await pushLink(db, d.id).catch(e => (e instanceof Error ? e.message : 'busy')));
   return notes;
 }
 
@@ -602,7 +590,7 @@ export async function writeStatusTab(db: Firestore, spreadsheetId: string, tabs?
   const links = (await db.collection('sheetLinks').where('spreadsheetId', '==', spreadsheetId).get()).docs
     .map(d => ({ id: d.id, ...d.data() }) as SheetLink);
   const rows: string[][] = [
-    ['The Hub writes this tab. It lists every tab connected to the Hub and how its last sync went. To connect a tab: open it, then AISO Hub, Connect this tab.'],
+    ['The Hub writes this tab. It lists every tab connected to the Hub and how its last sync went. To link a tab, use the Hub: Admin Panel, Personnel.'],
     [],
     ['Tab', 'Connected to', 'Last sync', 'What happened'],
   ];
@@ -631,82 +619,14 @@ export async function writeStatusTab(db: Firestore, spreadsheetId: string, tabs?
   await google(`${sheetUrl(spreadsheetId)}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) });
 }
 
-const KINDS = [
-  { id: 'concertRoster', label: 'A concert\'s players' },
-  { id: 'musicians', label: 'Musicians: the roster and sub list' },
-  { id: 'schedule', label: 'Schedule: one season' },
-] as const;
 const seasonLabel = (s: string) => { const [a, b] = seasonRange(s); return `${s} season (${YEAR_DAY.format(new Date(`${a}T00:00:00Z`))} to ${YEAR_DAY.format(new Date(`${b}T00:00:00Z`))})`; };
 
-/** What a link is connected to, in words, for the Hub tab and the Connect window. */
+/** What a link is connected to, in words, for the Hub tab. */
 async function targetLabel(db: Firestore, l: Pick<SheetLink, 'kind' | 'concertId' | 'season'>): Promise<string> {
   if (l.kind === 'musicians') return 'Musicians: the roster and sub list';
   if (l.kind === 'schedule') return `Schedule: the ${seasonLabel(l.season ?? '')}`;
   const ev = (await db.doc(`events/${l.concertId}`).get()).data() as CalendarEvent | undefined;
   return ev ? concertLabel(ev) : '(concert gone)';
-}
-
-/** A tab that may never be connected: the Hub's status tab, and Sheet1 (Grant's standing rule). */
-const unconnectable = (t: Tab) => (t.status ? 'This is the Hub\'s own status tab. Open the tab you want to connect, then try again.'
-  : t.title === 'Sheet1' ? 'Sheet1 stays unconnected. Open a concert\'s tab, then try again.' : '');
-
-/** What the workbook's "Connect this tab" menu offers: what a tab can be, and which concert. */
-export async function connectChoices(db: Firestore, spreadsheetId: string, sheetId: number) {
-  const tab = (await tabsOf(spreadsheetId)).find(t => t.sheetId === sheetId);
-  if (!tab) throw new Error('The Hub cannot see that tab. Save the sheet and try again.');
-  const no = unconnectable(tab);
-  if (no) throw new Error(no);
-  const since = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10);
-  const current = (await db.collection('sheetLinks').where('spreadsheetId', '==', spreadsheetId).where('sheetId', '==', sheetId).get()).docs[0]?.data() as SheetLink | undefined;
-  const concerts = (await db.collection('events').where('type', '==', 'Concert').get()).docs
-    .map(d => ({ id: d.id, ...d.data() }) as CalendarEvent)
-    .filter(c => c.status !== 'Cancelled' && (c.date >= since || c.id === current?.concertId))
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map(c => ({ id: c.id, label: concertLabel(c) }));
-  // Last season, this one and the next two, and whatever this tab already shows.
-  const now = seasonOf(new Date().toISOString().slice(0, 10));
-  const y = Number(now.slice(0, 4));
-  const seasons = [...new Set([y - 1, y, y + 1, y + 2].map(x => seasonOf(`${x}-08-01`)).concat(current?.season ? [current.season] : []))]
-    .sort().map(id => ({ id, label: seasonLabel(id) }));
-  return {
-    tab: tab.title,
-    kinds: [...KINDS],
-    concerts,
-    seasons,
-    current: current ? { kind: current.kind, concertId: current.concertId, season: current.season } : null,
-  };
-}
-
-/**
- * The menu's choice: register THIS tab (by gid) as that concert's roster,
- * the same record the Personnel screen's "Link the personnel sheet" writes.
- * One tab is one concert: any other link this tab had is removed. A concert
- * already on another tab moves here (that tab stops syncing). The registry
- * trigger then runs the first pass.
- */
-export async function connectTab(db: Firestore, email: string, spreadsheetId: string, sheetId: number, kind: unknown, concertId: unknown, season?: unknown): Promise<string> {
-  if (!KINDS.some(k => k.id === kind)) throw new Error('Choose what the tab is.');
-  let target: string, what: Record<string, string>, label: string;
-  const choices = await connectChoices(db, spreadsheetId, sheetId);
-  if (kind === 'concertRoster') {
-    if (typeof concertId !== 'string' || !/^[\w-]{1,100}$/.test(concertId)) throw new Error('Choose a concert.');
-    const concert = choices.concerts.find(c => c.id === concertId);
-    if (!concert) throw new Error('That concert is not on the calendar, or it was cancelled.');
-    [target, what, label] = [concertId, { concertId }, concert.label];
-  } else if (kind === 'schedule') {
-    if (!isSeason(season) || !choices.seasons.some(s => s.id === season)) throw new Error('Choose a season.');
-    [target, what, label] = [season, { season }, `the schedule for the ${seasonLabel(season)}`];
-  } else [target, what, label] = ['roster', {}, 'the Musicians roster'];
-  const id = `${kind}__${target}`;
-  const ref = db.doc(`sheetLinks/${id}`);
-  const before = (await ref.get()).data() as SheetLink | undefined;
-  const others = await db.collection('sheetLinks').where('spreadsheetId', '==', spreadsheetId).where('sheetId', '==', sheetId).get();
-  const batch = db.batch();
-  for (const d of others.docs) if (d.id !== id) batch.delete(d.ref);
-  batch.set(ref, { spreadsheetId, sheetId, kind, ...what, updatedAt: Date.now(), updatedBy: email });
-  await batch.commit();
-  const moved = before && (before.spreadsheetId !== spreadsheetId || before.sheetId !== sheetId);
-  return `Connected “${choices.tab}” to ${label}.${moved ? ' It was on another tab before; that tab no longer syncs.' : ''} The Hub is filling it in now; the Hub tab shows how it went.`;
 }
 
 /**

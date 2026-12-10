@@ -2,9 +2,10 @@
  * Pins the broadcast rules (#messages). Run:
  *   node --experimental-strip-types functions/src/memberMail.selfcheck.ts
  */
+import { readFileSync } from 'node:fs';
 import {
-  BODY_MAX, DAILY_CAP, MAIL_TTL_MS, MAX_RECIPIENTS, SUBJECT_MAX, buildBroadcastMail, buildNudgeMail, greetingName,
-  isStaffEntry, mergeName, nudgeDue, parseRequest, planRecipients, preview, withinCap,
+  BODY_MAX, DAILY_CAP, MAIL_TTL_MS, OFFICE_RESERVE, MAX_RECIPIENTS, SUBJECT_MAX, buildBroadcastMail, buildNudgeMail, buildOfficeAlertMail, greetingName,
+  hubLink, isStaffEntry, mergeName, nudgeDue, parseRequest, planRecipients, preview, withinCap,
 } from './memberMail.ts';
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg); }
@@ -58,4 +59,42 @@ assert(isStaffEntry({ roles: ['director'] }) && isStaffEntry({ role: 'owner' }) 
 assert(greetingName({ name: 'Ruiz, Ana' }) === 'Ana' && greetingName({ name: 'Ana Ruiz', preferredName: 'Annie' }) === 'Annie' && greetingName({ name: 'Ana Ruiz' }) === 'Ana', 'greeting name');
 assert(mergeName('{NAME}!', 'Ana') === 'Ana!', 'merge is case-insensitive');
 assert(preview('a\n\n b '.repeat(100)).length <= 140, 'previews are short');
+/* ── a player's nudge opens their own page, not the public front page ── */
+assert(hubLink('https://app.example.org/') === 'https://app.example.org/director', 'a player is linked to their own page');
+assert(hubLink('https://h.example/base/', 'messages') === 'https://h.example/base/director/messages', 'staff are linked to the screen, under the base path');
+
+/* ── the office hears when a player writes or files a request ── */
+const oa = buildOfficeAlertMail({ to: 'office@x.org', playerName: 'Ana <Ruiz>', kind: 'message', appName: 'AISO Hub', url: 'https://h/director/messages', now: 7 });
+assert(oa.to.length === 1 && oa.to[0] === 'office@x.org', 'the alert goes to the office inbox only');
+assert(oa.message.subject === 'A player wrote to the office in the AISO Hub', 'the alert says what happened');
+assert(oa.message.text.includes('Ana <Ruiz>') && oa.message.text.includes('https://h/director/messages') && oa.message.text.includes('Messages'), 'it names the player and links the Messages screen');
+assert(!oa.message.html.includes('<Ruiz>') && oa.message.html.includes('&lt;Ruiz&gt;'), 'the name is escaped in the html');
+assert(oa.expireAt.getTime() === 7 + MAIL_TTL_MS, 'the alert carries a time-to-live');
+const sneaky = buildOfficeAlertMail({ to: 'o@x.org', playerName: 'Ana', kind: 'message', appName: 'AISO Hub', url: 'https://h/', now: 1, text: 'my pay is 120', note: 'my pay is 120' } as Parameters<typeof buildOfficeAlertMail>[0]);
+assert(!/120|pay/.test(JSON.stringify(sneaky.message)), 'the alert takes no message text, so it can carry none');
+const ra = buildOfficeAlertMail({ to: 'office@x.org', playerName: ' ', kind: 'request', appName: 'AISO Hub', url: 'https://h/director/requests', now: 7 });
+assert(/^A player sent the office a request in the AISO Hub$/.test(ra.message.subject) && ra.message.text.startsWith('A player sent') && ra.message.text.includes('Requests'), 'a request alert names Requests; no name reads "A player"');
+assert(!/—/.test(oa.message.text + ra.message.text), 'no em dashes in the words');
+
+/* ── the triggers: one office stamp per player, the reserve, the export ── */
+assert(OFFICE_RESERVE > 0 && OFFICE_RESERVE < DAILY_CAP / 10, 'the office keeps a small slice of the day');
+assert(withinCap(DAILY_CAP - OFFICE_RESERVE, 1, DAILY_CAP - OFFICE_RESERVE) === null && withinCap(DAILY_CAP - OFFICE_RESERVE, 1) !== null, 'past the broadcasts\' share, an alert still has room');
+const src = readFileSync(new URL('./memberMessages.ts', import.meta.url), 'utf8');
+const take = src.slice(src.indexOf('async function takeCap'), src.indexOf('async function alertOffice'));
+assert(take.includes('withinCap(used, n, DAILY_CAP - OFFICE_RESERVE)'), 'broadcasts and player nudges stop short of the office\'s reserve');
+const alert = src.slice(src.indexOf('async function alertOffice'), src.indexOf('async function refuse'));
+assert(alert.includes('ORG.contactEmail') && alert.includes('db.runTransaction(') && alert.includes('officeAlerts/${personnelId}') && alert.includes('withinCap(used, 1)') && alert.includes('nudgeDue(stamp.get('),
+  'the office alert claims one per-player stamp and its place in the whole cap in one transaction');
+assert(!/takeCap\(|nudgedAt/.test(alert), 'the alert neither stops at the reserve nor reads the player\'s nudge stamp');
+const inTx = alert.slice(alert.indexOf('db.runTransaction('));
+assert(/tx\.get\(mailRef\)/.test(inTx) && /tx\.set\(mailRef, mail\)/.test(inTx) && !/\.create\(/.test(alert),
+  'the mail doc is written in the same transaction as the stamp and the cap: all or nothing');
+assert(!/m\.text|lastText|\.note\b|label/.test(alert), 'the office alert is built from no message or request text');
+const memberPath = src.slice(src.indexOf("if (m.from === 'member')"), src.indexOf("if (!nudgeDue(thread?.nudgedAt"));
+assert(/alertOffice\(db, personnelId, /.test(memberPath) && !/nudgedAt|staffNudgedAt/.test(memberPath), "a player's message alerts through the shared stamp, never the player's nudgedAt");
+const reqTrigger = src.slice(src.indexOf("export const memberRequestFiled"));
+assert(reqTrigger.includes("'memberRequests/{requestId}'") && reqTrigger.includes('.onCreate(') && /alertOffice\(db, personnelId, /.test(reqTrigger), 'a new request alerts the office through the same stamp');
+assert(!/collection\('memberRequests'\)|staffNudgedAt/.test(src), 'no query over requests, and no second stamp');
+assert(src.includes('url: hubLink(ORG.publicUrl), now'), "the player's nudge links their own page");
+assert(/export \{[^}]*\bmemberRequestFiled\b[^}]*\} from '\.\/memberMessages\.ts'/.test(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8')), 'the request trigger is exported, so the AISO deploy ships it');
 console.log('memberMail self-check: all pass');

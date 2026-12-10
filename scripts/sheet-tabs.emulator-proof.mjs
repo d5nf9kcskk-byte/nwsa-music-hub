@@ -89,7 +89,7 @@ process.env.SHEETS_API_BASE = `http://127.0.0.1:${server.address().port}`;
 process.env.SHEETS_TEST_TOKEN = 'test-token';
 
 const db = getFirestore(initializeApp({ projectId: PROJECT }));
-const { pushLink, ring, stamp, connectChoices, connectTab, linkChanged } = await import('../functions/src/sheetPush.ts');
+const { pushLink, ring, stamp, linkChanged } = await import('../functions/src/sheetPush.ts');
 
 let failed = 0;
 const check = (label, ok) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`); };
@@ -113,16 +113,12 @@ await db.doc('events/eReh').set({ type: 'Rehearsal', title: '', date: '2026-12-0
 await db.doc('events/eLast').set({ type: 'Concert', title: 'Last season', date: '2026-05-01', ensembleIds: ['orch'], status: 'Scheduled' });
 await db.doc('directors/boss@example.org').set({ role: 'director' });
 
-// 1. The workbook's menu offers the new kinds and the seasons.
-const choices = await connectChoices(db, SHEET, SCH);
-check(`the menu offers three kinds and the seasons (${choices.kinds.map(k => k.id)}; ${choices.seasons.map(s => s.id)})`,
-  choices.kinds.map(k => k.id).join() === 'concertRoster,musicians,schedule' && choices.seasons.length >= 4 && choices.seasons.every(s => /^\d{4}-\d{2}$/.test(s.id)));
-check('a made-up season is refused', /Choose a season/.test(await connectTab(db, 'boss@example.org', SHEET, SCH, 'schedule', undefined, '2026-28').catch(e => e.message)));
-const musSaid = await connectTab(db, 'boss@example.org', SHEET, MUS, 'musicians');
-const schSaid = await connectTab(db, 'boss@example.org', SHEET, SCH, 'schedule', undefined, '2026-27');
+// 1. Link the two tabs: the record the Hub keeps per tab (the rules' sheetLinks shapes), written as a signed-in screen would.
+await db.doc('sheetLinks/musicians__roster').set({ spreadsheetId: SHEET, sheetId: MUS, kind: 'musicians', updatedAt: Date.now(), updatedBy: 'boss@example.org' });
+await db.doc('sheetLinks/schedule__2026-27').set({ spreadsheetId: SHEET, sheetId: SCH, kind: 'schedule', season: '2026-27', updatedAt: Date.now(), updatedBy: 'boss@example.org' });
 const musLink = (await db.doc('sheetLinks/musicians__roster').get()).data();
 const schLink = (await db.doc('sheetLinks/schedule__2026-27').get()).data();
-check(`connecting writes one record per tab (${musSaid} / ${schSaid})`, musLink?.kind === 'musicians' && musLink.sheetId === MUS && !('concertId' in musLink)
+check('one record per tab', musLink?.kind === 'musicians' && musLink.sheetId === MUS && !('concertId' in musLink)
   && schLink?.kind === 'schedule' && schLink.season === '2026-27' && schLink.sheetId === SCH);
 
 // 2. First passes (what the registry trigger runs).
@@ -153,11 +149,11 @@ check('a start time moved in the Hub reaches its cell', cellOf(SCH, 'eReh', 'Sta
 // 4. Sheet → Hub through the doorbell.
 g(MUS)[rowOf(MUS, 'pBram')][g(MUS)[0].indexOf('Status')] = 'Inactive';
 g(MUS)[rowOf(MUS, 'pBram')][g(MUS)[0].indexOf('Seat')] = 3;
-note = (await ring(db, SHEET, MUS, ['pBram']))[0];
+note = (await ring(db, SHEET, MUS))[0];
 const bram = (await db.doc('personnel/pBram').get()).data();
 check(`Status and Seat typed in the sheet reach the Hub (${note})`, bram.status === 'Inactive' && bram.seat === 3 && bram.updatedBy === 'Personnel sheet');
 g(SCH)[rowOf(SCH, 'eCon')][0] = 'Dec 20';
-note = (await ring(db, SHEET, SCH, ['eCon']))[0];
+note = (await ring(db, SHEET, SCH))[0];
 const con = (await db.doc('events/eCon').get()).data();
 check(`a date moved in the sheet moves the event and leaves the app's change receipt (${JSON.stringify(con.changeFrom)})`,
   con.date === '2026-12-20' && con.changeFrom?.date === '2026-12-13' && con.changeFrom.status === 'Scheduled' && con.changeFrom.startTime === '19:30');
@@ -172,17 +168,17 @@ check('an echo is recognised by its commit time', await pushLink(db, 'musicians_
 // 6. Rows added and deleted.
 const mid = idCol(MUS);
 g(MUS).push(['Dana Fictitious', 'Viola', 'Viola', 1, '', 'dana@example.org', '', '']);
-await ring(db, SHEET, MUS, []);
+await ring(db, SHEET, MUS);
 const danaId = g(MUS).at(-1)[mid];
 const dana = danaId && (await db.doc(`personnel/${danaId}`).get()).data();
 check(`a row typed into Musicians is a new player, Contracted, on the orchestra (${JSON.stringify(dana)})`, dana?.name === 'Fictitious, Dana' && dana.status === 'Contracted'
   && dana.ensembleIds.join() === 'orch' && (await db.doc(`personnelContacts/${danaId}`).get()).data()?.email === 'dana@example.org'
   && g(MUS).at(-1)[g(MUS)[0].indexOf('Status')] === 'Contracted');
 g(MUS).splice(rowOf(MUS, 'pAda'), 1);
-note = (await ring(db, SHEET, MUS, []))[0];
+note = (await ring(db, SHEET, MUS))[0];
 check(`a deleted Musicians row comes back and the player is untouched (${note})`, rowOf(MUS, 'pAda') > 0 && (await db.doc('personnel/pAda').get()).data().status === 'Contracted' && /put it back/.test(note));
 g(SCH).splice(rowOf(SCH, 'eReh'), 1);
-note = (await ring(db, SHEET, SCH, []))[0];
+note = (await ring(db, SHEET, SCH))[0];
 const reh = (await db.doc('events/eReh').get()).data();
 check(`a deleted Schedule row makes the event Cancelled, with its receipt (${note})`, reh.status === 'Cancelled' && reh.changeFrom?.status === 'Scheduled' && reh.changeFrom.startTime === '18:30');
 check('and the row comes back reading Cancelled', cellOf(SCH, 'eReh', 'Status') === 'Cancelled');
@@ -195,9 +191,9 @@ await settled('schedule__2026-27', 'rows');
 // 7. Refused and put back, never stored.
 g(MUS)[rowOf(MUS, 'pCelia')][g(MUS)[0].indexOf('Phone')] = '123-45-6789';
 g(SCH)[rowOf(SCH, 'eCon')][0] = '2027-09-01';
-note = (await ring(db, SHEET, MUS, ['pCelia']))[0];
+note = (await ring(db, SHEET, MUS))[0];
 check(`a tax ID's shape is put back (${note})`, cellOf(MUS, 'pCelia', 'Phone') === '555-0101' && (await db.doc('personnelContacts/pCelia').get()).data().phone === '555-0101');
-note = (await ring(db, SHEET, SCH, ['eCon']))[0];
+note = (await ring(db, SHEET, SCH))[0];
 check(`a date outside the season is put back (${note})`, cellOf(SCH, 'eCon', 'Date') === 46376 && (await db.doc('events/eCon').get()).data().date === '2026-12-20');
 const sync = (await db.doc('sheetLinks/schedule__2026-27').get()).data().sync;
 check('the Hub tab lists the row with why, never the value', sync.problems?.some(p => /outside this tab's season/.test(p.why)) && !JSON.stringify(status.grid).includes('123-45-6789'));

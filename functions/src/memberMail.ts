@@ -21,6 +21,12 @@ export const BODY_MAX = 5000;
  *  Gmail's documented ceiling for the sender account is about 500 a day, and
  *  invitations (passwordSetup, 120 an hour) share that account. */
 export const DAILY_CAP = 300;
+/** The slice of DAILY_CAP only the office's alerts may use (a player wrote or
+ *  asked for something), so a day of broadcasts cannot use up the Hub's own
+ *  count before an alert. Not a promise against Gmail's own daily limit: the
+ *  invitations (passwordSetup) go through the same account and are counted
+ *  elsewhere, so on a heavy invitation day Gmail can still refuse an alert. */
+export const OFFICE_RESERVE = 25;
 /** One request may not reach more people than this (a roster is ~85). */
 export const MAX_RECIPIENTS = 200;
 /** `mail` docs bodies may mention pay: gone after 30 days. Needs the Firestore
@@ -160,6 +166,35 @@ export function buildNudgeMail(args: { to: string; recipientName: string; orgNam
   };
 }
 
+/**
+ * An address inside the Hub: a player's own page (`director`, where a player
+ * signs in and reads their messages) or a staff screen (`director/<tab>`).
+ * Never the public front page, which has no Messages.
+ */
+export const hubLink = (publicUrl: string, tab?: string) => new URL(tab ? `director/${tab}` : 'director', publicUrl).href;
+
+export type OfficeAlertKind = 'message' | 'request';
+
+/**
+ * "A player wrote to the office": to the office's own inbox (ORG.contactEmail),
+ * so a player who writes "I am sick" on a concert day reaches a person. Who,
+ * and where to read it; never what they wrote, which may mention pay. It takes
+ * no text to put in, so it cannot carry any.
+ */
+export function buildOfficeAlertMail(args: { to: string; playerName: string; kind: OfficeAlertKind; appName: string; url: string; now: number }): MailDoc & { expireAt: Date } {
+  const { to, kind, appName, url, now } = args;
+  const who = args.playerName.trim().slice(0, 120) || 'A player';
+  const [did, screen, verb] = kind === 'message'
+    ? ['wrote to the office', 'Messages', 'read it']
+    : ['sent the office a request', 'Requests', 'answer it'];
+  const text = `${who} ${did} in the ${appName}. Open the Admin Panel, ${screen}, to ${verb}:\n${url}\n\nThis email does not include what they wrote.`;
+  return {
+    to: [to],
+    message: { subject: `A player ${did} in the ${appName}`, text, html: `<p>${escapeHtml(text).replace(/\r?\n/g, '<br>')}</p>` },
+    expireAt: new Date(now + MAIL_TTL_MS),
+  };
+}
+
 /** The UTC day a cap counter belongs to: `memberMailCaps/<this>`. */
 export const capDay = (now: number) => new Date(now).toISOString().slice(0, 10);
 
@@ -168,7 +203,9 @@ export function withinCap(used: number, n: number, cap = DAILY_CAP): number | nu
   return used + n <= cap ? used + n : null;
 }
 
-/** Has a nudge gone out too recently for another? */
+/** Has a nudge gone out too recently for another? The office's alert uses
+ *  the same two hours, on its own per-player stamp (`officeAlerts/{id}`),
+ *  never the player's `nudgedAt`. */
 export const nudgeDue = (lastNudgedAt: unknown, now: number) =>
   typeof lastNudgedAt !== 'number' || now - lastNudgedAt >= NUDGE_EVERY_MS;
 
