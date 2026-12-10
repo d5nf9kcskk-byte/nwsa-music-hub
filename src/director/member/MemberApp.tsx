@@ -157,11 +157,13 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const personnelId = view?.personnelId ?? '';
 
   // My calls: every coming service my contracts call me to (the roll's own rule,
-  // calledIds), cancelled ones too, so a cancellation shows instead of vanishing.
+  // calledIds, given the events so a concert-only contract also calls me to that
+  // concert's rehearsals and dress), cancelled ones too, so a cancellation shows
+  // instead of vanishing.
   // `calls` below is the live ones only: parts and requests never offer a
   // cancelled service (playerPage.ts).
   const allCalls = useMemo(() => events
-    .filter((e: CalendarEvent) => e.date >= today && calledIds(contracts, e).has(personnelId))
+    .filter((e: CalendarEvent) => e.date >= today && calledIds(contracts, e, events).has(personnelId))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '')),
   [events, contracts, personnelId, today]);
   // The clock as of this render: a call that ended earlier today drops off.
