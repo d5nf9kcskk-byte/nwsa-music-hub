@@ -72,7 +72,9 @@ export function MemberRequests({ personnelId, personnelName, calls, pieces, prev
               <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!ready || sending} onClick={() => void submit()}>
                 <Send size={14} /> {sending ? 'Sending…' : 'Send request'}
               </button>
-              {sent && <p role="status" style={{ ...mutedStyle, marginTop: 6 }}>Sent. The office will answer here and in your messages.</p>}
+              <p role="status" style={{ ...mutedStyle, marginTop: 6 }}>
+                {sent ? 'Sent. The office will answer here and in your messages.' : 'Sending a request emails the office.'}
+              </p>
             </>
           )}
         </div>

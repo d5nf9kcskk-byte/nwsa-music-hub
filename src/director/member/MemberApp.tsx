@@ -18,8 +18,9 @@ import { memberView, partsForPlayer, playerSeats, concertSeats, type MemberView 
 import { clearParts, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds, seatLabel } from '../personnel/personnelOrder';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
-import { contractTotalCents, formatCents, paidCents, payState } from '../personnel/contractMoney';
-import { formatDate, formatTime, formatTimeRange, todayStr } from '../utils';
+import { contractTotalCents, formatCents } from '../personnel/contractMoney';
+import { formatDate, todayStr } from '../utils';
+import { callPlan, callTimes, contractWords, isCancelled, isChanged, wasLine } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel } from '../types';
 import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
@@ -101,6 +102,24 @@ function useMemberView(preview?: MemberView): { view: MemberView | null; error: 
 
 const firstLast = (name: string) => name.includes(', ') ? name.split(', ').reverse().join(' ') : name;
 const dayLabel = (d: string) => formatDate(d, { weekday: 'long', month: 'long', day: 'numeric' });
+const shortDay = (d: string) => formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' });
+
+/** "Cancelled" or "Changed" in words (never colour alone), the office's note,
+ *  and what a moved call used to be. The tags are the staff Today screen's. */
+function CallMarks({ e }: { e: CalendarEvent }) {
+  const off = isCancelled(e);
+  if (!off && !isChanged(e)) return null;
+  const was = off ? '' : wasLine(e);
+  // The body face, not the title's: these lines sit inside the hero title too.
+  const line: React.CSSProperties = { display: 'block', fontFamily: 'var(--hub2-font-body, inherit)', fontSize: 14, fontWeight: 500, letterSpacing: 0, lineHeight: 1.4, marginTop: 2 };
+  return (
+    <>
+      {' '}<span className={`dir-today-tag ${off ? 'cancelled' : 'changed'}`} style={{ verticalAlign: 'middle' }}>{off ? 'Cancelled' : 'Changed'}</span>
+      {e.changeNote?.trim() && <span style={line}>{e.changeNote.trim()}</span>}
+      {was && <span style={{ ...line, color: 'var(--dir-text-muted)' }}>{was}</span>}
+    </>
+  );
+}
 
 /**
  * `preview` is the staff Musician view (MusicianView.tsx): the same page over a
@@ -137,12 +156,17 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const payments = useMemo(() => (view?.payments ?? []) as unknown as Payment[], [view]);
   const personnelId = view?.personnelId ?? '';
 
-  // My calls: every coming service my contracts call me to (the roll's own rule, calledIds).
-  const calls = useMemo(() => events
-    .filter((e: CalendarEvent) => e.date >= today && e.status !== 'Cancelled' && calledIds(contracts, e).has(personnelId))
+  // My calls: every coming service my contracts call me to (the roll's own rule,
+  // calledIds), cancelled ones too, so a cancellation shows instead of vanishing.
+  // `calls` below is the live ones only: parts and requests never offer a
+  // cancelled service (playerPage.ts).
+  const allCalls = useMemo(() => events
+    .filter((e: CalendarEvent) => e.date >= today && calledIds(contracts, e).has(personnelId))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '')),
   [events, contracts, personnelId, today]);
-  const next = calls[0];
+  // The clock as of this render: a call that ended earlier today drops off.
+  const nowAt = new Date().toTimeString().slice(0, 5);
+  const { live: calls, next, ahead, after } = useMemo(() => callPlan(allCalls, today, nowAt), [allCalls, today, nowAt]);
   // Concert-day screen: a call today leads with what a player needs in the hall.
   const tonight = next?.date === today ? next : undefined;
 
@@ -389,16 +413,29 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             <section className={`dir-today-card dir-member-hero${tonight ? ' dir-member-tonight' : ''}`} aria-labelledby="m-next">
               <div>
                 <h2 id="m-next"><CalendarClock size={16} aria-hidden /> {tonight ? (tonight.type === 'Concert' ? 'Concert today' : 'Today') : 'Next call'}</h2>
+                {/* A cancelled call before the next one (tonight's, most often) leads the card. */}
+                {view && ahead.map(e => (
+                  <div key={e.id} className="dir-member-row" role="note">
+                    <div>
+                      <div className="dir-member-row-title"><s>{e.title || e.type}</s><CallMarks e={e} /></div>
+                      <div style={muted}>{e.date === today ? 'Today' : shortDay(e.date)}{callTimes(e) ? ` · ${callTimes(e)}` : ''}</div>
+                    </div>
+                  </div>
+                ))}
                 {!view ? null : !next ? (
-                  <p style={muted}>No calls on the schedule for you yet.</p>
+                  <p style={muted}>{ahead.length ? 'No other calls on the schedule for you yet.' : 'No calls on the schedule for you yet.'}</p>
                 ) : (
                   <>
-                    <p className="dir-member-hero-title">{next.title || next.type}</p>
-                    <p className="dir-member-hero-when">{dayLabel(next.date)} · {formatTimeRange(next.startTime, next.endTime)}</p>
-                    {(next.callTime || next.location || next.dress) && (
+                    <p className="dir-member-hero-title">{next.title || next.type}<CallMarks e={next} /></p>
+                    <p className="dir-member-hero-when">{[dayLabel(next.date), callTimes(next)].filter(Boolean).join(' · ')}</p>
+                    {(next.location || next.venueAddress?.trim() || next.dress) && (
                       <div className="dir-member-hero-facts">
-                        {next.callTime && <span className="dir-member-call">Call {formatTime(next.callTime)}</span>}
-                        {next.location && <span><MapPin size={14} aria-hidden /> {next.location}</span>}
+                        {(next.location || next.venueAddress?.trim()) && (
+                          <span><MapPin size={14} aria-hidden /> {[next.location, next.venueAddress?.trim()].filter(Boolean).join(', ')}</span>
+                        )}
+                        {next.venueAddress?.trim() && (
+                          <a href={`https://maps.google.com/?q=${encodeURIComponent(next.venueAddress.trim())}`} target="_blank" rel="noreferrer">Open in Maps</a>
+                        )}
                         {next.dress && <span>Dress: {next.dress}</span>}
                       </div>
                     )}
@@ -412,12 +449,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         )))}
                       </div>
                     )}
-                    {calls.length > 1 && (
+                    {after.length > 0 && (
                       <ul className="dir-member-list" aria-label="After that">
-                        {calls.slice(1, 6).map(e => (
+                        {after.map(e => (
                           <li key={e.id} className="dir-member-row" style={{ fontSize: 14 }}>
-                            <span>{e.title || e.type}</span>
-                            <span style={muted}>{formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })} · {formatTime(e.callTime || e.startTime)}</span>
+                            <div>{isCancelled(e) ? <s>{e.title || e.type}</s> : e.title || e.type}<CallMarks e={e} /></div>
+                            <span style={muted}>{[shortDay(e.date), callTimes(e)].filter(Boolean).join(' · ')}</span>
                           </li>
                         ))}
                       </ul>
@@ -536,22 +573,15 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
               ) : contracts.map(c => {
                 const mine = payments.filter(p => p.contractId === c.id);
                 const total = contractTotalCents(c);
-                const paid = paidCents(mine);
-                const state = payState(c, mine);
+                const words = contractWords(c, mine);
                 return (
                   <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <span className={`dir-contract-pill ${c.status}`}>{c.status === 'Sent' ? 'Waiting for your signature' : c.status}</span>
+                      <span className={`dir-contract-pill ${c.status}`}>{words.pill}</span>
                       <span style={{ fontWeight: 700 }}>{c.position}{c.season ? ` · ${c.season}` : ''}</span>
                     </div>
                     {total != null && <div style={{ fontSize: 14, marginTop: 6 }}>Estimated total {formatCents(total)}</div>}
-                    <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>
-                      {c.status === 'Void' ? 'Replaced; nothing is owed on this one.'
-                        : state === 'paid' ? `Paid in full: ${formatCents(paid)}`
-                        : state === 'part' && total != null ? `Paid ${formatCents(paid)} of ${formatCents(total)}`
-                        : state === 'unpaid' ? 'Not paid yet'
-                        : 'Paid once it is signed'}
-                    </div>
+                    <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>{words.line}</div>
                     {mine.map(p => (
                       <div key={p.id} style={muted}>
                         {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}: {formatCents(p.amountCents)} by {PAY_METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ''}

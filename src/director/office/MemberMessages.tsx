@@ -35,7 +35,7 @@ export function MemberMessages({ personnelId, section, mutedStyle }: {
         <ThreadPanel messages={messages} mine="member" onSend={send}
           placeholder="Write to the office. Only the office sees this."
           empty="Write to the office here: a question, a conflict, a change. Only the office sees it." />
-        <p style={{ ...mutedStyle, marginTop: 8 }}>For anything about pay, use this, not email.</p>
+        <p style={{ ...mutedStyle, marginTop: 8 }}>The office gets an email when you write here. For anything about pay, use this, not email.</p>
       </section>
       {link && linkOk(link) && (
         <section aria-labelledby="m-chat">

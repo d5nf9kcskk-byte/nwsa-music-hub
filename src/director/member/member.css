@@ -134,14 +134,8 @@
   color: var(--dir-text-muted);
 }
 .dir-member-hero-facts > span { display: inline-flex; align-items: center; gap: 5px; }
-.dir-member-call {
-  padding: 3px 11px;
-  border-radius: 999px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--dir-text);
-  background: color-mix(in srgb, var(--dir-text) 8%, transparent);
-}
+/* "Open in Maps": a real link, underlined, in the text colour. */
+.dir-member-hero-facts > a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .dir-member-hero-notes { margin: 12px 0 0; max-width: 62ch; font-size: 15px; line-height: 1.5; }
 
 /* ── The rail, from 1024px ── */
@@ -209,7 +203,6 @@
     background: color-mix(in srgb, var(--hub2-plum) 11%, transparent);
   }
   :root[data-hub2="on"] body .dir-member-hero-title { font-family: var(--hub2-font-title); font-size: 32px; font-weight: 600; letter-spacing: -.015em; }
-  :root[data-hub2="on"] body .dir-member-call { background: color-mix(in srgb, var(--hub2-sun) 34%, transparent); }
 
   @media (min-width: 1024px) {
     :root[data-hub2="on"] body .dir-member-nav {
@@ -226,7 +219,6 @@
 .dir-member-tonight-parts { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 14px; }
 .dir-member-tonight .dir-member-hero-title { font-size: 34px; }
 .dir-member-tonight .dir-member-hero-when { font-size: 20px; }
-.dir-member-tonight .dir-member-call { font-size: 16px; }
 /* No grey iOS press box: it covered a third of the music in the parts reader
    and blotted the menu pills. Inherited, so this one line reaches every tap
    on the player page, the reader included (it renders inside .dir-member).
