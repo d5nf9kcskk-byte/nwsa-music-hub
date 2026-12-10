@@ -86,7 +86,7 @@ export function useMemberEntries() {
     }
     const oldNote = left.length ? ` The old sign-in for ${left.join(' and ')} is still there: press Remove sign-in, then invite again.` : '';
     const answer = await staffSendPasswordLink(await user.getIdToken(), email);
-    if (answer.ok) return `Invitation sent to ${email}. The link works for three days.${oldNote}`;
+    if (answer.ok) return `Invitation sent to ${email}. The link works for 14 days.${oldNote}`;
     return (answer.message === SERVER_SIGN_IN_AGAIN ? CONFIRM_FIRST : answer.message ?? 'The invitation did not send.') + oldNote;
   }
 

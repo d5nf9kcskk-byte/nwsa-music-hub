@@ -408,7 +408,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
               if (note === CONFIRM_FIRST) return `Nobody was invited. ${CONFIRM_FIRST}`;
               if (note.startsWith('Invitation sent')) sent++; else failed.push(`${p.name}: ${note}`);
             }
-            return failed.length ? `${sent} sent. Not sent: ${failed.join('; ')}` : `${sent} invitations sent. Each link works for three days.`;
+            return failed.length ? `${sent} sent. Not sent: ${failed.join('; ')}` : `${sent} invitations sent. Each link works for 14 days.`;
           }}
           onClear={() => setSelected(new Set())}
         />
