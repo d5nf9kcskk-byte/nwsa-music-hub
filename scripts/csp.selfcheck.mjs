@@ -119,6 +119,18 @@ if (readerShipped) {
   fail('worker-src is set but no parts reader was built: a school org\'s policy must not change');
 }
 
+// The players' sign-in door (#member-sign-in, personnel orgs only, keyed on the
+// same built chunk): passwordSetup refuses a request without an App Check
+// token, and reCAPTCHA Enterprise fetches from this path. Refused, a player
+// choosing a password is told to check their internet. A school dist must not
+// carry it until it is added there on purpose (byte-identical rule).
+const RECAPTCHA_FETCH = 'https://www.google.com/recaptcha/';
+if (readerShipped) {
+  requires('connect-src', RECAPTCHA_FETCH, 'reCAPTCHA Enterprise fetches from here before App Check can vouch for the sign-in page.');
+} else if (directives['connect-src']?.includes(RECAPTCHA_FETCH)) {
+  fail('connect-src carries reCAPTCHA but no personnel chunk was built: a school org\'s policy must not change');
+}
+
 // Guards that must not erode.
 if (!directives["object-src"]?.includes("'none'")) fail("object-src must stay 'none'");
 if (!directives["base-uri"]?.includes("'self'")) fail("base-uri must stay 'self'");
