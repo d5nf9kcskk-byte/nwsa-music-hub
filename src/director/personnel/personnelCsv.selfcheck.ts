@@ -6,7 +6,7 @@
  * and the stand and inside/outside wording.
  */
 import { payrollCsv, rosterCsv } from './personnelCsv.ts';
-import { seatLabel, calledIds, isRollMark } from './personnelOrder.ts';
+import { seatLabel, calledIds, isRollMark, waitsOnDraft } from './personnelOrder.ts';
 import type { Contract, Payment } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -51,6 +51,35 @@ const called = calledIds([
   { ...base, id: '6', personnelId: 'no-ensemble', personnelName: 'x' },
 ], svc);
 assert([...called].sort().join() === 'named,season', `called: ${[...called]}`);
+
+// A concert-only contract ("+ Add player", a sheet row, an import) calls its
+// player to that concert's rehearsals and dress, after the previous concert.
+const ev = (id: string, date: string, type: 'Rehearsal' | 'Concert', ensembleIds = ['orch'], status?: 'Cancelled') =>
+  ({ id, date, type, ensembleIds, ...(status ? { status } : {}) });
+const season = [
+  ev('k-nov', '2027-11-20', 'Concert'), ev('r-nov', '2027-11-18', 'Rehearsal'),
+  ev('r1', '2027-12-01', 'Rehearsal'), ev('r2', '2027-12-08', 'Rehearsal'), ev('dress', '2027-12-12', 'Rehearsal'),
+  ev('k-dec', '2027-12-12', 'Concert'), ev('r-jan', '2028-01-05', 'Rehearsal'), ev('k-jan', '2028-01-10', 'Concert'),
+  ev('other-r', '2027-12-08', 'Rehearsal', ['choir']), ev('k-gone', '2027-12-05', 'Concert', ['orch'], 'Cancelled'),
+];
+const onDec = { ...base, id: 'd', personnelId: 'dec', personnelName: 'd', eventIds: ['k-dec'], ensembleIds: ['orch'] };
+const covers = (k: Contract) => season.filter(s => calledIds([k], s, season).has(k.personnelId)).map(s => s.id).sort().join();
+assert(covers(onDec) === 'dress,k-dec,r1,r2', `concert-only takes its own rehearsals and dress, not November's, January's or the choir's (a cancelled concert is no boundary): ${covers(onDec)}`);
+assert(calledIds([onDec], season[2]).size === 0, 'without the events a contract is taken as written');
+const harp = { ...onDec, personnelId: 'harp', eventIds: ['dress', 'k-dec'] };
+assert(covers(harp) === 'dress,k-dec', `a contract that names a rehearsal is taken as written: ${covers(harp)}`);
+const lost = { ...onDec, personnelId: 'lost', eventIds: ['k-dec', 'not-loaded'] };
+assert(covers(lost) === 'k-dec', `an id the events do not hold is taken as written: ${covers(lost)}`);
+const two = { ...onDec, personnelId: 'two', eventIds: ['k-nov', 'k-dec'] };
+assert(covers(two) === 'dress,k-dec,k-nov,r-nov,r1,r2', `two concerts take both runs: ${covers(two)}`);
+assert(covers({ ...onDec, status: 'Void' as const }) === '', 'a void contract calls nobody');
+
+// Invite waits while the only coming contract is a Draft (the player would see nothing).
+assert(waitsOnDraft([{ status: 'Draft', endDate: '2027-12-12' }], '2027-12-01'), 'a coming Draft alone waits');
+assert(!waitsOnDraft([{ status: 'Draft', endDate: '2027-12-12' }, { status: 'Sent', endDate: '2028-01-10' }], '2027-12-01'), 'a Sent one beside it does not');
+assert(waitsOnDraft([{ status: 'Draft', endDate: '2027-12-12' }, { status: 'Signed', endDate: '2027-11-20' }], '2027-12-01'), 'a finished Signed one does not help');
+assert(waitsOnDraft([{ status: 'Draft' }, { status: 'Void', endDate: '2028-01-10' }], '2027-12-01'), 'an undated Draft is still coming; a Void one shows no calls');
+assert(!waitsOnDraft([], '2027-12-01') && !waitsOnDraft([{ status: 'Draft', endDate: '2027-11-20' }], '2027-12-01'), 'no contract, or only a past Draft, does not wait');
 // The roll is exception-only (#aiso-roll): an old explicit Present is not a mark.
 assert(isRollMark('Late') && isRollMark('Absent') && isRollMark('Excused') && !isRollMark('Present') && !isRollMark(undefined), 'roll marks');
 console.log('personnelCsv self-check: ok');

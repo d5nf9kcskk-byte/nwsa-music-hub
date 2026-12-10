@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collection, deleteDoc, doc, query, setDoc, where, onSnapshot } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, query, setDoc, where, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { trackWrite } from '../writeStatus';
@@ -26,6 +26,12 @@ export interface MemberEntry {
   passwordSet?: boolean;
 }
 
+/** What Invite says when the inviter's own Google sign-in is not confirmed:
+ *  the server refuses every invitation until it is (functions staffToken). */
+export const CONFIRM_FIRST = 'Confirm your Google sign-in first (the note at the top of the page), then invite again.';
+/** The server's answer to a sign-in it does not honour (personnelIndex.ts). */
+const SERVER_SIGN_IN_AGAIN = 'Sign in again, then try.';
+
 export function useMemberEntries() {
   const [members, setMembers] = useState<MemberEntry[]>(FIXTURES_ON ? FIXTURE_MEMBER_ENTRIES : []);
   const gate = usePersonnelGate();
@@ -37,27 +43,66 @@ export function useMemberEntries() {
       () => setMembers([]));
   }, [gate]);
 
-  /** Add the player and email their invitation. Answers what to tell staff. */
+  /**
+   * Add the player and email their invitation. Answers what to tell staff.
+   * Writes nothing the server would refuse to follow with a link: the
+   * inviter's own sign-in must be the Google account the server tied to
+   * their entry, and a staff member's address is never turned into a
+   * player's (firestore.rules refuses that too). After the entry is saved,
+   * any other sign-in for the same roster row is removed, so a corrected
+   * address leaves no old one working.
+   */
   async function invite(personnelId: string, name: string, rawEmail: string): Promise<string> {
     const email = directorEmailId(rawEmail);
-    if (!db || !auth?.currentUser) return 'Invitations are sent from the live Hub, not this preview.';
+    const user = auth?.currentUser;
+    if (!db || !user) return 'Invitations are sent from the live Hub, not this preview.';
     const dbRef = db;
-    if (!members.some(m => m.email === email)) {
+    const mine = await getDoc(doc(dbRef, 'directors', directorEmailId(user.email ?? ''))).then(s => s.data(), () => undefined);
+    const tied = !!mine?.googleSub && mine.boundUid === user.uid
+      && user.providerData.some(p => p.providerId === 'google.com' && p.uid === mine.googleSub);
+    if (!tied) return CONFIRM_FIRST;
+    // The listed member entries, else the entry itself: an Owner may read any
+    // entry; anyone else is refused, and then the rules alone decide the write.
+    const listed = members.find(m => m.email === email);
+    const there = listed ? { roles: ['member'], personnelId: listed.personnelId }
+      : await getDoc(doc(dbRef, 'directors', email)).then(s => s.data(), () => undefined);
+    if (there && JSON.stringify(there.roles) !== '["member"]') {
+      return 'That address signs in as staff, so it cannot be a player\'s too. Give the player their own email.';
+    }
+    if (there && there.personnelId !== personnelId) {
+      return 'That address is already another player\'s sign-in. Give each player their own email.';
+    }
+    if (!there) {
       const saved = await trackWrite('Invitation', () => setDoc(doc(dbRef, 'directors', email), {
         roles: ['member'], personnelId, name, invitedAt: Date.now(), invitedBy: currentDirectorName(),
       }).then(() => true));
       if (!saved) return 'Could not add them. Is that address already on the Directors list?';
     }
-    const answer = await staffSendPasswordLink(await auth.currentUser.getIdToken(), email);
-    return answer.ok ? `Invitation sent to ${email}. The link works for three days.` : (answer.message ?? 'The invitation did not send.');
+    const stale = members.filter(m => m.personnelId === personnelId && m.email !== email);
+    const left: string[] = [];
+    for (const m of stale) {
+      const gone = await deleteDoc(doc(dbRef, 'directors', m.email)).then(() => true, () => false);
+      if (!gone) left.push(m.email);
+    }
+    const oldNote = left.length ? ` The old sign-in for ${left.join(' and ')} is still there: press Remove sign-in, then invite again.` : '';
+    const answer = await staffSendPasswordLink(await user.getIdToken(), email);
+    if (answer.ok) return `Invitation sent to ${email}. The link works for three days.${oldNote}`;
+    return (answer.message === SERVER_SIGN_IN_AGAIN ? CONFIRM_FIRST : answer.message ?? 'The invitation did not send.') + oldNote;
   }
 
-  /** Take away a player's sign-in. Their roster row and contracts stay. Answers what to tell staff. */
-  async function remove(email: string): Promise<string> {
+  /** Take away a player's sign-in, every one on that roster row. Their row
+   *  and contracts stay. Answers what to tell staff. */
+  async function remove(personnelId: string): Promise<string> {
     if (!db) return 'Sign-ins are removed from the live Hub, not this preview.';
     const dbRef = db;
-    const done = await trackWrite('Sign-in removed', () => deleteDoc(doc(dbRef, 'directors', email)).then(() => true));
-    return done ? `Sign-in removed. ${email} can no longer get in.` : 'The sign-in was not removed. Try again.';
+    const theirs = members.filter(m => m.personnelId === personnelId);
+    if (!theirs.length) return 'They have no sign-in to remove.';
+    let removed = 0;
+    for (const m of theirs) {
+      if (await trackWrite('Sign-in removed', () => deleteDoc(doc(dbRef, 'directors', m.email)).then(() => true))) removed++;
+    }
+    const who = theirs.map(m => m.email).join(' and ');
+    return removed === theirs.length ? `Sign-in removed. ${who} can no longer get in.` : 'The sign-in was not removed. Try again.';
   }
 
   return { members, invite, remove };

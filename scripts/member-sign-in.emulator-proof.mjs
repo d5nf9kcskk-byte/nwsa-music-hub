@@ -131,6 +131,12 @@ await expect('an assistant cannot add a member', 'deny', () => setDoc(doc(staff.
 await expect('a director lists the members', 'allow', () => getDocs(query(collection(d, 'directors'), where('roles', '==', ['member']))));
 await expect('a director still cannot list the whole Directors list', 'deny', () => getDocs(collection(d, 'directors')));
 await expect('a director cannot edit a member entry', 'deny', () => updateDoc(doc(d, 'directors', ANA), { personnelId: 'p2' }));
+// A staff entry never becomes a player's: a player is invited on an address of their own.
+const o = staff.owner.db;
+await expect('the owner cannot turn a director\'s entry into a member entry', 'deny', () => setDoc(doc(o, 'directors', 'director@orchestra.test'), { roles: ['member'], personnelId: 'p1' }, { merge: true }));
+await expect('the owner cannot turn their own entry into a member entry', 'deny', () => setDoc(doc(o, 'directors', 'owner@orchestra.test'), { roles: ['member'], personnelId: 'p1' }, { merge: true }));
+await expect('the owner can still edit a director\'s entry that stays staff', 'allow', () => updateDoc(doc(o, 'directors', 'director@orchestra.test'), { name: 'Dee Rector' }));
+await expect('the owner can still edit a member entry that stays a member', 'allow', () => updateDoc(doc(o, 'directors', ANA), { name: 'Ana Ruiz' }));
 
 // The real invitation: staffSendLink writes a `mail` doc with the link.
 const deps = passwordSetupStore(adminDb, adminAuth, { publicUrl: 'https://hub.example/', appName: 'Orchestra Hub' });

@@ -10,7 +10,7 @@ import { usePersonnelContacts } from '../hooks/usePersonnelContacts';
 import { useContracts } from '../hooks/useContracts';
 import { useContractTemplates } from '../hooks/useContractTemplates';
 import { usePayments } from '../hooks/usePayments';
-import { useMemberEntries } from '../hooks/useMemberEntries';
+import { useMemberEntries, CONFIRM_FIRST } from '../hooks/useMemberEntries';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { recordActivity } from '../hooks/useActivityLog';
 import { formatDate, todayStr } from '../utils';
@@ -25,7 +25,7 @@ import { PersonnelImport } from './PersonnelImport';
 import { PersonnelEmailBar } from './PersonnelEmailBar';
 import { PersonnelReports } from './PersonnelReports';
 import { contractTotalCents, paidCents, formatCents, parseCentsInput } from './contractMoney';
-import { calledIds, contractCovers, isRollMark } from './personnelOrder';
+import { calledIds, contractCovers, isRollMark, waitsOnDraft } from './personnelOrder';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
@@ -154,7 +154,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     const n: Record<string, number> = {};
     for (const r of rollMarks) {
       const e = r.personnelId === pid && isRollMark(r.status) ? eventsById.get(r.eventId) : undefined;
-      if (e && contractCovers(c, e)) n[r.status] = (n[r.status] ?? 0) + 1;
+      if (e && contractCovers(c, e, events)) n[r.status] = (n[r.status] ?? 0) + 1;
     }
     return ['Absent', 'Late', 'Excused'].filter(st => n[st]).map(st => `${n[st]} ${st.toLowerCase()}`).join(' · ') || null;
   };
@@ -257,6 +257,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       const id = await addContract({ ...data, status: 'Draft' });
       if (id) setOpenContractId(id);
     }
+  }
+
+  /** Invite, unless the player would open an empty Hub: they see no Draft. */
+  function inviteOne(p: Personnel): Promise<string> {
+    if (waitsOnDraft(contractsByPerson[p.id] ?? [], todayStr())) return Promise.resolve('Mark the contract Sent first, so they can see their calls.');
+    return invite(p.id, p.preferredName || p.name, contacts[p.id]?.email ?? '');
   }
 
   // ── Numbers at the top ──
@@ -385,17 +391,21 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         <PersonnelEmailBar
           people={personnel.filter(p => selected.has(p.id))}
           contacts={contacts}
-          draftCount={selectedDrafts.length}
+          draftCount={selectedDrafts.filter(c => c.termsText?.trim()).length}
+          bareDrafts={selectedDrafts.filter(c => !c.termsText?.trim()).map(c => c.personnelName)}
           onMarkSent={() => {
-            if (!window.confirm(`Mark ${selectedDrafts.length} draft contract${selectedDrafts.length === 1 ? '' : 's'} as sent? This only records it. Send them from your own email first.`)) return;
-            selectedDrafts.forEach(c => void updateContract(c.id, { status: 'Sent' }));
+            // A contract goes out with its terms: one with no agreement text stays a Draft.
+            const ready = selectedDrafts.filter(c => c.termsText?.trim());
+            if (!window.confirm(`Mark ${ready.length} draft contract${ready.length === 1 ? '' : 's'} as sent? This only records it. Send them from your own email first.`)) return;
+            ready.forEach(c => void updateContract(c.id, { status: 'Sent' }));
           }}
           inviteCount={toInvite.length}
           onInvite={async () => {
             let sent = 0; const failed: string[] = [];
             // One at a time: the server's mailbox cap is per hour, and a tally beats 80 parallel calls.
             for (const p of toInvite) {
-              const note = await invite(p.id, p.preferredName || p.name, contacts[p.id]?.email ?? '').catch(() => 'failed');
+              const note = await inviteOne(p).catch(() => 'failed');
+              if (note === CONFIRM_FIRST) return `Nobody was invited. ${CONFIRM_FIRST}`;
               if (note.startsWith('Invitation sent')) sent++; else failed.push(`${p.name}: ${note}`);
             }
             return failed.length ? `${sent} sent. Not sent: ${failed.join('; ')}` : `${sent} invitations sent. Each link works for three days.`;
@@ -415,7 +425,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           key={open.id}
           person={open}
           contact={contacts[open.id] ?? null}
-          member={members.find(m => m.personnelId === open.id)}
+          signIns={members.filter(m => m.personnelId === open.id)}
           concert={concert}
           contract={openCC}
           contracts={contractsByPerson[open.id] ?? []}
@@ -449,7 +459,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             if (doubles.some(d => d.personnelId === open.id)) void saveDoubles(concert.id, doubles.filter(d => d.personnelId !== open.id));
           }}
           onMarkPaid={() => {
-            if (!openCC) return;
+            // A Draft was never sent, and a player never sees its payments.
+            if (!openCC || openCC.status === 'Draft') return;
             const total = contractTotalCents(openCC);
             const left = total == null ? 0 : total - paidCents(paymentsByContract[openCC.id] ?? []);
             if (left > 0) void addPayment({ contractId: openCC.id, personnelId: open.id, amountCents: left, paidOn: todayStr(), method: contacts[open.id]?.payMethod || 'check' });
@@ -458,8 +469,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           onOpenContract={c => setOpenContractId(c.id)}
           onNewContract={() => setContractEdit({ person: open, contract: null })}
           onMoreDetails={() => setEditing(open)}
-          onInvite={() => invite(open.id, open.preferredName || open.name, contacts[open.id]?.email ?? '')}
-          onRemoveSignIn={async () => { const m = members.find(x => x.personnelId === open.id); return m ? removeSignIn(m.email) : 'They have no sign-in to remove.'; }}
+          onInvite={() => inviteOne(open)}
+          onRemoveSignIn={() => removeSignIn(open.id)}
           onClose={() => setOpenId(null)}
         />
       )}
@@ -473,7 +484,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             const p = personnel.find(pp => pp.id === openContract.personnelId);
             if (p) setContractEdit({ person: p, contract: openContract });
           }}
-          onMarkSent={() => void updateContract(openContract.id, { status: 'Sent' })}
+          onMarkSent={() => { if (openContract.termsText?.trim()) void updateContract(openContract.id, { status: 'Sent' }); }}
           onSign={sig => signContract(openContract.id, sig)}
           onCountersign={() => countersignContract(openContract.id)}
           onVoid={() => voidContract(openContract.id)}
@@ -508,7 +519,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         />
       )}
       {importOpen && (
-        <PersonnelImport ensembles={ensembles} existingNames={personnel.map(p => p.name)} onClose={() => setImportOpen(false)} />
+        <PersonnelImport ensembles={ensembles} concerts={concerts.filter(c => c.date >= todayStr())} existingNames={personnel.map(p => p.name)} onClose={() => setImportOpen(false)} />
       )}
       {templatesOpen && (
         <ContractTemplatesView templates={templates} onAdd={addTemplate} onUpdate={updateTemplate} onDelete={deleteTemplate} onClose={() => setTemplatesOpen(false)} />

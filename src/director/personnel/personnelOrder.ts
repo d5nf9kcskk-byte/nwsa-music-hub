@@ -34,23 +34,59 @@ export function seatLabel(p: Pick<Personnel, 'section' | 'instrument' | 'seat'>)
   return `Part ${p.seat}`;
 }
 
+type Service = Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'> & Partial<Pick<CalendarEvent, 'type' | 'status'>>;
+
 /** Who a service calls, by contract: a contract that names services
  *  (`eventIds`) calls its person to exactly those; one that names none is a
  *  season contract and calls them to every service of its ensembles inside
- *  its dates (a contract with no ensemble calls nobody). Void contracts call nobody. */
-export function calledIds(contracts: Contract[], service: Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'>): Set<string> {
+ *  its dates (a contract with no ensemble calls nobody). Void contracts call nobody.
+ *  A contract that names concerts only also calls its person to the
+ *  rehearsals before each (`leadsUpTo`), which needs `events` to know what a
+ *  named id is; without `events` every contract is taken as written. */
+export function calledIds(contracts: Contract[], service: Service, events?: readonly Service[]): Set<string> {
   const out = new Set<string>();
-  for (const c of contracts) if (contractCovers(c, service)) out.add(c.personnelId);
+  for (const c of contracts) if (contractCovers(c, service, events)) out.add(c.personnelId);
   return out;
 }
 
 /** Does this one contract call its player to this service? (calledIds' test.) */
-export function contractCovers(c: Contract, service: Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'>): boolean {
+export function contractCovers(c: Contract, service: Service, events?: readonly Service[]): boolean {
   if (c.status === 'Void') return false;
-  if (c.eventIds?.length) return c.eventIds.includes(service.id);
+  if (c.eventIds?.length) return c.eventIds.includes(service.id) || (!!events && leadsUpTo(c.eventIds, service, events));
   return Boolean(c.ensembleIds?.some(id => service.ensembleIds.includes(id)))
     && (!c.startDate || c.startDate <= service.date)
     && (!c.endDate || service.date <= c.endDate);
+}
+
+/**
+ * "+ Add player", a typed sheet row and the importer write a contract that
+ * names the concert alone, and a player on one plays its rehearsals too. So
+ * when EVERY named id is a concert in `events`, a rehearsal (the dress is a
+ * rehearsal) of a concert's ensemble is covered when it falls after that
+ * ensemble's previous concert and on or before the concert itself. A contract
+ * naming any rehearsal, or an id `events` does not hold, is taken as written:
+ * the office picked those services on purpose. Pay never reads this; a
+ * contract's money is its own stored rate and quantity.
+ */
+function leadsUpTo(ids: readonly string[], service: Service, events: readonly Service[]): boolean {
+  if (service.type !== 'Rehearsal') return false;
+  const named = ids.map(id => events.find(e => e.id === id));
+  if (named.some(k => k?.type !== 'Concert')) return false;
+  return named.some(k => {
+    const shares = (e: Service) => e.ensembleIds.some(id => k!.ensembleIds.includes(id));
+    if (!shares(service) || service.date > k!.date) return false;
+    const before = events.filter(e => e.type === 'Concert' && e.status !== 'Cancelled' && e.date < k!.date && shares(e));
+    return before.every(e => e.date < service.date);
+  });
+}
+
+/** Would an invitation open onto an empty Hub? True when the player's
+ *  contracts still to come (not Void, ending today or later, or undated)
+ *  include a Draft and none the player can see (Sent or later). A player
+ *  sees no Draft (memberView), so they would open no calls and no contract. */
+export function waitsOnDraft(contracts: readonly Pick<Contract, 'status' | 'endDate'>[], today: string): boolean {
+  const coming = contracts.filter(c => c.status !== 'Void' && (!c.endDate || c.endDate >= today));
+  return coming.some(c => c.status === 'Draft') && coming.every(c => c.status === 'Draft');
 }
 
 /** The roll's marks (#aiso-roll): exception-only, unmarked is present. */

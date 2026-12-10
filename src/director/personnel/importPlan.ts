@@ -170,9 +170,18 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
   return out;
 }
 
-/** The contract draft's shape for a person, or null when they have no fee. */
-export function draftContractFor(p: ImportPerson) {
-  if (p.feeCents == null) return null;
+/** The concert an imported fee is for: the one picked on the import screen. */
+export type ImportConcert = { id: string; date: string; ensembleIds: string[] };
+
+/**
+ * The contract draft's shape for a person, or null when they have no fee or
+ * no concert was picked. The draft names that one concert, the same shape
+ * "+ Add player" and the sheet write, so it calls the player to that concert
+ * and the rehearsals leading up to it (contractCovers), never to every
+ * service of the ensemble forever.
+ */
+export function draftContractFor(p: ImportPerson, concert: ImportConcert | null) {
+  if (p.feeCents == null || !concert) return null;
   const podium = /conductor|director/i.test(p.position ?? '');
   return {
     category: podium ? 'podium' as const : p.instrument ? 'chair' as const : 'staff' as const,
@@ -180,5 +189,6 @@ export function draftContractFor(p: ImportPerson) {
     baseRateCents: p.feeCents,
     baseRateBasis: p.services ? 'per-service' as const : 'flat' as const,
     ...(p.services ? { baseRateQuantity: p.services } : {}),
+    ensembleIds: concert.ensembleIds, eventIds: [concert.id], startDate: concert.date, endDate: concert.date,
   };
 }

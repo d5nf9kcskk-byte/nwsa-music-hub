@@ -33,10 +33,15 @@ assert(r.w9Status === 'on-file' && a.w9Status === 'not-requested', 'W-9 is a sta
 assert(r.extra.Locker === '12', 'an unknown column is kept as extra');
 assert(r.feeCents === 11000 && r.services === 4, 'fee in cents and services');
 assert(a.feeCents === 15050, '150.50 is 15050 cents');
-const d = draftContractFor(r)!;
+const dec = { id: 'k-dec', date: '2027-12-12', ensembleIds: ['orch'] };
+const d = draftContractFor(r, dec)!;
 assert(d.baseRateBasis === 'per-service' && d.baseRateQuantity === 4 && d.category === 'chair', 'fee with services is a per-service chair contract');
-assert(draftContractFor(a)!.baseRateBasis === 'flat', 'fee with no services is flat');
-assert(draftContractFor(t) === null && ok.notes.length === 1, 'an unreadable fee makes no draft and says so');
+assert(draftContractFor(a, dec)!.baseRateBasis === 'flat', 'fee with no services is flat');
+assert(draftContractFor(t, dec) === null && ok.notes.length === 1, 'an unreadable fee makes no draft and says so');
+// The draft is for the concert picked on the screen, never every service of the ensemble forever.
+assert(JSON.stringify(d.eventIds) === '["k-dec"]' && d.startDate === '2027-12-12' && d.endDate === '2027-12-12'
+  && JSON.stringify(d.ensembleIds) === '["orch"]', 'an imported fee drafts a contract for the picked concert only');
+assert(draftContractFor(r, null) === null, 'with no concert picked, a fee drafts nothing');
 assert(ok.skipped.length === 2, 'a repeat and a blank name are skipped');
 
 for (const header of ['SSN', 'Tax ID', 'EIN', 'Bank account number', 'Routing number', 'Taxpayer ID']) {

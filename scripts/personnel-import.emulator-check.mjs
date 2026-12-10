@@ -54,7 +54,8 @@ const plan = planPersonnelImport(csv, []);
 check('the sample file plans 3 people, not refused', plan.people.length === 3 && !plan.refused, plan.refused ?? '');
 
 const owner = await clientAs('owner', 'owner');
-await writeImport(owner, plan.people, 'ens-a', stamp);
+const concert = { id: 'k-dec', date: '2027-12-12', ensembleIds: ['ens-a'] };
+await writeImport(owner, plan.people, 'ens-a', concert, stamp);
 check('owner import writes 3 personnel', await count('personnel') === 3, String(await count('personnel')));
 check('and 2 private contacts (Cy has no contact fields, so none)', await count('personnelContacts') === 2, String(await count('personnelContacts')));
 check('and 2 Draft contracts (Ada, Cy have a fee)', await count('contracts') === 2, String(await count('contracts')));
@@ -63,17 +64,18 @@ const adaContact = (await admin.doc(`personnelContacts/${ada.id}`).get()).data()
 check('Ada keeps her pay method and handle', adaContact?.payMethod === 'zelle' && adaContact?.payHandle === 'ada@example.org', JSON.stringify(adaContact));
 const adaContract = (await admin.collection('contracts').where('personnelId', '==', ada.id).get()).docs[0]?.data();
 check('Ada\'s draft is per-service, 4 × 11000 cents', adaContract?.baseRateBasis === 'per-service' && adaContract?.baseRateCents === 11000 && adaContract?.baseRateQuantity === 4 && adaContract?.status === 'Draft', JSON.stringify(adaContract));
+check('and names the picked concert only', JSON.stringify(adaContract?.eventIds) === '["k-dec"]' && adaContract?.startDate === '2027-12-12' && adaContract?.endDate === '2027-12-12', JSON.stringify(adaContract));
 
 // More than one batch (150 people per batch).
 const big = ['Name,Instrument'];
 for (let i = 0; i < 160; i++) big.push(`Player${String(i).padStart(3, '0')} Fictional,Violin`);
 const bigPlan = planPersonnelImport(big.join('\n'), plan.people.map(p => p.name));
-await writeImport(owner, bigPlan.people, 'ens-a', stamp);
+await writeImport(owner, bigPlan.people, 'ens-a', null, stamp);
 check('160 more people cross two batches', await count('personnel') === 163, String(await count('personnel')));
 
 const teacher = await clientAs('teacher', 'teacher');
 let denied = false;
-try { await writeImport(teacher, plan.people.slice(0, 1), 'ens-a', stamp); } catch { denied = true; }
+try { await writeImport(teacher, plan.people.slice(0, 1), 'ens-a', concert, stamp); } catch { denied = true; }
 check('a teacher\'s import is refused by the rules', denied);
 check('and wrote nothing', await count('personnel') === 163);
 

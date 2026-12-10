@@ -1902,7 +1902,12 @@ service cloud.firestore {
       allow create: if (isOwner()
         && !request.resource.data.keys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet']))
         || (isStaff() && memberEntryOk());
-      allow update: if directorEditAllowed(email) && bindingGuard(email);
+      // A staff entry never becomes a player's entry (#member-sign-in): a
+      // player is invited on an address of their own, so an update may keep
+      // a member entry a member, or leave a staff entry staff, never turn the
+      // one into the other.
+      allow update: if directorEditAllowed(email) && bindingGuard(email)
+        && (isMemberEntry(resource.data) || !isMemberEntry(request.resource.data));
       // The Owner may remove any OTHER director, but never their own
       // account — the app can never end up ownerless.
       allow delete: if (isOwner() && request.auth.token.email != email)
