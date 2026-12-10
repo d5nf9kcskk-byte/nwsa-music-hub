@@ -25,7 +25,7 @@ import { PersonnelImport } from './PersonnelImport';
 import { PersonnelEmailBar } from './PersonnelEmailBar';
 import { PersonnelReports } from './PersonnelReports';
 import { contractTotalCents, paidCents, formatCents, parseCentsInput } from './contractMoney';
-import { calledIds, contractCovers, isRollMark, waitsOnDraft } from './personnelOrder';
+import { calledIds, contractCovers, draftBlocksInvite, isRollMark } from './personnelOrder';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
@@ -259,9 +259,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     }
   }
 
-  /** Invite, unless the player would open an empty Hub: they see no Draft. */
+  /** Invite, unless a first invitation would open an empty Hub: they see no Draft. */
   function inviteOne(p: Personnel): Promise<string> {
-    if (waitsOnDraft(contractsByPerson[p.id] ?? [], todayStr())) return Promise.resolve('Mark the contract Sent first, so they can see their calls.');
+    const hasSignIn = members.some(m => m.personnelId === p.id);
+    if (draftBlocksInvite(contractsByPerson[p.id] ?? [], hasSignIn, todayStr())) return Promise.resolve('Mark the contract Sent first, so they can see their calls.');
     return invite(p.id, p.preferredName || p.name, contacts[p.id]?.email ?? '');
   }
 

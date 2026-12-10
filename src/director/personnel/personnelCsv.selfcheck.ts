@@ -6,7 +6,7 @@
  * and the stand and inside/outside wording.
  */
 import { payrollCsv, rosterCsv } from './personnelCsv.ts';
-import { seatLabel, calledIds, isRollMark, waitsOnDraft } from './personnelOrder.ts';
+import { seatLabel, calledIds, draftBlocksInvite, isRollMark, waitsOnDraft } from './personnelOrder.ts';
 import type { Contract, Payment } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -74,12 +74,39 @@ const two = { ...onDec, personnelId: 'two', eventIds: ['k-nov', 'k-dec'] };
 assert(covers(two) === 'dress,k-dec,k-nov,r-nov,r1,r2', `two concerts take both runs: ${covers(two)}`);
 assert(covers({ ...onDec, status: 'Void' as const }) === '', 'a void contract calls nobody');
 
+// The window is the REHEARSAL's own ensembles' previous concert: a choir-only
+// concert does not cut off the orchestra's rehearsals for a joint concert.
+const spring = [
+  ev('k-jan', '2028-01-10', 'Concert'), ev('k-choir', '2028-03-01', 'Concert', ['choir']),
+  ev('r-orch', '2028-02-25', 'Rehearsal'), ev('r-choir', '2028-02-25', 'Rehearsal', ['choir']),
+  ev('k-joint', '2028-03-10', 'Concert', ['orch', 'choir']),
+];
+const joint = { ...onDec, personnelId: 'joint', eventIds: ['k-joint'], startDate: '2028-03-10', endDate: '2028-03-10' };
+const inSpring = spring.filter(s => calledIds([joint], s, spring).has('joint')).map(s => s.id).sort().join();
+assert(inSpring === 'k-joint,r-orch', `each rehearsal is bounded by its own ensembles' previous concert: ${inSpring}`);
+
+// With no previous concert the window has a floor: an earlier startDate, else
+// LEAD_UP_FLOOR_DAYS (56) before the concert. A startDate ON the concert (what
+// "+ Add player", the sheet and the importer write) is no floor at all.
+const first = [
+  ev('r-old', '2027-08-01', 'Rehearsal'), ev('r-near', '2027-09-01', 'Rehearsal'), ev('k-first', '2027-10-10', 'Concert'),
+  { id: 'no-ens', date: '2027-09-15', type: 'Concert' as const } as unknown as ReturnType<typeof ev>,
+];
+const coversIn = (k: Contract, list: typeof first) => list.filter(s => calledIds([k], s, list).has(k.personnelId)).map(s => s.id).sort().join();
+const onFirst = { ...onDec, personnelId: 'first', eventIds: ['k-first'], startDate: '2027-10-10', endDate: '2027-10-10' };
+assert(coversIn(onFirst, first) === 'k-first,r-near', `56 days back, not forever (and an event with no ensembles does not throw): ${coversIn(onFirst, first)}`);
+assert(coversIn({ ...onFirst, startDate: '2027-07-15' }, first) === 'k-first,r-near,r-old', 'an earlier startDate is the floor');
+assert(coversIn({ ...onFirst, startDate: '2027-09-10' }, first) === 'k-first', 'a later startDate is the floor too');
+
 // Invite waits while the only coming contract is a Draft (the player would see nothing).
 assert(waitsOnDraft([{ status: 'Draft', endDate: '2027-12-12' }], '2027-12-01'), 'a coming Draft alone waits');
 assert(!waitsOnDraft([{ status: 'Draft', endDate: '2027-12-12' }, { status: 'Sent', endDate: '2028-01-10' }], '2027-12-01'), 'a Sent one beside it does not');
 assert(waitsOnDraft([{ status: 'Draft', endDate: '2027-12-12' }, { status: 'Signed', endDate: '2027-11-20' }], '2027-12-01'), 'a finished Signed one does not help');
 assert(waitsOnDraft([{ status: 'Draft' }, { status: 'Void', endDate: '2028-01-10' }], '2027-12-01'), 'an undated Draft is still coming; a Void one shows no calls');
 assert(!waitsOnDraft([], '2027-12-01') && !waitsOnDraft([{ status: 'Draft', endDate: '2027-11-20' }], '2027-12-01'), 'no contract, or only a past Draft, does not wait');
+// Only a FIRST invitation waits: a player who has a sign-in keeps "send again" and the password link.
+assert(draftBlocksInvite([{ status: 'Draft', endDate: '2027-12-12' }], false, '2027-12-01'), 'a Draft blocks a first invitation');
+assert(!draftBlocksInvite([{ status: 'Draft', endDate: '2027-12-12' }], true, '2027-12-01'), 'a Draft does not block a player who has a sign-in');
 // The roll is exception-only (#aiso-roll): an old explicit Present is not a mark.
 assert(isRollMark('Late') && isRollMark('Absent') && isRollMark('Excused') && !isRollMark('Present') && !isRollMark(undefined), 'roll marks');
 console.log('personnelCsv self-check: ok');
