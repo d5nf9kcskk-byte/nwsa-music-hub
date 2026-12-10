@@ -1,0 +1,17 @@
+/* The phone Menu button's dot (MenuDot.tsx). Loaded only in a personnel
+   org's build, so the school's staff header is untouched. */
+.dir-hamburger-menu:has(> .dir-menu-waiting) { position: relative; }
+.dir-menu-waiting {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+/* The badges stay in the drawer and the rail; here they only switch the dot on. */
+.dir-menu-waiting > * { display: none; }
+.dir-menu-waiting:has(.dir-nav-badge) { background: var(--dir-danger); box-shadow: 0 0 0 2px #fff; }
+/* The badges' own colour under the look (hub2Staff.css), so dot and count match. */
+:root[data-hub2="on"] .dir-app .dir-menu-waiting:has(.dir-nav-badge) { background: var(--hub2-sun); }

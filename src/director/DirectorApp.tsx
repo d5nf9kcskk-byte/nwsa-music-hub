@@ -108,6 +108,7 @@ const OfficeNavBadge = __ORG_PERSONNEL__ ? lazy(() => import('./office/OfficeNav
 // Players' requests (#member-requests): the personnel org's Requests screen and badge.
 const MemberRequestsView = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView')) : null;
 const MemberRequestsBadge = __ORG_PERSONNEL__ ? lazy(() => import('./requests/MemberRequestsView').then(m => ({ default: m.MemberRequestsBadge }))) : null;
+const MenuDot = __ORG_PERSONNEL__ ? lazy(() => import('./member/MenuDot')) : null;
 
 /**
  * Navigation groups shared by the desktop rail and the phone menu (redesign
@@ -771,7 +772,15 @@ export default function DirectorApp() {
                 <Search size={22} />
               </button>)}
               <button className="dir-hamburger dir-hamburger-menu" onClick={() => setMenuOpen(true)} aria-label="Menu">
-                <Menu size={24} />
+                {/* A ternary on an existing child, so the school build is unchanged (#messages). The
+                    dot is lit by the menu's own Messages and Requests badges, so it agrees with the rail. */}
+                {__ORG_PERSONNEL__ && MenuDot ? (
+                  <><Menu size={24} /><Suspense fallback={null}><MenuDot>
+                    {[...NAV_TOP.filter(i => scopedTab(me, i.id) === i.id), ...shellNavGroups.flatMap(g => g.items)]
+                      .filter(i => i.id === 'messages' || i.id === 'requests')
+                      .map(i => <span key={i.id}>{navBadge(i.id)}</span>)}
+                  </MenuDot></Suspense></>
+                ) : <Menu size={24} />}
               </button>
             </div>
           </header>
