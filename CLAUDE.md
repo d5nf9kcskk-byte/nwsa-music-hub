@@ -1473,6 +1473,30 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `?role=member` shows the second flute's home.
 - Proof: `scripts/member-sign-in.emulator-proof.mjs` (real rules, the real
   invitation and password steps), in rules-checks.yml.
+- **Ready to invite** (Dec 2026, the pre-invitation review; findings are kept
+  off this public repo on purpose). Rules that must not regress:
+  - A staff invitation link lasts 14 days; a link a player asks for, one hour.
+    Every setup mail names the office, writes out the Hub's address, replies
+    to `contactEmail`, and keeps the one-time token in the URL fragment.
+  - Completing setup answers 400 ONLY for a spent, expired or weak attempt; a
+    server fault answers "try again". `MemberSignIn` clears the code from the
+    address on 400 only, then offers "Email me a new link".
+  - `invite()` (`useMemberEntries.ts`) reads fresh, never from the screen's
+    snapshot: it creates the new entry only after a read that succeeded, then
+    deletes every other member entry for the same `personnelId` (a corrected
+    address must not leave the old one signed in). It refuses a staff address
+    and another player's address, refuses until the inviter's own Google
+    sign-in is tied, and a FIRST invitation waits until the player's contract
+    is Sent (a Draft player would open an empty page).
+  - `firestore.rules` `directorEditAllowed()`: an update never turns a staff
+    entry into a member entry. Only the Owner's delete + create can, on purpose.
+  - The personnel manifest's `start_url` is `/director` (`id` and `scope` stay
+    `/`), so the Home Screen icon opens the player's own page. Personnel
+    `connect-src` carries `https://www.google.com/recaptcha/` (App Check);
+    the school's policy does not.
+  - The player page keeps cancelled and changed calls on screen
+    (`member/playerPage.ts`, pinned by its self-check); parts, the part book
+    and Requests still offer live calls only.
 
 ## Personnel by concert (Nov 2026, #aiso-personnel, personnel orgs)
 
@@ -1483,6 +1507,15 @@ link itself (steps 3 to 5) is not built yet.
 - **Who is on a concert is the contracts that call them** (`calledIds()` in
   `personnel/personnelOrder.ts`, the service roll's own answer). Taking a
   player off voids that contract (a Draft is deleted); the roster keeps them.
+  **Given the events** (`calledIds(contracts, service, events)`, as the roll
+  and the player page call it), a contract naming only concerts also calls
+  the player to each such concert's rehearsals and dress: services of the
+  rehearsal's own ensembles after the previous concert, no earlier than the
+  contract's `startDate` when that is before the concert, else 8 weeks
+  before. A contract naming any rehearsal is taken exactly as written.
+  Without the events (concert rosters, the sheet) contracts are taken as
+  written. Pay never reads this. The importer drafts each fee for the concert
+  picked on its screen, never an open-ended season contract.
 - **`concertPersonnel/{eventId}` holds only what a contract cannot**: the
   sections in the sheet's order with the chairs each needs, and `saidYes` (a
   booking flag, never a signature). Owner/Director only, exact key list, the
