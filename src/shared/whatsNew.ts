@@ -36,6 +36,24 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Ready to invite players (Dec 2026). Personnel orgs only, folded out of
+  // school builds at build time like the entries below.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-10-invite-ready',
+    personnel: true,
+    date: '2026-12-10',
+    title: 'Getting ready to invite players',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Invitations now come from the office, say where the Hub is, and last 14 days. Fixing a mistyped address and inviting again removes the old sign-in. Invite waits until the player’s contract is marked Sent, and never turns a staff address into a player.',
+      'A player added for a concert now sees that concert’s rehearsals and dress on their page, not only the concert night.',
+      'When a player writes to the office or asks for time off, the office email gets a short note, and the Menu button on a phone shows a dot.',
+      'Players see a cancelled or changed call marked on their page, with your note.',
+      'Mark sent needs the agreement text first, and Mark paid asks before it records a payment.',
+      'Sheet tabs are now linked from Personnel only, and the personnel workbook needs the new sheet script pasted in once.',
+    ],
+  }] : []),
   // Part assignment (#part-assignment). Personnel orgs only, folded out of
   // school builds at build time like the entry below.
   ...(__ORG_PERSONNEL__ ? [{

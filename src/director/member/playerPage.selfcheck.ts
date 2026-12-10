@@ -9,6 +9,7 @@
  * blank says so); a time is labelled when there is a call time; and a contract
  * says nothing about pay until it is signed.
  */
+import { readFileSync } from 'node:fs';
 import { callPlan, callTimes, contractWords, isChanged, wasLine } from './playerPage';
 import type { CalendarEvent, Contract } from '../types';
 
@@ -86,6 +87,11 @@ const noTotal = k('Signed', { baseRateCents: undefined });
 check(contractWords(noTotal, []).line === 'Not paid yet', 'a signed contract with no total never says "once it is signed"');
 check(contractWords(noTotal, [{ amountCents: 5000 }]).line === 'Paid $50.00 so far', 'a signed contract with no total still shows what was paid');
 check(contractWords(k('Void'), []).line.startsWith('Replaced'), 'a void contract is unchanged');
+
+// ── The page asks the roll's own rule WITH the events, so a concert-only
+// contract also calls the player to that concert's rehearsals and dress ──
+const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+check(/calledIds\(contracts, e, events\)/.test(app), 'MemberApp passes the events to calledIds (rehearsals of a concert-only contract)');
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');
