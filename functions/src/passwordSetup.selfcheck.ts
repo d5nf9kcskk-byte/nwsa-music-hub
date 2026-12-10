@@ -283,6 +283,25 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
   const t3 = await linkFor(gone, PAT);
   gone.directors.delete(PAT);
   check((await completeSetup(gone.deps, t3, GOOD, '1.1.1.1')).status === 'expired' && gone.authCalls().length === 0, 'a person taken off the list meanwhile: expired, nothing touched');
+
+  // A fault in the store never escapes: the function would answer it "bad
+  // link" (400), and the page throws a bad link away.
+  const down = new Error('store down');
+  for (const step of ['allow', 'peekToken', 'takeToken'] as const) {
+    const h = harness();
+    const t = await linkFor(h, PAT);
+    const real = h.deps[step];
+    h.deps[step] = (async () => { throw down; }) as never;
+    const r = await completeSetup(h.deps, t, GOOD, '1.1.1.1');
+    h.deps[step] = real as never;
+    check(r.status === 'busy' && h.tokens.size === 1, `a fault in ${step}, before the link is used up: "busy" (try again), and the link still works`);
+    check((await completeSetup(h.deps, t, GOOD, '1.1.1.1')).status === 'done', `and the same link works once ${step} answers again`);
+  }
+  const after = harness();
+  const t5 = await linkFor(after, PAT);
+  after.deps.getDirector = async () => { throw down; };
+  check((await completeSetup(after.deps, t5, GOOD, '1.1.1.1')).status === 'expired' && after.tokens.size === 0,
+    'a fault after the link is used up: "expired", so the page offers a new one');
 }
 
 // ── The Owner sends one person a link ───────────────────────────────────────

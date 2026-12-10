@@ -284,15 +284,31 @@ export type CompleteOutcome =
   | { status: 'done'; email: string }
   /** The password is too short, too long, or is the email address itself. The link is used up all the same. */
   | { status: 'weak' }
-  /** The link is unknown, used, retired, expired, or its person is no longer listed. */
+  /** The link is unknown, used, retired, expired, or its person is no longer listed; or something failed after it was used up. */
   | { status: 'expired' }
   /** Too many tries from this network address. Nothing was looked at; the link still works. */
   | { status: 'limited' }
-  /** Another request for this person is still running. The link was NOT used; it still works. */
+  /** Another request for this person is still running, or something failed before the link was used. It still works. */
   | { status: 'busy' };
 
 export async function completeSetup(
   deps: SetupDeps, token: unknown, password: unknown, caller: string,
+): Promise<CompleteOutcome> {
+  let spent = false;
+  try {
+    return await completeNow(deps, token, password, caller, () => { spent = true; });
+  } catch {
+    // Nothing escapes as a fault the function would answer "bad link" (400),
+    // which the page takes as "throw the link away". Before the link was used
+    // up it still works: "busy", try again. After, it is gone: "expired".
+    // That includes a claim that could not be had in time (entryLock's
+    // hub/busy), which is thrown before anything is looked at.
+    return { status: spent ? 'expired' : 'busy' };
+  }
+}
+
+async function completeNow(
+  deps: SetupDeps, token: unknown, password: unknown, caller: string, onSpent: () => void,
 ): Promise<CompleteOutcome> {
   if (!await deps.allow(limitKey('done', caller), COMPLETE_CALLER_LIMIT.max, COMPLETE_CALLER_LIMIT.windowMs)) return { status: 'limited' };
   if (typeof token !== 'string' || !token) return { status: 'expired' };
@@ -306,46 +322,38 @@ export async function completeSetup(
   // (entryLock.ts): the link is used up, the entry read, the account
   // replaced and the record written with no other request for this person
   // in between.
-  let outcome: CompleteOutcome | 'recorded';
-  try {
-    outcome = await deps.lock(email, async (): Promise<CompleteOutcome | 'recorded'> => {
-      // The token is used up HERE, before anything else is looked at: a link
-      // works once, whether or not what follows succeeds. A failure leaves at
-      // worst an account the entry does not name, which the rules refuse, and
-      // the person asks for a new link. (The token is never compared with a
-      // stored secret, so there is no comparison to time: its hash is the name
-      // of the record, and the lookup finds that record or does not.)
-      const record = await deps.takeToken(tokenId(token), deps.now());
-      if (!record || record.email !== email) return { status: 'expired' };
-      // The screen checks these before it sends, so a person never loses a link
-      // to a typo. They are checked again here because the screen is not the
-      // only thing that can call this.
-      if (!passwordAcceptable(password) || normaliseEmail(password) === email) return { status: 'weak' };
-      // Still on the list at this moment, not just when the link was sent.
-      const director = await deps.getDirector(email);
-      if (!director) return { status: 'expired' };
+  const outcome = await deps.lock(email, async (): Promise<CompleteOutcome | 'recorded'> => {
+    // The token is used up HERE, before anything else is looked at: a link
+    // works once, whether or not what follows succeeds. A failure leaves at
+    // worst an account the entry does not name, which the rules refuse, and
+    // the person asks for a new link. (The token is never compared with a
+    // stored secret, so there is no comparison to time: its hash is the name
+    // of the record, and the lookup finds that record or does not.)
+    const record = await deps.takeToken(tokenId(token), deps.now());
+    if (record) onSpent();
+    if (!record || record.email !== email) return { status: 'expired' };
+    // The screen checks these before it sends, so a person never loses a link
+    // to a typo. They are checked again here because the screen is not the
+    // only thing that can call this.
+    if (!passwordAcceptable(password) || normaliseEmail(password) === email) return { status: 'weak' };
+    // Still on the list at this moment, not just when the link was sent.
+    const director = await deps.getDirector(email);
+    if (!director) return { status: 'expired' };
 
-      // The account that gets recorded is ALWAYS a fresh one (freshAccount.ts).
-      // The only thing attached to it besides the password is the Google
-      // identity the ENTRY names, if it names one.
-      const googleSub = typeof director.googleSub === 'string' ? director.googleSub : '';
-      const uid = await freshAccount(deps.auth, {
-        email,
-        password,
-        ...(googleSub ? { google: { providerId: 'google.com', uid: googleSub, email } } : {}),
+    // The account that gets recorded is ALWAYS a fresh one (freshAccount.ts).
+    // The only thing attached to it besides the password is the Google
+    // identity the ENTRY names, if it names one.
+    const googleSub = typeof director.googleSub === 'string' ? director.googleSub : '';
+    const uid = await freshAccount(deps.auth, {
+      email,
+      password,
+      ...(googleSub ? { google: { providerId: 'google.com', uid: googleSub, email } } : {}),
     });
     // An account on the address was switched off on purpose. A link must not
     // be a way to switch it back on.
     if (!uid) return { status: 'expired' };
     return await deps.bind(email, uid, deps.now()) ? 'recorded' : { status: 'expired' };
-    });
-  } catch (e) {
-    // The claim could not be had in time (another request for this person
-    // is still running, or one died a moment ago). Nothing was looked at
-    // and the link has NOT been used: the person tries again shortly.
-    if ((e as { code?: unknown } | null)?.code === 'hub/busy') return { status: 'busy' };
-    throw e;
-  }
+  });
   if (outcome !== 'recorded') return outcome;
   // Tell the person, at the address the link went to. If the notice cannot
   // be sent the password is still set; that is not a reason to fail.
