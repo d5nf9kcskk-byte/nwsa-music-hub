@@ -17,6 +17,7 @@
  *   members/parts/<pieceId>/ holds exactly its files, each one's bytes equal
  *   to the file on disk (Storage's md5Hash against the local file's md5),
  *   with its sha256 metadata and no download token (a tokenized URL is public).
+ *   A part over the 9 MB a player can be sent fails the check, as it fails the ingest.
  *
  * clear: the ingest refuses a card that already has parts and has no replace
  *   mode, because replacing parts players hold is Grant's call. This is the
@@ -48,7 +49,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { PROJECTS, plan, refusals } from './ingest-bottega-set.mjs';
+import { PROJECTS, pieceIdProblem, plan, refusals } from './ingest-bottega-set.mjs';
 import { plain } from './newzik-sync.mjs';
 
 const OWNED = ['memberParts', 'partsLicence', 'partsProof'];
@@ -167,7 +168,7 @@ async function hub(project, write) {
   return {
     bucket,
     card: async id => {
-      const r = await go(`read repertoire/${id}`, `${FS}/${id}`, {}, [404]);
+      const r = await go(`read repertoire/${id}`, `${FS}/${encodeURIComponent(id)}`, {}, [404]);
       if (r.status === 404) return null;
       const d = await r.json();
       return { data: plain({ mapValue: { fields: d.fields ?? {} } }), updateTime: d.updateTime };
@@ -181,7 +182,7 @@ async function hub(project, write) {
       // A masked field absent from `fields` is deleted: that is how drop works.
       const fields = { updatedAt: { integerValue: String(Date.now()) }, updatedBy: { stringValue: by } };
       for (const [k, v] of Object.entries(sets)) fields[k] = typeof v === 'boolean' ? { booleanValue: v } : { stringValue: v };
-      await go(`write repertoire/${id} (refused if the card changed since it was read)`, `${FS}/${id}?${q}`,
+      await go(`write repertoire/${id} (refused if the card changed since it was read)`, `${FS}/${encodeURIComponent(id)}?${q}`,
         { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
     },
     remove: o => go(`delete ${o.name}`, `${GCS}/${encodeURIComponent(o.name)}?ifGenerationMatch=${o.generation}`, { method: 'DELETE' }),
@@ -251,7 +252,7 @@ async function clear(argv) {
 /** change and tacet: one card, no parts touched. */
 async function onCard(kind, argv) {
   const { dry, changes, rest } = parse(argv);
-  if (rest.length !== 1 || !/^[a-z0-9][a-z0-9-]{0,99}$/.test(rest[0]) || (kind === 'change') !== (changes.length > 0)) {
+  if (rest.length !== 1 || pieceIdProblem(rest[0]) || (kind === 'change') !== (changes.length > 0)) {
     fail('usage: member-parts.mjs change <pieceId> --change <field> <from> <to>... [--dry-run] | tacet <pieceId> [--dry-run]');
   }
   const [pieceId] = rest;
@@ -268,15 +269,16 @@ async function onCard(kind, argv) {
 async function check(argv) {
   if (argv.length !== 1) fail('usage: member-parts.mjs check "<set folder>"');
   const { dir, m } = readSet(argv[0]);
-  const hashes = {}, md5 = {};
+  const hashes = {}, md5 = {}, sizes = {};
   for (const f of m.files ?? []) {
     const path = join(dir, basename(String(f.file)));
     if (!existsSync(path)) continue;
     const bytes = readFileSync(path);
     hashes[f.file] = createHash('sha256').update(bytes).digest('hex');
+    sizes[f.file] = bytes.length;
     md5[`members/parts/${m.pieceId}/${f.file}`] = createHash('md5').update(bytes).digest('base64');
   }
-  const offline = refusals({ manifest: m, hashes, card: undefined, licensed: true });
+  const offline = refusals({ manifest: m, hashes, sizes, card: undefined, licensed: true });
   if (offline.length) fail(`the folder is not the set its manifest describes:\n  - ${offline.join('\n  - ')}`);
   const api = await hub(PROJECTS[m.tenant], false);
   const card = (await api.card(m.pieceId))?.data ?? null;

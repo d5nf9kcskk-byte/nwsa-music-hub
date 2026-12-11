@@ -63,7 +63,7 @@ jobs:
         run: grep -q BEGIN:VEVENT dist/feeds/all.ics || echo "::error::ICS feed generation produced no events"
 
       - name: Publish to as-music-hub gh-pages
-        uses: peaceiris/actions-gh-pages@v4
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           external_repository: d5nf9kcskk-byte/as-music-hub
           publish_branch: gh-pages

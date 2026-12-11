@@ -10,7 +10,7 @@
  * window signed in to that one account only.
  *
  * It can reach only this workbook (the line at the top), and it sends no
- * cell values and no sign-in. On every edit, paste, row insert or delete it
+ * cell values and no sign-in. On every edit, paste, format change, row insert or delete it
  * tells the Hub "this workbook (or this tab) changed", and nothing else; the
  * Hub then reads the sheet itself, a few seconds later, and syncs both ways.
  * Every five minutes it rings once for the whole workbook, so nothing is missed. The Hub acts
@@ -51,9 +51,14 @@ function edited(e) {
   post_(e.range.getSheet().getSheetId());
 }
 
-/** Rows or columns added or removed, a sort, a new tab: ring for the tab in front (the whole workbook if none). */
+/**
+ * Rows or columns added or removed, a sort, a new tab, a format change: ring
+ * for the tab in front (the whole workbook if none). A format change rings
+ * too: turning a typed date into a Sheets date, or a number into money,
+ * changes what the cell reads, and onEdit never sees it.
+ */
 function changed(e) {
-  if (e && (e.changeType === 'FORMAT' || e.changeType === 'EDIT')) return; // edits ring through edited()
+  if (e && e.changeType === 'EDIT') return; // edits ring through edited()
   var sheet = null;
   try { sheet = e.source.getActiveSheet(); } catch (err) { sheet = null; }
   post_(sheet ? sheet.getSheetId() : null);
