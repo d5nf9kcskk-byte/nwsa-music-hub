@@ -125,6 +125,23 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Type a number to replace a count. Back to automatic puts the count back.',
     ],
   },
+  // Writing to players (Dec 2026). Personnel orgs only, folded out of
+  // school builds at build time like the entries below.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-player-mail',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Writing to players',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'When a contract is marked Sent, a player who has set up sign-in gets an email that it is ready, naming the concert, with no terms or amounts. A later change to a Sent contract sends one short “was updated” email. An Owner or Admin marking it Sent also leaves a line in the player’s conversation with the office.',
+      'Write to players can reach everyone on one call, subs included. A changed or cancelled call has an “Email the players on this call” button that opens the message with the subject filled in. It sends nothing until you press Send.',
+      'A message to a section also reaches anyone doubling in that section on the next concert, and a doubler counts once in each section they sit in. Two players who share one email get one message, and the Sent list says whose it was.',
+      'The Sent list counts what arrived, what failed and what is still waiting, and a message still waiting after a day reads as not sent. A failure says what to check.',
+      'The email about a new office message goes only to players who have set a password, and says that replying to the email does not reach the conversation.',
+    ],
+  }] : []),
   // Calls on the contract, office posts, time off from the call, rehearsal
   // call time and dress (Dec 2026). Personnel orgs only, folded out of school
   // builds at build time like the entries below.

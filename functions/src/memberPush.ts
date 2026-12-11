@@ -14,18 +14,13 @@
  * Pure: personnelIndex.ts reads the documents and hands them in, and
  * pushSend.selfcheck.ts drives these with plain objects.
  */
-import { MEMBER_CONTRACT_STATUSES } from '../../src/shared/memberView.ts';
-import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
-import type { CalendarEvent, Contract } from '../../src/director/types.ts';
 import type { PushSubscriptionDoc } from '../../src/shared/pushAlerts.ts';
 
 type Doc = Record<string, unknown>;
 
-/** The players this service calls, as each one's page finds their calls. */
-export function playersCalled(contracts: Doc[], service: CalendarEvent, events: readonly CalendarEvent[]): Set<string> {
-  const seen = contracts.filter(c => MEMBER_CONTRACT_STATUSES.includes(String(c.status))) as unknown as Contract[];
-  return calledIds(seen, service, events);
-}
+/** The players this service calls, as each one's page finds their calls.
+ *  Lives beside calledIds, so "Players on one call" asks the same question. */
+export { playersCalled } from '../../src/director/personnel/personnelOrder.ts';
 
 /**
  * The devices one change goes to: the player devices (`personnelId`) whose

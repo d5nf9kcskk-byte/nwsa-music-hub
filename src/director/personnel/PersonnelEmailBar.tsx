@@ -5,16 +5,17 @@ import type { Personnel, PersonnelContact } from '../types';
 
 /**
  * The bar over ticked rows (#personnel): email them, text them, copy the
- * list, and mark their draft contracts sent. Nothing here is sent by the Hub:
- * the links open the director's own mail or messages app with the people
- * already in it (BCC, so players do not get each other's addresses).
- * "Mark as sent" emails nobody: it is what shows the contract to the player
- * in the Hub. Same rule as every mail in this app: pressing is the only thing
- * that ever sends.
+ * list, and mark their draft contracts sent. The links open the director's
+ * own mail or messages app with the people already in it (BCC, so players do
+ * not get each other's addresses). "Mark as sent" shows the contract to the
+ * player in the Hub; a player who has set up sign-in also gets the Hub's short
+ * "your contract is ready" email (#contract-mail), with no terms or amounts.
+ * Same rule as every mail in this app: pressing is the only thing that ever
+ * sends.
  */
 
 /** What "Mark as sent" does, said wherever it is offered. */
-const SENT_NOTE = 'The player now sees this contract and its fee in the Hub and can accept it. No email is sent.';
+const SENT_NOTE = 'The player now sees this contract and its fee in the Hub and can accept it. If they have set up sign-in, the Hub emails them that it is ready, with no terms or amounts.';
 
 interface Props {
   people: Personnel[];

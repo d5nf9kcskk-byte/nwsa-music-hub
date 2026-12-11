@@ -90,7 +90,7 @@ export function contractQuestion(
 ): { text: string; yes: string; danger: boolean } {
   switch (step) {
     case 'sent': return {
-      text: `Mark as sent? ${name} will now see this contract and its fee in the Hub and can accept it there. This does not email the player.`,
+      text: `Mark as sent? ${name} will now see this contract and its fee in the Hub and can accept it there. If they have set up sign-in, the Hub emails them that it is ready, with no terms or amounts.`,
       yes: 'Mark as sent', danger: false,
     };
     case 'countersign': return {

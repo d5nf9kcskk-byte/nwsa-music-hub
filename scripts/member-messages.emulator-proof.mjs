@@ -2,7 +2,8 @@
 /**
  * Proof for messages to players (#messages): the REAL trigger code in
  * functions/src/memberMessages.ts (memberMailSend, memberMailStatus,
- * officeMessageSent), run against the Firestore emulator with the Admin SDK.
+ * officeMessageSent, memberRequestFiled, memberContractMail), run against the
+ * Firestore emulator with the Admin SDK.
  * The functions are invoked through `.run()`, the code a deployed trigger
  * runs minus Cloud Functions' delivery. Asserts: a wrong answer exits 1.
  * Project ids must start with demo-. Everyone here is made up.
@@ -19,7 +20,7 @@ if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must
 process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
 initializeApp({ projectId: PROJECT });
 const db = getFirestore();
-const { memberMailSend, memberMailStatus, officeMessageSent, memberRequestFiled } = await import('../functions/src/memberMessages.ts');
+const { memberMailSend, memberMailStatus, officeMessageSent, memberRequestFiled, memberContractMail } = await import('../functions/src/memberMessages.ts');
 const { DAILY_CAP, MAIL_LINE } = await import('../functions/src/memberMail.ts');
 
 let failed = 0;
@@ -27,9 +28,11 @@ const say = (ok, label, detail = '') => { if (!ok) failed++; console.log(`${ok ?
 const mailIds = async () => (await db.collection('mail').get()).docs.map(d => d.id).sort();
 const toRows = async q => Object.fromEntries((await db.collection(`memberMailQueue/${q}/to`).get()).docs.map(d => [d.id, d.data()]));
 
-// The roster: four Contracted (one with no address, two cellos), a sub, an inactive player.
+// The roster: Contracted players (one with no address, two cellos, one on
+// Ana's family address), a sub, an inactive player.
 const people = {
   ana: { name: 'Ana Ruiz', section: 'Violin I', status: 'Contracted', email: 'ana@x.test' },
+  fay: { name: 'Fay Ruiz', section: 'Violin I', status: 'Contracted', email: 'ANA@x.test' },
   ben: { name: 'Ben Okoye', section: 'Cello', status: 'Contracted', email: 'ben@x.test' },
   cam: { name: 'Cam Li', section: 'Cello', status: 'Contracted' },
   dee: { name: 'Dee Poe', section: 'Cello', status: 'SubList', email: 'dee@x.test' },
@@ -57,10 +60,12 @@ say(JSON.stringify(await mailIds()) === JSON.stringify(['q1_ana', 'q1_ben']), 'o
 const mail = (await db.doc('mail/q1_ana').get()).data();
 say(mail.to.length === 1 && mail.to[0] === 'ana@x.test', 'each mail has exactly one recipient (nobody sees anyone else)');
 say(mail.replyTo === 'boss@x.test', 'reply-to is the sender');
-say(mail.message.subject === 'Dress, Ana' && mail.message.text.startsWith('Hello Ana.') && mail.message.text.includes('Camille Boss'), 'the greeting is merged and the sender is named');
+say(mail.message.subject === 'Dress, Ana' && mail.message.text.startsWith('Hello Ana.') && mail.message.text.includes('\nFrom Camille Boss\n') && !/[—–]/.test(mail.message.text), 'the greeting is merged and the sender is named, "From", no dash');
 say(mail.expireAt?.toDate?.() > new Date(Date.now() + 29 * 86400000), 'the mail doc carries expireAt, 30 days out');
 const rows = await toRows('q1');
 say(rows.ana.state === 'queued' && rows.ben.state === 'queued' && rows.cam.state === 'no-address' && !rows.dee && !rows.eli, 'per-player rows: queued, queued, no-address; the sub and the inactive player are not on it');
+say(rows.fay?.state === 'shared' && rows.fay.with === 'Ana Ruiz' && !(await mailIds()).includes('q1_fay') && q1.counts.shared === 1,
+  'a second player on one address gets no second email, and a row that says whose email it shared');
 
 // ── A retry cannot send twice ──
 await memberMailSend.run(await db.doc('memberMailQueue/q1').get(), { params: { queueId: 'q1' } });
@@ -78,7 +83,15 @@ await stamp('q1_ana', { state: 'SUCCESS' });
 await stamp('q1_ben', { state: 'ERROR', error: 'Error: Missing credentials for "PLAIN"' });
 const after = await toRows('q1');
 say(after.ana.state === 'sent', 'a delivered mail reads "sent"');
-say(after.ben.state === 'failed' && /not signed in/.test(after.ben.error), 'a failed mail reads "failed" with a reason a person can act on', after.ben.error);
+say(after.ben.state === 'failed' && /not signed in/.test(after.ben.error) && !/[—–]|student|director/i.test(after.ben.error), 'a failed mail reads "failed" with a reason the office can act on, in its words', after.ben.error);
+let qc = (await db.doc('memberMailQueue/q1').get()).data().counts;
+say(qc.sent === 1 && qc.failed === 1 && qc.send === 2, 'the request counts what arrived and what failed', JSON.stringify(qc));
+await stamp('q1_ben', { state: 'SUCCESS' });
+qc = (await db.doc('memberMailQueue/q1').get()).data().counts;
+say(qc.sent === 2 && qc.failed === 0 && (await toRows('q1')).ben.state === 'sent' && (await toRows('q1')).ben.error === undefined, 'a retried mail that then arrives moves from failed to sent', JSON.stringify(qc));
+await stamp('q1_ben', { state: 'SUCCESS', attempts: 2 });
+qc = (await db.doc('memberMailQueue/q1').get()).data().counts;
+say(qc.sent === 2, 'the same verdict again counts nothing twice', JSON.stringify(qc));
 await db.doc('mail/other').set({ to: ['z@x.test'], message: { subject: 's', text: 't' } });
 await memberMailStatus.run({ before: await db.doc('mail/other').get(), after: await (async () => { await db.doc('mail/other').update({ delivery: { state: 'SUCCESS' } }); return db.doc('mail/other').get(); })() }, { params: { mailId: 'other' } });
 say(true, 'a mail that is not a broadcast changes nothing (no error)');
@@ -91,9 +104,31 @@ say(q3.counts.send === 1 && (await mailIds()).includes('q3_dee'), 'one named sub
 const q4 = await send('q4', { audience: 'person', personnelId: 'eli' });
 say(q4.status === 'refused' && !(await mailIds()).some(i => i.startsWith('q4_')), 'an inactive player is refused, nothing sent', q4.reason);
 
+// ── Players on one call: playersCalled over the players' own window, subs included ──
+const inDays = d => new Date(Date.now() + d * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+await db.doc('events/gala').set({ type: 'Concert', title: 'Gala', date: inDays(10), ensembleIds: ['orch'], status: 'Scheduled' });
+await db.doc('events/reh').set({ type: 'Rehearsal', date: inDays(5), ensembleIds: ['orch'], status: 'Scheduled' });
+await db.doc('contracts/k1').set({ personnelId: 'ben', status: 'Sent', eventIds: ['gala'] });
+await db.doc('contracts/k2').set({ personnelId: 'dee', status: 'Signed', eventIds: ['gala'] });
+await db.doc('contracts/k3').set({ personnelId: 'ana', status: 'Draft', eventIds: ['gala'] });
+await db.doc('contracts/k4').set({ personnelId: 'eli', status: 'Sent', eventIds: ['gala'] });
+const q10 = await send('q10', { audience: 'call', eventId: 'gala' });
+const q10ids = (await mailIds()).filter(i => i.startsWith('q10_')).join();
+say(q10.status === 'queued' && q10ids === 'q10_ben,q10_dee', 'a call reaches the players its contracts call, a sub included; a draft calls nobody, an inactive player never', q10ids);
+const q11 = await send('q11', { audience: 'call', eventId: 'reh' });
+say(q11.status === 'queued' && (await mailIds()).filter(i => i.startsWith('q11_')).join() === 'q11_ben,q11_dee', 'the rehearsal before a contracted concert calls the same players (calledIds given the events)');
+const q12 = await send('q12', { audience: 'call', eventId: 'gone' });
+say(q12.status === 'refused' && /no longer on the calendar/.test(q12.reason), 'a call that is gone sends nothing', q12.reason);
+
+// ── A section also reaches its extra seats on the next concert (#doubling) ──
+await db.doc('concertPersonnel/gala').set({ doubles: [{ personnelId: 'dee', n: 2, section: ' violin i' }, { personnelId: 'eli', n: 2, section: 'Violin I' }, { personnelId: 'ana', n: 2, section: 'Violin I' }] });
+const q13 = await send('q13', { audience: 'section', section: 'Violin I' });
+const q13ids = (await mailIds()).filter(i => i.startsWith('q13_')).join();
+say(q13ids === 'q13_ana,q13_dee' && (await toRows('q13')).fay?.state === 'shared', 'a section reaches who doubles in it on the next concert, each player once, never an inactive one', q13ids);
+
 // ── Who may send ──
 const q5 = await send('q5', { byEmail: 'asst@x.test' });
-say(q5.status === 'refused' && !(await mailIds()).some(i => i.startsWith('q5_')), 'an assistant\'s request sends nothing', q5.reason);
+say(q5.status === 'refused' && !(await mailIds()).some(i => i.startsWith('q5_')) && q5.reason === 'Only an Owner or Admin can send to players.', 'an assistant\'s request sends nothing', q5.reason);
 const q6 = await send('q6', { byEmail: 'ana@x.test' });
 say(q6.status === 'refused', 'a player\'s request sends nothing', q6.reason);
 const q7 = await send('q7', { to: ['stranger@x.test'], subject: '' });
@@ -104,6 +139,7 @@ const day = new Date().toISOString().slice(0, 10);
 await db.doc(`memberMailCaps/${day}`).set({ count: 299 });
 const q8 = await send('q8', {});
 say(q8.status === 'refused' && /daily limit/.test(q8.reason) && !(await mailIds()).some(i => i.startsWith('q8_')), 'past the daily cap NOTHING is sent (not half a roster)', q8.reason);
+say(/resets (today|tomorrow) at \d{1,2}:00 [AP]M E[SD]T/.test(q8.reason) && !/Try tomorrow/.test(q8.reason), 'and the refusal says when the count resets, in Atlanta time', q8.reason);
 await db.doc(`memberMailCaps/${day}`).set({ count: 0 });
 
 // ── Office threads ──
@@ -147,6 +183,73 @@ await req('r2', { personnelId: 'ben', kind: 'absence', text: 'Still sick' });
 say(!(await mailIds()).includes('office_request_r2'), 'a second request from that player within two hours sends no second email');
 await msg('ben', 'm1', { from: 'staff', text: 'Hello Ben', byEmail: 'boss@x.test', byName: 'Camille' });
 say(!(await mailIds()).includes('nudge_ben_m1') && (await db.doc('threads/ben').get()).exists, 'a player who cannot sign in yet gets the message in the thread and no nudge');
+await db.doc('directors/dee@x.test').set({ roles: ['member'], personnelId: 'dee' });
+await msg('dee', 'm0', { from: 'staff', text: 'Hi Dee', byEmail: 'boss@x.test', byName: 'Camille' });
+say(!(await mailIds()).includes('nudge_dee_m0'), 'a player invited but with no password set gets no nudge either');
+await db.doc('personnel/gus').set({ name: 'Dr. Gus Hale', section: 'Viola', status: 'Contracted' });
+await db.doc('personnelContacts/gus').set({ email: 'gus@x.test' });
+await db.doc('directors/gus@x.test').set({ roles: ['member'], personnelId: 'gus', passwordSet: true });
+await msg('gus', 'm1', { from: 'staff', text: 'Your contract for Gala is ready.', byEmail: 'boss@x.test', byName: 'Camille', contractId: 'k5' });
+say(!(await mailIds()).includes('nudge_gus_m1') && (await db.doc('threads/gus').get()).data().nudgedAt === undefined, "Mark sent's line sends no nudge: the contract's own email tells the player");
+await msg('gus', 'm2', { from: 'staff', text: 'Hello', byEmail: 'boss@x.test', byName: 'Camille' });
+const gn = (await db.doc('mail/nudge_gus_m2').get()).data();
+say(gn && gn.message.text.startsWith('Hi Gus,') && /does not reach the conversation/.test(gn.message.text), 'an ordinary message nudges, greets past the title, and says a reply to it reaches nobody', gn?.message.text.slice(0, 40));
+
+// ── The contract email (#contract-mail) ──
+const contractWrite = async (id, patch, { create = false } = {}) => {
+  const before = await db.doc(`contracts/${id}`).get();
+  if (create) await db.doc(`contracts/${id}`).set(patch); else await db.doc(`contracts/${id}`).update(patch);
+  const after = await db.doc(`contracts/${id}`).get();
+  await memberContractMail.run({ before, after }, { params: { contractId: id } });
+  return `contract_${id}_${after.updateTime.toMillis()}`;
+};
+const cmIds = async () => (await mailIds()).filter(i => i.startsWith('contract_'));
+await db.doc('contracts/k5').set({ personnelId: 'gus', status: 'Draft', eventIds: ['gala'], baseRateCents: 45000, termsText: 'Fee 450 dollars' });
+const c1 = await contractWrite('k5', { status: 'Sent' });
+const cm = (await db.doc(`mail/${c1}`).get()).data();
+say(cm && cm.to[0] === 'gus@x.test' && /^Your contract for Gala, .+ is ready$/.test(cm.message.subject) && cm.message.text.startsWith('Hi Gus,'),
+  'Mark sent emails the player that the contract is ready, naming the concert', cm?.message.subject);
+say(cm && !/450|\$|Fee/.test(JSON.stringify(cm.message)) && cm.expireAt?.toDate?.() > new Date(), 'with no terms and no amounts, and a time-to-live');
+await memberContractMail.run({ before: await db.doc('contracts/k5').get(), after: await db.doc('contracts/k5').get() }, { params: { contractId: 'k5' } });
+say((await cmIds()).length === 1, 'a write that changes nothing the player sees sends nothing');
+await contractWrite('k5', { baseRateCents: 50000 });
+say((await cmIds()).length === 1, 'a second change within two hours sends no second email');
+await db.doc('contractMail/k5').delete();
+const c2 = await contractWrite('k5', { termsText: 'New terms' });
+const cu = (await db.doc(`mail/${c2}`).get()).data();
+say(cu && / was updated$/.test(cu.message.subject) && (await cmIds()).length === 2, 'a later change says the contract was updated', cu?.message.subject);
+await db.doc('contractMail/k5').delete();
+await contractWrite('k5', { notes: 'staff only', updatedAt: 5 });
+say((await cmIds()).length === 2, 'a staff note is no change the player sees');
+await contractWrite('k5', { status: 'Signed' });
+say((await cmIds()).length === 2, 'signing is no notice');
+await contractWrite('k6', { personnelId: 'ben', status: 'Sent', eventIds: ['gala'] }, { create: true });
+await contractWrite('k7', { personnelId: 'dee', status: 'Sent', eventIds: ['gala'] }, { create: true });
+await db.doc('directors/eli@x.test').set({ roles: ['member'], personnelId: 'eli', passwordSet: true });
+await contractWrite('k8', { personnelId: 'eli', status: 'Sent', eventIds: ['gala'] }, { create: true });
+say((await cmIds()).length === 2, 'no email to a player who has no sign-in, has not set a password, or is inactive');
+await db.doc(`memberMailCaps/${day}`).set({ count: MAIL_LINE.broadcast });
+await contractWrite('k9', { personnelId: 'gus', status: 'Sent', season: '2026-27' }, { create: true });
+say((await cmIds()).length === 2 && (await db.doc(`memberMailCaps/${day}`).get()).data().count === MAIL_LINE.broadcast, "it stops at the broadcasts' line on the day's count");
+await db.doc(`memberMailCaps/${day}`).set({ count: 0 });
+// Withdrawn: a person voids, in the Hub, a contract the player signed.
+await db.doc('contractMail/k5').delete();
+const c3 = await contractWrite('k5', { status: 'Void', updatedAt: 6 });
+const cw = (await db.doc(`mail/${c3}`).get()).data();
+say(cw && /^Your contract for Gala, .+ was withdrawn$/.test(cw.message.subject) && /was withdrawn\. Questions: the office\./.test(cw.message.text)
+  && !/450|500|\$/.test(JSON.stringify(cw.message)) && (await cmIds()).length === 3,
+  'voiding a contract the player signed emails them it was withdrawn, with no amounts', cw?.message.subject);
+// A sheet pass, or the Hub's automatic doubling write, stamps mailQuietAt with its own updatedAt: nothing goes.
+await db.doc('contracts/k10').set({ personnelId: 'gus', status: 'Draft', eventIds: ['gala'] });
+await contractWrite('k10', { status: 'Sent', updatedAt: 7, mailQuietAt: 7 });
+await contractWrite('k10', { baseRateCents: 1, updatedAt: 8, mailQuietAt: 8 });
+await contractWrite('k10', { status: 'Void', updatedAt: 9, mailQuietAt: 9 });
+say((await cmIds()).length === 3 && !(await db.doc('contractMail/k10').get()).exists, 'a sheet pass or an automatic write sends nothing: not ready, not updated, not withdrawn');
+await contractWrite('k11', { personnelId: 'gus', status: 'Sent', eventIds: ['gala'], updatedAt: 9, mailQuietAt: 7 }, { create: true });
+say((await cmIds()).length === 4, 'a person\'s write after a quiet one is heard: the old stamp does not match its time');
+await db.doc('contracts/k12').set({ personnelId: 'gus', status: 'Draft' });
+await contractWrite('k12', { status: 'Void', updatedAt: 10 });
+say((await cmIds()).length === 4, 'voiding a draft nobody was sent is no notice');
 await db.doc(`memberMailCaps/${day}`).set({ count: MAIL_LINE.broadcast });
 const q9 = await send('q9', { audience: 'person', personnelId: 'ana' });
 say(q9.status === 'refused' && /daily limit/.test(q9.reason), 'once broadcasts have used their share of the day, a broadcast is refused', q9.reason);
@@ -157,7 +260,7 @@ await db.doc(`memberMailCaps/${day}`).set({ count: MAIL_LINE.office });
 await req('r3', { personnelId: 'cam', kind: 'part', text: 'The viola part' });
 say(!(await mailIds()).includes('office_request_r3') && (await db.doc(`memberMailCaps/${day}`).get()).data().count === MAIL_LINE.office,
   'past the office\'s line an alert is skipped: the rest of the day is kept for invitations');
-await db.doc('personnelContacts/cam').set({ email: 'cam@x.test' }); await db.doc('directors/cam@x.test').set({ roles: ['member'], personnelId: 'cam' });
+await db.doc('personnelContacts/cam').set({ email: 'cam@x.test' }); await db.doc('directors/cam@x.test').set({ roles: ['member'], personnelId: 'cam', passwordSet: true });
 await db.doc(`memberMailCaps/${day}`).set({ count: DAILY_CAP });
 await msg('cam', 'm1', { from: 'staff', text: 'Hi Cam', byEmail: 'boss@x.test', byName: 'Camille' });
 say(!(await mailIds()).includes('nudge_cam_m1') && (await db.doc('threads/cam').get()).exists, 'at the daily cap a nudge is skipped, the message still lands');
