@@ -1670,8 +1670,11 @@ service cloud.firestore {
            'status', 'signature', 'signedAt',
            'countersignedBy', 'countersignedAt', 'notes',
            'createdAt', 'updatedAt', 'updatedBy', 'updatedByRole',
-           'acceptedBy',
+           'acceptedBy', 'mailQuietAt',
          ])
+        // A write no person made (a sheet pass, the automatic doubling
+        // write) sets mailQuietAt to its own updatedAt: it emails nobody.
+        && (!('mailQuietAt' in request.resource.data) || request.resource.data.mailQuietAt is int)
         && request.resource.data.personnelId is string
         && request.resource.data.personnelName is string
         && request.resource.data.category in ['chair', 'podium', 'staff']
@@ -2132,7 +2135,8 @@ service cloud.firestore {
         && d.audience in ['all', 'section', 'person', 'call']
         && (d.audience != 'section' || (d.section is string && d.section.size() >= 1 && d.section.size() <= 80))
         && (d.audience != 'person' || (d.personnelId is string && d.personnelId.size() >= 1 && d.personnelId.size() <= 128))
-        && (d.audience != 'call' || (d.eventId is string && d.eventId.size() >= 1 && d.eventId.size() <= 128))
+        && (!('eventId' in d) || (d.eventId is string && d.eventId.size() <= 128))
+        && (d.audience != 'call' || (d.eventId is string && d.eventId.size() >= 1))
         && d.queuedAt is int;
     }
     match /memberMailQueue/{id} {

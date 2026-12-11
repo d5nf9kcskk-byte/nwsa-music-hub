@@ -18,10 +18,11 @@
  *                       own inbox (ORG.contactEmail) for a player's message.
  *   memberRequestFiled  a player's new request (time off, a part) -> the same
  *                       office email.
- *   memberContractMail  a contract becomes Sent, or a Sent one changes in what
- *                       the player sees -> "your contract is ready / was
- *                       updated", with no contract text and no amounts
- *                       (#contract-mail).
+ *   memberContractMail  a person in the Hub makes a contract Sent, changes a
+ *                       Sent one in what the player sees, or voids one they
+ *                       were sent -> "your contract is ready / was updated /
+ *                       was withdrawn", with no contract text and no amounts
+ *                       (#contract-mail). Never from the sheet.
  *
  * The office's email goes at most every two hours per player, messages and
  * requests together: one stamp per player (`officeAlerts/{personnelId}`, no
@@ -39,10 +40,10 @@
  * trigger is a player receiving a message twice.
  */
 import { firestore } from 'firebase-functions/v1';
-import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, type DocumentReference, type Firestore } from 'firebase-admin/firestore';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { displayName } from '../../src/shared/personName.ts';
-import { callsUntil, contractLabel, contractNotice, orgClock } from '../../src/shared/memberView.ts';
+import { MEMBER_CONTRACT_STATUSES, callsUntil, contractLabel, contractNotice, orgClock } from '../../src/shared/memberView.ts';
 import { nextConcert, playersCalled } from '../../src/director/personnel/personnelOrder.ts';
 import { sectionDoublers } from '../../src/director/personnel/doubling.ts';
 import type { CalendarEvent } from '../../src/director/types.ts';
@@ -71,11 +72,30 @@ async function takeCap(db: Firestore, n: number): Promise<boolean> {
 }
 
 /**
+ * Queue one email at most every two hours per stamp: the claim on `stampRef`
+ * (nudgeDue), the mail's place on the day's ONE count below `line`, and the
+ * `mail` doc itself, read once and written in ONE transaction. All or nothing,
+ * so a claimed place is always a queued email, and a retried trigger finds
+ * its mail and sends nothing twice. The office's alerts and the contract
+ * emails both queue through it; there is no other copy of this step.
+ */
+async function queueThrottled(db: Firestore, a: { stampRef: DocumentReference; mailRef: DocumentReference; mail: object; line: number; now: number }): Promise<boolean> {
+  const capRef = db.doc(`memberMailCaps/${capDay(a.now)}`);
+  return db.runTransaction(async tx => {
+    const [stamp, cap, queued] = await tx.getAll(a.stampRef, capRef, a.mailRef);
+    const next = withinCap(Number(cap.get('count') ?? 0), 1, a.line);
+    if (queued.exists || !nudgeDue(stamp.get('at'), a.now) || next === null) return false;
+    tx.set(capRef, { count: next, expireAt: expireIn(3 * 86_400_000) });
+    tx.set(a.stampRef, { at: a.now, expireAt: expireIn(86_400_000) });
+    tx.set(a.mailRef, a.mail);
+    return true;
+  });
+}
+
+/**
  * One email to the office's own inbox saying a player wrote or asked, with no
  * text. One stamp per player (`officeAlerts/{personnelId}`, server only),
- * shared by messages and requests, the mail's place in the day (up to
- * MAIL_LINE.office) and the `mail` doc itself are written in ONE
- * transaction: all or nothing, so a claimed alert is always a queued email.
+ * shared by messages and requests, up to MAIL_LINE.office (queueThrottled).
  * At most one alert per player every two hours, however many arrive at once.
  */
 async function alertOffice(db: Firestore, personnelId: string, mailId: string, person: Record<string, unknown>, kind: OfficeAlertKind, now: number): Promise<boolean> {
@@ -85,20 +105,7 @@ async function alertOffice(db: Firestore, personnelId: string, mailId: string, p
     to, playerName: displayName(String(person.name ?? '')), kind, appName: ORG.appName,
     url: hubLink(ORG.publicUrl, kind === 'message' ? 'messages' : 'requests'), now,
   });
-  const stampRef = db.doc(`officeAlerts/${personnelId}`);
-  const capRef = db.doc(`memberMailCaps/${capDay(now)}`);
-  const mailRef = db.doc(`mail/${mailId}`);
-  return db.runTransaction(async tx => {
-    const stamp = await tx.get(stampRef);
-    const used = Number((await tx.get(capRef)).get('count') ?? 0);
-    const queued = (await tx.get(mailRef)).exists;
-    const next = withinCap(used, 1, MAIL_LINE.office);
-    if (queued || !nudgeDue(stamp.get('at'), now) || next === null) return false;
-    tx.set(capRef, { count: next, expireAt: expireIn(3 * 86_400_000) });
-    tx.set(stampRef, { at: now, expireAt: expireIn(86_400_000) });
-    tx.set(mailRef, mail);
-    return true;
-  });
+  return queueThrottled(db, { stampRef: db.doc(`officeAlerts/${personnelId}`), mailRef: db.doc(`mail/${mailId}`), mail, line: MAIL_LINE.office, now });
 }
 
 async function refuse(ref: FirebaseFirestore.DocumentReference, reason: string) {
@@ -123,7 +130,7 @@ async function reachBeyondRoster(db: Firestore, req: BroadcastRequest): Promise<
     if (!ev.exists) return null;
     const call = { id: ev.id, ...ev.data() } as CalendarEvent;
     const evs = (await callWindow(db)).filter(e => e.id !== call.id);
-    const contracts = (await db.collection('contracts').get()).docs.map(d => d.data());
+    const contracts = (await db.collection('contracts').where('status', 'in', [...MEMBER_CONTRACT_STATUSES]).get()).docs.map(d => d.data());
     return playersCalled(contracts, call, [...evs, call]);
   }
   if (req.audience === 'section') {
@@ -168,25 +175,28 @@ export const memberMailSend = firestore
       const senderName = typeof sender?.name === 'string' ? sender.name : '';
       const byId = new Map(people.map(p => [p.id, p.data]));
       const expireAt = expireIn(RECORD_TTL_MS);
-      for (const s of plan.send) {
-        const mail = buildBroadcastMail({
-          req, queueId, personnelId: s.personnelId, to: s.to, now, senderName,
-          recipientName: greetingName(byId.get(s.personnelId) ?? {}) || s.name, orgName: ORG.orgFullName,
-        });
-        try { await db.doc(`mail/${queueId}_${s.personnelId}`).create(mail); }
-        catch (e) { if ((e as { code?: unknown } | null)?.code !== ALREADY_EXISTS) throw e; }
-        await snap.ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'queued', updatedAt: now, expireAt });
-      }
+      // The plan, its counts (sent and failed at 0) and each player's row are
+      // written BEFORE that player's mail: a verdict can land within seconds,
+      // and memberMailStatus adds to the counts and the row it finds.
+      await snap.ref.update({
+        status: 'queued', processedAt: now, expireAt,
+        counts: { send: plan.send.length, noAddress: plan.skipped.length, shared: plan.shared.length, sent: 0, failed: 0 },
+      });
       for (const s of plan.skipped) {
         await snap.ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'no-address', updatedAt: now, expireAt });
       }
       for (const s of plan.shared) {
         await snap.ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'shared', with: s.with, updatedAt: now, expireAt });
       }
-      await snap.ref.update({
-        status: 'queued', processedAt: now, expireAt,
-        counts: { send: plan.send.length, noAddress: plan.skipped.length, shared: plan.shared.length },
-      });
+      for (const s of plan.send) {
+        const mail = buildBroadcastMail({
+          req, queueId, personnelId: s.personnelId, to: s.to, now, senderName,
+          recipientName: greetingName(byId.get(s.personnelId) ?? {}) || s.name, orgName: ORG.orgFullName,
+        });
+        await snap.ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'queued', updatedAt: now, expireAt });
+        try { await db.doc(`mail/${queueId}_${s.personnelId}`).create(mail); }
+        catch (e) { if ((e as { code?: unknown } | null)?.code !== ALREADY_EXISTS) throw e; }
+      }
     } catch (err) {
       console.error('memberMailSend failed:', errCode(err));
     }
@@ -275,15 +285,23 @@ export const memberRequestFiled = firestore
   });
 
 /**
- * "Your contract is ready / was updated" (#contract-mail, Grant's call
- * 2026-12-11): a contract becomes Sent, or a Sent contract changes in what the
- * player's page shows (`contractNotice`). To a player who can open the Hub
- * (a password set), at the staff-confirmed address, never an archived player.
- * One mail per change: its id is the contract and the write's own time, and
- * the claim, its place on the day's count (the broadcasts' line) and the mail
- * doc are ONE transaction. At most one every two hours per contract
- * (`contractMail/{id}`, no rule matches it), so a contract fixed field by
- * field mails once.
+ * "Your contract is ready / was updated / was withdrawn" (#contract-mail,
+ * Grant's call 2026-12-11): a person in the Hub makes a contract Sent (Mark
+ * sent), changes a Sent one in what the player's page shows (the contract
+ * sheet), or voids one the player was sent (`contractNotice`). Never for a
+ * pass of the personnel sheet or the Hub's automatic doubling write: those
+ * stamp `mailQuietAt` (quietWrite), so a sheet pass can never mail a roster.
+ * To a player who can open the Hub (a password set), at the staff-confirmed
+ * address, never an archived player. One mail per change: its id is the
+ * contract and the write's own time, queued with its claim and its place on
+ * the day's count (the broadcasts' line) by queueThrottled.
+ *
+ * At most one email every two hours per contract (`contractMail/{id}`, no
+ * rule matches it), so a contract fixed field by field mails once: a second
+ * change inside those two hours, a withdrawal included, sends NO email. That
+ * is safe because the email never carries the contract, only the news that
+ * there is something to read: the player's page always shows the contract as
+ * it stands now.
  */
 export const memberContractMail = firestore
   .document('contracts/{contractId}')
@@ -309,18 +327,10 @@ export const memberContractMail = firestore
         to, recipientName: greetingName(person) || 'there', orgName: ORG.orgFullName, officeEmail: String(ORG.contactEmail ?? ''),
         what: contractLabel(c, events), kind, url: hubLink(ORG.publicUrl), now,
       });
-      const stampRef = db.doc(`contractMail/${contractId}`);
-      const capRef = db.doc(`memberMailCaps/${capDay(now)}`);
-      const mailRef = db.doc(`mail/contract_${contractId}_${change.after.updateTime.toMillis()}`);
-      await db.runTransaction(async tx => {
-        const stamp = await tx.get(stampRef);
-        const used = Number((await tx.get(capRef)).get('count') ?? 0);
-        const queued = (await tx.get(mailRef)).exists;
-        const next = withinCap(used, 1, MAIL_LINE.broadcast);
-        if (queued || !nudgeDue(stamp.get('at'), now) || next === null) return;
-        tx.set(capRef, { count: next, expireAt: expireIn(3 * 86_400_000) });
-        tx.set(stampRef, { at: now, expireAt: expireIn(86_400_000) });
-        tx.set(mailRef, mail);
+      await queueThrottled(db, {
+        stampRef: db.doc(`contractMail/${contractId}`),
+        mailRef: db.doc(`mail/contract_${contractId}_${change.after.updateTime.toMillis()}`),
+        mail, line: MAIL_LINE.broadcast, now,
       });
     } catch (err) {
       console.error('memberContractMail failed:', errCode(err));

@@ -12,6 +12,9 @@ import { PiecePicker } from '../repertoire/PiecePicker';
 import { RichTextArea } from '../components/RichTextArea';
 import { EditedByLine } from '../components/EditedByLine';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { afterOverlaysClose } from '../../shared/overlayBack';
+import { useCurrentDirector } from '../currentDirector';
+import { runsTheOffice } from '../scopedRoles';
 import { recordActivity } from '../hooks/useActivityLog';
 import { whenQueued } from '../writeStatus';
 import { isSharedBlock, sharedBlockLabel } from '../../shared/sharedBlock';
@@ -1509,18 +1512,17 @@ function PlayersCalledNote({ service, events, saved, onClose }: { service: Param
   // A call that was moved, changed or cancelled (as saved): one tap opens
   // Write to players on this call's players, with what changed as the
   // subject. It sends nothing; Send on that screen does.
-  const tell = gate === 'open' && saved?.id && isChangedCall(saved) ? saved.id : '';
+  // Offered to the Owner or an Admin only: the rules let no one else send to players.
+  const office = runsTheOffice(useCurrentDirector());
+  const tell = gate === 'open' && office && saved?.id && isChangedCall(saved) ? saved.id : '';
   // The drawer keeps one history entry for the phone's Back gesture
-  // (overlayBack.ts), and closing it pops that entry a moment later. Close
-  // first and move once the pop is done, or the pop undoes the move.
+  // (overlayBack.ts), and closing it pops that entry a moment later: a move
+  // made before that pop is undone by it. So the drawer closes, and the move
+  // waits for afterOverlaysClose, with no timer to guess the delay.
   const writeToCall = () => {
     const to = `/director/messages?event=${encodeURIComponent(tell)}`;
-    let moved = false;
-    const move = () => { if (moved) return; moved = true; window.removeEventListener('popstate', onPop); navigate(to); };
-    const onPop = () => setTimeout(move, 0);
-    window.addEventListener('popstate', onPop);
-    setTimeout(move, 600);
     onClose();
+    afterOverlaysClose(() => navigate(to));
   };
   return (
     <>

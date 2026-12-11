@@ -111,6 +111,9 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} queues one to the players on a call`, 'allow', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'call', eventId: 'gala' })));
   await expect(`${who} cannot target a call without naming it`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'call' })));
   await expect(`${who} cannot name a call longer than an id`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'call', eventId: 'x'.repeat(129) })));
+  await expect(`${who} may carry a short eventId on any audience`, 'allow', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { eventId: 'gala' })));
+  await expect(`${who} cannot carry a long eventId on another audience`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'section', section: 'Cello', eventId: 'x'.repeat(129) })));
+  await expect(`${who} cannot carry an eventId that is not a string`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { eventId: 7 })));
   await expect(`${who} cannot send as somebody else (byEmail)`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { byEmail: 'owner@orchestra.test' === `${who}@orchestra.test` ? 'director@orchestra.test' : 'owner@orchestra.test' })));
   await expect(`${who} cannot name an address in the request`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { to: ['x@example.org'] })));
   await expect(`${who} cannot send an empty subject`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { subject: '' })));

@@ -15,6 +15,7 @@
 import { escapeHtml } from './gradeMail.ts';
 import type { MailDoc } from './signupConfirmation.ts';
 import { parseName } from '../../src/shared/personName.ts';
+import type { ContractNotice } from '../../src/shared/memberView.ts';
 
 export const SUBJECT_MAX = 150;
 export const BODY_MAX = 5000;
@@ -119,7 +120,9 @@ const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() ==
  * from the calendar: for `call`, the players the call calls (`playersCalled`,
  * subs included); for `section`, the players with an extra seat in that
  * section on the next concert (`sectionDoublers`, #doubling). Either way a
- * SubList player counts and an Inactive one never does.
+ * SubList player counts and an Inactive one never does. For `section` that is
+ * on purpose: a sub who doubles in the section sits with it on the next
+ * concert, so the section's message is theirs too.
  * A shared address is mailed once (two players on one family email), and the
  * second player's row says so.
  */
@@ -262,19 +265,22 @@ export function signsInMember(entries: readonly Record<string, unknown>[]): bool
 }
 
 /**
- * "Your contract is ready / was updated" (#contract-mail): what it is for and
- * where to read it. Never the contract's words and never an amount: it takes
- * neither, so it can carry neither. Replies go to the office.
+ * "Your contract is ready / was updated / was withdrawn" (#contract-mail):
+ * what it is for and where to read it. Never the contract's words and never
+ * an amount: it takes neither, so it can carry neither. Replies go to the
+ * office.
  */
 export function buildContractMail(args: {
   to: string; recipientName: string; orgName: string; officeEmail: string;
-  what: string; kind: 'ready' | 'updated'; url: string; now: number;
+  what: string; kind: ContractNotice; url: string; now: number;
 }): MailDoc & { expireAt: Date; replyTo?: string } {
   const { to, recipientName, orgName, officeEmail, what, kind, url, now } = args;
-  const done = kind === 'ready' ? 'is ready' : 'was updated';
+  const done = kind === 'ready' ? 'is ready' : kind === 'updated' ? 'was updated' : 'was withdrawn';
   const read = kind === 'ready' ? 'Read it under Contract and pay, and accept it there' : 'Read the new version under Contract and pay';
-  const text = `Hi ${recipientName},\n\nYour ${orgName} contract for ${what} ${done}. ${read}:\n${url}\n\n`
-    + 'This email does not include the contract or any amounts. Questions? Reply to this email to reach the office.';
+  const text = kind === 'withdrawn'
+    ? `Hi ${recipientName},\n\nYour ${orgName} contract for ${what} was withdrawn. Questions: the office. Reply to this email to reach them.`
+    : `Hi ${recipientName},\n\nYour ${orgName} contract for ${what} ${done}. ${read}:\n${url}\n\n`
+      + 'This email does not include the contract or any amounts. Questions? Reply to this email to reach the office.';
   return {
     to: [to],
     ...(EMAIL_RE.test(officeEmail) ? { replyTo: officeEmail } : {}),
@@ -293,7 +299,7 @@ export function memberMailError(raw: string): string {
   if (!t) return 'The mail server refused it and gave no reason.';
   if (/credential|invalid login|535|authenticat/i.test(t)) return 'The Hub’s email account is not signed in, so nothing could send. Check the Hub’s mail settings.';
   if (/enotfound|econnrefused|etimedout|timed? ?out|connection/i.test(t)) return 'Could not reach the mail server. It may be a short outage. Try again later.';
-  if (/rate|too many|quota|limit/i.test(t)) return 'The mail account hit its sending limit. Wait a while and try again.';
+  if (/\brate[ -]?limit(?:ed|ing)?\b|too many|quota/i.test(t)) return 'The mail account hit its sending limit. Wait a while and try again.';
   if (/recipient|no such user|mailbox|address/i.test(t)) return 'The address was rejected. Check the email on the player’s card in Personnel.';
   return t.replace(/^Error:\s*/i, '').replace(/\s*[—–]\s*/g, ', ').slice(0, 200);
 }

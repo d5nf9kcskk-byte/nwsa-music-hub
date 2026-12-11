@@ -71,6 +71,9 @@ const cm = buildContractMail({ to: 'a@x.org', recipientName: 'Ana', orgName: 'AI
 assert(cm.message.subject === 'Your contract for Gala, Sat, Jan 9 is ready' && cm.message.text.includes('https://h/director') && cm.replyTo === 'office@x.org', 'ready: what it is for, the link, replies to the office');
 const cu = buildContractMail({ to: 'a@x.org', recipientName: 'Ana', orgName: 'AISO', officeEmail: '', what: 'the season', kind: 'updated', url: 'https://h/director', now: 9 });
 assert(cu.message.subject === 'Your contract for the season was updated' && !('replyTo' in cu), 'updated says so; no office address, no reply-to');
+const cw = buildContractMail({ to: 'a@x.org', recipientName: 'Ana', orgName: 'AISO', officeEmail: 'office@x.org', what: 'Gala, Sat, Jan 9', kind: 'withdrawn', url: 'https://h/director', now: 9 });
+assert(cw.message.subject === 'Your contract for Gala, Sat, Jan 9 was withdrawn' && cw.message.text.includes('Your AISO contract for Gala, Sat, Jan 9 was withdrawn. Questions: the office.')
+  && cw.replyTo === 'office@x.org' && !/\d{3}|\$/.test(cw.message.text), 'withdrawn: what it was for, the office for questions, no amounts');
 const sneakyC = buildContractMail({ to: 'a@x.org', recipientName: 'Ana', orgName: 'AISO', officeEmail: '', what: 'Gala', kind: 'ready', url: 'u', now: 1, termsText: 'Fee $450', baseRateCents: 45000 } as Parameters<typeof buildContractMail>[0]);
 assert(!/450|\$|Fee/.test(JSON.stringify(sneakyC.message)) && cm.expireAt.getTime() === 9 + MAIL_TTL_MS, 'it takes no terms and no amounts, so it can carry neither; it carries a time-to-live');
 assert(signsInMember([{ roles: ['member'], passwordSet: true }]) && !signsInMember([{ roles: ['member'] }]) && !signsInMember([{ roles: ['member', 'director'], passwordSet: true }]) && !signsInMember([]),
@@ -81,6 +84,9 @@ const errs = ['Invalid login: 535 Authentication failed', 'getaddrinfo ENOTFOUND
 const said = errs.map(memberMailError);
 assert(said[0].includes('not signed in') && said[3].includes('player’s card') && said[4] === 'weird thing, happened', 'each failure in the office\'s words');
 assert(said.every(w => w && !/[—–]|student|director/i.test(w)), 'never a long dash, a student or a director');
+assert(['Rate limit exceeded', '421 rate-limited, slow down', 'Daily sending quota exceeded', 'Too many recipients'].every(e => memberMailError(e).includes('sending limit'))
+  && !memberMailError('Message rejected: separately generated content').includes('sending limit') && !memberMailError('limit on attachment size').includes('sending limit'),
+  'only a rate limit, too many or a quota reads as the sending limit; "separately" or another limit does not');
 assert(capResetsAt(Date.UTC(2026, 11, 11, 15), 'America/New_York') === 'today at 7:00 PM EST', 'in December the count resets at 7 PM Atlanta time, the same day');
 assert(capResetsAt(Date.UTC(2026, 11, 12, 1), 'America/New_York') === 'tomorrow at 7:00 PM EST', 'after 7 PM it is tomorrow');
 assert(capResetsAt(Date.UTC(2026, 6, 1, 12), 'America/New_York') === 'today at 8:00 PM EDT', 'in summer, 8 PM');
@@ -124,15 +130,16 @@ assert(OFFICE_RESERVE > 0 && OFFICE_RESERVE < DAILY_CAP / 10, 'the office keeps 
 assert(withinCap(MAIL_LINE.broadcast, 1, MAIL_LINE.broadcast) === null && withinCap(MAIL_LINE.broadcast, 1, MAIL_LINE.office) !== null, 'past the broadcasts\' share, an alert still has room');
 assert(withinCap(MAIL_LINE.office, 1, MAIL_LINE.office) === null && withinCap(MAIL_LINE.office, 1, MAIL_LINE.invite) !== null, 'past the alerts\' line, an invitation still has room');
 const src = readFileSync(new URL('./memberMessages.ts', import.meta.url), 'utf8');
-const take = src.slice(src.indexOf('async function takeCap'), src.indexOf('async function alertOffice'));
+const take = src.slice(src.indexOf('async function takeCap'), src.indexOf('async function queueThrottled'));
 assert(take.includes('withinCap(used, n, MAIL_LINE.broadcast)'), 'broadcasts and player nudges stop at their line, short of the office\'s and the invitations\' room');
+const queue = src.slice(src.indexOf('async function queueThrottled'), src.indexOf('async function alertOffice'));
+assert(queue.includes('db.runTransaction(') && queue.includes('tx.getAll(a.stampRef, capRef, a.mailRef)') && queue.includes('nudgeDue(stamp.get(\'at\'), a.now)')
+  && /if \(queued\.exists \|\| !nudgeDue/.test(queue) && /tx\.set\(a\.mailRef, a\.mail\)/.test(queue) && !/\.create\(/.test(queue),
+  'one throttled send: the stamp, the place on the count and the mail doc in one transaction, all or nothing, once per mail id');
 const alert = src.slice(src.indexOf('async function alertOffice'), src.indexOf('async function refuse'));
-assert(alert.includes('ORG.contactEmail') && alert.includes('db.runTransaction(') && alert.includes('officeAlerts/${personnelId}') && alert.includes('withinCap(used, 1, MAIL_LINE.office)') && alert.includes('nudgeDue(stamp.get('),
-  'the office alert claims one per-player stamp and its place on the count, up to the office\'s line, in one transaction');
-assert(!/takeCap\(|nudgedAt/.test(alert), 'the alert neither stops at the reserve nor reads the player\'s nudge stamp');
-const inTx = alert.slice(alert.indexOf('db.runTransaction('));
-assert(/tx\.get\(mailRef\)/.test(inTx) && /tx\.set\(mailRef, mail\)/.test(inTx) && !/\.create\(/.test(alert),
-  'the mail doc is written in the same transaction as the stamp and the cap: all or nothing');
+assert(alert.includes('ORG.contactEmail') && alert.includes('officeAlerts/${personnelId}') && alert.includes('line: MAIL_LINE.office') && alert.includes('return queueThrottled(db, {'),
+  'the office alert claims one per-player stamp and its place on the count, up to the office\'s line, through queueThrottled');
+assert(!/takeCap\(|nudgedAt|runTransaction/.test(alert), 'the alert neither stops at the reserve, nor reads the player\'s nudge stamp, nor keeps a copy of the transaction');
 assert(!/m\.text|lastText|\.note\b|label/.test(alert), 'the office alert is built from no message or request text');
 const memberPath = src.slice(src.indexOf("if (m.from === 'member')"), src.indexOf("if (!nudgeDue(thread?.nudgedAt"));
 assert(/alertOffice\(db, personnelId, /.test(memberPath) && !/nudgedAt|staffNudgedAt/.test(memberPath), "a player's message alerts through the shared stamp, never the player's nudgedAt");
@@ -158,10 +165,19 @@ const cmT = src.slice(src.indexOf('export const memberContractMail'));
 assert(cmT.includes("'contracts/{contractId}'") && cmT.includes('.onWrite(') && cmT.includes('contractNotice(change.before.data(), change.after.data())')
   && cmT.includes('signsInMember(') && cmT.includes('playerEnded(person)') && cmT.includes('contractLabel(c, events)'),
   'the contract email: only on a notice, only to a player who signs in and is still on the roster');
-const cmTx = cmT.slice(cmT.indexOf('db.runTransaction('));
-assert(cmT.includes('mail/contract_${contractId}_${change.after.updateTime.toMillis()}') && cmTx.includes('withinCap(used, 1, MAIL_LINE.broadcast)') && /tx\.set\(mailRef, mail\)/.test(cmTx)
-  && cmTx.includes('nudgeDue(stamp.get(') && !/\.create\(/.test(cmT),
-  'one mail per change at a stable id, its claim, its place at the broadcasts\' line and the mail in one transaction, at most every two hours a contract');
+assert(cmT.includes('mail/contract_${contractId}_${change.after.updateTime.toMillis()}') && cmT.includes('stampRef: db.doc(`contractMail/${contractId}`)')
+  && cmT.includes('mail, line: MAIL_LINE.broadcast, now,') && cmT.includes('await queueThrottled(db, {') && !/runTransaction|\.create\(/.test(cmT),
+  'one mail per change at a stable id, its claim, its place at the broadcasts\' line and the mail through queueThrottled, at most every two hours a contract');
+assert(/a second\s+\* change inside those two hours, a withdrawal included, sends NO email/.test(src) && /the player's page always shows the contract as\s+\* it stands now/.test(src),
+  'the two-hour quiet is written down where it is kept: a second change sends nothing, and the page shows the contract as it is');
+// A sheet pass never mails: sheetPush stamps every contract it writes, and contractNotice reads the stamp.
+assert(/batch\.update\(ref, \{ \.\.\.data, \.\.\.by, mailQuietAt: by\.updatedAt \}\)/.test(readFileSync(new URL('./sheetPush.ts', import.meta.url), 'utf8')),
+  'every contract a sheet pass updates is stamped mailQuietAt with its own time');
+const um = readFileSync(new URL('../../src/director/hooks/useContracts.ts', import.meta.url), 'utf8');
+assert(/\.\.\.\(opts\.quiet \? \{ mailQuietAt: s\.updatedAt \} : \{\}\)/.test(um), 'the Hub\'s own quiet write stamps its own time');
+const pm = readFileSync(new URL('../../src/director/personnel/PersonnelManager.tsx', import.meta.url), 'utf8');
+assert(/withDoubling\(k\.lineItems, d\.n, '', 0\) \}, \{ quiet: true \}\)/.test(pm) && (pm.match(/quiet: true/g) ?? []).length === 1,
+  'the automatic doubling write is quiet, and it is the only one: every other contract write on the screen is a person\'s');
 assert(!/termsText|baseRateCents|lineItems|amountCents/.test(cmT), 'the trigger reads no terms and no amounts');
 assert(/export \{[^}]*\bmemberRequestFiled\b[^}]*\} from '\.\/memberMessages\.ts'/.test(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8')), 'the request trigger is exported, so the AISO deploy ships it');
 assert(/export \{[^}]*\bmemberContractMail\b[^}]*\} from '\.\/memberMessages\.ts'/.test(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8')), 'and so is the contract email');

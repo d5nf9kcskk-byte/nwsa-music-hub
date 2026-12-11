@@ -232,6 +232,24 @@ await db.doc(`memberMailCaps/${day}`).set({ count: MAIL_LINE.broadcast });
 await contractWrite('k9', { personnelId: 'gus', status: 'Sent', season: '2026-27' }, { create: true });
 say((await cmIds()).length === 2 && (await db.doc(`memberMailCaps/${day}`).get()).data().count === MAIL_LINE.broadcast, "it stops at the broadcasts' line on the day's count");
 await db.doc(`memberMailCaps/${day}`).set({ count: 0 });
+// Withdrawn: a person voids, in the Hub, a contract the player signed.
+await db.doc('contractMail/k5').delete();
+const c3 = await contractWrite('k5', { status: 'Void', updatedAt: 6 });
+const cw = (await db.doc(`mail/${c3}`).get()).data();
+say(cw && /^Your contract for Gala, .+ was withdrawn$/.test(cw.message.subject) && /was withdrawn\. Questions: the office\./.test(cw.message.text)
+  && !/450|500|\$/.test(JSON.stringify(cw.message)) && (await cmIds()).length === 3,
+  'voiding a contract the player signed emails them it was withdrawn, with no amounts', cw?.message.subject);
+// A sheet pass, or the Hub's automatic doubling write, stamps mailQuietAt with its own updatedAt: nothing goes.
+await db.doc('contracts/k10').set({ personnelId: 'gus', status: 'Draft', eventIds: ['gala'] });
+await contractWrite('k10', { status: 'Sent', updatedAt: 7, mailQuietAt: 7 });
+await contractWrite('k10', { baseRateCents: 1, updatedAt: 8, mailQuietAt: 8 });
+await contractWrite('k10', { status: 'Void', updatedAt: 9, mailQuietAt: 9 });
+say((await cmIds()).length === 3 && !(await db.doc('contractMail/k10').get()).exists, 'a sheet pass or an automatic write sends nothing: not ready, not updated, not withdrawn');
+await contractWrite('k11', { personnelId: 'gus', status: 'Sent', eventIds: ['gala'], updatedAt: 9, mailQuietAt: 7 }, { create: true });
+say((await cmIds()).length === 4, 'a person\'s write after a quiet one is heard: the old stamp does not match its time');
+await db.doc('contracts/k12').set({ personnelId: 'gus', status: 'Draft' });
+await contractWrite('k12', { status: 'Void', updatedAt: 10 });
+say((await cmIds()).length === 4, 'voiding a draft nobody was sent is no notice');
 await db.doc(`memberMailCaps/${day}`).set({ count: MAIL_LINE.broadcast });
 const q9 = await send('q9', { audience: 'person', personnelId: 'ana' });
 say(q9.status === 'refused' && /daily limit/.test(q9.reason), 'once broadcasts have used their share of the day, a broadcast is refused', q9.reason);

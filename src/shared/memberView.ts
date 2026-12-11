@@ -19,6 +19,7 @@
 import { namesInstrument } from './instrumentName.ts';
 
 type Doc = Record<string, unknown>;
+const sectionKey = (s?: string) => (s ?? '').trim().toLowerCase();
 
 /** Fields of the player's own roster row. Not `notes`, not `pronunciation` (staff aids). */
 export const MEMBER_PERSON_KEYS = ['name', 'preferredName', 'instrument', 'doubles', 'section', 'seat', 'ensembleIds', 'status'] as const;
@@ -142,7 +143,13 @@ export function memberView(
     if (row && (row.seat !== me?.seat || row.principal)) {
       chairs.push(pick({ eventId: c.id, seat: row.seat, principal: row.principal }, MEMBER_CHAIR_KEYS) as unknown as MemberChair);
     }
-    for (const d of lead.doubles) if (d.personnelId === personnelId) {
+    // One seat per section, as the staff screen counts chairs (seatRows): an
+    // extra seat in the player's own section, or a second in one section,
+    // adds no seat. Chairs only: pay (each extra seat's fee, sheetPush) and
+    // the equipment tally count every extra seat as before.
+    const sat = new Set(me ? [sectionKey(me.section)] : []);
+    for (const d of lead.doubles) if (d.personnelId === personnelId && !sat.has(sectionKey(d.section))) {
+      sat.add(sectionKey(d.section));
       seats.push(pick({ eventId: c.id, section: d.section, seat: d.seat, principal: d.principal }, MEMBER_SEAT_KEYS) as unknown as MemberSeat);
     }
     // A change reaches the player only when it touches them: the part is theirs
@@ -374,15 +381,30 @@ export const isOver = (e: { date: string; startTime?: string; endTime?: string }
   e.date === today && !!(e.endTime || e.startTime) && (e.endTime || e.startTime)! <= now;
 
 /**
- * Does this contract write tell the player something (#contract-mail)? 'ready'
- * when it becomes Sent (or is made Sent), 'updated' when a Sent contract
- * changes in a field the player's page shows (MEMBER_CONTRACT_KEYS, so a
- * staff note or a stamp is no change), else null. Signing, countersigning and
- * voiding are not a notice: the player did the first, and the page shows all
- * three. The ONE answer for the contract email.
+ * A contract write no person made in the Hub: a pass of the personnel sheet
+ * (sheetPush) or the Hub's own automatic write (a removed extra seat's
+ * doubling fee set to 0) stamps `mailQuietAt` with that write's `updatedAt`.
+ * Any later write moves `updatedAt`, so the stamp never silences a person.
  */
-export function contractNotice(before: Doc | undefined, after: Doc | undefined): 'ready' | 'updated' | null {
-  if (after?.status !== 'Sent') return null;
+export const quietWrite = (d: Doc) => typeof d.mailQuietAt === 'number' && d.mailQuietAt === d.updatedAt;
+
+/** What a contract email says happened. */
+export type ContractNotice = 'ready' | 'updated' | 'withdrawn';
+
+/**
+ * Does this contract write tell the player something (#contract-mail)? Only a
+ * change a person makes in the Hub does (never a `quietWrite`): 'ready' when it
+ * becomes Sent (or is made Sent), 'updated' when a Sent contract changes in a
+ * field the player's page shows (MEMBER_CONTRACT_KEYS, so a staff note or a
+ * stamp is no change), 'withdrawn' when a contract the player was sent (Sent,
+ * Signed or Countersigned) is voided, else null. Signing and countersigning
+ * are not a notice: the player did the first, and the page shows both. The
+ * ONE answer for the contract email.
+ */
+export function contractNotice(before: Doc | undefined, after: Doc | undefined): ContractNotice | null {
+  if (!after || quietWrite(after)) return null;
+  if (after.status === 'Void') return ['Sent', 'Signed', 'Countersigned'].includes(String(before?.status)) ? 'withdrawn' : null;
+  if (after.status !== 'Sent') return null;
   if (before?.status !== 'Sent') return 'ready';
   const moved = MEMBER_CONTRACT_KEYS.some(k => k !== 'status' && JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
   return moved ? 'updated' : null;

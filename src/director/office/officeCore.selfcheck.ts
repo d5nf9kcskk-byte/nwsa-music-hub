@@ -27,7 +27,12 @@ assert(rowLabel({ state: 'queued', updatedAt: NOW - STALE_MS - 1 }, NOW) === 'No
 const pill = (counts: { send: number; noAddress: number; sent?: number; failed?: number }, queuedAt = NOW - 60_000, status: 'queued' | 'refused' = 'queued') => broadcastPill({ status, counts, queuedAt }, NOW);
 assert(pill({ send: 10, noAddress: 0, sent: 7, failed: 1 }).text === 'Sent 7 · Failed 1 · Waiting 2' && pill({ send: 10, noAddress: 0, sent: 7, failed: 1 }).tone === 'failed', 'the pill: sent, failed, waiting');
 assert(pill({ send: 3, noAddress: 0, sent: 3 }).text === 'Sent 3' && pill({ send: 3, noAddress: 0, sent: 3 }).tone === 'sent', 'all arrived');
-assert(pill({ send: 3, noAddress: 0 }).text === 'Waiting 3' && pill({ send: 3, noAddress: 0 }, NOW - STALE_MS - 1).text === 'Not sent 3' && pill({ send: 3, noAddress: 0 }, NOW - STALE_MS - 1).tone === 'failed', 'a wait older than a day reads as not sent');
+assert(pill({ send: 3, noAddress: 0, sent: 0, failed: 0 }).text === 'Waiting 3' && pill({ send: 3, noAddress: 0, sent: 0, failed: 0 }, NOW - STALE_MS - 1).text === 'Not sent 3'
+  && pill({ send: 3, noAddress: 0, sent: 0, failed: 0 }, NOW - STALE_MS - 1).tone === 'failed', 'a wait older than a day reads as not sent');
+// A request queued before the counts existed ({ send, noAddress } only) went out; nothing tallied it. Never "Not sent".
+assert(pill({ send: 12, noAddress: 1 }, NOW - 9 * STALE_MS).text === 'To 12 players' && pill({ send: 12, noAddress: 1 }, NOW - 9 * STALE_MS).tone === 'plain'
+  && pill({ send: 1, noAddress: 0 }, NOW - 9 * STALE_MS).text === 'To 1 player' && pill({ send: 0, noAddress: 2 }).text === 'Nothing to send',
+  'an old request with no sent or failed count says whom it went to, in no colour, however old');
 assert(broadcastPill({ status: 'refused', queuedAt: NOW }, NOW).text === 'Not sent' && broadcastPill({ queuedAt: NOW }, NOW).text === 'Waiting', 'a refused request, and one the function has not reached');
 // A changed call's button: when it shows, and what the subject says.
 assert(isChangedCall({ status: 'Cancelled' }) && isChangedCall({ status: 'Scheduled', changeNote: 'Now 7 PM' }) && isChangedCall({ changeFrom: { date: '2026-01-01' } })
@@ -137,8 +142,44 @@ assert(/if \(hasTaxId\(note\)\)/.test(src('../requests/MemberRequestsView.tsx'))
   const ef = src('../schedule/EventForm.tsx');
   assert(ef.includes('isChangedCall(saved)') && ef.includes('`/director/messages?event=${encodeURIComponent(tell)}`'), 'a changed call offers "Email the players on this call", which only opens Write');
   // The drawer's Back entry is popped after it closes: moving before that pop
-  // lands back on Schedule (seen in the fixtures), so it closes, then moves.
-  assert(/addEventListener\('popstate', onPop\);[\s\S]{0,60}onClose\(\);/.test(ef) && ef.includes('navigate(to)'), 'the button closes the drawer and moves once its history entry is popped');
+  // lands back on Schedule (seen in the fixtures), so it closes, then moves
+  // through afterOverlaysClose, with no timer.
+  const wtc = ef.slice(ef.indexOf('const writeToCall = () => {'), ef.indexOf('return (', ef.indexOf('const writeToCall = () => {')));
+  assert(/onClose\(\);\s*afterOverlaysClose\(\(\) => navigate\(to\)\);/.test(wtc) && !/setTimeout|addEventListener/.test(wtc), 'the button closes the drawer, then moves once its history entry is popped, with no timer');
+  assert(/const office = runsTheOffice\(useCurrentDirector\(\)\);\s*const tell = gate === 'open' && office && /.test(ef), 'only the Owner or an Admin is offered the button: Personnel cannot send');
   assert(src('../DirectorApp.tsx').includes('<OfficeView key={intentKey} eventId={intent.eventId}'), 'Messages opens on the call the button named');
+}
+
+// afterOverlaysClose, run against a browser's history: the move waits for the
+// drawer's own Back entry to be popped, and then stays where it went.
+{
+  const entries: string[] = ['/director/schedule'];
+  let at = 0;
+  const pops = new Set<() => void>();
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  (globalThis as { window?: unknown }).window = {
+    history: {
+      get state() { return { idx: at }; },
+      pushState(_s: unknown, _t: string, url?: string) { entries.splice(at + 1, Infinity, url ?? entries[at]); at++; },
+      back() { setTimeout(() => { at = Math.max(0, at - 1); for (const f of [...pops]) f(); }, 0); },
+    },
+    addEventListener: (_: string, f: () => void) => { pops.add(f); },
+    removeEventListener: (_: string, f: () => void) => { pops.delete(f); },
+  };
+  const { afterOverlaysClose, registerOverlayClose } = await import('../../shared/overlayBack.ts');
+  const close = registerOverlayClose(() => {});
+  await tick();
+  assert(entries.length === 2 && at === 1, 'an open drawer has its Back entry on top');
+  let moved = 0;
+  const navigate = (to: string) => { moved++; window.history.pushState(null, '', to); };
+  close(); // the drawer unmounts
+  afterOverlaysClose(() => navigate('/director/messages?event=e1'));
+  assert(moved === 0, 'nothing moves while the drawer\'s entry is still on top');
+  for (let i = 0; i < 5; i++) await tick();
+  assert(moved === 1 && entries[at] === '/director/messages?event=e1' && at === 1 && pops.size === 1,
+    `the move lands after the pop, stays there, and leaves no listener behind (at ${entries[at]})`);
+  let now = 0;
+  afterOverlaysClose(() => { now++; });
+  assert(now === 1, 'with no drawer open it moves at once');
 }
 console.log('officeCore self-check: all pass');

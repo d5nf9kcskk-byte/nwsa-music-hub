@@ -140,6 +140,19 @@ check(seats.every(x => Object.keys(x).every(k => (MEMBER_SEAT_KEYS as readonly s
 const st = JSON.stringify(sv);
 for (const secret of ['p2', 'saidYes', 'needed', 'internal', '"n"']) check(!st.includes(secret), `"${secret}" is not in the view`);
 check(JSON.stringify(memberView('p1', undefined, undefined, [], []).seats) === '[]', 'no concerts: no seats');
+// One seat per section, as seatRows counts chairs: an extra seat in the player's own section, or a second in one, adds none.
+{
+  const twice = memberView('p1', { name: 'Pat Example', section: 'Flute', seat: 2 }, undefined, [], [], [
+    { id: 'e1', data: { doubles: [
+      { personnelId: 'p1', n: 2, section: ' flute ', seat: 3 },
+      { personnelId: 'p1', n: 3, section: 'Piccolo', seat: 1 },
+      { personnelId: 'p1', n: 4, section: 'PICCOLO', seat: 2 },
+    ] } },
+    { id: 'e2', data: { doubles: [{ personnelId: 'p1', n: 2, section: 'Piccolo' }] } },
+  ]).seats ?? [];
+  check(JSON.stringify(twice.map(x => [x.eventId, x.section, x.seat])) === '[["e1","Piccolo",1],["e2","Piccolo",null]]',
+    `a double in the player's own section, or a repeat in one section, is no second seat; each concert on its own (got ${JSON.stringify(twice)})`);
+}
 
 // ── Part changes (#part-assignment) ──
 const cl = [{ label: 'Clarinet 1', role: 'part' }, { label: 'Clarinet 2', role: 'part' }, { label: 'Trumpet 1', role: 'part' }, { label: 'Trumpet 3', role: 'part' }, { label: 'Contrabassoon', role: 'part' }, { label: 'Score', role: 'score' }];
@@ -336,6 +349,18 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(contractNotice(sent, { ...sent, notes: 'staff only', updatedAt: 9, updatedBy: 'x' }) === null, 'a staff note or a stamp is no notice');
   check(contractNotice(sent, { ...sent, status: 'Signed' }) === null && contractNotice(undefined, { ...sent, status: 'Draft' }) === null && contractNotice(sent, undefined) === null,
     'signing, a draft, and a delete are no notice');
+  const voided = { ...sent, status: 'Void', updatedAt: 20 };
+  check(contractNotice(sent, voided) === 'withdrawn' && contractNotice({ ...sent, status: 'Signed' }, voided) === 'withdrawn'
+    && contractNotice({ ...sent, status: 'Countersigned' }, voided) === 'withdrawn', 'a contract the player was sent, voided in the Hub: withdrawn');
+  check(contractNotice({ ...sent, status: 'Draft' }, voided) === null && contractNotice(voided, { ...voided, notes: 'n', updatedAt: 21 }) === null,
+    'a draft nobody saw, or a note on a void contract, is no notice');
+  // The sheet and the Hub's automatic writes stamp mailQuietAt with their own updatedAt: never a notice.
+  const quiet = (d: Record<string, unknown>) => ({ ...d, updatedAt: 30, mailQuietAt: 30 });
+  check(contractNotice({ ...sent, status: 'Draft' }, quiet(sent)) === null && contractNotice(sent, quiet({ ...sent, baseRateCents: 1 })) === null
+    && contractNotice(sent, quiet(voided)) === null, 'a sheet pass or an automatic write never mails: not ready, not updated, not withdrawn');
+  check(contractNotice(quiet(sent), { ...sent, mailQuietAt: 30, updatedAt: 31, baseRateCents: 1 }) === 'updated'
+    && contractNotice(quiet(sent), { ...voided, mailQuietAt: 30, updatedAt: 31 }) === 'withdrawn',
+    'a person\'s next change moves updatedAt, so an old stamp silences nothing');
   const evs = [{ id: 'g', type: 'Concert', title: 'Gala', date: '2027-01-09' }, { id: 'h', type: 'Concert', title: 'Pops', date: '2027-02-06' }, { id: 'r', type: 'Rehearsal', date: '2027-01-07' }];
   check(contractLabel(sent, evs) === 'Gala, Sat, Jan 9', `one concert by name and day (got ${contractLabel(sent, evs)})`);
   check(contractLabel({ eventIds: ['h', 'r', 'g'] }, evs) === 'Gala, Sat, Jan 9 and 1 more', 'the first concert, and how many more; a rehearsal is not counted beside concerts');

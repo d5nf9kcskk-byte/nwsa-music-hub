@@ -136,10 +136,17 @@ export function tally(rows: BroadcastTo[], now = Date.now()): string {
  * The pill on one request in the Sent list, from its counts (the function's
  * plan plus each verdict as it lands): what arrived, what failed, what is
  * still waiting, and a wait past a day as not sent. `tone` picks the colour.
+ * The function writes `sent` and `failed` (0) with its plan, so a request
+ * with neither was queued before the counts existed: it went out, nothing
+ * tallied it, and it says only whom it went to (`plain`), never "Not sent".
  */
-export function broadcastPill(b: Pick<Broadcast, 'status' | 'counts' | 'queuedAt'>, now: number): { text: string; tone: 'failed' | 'queued' | 'sent' } {
+export function broadcastPill(b: Pick<Broadcast, 'status' | 'counts' | 'queuedAt'>, now: number): { text: string; tone: 'failed' | 'queued' | 'sent' | 'plain' } {
   if (b.status === 'refused') return { text: 'Not sent', tone: 'failed' };
   if (!b.status || !b.counts) return { text: 'Waiting', tone: 'queued' };
+  if (b.counts.sent === undefined && b.counts.failed === undefined) {
+    const n = b.counts.send;
+    return { text: n ? `To ${n} player${n === 1 ? '' : 's'}` : 'Nothing to send', tone: 'plain' };
+  }
   const sent = b.counts.sent ?? 0, failed = b.counts.failed ?? 0;
   const waiting = Math.max(0, b.counts.send - sent - failed);
   const stale = waiting > 0 && now - b.queuedAt > STALE_MS;

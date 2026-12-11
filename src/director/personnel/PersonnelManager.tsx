@@ -280,7 +280,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   function removeSeat(d: DoubleSeat, k?: Contract) {
     if (!concert) return;
     void saveDoubles(concert.id, doubles.filter(x => x !== d));
-    if (k && (k.status === 'Draft' || k.status === 'Sent') && doublingCents(k.lineItems, d.n) != null) void updateContract(k.id, { lineItems: withDoubling(k.lineItems, d.n, '', 0) });
+    // The Hub's own follow-on write, not a person's edit: quiet, so it emails the player nothing.
+    if (k && (k.status === 'Draft' || k.status === 'Sent') && doublingCents(k.lineItems, d.n) != null) void updateContract(k.id, { lineItems: withDoubling(k.lineItems, d.n, '', 0) }, { quiet: true });
   }
 
   async function saveNeeded(card: SectionCard, needed: number | undefined) {
