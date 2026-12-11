@@ -22,9 +22,9 @@ import { readFileSync } from 'node:fs';
 import { ContractPrintSheet, PaymentsSection } from './ContractSheet.tsx';
 import { PayTab, type PlayerCardProps } from './PlayerCard.tsx';
 import { markPaidQuestion, noPaymentNote, removePaymentQuestion, takesPayment } from './contractMoney.ts';
-import { STARTER_TEMPLATES, dressWording, needsAgreement, resolveContractTokens } from './contractTerms.ts';
+import { BLANK, STARTER_TEMPLATES, contractQuestion, dressWording, needsAgreement, resolveContractTokens, signedAtText, termText } from './contractTerms.ts';
 import type { Contract, Payment, Personnel } from '../types.ts';
-import { byScoreSectionSeat, sectionIsInstrument } from './personnelOrder.ts';
+import { byScoreSectionSeat, byWhen, defaultService, sectionIsInstrument } from './personnelOrder.ts';
 // The sheet stamps the org's own name; resolve the expected text with the
 // same one rather than a literal, so this check is org-agnostic.
 import { ORG } from '../../org/index.ts';
@@ -88,9 +88,11 @@ assert(
   textOf(tokened).includes('Avery Lin plays Violin I at $150.00/service for 20 services.'),
   `tokens resolve on the rendered sheet, got: ${textOf(tokened).slice(0, 200)}`,
 );
-// A KNOWN token with no value is an em dash, never a silent gap.
+// A KNOWN token with no value is a ruled blank, never a silent gap, and it
+// survives the rich-text renderer (two plain underscores are underline markup).
 const missing = render({ ...BASE, section: undefined, termsText: 'Section: {{section}}.' });
-assert(textOf(missing).includes('Section: —.'), 'an empty known token prints an em dash');
+assert(textOf(missing).includes(`Section: ${BLANK}.`), `an empty known token prints a ruled blank, got: ${textOf(missing).slice(0, 200)}`);
+assert((BLANK.match(/_/g) ?? []).length === 10 && !BLANK.includes('__'), 'the blank is ten underscores, never two in a row');
 
 // ── Formatting works, because that is the point of the change ────────────
 const marked = render({ ...BASE, termsText: '**Attendance is required.**\n\n- Rehearsals\n- Concerts' });
@@ -118,7 +120,85 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   const signed = { ...BASE, status: 'Signed' as const, signature: 'Avery Lin', signedAt: 1_800_000_000_000 };
   const hub = textOf(render({ ...signed, acceptedBy: 'avery@orchestra.test' }));
   assert(hub.includes('Accepted by the player in the Hub ·') && !hub.includes('avery@orchestra.test'), 'an accepted contract prints "Accepted by the player in the Hub" and no address');
-  assert(textOf(render(signed)).includes('Signature (typed) ·'), 'one the office signed still prints "Signature (typed)"');
+  assert(textOf(render(signed)).includes('Signature recorded by the office ·'), 'one the office recorded says so, not "typed"');
+}
+
+// ── The printed sheet: name, marks, dates and blanks (#contract-print) ────
+{
+  const comma = { ...BASE, personnelName: 'Zhou, Kai' };
+  const shown = textOf(render(comma));
+  assert(shown.includes('Musician Kai Zhou') && !shown.includes('Zhou, Kai'), `the Musician line reads first name first, got: ${shown.slice(0, 200)}`);
+  assert(shown.includes('Agreement of Engagement (DRAFT)'), 'a Draft prints marked (DRAFT)');
+  const voided = textOf(render({ ...comma, status: 'Void' }));
+  assert(voided.includes('Agreement of Engagement (VOID)') && voided.includes('VOID. This contract was cancelled.'), 'a Void contract prints (VOID) and a banner');
+  assert(!/(DRAFT|VOID)/.test(textOf(render({ ...comma, status: 'Sent' }))), 'a Sent contract carries no mark');
+  assert(shown.includes('Term September 1, 2026 through May 30, 2027'), `the Term is written out, got: ${shown.slice(0, 300)}`);
+  assert(termText({ startDate: '2026-12-12', endDate: '2026-12-12' }) === 'December 12, 2026', 'a one-day contract prints one date');
+  assert(termText({ endDate: '2026-12-12' }) === 'December 12, 2026', 'an end date alone prints alone');
+  // Unsigned: a Date blank beside each line, the printed name under the player's.
+  assert((shown.match(/ Date /g) ?? []).length >= 2 && shown.includes('Printed name: Kai Zhou'), 'an unsigned copy has Date blanks and the printed name');
+  assert(/Printed [A-Z][a-z]+ \d{1,2}, \d{4}/.test(shown), 'the page says the day it was printed');
+  // Signing times: long month, minutes, and the orchestra's zone, never seconds.
+  const t = signedAtText(Date.UTC(2026, 11, 9, 20, 4, 5), 'America/New_York');
+  assert(t === 'December 9, 2026 at 3:04 PM EST' || t === 'December 9, 2026, 3:04 PM EST', `a signing time reads like "December 9, 2026, 3:04 PM EST", got: ${t}`);
+  const signedOn = textOf(render({ ...comma, status: 'Signed', signature: 'Kai Zhou', signedAt: Date.UTC(2026, 11, 9, 20, 4, 5) }));
+  assert(signedOn.includes(`Signature recorded by the office · ${signedAtText(Date.UTC(2026, 11, 9, 20, 4, 5), ORG.timezone)}`), `the printed signature carries the zoned time, got: ${signedOn.slice(-300)}`);
+  // The window behind the print dialog is white paper.
+  const sheetSrc = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
+  assert(sheetSrc.includes('<style>body{background:#fff;color:#111}</style>${printRef.current.outerHTML}'), 'the print window is given a white page');
+}
+
+// ── Every one-way step on the contract sheet asks first, in words ─────────
+{
+  const sentQ = contractQuestion('sent', 'Kai Zhou', 0, 'O');
+  assert(sentQ.text.includes('This does not email the player') && sentQ.yes === 'Mark as sent' && !sentQ.danger, 'Mark as sent says it emails nobody');
+  const voidQ = contractQuestion('void', 'Kai Zhou', 0, 'O');
+  assert(voidQ.text.includes('cannot be undone') && voidQ.text.includes('Kai Zhou') && voidQ.danger && !voidQ.text.includes('already paid'), `the void question says what it does, got: ${voidQ.text}`);
+  assert(contractQuestion('void', 'Kai Zhou', 44000, 'O').text.endsWith('The $440.00 already paid on it stays on record.'), 'voiding a paid contract says the payment stays');
+  assert(contractQuestion('delete', 'Kai Zhou', 0, 'O').text.startsWith('Delete this draft?'), 'delete names a draft');
+  assert(contractQuestion('countersign', 'Kai Zhou', 0, 'Org').text.includes('for Org?'), 'countersign names the org');
+  const sheetSrc = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
+  for (const step of ['sent', 'countersign', 'void', 'delete']) {
+    assert(sheetSrc.includes(`onClick={() => setAsking('${step}')}`), `the ${step} button only opens its question`);
+  }
+  assert(!/onClick=\{onMarkSent\}|run\(onCountersign\)\}|run\(onVoid\)\.then/.test(sheetSrc), 'no lifecycle step is written in one tap');
+  // A signed copy is recorded only on a Sent contract.
+  assert(/\) : c\.status === 'Sent' \? \(/.test(sheetSrc) && sheetSrc.includes('Record a signed copy'), 'the signature row is for a Sent contract only');
+}
+
+// ── The contract form refuses a per-unit amount with no count ─────────────
+// ContractForm loads the calendar listener, which a plain Node run cannot,
+// so this reads the rule from its source: a per-unit line with no count
+// stops the save, and a saved per-unit line always carries its count.
+{
+  const formSrc = readFileSync(new URL('./ContractForm.tsx', import.meta.url), 'utf8');
+  assert(/const perUnit = li\.basis !== 'one-time' && li\.basis !== 'flat';/.test(formSrc), 'the form knows which lines are per unit');
+  assert(/if \(perUnit && !q\) return `[^`]*How many/.test(formSrc), 'a per-unit line with no count is refused, naming How many');
+  assert(formSrc.includes('...(perUnit ? { quantity: Number(q) } : {}),'), 'a saved per-unit line keeps its count');
+  assert(formSrc.includes('aria-label="How many"') && !formSrc.includes('placeholder="×"'), 'the count box is labelled How many');
+  assert(!formSrc.includes('window.confirm'), 'the form asks in the page, never with a browser box');
+}
+
+// ── Take Roll opens on the service that is on now ─────────────────────────
+{
+  const ev = (id: string, date: string, startTime?: string, endTime?: string) => ({ id, date, startTime, endTime });
+  // Fetched by date only: the concert can arrive before the dress.
+  const day = [ev('concert', '2026-12-12', '19:30', '21:00'), ev('dress', '2026-12-12', '14:00', '17:00'), ev('next', '2026-12-13', '10:00'), ev('past', '2026-12-10', '19:00')].sort(byWhen);
+  assert(day.map(e => e.id).join('|') === 'past|dress|concert|next', `services sort by date then time, got: ${day.map(e => e.id).join('|')}`);
+  const at = (now: string, today = '2026-12-12', list = day) => defaultService(list, today, now)?.id;
+  assert(at('13:00') === 'dress', 'before the dress, the dress');
+  assert(at('16:59') === 'dress', 'during the dress, the dress');
+  assert(at('17:30') === 'concert', 'after the dress, the concert');
+  assert(at('21:30') === 'next', 'after the concert, the next day\'s service');
+  assert(at('12:00', '2026-12-20') === 'next', 'after every service, the most recent one');
+  const open = [ev('a', '2026-12-12', '14:00'), ev('b', '2026-12-12', '19:30')];
+  assert(at('15:00', '2026-12-12', open) === 'a' && at('19:45', '2026-12-12', open) === 'b', 'with no end time, a service lasts until the next one starts');
+  assert(at('23:00', '2026-12-12', [ev('x', '2026-12-12', '19:30')]) === 'x', 'the day\'s last service with no end time lasts the day');
+  // The roll itself: in that order, opened on that service, and an Excused
+  // mark (often an approved request) is never taken away in one tap.
+  const rollSrc = readFileSync(new URL('./ServiceAttendanceSheet.tsx', import.meta.url), 'utf8');
+  assert(rollSrc.includes('.sort(byWhen)') && rollSrc.includes('defaultService(services, today, openedAt)'), 'Take Roll sorts by time and opens on the service on now');
+  assert(/if \(current === 'Excused'\) setUnexcusing\(/.test(rollSrc), 'a tap on an Excused row asks before it changes the mark');
 }
 
 // ── The player's own printed copy: only what memberHome sends them ───────
@@ -138,8 +218,8 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   const shown = textOf(render(projected));
   assert(shown.includes('Avery Lin plays Violin I.'), 'the player copy fills the agreement\'s tokens');
   assert(shown.includes('$150.00/service') && shown.includes('$3,000.00'), `the player copy prints the fee lines, got: ${shown.slice(0, 300)}`);
-  assert(shown.includes(`Signed · ${new Date(office.signedAt).toLocaleString()}`), 'the player copy says when they signed');
-  assert(shown.includes(`Countersigned for ${ORG.orgFullName} · ${new Date(office.countersignedAt).toLocaleString()}`), 'the player copy says when the office countersigned');
+  assert(shown.includes(`Signed · ${signedAtText(office.signedAt, ORG.timezone)}`), 'the player copy says when they signed');
+  assert(shown.includes(`Countersigned for ${ORG.orgFullName} · ${signedAtText(office.countersignedAt, ORG.timezone)}`), 'the player copy says when the office countersigned');
   for (const hidden of ['INTERNAL NOTE', 'avery@orchestra.test', 'Office Person']) {
     assert(!shown.includes(hidden), `the player copy never prints "${hidden}"`);
   }
@@ -150,7 +230,7 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   assert(commaSig === 'Avery Lin', `the signed line prints "Avery Lin", never "Lin, Avery", got "${commaSig}"`);
   assert(sigLine(render({ ...office, signature: 'Avery Lin' })) === 'Avery Lin', 'a typed office signature prints as typed');
   const sent = textOf(render({ ...projected, status: 'Sent', signedAt: undefined, countersignedAt: undefined }));
-  assert(sent.includes('Signature · date') && !sent.includes('Signed ·'), 'a Sent copy leaves the signature line open');
+  assert(sent.includes('Signature Date') && !sent.includes('Signed ·'), 'a Sent copy leaves the signature line and a Date blank open');
 }
 
 // ── The attendance sheet's order and person line (personnelOrder.ts) ─────

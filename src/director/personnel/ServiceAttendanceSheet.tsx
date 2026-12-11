@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { useEvents } from '../hooks/useEvents';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
+import { displayName } from '../../shared/personName';
+import { ORG } from '../../org';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { todayStr, addDays, formatDate, formatTimeRange } from '../utils';
-import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark } from './personnelOrder';
+import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService } from './personnelOrder';
 import type { Contract, Ensemble, Personnel, ServiceAttendanceStatus } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
 
@@ -27,6 +29,11 @@ import { backdropClose } from '../../shared/backdropClose';
 const WINDOW_BACK_DAYS = 21;
 const WINDOW_AHEAD_DAYS = 35;
 
+/** "Dec 11, 7:42 PM": when a roll mark was made, in the orchestra's zone. */
+const markedAt = (ms: number) => new Date(ms).toLocaleString('en-US', {
+  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: ORG.timezone,
+});
+
 interface Props {
   personnel: Personnel[];
   contracts: Contract[];
@@ -40,11 +47,11 @@ export function ServiceAttendanceSheet({ onClose, ...rest }: Props) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Service attendance">
+      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Take Roll">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title">Service Attendance</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <span className="dir-drawer-title">Take Roll</span>
+          <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
           <ServiceRoll {...rest} />
@@ -65,18 +72,22 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
   // weeks past the window's end.
   const { events: concerts } = useEvents({ types: ['Concert'] });
 
-  // Services = anything called with an orchestra on it. Cancelled services
-  // take no roll.
+  // Services = anything called with an orchestra on it, in the order they
+  // happen. Cancelled services take no roll.
   const services = useMemo(
-    () => events.filter(e => e.status !== 'Cancelled' && e.ensembleIds.length > 0),
+    () => events.filter(e => e.status !== 'Cancelled' && e.ensembleIds.length > 0).sort(byWhen),
     [events],
   );
 
-  // Default to the nearest service: today's first, else the next upcoming,
-  // else the most recent past one.
+  // Default to the service not over yet (today's, else the next one), else
+  // the most recent past one. The clock is read once, when the roll opens,
+  // so a service ending while its roll is being taken does not swap it out.
   const [picked, setPicked] = useState<string | null>(initialEventId ?? null);
-  const defaultService = services.find(e => e.date >= today) ?? services[services.length - 1];
-  const service = (picked != null ? services.find(e => e.id === picked) : undefined) ?? defaultService;
+  const [openedAt] = useState(() => new Date().toTimeString().slice(0, 5));
+  const service = (picked != null ? services.find(e => e.id === picked) : undefined)
+    ?? defaultService(services, today, openedAt);
+  /** A tap that would take away an Excused mark waits here for a yes. */
+  const [unexcusing, setUnexcusing] = useState<{ id: string; status: ServiceAttendanceStatus } | null>(null);
 
   const { records, loading, setStatus } = useServiceAttendance();
   const recordMap = useMemo(
@@ -133,7 +144,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                 <select
                   className="dir-select"
                   value={service?.id ?? ''}
-                  onChange={e => setPicked(e.target.value)}
+                  onChange={e => { setPicked(e.target.value); setUnexcusing(null); }}
                 >
                   {services.map(e => (
                     <option key={e.id} value={e.id}>{serviceLabel(e)}</option>
@@ -150,35 +161,65 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                 <div className="dir-empty-inline">No active personnel in this service’s ensemble.</div>
               ) : (
                 <>
+                  {service && <h3 style={{ margin: '4px 0 10px', fontSize: 16, fontWeight: 700 }}>{serviceLabel(service)}</h3>}
                   <p className="dir-att-summary dir-svc-att-summary">
                     <ClipboardList size={13} /> <strong>{here}</strong> of {roster.length} here
                     {ROLL_MARKS.map(({ status }) => n(status) > 0 && <span key={status}> · <strong>{n(status)}</strong> {status.toLowerCase()}</span>)}
                     {loading && ' · loading…'}
                   </p>
-                  {roster.map(p => {
-                    const current = recordMap[p.id]?.status;
+                  {roster.map((p, i) => {
+                    const rec = recordMap[p.id];
+                    const current = rec?.status;
+                    const name = displayName(p.name);
+                    const section = p.section || p.instrument || 'Other';
+                    const prev = roster[i - 1];
+                    const asking = unexcusing?.id === p.id ? unexcusing.status : null;
                     return (
-                      <div key={p.id} className="dir-svc-att-row">
-                        <div className="dir-roster-info">
-                          <div className="dir-roster-name">{p.name}</div>
-                          <div className="dir-roster-detail">
-                            {[p.section, sectionIsInstrument(p) ? null : p.instrument, p.seat != null ? `Seat ${p.seat}` : null]
-                              .filter(Boolean).join(' · ')}
+                      <Fragment key={p.id}>
+                        {(!prev || (prev.section || prev.instrument || 'Other') !== section) && (
+                          <div className="dir-section-head"><span>{section}</span></div>
+                        )}
+                        <div className="dir-svc-att-row">
+                          <div className="dir-roster-info">
+                            <div className="dir-roster-name">{name}</div>
+                            <div className="dir-roster-detail">
+                              {[p.section, sectionIsInstrument(p) ? null : p.instrument, p.seat != null ? `Seat ${p.seat}` : null]
+                                .filter(Boolean).join(' · ')}
+                            </div>
+                            {rec?.updatedBy && rec.updatedAt && (
+                              <div className="dir-roster-detail">{rec.status} marked by {rec.updatedBy}, {markedAt(rec.updatedAt)}</div>
+                            )}
+                          </div>
+                          <div className="dir-att-btns dir-svc-att-btns">
+                            {ROLL_MARKS.map(({ status, cls }) => (
+                              <button
+                                key={status}
+                                className={`dir-att-btn ${cls} ${current === status ? 'active' : ''}`}
+                                aria-pressed={current === status}
+                                onClick={() => {
+                                  if (!service) return;
+                                  // An Excused mark (often an approved request) is never lost to one stray tap.
+                                  if (current === 'Excused') setUnexcusing({ id: p.id, status });
+                                  else void setStatus(service.id, p.id, status);
+                                }}
+                              >
+                                {status}
+                              </button>
+                            ))}
                           </div>
                         </div>
-                        <div className="dir-att-btns dir-svc-att-btns">
-                          {ROLL_MARKS.map(({ status, cls }) => (
-                            <button
-                              key={status}
-                              className={`dir-att-btn ${cls} ${current === status ? 'active' : ''}`}
-                              aria-pressed={current === status}
-                              onClick={() => service && void setStatus(service.id, p.id, status)}
-                            >
-                              {status}
+                        {asking && (
+                          <div className="dir-signup-qedit-row">
+                            <span className="dir-field-hint">
+                              {asking === 'Excused' ? `Clear ${name}’s Excused mark? Unmarked means here.` : `Change ${name} from Excused to ${asking}?`}
+                            </span>
+                            <button className="dir-btn dir-btn-primary" onClick={() => { if (service) void setStatus(service.id, p.id, asking); setUnexcusing(null); }}>
+                              {asking === 'Excused' ? 'Clear it' : 'Change it'}
                             </button>
-                          ))}
-                        </div>
-                      </div>
+                            <button className="dir-tool-btn" onClick={() => setUnexcusing(null)}>Keep Excused</button>
+                          </div>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </>
