@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  BODY_MAX, DAILY_CAP, MAIL_TTL_MS, OFFICE_RESERVE, MAX_RECIPIENTS, SUBJECT_MAX, buildBroadcastMail, buildNudgeMail, buildOfficeAlertMail, greetingName,
+  BODY_MAX, DAILY_CAP, INVITE_RESERVE, MAIL_LINE, MAIL_TTL_MS, OFFICE_RESERVE, MAX_RECIPIENTS, SUBJECT_MAX, buildBroadcastMail, buildNudgeMail, buildOfficeAlertMail, greetingName,
   hubLink, isStaffEntry, mergeName, nudgeDue, parseRequest, planRecipients, preview, withinCap,
 } from './memberMail.ts';
 
@@ -53,7 +53,7 @@ const n = buildNudgeMail({ to: 'a@x.org', recipientName: 'Ana', orgName: 'AISO',
 assert(!/pay|\$/i.test(n.message.text) && n.message.text.includes('https://h/'), 'the nudge carries no message text');
 
 /* ── caps, nudge throttle, small helpers ── */
-assert(withinCap(DAILY_CAP - 5, 5) === DAILY_CAP && withinCap(DAILY_CAP - 5, 6) === null, 'the daily cap is exact');
+assert(withinCap(DAILY_CAP - 5, 5, DAILY_CAP) === DAILY_CAP && withinCap(DAILY_CAP - 5, 6, DAILY_CAP) === null, 'the daily cap is exact');
 assert(nudgeDue(undefined, 10) && !nudgeDue(10, 11) && nudgeDue(10, 10 + 3 * 3_600_000), 'a nudge goes at most every two hours');
 assert(isStaffEntry({ roles: ['director'] }) && isStaffEntry({ role: 'owner' }) && isStaffEntry({}) && !isStaffEntry({ roles: ['member'] }) && !isStaffEntry({ roles: ['assistant'] }) && !isStaffEntry(undefined), 'only Owner or Director send');
 assert(greetingName({ name: 'Ruiz, Ana' }) === 'Ana' && greetingName({ name: 'Ana Ruiz', preferredName: 'Annie' }) === 'Annie' && greetingName({ name: 'Ana Ruiz' }) === 'Ana', 'greeting name');
@@ -77,14 +77,19 @@ assert(/^A player sent the office a request in the AISO Hub$/.test(ra.message.su
 assert(!/—/.test(oa.message.text + ra.message.text), 'no em dashes in the words');
 
 /* ── the triggers: one office stamp per player, the reserve, the export ── */
+// ONE count for the sending account's whole day (Brevo's free plan: 300, every kind together).
+assert(DAILY_CAP === 300 && MAIL_LINE.invite === DAILY_CAP, 'one count, at the sending account\'s 300 a day; invitations may use all of it');
+assert(MAIL_LINE.office === DAILY_CAP - INVITE_RESERVE && MAIL_LINE.broadcast === MAIL_LINE.office - OFFICE_RESERVE, 'each kind stops at its own line on it');
+assert(INVITE_RESERVE >= 85 && MAIL_LINE.broadcast >= 2 * 85, 'invitations keep room for a whole roster (~85), and broadcasts for two to everyone');
 assert(OFFICE_RESERVE > 0 && OFFICE_RESERVE < DAILY_CAP / 10, 'the office keeps a small slice of the day');
-assert(withinCap(DAILY_CAP - OFFICE_RESERVE, 1, DAILY_CAP - OFFICE_RESERVE) === null && withinCap(DAILY_CAP - OFFICE_RESERVE, 1) !== null, 'past the broadcasts\' share, an alert still has room');
+assert(withinCap(MAIL_LINE.broadcast, 1, MAIL_LINE.broadcast) === null && withinCap(MAIL_LINE.broadcast, 1, MAIL_LINE.office) !== null, 'past the broadcasts\' share, an alert still has room');
+assert(withinCap(MAIL_LINE.office, 1, MAIL_LINE.office) === null && withinCap(MAIL_LINE.office, 1, MAIL_LINE.invite) !== null, 'past the alerts\' line, an invitation still has room');
 const src = readFileSync(new URL('./memberMessages.ts', import.meta.url), 'utf8');
 const take = src.slice(src.indexOf('async function takeCap'), src.indexOf('async function alertOffice'));
-assert(take.includes('withinCap(used, n, DAILY_CAP - OFFICE_RESERVE)'), 'broadcasts and player nudges stop short of the office\'s reserve');
+assert(take.includes('withinCap(used, n, MAIL_LINE.broadcast)'), 'broadcasts and player nudges stop at their line, short of the office\'s and the invitations\' room');
 const alert = src.slice(src.indexOf('async function alertOffice'), src.indexOf('async function refuse'));
-assert(alert.includes('ORG.contactEmail') && alert.includes('db.runTransaction(') && alert.includes('officeAlerts/${personnelId}') && alert.includes('withinCap(used, 1)') && alert.includes('nudgeDue(stamp.get('),
-  'the office alert claims one per-player stamp and its place in the whole cap in one transaction');
+assert(alert.includes('ORG.contactEmail') && alert.includes('db.runTransaction(') && alert.includes('officeAlerts/${personnelId}') && alert.includes('withinCap(used, 1, MAIL_LINE.office)') && alert.includes('nudgeDue(stamp.get('),
+  'the office alert claims one per-player stamp and its place on the count, up to the office\'s line, in one transaction');
 assert(!/takeCap\(|nudgedAt/.test(alert), 'the alert neither stops at the reserve nor reads the player\'s nudge stamp');
 const inTx = alert.slice(alert.indexOf('db.runTransaction('));
 assert(/tx\.get\(mailRef\)/.test(inTx) && /tx\.set\(mailRef, mail\)/.test(inTx) && !/\.create\(/.test(alert),

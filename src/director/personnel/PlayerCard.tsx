@@ -364,7 +364,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         </div>
         {replaceAsk && (
           <div className="pc-block pc-confirm" role="alertdialog" aria-label="Replace their sign-in">
-            <p className="pc-confirm-ask">Invite {typed} instead? {displayName(person.name)} signs in as {replaced.map(m => m.email).join(' and ')}, and that sign-in is removed once the new one is saved.</p>
+            <p className="pc-confirm-ask">Invite {typed} instead? {displayName(person.name)} signs in as {replaced.map(m => m.email).join(' and ')}, and that sign-in is removed once the invitation is sent.</p>
             <div className="pc-row">
               <button className="dir-tool-btn" disabled={busy} onClick={() => void sendInvite()}>Invite and replace the sign-in</button>
               <button className="dir-tool-btn" onClick={() => setReplaceAsk(false)}>Cancel</button>

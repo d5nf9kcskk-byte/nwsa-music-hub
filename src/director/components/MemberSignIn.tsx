@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../firebaseAuth';
 import { ORG } from '../../org';
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, inAppBrowser, normaliseEmail, readSetupLink } from '../../shared/passwordSetupLink';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PRIVACY_PATH, inAppBrowser, normaliseEmail, readSetupLink } from '../../shared/passwordSetupLink';
 import { completePasswordSetup, requestPasswordLink } from '../passwordSetupClient';
 
 /**
@@ -216,6 +217,9 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
       )}
       <p style={{ ...text, fontSize: 13 }}>
         Questions? <a href={`mailto:${ORG.contactEmail}`} style={{ color: 'var(--dir-text)' }}>{ORG.contactEmail}</a>
+      </p>
+      <p style={{ ...text, fontSize: 13 }}>
+        <Link to={`/${PRIVACY_PATH}`} style={{ color: 'var(--dir-text)' }}>What the Hub keeps about you</Link>
       </p>
     </div>
   );
