@@ -479,6 +479,14 @@ let ambientLoops = 0;
   assert.ok(overlay.includes('.dir-drawer-overlay') && !/menu|search/.test(overlay),
     `${MOVER}: OVERLAY must name the drawers and no menu or search (${overlay})`);
   assert.match(mover, /on \?\?= !S\.phase && dissolveOn\(\)/, `${MOVER}: a drawer melts only through the gate, and not during a page change`);
+  // A forming drawer is hidden and its copy takes no tap, so until it shows
+  // the PAGE takes none either (review of #300: a tap opening a part reached
+  // Sign out underneath). Then a focus it asked for while hidden is handed on.
+  assert.match(mover, /\['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'\]\) window\.addEventListener\(t, guardTap, true\)/,
+    `${MOVER}: taps on the page wait while a drawer forms (a capture listener on window)`);
+  assert.ok(/hiding\.add\(live\)/.test(mover) && /hiding\.delete\(live\)/.test(mover) && /hiding\.delete\(gone\)/.test(mover),
+    `${MOVER}: a drawer blocks the page only while it forms`);
+  assert.match(mover, /querySelector<HTMLElement>\('\[data-autofocus\]'\)\?\.focus\(/, `${MOVER}: once a drawer shows, its data-autofocus control takes the focus that could not land while it was hidden`);
   assert.match(mover, /export function useDissolvedState</, `${MOVER}: in-place page swaps change through useDissolvedState`);
   const glassSrc = strip(read('./hub2Glass.css'));
   assert.match(glassSrc, /\[data-hub2-dissolve\] :is\(\.pub-content, \.dir-content\):not\(\.hub2-ghost\) \{\s*visibility: hidden;\s*\}/,

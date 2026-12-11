@@ -6,7 +6,7 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer } from 'lucide-react';
+import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -30,7 +30,7 @@ import { termsSeen } from '../../shared/contractAccept';
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
-  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, partAnswerError, playerForms, signOutQuestion, wasLine,
+  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, partAnswerError, playerForms, readyFacts, signOutQuestion, stageTimes, wasLine,
 } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
 import { ORG } from '../../org';
@@ -387,6 +387,19 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const keptByPath = new Map(saved.map(p => [p.path, p]));
   const livePaths = new Set(myParts.flatMap(x => x.parts.map(p => p.path)));
   const savedOnly = saved.filter(p => !livePaths.has(p.path));
+  // Concert night (Grant, 2026-12-11): the Next call card turns to the stage,
+  // with tonight's part book and two quiet facts, each shown only when true.
+  const stage = tonight?.type === 'Concert' ? tonight : undefined;
+  const stageBook = stage ? books.find(b => b.concert.id === stage.id) : undefined;
+  const stageParts = stageBook ? stageBook.parts.flatMap(e => ('part' in e ? [e.part] : [])) : [];
+  const stageFacts = stage ? readyFacts(
+    contracts.filter(c => calledIds([c], stage, events).has(personnelId)),
+    concertPieces(pieces, stage).map(p => ({
+      tacet: p.tacet,
+      posted: !!p.memberParts?.some(m => m.role === 'part'),
+      saved: partsOn(p, [stage]).map(x => { const k = keptByPath.get(x.path); return !!k && !isUpdated(k, x.sha256); }),
+    })),
+  ) : [];
   const chip: React.CSSProperties = { fontSize: 11, fontWeight: 800, padding: '1px 6px', borderRadius: 999, marginLeft: 6 };
   const muted: React.CSSProperties = { fontSize: 13, color: 'var(--dir-text-muted)' };
   const systemDark = useSystemDark();
@@ -492,7 +505,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
             {/* ── Next call: a .dir-today-card, so it is the look's hero pane
                  (its frost and its slow shine, hub2Glass.css §4) ── */}
-            <section className={`dir-today-card dir-member-hero${tonight ? ' dir-member-tonight' : ''}`} aria-labelledby="m-next">
+            <section className={`dir-today-card dir-member-hero${tonight ? ' dir-member-tonight' : ''}${stage ? ' dir-member-stage' : ''}`} aria-labelledby="m-next">
               <div>
                 <h2 id="m-next"><CalendarClock size={16} aria-hidden /> {tonight ? (tonight.type === 'Concert' ? 'Concert today' : 'Today') : 'Next call'}</h2>
                 {/* A cancelled call before the next one (tonight's, most often) leads the card. */}
@@ -509,7 +522,18 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 ) : (
                   <>
                     <p className="dir-member-hero-title">{next.title || next.type}<CallMarks e={next} /></p>
-                    <p className="dir-member-hero-when">{[dayLabel(next.date), callTimes(next)].filter(Boolean).join(' · ')}</p>
+                    {stage && stageTimes(stage).length ? (
+                      <div className="dir-member-stage-times">
+                        {stageTimes(stage).map(t => (
+                          <p key={t.label} className={t.label === 'Call' ? 'dir-member-stage-call' : undefined}>
+                            <small>{t.label}</small>
+                            <span>{t.time}{t.ampm && <small> {t.ampm}</small>}</span>
+                          </p>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="dir-member-hero-when">{[dayLabel(next.date), callTimes(next)].filter(Boolean).join(' · ')}</p>
+                    )}
                     {(next.location || next.venueAddress?.trim() || next.dress) && (
                       <div className="dir-member-hero-facts">
                         {(next.location || next.venueAddress?.trim()) && (
@@ -527,6 +551,22 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         <Phone size={14} aria-hidden /> Running late or can't make it on the day? Call {ORG.dayOfPhone.name}:{' '}
                         <a href={`tel:${ORG.dayOfPhone.phone.replace(/[^\d+]/g, '')}`}>{ORG.dayOfPhone.phone}</a>
                       </p>
+                    )}
+                    {stage && (stageBook || stageFacts.length > 0) && (
+                      <div className="dir-member-stage-ready">
+                        {stageBook && (
+                          <button className="dir-member-stage-book" onClick={() => { void openBook(stageBook.concert, stageBook.parts); }} disabled={opening === `book:${stage.id}`}>
+                            <FileDown size={20} aria-hidden />
+                            <span>{opening === `book:${stage.id}` ? 'Building…' : 'Part book'}</span>
+                            <small>{stageParts.length === 1 ? '1 part' : `${stageParts.length} parts`}, program order</small>
+                          </button>
+                        )}
+                        {stageFacts.length > 0 && (
+                          <ul aria-label="Ready for tonight">
+                            {stageFacts.map(f => <li key={f}><Check size={14} aria-hidden /> {f}</li>)}
+                          </ul>
+                        )}
+                      </div>
                     )}
                     {tonightParts.length > 0 && (
                       <div className="dir-member-tonight-parts" aria-label="Your parts for today">

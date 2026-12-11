@@ -63,17 +63,64 @@ export function dressWording(bodyText: string): string {
 }
 
 /** "2026-09-01" → "September 1, 2026". Anything unparsable passes through. */
-function longDate(iso: string): string {
+export function longDate(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return iso;
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
     .toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 
+/** The printed Term line: written-out dates, one date for a one-day contract. */
+export const termText = (c: Pick<Contract, 'startDate' | 'endDate'>): string =>
+  [...new Set([c.startDate, c.endDate].filter((d): d is string => !!d))].map(longDate).join(' through ');
+
+/** "December 9, 2026, 3:04 PM EST": the ONE way a signing time is written,
+ *  on the contract sheet and on paper, in the zone given (the org's). */
+export const signedAtText = (ms: number | undefined, timeZone: string): string =>
+  new Date(ms ?? 0).toLocaleString('en-US', {
+    month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit',
+    timeZone, timeZoneName: 'short',
+  });
+
+/** What each one-way step on the contract sheet asks before it writes: the
+ *  sentence, the button that does it, and whether that button is red. `paid`
+ *  is what has been paid on the contract so far, in cents. */
+export function contractQuestion(
+  step: 'sent' | 'countersign' | 'void' | 'delete', name: string, paid: number, orgName: string,
+): { text: string; yes: string; danger: boolean } {
+  switch (step) {
+    case 'sent': return {
+      text: `Mark as sent? ${name} will now see this contract and its fee in the Hub and can accept it there. This does not email the player.`,
+      yes: 'Mark as sent', danger: false,
+    };
+    case 'countersign': return {
+      text: `Countersign ${name}’s contract for ${orgName}? Your name and the time are recorded, and it cannot be undone.`,
+      yes: 'Countersign', danger: false,
+    };
+    case 'void': return {
+      text: `Void this contract? It takes ${name} off the services it covers, and they see it marked void. It cannot be undone, and nothing more will be owed on it.`
+        + (paid > 0 ? ` The ${formatCents(paid)} already paid on it stays on record.` : ''),
+      yes: 'Void it', danger: true,
+    };
+    case 'delete': return {
+      text: `Delete this draft? ${name} never saw it, and it cannot be brought back.`,
+      yes: 'Delete it', danger: true,
+    };
+  }
+}
+
+/**
+ * What an empty known token prints: a ruled blank to fill in by hand. The
+ * underscores are joined by U+2060 (word joiner, zero width) because the
+ * prose renders as rich text, where two underscores in a row are underline
+ * markup and a plain "______" would vanish from the page.
+ */
+export const BLANK = '_\u2060_\u2060_\u2060_\u2060_\u2060_\u2060_\u2060_\u2060_\u2060_';
+
 /**
  * Fill `{{placeholder}}` tokens in contract prose from the contract's
- * structured fields. A KNOWN token whose field is empty renders an em dash —
- * a visible gap on the printed page beats silently vanishing text. An
+ * structured fields. A KNOWN token whose field is empty renders a ruled
+ * BLANK: a visible gap on the printed page beats silently vanishing text. An
  * UNKNOWN token is left verbatim, so a typo in a template shows up as
  * exactly what it is instead of disappearing.
  */
@@ -101,7 +148,7 @@ export function resolveContractTokens(
     estimatedTotal: total != null ? formatCents(total) : undefined,
   };
   return text.replace(/\{\{\s*([A-Za-z]+)\s*\}\}/g, (raw, key: string) =>
-    key in values ? (values[key] ?? '—') : raw);
+    key in values ? (values[key] ?? BLANK) : raw);
 }
 
 /**

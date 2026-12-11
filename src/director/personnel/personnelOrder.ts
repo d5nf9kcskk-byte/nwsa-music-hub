@@ -121,3 +121,37 @@ export const ROLL_MARKS: { status: ServiceAttendanceStatus; cls: string }[] = [
 ];
 /** A mark that is an exception (not the legacy explicit Present). */
 export const isRollMark = (s?: ServiceAttendanceStatus) => s === 'Late' || s === 'Absent' || s === 'Excused';
+
+/**
+ * The service ids a contract names whose event is gone from the calendar,
+ * so the form can offer to untick them. Only from a calendar that loaded:
+ * while loading, or when the list came back empty (a listener that failed
+ * leaves it empty), none is called deleted, so nothing is unticked by
+ * mistake. The form never drops an id on its own either way.
+ */
+export function deletedServiceIds(eventIds: readonly string[], events: readonly Pick<CalendarEvent, 'id'>[], loading: boolean): string[] {
+  if (loading || events.length === 0) return [];
+  const known = new Set(events.map(e => e.id));
+  return eventIds.filter(id => !known.has(id));
+}
+
+type Timed = Pick<CalendarEvent, 'date' | 'startTime' | 'endTime'>;
+
+/** Services in the order they happen: by date, then start time. */
+export const byWhen = (a: Timed, b: Timed) =>
+  a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '');
+
+/**
+ * The service Take Roll opens on: the first one, in `byWhen` order, that is
+ * not over yet (`now` is "HH:MM" on `today`), else the last one. A service
+ * with no end time lasts until the next one that day starts, or the day
+ * ends, so on concert day the 2:00 dress gives way to the 7:30 concert.
+ */
+export function defaultService<T extends Timed>(sorted: T[], today: string, now: string): T | undefined {
+  return sorted.find((e, i) => {
+    if (e.date !== today) return e.date > today;
+    const next = sorted[i + 1];
+    const ends = e.endTime || (next?.date === today && next.startTime) || '24:00';
+    return ends > now;
+  }) ?? sorted[sorted.length - 1];
+}

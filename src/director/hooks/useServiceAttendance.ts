@@ -57,21 +57,28 @@ export function useServiceAttendance() {
     );
   }, [gate]);
 
+  /** Remove a mark: the row reads unmarked (here) again. */
+  async function clearMark(eventId: string, personnelId: string) {
+    const id = serviceAttendanceDocId(eventId, personnelId);
+    if (!db) { if (fixtures) fxPatch('serviceAttendance', id, null); return; }
+    const ref = doc(db, 'serviceAttendance', id);
+    await trackWrite('Attendance clear', () => deleteDoc(ref));
+  }
+
   /** Set a mark; tapping the already-active status clears back to present. */
   async function setStatus(eventId: string, personnelId: string, status: ServiceAttendanceStatus) {
     const id = serviceAttendanceDocId(eventId, personnelId);
-    const clear = all.find(r => r.id === id)?.status === status;
+    if (all.find(r => r.id === id)?.status === status) return clearMark(eventId, personnelId);
     const data = {
       personnelId, eventId, status,
       updatedAt: Date.now(),
       updatedBy: currentDirectorName(),
       updatedByRole: currentDirectorRole(),
     };
-    if (!db) { if (fixtures) fxPatch('serviceAttendance', id, clear ? null : data); return; }
+    if (!db) { if (fixtures) fxPatch('serviceAttendance', id, data); return; }
     const ref = doc(db, 'serviceAttendance', id);
-    if (clear) await trackWrite('Attendance clear', () => deleteDoc(ref));
-    else await trackWrite('Attendance mark', () => setDoc(ref, data));
+    await trackWrite('Attendance mark', () => setDoc(ref, data));
   }
 
-  return { records: all, loading, setStatus };
+  return { records: all, loading, setStatus, clearMark };
 }

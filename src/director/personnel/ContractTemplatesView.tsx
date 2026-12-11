@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useRef, useState, type SyntheticEvent } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
+import { NotesText } from '../../public/components/NotesText';
 import { FileText, Plus, Trash2 } from 'lucide-react';
 import type { Contract, ContractTemplate, PositionCategory } from '../types';
-import { CONTRACT_TOKENS, STARTER_TEMPLATES } from './contractTerms';
+import { CONTRACT_TOKENS, STARTER_TEMPLATES, resolveContractTokens } from './contractTerms';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
+import { ORG } from '../../org';
 
 /**
  * Editor for the reusable agreement prose (#personnel — `contractTemplates`).
@@ -25,6 +27,14 @@ const CATEGORY_LABEL: Record<PositionCategory, string> = {
   chair: 'Musicians (chair)',
   podium: 'Podium',
   staff: 'Staff',
+};
+
+/** The made-up contract the editor fills placeholders from, so a template
+ *  can be read the way a player will read it. */
+const SAMPLE: Parameters<typeof resolveContractTokens>[1] = {
+  personnelName: 'Player, Sample', position: 'Section', section: 'Violin I', seat: 4,
+  season: '2026-27', startDate: '2027-01-04', endDate: '2027-01-09',
+  baseRateCents: 15000, baseRateBasis: 'per-service', baseRateQuantity: 4, lineItems: [],
 };
 
 interface Draft {
@@ -54,6 +64,16 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [attached, setAttached] = useState('');
+  /** Where the cursor last sat in the agreement text; null = never in it. */
+  const caret = useRef<number | null>(null);
+  function trackCaret(e: SyntheticEvent) {
+    if (e.target instanceof HTMLTextAreaElement) caret.current = e.target.selectionStart;
+  }
+  function insertToken(token: string) {
+    const at = Math.min(caret.current ?? draft.bodyText.length, draft.bodyText.length);
+    caret.current = at + token.length;
+    setDraft(d => ({ ...d, bodyText: d.bodyText.slice(0, at) + token + d.bodyText.slice(at) }));
+  }
 
   const current = editing !== null && editing !== 'new'
     ? templates.find(t => t.id === editing) ?? null
@@ -64,6 +84,7 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
     setEditing(t.id);
     setSaveError('');
     setConfirmDelete(false);
+    caret.current = null;
   }
 
   function startFrom(starter: Pick<ContractTemplate, 'name' | 'category' | 'bodyText'> | null) {
@@ -73,6 +94,7 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
     setEditing('new');
     setSaveError('');
     setConfirmDelete(false);
+    caret.current = null;
   }
 
   async function handleSave() {
@@ -110,7 +132,7 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
           <span className="dir-drawer-title">
             {inEditor ? (current ? 'Edit Template' : 'New Template') : 'Contract Templates'}
           </span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
 
         {!inEditor ? (
@@ -172,7 +194,9 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
                 </div>
               </div>
 
-              <div className="dir-field">
+              {/* The wrapper hears where the cursor last sat in the text box,
+                  so a placeholder tapped below goes in there. */}
+              <div className="dir-field" onSelect={trackCaret} onKeyUp={trackCaret} onClick={trackCaret}>
                 <label className="dir-label">Agreement text *</label>
                 <RichTextArea
                   className="dir-input dir-tmpl-body"
@@ -186,18 +210,28 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
               <details className="dir-tmpl-tokens">
                 <summary>Placeholders</summary>
                 <p className="dir-field-hint">
-                  Filled in from each contract’s own fields when the agreement is shown or
-                  printed — rates and dates live on the contract, never in this text.
+                  Tap one to put it in the text where the cursor is. Each contract fills it in
+                  from its own fields when the agreement is shown or printed, so rates and dates
+                  live on the contract, never in this text.
                 </p>
                 <dl>
                   {CONTRACT_TOKENS.map(t => (
                     <div key={t.token}>
-                      <dt><code>{t.token}</code></dt>
+                      <dt><button type="button" className="dir-tool-btn" aria-label={`Insert ${t.token}`} onClick={() => insertToken(t.token)}><code>{t.token}</code></button></dt>
                       <dd>{t.meaning}</dd>
                     </div>
                   ))}
                 </dl>
               </details>
+
+              {draft.bodyText.trim() && (
+                <div className="dir-detail-section">
+                  <div className="dir-detail-section-title">How it reads on a contract <span className="dir-detail-private">a sample player</span></div>
+                  <div className="dir-contract-terms">
+                    <NotesText text={resolveContractTokens(draft.bodyText, SAMPLE, ORG.orgFullName)} />
+                  </div>
+                </div>
+              )}
 
               {current && (
                 <p className="dir-field-hint">
