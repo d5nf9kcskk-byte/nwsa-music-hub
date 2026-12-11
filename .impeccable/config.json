@@ -89,6 +89,12 @@
         ],
         "createdAt": "2026-11-06T15:19:23.341Z",
         "reason": "Reproduces shipped code: the gold button glow is verbatim from src/public/hub2Public.css (Spotlight primary button, box-shadow 0 6px 22px -8px var(--hub2-spot-gold)). Changing it would make the sample misrepresent the live Spotlight look."
+      },
+      {
+        "rule": "bounce-easing",
+        "value": "cubic-bezier(.34, 1.56, .64, 1)",
+        "createdAt": "2026-12-11T05:47:38.585Z",
+        "reason": "Grant's approved spring token (2026-12-08, src/director/member/member.css --hub2-spring). Values only, nothing animates with it yet; hub2.selfcheck.ts pins that."
       }
     ]
   }
