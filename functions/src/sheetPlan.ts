@@ -68,6 +68,10 @@
  *     first link, a row matched for the first time, or a row typed or pasted
  *     in, it is put back (NEW_ROW_PAID) and a typed-in player starts unpaid:
  *     a tab copied from last concert's carries last concert's payments.
+ *   • Said-yes (Confirmed, or the status color) is not read on a first link
+ *     from a row that already carries a Hub ID: that row came from another
+ *     tab, so its yes is another concert's. It is put back (COPIED_YES). A
+ *     row typed by hand, or any row once the tab is linked, is read.
  *   • Extra, Email 1 and Category 2 are the sheet's own; never read, never
  *     written on an existing row (a moved row carries them along).
  *   • A player in two sections (#doubling, personnel/doubling.ts) has a row in
@@ -263,6 +267,8 @@ function statusOf(color: RGB | undefined, legend: Record<RowStatus, RGB>): RowSt
 export const PAID_YES = ['yes', 'y', 'paid', 'x', '✓', '✔', '☑', '✅'];
 /** Why Paid is not read from a row the Hub has only just met: a copied tab or a pasted row carries another concert's payments. */
 export const NEW_ROW_PAID = 'is not read from a row the Hub has only just met, such as a copied tab (to record a payment, type it again)';
+/** Why a first link does not take said-yes from a row carrying a Hub ID: it was copied from another concert's tab. */
+export const COPIED_YES = 'is not read on a newly linked tab from a row copied from another tab (set it again to keep it)';
 /** Why a season player's Paid cannot change from a concert's tab (sheetPush.ts sets it). */
 export const SEASON_PAID = 'is for a season contract (record its payments in the Hub)';
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -407,6 +413,8 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   if (flat && col.section == null) throw new Error('The tab needs a Section column, or a header row per section.');
   /** The section a row sits in, as written: its block, or its Section cell. */
   const label = (r: number) => (flat ? text(at(r, 'section')) : rowBlock[r]?.label ?? '');
+  /** A first link, on a row the Hub wrote for another link: a copied tab. */
+  const copiedIn = (r: number) => !base && !!text(at(r, 'id'));
   const cellOf = (r: number, f: Synced) => (f === 'section' ? label(r) : f === 'confirmed' && legend ? (st(r) === 'confirmed' ? 'Y' : '') : norm(f, at(r, f), today));
   let lastRoster = h;
   for (let r = h + 1; r < grid.length; r++) if (label(r) && text(at(r, 'name'))) lastRoster = r;
@@ -573,7 +581,7 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
         sheetWins = (sheetAt[p.id] ?? 0) > (p.hubAt ?? 0);
         problems.push({ r, why: `${LABEL[f]} was changed here and in the Hub at once; the ${sheetWins ? 'sheet' : 'Hub'}'s edit was later, so it was kept.` });
       }
-      const no = !sheetWins ? '' : f === 'paid' && !b ? NEW_ROW_PAID : refusal(f, s, lockOf(p), m.fee, day);
+      const no = !sheetWins ? '' : f === 'paid' && !b ? NEW_ROW_PAID : f === 'confirmed' && copiedIn(r) ? COPIED_YES : refusal(f, s, lockOf(p), m.fee, day);
       if (no) { out.counts.refused++; sheetWins = false; problems.push({ r, why: `${LABEL[f]} ${no}, so the Hub put its value back.` }); }
       if (sheetWins) {
         m[f] = s;
@@ -610,8 +618,12 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
         continue;
       }
       let s = cellOf(r, f);
-      const no = s === '' ? '' : f === 'paid' ? NEW_ROW_PAID : refusal(f, s, ov ? lockOf({ ...owner, id }) : {}, v.fee);
-      if (no) { out.counts.refused++; problems.push({ r, why: `${LABEL[f]} ${no}, so the Hub cleared it.` }); s = ''; if (f !== 'section') out.cells.push({ r, c: col[f]!, v: '' }); }
+      const no = s === '' ? '' : f === 'paid' ? NEW_ROW_PAID : f === 'confirmed' && copiedIn(r) ? COPIED_YES : refusal(f, s, ov ? lockOf({ ...owner, id }) : {}, v.fee);
+      if (no) {
+        out.counts.refused++; problems.push({ r, why: `${LABEL[f]} ${no}, so the Hub cleared it.` }); s = '';
+        if (f === 'confirmed' && legend) paint(r, 'pending');
+        else if (f !== 'section') out.cells.push({ r, c: col[f]!, v: '' });
+      }
       v[f] = s;
     }
     out.hub.push({ kind: 'new', id, join, vals: v });

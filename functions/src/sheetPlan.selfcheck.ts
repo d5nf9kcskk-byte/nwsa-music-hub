@@ -8,7 +8,7 @@
  * edits AND the Hub changes, plan again, and nothing is left to change on
  * either side.
  */
-import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, NEW_ROW_PAID, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, NEW_ROW_PAID, COPIED_YES, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
 
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(`sheetPlan self-check: ${msg}`); }
 
@@ -221,6 +221,11 @@ assert(r7b.e.deletes.includes(ada) && ada < bram && r7b.e.problems.some(p => p.r
       && x.e.problems.some(p => p.why === `Paid ${NEW_ROW_PAID}, so the Hub cleared it.`), `a typed-in row's Paid ${JSON.stringify(cell)} is cleared, no payment: ${JSON.stringify([n, x.e.problems])}`);
     settles(x, `typed-in Paid ${JSON.stringify(cell)}`);
   }
+  // A row typed by hand on a linked tab keeps its yes (a sub who said yes).
+  const yesRow = t.grid.map(r => [...r]); yesRow.splice(yesRow.findIndex(r => r[0] === 'Flute') + 1, 0, ['', 3, 'Juno Park', 'juno@example.org', '', 'Y', 200, '', '', '', '']);
+  const yr = pass(yesRow, t.model, t.base), yn = yr.e.hub.find(c => c.kind === 'new');
+  assert(yn?.kind === 'new' && yn.vals.confirmed === 'Y' && !yr.e.counts.refused, `a typed-in row on a linked tab keeps its yes: ${JSON.stringify(yn)}`);
+  settles(yr, 'typed-in yes');
   // A tab linked for the first time with Paid dates on it (copied from last
   // concert's): nobody is paid, the players already on this concert included.
   // (46340 is Nov 14; Ada's own payment in the Hub, Nov 20, goes back over hers.)
@@ -313,11 +318,26 @@ const nextConcert: SheetModel = { sections: t.model.sections, players: [], roste
 const copied = planSheetSync(t.grid, nextConcert, { newId, today: TODAY });
 assert(copied.deletes.length === 0 && copied.hub.filter(c => c.kind === 'new' && c.join).length === t.model.players.length,
   `a copied tab joins its players: ${JSON.stringify({ del: copied.deletes, hub: copied.hub.map(c => c.kind) })}`);
-// ...and last concert's Paid dates pay nobody on this one: each is cleared.
-const copiedPaid = t.grid.map((r, i) => (i > 0 && String(r[11] ?? '').startsWith('hub') ? Object.assign([...r], { 8: 46346 }) : [...r]));
-const cp = planSheetSync(copiedPaid, nextConcert, { newId, today: TODAY });
-assert(cp.hub.every(c => c.kind !== 'new' || c.vals.paid === '') && cp.counts.refused === t.model.players.length && applyEdits(copiedPaid, cp).every(r => r[8] !== 46346),
-  `a copied tab's Paid dates pay nobody: ${JSON.stringify(cp.hub.filter(c => c.kind === 'new').map(c => c.kind === 'new' && c.vals.paid))}`);
+// ...and last concert's Paid dates and yeses carry to nobody on this one: each is cleared.
+const copiedPaid = t.grid.map((r, i) => (i > 0 && String(r[11] ?? '').startsWith('hub') ? Object.assign([...r], { 5: 'Y', 8: 46346 }) : [...r]));
+const cp = planSheetSync(copiedPaid, nextConcert, { newId, today: TODAY }), cpGrid = applyEdits(copiedPaid, cp);
+const cpNew = cp.hub.filter(c => c.kind === 'new').map(c => (c.kind === 'new' ? c.vals.paid + c.vals.confirmed : '?'));
+assert(cpNew.length === t.model.players.length && cpNew.every(v => v === '') && cp.counts.refused === 2 * t.model.players.length
+  && cpGrid.every(r => r[8] !== 46346 && r[5] !== 'Y') && cp.problems.some(p => p.why === `Confirmed ${COPIED_YES}, so the Hub cleared it.`),
+  `a copied tab's Paid dates and yeses pay and book nobody: ${JSON.stringify(cpNew)}`);
+// A copied tab linked to a concert those players are ALREADY on (the Hub has
+// not heard their yes): the copied Y is put back, not taken.
+const yesCopied = t.grid.map((r, i) => (i > 0 && String(r[11] ?? '').startsWith('hub') ? Object.assign([...r], { 5: 'Y' }) : [...r]));
+const notYet: SheetModel = { ...t.model, players: t.model.players.map(p => ({ ...p, saidYes: false })) };
+const yc = planSheetSync(yesCopied, notYet, { newId, today: TODAY });
+assert(!yc.hub.some(c => c.kind === 'set' && c.field === 'confirmed') && yc.counts.refused === notYet.players.length && applyEdits(yesCopied, yc).every(r => r[5] !== 'Y'),
+  `a copied Y on a first link books nobody already on the concert: ${JSON.stringify(yc.hub)}`);
+// The same tab by hand, with no Hub IDs (a first link of the office's own
+// sheet): its yeses are read, as before.
+const byHand = yesCopied.map((r, i) => (i > 0 ? Object.assign([...r], { 11: '' }) : r));
+const bh = planSheetSync(byHand, notYet, { newId, today: TODAY });
+assert(bh.hub.filter(c => c.kind === 'set' && c.field === 'confirmed' && c.value === 'Y').length === notYet.players.length && !bh.counts.refused,
+  `a hand-made tab's yeses are read on its first link: ${JSON.stringify([bh.hub, bh.counts])}`);
 
 // 13. A flat table, laid out another way: Name first, a Section column, other
 //     heading words, a column the Hub does not know. Same promises.
@@ -437,6 +457,15 @@ assert(planSheetSync([['Name', 'Email', 'Section'], ['Ada Whitlock', 'ada@exampl
   assert(ivy === name(tab, 'Fay Moss') + 1 && tab.grid[ivy][0] === 'Cello' && tab.bg[ivy][2] === LAV, 'a new section goes after the last roster row, before the Piano row');
   assert(JSON.stringify(side(tab)) === JSON.stringify(side0), 'the table beside the roster never moves');
   assert(tab.grid[name(tab, 'Bram Okafor')][5] === 'hubBram', 'Hub IDs in F');
+  // This tab copied and linked to a concert where nobody has said yes yet:
+  // the green rows are another concert's yes. Nobody is booked; they go lavender.
+  {
+    const fresh: SheetModel = { ...model, players: model.players.map(p => ({ ...p, saidYes: false })) };
+    const x = planSheetSync(tab.grid, fresh, { newId, today: TODAY, layout: layout(tab) });
+    const greens = ['Ada Whitlock', 'Dev Arora', 'Eli Brook', 'Fay Moss', 'Hal Ito'].map(w => name(tab, w));
+    assert(!x.hub.some(c => (c.kind === 'set' && c.field === 'confirmed') || (c.kind === 'new' && c.vals.confirmed)) && x.counts.refused === greens.length
+      && greens.every(r => x.paints?.some(p => p.r === r && JSON.stringify(p.color) === JSON.stringify(LAV))), `a copied tab's green rows book nobody: ${JSON.stringify([x.hub, x.paints, x.counts])}`);
+  }
 
   // The Hub says yes for Bram: his row turns green, no cell written.
   e = step('hub said yes', { ...model, players: model.players.map(p => p.id === 'hubBram' ? { ...p, saidYes: true } : p) });

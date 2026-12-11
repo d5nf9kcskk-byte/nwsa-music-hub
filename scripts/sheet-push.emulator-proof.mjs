@@ -390,6 +390,8 @@ await says(SHEET); // back on the real tab
 await db.collection('payments').add({ contractId: 'kAda', personnelId: 'pAda', amountCents: 25000, paidOn: '2026-12-01', method: 'check' });
 await pushConcert();
 check(`Ada's nyc payment is on the tab (${grid[rowOf('pAda')][8]})`, grid[rowOf('pAda')][8] === 'Dec 1');
+const yesOnTab = grid.filter(r => r[5] === 'Y' && r[11]).length;
+check(`players who said yes to nyc show Y on the tab (${yesOnTab})`, yesOnTab > 0);
 await db.doc('events/spring').set({ type: 'Concert', title: 'Spring <Gala> & co', date: '2099-04-01', ensembleIds: ['orch'], status: 'Scheduled' });
 const nycBefore = (await db.doc(`sheetLinks/${LINK}`).get()).data();
 await db.doc(`sheetLinks/${LINK}`).delete();
@@ -407,6 +409,9 @@ check(`the first spring pass keeps every row and joins those players to spring (
 const springPays = (await db.collection('payments').get()).docs.map(d => d.data().contractId).filter(id => !['kAda', 'kCelia'].includes(id));
 check(`the copied tab's Paid date pays nobody on spring, and is cleared (${JSON.stringify(springPays)}, ${grid[rowOf('pAda')][8]})`,
   !springPays.length && grid[rowOf('pAda')][8] === '' && /cannot take/.test(note));
+const springYes = (await db.doc('concertPersonnel/spring').get()).data()?.saidYes ?? [];
+check(`the copied tab's nyc yeses book nobody on spring, and are cleared (${JSON.stringify(springYes)}, ${grid.filter(r => r[5] === 'Y').length} Y left)`,
+  !springYes.length && !grid.some(r => r[5] === 'Y'));
 check('the Hub tab now names spring, escaped nowhere (plain text)', status.grid.some(r => r[1] === 'Spring <Gala> & co (Apr 1, 2099)') && !status.grid.some(r => /Sample concert/.test(r[1] ?? '')));
 
 server.close();
