@@ -4,19 +4,21 @@
  * Its own module, with the database and the sign-in service passed in, so
  * the Cloud Function and the emulator proof run exactly this code.
  *
- * Three server-only places, none of which any client may write (and only the
+ * Server-only places, none of which any client may write (and only the
  * first of which a client may even read, on its own entry):
  *   directors/{email}.boundUid / .boundAt / .passwordSet   the record
  *   passwordSetup/{sha256 of the token}                    a link not yet used
  *   passwordSetupLimits/{hashed key}                       the rate-limit counters
+ *   memberMailCaps/{day} and /{day}_asked                  the Hub's one daily mail count
+ *                                                          (memberMail.ts), and asking's share
  * and the short per-person claim it shares with the Google step
  * (signInLocks, entryLock.ts).
  */
 import type { Firestore } from 'firebase-admin/firestore';
-import { isInvite, newToken, type SetupAuth, type SetupDeps } from './passwordSetup.ts';
+import { isInvite, mailRoom, newToken, type SetupAuth, type SetupDeps } from './passwordSetup.ts';
 import { entryLock } from './entryLock.ts';
 import { isMemberEntry } from './memberToken.ts';
-import { MAIL_TTL_MS, capDay, withinCap } from './memberMail.ts';
+import { MAIL_LINE, MAIL_TTL_MS, capDay, withinCap } from './memberMail.ts';
 
 // ponytail: a link that is never opened, and every counter, stays in the
 // database for good. Each is a few bytes and holds nothing usable (a hash, an
@@ -80,16 +82,33 @@ export function passwordSetupStore(
       // denied to every client.
       await db.collection('mail').add(mail);
     },
+    async takeMail(kind) {
+      // The Hub's one daily mail count, and asking's own share of it, read
+      // and written in ONE transaction: two sends at once cannot both take
+      // the last place.
+      const day = capDay(Date.now());
+      const capRef = db.doc(`memberMailCaps/${day}`);
+      const askedRef = db.doc(`memberMailCaps/${day}_asked`);
+      return db.runTransaction(async tx => {
+        const used = Number((await tx.get(capRef)).get('count') ?? 0);
+        const asked = kind === 'asked' ? Number((await tx.get(askedRef)).get('count') ?? 0) : 0;
+        if (!mailRoom(kind, used, asked)) return false;
+        const expireAt = new Date(Date.now() + 3 * 86_400_000);
+        tx.set(capRef, { count: used + 1, expireAt });
+        if (kind === 'asked') tx.set(askedRef, { count: asked + 1, expireAt });
+        return true;
+      });
+    },
     async alertOffice(mail, day) {
       // One doc id per day, so a second ask finds it queued. Counted in the
-      // Hub's own daily mail count (the reserve included, like the office's
-      // other alerts), and written with the count in ONE transaction.
+      // Hub's one daily mail count, up to the office's line like its other
+      // alerts, and written with the count in ONE transaction.
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail.to[0] ?? '')) return;
       const mailRef = db.doc(`mail/askedLinksPaused-${day}`);
       const capRef = db.doc(`memberMailCaps/${capDay(Date.now())}`);
       await db.runTransaction(async tx => {
         const queued = (await tx.get(mailRef)).exists;
-        const next = withinCap(Number((await tx.get(capRef)).get('count') ?? 0), 1);
+        const next = withinCap(Number((await tx.get(capRef)).get('count') ?? 0), 1, MAIL_LINE.office);
         if (queued || next === null) return;
         tx.set(capRef, { count: next, expireAt: new Date(Date.now() + 3 * 86_400_000) });
         tx.set(mailRef, { ...mail, expireAt: new Date(Date.now() + MAIL_TTL_MS) });

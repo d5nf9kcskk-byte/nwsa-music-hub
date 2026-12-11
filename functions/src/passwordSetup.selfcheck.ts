@@ -27,14 +27,14 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import {
   ADDRESS_DAILY_LIMIT, ADDRESS_LIMIT, ASKED_DAILY_LIMIT, COMPLETE_CALLER_LIMIT, INVITE_LIFETIME_MS, INVITE_LIMIT, LINK_LIFETIME_MS, REQUEST_CALLER_LIMIT,
-  REQUEST_FLOOR_MS, REQUEST_OP_BUDGET_MS, REQUEST_WORST_OPS, buildAskedCapMail, buildDoneMail, buildSetupMail, callerAddress, completeSetup, isInvite, limitKey, looksLikeEmail, mailOrg,
-  staffSendLink, requestSetup, tokenId, type MailDoc, type MailOrg, type SetupDeps,
+  PHONES_LINE, REQUEST_FLOOR_MS, REQUEST_OP_BUDGET_MS, REQUEST_WORST_OPS, SETUP_MAIL_LINE, buildAskedCapMail, buildDoneMail, buildSetupMail, callerAddress, completeSetup, isInvite, limitKey, looksLikeEmail, mailOrg,
+  mailRoom, staffSendLink, requestSetup, tokenId, type MailDoc, type MailOrg, type SetupDeps,
 } from './passwordSetup.ts';
 import type { AccountRecord } from './freshAccount.ts';
 import type { Firestore } from 'firebase-admin/firestore';
 import { servePart } from './memberPart.ts';
-import { DAILY_CAP } from './memberMail.ts';
-import { MIN_PASSWORD_LENGTH, inAppBrowser, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
+import { DAILY_CAP, MAIL_LINE } from './memberMail.ts';
+import { MIN_PASSWORD_LENGTH, PRIVACY_PATH, inAppBrowser, privacyLink, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
 
 let failures = 0;
 function check(cond: unknown, msg: string) {
@@ -43,15 +43,20 @@ function check(cond: unknown, msg: string) {
 
 interface FakeUser extends AccountRecord { password?: string }
 const PAT = 'pat@school.test';
-const EXAMPLE_ORG: MailOrg = { appName: 'Example Hub', orgFullName: 'Example Orchestra', orgShortName: 'EX', hubAt: 'example.org/hub', contactEmail: 'office@example.org' };
+const EXAMPLE_ORG: MailOrg = { appName: 'Example Hub', orgFullName: 'Example Orchestra', orgShortName: 'EX', hubAt: 'example.org/hub', contactEmail: 'office@example.org', privacyUrl: 'https://example.org/hub/privacy' };
 
-function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<string, unknown>>; bindFails?: boolean; mailFails?: 'done'; busy?: () => boolean } = {}) {
+/** Mails any harness sent without first taking a place on the day's count. Must stay 0. */
+let unclaimedSends = 0;
+
+function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<string, unknown>>; bindFails?: boolean; mailFails?: 'done'; busy?: () => boolean; usedToday?: number } = {}) {
   const users = new Map((opts.users ?? []).map(u => [u.uid, u]));
   const directors = new Map(Object.entries(opts.listed ?? { [PAT]: { role: 'director' } }));
   const tokens = new Map<string, { email: string; expiresAt: number; invite?: true }>();
   const mails: MailDoc[] = [];
   const alerts = new Map<string, MailDoc>();
   const counts = new Map<string, number>();
+  // The Hub's one daily mail count (memberMail.ts), as the store keeps it.
+  const day = { used: opts.usedToday ?? 0, asked: 0, claims: 0 };
   const log: string[] = [];
   let clock = 1_700_000_000_500;
   let made = 0;
@@ -121,7 +126,14 @@ function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<stri
     },
     async sendMail(mail) {
       if (opts.mailFails === 'done' && /was just set/.test(mail.message.subject)) throw new Error('mail is down');
+      if (day.claims <= mails.length) unclaimedSends++;
       mails.push(mail);
+    },
+    async takeMail(kind) {
+      if (!mailRoom(kind, day.used, day.asked)) return false;
+      day.used++; day.claims++;
+      if (kind === 'asked') day.asked++;
+      return true;
     },
     async alertOffice(mail, day) { if (!alerts.has(day)) alerts.set(day, mail); },
     async allow(key, max) {
@@ -137,7 +149,7 @@ function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<stri
   };
   const authCalls = () => log.filter(l => /^(create|link|unlink|address|delete)/.test(l));
   const links = () => mails.filter(m => /choose your password|invited you/.test(m.message.subject));
-  return { deps, users, byEmail, directors, tokens, mails, alerts, links, log, authCalls, advance: (ms: number) => { clock += ms; } };
+  return { deps, users, byEmail, directors, tokens, mails, alerts, links, log, authCalls, day, advance: (ms: number) => { clock += ms; } };
 }
 
 const GOOD = 'a long enough password';
@@ -210,7 +222,7 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
   const slow = (h: ReturnType<typeof harness>) => {
     let ops = 0;
     const d = h.deps as unknown as Record<string, unknown>;
-    for (const k of ['getDirector', 'allow', 'retireTokens', 'saveToken', 'sendMail', 'alertOffice'] as const) {
+    for (const k of ['getDirector', 'allow', 'retireTokens', 'saveToken', 'sendMail', 'takeMail', 'alertOffice'] as const) {
       const real = d[k] as (...a: unknown[]) => Promise<unknown>;
       d[k] = async (...a: unknown[]) => { ops++; h.advance(REQUEST_OP_BUDGET_MS); return real(...a); };
     }
@@ -237,6 +249,8 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
   for (let i = 0; i < ASKED_DAILY_LIMIT.max; i++) await requestSetup(full.deps, `q${i}@school.test`, `10.4.${Math.floor(i / 20)}.${i % 20}`);
   const askFull = slow(full);
   paths.push(['a listed address on a day asking is used up (the office is told)', () => askFull(`q${ASKED_DAILY_LIMIT.max}@school.test`, '1.1.1.5')]);
+  const askBusyDay = slow(harness({ usedToday: MAIL_LINE.broadcast }));
+  paths.push(['a listed address on a day the broadcasts\' line is reached (the office is told)', () => askBusyDay(PAT, '1.1.1.6')]);
   let worst = 0;
   for (const [name, run] of paths) {
     const { ops, took } = await run();
@@ -289,6 +303,19 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
     'an invitation says who it is from in the subject and the first line');
   check(/use Messages/.test(invite.message.text) && !/did not expect|ignore this/.test(invite.message.text), 'it says how to reach the office, and does not tell the player to ignore it');
   check(mailOrg({ appName: 'X', publicUrl: 'https://app.example.org/' }).hubAt === 'app.example.org', 'the address in the text is the link\'s own, with no scheme');
+  // Which phones work (#23), in both emails a player sets a password from.
+  check(/iOS 16\.4 or newer/.test(PHONES_LINE) && /Android/.test(PHONES_LINE) && /Chrome/.test(PHONES_LINE) && /update it first/.test(PHONES_LINE) && !/—|Home Screen/.test(PHONES_LINE),
+    'the phone line names iOS 16.4, Android with Chrome, and asks an older phone to update first');
+  check(invite.message.text.includes(PHONES_LINE) && mail.message.text.includes(PHONES_LINE) && !done.message.text.includes(PHONES_LINE),
+    'the invitation and the asked-for link say which phones work; the notice does not');
+  // What the Hub keeps about you (#player-privacy): linked from the invitation.
+  check(mailOrg({ appName: 'X', publicUrl: 'https://app.example.org/' }).privacyUrl === 'https://app.example.org/privacy' && privacyLink('https://h/') === `https://h/${PRIVACY_PATH}`,
+    'the privacy page\'s address is made from the Hub\'s own, by the one helper');
+  check(invite.message.text.includes('What the Hub keeps about you: https://example.org/hub/privacy')
+    && invite.message.html.includes('<a href="https://example.org/hub/privacy">What the Hub keeps about you</a>'),
+    'the invitation links the privacy page in both forms');
+  check(invite.message.text.split('\n').find(l => l.startsWith('https://'))?.includes('#setup=') && invite.message.text.match(/https:\S+/)?.[0].includes('#setup='),
+    'and the first link in it is still the one-time link (what the inbox and the proofs read)');
 }
 
 // ── A link works once, for an hour, for a listed person ─────────────────────
@@ -471,11 +498,36 @@ for (const [label, existing] of [
   check(JSON.stringify([REQUEST_CALLER_LIMIT, COMPLETE_CALLER_LIMIT, ADDRESS_LIMIT, ADDRESS_DAILY_LIMIT, ASKED_DAILY_LIMIT, INVITE_LIMIT])
     === JSON.stringify([{ max: 30, windowMs: 900000 }, { max: 30, windowMs: 900000 }, { max: 3, windowMs: 3600000 }, { max: 6, windowMs: 86400000 }, { max: 50, windowMs: 86400000 }, { max: 120, windowMs: 3600000 }]),
   'the limits are the agreed numbers (change them here on purpose, not by accident)');
-  // The sending account's day (about 500, memberMail.ts): broadcasts, a day's
-  // asking and a full hour of invitations all fit together, so asking can
-  // never take the office's room.
-  check(DAILY_CAP + ASKED_DAILY_LIMIT.max + INVITE_LIMIT.max <= 500,
-    `broadcasts (${DAILY_CAP}) + a day of asking (${ASKED_DAILY_LIMIT.max}) + an hour of invitations (${INVITE_LIMIT.max}) fit in the mailbox's day`);
+  // The sending account's day (Brevo's free plan, 300 for every kind of mail
+  // together): every email these steps send takes a place on the Hub's ONE
+  // daily count (memberMail.ts) first, so the count can never pass it.
+  // Invitations may use the whole day, "a password was just set" stops at the
+  // office's line, and asking at the broadcasts', inside its own 50.
+  check(DAILY_CAP === 300 && SETUP_MAIL_LINE.invite === DAILY_CAP && SETUP_MAIL_LINE.notice === MAIL_LINE.office && SETUP_MAIL_LINE.asked === MAIL_LINE.broadcast,
+    'invitations, notices and asked-for links each stop at their line on the one 300-a-day count');
+  check(ASKED_DAILY_LIMIT.max < MAIL_LINE.broadcast / 2, 'asking takes less than half of the broadcasts\' share of the day');
+  check(mailRoom('invite', DAILY_CAP - 1, 0) && !mailRoom('invite', DAILY_CAP, 0), 'an invitation may take the last place of the day, and nothing passes it');
+  check(mailRoom('invite', MAIL_LINE.office, 0) && !mailRoom('notice', MAIL_LINE.office, 0) && !mailRoom('asked', MAIL_LINE.broadcast, 0),
+    'a day of broadcasts and alerts leaves invitations their room');
+  check(!mailRoom('asked', 0, ASKED_DAILY_LIMIT.max) && mailRoom('asked', 0, ASKED_DAILY_LIMIT.max - 1), 'asking stops at its own 50 on a quiet day too');
+  {
+    const busy = harness({ usedToday: MAIL_LINE.office });
+    check(await staffSendLink(busy.deps, PAT) === 'sent' && busy.links().length === 1, 'past every other kind\'s line, an invitation still goes');
+    const full = harness();
+    await staffSendLink(full.deps, PAT);
+    full.day.used = DAILY_CAP;
+    const before = JSON.stringify([...full.tokens]);
+    check(await staffSendLink(full.deps, PAT) === 'full' && full.mails.length === 1 && JSON.stringify([...full.tokens]) === before,
+      'with the day used up, an invitation says so, sends nothing and retires nothing: the last one still works');
+    const quietDay = harness({ usedToday: MAIL_LINE.broadcast });
+    check(await requestSetup(quietDay.deps, PAT, '1.1.1.1') === 'ok' && quietDay.mails.length === 0 && quietDay.tokens.size === 0 && quietDay.alerts.size === 1,
+      'past the broadcasts\' line, asking sends nothing, stores nothing, answers the same, and the office is told');
+    const noted = harness();
+    const t = await linkFor(noted, PAT);
+    noted.day.used = MAIL_LINE.office;
+    check((await completeSetup(noted.deps, t, GOOD, '1.1.1.1')).status === 'done' && !noted.mails.some(m => /was just set/.test(m.message.subject)),
+      'past the office\'s line, a password is still set; only its notice is left out');
+  }
 
   const h = harness();
   for (let i = 0; i < ADDRESS_LIMIT.max; i++) await requestSetup(h.deps, PAT, `10.0.0.${i}`);
@@ -653,8 +705,18 @@ for (const [label, existing] of [
   check(sendFn.length > 0 && !/deps\.auth|deps\.bind|freshAccount|limitKey\('(to|day)'/.test(sendFn) && /limitKey\('all', 'invited'\)/.test(sendFn),
     'an invitation touches no account and no record, skips the inbox\'s own caps and keeps its own hourly cap');
   const askFn = core.slice(core.indexOf('async function requestNow'), core.indexOf('async function issueLink'));
-  check(/limitKey\('all', 'asked'\)/.test(askFn) && !/'invited'|memberMailCaps/.test(askFn) && /await issueLink\(deps, email\);/.test(askFn),
-    'asking counts against its own daily cap only, never the invitations\' or the broadcasts\', and asks for a plain (not invitation) link');
+  check(/deps\.takeMail\('asked'\)/.test(askFn) && !/'invited'|takeMail\('invite'\)|memberMailCaps/.test(askFn) && /await issueLink\(deps, email\);/.test(askFn),
+    'asking takes an asked-for place on the day\'s count (its own 50, below the broadcasts\' line), never the invitations\', and asks for a plain (not invitation) link');
+  check(sendFn.indexOf("limitKey('all', 'invited')") < sendFn.indexOf("deps.takeMail('invite')") && sendFn.indexOf("deps.takeMail('invite')") < sendFn.indexOf('issueLink('),
+    'an invitation passes its hourly cap, then takes its place on the day\'s count, before anything is retired or sent');
+  check((core.match(/deps\.sendMail\(/g) ?? []).length === 2 && /if \(await deps\.takeMail\('notice'\)\) await deps\.sendMail\(buildDoneMail/.test(core)
+    && !/deps\.takeMail\(/.test(core.slice(core.indexOf('async function issueLink'), core.indexOf('export type StaffSendOutcome'))),
+    'the only two sends are the link (its place taken by the caller) and the notice (its own place)');
+  const takeMail = squash(store.slice(store.indexOf('async takeMail('), store.indexOf('async alertOffice(')));
+  check(/return db\.runTransaction\(async tx => \{/.test(takeMail) && /if \(!mailRoom\(kind, used, asked\)\) return false;/.test(takeMail)
+    && takeMail.includes('memberMailCaps/${day}`') && takeMail.includes('memberMailCaps/${day}_asked`'),
+    'the store reads and takes the day\'s count (and asking\'s share) in ONE transaction, and mailRoom decides');
+  check(/withinCap\(Number\(\(await tx\.get\(capRef\)\)\.get\('count'\) \?\? 0\), 1, MAIL_LINE\.office\)/.test(store), 'the "links are paused" alert stops at the office\'s line');
   const issueFn = core.slice(core.indexOf('async function issueLink'), core.indexOf('export type StaffSendOutcome'));
   check(/await deps\.retireTokens\(email, !invite\);/.test(issueFn), 'a link asked for keeps invitations; an invitation retires everything');
   check(/const uid = await freshAccount\(deps\.auth, \{/.test(completeFn) && !/deps\.auth\.(createUser|updateUser|deleteUser|getUserByEmail)/.test(core),
@@ -684,6 +746,20 @@ for (const [label, existing] of [
     && /const NOT_CHECKED = 'This page could not be checked\. Reload it and try again\.';/.test(client),
     'a failed App Check says to reload the page; only a network failure says to check the internet');
   check(MIN_PASSWORD_LENGTH === 10, 'the shortest password the Hub\'s own link accepts is 10 characters');
+
+  // "What the Hub keeps about you" (#player-privacy): one page, open to all.
+  check(/<Link to=\{`\/\$\{PRIVACY_PATH\}`\}[^>]*>What the Hub keeps about you<\/Link>/.test(gate), 'the sign-in screen links the privacy page');
+  const membersGate = noComments(readFileSync(resolve(repo, 'src/public/MembersGate.tsx'), 'utf8'));
+  const privacyAt = membersGate.indexOf('if (pathname === `/${PRIVACY_PATH}`) return <PlayerPrivacy />;');
+  check(privacyAt > 0 && privacyAt < membersGate.indexOf('if (user === undefined)') && privacyAt < membersGate.indexOf('<Navigate'),
+    'the members gate opens the privacy page before it asks who is signed in, so a player with no password yet can read it');
+  const page = noComments(readFileSync(resolve(repo, 'src/public/PlayerPrivacy.tsx'), 'utf8'));
+  check(/mailto:\$\{ORG\.contactEmail\}/.test(page) && /\{ORG\.contactEmail\}/.test(page) && !/[\w.]+@[\w-]+\.\w+/.test(page),
+    'the page names the office\'s address from the org config, never a typed one');
+  check(!/—/.test(page) && !/firebase|getDoc|onSnapshot|db\b/.test(page), 'the page reads nothing from the database, and has no em dashes');
+  const mainTsx = noComments(readFileSync(resolve(repo, 'src/main.tsx'), 'utf8'));
+  check(!/PlayerPrivacy|PRIVACY_PATH/.test(mainTsx) && /lazy\(\(\) => import\('\.\/public\/MembersGate'\)\)/.test(mainTsx),
+    'it is reached only through the members gate, a personnel-build chunk: the school\'s bundle never has it');
 }
 
 // ── memberPart seats the player as their page does (#section-principal) ──
@@ -778,6 +854,8 @@ for (const [label, existing] of [
   store['events/e1'] = { ...store['events/e1'], status: 'Scheduled' };
   check(await status('a', 'Flute 1') === 403 && await status('b', 'Flute 2') === 403, 'called to nothing: not even the roster seat\'s part');
 }
+
+check(unclaimedSends === 0, `every email these steps sent took its place on the day's mail count first (${unclaimedSends} did not)`);
 
 if (failures) {
   console.error(`password setup self-check: ${failures} failure(s)`);
