@@ -65,7 +65,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   // The same fold on the student site's event cards, in both kinds of build.
   {
-    id: '2026-12-11-card-pieces-public-3',
+    id: '2026-12-11-card-pieces-public-4',
     ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
     date: '2026-12-11',
     title: 'Tidier music lists',
@@ -75,6 +75,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A concert with a long program shows its first four pieces and a See more button. Tap it to see the rest.',
       'Each group’s page and the Repertoire page list pieces the same way: tap a title to open the piece, and the concerts it is on and the parts are plain links under it.',
       'A piece’s own page lists its concerts in date order, one per line, instead of a row of tags at the top.',
+      'Concert Season names who plays each concert in plain text with a colored dot, instead of colored tags.',
     ],
   },
   // Concert equipment counts itself (#equipment-auto), in both kinds of build.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  addDoc, collection, deleteDoc, doc, limit, onSnapshot, orderBy, query, setDoc, updateDoc,
+  addDoc, collection, deleteDoc, doc, limit, limitToLast, onSnapshot, orderBy, query, setDoc, updateDoc,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
@@ -10,9 +10,12 @@ import {
 } from '../hooks/fixturesAdult';
 import { usePersonnelGate } from '../hooks/personnelGate';
 import { currentDirectorName } from '../currentDirector';
-import { trackWrite } from '../writeStatus';
+import { reportWriteError, trackWrite, whenQueued } from '../writeStatus';
+import { formatDate, formatTime } from '../utils';
+import { ORG } from '../../org';
+import { orgClock } from '../../shared/memberView';
 import {
-  readStamp, sectionSlug, type Audience, type Broadcast, type BroadcastTo, type ThreadMessage, type ThreadSummary,
+  readStamp, sectionSlug, settleSend, type Audience, type Broadcast, type BroadcastTo, type SendResult, type ThreadMessage, type ThreadSummary,
 } from './officeCore';
 
 /**
@@ -23,6 +26,20 @@ import {
  * writes in memory, so the screens can be seen and used with nothing online.
  */
 const fixtures = !db && FIXTURES_ON;
+
+/** "Dec 11, 3:42 PM": in English and the org's own time zone, whatever the device says. */
+export function fmtAt(at: number): string {
+  const { today, now } = orgClock(ORG.timezone, new Date(at));
+  return `${formatDate(today, { month: 'short', day: 'numeric' })}, ${formatTime(now)}`;
+}
+
+/** A send button's answer (officeCore settleSend): 'queued' as soon as the
+ *  write waits on this device, so the button never sits on "Sending…";
+ *  'refused' when the rules said no. A queued write refused later goes to the
+ *  staff tray and to `onLate`, which the screen shows (the player page has no tray). */
+export function sendOutcome(write: Promise<unknown>, label: string, onLate?: (r: 'refused' | 'failed') => void): Promise<SendResult> {
+  return settleSend(write, whenQueued, r => { reportWriteError(`${label} did not send`); onLate?.(r); });
+}
 
 /** Fixture-only state shared by every screen that shows it (the nav badge and the
  *  inbox are different hook instances), so a write in the preview shows everywhere. */
@@ -65,20 +82,20 @@ export function useThread(personnelId: string, side: 'staff' | 'member', enabled
   const ok = enabled && !!personnelId && (side === 'member' || gate === 'open');
   useEffect(() => {
     if (!db || !ok) return;
-    return onSnapshot(query(collection(db, 'threads', personnelId, 'messages'), orderBy('at'), limit(300)),
-      snap => setLive(snap.docs.map(d => ({ id: d.id, ...d.data() } as ThreadMessage))), () => setLive([]));
+    // The newest 300, oldest first; metadata changes so a message still on this device shows as not sent.
+    return onSnapshot(query(collection(db, 'threads', personnelId, 'messages'), orderBy('at'), limitToLast(300)), { includeMetadataChanges: true },
+      snap => setLive(snap.docs.map(d => ({ id: d.id, ...d.data(), pending: d.metadata.hasPendingWrites } as ThreadMessage))), () => setLive([]));
   }, [ok, personnelId]);
-  async function send(text: string): Promise<boolean> {
+  async function send(text: string, onLate?: (r: 'refused' | 'failed') => void): Promise<SendResult> {
     const body = text.trim();
-    if (!body) return false;
+    if (!body) return 'failed';
     const at = Date.now();
-    if (fixtures) { setFx(m => [...m, { id: `fx-${at}`, from: side, text: body, at, ...(side === 'staff' ? { byName: 'You' } : {}) }]); return true; }
-    if (!db || !auth?.currentUser?.email) return false;
-    const dbRef = db;
+    if (fixtures) { setFx(m => [...m, { id: `fx-${at}`, from: side, text: body, at, ...(side === 'staff' ? { byName: 'You' } : {}) }]); return 'sent'; }
+    if (!db || !auth?.currentUser?.email) return 'failed';
     const email = auth.currentUser.email;
-    return !!(await trackWrite('Message', () => addDoc(collection(dbRef, 'threads', personnelId, 'messages'),
-      side === 'staff' ? { from: 'staff', text: body, at, byEmail: email, byName: currentDirectorName() ?? 'The office' } : { from: 'member', text: body, at })
-      .then(() => true)));
+    return sendOutcome(addDoc(collection(db, 'threads', personnelId, 'messages'),
+      side === 'staff' ? { from: 'staff', text: body, at, byEmail: email, byName: (currentDirectorName() ?? 'The office').slice(0, 120) } : { from: 'member', text: body, at }),
+    'Message', onLate);
   }
   return { messages: fixtures ? fx : live, send };
 }
