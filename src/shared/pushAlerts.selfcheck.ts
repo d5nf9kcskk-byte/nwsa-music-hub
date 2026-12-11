@@ -16,7 +16,7 @@
  *      the GENERATED firestore.aiso.rules and nowhere in the school's rules;
  *      it is the signed-in player's own (isMemberOf), exactly
  *      MEMBER_SUB_KEYS, at its token's hash, with no read and no update. The
- *      player page never offers it in Musician view, and Sign out turns it
+ *      player page never offers it in Player view, and Sign out turns it
  *      off before the session ends.
  * (The CSP's FCM origins are pinned by scripts/csp.selfcheck.mjs, which needs
  * the built index.html.)
@@ -131,11 +131,20 @@ check(/allow read: if false;/.test(aisoSubs) && !/allow update:[^;]*pushMemberSu
 {
   const src = (f: string) => readFileSync(resolve(here, '..', f), 'utf8');
   check(/\{!preview && view && personnelId && \(\s*<MemberAlerts\b/.test(src('director/member/MemberApp.tsx')),
-    'the player page offers alerts, never in Musician view (staff must not sign their phone up as a player)');
+    'the player page offers alerts, never in Player view (staff must not sign their phone up as a player)');
   check(/if \(offMemberAlerts\) await Promise\.race\(\[offMemberAlerts\(\)[\s\S]{0,120}\]\);\s*await signOut\(auth\);/.test(src('director/components/AuthGate.tsx')),
     'Sign out turns a player\'s alerts off before the session ends');
   check(/if \(!u\) \{[^\n]*offMemberAlerts\?\.\(\)/.test(src('director/components/AuthGate.tsx')),
     'a session that ends any other way turns the player\'s alerts off too (the auth listener)');
+  {
+    // The light player door (PersonnelEntry.tsx) skips the staff app, not the
+    // gate: the page opens inside AuthGate and signs out with AuthGate's own
+    // signOut, so both turn-offs above run on that path too.
+    const entry = src('director/PersonnelEntry.tsx');
+    check(/<AuthGate>\s*\{\(user, signOut\) => <PlayerOrHandOff user=\{user\} signOut=\{signOut\}/.test(entry)
+      && /<MemberApp user=\{user\} signOut=\{signOut\} \/>/.test(entry),
+      'the light player door opens the page inside AuthGate with its sign-out, so alerts are turned off there too');
+  }
   check(/If you turn on alerts on your phone, the address the Hub uses to reach that phone[^<]*deletes it\. If the phone has no signal then, it is deleted the next time the Hub opens\./.test(src('public/PlayerPrivacy.tsx')),
     'the players\' privacy page says the Hub keeps a phone\'s alerts address, and when it is deleted');
   // The player's own phone (member/memberPush.ts, member/MemberAlerts.tsx).

@@ -23,8 +23,8 @@ const NO_SIGNAL = 'That did not reach the Hub. Check your connection and try aga
  * client loads when this card does, and the messaging SDK on a tap or when
  * alerts are already on here (memberPush.ts). No button until the push client
  * has said what this phone can do, and "on" only once the record has been put
- * back for this phone's current token (refreshMemberAlerts). Not in Musician
- * view: staff must never sign their own phone up as a player.
+ * back for this phone's current token (refreshMemberAlerts). Not in the staff
+ * Player view: staff must never sign their own phone up as a player.
  */
 export function MemberAlerts({ personnelId, mutedStyle, onShowSteps }: {
   personnelId: string; mutedStyle: React.CSSProperties; onShowSteps: () => void;
@@ -81,11 +81,11 @@ export function MemberAlerts({ personnelId, mutedStyle, onShowSteps }: {
     <section aria-labelledby="m-alerts">
       <h2 id="m-alerts"><Bell size={16} aria-hidden /> Alerts on this phone</h2>
       <p style={mutedStyle}>When one of your calls today is changed or cancelled, this phone buzzes with the office&rsquo;s note.</p>
-      {support && support !== 'ok' && <p style={{ fontSize: 15, margin: '8px 0 0' }}>{SUPPORT[support]}</p>}
+      {support && support !== 'ok' && <p style={{ fontSize: 'var(--m-15)', margin: '8px 0 0' }}>{SUPPORT[support]}</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
         {on === null ? null : on ? (
           <>
-            <span style={{ fontSize: 15, fontWeight: 700 }}>Alerts are on for this phone.</span>
+            <span style={{ fontSize: 'var(--m-15)', fontWeight: 700 }}>Alerts are on for this phone.</span>
             <button className="dir-tool-btn" disabled={busy} onClick={() => { void turnOff(); }}>Turn off</button>
           </>
         ) : support === 'ok' ? (
@@ -97,7 +97,7 @@ export function MemberAlerts({ personnelId, mutedStyle, onShowSteps }: {
         ) : null}
       </div>
       {msg && (
-        <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? undefined : 'dir-member-error'} style={{ fontSize: 15, marginTop: 8 }}>{msg.text}</p>
+        <p role={msg.ok ? 'status' : 'alert'} className={msg.ok ? undefined : 'dir-member-error'} style={{ fontSize: 'var(--m-15)', marginTop: 8 }}>{msg.text}</p>
       )}
     </section>
   );

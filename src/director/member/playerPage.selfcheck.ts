@@ -459,7 +459,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const corners = [...bare.matchAll(/border-radius: ([^;}]+)/g)].map(m => m[1].trim());
   const oddCorner = corners.filter(v => !['999px', 'var(--m-box)', 'var(--dir-radius)', '50%'].includes(v));
   check(oddCorner.join() === '16px', `the player page's corners are a box, a pill or a panel; only the concert-night book keeps 16px (got ${oddCorner.join(', ')})`);
-  for (const f of ['member/MemberApp.tsx', 'member/InstallCoach.tsx', 'member/MemberRequests.tsx', 'member/PartReader.tsx']) {
+  for (const f of ['member/MemberApp.tsx', 'member/InstallCoach.tsx', 'member/MemberRequests.tsx', 'member/PartReader.tsx', 'member/MemberAlerts.tsx']) {
     const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
     check(!/fontSize: \d/.test(src), `${f}: no fixed pixel font size inline (use a --m- size)`);
   }
