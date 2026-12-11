@@ -8,7 +8,7 @@ import { backdropClose } from '../../shared/backdropClose';
 import { looksBinary } from '../roster/rosterCsv';
 import { formatDate, musicEnsembles } from '../utils';
 import type { CalendarEvent, Ensemble } from '../types';
-import { planPersonnelImport } from './importPlan';
+import { draftContractFor, planPersonnelImport } from './importPlan';
 import { writeImport } from './importWrite';
 import { formatCents } from './contractMoney';
 import { usableEmail } from './concertRoster';
@@ -48,7 +48,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, onClose }:
 
   const plan = useMemo(() => (text.trim() && !looksBinary(text) ? planPersonnelImport(text, existingNames) : null), [text, existingNames]);
   const fees = plan?.people.filter(p => p.feeCents != null).length ?? 0;
-  const drafts = concert ? fees : 0;
+  const drafts = plan?.people.filter(p => draftContractFor(p, concert)).length ?? 0;
 
   async function readFile(f: File | undefined) {
     if (!f) return;
@@ -72,7 +72,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, onClose }:
       setDone(`Imported ${n} ${n === 1 ? 'person' : 'people'}${drafts ? ` and ${drafts} draft ${drafts === 1 ? 'contract' : 'contracts'}` : ''}.`
         + (rosterOnly === 0 ? ''
           : !concert ? ' No concert was picked, so they are on the roster only. “Whole roster” lists them.'
-          : ` ${rosterOnly} with no fee ${rosterOnly === 1 ? 'is' : 'are'} on the roster only, on no concert yet. “Whole roster” lists them.`));
+          : ` ${rosterOnly} with no draft contract (no fee, or archived) ${rosterOnly === 1 ? 'is' : 'are'} on the roster only, on no concert yet. “Whole roster” lists them.`));
       setText('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Import failed, nothing more was written.');

@@ -59,8 +59,8 @@ const REFUSED_HEADER = /\b(ssn|social\s*sec\w*|ein|tax\s*(payer)?\s*(id|no|num)\
  *  PayPal handle ("Zelle account"), whose every cell is checked by
  *  looksLikeAccount. */
 const ACCOUNT_HEADER = /\b(acc(oun)?t\w*|acc|checking|savings)\b/i;
-/** "TIN", "TIN #", "Payee TIN no.": a taxpayer id. "Tin whistle" is not. */
-const TIN_HEADER = /\btin\s*(#|no\b\.?|num\w*)?\s*$/i;
+/** "TIN", "TIN on file", "Taxpayer TIN (required)": a taxpayer id. "Tin whistle" is not. */
+const TIN_HEADER = /\btin\b(?!\s+whistle)/i;
 
 /** A column heading that names a taxpayer id or a bank detail: the whole file is refused. */
 export function refusedHeader(h: string): boolean {
@@ -83,6 +83,10 @@ export const looksLikeAccount = (v: string) => { const d = v.replace(/[\s-]/g, '
  *  neither a phone nor a payment handle, a phone-shaped value may as well be
  *  an account, so it is refused too. */
 const digitsLikeAccount = (v: string) => /^\d{8,17}$/.test(v.replace(/[\s-]/g, ''));
+/** A run of 8 or more digits anywhere in a cell, single spaces allowed
+ *  between groups ("Clarinet, 12345678", "acct 0045 1234 5678"). Any other
+ *  mark ends a run, so a ZIP+4 (30303-1234) or a date (12/11/2026) is not one. */
+const digitRun = (v: string) => (v.match(/\d+(?: \d+)*/g) ?? []).some(run => run.replace(/ /g, '').length >= 8);
 
 type Field =
   | 'name' | 'first' | 'last' | 'preferredName' | 'instrument' | 'doubles' | 'section' | 'seat' | 'partSeat'
@@ -99,7 +103,7 @@ export function fieldFor(raw: string): Field {
   if (/handle|zelle|venmo|paypal|pay\s*(to|id)/.test(h)) return 'payHandle';
   if (/w-?9/.test(h)) return 'w9';
   if (/emergency/.test(h)) return /phone|cell|mobile|tel|number/.test(h) ? 'emergencyPhone' : 'emergencyName';
-  if (/goes\s*by|preferred|nick\s*name/.test(h)) return 'preferredName';
+  if (/goes\s*by|preferred\s*name|nick\s*name/.test(h)) return 'preferredName';
   if (/^(full\s*)?name$|^player$|^musician$/.test(h)) return 'name';
   if (/first\s*name|^first$|given/.test(h)) return 'first';
   if (/last\s*name|^last$|surname|family/.test(h)) return 'last';
@@ -128,12 +132,13 @@ const LABEL: Record<Field, string> = {
 };
 
 /** "3", "Part 3", "Stand 2, inside" (the Roster CSV's own words, seatLabel)
- *  as a seat number. Strings sit two to a stand, outside first. */
+ *  as a seat number from 1 to 99. Strings sit two to a stand, outside first. */
+const seatInRange = (n: number) => (n >= 1 && n <= 99 ? n : undefined);
 function seatOf(v: string): number | undefined {
   const n = /^(?:part\s*)?(\d+)$/i.exec(v);
-  if (n) return Number(n[1]) >= 1 ? Number(n[1]) : undefined;
+  if (n) return seatInRange(Number(n[1]));
   const s = /^stand\s*(\d+)\s*,?\s*(outside|inside)?$/i.exec(v);
-  return s && Number(s[1]) >= 1 ? Number(s[1]) * 2 - (s[2]?.toLowerCase() === 'inside' ? 0 : 1) : undefined;
+  return s ? seatInRange(Number(s[1]) * 2 - (s[2]?.toLowerCase() === 'inside' ? 0 : 1)) : undefined;
 }
 
 const SUFFIX = /^(jr|sr|ii|iii|iv)\.?$/i;
@@ -146,7 +151,7 @@ function wholeSurname(typed: string): string | null {
   if (typed.includes(',') || parts.length < 3) return null;
   let i = parts.length - 1;
   if (SUFFIX.test(parts[i])) i--;
-  while (i > 1 && PARTICLE.test(parts[i - 1])) i--;
+  while (i > 1 && PARTICLE.test(parts[i - 1].toLowerCase())) i--;
   return i === parts.length - 1 ? null : `${parts.slice(i).join(' ')}, ${parts.slice(0, i).join(' ')}`;
 }
 
@@ -206,11 +211,20 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
     out.refused = `The payment handle in ${handleAt} looks like a bank account number. The Hub never stores those. Use a Zelle email or phone, or a Venmo or PayPal name, and import again.`;
     return out;
   }
-  // Under any other heading too ("Notes", "Info"): a bank number never lands
-  // in `extra`, where nothing would show it. Only a phone column (and a
-  // payment handle, checked above, which may be a Zelle phone) may hold a
-  // phone-shaped number.
-  const acctAt = where((c, i) => fields[i] !== 'phone' && fields[i] !== 'emergencyPhone' && fields[i] !== 'payHandle' && digitsLikeAccount(c));
+  // A phone column may hold a phone number (10 or 11 digits), never other long digits.
+  const phoneCol = (i: number) => fields[i] === 'phone' || fields[i] === 'emergencyPhone';
+  const phoneAt = where((c, i) => phoneCol(i) && looksLikeAccount(c));
+  if (phoneAt) {
+    out.refused = `The phone number in ${phoneAt} looks like a bank account number. The Hub never stores those. Remove it and import again.`;
+    return out;
+  }
+  // Under any other heading too ("Notes", "Info", "Doubles", "Seat"): a bank
+  // number never lands in `extra`, where nothing would show it, as the whole
+  // cell or as a run of digits inside it. Only a phone column (and a payment
+  // handle, checked above, which may be a Zelle phone) may hold a
+  // phone-shaped number. An email address may hold a long digit run.
+  const acctAt = where((c, i) => !phoneCol(i) && fields[i] !== 'payHandle'
+    && (digitsLikeAccount(c) || (digitRun(c) && !(fields[i] === 'email' && c.includes('@')))));
   if (acctAt) {
     out.refused = `The cell in ${acctAt} looks like a bank account number. The Hub never stores those. Remove it and import again.`;
     return out;
@@ -276,9 +290,13 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
     });
     if (!p.name && first && last) p.name = `${last}, ${first}`;
     if (!p.name) {
+      // A section heading holds column A and nothing else, but for the
+      // sheet's "seated/needed" count under Part/Seat ("2/3"). A row with a
+      // missing name and anything else in it is a player left out, said.
       const a = (cells[0] ?? '').trim();
-      if (sectionRows && a) heading = a;
-      else out.skipped.push(`${at}: no name`);
+      const onlyA = cells.every((c, i) => i === 0 || !(c ?? '').trim() || (fields[i] === 'partSeat' && /^\d+\s*\/\s*\d+$/.test((c ?? '').trim())));
+      if (sectionRows && a && onlyA) heading = a;
+      else out.skipped.push(`${at} has no name`);
       return;
     }
     const key = nameKey(p.name);
@@ -315,19 +333,19 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
 export type ImportConcert = { id: string; date: string; ensembleIds: string[] };
 
 /**
- * The contract draft's shape for a person, or null when they have no fee or
- * no concert was picked. The draft names that one concert, the same shape
- * "+ Add player" and the sheet write, so it calls the player to that concert
- * and the rehearsals leading up to it (contractCovers), never to every
- * service of the ensemble forever.
+ * The contract draft's shape for a person, or null when they have no fee, are
+ * archived, or no concert was picked. The draft names that one concert, the
+ * same shape "+ Add player" and the sheet write, so it calls the player to
+ * that concert and the rehearsals leading up to it (contractCovers), never to
+ * every service of the ensemble forever. Only an Instrument makes it a chair:
+ * a section heading may name a crew as well as a section.
  */
 export function draftContractFor(p: ImportPerson, concert: ImportConcert | null) {
-  if (p.feeCents == null || !concert) return null;
+  if (p.feeCents == null || !concert || p.status === 'Inactive') return null;
   const podium = /conductor|director/i.test(p.position ?? '');
-  const plays = p.instrument || p.section;
   return {
-    category: podium ? 'podium' as const : plays ? 'chair' as const : 'staff' as const,
-    position: p.position || (podium ? 'Conductor' : plays ? (p.status === 'SubList' ? 'Substitute' : 'Section') : 'Staff'),
+    category: podium ? 'podium' as const : p.instrument ? 'chair' as const : 'staff' as const,
+    position: p.position || (podium ? 'Conductor' : p.instrument ? (p.status === 'SubList' ? 'Substitute' : 'Section') : 'Staff'),
     baseRateCents: p.feeCents,
     baseRateBasis: p.services ? 'per-service' as const : 'flat' as const,
     ...(p.services ? { baseRateQuantity: p.services } : {}),
