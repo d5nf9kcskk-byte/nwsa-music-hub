@@ -4,8 +4,9 @@ Approved by Grant on 2026-11-25 (option A, all six default answers). The plan
 and its clickable mockup live outside the repo, in Grant's Hub App plan folder
 (`2026-11-25_personnel-sheet-sync.html`). This file is the part of it that is
 built here: the screen and the concert link. Steps 3 to 5 (the link to the
-personnel manager's Google Sheet) come later and need Grant: the Sheets API
-turned on in `aisymphony-hub`, and a copy of the sheet to test on.
+personnel manager's Google Sheet) came later; that they "come later and
+need Grant" is history. Steps 3 and 4 are below, and setting up a workbook
+is in `docs/aiso-setup.md`, "The personnel sheet".
 
 Nothing about a real player is in this repo. The sheet's real names, emails
 and fees stay in the sheet. Fixtures are invented people.
@@ -349,12 +350,12 @@ ceiling, and the heartbeat's own uncounted lane.
 ## Doubling and cartage (2026-11-29, #doubling)
 
 Grant, 2026-11-29: "there needs to be the possibility of have someone in 2
-different sections ... Missy is listed as Piccolo but she will also double on
-flute for some pieces ... doubling can incur more fee. Also cartage is another
-expense, like for harp, percussion ... Make sure it also goes both ways."
-His answers on how the sheet shows it: a second row in the other section; the
-doubling extra on that second row's Pay; a new Cartage column; the doubling
-fee typed each time (no usual amount).
+different sections ... [a piccolo player] is listed as Piccolo but she will
+also double on flute for some pieces ... doubling can incur more fee. Also
+cartage is another expense, like for harp, percussion ... Make sure it also
+goes both ways." His answers on how the sheet shows it: a second row in the
+other section; the doubling extra on that second row's Pay; a new Cartage
+column; the doubling fee typed each time (no usual amount).
 
 **In the Hub.** A player's roster section stays their first seat. On the
 player card, "Also plays in" adds a seat in another section for THIS concert,
@@ -466,8 +467,9 @@ in shape (`ADAPTERS` became `areaFor()` beside the concert roster).
   Cancelled** (Grant), and the row comes back reading Cancelled; typing
   Scheduled into Status brings it back. Every sheet edit that moves a date,
   time, room or status leaves the app's own change receipt
-  (`changeReceipt()`, imported from `changePlan.ts`), so "Back to normal"
-  works on it. A row typed in is a new event (Rehearsal and Scheduled unless
+  (`changeReceipt()`, imported from `changePlan.ts`), which keeps what the
+  event said before. (Written when "Back to normal" was planned here; AISO
+  has no Change a Day, so no screen offers it.) A row typed in is a new event (Rehearsal and Scheduled unless
   the row says otherwise) on the orchestra. An event deleted in the Hub
   loses its row; one moved into another season moves to that season's tab.
 - **Both**: an EMPTY tab is filled by the Hub, headings first. A row
@@ -504,8 +506,11 @@ Sheets: links written as the Personnel screen writes them, first passes, both di
 skip, rows, refusals, the Hub tab, Sheet1 untouched). Both emulator proofs
 now run under `npx tsx --import ./scripts/vite-defines-shim.mjs`.
 
-Not live yet: deploying the functions, the rules and the new workbook
-script to `aisymphony-hub` waits for Grant's yes.
+History (Nov 2026): "not live yet, waiting for Grant's yes" was true when
+this was written. The functions and the rules have since been deployed to
+`aisymphony-hub`, and the workbook script was proven live on a test copy
+(above). Setting up a workbook is in `docs/aiso-setup.md`, "The personnel
+sheet".
 
 ## Tab-per-area decisions (Grant, 2026-11-25: "Yes, A + defaults")
 

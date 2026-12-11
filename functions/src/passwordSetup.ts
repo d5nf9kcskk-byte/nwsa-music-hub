@@ -258,6 +258,9 @@ function renderMail(email: string, org: MailOrg, subject: string, body: Para[]):
 /** Which phones can run the Hub, in every email with a password link (#23). */
 export const PHONES_LINE = 'The Hub needs an iPhone with iOS 16.4 or newer, or an Android phone with a current version of Chrome. If your phone is older, please update it first.';
 
+/** How to put the Hub on the Home Screen, in an invitation. */
+export const INSTALL_LINE = 'Then put the Hub on your Home Screen so it stays signed in. iPhone: in Safari, tap the menu button beside the address bar (three dots or three lines), then Share, then Add to Home Screen (if it is not in the list, tap View More first), then Add. Android: in Chrome, tap the menu (three dots, top right), then Add to Home screen, then Install.';
+
 export function buildSetupMail(email: string, link: string, org: MailOrg, invite = false): MailDoc {
   const { appName, hubAt } = org;
   if (invite) {
@@ -266,7 +269,8 @@ export function buildSetupMail(email: string, link: string, org: MailOrg, invite
       'Open this link and choose your password:',
       { link },
       // Install coaching (#member-sign-in): the Home Screen app keeps its own sign-in.
-      'Then put the Hub on your Home Screen so it stays signed in. iPhone: in Safari tap Share, then Add to Home Screen. Android: in Chrome tap ⋮, then Install app.',
+      // The menus as they are in iOS 26 Safari and current Android Chrome (Dec 2026).
+      INSTALL_LINE,
       PHONES_LINE,
       'To reach the office once you are in, use Messages.',
       `The link works once, for ${INVITE_LIFETIME_MS / DAY_MS} days. After that, go to ${hubAt} and tap "Set up or reset my password". You are getting this email because the office added you to the Hub.`,

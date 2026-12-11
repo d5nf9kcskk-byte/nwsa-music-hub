@@ -7,12 +7,18 @@
  * signed-out visitor's request could be answered from it. Each record is
  * keyed by the signed-in account AND the members-only Storage path, and the
  * whole database is deleted on sign-out (`clearParts`), so a signed-out
- * device keeps no parts. Pinned by partStore.selfcheck.ts.
+ * device keeps no parts. Two stores under the same keys: the bytes, and a
+ * small record per part that the list reads instead (`listParts`).
+ * Pinned by partStore.selfcheck.ts.
  */
 
 export const PARTS_DB = 'hub-member-parts';
 const STORE = 'parts';
+/** One small record per part, beside its bytes, so drawing the list never
+ *  reads a PDF (version 2; version 1 kept the bytes only). */
+const META = 'meta';
 
+/** What the player page lists: everything about a kept part except its bytes. */
 export interface StoredPart {
   key: string;
   uid: string;
@@ -21,8 +27,15 @@ export interface StoredPart {
   pieceTitle: string;
   sha256: string;
   savedAt: number;
+}
+
+/** A kept part with its bytes (getPart): what the reader opens. */
+export interface KeptPart extends StoredPart {
   bytes: Uint8Array;
 }
+
+const metaOf = ({ key, uid, path, label, pieceTitle, sha256, savedAt }: StoredPart): StoredPart =>
+  ({ key, uid, path, label, pieceTitle, sha256, savedAt });
 
 /** The ONE key a stored part lives under. Refuses anything that is not a members-only part. */
 export function partKey(uid: string, path: string): string {
@@ -44,22 +57,50 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(d, b => b.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * Every connection closes itself when another tab upgrades or deletes the
+ * database, so it never holds them up. A tab still on the old app (which has
+ * no such hook) holding version 1 blocks the upgrade: that is refused at once,
+ * so the caller downloads the part instead of waiting, and the connection that
+ * opens once the old tab lets go is closed rather than kept.
+ */
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(PARTS_DB, 1);
-    req.onupgradeneeded = () => { req.result.createObjectStore(STORE, { keyPath: 'key' }); };
-    req.onsuccess = () => resolve(req.result);
+    const req = indexedDB.open(PARTS_DB, 2);
+    let blocked = false;
+    req.onblocked = () => { blocked = true; reject(new Error('the parts store is held by another tab')); };
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'key' });
+      if (db.objectStoreNames.contains(META)) return;
+      // A device on version 1 lists what it already keeps, read once here.
+      const meta = db.createObjectStore(META, { keyPath: 'key' });
+      const cursor = req.transaction!.objectStore(STORE).openCursor();
+      cursor.onsuccess = () => {
+        const c = cursor.result;
+        if (!c) return;
+        meta.put(metaOf(c.value as KeptPart));
+        c.continue();
+      };
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => db.close();
+      if (blocked) db.close(); else resolve(db);
+    };
     req.onerror = () => reject(req.error);
   });
 }
 
-async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+/** One transaction over both stores, settled once it commits. */
+async function run<T>(mode: IDBTransactionMode, fn: (t: IDBTransaction) => IDBRequest<T> | void): Promise<T> {
   const db = await open();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const req = fn(db.transaction(STORE, mode).objectStore(STORE));
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      const t = db.transaction([STORE, META], mode);
+      const req = fn(t);
+      t.oncomplete = () => resolve(req ? req.result : (undefined as T));
+      t.onerror = t.onabort = () => reject(t.error);
     });
   } finally {
     db.close();
@@ -67,24 +108,60 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 }
 
 export const getPart = (uid: string, path: string) =>
-  run<StoredPart | undefined>('readonly', s => s.get(partKey(uid, path)));
+  run<KeptPart | undefined>('readonly', t => t.objectStore(STORE).get(partKey(uid, path)));
 
+/** The list: the small records only, never the bytes. */
 export async function listParts(uid: string): Promise<StoredPart[]> {
-  const all = await run<StoredPart[]>('readonly', s => s.getAll());
+  const all = await run<StoredPart[]>('readonly', t => t.objectStore(META).getAll());
   return all.filter(p => p.uid === uid);
 }
 
-export async function putPart(uid: string, part: Omit<StoredPart, 'key' | 'uid' | 'savedAt' | 'sha256'>): Promise<StoredPart> {
-  const rec: StoredPart = { ...part, key: partKey(uid, part.path), uid, savedAt: Date.now(), sha256: await sha256Hex(part.bytes) };
-  await run('readwrite', s => s.put(rec));
+export async function putPart(uid: string, part: Omit<KeptPart, 'key' | 'uid' | 'savedAt' | 'sha256'>): Promise<KeptPart> {
+  const rec: KeptPart = { ...part, key: partKey(uid, part.path), uid, savedAt: Date.now(), sha256: await sha256Hex(part.bytes) };
+  await run('readwrite', t => { t.objectStore(STORE).put(rec); t.objectStore(META).put(metaOf(rec)); });
   // Ask the browser not to evict it under storage pressure; a refusal is fine.
   void navigator.storage?.persist?.().catch(() => {});
   return rec;
 }
 
 /** One kept part, gone (a part the office no longer posts, removed by hand). */
-export const deletePart = (uid: string, path: string) =>
-  run<undefined>('readwrite', s => s.delete(partKey(uid, path)));
+export function deletePart(uid: string, path: string): Promise<void> {
+  const key = partKey(uid, path);
+  return run('readwrite', t => { t.objectStore(STORE).delete(key); t.objectStore(META).delete(key); });
+}
+
+/**
+ * A part's bytes from the Hub's answer, telling `onProgress` the share
+ * downloaded so far (0 to 1) when the answer gives its length. With no
+ * length, or no stream to read, it reads the whole answer and says nothing.
+ * With a length, the bytes land in one buffer of that size as they arrive
+ * (one copy of the part in memory, not two), which grows if more come.
+ */
+export async function readPart(res: Response, onProgress: (done: number) => void): Promise<Uint8Array> {
+  const total = Number(res.headers.get('content-length')) || 0;
+  if (!total || !res.body) return new Uint8Array(await res.arrayBuffer());
+  const reader = res.body.getReader();
+  let out = new Uint8Array(total);
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (got + value.length > out.length) {
+      const more = new Uint8Array(Math.max(out.length * 2, got + value.length));
+      more.set(out.subarray(0, got));
+      out = more;
+    }
+    out.set(value, got);
+    got += value.length;
+    onProgress(Math.min(got / total, 1));
+  }
+  // A copy only when the length was wrong, so what is kept is exactly the part.
+  return got === out.length ? out : out.slice(0, got);
+}
+
+/** What a part's button says while it downloads: "Opening…", then "Opening… 40%". */
+export const openingLabel = (done?: number): string =>
+  done === undefined ? 'Opening…' : `Opening… ${Math.floor(Math.min(Math.max(done, 0), 1) * 100)}%`;
 
 /**
  * The player this device last saw the Hub let in, by sign-in account id
@@ -133,15 +210,25 @@ export async function removalConfirmed(
   return true;
 }
 
-/** Sign-out: every stored part, every account, and the remembered player, gone. Resolves even if the browser blocks it. */
-export function clearParts(): Promise<void> {
+/** How long sign-out waits for the parts to be deleted before it goes on. */
+export const CLEAR_LIMIT_MS = 5000;
+
+/**
+ * Sign-out: every stored part, every account, and the remembered player, gone.
+ * Resolves once the database is deleted. Another tab's connection closes itself
+ * when asked (open), so a wait is rare; a tab that will not let go holds it up
+ * for `limitMs` at most, and the delete still happens once that tab lets go.
+ */
+export function clearParts(limitMs = CLEAR_LIMIT_MS): Promise<void> {
   forgetMember();
   return new Promise(resolve => {
+    const timer = setTimeout(resolve, limitMs);
+    const done = () => { clearTimeout(timer); resolve(); };
     try {
       const req = indexedDB.deleteDatabase(PARTS_DB);
-      req.onsuccess = req.onerror = req.onblocked = () => resolve();
+      req.onsuccess = req.onerror = done;
     } catch {
-      resolve();
+      done();
     }
   });
 }

@@ -40,14 +40,16 @@ jobs:
       - name: Repair submission docs from Storage
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          APPLY: ${{ inputs.apply }}
+          ASSIGNMENT_IDS: ${{ inputs.assignment_ids }}
         run: |
           set -euo pipefail
           ARGS=()
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.apply }}" = "true" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "${APPLY:-}" = "true" ]; then
             ARGS+=(--apply)
           fi
-          # shellcheck disable=SC2206
-          IDS=(${{ inputs.assignment_ids }})
+          # Split on spaces only; the ids are never run as code.
+          read -r -a IDS <<< "${ASSIGNMENT_IDS:-}"
           for id in "${IDS[@]+"${IDS[@]}"}"; do
             [ -n "$id" ] && ARGS+=(--assignment "$id")
           done
