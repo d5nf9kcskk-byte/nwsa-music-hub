@@ -123,7 +123,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-10',
     bullets: [
       'Personnel → Parts: the list of players shows each one’s section and seat, and a box at the top finds a player by name, instrument or part.',
-      'Two people changing parts at the same time no longer undo each other: each save changes only the part it names.',
+      'Saving a part change no longer overwrites another editor’s change.',
       'Linking the personnel sheet now shows the Hub’s address to share the sheet with, with a Copy button, in four short steps.',
     ],
   }, {

@@ -73,18 +73,20 @@ const commit = (who, writes) => fetch(`${base}:commit`, {
  * runTransaction sends it: it reads the concert's record, then commits
  * `partHolders` (and the stamps) with an update mask, on the precondition that
  * the record is still the version it read (the SDK's transactions are
- * optimistic: no server-side transaction id, a version check instead).
+ * optimistic: no server-side transaction id, a version check instead). A
+ * record that does not exist yet is read as missing and created on the
+ * precondition that it still does not exist, as the SDK does.
  * Answers the first refusal, or the commit's status.
  */
 const partTx = async (who, path, partHolders) => {
   const headers = { 'Content-Type': 'application/json', ...(token[who] ? { Authorization: `Bearer ${token[who]}` } : {}) };
   const read = await fetch(`${base}${path}`, { headers });
-  if (!read.ok) return read.status;
-  const { updateTime } = await read.json();
+  if (!read.ok && read.status !== 404) return read.status;
+  const currentDocument = read.ok ? { updateTime: (await read.json()).updateTime } : { exists: false };
   const fields = { partHolders, updatedAt: 1, updatedBy: who, updatedByRole: 'director' };
   return fetch(`${base}:commit`, {
     method: 'POST', headers,
-    body: JSON.stringify({ writes: [{ update: { name: docName(path), ...body(fields) }, updateMask: { fieldPaths: Object.keys(fields) }, currentDocument: { updateTime } }] }),
+    body: JSON.stringify({ writes: [{ update: { name: docName(path), ...body(fields) }, updateMask: { fieldPaths: Object.keys(fields) }, currentDocument }] }),
   }).then(r => r.status);
 };
 const put = (path, o, at) => ({ update: { name: docName(path), ...body(o) }, ...(at ? { updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] } : {}) });
@@ -270,6 +272,14 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} saves one part change in a transaction beside 30 concert chairs and 20 principals`, 'allow',
     partTx(who, cp1, [{ pieceId: 'mozart', label: 'Clarinet 1', personnelIds: ['p2'] }, { pieceId: 'mozart', label: 'Horn 3', personnelIds: ['p4'] }]));
   await expect(`${who} cannot store part changes as text in a transaction`, 'deny', partTx(who, cp1, 'Horn 3 to p4'));
+  // The first part change on a concert nobody has set up yet: the record does
+  // not exist, the event does, and the transaction creates it.
+  await adminDb.doc('concertPersonnel/concert-1').delete();
+  await expect(`${who} creates the concert's record with its first part change in a transaction`, 'allow',
+    partTx(who, cp1, [{ pieceId: 'mozart', label: 'Horn 3', personnelIds: ['p4'] }]));
+  const created = (await adminDb.doc('concertPersonnel/concert-1').get()).data();
+  await expect(`${who}'s transaction stored exactly that part change`, 'allow',
+    Promise.resolve(created?.partHolders?.length === 1 && created.partHolders[0].label === 'Horn 3' ? 200 : 403));
   await reset(concert);
   await expect(`${who} cannot store 601 part changes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: Array.from({ length: 601 }, (_, i) => ({ pieceId: 'mozart', label: `Part ${i}`, personnelIds: [] })) }));
   await expect(`${who} reads part changes back`, 'allow', call(who, 'GET', '/concertPersonnel/concert-1'));

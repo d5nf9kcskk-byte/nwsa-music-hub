@@ -165,7 +165,7 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
     const today = todayStr();
     const out: ResultGroup[] = [];
 
-    // Events — upcoming first among equal scores. A personnel org also reads
+    // Events: upcoming first among equal scores. A personnel org also reads
     // the words a player looks for the night before (#player-search): the
     // notes, the dress, the address and the call time.
     const evs = rankMatches(events, q, e => (__ORG_PERSONNEL__

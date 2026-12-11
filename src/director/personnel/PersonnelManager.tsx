@@ -445,7 +445,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           holders={partHolders}
           draftIds={new Set(led.people.filter(p => concertContract(p.id)?.status === 'Draft').map(p => p.id))}
           nameOf={id => personnel.find(p => p.id === id)?.name ?? 'Someone no longer on the roster'}
-          onSave={change => void savePartHolder(concert.id, change)}
+          onSave={change => savePartHolder(concert.id, change)}
         />
       )}
 
@@ -862,9 +862,15 @@ function SheetLink({ link, onLink, folded }: {
   const [unlinking, setUnlinking] = useState(false);
   const [url, setUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
   const shareWith = ORG.sheetShareWith;
   const copyShareWith = () => {
-    if (shareWith) void navigator.clipboard?.writeText(shareWith).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => { /* the address is on screen to select */ });
+    if (shareWith) void navigator.clipboard?.writeText(shareWith).then(() => {
+      setCopied(true);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 1500);
+    }, () => { /* the address is on screen to select */ });
   };
   const spreadsheetId = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,100})/.exec(url)?.[1] ?? '';
   // The tab on screen is the one after '#'; '?gid=' can still name the tab the sheet opened on.

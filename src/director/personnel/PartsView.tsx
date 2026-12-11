@@ -3,7 +3,8 @@ import { displayName } from '../../shared/personName';
 import { instrumentFamily } from '../../shared/instrumentFamily';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
-import { bySeat, pieceParts, sheetMatches, sheetSeat, type PartChange, type PartRow } from './partAssignment';
+import { bySeat, pieceParts, sheetMatches, sheetSeat, PART_NOT_SAVED, PART_SAVE_MS, type PartChange, type PartRow } from './partAssignment';
+import { reportWriteError, whenQueued } from '../writeStatus';
 import type { DoubleSeat } from './doubling';
 import type { PartHolder, Personnel, RepertoirePiece } from '../types';
 
@@ -20,8 +21,13 @@ import type { PartHolder, Personnel, RepertoirePiece } from '../types';
  * Each piece is worked out once per change to its inputs (`useMemo`): with
  * ninety players and twenty pieces, every render would otherwise run the part
  * matcher tens of thousands of times. A save sends ONE chair's change
- * (`PartChange`), which the hook applies to the list as stored.
+ * (`PartChange`), which the hook applies to the list as stored. Online it is
+ * refused rather than queued when the Hub does not answer: the sheet stays
+ * open with the reason, and a Remove that is refused goes to the save tray.
  */
+/** A refused part change, in the save tray. */
+const refused = (e: unknown) => reportWriteError(e instanceof Error ? e.message : PART_NOT_SAVED);
+
 /** A wind or brass chair is one player's: two on it is worth a look. Strings share. */
 const oneChair = (label: string) => ['woodwind', 'brass'].includes(instrumentFamily(label) ?? '');
 
@@ -34,7 +40,7 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
   /** Players whose contract for this concert is still a Draft: they do not see their parts yet. */
   draftIds: Set<string>;
   nameOf: (id: string) => string;
-  onSave: (change: PartChange) => void;
+  onSave: (change: PartChange) => Promise<void>;
 }) {
   const [editing, setEditing] = useState<{ pieceId: string; title: string; row: PartRow } | null>(null);
   const withParts = useMemo(() => pieces.filter(p => (p.memberParts ?? []).some(x => x.role !== 'score')), [pieces]);
@@ -82,13 +88,13 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
             {v.vanished.map(h => (
               <div key={h.label} className="pm-parts-warn">
                 A change for “{h.label}”, a part this piece no longer has.
-                <button className="pm-add" onClick={() => onSave({ pieceId: piece.id, label: h.label, ids: null })}>Remove</button>
+                <button className="pm-add" onClick={() => void onSave({ pieceId: piece.id, label: h.label, ids: null }).catch(refused)}>Remove</button>
               </div>
             ))}
             {v.books.map(h => (
               <div key={h.label} className="pm-parts-warn">
                 A change for the whole “{h.label}” book: {h.personnelIds.length ? h.personnelIds.map(id => displayName(nameOf(id))).join(', ') : 'nobody'}. It applies to each of its chairs without a change of its own.
-                <button className="pm-add" onClick={() => onSave({ pieceId: piece.id, label: h.label, ids: null })}>Remove</button>
+                <button className="pm-add" onClick={() => void onSave({ pieceId: piece.id, label: h.label, ids: null }).catch(refused)}>Remove</button>
               </div>
             ))}
             <ol className="pm-rows">
@@ -120,13 +126,17 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
           title={`${editing.title}: ${editing.row.chair}`}
           row={editing.row} people={people} nameOf={nameOf} chairsOf={views.get(editing.pieceId)?.chairsOf ?? new Map()}
           onClose={() => setEditing(null)}
-          onSave={ids => {
+          onSave={async ids => {
             const { row } = editing;
             const usual = row.usual.map(p => p.id);
             // Under a whole-file change, "Back to the usual" stores the usual players for this chair.
-            onSave(row.book
+            const save = onSave(row.book
               ? { pieceId: editing.pieceId, label: row.chair, ids: ids ?? usual, usualIds: null }
               : { pieceId: editing.pieceId, label: row.chair, ids, usualIds: usual });
+            // Online the save answers within PART_SAVE_MS, and a refusal keeps
+            // the sheet open (PartSheet shows it). Offline it is queued: close,
+            // and a late refusal goes to the save tray.
+            if (await whenQueued(save, PART_SAVE_MS + 2500) === 'queued') void save.catch(refused);
             setEditing(null);
           }}
         />
@@ -140,7 +150,7 @@ function PartSheet({ title, row, people, nameOf, chairsOf, onClose, onSave }: {
   title: string; row: PartRow; people: Personnel[]; nameOf: (id: string) => string;
   /** The chairs each player holds on this piece. */
   chairsOf: Map<string, string[]>;
-  onClose: () => void; onSave: (ids: string[] | null) => void;
+  onClose: () => void; onSave: (ids: string[] | null) => Promise<void>;
 }) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   const [ticked, setTicked] = useState(() => new Set([...row.holders.map(p => p.id), ...row.offConcert]));
@@ -151,12 +161,26 @@ function PartSheet({ title, row, people, nameOf, chairsOf, onClose, onSave }: {
   // Ninety players is a long list: a box narrows it by name, section, seat or chair.
   const [q, setQ] = useState('');
   const shown = list.filter(p => sheetMatches(p, chairsOf.get(p.id) ?? [], q));
+  // A ticked player the search hides is still saved: the header says so.
+  const hidden = list.filter(p => ticked.has(p.id) && !shown.includes(p)).length;
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
+  const save = async (ids: string[] | null) => {
+    setSaving(true);
+    setErr('');
+    try {
+      await onSave(ids);
+    } catch (e) {
+      setSaving(false);
+      setErr(e instanceof Error ? e.message : PART_NOT_SAVED);
+    }
+  };
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <span className="dir-drawer-title">{title}</span>
+          <span className="dir-drawer-title">{title}<small className="pm-parts-count">{ticked.size} selected{hidden ? `, ${hidden} hidden by the search` : ''}</small></span>
           <button className="dir-drawer-close" onClick={onClose} aria-label="Close">×</button>
         </div>
         <div className="dir-drawer-body">
@@ -182,9 +206,10 @@ function PartSheet({ title, row, people, nameOf, chairsOf, onClose, onSave }: {
             {!shown.length && q.trim() && <li className="pc-note">Nobody on this concert matches “{q.trim()}”.</li>}
           </ul>
         </div>
+        {err && <p className="pc-field-err pm-parts-err" role="alert">{err}</p>}
         <div className="dir-drawer-footer">
-          {row.stored && <button className="dir-btn dir-btn-ghost" onClick={() => onSave(null)}>Back to the usual</button>}
-          <button className="dir-btn dir-btn-primary" onClick={() => onSave([...ticked])}>Save</button>
+          {row.stored && <button className="dir-btn dir-btn-ghost" disabled={saving} onClick={() => void save(null)}>Back to the usual</button>}
+          <button className="dir-btn dir-btn-primary" disabled={saving} onClick={() => void save([...ticked])}>{saving ? 'Saving…' : 'Save'}</button>
         </div>
       </div>
     </div>

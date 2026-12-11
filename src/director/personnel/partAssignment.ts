@@ -122,6 +122,37 @@ export interface PartChange { pieceId: string; label: string; ids: string[] | nu
 export const applyPartChange = (holders: PartHolder[] | undefined, c: PartChange): PartHolder[] =>
   withPartHolders(holders, c.pieceId, c.label, c.ids, c.usualIds);
 
+export const PART_NOT_SAVED = 'Not saved: the Hub could not be reached. Try again.';
+
+/** How long an online part change waits for its transaction before it is refused. */
+export const PART_SAVE_MS = 10_000;
+
+/**
+ * Save one part change. A device that says it is offline queues the plain
+ * write (`queued`, the list on screen with this change), which Firestore
+ * sends when the signal is back. Online the change goes ONLY through the
+ * transaction: any failure, or no answer within `ms` (a dead network leaves
+ * runTransaction waiting with no limit of its own), is refused with
+ * PART_NOT_SAVED and never followed by the queued write, which would write
+ * the whole list from the screen over another editor's change.
+ */
+export async function savePartChange(
+  steps: { queued: () => Promise<void>; transaction: () => Promise<void> }, online: boolean, ms = PART_SAVE_MS,
+): Promise<void> {
+  if (!online) return steps.queued();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      steps.transaction(),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(PART_NOT_SAVED)), ms); }),
+    ]);
+  } catch {
+    throw new Error(PART_NOT_SAVED);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** A player's line on the Parts sheet: section, then seat ("Horn, Part 3"),
  *  so two horns can be told apart by chair. */
 export const sheetSeat = (p: Pick<Personnel, 'section' | 'instrument' | 'seat'>): string =>

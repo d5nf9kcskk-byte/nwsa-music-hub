@@ -256,6 +256,9 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   assert(/const shareWith = ORG\.sheetShareWith;/.test(mgr) && /<code className="pm-sheet-addr">\{shareWith\}<\/code>/.test(steps)
     && /navigator\.clipboard\?\.writeText\(shareWith\)/.test(mgr) && /onClick=\{copyShareWith\}>\{copied \? 'Copied' : 'Copy'\}<\/button>/.test(steps),
   'step 1 shows the address from org config with a Copy button');
+  assert(/useEffect\(\(\) => \(\) => clearTimeout\(copiedTimer\.current\), \[\]\);/.test(mgr)
+    && /copiedTimer\.current = setTimeout\(\(\) => setCopied\(false\), 1500\);/.test(mgr) && !/setTimeout\(\(\) => setCopied\(false\), 1500\); \}/.test(mgr),
+  'the Copied reset timer is kept in a ref and cleared when the form goes away');
   assert(!/\u2014/.test(form), 'no em dash in the sheet link form');
   assert(form.indexOf('pm-sheet-err') < form.indexOf('pm-sheet-steps'), 'a wrong address is said under the box, above the steps');
 }

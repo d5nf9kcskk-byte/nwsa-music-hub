@@ -457,6 +457,8 @@ span.pm-fill { cursor: default; }
 /* The sheet that picks who plays a chair: a filter box, then names that wrap
    rather than lose their seat behind an ellipsis. */
 .pm-parts-filter { width: 100%; margin: 4px 0 8px; }
+.pm-parts-count { display: block; font-size: 13px; font-weight: 500; color: var(--dir-text-muted); }
+.pm-parts-err { margin: 0; padding: 8px 16px 0; }
 .pm-parts-sheet .pm-name { white-space: normal; overflow: visible; }
 /* Pieces first, each opens downward (#parts-accordion). A <details> is not a
    reliable grid container in every engine, so it is a block with spacing. */

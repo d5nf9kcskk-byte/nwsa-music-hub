@@ -10,7 +10,7 @@ import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
 import { FIXTURE_CONCERT_PERSONNEL } from './fixturesAdult';
 import { fxPatch, fxApply, useFxVersion } from '../personnel/fixtureWrites';
-import { applyPartChange, type PartChange } from '../personnel/partAssignment';
+import { applyPartChange, savePartChange, type PartChange } from '../personnel/partAssignment';
 
 /**
  * The concert link (#aiso-personnel, docs/aiso-personnel-screen.md): one doc
@@ -78,7 +78,8 @@ export function useConcertPersonnel() {
    *  people editing Parts drop the other's change. Instead a transaction
    *  reads the concert's doc and replaces only that piece and label's entry.
    *  A transaction cannot run offline: then the change goes onto the list on
-   *  screen and is queued, as every save here is. */
+   *  screen and is queued. Online, a failure or a slow answer is refused,
+   *  never queued (savePartChange in partAssignment.ts); the caller shows it. */
   async function savePartHolder(eventId: string, change: PartChange) {
     const next = (cur: PartHolder[] | undefined) => applyPartChange(cur, change)
       .map(h => ({ pieceId: h.pieceId, label: h.label, personnelIds: [...new Set(h.personnelIds)] }));
@@ -86,11 +87,13 @@ export function useConcertPersonnel() {
     if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, { partHolders: next(onScreen) }); return; }
     const dbRef = db;
     const ref = doc(dbRef, 'concertPersonnel', eventId);
-    const queued = () => setDoc(ref, { partHolders: next(onScreen), ...stamps() }, { merge: true });
-    await trackWrite('Part change', () => (navigator.onLine === false ? queued() : runTransaction(dbRef, async tx => {
-      const stored = (await tx.get(ref)).data() as ConcertPersonnel | undefined;
-      tx.set(ref, { partHolders: next(stored?.partHolders), ...stamps() }, { merge: true });
-    }).catch((e: { code?: string }) => (e?.code === 'unavailable' ? queued() : Promise.reject(e)))));
+    await savePartChange({
+      queued: () => setDoc(ref, { partHolders: next(onScreen), ...stamps() }, { merge: true }),
+      transaction: () => runTransaction(dbRef, async tx => {
+        const stored = (await tx.get(ref)).data() as ConcertPersonnel | undefined;
+        tx.set(ref, { partHolders: next(stored?.partHolders), ...stamps() }, { merge: true });
+      }),
+    }, navigator.onLine !== false);
   }
 
   /** Mark (or, with null, clear) a section's principal on this concert
