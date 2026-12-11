@@ -143,7 +143,7 @@ process.env.SHEETS_API_BASE = `http://127.0.0.1:${server.address().port}`;
 process.env.SHEETS_TEST_TOKEN = 'test-token';
 
 const db = getFirestore(initializeApp({ projectId: PROJECT }));
-const { pushLink, ring, stamp, linkChanged } = await import('../functions/src/sheetPush.ts');
+const { pushLink, pushAll, ring, stamp, linkChanged } = await import('../functions/src/sheetPush.ts');
 const { doorbell, runKick, HEARD, ringKey } = await import('../functions/src/sheetDoorbell.ts');
 const KEY = ringKey(SHEET, GID);
 // The doorbell as the workbook rings it, then its background pass as the
@@ -517,6 +517,62 @@ const ians = cgrid.filter(r => r[2] === 'Ian Yates' || r[2] === 'Yates, Ian').le
 check(`a copied Declined row in another section: one row for Ian, still on the concert (${ians} rows; ${note})`,
   ians === 1 && (await db.doc('contracts/kIan').get()).data().status === 'Sent' && /cannot take/.test(note));
 check('and his row and Zoe\'s take this concert\'s colors (nobody has said yes yet)', [rowOf2('pIan'), rowOf2('pZoe')].every(r => r > 0 && JSON.stringify(cbg[r][2]) === JSON.stringify(LAV)));
+
+// 14. The after-concert cleanup (scripts/aiso-after-concert.mjs, #aiso-retention)
+//     never empties a concert's tab. While anything on it is kept, the tab stays
+//     linked and whole; once everything on it can go, the tab is unlinked before
+//     the first delete, and no pass writes to it again.
+const cleanup = await import('./aiso-after-concert.mjs');
+const { contractTotalCents } = await import('../src/director/personnel/contractMoney.ts');
+const SPRING = 'concertRoster__spring', THROUGH = '2026-12-06';
+const plan13 = async filed => cleanup.planCleanup(await cleanup.readAll(db), THROUGH, cleanup.cutFor(THROUGH), filed);
+const springKs = async () => (await db.collection('contracts').where('eventIds', 'array-contains', 'spring').get()).docs;
+const fast = { waitMs: 300, pollMs: 50 };
+await db.doc('events/spring').update({ date: '2026-12-05' }); // spring is over
+await pushLink(db, SPRING);
+const openTab = JSON.stringify(grid);
+let p13 = await plan13('2025');
+check('spring is over but nobody on it is paid: its tab stays linked and nothing on it is deleted',
+  !p13.unlink.length && !p13.tabs.length && !p13.del.contracts.some(k => k.eventIds?.includes('spring')) && !p13.del.concertPersonnel.length);
+await cleanup.applyPlan(db, p13, FieldValue, fast);
+note = await pushLink(db, SPRING);
+check(`after that cleanup the tab is unchanged and still syncs (${note})`, JSON.stringify(grid) === openTab && /^Up to date/.test(note));
+const springCount = (await springKs()).length;
+// Everyone paid in 2026, one player a cent short: part paid settles nothing.
+const pay = (k, cents) => db.collection('payments').add({ contractId: k.id, personnelId: k.data().personnelId, amountCents: cents, paidOn: '2026-12-06', method: 'check' });
+const springAll = await springKs();
+for (const [i, k] of springAll.entries()) await pay(k, contractTotalCents(k.data()) - (i ? 0 : 1));
+p13 = await plan13('2026');
+check(`all paid in 2026 but one a cent short, 2026 filed: still kept, still linked (${p13.kept.notPaid} not paid in full)`,
+  springAll.length > 1 && !p13.unlink.length && !p13.del.contracts.length && !p13.del.payments.length && p13.kept.notPaid === 1);
+await pay(springAll[0], 1);
+await pushLink(db, SPRING);
+const paidTab = JSON.stringify(grid);
+p13 = await plan13(null);
+check('everyone paid in 2026, 2026 not filed: still kept, still linked', !p13.unlink.length && !p13.del.contracts.length && !p13.del.payments.length);
+p13 = await plan13('2026');
+check(`2026 filed: spring closes, its tab first in line (${p13.unlink.map(l => l.id)})`, p13.unlink.map(l => l.id).join() === SPRING
+  && p13.del.contracts.filter(k => k.eventIds?.includes('spring')).length === springCount && p13.del.concertPersonnel.some(c => c.id === 'spring'));
+// A pass still running on the tab when the cleanup starts: unlinked, then nothing else.
+const springLink = (await db.doc(`sheetLinks/${SPRING}`).get()).data();
+await db.doc(`signInLocks/sheet__${SPRING}`).set({ at: Date.now(), id: 'a-pass' });
+let stopped = null;
+try { await cleanup.applyPlan(db, p13, FieldValue, fast); } catch (e) { stopped = e; }
+check(`a pass still running: the tab is unlinked and nothing else is deleted (${stopped?.message})`, stopped?.done === 1
+  && !(await db.doc(`sheetLinks/${SPRING}`).get()).exists && (await springKs()).length === springCount && (await db.doc('concertPersonnel/spring').get()).exists);
+await db.doc(`signInLocks/sheet__${SPRING}`).delete();
+// Run again, as the message says.
+p13 = await plan13('2026');
+await cleanup.applyPlan(db, p13, FieldValue, fast);
+// Every way a pass wakes, afterwards: the link's own trigger, a roster write, the doorbell.
+await linkChanged(db, SPRING, springLink, undefined);
+await pushAll(db);
+const rung = await ring(db, SHEET, GID);
+check(`no pass writes to the finished tab again: it reads exactly as before the cleanup (${rung.length} passes)`,
+  JSON.stringify(grid) === paidTab && !rung.length && await pushLink(db, SPRING) === 'not linked');
+check('its contracts, their payments, concertPersonnel and what the sync agreed are gone', !(await springKs()).length
+  && !(await db.collection('payments').where('paidOn', '==', '2026-12-06').get()).size
+  && !(await db.doc('concertPersonnel/spring').get()).exists && !(await db.doc(`sheetState/${SPRING}`).get()).exists);
 
 server.close();
 console.log(failed ? `${failed} FAILED` : 'all pass');

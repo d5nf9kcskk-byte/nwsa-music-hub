@@ -1724,22 +1724,50 @@ link itself (steps 3 to 5) is not built yet.
 
 ## After a concert: save a copy, then clear (Dec 2026, #aiso-retention, personnel orgs)
 
-Grant's call, 2026-12-06. `scripts/aiso-after-concert.mjs` (*AISO after-concert
-cleanup* workflow, `--through <last concert date>`) is the ONE place player
-data leaves the Hub. Preview by default; `--apply` saves the copy first and
-deletes only after reading it back. `aisymphony-hub` only.
+Grant's call, 2026-12-06, changed 2026-12-11 for the 1099s ("Yes, keep
+them"). `scripts/aiso-after-concert.mjs` (*AISO after-concert cleanup*
+workflow, `--through <last concert date>`, optional `--1099s-filed <year>`)
+is the ONE place player data leaves the Hub. Preview by default; `--apply`
+saves the copy first and deletes only after reading it back.
+`aisymphony-hub` only.
 
 - **The copy lives in the project's own Storage** (`exports/`, which no rule
   matches, so only the console opens it): every contract and payment (kept
   four years for taxes), the roll, and the roster with email, phone, W-9
   status and union local. Never in this repo or an Actions artifact, and the
   log prints counts only (personnel ids can be name slugs).
-- **Deleted**: contracts whose concerts are ALL finished, and their payments;
-  roll and concertPersonnel of finished concerts; office messages, requests,
-  broadcast records and finished mail up to the date; every address,
-  emergency contact and pay method/handle; Inactive players whole (row,
-  contacts, sign-in entry and account). An Inactive player still on a concert
-  to come is held back.
+- **Kept until the year's 1099s are filed.** AISO pays contractors and sends
+  1099-NEC forms by Jan 31. A contract stays while any payment on it falls in
+  a year not marked filed, or while it is not Void and not paid in full
+  (payments reaching `contractTotalCents`, the sheet's and the Personnel
+  card's own test, so part paid is kept); its payments stay with it. Such a
+  contract on a finished concert holds that concert's tab open, and the run's
+  log says how many, and to pay or void them. "Filed" is `--1099s-filed YYYY` (that year and every year
+  before), given on a run after filing, NEVER guessed from the date; it is
+  refused for this year or later. Anyone the Hub still holds a contract or a
+  payment for keeps their roster row, email and mailing address. An Inactive
+  player kept for a 1099 loses only their sign-in entry, account and
+  emergency and pay fields.
+- **A season contract with no end date (none, or blank) is never deleted**,
+  nor its payments. "Done" for a season contract means a real end date on or
+  before `--through`.
+- **The date is bounded**: `--through` after today (Georgia) or more than 7
+  days after the last concert on or before it is refused, so a typed year
+  deletes nothing.
+- **A concert's sheet tab is never emptied** (#aiso-personnel step 4 syncs it
+  both ways). A finished concert stays open, its tab linked and its
+  concertPersonnel and every contract that calls it kept, until all of those
+  contracts can go. Then the cleanup deletes its `sheetLinks` entry FIRST,
+  waits until no pass holds `signInLocks/sheet__<linkId>`, deletes its
+  `sheetState`, and only then the rest. No pass writes that tab again. Proved
+  in `sheet-push.emulator-proof.mjs` §14.
+- **Deleted**: settled contracts and their payments; the roll of finished
+  services; concertPersonnel of closed concerts; office messages, requests,
+  broadcast records and finished mail up to the date; emergency contacts and
+  pay method/handle of every kept player, and the address of anyone the Hub
+  holds no contract or payment for; Inactive players whole when nothing is
+  kept for them. An Inactive player still on a concert to come is held back
+  whole.
 - **Kept**: Contracted and Sub list players and their sign-ins, music, parts,
   events, chat links. Its `--selfcheck` pins all of it.
 
