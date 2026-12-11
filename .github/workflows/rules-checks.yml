@@ -13,12 +13,27 @@
 # skip them, and because the two emulator checks need Java, which the build
 # does not set up.
 #
-# Everything here runs against local emulators under a "demo-" project id.
-# Nothing in it can reach a real project, and it uses no secrets.
+# The rules-checks job runs against local emulators under a "demo-" project
+# id: nothing in it can reach a real project, and it uses no secrets.
+#
+# The rules-compile job is the one exception. The emulators do not apply the
+# Rules service's own compile limits, so a ruleset that passes every check
+# above can still be refused at deploy ("Ruleset is too complex to compile",
+# Dec 2026). It sends each rules file to the real Rules API with
+# `firebase deploy --dry-run`, which compiles and releases nothing. It needs
+# the deploy keys, so it skips on a pull request from a fork.
+#
+# A refusal is not always the file. On Dec 11 the service refused the
+# school's rules twice, ten minutes apart (each after about nine seconds), and
+# compiled the same file every time from fifteen minutes later; the ASYO demo
+# had refused #319's rules once the same way. So when this job goes red with
+# "too complex", re-run it later before reworking the rules. A ruleset that is
+# refused on every run is the one to shrink.
 name: Rules checks
 
 on:
   workflow_call:
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
@@ -239,3 +254,63 @@ jobs:
           --config firebase.emulators.json --only firestore
           --project demo-member-messages
           "node --experimental-strip-types scripts/member-messages.emulator-proof.mjs"
+
+  # The real compiler, on both rules files, releasing nothing (see the top of
+  # this file). `deploy --dry-run` runs the deploy's prepare step, which is
+  # where firebase-tools sends the file to the Rules API's test endpoint to
+  # compile; the upload and the release are skipped. Same keys, Node and
+  # firebase-tools as deploy-rules.yml.
+  rules-compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+
+      # A key that is not set (a pull request from a fork gets no secrets)
+      # skips its compile instead of failing.
+      - name: Write service-account keys
+        id: keys
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          AISO_SERVICE_ACCOUNT_JSON: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+            printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/sa.json"
+            echo "school=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "FIREBASE_SERVICE_ACCOUNT_JSON not set: skipping the school's compile."
+          fi
+          if [ -n "$AISO_SERVICE_ACCOUNT_JSON" ]; then
+            printf '%s' "$AISO_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/aiso-sa.json"
+            echo "aiso=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "AISO_SERVICE_ACCOUNT_JSON not set: skipping AISO's compile."
+          fi
+
+      - name: Compile the school's rules (nwsa-hub)
+        if: steps.keys.outputs.school == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: |
+          npx --yes firebase-tools@13.35.1 deploy --dry-run \
+            --only firestore:rules \
+            --project nwsa-hub \
+            --non-interactive
+
+      # Runs even when the school's compile failed, so one run reports both.
+      - name: Compile AISO's rules (aisymphony-hub)
+        if: ${{ !cancelled() && steps.keys.outputs.aiso == 'true' }}
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/aiso-sa.json
+        run: |
+          npx --yes firebase-tools@13.35.1 deploy --dry-run \
+            --config firebase.aiso.json \
+            --only firestore:rules \
+            --project aisymphony-hub \
+            --non-interactive
+
+      - name: Clean up credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json" "$RUNNER_TEMP/aiso-sa.json"

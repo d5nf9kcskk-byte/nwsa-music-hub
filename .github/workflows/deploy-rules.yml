@@ -41,9 +41,12 @@ permissions:
 
 jobs:
   # The checks that pin who the rules let in run FIRST, and the deploy below
-  # happens only if they pass (rules-checks.yml).
+  # happens only if they pass (rules-checks.yml). It gets the keys for its
+  # compile job, which compiles both files on the real Rules API and
+  # releases nothing.
   rules-checks:
     uses: ./.github/workflows/rules-checks.yml
+    secrets: inherit
 
   deploy-rules:
     needs: rules-checks
