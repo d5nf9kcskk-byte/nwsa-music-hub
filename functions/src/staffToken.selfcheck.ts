@@ -159,12 +159,18 @@ for (const provider of ['password', 'anonymous', 'custom', 'phone', 'microsoft.c
   // roleClaimValid only compares a label; each rule that uses it asks a
   // role helper first: isKnownRole(), or for the sign-in receipt that or
   // isChaperoneRole() (#chaperone), or for the activity log isMember() or
-  // isKnownRole(), picked by the claimed label (#activity-log). All go
-  // through hasRole.
+  // hasRole(<the claimed label>) for one of isKnownRole()'s roles, picked by
+  // the claimed label (#activity-log). All go through hasRole.
+  const ACTIVITY_ROLE_TEST = "((request.resource.data.role == 'member' && isMember()) || (request.resource.data.role in ['owner', 'director', 'teacher', 'classroom', 'assistant'] && hasRole(request.resource.data.role)))";
   const claimUses = [...fsRules.matchAll(/allow create: if ([^;]*roleClaimValid\([^;]*);/g)].map(m => m[1].replace(/\s+/g, ' '));
   check(claimUses.length === 2 && claimUses.every(m => m.startsWith('isKnownRole()') || m.startsWith('(isKnownRole() || isChaperoneRole())')
-    || m.startsWith("((request.resource.data.role == 'member' && isMember()) || (request.resource.data.role != 'member' && isKnownRole()))")),
+    || m.startsWith(ACTIVITY_ROLE_TEST)),
     'roleClaimValid is used only in rules that begin with a role helper');
+  // The activity log's staff arm names isKnownRole()'s five roles itself,
+  // so the two lists must stay the same.
+  const knownRoles = [...fsFn('isKnownRole').matchAll(/hasRole\('(\w+)'\)/g)].map(m => m[1]);
+  check(knownRoles.length === 5 && ACTIVITY_ROLE_TEST.includes(`in [${knownRoles.map(r => `'${r}'`).join(', ')}]`),
+    'the activity log\'s staff labels are exactly isKnownRole()\'s roles');
   check(fsFn('isMember') === "function isMember() { return hasRole('member') && isMemberEntry(myDirectorDoc()) && memberGoogleTied(myDirectorDoc());", 'isMember reads the role through hasRole, so through the gate');
   check(fsFn('isMemberOf') === "function isMemberOf(pid) { return hasRole('member') && isMemberEntry(myDirectorDoc()) && memberGoogleTied(myDirectorDoc()) && myDirectorDoc().get('personnelId', '') == pid;", 'isMemberOf is isMember tied to the caller\'s own roster row');
   check(fsFn('memberGoogleTied') === "function memberGoogleTied(d) { return request.auth.token.firebase.sign_in_provider != 'google.com' || isBoundGoogleAccount(d);", 'a player on Google counts only on the tied account, switch or no switch (memberToken.ts)');

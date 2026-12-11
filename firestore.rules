@@ -2102,9 +2102,13 @@ service cloud.firestore {
       // `name` is display-only (audit rec #5). The claimed role picks the
       // one test that can answer, cheapest first: a player's entry (role
       // 'member') is asked isMember() and never the staff helpers, which
-      // together run past the rules' per-request expression budget.
+      // together run past the rules' per-request expression budget. Any
+      // other label must be one of isKnownRole()'s five and is asked
+      // hasRole() of that one label (the app writes the caller's highest
+      // role, primaryDirectorRole), so a refusal is one lookup, not five.
       allow create: if ((request.resource.data.role == 'member' && isMember())
-          || (request.resource.data.role != 'member' && isKnownRole()))
+          || (request.resource.data.role in ['owner', 'director', 'teacher', 'classroom', 'assistant']
+              && hasRole(request.resource.data.role)))
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at'])
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)
