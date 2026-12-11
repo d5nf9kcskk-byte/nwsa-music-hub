@@ -48,6 +48,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { normaliseEmail, passwordAcceptable, setupLink } from '../../src/shared/passwordSetupLink.ts';
 import { freshAccount, type AccountAuth } from './freshAccount.ts';
+import { capDay } from './memberMail.ts';
 // build-org.mjs resolves this to the personnel org's own config.
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 
@@ -81,8 +82,9 @@ export const INVITE_LIMIT = { max: 120, windowMs: 60 * 60 * 1000 };
  * apart from the invitations above and from the broadcast cap in memberMail.ts
  * (DAILY_CAP), so however many addresses are asked for, the office's
  * invitations, broadcasts and alerts keep their room in the sending account's
- * day. Past it nothing more is sent and the answer does not change; the
- * office can still send that person an invitation.
+ * day. Past it nothing more is sent and the answer does not change, and the
+ * office gets one email that day saying so (buildAskedCapMail), so a player
+ * whose link did not come can be sent an invitation, which this never stops.
  */
 export const ASKED_DAILY_LIMIT = { max: 50, windowMs: 24 * 60 * 60 * 1000 };
 /**
@@ -94,8 +96,17 @@ export const ASKED_DAILY_LIMIT = { max: 50, windowMs: 24 * 60 * 60 * 1000 };
  */
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const INVITE_LIFETIME_MS = 14 * DAY_MS;
-/** Every answer to "request" takes at least this long, so the time it takes says nothing about the address. */
-export const REQUEST_FLOOR_MS = 700;
+/**
+ * Every answer to "request" takes this long, so the time it takes says
+ * nothing about the address. It is a fixed budget above the slowest path, a
+ * listed address that gets its link: REQUEST_WORST_OPS round trips to the
+ * database or the mail queue, each allowed REQUEST_OP_BUDGET_MS, which is a
+ * slow one. passwordSetup.selfcheck.ts counts the round trips on every path
+ * and fails if one more is added without raising this.
+ */
+export const REQUEST_WORST_OPS = 8;
+export const REQUEST_OP_BUDGET_MS = 300;
+export const REQUEST_FLOOR_MS = 2500;
 
 export type SetupAuth = AccountAuth;
 
@@ -125,6 +136,12 @@ export interface SetupDeps {
   /** Use a token up: the record if it existed and has not expired, else null. Never usable twice. */
   takeToken(id: string, now: number): Promise<{ email: string } | null>;
   sendMail(mail: MailDoc): Promise<void>;
+  /**
+   * Queue `mail` to the office at most once for the UTC `day`, inside the
+   * Hub's own daily mail count (memberMail.ts). Never more than one, however
+   * often it is asked.
+   */
+  alertOffice(mail: MailDoc, day: string): Promise<void>;
   /** Count one use of `key`; false once it is over `max` in the window. */
   allow(key: string, max: number, windowMs: number): Promise<boolean>;
   newToken(): string;
@@ -229,6 +246,22 @@ export function buildSetupMail(email: string, link: string, org: MailOrg, invite
   ]);
 }
 
+/**
+ * To the office, once a day at most, when asking has used up
+ * ASKED_DAILY_LIMIT. It names no address.
+ */
+export function buildAskedCapMail(org: MailOrg): MailDoc {
+  const text = [
+    `Today the ${org.appName} has sent as many password links as people may ask for in one day (${ASKED_DAILY_LIMIT.max}).`,
+    'For up to 24 hours, asking for a link sends nothing.',
+    'If a player tells you their link has not come, send them an invitation from Personnel. Invitations are not affected.',
+  ].join('\n\n');
+  return {
+    to: [org.contactEmail],
+    message: { subject: `${org.appName}: password links are paused for now`, text, html: text.split('\n\n').map(p => `<p>${escapeHtml(p)}</p>`).join('') },
+  };
+}
+
 /** Sent after a password is set, so its owner hears about it even if someone else did it. No link, no password. */
 export function buildDoneMail(email: string, org: MailOrg): MailDoc {
   return renderMail(email, org, `${org.appName}: a password was just set`, [
@@ -248,7 +281,11 @@ async function requestNow(deps: SetupDeps, rawEmail: unknown, caller: string): P
   if (!await deps.getDirector(email)) return 'ok';
   if (!await deps.allow(limitKey('to', email), ADDRESS_LIMIT.max, ADDRESS_LIMIT.windowMs)) return 'ok';
   if (!await deps.allow(limitKey('day', email), ADDRESS_DAILY_LIMIT.max, ADDRESS_DAILY_LIMIT.windowMs)) return 'ok';
-  if (!await deps.allow(limitKey('all', 'asked'), ASKED_DAILY_LIMIT.max, ASKED_DAILY_LIMIT.windowMs)) return 'ok';
+  if (!await deps.allow(limitKey('all', 'asked'), ASKED_DAILY_LIMIT.max, ASKED_DAILY_LIMIT.windowMs)) {
+    // Nothing is sent, so the office hears about it (once a day) instead of a player.
+    await deps.alertOffice(buildAskedCapMail(mailOrg(deps)), capDay(deps.now())).catch(() => { /* the answer is the same either way */ });
+    return 'ok';
+  }
   await issueLink(deps, email);
   return 'ok';
 }

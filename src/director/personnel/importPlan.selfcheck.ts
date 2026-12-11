@@ -6,7 +6,8 @@
  * personnelContacts.extra, which firestore.rules cannot look inside. Pins:
  * a taxpayer or bank column is refused (an account under any common heading
  * too, but a Zelle/Venmo/PayPal account is a handle), an SSN-shaped cell and
- * a bank-number-shaped cell outside a phone column are refused, names
+ * a bank-number-shaped cell (a phone-shaped one too) outside a phone or
+ * payment-handle column are refused, names
  * come out "Last, First", duplicates are skipped, money is whole cents, and
  * unknown columns survive as `extra`.
  */
@@ -56,11 +57,12 @@ assert(!planPersonnelImport('Name,Phone\nA B,555-0101', []).refused, 'a phone nu
 assert(planPersonnelImport('Instrument\nFlute', []).refused, 'no name column is refused');
 
 // Bank details under the headings a manager actually types (pre-invitation review).
-for (const header of ['Account', 'Acct #', 'Accounts', 'Banking', 'Bank info', 'Direct deposit', 'Direct Dep.', 'Checking', 'Savings', 'ABA', 'SWIFT', 'Zelle account number']) {
+for (const header of ['Account', 'Acct #', 'Accounts', 'Banking', 'Bank info', 'Direct deposit', 'Direct Dep.', 'Checking', 'Savings', 'ABA', 'SWIFT', 'Zelle account number',
+  'Acc #', 'Acc. No.', 'Dir. dep.', 'Dir dep', 'ACH', 'Transit #', 'Wire', 'Wire info', 'Beneficiary', 'Sort code']) {
   const p = planPersonnelImport(`Name,${header}\nA B,x`, []);
   assert(p.refused && p.people.length === 0, `${header} column must be refused`);
 }
-for (const header of ['Zelle account', 'Venmo acct', 'PayPal Account', 'Accompanist', 'Notes', 'Payment']) {
+for (const header of ['Zelle account', 'Venmo acct', 'PayPal Account', 'Zelle acc', 'Accompanist', 'Notes', 'Payment', 'Coach', 'Director', 'Sort order', 'Section']) {
   assert(!planPersonnelImport(`Name,${header}\nA B,x`, []).refused, `${header} column is not a bank column`);
 }
 assert(planPersonnelImport('Name,Zelle account\nA B,004512345678', []).refused, 'a bank number in a Zelle account column is still refused');
@@ -68,4 +70,10 @@ const hidden = planPersonnelImport('Name,Notes\nA B,0045 1234 5678', []);
 assert(hidden.refused && /“Notes”/.test(hidden.refused), 'a bank-number-shaped cell under any heading is refused, naming its column');
 assert(!planPersonnelImport('Name,Phone,Emergency phone\nA B,404-555-0101,1 404 555 0199', []).refused, 'phone numbers are not bank numbers');
 assert(!planPersonnelImport('Name,Zip,Seat,Fee,Services\nA B,30303,12,$1250.00,4', []).refused, 'a ZIP, a seat, a fee and a count are not bank numbers');
+for (const v of ['4045550101', '1 404 555 0101', '404-555-0101']) {
+  const p = planPersonnelImport(`Name,Notes\nA B,${v}`, []);
+  assert(p.refused && /“Notes”/.test(p.refused), `outside a phone column, ${v} (phone-shaped) is refused as a possible account`);
+}
+assert(planPersonnelImport('Name,Info\nA B,4045550101', []).refused, 'under "Info" too');
+assert(!planPersonnelImport('Name,Zelle\nA B,404-555-0101', []).refused, 'a Zelle handle may be a phone number');
 console.log('importPlan self-check: ok');

@@ -73,7 +73,9 @@ const firestoreRoles = [
   //    public pages sit behind MembersGate, so everyone who can reach these
   //    forms is signed in: the office's contact form ("Website form") and a
   //    response to an open form need an honoured sign-in here too, and
-  //    calendarViews (no feeds are built for AISO) is staff only.
+  //    calendarViews (no feeds are built for AISO) is staff only. The
+  //    student-anchored creates (sign-up time slots, absence reports, copy
+  //    requests, video submissions, online tests) need a sign-in too.
   [`    match /parentMessages/{doc} {`, `    match /parentMessages/{doc} {
       // AISO (#members-gate): signedIn() added by scripts/gate-rules.mjs.`, 1],
   [`      allow create: if request.resource.data.keys().hasOnly(
@@ -88,6 +90,24 @@ const firestoreRoles = [
             ['ensembleIds', 'school', 'types', 'attendance', 'label', 'updatedAt'])`,
    `      allow create, update: if isStaff() && request.resource.data.keys().hasOnly(
             ['ensembleIds', 'school', 'types', 'attendance', 'label', 'updatedAt'])`, 1],
+  [`      allow create: if !exists(/databases/$(database)/documents/signupSlotBookings/$(bookingId))`,
+   `      allow create: if signedIn() && !exists(/databases/$(database)/documents/signupSlotBookings/$(bookingId))`, 1],
+  [`      allow create: if request.resource.data.keys().hasOnly([
+            'studentId', 'studentName', 'date', 'reason',`,
+   `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
+            'studentId', 'studentName', 'date', 'reason',`, 1],
+  [`      allow create: if request.resource.data.keys().hasOnly([
+            'studentId', 'studentName', 'ensembleId', 'pieceId',`,
+   `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
+            'studentId', 'studentName', 'ensembleId', 'pieceId',`, 1],
+  [`      allow create: if request.resource.data.keys().hasOnly([
+            'assignmentId', 'studentId', 'studentName', 'status',`,
+   `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
+            'assignmentId', 'studentId', 'studentName', 'status',`, 1],
+  [`      allow create: if request.resource.data.keys().hasOnly([
+            'assignmentId', 'studentId', 'studentName', 'answersJson',`,
+   `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
+            'assignmentId', 'studentId', 'studentName', 'answersJson',`, 1],
 ];
 function aisoRoles(s) {
   for (const [from, to, n] of firestoreRoles) {

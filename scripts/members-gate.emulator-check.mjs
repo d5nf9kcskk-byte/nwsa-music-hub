@@ -11,7 +11,10 @@
  * used to be public; a bound player (password) and the owner (Google) read it.
  * The same goes for the writes the school takes with no sign-in: the
  * office's contact form and a response to an open form need an honoured
- * sign-in, and calendarViews (no feeds for AISO) is staff only.
+ * sign-in, and calendarViews (no feeds for AISO) is staff only. So do the
+ * student-anchored creates (a sign-up time slot, an absence report, a copy
+ * request, a video submission, an online test), asked here with every anchor
+ * they need in place, so the sign-in is the only thing that can refuse them.
  */
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, signInWithEmailAndPassword } from 'firebase/auth';
@@ -87,7 +90,7 @@ await adminDb.doc('signupForms/open1').set({ title: 'Info', audienceMode: 'open'
 const rest = v => typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v }
   : Array.isArray(v) ? { arrayValue: { values: v.map(rest) } } : { stringValue: v };
 let n = 0;
-const fsCreate = (who, c, data) => fetch(`http://${FS_HOST}/v1/projects/${PROJECT}/databases/(default)/documents/${c}?documentId=w${++n}`, {
+const fsCreate = (who, c, data, id = `w${++n}`) => fetch(`http://${FS_HOST}/v1/projects/${PROJECT}/databases/(default)/documents/${c}?documentId=${id}`, {
   method: 'POST', headers: { 'Content-Type': 'application/json', ...hdr(who) },
   body: JSON.stringify({ fields: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, rest(v)])) }),
 }).then(r => r.status);
@@ -98,6 +101,25 @@ for (const [who, contactWant, viewWant] of [['nobody', 'deny', 'deny'], ['strang
   await expect(`${who} sends the office's contact form`, contactWant, fsCreate(who, 'parentMessages', contact()));
   await expect(`${who} answers an open form`, contactWant, fsCreate(who, 'signupResponses', response()));
   await expect(`${who} registers a calendar view`, viewWant, fsCreate(who, 'calendarViews', view()));
+}
+
+// The student-anchored creates. A real student in a real group, an open
+// groups sign-up, and an assignment taking both videos and an online test.
+await adminDb.doc('students/s1').set({ name: 'Ana Ruiz', ensembleIds: ['e1'] });
+await adminDb.doc('studentsPublic/s1').set({ name: 'Ana Ruiz', ensembleIds: ['e1'] });
+await adminDb.doc('ensembles/e1').set({ name: 'Orchestra' });
+await adminDb.doc('signupForms/g1').set({ title: 'Times', audienceMode: 'groups', closed: false });
+await adminDb.doc('assignments/a1').set({ title: 'Exam', ensembleIds: ['e1'], acceptsVideoSubmissions: true, acceptsQuizSubmissions: true });
+const anchored = slot => [
+  ['books a sign-up time', 'signupSlotBookings', { formId: 'g1', questionId: 'q1', slotIndex: slot, slotLabel: 'Mon 4pm', studentId: 's1', studentName: 'Ana Ruiz', submittedAt: 1 }, `g1__q1__${slot}`],
+  ['reports an absence', 'plannedAbsences', { studentId: 's1', studentName: 'Ana Ruiz', date: '2026-12-14', reason: 'Ill', submittedAt: 1, status: 'pending' }],
+  ['asks for a music copy', 'copyRequests', { studentId: 's1', studentName: 'Ana Ruiz', ensembleId: 'e1', pieceTitle: 'Symphony', part: 'Violin 1', reason: 'lost', submittedAt: 1, status: 'new' }],
+  ['submits a video', 'assignmentSubmissions', { assignmentId: 'a1', studentId: 's1', studentName: 'Ana Ruiz', status: 'submitted', videoUrl: 'https://video.test/v.mp4', videoDurationSeconds: 0, fileName: 'v.mp4', fileSize: 10, submittedAt: 1 }],
+  ['sends an online test', 'quizSubmissions', { assignmentId: 'a1', studentId: 's1', studentName: 'Ana Ruiz', answersJson: '{}', submittedAt: 1, status: 'submitted' }],
+];
+let slot = 0;
+for (const [who, want] of [['nobody', 'deny'], ['stranger', 'deny'], ['player', 'allow'], ['owner', 'allow']]) {
+  for (const [what, c, data, id] of anchored(slot++)) await expect(`${who} ${what}`, want, fsCreate(who, c, data, id));
 }
 
 for (const a of apps) await deleteApp(a);

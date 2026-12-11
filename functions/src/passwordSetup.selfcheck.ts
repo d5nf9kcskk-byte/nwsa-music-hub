@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import {
   ADDRESS_DAILY_LIMIT, ADDRESS_LIMIT, ASKED_DAILY_LIMIT, COMPLETE_CALLER_LIMIT, INVITE_LIFETIME_MS, INVITE_LIMIT, LINK_LIFETIME_MS, REQUEST_CALLER_LIMIT,
-  REQUEST_FLOOR_MS, buildDoneMail, buildSetupMail, callerAddress, completeSetup, isInvite, limitKey, looksLikeEmail, mailOrg,
+  REQUEST_FLOOR_MS, REQUEST_OP_BUDGET_MS, REQUEST_WORST_OPS, buildAskedCapMail, buildDoneMail, buildSetupMail, callerAddress, completeSetup, isInvite, limitKey, looksLikeEmail, mailOrg,
   staffSendLink, requestSetup, tokenId, type MailDoc, type MailOrg, type SetupDeps,
 } from './passwordSetup.ts';
 import type { AccountRecord } from './freshAccount.ts';
@@ -50,6 +50,7 @@ function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<stri
   const directors = new Map(Object.entries(opts.listed ?? { [PAT]: { role: 'director' } }));
   const tokens = new Map<string, { email: string; expiresAt: number; invite?: true }>();
   const mails: MailDoc[] = [];
+  const alerts = new Map<string, MailDoc>();
   const counts = new Map<string, number>();
   const log: string[] = [];
   let clock = 1_700_000_000_500;
@@ -122,6 +123,7 @@ function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<stri
       if (opts.mailFails === 'done' && /was just set/.test(mail.message.subject)) throw new Error('mail is down');
       mails.push(mail);
     },
+    async alertOffice(mail, day) { if (!alerts.has(day)) alerts.set(day, mail); },
     async allow(key, max) {
       const n = (counts.get(key) ?? 0) + 1;
       counts.set(key, n);
@@ -135,7 +137,7 @@ function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<stri
   };
   const authCalls = () => log.filter(l => /^(create|link|unlink|address|delete)/.test(l));
   const links = () => mails.filter(m => /choose your password|invited you/.test(m.message.subject));
-  return { deps, users, byEmail, directors, tokens, mails, links, log, authCalls, advance: (ms: number) => { clock += ms; } };
+  return { deps, users, byEmail, directors, tokens, mails, alerts, links, log, authCalls, advance: (ms: number) => { clock += ms; } };
 }
 
 const GOOD = 'a long enough password';
@@ -196,6 +198,52 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
   const broken = harness();
   broken.deps.getDirector = async () => { throw new Error('the database is down'); };
   check((await waits(broken, PAT, '1.1.1.1')).join() === floor, 'an error on our side: the same');
+}
+
+// ── The floor is a budget above the slowest path ────────────────────────────
+// Every round trip to the database or the mail queue takes a slow
+// REQUEST_OP_BUDGET_MS here. Every path, the slowest included (a listed
+// address that gets its link), must still answer at exactly the floor.
+{
+  check(REQUEST_OP_BUDGET_MS >= 250 && REQUEST_WORST_OPS * REQUEST_OP_BUDGET_MS <= REQUEST_FLOOR_MS,
+    `the floor (${REQUEST_FLOOR_MS} ms) covers ${REQUEST_WORST_OPS} slow round trips of ${REQUEST_OP_BUDGET_MS} ms`);
+  const slow = (h: ReturnType<typeof harness>) => {
+    let ops = 0;
+    const d = h.deps as unknown as Record<string, unknown>;
+    for (const k of ['getDirector', 'allow', 'retireTokens', 'saveToken', 'sendMail', 'alertOffice'] as const) {
+      const real = d[k] as (...a: unknown[]) => Promise<unknown>;
+      d[k] = async (...a: unknown[]) => { ops++; h.advance(REQUEST_OP_BUDGET_MS); return real(...a); };
+    }
+    return async (email: unknown, caller: string) => {
+      ops = 0;
+      const started = h.deps.now();
+      try { await requestSetup(h.deps, email, caller); } catch { /* timed all the same */ }
+      return { ops, took: h.deps.now() - started };
+    };
+  };
+  const paths: [string, () => Promise<{ ops: number; took: number }>][] = [];
+  const h = harness();
+  const ask = slow(h);
+  paths.push(['an unlisted address', () => ask('stranger@elsewhere.test', '1.1.1.1')]);
+  paths.push(['a malformed address', () => ask('not an email', '1.1.1.1')]);
+  paths.push(['a listed address that gets its link', () => ask(PAT, '1.1.1.3')]);
+  const capped = harness();
+  for (let i = 0; i < ADDRESS_LIMIT.max; i++) await requestSetup(capped.deps, PAT, `10.3.0.${i}`);
+  const askCapped = slow(capped);
+  paths.push(['a listed address past its own cap', () => askCapped(PAT, '1.1.1.4')]);
+  const many: Record<string, Record<string, unknown>> = {};
+  for (let i = 0; i <= ASKED_DAILY_LIMIT.max; i++) many[`q${i}@school.test`] = { role: 'director' };
+  const full = harness({ listed: many });
+  for (let i = 0; i < ASKED_DAILY_LIMIT.max; i++) await requestSetup(full.deps, `q${i}@school.test`, `10.4.${Math.floor(i / 20)}.${i % 20}`);
+  const askFull = slow(full);
+  paths.push(['a listed address on a day asking is used up (the office is told)', () => askFull(`q${ASKED_DAILY_LIMIT.max}@school.test`, '1.1.1.5')]);
+  let worst = 0;
+  for (const [name, run] of paths) {
+    const { ops, took } = await run();
+    worst = Math.max(worst, ops);
+    check(ops <= REQUEST_WORST_OPS && took === REQUEST_FLOOR_MS, `${name}: ${ops} round trips, answered at the floor (${took} ms)`);
+  }
+  check(worst === REQUEST_WORST_OPS, `REQUEST_WORST_OPS is the slowest path's count (${worst}), so a new round trip must raise it`);
 }
 
 // ── The link itself ─────────────────────────────────────────────────────────
@@ -440,6 +488,14 @@ for (const [label, existing] of [
     check(await requestSetup(all.deps, `p${i}@school.test`, `10.2.${Math.floor(i / 20)}.${i % 20}`) === 'ok', `asking for address ${i} answers the same`);
   }
   check(all.links().length === ASKED_DAILY_LIMIT.max, `asking sends at most ${ASKED_DAILY_LIMIT.max} links a day, every address together`);
+  const told = [...all.alerts.values()];
+  check(told.length === 1 && told[0].to.join() === mailOrg(all.deps).contactEmail && /paused/.test(told[0].message.subject),
+    'past it, the office is told once that day, at its own address, however many more ask');
+  check(!told.some(m => /@school\.test/.test(m.message.text + m.message.html)), 'and the email names no address');
+  const quiet = harness({ listed: many });
+  for (let i = 0; i < ASKED_DAILY_LIMIT.max; i++) await requestSetup(quiet.deps, `p${i}@school.test`, `10.5.${Math.floor(i / 20)}.${i % 20}`);
+  check(quiet.alerts.size === 0, 'and up to the cap the office hears nothing');
+  check(buildAskedCapMail(mailOrg(all.deps)).message.text.includes('invitation'), 'the email tells the office to send an invitation instead');
   check(await staffSendLink(all.deps, 'p0@school.test') === 'sent' && all.links().length === ASKED_DAILY_LIMIT.max + 1,
     'and the office can still send an invitation: asking never counts against it');
 

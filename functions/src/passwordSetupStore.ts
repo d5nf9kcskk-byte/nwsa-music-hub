@@ -16,6 +16,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { isInvite, newToken, type SetupAuth, type SetupDeps } from './passwordSetup.ts';
 import { entryLock } from './entryLock.ts';
 import { isMemberEntry } from './memberToken.ts';
+import { MAIL_TTL_MS, capDay, withinCap } from './memberMail.ts';
 
 // ponytail: a link that is never opened, and every counter, stays in the
 // database for good. Each is a few bytes and holds nothing usable (a hash, an
@@ -78,6 +79,21 @@ export function passwordSetupStore(
       // The Trigger Email extension sends anything written here. `mail` is
       // denied to every client.
       await db.collection('mail').add(mail);
+    },
+    async alertOffice(mail, day) {
+      // One doc id per day, so a second ask finds it queued. Counted in the
+      // Hub's own daily mail count (the reserve included, like the office's
+      // other alerts), and written with the count in ONE transaction.
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail.to[0] ?? '')) return;
+      const mailRef = db.doc(`mail/askedLinksPaused-${day}`);
+      const capRef = db.doc(`memberMailCaps/${capDay(Date.now())}`);
+      await db.runTransaction(async tx => {
+        const queued = (await tx.get(mailRef)).exists;
+        const next = withinCap(Number((await tx.get(capRef)).get('count') ?? 0), 1);
+        if (queued || next === null) return;
+        tx.set(capRef, { count: next, expireAt: new Date(Date.now() + 3 * 86_400_000) });
+        tx.set(mailRef, { ...mail, expireAt: new Date(Date.now() + MAIL_TTL_MS) });
+      });
     },
     async allow(key, max, windowMs) {
       return db.runTransaction(async tx => {
