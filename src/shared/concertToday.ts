@@ -15,6 +15,18 @@ export function concertsToday<T extends ConcertDayEvent>(events: T[], today: str
   return events.filter(e => e.type === 'Concert' && e.date === today && e.status !== 'Cancelled');
 }
 
+/** "HH:MM" to minutes since midnight. */
+const minutes = (hm: string) => { const [h, m] = hm.split(':').map(Number); return h * 60 + (m || 0); };
+
+/** Is today's concert over at `nowHM`? Past its end time, or three hours
+ *  after its start when it has no end. An untimed concert is never over, so
+ *  it stays up all day. Personnel builds take the banner down with this. */
+export function concertOver(e: { startTime?: string; endTime?: string }, nowHM: string): boolean {
+  if (e.endTime) return minutes(nowHM) >= minutes(e.endTime);
+  if (e.startTime) return minutes(nowHM) >= minutes(e.startTime) + 180;
+  return false;
+}
+
 export interface CheckinLinkEvent {
   concertAttendance?: 'required' | 'optional' | null;
   checkin?: { enabled?: boolean };

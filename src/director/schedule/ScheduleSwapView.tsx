@@ -912,7 +912,7 @@ function ChangeMenu({ event, name, onClose, onTimeRoom, onCancel, onSwap, onComb
     { icon: <Merge size={16} />, title: 'Combine with another block…', sub: 'Meet together — one room, one downbeat, roll still per ensemble', run: onCombine },
     cancelled
       ? { icon: <RotateCcw size={16} />, title: 'Un-cancel…', sub: 'Put it back on as originally scheduled', run: onCancel }
-      : { icon: <XCircle size={16} />, title: `Cancel this ${event.type.toLowerCase()}…`, sub: __ORG_PERSONNEL__ ? 'Members can be told automatically' : 'Families can be told automatically', run: onCancel, danger: true },
+      : { icon: <XCircle size={16} />, title: `Cancel this ${event.type.toLowerCase()}…`, sub: __ORG_PERSONNEL__ ? 'Players can be told automatically' : 'Families can be told automatically', run: onCancel, danger: true },
     // The PEOPLE door — deep-links to Move a Student on this block's roster.
     // A school's door: a personnel org has no such screen.
     ...(__ORG_PERSONNEL__ ? [] : [

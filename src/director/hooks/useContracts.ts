@@ -105,10 +105,13 @@ export function useContracts() {
    * Free-form edit — Draft and Sent only (a typo found after sending is
    * fixed and re-sent; the signature is what freezes). Past that, use the
    * lifecycle transitions below; a broad update would be rejected by rules.
+   * `quiet` is for a write the Hub makes on its own, not a person's edit: it
+   * emails the player nothing (mailQuietAt, #contract-mail).
    */
   async function updateContract(
     id: string,
-    data: Partial<Omit<Contract, 'id' | 'createdAt' | 'updatedAt' | 'updatedBy' | 'updatedByRole'>>,
+    data: Partial<Omit<Contract, 'id' | 'createdAt' | 'updatedAt' | 'updatedBy' | 'updatedByRole' | 'mailQuietAt'>>,
+    opts: { quiet?: boolean } = {},
   ) {
     if (!db) return;
     const cur = contracts.find(c => c.id === id);
@@ -121,10 +124,13 @@ export function useContracts() {
       return;
     }
     const dbRef = db;
+    const s = stamps();
     await trackWrite('Contract update', () => updateDoc(doc(dbRef, 'contracts', id), {
       ...data,
+      ...s,
       ...(__ORG_PERSONNEL__ && data.status === 'Sent' && cur.status !== 'Sent'
-        ? { ...stamps(), sentAt: Date.now(), sentBy: currentDirectorName() } : stamps()),
+        ? { sentAt: Date.now(), sentBy: currentDirectorName() } : {}),
+      ...(opts.quiet ? { mailQuietAt: s.updatedAt } : {}),
     }), REFUSED_RELOADS);
   }
 

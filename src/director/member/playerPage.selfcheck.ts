@@ -461,6 +461,27 @@ check(/\.dir-part-reader-stage \{[^}]*touch-action: none;/.test(css) && /\.dir-p
   'the page area scrolls, and takes no browser gestures (a pinch zooms the part)');
 check(!/tap Save and open it in Files or forScore/.test(reader), 'the first-time hint no longer sends a player elsewhere to zoom');
 check(/<header className="dir-header" inert=\{!!reading\}>/.test(app) && /className="dir-content" ref=\{scroller\} inert=\{!!reading\}/.test(app), 'the page behind an open part is inert');
+// A part coming in says how far it has got ("Opening… 40%"), and the count
+// goes away with the button's "Opening…" when it ends, either way.
+check(/if \(!res\.ok\) throw partAnswerError[^\n]*\n\s*return readPart\(res, setProgress\);/.test(app),
+  'the part download reads through readPart, which reports its progress');
+check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 3 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
+check((app.match(/setOpening\(''\);\n\s*setProgress\(undefined\);/g) ?? []).length === (app.match(/setOpening\(''\);/g) ?? []).length, 'the count clears wherever the button stops opening');
+// The reader's own file failing to load (no signal, an update mid-way) shows
+// the reader's plain message, never the crash screen; Try again reloads,
+// since a failed load stays failed until the page does.
+check(/const PartReader = lazy\(\(\) => import\('\.\/PartReader'\)\.catch\(\(\) => \(\{ default: ReaderUnavailable \}\)\)\);/.test(app),
+  'a failed load of the reader falls back to ReaderUnavailable');
+{
+  const fallback = app.slice(app.indexOf('function ReaderUnavailable('), app.indexOf('const PartReader = lazy('));
+  check(fallback.includes('This part will not open here. Try again reloads the app, then open the part again.')
+    && reader.includes("This part will not open here. {failed === 'app' ? 'Try again reloads the app, then open the part again.'"),
+    'it says what the reader says when its own code will not load');
+  check(/onClick=\{\(\) => location\.reload\(\)\}>Try again<\/button>/.test(fallback) && /<button data-autofocus onClick=\{onClose\} aria-label="Close the part"/.test(fallback)
+    && /useModalA11y<HTMLDivElement>\(onClose, true, \{ closeOnBack: true \}\)/.test(fallback) && /className="dir-part-reader"/.test(fallback),
+    'Try again reloads the app; it closes like the reader (X, Escape, Back) and is the reader\'s box (the dissolve melts it)');
+  check(!/from '\.\/PartReader'/.test(app), 'nothing on the page imports the reader\'s file directly (only the lazy load, so its failure is caught)');
+}
 
 // ── Colours the page's words use, AA in light and dark ──
 {

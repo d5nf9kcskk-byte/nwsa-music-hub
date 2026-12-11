@@ -19,6 +19,7 @@
 import { namesInstrument } from './instrumentName.ts';
 
 type Doc = Record<string, unknown>;
+const sectionKey = (s?: string) => (s ?? '').trim().toLowerCase();
 
 /** Fields of the player's own roster row. Not `notes`, not `pronunciation` (staff aids). */
 export const MEMBER_PERSON_KEYS = ['name', 'preferredName', 'instrument', 'doubles', 'section', 'seat', 'ensembleIds', 'status'] as const;
@@ -144,7 +145,13 @@ export function memberView(
     if (row && (row.seat !== me?.seat || row.principal)) {
       chairs.push(pick({ eventId: c.id, seat: row.seat, principal: row.principal }, MEMBER_CHAIR_KEYS) as unknown as MemberChair);
     }
-    for (const d of lead.doubles) if (d.personnelId === personnelId) {
+    // One seat per section, as the staff screen counts chairs (seatRows): an
+    // extra seat in the player's own section, or a second in one section,
+    // adds no seat. Chairs only: pay (each extra seat's fee, sheetPush) and
+    // the equipment tally count every extra seat as before.
+    const sat = new Set(me ? [sectionKey(me.section)] : []);
+    for (const d of lead.doubles) if (d.personnelId === personnelId && !sat.has(sectionKey(d.section))) {
+      sat.add(sectionKey(d.section));
       seats.push(pick({ eventId: c.id, section: d.section, seat: d.seat, principal: d.principal }, MEMBER_SEAT_KEYS) as unknown as MemberSeat);
     }
     // A change reaches the player only when it touches them: the part is theirs
@@ -379,6 +386,64 @@ export function orgClock(timeZone: string, at: Date = new Date()): { today: stri
  *  such a call (callPlan) and the guard serves nothing for it. */
 export const isOver = (e: { date: string; startTime?: string; endTime?: string }, today: string, now: string) =>
   e.date === today && !!(e.endTime || e.startTime) && (e.endTime || e.startTime)! <= now;
+
+/**
+ * A contract write no person made in the Hub: a pass of the personnel sheet
+ * (sheetPush) or the Hub's own automatic write (a removed extra seat's
+ * doubling fee set to 0) stamps `mailQuietAt` with that write's `updatedAt`.
+ * Any later write moves `updatedAt`, so the stamp never silences a person.
+ */
+export const quietWrite = (d: Doc) => typeof d.mailQuietAt === 'number' && d.mailQuietAt === d.updatedAt;
+
+/** What a contract email says happened. */
+export type ContractNotice = 'ready' | 'updated' | 'withdrawn';
+
+/**
+ * Does this contract write tell the player something (#contract-mail)? Only a
+ * change a person makes in the Hub does (never a `quietWrite`): 'ready' when it
+ * becomes Sent (or is made Sent), 'updated' when a Sent contract changes in a
+ * field the player's page shows (MEMBER_CONTRACT_KEYS, so a staff note or a
+ * stamp is no change), 'withdrawn' when a contract the player was sent (Sent,
+ * Signed or Countersigned) is voided, else null. Signing and countersigning
+ * are not a notice: the player did the first, and the page shows both. The
+ * ONE answer for the contract email.
+ */
+export function contractNotice(before: Doc | undefined, after: Doc | undefined): ContractNotice | null {
+  if (!after || quietWrite(after)) return null;
+  if (after.status === 'Void') return ['Sent', 'Signed', 'Countersigned'].includes(String(before?.status)) ? 'withdrawn' : null;
+  if (after.status !== 'Sent') return null;
+  if (before?.status !== 'Sent') return 'ready';
+  const moved = MEMBER_CONTRACT_KEYS.some(k => k !== 'status' && JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
+  return moved ? 'updated' : null;
+}
+
+const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/**
+ * What a contract is for, in words a notice can name: its first concert ("New
+ * Year's Concert, Sun, Jan 3", "and 1 more" after it), else its first call,
+ * else the season. `events` are the calendar docs its `eventIds` name; one
+ * not found is skipped. Never an amount.
+ */
+export function contractLabel(c: Doc, events: readonly { id: string; type?: unknown; title?: unknown; date?: unknown }[]): string {
+  const ids = Array.isArray(c.eventIds) ? c.eventIds.map(String) : [];
+  const named = events.filter(e => ids.includes(e.id) && typeof e.date === 'string')
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const concerts = named.filter(e => e.type === 'Concert');
+  const list = concerts.length ? concerts : named;
+  if (list.length) {
+    const e = list[0];
+    const what = str(e.title)?.trim() || (concerts.length ? 'the concert' : str(e.type) || 'your call');
+    return `${what}, ${shortDay(String(e.date))}${list.length > 1 ? ` and ${list.length - 1} more` : ''}`;
+  }
+  if (ids.length) return 'your calls';
+  const season = str(c.season)?.trim();
+  return season ? `the ${season} season` : 'the season';
+}
+
+/** The line Mark sent posts in the player's office thread (#contract-mail). */
+export const contractReadyLine = (what: string) =>
+  `Your contract for ${what} is ready. Read it under Contract and pay on your page, and accept it there.`;
 
 /** The last day the player page looks ahead to for calls (MemberApp's events
  *  window, `today` to this), and so the last a part is served for. */

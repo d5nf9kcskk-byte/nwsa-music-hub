@@ -450,20 +450,20 @@ export const FIXTURE_THREAD_MESSAGES: Record<string, { id: string; from: 'member
     { id: 'm2', from: 'staff', text: 'Got it, thank you. Your check goes out Friday.', at: ago(1), byName: 'Camille' },
   ],
 } : {};
-const fxTo = (rows: [string, string, string, string?][]) => rows.map(([personnelId, name, state, error]) => ({ personnelId, name, state, ...(error ? { error } : {}) }));
+const fxTo = (rows: [string, string, string, string?][]) => rows.map(([personnelId, name, state, error]) => ({ personnelId, name, state, updatedAt: Date.now() - 3_600_000, ...(error ? (state === 'shared' ? { with: error } : { error }) : {}) }));
 export const FIXTURE_BROADCASTS = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
-  { id: 'fx-b1', byEmail: 'camille@example.org', subject: 'Dress rehearsal call is 6:30', body: 'Hi {name},\n\nThe call for Saturday’s dress is 6:30, not 6:00. Black and bring your stand light.', audience: 'all', queuedAt: Date.now() - 2 * 3_600_000, status: 'queued', counts: { send: 28, noAddress: 2 } },
-  { id: 'fx-b2', byEmail: 'camille@example.org', subject: 'Strings: bowings are final', body: 'The bowings in your folder are final. Please mark them tonight.', audience: 'section', section: 'Violin I', queuedAt: ago(1), status: 'queued', counts: { send: 3, noAddress: 1 } },
-  { id: 'fx-b3', byEmail: 'camille@example.org', subject: 'Parking for Sunday', body: 'Use the north lot.', audience: 'all', queuedAt: ago(2), status: 'refused', reason: 'The Hub has reached its daily limit for email. Nothing was sent. Try tomorrow, or send this one from your own email.' },
+  { id: 'fx-b1', byEmail: 'camille@example.org', subject: 'Dress rehearsal call is 6:30', body: 'Hi {name},\n\nThe call for Saturday’s dress is 6:30, not 6:00. Black and bring your stand light.', audience: 'all', queuedAt: Date.now() - 2 * 3_600_000, status: 'queued', counts: { send: 10, noAddress: 2, sent: 7, failed: 1 } },
+  { id: 'fx-b2', byEmail: 'camille@example.org', subject: 'Strings: bowings are final', body: 'The bowings in your folder are final. Please mark them tonight.', audience: 'section', section: 'Violin I', queuedAt: ago(1), status: 'queued', counts: { send: 3, noAddress: 0, shared: 1, sent: 3 } },
+  { id: 'fx-b3', byEmail: 'camille@example.org', subject: 'Parking for Sunday', body: 'Use the north lot.', audience: 'all', queuedAt: ago(2), status: 'refused', reason: 'The Hub has reached its daily limit for email. Nothing was sent. The limit resets today at 7:00 PM EST. Send it then, or from your own email.' },
 ] : [];
 export const FIXTURE_BROADCAST_TO: Record<string, ReturnType<typeof fxTo>> = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? {
   'fx-b1': fxTo([
     ['fx-p01', 'Khoury, Rania', 'sent'], ['fx-p02', 'Kowalczyk, Dominik', 'sent'], ['fx-p03', 'Teixeira, Ines', 'sent'], ['fx-p04', 'Oyelaran, Tobi', 'sent'],
-    ['fx-p05', 'Seo, Minjun', 'sent'], ['fx-p06', 'Abernathy, Quentin', 'failed', 'The address was rejected — check the email on the player’s contact record.'],
+    ['fx-p05', 'Seo, Minjun', 'sent'], ['fx-p06', 'Abernathy, Quentin', 'failed', 'The address was rejected. Check the email on the player’s card in Personnel.'],
     ['fx-p09', 'Raman, Kavya', 'queued'], ['fx-p10', 'MacTavish, Fergus', 'queued'], ['fx-p13', 'Ostrowski, Marek', 'sent'], ['fx-p14', 'Al-Masri, Yusuf', 'sent'],
     ['fx-p16', 'Vanterpool, Celeste', 'no-address'], ['fx-p28', 'Dimaculangan, Paolo', 'no-address'],
   ]),
-  'fx-b2': fxTo([['fx-p17', 'Okwuosa, Amara', 'sent'], ['fx-p18', 'Lindqvist, Soren', 'sent'], ['fx-p19', 'Takeda, Miyu', 'sent'], ['fx-p20', 'Whitlow, Jerome', 'no-address']]),
+  'fx-b2': fxTo([['fx-p17', 'Okwuosa, Amara', 'sent'], ['fx-p18', 'Lindqvist, Soren', 'sent'], ['fx-p19', 'Takeda, Miyu', 'sent'], ['fx-p20', 'Whitlow, Jerome', 'shared', 'Takeda, Miyu']]),
 } : {};
 export const FIXTURE_SECTION_LINKS: { section: string; url: string }[] = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
   { section: 'Flute', url: 'https://chat.whatsapp.com/fixture-flutes' },

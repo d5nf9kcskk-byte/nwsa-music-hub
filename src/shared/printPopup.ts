@@ -15,14 +15,20 @@
  * tab bar, banners) is present to print alongside it.
  *
  * Falls back to in-page `window.print()` if the popup itself is blocked
- * (desktop popup blockers).
+ * (desktop popup blockers). A personnel org says so instead: printing its
+ * staff screen would put pay lines on paper.
  */
+declare const __ORG_PERSONNEL__: boolean;
 /** A title is text (it often carries a person's name), never markup. */
 export const titleText = (s: string) => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
 export function printViaPopup(title: string, bodyHtml: string) {
   const w = window.open('', '_blank');
-  if (!w) { window.print(); return; }
+  if (!w) {
+    if (__ORG_PERSONNEL__) window.alert('The print window was blocked. Allow pop-ups for this site, then try again.');
+    else window.print();
+    return;
+  }
   const links = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
     .map(l => `<link rel="stylesheet" href="${(l as HTMLLinkElement).href}">`)
     .join('');

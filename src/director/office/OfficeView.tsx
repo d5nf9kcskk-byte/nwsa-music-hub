@@ -3,13 +3,22 @@ import { Link2, MessageSquarePlus, Send as SendIcon } from 'lucide-react';
 import { usePersonnel } from '../hooks/usePersonnel';
 import { usePersonnelContacts } from '../hooks/usePersonnelContacts';
 import { useMemberEntries } from '../hooks/useMemberEntries';
+import { useContracts } from '../hooks/useContracts';
+import { useEvents } from '../hooks/useEvents';
+import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { currentDirectorEmail } from '../currentDirector';
 import { displayName, lastFirst } from '../../shared/personName';
+import { fmtShortDate } from '../../shared/dates';
+import { callsUntil, orgClock } from '../../shared/memberView';
+import { nextConcert, playersCalled } from '../personnel/personnelOrder';
+import { sectionDoublers } from '../personnel/doubling';
+import { ORG } from '../../org';
+import type { CalendarEvent } from '../types';
 import { ThreadPanel } from './ThreadPanel';
 import { fmtAt as when, useBroadcastTo, useBroadcasts, useSectionLinks, useThread, useThreads } from './useOffice';
 import {
-  BODY_MAX, DAILY_MAIL_CAP, STATE_LABEL, SUBJECT_MAX, TAX_ID_WORDS, hasTaxId, linkOk, officeDraftKey, previewReach, staffUnread, tally,
-  type Audience, type Broadcast, type ThreadSummary,
+  BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, hasTaxId, linkOk, officeDraftKey, previewReach, rowLabel,
+  staffUnread, tally, type Audience, type Broadcast, type ThreadSummary,
 } from './officeCore';
 import './office.css';
 
@@ -17,7 +26,9 @@ import './office.css';
  * Messages in a personnel org (#messages): everything the office says to players.
  *   Conversations  ONE shared inbox, a thread per player, answered by any Owner
  *               or Director (the Requests pattern, not one inbox per person).
- *   Write       a tracked broadcast to everyone, a section, or one player.
+ *   Write       a tracked broadcast to everyone, a section, one call's
+ *               players, or one player. `eventId` (from a changed call's
+ *               "Email the players on this call") opens it on that call.
  *   Sent        what went out, and for each player: sent, failed, no email.
  *   Chat links  one optional WhatsApp/WeChat/GroupMe link per section.
  *   Website form  the public Contact Us inbox (the school's MessagesView), unchanged.
@@ -30,9 +41,10 @@ const PANES: { id: Pane; label: string }[] = [
   { id: 'form', label: 'Website form' },
 ];
 
-export default function OfficeView({ form }: { form?: ReactNode }) {
-  const [pane, setPane] = useState<Pane>('inbox');
+export default function OfficeView({ form, eventId }: { form?: ReactNode; eventId?: string }) {
+  const [pane, setPane] = useState<Pane>(eventId ? 'write' : 'inbox');
   const { threads } = useThreads();
+  const { events } = useEvents();
   const unread = threads.filter(staffUnread).length;
   return (
     <div className="off-wrap">
@@ -44,8 +56,8 @@ export default function OfficeView({ form }: { form?: ReactNode }) {
         ))}
       </div>
       {pane === 'inbox' && <Inbox onWrite={() => setPane('write')} />}
-      {pane === 'write' && <Write onSent={() => setPane('sent')} />}
-      {pane === 'sent' && <Sent />}
+      {pane === 'write' && <Write onSent={() => setPane('sent')} events={events} callId={eventId} />}
+      {pane === 'sent' && <Sent events={events} />}
       {pane === 'links' && <ChatLinks />}
       {pane === 'form' && form}
     </div>
@@ -120,33 +132,67 @@ function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
 
 /* ── Write a broadcast ─────────────────────────────────── */
 
-function Write({ onSent }: { onSent: () => void }) {
+/** "Rehearsal, Sat, Jan 9" or "New Year's Concert, Sun, Jan 3". */
+const callName = (e: Pick<CalendarEvent, 'title' | 'type' | 'date'>) => `${e.title?.trim() || e.type}, ${fmtShortDate(e.date)}`;
+
+function Write({ onSent, events, callId }: { onSent: () => void; events: CalendarEvent[]; callId?: string }) {
   const { personnel } = usePersonnel();
   const { contacts } = usePersonnelContacts();
+  const { contracts } = useContracts();
+  const { concertDocs } = useConcertPersonnel();
   const { send } = useBroadcasts();
-  const [audience, setAudience] = useState<Audience>('all');
+  const [audience, setAudience] = useState<Audience>(callId ? 'call' : 'all');
   const [section, setSection] = useState('');
   const [personnelId, setPersonnelId] = useState('');
+  const [eventId, setEventId] = useState(callId ?? '');
   const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [taxId, setTaxId] = useState(false);
+  // A changed call's button opens here on that call: what changed, as the
+  // subject, and its change note to start from. Nothing sends until Send.
+  const [seeded, setSeeded] = useState(!callId);
+  const seed = callId ? events.find(e => e.id === callId) : undefined;
+  if (!seeded && seed) {
+    setSeeded(true);
+    setSubject(callChangeSubject(seed, fmtShortDate(seed.date)));
+    setBody(`Hi {name},\n\n${seed.changeNote?.trim() || (seed.status === 'Cancelled' ? 'This call is cancelled.' : '')}`);
+  }
+  const today = orgClock(ORG.timezone).today;
+  // The calendar the players' own pages read (today to callsUntil): the
+  // function asks the same window, so the preview and the send agree.
+  const ahead = useMemo(() => events.filter(e => e.date >= today && e.date <= callsUntil(today)), [events, today]);
+  const call = events.find(e => e.id === eventId);
+  const calls = useMemo(() => (call && !ahead.includes(call) ? [call, ...ahead] : ahead), [ahead, call]);
+  const also = useMemo(() => {
+    if (audience === 'call') return call ? playersCalled(contracts, call, [...ahead.filter(e => e.id !== call.id), call]) : new Set<string>();
+    if (audience !== 'section') return new Set<string>();
+    const next = nextConcert(ahead, today);
+    return sectionDoublers(next ? concertDocs.find(d => d.id === next.id)?.doubles : [], section);
+  }, [audience, call, contracts, ahead, today, concertDocs, section]);
   const sections = useMemo(() => [...new Set(personnel.filter(p => p.status === 'Contracted' && p.section).map(p => p.section as string))].sort(), [personnel]);
   const reach = useMemo(
-    () => previewReach({ audience, section, personnelId }, personnel.map(p => ({ id: p.id, section: p.section, status: p.status })), id => contacts[id]?.email),
-    [audience, section, personnelId, personnel, contacts]);
-  const target = audience === 'all' ? 'all contracted players' : audience === 'section' ? (section || 'a section') : (personnel.find(p => p.id === personnelId)?.name ?? 'one player');
-  const picked = audience === 'all' || !!(audience === 'section' ? section : personnelId);
+    () => previewReach({ audience, section, personnelId, eventId }, personnel.map(p => ({ id: p.id, section: p.section, status: p.status })), id => contacts[id]?.email, also),
+    [audience, section, personnelId, eventId, personnel, contacts, also]);
+  const target = audience === 'all' ? 'all contracted players' : audience === 'section' ? (section || 'a section')
+    : audience === 'call' ? (call ? `players on ${callName(call)}` : 'one call') : (personnel.find(p => p.id === personnelId)?.name ?? 'one player');
+  const picked = audience === 'all' || !!(audience === 'section' ? section : audience === 'call' ? call : personnelId);
   const ready = subject.trim() && body.trim() && picked && reach.send > 0;
 
   async function go() {
     // An email cannot be unsent; a tax number never goes out in one.
     if (hasTaxId(`${subject}\n${body}`)) { setTaxId(true); return; }
-    const note = reach.noAddress ? ` ${reach.noAddress} ${reach.noAddress === 1 ? 'player has' : 'players have'} no email on file and will not get it.` : '';
+    const note = (reach.noAddress ? ` ${reach.noAddress} ${reach.noAddress === 1 ? 'player has' : 'players have'} no email on file and will not get it.` : '')
+      + (reach.shared ? ` ${reach.shared} ${reach.shared === 1 ? 'player shares an address' : 'players share an address'} with another player and will get that one email.` : '');
     if (!window.confirm(`Email ${reach.send} player${reach.send === 1 ? '' : 's'} (${target})?${note} This cannot be unsent.`)) return;
     setBusy(true); setFailed(false);
-    const ok = await send({ audience, section: audience === 'section' ? section : undefined, personnelId: audience === 'person' ? personnelId : undefined, subject, body }, reach);
+    const ok = await send({
+      audience, subject, body,
+      section: audience === 'section' ? section : undefined,
+      personnelId: audience === 'person' ? personnelId : undefined,
+      eventId: audience === 'call' ? eventId : undefined,
+    }, reach);
     setBusy(false);
     if (ok) { setSubject(''); setBody(''); onSent(); } else setFailed(true);
   }
@@ -157,12 +203,19 @@ function Write({ onSent }: { onSent: () => void }) {
       <select id="off-aud" className="dir-select off-field" value={audience} onChange={e => setAudience(e.target.value as Audience)}>
         <option value="all">All contracted players (not the sub list)</option>
         <option value="section">One section</option>
+        <option value="call">Players on one call (subs included)</option>
         <option value="person">One player</option>
       </select>
       {audience === 'section' && (
         <select aria-label="Section" className="dir-select off-field" style={{ marginTop: 8 }} value={section} onChange={e => setSection(e.target.value)}>
           <option value="">Choose a section…</option>
           {sections.map(s => <option key={s} value={s}>{s}</option>)}
+        </select>
+      )}
+      {audience === 'call' && (
+        <select aria-label="Call" className="dir-select off-field" style={{ marginTop: 8 }} value={eventId} onChange={e => setEventId(e.target.value)}>
+          <option value="">Choose a concert or rehearsal…</option>
+          {calls.map(e => <option key={e.id} value={e.id}>{callName(e)}{e.status === 'Cancelled' ? ' (cancelled)' : ''}</option>)}
         </select>
       )}
       {audience === 'person' && (
@@ -177,7 +230,9 @@ function Write({ onSent }: { onSent: () => void }) {
       <textarea id="off-body" className="dir-input off-field" rows={7} maxLength={BODY_MAX} value={body} onChange={e => { setBody(e.target.value); setTaxId(false); }} placeholder="Hi {name}, …" />
       <p className="off-hint">{body.length} / {BODY_MAX}. Write {'{name}'} to greet each player by name. Replies come to your own email.</p>
       <p className="off-hint" aria-live="polite">
-        {picked && <><strong>Reaches {reach.send} player{reach.send === 1 ? '' : 's'}</strong>{reach.noAddress ? `; ${reach.noAddress} with no email on file will be listed as not reached` : ''}. </>}
+        {picked && <><strong>Reaches {reach.send} player{reach.send === 1 ? '' : 's'}</strong>{reach.noAddress ? `; ${reach.noAddress} with no email on file will be listed as not reached` : ''}{reach.shared ? `; ${reach.shared} on an address another player shares get that one email` : ''}. </>}
+        {audience === 'section' && section && also.size > 0 && <>This includes {also.size} with an extra seat in {section} on the next concert. </>}
+        {audience === 'call' && call && <>Everyone the call’s contracts call, subs included. A draft contract calls nobody. </>}
         Messages from here can send up to {DAILY_MAIL_CAP} emails a day; the rest of the day is kept for invitations. A message that would go over is not sent at all.
       </p>
       <button className="dir-tool-btn" style={{ minHeight: 44, marginTop: 8 }} disabled={!ready || busy} onClick={() => { void go(); }}>
@@ -192,17 +247,21 @@ function Write({ onSent }: { onSent: () => void }) {
 
 /* ── Sent ──────────────────────────────────────────────── */
 
-function Sent() {
+function Sent({ events }: { events: CalendarEvent[] }) {
   const { broadcasts } = useBroadcasts();
   const [open, setOpen] = useState<string | null>(null);
   const rows = useBroadcastTo(open);
   const mine = currentDirectorEmail();
+  const [now] = useState(() => Date.now()); // "a day old" is read when the list opens
   return (
     <div className="off-card">
       <p className="off-hint" style={{ marginTop: 0 }}>Each line is what the Hub did for one player. “Sent” means the email left the Hub. The Hub cannot tell if the player read it.</p>
       {broadcasts.length === 0 && <p className="off-hint">Nothing sent yet.</p>}
       {broadcasts.map((b: Broadcast) => {
-        const audience = b.audience === 'all' ? 'All contracted players' : b.audience === 'section' ? b.section : 'One player';
+        const call = b.audience === 'call' ? events.find(e => e.id === b.eventId) : undefined;
+        const audience = b.audience === 'all' ? 'All contracted players' : b.audience === 'section' ? b.section
+          : b.audience === 'call' ? (call ? `Players on ${callName(call)}` : 'Players on one call') : 'One player';
+        const pill = broadcastPill(b, now);
         return (
           <div key={b.id}>
             <button className="off-row" aria-expanded={open === b.id} onClick={() => setOpen(o => o === b.id ? null : b.id)}>
@@ -212,20 +271,26 @@ function Sent() {
                   {audience} · {when(b.queuedAt)}{b.byEmail && b.byEmail !== mine ? ` · ${b.byEmail}` : ''}
                 </span>
               </span>
-              {b.status === 'refused' ? <span className="off-pill failed">Not sent</span>
-                : !b.status ? <span className="off-pill queued">Queued</span>
-                : <span className="off-pill">{b.counts ? `Sending to ${b.counts.send} player${b.counts.send === 1 ? '' : 's'}` : 'Queued'}</span>}
+              <span className={`off-pill ${pill.tone}`}>{pill.text}</span>
             </button>
             {open === b.id && (
               <div style={{ padding: '8px 0 12px' }}>
                 {b.status === 'refused' && <p className="off-hint off-warn" role="alert">{b.reason}</p>}
-                {rows.length > 0 && <p className="off-hint"><strong>{tally(rows)}</strong></p>}
-                {[...rows].sort((x, y) => lastFirst(x.name).localeCompare(lastFirst(y.name))).map(r => (
-                  <div key={r.personnelId} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '5px 0', fontSize: 14 }}>
-                    <span>{lastFirst(r.name)}{r.state === 'failed' && r.error ? <span className="off-hint off-warn" style={{ display: 'block' }}>{r.error}</span> : null}</span>
-                    <span className={`off-pill ${r.state}`}>{STATE_LABEL[r.state]}</span>
-                  </div>
-                ))}
+                {rows.length > 0 && <p className="off-hint"><strong>{tally(rows, now)}</strong></p>}
+                {[...rows].sort((x, y) => lastFirst(x.name).localeCompare(lastFirst(y.name))).map(r => {
+                  const label = rowLabel(r, now);
+                  return (
+                    <div key={r.personnelId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8, padding: '5px 0', fontSize: 14 }}>
+                      <span>
+                        {lastFirst(r.name)}
+                        {r.state === 'failed' && r.error ? <span className="off-hint off-warn" style={{ display: 'block' }}>{r.error}</span> : null}
+                        {r.state === 'shared' ? <span className="off-hint" style={{ display: 'block' }}>Shares an email address{r.with ? ` with ${lastFirst(r.with)}` : ''}, so one email went to both.</span> : null}
+                        {label === 'Not sent' ? <span className="off-hint off-warn" style={{ display: 'block' }}>Still waiting after a day, so it did not go. Send it again or email them yourself.</span> : null}
+                      </span>
+                      <span className={`off-pill ${label === 'Not sent' ? 'failed' : r.state}`}>{label}</span>
+                    </div>
+                  );
+                })}
                 <details style={{ marginTop: 8 }}><summary className="off-hint">{b.status === 'refused' ? 'What you wrote' : 'What was sent'}</summary><p style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{b.body}</p></details>
               </div>
             )}
