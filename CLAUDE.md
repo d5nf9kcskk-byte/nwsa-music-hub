@@ -1586,6 +1586,12 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     (`signedInMember()` in `personnelIndex.ts`, `memberLoginReceipt()` in
     `memberToken.ts`), one per `auth_time`, never by the browser; the
     `loginEvents` create rule has no member clause.
+  - **The Personnel level is shown only what the rules let it do** (Dec 2026;
+    the personnel manager is an Admin). `runsTheOffice()` in `scopedRoles.ts`
+    (Owner or Admin, the rules' `isStaff()`) gates the sheet link, player
+    invitations and sign-ins, and the listeners for both; the Admins screen
+    names what Personnel cannot do. Widen a rule to Personnel and show the
+    control again in the same change. Pinned in `directorRoles.selfcheck.ts`.
 
 ## Personnel by concert (Nov 2026, #aiso-personnel, personnel orgs)
 
@@ -1688,6 +1694,12 @@ link itself (steps 3 to 5) is not built yet.
   functions write the proposal; a client may keep or remove it. Pinned in
   `sheetPlan.selfcheck.ts` §15, both sheet emulator proofs and
   `personnel-rules.emulator-check.mjs`.
+- **A call that reaches no player says so** (#reach, Dec 2026).
+  `contractReachNote()` / `serviceReachNote()` in `personnel/concertRoster.ts`
+  ask `calledIds()` given the events, never a second answer, and both read a
+  cancelled service as calling nobody. Shown on the contract form, the
+  player card's contract list and the event form: a warning, never a block.
+  Pinned in `concertRoster.selfcheck.ts`.
 - **Who plays which part** (#part-assignment, Nov 2026): Personnel → a
   concert → Parts. `concertPersonnel.partHolders` (`{ pieceId, label,
   personnelIds }`) REPLACES the usual holders of one part on one piece at
