@@ -40,6 +40,7 @@ on:
       - 'scripts/personnel-rules.emulator-check.mjs'
       - 'scripts/personnel-import.emulator-check.mjs'
       - 'scripts/sheet-push.emulator-proof.mjs'
+      - 'scripts/aiso-after-concert.mjs'
       - 'functions/src/sheetPush.ts'
       - 'functions/src/sheetPlan.ts'
       - 'src/director/personnel/importWrite.ts'
