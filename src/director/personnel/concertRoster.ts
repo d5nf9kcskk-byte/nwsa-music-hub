@@ -97,6 +97,29 @@ export function contractFor(contracts: Contract[], concert: Pick<CalendarEvent, 
     .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0];
 }
 
+type Service = Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'> & Partial<Pick<CalendarEvent, 'type' | 'status'>>;
+
+/**
+ * Said when a call reaches nobody (#reach): a contract that calls its player
+ * to no service, or a service no contract calls. Both ask `calledIds`, given
+ * the events, which is the player page's own question, so "nobody" here means
+ * nothing on anyone's page. A warning, never a block. null when somebody is
+ * called. A void contract and a cancelled service call nobody on purpose.
+ */
+export function contractReachNote(c: Contract, events: readonly Service[]): string | null {
+  if (c.status === 'Void' || events.some(e => calledIds([c], e, events).has(c.personnelId))) return null;
+  return c.eventIds?.length || c.ensembleIds?.length
+    ? 'This contract calls them to no service on the calendar, so their page shows no calls from it.'
+    : 'This contract names no service, so it calls them to nothing and their page shows no calls from it.';
+}
+
+export function serviceReachNote(contracts: Contract[], service: Service, events: readonly Service[]): string | null {
+  if (service.status === 'Cancelled' || calledIds(contracts, service, events).size) return null;
+  return service.ensembleIds.length
+    ? 'No player is called to this yet: no contract covers it, so it is on no player’s page.'
+    : 'With no orchestra picked and no contract naming it, no player is called to this, so it is on no player’s page.';
+}
+
 /** The fee most of this concert's flat contracts carry, to pre-fill the add row. */
 export function usualFeeCents(contracts: Contract[]): number | undefined {
   const n = new Map<number, number>();

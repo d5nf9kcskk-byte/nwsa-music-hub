@@ -723,7 +723,10 @@ export default function DirectorApp() {
                 </button>
               )}
               <InstallAppButton rail />
-              <PushAlertsButton rail />
+              {/* The rules take a staff device only from a known role, so the
+                  scoped Personnel and Librarian levels get no button that
+                  would be refused. A ternary on an existing child (#messages). */}
+              {__ORG_PERSONNEL__ && scopedTabs(me) ? null : <PushAlertsButton rail />}
               <AppVersionRow rail />
               {isOwner && <Hub2PreviewToggle rail />}
               <div className="dir-rail-whats-new">
@@ -956,7 +959,7 @@ export default function DirectorApp() {
                   </button>
                 )}
                 <InstallAppButton />
-                <PushAlertsButton onOpen={() => { setPushOpen(true); setMenuOpen(false); }} />
+                {__ORG_PERSONNEL__ && scopedTabs(me) ? null : <PushAlertsButton onOpen={() => { setPushOpen(true); setMenuOpen(false); }} />}
                 <AppVersionRow />
                 {isOwner && <Hub2PreviewToggle />}
 

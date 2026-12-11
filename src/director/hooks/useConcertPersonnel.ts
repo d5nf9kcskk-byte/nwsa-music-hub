@@ -3,7 +3,8 @@ import { collection, doc, setDoc, deleteDoc, arrayUnion, arrayRemove } from 'fir
 import { db } from '../firebase';
 import { watchCollection } from '../../shared/watchCollection';
 import { trackWrite } from '../writeStatus';
-import { currentDirectorName, currentDirectorRole } from '../currentDirector';
+import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
+import { runsTheOffice } from '../scopedRoles';
 import type { ConcertPersonnel, PartHolder, SheetLink } from '../types';
 import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
@@ -20,17 +21,22 @@ export function useConcertPersonnel() {
   const [docs, setDocs] = useState<ConcertPersonnel[]>([]);
   const [links, setLinks] = useState<SheetLink[]>([]);
   const gate = usePersonnelGate();
+  // The sheet registry is Owner and Admin only in the rules: a Personnel entry
+  // never listens for it (a refused listener keeps the load-error strip up).
+  const office = runsTheOffice(useCurrentDirector());
   const fixtures = !db && FIXTURES_ON && gate === 'open';
   useFxVersion();
 
   useEffect(() => {
     if (!db || gate !== 'open') return;
-    const stopDocs = watchCollection(collection(db, 'concertPersonnel'), 'concertPersonnel',
+    return watchCollection(collection(db, 'concertPersonnel'), 'concertPersonnel',
       snap => setDocs(snap.docs.map(d => ({ id: d.id, ...d.data() } as ConcertPersonnel))));
-    const stopLinks = watchCollection(collection(db, 'sheetLinks'), 'sheetLinks',
-      snap => setLinks(snap.docs.map(d => ({ id: d.id, ...d.data() } as SheetLink))));
-    return () => { stopDocs(); stopLinks(); };
   }, [gate]);
+  useEffect(() => {
+    if (!db || gate !== 'open' || !office) return;
+    return watchCollection(collection(db, 'sheetLinks'), 'sheetLinks',
+      snap => setLinks(snap.docs.map(d => ({ id: d.id, ...d.data() } as SheetLink))));
+  }, [gate, office]);
 
   const all = fixtures ? fxApply('concertPersonnel', FIXTURE_CONCERT_PERSONNEL) : docs;
   const stamps = () => ({ updatedAt: Date.now(), updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole() });

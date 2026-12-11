@@ -8,6 +8,8 @@ import {
   directorRoleLabels,
 } from './directorRoles';
 import { ASSISTANT_CAPABILITY_LABEL, STAFF_ROLE_LABEL } from './types';
+import { runsTheOffice, scopedTabs, SCOPED_ROLE_HINT } from './scopedRoles';
+import { readFileSync } from 'node:fs';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -56,5 +58,33 @@ assert(
   'unknown caps dropped',
 );
 assert(ASSISTANT_CAPABILITY_LABEL.schedule === 'Rehearsals & concerts', 'schedule label');
+
+// AISO's Personnel level is honest about what it cannot do (#aiso-roles, Dec
+// 2026; Grant: the personnel manager is an Admin). The rules give Personnel
+// the paid roster and nothing that is Owner/Admin only: player sign-ins, the
+// sheet link, Messages and Requests, staff phone alerts. So no screen offers
+// it those, no hook listens for them, and the Admins screen says so.
+assert(runsTheOffice({ roles: ['owner'] }) && runsTheOffice({ roles: ['director'] }) && runsTheOffice({}), 'Owner, Admin and a legacy entry run the office');
+assert(runsTheOffice({ roles: ['director', 'personnel'] }), 'Admin plus Personnel is an Admin');
+assert(!runsTheOffice({ roles: ['personnel'] }) && !runsTheOffice({ roles: ['librarian'] }), 'the scoped levels do not');
+assert(!runsTheOffice({ roles: ['member'] }) && !runsTheOffice(null), 'a player, or nobody yet, does not');
+assert(/messages or requests/.test(SCOPED_ROLE_HINT.personnel) && /invite/.test(SCOPED_ROLE_HINT.personnel) && /sheet/.test(SCOPED_ROLE_HINT.personnel),
+  'the Admins screen says what Personnel cannot do');
+assert(!(scopedTabs({ roles: ['personnel'] }) ?? []).some(t => t === 'messages' || t === 'requests'), 'Personnel opens no Messages or Requests');
+
+const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const aiso = src('../../firestore.aiso.rules');
+const block = (m: string) => aiso.slice(aiso.indexOf(m), aiso.indexOf('\n    }', aiso.indexOf(m)));
+for (const m of ['match /sheetLinks/{linkId} {', 'match /threads/{pid} {', 'match /memberRequests/{doc} {']) {
+  assert(block(m).includes('isStaff()') && !block(m).includes('isPayroll()') && !block(m).includes('isPersonnelRole()'),
+    `${m} is still Owner/Admin only; if it is ever widened to Personnel, show the screen again`);
+}
+const pm = src('./personnel/PersonnelManager.tsx');
+assert(/concert && office && \(\s*<SheetLink/.test(pm), 'Link the personnel sheet: Owner and Admin only');
+assert(pm.includes('inviteCount={office ? toInvite.length : 0}') && pm.includes('{office && <div className="pm-tile">'), 'Invite N, and the invite tile: Owner and Admin only');
+assert(pm.includes('office={office}') && src('./personnel/PlayerCard.tsx').includes('{!props.office ? <p className="pc-note">An Admin invites'), 'the card\'s sign-in block: Owner and Admin only');
+assert(/office = runsTheOffice\(useCurrentDirector\(\)\)[\s\S]*?gate === 'open' && office/.test(src('./hooks/useMemberEntries.ts')), 'the player sign-in list is not asked for by Personnel');
+assert(/!db \|\| gate !== 'open' \|\| !office\) return;\s*return watchCollection\(collection\(db, 'sheetLinks'\)/.test(src('./hooks/useConcertPersonnel.ts')), 'the sheet registry is not listened to by Personnel');
+assert((src('./DirectorApp.tsx').match(/__ORG_PERSONNEL__ && scopedTabs\(me\) \? null : <PushAlertsButton/g) ?? []).length === 2, 'Phone alerts: not offered to a scoped level, in the rail or the drawer');
 
 console.log('directorRoles.selfcheck.ts: ok');
