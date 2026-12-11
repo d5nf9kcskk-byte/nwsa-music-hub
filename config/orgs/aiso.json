@@ -110,7 +110,7 @@
   },
   "manifest": {
     "name": "AISO Hub",
-    "shortName": "AISO",
+    "shortName": "AISO Hub",
     "description": "Schedule, music and updates for the Atlanta International Symphony Orchestra."
   }
 }
