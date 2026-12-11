@@ -19,6 +19,24 @@ const KEY = 'hub.push.member.v1';
 
 export const loadPushClient = () => import('../../shared/pushClient') as Promise<typeof PushClient>;
 
+/**
+ * This device's FCM token, against the app's own service worker: the same
+ * steps as pushClient.ts's own (private) fcmToken. Written here rather than
+ * exported from there because any new export changes the school's pushClient
+ * chunk, and the school build must stay byte-identical.
+ */
+async function fcmToken(): Promise<string> {
+  if (!app) throw new Error('not-configured');
+  const { getMessaging, getToken, isSupported } = await import('../../shared/fcmLazy');
+  if (!(await isSupported())) throw new Error('unsupported');
+  const registration = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('no-service-worker')), 10_000)),
+  ]);
+  const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY as string | undefined;
+  return getToken(getMessaging(app), { serviceWorkerRegistration: registration, ...(vapidKey ? { vapidKey } : {}) });
+}
+
 /** This device's record id, or '' when alerts are off here. */
 export function memberAlertsId(): string {
   try { return localStorage.getItem(KEY) ?? ''; } catch { return ''; }
@@ -33,7 +51,7 @@ export async function turnOnMemberAlerts(personnelId: string): Promise<void> {
   if (!db || !personnelId) throw new Error('not-configured');
   // First, before any other await: iPhone asks only inside the tap itself.
   if (await Notification.requestPermission() !== 'granted') throw new Error('permission');
-  const token = await (await loadPushClient()).fcmToken();
+  const token = await fcmToken();
   const id = await subscriptionDocId(token);
   // There is no update rule for a player's device: whatever sits at this
   // address (this player's earlier record, or one left by someone who used

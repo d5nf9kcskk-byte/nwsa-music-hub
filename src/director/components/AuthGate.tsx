@@ -9,7 +9,6 @@ import type { User, UserCredential } from 'firebase/auth';
 import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
 import { forgetStaffDevice, markStaffDevice } from '../firestoreCache';
 import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
-import { turnOffMemberAlerts } from '../member/memberPush';
 import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
 import { db, isFirebaseConfigured } from '../firebase';
@@ -33,6 +32,12 @@ declare const __ORG_PERSONNEL__: boolean;
  * personnel build, so the school's bundle does not change.
  */
 const MemberSignIn = __ORG_PERSONNEL__ ? lazy(() => import('./MemberSignIn')) : null;
+
+/** Turn a player's alerts off on this device (#player-push). Loaded only in a
+ *  personnel build, so the school's bundle does not change; never throws. */
+const offMemberAlerts = __ORG_PERSONNEL__
+  ? () => import('../member/memberPush').then(m => m.turnOffMemberAlerts()).catch(() => {})
+  : null;
 
 /**
  * Break-glass allowlist. Access is normally decided by the `directors`
@@ -122,7 +127,7 @@ export function AuthGate({ children }: Props) {
     // bundle is unchanged.
     return onAuthStateChanged(auth, __ORG_PERSONNEL__ ? u => {
       setUser(u);
-      if (!u) { void clearParts(); try { clearDrafts(sessionStorage); } catch { /* no storage here */ } turnOffMemberAlerts().catch(() => {}); }
+      if (!u) { void clearParts(); try { clearDrafts(sessionStorage); } catch { /* no storage here */ } void offMemberAlerts?.(); }
     } : u => setUser(u));
   }, []);
 
@@ -473,7 +478,7 @@ export function AuthGate({ children }: Props) {
       // reload below would drop a delete still in flight (#player-push).
       // ponytail: with no signal it gives up after 4 s; the device keeps the
       // record's id, and the auth listener above deletes it on the next open.
-      if (__ORG_PERSONNEL__) await Promise.race([turnOffMemberAlerts().catch(() => {}), new Promise(r => { setTimeout(r, 4000); })]);
+      if (offMemberAlerts) await Promise.race([offMemberAlerts(), new Promise(r => { setTimeout(r, 4000); })]);
       await signOut(auth);
       if (db) {
         await terminate(db);

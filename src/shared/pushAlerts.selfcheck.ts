@@ -132,10 +132,12 @@ check(/allow read: if false;/.test(aisoSubs) && !/allow update:[^;]*pushMemberSu
   const src = (f: string) => readFileSync(resolve(here, '..', f), 'utf8');
   check(/\{!preview && view && personnelId && \(\s*<MemberAlerts\b/.test(src('director/member/MemberApp.tsx')),
     'the player page offers alerts, never in Musician view (staff must not sign their phone up as a player)');
-  check(/if \(__ORG_PERSONNEL__\) await Promise\.race\(\[turnOffMemberAlerts\(\)[\s\S]{0,120}\]\);\s*await signOut\(auth\);/.test(src('director/components/AuthGate.tsx')),
+  check(/if \(offMemberAlerts\) await Promise\.race\(\[offMemberAlerts\(\)[\s\S]{0,120}\]\);\s*await signOut\(auth\);/.test(src('director/components/AuthGate.tsx')),
     'Sign out turns a player\'s alerts off before the session ends');
-  check(/if \(!u\) \{[^\n]*turnOffMemberAlerts\(\)/.test(src('director/components/AuthGate.tsx')),
+  check(/if \(!u\) \{[^\n]*offMemberAlerts\?\.\(\)/.test(src('director/components/AuthGate.tsx')),
     'a session that ends any other way turns the player\'s alerts off too (the auth listener)');
+  check(/const offMemberAlerts = __ORG_PERSONNEL__\s*\?\s*\(\) => import\('\.\.\/member\/memberPush'\)/.test(src('director/components/AuthGate.tsx')),
+    'AuthGate loads the player alerts code only in a personnel build (the school bundle stays byte-identical)');
 }
 
 /* ── 3. Reach ──────────────────────────────────────────────────────────── */
