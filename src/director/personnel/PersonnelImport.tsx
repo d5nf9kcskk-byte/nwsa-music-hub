@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { db } from '../firebase';
 import { currentDirectorName, currentDirectorRole } from '../currentDirector';
@@ -11,6 +11,7 @@ import type { CalendarEvent, Ensemble } from '../types';
 import { planPersonnelImport } from './importPlan';
 import { writeImport } from './importWrite';
 import { formatCents } from './contractMoney';
+import { usableEmail } from './concertRoster';
 
 /**
  * Bring a spreadsheet of players in (#personnel): personnel doc, private
@@ -41,6 +42,9 @@ export function PersonnelImport({ ensembles, concerts, existingNames, onClose }:
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState('');
   const [error, setError] = useState('');
+  // The answer to Import is drawn below the form; bring it into view.
+  const statusRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (done || error) statusRef.current?.scrollIntoView({ block: 'nearest' }); }, [done, error]);
 
   const plan = useMemo(() => (text.trim() && !looksBinary(text) ? planPersonnelImport(text, existingNames) : null), [text, existingNames]);
   const fees = plan?.people.filter(p => p.feeCents != null).length ?? 0;
@@ -63,7 +67,12 @@ export function PersonnelImport({ ensembles, concerts, existingNames, onClose }:
     const stamp = { updatedAt: Date.now(), updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole() };
     try {
       await writeImport(dbRef, plan.people, ensembleId, concert, stamp, batch => trackWrite('Roster import', () => batch.commit()));
-      setDone(`Imported ${plan.people.length} ${plan.people.length === 1 ? 'person' : 'people'}${drafts ? ` and ${drafts} draft contracts` : ''}.`);
+      const n = plan.people.length;
+      const rosterOnly = n - drafts;
+      setDone(`Imported ${n} ${n === 1 ? 'person' : 'people'}${drafts ? ` and ${drafts} draft ${drafts === 1 ? 'contract' : 'contracts'}` : ''}.`
+        + (rosterOnly === 0 ? ''
+          : !concert ? ' No concert was picked, so they are on the roster only. “Whole roster” lists them.'
+          : ` ${rosterOnly} with no fee ${rosterOnly === 1 ? 'is' : 'are'} on the roster only, on no concert yet. “Whole roster” lists them.`));
       setText('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Import failed, nothing more was written.');
@@ -82,17 +91,19 @@ export function PersonnelImport({ ensembles, concerts, existingNames, onClose }:
         </div>
         <div className="dir-drawer-body">
           <p className="dir-field-hint">
-            A CSV with a heading row. Recognized: Name (or First and Last), Instrument, Section, Seat, Status (“sub”),
-            Email, Phone, Address, Pay method, Zelle / Venmo / PayPal / Handle, W-9, Position, Fee, Services. Any other
-            column is kept as a note. A Fee makes a Draft contract for the concert picked below: per service when Services is
-            given, otherwise one flat sum. It calls them to that concert and its rehearsals, not to every service.
+            A CSV with a heading row. Recognized: Name (or First and Last), Goes by, Instrument, Doubles, Section, Seat
+            (or Part/Seat), Status (“sub”, “archived”), Email, Phone, Emergency contact, Emergency phone, Address, Pay
+            method, Zelle / Venmo / PayPal / Handle, W-9, Position, Fee (or Payment), Services. Any other column is kept as
+            a note on the player’s card; the preview says how each heading was read. A Fee makes a Draft contract for the
+            concert picked below: per service when Services is given, otherwise one flat sum. It calls them to that concert
+            and its rehearsals, not to every service.
             Never put a Social Security, tax id or bank number in the file: those are refused.
           </p>
           {choices.length > 0 && (
             <div className="dir-field">
-              <label className="dir-label">Put everyone in</label>
-              <select className="dir-select" value={ensembleId} onChange={e => setEnsembleId(e.target.value)}>
-                <option value="">No ensemble yet</option>
+              <label className="dir-label" htmlFor="pers-import-ens">Add them all to</label>
+              <select id="pers-import-ens" className="dir-select" value={ensembleId} onChange={e => setEnsembleId(e.target.value)}>
+                <option value="">Not yet</option>
                 {choices.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
               </select>
             </div>
@@ -119,18 +130,29 @@ export function PersonnelImport({ ensembles, concerts, existingNames, onClose }:
           {plan && !plan.refused && (
             <div className="pers-import-preview">
               <p><strong>{plan.people.length}</strong> to add{drafts > 0 && <> · <strong>{drafts}</strong> draft contracts</>}{plan.skipped.length > 0 && <> · <strong>{plan.skipped.length}</strong> left out</>}</p>
-              <ul>
-                {plan.people.slice(0, 8).map(p => (
-                  <li key={p.name}>{p.name} · {[p.instrument, p.seat ? `Seat ${p.seat}` : null, p.status === 'SubList' ? 'Sub list' : null, p.feeCents != null ? `${formatCents(p.feeCents)}${p.services ? ` × ${p.services}` : ''}` : null].filter(Boolean).join(' · ')}</li>
+              {plan.headings.length > 0 && <p className="dir-field-hint">Headings: {plan.headings.join(' · ')}</p>}
+              <ul style={{ maxHeight: 280, overflowY: 'auto' }} aria-label="Everyone to add, as they will be stored">
+                {plan.people.map(p => (
+                  <li key={p.name}>
+                    <strong>{p.name}</strong>
+                    {' · '}{[
+                      p.section || 'no section',
+                      p.seat ? `Seat ${p.seat}` : null,
+                      p.status === 'SubList' ? 'Sub list' : p.status === 'Inactive' ? 'Archived' : null,
+                      p.email ? (usableEmail(p.email) ? p.email : `${p.email} (not an email address, so no invitation can go out)`) : 'no email',
+                      p.feeCents != null ? `${formatCents(p.feeCents)}${p.services ? ` × ${p.services}` : ''}` : 'no fee',
+                    ].filter(Boolean).join(' · ')}
+                  </li>
                 ))}
-                {plan.people.length > 8 && <li>…and {plan.people.length - 8} more</li>}
               </ul>
               {fees > 0 && !concert && <p className="dir-field-hint">{fees} {fees === 1 ? 'row has a fee' : 'rows have a fee'}, but no concert is picked, so no contracts are made.</p>}
               {[...plan.skipped, ...plan.notes].map(n => <p key={n} className="dir-field-hint">{n}</p>)}
             </div>
           )}
-          {done && <p role="status">{done}</p>}
-          {error && <p className="pers-import-refused" role="alert">{error}</p>}
+          <div ref={statusRef}>
+            {done && <p role="status">{done}</p>}
+            {error && <p className="pers-import-refused" role="alert">{error}</p>}
+          </div>
         </div>
         <div className="dir-drawer-footer">
           <button className="dir-btn dir-btn-ghost" onClick={onClose}>{done ? 'Close' : 'Cancel'}</button>
