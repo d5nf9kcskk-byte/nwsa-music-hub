@@ -1947,8 +1947,11 @@ service cloud.firestore {
     // `sections` is bounded by size and the app writes its shape.
     match /concertPersonnel/{eventId} {
       allow read: if isPayroll();
-      allow create, update: if isPayroll()
-        && exists(/databases/$(database)/documents/events/$(eventId))
+      // The role test is a ternary, not the first term of an &&: when it
+      // refuses (a player's session among them), nothing after it runs. As
+      // `isStaff() && ...` the seat checks below still counted toward the
+      // 1000-expression budget and a refusal ended at the step limit.
+      allow create, update: if isPayroll() ? (exists(/databases/$(database)/documents/events/$(eventId))
         && request.resource.data.keys().hasOnly([
              'sections', 'saidYes', 'doubles', 'partHolders', 'principals', 'chairs', 'copiedFrom', 'updatedAt', 'updatedBy', 'updatedByRole',
            ])
@@ -1972,7 +1975,7 @@ service cloud.firestore {
         && seatListOk('chairs', ['personnelId', 'section', 'seat'], 300)
         // The concert a "Copy from last concert" took its setup from (#copy-concert).
         && (!('copiedFrom' in request.resource.data)
-            || (request.resource.data.copiedFrom is string && request.resource.data.copiedFrom.size() <= 128));
+            || (request.resource.data.copiedFrom is string && request.resource.data.copiedFrom.size() <= 128))) : false;
       allow delete: if isPayroll();
 
       // `principals` and `chairs` are checked element by element where a write
