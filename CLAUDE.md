@@ -64,8 +64,9 @@ via `src/org/index.ts` (`ORG`). Rules:
   in `public/` that only that org's build ships. `csp.selfcheck.mjs` fails a
   personnel dist carrying a field-trip file or school names. A module loaded
   by plain Node uses `typeof __ORG_PERSONNEL__ !== 'undefined' &&
-  __ORG_PERSONNEL__`. No push or feed doors on personnel builds (Phone alerts,
-  Subscribe, My calendar; pinned in `pushAlerts.selfcheck.ts`). Personnel
+  __ORG_PERSONNEL__`. No staff push or feed doors on personnel builds (Phone
+  alerts, Subscribe, My calendar; pinned in `pushAlerts.selfcheck.ts`). A
+  player's own Alerts on this phone card is the one door (#player-push). Personnel
   forms are open-only (players have no roster record). The urgent banner's
   Edit is `isStaffMember()` there, since players have `directors` entries.
 - **On AISO every create the school takes without a sign-in needs one**
@@ -1653,6 +1654,37 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     invitations and sign-ins, and the listeners for both; the Admins screen
     names what Personnel cannot do. Widen a rule to Personnel and show the
     control again in the same change. Pinned in `directorRoles.selfcheck.ts`.
+- **An archived player is out at once** (#roster-ended, Dec 2026).
+  `playerEnded()` in `functions/src/memberToken.ts` is the one test (no roster
+  row, or `status: 'Inactive'`). memberHome, memberPart and
+  memberContractAccept refuse 403 with `PLAYER_ENDED` and `code: ROSTER_ENDED`
+  (`src/shared/memberView.ts`). The player page clears its saved parts on
+  that code only, never on a 403 alone: the one place the page deletes parts
+  itself (Sign out still never does). On AISO, gate-rules substitution 7 adds
+  `playerActive()` to `signedIn()` and `rosterActive()` to Storage's
+  `isMember()`; `verifiedSelf()` stays without it, so the player reads their
+  own entry. The player alert sender drops ended players too. Pinned in
+  `memberToken.selfcheck.ts`, `playerPage.selfcheck.ts` and
+  `members-gate.emulator-check.mjs` (in rules-checks).
+- **A player who ties Google loses the password until they set it again.**
+  The tie's fresh account replaces the password account, and the entry says
+  `passwordSet: false`. "Email me a new link" restores it: `completeSetup`
+  puts the password AND the entry's `googleSub` on one fresh account, so the
+  player has both. Do not give players a tie that keeps the old account.
+  Pinned in section 9 of `google-binding.emulator-proof.mjs`.
+- **The player page's sizes follow the phone** (Dec 2026). The player page's
+  and the player sign-in's font sizes are `--m-*` steps on `--m-rem`
+  (`member/memberScale.css`, imported by MemberApp and MemberSignIn); no fixed
+  px font size on either. Pinned in `playerPage.selfcheck.ts`.
+- **`/director` on a personnel build goes through `PersonnelEntry.tsx`**: a
+  device with a player's mark (`hub.memberUid`) opens MemberApp under
+  AuthGate without the staff app. Its `isPlayer` must match `pickShell`
+  (pinned); MemberApp imports `hub2Staff.css` itself for that reason.
+- A personnel org is English only (`getLang`), its program page has no cover
+  and no Print button (they print their own program), and its typed
+  signatures use the self-hosted Dancing Script (personnel builds only,
+  pinned by `csp.selfcheck.mjs`). AISO screen words: player, call, chair,
+  Office (the staff side); the Musician view is the Player view.
 
 ## Personnel by concert (Nov 2026, #aiso-personnel, personnel orgs)
 
@@ -1809,6 +1841,21 @@ link itself (steps 3 to 5) is not built yet.
   memory. It lives in the screen's chunk ON PURPOSE: the shared paid-roster
   hooks are also in the school's bundle (staff search), and putting it there
   moved the NWSA build.
+- **Every payment write leaves a record** (#payment-log, Dec 2026).
+  `paymentLog/{id}` is written in the SAME batch as the payment
+  (`paymentRecord()` in `contractMoney.ts`; delete records are
+  `del_<paymentId>_<logId>`, `deleteRecordId()`). `firestore.rules` refuses a
+  payment create, change or delete without its matching record, a change
+  record must show a change, and no client updates or deletes a record. A new
+  payment write path must write the record too: a function (Admin SDK,
+  unchecked by rules) does it itself, as `sheetPush.ts` does. A payment is
+  more than $0 (`payableCents()`, rules `amountCents > 0`). The cleanup keeps
+  records with their payments and deletes ones whose contract is gone.
+- **Pay methods offered are org config** (`payMethods`; AISO: check only).
+  Screens read `payMethodChoices()`; a stored method not offered still shows.
+  The rules' allowlist stays wider.
+- **The after-concert cleanup** also keeps pay method and handle while money
+  is owed, and deletes a removed player's `loginEvents` and `activityLog`.
 
 ## Messages to players (Nov 2026, #messages, personnel orgs)
 
@@ -1861,11 +1908,31 @@ link itself (steps 3 to 5) is not built yet.
   can read them all (a link is only as private as its members), and the app
   shows each player their own section's. The Hub relays NO player-to-player
   message and is not a custodian of any conversation between players.
-- **Not built, on purpose:** phone alerts. The push stack is the school's:
-  `pushSubscriptions` rules know staff devices and a family device tied to a
-  `students/{id}`, a member clause would CHANGE an existing school rule, the
-  same-day trigger is in the school's functions only, and an iPhone needs the
-  Home Screen app. The nudge email and a broadcast cover a same-day change.
+- **Phone alerts for players** (#player-push; Grant, 2026-12-11, reversing
+  the earlier "not built"). A player turns them on from their own page
+  ("Alerts on this phone", `member/MemberAlerts.tsx` + `member/memberPush.ts`).
+  A same-day change or cancellation with a change note, to a service that
+  CALLS them, buzzes the phone. Who it reaches is `calledIds()` given the
+  events, over the contracts the player's page sees, across
+  `callsUntil(today)` (`functions/src/memberPush.ts`), never a second answer.
+  AISO's `pushOnEventChange` in `personnelIndex.ts` is the school's
+  `handleEventChange` with that reach: same-day test, `pushSent` claim,
+  `buildPushPayload` words (title or group and the note; no name, no pay).
+  Staff and family records are never sent from it. The record is
+  `{ token, personnelId, createdAt, updatedAt }` at the token's hash
+  (`MEMBER_SUB_KEYS`); its rule `pushMemberSub()` (`isMemberOf`, exact keys,
+  no read, no update, delete by id) exists only in the generated
+  `firestore.aiso.rules`, through gate-rules substitution 7, so the school's
+  push rules are unchanged. Never offered in the staff Player view. Sign out
+  and the auth listener turn it off, on the staff app and on the light player
+  door (`PersonnelEntry.tsx`, inside the same AuthGate). AuthGate loads it by
+  a personnel-only lazy import, and `memberPush.ts` fetches its own FCM token,
+  because a new export from `pushClient.ts` moved the school's build. iPhone:
+  Home Screen app only. The players' privacy page lists the record; change
+  what it holds and that page together. Pinned in `pushAlerts.selfcheck.ts`,
+  `pushSend.selfcheck.ts`, `csp.selfcheck.mjs` and
+  `aiso-roles.emulator-check.mjs`. Staff still have no Phone alerts door on a
+  personnel build. The FCM v1 API state is line 14 of *AISO console settings*.
 - **A player on Google counts only on the tied account** (review,
   2026-12-08): `memberGoogleTied()` in `isMember()` / `isMemberOf()`, the
   member functions' own test (`memberToken.ts`), with or without the
