@@ -387,6 +387,33 @@ check(/e\.target !== closeRef\.current && e\.target\.closest\('button, a, input,
 check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /onClick=\{goTo\}/.test(reader), 'Home, End, and a page number from the counter');
 check(/\(e\.metaKey \|\| e\.ctrlKey\) && e\.key\.toLowerCase\(\) === 'p'/.test(reader), 'Cmd/Ctrl+P prints the part, not the screen');
 check(/aria-live="polite">\{pages \? `Page \$\{page\} of \$\{pages\}`/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3", and the page has a name');
+// pdf.js loads inside the reader, so a phone that cannot load or run it
+// (iOS before 16.4) gets the reader's own message, never the crash screen.
+check(!/^import \{[^}]*\} from 'pdfjs-dist\/legacy\/build\/pdf\.mjs'/m.test(reader) && /import\('pdfjs-dist\/legacy\/build\/pdf\.mjs'\)/.test(reader)
+  && /\.catch\(\(\) => \{ if \(!dead\) setFailed\(true\); \}\);\s*return \(\) => \{ dead = true;/.test(reader),
+  'pdf.js is loaded by the open reader, and a failure to load it is caught there');
+check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?savePart\(asFile\(bytes, fileName\)\)[^]*?\) : !doc/.test(reader) && /\}, \[bytes, attempt\]\);/.test(reader),
+  'a part that will not open offers Try again (it loads again) and Save, never a link to the file');
+// Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
+check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
+  && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
+check(/const scale = fitScale\(base, box\) \* zoom;/.test(reader) && /\}, \[doc, page, box, zoom\]\);/.test(reader) && /doc\.getPage\(page\)/.test(reader) && (reader.match(/getPage\(/g) ?? []).length === 1,
+  'the page on screen, and only it, is drawn again at the zoomed size (sharp notes)');
+check(/pointers\.current\.size === 2\) \{[^}]*kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
+  && /aria-label="Zoom out"/.test(reader) && /aria-label="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in buttons');
+// Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
+check(/\{doc && !zoomed && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
+check(/if \(\['ArrowRight', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
+  'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
+// Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
+check(/box\.w > box\.h && box\.h < SHORT_AREA \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
+  'a short, wide area (a phone turned sideways) fits the page\'s width; anything else, the whole page');
+check(/if \(a && room > 1\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turnTo\(page \+ by, by > 0 \? 'top' : 'bottom'\);/.test(reader),
+  'a tap or a key reads down the page before it turns, and back up before it turns back');
+// The reader's own gestures: a pinch must zoom the part, not the screen.
+check(/\.dir-part-reader-stage \{[^}]*touch-action: none;/.test(css) && /\.dir-part-reader-area \{[^}]*overflow: auto;[^}]*touch-action: none;/.test(css),
+  'the page area scrolls, and takes no browser gestures (a pinch zooms the part)');
+check(!/tap Save and open it in Files or forScore/.test(reader), 'the first-time hint no longer sends a player elsewhere to zoom');
 check(/<header className="dir-header" inert=\{!!reading\}>/.test(app) && /className="dir-content" ref=\{scroller\} inert=\{!!reading\}/.test(app), 'the page behind an open part is inert');
 
 // ── Colours the page's words use, AA in light and dark ──

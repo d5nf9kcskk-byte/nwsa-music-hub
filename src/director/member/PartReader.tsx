@@ -1,15 +1,26 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { X, Download, Printer, Share } from 'lucide-react';
-import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { X, Download, Printer, Share, ZoomIn, ZoomOut } from 'lucide-react';
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { detectPlatform } from '../../public/platform';
 
 /**
  * A player's part on screen (#parts-reader, personnel orgs only). One page at
- * a time, fitted to the screen. Turn with the left or right third of the page
- * (tap), a swipe, the arrow / Page keys (a page-turn pedal sends these), and
- * the screen stays awake while it is open.
+ * a time, fitted to the screen; on a phone turned sideways, fitted to the
+ * width and read by scrolling down. Turn with the left or right third of the
+ * page (tap), a swipe, the arrow / Page keys (a page-turn pedal sends these),
+ * and the screen stays awake while it is open. A tap or a key moves down the
+ * page first while more of it is below, then turns.
+ *
+ * Zoom: pinch, double-tap the middle, or the zoom buttons, up to 3x. Zoomed, a
+ * finger moves the page around, and taps and swipes no longer turn it (the
+ * keys still do). The page is drawn again at the new size, so the notes stay
+ * sharp, and only the page on screen is ever drawn.
+ *
+ * pdf.js loads once the reader is open, not with it: a phone that cannot run
+ * it (iOS before 16.4) gets a plain message with Try again and Save, never
+ * the crash screen.
  *
  * In the app, never a link to the PDF: an iPhone Home Screen app that opens a
  * PDF natively can leave the player with no way back (WebKit bug 290847).
@@ -18,8 +29,6 @@ import { detectPlatform } from '../../public/platform';
  * Back, Escape and Close all close it; Tab stays inside while it is open.
  * The legacy pdf.js build, as PdfSigner: older Safari on players' phones.
  */
-
-GlobalWorkerOptions.workerSrc = workerUrl;
 
 /**
  * pdf.js's own decoders for SCANNED parts (fax-style CCITT, JBIG2, JPEG 2000),
@@ -31,6 +40,27 @@ const WASM_URL = new URL(`${import.meta.env.BASE_URL}assets/pdfjs-wasm/`, docume
 /** iOS refuses canvases much past ~16M pixels; stay well under (as PdfSigner). */
 const MAX_CANVAS_EDGE = 4096;
 const SWIPE_PX = 50;
+/** A finger that moves this far is a drag or a swipe, not a tap. */
+const MOVED_PX = 10;
+const MAX_ZOOM = 3;
+const ZOOM_STEP = 1.5;
+const DOUBLE_TAP_MS = 300;
+/** A page area this short and wider than tall (a phone turned sideways) fits the page's width. */
+const SHORT_AREA = 400;
+
+type Size = { width: number; height: number };
+type Box = { w: number; h: number };
+type Pt = { x: number; y: number };
+type Gesture =
+  | { kind: 'one'; at: Pt; left: number; top: number; moved: boolean }
+  | { kind: 'pinch'; d0: number; z0: number; m0: Pt; left: number; top: number };
+
+/** The scale at zoom 1: the whole page, or, in a short wide area, the page's width. */
+const fitScale = (pg: Size, box: Box) =>
+  box.w > box.h && box.h < SHORT_AREA ? box.w / pg.width : Math.min(box.w / pg.width, box.h / pg.height);
+const clampZoom = (z: number) => (z < 1.05 ? 1 : Math.min(z, MAX_ZOOM));
+const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 /**
  * Save and Print work from the bytes already on the device (offline too):
@@ -92,17 +122,26 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
   const [failed, setFailed] = useState(false);
-  const [box, setBox] = useState({ w: 0, h: 0 });
+  const [attempt, setAttempt] = useState(0);
+  const [box, setBox] = useState<Box>({ w: 0, h: 0 });
+  const [zoom, setZoom] = useState(1);
+  const zoomed = zoom > 1;
   const [hint] = useState(firstOpen);
   useEffect(() => { if (hint) try { localStorage.setItem(HINT_KEY, '1'); } catch { /* private mode */ } }, [hint]);
   const [printWord] = useState(() => (sharesInstead() ? 'Share' : 'Print'));
   const areaRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
-  const swiped = useRef(false);
+  /** The page's size at scale 1 once drawn, the zoom shown this moment
+   *  (ahead of `zoom` during a pinch), and where a turn lands. */
+  const pageSize = useRef<Size | null>(null);
+  const live = useRef(1);
+  const landAt = useRef<'top' | 'bottom' | null>(null);
+  const pointers = useRef(new Map<number, Pt>());
+  const gesture = useRef<Gesture | null>(null);
+  const lastTap = useRef<{ t: number; at: Pt } | null>(null);
+  const moved = useRef(false);
   const pages = doc?.numPages ?? 0;
-  const turn = (by: number) => setPage(p => Math.min(Math.max(1, p + by), Math.max(1, pages)));
   // Escape and Back close and Tab stays inside. Close takes focus, once.
   const panel = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   useEffect(() => { closeRef.current?.focus(); }, []);
@@ -112,13 +151,23 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
   // after the hook's, and the page is no longer inert by then.
   useEffect(() => () => { opener?.focus({ preventScroll: true }); }, [opener]);
 
-  // Load. pdf.js takes the buffer to its worker, so it gets a copy.
+  // Load. pdf.js comes in here, so a phone that cannot load or run it gets
+  // the message below, not the crash screen. It takes the buffer to its
+  // worker, so it gets a copy.
   useEffect(() => {
     let dead = false;
-    const task = getDocument({ data: bytes.slice(), wasmUrl: WASM_URL });
-    task.promise.then(d => { if (!dead) setDoc(d); }).catch(() => { if (!dead) setFailed(true); });
-    return () => { dead = true; void task.destroy(); };
-  }, [bytes]);
+    let task: { destroy(): Promise<void> } | null = null;
+    import('pdfjs-dist/legacy/build/pdf.mjs')
+      .then(({ getDocument, GlobalWorkerOptions }) => {
+        if (dead) return;
+        GlobalWorkerOptions.workerSrc = workerUrl;
+        const loading = getDocument({ data: bytes.slice(), wasmUrl: WASM_URL });
+        task = loading;
+        return loading.promise.then(d => { if (!dead) setDoc(d); });
+      })
+      .catch(() => { if (!dead) setFailed(true); });
+    return () => { dead = true; void task?.destroy(); };
+  }, [bytes, attempt]);
 
   // Keep the screen awake while the part is open. The browser drops the lock
   // whenever the app is hidden, so take it again on return. Absent or refused
@@ -143,63 +192,179 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
     return () => ro.disconnect();
   }, []);
 
-  useEffect(() => {
-    const last = Math.max(1, pages);
-    const onKey = (e: KeyboardEvent) => {
-      // Cmd/Ctrl+P prints the part itself, not the screen.
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void printOrShare(asFile(bytes, fileName)); return; }
-      // Space on a focused button presses that button. Not on Close: focus
-      // starts there, and a page-turn pedal that sends Space must never shut the part.
-      if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
-      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); setPage(p => Math.min(p + 1, last)); }
-      else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); setPage(p => Math.max(p - 1, 1)); }
-      else if (e.key === 'Home') { e.preventDefault(); setPage(1); }
-      else if (e.key === 'End') { e.preventDefault(); setPage(last); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [pages, bytes, fileName]);
+  const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
+    const to = Math.min(Math.max(1, n), Math.max(1, pages));
+    if (to === page) return;
+    landAt.current = land;
+    setPage(to);
+  };
+  /** Forward or back by a screen: down (up) the page while more of it is there, then the next (previous) page. */
+  const step = (by: 1 | -1) => {
+    const a = areaRef.current;
+    const room = !a ? 0 : by > 0 ? a.scrollHeight - a.clientHeight - a.scrollTop : a.scrollTop;
+    if (a && room > 1) a.scrollTop += by * Math.min(room, Math.round(a.clientHeight * 0.85));
+    else turnTo(page + by, by > 0 ? 'top' : 'bottom');
+  };
 
-  // Render the current page to fit the area.
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    // Cmd/Ctrl+P prints the part itself, not the screen.
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void printOrShare(asFile(bytes, fileName)); return; }
+    // Space on a focused button presses that button. Not on Close: focus
+    // starts there, and a page-turn pedal that sends Space must never shut the part.
+    if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
+    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); step(1); }
+    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); step(-1); }
+    else if (e.key === 'Home') { e.preventDefault(); turnTo(1); }
+    else if (e.key === 'End') { e.preventDefault(); turnTo(pages); }
+  });
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
+  }, []);
+
+  // Draw the page on screen at the current zoom, off screen first, so a turn
+  // or a zoom never flashes white. Sharp at any zoom, within what an iPhone
+  // will draw; one page only.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!doc || !canvas || !box.w || !box.h) return;
     let task: RenderTask | null = null;
     let dead = false;
+    const off = document.createElement('canvas');
     void doc.getPage(page).then(p => {
       if (dead) return;
       const base = p.getViewport({ scale: 1 });
-      const fit = Math.min(box.w / base.width, box.h / base.height);
-      const px = Math.min(fit * (window.devicePixelRatio || 1), MAX_CANVAS_EDGE / Math.max(base.width, base.height));
+      pageSize.current = { width: base.width, height: base.height };
+      const scale = fitScale(base, box) * zoom;
+      const px = Math.min(scale * (window.devicePixelRatio || 1), MAX_CANVAS_EDGE / Math.max(base.width, base.height));
       const vp = p.getViewport({ scale: px });
-      canvas.width = Math.floor(vp.width);
-      canvas.height = Math.floor(vp.height);
-      canvas.style.width = `${Math.floor(base.width * fit)}px`;
-      canvas.style.height = `${Math.floor(base.height * fit)}px`;
-      task = p.render({ canvas, viewport: vp });
-      task.promise.catch(() => { /* cancelled by a newer turn */ });
-    });
+      off.width = Math.floor(vp.width);
+      off.height = Math.floor(vp.height);
+      task = p.render({ canvas: off, viewport: vp });
+      return task.promise.then(() => {
+        if (dead) return;
+        canvas.width = off.width;
+        canvas.height = off.height;
+        canvas.getContext('2d')?.drawImage(off, 0, 0);
+        if (gesture.current?.kind === 'pinch') return; // the pinch lays the page out until it ends
+        canvas.style.width = `${Math.floor(base.width * scale)}px`;
+        canvas.style.height = `${Math.floor(base.height * scale)}px`;
+        live.current = zoom;
+        const a = areaRef.current;
+        const at = landAt.current;
+        landAt.current = null;
+        if (a && at) { a.scrollLeft = 0; a.scrollTop = at === 'bottom' ? a.scrollHeight : 0; }
+      });
+    }).catch(() => { /* cancelled by a newer turn or zoom */ }).finally(() => { off.width = off.height = 0; });
     return () => { dead = true; task?.cancel(); };
-  }, [doc, page, box]);
+  }, [doc, page, box, zoom]);
 
-  const down = (e: ReactPointerEvent) => { swipe.current = { x: e.clientX, y: e.clientY }; swiped.current = false; };
-  const up = (e: ReactPointerEvent) => {
-    const s = swipe.current;
-    swipe.current = null;
-    if (!s) return;
-    const dx = e.clientX - s.x;
-    if (Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(e.clientY - s.y)) { swiped.current = true; turn(dx < 0 ? 1 : -1); }
+  /** Lay the page out at zoom `z` at once (the drawn page stretches until the
+   *  sharp one lands), with the point that was under `from` at zoom `was`,
+   *  scrolled to `scroll`, now under `to`. Points are in the page area. */
+  const lay = (z: number, was: number, scroll: { left: number; top: number }, from: Pt, to: Pt) => {
+    const a = areaRef.current, c = canvasRef.current, pg = pageSize.current;
+    live.current = z;
+    if (!a || !c || !pg) return;
+    const f = fitScale(pg, box);
+    const size = (zz: number) => ({ w: Math.floor(pg.width * f * zz), h: Math.floor(pg.height * f * zz) });
+    const [o, n] = [size(was), size(z)];
+    // Smaller than the area, the page sits in the middle (margin: auto).
+    const gap = (room: number, len: number) => Math.max(0, (room - len) / 2);
+    c.style.width = `${n.w}px`;
+    c.style.height = `${n.h}px`;
+    const k = z / was;
+    a.scrollLeft = (scroll.left + from.x - gap(a.clientWidth, o.w)) * k + gap(a.clientWidth, n.w) - to.x;
+    a.scrollTop = (scroll.top + from.y - gap(a.clientHeight, o.h)) * k + gap(a.clientHeight, n.h) - to.y;
   };
-  // A swipe that ends over a tap zone must not turn twice.
-  const tap = (by: number) => () => { if (!swiped.current) turn(by); swiped.current = false; };
+  /** Zoom to `z` (1 to 3) around a point of the area, its middle by default. */
+  const zoomAt = (z: number, at?: Pt) => {
+    const a = areaRef.current;
+    const p = at ?? { x: (a?.clientWidth ?? 0) / 2, y: (a?.clientHeight ?? 0) / 2 };
+    const to = clampZoom(z);
+    lay(to, live.current, { left: a?.scrollLeft ?? 0, top: a?.scrollTop ?? 0 }, p, p);
+    setZoom(to);
+  };
+
+  // Gestures, by hand (touch-action: none): one finger taps, swipes or moves
+  // the page; two pinch.
+  const local = (e: ReactPointerEvent): Pt => {
+    const r = areaRef.current?.getBoundingClientRect();
+    return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) };
+  };
+  const down = (e: ReactPointerEvent) => {
+    if (e.button !== 0) return;
+    const p = local(e);
+    pointers.current.set(e.pointerId, p);
+    const a = areaRef.current;
+    const scroll = { left: a?.scrollLeft ?? 0, top: a?.scrollTop ?? 0 };
+    if (pointers.current.size === 1) {
+      gesture.current = { kind: 'one', at: p, ...scroll, moved: false };
+      moved.current = false;
+    } else if (pointers.current.size === 2) {
+      const [m, n] = [...pointers.current.values()];
+      gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), ...scroll };
+      moved.current = true;
+      lastTap.current = null;
+    }
+  };
+  const move = (e: ReactPointerEvent) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    const p = local(e);
+    pointers.current.set(e.pointerId, p);
+    const g = gesture.current;
+    const a = areaRef.current;
+    if (!g || !a) return;
+    if (g.kind === 'pinch') {
+      const [m, n] = [...pointers.current.values()];
+      if (n) lay(Math.min(Math.max(g.z0 * dist(m, n) / g.d0, 1), MAX_ZOOM), g.z0, g, g.m0, mid(m, n));
+      return;
+    }
+    const dx = p.x - g.at.x, dy = p.y - g.at.y;
+    if (!g.moved && Math.hypot(dx, dy) > MOVED_PX) g.moved = moved.current = true;
+    // A drag moves whatever does not fit: a zoomed page, or one read by scrolling down.
+    if (g.moved) { a.scrollLeft = g.left - dx; a.scrollTop = g.top - dy; }
+  };
+  const end = (e: ReactPointerEvent) => {
+    if (!pointers.current.delete(e.pointerId)) return;
+    const g = gesture.current;
+    if (g?.kind === 'pinch') {
+      // The pinch keeps the gesture until every finger is up: one left down neither moves nor taps.
+      if (pointers.current.size === 1) zoomAt(live.current);
+      if (!pointers.current.size) gesture.current = null;
+      return;
+    }
+    gesture.current = null;
+    if (g?.kind !== 'one' || e.type === 'pointercancel') return;
+    const p = local(e);
+    const dx = p.x - g.at.x, dy = p.y - g.at.y;
+    // Swipes turn only while the page is not zoomed.
+    if (!zoomed && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
+      moved.current = true;
+      turnTo(page + (dx < 0 ? 1 : -1));
+      return;
+    }
+    if (g.moved) return;
+    // Double tap: in the middle third, zoom in there; zoomed, anywhere fits the page again.
+    const onSide = e.target instanceof Element && !!e.target.closest('[data-side]');
+    const last = lastTap.current;
+    if (!onSide && last && e.timeStamp - last.t < DOUBLE_TAP_MS && dist(last.at, p) < 30) {
+      lastTap.current = null;
+      zoomAt(zoomed ? 1 : 2, p);
+    } else lastTap.current = onSide ? null : { t: e.timeStamp, at: p };
+  };
+  // A swipe or a drag that ends over a side must not also turn.
+  const tap = (by: 1 | -1) => { if (!moved.current) step(by); moved.current = false; };
 
   const goTo = () => {
     const n = Number(window.prompt(`Go to page (1 to ${pages})`, String(page)));
-    if (Number.isInteger(n) && n >= 1 && n <= pages) setPage(n);
+    if (Number.isInteger(n) && n >= 1 && n <= pages) turnTo(n);
   };
+  const retry = () => { setFailed(false); setAttempt(n => n + 1); };
   const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 };
 
-  const zone: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
+  const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
 
   return (
     // Its box is a class (member.css), not an inline style: opening and
@@ -224,24 +389,40 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
         </button>
       </header>
       {note && <p className="dir-part-reader-note">{note}</p>}
-      {hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. To zoom, tap Save and open it in Files or forScore.</p>}
-      <div ref={areaRef} onPointerDown={down} onPointerUp={up} onPointerCancel={() => { swipe.current = null; }}
-        style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', touchAction: 'none', userSelect: 'none', overflow: 'hidden' }}>
-        {failed ? <p style={{ padding: 16 }}>This part will not show here. Tap Save to open it in Files or forScore.</p>
-          : !doc ? <p style={{ padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
-          : <canvas ref={canvasRef} role="img" aria-label={`${title}, page ${page} of ${pages}`} style={{ background: '#fff', boxShadow: '0 0 0 1px var(--dir-border)' }} />}
-        {doc && <>
-          <button style={{ ...zone, left: 0 }} onClick={tap(-1)} aria-label="Previous page" aria-disabled={page <= 1} />
-          <button style={{ ...zone, right: 0 }} onClick={tap(1)} aria-label="Next page" aria-disabled={page >= pages} />
+      {hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.</p>}
+      <div className="dir-part-reader-stage" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+        <div ref={areaRef} className="dir-part-reader-area">
+          {failed ? (
+            <div className="dir-part-reader-failed">
+              <p>This part will not open here. Try again, or save it and open it in Files or forScore.</p>
+              <div>
+                <button type="button" className="dir-tool-btn" style={action} onClick={retry}>Try again</button>
+                <button type="button" className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }}>
+                  <Download size={18} aria-hidden /> Save
+                </button>
+              </div>
+            </div>
+          ) : !doc ? <p style={{ margin: 'auto', padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
+            : <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, page ${page} of ${pages}`} />}
+        </div>
+        {doc && !zoomed && <>
+          <button data-side style={{ ...side, left: 0 }} onClick={() => tap(-1)} aria-label="Previous page" aria-disabled={page <= 1} />
+          <button data-side style={{ ...side, right: 0 }} onClick={() => tap(1)} aria-label="Next page" aria-disabled={page >= pages} />
         </>}
       </div>
       <div className="dir-part-reader-foot">
         <span className="dir-sr" aria-live="polite">{pages ? `Page ${page} of ${pages}` : ''}</span>
-        {pages ? (
+        {pages ? (<>
+          <button type="button" className="dir-part-reader-zoom" onClick={() => zoomAt(zoom / ZOOM_STEP)} disabled={!zoomed} aria-label="Zoom out" title="Zoom out">
+            <ZoomOut size={20} aria-hidden />
+          </button>
           <button type="button" onClick={goTo} aria-label={`Page ${page} of ${pages}. Go to a page`} title="Go to a page">
             {page}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
           </button>
-        ) : ' '}
+          <button type="button" className="dir-part-reader-zoom" onClick={() => zoomAt(zoom * ZOOM_STEP)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" title="Zoom in">
+            <ZoomIn size={20} aria-hidden />
+          </button>
+        </>) : ' '}
       </div>
     </div>
   );

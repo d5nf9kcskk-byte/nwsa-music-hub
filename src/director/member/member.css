@@ -512,7 +512,22 @@
 .dir-part-reader-hint { margin: 0; padding: 6px 12px; font-size: var(--m-13); line-height: 1.4; border-bottom: 1px solid var(--dir-border); }
 .dir-part-reader-note { font-weight: 700; color: var(--member-warn); }
 .dir-part-reader-hint { color: var(--dir-text-muted); }
-.dir-part-reader-foot { text-align: center; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--dir-border); }
+/* The page's stage: the sides that turn it lie over the area, and the area
+   scrolls when the page is zoomed or fitted to its width. The reader runs
+   its own gestures (touch-action: none), so a pinch zooms the part, never
+   the screen. */
+.dir-part-reader-stage { position: relative; flex: 1; min-height: 0; display: flex; touch-action: none; -webkit-user-select: none; user-select: none; }
+.dir-part-reader-area { flex: 1; min-width: 0; display: flex; overflow: auto; overscroll-behavior: contain; touch-action: none; }
+/* Smaller than the area, the page sits in the middle; larger, it starts at
+   the top left and scrolls (margin: auto, never centring the flex box,
+   which would cut off the page's left side). */
+.dir-part-reader-area > canvas { margin: auto; flex: none; background: white; box-shadow: 0 0 0 1px var(--dir-border); }
+.dir-part-reader-failed { margin: auto; padding: 16px; max-width: 420px; text-align: center; }
+.dir-part-reader-failed > p { margin: 0 0 16px; line-height: 1.4; }
+.dir-part-reader-failed > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.dir-part-reader-foot { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--dir-border); }
+.dir-part-reader-foot > .dir-part-reader-zoom { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
+.dir-part-reader-foot > button:disabled { opacity: 0.35; cursor: default; }
 .dir-part-reader-foot > button {
   min-height: 44px;
   padding: 0 16px;

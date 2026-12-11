@@ -1,12 +1,13 @@
 /**
  * The parts reader's device store (#parts-reader): the key a part lives
- * under, the "Updated" test, and that sign-out leaves no part behind. Run:
+ * under, the "Updated" test, that the list reads no PDF, the opening
+ * progress, and that sign-out leaves no part behind. Run:
  *   node --experimental-strip-types src/director/member/partStore.selfcheck.ts
- * IndexedDB is a ~30-line in-memory stand-in below (Node has none); it keeps
+ * IndexedDB is a small in-memory stand-in below (Node has none); it keeps
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, partFileName, partKey, isUpdated, getPart, listParts, putPart, clearParts, sha256Hex, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS } from './partStore.ts';
+import { PARTS_DB, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -18,26 +19,61 @@ const ls = new Map<string, string>();
   getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => { ls.set(k, v); }, removeItem: (k: string) => { ls.delete(k); },
 };
 
-// ── Minimal IndexedDB ──
-const dbs = new Map<string, Map<string, unknown>>();
+// ── Minimal IndexedDB: versions, named stores, a transaction that commits
+// after its requests (a timer, so every queued request has run), a cursor.
+// Reads of the bytes store are counted, so the list can be held to none. ──
+type Rows = Map<string, unknown>;
+const dbs = new Map<string, { version: number; stores: Map<string, Rows> }>();
+const bytesReads = { n: 0 };
+const fire = (r: Record<string, unknown>, k: string) => (r[k] as (() => void) | undefined)?.();
 const req = <T>(fn: () => T) => {
   const r: Record<string, unknown> = {};
-  queueMicrotask(() => { r.result = fn(); (r.onsuccess as () => void)?.(); });
+  queueMicrotask(() => { r.result = fn(); fire(r, 'onsuccess'); });
   return r;
 };
+const storeOf = (name: string, rows: Rows) => {
+  const read = () => { if (name === 'parts') bytesReads.n++; };
+  return {
+    get: (k: string) => req(() => { read(); return rows.get(k); }),
+    getAll: () => req(() => { read(); return [...rows.values()]; }),
+    put: (v: { key: string }) => req(() => { rows.set(v.key, v); return v.key; }),
+    delete: (k: string) => req(() => { rows.delete(k); }),
+    openCursor() {
+      read();
+      const vals = [...rows.values()];
+      const r: Record<string, unknown> = {};
+      let i = 0;
+      const step = () => queueMicrotask(() => { r.result = i < vals.length ? { value: vals[i++], continue: step } : null; fire(r, 'onsuccess'); });
+      step();
+      return r;
+    },
+  };
+};
 (globalThis as Record<string, unknown>).indexedDB = {
-  open(name: string) {
-    const fresh = !dbs.has(name);
-    const rows = dbs.get(name) ?? new Map<string, unknown>();
-    dbs.set(name, rows);
-    const store = {
-      get: (k: string) => req(() => rows.get(k)),
-      getAll: () => req(() => [...rows.values()]),
-      put: (v: { key: string }) => req(() => { rows.set(v.key, v); return v.key; }),
-    };
-    const db = { createObjectStore: () => store, transaction: () => ({ objectStore: () => store }), close() {} };
+  open(name: string, version: number) {
     const r: Record<string, unknown> = {};
-    queueMicrotask(() => { r.result = db; if (fresh) (r.onupgradeneeded as () => void)?.(); (r.onsuccess as () => void)(); });
+    queueMicrotask(() => {
+      const d = dbs.get(name) ?? { version: 0, stores: new Map<string, Rows>() };
+      dbs.set(name, d);
+      const storeIn = (n: string) => { const rows = d.stores.get(n); if (!rows) throw new Error(`NotFoundError: ${n}`); return storeOf(n, rows); };
+      r.result = {
+        objectStoreNames: { contains: (n: string) => d.stores.has(n) },
+        createObjectStore: (n: string) => { if (d.stores.has(n)) throw new Error(`ConstraintError: ${n}`); d.stores.set(n, new Map()); return storeIn(n); },
+        transaction: (names: string[]) => {
+          names.forEach(storeIn);
+          const t: Record<string, unknown> = { objectStore: storeIn };
+          setTimeout(() => fire(t, 'oncomplete'));
+          return t;
+        },
+        close() {},
+      };
+      if (version > d.version) {
+        r.transaction = { objectStore: storeIn };
+        fire(r, 'onupgradeneeded');
+        d.version = version;
+        setTimeout(() => fire(r, 'onsuccess'));
+      } else fire(r, 'onsuccess');
+    });
     return r;
   },
   deleteDatabase(name: string) { return req(() => { dbs.delete(name); }); },
@@ -69,9 +105,50 @@ check(saved.sha256 === await sha256Hex(bytes) && saved.sha256.length === 64, 'st
 check((await getPart('uidA', 'members/parts/p1/Flute 2.pdf'))?.label === 'Flute 2', 'stored part reads back');
 check(await getPart('uidB', 'members/parts/p1/Flute 2.pdf') === undefined, 'another account cannot read it');
 check((await listParts('uidB')).length === 0 && (await listParts('uidA')).length === 1, 'list is per account');
+// The list reads the small records, never a PDF (a phone with forty parts
+// kept used to load every one of them to draw a list of names).
+bytesReads.n = 0;
+const listed = await listParts('uidA');
+check(bytesReads.n === 0, 'the list reads none of the kept bytes');
+check(listed[0]?.label === 'Flute 2' && listed[0]?.pieceTitle === 'Overture' && listed[0]?.sha256 === saved.sha256 && !('bytes' in listed[0]),
+  'the list has the name, piece and hash, and no bytes');
+check((await getPart('uidA', 'members/parts/p1/Flute 2.pdf'))?.bytes?.length === bytes.length, 'opening a part still reads its bytes');
+// Removing one takes it off the list and out of the store together.
+await putPart('uidA', { path: 'members/parts/p2/Flute 2.pdf', label: 'Flute 2', pieceTitle: 'Finale', bytes });
+await deletePart('uidA', 'members/parts/p2/Flute 2.pdf');
+check((await listParts('uidA')).map(p => p.pieceTitle).join() === 'Overture' && await getPart('uidA', 'members/parts/p2/Flute 2.pdf') === undefined,
+  'a removed part leaves both the list and the store');
 await clearParts();
 check(!dbs.has(PARTS_DB), 'sign-out deletes the whole parts database');
 check(await getPart('uidA', 'members/parts/p1/Flute 2.pdf') === undefined, 'after sign-out the part is gone');
+check((await listParts('uidA')).length === 0, 'after sign-out the list is empty');
+await clearParts();
+
+// A device that kept parts before the list existed (version 1: the bytes
+// store only) lists them after the update, and still opens them.
+dbs.set(PARTS_DB, { version: 1, stores: new Map([['parts', new Map<string, unknown>([
+  ['uidC|members/parts/p9/Oboe.pdf', { key: 'uidC|members/parts/p9/Oboe.pdf', uid: 'uidC', path: 'members/parts/p9/Oboe.pdf', label: 'Oboe', pieceTitle: 'Nocturne', sha256: 'ab', savedAt: 1, bytes }],
+])]]) });
+const upgraded = await listParts('uidC');
+check(upgraded.length === 1 && upgraded[0].label === 'Oboe' && !('bytes' in upgraded[0]), 'a version 1 device lists the parts it already kept');
+check((await getPart('uidC', 'members/parts/p9/Oboe.pdf'))?.bytes?.length === bytes.length && dbs.get(PARTS_DB)?.version === 2,
+  'and still opens them, on version 2');
+await clearParts();
+check(!dbs.has(PARTS_DB), 'sign-out deletes the upgraded database too');
+
+// ── Opening progress (the part's button while it downloads) ──
+const body = (...chunks: number[][]) => new ReadableStream<Uint8Array>({ start(c) { chunks.forEach(x => c.enqueue(new Uint8Array(x))); c.close(); } });
+const seen: number[] = [];
+const got = await readPart(new Response(body([1, 2, 3, 4], [5, 6, 7, 8, 9, 10]), { headers: { 'Content-Length': '10' } }), d => seen.push(d));
+check(seen.join() === '0.4,1' && got.join() === '1,2,3,4,5,6,7,8,9,10', 'progress follows the bytes against the answer\'s length, and every byte arrives');
+const seenShort: number[] = [];
+const gotLong = await readPart(new Response(body([1, 2, 3], [4, 5, 6]), { headers: { 'Content-Length': '4' } }), d => seenShort.push(d));
+check(gotLong.length === 6 && Math.max(...seenShort) === 1, 'a length shorter than the bytes (a compressed answer) never passes 100% and loses nothing');
+const seenNone: number[] = [];
+check((await readPart(new Response(body([7, 8, 9])), d => seenNone.push(d))).join() === '7,8,9' && seenNone.length === 0,
+  'with no length it reads the whole answer and reports nothing');
+check(openingLabel() === 'Opening…' && openingLabel(0.4) === 'Opening… 40%' && openingLabel(0.999) === 'Opening… 99%' && openingLabel(3) === 'Opening… 100%',
+  'the button says "Opening…", then the share downloaded');
 
 // ── The remembered player (an offline reopen before this device holds their entry) ──
 check(!rememberedMember('uidA'), 'nobody is remembered on a fresh device');

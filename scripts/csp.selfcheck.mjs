@@ -138,11 +138,16 @@ if (readerShipped) {
 const dist = name => new URL(`../dist/${name}`, import.meta.url);
 const sw = readFileSync(dist('sw.js'), 'utf8');
 const precached = new Set([...sw.matchAll(/url:"([^"]+)"/g)].map(x => x[1]));
-const pdfjsFiles = readdirSync(dist('assets/')).filter(f => /^pdf\.worker\.min-/.test(f)).map(f => `assets/${f}`);
+// pdf.js's chunk is named after its worker where a page imports it up front
+// (the school's signer), and `pdf-` where the reader loads it once open.
+const pdfjsFiles = readdirSync(dist('assets/')).filter(f => /^pdf(\.worker\.min)?-/.test(f)).map(f => `assets/${f}`);
 const DECODERS = ['jbig2.wasm', 'openjpeg.wasm'].map(f => `assets/pdfjs-wasm/${f}`);
 if (readerShipped) {
   const reader = readdirSync(dist('assets/')).find(f => /^PartReader-.*\.js$/.test(f));
   const code = readFileSync(dist(`assets/${reader}`), 'utf8');
+  // Every chunk the reader loads, up front or once open (pdf.js among them).
+  const loads = [...code.matchAll(/["`]\.\/([\w.-]+\.m?js)["`]/g)].map(m => `assets/${m[1]}`);
+  if (!/import\([`"']\.\/pdf-[\w-]+\.js[`"']\)/.test(code)) fail('the parts reader does not load pdf.js once it is open: a phone that cannot run pdf.js would get the crash screen');
   if (!code.includes('wasmUrl') || !code.includes('assets/pdfjs-wasm/')) {
     fail('the parts reader does not pass wasmUrl (assets/pdfjs-wasm/) to pdf.js: a scanned part would draw as a white page');
   }
@@ -154,7 +159,7 @@ if (readerShipped) {
     }
   }
   if (pdfjsFiles.length < 2) fail(`expected pdf.js's chunk and its worker in assets/, found: ${pdfjsFiles.join(' ') || 'none'}`);
-  const missing = [`assets/${reader}`, ...pdfjsFiles, ...DECODERS].filter(f => !precached.has(f));
+  const missing = [...new Set([`assets/${reader}`, ...loads, ...pdfjsFiles, ...DECODERS])].filter(f => !precached.has(f));
   if (missing.length) fail(`the service worker does not precache ${missing.join(', ')}: a saved part would not open offline after a relaunch`);
 } else if (existsSync(dist('assets/pdfjs-wasm')) || pdfjsFiles.some(f => precached.has(f))) {
   fail('a school dist ships or precaches the parts reader\'s pdf.js files: its sw.js must not change');
