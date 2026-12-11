@@ -177,6 +177,10 @@ export function planCleanup(d, through, cutMs, filedThrough = null) {
   const keptContracts = d.contracts.filter(c => !goneContract.has(c.id));
   const payments = d.payments.filter(p => goneContract.has(p.contractId));
   const gonePay = new Set(payments.map(p => p.id));
+  // A record whose contract the Hub no longer holds (gone by another route)
+  // goes too, unless a payment on that contract is still here: a record lives
+  // as long as its payment.
+  const heldContract = new Set([...d.contracts.map(c => c.id), ...d.payments.map(p => p.contractId)]);
   // Whoever the Hub still holds a contract or a payment for keeps what their 1099 needs.
   const needs = new Set([...keptContracts.map(c => c.personnelId),
     ...d.payments.filter(p => !gonePay.has(p.id)).map(p => p.personnelId)]);
@@ -223,7 +227,7 @@ export function planCleanup(d, through, cutMs, filedThrough = null) {
     del: {
       contracts,
       payments,
-      paymentLog: d.paymentLog.filter(r => goneContract.has(r.contractId)),
+      paymentLog: d.paymentLog.filter(r => goneContract.has(r.contractId) || !heldContract.has(r.contractId)),
       serviceAttendance: d.serviceAttendance.filter(a => finished(a.eventId)),
       concertPersonnel: d.concertPersonnel.filter(c => closed.has(c.id)),
       messages,
@@ -350,6 +354,7 @@ async function selfcheck() {
       { id: 'L1', paymentId: 'pay1', contractId: 'c1', action: 'create', at: { toMillis: () => 5 } },
       { id: 'del_payX_L0', paymentId: 'payX', contractId: 'c1', action: 'delete' },
       { id: 'L11', paymentId: 'pay11', contractId: 'c11', action: 'create' },
+      { id: 'L99', paymentId: 'payZ', contractId: 'cGone', action: 'delete' },
     ],
     serviceAttendance: [{ id: 'ny__p1', eventId: 'ny' }, { id: 'spring__p1', eventId: 'spring' }],
     concertPersonnel: [{ id: 'fall' }, { id: 'ny' }, { id: 'spring' }],
@@ -511,8 +516,13 @@ async function selfcheck() {
   assert.equal(ids(p.del.loginEvents), 'l1,l3,l5');
   assert.equal(ids(p.del.activityLog), 'a1');
   // A payment's records go with its contract: pay1's, and a deleted payment's on c1; c11's stays.
-  assert.equal(ids(p.del.paymentLog), 'L1,del_payX_L0');
-  assert.equal(ids(none.del.paymentLog), '');
+  // A record whose contract is already gone (cGone) goes on any run, unless a
+  // payment on that contract is still here.
+  assert.equal(ids(p.del.paymentLog), 'L1,L99,del_payX_L0');
+  assert.equal(ids(none.del.paymentLog), 'L99');
+  const strayPay = { id: 'payZ2', contractId: 'cGone', personnelId: 'p7', paidOn: '2026-12-01', amountCents: 100 };
+  assert.equal(ids(planCleanup({ ...d, payments: [...d.payments, strayPay] }, T, cut, '2026').del.paymentLog), 'L1,del_payX_L0',
+    'a record stays while a payment on its contract is still in the Hub');
   assert.ok(db.log.indexOf('delete paymentLog/L1') < db.log.indexOf('delete payments/pay1'), 'records go first');
   // A thread with a newer message stays; its old messages go.
   assert.equal(ids(p.del.messages), 'm1,m2');
@@ -526,7 +536,7 @@ async function selfcheck() {
   // The copy has every contract and payment, and NO address, pay handle or staff note.
   assert.equal(p.copy.contracts.length, 11);
   assert.equal(p.copy.payments.length, 7);
-  assert.equal(p.copy.paymentLog.length, 3, 'every payment record is in the copy');
+  assert.equal(p.copy.paymentLog.length, 4, 'every payment record is in the copy');
   assert.equal(p.copy.paymentLog[0].at, 5, 'the record time is saved as a number');
   assert.equal(p.copy.filed1099sThrough, '2026');
   const r1 = p.copy.roster.find(r => r.id === 'p1');

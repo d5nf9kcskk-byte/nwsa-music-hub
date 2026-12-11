@@ -7,11 +7,9 @@
  * own org config swapped in for the school's (build-org.mjs), and deploys
  * every function it exports, so there is no second hand-kept list to drift:
  *
- *   bindGoogle      the Google tie (#google-binding). Storage refuses every
+ *   bindGoogle      staff Google tie (#google-binding). Storage refuses every
  *                   staff upload until it has made the person's record, so
- *                   uploads need it. index.ts's handler, over
- *                   playerBindingStore: a player's tie keeps their password
- *                   record (playerBinding.ts).
+ *                   uploads need it. Re-exported unchanged from index.ts.
  *   passwordSetup   a player's invitation and own password (#member-sign-in).
  *   memberHome      a player's own roster row, contracts, payments and extra seats, as a
  *                   projection (src/shared/memberView.ts).
@@ -55,14 +53,12 @@ import { staffFromToken } from './staffToken.ts';
 import { memberFromToken, memberLoginReceipt, playerEnded, PLAYER_ENDED } from './memberToken.ts';
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
-import { memberView, orgClock } from '../../src/shared/memberView.ts';
+import { ROSTER_ENDED, memberView, orgClock } from '../../src/shared/memberView.ts';
 import { principalRows, servePart } from './memberPart.ts';
 import { acceptContract } from './memberContractAccept.ts';
-import { bindGoogle as runBindGoogle, type BindClaims } from './googleBinding.ts';
-import { googleBindingStore, verifyGoogleLive } from './googleBindingStore.ts';
-import { playerBindingStore } from './playerBinding.ts';
 
 // index.ts calls initializeApp() as it loads; re-exporting from it does that.
+export { bindGoogle } from './index.ts';
 // Phone alerts (#push). The staff panel shows on every org with
 // googleConfirm, AISO included, so these must ship here too: without them
 // "Send a test alert" hit a 404 and no change alert was ever sent (Dec 2026).
@@ -175,38 +171,6 @@ const isStaffDoc = (d: Record<string, unknown> | undefined) =>
     : (d.role ?? 'director') === 'owner' || (d.role ?? 'director') === 'director');
 
 /**
- * Tie a listed person to their own Google account (#google-binding): the
- * school's bindGoogle (index.ts), the same steps in the same order, over
- * playerBindingStore, so a player's tie leaves their `passwordSet` as it was
- * (playerBinding.ts). Answers { ok: true, status } with one of: bound,
- * again, not-listed, mismatch, other-account.
- */
-export const bindGoogle = https.onRequest(async (req, res) => {
-  if (cors(req, res, 'Content-Type, Authorization')) return;
-  const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
-  // Opened in a browser, this line is how the Owner can tell the function is there.
-  if (req.method !== 'POST') { refuse(405, 'The Hub sign-in helper is here. It only answers the Hub itself.'); return; }
-  const idToken = bearer(req);
-  if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
-  let claims: BindClaims;
-  try {
-    claims = await getAuth().verifyIdToken(idToken);
-  } catch {
-    refuse(401, 'Sign in again, then try.');
-    return;
-  }
-  try {
-    const db = getFirestore();
-    const status = await runBindGoogle(playerBindingStore(db, googleBindingStore(db, getAuth(), verifyGoogleLive)), claims, req.body?.googleIdToken);
-    res.status(200).json({ ok: true, status });
-  } catch (err) {
-    // The code only: never the address or the token.
-    console.error('bindGoogle failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
-    refuse(500, 'That did not work on our side. Try again in a moment.');
-  }
-});
-
-/**
  * Set or reset a player's password (#member-sign-in). POST JSON, three actions:
  *
  *   { action: 'staff-send', email }          an Owner or Director, signed in
@@ -312,7 +276,7 @@ export const memberHome = https.onRequest(async (req, res) => {
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
-    if (await ended(personnelId)) { refuse(403, PLAYER_ENDED); return; }
+    if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
     const db = getFirestore();
     const [person, contact, contracts, payments, concerts] = await Promise.all([
       db.doc(`personnel/${personnelId}`).get(),
@@ -357,7 +321,7 @@ export const memberPart = https.onRequest(async (req, res) => {
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
-    if (await ended(personnelId)) { refuse(403, PLAYER_ENDED); return; }
+    if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
     const answer = await servePart(getFirestore(), getStorage().bucket(), personnelId, req.body?.path, orgClock(ORG.timezone));
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
     res.status(200).type('application/pdf').send(answer.bytes);
@@ -388,7 +352,7 @@ export const memberContractAccept = https.onRequest(async (req, res) => {
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
-    if (await ended(personnelId)) { refuse(403, PLAYER_ENDED); return; }
+    if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
     const answer = await acceptContract(getFirestore(), personnelId, member.email, req.body);
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
     res.status(200).json({ ok: true, signedAt: answer.signedAt });

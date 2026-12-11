@@ -51,7 +51,6 @@ on:
       - 'scripts/gate-rules.mjs'
       - 'scripts/aiso-roles.emulator-check.mjs'
       - 'scripts/members-gate.emulator-check.mjs'
-      - 'functions/src/playerBinding.ts'
       - 'firebase.emulators.aiso.json'
       - 'scripts/member-messages.emulator-proof.mjs'
       - 'functions/src/memberMail*.ts'

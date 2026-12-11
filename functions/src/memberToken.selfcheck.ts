@@ -85,12 +85,14 @@ for (const p of ['anonymous', 'custom', 'phone', 'emailLink', '', undefined]) ch
     'the functions ask playerEnded of the entry\'s own roster row');
   const fn = (name: string) => index.slice(index.indexOf(`export const ${name} = `), index.indexOf('\n});', index.indexOf(`export const ${name} = `)));
   for (const name of ['memberHome', 'memberPart', 'memberContractAccept']) {
-    check(/personnelId\.includes\('\/'\)\) \{ refuse\(404, [^}]*\}\s*try \{\s*if \(await ended\(personnelId\)\) \{ refuse\(403, PLAYER_ENDED\); return; \}/.test(fn(name)),
+    check(/personnelId\.includes\('\/'\)\) \{ refuse\(404, [^}]*\}\s*try \{\s*if \(await ended\(personnelId\)\) \{ res\.status\(403\)\.json\(\{ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED \}\); return; \}/.test(fn(name)),
       `${name} refuses an archived player (403) before it reads or writes anything else`);
   }
   check(PLAYER_ENDED.length > 0 && !/[\u2014]/.test(PLAYER_ENDED), 'the page says why, in plain words');
   const page = src('../../src/director/member/MemberApp.tsx');
-  check(/else if \(res\.status === 403\) \{[^}]*setView\(null\); setEnded\(true\); void clearParts\(\);/.test(page) && /\{!ended && <button className="dir-tool-btn" onClick=\{reload\}>Try again<\/button>\}/.test(page),
+  check(/import \{ ROSTER_ENDED, [^}]*\} from '\.\.\/\.\.\/src\/shared\/memberView\.ts';/.test(index) && /import \{ ROSTER_ENDED, [^}]*\} from '\.\.\/\.\.\/shared\/memberView';/.test(page),
+    'the function and the page read the one roster-ended code from memberView.ts');
+  check(/else if \(res\.status === 403 && data\?\.code === ROSTER_ENDED\) \{[^}]*setView\(null\); setEnded\(true\); void clearParts\(\);/.test(page) && /\{!ended && <button className="dir-tool-btn" onClick=\{reload\}>Try again<\/button>\}/.test(page),
     'the player page shows nothing more, deletes the parts kept on the device, and offers no Try again');
   // The AISO rules ask the same of every read and write a player has, and the school's do not change.
   const aiso = src('../../firestore.aiso.rules'), school = src('../../firestore.rules');

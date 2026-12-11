@@ -155,6 +155,8 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} cannot file a change whose before is not the stored payment`, 'deny',
     commit(who, payWrites(who, `${who}-1`, { ...p1, amountCents: 1 }, { ...p1, amountCents: 12000 })[0]));
   await expect(`${who} changes a payment, with its record`, 'allow', commit(who, changed));
+  await expect(`${who} cannot file a change record when nothing changed`, 'deny', commit(who, [put(`/paymentLog/same-${who}`,
+    { paymentId: `${who}-1`, contractId: p1b.contractId, personnelId: p1b.personnelId, action: 'update', before: p1b, after: p1b, byEmail: emailOf(who) }, true)]));
   await expect(`${who} cannot delete a payment with no record`, 'deny', call(who, 'DELETE', `/payments/${who}-1`));
   await expect(`${who} cannot delete it under another record id`, 'deny', commit(who, payWrites(who, `${who}-1`, p1b, null, { logId: `del_${who}-1_${p1.logId}` })[0]));
   await expect(`${who} deletes a payment, with its record`, 'allow', commit(who, payWrites(who, `${who}-1`, p1b, null)[0]));

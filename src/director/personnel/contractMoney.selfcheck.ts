@@ -101,6 +101,9 @@ for (const c of [0, -1, -4000, 0.5, NaN, Infinity, null, undefined]) assert(!pay
   assert(/match \/paymentLog\/\{logId\} \{[\s\S]*?allow update, delete: if false;/.test(block), 'a record is never edited or deleted from a client');
   assert(block.includes('request.resource.data.at == request.time') && block.includes('request.resource.data.byEmail == request.auth.token.email'),
     'the record carries the server time and the signed-in address');
+  const aisoRules = readFileSync(new URL('../../../firestore.aiso.rules', import.meta.url), 'utf8');
+  assert([rules, aisoRules].every(r => r.includes("(d.action == 'update' && d.before != d.after")),
+    'a change record must show a change, on both rules files: never a record filed with nothing changed');
   const hook = readFileSync(new URL('../hooks/usePayments.ts', import.meta.url), 'utf8');
   assert(!/addDoc|updateDoc|deleteDoc|offerUndo/.test(hook), 'no payment write outside a batch with its record');
   assert(hook.split('\n').filter(l => l.includes('batch.set(') && l.includes('paymentRecord(')).length === 2,'both payment writes add their record');

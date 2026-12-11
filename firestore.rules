@@ -1811,7 +1811,7 @@ service cloud.firestore {
         && ((d.action == 'create' && d.before == null
              && !exists(/databases/$(database)/documents/payments/$(d.paymentId))
              && paymentAsLogged(d, getAfter(/databases/$(database)/documents/payments/$(d.paymentId)).data, d.after))
-          || (d.action == 'update'
+          || (d.action == 'update' && d.before != d.after
              && paymentAsLogged(d, get(/databases/$(database)/documents/payments/$(d.paymentId)).data, d.before)
              && paymentAsLogged(d, getAfter(/databases/$(database)/documents/payments/$(d.paymentId)).data, d.after))
           || (d.action == 'delete' && d.after == null

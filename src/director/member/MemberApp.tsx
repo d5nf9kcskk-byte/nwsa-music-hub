@@ -18,7 +18,7 @@ import { FIXTURES_ON } from '../hooks/fixtures';
 import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
 } from '../hooks/fixturesAdult';
-import { memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
+import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
 import { clearParts, deletePart, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
@@ -118,11 +118,12 @@ function useMemberView(preview?: MemberView) {
     void (async () => {
       try {
         const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
-        const data = await res.json().catch(() => null) as { ok?: boolean; view?: MemberView; message?: string } | null;
+        const data = await res.json().catch(() => null) as { ok?: boolean; view?: MemberView; message?: string; code?: string } | null;
         if (gone) return;
         if (res.ok && data?.ok && data.view) { setView(data.view); setError(''); setEnded(false); }
-        else if (res.status === 403) {
-          // Their music goes with their place on the roster, from this device too.
+        else if (res.status === 403 && data?.code === ROSTER_ENDED) {
+          // Their music goes with their place on the roster, from this device
+          // too: on that one answer, never on a 403 alone.
           setView(null); setEnded(true); void clearParts();
           setError(data?.message ?? 'Your place on the roster has ended.');
         } else setError(data?.message ?? 'Your details did not load. Try again in a moment.');
