@@ -134,7 +134,9 @@ export function AuthGate({ children }: Props) {
     }).catch(e => {
       const code = (e as { code?: string }).code ?? '';
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
-      setSignInError('Sign-in didn’t complete — check your connection and try again.');
+      setSignInError(__ORG_PERSONNEL__
+        ? 'Sign-in did not finish. Check your connection and try again.'
+        : 'Sign-in didn’t complete — check your connection and try again.');
     });
   }, []);
 
@@ -210,7 +212,8 @@ export function AuthGate({ children }: Props) {
         if (snap.metadata.fromCache && !snap.exists()) return;
         resolved = true;
         clearTimeout(failTimer);
-        if (!snap.exists()) { if (__ORG_PERSONNEL__) forgetMember(); setAccess('denied'); return; }
+        // A player whose entry staff removed keeps no saved parts on the phone.
+        if (!snap.exists()) { if (__ORG_PERSONNEL__) { forgetMember(); void clearParts(); } setAccess('denied'); return; }
         const directorDoc = { email, ...snap.data() } as Director;
         if (__ORG_PERSONNEL__) {
           if ((directorDoc.roles as string[] | undefined)?.includes('member')) rememberMember(user.uid); else forgetMember();
@@ -278,6 +281,7 @@ export function AuthGate({ children }: Props) {
         if (__ORG_PERSONNEL__ && err.code === 'permission-denied'
           && user.providerData.some(p => p.providerId === 'password')) {
           forgetMember();
+          void clearParts();
           if (!resolved) { resolved = true; setAccess('denied'); }
           return;
         }
@@ -407,8 +411,11 @@ export function AuthGate({ children }: Props) {
           return; // navigating away
         } catch { /* fall through to the error message */ }
       }
-      setSignInError(
-        code === 'auth/popup-blocked'
+      setSignInError(__ORG_PERSONNEL__
+        ? (code === 'auth/popup-blocked'
+          ? 'Your browser blocked the Google window. Allow pop-ups for this site and try again.'
+          : 'Sign-in did not finish. Check your connection and try again.')
+        : code === 'auth/popup-blocked'
           ? 'Your browser blocked the sign-in popup — allow popups for this site and try again.'
           : 'Sign-in didn’t complete — check your connection and try again.',
       );
@@ -437,11 +444,17 @@ export function AuthGate({ children }: Props) {
           new Promise<boolean>(resolve => { setTimeout(() => resolve(false), 4000); }),
         ]);
       } catch { /* treat as not flushed */ }
-      if (!flushed && !window.confirm(
-        'Some changes (like roll marks) haven’t synced yet — signing out now will discard them. Sign out anyway?',
+      if (!flushed && !window.confirm(__ORG_PERSONNEL__
+        ? 'Something you sent has not gone through yet. If you sign out now it will be lost. Sign out anyway?'
+        : 'Some changes (like roll marks) haven’t synced yet — signing out now will discard them. Sign out anyway?',
       )) {
         return; // keep the session; queued writes sync when back online
       }
+    }
+    // A borrowed device keeps no trace of who signed in here: the once-per-tab
+    // sign-in receipt key (recordLogin in useLoginEvents.ts) names the address.
+    if (__ORG_PERSONNEL__) {
+      try { sessionStorage.removeItem(`nwsa.loginLogged.${directorEmailId(auth.currentUser?.email ?? '')}`); } catch { /* private mode */ }
     }
     clearCurrentDirector();
     try {
@@ -537,15 +550,22 @@ export function AuthGate({ children }: Props) {
     return (
       <div className="dir-auth">
         <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
-        <h1>Couldn’t verify your access</h1>
+        <h1>{__ORG_PERSONNEL__ ? 'Could not load your account' : 'Couldn’t verify your access'}</h1>
+        {__ORG_PERSONNEL__ ? (
+          <p>
+            You are signed in as <strong>{user.email}</strong>, but the Hub could
+            not load your account. Check your internet, then tap Try again.
+          </p>
+        ) : (
         <p>
           You’re signed in as <strong>{user.email}</strong>, but we couldn’t reach
           the director list to confirm your access. Check your connection and try
           again.
         </p>
+        )}
         <button className="dir-google-btn" onClick={() => setCheckNonce(n => n + 1)}>Try again</button>
-        <button className="dir-google-btn" onClick={handleSignOut}>Sign in with a different account</button>
-        <p><Link to="/">← Back to the public site</Link></p>
+        <button className="dir-google-btn" onClick={handleSignOut}>{__ORG_PERSONNEL__ ? 'Sign out' : 'Sign in with a different account'}</button>
+        {__ORG_PERSONNEL__ ? null : <p><Link to="/">← Back to the public site</Link></p>}
       </div>
     );
   }
@@ -567,8 +587,8 @@ export function AuthGate({ children }: Props) {
           {confirmBusy ? 'Confirming…' : 'Confirm with Google'}
         </button>
         {(confirmError || signInError) && <p role="alert" style={{ color: '#b91c1c', fontSize: 14, maxWidth: 340 }}>{confirmError || signInError}</p>}
-        <button className="dir-google-btn" onClick={handleSignOut}>Sign in with a different account</button>
-        <p><Link to="/">← Back to the public site</Link></p>
+        <button className="dir-google-btn" onClick={handleSignOut}>{__ORG_PERSONNEL__ ? 'Sign out' : 'Sign in with a different account'}</button>
+        {__ORG_PERSONNEL__ ? null : <p><Link to="/">← Back to the public site</Link></p>}
       </div>
     );
   }
@@ -603,6 +623,13 @@ export function AuthGate({ children }: Props) {
             Directors screen, then sign in again.
           </p>
           )
+        ) : __ORG_PERSONNEL__ ? (
+          <p>
+            You are signed in as <strong>{user.email}</strong>, but this is not
+            the Google account that belongs to that address, so {ORG.appName} cannot
+            open for it. Sign in with the Google account for that address. If
+            this is the right one, ask the Owner to look at the Admins screen.
+          </p>
         ) : (
           <p>
             You’re signed in as <strong>{user.email}</strong>, but this is not
@@ -614,8 +641,8 @@ export function AuthGate({ children }: Props) {
         {mismatch === 'stuck' && (
           <button className="dir-google-btn" onClick={() => { setAgainCount(0); setCheckNonce(n => n + 1); }}>Try again</button>
         )}
-        <button className="dir-google-btn" onClick={handleSignOut}>Sign in with a different account</button>
-        <p><Link to="/">← Back to the public site</Link></p>
+        <button className="dir-google-btn" onClick={handleSignOut}>{__ORG_PERSONNEL__ ? 'Sign out' : 'Sign in with a different account'}</button>
+        {__ORG_PERSONNEL__ ? null : <p><Link to="/">← Back to the public site</Link></p>}
       </div>
     );
   }
@@ -629,7 +656,14 @@ export function AuthGate({ children }: Props) {
         {__ORG_PERSONNEL__ && user.providerData.some(p => p.providerId === 'password') ? (
           <p>
             <strong>{user.email}</strong> no longer has a sign-in for {ORG.appName}.
-            If you think that’s a mistake, contact the office.
+            If you were just invited again, use the link in the new email. If
+            that is a mistake, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.
+          </p>
+        ) : __ORG_PERSONNEL__ ? (
+          <p>
+            <strong>{user.email}</strong> is not on the staff list for {ORG.appName}.
+            Players: go back and sign in with your email and password. Staff: ask
+            the Owner to add this Google address on the Admins screen.
           </p>
         ) : (
         <p>
@@ -638,8 +672,8 @@ export function AuthGate({ children }: Props) {
           current director to add your Google email from the Directors screen.
         </p>
         )}
-        <button className="dir-google-btn" onClick={handleSignOut}>Sign in with a different account</button>
-        <p><Link to="/">← Back to the public site</Link></p>
+        <button className="dir-google-btn" onClick={handleSignOut}>{__ORG_PERSONNEL__ ? 'Back to sign in' : 'Sign in with a different account'}</button>
+        {__ORG_PERSONNEL__ ? null : <p><Link to="/">← Back to the public site</Link></p>}
       </div>
     );
   }
@@ -651,12 +685,21 @@ export function AuthGate({ children }: Props) {
       <HomeScreenHint />
       {confirmNote && !tieWarning && (
         <div className="dir-tie-warning dir-confirm-note" role="status">
+          {__ORG_PERSONNEL__ ? (
+          <span>
+            <strong>One quick step, when you have a moment.</strong> Confirm your
+            Google account for {ORG.appName}: one tap, one time on each device.
+            If you are in the middle of something, let it save first.
+            {confirmError && <><br /><em role="alert">{confirmError}</em></>}
+          </span>
+          ) : (
           <span>
             <strong>One quick step, when you have a moment.</strong> Confirm your
             Google account for {ORG.appName}: one tap, one time on each device.
             If you are in the middle of roll, finish and let it save first.
             {confirmError && <><br /><em role="alert">{confirmError}</em></>}
           </span>
+          )}
           <span className="dir-confirm-actions">
             <button type="button" className="dir-confirm-now" onClick={confirmGoogle} disabled={confirmBusy}>
               {confirmBusy ? 'Confirming…' : 'Confirm now'}
@@ -669,11 +712,19 @@ export function AuthGate({ children }: Props) {
       )}
       {tieWarning && (
         <div className="dir-tie-warning" role="status">
+          {__ORG_PERSONNEL__ ? (
+          <span>
+            {ORG.appName} could not confirm this Google account as yours
+            {tieWarning === 'other-account' ? ' (a different one is on file)' : ''}.
+            Ask the Owner to look at the Admins screen.
+          </span>
+          ) : (
           <span>
             {ORG.appName} could not confirm this Google account as yours
             {tieWarning === 'other-account' ? ' (a different one is on file)' : ''}.
             Ask the Owner to look at the Directors screen.
           </span>
+          )}
           <button type="button" onClick={() => setTieWarning('')} aria-label="Dismiss">×</button>
         </div>
       )}

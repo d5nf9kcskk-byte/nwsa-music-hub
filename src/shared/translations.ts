@@ -938,21 +938,39 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   // this table outside Vite, where the define does not exist.
   ...(typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__ ? {
     'nav.staffLogin':           { en: 'Staff sign-in',      es: 'Acceso para el personal' },
-    // Players sign in at the same /director screen (email + password).
-    'nav.musicianLogin':        { en: 'Musician sign-in',   es: 'Acceso para músicos' },
+    // A player's own page (/director). The public pages are members-only, so
+    // whoever reads this row is already signed in.
+    'nav.musicianLogin':        { en: 'My page',            es: 'Mi página' },
+    'nav.contact':              { en: 'Message the office', es: 'Escribe a la oficina' },
     'contact.officeTitle':      { en: 'Message the office', es: 'Escribe a la oficina' },
     'search.hintNoAssignments': { en: 'Find events, repertoire, announcements, and ensembles.', es: 'Encuentra eventos, repertorio, anuncios y ensambles.' },
-    'home.comingUpEventsOnly':  { en: 'Coming up — events', es: 'Próximos eventos' },
+    'home.comingUpEventsOnly':  { en: 'Coming up', es: 'Próximos eventos' },
+    'home.todayAt':             { en: `Today at ${ORG.orgShortName}`, es: `Hoy en ${ORG.orgShortName}` },
     // A personnel org is not a school: posts for no one group are for everyone.
-    'search.schoolWide':        { en: 'Everyone', es: 'Todos' },
+    'search.schoolWide':        { en: 'For everyone', es: 'Para todos' },
     'alert.school':             { en: 'Everyone', es: 'Todos' },
     // Sign-up forms and Home, in an adult orchestra's words (#adult-cleanup).
-    'su.tapInvite':             { en: 'Tap your name. Only invited players can submit — if you’re not on the list, email the office.', es: 'Toca tu nombre. Solo los músicos invitados pueden enviarlo. Si no estás en la lista, escribe a la oficina.' },
+    'su.tapInvite':             { en: 'Tap your name. Only invited players can submit. If you are not on the list, email the office.', es: 'Toca tu nombre. Solo los músicos invitados pueden enviarlo. Si no estás en la lista, escribe a la oficina.' },
     'su.tapName':               { en: 'Tap your name. Only the players this form is for are listed.', es: 'Toca tu nombre. Solo aparecen los músicos a quienes va dirigido este formulario.' },
     'su.pdfIdPh':               { en: 'Your ID number', es: 'Tu número de ID' },
-    'su.why.pdfQuestions':      { en: 'Answer the required questions above the form — your name, at least one phone number, and a backup contact.', es: 'Contesta las preguntas obligatorias arriba del formulario: tu nombre, al menos un teléfono y un contacto de respaldo.' },
+    'su.why.pdfQuestions':      { en: 'Answer the required questions above the form: your name, at least one phone number, and a backup contact.', es: 'Contesta las preguntas obligatorias arriba del formulario: tu nombre, al menos un teléfono y un contacto de respaldo.' },
     'su.why.pdfId':             { en: 'Add your name and ID number above the form.', es: 'Agrega tu nombre y tu número de ID arriba del formulario.' },
-    'home.comingUpEvents':      { en: 'Coming up — events',          es: 'Próximos eventos' },
+    'home.comingUpEvents':      { en: 'Coming up',                   es: 'Próximos eventos' },
     'home.findSomeoneElse':     { en: 'Find a different player',     es: 'Buscar a otro músico' },
+    // Documents and forms come from the office, to adults: no director, no
+    // family, no permission slips.
+    'docs.intro':               { en: 'Handbooks, forms and other papers from the office.', es: 'Manuales, formularios y otros documentos de la oficina.' },
+    'forms.intro':              { en: 'Forms the office needs from you. Tap one, fill it in, and send.', es: 'Formularios que la oficina necesita de ti. Toca uno, llénalo y envíalo.' },
+    'forms.empty':              { en: 'No forms right now. New forms appear here and on Home.', es: 'No hay formularios por ahora. Los nuevos aparecen aquí y en Inicio.' },
+    'su.openNote':              { en: 'This form is how the office gets your details, so you do not need to be on a list first.', es: 'Con este formulario la oficina recibe tus datos, así que no necesitas estar en ninguna lista antes.' },
+    'su.emailNote':             { en: 'So the office can send you what comes next.', es: 'Para que la oficina te pueda mandar lo que sigue.' },
+    'su.closed.byDirector':     { en: 'The office has closed this form.', es: 'La oficina cerró este formulario.' },
+    'su.done.sentTo':           { en: 'sent to the office.', es: 'enviado a la oficina.' },
+    'su.done.nothingElse':      { en: 'Nothing else to do right now. If the office needs more, they will reach out.', es: 'No tienes que hacer nada más por ahora. Si la oficina necesita algo más, te contactará.' },
+    'su.done.nothingElseAt':    { en: 'Nothing else to do right now. If the office needs more, they will write to {email}.', es: 'No tienes que hacer nada más por ahora. Si la oficina necesita algo más, te escribirá a {email}.' },
+    'su.err.denied':            { en: 'This form could not accept your answers. It is not your mistake. Email {email} and the office will help.', es: 'Este formulario no pudo aceptar tus respuestas. No es tu error. Escribe a {email} y la oficina te ayudará.' },
+    'abs.send':                 { en: 'Send to the office', es: 'Enviar a la oficina' },
+    // A concert can be a matinee.
+    'cday.tonight':             { en: 'Concert today: {label}', es: 'Concierto hoy: {label}' },
   } : {}),
 };
