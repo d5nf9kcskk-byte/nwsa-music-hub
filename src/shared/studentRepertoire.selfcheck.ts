@@ -2,7 +2,7 @@
 // Run: npx tsx --import ./scripts/vite-defines-shim.mjs src/shared/studentRepertoire.selfcheck.ts
 import assert from 'node:assert/strict';
 import type { CalendarEvent, RepertoirePiece, SeatingChart } from '../director/types';
-import { studentEventPieces } from './studentRepertoire';
+import { cardPieces, studentEventPieces } from './studentRepertoire';
 
 const piece = (id: string, ensembleIds: string[], extra: Partial<RepertoirePiece> = {}) =>
   ({ id, title: id, ensembleIds, order: 0, ...extra }) as RepertoirePiece;
@@ -43,5 +43,10 @@ const chart = (seated: string[]) => ({
 const exp = { expected: true, attendanceOnly: false, ensembleIds: ['symphony'] };
 assert.ok(!ids(studentEventPieces('ava', concert, exp, piecesById, [chart(['ben'])])).includes('mozart'));
 assert.ok(ids(studentEventPieces('ava', concert, exp, piecesById, [chart(['ava'])])).includes('mozart'));
+
+// An event card's See more: five show whole, six fold to four, open shows all.
+assert.equal(cardPieces([1, 2, 3, 4, 5], false).length, 5);
+assert.deepEqual(cardPieces([1, 2, 3, 4, 5, 6], false), [1, 2, 3, 4]);
+assert.equal(cardPieces([1, 2, 3, 4, 5, 6], true).length, 6);
 
 console.log('studentRepertoire self-check: ok');

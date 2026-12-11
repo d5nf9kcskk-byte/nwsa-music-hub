@@ -312,6 +312,9 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   // Part books on a concert (#part-books): one PDF per player, whole program.
   'card.myBook':             { en: 'My book',             es: 'Mi libro' },
   'card.partBooks':          { en: 'Part books',          es: 'Libros de partituras' },
+  // A long program folds after the first few pieces.
+  'card.seeMore':            { en: 'See {n} more',        es: 'Ver {n} más' },
+  'card.seeLess':            { en: 'See less',            es: 'Ver menos' },
 
   // ── Event page / Concert Day Sheet ──────────────────────────────────────
   'event.back':             { en: 'Back',                        es: 'Volver' },

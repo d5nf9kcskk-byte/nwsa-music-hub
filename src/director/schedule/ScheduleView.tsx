@@ -34,7 +34,7 @@ import { setEventOnMyCalendar } from '../hooks/useDirectors';
 import type { CalendarEvent, EventType } from '../types';
 import { assignmentMatchesView, eventMatchesView, normalizeView } from '../../shared/calendarView';
 import { Linkify } from '../components/Linkify';
-import { eventPieces } from '../../shared/studentRepertoire';
+import { eventPieces, cardPieces, CARD_PIECES_SHOWN } from '../../shared/studentRepertoire';
 import { dailyPun } from '../../shared/whimsy';
 import { ORG } from '../../org';
 import { registerOverlayClose } from '../../shared/overlayBack';
@@ -46,9 +46,6 @@ import { useDissolvedState } from '../../shared/hub2Dissolve';
 declare const __ORG_PERSONNEL__: boolean;
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-
-/** Pieces an event card lists before its See more. */
-const PIECES_SHOWN = 4;
 
 // Sentinel for the "school-wide events only" pick in the ensemble filter menu.
 const SCHOOL = '__school__';
@@ -392,8 +389,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
     // union is the truth everywhere else (see the save below), so here too.
     const pieces = eventPieces(e, piecesById);
     const piecesOpen = openPieceLists.has(e.id);
-    // One hidden piece is not worth a button: up to PIECES_SHOWN + 1 show whole.
-    const shownPieces = piecesOpen || pieces.length <= PIECES_SHOWN + 1 ? pieces : pieces.slice(0, PIECES_SHOWN);
+    const shownPieces = cardPieces(pieces, piecesOpen);
 
     if (isSchoolWide) {
       return (
@@ -452,7 +448,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
                   </li>
                 ))}
               </ul>
-              {pieces.length > PIECES_SHOWN + 1 && (
+              {pieces.length > CARD_PIECES_SHOWN + 1 && (
                 <button
                   type="button"
                   className="dir-event-pieces-more"
@@ -463,7 +459,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
                     return next;
                   })}
                 >
-                  {piecesOpen ? 'See less' : `See ${pieces.length - PIECES_SHOWN} more`}
+                  {piecesOpen ? 'See less' : `See ${pieces.length - CARD_PIECES_SHOWN} more`}
                   <ChevronDown size={14} className={piecesOpen ? 'open' : undefined} aria-hidden="true" />
                 </button>
               )}
