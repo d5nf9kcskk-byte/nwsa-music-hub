@@ -69,6 +69,41 @@ check(!partIsMine({ label: 'English Horn' }, me('Horn', 1)) && partIsMine({ labe
 check(!partIsMine({ label: 'Percussion (Bass Drum, Gong)' }, me('Bass', 1)) && partIsMine({ label: 'Percussion (Bass Drum, Gong)' }, me('Percussion', 1)), 'a bass drum book is the percussion\'s, not a bassist\'s');
 check(partIsMine({ label: 'Cello-Bass' }, me('Bass', 1)) && partIsMine({ label: 'Electric Bass' }, me('Bass', 1)), 'a book where "bass" names no other instrument is still a bassist\'s');
 
+// The launch review's list (2026-12, approved by Grant): one shared word handed a player another
+// instrument's book. Each label, both ways: who must get it, and who must not.
+const mine = (label: string, who: ReturnType<typeof me>) => partIsMine({ label }, who);
+const pins: [string, ReturnType<typeof me>[], ReturnType<typeof me>[]][] = [
+  // A key is no instrument: "in" was the shared word.
+  ['Horn in F 1', [me('Horn', 1, 'Horn in F'), me('Horn', 1)], [me('Clarinet', 1, 'Clarinet in Bb'), me('Trumpet', 1, 'Trumpet in Bb'), me('Horn', 2, 'Horn in F')]],
+  ['Trumpet in C 2', [me('Trumpet', 2, 'Trumpet in Bb'), me('Trumpet', 2)], [me('Clarinet', 2, 'Clarinet in A'), me('Horn', 2, 'Horn in F')]],
+  ['Clarinet in A 2', [me('Clarinet', 2, 'Clarinet in Bb')], [me('Trumpet', 2, 'Trumpet in Bb'), me('Horn', 2, 'Horn in F')]],
+  // A modifier is not the instrument: "alto", "bass", "piccolo", "tenor" were the shared words.
+  ['Alto Flute', [me('Alto Flute')], [me('Saxophone', 1, 'Alto Saxophone'), me('Flute', 1, 'Flute')]],
+  ['Alto Saxophone', [me('Saxophone', 1, 'Alto Saxophone')], [me('Alto Flute')]],
+  ['Bass Flute', [me('Bass Flute')], [me('Bass', 1, 'Double Bass'), me('Double Bass', 1), me('Flute', 1, 'Flute')]],
+  ['Piccolo Trumpet', [me('Piccolo Trumpet')], [me('Piccolo', 1), me('Flute', 1, 'Piccolo'), me('Trumpet', 1, 'Trumpet')]],
+  ['Tenor Saxophone', [me('Saxophone', 1, 'Tenor Saxophone')], [me('Trombone', 1, 'Tenor Trombone'), me('Voice', 1, 'Tenor')]],
+  ['Tenor Trombone', [me('Trombone', 1, 'Tenor Trombone'), me('Trombone', 2)], [me('Saxophone', 1, 'Tenor Saxophone')]],
+  // A numbered book's bracket is what that chair doubles, not another chair (Memory, docs/aiso-part-chairs.md).
+  ['Flute 2 (Clarinet)', [me('Flute', 2, 'Flute')], [me('Clarinet', 2, 'Clarinet'), me('Clarinet', 1, 'Clarinet in Bb'), me('Flute', 1, 'Flute')]],
+  ['Flute 2 / Piccolo', [me('Flute', 2, 'Flute')], [me('Flute', 1, 'Flute'), me('Clarinet', 2), me('Piccolo Trumpet', 2)]],
+  // Contrabassoon is its own instrument (Nessun dorma has its own book); a bassoon book that names it is the 3rd's.
+  ['Contrabassoon', [me('Contrabassoon')], [me('Bassoon', 1, 'Bassoon'), me('Bass', 1, 'Double Bass')]],
+  ['Bassoon 3 / Contrabassoon', [me('Bassoon', 3)], [me('Bassoon', 1), me('Bass', 3)]],
+  // A double bass is a bass, whichever field says so; "Contrabass" too (it matched nobody).
+  ['Contrabasses', [me('Bass', 1, 'Double Bass'), me('Double Bass', 2)], [me('Bassoon', 1), me('Contrabassoon')]],
+  ['Cello and Bass', [me('Double Bass', 1), me('Cello', 1)], [me('Bassoon', 1), me('Bass Clarinet')]],
+  // "(3 players)" is not chair 3.
+  ['Percussion (3 players)', [me('Percussion', 1), me('Percussion', 2)], [me('Bass', 3)]],
+];
+for (const [label, yes, no] of pins) {
+  for (const who of yes) check(mine(label, who), `"${label}" is the ${who.section || who.instrument} (${who.instrument ?? '-'}, seat ${who.seat ?? '-'})'s`);
+  for (const who of no) check(!mine(label, who), `"${label}" is not the ${who.section || who.instrument} (${who.instrument ?? '-'}, seat ${who.seat ?? '-'})'s`);
+}
+// Per chair: a numbered "in F" book splits into horns, and no clarinet joins them.
+check(partsForPlayer([{ label: 'Horn in F 1-2' }], [me('Horn', 2, 'Horn in F')]).length === 1
+  && partsForPlayer([{ label: 'Horn in F 1-2' }], [me('Clarinet', 2, 'Clarinet in Bb')]).length === 0, 'Horn in F 1-2: the second horn, never the second clarinet');
+
 // ── A doubler's parts (#doubling) ──
 const card = ['Score', 'Flute 1', 'Flute 2', 'Piccolo', 'Oboe 1', 'Violins I', 'Violins II', 'Violas', 'Cellos', 'Basses', 'Horn 3-4', 'Trumpet 1', 'Harp', 'Solo Violin', 'Bassoon 1']
   .map(label => ({ label, role: label === 'Score' ? 'score' : 'part' }));
@@ -194,6 +229,13 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(!ok(away, 'Flute 2', ['e1']) && ok(away, 'Flute 2', ['e1', 'e3']), 'a part taken away on its only concert is refused; kept where it is still theirs');
   const given = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Oboe 1', mine: true }] };
   check(ok(given, 'Oboe 1', ['e1']), 'a part given to them by a part change is theirs');
+  // The guard asks the same matcher as the page: the review's books are refused to the wrong player.
+  const rv = { id: 'rv', memberParts: ['Horn in F 1', 'Alto Flute', 'Bass Flute'].map(l => ({ label: l, role: 'part', path: `members/parts/rv/${l}.pdf` })) };
+  const as = (person: ReturnType<typeof me>) => ({ person, seats: [], partChanges: [] });
+  const serves = (person: ReturnType<typeof me>, l: string) => partAllowed(as(person), rv, ['e1'], `members/parts/rv/${l}.pdf`);
+  check(!serves(me('Clarinet', 1, 'Clarinet in Bb'), 'Horn in F 1') && serves(me('Horn', 1, 'Horn'), 'Horn in F 1'), 'memberPart: Horn in F 1 to the first horn, never the first clarinet');
+  check(!serves(me('Saxophone', 1, 'Alto Saxophone'), 'Alto Flute') && serves(me('Alto Flute'), 'Alto Flute'), 'memberPart: Alto Flute never to the alto sax');
+  check(!serves(me('Bass', 1, 'Double Bass'), 'Bass Flute') && serves(me('Bass Flute'), 'Bass Flute'), 'memberPart: Bass Flute never to the double bass');
 }
 
 // ── A section's principal on one concert takes chair 1 (#section-principal) ──

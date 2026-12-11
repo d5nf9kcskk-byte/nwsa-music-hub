@@ -13,8 +13,10 @@
  * view with its own pinned allowlist, never a loosened read rule.
  * `memberView.selfcheck.ts` pins the allowlists.
  *
- * Zero imports on purpose: it is bundled into a function.
+ * Bundled into a function, so its one import is zero-import too.
  */
+
+import { namesInstrument } from './instrumentName.ts';
 
 type Doc = Record<string, unknown>;
 
@@ -160,48 +162,66 @@ export function memberView(
  * section's number (Violin II) or, for winds and brass, the seat (Flute 2).
  * A score is nobody's chair: it is shown to staff, not here.
  *
- * Some instruments are two words, kept as one (Grant, 2026-12-08: Nessun
- * dorma's "Bass Trombone (Tuba)" went to every bassist and every trombonist).
- * "Bass Trombone" is neither a bass nor a trombone: it goes to a player whose
- * section or instrument says Bass Trombone, so "Bass Trombone (Tuba)" is the
- * bass trombonist's and the tuba's. Likewise Bass Clarinet, Bass Drum and
- * English Horn (not a horn).
+ * The instrument is matched WHOLE, by the school's own rule
+ * (`namesInstrument`, src/shared/instrumentName.ts): one shared word is not
+ * enough (the review, 2026-12: "Horn in F 1" reached the first clarinet,
+ * "Alto Flute" the alto sax, "Bass Flute" the double bass). So:
+ * - a key is no instrument: "Horn in F", "Trumpet in C", "B♭ Clarinet";
+ * - a two-word instrument is its own (Grant, 2026-12-08: Nessun dorma's
+ *   "Bass Trombone (Tuba)" went to every bassist and every trombonist):
+ *   Bass Trombone is neither a bass nor a trombone, nor English Horn a horn,
+ *   Alto Flute a flute, Piccolo Trumpet a trumpet or Contrabassoon a bassoon;
+ * - a number, a bracket or a mark ends a name, so the two instruments of
+ *   "Flute 2 / Piccolo" are never read as one;
+ * - a bracket on a NUMBERED book names what that chair doubles ("Flute 2
+ *   (Clarinet)" is the second flute's, never a clarinetist's); on an
+ *   unnumbered one, what else plays it or what it holds: "Bass Trombone
+ *   (Tuba)" is the bass trombonist's and the tuba's.
  *
- * ponytail: word match, not a part-name dictionary. "Contrabassoon" vs
- * "Bassoon 3" or "Cor anglais" vs "English horn" will not match; give those
- * players their part by hand until a real alias list exists. PAIR names only
- * the two-word instruments on AISO's cards so far; add one (Bass Flute,
- * Piccolo Trumpet) when a card first carries it.
+ * ponytail: word match, not a part-name dictionary. "Cor anglais" vs "English
+ * horn", or a Clarinet in E♭ vs a B♭ clarinetist, are not told apart; give
+ * those players their part by hand (a part change) until a real alias list
+ * exists.
  */
 const ROMAN: Record<string, string> = { i: '1', ii: '2', iii: '3', iv: '4' };
-const PAIR = /\b(?:bass (?:trombone|clarinet|drum)|english horn)\b|\S+/g;
-function words(s: string): string[] {
-  return s.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/[\s-]+/).filter(Boolean)
-    .map(w => ROMAN[w] ?? w)
-    .map(w => (/^[a-z]+sses$/.test(w) ? w.slice(0, -2) : /^[a-z]{3,}s$/.test(w) && !w.endsWith('ss') ? w.slice(0, -1) : w))
-    .map(w => (w === 'violoncello' ? 'cello' : w === 'contrabas' ? 'bass' : w))
-    .join(' ').match(PAIR) ?? [];
+/** A key ("in F", "B♭", "E-flat") names no instrument; nor do "and" ("Cello and
+ *  Bass" is two) or "solo" (read apart). */
+const NOT_A_NAME = /^(?:in|[a-g]b?|flat|sharp|and|solo|soloist)$/;
+/** A label or seat as the matcher reads it: its words, its numbers, its text
+ *  for `namesInstrument` (a number, a key or any mark but a space becomes " / ";
+ *  a double bass is a bass, as "Electric Bass" and "Basses" are), and the
+ *  instrument names that text holds. */
+function readLabel(s: string): { words: string[]; nums: string[]; text: string; names: string[] } {
+  const words: string[] = [];
+  const text = s.toLowerCase().replace(/[a-z0-9]+|[^a-z0-9]+/g, t => {
+    if (!/^[a-z0-9]/.test(t)) return /^\s+$/.test(t) ? ' ' : ' / ';
+    const w = ROMAN[t] ?? (/^[a-z]+sses$/.test(t) ? t.slice(0, -2) : /^[a-z]{3,}s$/.test(t) && !t.endsWith('ss') ? t.slice(0, -1) : t);
+    words.push(w);
+    return /^\d+$/.test(w) || NOT_A_NAME.test(w) ? ' / ' : w;
+  }).replace(/\s+/g, ' ').replace(/\bdouble bass\b/g, 'bass');
+  return { words, nums: words.filter(w => /^\d+$/.test(w)), text, names: text.split('/').map(x => x.trim()).filter(Boolean) };
 }
 export function partIsMine(
   part: { label: string; role?: string },
   me: { section?: string; instrument?: string; seat?: number },
 ): boolean {
   if (part.role === 'score') return false;
-  const label = words(part.label);
+  const whole = readLabel(part.label);
+  const outside = readLabel(part.label.replace(/\([^)]*\)|\[[^\]]*\]/g, ' / '));
+  // Numbered: the chair, its brackets only what it doubles. Unnumbered: all of it.
+  const label = outside.nums.length ? outside : { ...whole, nums: [] };
+  const section = readLabel(me.section || ''), instrument = readLabel(me.instrument || '');
   // A soloist's book is not the section's: "Solo Violin" goes only to a
   // player whose section or instrument says solo (or soloist).
   const solo = (ws: string[]) => ws.some(w => w === 'solo' || w === 'soloist');
-  if (solo(label) && !solo([...words(me.section || ''), ...words(me.instrument || '')])) return false;
-  const labelNums = label.filter(w => /^\d+$/.test(w));
-  const labelWords = label.filter(w => !/^\d+$/.test(w));
-  const section = words(me.section || me.instrument || '');
-  const sectionNums = section.filter(w => /^\d+$/.test(w));
-  const mine = [...section, ...words(me.instrument || '')].filter(w => !/^\d+$/.test(w));
-  if (!mine.some(w => labelWords.includes(w))) return false;
-  if (!labelNums.length) return true;
+  if (solo(whole.words) && !solo([...section.words, ...instrument.words])) return false;
+  const mine = [...section.names, ...instrument.names];
+  if (!mine.some(n => namesInstrument(label.text, n) || label.names.some(l => namesInstrument(n, l)))) return false;
+  if (!label.nums.length) return true;
   // "Horn 3-4" names two seats; any one of them is enough.
-  if (sectionNums.length) return sectionNums.some(n => labelNums.includes(n));
-  return me.seat != null && labelNums.includes(String(me.seat));
+  const sectionNums = me.section ? section.nums : instrument.nums;
+  if (sectionNums.length) return sectionNums.some(n => label.nums.includes(n));
+  return me.seat != null && label.nums.includes(String(me.seat));
 }
 
 /** A section's principal on one concert (#section-principal):
