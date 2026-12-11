@@ -525,7 +525,7 @@ export function statusNote(e: SheetEdits, requests: number): string {
   note = note[0].toUpperCase() + note.slice(1);
   note += ` ${new Set(Object.keys(e.base.players).map(ownerOf)).size || matched + added} players on the tab.`;
   if (clashes) note += ` ${n(clashes, 'cell')} changed on both sides at once: the later edit was kept.`;
-  if (refused) note += ` ${n(refused, 'value')} the Hub cannot take ${refused === 1 ? 'was' : 'were'} put back (a tax ID's shape, a word in Seat or Paid, a cleared Paid, Paid or said-yes on a row it had just met, a fee on a signed contract, a season player's row).`;
+  if (refused) note += ` ${n(refused, 'value')} the Hub cannot take ${refused === 1 ? 'was' : 'were'} put back (a tax ID's shape, a word in Seat or Paid, a cleared Paid, Paid, a yes or Declined on a row it had just met, a fee on a signed contract, a season player's row).`;
   if (restored) note += ` ${restored} rows vanished at once, so the Hub put them back. Take players off a few at a time.`;
   if (unknown) note += ` ${n(unknown, 'row')} the Hub does not know left alone.`;
   return note;
