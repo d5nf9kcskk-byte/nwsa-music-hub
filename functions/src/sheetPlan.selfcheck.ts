@@ -8,7 +8,7 @@
  * edits AND the Hub changes, plan again, and nothing is left to change on
  * either side.
  */
-import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, NEW_ROW_PAID, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
 
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(`sheetPlan self-check: ${msg}`); }
 
@@ -35,7 +35,7 @@ function hubTakes(m: SheetModel, changes: HubChange[]): SheetModel {
       if (c.join) roster.splice(roster.findIndex(x => x.id === c.id), 1);
       const owner = c.id.includes('#') ? players.find(x => x.id === c.id.split('#')[0]) : undefined;
       if (owner) { players.push({ ...owner, id: c.id, section: v.section, seat: v.seat ? Number(v.seat) : undefined, fee, cartage: undefined, offLocked: false }); continue; }
-      players.push({ id: c.id, section: v.section, seat: v.seat ? Number(v.seat) : undefined, name: v.name, email: v.email, phone: v.phone, saidYes: !!v.confirmed, fee, paid: c.paidOn && fee ? DAY(c.paidOn) : '' });
+      players.push({ id: c.id, section: v.section, seat: v.seat ? Number(v.seat) : undefined, name: v.name, email: v.email, phone: v.phone, saidYes: !!v.confirmed, fee, paid: '' });
     } else {
       const p = players.find(x => x.id === c.id)!;
       const v = c.value;
@@ -212,12 +212,29 @@ assert(r7b.e.deletes.includes(ada) && ada < bram && r7b.e.problems.some(p => p.r
   // After today, or more than a year back: refused. A date with no year is never moved to last year.
   for (const cell of ['Nov 27', 'Dec 30', '12/30', 46386, '2026-11-27', '2027-01-02', '2025-11-26', 'Nov 20, 2024', 30000])
     refusedBack(tryPaid(cell), '', /last 12 months/, `Paid ${JSON.stringify(cell)}`);
-  // A typed-in player: a word is cleared (no payment), "yes" is paid today.
+  // Paid is read only from a row both sides already agreed on. A typed-in
+  // player starts unpaid, whatever their Paid cell says; a date is cleared too.
   const typed = (cell: Cell) => { const gp = t.grid.map(r => [...r]); gp.splice(gp.findIndex(r => r[0] === 'Flute') + 1, 0, ['', 3, 'Juno Park', 'juno@example.org', '', '', 200, '', cell, '', '']); return pass(gp, t.model, t.base); };
-  const tw = typed('pending'), tn = tw.e.hub.find(c => c.kind === 'new');
-  assert(tn?.kind === 'new' && tn.paidOn === '' && tn.vals.paid === '' && tw.e.counts.refused === 1 && tw.grid.find(r => r[2] === 'Juno Park')?.[8] === '', `a typed-in row: a word in Paid is cleared, no payment: ${JSON.stringify(tn)}`);
-  const ty = typed('y'), yn = ty.e.hub.find(c => c.kind === 'new');
-  assert(yn?.kind === 'new' && yn.paidOn === TODAY && !ty.e.counts.refused, `a typed-in row: "y" in Paid is paid today: ${JSON.stringify(yn)}`);
+  for (const cell of ['pending', 'y', 46346] as Cell[]) {
+    const x = typed(cell), n = x.e.hub.find(c => c.kind === 'new');
+    assert(n?.kind === 'new' && n.vals.paid === '' && !('paidOn' in n) && x.e.counts.refused === 1 && x.grid.find(r => r[2] === 'Juno Park')?.[8] === ''
+      && x.e.problems.some(p => p.why === `Paid ${NEW_ROW_PAID}, so the Hub cleared it.`), `a typed-in row's Paid ${JSON.stringify(cell)} is cleared, no payment: ${JSON.stringify([n, x.e.problems])}`);
+    settles(x, `typed-in Paid ${JSON.stringify(cell)}`);
+  }
+  // A tab linked for the first time with Paid dates on it (copied from last
+  // concert's): nobody is paid, the players already on this concert included.
+  // (46340 is Nov 14; Ada's own payment in the Hub, Nov 20, goes back over hers.)
+  const dated = t.grid.map((r, i) => (i > 0 && String(r[11] ?? '').startsWith('hub') ? Object.assign([...r], { 8: 46340 }) : [...r]));
+  const unpaid = t.model.players.filter(p => !p.paid).length;
+  const first = planSheetSync(dated, t.model, { newId, today: TODAY });
+  assert(dated.filter(r => r[8] === 46340).length === t.model.players.length && unpaid === t.model.players.length - 1
+    && !first.hub.some(c => c.kind === 'set' && c.field === 'paid') && first.counts.refused === unpaid
+    && applyEdits(dated, first).every(r => r[8] !== 46340), `first link: no Paid read, every date put back: ${JSON.stringify(first.hub)}`);
+  // A row matched afresh inside a link (its Hub ID cleared): the same.
+  const untied = t.grid.map(r => [...r]); untied[bramAt(untied)][8] = 46346; untied[bramAt(untied)][11] = '';
+  const ut = pass(untied, t.model, t.base);
+  assert(!paidSet(ut) && ut.e.counts.refused === 1 && ut.grid[bramAt(ut.grid)][8] === '', `a row matched afresh: Paid not read: ${JSON.stringify(ut.e.hub)}`);
+  settles(ut, 'row matched afresh');
   // Cleared: refused and put back. Only the Hub undoes a payment, signed contract or not.
   const paidM = { ...t.model, players: t.model.players.map(p => p.id === 'hubBram' ? { ...p, paid: 'Nov 20' } : p) };
   const shown = pass(t.grid, paidM, t.base);
@@ -296,6 +313,11 @@ const nextConcert: SheetModel = { sections: t.model.sections, players: [], roste
 const copied = planSheetSync(t.grid, nextConcert, { newId, today: TODAY });
 assert(copied.deletes.length === 0 && copied.hub.filter(c => c.kind === 'new' && c.join).length === t.model.players.length,
   `a copied tab joins its players: ${JSON.stringify({ del: copied.deletes, hub: copied.hub.map(c => c.kind) })}`);
+// ...and last concert's Paid dates pay nobody on this one: each is cleared.
+const copiedPaid = t.grid.map((r, i) => (i > 0 && String(r[11] ?? '').startsWith('hub') ? Object.assign([...r], { 8: 46346 }) : [...r]));
+const cp = planSheetSync(copiedPaid, nextConcert, { newId, today: TODAY });
+assert(cp.hub.every(c => c.kind !== 'new' || c.vals.paid === '') && cp.counts.refused === t.model.players.length && applyEdits(copiedPaid, cp).every(r => r[8] !== 46346),
+  `a copied tab's Paid dates pay nobody: ${JSON.stringify(cp.hub.filter(c => c.kind === 'new').map(c => c.kind === 'new' && c.vals.paid))}`);
 
 // 13. A flat table, laid out another way: Name first, a Section column, other
 //     heading words, a column the Hub does not know. Same promises.

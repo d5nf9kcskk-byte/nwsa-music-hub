@@ -64,6 +64,10 @@
  *     else is refused. So is a cleared Paid cell: the sheet never deletes a
  *     payment (undo one in the Hub). A season contract's Paid is fixed
  *     (sheetPush.ts, SEASON_PAID): one concert's tab never pays it.
+ *   • Paid is read only from a row both sides have already agreed on. On a
+ *     first link, a row matched for the first time, or a row typed or pasted
+ *     in, it is put back (NEW_ROW_PAID) and a typed-in player starts unpaid:
+ *     a tab copied from last concert's carries last concert's payments.
  *   • Extra, Email 1 and Category 2 are the sheet's own; never read, never
  *     written on an existing row (a moved row carries them along).
  *   • A player in two sections (#doubling, personnel/doubling.ts) has a row in
@@ -124,7 +128,7 @@ export interface SheetBase { players: Record<string, Vals>; needed: Record<strin
 export type HubChange =
   /** `value` is the cell's text; for paid, a YYYY-MM-DD date or ''. */
   | { kind: 'set'; id: string; field: Synced; value: string }
-  | { kind: 'new'; id: string; join: boolean; vals: Vals; paidOn: string }
+  | { kind: 'new'; id: string; join: boolean; vals: Vals }
   | { kind: 'off'; id: string }
   /** A section's chairs needed ('' = not set), or a section the sheet added. */
   | { kind: 'section'; name: string; needed: string };
@@ -257,6 +261,8 @@ function statusOf(color: RGB | undefined, legend: Record<RowStatus, RGB>): RowSt
 
 /** The words that mark a Paid cell paid today. Anything that is neither one of these nor a date is refused. */
 export const PAID_YES = ['yes', 'y', 'paid', 'x', '✓', '✔', '☑', '✅'];
+/** Why Paid is not read from a row the Hub has only just met: a copied tab or a pasted row carries another concert's payments. */
+export const NEW_ROW_PAID = 'is not read from a row the Hub has only just met, such as a copied tab (to record a payment, type it again)';
 /** Why a season player's Paid cannot change from a concert's tab (sheetPush.ts sets it). */
 export const SEASON_PAID = 'is for a season contract (record its payments in the Hub)';
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -310,7 +316,7 @@ const lockOf = (p: SheetPlayer): Pick<SheetPlayer, 'feeLocked' | 'fixed'> => (is
 const LABEL: Record<Synced, string> = { section: 'Section', seat: 'Seat', name: 'Name', email: 'Email', phone: 'Phone', confirmed: 'Confirmed', fee: 'Payment', paid: 'Paid', cartage: 'Cartage' };
 
 /** Why the sheet may not put this value into the Hub; '' when it may. `day`: the row's paidDay(). */
-function refusal(f: Synced, v: string, lock: Pick<SheetPlayer, 'feeLocked' | 'fixed'>, fee: string, day: string): string {
+function refusal(f: Synced, v: string, lock: Pick<SheetPlayer, 'feeLocked' | 'fixed'>, fee: string, day = ''): string {
   if (lock.fixed?.[f]) return lock.fixed[f]!;
   if (refusedCell(v)) return 'looks like a tax ID, which the Hub never keeps';
   if ((f === 'name' || f === 'section') && v === '') return 'cannot be blank';
@@ -567,7 +573,7 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
         sheetWins = (sheetAt[p.id] ?? 0) > (p.hubAt ?? 0);
         problems.push({ r, why: `${LABEL[f]} was changed here and in the Hub at once; the ${sheetWins ? 'sheet' : 'Hub'}'s edit was later, so it was kept.` });
       }
-      const no = sheetWins ? refusal(f, s, lockOf(p), m.fee, day) : '';
+      const no = !sheetWins ? '' : f === 'paid' && !b ? NEW_ROW_PAID : refusal(f, s, lockOf(p), m.fee, day);
       if (no) { out.counts.refused++; sheetWins = false; problems.push({ r, why: `${LABEL[f]} ${no}, so the Hub put its value back.` }); }
       if (sheetWins) {
         m[f] = s;
@@ -595,7 +601,6 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
     // A second seat: the person's details are their first row's; the row gets those.
     const owner = isExtraSeat(id) ? byId.get(ownerOf(id)) : undefined;
     const ov = owner && hvOf({ ...owner, id });
-    const day = paidDay(at(r, 'paid'), today);
     for (const f of SYNCED) {
       if (ov && PERSON.includes(f)) {
         v[f] = ov[f];
@@ -605,11 +610,11 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
         continue;
       }
       let s = cellOf(r, f);
-      const no = s !== '' ? refusal(f, s, ov ? lockOf({ ...owner, id }) : {}, v.fee, day) : '';
+      const no = s === '' ? '' : f === 'paid' ? NEW_ROW_PAID : refusal(f, s, ov ? lockOf({ ...owner, id }) : {}, v.fee);
       if (no) { out.counts.refused++; problems.push({ r, why: `${LABEL[f]} ${no}, so the Hub cleared it.` }); s = ''; if (f !== 'section') out.cells.push({ r, c: col[f]!, v: '' }); }
       v[f] = s;
     }
-    out.hub.push({ kind: 'new', id, join, vals: v, paidOn: v.paid && !ov ? day : '' });
+    out.hub.push({ kind: 'new', id, join, vals: v });
     merged.set(id, v);
     if (text(at(r, 'id')) !== id) out.cells.push({ r, c: col.id, v: id });
   }
