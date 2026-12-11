@@ -82,7 +82,9 @@ export const appCheckReady: Promise<AppCheck | null> | null = __ORG_PERSONNEL__ 
   ? (async () => {
       try {
         const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await import('firebase/app-check');
-        const debugToken = import.meta.env.VITE_APPCHECK_DEBUG_TOKEN;
+        // Dev server only: a token set by mistake in a deploy's environment
+        // never reaches the built site, where it would switch App Check off.
+        const debugToken = import.meta.env.DEV ? import.meta.env.VITE_APPCHECK_DEBUG_TOKEN : undefined;
         if (debugToken) {
           (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string })
             .FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken;

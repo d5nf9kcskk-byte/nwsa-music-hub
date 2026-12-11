@@ -35,3 +35,20 @@ export function readSetupLink(hash: string): { token: string; email: string } | 
   if (!/^[A-Za-z0-9_-]{20,200}$/.test(token)) return null;
   return { token, email: normaliseEmail(params.get('for')) };
 }
+
+/**
+ * Which browser to suggest when the link was opened inside another app's own
+ * browser (a mail app, a chat app): a sign-in made there stays there, so the
+ * player would sign in again in Safari and again from the Home Screen, and
+ * parts saved in the app's browser are in neither. '' when nothing needs
+ * saying: Safari, Chrome, the Home Screen app, or no way to tell.
+ * ponytail: a user-agent guess; an app that borrows Safari's own view looks
+ * like Safari and is not caught.
+ */
+export function inAppBrowser(userAgent: string, standalone: boolean): '' | 'Safari' | 'Chrome' {
+  if (standalone) return '';
+  const ios = /iPhone|iPad|iPod/.test(userAgent);
+  if (/FBAN|FBAV|Instagram|LinkedInApp|Line\/|GSA\//.test(userAgent)) return ios ? 'Safari' : 'Chrome';
+  if (ios) return /Safari\//.test(userAgent) ? '' : 'Safari';
+  return /Android/.test(userAgent) && /; wv\)/.test(userAgent) ? 'Chrome' : '';
+}
