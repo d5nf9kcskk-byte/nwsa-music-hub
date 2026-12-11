@@ -238,7 +238,7 @@ export function PubEventCard({
             {pieces.length > CARD_PIECES_SHOWN + 1 && (
               <button
                 type="button"
-                className="pub-event-pieces-more"
+                className="pub-see-more"
                 aria-expanded={piecesOpen}
                 onClick={() => setPiecesOpen(o => !o)}
               >

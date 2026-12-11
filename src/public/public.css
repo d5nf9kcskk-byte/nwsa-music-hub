@@ -587,18 +587,20 @@ a.pub-ens-tag::after { content: ''; position: absolute; inset: -13px 0; }
 .pub-rep-title { font-size: 15px; font-weight: 700; }
 .pub-rep-by { font-size: 13px; color: var(--pub-muted); margin-top: 1px; }
 .pub-rep-notes { font-size: 13px; color: var(--pub-ink); margin-top: 5px; }
-.pub-rep-events { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.pub-rep-event-tag {
-  font-size: 12px; font-weight: 600; color: var(--pub-accent);
-  background: var(--pub-accent-soft); padding: 3px 9px; border-radius: 8px; text-decoration: none;
+/* Catalog number, minutes and movements as one quiet line of text, where
+   they used to be three rounded chips. */
+.pub-rep-facts { font-size: 12.5px; color: var(--pub-muted); margin-top: 2px; }
+/* The concerts it is on: plain links in a sentence, not a row of tags. */
+.pub-rep-events { font-size: 13px; color: var(--pub-muted); margin-top: 6px; line-height: 1.5; }
+.pub-rep-event-link { color: var(--pub-accent); font-weight: 600; text-decoration: none; }
+.pub-rep-event-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* Your part / Parts: text links side by side, each a 36px target. */
+.pub-rep-links { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 2px; }
+.pub-rep-link {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 36px;
+  font-size: 13px; font-weight: 700; color: var(--pub-accent); text-decoration: none;
 }
-.pub-rep-parts {
-  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
-  font-size: 13px; font-weight: 700; color: var(--pub-accent);
-  border: 1px solid var(--pub-border); border-radius: 9px; padding: 6px 10px; text-decoration: none;
-  align-self: center;
-}
-.pub-rep-parts:active { background: var(--pub-accent-soft); }
+.pub-rep-link:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* ── Calendar subscribe ── */
 
@@ -712,37 +714,14 @@ a.pub-ens-tag::after { content: ''; position: absolute; inset: -13px 0; }
 .pub-piece-event:last-child { border-bottom: none; }
 .pub-piece-event-link { font-size: 14px; color: var(--pub-accent); text-decoration: none; font-weight: 600; }
 
-/* ── Repertoire: updated chips and parts ── */
-
-.pub-rep-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 3px 0; }
-.pub-rep-chip {
-  display: inline-flex; align-items: center; gap: 2px;
-  font-size: 11px; font-weight: 600; color: var(--pub-muted);
-  background: var(--pub-bg); border: 1px solid var(--pub-border); border-radius: 6px; padding: 2px 7px;
-}
-
 .pub-rep-dates { font-size: 0.9em; color: var(--pub-muted); }
-.pub-rep-mypart {
-  display: inline-flex; align-items: center; gap: 4px; margin-top: 4px;
-  font-size: 13px; font-weight: 700; color: var(--pub-accent); text-decoration: none;
-  background: var(--pub-accent-soft); border-radius: 8px; padding: 4px 10px;
-}
-.pub-rep-mypart:active { background: #d4e9f2; }
 
-.pub-rep-actions {
-  display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0;
-}
-.pub-rep-details {
-  font-size: 12px; font-weight: 700; color: var(--pub-muted); text-decoration: none;
-  border: 1px solid var(--pub-border); border-radius: 8px; padding: 4px 9px;
-}
-.pub-rep-details:active { background: var(--pub-accent-soft); color: var(--pub-accent); }
-
-/* Repertoire title as link */
+/* The title IS the link to the piece (the Details button that repeated it is
+   gone), so it reads as one. */
 .pub-rep-title {
-  font-size: 15px; font-weight: 700; color: var(--pub-text); text-decoration: none;
+  font-size: 15px; font-weight: 700; color: var(--pub-accent); text-decoration: none;
 }
-.pub-rep-title:hover { color: var(--pub-accent); }
+.pub-rep-title:hover { text-decoration: underline; text-underline-offset: 2px; }
 
 /* ── Student schedule: Your parts ── */
 
@@ -814,16 +793,17 @@ a.pub-ens-tag::after { content: ''; position: absolute; inset: -13px 0; }
 }
 .pub-event-mypart:active { background: #d4e9f2; }
 
-/* "See 3 more": a long program folds after its first four pieces and this
-   grows the card downward. A real 44px, like the piece rows it sits under. */
-.pub-event-pieces-more {
+/* "See 3 more": a long piece list (an event card, an ensemble's
+   repertoire) folds after its first four and this grows it downward. A real
+   44px, like the piece rows it sits under. */
+.pub-see-more {
   display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
   min-height: 44px; padding: 0; background: none; border: none; cursor: pointer;
   font: inherit; font-size: 13px; font-weight: 700; color: var(--pub-accent);
 }
-.pub-event-pieces-more:hover { text-decoration: underline; text-underline-offset: 2px; }
-.pub-event-pieces-more svg { transition: transform .2s ease; }
-.pub-event-pieces-more svg.open { transform: rotate(180deg); }
+.pub-see-more:hover { text-decoration: underline; text-underline-offset: 2px; }
+.pub-see-more svg { transition: transform .2s ease; }
+.pub-see-more svg.open { transform: rotate(180deg); }
 
 /* 321x16 measured, and up to three of them stack at the bottom of the
    piece list ("My book" / "Part books" / "View program"). Same reasoning as

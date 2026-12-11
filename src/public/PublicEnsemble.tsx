@@ -49,7 +49,6 @@ export function PublicEnsemble() {
   useLang();
   const { id = '' } = useParams();
   const [showAllRoster, setShowAllRoster] = useState(false);
-  const [showAllPieces, setShowAllPieces] = useState(false);
   const { ensembles, loading: ensemblesLoading } = useEnsembles();
   const { students } = useStudentsPublic();
   const { events } = usePublicEvents();
@@ -340,16 +339,12 @@ export function PublicEnsemble() {
       {ensPieces.length > 0 && (
         <div ref={repertoireRef} id="repertoire">
           <h2 className="pub-section-title">Repertoire</h2>
+          {/* Folds its own long list (See more), as on /repertoire. */}
           <PubRepertoire
-            pieces={showAllPieces ? ensPieces : ensPieces.slice(0, 8)}
+            pieces={ensPieces}
             eventsById={eventsById}
             studentInstrument={primaryStudent()?.instrument}
           />
-          {!showAllPieces && ensPieces.length > 8 && (
-            <button className="pub-showall-btn" onClick={() => setShowAllPieces(true)}>
-              {t('misc.showAll', { count: ensPieces.length })}
-            </button>
-          )}
         </div>
       )}
 
