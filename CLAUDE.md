@@ -1738,8 +1738,11 @@ saves the copy first and deletes only after reading it back.
   log prints counts only (personnel ids can be name slugs).
 - **Kept until the year's 1099s are filed.** AISO pays contractors and sends
   1099-NEC forms by Jan 31. A contract stays while any payment on it falls in
-  a year not marked filed, or while it is unpaid (and not Void); its payments
-  stay with it. "Filed" is `--1099s-filed YYYY` (that year and every year
+  a year not marked filed, or while it is not Void and not paid in full
+  (payments reaching `contractTotalCents`, the sheet's and the Personnel
+  card's own test, so part paid is kept); its payments stay with it. Such a
+  contract on a finished concert holds that concert's tab open, and the run's
+  log says how many, and to pay or void them. "Filed" is `--1099s-filed YYYY` (that year and every year
   before), given on a run after filing, NEVER guessed from the date; it is
   refused for this year or later. Anyone the Hub still holds a contract or a
   payment for keeps their roster row, email and mailing address. An Inactive

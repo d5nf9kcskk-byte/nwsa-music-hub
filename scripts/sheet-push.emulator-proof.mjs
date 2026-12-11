@@ -440,6 +440,7 @@ check('the Hub tab now names spring, escaped nowhere (plain text)', status.grid.
 //     linked and whole; once everything on it can go, the tab is unlinked before
 //     the first delete, and no pass writes to it again.
 const cleanup = await import('./aiso-after-concert.mjs');
+const { contractTotalCents } = await import('../src/director/personnel/contractMoney.ts');
 const SPRING = 'concertRoster__spring', THROUGH = '2026-12-06';
 const plan13 = async filed => cleanup.planCleanup(await cleanup.readAll(db), THROUGH, cleanup.cutFor(THROUGH), filed);
 const springKs = async () => (await db.collection('contracts').where('eventIds', 'array-contains', 'spring').get()).docs;
@@ -454,7 +455,14 @@ await cleanup.applyPlan(db, p13, FieldValue, fast);
 note = await pushLink(db, SPRING);
 check(`after that cleanup the tab is unchanged and still syncs (${note})`, JSON.stringify(grid) === openTab && /^Up to date/.test(note));
 const springCount = (await springKs()).length;
-for (const k of await springKs()) await db.collection('payments').add({ contractId: k.id, personnelId: k.data().personnelId, amountCents: k.data().baseRateCents, paidOn: '2026-12-06', method: 'check' });
+// Everyone paid in 2026, one player a cent short: part paid settles nothing.
+const pay = (k, cents) => db.collection('payments').add({ contractId: k.id, personnelId: k.data().personnelId, amountCents: cents, paidOn: '2026-12-06', method: 'check' });
+const springAll = await springKs();
+for (const [i, k] of springAll.entries()) await pay(k, contractTotalCents(k.data()) - (i ? 0 : 1));
+p13 = await plan13('2026');
+check(`all paid in 2026 but one a cent short, 2026 filed: still kept, still linked (${p13.kept.notPaid} not paid in full)`,
+  springAll.length > 1 && !p13.unlink.length && !p13.del.contracts.length && !p13.del.payments.length && p13.kept.notPaid === 1);
+await pay(springAll[0], 1);
 await pushLink(db, SPRING);
 const paidTab = JSON.stringify(grid);
 p13 = await plan13(null);

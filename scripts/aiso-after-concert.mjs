@@ -38,8 +38,10 @@
  *       account and invitation records; and their roster row and contacts
  *       too, unless a kept contract or payment needs them for a 1099
  *
- *   SETTLED: done, every payment on it in a filed year, and paid at least
- *   once (or Void). Done: every service it names is finished; a season
+ *   SETTLED: done, every payment on it in a filed year, and either Void or
+ *   paid in full (payments reach the contract's total, the same test the
+ *   sheet's Paid column and the Personnel card use; part paid is not
+ *   settled). Done: every service it names is finished; a season
  *   contract (names none) is done only on a real end date on or before
  *   `through`, so one with no end date is never deleted, nor its payments.
  *
@@ -82,6 +84,7 @@ import { pathToFileURL } from 'node:url';
 import { fail, projectMismatch, isDate } from './lib/hubTool.mjs';
 import { contractCovers } from '../src/director/personnel/personnelOrder.ts';
 import { claimIsLive } from '../functions/src/entryLock.ts';
+import { contractTotalCents } from '../src/director/personnel/contractMoney.ts';
 
 const PROJECT_ID = 'aisymphony-hub';
 const TZ = 'America/New_York';
@@ -145,8 +148,13 @@ export function planCleanup(d, through, cutMs, filedThrough = null) {
   const filed = p => filedThrough != null && isDate(p.paidOn) && p.paidOn.slice(0, 4) <= filedThrough;
   const paysOf = new Map();
   for (const p of d.payments) paysOf.set(p.contractId, [...(paysOf.get(p.contractId) ?? []), p]);
-  // Not paid yet = still owed, and its payment will fall in a year not filed. Void owes nothing.
-  const settled = c => done(c) && (paysOf.get(c.id)?.length ? paysOf.get(c.id).every(filed) : c.status === 'Void');
+  // Not paid in full (none, part, or a total the Hub cannot work out) = still
+  // owed, and the rest will be paid in a year not filed. Void owes nothing.
+  const paidUp = c => {
+    const total = contractTotalCents(c);
+    return total != null && (paysOf.get(c.id) ?? []).reduce((n, p) => n + (p.amountCents ?? 0), 0) >= total;
+  };
+  const settled = c => done(c) && (paysOf.get(c.id) ?? []).every(filed) && (c.status === 'Void' || paidUp(c));
 
   // A finished concert whose tab or concertPersonnel exists closes when every
   // contract that calls it is settled. Until then nothing it shows is deleted.
@@ -218,7 +226,8 @@ export function planCleanup(d, through, cutMs, filedThrough = null) {
     heldBack: inactive.length - signOff.length,
     // Counts for the log: why contracts of finished services stay.
     kept: {
-      owed: doneKept.filter(c => !paysOf.get(c.id)?.length && c.status !== 'Void').length,
+      notPaid: doneKept.filter(c => c.status !== 'Void' && !paidUp(c)).length,
+      heldOpen: tabbed.filter(e => finished(e.id) && !closed.has(e.id)).length,
       unfiled: doneKept.filter(c => paysOf.get(c.id)?.some(p => !filed(p))).length,
       noEndDate: d.contracts.filter(c => !c.eventIds?.length && !isDate(c.endDate)).length,
       openTab: keptContracts.filter(c => settled(c)).length,
@@ -295,24 +304,26 @@ async function selfcheck() {
       { id: 'spring', type: 'Concert', date: '2027-04-10', ensembleIds: ['o'] },
     ],
     contracts: [
-      { id: 'c1', personnelId: 'p1', eventIds: ['fall'], status: 'Signed' },
-      { id: 'c2', personnelId: 'p2', eventIds: ['ny', 'spring'], status: 'Sent' },
-      { id: 'c3', personnelId: 'p3', eventIds: ['fall'], status: 'Void' },
-      { id: 'c4', personnelId: 'p4', eventIds: ['gone-event'], status: 'Sent' },
-      { id: 'c5', personnelId: 'p1', ensembleIds: ['o'], startDate: '2026-09-01', endDate: '2026-12-31', status: 'Signed' },
-      { id: 'c6', personnelId: 'p5', ensembleIds: ['x'], startDate: '2026-09-01', status: 'Signed' },
-      { id: 'c7', personnelId: 'p5', ensembleIds: ['x'], startDate: '2026-09-01', endDate: '', status: 'Signed' },
-      { id: 'c8', personnelId: 'p6', eventIds: ['ny'], status: 'Sent' },
-      { id: 'c9', personnelId: 'p7', eventIds: ['ny'], status: 'Signed' },
-      { id: 'c10', personnelId: 'p1', eventIds: ['winter'], status: 'Sent' },
+      { id: 'c1', personnelId: 'p1', eventIds: ['fall'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
+      { id: 'c2', personnelId: 'p2', eventIds: ['ny', 'spring'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Sent' },
+      { id: 'c3', personnelId: 'p3', eventIds: ['fall'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Void' },
+      { id: 'c4', personnelId: 'p4', eventIds: ['gone-event'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Sent' },
+      { id: 'c5', personnelId: 'p1', ensembleIds: ['o'], startDate: '2026-09-01', endDate: '2026-12-31', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
+      { id: 'c6', personnelId: 'p5', ensembleIds: ['x'], startDate: '2026-09-01', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
+      { id: 'c7', personnelId: 'p5', ensembleIds: ['x'], startDate: '2026-09-01', endDate: '', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
+      { id: 'c8', personnelId: 'p6', eventIds: ['ny'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Sent' },
+      { id: 'c9', personnelId: 'p7', eventIds: ['ny'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
+      { id: 'c10', personnelId: 'p1', eventIds: ['winter'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Sent' },
+      { id: 'c11', personnelId: 'p7', eventIds: ['winter'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
     ],
     payments: [
-      { id: 'pay1', contractId: 'c1', personnelId: 'p1', paidOn: '2026-10-05' },
-      { id: 'pay5', contractId: 'c5', personnelId: 'p1', paidOn: '2026-12-31' },
-      { id: 'pay6', contractId: 'c6', personnelId: 'p5', paidOn: '2026-11-01' },
-      { id: 'pay7', contractId: 'c7', personnelId: 'p5', paidOn: '2026-11-02' },
-      { id: 'pay8', contractId: 'c8', personnelId: 'p6', paidOn: '2027-01-03' },
-      { id: 'pay9', contractId: 'c9', personnelId: 'p7', paidOn: '2026-12-20' },
+      { id: 'pay1', contractId: 'c1', personnelId: 'p1', paidOn: '2026-10-05', amountCents: 10000 },
+      { id: 'pay5', contractId: 'c5', personnelId: 'p1', paidOn: '2026-12-31', amountCents: 10000 },
+      { id: 'pay6', contractId: 'c6', personnelId: 'p5', paidOn: '2026-11-01', amountCents: 10000 },
+      { id: 'pay7', contractId: 'c7', personnelId: 'p5', paidOn: '2026-11-02', amountCents: 10000 },
+      { id: 'pay8', contractId: 'c8', personnelId: 'p6', paidOn: '2027-01-03', amountCents: 10000 },
+      { id: 'pay9', contractId: 'c9', personnelId: 'p7', paidOn: '2026-12-20', amountCents: 10000 },
+      { id: 'pay11', contractId: 'c11', personnelId: 'p7', paidOn: '2026-12-07', amountCents: 9999 },
     ],
     serviceAttendance: [{ id: 'ny__p1', eventId: 'ny' }, { id: 'spring__p1', eventId: 'spring' }],
     concertPersonnel: [{ id: 'fall' }, { id: 'ny' }, { id: 'spring' }],
@@ -364,9 +375,16 @@ async function selfcheck() {
   // Filed 2026: the 2026-paid contracts of closed concerts go, with their payments.
   assert.equal(ids(p.del.contracts), 'c1,c3,c5');
   assert.equal(ids(p.del.payments), 'pay1,pay5');
-  // Paid in 2027 (c8), not paid yet (c10): kept, whatever was filed.
-  assert.ok(!p.del.contracts.some(c => ['c8', 'c10'].includes(c.id)));
-  assert.equal(p.kept.owed, 1);
+  // Paid in 2027 (c8), not paid yet (c10), part paid in a filed year (c11): kept, whatever was filed.
+  assert.ok(!p.del.contracts.some(c => ['c8', 'c10', 'c11'].includes(c.id)));
+  assert.ok(!p.del.payments.some(x => x.id === 'pay11'), 'a part payment stays with its contract');
+  assert.equal(p.kept.notPaid, 2);
+  assert.equal(p.kept.heldOpen, 1, 'ny is finished and held open');
+  // Paid in full, or a total the Hub cannot work out (no quantity on a per-service rate).
+  const paidUp = (k, amount) => planCleanup({ ...d, contracts: [{ id: 'k', personnelId: 'p8', eventIds: ['winter'], status: 'Signed', ...k }],
+    payments: amount == null ? [] : [{ id: 'pk', contractId: 'k', personnelId: 'p8', paidOn: '2026-12-07', amountCents: amount }] }, T, cut, '2026').del.contracts.length === 1;
+  assert.deepEqual([paidUp({ baseRateCents: 10000, baseRateBasis: 'flat' }, 10000), paidUp({ baseRateCents: 10000, baseRateBasis: 'flat' }, 9999),
+    paidUp({ baseRateCents: 5000, baseRateBasis: 'per-service' }, 50000), paidUp({ baseRateCents: 0, baseRateBasis: 'flat' })], [true, false, false, true]);
   assert.equal(p.kept.unfiled, 1);
   // An Inactive player paid in a year not filed keeps row and contacts (address
   // too), loses emergency and pay fields, and their sign-in goes.
@@ -461,8 +479,8 @@ async function selfcheck() {
   // Only finished mail goes; pending or never-tried is left for the extension.
   assert.equal(ids(p.del.mail), 'x1');
   // The copy has every contract and payment, and NO address, pay handle or staff note.
-  assert.equal(p.copy.contracts.length, 10);
-  assert.equal(p.copy.payments.length, 6);
+  assert.equal(p.copy.contracts.length, 11);
+  assert.equal(p.copy.payments.length, 7);
   assert.equal(p.copy.filed1099sThrough, '2026');
   const r1 = p.copy.roster.find(r => r.id === 'p1');
   assert.deepEqual(r1, { id: 'p1', name: 'A', status: 'Contracted', email: 'a@x', w9Status: 'on-file' });
@@ -503,8 +521,12 @@ async function main() {
   console.log(`Delete sign-in accounts: ${plan.accounts.length}`);
   console.log(`Clear address/emergency/pay fields on kept contacts: ${plan.strip.length}`);
   const k = plan.kept;
-  console.log(`Kept for 1099s: ${k.unfiled} contracts paid in a year not filed, ${k.owed} not paid yet, ${k.noEndDate} season contracts with no end date, ${k.inactiveFor1099} Inactive players (sign-in removed)`);
+  console.log(`Kept for 1099s: ${k.unfiled} contracts paid in a year not filed, ${k.noEndDate} season contracts with no end date, ${k.inactiveFor1099} Inactive players (sign-in removed)`);
   console.log(`Kept because their concert's tab is still open: ${k.openTab} contracts`);
+  if (k.notPaid) {
+    console.log(`${k.notPaid} contracts on finished concerts are neither paid in full nor void, so they are kept and hold ${k.heldOpen} finished concerts' tabs open.`
+      + ' Nothing deletes them: pay or void them in the Hub, and their tab closes on the next run.');
+  }
   if (plan.heldBack) console.log(`Inactive players left alone (still on a concert to come): ${plan.heldBack}`);
   if (!apply) { console.log('Preview only. Tick "apply" to save the copy and delete.'); return; }
 
