@@ -172,6 +172,26 @@ if (readerShipped) {
   fail('connect-src carries reCAPTCHA but no personnel chunk was built: a school org\'s policy must not change');
 }
 
+// Three more personnel-only lines (keyed on the same built chunk), each absent
+// from a school dist. The reader's Print frames the part as a blob: URL;
+// refused, a computer gets no print dialog. A player's part book stamps its
+// tacet pages with the pdfStamp chunk; left out of the precache, "Part book"
+// fails with no signal. And a frame check in the page, since GitHub Pages
+// cannot send a frame-ancestors header.
+const FRAME_CHECK = 'if (self !== top)';
+const stampFiles = readdirSync(dist('assets/')).filter(f => /^pdfStamp-.*\.js$/.test(f)).map(f => `assets/${f}`);
+if (readerShipped) {
+  requires('frame-src', 'blob:', 'The parts reader prints a part by framing it as a blob: URL.');
+  if (!stampFiles.length) fail('no pdfStamp chunk was built: the part book check has nothing to look at');
+  const unstamped = stampFiles.filter(f => !precached.has(f));
+  if (unstamped.length) fail(`the service worker does not precache ${unstamped.join(', ')}: a part book would not build offline`);
+  if (!html.includes(FRAME_CHECK)) fail('the frame check is missing from a personnel index.html');
+} else {
+  if (directives['frame-src']?.includes('blob:')) fail('frame-src carries blob: on a school dist: its policy must not change');
+  if (stampFiles.some(f => precached.has(f))) fail('a school dist precaches pdfStamp: its sw.js must not change');
+  if (html.includes(FRAME_CHECK)) fail('a school dist carries the personnel frame check: its index.html must not change');
+}
+
 // The school's material stays off a personnel org's site (keyed on the same
 // built chunk). The orchestra's dist once carried the school's field-trip
 // form, its staff's work addresses and phones, its What's New history and its

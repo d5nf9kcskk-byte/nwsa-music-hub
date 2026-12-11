@@ -158,4 +158,134 @@
     align-items: center;
     justify-content: center;
   }
+  /* The round ones (day arrows, a drawer's ×) and the terms editor's tools. */
+  .dir-app :is(.dir-date-nav-btn, .dir-drawer-close, .dir-rte-btn) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .dir-app :is(.dir-cal-month, .dir-fm-btn, .dir-rte-font, .pers-service) {
+    min-height: 44px;
+  }
+  /* The members' pages. */
+  :is(.pub-back, .pub-back-link, .pub-section-link, .pub-lang-btn, .pub-textsize) {
+    min-height: 44px;
+  }
+}
+
+@media screen {
+  /* The call-time pill's cream fill is fixed, so its words are the dark gold
+     in both themes (the dark theme's pale gold read 1.5:1 on cream). */
+  :root .pub-ev2-call { color: #7a5c00; }
+  /* An ensemble monogram is the ensemble's own colour, set inline. AISO's
+     wine is too dark to read on a dark card. */
+  :root[data-pub-theme='dark'] .pub-eventchip-mono { color: var(--hub2-plum-text, #E8A9BE) !important; }
+
+  /* Typing boxes keep an edge under the glass, which sets --dir-border to
+     transparent. Focus keeps its own colour. */
+  :root[data-hub2="on"] .dir-app :is(.dir-input, .dir-select, .dir-textarea, .off-field):not(:focus) {
+    border-color: color-mix(in srgb, var(--hub2-ink) 50%, transparent);
+  }
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] :is(.dir-input, .dir-select, .dir-textarea, .off-field):not(:focus) {
+    border-color: color-mix(in srgb, var(--hub2-ink) 40%, transparent);
+  }
+
+  /* Dark members' header: the midnight surface, as the staff header has,
+     not a bronze bar. */
+  :root[data-hub2="on"][data-pub-theme='dark'] .pub-header {
+    --glass-bar: color-mix(in srgb, var(--hub2-surface) 92%, transparent);
+  }
+
+  /* Drawers: a denser pane than the menu's clear glass, so a form stays
+     readable wherever the blur does not paint. */
+  :root[data-hub2="on"] .dir-app .dir-drawer {
+    background: color-mix(in srgb, var(--hub2-surface) 85%, transparent);
+  }
+
+  /* The Home Screen tip floats over the bottom of the page. It steps aside
+     where the reply box sits, and on a phone held sideways. */
+  :root:has(.off-compose) .dir-home-hint { display: none; }
+
+  /* The pale mark on the pale rail: give it the midnight chip. */
+  :root .dir-app:not([data-dir-theme="dark"]) .dir-rail-brand img {
+    background: #0B1830;
+    border-radius: 8px;
+    padding: 4px;
+  }
+
+  /* Form controls in the dark staff theme: dark checkboxes and lists, and
+     the look's wine for a ticked box. */
+  .dir-app[data-dir-theme="dark"] { color-scheme: dark; }
+  .dir-app input[type="checkbox"] { accent-color: var(--hub2-plum); }
+  /* The focus ring in dark: the page's ink, not the wine (1.9:1). */
+  .dir-app[data-dir-theme="dark"] :focus-visible { outline-color: var(--hub2-ink); }
+
+  /* Members' fields and toggles take the page's font, not the system's. */
+  :is(.pub-view-toggle, .pub-fm-btn, .pub-contact-send, .pub-search-input) { font-family: inherit; }
+
+  /* An installed app keeps dark status-bar text in light mode; over the
+     midnight sign-in page the clock and battery could not be read. */
+  @media (display-mode: standalone) and (prefers-color-scheme: light) {
+    #root:has(> .dir-auth)::before {
+      content: '';
+      position: fixed;
+      inset: 0 0 auto;
+      height: env(safe-area-inset-top, 0px);
+      background: #F6F3EC;
+      z-index: 1;
+    }
+  }
+}
+
+/* Phone widths. */
+@media screen and (max-width: 1023.98px) {
+  /* The event page's day sheet already has "Add to my calendar"; the floating
+     bar would be a second one. */
+  :root:has(.pub-daysheet .pub-atc-primary) :is(.pub-event-actionbar, .pub-event-actionbar-spacer) { display: none; }
+}
+@media screen and (max-width: 359px) {
+  /* At 320 the header's second line was cut off and the title wrapped. */
+  .dir-app:not(.dir-member) .dir-header-sub { display: none; }
+}
+/* A phone held sideways: the content gets the screen, not the bars. */
+@media screen and (max-height: 500px) {
+  :root .dir-app .dir-panel-banner { display: none; }
+  :root .dir-app:not(.dir-member) .dir-header { padding-top: env(safe-area-inset-top); }
+  :root .dir-app:not(.dir-member) .dir-header-sub { display: none; }
+  :root .dir-home-hint { display: none; }
+}
+
+/* The concert program's cover: AISO's has no leadership, mission or
+   partners, so those blocks and the rule between them fold away, the cover
+   is one column, and in print the program carries on on the same sheet. */
+.pub-program-cover :is(.pub-program-leadership, .pub-program-mission, .pub-program-partners):empty,
+.pub-program-leadership:empty + .pub-program-rule,
+.pub-program-rule:has(+ .pub-program-mission:empty) {
+  display: none;
+}
+.pub-program-cover:has(.pub-program-leadership:empty):has(.pub-program-mission:empty):has(.pub-program-partners:empty) {
+  grid-template-columns: 1fr;
+}
+
+/* The print window (printViaPopup) copies this sheet. Its page is paper,
+   not the app's dark page colour. */
+:root:not(:has(#root)) body { background: #fff; color: #111; }
+
+@media print {
+  .pub-program-cover:has(.pub-program-leadership:empty):has(.pub-program-mission:empty):has(.pub-program-partners:empty) {
+    break-after: auto;
+    page-break-after: auto;
+  }
+  /* A staff or player screen printed whole: the shell is one screen tall and
+     clips, so only the first page printed, and the page's minimum height
+     pushed a blank page after the season sheet. */
+  .dir-app, .pub-app, .dir-content, .pub-content {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  body, #root { min-height: 0 !important; }
+  /* White words on a header or a sent message print on white paper. */
+  :is(.dir-header, .pub-header, .off-bubble.mine),
+  :is(.dir-header, .pub-header) * {
+    color: #111 !important;
+  }
 }
