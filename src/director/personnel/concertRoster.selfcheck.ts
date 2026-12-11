@@ -11,7 +11,8 @@
  */
 import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, type BookEntry } from './concertRoster.ts';
 import { refusedCell } from './importPlan.ts';
-import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat } from './doubling.ts';
+import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
+import { nextConcert } from './personnelOrder.ts';
 import type { CalendarEvent, Contract, Personnel } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -127,6 +128,23 @@ const dc = sectionCards(rows, [{ name: 'Piccolo', needed: 1 }, { name: 'Flute', 
 assert(fillLabel(dc[0]) === '1/1' && fillLabel(dc[1]) === '2/2', `a doubler fills a chair in each section: ${dc.map(fillLabel)}`);
 assert(dc[1].people.map(x => `${x.id}${x.extraSeat ?? ''}`).join() === 'ann,mia2', 'her Flute row is marked as her second seat, in seat order');
 assert(rows.length === 3, 'an extra seat for someone not on the concert shows nowhere');
+// A double counts in the section the player sits in on this concert, once:
+// an extra seat in their own section, or a second one in a section they
+// already double in (any case), adds no second chair there (#doubling).
+const twice = seatRows([mia, p('ann', 'Flute', 1)], [
+  { personnelId: 'mia', n: 2, section: ' piccolo ', seat: 2 }, { personnelId: 'mia', n: 3, section: 'Flute', seat: 2 }, { personnelId: 'mia', n: 4, section: 'FLUTE', seat: 3 },
+]);
+const tc = sectionCards(twice, [{ name: 'Piccolo', needed: 1 }, { name: 'Flute', needed: 2 }]);
+assert(twice.length === 3 && fillLabel(tc[0]) === '1/1' && fillLabel(tc[1]) === '2/2' && tc[1].people.map(x => `${x.id}${x.extraSeat ?? ''}`).join() === 'ann,mia3',
+  `a doubler is one chair per section she sits in, never two in one: ${tc.map(fillLabel)}`);
+assert(sectionDoublers([{ personnelId: 'mia', section: ' flute ' }, { personnelId: 'zed', section: 'Oboe' }], 'Flute').has('mia') && sectionDoublers([{ personnelId: 'mia', section: 'Flute' }], ' ').size === 0
+  && sectionDoublers(undefined, 'Flute').size === 0, 'a section message reaches who doubles in it, any case');
+const nextCal = [
+  { id: 'r', date: '2027-01-08', ensembleIds: [], type: 'Rehearsal' as const }, { id: 'x', date: '2027-01-09', ensembleIds: [], type: 'Concert' as const, status: 'Cancelled' as const },
+  { id: 'late', date: '2027-01-10', ensembleIds: [], type: 'Concert' as const, startTime: '19:30' }, { id: 'early', date: '2027-01-10', ensembleIds: [], type: 'Concert' as const, startTime: '15:00' },
+  { id: 'past', date: '2027-01-01', ensembleIds: [], type: 'Concert' as const },
+];
+assert(nextConcert(nextCal, '2027-01-05')?.id === 'early' && nextConcert(nextCal, '2027-01-11') === undefined, 'the next concert: not cancelled, from today, earliest first');
 assert(nextSeat(dc[1].people) === 3, 'the next Flute chair counts her');
 assert(nextDoubleN([{ personnelId: 'mia', n: 2, section: 'Flute' }, { personnelId: 'x', n: 7, section: 'Oboe' }], 'mia') === 3 && nextDoubleN([], 'mia') === 2, 'n counts per person, from 2');
 assert(seatRowId('mia', 2) === 'mia#2' && ownerOf('mia#2') === 'mia' && ownerOf('mia') === 'mia' && seatN('mia#2') === 2 && isExtraSeat('mia#2') && !isExtraSeat('mia'), 'row ids');

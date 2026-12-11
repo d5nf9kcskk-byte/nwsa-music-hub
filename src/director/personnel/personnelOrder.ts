@@ -1,4 +1,5 @@
 import { scoreOrderRank, lastName } from '../scoreOrder.ts';
+import { MEMBER_CONTRACT_STATUSES } from '../../shared/memberView.ts';
 import type { CalendarEvent, Contract, Personnel, ServiceAttendanceStatus } from '../types.ts';
 
 /** True when a section just repeats the instrument ("Flute" / "Flute"), so a
@@ -47,6 +48,27 @@ export function calledIds(contracts: Contract[], service: Service, events?: read
   const out = new Set<string>();
   for (const c of contracts) if (contractCovers(c, service, events)) out.add(c.personnelId);
   return out;
+}
+
+/**
+ * The players a service calls, as each one's own page finds their calls:
+ * `calledIds` given the events, over the contracts a player sees (memberView:
+ * a Draft was never sent and calls nobody). The ONE answer for a player's
+ * phone alert (functions/src/memberPush.ts), a message to "Players on one
+ * call" (memberMailSend) and that message's preview on the Write screen.
+ */
+export function playersCalled<C extends { status?: unknown }>(contracts: readonly C[], service: Service, events: readonly Service[]): Set<string> {
+  const seen = contracts.filter(c => MEMBER_CONTRACT_STATUSES.includes(String(c.status))) as unknown as Contract[];
+  return calledIds(seen, service, events);
+}
+
+/** The next concert not cancelled, from `today` on (earliest date, then
+ *  start time): the concert whose extra seats (#doubling) a section message
+ *  also reaches. */
+export function nextConcert<E extends Service & Partial<Pick<CalendarEvent, 'startTime'>>>(events: readonly E[], today: string): E | undefined {
+  return events
+    .filter(e => e.type === 'Concert' && e.status !== 'Cancelled' && e.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? ''))[0];
 }
 
 /** Does this one contract call its player to this service? (calledIds' test.) */

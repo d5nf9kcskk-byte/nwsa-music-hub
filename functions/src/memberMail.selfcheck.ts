@@ -4,8 +4,8 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  BODY_MAX, DAILY_CAP, INVITE_RESERVE, MAIL_LINE, MAIL_TTL_MS, OFFICE_RESERVE, MAX_RECIPIENTS, SUBJECT_MAX, buildBroadcastMail, buildNudgeMail, buildOfficeAlertMail, greetingName,
-  hubLink, isStaffEntry, mergeName, nudgeDue, parseRequest, planRecipients, preview, withinCap,
+  BODY_MAX, DAILY_CAP, INVITE_RESERVE, MAIL_LINE, MAIL_TTL_MS, OFFICE_RESERVE, MAX_RECIPIENTS, SUBJECT_MAX, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail,
+  capResetsAt, dailyLimitWords, errCode, greetingName, hubLink, isStaffEntry, memberMailError, mergeName, nudgeDue, parseRequest, planRecipients, preview, signsInMember, withinCap,
 } from './memberMail.ts';
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg); }
@@ -20,6 +20,8 @@ assert(parseRequest({ ...ok, audience: 'section' }) === null, 'a section request
 assert(parseRequest({ ...ok, audience: 'person', personnelId: 'a/b' }) === null, 'a person id that is a path is refused');
 assert(parseRequest({ ...ok, audience: 'nobody' }) === null, 'an unknown audience is refused');
 assert(!('to' in (parseRequest({ ...ok, to: ['x@y.org'] }) ?? {})), 'an address in the request is dropped, never used');
+assert(parseRequest({ ...ok, audience: 'call' }) === null && parseRequest({ ...ok, audience: 'call', eventId: 'a/b' }) === null, 'a call request names one event by id');
+assert(parseRequest({ ...ok, audience: 'call', eventId: 'ev1' })?.eventId === 'ev1' && !('eventId' in (parseRequest({ ...ok, eventId: 'ev1' }) ?? {})), 'only a call request carries its event');
 
 /* ── who a request reaches ── */
 const P = (id: string, name: string, section: string, status: string, extra = {}) => ({ id, data: { name, section, status, ...extra } });
@@ -32,11 +34,21 @@ const mails: Record<string, string> = { a1: 'ana@x.org', b2: 'ben@x.org', d4: 'd
 const emailOf = (id: string) => mails[id];
 const all = planRecipients({ audience: 'all' }, people, emailOf);
 assert(all.send.map(s => s.personnelId).join() === 'a1,b2', 'everyone = Contracted players with an address; a shared address is mailed once');
+assert(all.shared.length === 1 && all.shared[0].personnelId === 'f6' && all.shared[0].state === 'shared' && all.shared[0].with === 'Ana Ruiz',
+  'the second player on a shared address gets a row that says so, naming who the one email went to');
 assert(all.skipped.length === 1 && all.skipped[0].personnelId === 'c3' && all.skipped[0].state === 'no-address', 'a player with no address is named, not dropped');
 assert(planRecipients({ audience: 'section', section: ' cello ' }, people, emailOf).send.map(s => s.personnelId).join() === 'b2', 'a section is Contracted players of that section, any case; SubList and Inactive are not');
 assert(planRecipients({ audience: 'person', personnelId: 'd4' }, people, emailOf).send.length === 1, 'one named SubList player can be written to');
 assert(planRecipients({ audience: 'person', personnelId: 'e5' }, people, emailOf).send.length === 0, 'an Inactive player never is');
 assert(planRecipients({ audience: 'person', personnelId: 'zz' }, people, emailOf).send.length === 0, 'nor anyone not on the roster');
+// A call's players are the set the function works out (playersCalled); a sub on it counts, an Inactive player never.
+const onCall = planRecipients({ audience: 'call' }, people, emailOf, new Set(['b2', 'c3', 'd4', 'e5', 'zz']));
+assert(onCall.send.map(s => s.personnelId).join() === 'b2,d4' && onCall.skipped.map(s => s.personnelId).join() === 'c3',
+  'a call reaches the players it calls, subs included, never Inactive or off the roster');
+assert(planRecipients({ audience: 'call' }, people, emailOf).send.length === 0, 'a call with nobody on it reaches nobody');
+// A section also reaches who sits in it by an extra seat on the next concert (#doubling), once.
+const withDoubler = planRecipients({ audience: 'section', section: 'Violin I' }, people, emailOf, new Set(['b2', 'e5', 'a1']));
+assert(withDoubler.send.map(s => s.personnelId).join() === 'a1,b2', 'a section reaches its extra seats too, each player once, never Inactive');
 const many = Array.from({ length: MAX_RECIPIENTS + 20 }, (_, i) => P(`p${i}`, `P ${i}`, 'S', 'Contracted'));
 assert(planRecipients({ audience: 'all' }, many, id => `${id}@x.org`).send.length === MAX_RECIPIENTS, 'one request has a recipient ceiling');
 
@@ -49,14 +61,47 @@ assert(!m.message.html.includes('<b>') && m.message.html.includes('&lt;b&gt;'), 
 assert(m.expireAt.getTime() === 1000 + MAIL_TTL_MS, 'the mail doc carries a time-to-live');
 assert(m.memberMail.queueId === 'q1' && m.memberMail.personnelId === 'a1', 'and the ids the status writeback reads');
 assert(m.to.length === 1, 'one recipient per mail: nobody sees anyone else');
+assert(m.message.text.includes('\n\nFrom Camille\nAISO\n') && !/[—–]/.test(m.message.text), 'the sign-off is "From" the sender, with no dash');
 const n = buildNudgeMail({ to: 'a@x.org', recipientName: 'Ana', orgName: 'AISO', url: 'https://h/', now: 5 });
 assert(!/pay|\$/i.test(n.message.text) && n.message.text.includes('https://h/'), 'the nudge carries no message text');
+assert(n.message.text.includes('A reply to this email does not reach the conversation'), 'the nudge says a reply to it reaches nobody in the thread');
+
+/* ── the contract email (#contract-mail) ── */
+const cm = buildContractMail({ to: 'a@x.org', recipientName: 'Ana', orgName: 'AISO', officeEmail: 'office@x.org', what: 'Gala, Sat, Jan 9', kind: 'ready', url: 'https://h/director', now: 9 });
+assert(cm.message.subject === 'Your contract for Gala, Sat, Jan 9 is ready' && cm.message.text.includes('https://h/director') && cm.replyTo === 'office@x.org', 'ready: what it is for, the link, replies to the office');
+const cu = buildContractMail({ to: 'a@x.org', recipientName: 'Ana', orgName: 'AISO', officeEmail: '', what: 'the season', kind: 'updated', url: 'https://h/director', now: 9 });
+assert(cu.message.subject === 'Your contract for the season was updated' && !('replyTo' in cu), 'updated says so; no office address, no reply-to');
+const cw = buildContractMail({ to: 'a@x.org', recipientName: 'Ana', orgName: 'AISO', officeEmail: 'office@x.org', what: 'Gala, Sat, Jan 9', kind: 'withdrawn', url: 'https://h/director', now: 9 });
+assert(cw.message.subject === 'Your contract for Gala, Sat, Jan 9 was withdrawn' && cw.message.text.includes('Your AISO contract for Gala, Sat, Jan 9 was withdrawn. Questions: the office.')
+  && cw.replyTo === 'office@x.org' && !/\d{3}|\$/.test(cw.message.text), 'withdrawn: what it was for, the office for questions, no amounts');
+const sneakyC = buildContractMail({ to: 'a@x.org', recipientName: 'Ana', orgName: 'AISO', officeEmail: '', what: 'Gala', kind: 'ready', url: 'u', now: 1, termsText: 'Fee $450', baseRateCents: 45000 } as Parameters<typeof buildContractMail>[0]);
+assert(!/450|\$|Fee/.test(JSON.stringify(sneakyC.message)) && cm.expireAt.getTime() === 9 + MAIL_TTL_MS, 'it takes no terms and no amounts, so it can carry neither; it carries a time-to-live');
+assert(signsInMember([{ roles: ['member'], passwordSet: true }]) && !signsInMember([{ roles: ['member'] }]) && !signsInMember([{ roles: ['member', 'director'], passwordSet: true }]) && !signsInMember([]),
+  'only a member entry with a password set can open the Hub, so only it is nudged or told of a contract');
+
+/* ── words for the office: failures, the day's limit, logs ── */
+const errs = ['Invalid login: 535 Authentication failed', 'getaddrinfo ENOTFOUND smtp', 'Too many messages', 'Recipient address rejected', 'Error: weird thing — happened', ''];
+const said = errs.map(memberMailError);
+assert(said[0].includes('not signed in') && said[3].includes('player’s card') && said[4] === 'weird thing, happened', 'each failure in the office\'s words');
+assert(said.every(w => w && !/[—–]|student|director/i.test(w)), 'never a long dash, a student or a director');
+assert(['Rate limit exceeded', '421 rate-limited, slow down', 'Daily sending quota exceeded', 'Too many recipients'].every(e => memberMailError(e).includes('sending limit'))
+  && !memberMailError('Message rejected: separately generated content').includes('sending limit') && !memberMailError('limit on attachment size').includes('sending limit'),
+  'only a rate limit, too many or a quota reads as the sending limit; "separately" or another limit does not');
+assert(capResetsAt(Date.UTC(2026, 11, 11, 15), 'America/New_York') === 'today at 7:00 PM EST', 'in December the count resets at 7 PM Atlanta time, the same day');
+assert(capResetsAt(Date.UTC(2026, 11, 12, 1), 'America/New_York') === 'tomorrow at 7:00 PM EST', 'after 7 PM it is tomorrow');
+assert(capResetsAt(Date.UTC(2026, 6, 1, 12), 'America/New_York') === 'today at 8:00 PM EDT', 'in summer, 8 PM');
+assert(dailyLimitWords(Date.UTC(2026, 11, 11, 15), 'America/New_York').includes('resets today at 7:00 PM EST') && !/tomorrow,/i.test(dailyLimitWords(0, 'UTC')), 'the refusal says when, never a bare "try tomorrow"');
+assert(errCode({ code: 6, details: 'name@x.org' }) === '6' && errCode(new Error('secret')) === 'no-code' && errCode(null) === 'no-code', 'a log line gets the code and nothing else');
 
 /* ── caps, nudge throttle, small helpers ── */
 assert(withinCap(DAILY_CAP - 5, 5, DAILY_CAP) === DAILY_CAP && withinCap(DAILY_CAP - 5, 6, DAILY_CAP) === null, 'the daily cap is exact');
 assert(nudgeDue(undefined, 10) && !nudgeDue(10, 11) && nudgeDue(10, 10 + 3 * 3_600_000), 'a nudge goes at most every two hours');
-assert(isStaffEntry({ roles: ['director'] }) && isStaffEntry({ role: 'owner' }) && isStaffEntry({}) && !isStaffEntry({ roles: ['member'] }) && !isStaffEntry({ roles: ['assistant'] }) && !isStaffEntry(undefined), 'only Owner or Director send');
+assert(isStaffEntry({ roles: ['director'] }) && isStaffEntry({ role: 'owner' }) && isStaffEntry({}) && !isStaffEntry({ roles: ['member'] }) && !isStaffEntry({ roles: ['assistant'] }) && !isStaffEntry(undefined), 'only Owner or Admin send');
 assert(greetingName({ name: 'Ruiz, Ana' }) === 'Ana' && greetingName({ name: 'Ana Ruiz', preferredName: 'Annie' }) === 'Annie' && greetingName({ name: 'Ana Ruiz' }) === 'Ana', 'greeting name');
+assert(greetingName({ name: 'Dr. Maria Lopez' }) === 'Maria' && greetingName({ name: 'Lopez, Dr. Maria' }) === 'Maria' && greetingName({ name: 'Mr Tobi Oyelaran' }) === 'Tobi',
+  'a title before a name is never the greeting');
+assert(greetingName({ name: 'Kowalczyk, Dominik J.' }) === 'Dominik' && greetingName({ name: 'Ruiz,Ana' }) === 'Ana', '"Last, First M." greets the first name');
+assert(greetingName({ name: 'Dr. Lopez' }) === 'Lopez' && greetingName({ name: 'Dr.' }) === '' && greetingName({}) === '', 'a title alone is no name; the caller falls back');
 assert(mergeName('{NAME}!', 'Ana') === 'Ana!', 'merge is case-insensitive');
 assert(preview('a\n\n b '.repeat(100)).length <= 140, 'previews are short');
 /* ── a player's nudge opens their own page, not the public front page ── */
@@ -85,15 +130,16 @@ assert(OFFICE_RESERVE > 0 && OFFICE_RESERVE < DAILY_CAP / 10, 'the office keeps 
 assert(withinCap(MAIL_LINE.broadcast, 1, MAIL_LINE.broadcast) === null && withinCap(MAIL_LINE.broadcast, 1, MAIL_LINE.office) !== null, 'past the broadcasts\' share, an alert still has room');
 assert(withinCap(MAIL_LINE.office, 1, MAIL_LINE.office) === null && withinCap(MAIL_LINE.office, 1, MAIL_LINE.invite) !== null, 'past the alerts\' line, an invitation still has room');
 const src = readFileSync(new URL('./memberMessages.ts', import.meta.url), 'utf8');
-const take = src.slice(src.indexOf('async function takeCap'), src.indexOf('async function alertOffice'));
+const take = src.slice(src.indexOf('async function takeCap'), src.indexOf('async function queueThrottled'));
 assert(take.includes('withinCap(used, n, MAIL_LINE.broadcast)'), 'broadcasts and player nudges stop at their line, short of the office\'s and the invitations\' room');
+const queue = src.slice(src.indexOf('async function queueThrottled'), src.indexOf('async function alertOffice'));
+assert(queue.includes('db.runTransaction(') && queue.includes('tx.getAll(a.stampRef, capRef, a.mailRef)') && queue.includes('nudgeDue(stamp.get(\'at\'), a.now)')
+  && /if \(queued\.exists \|\| !nudgeDue/.test(queue) && /tx\.set\(a\.mailRef, a\.mail\)/.test(queue) && !/\.create\(/.test(queue),
+  'one throttled send: the stamp, the place on the count and the mail doc in one transaction, all or nothing, once per mail id');
 const alert = src.slice(src.indexOf('async function alertOffice'), src.indexOf('async function refuse'));
-assert(alert.includes('ORG.contactEmail') && alert.includes('db.runTransaction(') && alert.includes('officeAlerts/${personnelId}') && alert.includes('withinCap(used, 1, MAIL_LINE.office)') && alert.includes('nudgeDue(stamp.get('),
-  'the office alert claims one per-player stamp and its place on the count, up to the office\'s line, in one transaction');
-assert(!/takeCap\(|nudgedAt/.test(alert), 'the alert neither stops at the reserve nor reads the player\'s nudge stamp');
-const inTx = alert.slice(alert.indexOf('db.runTransaction('));
-assert(/tx\.get\(mailRef\)/.test(inTx) && /tx\.set\(mailRef, mail\)/.test(inTx) && !/\.create\(/.test(alert),
-  'the mail doc is written in the same transaction as the stamp and the cap: all or nothing');
+assert(alert.includes('ORG.contactEmail') && alert.includes('officeAlerts/${personnelId}') && alert.includes('line: MAIL_LINE.office') && alert.includes('return queueThrottled(db, {'),
+  'the office alert claims one per-player stamp and its place on the count, up to the office\'s line, through queueThrottled');
+assert(!/takeCap\(|nudgedAt|runTransaction/.test(alert), 'the alert neither stops at the reserve, nor reads the player\'s nudge stamp, nor keeps a copy of the transaction');
 assert(!/m\.text|lastText|\.note\b|label/.test(alert), 'the office alert is built from no message or request text');
 const memberPath = src.slice(src.indexOf("if (m.from === 'member')"), src.indexOf("if (!nudgeDue(thread?.nudgedAt"));
 assert(/alertOffice\(db, personnelId, /.test(memberPath) && !/nudgedAt|staffNudgedAt/.test(memberPath), "a player's message alerts through the shared stamp, never the player's nudgedAt");
@@ -101,5 +147,38 @@ const reqTrigger = src.slice(src.indexOf("export const memberRequestFiled"));
 assert(reqTrigger.includes("'memberRequests/{requestId}'") && reqTrigger.includes('.onCreate(') && /alertOffice\(db, personnelId, /.test(reqTrigger), 'a new request alerts the office through the same stamp');
 assert(!/collection\('memberRequests'\)|staffNudgedAt/.test(src), 'no query over requests, and no second stamp');
 assert(src.includes('url: hubLink(ORG.publicUrl), now'), "the player's nudge links their own page");
+const nudge = src.slice(src.indexOf("if (m.contractId !== undefined) return;"), src.indexOf("export const memberRequestFiled"));
+assert(nudge.includes('signsInMember(entries.docs.map(d => d.data()))') && nudge.indexOf('signsInMember(') < nudge.indexOf('takeCap(db, 1)'),
+  'a nudge goes only to a player who has set a password, checked before it takes a place on the count');
+assert(src.indexOf("if (m.from === 'member')") < src.indexOf('if (m.contractId !== undefined) return;') && src.indexOf('if (m.contractId !== undefined) return;') < src.indexOf('if (!nudgeDue(thread?.nudgedAt'),
+  "Mark sent's line in the thread sends no nudge: the contract's own email tells the player");
+assert(src.includes("'Only an Owner or Admin can send to players.'") && src.includes('dailyLimitWords(Date.now(), ORG.timezone)') && !/Try tomorrow/.test(src), 'the refusals in the office\'s words, with the real reset time');
+assert(!/console\.(error|log|warn)\([^)]*\berr\b(?!\))/.test(src.replace(/errCode\(err\)/g, '')), 'logs carry the error code only, never the error');
+const status = src.slice(src.indexOf('export const memberMailStatus'), src.indexOf('export const officeMessageSent'));
+assert(status.includes('memberMailError(') && !status.includes('plainMailError') && status.includes("FieldValue.increment(1)") && status.includes('FieldValue.increment(-1)'),
+  "a failed mail reads in the office's words, and the request's sent and failed counts follow each verdict");
+const reach = src.slice(src.indexOf('async function reachBeyondRoster'), src.indexOf('export const memberMailSend'));
+assert(reach.includes('playersCalled(contracts, call, [...evs, call])') && reach.includes('nextConcert(await callWindow(db)') && reach.includes('sectionDoublers('),
+  'a call reaches playersCalled over the players\' own window; a section, its extra seats on the next concert');
+assert(src.includes("state: 'shared', with: s.with"), 'a shared address writes its row');
+const cmT = src.slice(src.indexOf('export const memberContractMail'));
+assert(cmT.includes("'contracts/{contractId}'") && cmT.includes('.onWrite(') && cmT.includes('contractNotice(change.before.data(), change.after.data())')
+  && cmT.includes('signsInMember(') && cmT.includes('playerEnded(person)') && cmT.includes('contractLabel(c, events)'),
+  'the contract email: only on a notice, only to a player who signs in and is still on the roster');
+assert(cmT.includes('mail/contract_${contractId}_${change.after.updateTime.toMillis()}') && cmT.includes('stampRef: db.doc(`contractMail/${contractId}`)')
+  && cmT.includes('mail, line: MAIL_LINE.broadcast, now,') && cmT.includes('await queueThrottled(db, {') && !/runTransaction|\.create\(/.test(cmT),
+  'one mail per change at a stable id, its claim, its place at the broadcasts\' line and the mail through queueThrottled, at most every two hours a contract');
+assert(/a second\s+\* change inside those two hours, a withdrawal included, sends NO email/.test(src) && /the player's page always shows the contract as\s+\* it stands now/.test(src),
+  'the two-hour quiet is written down where it is kept: a second change sends nothing, and the page shows the contract as it is');
+// A sheet pass never mails: sheetPush stamps every contract it writes, and contractNotice reads the stamp.
+assert(/batch\.update\(ref, \{ \.\.\.data, \.\.\.by, mailQuietAt: by\.updatedAt \}\)/.test(readFileSync(new URL('./sheetPush.ts', import.meta.url), 'utf8')),
+  'every contract a sheet pass updates is stamped mailQuietAt with its own time');
+const um = readFileSync(new URL('../../src/director/hooks/useContracts.ts', import.meta.url), 'utf8');
+assert(/\.\.\.\(opts\.quiet \? \{ mailQuietAt: s\.updatedAt \} : \{\}\)/.test(um), 'the Hub\'s own quiet write stamps its own time');
+const pm = readFileSync(new URL('../../src/director/personnel/PersonnelManager.tsx', import.meta.url), 'utf8');
+assert(/withDoubling\(k\.lineItems, d\.n, '', 0\) \}, \{ quiet: true \}\)/.test(pm) && (pm.match(/quiet: true/g) ?? []).length === 1,
+  'the automatic doubling write is quiet, and it is the only one: every other contract write on the screen is a person\'s');
+assert(!/termsText|baseRateCents|lineItems|amountCents/.test(cmT), 'the trigger reads no terms and no amounts');
 assert(/export \{[^}]*\bmemberRequestFiled\b[^}]*\} from '\.\/memberMessages\.ts'/.test(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8')), 'the request trigger is exported, so the AISO deploy ships it');
+assert(/export \{[^}]*\bmemberContractMail\b[^}]*\} from '\.\/memberMessages\.ts'/.test(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8')), 'and so is the contract email');
 console.log('memberMail self-check: all pass');

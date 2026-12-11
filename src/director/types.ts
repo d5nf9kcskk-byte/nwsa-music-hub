@@ -2019,6 +2019,10 @@ export interface Contract {
   updatedAt?: number;
   updatedBy?: string;
   updatedByRole?: StaffRole;
+  /** Set to the write's own `updatedAt` by a write no person made (a sheet
+   *  pass, the automatic doubling write): that write emails nobody
+   *  (`quietWrite` in src/shared/memberView.ts, #contract-mail). */
+  mailQuietAt?: number;
 }
 
 /**

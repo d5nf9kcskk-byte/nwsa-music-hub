@@ -65,12 +65,17 @@ export interface SectionCard {
 }
 
 /** Everyone on the concert plus a row per extra seat, so a player who doubles
- *  counts in each section's chairs. People are still counted from `people`. */
+ *  counts in each section's chairs. People are still counted from `people`.
+ *  One row per player per section: an extra seat in a section they already
+ *  sit in (their own, or an earlier extra seat, any case) adds no second
+ *  chair there. */
 export function seatRows(people: SeatRow[], doubles: (DoubleSeat & { principal?: true })[] = []): SeatRow[] {
   const by = new Map(people.map(p => [p.id, p]));
+  const sat = new Set(people.map(p => `${p.id}|${key(p.section)}`));
   return [...people, ...doubles.flatMap(d => {
     const p = by.get(d.personnelId);
-    if (!p) return [];
+    if (!p || sat.has(`${p.id}|${key(d.section)}`)) return [];
+    sat.add(`${p.id}|${key(d.section)}`);
     const { principal: _roster, ...rest } = p;
     return [{ ...rest, section: d.section, seat: d.seat, extraSeat: d.n, ...(d.principal ? { principal: true as const } : {}) }];
   })];

@@ -734,6 +734,28 @@ for (const [label, existing] of [
   check(/withinCap\(Number\(c\.get\('count'\) \?\? 0\), 1, MAIL_LINE\.office\)/.test(store), 'the "links are paused" alert stops at the office\'s line');
   check(/await db\.collection\('mail'\)\.add\(\{ \.\.\.mail, expireAt: new Date\(Date\.now\(\) \+ MAIL_TTL_MS\) \}\);/.test(store),
     'an invitation or password mail carries the same time-to-live as every member mail');
+  // The personnel functions' own emails (memberMessages.ts) take their place
+  // the same way: the four mail docs written there, and no other.
+  {
+    const mm = squash(noComments(readFileSync(resolve(here, 'memberMessages.ts'), 'utf8')));
+    check((mm.match(/db\.doc\(`mail\//g) ?? []).length === 4 && !/collection\('mail'\)/.test(mm), 'memberMessages writes exactly four kinds of mail doc');
+    const qt = mm.slice(mm.indexOf('async function queueThrottled('), mm.indexOf('async function alertOffice('));
+    check(/const \[stamp, cap, queued\] = await tx\.getAll\(a\.stampRef, capRef, a\.mailRef\);/.test(qt) && (qt.match(/await tx\.get(All)?\(/g) ?? []).length === 1
+      && /const next = withinCap\(Number\(cap\.get\('count'\) \?\? 0\), 1, a\.line\);/.test(qt) && /next === null\) return false;/.test(qt)
+      && qt.indexOf('tx.set(capRef') > 0 && qt.indexOf('tx.set(capRef') < qt.indexOf('tx.set(a.mailRef, a.mail)'),
+      'queueThrottled reads once, and queues a mail only with its place on the day\'s count, in the same transaction');
+    const ao = mm.slice(mm.indexOf('async function alertOffice('), mm.indexOf('async function refuse('));
+    check(/return queueThrottled\(db, \{ stampRef: db\.doc\(`officeAlerts\/\$\{personnelId\}`\), mailRef: db\.doc\(`mail\/\$\{mailId\}`\), mail, line: MAIL_LINE\.office, now \}\);/.test(ao),
+      'the office\'s alert queues through it at the office\'s line');
+    const cm = mm.slice(mm.indexOf('export const memberContractMail'));
+    check(/await queueThrottled\(db, \{ stampRef: db\.doc\(`contractMail\/\$\{contractId\}`\), mailRef: db\.doc\(`mail\/contract_/.test(cm) && /mail, line: MAIL_LINE\.broadcast, now, \}\);/.test(cm)
+      && !/runTransaction|\.create\(|tx\.set\(/.test(cm),
+      'the contract email takes its place at the broadcasts\' line through queueThrottled, and writes its mail no other way');
+    const bc = mm.slice(mm.indexOf('export const memberMailSend'), mm.indexOf('export const memberMailStatus'));
+    check(bc.indexOf('takeCap(db, plan.send.length)') > 0 && bc.indexOf('takeCap(db, plan.send.length)') < bc.indexOf('db.doc(`mail/${queueId}_'), 'a broadcast takes every place before its first mail');
+    const ng = mm.slice(mm.indexOf('export const officeMessageSent'), mm.indexOf('export const memberRequestFiled'));
+    check(ng.indexOf('takeCap(db, 1)') > 0 && ng.indexOf('takeCap(db, 1)') < ng.indexOf('db.doc(`mail/nudge_'), 'a nudge takes its place before its mail');
+  }
   // The floor's unit: one dep call is one read and its write. A transaction
   // that read twice, one doc after the other, would be a round trip the
   // count above cannot see.

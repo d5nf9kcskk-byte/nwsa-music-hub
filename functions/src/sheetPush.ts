@@ -431,7 +431,8 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[], voided: s
   for (const [id, data] of person) { const ref = db.doc(`personnel/${id}`); batch.update(ref, { ...data, ...by }); order.push({ path: ref.path }); }
   // Contacts have no change-tracking fields (their rule allows none).
   for (const [id, data] of contact) { const ref = db.doc(`personnelContacts/${id}`); batch.set(ref, data, { merge: true }); order.push({ path: ref.path }); }
-  for (const [id, data] of contractPatch) { const ref = db.doc(`contracts/${id}`); batch.update(ref, { ...data, ...by }); order.push({ path: ref.path }); }
+  // A sheet pass never emails a player (#contract-mail): `mailQuietAt` equal to this write's updatedAt is quietWrite().
+  for (const [id, data] of contractPatch) { const ref = db.doc(`contracts/${id}`); batch.update(ref, { ...data, ...by, mailQuietAt: by.updatedAt }); order.push({ path: ref.path }); }
   for (const [ref, data] of creates) { batch.set(ref, data); order.push({ path: ref.path }); }
   for (const ref of deletes) { batch.delete(ref); order.push({ path: ref.path, deleted: true }); }
   if (cpTouched) {

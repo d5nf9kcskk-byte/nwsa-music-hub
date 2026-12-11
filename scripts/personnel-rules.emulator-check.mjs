@@ -278,6 +278,13 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} fixes a typo and leaves acceptedBy as it is`, 'allow', call(who, 'PATCH', `/contracts/${who}-held${mask('termsText')}`, { termsText: 'Sample terms, fixed.' }));
   await expect(`${who} saves the whole contract with acceptedBy unchanged`, 'allow', call(who, 'PATCH', `/contracts/${who}-held`, { ...contract, acceptedBy: 'p1@orchestra.test' }));
   await expect(`${who} cannot save the whole contract without it`, 'deny', call(who, 'PATCH', `/contracts/${who}-held`, contract));
+  // A write no person made (the automatic doubling write) is stamped mailQuietAt with its own updatedAt: it emails nobody.
+  await expect(`${who} makes a quiet write on a Sent contract`, 'allow', call(who, 'PATCH', `/contracts/${who}-held${mask('updatedAt', 'mailQuietAt')}`, { updatedAt: 5, mailQuietAt: 5 }));
+  await expect(`${who} cannot stamp mailQuietAt with anything but a number`, 'deny', call(who, 'PATCH', `/contracts/${who}-held${mask('mailQuietAt')}`, { mailQuietAt: 'later' }));
+  await adminDb.doc(`contracts/${who}-quiet`).set({ ...contract, status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, mailQuietAt: 1, updatedAt: 1 });
+  await expect(`${who} cannot make a void of a signed contract quiet`, 'deny', call(who, 'PATCH', `/contracts/${who}-quiet${mask('status', 'updatedAt', 'mailQuietAt')}`, { status: 'Void', updatedAt: 6, mailQuietAt: 6 }));
+  await expect(`${who} voids a signed contract a sheet pass last wrote`, 'allow', call(who, 'PATCH', `/contracts/${who}-quiet${mask('status', 'updatedAt')}`, { status: 'Void', updatedAt: 6 }));
+  await expect(`${who} keeps a note on it once void`, 'allow', call(who, 'PATCH', `/contracts/${who}-quiet${mask('notes', 'updatedAt')}`, { notes: 'Voided in the Hub.', updatedAt: 7 }));
 }
 await adminDb.doc('contracts/hub').set({ ...contract, status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, acceptedBy: 'p1@orchestra.test' });
 for (const who of ['teacher', 'unlisted', 'nobody']) {

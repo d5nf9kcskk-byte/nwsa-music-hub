@@ -24,6 +24,8 @@
  *                   tracked broadcasts, their delivery status, the office
  *                   threads, and the office's alert when a player writes or
  *                   files a request (memberMessages.ts, #messages).
+ *   memberContractMail  "your contract is ready / was updated" to the player
+ *                   (memberMessages.ts, #contract-mail).
  *   sheetPush*      the Hub's roster and calendar changes, written into each
  *   sheetEdited     Google Sheet tab registered in sheetLinks (a concert's
  *   sheetRingPass   players, Musicians, a season's Schedule), and the sheet's
@@ -78,7 +80,7 @@ export { bindGoogle } from './index.ts';
 export { pushTestAlert } from './index.ts';
 // Messages to players (#messages): tracked broadcasts, office threads, and
 // the office's own alert when a player writes or files a request.
-export { memberMailSend, memberMailStatus, officeMessageSent, memberRequestFiled } from './memberMessages.ts';
+export { memberMailSend, memberMailStatus, officeMessageSent, memberRequestFiled, memberContractMail } from './memberMessages.ts';
 
 /**
  * Phone alerts for players (#player-push; Grant, 2026-12-11). Staff change or

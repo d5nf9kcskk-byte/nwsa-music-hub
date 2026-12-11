@@ -29,6 +29,13 @@ export const ownerOf = (rowId: string) => rowId.split('#')[0];
 export const isExtraSeat = (rowId: string) => rowId.includes('#');
 export const seatN = (rowId: string) => Number(rowId.split('#')[1] ?? 1);
 
+/** Who sits in `section` on a concert by an extra seat (any case, any
+ *  spacing): the players a message to that section also reaches. */
+export function sectionDoublers(doubles: readonly Pick<DoubleSeat, 'personnelId' | 'section'>[] | undefined, section: string): Set<string> {
+  const want = section.trim().toLowerCase();
+  return new Set(want ? (doubles ?? []).filter(d => d.section?.trim().toLowerCase() === want).map(d => d.personnelId) : []);
+}
+
 /** The next `n` for this person: one past every n they have held. */
 export function nextDoubleN(doubles: DoubleSeat[], personnelId: string): number {
   return Math.max(1, ...doubles.filter(d => d.personnelId === personnelId).map(d => d.n)) + 1;

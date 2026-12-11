@@ -1,7 +1,10 @@
 import './personnel.css';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { UserPlus, Users, FileText, ClipboardList, Upload, Download, Check, DollarSign, AtSign, ChevronDown, ChevronUp } from 'lucide-react';
-import { deleteField } from 'firebase/firestore';
+import { collection, deleteField, doc, writeBatch } from 'firebase/firestore';
+import { db } from '../firebase';
+import { auth } from '../firebaseAuth';
+import { trackWrite } from '../writeStatus';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
 import { useRepertoire } from '../hooks/useRepertoire';
@@ -14,7 +17,7 @@ import { useMemberEntries, CONFIRM_FIRST } from '../hooks/useMemberEntries';
 import { useDirectors } from '../hooks/useDirectors';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { recordActivity } from '../hooks/useActivityLog';
-import { useCurrentDirector } from '../currentDirector';
+import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import { formatDate, todayStr } from '../utils';
 import { displayName, lastFirst } from '../../shared/personName';
@@ -34,7 +37,7 @@ import { calledIds, contractCovers, draftBlocksInvite, isRollMark } from './pers
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
-import { playerSeats, withPrincipals, withConcertChairs } from '../../shared/memberView';
+import { contractLabel, contractReadyLine, playerSeats, withPrincipals, withConcertChairs } from '../../shared/memberView';
 import { PartsView } from './PartsView';
 import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, type SectionCard, type SeatRow } from './concertRoster';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
@@ -290,7 +293,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   function removeSeat(d: DoubleSeat, k?: Contract) {
     if (!concert) return;
     void saveDoubles(concert.id, doubles.filter(x => x !== d));
-    if (k && (k.status === 'Draft' || k.status === 'Sent') && doublingCents(k.lineItems, d.n) != null) void updateContract(k.id, { lineItems: withDoubling(k.lineItems, d.n, '', 0) });
+    // The Hub's own follow-on write, not a person's edit: quiet, so it emails the player nothing.
+    if (k && (k.status === 'Draft' || k.status === 'Sent') && doublingCents(k.lineItems, d.n) != null) void updateContract(k.id, { lineItems: withDoubling(k.lineItems, d.n, '', 0) }, { quiet: true });
   }
 
   async function saveNeeded(card: SectionCard, needed: number | undefined) {
@@ -514,7 +518,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           onMarkSent={() => {
             // A contract goes out with its terms: one with no agreement text stays a Draft.
             // The bar asks first, in the page.
-            selectedDrafts.filter(c => c.termsText?.trim()).forEach(c => void updateContract(c.id, { status: 'Sent' }));
+            void markSent(selectedDrafts.filter(c => c.termsText?.trim()), events, office, id => updateContract(id, { status: 'Sent' }));
           }}
           inviteCount={office ? toInvite.length : 0}
           inviteNames={toInvite.map(who)}
@@ -624,7 +628,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             const p = personnel.find(pp => pp.id === openContract.personnelId);
             if (p) setContractEdit({ person: p, contract: openContract });
           }}
-          onMarkSent={() => { if (openContract.termsText?.trim()) void updateContract(openContract.id, { status: 'Sent' }); }}
+          onMarkSent={() => { if (openContract.termsText?.trim()) void markSent([openContract], events, office, id => updateContract(id, { status: 'Sent' })); }}
           onSign={sig => signContract(openContract.id, sig)}
           onCountersign={() => countersignContract(openContract.id)}
           onVoid={() => {
@@ -895,4 +899,38 @@ function SheetLink({ link, onLink, folded }: {
       )}
     </form>
   );
+}
+
+/**
+ * Mark sent (#contract-mail): each contract moves to Sent and, for an Owner
+ * or Admin, the player's office thread gets one line saying it is ready,
+ * tagged with the contract so the contract's own email stands in for the
+ * thread's heads-up email. ONE batch, kept as one: the line never posts
+ * without the contract moving, nor the reverse, and a refused batch shows in
+ * the save tray. The Personnel level may move a contract but not write a
+ * thread (rules: isStaff), so it moves the contract only; the contract email
+ * still tells the player.
+ */
+async function markSent(list: Contract[], events: CalendarEvent[], office: boolean, noDb: (id: string) => Promise<void>): Promise<void> {
+  const going = list.filter(c => c.status === 'Draft' || c.status === 'Sent');
+  if (!db) { for (const c of going) await noDb(c.id); return; } // the fixture build's in-memory writes
+  if (!going.length) return;
+  const dbRef = db;
+  const email = office ? auth?.currentUser?.email : undefined;
+  const at = Date.now();
+  const byName = (currentDirectorName() ?? 'The office').slice(0, 120);
+  // A fresh batch on every try: the tray's Retry runs this again, and a committed batch cannot be reused.
+  await trackWrite(going.length === 1 ? 'Contract sent' : 'Contracts sent', () => {
+    const b = writeBatch(dbRef);
+    for (const c of going) {
+      b.update(doc(dbRef, 'contracts', c.id), { status: 'Sent', updatedAt: at, updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole() });
+      if (email && c.personnelId && c.status === 'Draft') {
+        b.set(doc(collection(dbRef, 'threads', c.personnelId, 'messages')), {
+          from: 'staff', text: contractReadyLine(contractLabel(c as unknown as Record<string, unknown>, events)).slice(0, 2000),
+          at, byEmail: email, byName, contractId: c.id,
+        });
+      }
+    }
+    return b.commit();
+  });
 }
