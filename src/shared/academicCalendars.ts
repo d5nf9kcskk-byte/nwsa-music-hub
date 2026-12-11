@@ -16,8 +16,15 @@
  * type-stripping loader can't resolve extensionless relative imports).
  */
 
+// A personnel build (an adult orchestra, not a school) follows neither
+// calendar: nothing it schedules closes for a Miami-Dade school holiday, so
+// both sets are empty there and every "is there school" answer is yes.
+// `typeof` because scripts load this file outside Vite; in a build it folds.
+declare const __ORG_PERSONNEL__: boolean | undefined;
+const ADULT = typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__;
+
 /** Every weekday MDCPS students do NOT attend school. */
-export const MDCPS_NO_SCHOOL = new Set([
+export const MDCPS_NO_SCHOOL: Set<string> = ADULT ? new Set() : new Set([
   // Teacher planning days before school opens
   '2026-08-10', '2026-08-11', '2026-08-12',
   // Labor Day
@@ -91,7 +98,7 @@ export const MDCPS_NO_SCHOOL = new Set([
  * MDC holiday too, but it falls a month after the spring term ends on
  * April 30, so the term boundary already covers it and it is not listed.
  */
-export const MDC_NO_SCHOOL = new Set([
+export const MDC_NO_SCHOOL: Set<string> = ADULT ? new Set() : new Set([
   // Labor Day
   '2026-09-07',
   // Veterans Day

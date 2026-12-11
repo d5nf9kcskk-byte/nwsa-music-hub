@@ -16,6 +16,9 @@ import { useCurrentDirector } from '../currentDirector';
 import { ORG } from '../../org';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 
+// A personnel build deploys no staffFeed, so it offers no "My calendar".
+declare const __ORG_PERSONNEL__: boolean;
+
 type ClassTab = 'roll' | 'assignments' | 'documents';
 
 /**
@@ -92,7 +95,7 @@ export function ClassroomTeacherApp({ user, signOut }: { user: User; signOut: ()
         )}
         {/* "Just my classes, on my phone" (#my-calendar) — bottom of the page,
             the same place every other put-this-in-my-calendar link lives. */}
-        <div style={{ marginTop: 32 }}><MyCalendarFeedPanel /></div>
+        {__ORG_PERSONNEL__ ? null : <div style={{ marginTop: 32 }}><MyCalendarFeedPanel /></div>}
       </main>
 
       <WriteTray />

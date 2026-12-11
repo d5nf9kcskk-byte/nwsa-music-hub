@@ -16,6 +16,9 @@ import { useCurrentDirector } from '../currentDirector';
 import { ORG } from '../../org';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 
+// A personnel build deploys no staffFeed, so it offers no "My calendar".
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * The whole app, for an Applied Teacher sign-in (#roles, #applied — stored
  * role value 'teacher'). Deliberately NOT the full DirectorApp shell — a
@@ -127,7 +130,7 @@ export function TeacherApp({
             tab only: the Sign-ups tab ends with its own appointments-calendar
             panel, and two calendar panels stacked read as a choice nobody
             asked to make. */}
-        {tab === 'lessons' && <div style={{ marginTop: 32 }}><MyCalendarFeedPanel /></div>}
+        {!__ORG_PERSONNEL__ && tab === 'lessons' && <div style={{ marginTop: 32 }}><MyCalendarFeedPanel /></div>}
       </main>
 
       <WriteTray />

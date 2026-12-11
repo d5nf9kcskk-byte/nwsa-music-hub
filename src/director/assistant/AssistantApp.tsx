@@ -24,6 +24,9 @@ import type { AssistantCapability } from '../types';
 import { ORG } from '../../org';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 
+// A personnel build deploys no staffFeed, so it offers no "My calendar".
+declare const __ORG_PERSONNEL__: boolean;
+
 type AsstTab = 'roll' | 'readAloud' | AssistantCapability;
 
 /**
@@ -141,7 +144,7 @@ export function AssistantApp({ user, signOut }: { user: User; signOut: () => voi
             sees what came back. */}
         <div style={{ marginTop: 28 }}><MyRequestsPanel /></div>
         {/* "Just my rooms, on my phone" (#my-calendar). */}
-        <div style={{ marginTop: 32 }}><MyCalendarFeedPanel /></div>
+        {__ORG_PERSONNEL__ ? null : <div style={{ marginTop: 32 }}><MyCalendarFeedPanel /></div>}
       </main>
 
       <WriteTray />

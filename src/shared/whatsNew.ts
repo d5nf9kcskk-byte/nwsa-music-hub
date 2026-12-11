@@ -76,6 +76,21 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Type a number to replace a count. Back to automatic puts the count back.',
     ],
   },
+  // Open forms on the player page (Dec 2026). Personnel orgs only, folded
+  // out of school builds at build time like the entries below.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-player-forms',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Players see your open forms',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'A player’s page now has a Forms card listing every open “Any player with the link” form, soonest deadline first, with a button that opens it. You no longer have to send the link for a player to find it.',
+      'The form editor now speaks of players, not students, and no longer mentions time slots or permission slips.',
+      'Leftover school wording is gone from the staff screens: no school holidays, no college calendar, and no alert or private calendar panels, which need a server this site does not have.',
+    ],
+  }] : []),
   // Ready to invite players (Dec 2026). Personnel orgs only, folded out of
   // school builds at build time like the entries below.
   ...(__ORG_PERSONNEL__ ? [{

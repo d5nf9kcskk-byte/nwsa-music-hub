@@ -193,6 +193,11 @@ assert(!eligibleForSignupPicker(sym('College Junior'), { ensembleIds: ['symphony
     'a personnel build offers no permission slip, in the picker or the kind select');
   assert(view.includes("onClick={() => setAudienceMode('open')}") && view.includes('No player can fill this form in'),
     'an older pick-your-name form says no player can fill it in, and offers the switch');
+  assert(view.includes("__ORG_PERSONNEL__ ? 'Players see this name on the form.' : <>")
+    && view.includes("{__ORG_PERSONNEL__ ? 'Email' : 'Student email'}")
+    && view.includes("? 'Chaperones see who turned it in and who hasn’t.'")
+    && view.includes('Players also find it on their own page while it is open'),
+    'a personnel build\'s form editor says players, not students, and offers no time slots or permission slips in its help');
 }
 
 console.log('signup eligibility self-check OK');

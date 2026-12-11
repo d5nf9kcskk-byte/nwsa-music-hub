@@ -43,6 +43,9 @@ const ENS = {
  * set above), attach an explanatory note so a family checking one calendar
  * isn't misled about the other.
  */
+// Marked pure so a build that never seeds (a personnel org) can drop this
+// whole module: MARKERS calls it at load.
+/* #__NO_SIDE_EFFECTS__ */
 function mdcNote(date: string): string | undefined {
   return NO_SCHOOL.has(date) ? undefined : 'MDCPS schools are in regular session this day — this date affects Miami Dade College only.';
 }

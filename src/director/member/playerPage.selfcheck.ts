@@ -10,10 +10,11 @@
  * says nothing about pay until a payment is recorded, then follows the
  * payments whatever its status. A Sent contract with its agreement is
  * accepted on the page (#contract-accept); one without says so.
+ * The Forms card lists only open "Any player with the link" forms.
  */
 import { readFileSync } from 'node:fs';
-import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, signOutQuestion, wasLine } from './playerPage';
-import type { CalendarEvent, Contract } from '../types';
+import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, playerForms, signOutQuestion, wasLine } from './playerPage';
+import type { CalendarEvent, Contract, SignupForm } from '../types';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -224,6 +225,27 @@ const signIn = readFileSync(new URL('../components/MemberSignIn.tsx', import.met
 check(/const box: React\.CSSProperties = \{ fontSize: 16 \}/.test(signIn)
   && (signIn.match(/<input className="dir-input"/g) ?? []).length === (signIn.match(/<input className="dir-input" style=\{box\}/g) ?? []).length,
   'every sign-in text box is 16px (no iPhone zoom)');
+// ── Forms: only what a player can fill in, soonest deadline first ──
+{
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  type F = { id: string } & Partial<Pick<SignupForm, 'audienceMode' | 'publishAt' | 'closed' | 'deadline'>>;
+  const f = (id: string, more: Omit<F, 'id'>): F => ({ id, ...more });
+  const list = playerForms([
+    f('late', { audienceMode: 'open', deadline: '2026-12-20' }),
+    f('none', { audienceMode: 'open' }),
+    f('soon', { audienceMode: 'open', deadline: '2026-12-12' }),
+    f('groups', { audienceMode: 'groups', deadline: '2026-12-12' }),
+    f('legacy', { deadline: '2026-12-12' }),
+    f('invite', { audienceMode: 'students' }),
+    f('shut', { audienceMode: 'open', closed: true }),
+    f('past', { audienceMode: 'open', deadline: '2026-12-09' }),
+    f('today', { audienceMode: 'open', deadline: '2026-12-10' }),
+    f('later', { audienceMode: 'open', publishAt: now + 60_000 }),
+  ], '2026-12-10', now).map(x => x.id).join();
+  check(list === 'today,soon,late,none', `forms: open "any player" forms only, soonest first (got ${list})`);
+  check(/playerForms\(allForms, today, tick\)/.test(app) && /aria-labelledby="m-forms"[^]*?forms\.map\(f =>[^]*?formPath\(f\.id\)/.test(app),
+    'the player page lists those forms, each linking to its form page');
+}
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');

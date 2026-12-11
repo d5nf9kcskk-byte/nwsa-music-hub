@@ -116,6 +116,9 @@
 .dir-member-row:last-child { border-bottom: 0; }
 .dir-member-row > :first-child { flex: 1 1 auto; min-width: 0; }
 .dir-member-row-title { font-size: 15px; font-weight: 700; }
+/* A button straight in a row keeps its width (and wraps under the title)
+   instead of squeezing its label onto three lines. */
+.dir-member-row > .dir-btn { flex: 0 0 auto; min-height: 44px; text-decoration: none; }
 /* A piece's parts: each button its own width, under one another. */
 .dir-member-parts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 @media (max-width: 599px) { .dir-member-parts { align-items: flex-start; } }
