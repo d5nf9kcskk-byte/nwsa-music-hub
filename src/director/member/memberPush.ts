@@ -6,9 +6,11 @@
  * signed-in player whose roster row it names (pushMemberSub). The sender is
  * pushOnEventChange in functions/src/personnelIndex.ts.
  *
- * The push client and the messaging SDK load only here, on a tap, so nobody
- * downloads them until then. The device remembers its own record id in
- * localStorage: the record itself is unreadable by design.
+ * The push client and the messaging SDK load only here, on a tap or (once
+ * alerts are on) when the card opens, so nobody else downloads them. The
+ * device remembers its own record id in localStorage: the record itself is
+ * unreadable by design, so a phone that cannot keep the id is refused
+ * ('no-storage'), or Turn off and Sign out could never find the record again.
  */
 import { deleteDoc, doc, setDoc } from 'firebase/firestore';
 import { app, db } from '../firebase';
@@ -42,27 +44,74 @@ export function memberAlertsId(): string {
   try { return localStorage.getItem(KEY) ?? ''; } catch { return ''; }
 }
 
+/** Can this browser keep the record id? Synchronous, so it can run before the
+ *  permission prompt. */
+function canKeepId(): boolean {
+  try { localStorage.setItem(`${KEY}.probe`, '1'); localStorage.removeItem(`${KEY}.probe`); return true; } catch { return false; }
+}
+
 /**
- * Turn alerts on for this phone, for this player. Throws an Error whose
- * message is 'permission', 'not-configured', 'unsupported',
- * 'no-service-worker', or whatever Firebase raised.
+ * Write this phone's record for the token it has now, and only then keep its
+ * id. There is no update rule for a player's device: whatever sits at this
+ * address (this player's earlier record, or one left by someone who used this
+ * phone before) goes first, and so does the record of an older token. A
+ * delete is open by id.
  */
-export async function turnOnMemberAlerts(personnelId: string): Promise<void> {
-  if (!db || !personnelId) throw new Error('not-configured');
-  // First, before any other await: iPhone asks only inside the tap itself.
-  if (await Notification.requestPermission() !== 'granted') throw new Error('permission');
+async function register(personnelId: string): Promise<void> {
+  if (!db) throw new Error('not-configured');
   const token = await fcmToken();
   const id = await subscriptionDocId(token);
-  // There is no update rule for a player's device: whatever sits at this
-  // address (this player's earlier record, or one left by someone who used
-  // this phone before) goes first. A delete is open by id.
   const prev = memberAlertsId();
   await deleteDoc(doc(db, 'pushSubscriptions', id));
   if (prev && prev !== id) await deleteDoc(doc(db, 'pushSubscriptions', prev)).catch(() => {});
   const now = Date.now();
   const data: MemberSubscriptionDoc = { token, personnelId, createdAt: now, updatedAt: now };
   await setDoc(doc(db, 'pushSubscriptions', id), data);
-  try { localStorage.setItem(KEY, id); } catch { /* private mode: the record still works, the device just forgets it */ }
+  try {
+    localStorage.setItem(KEY, id);
+  } catch {
+    // A record this phone cannot find again could never be turned off.
+    await deleteDoc(doc(db, 'pushSubscriptions', id)).catch(() => {});
+    throw new Error('no-storage');
+  }
+}
+
+/**
+ * Turn alerts on for this phone, for this player. Throws an Error whose
+ * message is 'permission', 'not-configured', 'unsupported', 'no-storage',
+ * 'no-service-worker', or whatever Firebase raised.
+ */
+export async function turnOnMemberAlerts(personnelId: string): Promise<void> {
+  if (!db || !personnelId) throw new Error('not-configured');
+  if (!('Notification' in window) || !('PushManager' in window) || !('serviceWorker' in navigator)) throw new Error('unsupported');
+  if (!canKeepId()) throw new Error('no-storage');
+  // First, before any other await: iPhone asks only inside the tap itself.
+  if (await Notification.requestPermission() !== 'granted') throw new Error('permission');
+  await register(personnelId);
+}
+
+let refreshing: Promise<boolean> | null = null;
+
+/**
+ * When the card opens on a phone that turned alerts on: write the record
+ * again for the token the phone has now. The sender deletes a record whose
+ * token FCM reports dead, and no one can read a record to see if it is still
+ * there, so putting it back is the only way the card's "on" stays true.
+ * Resolves false, turning alerts off, when the phone no longer allows
+ * notifications. Rejects when it could not reach the Hub; the card then keeps
+ * what this phone last knew. One at a time.
+ */
+export function refreshMemberAlerts(personnelId: string): Promise<boolean> {
+  refreshing ??= (async () => {
+    if (!memberAlertsId()) return false;
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') {
+      await turnOffMemberAlerts().catch(() => {});
+      return false;
+    }
+    await register(personnelId);
+    return true;
+  })().finally(() => { refreshing = null; });
+  return refreshing;
 }
 
 /** Turn alerts off for this phone: its record, then its FCM token. Does

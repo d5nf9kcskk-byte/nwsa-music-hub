@@ -38,7 +38,7 @@ export default function PlayerPrivacy() {
               <li>Your messages with the office, the requests you send us (such as time off or a part), and a record of the emails we send you.</li>
               <li>The time of each sign-in.</li>
               <li>The parts you open. They are saved on your own phone so they open with no signal. Signing out deletes them from the phone.</li>
-              <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a same-day change to one of your calls can buzz it. Turning alerts off, or signing out on that phone, deletes it.</li>
+              <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a same-day change to one of your calls can buzz it. Turning alerts off, or signing out on that phone, deletes it. If the phone has no signal then, it is deleted the next time the Hub opens.</li>
             </ul>
 
             <h2 className="pub-section-title">Who sees it</h2>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bell } from 'lucide-react';
 import type * as PushClient from '../../shared/pushClient';
-import { loadPushClient, memberAlertsId, turnOffMemberAlerts, turnOnMemberAlerts } from './memberPush';
+import { loadPushClient, memberAlertsId, refreshMemberAlerts, turnOffMemberAlerts, turnOnMemberAlerts } from './memberPush';
 
 /** Why this phone, as it is open now, cannot turn alerts on (pushSupport). */
 const SUPPORT: Record<Exclude<PushClient.PushSupport, 'ok'>, string> = {
@@ -12,6 +12,7 @@ const SUPPORT: Record<Exclude<PushClient.PushSupport, 'ok'>, string> = {
 const ERROR: Record<string, string> = {
   permission: 'Notifications were not allowed. Tap Turn on again and choose Allow.',
   'no-service-worker': 'The Hub is still installing on this phone. Reload once, then try again.',
+  'no-storage': 'This browser will not let the Hub remember its settings (a private window does this), so alerts cannot be turned on here. Open the Hub from your Home Screen and try again.',
   unsupported: SUPPORT.unsupported,
 };
 const NO_SIGNAL = 'That did not reach the Hub. Check your connection and try again.';
@@ -19,23 +20,36 @@ const NO_SIGNAL = 'That did not reach the Hub. Check your connection and try aga
 /**
  * Alerts on this phone (#player-push): a same-day change or cancellation of a
  * call of the player's buzzes this phone with the office's note. The push
- * client loads when this card does and the messaging SDK only on a tap
- * (memberPush.ts). Not in Musician view: staff must never sign their own
- * phone up as a player.
+ * client loads when this card does, and the messaging SDK on a tap or when
+ * alerts are already on here (memberPush.ts). No button until the push client
+ * has said what this phone can do, and "on" only once the record has been put
+ * back for this phone's current token (refreshMemberAlerts). Not in Musician
+ * view: staff must never sign their own phone up as a player.
  */
 export function MemberAlerts({ personnelId, mutedStyle, onShowSteps }: {
   personnelId: string; mutedStyle: React.CSSProperties; onShowSteps: () => void;
 }) {
   const [client, setClient] = useState<typeof PushClient | null>(null);
-  const [on, setOn] = useState(() => !!memberAlertsId());
+  // null: this phone had alerts on and the record is being put back.
+  const [on, setOn] = useState<boolean | null>(() => (memberAlertsId() ? null : false));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   useEffect(() => {
     let alive = true;
-    loadPushClient().then(c => { if (alive) setClient(c); }, () => { /* offline: a tap says so */ });
+    loadPushClient().then(c => { if (alive) setClient(c); }, () => { /* offline: no button until it loads */ });
     return () => { alive = false; };
   }, []);
-  const support = client?.pushSupport() ?? 'ok';
+  useEffect(() => {
+    let alive = true;
+    if (memberAlertsId()) {
+      refreshMemberAlerts(personnelId).then(
+        ok => { if (alive) setOn(ok); },
+        () => { if (alive) setOn(!!memberAlertsId()); }, // no signal: keep what this phone last knew
+      );
+    }
+    return () => { alive = false; };
+  }, [personnelId]);
+  const support = client ? client.pushSupport() : null;
 
   async function turnOn() {
     setBusy(true); setMsg(null);
@@ -67,9 +81,9 @@ export function MemberAlerts({ personnelId, mutedStyle, onShowSteps }: {
     <section aria-labelledby="m-alerts">
       <h2 id="m-alerts"><Bell size={16} aria-hidden /> Alerts on this phone</h2>
       <p style={mutedStyle}>When one of your calls today is changed or cancelled, this phone buzzes with the office&rsquo;s note.</p>
-      {support !== 'ok' && <p style={{ fontSize: 15, margin: '8px 0 0' }}>{SUPPORT[support]}</p>}
+      {support && support !== 'ok' && <p style={{ fontSize: 15, margin: '8px 0 0' }}>{SUPPORT[support]}</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
-        {on ? (
+        {on === null ? null : on ? (
           <>
             <span style={{ fontSize: 15, fontWeight: 700 }}>Alerts are on for this phone.</span>
             <button className="dir-tool-btn" disabled={busy} onClick={() => { void turnOff(); }}>Turn off</button>

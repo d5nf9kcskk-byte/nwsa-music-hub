@@ -136,8 +136,27 @@ check(/allow read: if false;/.test(aisoSubs) && !/allow update:[^;]*pushMemberSu
     'Sign out turns a player\'s alerts off before the session ends');
   check(/if \(!u\) \{[^\n]*offMemberAlerts\?\.\(\)/.test(src('director/components/AuthGate.tsx')),
     'a session that ends any other way turns the player\'s alerts off too (the auth listener)');
-  check(/If you turn on alerts on your phone, the address the Hub uses to reach that phone/.test(src('public/PlayerPrivacy.tsx')),
-    'the players\' privacy page says the Hub keeps a phone\'s alerts address');
+  check(/If you turn on alerts on your phone, the address the Hub uses to reach that phone[^<]*deletes it\. If the phone has no signal then, it is deleted the next time the Hub opens\./.test(src('public/PlayerPrivacy.tsx')),
+    'the players\' privacy page says the Hub keeps a phone\'s alerts address, and when it is deleted');
+  // The player's own phone (member/memberPush.ts, member/MemberAlerts.tsx).
+  const mp = src('director/member/memberPush.ts');
+  const on = mp.slice(mp.indexOf('export async function turnOnMemberAlerts'), mp.indexOf('let refreshing')).replace(/\/\/[^\n]*/g, '');
+  const ask = on.indexOf('await Notification.requestPermission()');
+  check(ask > 0 && on.indexOf("'Notification' in window") > 0 && on.indexOf("'Notification' in window") < ask
+    && on.indexOf('canKeepId()') > 0 && on.indexOf('canKeepId()') < ask && on.indexOf('await') === ask,
+    'Turn on checks the phone can get alerts and can keep the record id before it asks, and asks first (iPhone asks only inside the tap)');
+  const reg = mp.slice(mp.indexOf('async function register'), mp.indexOf('export async function turnOnMemberAlerts'));
+  check(reg.indexOf('await setDoc(') > 0 && reg.indexOf('localStorage.setItem(KEY, id)') > reg.indexOf('await setDoc(')
+    && /catch \{[\s\S]{0,160}await deleteDoc\(doc\(db, 'pushSubscriptions', id\)\)[\s\S]{0,80}throw new Error\('no-storage'\)/.test(reg),
+    'the id is kept only once the record is written, and a record the phone cannot find again is deleted');
+  check(/export function refreshMemberAlerts[\s\S]*Notification\.permission !== 'granted'[\s\S]*turnOffMemberAlerts\(\)[\s\S]*await register\(personnelId\)/.test(mp),
+    'a phone with alerts on writes its record again for its current token (the sender deletes a dead token\'s record)');
+  const card = src('director/member/MemberAlerts.tsx');
+  check(/const support = client \? client\.pushSupport\(\) : null;/.test(card) && /\) : support === 'ok' \? \(/.test(card),
+    'no Turn on button until the push client has said what this phone can do');
+  check(/useState<boolean \| null>\(\(\) => \(memberAlertsId\(\) \? null : false\)\)/.test(card)
+    && /if \(memberAlertsId\(\)\) \{\s*refreshMemberAlerts\(personnelId\)/.test(card),
+    'the card says on only once the record is back for this phone, not from the stored id alone');
   check(/const offMemberAlerts = __ORG_PERSONNEL__\s*\?\s*\(\) => import\('\.\.\/member\/memberPush'\)/.test(src('director/components/AuthGate.tsx')),
     'AuthGate loads the player alerts code only in a personnel build (the school bundle stays byte-identical)');
 }

@@ -18,7 +18,9 @@
 import { handleEventChange, sendTestAlert, type FcmMessage, type PushDeps, type SendResult } from './pushSend.ts';
 import { memberDevices, playersCalled } from './memberPush.ts';
 import type { PushEventLike, PushSubscriptionDoc } from '../../src/shared/pushAlerts.ts';
-import type { CalendarEvent } from '../../src/director/types.ts';
+import type { CalendarEvent, Contract } from '../../src/director/types.ts';
+import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
+import { memberView } from '../../src/shared/memberView.ts';
 
 let failures = 0;
 function check(cond: unknown, msg: string) {
@@ -205,6 +207,31 @@ const cancelled = {
   const n = h.sent.length;
   const again = await handleEventChange('k1', concert, { ...concert, status: 'Cancelled', changeNote: 'Cancelled: snow' } as PushEventLike, deps);
   check(again.kind === 'skipped' && h.sent.length === n, 'a player\'s alert is sent once');
+
+  // The reach IS the player page's answer, for every event, a school-wide one
+  // (no ensembleIds) included: each player's page reads its own contracts
+  // through memberView and asks calledIds (MemberApp, memberPart).
+  const wide = { id: 's1', date: today, type: 'Other', title: 'Open House', status: 'Scheduled' } as CalendarEvent;
+  const allEvents = [...events, wide];
+  const all = [...contracts, { personnelId: 'wide', status: 'Signed', eventIds: ['s1'] }];
+  const docs = all.map((d, i) => ({ id: `c${i}`, data: d as Record<string, unknown> }));
+  const people = [...new Set(all.map(c => c.personnelId))];
+  const disagree: string[] = [];
+  for (const e of [...allEvents, { ...concert, status: 'Cancelled' } as CalendarEvent]) {
+    const push = playersCalled(all, e, allEvents);
+    for (const p of people) {
+      const page = calledIds(memberView(p, undefined, undefined, docs, []).contracts as unknown as Contract[], e, allEvents).has(p);
+      if (push.has(p) !== page) disagree.push(`${e.id}/${p}`);
+    }
+  }
+  check(disagree.length === 0, `the alert reaches exactly who each player's page calls, event by event (disagree: ${disagree.join(',')})`);
+  const hw = harness();
+  const wideDevices = memberDevices([...raw, { id: 'p-wide', data: { token: 'tok-wide', personnelId: 'wide', createdAt: 1, updatedAt: 1 } }],
+    playersCalled(all, wide, allEvents));
+  const rw = await handleEventChange('s1', wide, { ...wide, changeNote: 'Moved to the lobby' } as PushEventLike,
+    { ...hw.deps, familiesOpen: async () => true, listSubscriptions: async () => wideDevices });
+  check(rw.kind === 'sent' && JSON.stringify(hw.sent.map(m => m.token)) === JSON.stringify(['tok-wide']),
+    `a school-wide event (no ensembleIds) buzzes the players it calls and no one else (got ${hw.sent.map(m => m.token).join(',')})`);
 }
 
 /* AISO's bundle (personnelIndex.ts): its pushOnEventChange is the players'
