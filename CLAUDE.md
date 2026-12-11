@@ -1464,8 +1464,15 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   index.html stay byte-identical. `partStore.selfcheck.ts` pins the key and
   the clear; `csp.selfcheck.mjs` pins worker-src, the decoders and the
   precache against the built dist, and that a school dist has none of it.
-  Known gap: a player's first offline relaunch after their first sign-in can
-  stop at "Couldn't verify your access" (`AuthGate.tsx`).
+  An offline reopen before the device holds the player's own entry (the
+  first session after a sign-in is memory-only) opens the player page from a
+  device mark, `hub.memberUid` in localStorage (`rememberMember` in
+  `partStore.ts`). AuthGate sets it at a member grant, drops it when the Hub
+  answers with any other entry or none, and reads it ONLY in its 8-second
+  no-answer timer, for that same account. It opens the page and grants
+  nothing: the rules and the functions still judge every read and write, and
+  the live watch refuses a removed player once the signal is back.
+  `clearParts()` drops it. Pinned by `partStore.selfcheck.ts`.
   Fixtures: the Flute 2 sample is drawn by `hooks/fixturePartPdf.ts` (pdf-lib,
   deterministic, its sha256 is on the fixture card).
 - **The player page has a menu, panels with an edge, and frost** (Grant,
@@ -1594,6 +1601,13 @@ link itself (steps 3 to 5) is not built yet.
   and `writeHub` has no delete path for Paid. A season contract's Paid is
   fixed (`SEASON_PAID`, set in `concertModel`). Pinned in
   `sheetPlan.selfcheck.ts` 7b and the sheet-push emulator proof 6b.
+  Paid is read only from a row both sides already agreed on: on a first
+  link, a row matched for the first time, or a row typed or pasted in, it is
+  put back (`NEW_ROW_PAID`) and a typed-in player starts unpaid, because a
+  copied tab carries last concert's payments. A `new` change carries no
+  `paidOn`. Said-yes is not read on a first link from a row that already
+  carries a Hub ID (`COPIED_YES`); a hand-made tab and a linked tab's
+  typed-in rows keep theirs.
   Refused and put back: tax-id shapes, words in Seat, a fee on a non-flat,
   signed or season contract, a season player's row; >5 rows gone at once or a
   sort across sections is undone. Never "simplify" the base away: without it
