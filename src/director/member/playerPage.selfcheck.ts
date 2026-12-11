@@ -248,6 +248,15 @@ console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${b
   check(ratio(mix(sp.bg, sp.gold, 0.82), sp.gold) >= 4.5, `its "N parts" line reads at ${ratio(mix(sp.bg, sp.gold, 0.82), sp.gold).toFixed(2)}:1`);
   check(/color: color-mix\(in srgb, var\(--hub2-spot-bg\) 82%, var\(--hub2-spot-gold\)\);/.test(css) && /--dir-text-muted: var\(--hub2-spot-muted,/.test(css),
     'member.css paints the pairs measured here');
+  // The Next call card's links (Open in Maps, the day-of phone number) read
+  // in the text colour on any other day, light and dark; on the stage, gold.
+  const look = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2;
+  check(/\.dir-member-hero-facts > a,\s*\.dir-member-hero-call a \{ color: var\(--dir-text\);/.test(css), 'the phone number on the card takes the page\'s link colour, as Open in Maps does');
+  check(/:root\[data-hub2="on"\] body \.dir-member-stage a \{ color: var\(--hub2-spot-gold\); \}/.test(css), 'on the stage, the card\'s links stay gold');
+  for (const th of ['light', 'dark'] as const) for (const ground of ['surface', 'bg'] as const) {
+    const [fg, bg] = [look[th].ink, look[th][ground]];
+    check(ratio(fg, bg) >= 4.5, `card link (${th}) on ${ground} reads at ${ratio(fg, bg).toFixed(2)}:1 (needs 4.5)`);
+  }
   console.log(`  stage pairs: worst ${Math.min(...Object.values(texts).flatMap(tc => Object.values(grounds).map(gc => ratio(tc, gc)))).toFixed(2)}:1`);
 }
 

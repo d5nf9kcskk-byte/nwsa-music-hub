@@ -164,8 +164,12 @@
   color: var(--dir-text-muted);
 }
 .dir-member-hero-facts > span { display: inline-flex; align-items: center; gap: 5px; }
-/* "Open in Maps": a real link, underlined, in the text colour. */
-.dir-member-hero-facts > a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+/* "Open in Maps" and the day-of phone number: real links, underlined, in the
+   text colour. The phone number had none of its own and took the browser's
+   blue, unreadable on the dark card (2026-12-11). The stage card's gold
+   (below) still wins on concert night. */
+.dir-member-hero-facts > a,
+.dir-member-hero-call a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .dir-member-hero-notes { margin: 12px 0 0; max-width: 62ch; font-size: 15px; line-height: 1.5; }
 .dir-member-hero-call { margin: 12px 0 0; font-size: 15px; line-height: 1.5; }
 .dir-member-hero-call svg { vertical-align: -2px; }
