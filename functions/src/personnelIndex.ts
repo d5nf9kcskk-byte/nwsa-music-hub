@@ -31,7 +31,8 @@
  * Mail the Hub sends (the invitation, "a password was just set") is a `mail`
  * doc; the Trigger Email extension (firebase.json "extensions") sends it.
  * Every `mail` doc written here is counted on ONE daily count first
- * (memberMail.ts DAILY_CAP, the sending account's whole day).
+ * (memberMail.ts DAILY_CAP, the sending account's whole day), each kind
+ * stopping at its own line (MAIL_LINE).
  *   pushOnEventChange / pushTestAlert  phone alerts for same-day changes
  *                   (#push), re-exported unchanged from index.ts.
  *

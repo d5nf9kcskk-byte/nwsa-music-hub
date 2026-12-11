@@ -26,8 +26,10 @@ export interface BroadcastTo { personnelId: string; name: string; state: ToState
 export const SUBJECT_MAX = 150;
 export const BODY_MAX = 5000;
 export const MESSAGE_MAX = 2000;
-/** The function's daily mail cap (memberMail.ts DAILY_CAP), shown on the Write screen. */
-export const DAILY_MAIL_CAP = 300;
+/** Where broadcasts stop on the Hub's one daily mail count (memberMail.ts
+ *  MAIL_LINE.broadcast), shown on the Write screen. The rest of the day is kept
+ *  for invitations and the office's alerts. */
+export const DAILY_MAIL_CAP = 175;
 
 /** A Social Security or bank-style number typed into a message: 123-45-6789,
  *  123 45 6789 or nine digits in a row. A phone number or a ZIP+4 is not one.
