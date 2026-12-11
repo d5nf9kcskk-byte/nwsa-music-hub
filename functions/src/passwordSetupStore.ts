@@ -79,8 +79,8 @@ export function passwordSetupStore(
     },
     async sendMail(mail) {
       // The Trigger Email extension sends anything written here. `mail` is
-      // denied to every client.
-      await db.collection('mail').add(mail);
+      // denied to every client. It goes after MAIL_TTL_MS, as every member mail does.
+      await db.collection('mail').add({ ...mail, expireAt: new Date(Date.now() + MAIL_TTL_MS) });
     },
     async takeMail(kind) {
       // The Hub's one daily mail count, and asking's own share of it, read

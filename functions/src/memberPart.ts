@@ -19,6 +19,9 @@ import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
 import type { CalendarEvent, Contract } from '../../src/director/types.ts';
 
 export const MAX_PART_BYTES = 9 * 1024 * 1024;
+const TOO_LARGE = 'That part is too large to send. Tell the office.';
+/** An object with no size (or none at all) is not served: nobody can say what it holds. */
+const UNCHECKED = 'That part could not be checked, so it was not sent. Tell the office.';
 
 /**
  * The roster rows of the concerts' principals (#section-principal): memberView
@@ -35,8 +38,8 @@ export async function principalRows(
   return rows.filter(d => d.exists).map(d => ({ id: d.id, data: d.data() ?? {} }));
 }
 
-type Bucket = { file(path: string): { download(): Promise<[Buffer]> } };
-export type PartAnswer = { status: 200; bytes: Buffer } | { status: 400 | 403 | 404 | 413; message: string };
+type Bucket = { file(path: string): { getMetadata(): Promise<[{ size?: string | number }, ...unknown[]]>; download(): Promise<[Buffer]> } };
+export type PartAnswer = { status: 200; bytes: Buffer } | { status: 400 | 403 | 404 | 413 | 422; message: string };
 
 /**
  * `clock` is the org's date and time (orgClock), the player page's own clock:
@@ -73,9 +76,15 @@ export async function servePart(
   const view = memberView(personnelId, person.data(), undefined, docs(contracts.docs), [], docs(concerts),
     await principalRows(db, concerts, personnelId));
   if (!partAllowed(view, { id: piece.id, eventIds: piece.get('eventIds'), memberParts: piece.get('memberParts') }, calls, path)) {
-    return { status: 403, message: 'That part is not yours. Ask the librarian if it should be.' };
+    return { status: 403, message: 'That part is not yours. Ask the office if it should be.' };
   }
-  const [bytes] = await bucket.file(path).download();
-  if (bytes.length > MAX_PART_BYTES) return { status: 413, message: 'That part is too large to send. Tell the librarian.' };
+  // The size from the object's metadata first: a file too large is never downloaded.
+  const file = bucket.file(path);
+  const [meta] = await file.getMetadata();
+  const size = Number(meta.size);
+  if (!Number.isFinite(size) || size <= 0) return { status: 422, message: UNCHECKED };
+  if (size > MAX_PART_BYTES) return { status: 413, message: TOO_LARGE };
+  const [bytes] = await file.download();
+  if (bytes.length > MAX_PART_BYTES) return { status: 413, message: TOO_LARGE };
   return { status: 200, bytes };
 }

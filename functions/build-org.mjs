@@ -44,7 +44,12 @@ await build({
   // Every org built here is a personnel org (checked above); Vite defines these for the site.
   // __ORG_CONFIG__: the Schedule tab imports the app's own change receipt
   // (changePlan.ts), whose module graph reads the org config at load.
-  define: { __ORG_PERSONNEL__: 'true', __ORG_CONFIG__: readFileSync(config, 'utf8') },
+  // The two SHEETS_* variables point sheetPush.ts at the emulator proofs' fake
+  // Google; a deployed bundle has them as undefined, so the environment cannot.
+  define: {
+    __ORG_PERSONNEL__: 'true', __ORG_CONFIG__: readFileSync(config, 'utf8'),
+    'process.env.SHEETS_API_BASE': 'undefined', 'process.env.SHEETS_TEST_TOKEN': 'undefined',
+  },
   plugins: [{
     name: 'org-config',
     setup(b) {
@@ -54,4 +59,5 @@ await build({
 });
 const out = readFileSync(resolve(here, 'lib/index.js'), 'utf8');
 if (/"orgId":\s*"nwsa"|nwsa-music-hub/.test(out)) { console.error('✗ the school\'s config is still in the bundle'); process.exit(1); }
+if (/SHEETS_API_BASE|SHEETS_TEST_TOKEN/.test(out)) { console.error('✗ the bundle still reads the sheet proofs\' test settings'); process.exit(1); }
 console.log(`built lib/index.js for ${org} (entry personnelIndex.ts, config/orgs/${org}.json)`);
