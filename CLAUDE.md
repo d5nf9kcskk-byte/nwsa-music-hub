@@ -1855,6 +1855,16 @@ link itself (steps 3 to 5) is not built yet.
   emulator), `functions/src/memberMail.selfcheck.ts`,
   `src/director/office/officeCore.selfcheck.ts` (also checks the screen's
   "reaches N players" preview against the function's own plan).
+- **A send is never lost silently** (Dec 2026). A message from either side,
+  and a player's request, report sent / queued / refused / failed through
+  `settleSend()` in `office/officeCore.ts` (wrapped by `sendOutcome()` in
+  `useOffice.ts`). A write that was queued and is refused later goes to
+  `onLate`: the words come back into the box, and staff also see it in the
+  save tray. Answering a request is ONE `writeBatch` (answer, Excused mark,
+  message); keep it one. An answered `memberRequests` doc cannot be deleted
+  (rules and hook). `clearDrafts()` removes the `hub.msgDraft.*` and
+  `hub.officeDraft.*` drafts in AuthGate's personnel sign-out branch. Every
+  box whose words are kept refuses `hasTaxId()` on submit.
 - Keep out of the school's bundle: the Office screen, its hooks and the badge
   load only through `__ORG_PERSONNEL__` ternaries in DirectorApp.tsx. A
   JSX child like `{__ORG_PERSONNEL__ && tab === 'x' && ...}` leaves a stray
