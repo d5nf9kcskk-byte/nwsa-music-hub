@@ -218,6 +218,17 @@
 .dir-member-hero-call { margin: 12px 0 0; font-size: var(--m-15); line-height: 1.5; }
 .dir-member-hero-call svg { vertical-align: -2px; }
 .dir-member-hero-call a { white-space: nowrap; }
+/* Time off on a call (#time-off-mark): the answer, or the button that asks.
+   Empty on the day, when the phone line above is the way. */
+.dir-member-hero-timeoff { margin: 12px 0 0; }
+.dir-member-hero-timeoff:empty { display: none; }
+.dir-member-timeoff-btn { flex: 0 0 auto; }
+/* A contract's calls (#contract-calls), one line each. */
+.dir-member-calls { margin: 0 0 6px; padding-left: 20px; font-size: var(--m-15); line-height: 1.5; }
+/* The office's posts (#office-posts): the body, then its links and files. */
+.dir-member-post-body { margin-top: 4px; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
+.dir-member-post-links { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: var(--m-15); }
+.dir-member-post-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 /* 16px or larger, or an iPhone zooms the page when a box is tapped. */
 .dir-member-main :is(input, select, textarea) { font-size: max(16px, var(--m-16)); }
 /* A box's edge that can be seen (the page's hairline is too faint for a

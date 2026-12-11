@@ -39,6 +39,47 @@ export function callTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime' | 'end
   return [`Call ${formatTime(e.callTime)}`, e.startTime ? `Starts ${formatTime(e.startTime)}` : ''].filter(Boolean).join(' · ');
 }
 
+/** A call as a contract lists it (#contract-calls): its name, the day with
+ *  the year, its times (labelled when there is a call time) and its room.
+ *  A cancelled call says so. */
+export function callLine(e: Pick<CalendarEvent, 'title' | 'type' | 'date' | 'callTime' | 'startTime' | 'endTime' | 'location' | 'status'>): string {
+  const day = formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  const line = [`${e.title || e.type}, ${day}`, callTimes(e), e.location].filter(Boolean).join(' · ');
+  return e.status === 'Cancelled' ? `${line} (cancelled)` : line;
+}
+
+/** Time off on one call (#time-off-mark): 'approved' when the roll marks the
+ *  player Excused from it (memberHome's `excused`, the mark an approval
+ *  writes) or the office approved their request for it; 'asked' while a
+ *  request for it waits; '' otherwise, so a declined one can be asked again. */
+export function timeOffOn(
+  eventId: string, requests: readonly { kind: string; eventId?: string; status: string }[], excused: readonly string[] = [],
+): 'approved' | 'asked' | '' {
+  const mine = requests.filter(r => r.kind === 'timeOff' && r.eventId === eventId);
+  if (excused.includes(eventId) || mine.some(r => r.status === 'approved')) return 'approved';
+  return mine.some(r => r.status === 'pending') ? 'asked' : '';
+}
+
+/** A call offers "Ask for time off" (#time-off-ask): still on, and after
+ *  today. On the day the card's phone line is the way (ORG.dayOfPhone). */
+export const offersTimeOff = (e: Pick<CalendarEvent, 'date' | 'status'>, today: string): boolean =>
+  e.status !== 'Cancelled' && e.date > today;
+
+/** The orchestras whose office posts reach a player (#office-posts): their
+ *  roster row's, their live contracts', and their calls'. A post for
+ *  everyone (no orchestra) reaches every player through visibleAnnouncements. */
+export function playerEnsembleIds(
+  person: Pick<Personnel, 'ensembleIds'> | null | undefined,
+  contracts: readonly Pick<Contract, 'status' | 'ensembleIds'>[],
+  calls: readonly Pick<CalendarEvent, 'ensembleIds'>[],
+): string[] {
+  return [...new Set([
+    ...(person?.ensembleIds ?? []),
+    ...contracts.filter(c => c.status !== 'Void').flatMap(c => c.ensembleIds ?? []),
+    ...calls.flatMap(e => e.ensembleIds ?? []),
+  ])];
+}
+
 /** Concert night's two times for the stage card, Call then Downbeat, each as
  *  "6:30" and "PM" so the number can be set large. Only the ones the call has;
  *  the Call drops its "PM" when the Downbeat beside it says the same. */

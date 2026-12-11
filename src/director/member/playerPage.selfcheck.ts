@@ -18,8 +18,9 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
-  contractWords, feeWords, isChanged, noteRepeatsTag, partAnswerError, partRefusal, playerForms, readyFacts, signOutQuestion, stageTimes, wasLine, zoneName,
+  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
+  contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
+  stageTimes, timeOffOn, wasLine, zoneName,
 } from './playerPage';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
 
@@ -193,7 +194,11 @@ check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, partsOn\(p
 check(/const \{ today, now: nowAt \} = orgClock\(ORG\.timezone\);/.test(app) && !/todayStr|toTimeString|new Date\(\)\.get(Hours|Minutes)/.test(app)
   && /import \{ isOver,[^}]*\} from '\.\.\/\.\.\/shared\/memberView';/.test(readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8')),
   'the page keeps the org\'s clock (orgClock) and memberPart\'s isOver, as the guard does');
-check(/const until = useMemo\(\(\) => callsUntil\(today\), \[today\]\);/.test(app) && /useEvents\(\{ from: today, to: until \}\)/.test(app), 'the page reads its calls in callsUntil\'s window, as memberPart does');
+// A year back is loaded only for a contract's own list of calls; every call,
+// part and request reads `events`, cut back to today (#contract-calls).
+check(/const until = useMemo\(\(\) => callsUntil\(today\), \[today\]\);/.test(app) && /useEvents\(\{ from: since, to: until \}\)/.test(app)
+  && /const events = useMemo\(\(\) => yearEvents\.filter\(e => e\.date >= today\)/.test(app)
+  && (app.match(/yearEvents/g) ?? []).length === 5, 'the page reads its calls in callsUntil\'s window, as memberPart does');
 
 // ── "I accept" (#contract-accept): the page sends what it showed, and a
 // contract the office changed meanwhile is shown again, not signed ──
@@ -207,7 +212,7 @@ check(/disabled=\{!!preview/.test(app), 'the staff Musician view cannot accept f
 // from the projected contract the page already holds ──
 for (const s of ['Sent', 'Signed', 'Countersigned'] as const) check(canPrintContract({ status: s }), `${s} can be printed`);
 for (const s of ['Draft', 'Void'] as const) check(!canPrintContract({ status: s }), `${s} is not offered for print`);
-check(/canPrintContract\(c\) && \(/.test(app) && /<ContractPrintSheet contract=\{c\} \/>/.test(app), 'the player page prints ContractPrintSheet behind canPrintContract');
+check(/canPrintContract\(c\) && \(/.test(app) && /<ContractPrintSheet contract=\{c\} events=\{yearEvents\} \/>/.test(app), 'the player page prints ContractPrintSheet behind canPrintContract');
 check(/printViaPopup\(/.test(app) && /className="dir-signup-print-host"/.test(app), 'the copy prints through printViaPopup from an off-screen host');
 
 // ── Sign out (the pre-invitation review): asked first, in plain words, and
@@ -266,10 +271,12 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
 // Screen steps under the call card; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['aria-labelledby="m-next"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"', '<MemberAlerts '].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, Home Screen steps, My parts, Program, Messages, Requests, Forms, Contract and pay, Alerts on this phone (${order.join()})`);
+  const order = ['aria-labelledby="m-next"', 'aria-labelledby="m-news"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"', '<MemberAlerts '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, From the office, Home Screen steps, My parts, Program, Messages, Requests, Forms, Contract and pay, Alerts on this phone (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
-  check(menu === 'm-next,m-parts,m-program,m-office,m-requests,m-forms,m-pay,m-alerts', `the menu follows the page (${menu})`);
+  check(menu === 'm-next,m-news,m-parts,m-program,m-office,m-requests,m-forms,m-pay,m-alerts', `the menu follows the page (${menu})`);
+  check(/\{ id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts\.length > 0 \}/.test(app) && /\{posts\.length > 0 && \(\s*<section aria-labelledby="m-news">/.test(app),
+    'From the office is in the menu exactly when its section shows');
   // Each menu entry is on exactly when its section renders.
   check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!!view && !!personnelId\) \}/.test(app)
     && /\) : view && personnelId && \(\s*<MemberMessages /.test(app)
@@ -502,6 +509,71 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\{__ORG_PERSONNEL__ && PersonnelEntry \? <PersonnelEntry staffApp=\{DirectorApp\} \/> : <DirectorApp \/>\}/.test(main),
     'main.tsx loads the light door on personnel builds only, as a ternary on the existing child');
   check(/^import '\.\.\/hub2Staff\.css';/m.test(app), 'MemberApp carries the look\'s staff sheet itself, since it can load without the staff app');
+}
+
+// ── A contract lists its calls (#contract-calls): name, day with the year,
+// labelled times, room. The player's card and printed copy read the same
+// answer as the staff sheet (contractCalls), over a year of the calendar ──
+{
+  const dressR = ev('dr', '2027-01-02', { title: 'Dress rehearsal', callTime: '18:30', startTime: '19:00', location: 'Concert Hall' });
+  check(callLine(dressR) === 'Dress rehearsal, Sat, Jan 2, 2027 · Call 6:30 PM · Starts 7:00 PM · Concert Hall', `a call's line (${callLine(dressR)})`);
+  check(callLine({ ...fri, title: undefined }) === 'Rehearsal, Fri, Dec 11, 2026 · 7:00 PM – 9:30 PM · Rehearsal Hall', `no title: the type names it (${callLine({ ...fri, title: undefined })})`);
+  check(callLine(satOff).endsWith('(cancelled)'), 'a cancelled call says so');
+  check(/const covers = contractCalls\(c, yearEvents\);/.test(app) && /<ContractPrintSheet contract=\{c\} events=\{yearEvents\} \/>/.test(app)
+    && /covers\.map\(e => <li key=\{e\.id\}>\{callLine\(e\)\}<\/li>\)/.test(app),
+    'the contract card and its printed copy list the calls it covers');
+  check(/const events = useMemo\(\(\) => yearEvents\.filter\(e => e\.date >= today\), \[yearEvents, today\]\);/.test(app),
+    'the calls, parts and requests still read the calendar from today only, the memberPart guard\'s window');
+}
+
+// ── Time off on the call (#time-off-ask, #time-off-mark) ──
+{
+  const reqs = [
+    { kind: 'timeOff', eventId: 'a1', status: 'pending' },
+    { kind: 'timeOff', eventId: 'a2', status: 'approved' },
+    { kind: 'timeOff', eventId: 'a3', status: 'declined' },
+    { kind: 'part', eventId: 'a4', status: 'approved' },
+  ];
+  check(timeOffOn('a1', reqs) === 'asked', 'a request waiting: asked');
+  check(timeOffOn('a2', reqs) === 'approved', 'the office said yes: approved');
+  check(timeOffOn('a3', reqs) === '', 'declined: the call offers the button again');
+  check(timeOffOn('a4', reqs) === '', 'a part request is not time off');
+  check(timeOffOn('a5', reqs, ['a5']) === 'approved' && timeOffOn('a1', reqs, ['a1']) === 'approved', 'an Excused mark on the roll (memberHome) is approved, with or without a request');
+  check(timeOffOn('a5', reqs) === '', 'nothing asked: nothing shown');
+  check(offersTimeOff(ev('t', '2026-12-12'), '2026-12-11') && !offersTimeOff(ev('t', '2026-12-11'), '2026-12-11'), 'the button is on coming calls, not on the day (the phone line is)');
+  check(!offersTimeOff(satOff, '2026-12-01'), 'not on a cancelled call');
+  check(/const state = timeOffOn\(e\.id, mine\.requests, view\?\.excused\);/.test(app)
+    && /<p className="dir-member-hero-timeoff">\{timeOffBit\(next\)\}<\/p>/.test(app) && /<\/a>\s*\{timeOffBit\(e\)\}/.test(app),
+    'the Next call and each call after it show their time off, from the requests and the roll');
+  check(/!preview && offersTimeOff\(e, today\)/.test(app) && /onClick=\{\(\) => setAskFor\(\{ eventId: e\.id, at: Date\.now\(\) \}\)\}>Ask for time off</.test(app)
+    && /<MemberRequests mine=\{mine\} ask=\{askFor\} /.test(app), 'Ask for time off opens the request form on that call (never in Musician view)');
+  const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
+  check(/if \(ask\) \{ setKind\('timeOff'\); setPick\(ask\.eventId\); setSent\(null\); \}/.test(reqSrc) && /getElementById\('m-req-note'\)\?\.focus/.test(reqSrc),
+    'the form turns to that call and the note box takes focus');
+}
+
+// ── The office's posts (#office-posts): for everyone or the player's own
+// orchestra, as the public site shows them; two, then the rest ──
+{
+  const ids = playerEnsembleIds({ ensembleIds: ['orch'] }, [{ status: 'Signed', ensembleIds: ['pops'] }, { status: 'Void', ensembleIds: ['gone'] }], [{ ensembleIds: ['orch', 'chamber'] }]);
+  check(ids.join() === 'orch,pops,chamber', `the player's orchestras: roster row, live contracts, calls (${ids.join()})`);
+  check(/visibleAnnouncements\(announcements, today, playerEnsembleIds\(person, contracts, calls\), tick\)/.test(app)
+    && /\(allPosts \? posts : posts\.slice\(0, 2\)\)\.map/.test(app) && /`Show \$\{posts\.length - 2\} more`/.test(app),
+    'the page shows the visible posts for those orchestras, two first');
+  const rules = readFileSync(new URL('../../../firestore.rules', import.meta.url), 'utf8');
+  check(/match \/announcements\/\{doc\}\s*\{ allow read; allow write: if isStaff\(\); \}/.test(rules), 'posts are read as anyone reads them: no rule widened');
+}
+
+// ── A rehearsal carries a call time and dress on personnel orgs
+// (#rehearsal-call), as a ternary on the concert's block so the school's
+// form is unchanged ──
+{
+  const form = readFileSync(new URL('../schedule/EventForm.tsx', import.meta.url), 'utf8');
+  const block = form.slice(form.indexOf("{__ORG_PERSONNEL__ && form.type === 'Rehearsal' ? ("), form.indexOf(") : form.type === 'Concert' && ("));
+  check(block.length > 0 && /set\('callTime', e\.target\.value\)/.test(block) && /set\('dress', e\.target\.value\)/.test(block),
+    'a rehearsal\'s form has Call time and Dress, as a ternary on the concert block');
+  check(/\(next\.location \|\| next\.venueAddress\?\.trim\(\) \|\| next\.dress\)/.test(app) && /\{callTimes\(next\)\.split/.test(app),
+    'the call card shows call time and dress for any call, rehearsals too');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }

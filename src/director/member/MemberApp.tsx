@@ -8,23 +8,27 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell } from 'lucide-react';
+import { LogOut, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2 } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { useSignupForms } from '../hooks/useSignups';
-import { useMinuteTick } from '../hooks/useAnnouncements';
+import { useAnnouncements, useMinuteTick, visibleAnnouncements } from '../hooks/useAnnouncements';
+import { useMyRequests } from '../hooks/useMemberRequests';
+import { ClampedText } from '../../shared/ClampedText';
+import { fmtMonthDay } from '../../shared/dates';
+import { announcementDownloads, announcementPictures } from '../../shared/announcementMedia';
 import { formPath } from '../../shared/formLink';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import {
-  FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
+  FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
 import { clearParts, deletePart, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
-import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
+import { concertPieces, contractCalls, partBookEntries, type BookEntry } from '../personnel/concertRoster';
 import { formatCents } from '../personnel/contractMoney';
 import { resolveContractTokens } from '../personnel/contractTerms';
 import { ContractPrintSheet } from '../personnel/ContractSheet';
@@ -33,9 +37,9 @@ import { termsSeen } from '../../shared/contractAccept';
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
-  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed,
-  contractHeading, contractOrder, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, partAnswerError, playerForms, readyFacts, setCoachDismissed,
-  signOutQuestion, stageTimes, wasLine, zoneName,
+  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed,
+  contractHeading, contractOrder, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, playerEnsembleIds, playerForms, readyFacts,
+  setCoachDismissed, signOutQuestion, stageTimes, timeOffOn, wasLine, zoneName,
 } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
 import { ORG } from '../../org';
@@ -96,7 +100,8 @@ function fixtureView(): MemberView {
     FIXTURE_PERSONNEL_CONTACTS[id] as unknown as Record<string, unknown> | undefined,
     FIXTURE_CONTRACTS.map(c => ({ id: c.id, data: c as unknown as Record<string, unknown> })),
     FIXTURE_PAYMENTS.map(p => ({ id: p.id, data: p as unknown as Record<string, unknown> })),
-    FIXTURE_CONCERT_PERSONNEL.map(c => ({ id: c.id, data: c as unknown as Record<string, unknown> })));
+    FIXTURE_CONCERT_PERSONNEL.map(c => ({ id: c.id, data: c as unknown as Record<string, unknown> })), [],
+    FIXTURE_SERVICE_ATTENDANCE.map(m => ({ id: m.id, data: m as unknown as Record<string, unknown> })));
 }
 
 function useMemberView(preview?: MemberView) {
@@ -186,7 +191,13 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const { today, now: nowAt } = orgClock(ORG.timezone);
   // The memberPart guard reads the same window (callsUntil).
   const until = useMemo(() => callsUntil(today), [today]);
-  const { events, loading: eventsLoading } = useEvents({ from: today, to: until });
+  // A year back as well, for a contract's own list of calls (#contract-calls),
+  // past ones included. Everything else reads `events`, from today, exactly
+  // the window the memberPart guard reads.
+  // ponytail: a year back; a contract whose calls began earlier lists the last year's only.
+  const since = useMemo(() => { const d = new Date(`${today}T12:00:00Z`); d.setUTCFullYear(d.getUTCFullYear() - 1); return d.toISOString().slice(0, 10); }, [today]);
+  const { events: yearEvents, loading: eventsLoading } = useEvents({ from: since, to: until });
+  const events = useMemo(() => yearEvents.filter(e => e.date >= today), [yearEvents, today]);
   const { pieces, loading: piecesLoading } = useRepertoire();
   // Forms a player can fill in (playerForms: "Any player with the link" and
   // still open). Before this, a form reached a player only if someone sent
@@ -457,6 +468,28 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const muted: React.CSSProperties = { fontSize: 'var(--m-15)', color: 'var(--dir-text-muted)' };
   const systemDark = useSystemDark();
   const name = person?.preferredName || (person?.name ? firstLast(person.name) : preview ? '' : user.displayName ?? '');
+  // The player's requests (#member-requests): the Requests section lists them,
+  // and each call shows its own time off (#time-off-mark).
+  const mine = useMyRequests(personnelId, person?.name ?? name);
+  const [askFor, setAskFor] = useState<{ eventId: string; at: number } | null>(null);
+  /** On a call: "Time off approved" (the roll's Excused mark, or the office's
+   *  yes), "Asked for time off", or the button that opens the request on it. */
+  const timeOffBit = (e: CalendarEvent) => {
+    const state = timeOffOn(e.id, mine.requests, view?.excused);
+    if (state) return <span className={`dir-contract-pill ${state === 'approved' ? 'Signed' : 'Sent'}`}>{state === 'approved' ? 'Time off approved' : 'Asked for time off'}</span>;
+    return !preview && offersTimeOff(e, today)
+      ? <button type="button" className="dir-tool-btn dir-member-timeoff-btn" onClick={() => setAskFor({ eventId: e.id, at: Date.now() })}>Ask for time off</button>
+      : null;
+  };
+  // The office's posts (#office-posts): for everyone, or an orchestra this
+  // player is in, as the public site shows them (visibleAnnouncements).
+  // Two, then the rest one tap away. Once the calls are known, so an
+  // orchestra's post does not pop in under the first two.
+  const { announcements } = useAnnouncements();
+  const posts = useMemo(() => (callsReady
+    ? visibleAnnouncements(announcements, today, playerEnsembleIds(person, contracts, calls), tick)
+    : []), [callsReady, announcements, today, person, contracts, calls, tick]);
+  const [allPosts, setAllPosts] = useState(false);
   const zone = zoneName(ORG.timezone);
   // A contract waiting for "I accept" is the last section: the top says so.
   const toSign = contracts.some(c => c.status === 'Sent' && !!c.termsText?.trim());
@@ -493,6 +526,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // so the strip does not jump when the details land.
   const sections = [
     { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true },
+    { id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts.length > 0 },
     { id: 'm-parts', label: 'My parts', Icon: Music, on: true },
     { id: 'm-program', label: 'Program', Icon: ListMusic, on: programs.length > 0 },
     // As their sections: Messages shows in Musician view too (a note there).
@@ -656,6 +690,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       </div>
                     )}
                     {next.notes && <div className="dir-member-hero-notes"><NotesText text={next.notes} /></div>}
+                    <p className="dir-member-hero-timeoff">{timeOffBit(next)}</p>
                     {ORG.dayOfPhone && (
                       <p className="dir-member-hero-call">
                         <Phone size={14} aria-hidden /> Running late or can't make it on the day? Call {ORG.dayOfPhone.name}:{' '}
@@ -698,6 +733,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                               <span>{isCancelled(e) ? <s>{e.title || e.type}</s> : e.title || e.type}<CallMarks e={e} /></span>
                               <span style={muted}>{[shortDay(e.date), callTimes(e), e.location].filter(Boolean).join(' · ')}</span>
                             </a>
+                            {timeOffBit(e)}
                           </li>
                         ))}
                       </ul>
@@ -712,6 +748,47 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 )}
               </div>
             </section>
+
+            {/* ── The office's posts (#office-posts): two, then "Show N more" ── */}
+            {posts.length > 0 && (
+              <section aria-labelledby="m-news">
+                <h2 id="m-news"><Megaphone size={16} aria-hidden /> From the office</h2>
+                {(allPosts ? posts : posts.slice(0, 2)).map(a => {
+                  const files = [...announcementPictures(a), ...announcementDownloads(a)];
+                  return (
+                    <div key={a.id} className="dir-member-row">
+                      <div>
+                        <div className="dir-member-row-title">
+                          {a.title}
+                          {a.priority === 'urgent' ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Urgent</span>
+                            : a.priority === 'important' ? <span style={quietChip}>Important</span> : null}
+                        </div>
+                        {a.body && <ClampedText className="dir-member-post-body"><NotesText text={a.body} /></ClampedText>}
+                        {(a.links?.length || files.length) ? (
+                          <div className="dir-member-post-links">
+                            {(a.links ?? []).map((l, i) => (
+                              <a key={`l${i}`} href={l.url.startsWith('/') ? `${base.replace(/\/$/, '')}${l.url}` : l.url}
+                                {...(l.url.startsWith('/') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
+                                <Link2 size={14} aria-hidden /> {l.label}
+                              </a>
+                            ))}
+                            {files.map((f, i) => (
+                              <a key={`f${i}`} href={f.url} target="_blank" rel="noopener noreferrer"><Paperclip size={14} aria-hidden /> {f.name}</a>
+                            ))}
+                          </div>
+                        ) : null}
+                        <div style={muted}>{fmtMonthDay(new Date(a.publishAt ?? a.createdAt))}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {posts.length > 2 && (
+                  <button type="button" className="dir-tool-btn" aria-expanded={allPosts} onClick={() => setAllPosts(v => !v)}>
+                    {allPosts ? 'Show fewer' : `Show ${posts.length - 2} more`}
+                  </button>
+                )}
+              </section>
+            )}
 
             {/* Under the Next call card, so the call is the first thing a phone shows. */}
             {!preview && !coachHidden && <InstallCoach onHide={() => setCoachHidden(true)} />}
@@ -816,8 +893,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
             {/* ── Time off and part requests (#member-requests) ── */}
             {view && personnelId && (
-              <MemberRequests personnelId={personnelId} personnelName={person?.name ?? name} calls={calls} pieces={pieces} preview={!!preview}
-                mutedStyle={muted} />
+              <MemberRequests mine={mine} ask={askFor} calls={calls} pieces={pieces} preview={!!preview} mutedStyle={muted} />
             )}
 
             {/* ── Forms to fill in (the office's "Any player with the link" forms) ── */}
@@ -849,6 +925,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 // The office's own agreement, its figures filled in (#contract-accept).
                 const terms = c.termsText?.trim() && c.status !== 'Void' ? resolveContractTokens(c.termsText, c, ORG.orgFullName) : '';
                 const offer = c.status === 'Sent' && !!terms;
+                // The calls it covers (#contract-calls), calledIds' own answer.
+                const covers = contractCalls(c, yearEvents);
                 return (
                   <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -865,6 +943,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}: {formatCents(p.amountCents)} by {PAY_METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ''}
                       </div>
                     ))}
+                    {covers.length > 0 && (
+                      <details className="dir-member-agreement" open={offer}>
+                        <summary>{covers.length === 1 ? 'The call on this contract' : `The ${covers.length} calls on this contract`}</summary>
+                        <ul className="dir-member-calls">{covers.map(e => <li key={e.id}>{callLine(e)}</li>)}</ul>
+                      </details>
+                    )}
                     {terms && (
                       <details className="dir-member-agreement" open={offer}>
                         <summary>The agreement</summary>
@@ -900,7 +984,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         {/* Off-screen, never display:none (.dir-signup-print-host). */}
                         <div className="dir-signup-print-host" aria-hidden="true">
                           <div ref={el => { if (el) printHosts.current.set(c.id, el); else printHosts.current.delete(c.id); }}>
-                            <ContractPrintSheet contract={c} />
+                            <ContractPrintSheet contract={c} events={yearEvents} />
                           </div>
                         </div>
                       </>
