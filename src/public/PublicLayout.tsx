@@ -272,7 +272,8 @@ export function PublicLayout() {
           <span>{t('nav.searchPlaceholder')}</span>
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <LangToggle />
+          {/* A personnel org is English only (getLang in i18n.ts): no switch. */}
+          {__ORG_PERSONNEL__ ? null : <LangToggle />}
           <TextSizeControl />
           <ThemeToggle onCustomize={ORG.personalize ? () => setLookOpen(true) : undefined} />
           <button className="pub-hamburger" onClick={() => setSearchOpen(true)} aria-label={t('nav.search')}>
@@ -321,7 +322,9 @@ export function PublicLayout() {
               );
             })}
 
-            <button
+            {/* A personnel org with one orchestra has no list to open (the
+                sidebar below asks the same). */}
+            {__ORG_PERSONNEL__ && navPerforming.length <= 1 ? null : <button
               className="pub-menu-item pub-menu-expand"
               onClick={() => setEnsemblesOpen(o => !o)}
               aria-expanded={ensemblesOpen}
@@ -329,8 +332,8 @@ export function PublicLayout() {
               <Users size={18} />
               {t('nav.ensembles')}
               <ExpandChevron open={ensemblesOpen} />
-            </button>
-            {ensemblesOpen && (
+            </button>}
+            {__ORG_PERSONNEL__ && navPerforming.length <= 1 ? null : ensemblesOpen && (
               <>
                 <EnsembleSubLinks items={navPerforming} onNavigate={closeMenu} />
                 <AllGroupsLink to="/ensembles" label="nav.allEnsembles" onNavigate={closeMenu} />
@@ -460,7 +463,7 @@ export function PublicLayout() {
               </NavLink>
             ))}
 
-            {navPerforming.length > 0 && (
+            {navPerforming.length > (__ORG_PERSONNEL__ ? 1 : 0) && (
               <>
                 <button
                   type="button"

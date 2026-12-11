@@ -92,6 +92,9 @@ const DirectorApp = lazy(() => {
 
 // eslint-disable-next-line react-refresh/only-export-components
 const MembersGate = __ORG_PERSONNEL__ ? lazy(() => import('./public/MembersGate')) : null;
+// Personnel org: a player's device opens their own page without downloading
+// the staff app first (PersonnelEntry.tsx). The school build has neither.
+const PersonnelEntry = __ORG_PERSONNEL__ ? lazy(() => import('./director/PersonnelEntry')) : null;
 // Personnel org: the staff/member shell's page colour follows the org look.
 if (__ORG_PERSONNEL__) void import('./shared/personnelLook.css');
 
@@ -175,7 +178,7 @@ const router = createBrowserRouter(
       errorElement: <AppError />,
       element: (
         <Suspense fallback={<div style={{ padding: 32, textAlign: 'center', color: __ORG_PERSONNEL__ ? 'var(--pub-muted)' : '#6b7686' }}>{__ORG_PERSONNEL__ ? 'Loading…' : 'Loading director tools…'}</div>}>
-          <DirectorApp />
+          {__ORG_PERSONNEL__ && PersonnelEntry ? <PersonnelEntry staffApp={DirectorApp} /> : <DirectorApp />}
         </Suspense>
       ),
     },

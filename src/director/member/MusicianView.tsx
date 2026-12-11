@@ -9,6 +9,7 @@ import { usePayments } from '../hooks/usePayments';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { memberView } from '../../shared/memberView';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { byLastName, lastFirst } from '../../shared/personName';
 
 /**
  * Musician view (personnel orgs, Owner/Director): the player page exactly as a
@@ -26,7 +27,7 @@ export function MusicianViewButton({ user, className }: { user: User; className?
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className={className} onClick={() => setOpen(true)} aria-label="Musician view" title="Musician view: see the Hub as a player">
+      <button className={className} onClick={() => setOpen(true)} aria-label="Player view" title="Player view: see the Hub as a player">
         <Eye size={20} />
       </button>
       {/* Portalled: .dir-header's backdrop-filter makes it the containing block
@@ -56,7 +57,7 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
 
   const people = useMemo(() => personnel
     .filter(p => p.status !== 'Inactive')
-    .sort((a, b) => a.name.localeCompare(b.name)), [personnel]);
+    .sort((a, b) => byLastName(a.name, b.name)), [personnel]);
   // Default: the first player with a live contract (they have calls and parts to show).
   const sample = people.find(p => contracts.some(c => c.personnelId === p.id && c.status !== 'Void')) ?? people[0];
   const [picked, setPicked] = useState('');
@@ -69,17 +70,17 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
   [id, people, contacts, contracts, payments, concertDocs]);
 
   return (
-    <div ref={ref} role="dialog" aria-modal="true" aria-label="Musician view"
+    <div ref={ref} role="dialog" aria-modal="true" aria-label="Player view"
       style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', flexDirection: 'column' }}>
       <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 16px', background: '#1f2937', color: '#fff', fontSize: 14 }}>
         <Eye size={16} />
-        <strong>Musician view</strong>
+        <strong>Player view</strong>
         <span style={{ opacity: 0.8 }}>read-only, as</span>
-        <select value={id} onChange={e => setPicked(e.target.value)} aria-label="Musician to view as" style={{ minHeight: 36, maxWidth: 260 }}>
-          {people.map(p => <option key={p.id} value={p.id}>{p.name}{p.section ? ` (${p.section})` : ''}</option>)}
+        <select value={id} onChange={e => setPicked(e.target.value)} aria-label="Player to view as" style={{ minHeight: 36, maxWidth: 260 }}>
+          {people.map(p => <option key={p.id} value={p.id}>{lastFirst(p.name)}{p.section ? ` (${p.section})` : ''}</option>)}
         </select>
         {/* The page's own header has Back; with no page, this is the way out. */}
-        {!view && <button className="dir-tool-btn" style={{ marginLeft: 'auto' }} onClick={onExit}>Back to Admin Panel</button>}
+        {!view && <button className="dir-tool-btn" style={{ marginLeft: 'auto' }} onClick={onExit}>Back to the Office</button>}
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', position: 'relative' }}>
         {view ? (

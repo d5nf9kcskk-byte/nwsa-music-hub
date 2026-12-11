@@ -416,9 +416,9 @@ check(/__ORG_PERSONNEL__ \? \([^]*?href=\{`\$\{import\.meta\.env\.BASE_URL\}dire
 check(!/\{__ORG_PERSONNEL__ &&/.test(crash), 'no {__ORG_PERSONNEL__ && …} child (it would move the school build)');
 
 // An iPhone zooms the page when a text box under 16px is tapped.
-check(/\.dir-member-main :is\(input, select, textarea\) \{ font-size: 16px; \}/.test(css), 'player page text boxes are 16px (no iPhone zoom)');
+check(/\.dir-member-main :is\(input, select, textarea\) \{ font-size: max\(16px, var\(--m-16\)\); \}/.test(css), 'player page text boxes are never under 16px (no iPhone zoom)');
 const signIn = readFileSync(new URL('../components/MemberSignIn.tsx', import.meta.url), 'utf8');
-check(/const box: React\.CSSProperties = \{ fontSize: 16 \}/.test(signIn)
+check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\)' \}/.test(signIn)
   && (signIn.match(/<input className="dir-input"/g) ?? []).length === (signIn.match(/<input className="dir-input" style=\{box\}/g) ?? []).length,
   'every sign-in text box is 16px (no iPhone zoom)');
 // ── Forms: only what a player can fill in, soonest deadline first ──
@@ -441,6 +441,67 @@ check(/const box: React\.CSSProperties = \{ fontSize: 16 \}/.test(signIn)
   check(list === 'today,soon,late,none', `forms: open "any player" forms only, soonest first (got ${list})`);
   check(/playerForms\(allForms, today, tick\)/.test(app) && /aria-labelledby="m-forms"[^]*?forms\.map\(f =>[^]*?formPath\(f\.id\)/.test(app),
     'the player page lists those forms, each linking to its form page');
+}
+
+// ── One type scale in the phone's own text size, one set of corners
+// (Larger Text and the AISO-only screens' sizes, Dec 2026) ──
+{
+  const bare = css.replace(/\/\*[^]*?\*\//g, '');
+  // The gate and the sizes are one sheet, shared by the page and the sign-in
+  // screen before it (which sits outside .dir-member).
+  const scale = readFileSync(new URL('./memberScale.css', import.meta.url), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+  check(/:root:has\(\.dir-member, \.dir-member-auth\) \{ font-size: 100%; \}/.test(scale), 'the player page and its sign-in read the browser\'s own text size (root 100%, not base.css\'s 16px)');
+  check(/@supports \(font: -apple-system-body\) and \(-webkit-touch-callout: default\) \{\s*:root:has\(\.dir-member, \.dir-member-auth\) \{ font: -apple-system-body; \}\s*\.dir-member, \.dir-member-auth \{ --m-rem: calc\(1rem \* 16 \/ 17\); \}/.test(scale),
+    'an iPhone reads Dynamic Type, scaled so its default looks as before');
+  check(/^import '\.\/memberScale\.css';$/m.test(app), 'MemberApp loads the scale');
+  check(/^import '\.\.\/member\/memberScale\.css';$/m.test(signIn) && /<div className="dir-auth dir-member-auth">/.test(signIn),
+    'the sign-in screen loads the scale and carries its class');
+  check(!/fontSize: \d/.test(signIn), 'MemberSignIn.tsx: no fixed pixel font size inline (use a --m- size)');
+  const sizes = [...(bare + scale).matchAll(/font-size: ([^;}]+)/g)].map(m => m[1].trim());
+  const odd = sizes.filter(v => !/^var\(--m-(11|13|15|16|18|22|32)\)$/.test(v) && v !== 'max(16px, var(--m-16))'
+    && !/^calc\(var\(--m-rem\) \* (12|30|60) \/ 16\)$/.test(v) && v !== '100%');
+  check(odd.length === 0, `every font size on the player page is on the scale, in the page's unit (off it: ${odd.join(', ')})`);
+  const corners = [...bare.matchAll(/border-radius: ([^;}]+)/g)].map(m => m[1].trim());
+  const oddCorner = corners.filter(v => !['999px', 'var(--m-box)', 'var(--dir-radius)', '50%'].includes(v));
+  check(oddCorner.join() === '16px', `the player page's corners are a box, a pill or a panel; only the concert-night book keeps 16px (got ${oddCorner.join(', ')})`);
+  for (const f of ['member/MemberApp.tsx', 'member/InstallCoach.tsx', 'member/MemberRequests.tsx', 'member/PartReader.tsx']) {
+    const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    check(!/fontSize: \d/.test(src), `${f}: no fixed pixel font size inline (use a --m- size)`);
+  }
+  for (const f of ['personnel/personnel.css', 'office/office.css']) {
+    const sheet = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    const px = [...new Set([...sheet.matchAll(/font-size: *([0-9.]+)px/g)].map(m => m[1]))].filter(v => !['11', '13', '15', '18', '22'].includes(v));
+    check(px.length === 0, `${f}: font sizes are 11, 13, 15, 18 or 22 (off it: ${px.join(', ')})`);
+    const r = [...new Set([...sheet.matchAll(/border-radius: *([0-9.]+px)/g)].map(m => m[1]))].filter(v => !['12px', '999px'].includes(v));
+    check(r.length === 0, `${f}: corners are 12px or a pill (off it: ${r.join(', ')})`);
+  }
+  // The orchestra's name, small, over the player's own once it is known.
+  check(/\{name \? <div className="dir-header-sub dir-member-org"><span className="dir-member-org-full">\{ORG\.brandName\}<\/span><span className="dir-member-org-short">\{ORG\.orgShortName\}<\/span><\/div> : null\}\s*<h1 className="dir-header-title">/.test(app),
+    'the header names the orchestra (ORG.brandName, from config) above the player');
+  check(/@media \(max-width: 519px\) \{\s*\.dir-member \.dir-member-org-full \{ display: none; \}\s*\.dir-member \.dir-member-org-short \{ display: inline; \}/.test(bare)
+    && /\.dir-member \.dir-member-org-short \{ display: none; \}/.test(bare),
+    'a phone shows the short name (ORG.orgShortName), where the whole one would be cut off');
+}
+
+// The light door (PersonnelEntry.tsx): a player's device opens MemberApp
+// without the staff app. Its isPlayer must be pickShell's member answer, in the
+// same order, or a teacher who also plays would open the player page there and
+// the staff app here.
+{
+  const entry = readFileSync(new URL('../PersonnelEntry.tsx', import.meta.url), 'utf8');
+  const shellSrc = readFileSync(new URL('../DirectorApp.tsx', import.meta.url), 'utf8');
+  const body = (src: string, head: RegExp) => { const i = src.search(head); return i < 0 ? '' : src.slice(i, src.indexOf('\n}', i)); };
+  const steps = (s: string) => [...s.matchAll(/isStaffMember\(me\)|hasDirectorRole\(me, '(\w+)'\)|includes\('member'\)/g)].map(m => m[1] ?? m[0]);
+  const pick = steps(body(shellSrc, /^function pickShell\(/m));
+  const mine = steps(body(entry, /^function isPlayer\(/m));
+  check(pick.length > 2 && pick.join() === mine.join(), `isPlayer asks what pickShell asks, in order (pickShell: ${pick.join(' ')}; isPlayer: ${mine.join(' ')})`);
+  check(/hasMemberMark\(\)/.test(entry) && /if \(!u\) setStaff\(true\)/.test(entry),
+    'only a device holding a player\'s mark, with someone signed in, skips the staff app');
+  const main = readFileSync(new URL('../../main.tsx', import.meta.url), 'utf8');
+  check(/__ORG_PERSONNEL__ \? lazy\(\(\) => import\('\.\/director\/PersonnelEntry'\)\) : null/.test(main)
+    && /\{__ORG_PERSONNEL__ && PersonnelEntry \? <PersonnelEntry staffApp=\{DirectorApp\} \/> : <DirectorApp \/>\}/.test(main),
+    'main.tsx loads the light door on personnel builds only, as a ternary on the existing child');
+  check(/^import '\.\.\/hub2Staff\.css';/m.test(app), 'MemberApp carries the look\'s staff sheet itself, since it can load without the staff app');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }

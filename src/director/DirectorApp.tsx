@@ -271,8 +271,8 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
   schedule:        'The full calendar of rehearsals, concerts, and events. Tap a day to see or add its events.',
   whosOut:         'Every absence and pull-out in one place. Switch Day and Month to spot patterns.',
   ...(__ORG_PERSONNEL__ ? {
-    roll:    'Pick a service, then mark only who is late, absent or excused. Everyone else counts as here.',
-    whosOut: 'Every late, absent and excused mark at a service. Switch Day and Month to spot patterns.',
+    roll:    'Pick a call, then mark only who is late, absent or excused. Everyone else counts as here.',
+    whosOut: 'Every late, absent and excused mark at a call. Switch Day and Month to spot patterns.',
   } : {}),
   scheduleSwap:    'Whole-ensemble changes for a day \u2014 swap blocks, combine into one room, change time or room, or cancel. Families see a red banner automatically.',
   scheduleChanges: 'One student somewhere different \u2014 with another ensemble for the day, at a lesson, or out. Staff-only: both rosters update instantly, and no family banner is posted.',
@@ -299,17 +299,17 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
   directors:       'Who can sign in and at what level. Tap the pencil to edit roles and assignments \u2014 ensembles, class sections, or applied-lesson students.',
   // Spread-conditional so the string ships only in personnel-org bundles.
   ...(__ORG_PERSONNEL__ ? {
-    personnel: 'Everyone the orchestra engages \u2014 players, podium, and staff. Tap a person for private contact details and their contracts.',
+    personnel: 'Everyone the orchestra engages: players, podium and staff. Tap a person for private contact details and their contracts.',
     // The screens an adult orchestra keeps, in its own words (#adult-cleanup):
     // the lines above talk about students, families and a district.
-    today:         'Your day at a glance \u2014 everything happening today, and what is coming up.',
-    scheduleSwap:  'Whole-ensemble changes for a day \u2014 swap blocks, combine into one room, change time or room, or cancel. Members see a red banner automatically.',
-    ensembles:     'Create ensembles and open any ensemble\u2019s hub \u2014 schedule, repertoire, and documents.',
-    documents:     'Handbooks, forms, and files for members.',
-    requests:      'What players have asked the office for \u2014 time off from a service, or a part. Approving time off marks them excused on that service\u2019s roll; either answer is sent to the player in their Hub messages.',
-    announcements: 'Post news for members \u2014 for everyone or per ensemble. Urgent posts show as a red banner.',
-    messages:      'Everything the office says to players \u2014 answer their messages, write to everyone, a section or one player and see who each email reached, add a chat link for each section, and read the public Contact Us form.',
-    signups:       'Sign-ups and registrations \u2014 anything members fill out. On a form open to anyone with the link they type their name, answer your questions, and sign. You get a spreadsheet and the signed forms.',
+    today:         'Your day at a glance: everything happening today, and what is coming up.',
+    scheduleSwap:  'Whole-ensemble changes for a day: swap blocks, combine into one room, change time or room, or cancel. Players see a red banner automatically.',
+    ensembles:     'Create ensembles and open any ensemble\u2019s hub: schedule, repertoire and documents.',
+    documents:     'Handbooks, forms and files for players.',
+    requests:      'What players have asked the office for: time off from a call, or a part. Approving time off marks them excused on that call\u2019s roll, and either answer is sent to the player in their Hub messages.',
+    announcements: 'Post news for players, for everyone or per ensemble. Urgent posts show as a red banner.',
+    messages:      'Everything the office says to players: answer their messages, write to everyone, a section or one player and see who each email reached, add a chat link for each section, and read the public Contact Us form.',
+    signups:       'Sign-ups and registrations: anything players fill out. On a form open to anyone with the link they type their name, answer your questions, and sign. You get a spreadsheet and the signed forms.',
     directors:     'Who can sign in and at what level. Tap the pencil to edit roles and assigned ensembles.',
   } : {}),
 };
@@ -480,8 +480,13 @@ export default function DirectorApp() {
   // shell at all (see the AuthGate render-prop below).
   const isOwner = me ? hasDirectorRole(me, 'owner') : false;
   const showMyLessons = !!me && isStaffMember(me) && hasDirectorRole(me, 'teacher');
+  // One orchestra (personnel orgs): no list of one. The Ensembles accordion
+  // below folds to a plain row in Library, so a second can still be added.
+  const oneOrchestra = __ORG_PERSONNEL__ && highSchoolEnsembles(ensembles).length <= 1;
   const shellNavGroups = __ORG_PERSONNEL__
-    ? navGroups(showMyLessons).map(g => ({ ...g, items: g.items.filter(i => scopedTab(me, i.id) === i.id) })).filter(g => g.items.length)
+    ? navGroups(showMyLessons)
+      .map(g => ({ ...g, items: [...g.items, ...(oneOrchestra && g.head === 'Library' ? [{ id: 'ensembles' as const, label: 'Ensembles', Icon: Music }] : [])] }))
+      .map(g => ({ ...g, items: g.items.filter(i => scopedTab(me, i.id) === i.id) })).filter(g => g.items.length)
     : navGroups(showMyLessons);
   // Scheduled URGENT posts queue their Teams/email relay when their moment
   // passes — swept from here so any open director session fires it, not just
@@ -556,7 +561,7 @@ export default function DirectorApp() {
   // have had no door to the Classes tab and so no way to create its first one.
   // An adult orchestra (#personnel) has Ensembles alone: Classes and College
   // are school groupings, and their tabs are not in its shell at all.
-  const groupAccordions: DirNavGroupSpec[] = __ORG_PERSONNEL__ && scopedTabs(me) ? [] : [
+  const groupAccordions: DirNavGroupSpec[] = __ORG_PERSONNEL__ && (scopedTabs(me) || oneOrchestra) ? [] : [
     ...([{
       key: 'ensembles',
       label: 'Ensembles',
@@ -647,7 +652,7 @@ export default function DirectorApp() {
             <span>{__ORG_PERSONNEL__ ? panelName(me) : 'Director Panel'}</span>
             <span className="dir-panel-banner-sub">
               {__ORG_PERSONNEL__
-                ? '· editing area — the member side shows what you set here'
+                ? '· editing area. Players see what you set here.'
                 : '· editing area — the student side shows what you set here'}
             </span>
           </div>

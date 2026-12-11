@@ -5,6 +5,8 @@ import { auth } from '../firebaseAuth';
 import { ORG } from '../../org';
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PRIVACY_PATH, inAppBrowser, normaliseEmail, readSetupLink } from '../../shared/passwordSetupLink';
 import { completePasswordSetup, requestPasswordLink } from '../passwordSetupClient';
+// The player's type scale: Larger Text reaches this screen too.
+import '../member/memberScale.css';
 
 /**
  * The signed-out screen of a PERSONNEL org (#member-sign-in): players sign in
@@ -128,15 +130,15 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
   }
 
   const form: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 12, width: '100%', maxWidth: 340, textAlign: 'left' };
-  const text: React.CSSProperties = { fontSize: 14, maxWidth: 340, textAlign: 'center' };
+  const text: React.CSSProperties = { fontSize: 'var(--m-15)', maxWidth: 340, textAlign: 'center' };
   // .dir-btn is flex: 1 for button rows; in this column it must keep its own height.
   const btn: React.CSSProperties = { flex: 'none' };
   // 16px or larger, or an iPhone zooms the page when a box is tapped.
-  const box: React.CSSProperties = { fontSize: 16 };
+  const box: React.CSSProperties = { fontSize: 'max(16px, var(--m-16))' };
   const alertText: React.CSSProperties = { ...text, color: '#b91c1c', margin: 0 };
   // A 44px row, so the box is easy to hit with a thumb.
   const showRow = (
-    <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, fontSize: 14, cursor: 'pointer' }}>
+    <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, fontSize: 'var(--m-15)', cursor: 'pointer' }}>
       <input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} style={{ width: 20, height: 20, margin: 0 }} />
       Show password
     </label>
@@ -150,13 +152,13 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
   );
 
   return (
-    <div className="dir-auth">
+    <div className="dir-auth dir-member-auth">
       <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
       <h1>{ORG.appName}</h1>
       {mode === 'signin' && (
         <div style={{ display: 'grid', gap: 8, maxWidth: 340 }}>
-          <p style={{ ...text, fontSize: 16, color: 'var(--dir-text)' }}>The {ORG.orgFullName}.</p>
-          <p style={text}>This is the private hub for {ORG.orgShortName} musicians and staff: rehearsals, music, and messages. Please sign in.</p>
+          <p style={{ ...text, fontSize: 'var(--m-16)', color: 'var(--dir-text)' }}>The {ORG.orgFullName}.</p>
+          <p style={text}>This is the private hub for {ORG.orgShortName} players and the office: calls, music and messages. Please sign in.</p>
         </div>
       )}
 
@@ -194,7 +196,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
         </form>
       ) : (
         <form style={form} onSubmit={signInWithPassword}>
-          <p style={text}>Musicians: your calls, your parts, your contract and your pay.</p>
+          <p style={text}>Players: your calls, your parts, your contract and your pay.</p>
           <label className="dir-field"><span className="dir-label">Email</span>
             <input className="dir-input" style={box} type="email" name="username" autoComplete="username" value={typedEmail} onChange={e => setTypedEmail(e.target.value)} required />
           </label>
@@ -210,15 +212,15 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
 
       {mode === 'signin' && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, borderTop: '1px solid var(--dir-border)', paddingTop: 16, width: '100%', maxWidth: 340 }}>
-          <p style={{ ...text, fontSize: 13 }}>Office and staff only. Musicians: use your email and password above.</p>
+          <p style={{ ...text, fontSize: 'var(--m-13)' }}>Office only. Players: use your email and password above.</p>
           <button className="dir-google-btn" type="button" onClick={onGoogle}>Sign in with Google</button>
           {googleError && <p role="alert" style={alertText}>{googleError}</p>}
         </div>
       )}
-      <p style={{ ...text, fontSize: 13 }}>
+      <p style={{ ...text, fontSize: 'var(--m-13)' }}>
         Questions? <a href={`mailto:${ORG.contactEmail}`} style={{ color: 'var(--dir-text)' }}>{ORG.contactEmail}</a>
       </p>
-      <p style={{ ...text, fontSize: 13 }}>
+      <p style={{ ...text, fontSize: 'var(--m-13)' }}>
         <Link to={`/${PRIVACY_PATH}`} style={{ color: 'var(--dir-text)' }}>What the Hub keeps about you</Link>
       </p>
     </div>

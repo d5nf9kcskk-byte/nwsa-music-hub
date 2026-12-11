@@ -197,7 +197,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
     const n = Number(window.prompt(`Go to page (1 to ${pages})`, String(page)));
     if (Number.isInteger(n) && n >= 1 && n <= pages) setPage(n);
   };
-  const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 15, fontWeight: 700 };
+  const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 };
 
   const zone: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
 

@@ -7,7 +7,7 @@ import { usePersonnel } from '../hooks/usePersonnel';
 import { useContracts } from '../hooks/useContracts';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { todayStr, addDays, toDateStr, parseDate, formatTimeRange } from '../utils';
-import { displayName } from '../../shared/personName';
+import { lastFirst } from '../../shared/personName';
 import { byScoreSectionSeat, byWhen, isRollMark } from './personnelOrder';
 import { ServiceRoll } from './ServiceAttendanceSheet';
 import type { DirNavigate } from '../types-nav';
@@ -105,7 +105,7 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
           </div>
           <div className="dir-page-body">
             <div className="dir-att-summary" style={{ borderRadius: 10 }}>
-              {services.length === 0 ? 'No services on this day.'
+              {services.length === 0 ? 'No calls on this day.'
                 : totalOut === 0 ? 'Nobody marked out (unmarked means here).'
                   : <><strong>{totalOut}</strong> marked</>}
             </div>
@@ -129,8 +129,8 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
                       onClick={() => onNavigate('personnel', { studentId: p.id })}
                     >
                       <div className="dir-sub-info">
-                        <div className="dir-sub-name">{displayName(p.name)}</div>
-                        <div className="dir-sub-instr">{[p.section ?? p.instrument, p.seat != null ? `Seat ${p.seat}` : null].filter(Boolean).join(' · ')}</div>
+                        <div className="dir-sub-name">{lastFirst(p.name)}</div>
+                        <div className="dir-sub-instr">{[p.section ?? p.instrument, p.seat != null ? `Chair ${p.seat}` : null].filter(Boolean).join(' · ')}</div>
                       </div>
                       <span className={`dir-status-badge ${BADGE[r.status as keyof typeof BADGE]}`}>{r.status}</span>
                     </button>

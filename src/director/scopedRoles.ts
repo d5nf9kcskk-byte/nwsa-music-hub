@@ -89,9 +89,10 @@ export function scopedRoleLabels(d: RoleDoc, base: string): string {
   return [base, ...scopedRolesOf(d).map(r => SCOPED_ROLE_LABEL[r])].filter(Boolean).join(' · ');
 }
 
-/** The panel badge: "Librarian Panel", "Personnel Panel", or "Admin Panel"
- *  for an Admin and anyone not limited to a scoped role. */
+/** The panel badge: "Office" for an Admin and anyone not limited to a
+ *  scoped role, else "Office · Librarian" and the like. The staff side is the
+ *  Office, the word the player page uses for it too. */
 export function panelName(d: RoleDoc): string {
   const rs = d && !isAdmin(d) ? scopedRolesOf(d) : [];
-  return `${rs.length ? rs.map(r => SCOPED_ROLE_LABEL[r]).join(' · ') : 'Admin'} Panel`;
+  return ['Office', ...rs.map(r => SCOPED_ROLE_LABEL[r])].join(' · ');
 }
