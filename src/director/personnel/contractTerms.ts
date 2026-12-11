@@ -1,5 +1,6 @@
 import type { Contract, ContractTemplate } from '../types.ts';
 import { formatCents, basisSuffix, contractTotalCents } from './contractMoney.ts';
+import { displayName } from '../../shared/personName.ts';
 
 /**
  * Contract prose for the paid roster (#personnel): the `{{placeholder}}`
@@ -23,7 +24,7 @@ import { formatCents, basisSuffix, contractTotalCents } from './contractMoney.ts
 /** The tokens the resolver understands, with the help text the editor shows. */
 export const CONTRACT_TOKENS: { token: string; meaning: string }[] = [
   { token: '{{orgName}}',   meaning: 'the organization’s full name' },
-  { token: '{{name}}',      meaning: 'the person’s name as stamped on the contract' },
+  { token: '{{name}}',      meaning: 'the person’s name, first name first' },
   { token: '{{position}}',  meaning: 'the contracted position, e.g. Principal' },
   { token: '{{section}}',   meaning: 'the contracted section, e.g. Violin I' },
   { token: '{{seat}}',      meaning: 'the contracted seat number' },
@@ -71,7 +72,8 @@ export function resolveContractTokens(
   const total = contractTotalCents(c);
   const values: Record<string, string | undefined> = {
     orgName: orgName,
-    name: c.personnelName,
+    // Rosters store "Chen, Grace"; a sentence reads "Grace Chen".
+    name: c.personnelName ? displayName(c.personnelName) : undefined,
     position: c.position || undefined,
     section: c.section || undefined,
     seat: c.seat != null ? String(c.seat) : undefined,
