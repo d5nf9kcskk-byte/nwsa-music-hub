@@ -11,8 +11,9 @@
  *                   staff upload until it has made the person's record, so
  *                   uploads need it. Re-exported unchanged from index.ts.
  *   passwordSetup   a player's invitation and own password (#member-sign-in).
- *   memberHome      a player's own roster row, contracts, payments and extra seats, as a
- *                   projection (src/shared/memberView.ts).
+ *   memberHome      a player's own roster row, contracts, payments, extra seats and
+ *                   the calls they are excused from, as a projection
+ *                   (src/shared/memberView.ts).
  *   memberPart      one of a player's own parts, as bytes (memberPart.ts):
  *                   Storage members/parts/** is staff-only (#parts-guard).
  *   memberContractAccept  a player accepts their own Sent contract
@@ -365,7 +366,7 @@ export const memberHome = https.onRequest(async (req, res) => {
   try {
     if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
     const db = getFirestore();
-    const [person, contact, contracts, payments, concerts] = await Promise.all([
+    const [person, contact, contracts, payments, concerts, marks] = await Promise.all([
       db.doc(`personnel/${personnelId}`).get(),
       db.doc(`personnelContacts/${personnelId}`).get(),
       db.collection('contracts').where('personnelId', '==', personnelId).get(),
@@ -375,12 +376,15 @@ export const memberHome = https.onRequest(async (req, res) => {
       // ponytail: whole collection (a season is a few dozen docs); scope by
       // date if it ever grows past a few hundred.
       db.collection('concertPersonnel').get(),
+      // Their own roll marks, for "Time off approved" on a call
+      // (#time-off-mark); memberView keeps only the Excused ones' event ids.
+      db.collection('serviceAttendance').where('personnelId', '==', personnelId).get(),
     ]);
     const docs = (q: typeof contracts) => q.docs.map(d => ({ id: d.id, data: d.data() }));
     // The concerts' principals' roster rows (#section-principal), read as
     // memberPart reads them (principalRows), so the page and the part agree.
     const view = memberView(personnelId, person.data(), contact.data(), docs(contracts), docs(payments), docs(concerts),
-      await principalRows(db, concerts.docs, personnelId));
+      await principalRows(db, concerts.docs, personnelId), docs(marks));
     res.status(200).json({ ok: true, view });
   } catch (err) {
     console.error('memberHome failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');

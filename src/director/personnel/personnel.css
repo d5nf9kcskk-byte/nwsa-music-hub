@@ -514,3 +514,6 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 @media screen and (pointer: coarse) {
   .pm-tick { min-width: 44px; min-height: 44px; }
 }
+
+/* A contract's calls on its sheet (#contract-calls), one line each. */
+.dir-contract-call { padding: 2px 0; font-size: 13px; }

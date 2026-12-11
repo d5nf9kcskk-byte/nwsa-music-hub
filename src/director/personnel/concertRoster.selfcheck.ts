@@ -9,7 +9,7 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, type BookEntry } from './concertRoster.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat } from './doubling.ts';
 import type { CalendarEvent, Contract, Personnel } from '../types.ts';
@@ -86,6 +86,17 @@ assert(contractReachNote({ ...bare, status: 'Void' }, cal) === null, 'a void con
   const off = cal.map(e => (e.id === 'party' ? e : { ...e, status: 'Cancelled' as const }));
   assert(contractReachNote(k('nyc-off', { eventIds: ['nyc'] }), off) === 'Every call on this contract is cancelled.', 'a contract whose every service is cancelled says so');
   assert(contractReachNote(k('nyc-half', { eventIds: ['nyc'] }), [{ ...cal[0], status: 'Cancelled' as const }, cal[1]]) === null, 'one live service on it is enough');
+}
+// 4c. A contract's own calls (#contract-calls): calledIds given the events, in
+//     the order they happen, a concert contract's rehearsal included, a
+//     cancelled call kept, a Void contract none.
+{
+  const cal2 = [cal[1], { ...cal[0], startTime: '19:00' }, cal[2], { id: 'reh2', date: '2026-12-30', ensembleIds: ['orch'], type: 'Rehearsal' as const, startTime: '10:00', status: 'Cancelled' as const }];
+  const ids = (c: Contract) => contractCalls(c, cal2).map(e => e.id).join();
+  assert(ids(k('nyc-only', { eventIds: ['nyc'] })) === 'reh2,reh,nyc', `a concert contract lists its rehearsals (a cancelled one too) and the concert, by time: ${ids(k('nyc-only', { eventIds: ['nyc'] }))}`);
+  assert(ids(k('party', { eventIds: ['party'] })) === 'party', 'a named service alone');
+  assert(ids(k('void', { eventIds: ['nyc'], status: 'Void' })) === '', 'a void contract lists none');
+  assert(ids(bare) === '', 'a contract naming nothing lists nothing');
 }
 assert(serviceReachNote(contracts, cal[2], cal)?.includes('no orchestra picked'), 'a service for no ensemble reaches no player, and says so');
 assert(serviceReachNote([k('p', { eventIds: ['party'] })], cal[2], cal) === null, 'unless a contract names it');

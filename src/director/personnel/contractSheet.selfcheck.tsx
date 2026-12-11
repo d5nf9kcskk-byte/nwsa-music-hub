@@ -23,12 +23,13 @@ import { ContractPrintSheet, PaymentsSection } from './ContractSheet.tsx';
 import { PayTab, type PlayerCardProps } from './PlayerCard.tsx';
 import { markPaidQuestion, noPaymentNote, removePaymentQuestion, takesPayment } from './contractMoney.ts';
 import { BLANK, STARTER_TEMPLATES, contractQuestion, dressWording, needsAgreement, resolveContractTokens, signedAtText, termText } from './contractTerms.ts';
-import type { Contract, Payment, Personnel } from '../types.ts';
+import type { CalendarEvent, Contract, Payment, Personnel } from '../types.ts';
 import { byScoreSectionSeat, byWhen, defaultService, deletedServiceIds, sectionIsInstrument } from './personnelOrder.ts';
 // The sheet stamps the org's own name; resolve the expected text with the
 // same one rather than a literal, so this check is org-agnostic.
 import { ORG } from '../../org/index.ts';
 import { MEMBER_CONTRACT_KEYS } from '../../shared/memberView.ts';
+import { contractCalls } from './concertRoster.ts';
 import { titleText } from '../../shared/printPopup.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -356,6 +357,32 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
   assert(cardSrc.includes('removePaymentQuestion('), 'card: asks the remove question');
   const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
   assert((mgr.match(/takesPayment\(open(CC|Contract)\)/g) ?? []).length === 2, 'the manager refuses a payment on a contract that takes none, behind both buttons');
+}
+
+// ── The calls a contract covers print under its term, never inside the
+// agreement's own text (#contract-calls) ──
+{
+  const evs = [
+    { id: 'r1', type: 'Rehearsal', title: 'Dress rehearsal', date: '2027-01-02', startTime: '19:00', endTime: '22:00', callTime: '18:30', location: 'Concert Hall', ensembleIds: ['orch'], status: 'Scheduled' },
+    { id: 'k1', type: 'Concert', title: "New Year's Concert", date: '2027-01-03', startTime: '19:30', location: 'Concert Hall', ensembleIds: ['orch'], status: 'Scheduled' },
+    { id: 'x1', type: 'Concert', title: 'Spring Concert', date: '2027-04-10', startTime: '19:30', ensembleIds: ['orch'], status: 'Scheduled' },
+  ] as unknown as CalendarEvent[];
+  const c: Contract = { ...BASE, eventIds: ['k1'], startDate: '2027-01-03', endDate: '2027-01-03', status: 'Sent', termsText: STARTER_TEMPLATES[0].bodyText };
+  const withCalls = textOf(renderToStaticMarkup(<ContractPrintSheet contract={c} calls={contractCalls(c, evs)} />));
+  assert(/Calls Dress rehearsal, Sat, Jan 2, 2027 · Call 6:30 PM · Starts 7:00 PM · Concert Hall New Year's Concert, Sun, Jan 3, 2027 · 7:30 PM · Concert Hall/.test(withCalls),
+    `the printed contract lists its calls, the concert's dress included, with day, time and place: ${withCalls.slice(0, 400)}`);
+  assert(!withCalls.includes('Spring Concert'), 'a concert the contract does not cover is not listed');
+  assert(withCalls.indexOf('Calls ') < withCalls.indexOf(resolveContractTokens(STARTER_TEMPLATES[0].bodyText, c, ORG.orgFullName).split(/\n/)[0].trim()),
+    'the calls sit above the agreement, outside its text');
+  assert(!textOf(render(c)).includes('Calls '), 'with no calendar to read, no Calls line');
+  // A contract older than the player page's year back says its older calls are not listed.
+  const older = textOf(renderToStaticMarkup(<ContractPrintSheet contract={c} calls={contractCalls(c, evs)} callsNote="Calls before Dec 11, 2025 are not listed." />));
+  assert(/Concert Hall Calls before Dec 11, 2025 are not listed\./.test(older), `the note prints after the calls: ${older.slice(0, 400)}`);
+  const sheet = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
+  assert(/<ContractPrintSheet contract=\{c\} calls=\{events && contractCalls\(c, events\)\} \/>/.test(sheet) && /contractCalls\(c, events\)\.map\(e => <div key=\{e\.id\} className="dir-contract-call">\{callLine\(e\)\}<\/div>\)/.test(sheet),
+    'the staff sheet shows the same calls and prints them');
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  assert(/events=\{eventsLoading \? undefined : events\}/.test(mgr), 'the staff sheet gets the calendar once it has loaded');
 }
 
 console.log('contractSheet.selfcheck: ok');

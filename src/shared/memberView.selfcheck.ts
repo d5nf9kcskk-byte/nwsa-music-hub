@@ -357,5 +357,20 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(!isOver({ date: '2026-12-11' }, '2026-12-11', '23:59') && isOver({ date: '2026-12-11', startTime: '19:30' }, '2026-12-11', '19:30'), 'no time: all day; no end: from its start');
 }
 
+// ── The calls a player is excused from (#time-off-mark): their own Excused
+// marks only, as event ids, and nothing else of the roll ──
+{
+  const roll = [
+    { id: 'e1__p1', data: { personnelId: 'p1', eventId: 'e1', status: 'Excused', updatedBy: 'Camille', updatedByRole: 'director', updatedAt: 1 } },
+    { id: 'e2__p1', data: { personnelId: 'p1', eventId: 'e2', status: 'Absent', updatedBy: 'Camille' } },
+    { id: 'e3__p1', data: { personnelId: 'p1', eventId: 'e3', status: 'Late' } },
+    { id: 'e4__p2', data: { personnelId: 'p2', eventId: 'e4', status: 'Excused' } },
+  ];
+  const ex = memberView('p1', undefined, undefined, [], [], [], [], roll).excused;
+  check(JSON.stringify(ex) === '["e1"]', `only the player's own Excused marks, as event ids (got ${JSON.stringify(ex)})`);
+  check(!JSON.stringify(memberView('p1', undefined, undefined, [], [], [], [], roll)).includes('Camille'), 'never who marked it');
+  check(JSON.stringify(memberView('p1', undefined, undefined, [], []).excused) === '[]', 'no marks: excused from nothing');
+}
+
 if (failures) { console.error(`member view self-check: ${failures} failure(s)`); process.exit(1); }
 console.log('member view self-check: ok');

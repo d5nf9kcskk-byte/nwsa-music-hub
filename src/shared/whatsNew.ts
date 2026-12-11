@@ -109,6 +109,24 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'The roll (Personnel → Attendance) has a Finish roll button, and the call then shows who took roll and when.',
       'Edit Event remembers venues: type a venue and its address once, save it, then pick it next time.',
       'Owners and Admins can replace a posted part’s PDF from the piece page. Players with a saved copy see “Updated”.',
+      'On a phone, Personnel’s tools and totals fold behind one Tools button, so the players come first.',
+    ],
+  }] : []),
+  // Calls on the contract, office posts, time off from the call, rehearsal
+  // call time and dress (Dec 2026). Personnel orgs only, folded out of school
+  // builds at build time like the entries below.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-player-calls',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Contracts list their calls, and players see your posts',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'A contract now lists the calls it covers, with day, time and place: on its sheet here, on the player’s page and on the printed copy. A concert contract lists that concert’s rehearsals and dress too. The agreement’s own words are unchanged.',
+      'Your posts in Announcements show on each player’s page under From the office, for everyone or the player’s own orchestra, two at a time.',
+      'Each coming call on a player’s page has an Ask for time off button that opens the request on that call. Once you approve it, the call says Time off approved.',
+      'A rehearsal now has its own Call time and Dress in Edit Event, and the player’s call card shows them.',
     ],
   }] : []),
   // Open forms on the player page (Dec 2026). Personnel orgs only, folded
