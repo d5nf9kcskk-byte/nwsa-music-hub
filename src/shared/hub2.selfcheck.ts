@@ -543,6 +543,15 @@ let ambientLoops = 0;
     assert.equal(pick(onlyPanel, input), null, 'focus already inside the drawer stays where it is');
     assert.equal(pick({ ...onlyPanel, isConnected: false }, body), null, 'a drawer already closed takes nothing');
     assert.equal(pick(el('overlay', [], [el('plain', [])]), body), null, 'nothing focusable: focus is left alone');
+    // A dialog panel is preferred over any other tabindex="-1" element, so
+    // focus never lands on a wrapper; only a drawer with no dialog falls back.
+    const D = ['[role="dialog"]', '[tabindex="-1"]', '[role="dialog"][tabindex="-1"]'];
+    const wrapperFirst = el('overlay', [], [el('wrapper', ['[tabindex="-1"]']), el('dialog', D, [el('inner', ['[tabindex="-1"]'])])]);
+    assert.equal(pick(wrapperFirst, body), 'dialog', 'a wrapper ahead of the dialog does not take the focus');
+    assert.equal(pick(el('dialog', D, [el('inner', ['[tabindex="-1"]'])]), body), 'dialog', 'a drawer that is itself the dialog takes it, not its inner wrapper');
+    assert.equal(pick(el('overlay', [], [el('dialog', ['[role="dialog"]'], [el('inner', ['[tabindex="-1"]'])])]), body), null,
+      'a dialog that cannot take focus leaves it alone rather than send it to an inner wrapper');
+    assert.equal(pick(el('overlay', [], [el('dialog', D, [input])]), body), 'input', 'data-autofocus still comes first');
   }
   // Import Calendar's drawer is a dialog like every other one.
   assert.match(read('../director/schedule/IcsImport.tsx'), /<div className="dir-drawer" ref=\{panelRef\} tabIndex=\{-1\} role="dialog"/,

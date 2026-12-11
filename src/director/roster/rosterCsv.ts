@@ -13,21 +13,31 @@ import type { Student, StudentContact, Guardian, Ensemble } from '../types';
  *  message can name the row the person sees in their spreadsheet. */
 export type CsvRow = string[] & { line: number };
 
+/**
+ * The delimiter: whichever of tab, ";" and "," the first physical line uses
+ * most, counted outside quoted cells only (a heading "Notes; misc" is one
+ * cell). A line with an odd number of quotes has a stray one, which says
+ * nothing about cells, so there every separator counts.
+ */
+export function delimiterOf(text: string): string {
+  const nl = text.indexOf('\n');
+  const head = nl < 0 ? text : text.slice(0, nl);
+  const balanced = (head.split('"').length - 1) % 2 === 0;
+  const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
+  for (let i = 0, quoted = false; i < head.length; i++) {
+    if (balanced && head[i] === '"') quoted = !quoted;
+    else if (!quoted && head[i] in counts) counts[head[i]]++;
+  }
+  return ['\t', ';'].reduce((best, ch) => (counts[ch] > counts[best] ? ch : best), ',');
+}
+
 /** Parse delimited text into rows of string cells. Handles quoted fields with
  *  "" escapes, CRLF, a leading BOM, and auto-detects tab, comma or semicolon
  *  (how Excel saves CSV in much of Europe) from the first line. Blank rows
  *  are dropped, but every row keeps its own row number. */
 export function parseDelimited(text: string): CsvRow[] {
   const s = text.replace(/^\uFEFF/, '');
-  // The delimiter is whichever of tab, ";" and "," the first row uses most,
-  // counted outside quoted cells only (a heading "Notes; misc" is one cell).
-  const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
-  for (let i = 0, quoted = false; i < s.length && (quoted || s[i] !== '\n'); i++) {
-    if (s[i] === '"') quoted = !quoted;
-    else if (!quoted && s[i] in counts) counts[s[i]]++;
-  }
-  const count = (ch: string) => counts[ch];
-  const delim = ['\t', ';'].reduce((best, ch) => (count(ch) > count(best) ? ch : best), ',');
+  const delim = delimiterOf(s);
   const rows: CsvRow[] = [];
   let row: string[] = [];
   let cell = '';

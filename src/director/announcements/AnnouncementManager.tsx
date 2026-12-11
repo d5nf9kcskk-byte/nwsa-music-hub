@@ -17,7 +17,8 @@ import { FileUpload } from '../components/FileUpload';
 import { RichTextArea } from '../components/RichTextArea';
 import { LazyLinkPicker } from '../components/LinkPickerLazy';
 import { reportWriteError, whenQueued } from '../writeStatus';
-import { STALE_ANNOUNCEMENT } from '../hooks/announcementSave';
+import { CHECK_MS, STALE_ANNOUNCEMENT, checksWithServer, deviceOnline } from '../hooks/announcementSave';
+import { shouldProposeWrites } from '../hooks/usePendingActions';
 import { useCurrentDirector } from '../currentDirector';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
 import { backdropClose } from '../../shared/backdropClose';
@@ -386,10 +387,14 @@ function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, on
         publishAt: publishAtValue(),
         createdAt: announcement?.createdAt ?? Date.now(),
       });
-      // A save still out when the form closes (a slow line) can be refused
-      // later, as when someone else saved first: it goes to the save tray
-      // rather than nowhere.
-      if (await whenQueued(save) === 'queued') {
+      // An edit checked against the server waits for its answer (the check
+      // gives up after CHECK_MS) and is never reported as queued, so the form
+      // stays open on a refusal. A new post, a request for approval and an
+      // offline edit may queue. A save still out when the form closes (a slow
+      // line) can be refused later: it goes to the save tray, not nowhere.
+      const checked = !!announcement && !shouldProposeWrites()
+        && checksWithServer(announcement.updatedAt ?? null, deviceOnline());
+      if (await whenQueued(save, checked ? CHECK_MS + 2500 : undefined) === 'queued') {
         void save.catch(e => reportWriteError(e instanceof Error ? e.message : 'An announcement did not save.'));
       }
       onBack();

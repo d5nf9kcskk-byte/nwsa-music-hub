@@ -7,7 +7,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { opensInNewTab, parseRichText, richTextToPlain, safeHref, type RichBlock } from './richTextParse.ts';
+import { linkAttrs, opensInNewTab, parseRichText, richTextToPlain, safeHref, type RichBlock } from './richTextParse.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -218,8 +218,13 @@ assert(safeHref('  https://x.test  ') === 'https://x.test', 'surrounding spaces 
 for (const [h, tab] of [['https://x.test', true], ['HTTP://x.test', true], ['tel:+13055551234', false], ['sms:+1305', false],
   ['mailto:a@b.test', false], ['webcal://x.test/a.ics', false], ['#a', false], ['./a', false]] as const) {
   assert(opensInNewTab(h) === tab, `${h} ${tab ? 'opens' : 'does not open'} a new tab`);
+  const a = linkAttrs(h);
+  assert(a.href === safeHref(h) && (a.target === '_blank') === tab && (a.rel === 'noopener noreferrer') === tab,
+    `linkAttrs(${h}) ${tab ? 'opens a new tab' : 'opens in place'}`);
 }
 assert(safeHref('www.x.test/a') === 'https://www.x.test/a', 'bare www is upgraded to https');
+assert(JSON.stringify(linkAttrs('javascript:alert(1)')) === '{}' && linkAttrs('www.x.test').target === '_blank',
+  'linkAttrs drops a refused address and opens an upgraded www link in a new tab');
 
 // ── Brackets that were never markup stay exactly as typed ────────────────
 assert(flat(parseRichText('[see] (below)')[0]) === '[see] (below)', 'spaced brackets are prose');
@@ -258,15 +263,19 @@ assert(richTextToPlain('[Big](font:georgia) news') === 'Big news', 'font markup 
     return statSync(p).isDirectory() ? walk(p) : p.endsWith('.tsx') ? [p] : [];
   });
   const raw: string[] = [];
+  const tabbed: string[] = [];
   let wrapped = 0;
   for (const f of walk(pub)) {
     readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
       for (const m of line.matchAll(/href=\{(.*)/g)) {
         if (!m[1].startsWith('safeHref(') && !BUILT.some(b => m[1].startsWith(b))) raw.push(`${f.slice(pub.length + 1)}:${i + 1}`);
       }
-      wrapped += (line.match(/href=\{safeHref\(/g) ?? []).length;
+      wrapped += (line.match(/href=\{safeHref\(|\{\.\.\.linkAttrs\(/g) ?? []).length;
+      // A stored address opens a new tab only through linkAttrs (web links only).
+      if (/safeHref\(/.test(line) && /target="_blank"/.test(line)) tabbed.push(`${f.slice(pub.length + 1)}:${i + 1}`);
     });
   }
+  assert(tabbed.length === 0, `stored addresses forced into a new tab (use linkAttrs): ${tabbed.join(', ')}`);
   assert(raw.length === 0, `stored addresses rendered without safeHref(): ${raw.join(', ')}`);
   assert(wrapped >= 20, `only ${wrapped} safeHref() hrefs found on the public site: the scan is broken`);
   const chips = readFileSync(join(pub, 'components/LinkChips.tsx'), 'utf8');

@@ -6,7 +6,7 @@ import { usePublicEvents } from './hooks/usePublicEvents';
 import { useRepertoire } from '../director/hooks/useRepertoire';
 import { useAssignments } from '../director/hooks/useAssignments';
 import { useMinuteTick } from '../director/hooks/useAnnouncements';
-import { todayStr, toDateStr, parseDate, ensembleColor, ensembleDisplayName, assignmentEmoji, musicEnsembles, isPublished, CONCERT_COLOR, ASSIGN_COLOR } from '../director/utils';
+import { toDateStr, parseDate, ensembleColor, ensembleDisplayName, assignmentEmoji, musicEnsembles, isPublished, CONCERT_COLOR, ASSIGN_COLOR } from '../director/utils';
 import { FilterMenu } from '../shared/FilterMenu';
 import type { ConcertAttendance } from '../shared/calendarView';
 import { activeCollegePreset, collegeFilterIds, type CollegeFilterPreset } from '../shared/collegeCalendarFilter';
@@ -60,13 +60,16 @@ export function PublicCalendar() {
   const { assignments } = useAssignments();
   const now = useMinuteTick(); // a scheduled assignment appears the minute it publishes
   const [searchParams, setSearchParams] = useSearchParams();
+  // Today and now from the org's clock (usePastDimming), everywhere on this
+  // page, so "Today", the list and the NOW line agree on a phone in any zone.
+  const { today, nowHM, isPast } = usePastDimming();
 
   const [cursor, setCursor] = useState(() => {
-    const d = parseDate(todayStr());
+    const d = parseDate(today);
     d.setDate(1);
     return d;
   });
-  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [selectedDate, setSelectedDate] = useState(today);
   // Multi-select filters: several ensembles AND several types at once (e.g.
   // Symphony + Camerata, showing Rehearsals + Concerts). Empty === all.
   const [filterEnsembleIds, setFilterEnsembleIds] = useState<string[]>(
@@ -103,9 +106,9 @@ export function PublicCalendar() {
   const onMonthTitleTap = useTapN(2, 800, () => show(daCapoTodayLine(getLang())));
 
   function jumpMonthToToday() {
-    const d = parseDate(todayStr());
+    const d = parseDate(today);
     setCursor(new Date(d.getFullYear(), d.getMonth(), 1));
-    setSelectedDate(todayStr());
+    setSelectedDate(today);
     onMonthTitleTap();
   }
 
@@ -147,8 +150,8 @@ export function PublicCalendar() {
   const visible = useMemo(() => events.filter(e => eventMatchesView(e, viewSpec)), [events, viewSpec]);
 
   const upcoming = useMemo(
-    () => [...visible].filter(e => e.date >= todayStr()).sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99')),
-    [visible],
+    () => [...visible].filter(e => e.date >= today).sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '99').localeCompare(b.startTime ?? '99')),
+    [visible, today],
   );
 
   // Assignments as a parallel calendar stream (due dates). Shown when no type
@@ -166,11 +169,10 @@ export function PublicCalendar() {
   // List view: events and assignment due dates interleaved chronologically.
   type ListItem = { kind: 'event'; e: CalendarEvent; date: string } | { kind: 'assign'; a: (typeof assignments)[0]; date: string };
   const listItems = useMemo<ListItem[]>(() => {
-    const t = todayStr();
     const evs: ListItem[] = upcoming.map(e => ({ kind: 'event' as const, e, date: e.date }));
-    const asg: ListItem[] = visibleAssignments.filter(a => a.dueDate >= t).map(a => ({ kind: 'assign' as const, a, date: a.dueDate }));
+    const asg: ListItem[] = visibleAssignments.filter(a => a.dueDate >= today).map(a => ({ kind: 'assign' as const, a, date: a.dueDate }));
     return [...evs, ...asg].sort((x, y) => x.date.localeCompare(y.date));
-  }, [upcoming, visibleAssignments]);
+  }, [upcoming, visibleAssignments, today]);
   const byDate = useMemo(() => {
     const m: Record<string, CalendarEvent[]> = {};
     for (const e of visible) (m[e.date] ??= []).push(e);
@@ -188,8 +190,6 @@ export function PublicCalendar() {
     return out;
   }, [cursor]);
 
-  // Today and now from the org's clock, so "Today" and the NOW line agree.
-  const { today, nowHM, isPast } = usePastDimming();
   const monthLabel = fmtMonthYear(cursor);
   const weekdays = weekdayInitials();
   const nowIdx = nowLineIndex(

@@ -8,7 +8,7 @@ import { ClampedText } from '../../shared/ClampedText';
 import { tIn, useLang } from '../../shared/i18n';
 import { onStaffShell } from '../../shared/staffShell';
 import { fmtPostedDate } from '../../shared/dates';
-import { safeHref } from '../../shared/richTextParse';
+import { linkAttrs } from '../../shared/richTextParse';
 import { LinkChips } from './LinkChips';
 import { useMinuteTick } from '../../director/hooks/useAnnouncements';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
@@ -89,7 +89,7 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
                   // Full size on the page, and the original a tap away — a
                   // flyer or a screenshot of audition times has to be
                   // readable on a phone without downloading anything.
-                  <a key={`${img.url}-${i}`} href={safeHref(img.url)} target="_blank" rel="noopener noreferrer" className="pub-announce-image-link">
+                  <a key={`${img.url}-${i}`} {...linkAttrs(img.url)} className="pub-announce-image-link">
                     <img src={img.url} alt={img.name} className="pub-announce-image" loading="lazy" />
                   </a>
                 ))}
@@ -98,7 +98,7 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
             {downloads.length ? (
               <div className="pub-announce-files">
                 {downloads.map((f, i) => (
-                  <a key={`${f.url}-${i}`} href={safeHref(f.url)} target="_blank" rel="noopener noreferrer" className="pub-announce-file">
+                  <a key={`${f.url}-${i}`} {...linkAttrs(f.url)} className="pub-announce-file">
                     <Paperclip size={12} />
                     <span className="pub-announce-file-name">{f.name}</span>
                     <span className="pub-announce-file-size">{fileSize(f.size)}</span>

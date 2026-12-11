@@ -33,7 +33,8 @@ export function capDetails(text: string, link: string, max = GOOGLE_DETAILS_MAX)
   if (text.length <= max) return text;
   const tail = `…\n\nThe rest is on the Hub: ${link}`;
   const room = Math.max(0, max - tail.length);
-  const cut = text.slice(0, room);
+  // Never half of an emoji: a cut after a lone high surrogate drops it.
+  const cut = text.slice(0, room).replace(/[\uD800-\uDBFF]$/, '');
   const space = cut.search(/\s\S*$/); // end on a whole word when there is one
   return (space > room / 2 ? cut.slice(0, space) : cut).trimEnd() + tail;
 }

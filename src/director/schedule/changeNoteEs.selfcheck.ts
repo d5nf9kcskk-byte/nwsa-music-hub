@@ -167,6 +167,18 @@ for (const f of readdirSync(join(repo, 'config/orgs')).filter(n => n.endsWith('.
   assert(capped.length <= GOOGLE_DETAILS_MAX && capped.endsWith(link) && capped.includes('Moved to 4 PM'), `long Google notes stop at ${GOOGLE_DETAILS_MAX} characters and end with the event's link`);
   assert(/word…\n\nThe rest is on the Hub: /.test(capped), 'a cut ends on a whole word');
   assert(capDetails('short', link) === 'short', 'short notes are left whole');
+  {
+    // An emoji straddling the cut, in one unbroken run (no word end to fall
+    // back on): its high half must not be left behind on its own.
+    const tail = `…\n\nThe rest is on the Hub: ${link}`;
+    const room = 60 - tail.length;
+    const out = capDetails('a'.repeat(room - 1) + '🎻' + 'b'.repeat(100), link, 60);
+    const body = out.slice(0, out.length - tail.length);
+    assert(body === 'a'.repeat(room - 1) && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(out),
+      'a cut through an emoji drops its lone high half');
+    const whole = capDetails('a'.repeat(room - 2) + '🎻' + 'b'.repeat(100), link, 60);
+    assert(whole.startsWith('a'.repeat(room - 2) + '🎻'), 'an emoji that fits is kept whole');
+  }
   assert(capDetails('x'.repeat(GOOGLE_DETAILS_MAX), link) === 'x'.repeat(GOOGLE_DETAILS_MAX), 'notes exactly at the limit are left whole');
   const atc = read('src/public/components/AddToCalendar.tsx');
   assert(/const description = eventDescription\(event\);/.test(atc), 'the .ics file is written from eventDescription with the stored note');

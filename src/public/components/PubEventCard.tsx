@@ -17,7 +17,7 @@ import { hasPartBooks, myPartBook } from '../../shared/partBooks';
 import { audienceEnsembleIds } from '../../shared/requiredAudience';
 import { seniorsExcused } from '../../shared/audienceExcusal';
 import './pubEventCard.css';
-import { safeHref } from '../../shared/richTextParse';
+import { linkAttrs } from '../../shared/richTextParse';
 import { LinkChips } from './LinkChips';
 
 interface Props {
@@ -222,7 +222,7 @@ export function PubEventCard({
                       <Music size={11} /> <span>{p.title}{p.composer ? <span className="pub-event-piece-by"> · {p.composer}</span> : ''}</span>
                     </Link>
                     {myPart && (
-                      <a className="pub-event-mypart" href={safeHref(myPart.url)} target="_blank" rel="noreferrer">
+                      <a className="pub-event-mypart" {...linkAttrs(myPart.url)}>
                         {t('card.myPart')} <ExternalLink size={10} />
                       </a>
                     )}
@@ -249,7 +249,7 @@ export function PubEventCard({
               </button>
             )}
             {myBook ? (
-              <a className="pub-event-program-link" href={safeHref(myBook.url)} target="_blank" rel="noreferrer">
+              <a className="pub-event-program-link" {...linkAttrs(myBook.url)}>
                 <BookOpen size={12} /> {t('card.myBook')} <ExternalLink size={10} />
               </a>
             ) : books && (

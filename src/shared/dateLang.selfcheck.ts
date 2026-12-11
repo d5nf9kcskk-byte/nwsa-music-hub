@@ -155,13 +155,14 @@ console.log('8. the NOW line reads the org clock, today and now alike');
     /const \{ today, now: nowHM \} = orgClock\(ORG\.timezone\);/.test(line) && !/todayStr\(|getHours\(/.test(line));
   const cal = readFileSync(new URL('../public/PublicCalendar.tsx', import.meta.url), 'utf8');
   check('the calendar list takes today from the same clock as the NOW line',
-    /const \{ today, nowHM, isPast \} = usePastDimming\(\);/.test(cal) && !/const today = todayStr\(\);/.test(cal));
+    /const \{ today, nowHM, isPast \} = usePastDimming\(\);/.test(cal) && !/todayStr/.test(cal));
   check('the NOW line sits above a heading that is not today, never under it',
     /const nowAboveHead = i === nowIdx && showHeader && item\.date !== today;/.test(cal)
     && /\{nowAboveHead && <NowLine \/>\}/.test(cal) && /\{i === nowIdx && !nowAboveHead && <NowLine \/>\}/.test(cal));
   const sched = readFileSync(new URL('../public/PublicSchedule.tsx', import.meta.url), 'utf8');
-  check('a student\'s schedule places the NOW line on the same clock',
-    /nowLineIndex\(todayItems\.map\(x => x\.event\), clockToday, nowHM\)/.test(sched));
+  check('a student\'s schedule reads today from the same clock everywhere, the NOW line included',
+    /const \{ today, nowHM, isPast \} = usePastDimming\(\);/.test(sched) && /const \{ today \} = usePastDimming\(\);/.test(sched)
+    && /nowLineIndex\(todayItems\.map\(x => x\.event\), today, nowHM\)/.test(sched) && !/todayStr\(/.test(sched));
 }
 
 if (failures) {

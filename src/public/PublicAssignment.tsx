@@ -17,7 +17,7 @@ import { RichText } from '../shared/richText';
 import { t, useLang } from '../shared/i18n';
 import { fmtShortDate } from '../shared/dates';
 import { formatFileSize } from '../shared/duration';
-import { safeHref } from '../shared/richTextParse';
+import { linkAttrs } from '../shared/richTextParse';
 
 /**
  * One assignment, on its own page (#assignment-page).
@@ -182,7 +182,7 @@ export function PublicAssignment() {
             <Paperclip size={15} /> {t('assign.files')}
           </h2>
           {attachments.map(f => (
-            <a key={f.url} className="pub-assign-file" href={safeHref(f.url)} target="_blank" rel="noreferrer">
+            <a key={f.url} className="pub-assign-file" {...linkAttrs(f.url)}>
               <Download size={14} />
               <span className="pub-assign-file-name">{f.name}</span>
               {f.size > 0 && <span className="pub-assign-file-size">{formatFileSize(f.size)}</span>}
@@ -192,7 +192,7 @@ export function PublicAssignment() {
       )}
 
       {assignment.formUrl && (
-        <a className="pub-assign-form-btn" href={safeHref(assignment.formUrl)} target="_blank" rel="noreferrer">
+        <a className="pub-assign-form-btn" {...linkAttrs(assignment.formUrl)}>
           📝 {t('misc.openExamForm')}
         </a>
       )}

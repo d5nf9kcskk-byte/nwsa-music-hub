@@ -9,7 +9,7 @@ import type { Announcement, Attachment } from '../types';
 import { proposeWrite } from './usePendingActions';
 import { FIXTURES_ON } from './fixtures';
 import { ADULT_ANNOUNCEMENTS } from './fixturesAdult';
-import { saveAnnouncementEdit } from './announcementSave';
+import { deviceOnline, saveAnnouncementEdit } from './announcementSave';
 
 // The bare build-time literal, as in DirectorApp.tsx. Only the adult fixture
 // set has announcements, so the fixture line below folds out of a school build.
@@ -101,7 +101,7 @@ export function useAnnouncements() {
         if (go) tx.update(ref, payload);
         return go;
       }),
-    }, expectUpdatedAt, typeof navigator === 'undefined' || navigator.onLine !== false);
+    }, expectUpdatedAt, deviceOnline());
     for (const url of dropped) void deleteStoredFile(url);
   }
 

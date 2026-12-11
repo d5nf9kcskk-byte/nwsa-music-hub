@@ -16,7 +16,7 @@
  */
 import { planPersonnelImport, draftContractFor } from './importPlan.ts';
 import { rosterCsv } from './personnelCsv.ts';
-import { parseDelimited } from '../roster/rosterCsv.ts';
+import { delimiterOf, parseDelimited } from '../roster/rosterCsv.ts';
 import type { Personnel } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -216,6 +216,12 @@ assert(planPersonnelImport('Name,"Notes; misc"\n"Whitlock, Ada","a; b"\n', []).p
 {
   const rows = parseDelimited('Name,"a; b; c"\nAda,x\n');
   assert(rows[0].length === 2 && rows[0][1] === 'a; b; c' && rows[1].join('|') === 'Ada|x', `Name,"a; b; c" is a comma file, got: ${JSON.stringify(rows)}`);
+  // One stray quote on the heading row cannot hide its separators: the
+  // count stops at the first line, and an odd quote count counts them all.
+  assert(delimiterOf('Name;Instru"ment;Email\nAda;Flute;a@x.test\n') === ';', 'a semicolon heading with a stray quote is still a semicolon file');
+  assert(delimiterOf('"Name;Instrument;Email\nAda;Flute;a@x.test\n') === ';', 'a stray quote at the start of the heading does not zero the count');
+  assert(delimiterOf('Name;Email\n"Ada, with a comma, and, more, commas"\n') === ';', 'the count reads the first line only');
+  assert(delimiterOf('Name,"a; b; c"') === ',', 'a one-line file with a quoted cell');
   const tabs = parseDelimited('Name\t"x, y, z"\nAda\tq\n');
   assert(tabs[0].length === 2 && tabs[0][1] === 'x, y, z', 'a tab file with commas inside a quoted heading stays a tab file');
 }

@@ -95,6 +95,14 @@ export function opensInNewTab(href: string): boolean {
   return /^https?:/i.test(href);
 }
 
+/** href, target and rel for a stored address (a part, a file, a form): vetted
+ *  by safeHref, and only a web link opens a new tab. A call, a text, an
+ *  email, a calendar subscription or an in-app link opens in place. */
+export function linkAttrs(raw: string): { href?: string; target?: '_blank'; rel?: string } {
+  const href = safeHref(raw);
+  return href && opensInNewTab(href) ? { href, target: '_blank', rel: 'noopener noreferrer' } : { href };
+}
+
 export interface BracketSpan {
   start: number;
   end: number;

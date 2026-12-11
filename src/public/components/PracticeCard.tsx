@@ -8,7 +8,7 @@ import { t, useLang, getLang } from '../../shared/i18n';
 import { practiceCompleteLine } from '../../shared/whimsy';
 import { fmtShortDate } from '../../shared/dates';
 import './practiceCard.css';
-import { safeHref } from '../../shared/richTextParse';
+import { linkAttrs } from '../../shared/richTextParse';
 
 /**
  * Practice This Week (#12): one card merging what's on the stand at the
@@ -73,7 +73,7 @@ export function PracticeCard({ student, schedule, piecesById, assignments, chart
             <Link to={`/piece/${p.id}`} className="pub-practice-name">
               <Music size={13} /> {p.title}{p.composer ? ` — ${p.composer}` : ''}
             </Link>
-            {part && <a className="pub-practice-part" href={safeHref(part.url)} target="_blank" rel="noreferrer">{t('practice.myPart')}</a>}
+            {part && <a className="pub-practice-part" {...linkAttrs(part.url)}>{t('practice.myPart')}</a>}
           </div>
         );
       })}
@@ -83,7 +83,7 @@ export function PracticeCard({ student, schedule, piecesById, assignments, chart
           <Link to="/assignments" className="pub-practice-name">
             {a.title} — {t('practice.due')} {fmtShortDate(a.dueDate)}
           </Link>
-          {a.formUrl && <a className="pub-practice-part" href={safeHref(a.formUrl)} target="_blank" rel="noreferrer">{t('practice.form')}</a>}
+          {a.formUrl && <a className="pub-practice-part" {...linkAttrs(a.formUrl)}>{t('practice.form')}</a>}
         </div>
       ))}
       {/* Hidden delight (#easter-eggs): finish the list, get a bravo. */}

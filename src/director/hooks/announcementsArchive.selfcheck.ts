@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import type { Announcement } from '../types';
-import { saveAnnouncementEdit, unchangedSince, STALE_ANNOUNCEMENT } from './announcementSave.ts';
+import { saveAnnouncementEdit, unchangedSince, checksWithServer, STALE_ANNOUNCEMENT, CHECK_FAILED, CHECK_MS } from './announcementSave.ts';
 
 function assert(cond: unknown, msg: string): void {
   if (!cond) throw new Error(msg);
@@ -67,21 +67,26 @@ assert(expired.length === 0, 'expired still filtered');
 // reads it, and writes only what saveAnnouncementEdit lets through.
 {
   type Stored = { updatedAt?: number; title: string } | undefined;
-  const run = async (stored: Stored, expected: number | null | undefined, online: boolean, txError?: { code: string }) => {
+  // `delayMs` holds the transaction's answer back, as a dead network does.
+  const run = async (stored: Stored, expected: number | null | undefined, online: boolean, txError?: { code: string }, delayMs = 0, checkMs = 200) => {
     const writes: string[] = [];
     let thrown: unknown;
+    const started = Date.now();
     try {
       await saveAnnouncementEdit({
         update: async () => { writes.push('plain'); },
         transaction: async decide => {
+          if (delayMs) await new Promise(res => setTimeout(res, delayMs));
           if (txError) throw txError;
           const go = decide(stored);
           if (go) writes.push('transaction');
           return go;
         },
-      }, expected, online);
+      }, expected, online, checkMs);
     } catch (e) { thrown = e; }
-    return { writes: writes.join(), thrown };
+    const settledMs = Date.now() - started;
+    if (delayMs) await new Promise(res => setTimeout(res, delayMs + 20)); // let a late transaction finish
+    return { writes: writes.join(), thrown, settledMs };
   };
   let r = await run({ updatedAt: 5, title: 'a' }, 5, true);
   assert(r.writes === 'transaction' && !r.thrown, 'an unchanged copy is saved in the transaction');
@@ -95,10 +100,29 @@ assert(expired.length === 0, 'expired still filtered');
   assert(r.writes === '' && r.thrown instanceof Error && r.thrown.message === STALE_ANNOUNCEMENT, 'a post removed since is refused');
   r = await run({ updatedAt: 9, title: 'b' }, 5, false);
   assert(r.writes === 'plain' && !r.thrown, 'offline the plain update is queued (a transaction needs the server)');
+  const checkFailed = (x: { thrown: unknown }) => x.thrown instanceof Error && x.thrown.message === CHECK_FAILED;
   r = await run({ updatedAt: 9, title: 'b' }, 5, true, { code: 'unavailable' });
-  assert(r.writes === 'plain' && !r.thrown, 'a connection lost mid-save falls back to the queued update');
+  assert(r.writes === '' && checkFailed(r), 'online, a connection lost mid-save is refused, never followed by the plain update');
   r = await run({ updatedAt: 5, title: 'a' }, 5, true, { code: 'permission-denied' });
-  assert(r.writes === '' && (r.thrown as { code?: string }).code === 'permission-denied', 'any other failure is reported, never retried as a plain write');
+  assert(r.writes === '' && checkFailed(r), 'online, any other failure is refused the same way');
+  // A dead network: runTransaction has no limit of its own. The check gives
+  // up at checkMs and refuses; the late transaction may still write, and the
+  // plain update never follows it.
+  r = await run({ updatedAt: 5, title: 'a' }, 5, true, undefined, 600, 150);
+  assert(checkFailed(r) && r.settledMs >= 140 && r.settledMs < 500, `a check that never answers is refused at its limit (${r.settledMs} ms)`);
+  assert(r.writes === 'transaction', 'the late transaction is the only write; no plain update follows it');
+  r = await run({ updatedAt: 5, title: 'a' }, 5, true, undefined, 50, 150);
+  assert(!r.thrown && r.writes === 'transaction', 'a slow check that answers in time saves');
+  assert(CHECK_MS === 10_000 && checksWithServer(5, true) && checksWithServer(null, true)
+    && !checksWithServer(5, false) && !checksWithServer(undefined, true), 'an edit is checked (10 s limit) only online and only with an opened copy');
+  // The form waits past the check's limit for a checked edit, so the check
+  // always settles first: a refusal stays in the open form and a checked
+  // edit is never reported as queued.
+  const managerSrc = readFileSync(new URL('../announcements/AnnouncementManager.tsx', import.meta.url), 'utf8');
+  assert(/const checked = !!announcement && !shouldProposeWrites\(\)\s*&& checksWithServer\(announcement\.updatedAt \?\? null, deviceOnline\(\)\);\s*if \(await whenQueued\(save, checked \? CHECK_MS \+ 2500 : undefined\) === 'queued'\)/.test(managerSrc),
+    'the form waits for a checked edit longer than the check can take');
+  const hookSrc = readFileSync(new URL('./useAnnouncements.ts', import.meta.url), 'utf8');
+  assert(/\}, expectUpdatedAt, deviceOnline\(\)\);/.test(hookSrc), 'the hook and the form read the connection the same way');
   r = await run({ updatedAt: 9, title: 'b' }, undefined, true);
   assert(r.writes === 'plain', 'archive and restore (no expected copy) use the plain update');
   assert(unchangedSince({ updatedAt: 5 }, 5) && !unchangedSince({}, 5) && unchangedSince({}, null), 'unchangedSince compares updatedAt, absent as null');
