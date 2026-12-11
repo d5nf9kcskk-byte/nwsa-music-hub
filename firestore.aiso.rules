@@ -2216,7 +2216,9 @@ service cloud.firestore {
         && request.resource.data.decidedAt is int
         && request.resource.data.decidedBy is string && request.resource.data.decidedBy.size() <= 120
         && (!('decisionNote' in request.resource.data) || (request.resource.data.decisionNote is string && request.resource.data.decisionNote.size() <= 1000));
-      allow delete: if isStaff();
+      // Only one still waiting: an answer was told to the player, and an
+      // approved time off's Excused mark is on the roll.
+      allow delete: if isStaff() && resource.data.status == 'pending';
     }
     function memberRequestOk(d) {
       return d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'eventId', 'pieceId', 'label', 'note', 'submittedAt', 'status'])

@@ -36,7 +36,7 @@ import { servePart } from './memberPart.ts';
 import { playerBindingStore } from './playerBinding.ts';
 import type { BindDeps } from './googleBinding.ts';
 import { DAILY_CAP } from './memberMail.ts';
-import { MIN_PASSWORD_LENGTH, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
+import { MIN_PASSWORD_LENGTH, inAppBrowser, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
 
 let failures = 0;
 function check(cond: unknown, msg: string) {
@@ -255,6 +255,24 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
   const back = readSetupLink(new URL(link).hash);
   check(back?.token === 'abc_DEF-123456789012345' && back.email === 'pat+x@school.test', 'and the page reads the same link back');
   check(readSetupLink('') === null && readSetupLink('#setup=short') === null && readSetupLink('#setup=has spaces in it, quite long') === null, 'anything that is not a token is not a link');
+  // Opened inside a mail or chat app's own browser: the sign-in screen says
+  // which browser to open instead; never in Safari, Chrome or the Home Screen app.
+  const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+  const DROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko)';
+  const inApp = ([
+    [`${IOS} Version/18.1 Mobile/15E148 Safari/604.1`, false, ''], // Safari
+    [`${IOS} CriOS/131.0 Mobile/15E148 Safari/604.1`, false, ''], // Chrome on iPhone
+    [`${IOS} Mobile/15E148`, true, ''], // the Home Screen app
+    [`${IOS} Mobile/15E148`, false, 'Safari'], // an app's own web view
+    [`${IOS} Mobile/15E148 [FBAN/FBIOS;FBAV/490.0]`, false, 'Safari'],
+    [`${IOS} GSA/350.0 Mobile/15E148 Safari/604.1`, false, 'Safari'], // the Google app
+    [`${DROID} Chrome/131.0 Mobile Safari/537.36`, false, ''], // Chrome
+    [`Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0 Mobile Safari/537.36`, false, 'Chrome'],
+    ['Mozilla/5.0 (Macintosh; Intel Mac OS X 15_1) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15', false, ''],
+  ] as const).filter(([ua, standalone, want]) => inAppBrowser(ua, standalone) !== want);
+  check(!inApp.length, `in-app browsers are named, real browsers are not (wrong: ${inApp.map(([ua]) => ua.slice(-40)).join(' | ')})`);
+  const signInSrc = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../src/director/components/MemberSignIn.tsx'), 'utf8');
+  check(/inAppBrowser\(navigator\.userAgent,/.test(signInSrc), 'the sign-in screen asks inAppBrowser()');
   const mail = buildSetupMail(PAT, link, EXAMPLE_ORG);
   check(mail.message.text.includes(link) && mail.message.html.includes('#setup=abc_DEF-123456789012345'), 'the email carries the link in both forms');
   check(/Nothing has changed/.test(mail.message.text), 'and says nothing has changed unless the link is used');

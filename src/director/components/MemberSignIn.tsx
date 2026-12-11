@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../firebaseAuth';
 import { ORG } from '../../org';
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, normaliseEmail, readSetupLink } from '../../shared/passwordSetupLink';
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, inAppBrowser, normaliseEmail, readSetupLink } from '../../shared/passwordSetupLink';
 import { completePasswordSetup, requestPasswordLink } from '../passwordSetupClient';
 
 /**
@@ -37,6 +37,9 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
   const [typedEmail, setTypedEmail] = useState(justSetEmail);
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
+  // "Show password": the password boxes show what is typed, and choosing a
+  // password then needs it typed once.
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(justSetEmail() ? 'Your password is set. Sign in with it now.' : '');
   const [error, setError] = useState('');
@@ -72,7 +75,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
     // up before it looks at the password, so a refused password costs the link.
     if (password.length < MIN_PASSWORD_LENGTH) { setError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`); return; }
     if (password.length > MAX_PASSWORD_LENGTH) { setError(`Use at most ${MAX_PASSWORD_LENGTH} characters.`); return; }
-    if (password !== again) { setError('The two passwords are not the same.'); return; }
+    if (!show && password !== again) { setError('The two passwords are not the same.'); return; }
     if (link && normaliseEmail(password) === link.email) { setError('Your email address cannot be your password.'); return; }
     setBusy(true);
     const answer = await completePasswordSetup(link?.token ?? '', password);
@@ -119,7 +122,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
     const answer = await requestPasswordLink(normaliseEmail(typedEmail));
     setBusy(false);
     if (!answer.ok) { setError(answer.message ?? 'That did not reach the Hub.'); return; }
-    setNote(`If ${normaliseEmail(typedEmail)} is on the roster, a link is on its way. It works once, for one hour. Look in junk mail too.`);
+    setNote(`If ${normaliseEmail(typedEmail)} is on the roster, a link is on its way. It works once, for one hour. Look in junk mail too. Nothing after a few minutes? The office may have a different address for you. Write to ${ORG.contactEmail}.`);
     setMode('signin');
   }
 
@@ -129,6 +132,21 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
   const btn: React.CSSProperties = { flex: 'none' };
   // 16px or larger, or an iPhone zooms the page when a box is tapped.
   const box: React.CSSProperties = { fontSize: 16 };
+  const alertText: React.CSSProperties = { ...text, color: '#b91c1c', margin: 0 };
+  // A 44px row, so the box is easy to hit with a thumb.
+  const showRow = (
+    <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, fontSize: 14, cursor: 'pointer' }}>
+      <input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} style={{ width: 20, height: 20, margin: 0 }} />
+      Show password
+    </label>
+  );
+  // Above the button it is about, where a phone keyboard does not cover it.
+  const errorLine = error && <p role="alert" style={alertText}>{error}</p>;
+  const openIn = inAppBrowser(navigator.userAgent, window.matchMedia?.('(display-mode: standalone)').matches
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true);
+  const openInLine = openIn && (mode === 'signin' || mode === 'choose') && (
+    <p role="note" style={{ ...text, color: 'var(--dir-text)', fontWeight: 600 }}>Open this page in {openIn} first to stay signed in.</p>
+  );
 
   return (
     <div className="dir-auth">
@@ -141,17 +159,24 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
         </div>
       )}
 
+      {openInLine}
+      {note && <p role="status" style={text}>{note}</p>}
+
       {mode === 'choose' && link ? (
         <form style={form} onSubmit={choosePassword}>
           <p style={text}>Choose your password. Use at least {MIN_PASSWORD_LENGTH} characters; a phrase is easiest to remember.</p>
           {/* For the password manager only: it pairs the new password with this address. */}
           <input type="email" name="username" autoComplete="username" readOnly hidden value={link.email} />
           <label className="dir-field"><span className="dir-label">New password</span>
-            <input className="dir-input" style={box} type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} required />
+            <input className="dir-input" style={box} type={show ? 'text' : 'password'} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} required />
           </label>
-          <label className="dir-field"><span className="dir-label">The same again</span>
-            <input className="dir-input" style={box} type="password" autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} required />
-          </label>
+          {!show && (
+            <label className="dir-field"><span className="dir-label">Type it again</span>
+              <input className="dir-input" style={box} type="password" autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} required />
+            </label>
+          )}
+          {showRow}
+          {errorLine}
           <button style={btn} className="dir-btn dir-btn-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save my password'}</button>
           <button style={btn} className="dir-btn dir-btn-ghost" type="button" onClick={() => leaveChoose('signin')}>I already have a password: sign in</button>
           <button style={btn} className="dir-btn dir-btn-ghost" type="button" onClick={() => leaveChoose('reset')}>Email me a new link</button>
@@ -162,6 +187,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
           <label className="dir-field"><span className="dir-label">Email</span>
             <input className="dir-input" style={box} type="email" autoComplete="username" value={typedEmail} onChange={e => setTypedEmail(e.target.value)} required />
           </label>
+          {errorLine}
           <button style={btn} className="dir-btn dir-btn-primary" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Email me the link'}</button>
           <button style={btn} className="dir-btn dir-btn-ghost" type="button" onClick={() => { setError(''); setMode('signin'); }}>Back to sign in</button>
         </form>
@@ -172,20 +198,20 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
             <input className="dir-input" style={box} type="email" name="username" autoComplete="username" value={typedEmail} onChange={e => setTypedEmail(e.target.value)} required />
           </label>
           <label className="dir-field"><span className="dir-label">Password</span>
-            <input className="dir-input" style={box} type="password" name="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
+            <input className="dir-input" style={box} type={show ? 'text' : 'password'} name="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
           </label>
+          {showRow}
+          {errorLine}
           <button style={btn} className="dir-btn dir-btn-primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
           <button style={btn} className="dir-btn dir-btn-ghost" type="button" onClick={() => { setError(''); setNote(''); setMode('reset'); }}>Set up or reset my password</button>
         </form>
       )}
 
-      {note && <p role="status" style={text}>{note}</p>}
-      {(error || googleError) && <p role="alert" style={{ ...text, color: '#b91c1c' }}>{error || googleError}</p>}
-
       {mode === 'signin' && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, borderTop: '1px solid var(--dir-border)', paddingTop: 16, width: '100%', maxWidth: 340 }}>
-          <p style={{ ...text, fontSize: 13 }}>Office and staff</p>
+          <p style={{ ...text, fontSize: 13 }}>Office and staff only. Musicians: use your email and password above.</p>
           <button className="dir-google-btn" type="button" onClick={onGoogle}>Sign in with Google</button>
+          {googleError && <p role="alert" style={alertText}>{googleError}</p>}
         </div>
       )}
       <p style={{ ...text, fontSize: 13 }}>

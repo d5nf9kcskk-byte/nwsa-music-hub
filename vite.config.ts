@@ -132,6 +132,9 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
             ...(authDomain ? [`https://${authDomain}`] : []),
             'https://www.google.com/recaptcha/',
             'https://recaptcha.google.com/recaptcha/',
+            // The parts reader's Print (personnel orgs only) loads the part,
+            // already in memory, into a hidden frame as a blob: URL.
+            ...(personnel ? ['blob:'] : []),
           ].join(' '),
           // The parts reader (#parts-reader, personnel orgs only) runs pdf.js in
           // a worker from the app's own assets/ and nothing else: no blob:, no
@@ -190,6 +193,30 @@ function pdfjsWasm(): Plugin {
  * and stays identical across the 4-hourly cron redeploys, which is what
  * keeps those feed-only deploys from toasting every open tab.
  */
+/**
+ * Personnel builds only: the look's body font, regular and bold, starts
+ * downloading with the page instead of after the app's code, so the text
+ * reflows once rather than once per weight.
+ */
+function fontPreload(): Plugin {
+  return {
+    name: 'personnel-font-preload',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, ctx) {
+        return Object.keys(ctx.bundle ?? {})
+          .filter(f => /plus-jakarta-sans-latin-(400|700)-normal-[\w-]+\.woff2$/.test(f))
+          .map(f => ({
+            tag: 'link',
+            attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `${BASE}${f}`, crossorigin: true },
+            injectTo: 'head' as const,
+          }));
+      },
+    },
+  };
+}
+
 function swStamp(): Plugin {
   return {
     name: 'nwsa-sw-stamp',
@@ -220,6 +247,18 @@ const FAVICON_MIME: Record<string, string> = {
   ico: 'image/x-icon',
 };
 
+// Personnel builds only; the school's index.html never takes these.
+// The frame check: no other site may show the Hub inside its own page
+// (GitHub Pages cannot send a frame-ancestors header). The CSP hashes it
+// like any other inline script.
+const escapeAttr = (v: string) => v.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+const PERSONNEL_HEAD =
+  `<meta name="description" content="${escapeAttr(ORG.manifest.description)}" />\n    ` +
+  "<script>if (self !== top) { document.documentElement.style.display = 'none'; try { top.location.replace(location.href); } catch (e) { /* refused */ } }</script>\n    ";
+// Shown until the app's code arrives, then React replaces it.
+const PERSONNEL_BOOT_NOTE =
+  `<p role="status" style="padding:32px 16px;text-align:center;font:16px/1.4 system-ui,sans-serif;color:var(--pub-muted,#6b7686)">Opening ${escapeAttr(ORG.appName)}…</p>`;
+
 function orgStatics(): Plugin {
   return {
     // No `apply: 'build'` — the dev server needs the index.html token
@@ -231,7 +270,9 @@ function orgStatics(): Plugin {
         const ext = ORG.faviconFile.split('.').pop() ?? '';
         return html
           .replaceAll('__ORG_APPNAME__', ORG.appName)
-          .replaceAll('__ORG_BRANDNAME__', ORG.brandName)
+          // The iPhone Home Screen label: the short name on personnel builds,
+          // where the brand name is cut short under the icon.
+          .replaceAll('__ORG_HOMESCREEN_TITLE__', ORG.features.personnel ? ORG.manifest.shortName : ORG.brandName)
           .replaceAll('__ORG_THEMECOLOR__', ORG.themeColor)
           .replaceAll('__ORG_FAVICONFILE__', ORG.faviconFile)
           .replaceAll('__ORG_FAVICONTYPE__', FAVICON_MIME[ext] ?? 'image/png')
@@ -239,7 +280,9 @@ function orgStatics(): Plugin {
           // The Hub 2.0 look for everyone (#hub2-look): a literal true/false in
           // the boot script, so it is on before first paint. The CSP hashes the
           // script after this runs (cspPlugin is order 'post').
-          .replaceAll('__ORG_HUB2_EVERYONE__', String(ORG.hub2?.forEveryone === true));
+          .replaceAll('__ORG_HUB2_EVERYONE__', String(ORG.hub2?.forEveryone === true))
+          .replace('<title>', ORG.features.personnel ? PERSONNEL_HEAD + '<title>' : '<title>')
+          .replace('<div id="root"></div>', ORG.features.personnel ? `<div id="root">${PERSONNEL_BOOT_NOTE}</div>` : '<div id="root"></div>');
       },
     },
     closeBundle() {
@@ -281,9 +324,13 @@ function orgStatics(): Plugin {
           // installed with.
           adult.start_url = `${BASE}director`;
           adult.categories = ['music', 'productivity'];
+          // The launch screen paints this before the page loads: the
+          // midnight page, not the school's grey.
+          adult.background_color = ORG.themeColor;
+          // A player's parts and calls are on their own page.
           adult.shortcuts = [
+            { name: 'My page', url: `${BASE}director`, icons },
             { name: 'Calendar', url: `${BASE}calendar`, icons },
-            { name: 'Music', url: `${BASE}repertoire`, icons },
           ];
           manifest = `${JSON.stringify(adult, null, 2)}\n`;
           rmSync(resolve(ROOT, 'dist', 'screenshots'), { recursive: true, force: true });
@@ -366,7 +413,7 @@ export default defineConfig(({ mode }) => {
   plugins: [
     react(),
     orgStatics(),
-    ...(ORG.features.personnel ? [pdfjsWasm()] : []),
+    ...(ORG.features.personnel ? [pdfjsWasm(), fontPreload()] : []),
     VitePWA({
       // Prompt flow: the new SW installs and WAITS; src/pwa.ts shows the
       // refresh toast and only then posts SKIP_WAITING. (The old hand-rolled
@@ -408,7 +455,9 @@ export default defineConfig(({ mode }) => {
           // someone taps "Turn on alerts". Precaching them would make every
           // visitor download what only the opted-in few use.
           'assets/fcmLazy-*', 'assets/pushClient-*',
-          'assets/PdfSigner-*', 'assets/pdfStamp-*', 'assets/emergencyContacts-*',
+          'assets/PdfSigner-*', 'assets/emergencyContacts-*',
+          // A player's part book stamps its tacet pages with it, offline too.
+          ...(ORG.features.personnel ? [] : ['assets/pdfStamp-*']),
           // pdf.js (its chunk and its worker). Personnel orgs PRECACHE it, with
           // the decoders: a player relaunching the app with no signal must be
           // able to open a part they saved, and the first visit after install

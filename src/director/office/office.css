@@ -7,13 +7,14 @@
 .off-warn { color: var(--dir-danger); }
 .off-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 10px 0; border: 0; border-bottom: 1px solid var(--dir-border); background: none; color: var(--dir-text); font: inherit; text-align: left; cursor: pointer; }
 .off-row-main { min-width: 0; flex: 1; }
-.off-row-title { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.off-row-title { font-weight: 500; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .off-row-sub { font-size: 13px; color: var(--dir-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .off-row.unread .off-row-title { font-weight: 800; }
 .off-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dir-blue); flex-shrink: 0; }
 .off-when { font-size: 12px; color: var(--dir-text-muted); white-space: nowrap; }
 .off-pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--dir-surface-2); color: var(--dir-text-muted); white-space: nowrap; }
-.off-pill.sent { background: var(--dir-excused-bg); color: var(--dir-excused); }
+.off-pill.sent { background: #dcfce7; color: #166534; }
+.dir-app[data-dir-theme="dark"] .off-pill.sent { background: #14532d; color: #86efac; }
 .off-pill.failed { background: var(--dir-absent-bg); color: var(--dir-absent); }
 .off-pill.queued { background: var(--dir-late-bg); color: var(--dir-late); }
 .off-thread { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; padding: 4px 0 8px; }
@@ -23,7 +24,11 @@
 .off-bubble.mine .auto-link { color: inherit; }
 .off-bubble small { display: block; font-size: 11px; opacity: .75; margin-top: 3px; }
 .off-compose { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
-.off-compose textarea { flex: 1; min-height: 44px; resize: vertical; }
-.off-badge { margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--dir-blue); color: #fff; font-size: 11px; font-weight: 800; text-align: center; }
+/* min-width: Firefox keeps a textarea's 20-column width otherwise and pushes Send off a phone.
+   It grows with what is typed, up to about five lines (rows does the same where field-sizing is unknown). */
+.off-compose textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 9em; field-sizing: content; resize: vertical; }
+.off-badge { margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--dir-blue); color: #fff; font-family: var(--hub2-font-body); font-size: 11px; font-weight: 800; text-align: center; }
+/* Read by a screen reader, not shown. */
+.off-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .off-link-row { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--dir-border); }
 @media (max-width: 520px) { .off-link-row { grid-template-columns: 1fr; } }
