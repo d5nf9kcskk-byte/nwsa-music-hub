@@ -82,8 +82,26 @@ export async function putPart(uid: string, part: Omit<StoredPart, 'key' | 'uid' 
   return rec;
 }
 
-/** Sign-out: every stored part, every account, gone. Resolves even if the browser blocks it. */
+/**
+ * The player this device last saw the Hub let in, by sign-in account id
+ * (localStorage). It exists for ONE moment: the app reopened with no signal
+ * before this device has a copy of the player's own Directors entry (the first
+ * session after a sign-in keeps no Firestore copy, firestoreCache.ts). With no
+ * answer in 8 seconds AuthGate opens the player page from it instead of
+ * "Couldn't verify your access", so their saved parts still open. It opens the
+ * page only: every read and write is still judged by the rules, and the live
+ * watch takes over the moment the Hub answers. Set at a real grant, dropped by
+ * a refusal and at sign-out (clearParts). Pinned by partStore.selfcheck.ts.
+ */
+const MEMBER_KEY = 'hub.memberUid';
+const local = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+export function rememberMember(uid: string): void { try { local()?.setItem(MEMBER_KEY, uid); } catch { /* private mode */ } }
+export function forgetMember(): void { try { local()?.removeItem(MEMBER_KEY); } catch { /* private mode */ } }
+export const rememberedMember = (uid: string): boolean => { try { return !!uid && local()?.getItem(MEMBER_KEY) === uid; } catch { return false; } };
+
+/** Sign-out: every stored part, every account, and the remembered player, gone. Resolves even if the browser blocks it. */
 export function clearParts(): Promise<void> {
+  forgetMember();
   return new Promise(resolve => {
     try {
       const req = indexedDB.deleteDatabase(PARTS_DB);
