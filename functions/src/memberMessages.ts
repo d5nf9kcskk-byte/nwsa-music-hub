@@ -24,10 +24,10 @@
  * rule matches it), claimed in a transaction. It never touches the player's
  * `nudgedAt`, so neither silences the other.
  *
- * Every mail here counts against the same daily cap as the broadcasts. The
- * last OFFICE_RESERVE of it is for the office's alerts only (the Hub's own
- * count; Gmail's daily limit also counts invitations, which are counted
- * elsewhere, so it is not a guarantee).
+ * Every mail here counts on the Hub's ONE daily count, which the invitations
+ * and password links (passwordSetup) count on too: broadcasts and nudges stop
+ * at MAIL_LINE.broadcast, the office's alerts at MAIL_LINE.office, and the
+ * top of the day is kept for invitations (memberMail.ts).
  *
  * Every send is a press: nothing here fires from a save. Logged, never
  * rethrown: a retried trigger is a player receiving a message twice.
@@ -38,7 +38,7 @@ import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { displayName } from '../../src/shared/personName.ts';
 import { mailVerdict } from './mailStatus.ts';
 import {
-  DAILY_CAP, OFFICE_RESERVE, RECORD_TTL_MS, buildBroadcastMail, buildNudgeMail, buildOfficeAlertMail, capDay, greetingName, hubLink,
+  MAIL_LINE, RECORD_TTL_MS, buildBroadcastMail, buildNudgeMail, buildOfficeAlertMail, capDay, greetingName, hubLink,
   isDocId, isStaffEntry, nudgeDue, parseRequest, planRecipients, preview, withinCap, type OfficeAlertKind,
 } from './memberMail.ts';
 
@@ -46,12 +46,12 @@ const ALREADY_EXISTS = 6;
 const expireIn = (ms: number) => new Date(Date.now() + ms);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Take `n` mails out of today's allowance, short of the office's reserve, or say there is not room. */
+/** Take `n` broadcasts or nudges out of today's count, below their line, or say there is not room. */
 async function takeCap(db: Firestore, n: number): Promise<boolean> {
   const ref = db.doc(`memberMailCaps/${capDay(Date.now())}`);
   return db.runTransaction(async tx => {
     const used = Number((await tx.get(ref)).get('count') ?? 0);
-    const next = withinCap(used, n, DAILY_CAP - OFFICE_RESERVE);
+    const next = withinCap(used, n, MAIL_LINE.broadcast);
     if (next === null) return false;
     tx.set(ref, { count: next, expireAt: expireIn(3 * 86_400_000) });
     return true;
@@ -61,8 +61,8 @@ async function takeCap(db: Firestore, n: number): Promise<boolean> {
 /**
  * One email to the office's own inbox saying a player wrote or asked, with no
  * text. One stamp per player (`officeAlerts/{personnelId}`, server only),
- * shared by messages and requests, the mail's place in the day (the whole
- * cap, reserve included) and the `mail` doc itself are written in ONE
+ * shared by messages and requests, the mail's place in the day (up to
+ * MAIL_LINE.office) and the `mail` doc itself are written in ONE
  * transaction: all or nothing, so a claimed alert is always a queued email.
  * At most one alert per player every two hours, however many arrive at once.
  */
@@ -80,7 +80,7 @@ async function alertOffice(db: Firestore, personnelId: string, mailId: string, p
     const stamp = await tx.get(stampRef);
     const used = Number((await tx.get(capRef)).get('count') ?? 0);
     const queued = (await tx.get(mailRef)).exists;
-    const next = withinCap(used, 1);
+    const next = withinCap(used, 1, MAIL_LINE.office);
     if (queued || !nudgeDue(stamp.get('at'), now) || next === null) return false;
     tx.set(capRef, { count: next, expireAt: expireIn(3 * 86_400_000) });
     tx.set(stampRef, { at: now, expireAt: expireIn(86_400_000) });

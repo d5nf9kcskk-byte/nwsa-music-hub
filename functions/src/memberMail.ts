@@ -17,19 +17,33 @@ import type { MailDoc } from './signupConfirmation.ts';
 
 export const SUBJECT_MAX = 150;
 export const BODY_MAX = 5000;
-/** Mails the Hub may send in one UTC day, broadcasts and nudges together.
- *  Gmail's documented ceiling for the sender account is about 500 a day, and
- *  password links share that account: the office's invitations (passwordSetup
- *  INVITE_LIMIT, 120 an hour) and the links people ask for, which have a fixed
- *  daily count of their own (ASKED_DAILY_LIMIT) so asking cannot use up this
- *  cap or the invitations' (pinned in passwordSetup.selfcheck.ts). */
+/** Every email the Hub may send in one UTC day, every kind together. The
+ *  sending account (Brevo's free plan) sends 300 a day in all and refuses the
+ *  rest. So ONE count, `memberMailCaps/<day>.count`, holds every `mail` doc
+ *  the personnel functions write (broadcasts, nudges, the office's alerts,
+ *  invitations, the links a player asks for, "a password was just set"), and
+ *  each kind stops at its own line on it (MAIL_LINE). Pinned in
+ *  memberMail.selfcheck.ts and passwordSetup.selfcheck.ts.
+ *  ponytail: a UTC day. If Brevo's day starts at another hour, two busy UTC
+ *  days can meet inside one of Brevo's; count a rolling 24 hours if that ever
+ *  bites. */
 export const DAILY_CAP = 300;
-/** The slice of DAILY_CAP only the office's alerts may use (a player wrote or
- *  asked for something), so a day of broadcasts cannot use up the Hub's own
- *  count before an alert. Not a promise against Gmail's own daily limit: the
- *  invitations (passwordSetup) go through the same account and are counted
- *  elsewhere, so on a heavy invitation day Gmail can still refuse an alert. */
+/** The top of the day only invitations may use, so a busy day can never use
+ *  up the room to invite a whole roster (about 85) in one sitting. */
+export const INVITE_RESERVE = 100;
+/** Below that, a slice only the office's alerts (a player wrote or asked for
+ *  something) and "a password was just set" may use, so a day of broadcasts
+ *  cannot use it up first. */
 export const OFFICE_RESERVE = 25;
+/** Where each kind of mail stops on the day's one count. */
+export const MAIL_LINE = {
+  /** Invitations from Personnel: the whole day. */
+  invite: DAILY_CAP,
+  /** The office's alerts and "a password was just set". */
+  office: DAILY_CAP - INVITE_RESERVE,
+  /** Broadcasts, nudges, and the password links a player asks for. */
+  broadcast: DAILY_CAP - INVITE_RESERVE - OFFICE_RESERVE,
+} as const;
 /** One request may not reach more people than this (a roster is ~85). */
 export const MAX_RECIPIENTS = 200;
 /** `mail` docs bodies may mention pay: gone after 30 days. Needs the Firestore
@@ -201,9 +215,9 @@ export function buildOfficeAlertMail(args: { to: string; playerName: string; kin
 /** The UTC day a cap counter belongs to: `memberMailCaps/<this>`. */
 export const capDay = (now: number) => new Date(now).toISOString().slice(0, 10);
 
-/** The count after `n` more mails, or null when that would pass the cap. */
-export function withinCap(used: number, n: number, cap = DAILY_CAP): number | null {
-  return used + n <= cap ? used + n : null;
+/** The count after `n` more mails, or null when that would pass `line` (a MAIL_LINE). */
+export function withinCap(used: number, n: number, line: number): number | null {
+  return used + n <= line ? used + n : null;
 }
 
 /** Has a nudge gone out too recently for another? The office's alert uses
