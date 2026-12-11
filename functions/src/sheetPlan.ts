@@ -68,10 +68,12 @@
  *     first link, a row matched for the first time, or a row typed or pasted
  *     in, it is put back (NEW_ROW_PAID) and a typed-in player starts unpaid:
  *     a tab copied from last concert's carries last concert's payments.
- *   • Said-yes (Confirmed, or the status color) is not read on a first link
- *     from a row that already carries a Hub ID: that row came from another
- *     tab, so its yes is another concert's. It is put back (COPIED_YES). A
- *     row typed by hand, or any row once the tab is linked, is read.
+ *   • On the first link of a tab that already carries Hub IDs (copied from
+ *     another concert's), the Hub reads no status from it: a yes (Confirmed,
+ *     or the green color) and a Declined row are that concert's answers.
+ *     They are put back (COPIED_TAB) and nobody is booked or taken off. A tab
+ *     the office made by hand (no Hub IDs) is read on its first link; once a
+ *     tab is linked, every row is read.
  *   • Extra, Email 1 and Category 2 are the sheet's own; never read, never
  *     written on an existing row (a moved row carries them along).
  *   • A player in two sections (#doubling, personnel/doubling.ts) has a row in
@@ -267,8 +269,8 @@ function statusOf(color: RGB | undefined, legend: Record<RowStatus, RGB>): RowSt
 export const PAID_YES = ['yes', 'y', 'paid', 'x', '✓', '✔', '☑', '✅'];
 /** Why Paid is not read from a row the Hub has only just met: a copied tab or a pasted row carries another concert's payments. */
 export const NEW_ROW_PAID = 'is not read from a row the Hub has only just met, such as a copied tab (to record a payment, type it again)';
-/** Why a first link does not take said-yes from a row carrying a Hub ID: it was copied from another concert's tab. */
-export const COPIED_YES = 'is not read on a newly linked tab from a row copied from another tab (set it again to keep it)';
+/** Why a copied tab's first link reads no yes and no Declined: they are another concert's answers. */
+export const COPIED_TAB = 'is not read on the first link of a tab copied from another concert\'s (set it again to keep it)';
 /** Why a season player's Paid cannot change from a concert's tab (sheetPush.ts sets it). */
 export const SEASON_PAID = 'is for a season contract (record its payments in the Hub)';
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -413,8 +415,8 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   if (flat && col.section == null) throw new Error('The tab needs a Section column, or a header row per section.');
   /** The section a row sits in, as written: its block, or its Section cell. */
   const label = (r: number) => (flat ? text(at(r, 'section')) : rowBlock[r]?.label ?? '');
-  /** A first link, on a row the Hub wrote for another link: a copied tab. */
-  const copiedIn = (r: number) => !base && !!text(at(r, 'id'));
+  /** A first link of a tab the Hub already wrote IDs into: copied from another concert's. */
+  const copiedTab = !base && grid.some((_, r) => r > h && !!text(at(r, 'id')));
   const cellOf = (r: number, f: Synced) => (f === 'section' ? label(r) : f === 'confirmed' && legend ? (st(r) === 'confirmed' ? 'Y' : '') : norm(f, at(r, f), today));
   let lastRoster = h;
   for (let r = h + 1; r < grid.length; r++) if (label(r) && text(at(r, 'name'))) lastRoster = r;
@@ -438,7 +440,16 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
     return n;
   };
   const decline = (id: string, r: number) => {
+    if (copiedTab) { // another concert's answer: the player stays on this one
+      out.counts.refused++;
+      problems.push({ r, why: `Declined ${COPIED_TAB}, so the Hub put the color back.` });
+      // Their own row is repainted; a row anywhere else lets go, and they get one in their section.
+      if (label(r) && sectionKey(label(r)) === sectionKey(byId.get(id)!.section)) { paired.add(id); rowOf.set(id, r); keepColor.add(r); }
+      else if (text(at(r, 'id'))) out.cells.push({ r, c: col.id!, v: '' });
+      return;
+    }
     paired.add(id);
+    if (label(r) && !text(at(r, 'id'))) { out.cells.push({ r, c: col.id!, v: id }); firstMeeting.add(r); } // matched by name in the roster
     if (byId.get(id)!.offLocked) {
       out.counts.refused++; keepColor.add(r); rowOf.set(id, r);
       problems.push({ r, why: isExtraSeat(id)
@@ -453,8 +464,9 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
     if (!id) continue;
     if (st(r) === 'declined') {
       if (byId.has(id) && !paired.has(id)) {
-        // Declined takes off a player both sides had on (or anyone, on a first
-        // link). A declined row for someone the Hub has just put back on is the
+        // Declined takes off a player both sides had on (or anyone, on the
+        // first link of a tab made by hand; a copied tab's is another
+        // concert's, see decline()). A declined row for someone the Hub has just put back on is the
         // Hub's to repaint, or a re-add would come straight off again.
         if (!base || base.players[id]) decline(id, r);
         else if (sectionKey(label(r)) === sectionKey(byId.get(id)!.section)) { paired.add(id); rowOf.set(id, r); keepColor.add(r); }
@@ -484,10 +496,7 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
       const keys = new Set((label(r) ? [name] : (grid[r] ?? []).map(text)).filter(Boolean).map(nameKey));
       const hit = model.players.filter(p => !paired.has(p.id) && keys.has(nameKey(p.name))
         && (label(r) ? sectionKey(p.section) === sectionKey(label(r)) : !isExtraSeat(p.id)));
-      if (hit.length === 1) {
-        decline(hit[0].id, r);
-        if (label(r)) { out.cells.push({ r, c: col.id, v: hit[0].id }); firstMeeting.add(r); }
-      }
+      if (hit.length === 1) decline(hit[0].id, r);
       continue;
     }
     if (!name || !label(r)) { if (copies.has(r)) out.cells.push({ r, c: col.id, v: '' }); continue; }
@@ -581,7 +590,7 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
         sheetWins = (sheetAt[p.id] ?? 0) > (p.hubAt ?? 0);
         problems.push({ r, why: `${LABEL[f]} was changed here and in the Hub at once; the ${sheetWins ? 'sheet' : 'Hub'}'s edit was later, so it was kept.` });
       }
-      const no = !sheetWins ? '' : f === 'paid' && !b ? NEW_ROW_PAID : f === 'confirmed' && copiedIn(r) ? COPIED_YES : refusal(f, s, lockOf(p), m.fee, day);
+      const no = !sheetWins ? '' : f === 'paid' && !b ? NEW_ROW_PAID : f === 'confirmed' && copiedTab ? COPIED_TAB : refusal(f, s, lockOf(p), m.fee, day);
       if (no) { out.counts.refused++; sheetWins = false; problems.push({ r, why: `${LABEL[f]} ${no}, so the Hub put its value back.` }); }
       if (sheetWins) {
         m[f] = s;
@@ -618,7 +627,7 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
         continue;
       }
       let s = cellOf(r, f);
-      const no = s === '' ? '' : f === 'paid' ? NEW_ROW_PAID : f === 'confirmed' && copiedIn(r) ? COPIED_YES : refusal(f, s, ov ? lockOf({ ...owner, id }) : {}, v.fee);
+      const no = s === '' ? '' : f === 'paid' ? NEW_ROW_PAID : f === 'confirmed' && copiedTab ? COPIED_TAB : refusal(f, s, ov ? lockOf({ ...owner, id }) : {}, v.fee);
       if (no) {
         out.counts.refused++; problems.push({ r, why: `${LABEL[f]} ${no}, so the Hub cleared it.` }); s = '';
         if (f === 'confirmed' && legend) paint(r, 'pending');

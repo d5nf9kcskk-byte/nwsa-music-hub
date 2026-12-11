@@ -214,12 +214,15 @@ From Google's own docs (Nov 2026):
   already agreed on: on a newly linked tab (often a copy of last concert's,
   carrying last concert's payments), a row matched for the first time, or a
   row typed or pasted in, Paid is put back and a typed-in player starts
-  unpaid. Type it again once the row is tied to record a payment. Said-yes
-  (Confirmed, or the green color) is likewise not read on a first link from
-  a row that already carries a Hub ID, since such a row was copied from
-  another concert's tab; it is put back, and set again to keep it. A tab
-  the office made by hand (no Hub IDs) still brings its yeses on its first
-  link, and a row typed in once the tab is linked keeps its yes.
+  unpaid. Type it again once the row is tied to record a payment. On the
+  first link of a tab that already carries Hub IDs (copied from another
+  concert's tab), the Hub reads no status from it: a yes (Confirmed, or the
+  green color) and a Declined row are that concert's answers. They are put
+  back, nobody is booked or taken off, and the office sets them again to
+  keep them. A copied Declined player keeps their row, repainted, or gets a
+  new row in their section if theirs was on the said-no list. A tab the
+  office made by hand (no Hub IDs) is read on its first link, and once a
+  tab is linked every row is read.
 - **A row typed into the tab** is a player on the concert: someone on the
   roster with exactly that name joins (a sub), anyone else is a new roster
   player; either way with a Draft contract for this concert at the typed fee.

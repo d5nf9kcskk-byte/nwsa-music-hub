@@ -8,7 +8,7 @@
  * edits AND the Hub changes, plan again, and nothing is left to change on
  * either side.
  */
-import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, NEW_ROW_PAID, COPIED_YES, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, NEW_ROW_PAID, COPIED_TAB, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
 
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(`sheetPlan self-check: ${msg}`); }
 
@@ -323,7 +323,7 @@ const copiedPaid = t.grid.map((r, i) => (i > 0 && String(r[11] ?? '').startsWith
 const cp = planSheetSync(copiedPaid, nextConcert, { newId, today: TODAY }), cpGrid = applyEdits(copiedPaid, cp);
 const cpNew = cp.hub.filter(c => c.kind === 'new').map(c => (c.kind === 'new' ? c.vals.paid + c.vals.confirmed : '?'));
 assert(cpNew.length === t.model.players.length && cpNew.every(v => v === '') && cp.counts.refused === 2 * t.model.players.length
-  && cpGrid.every(r => r[8] !== 46346 && r[5] !== 'Y') && cp.problems.some(p => p.why === `Confirmed ${COPIED_YES}, so the Hub cleared it.`),
+  && cpGrid.every(r => r[8] !== 46346 && r[5] !== 'Y') && cp.problems.some(p => p.why === `Confirmed ${COPIED_TAB}, so the Hub cleared it.`),
   `a copied tab's Paid dates and yeses pay and book nobody: ${JSON.stringify(cpNew)}`);
 // A copied tab linked to a concert those players are ALREADY on (the Hub has
 // not heard their yes): the copied Y is put back, not taken.
@@ -465,6 +465,21 @@ assert(planSheetSync([['Name', 'Email', 'Section'], ['Ada Whitlock', 'ada@exampl
     const greens = ['Ada Whitlock', 'Dev Arora', 'Eli Brook', 'Fay Moss', 'Hal Ito'].map(w => name(tab, w));
     assert(!x.hub.some(c => (c.kind === 'set' && c.field === 'confirmed') || (c.kind === 'new' && c.vals.confirmed)) && x.counts.refused === greens.length
       && greens.every(r => x.paints?.some(p => p.r === r && JSON.stringify(p.color) === JSON.stringify(LAV))), `a copied tab's green rows book nobody: ${JSON.stringify([x.hub, x.paints, x.counts])}`);
+    // ...linked to a concert Cora and Gus ARE on: their Declined (Cora's row in
+    // the roster, Gus on the said-no list) takes nobody off. Cora's row goes
+    // lavender; Gus gets a row in his section, and the said-no list is left alone.
+    const onIt: SheetModel = { ...aiso, players: aiso.players.map(p => ({ ...p, saidYes: false })) };
+    const y = planSheetSync(tab.grid, onIt, { newId, today: TODAY, layout: layout(tab) });
+    const cora = name(tab, 'Cora Lind'), gusAt = tab.grid.findIndex(r => r[3] === 'Gus Hale');
+    const declinedWhy = `Declined ${COPIED_TAB}, so the Hub put the color back.`;
+    assert(tab.grid[cora][5] === 'hubCora' && !y.hub.some(c => c.kind === 'off')
+      && y.paints?.some(p => p.r === cora && JSON.stringify(p.color) === JSON.stringify(LAV))
+      && [cora, gusAt].every(r => y.problems.some(p => p.why === declinedWhy && p.row === r + 1 + y.inserts.filter(i => i.after < r).reduce((n, i) => n + i.rows.length, 0)))
+      && y.inserts.some(i => i.rows.some(row => row.includes('Hale, Gus') || row.includes('Gus Hale')))
+      && !y.cells.some(c => c.r === gusAt), `a copied tab's Declined takes nobody off: ${JSON.stringify([y.hub, y.problems, y.inserts, y.cells])}`);
+    const yGrid = land(tab, y);
+    const again = planSheetSync(yGrid.grid, hubTakes(onIt, y.hub), { base: y.base, newId, today: TODAY, layout: layout(yGrid) });
+    assert(!again.hub.some(c => c.kind === 'off') && quiet(again), `and the next pass takes nobody off either: ${JSON.stringify([again.hub, again.cells, again.paints])}`);
   }
 
   // The Hub says yes for Bram: his row turns green, no cell written.
