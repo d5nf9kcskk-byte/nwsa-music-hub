@@ -17,6 +17,13 @@ import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 
 GlobalWorkerOptions.workerSrc = workerUrl;
 
+/**
+ * pdf.js's own decoders for SCANNED parts (fax-style CCITT, JBIG2, JPEG 2000),
+ * shipped and precached by vite.config.ts (`pdfjsWasm`). Without them a scan
+ * draws as a white page with no error. pdf.js adds the file name.
+ */
+const WASM_URL = new URL(`${import.meta.env.BASE_URL}assets/pdfjs-wasm/`, document.baseURI).href;
+
 /** iOS refuses canvases much past ~16M pixels; stay well under (as PdfSigner). */
 const MAX_CANVAS_EDGE = 4096;
 const SWIPE_PX = 50;
@@ -82,7 +89,7 @@ export default function PartReader({ bytes, title, fileName, note, onClose }: {
   // Load. pdf.js takes the buffer to its worker, so it gets a copy.
   useEffect(() => {
     let dead = false;
-    const task = getDocument({ data: bytes.slice() });
+    const task = getDocument({ data: bytes.slice(), wasmUrl: WASM_URL });
     task.promise.then(d => { if (!dead) setDoc(d); }).catch(() => { if (!dead) setFailed(true); });
     return () => { dead = true; void task.destroy(); };
   }, [bytes]);

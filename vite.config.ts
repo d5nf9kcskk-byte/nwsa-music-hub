@@ -150,6 +150,34 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
 }
 
 /**
+ * pdf.js's own image decoders (#parts-reader, personnel orgs only). A scanned
+ * part (black-and-white fax-style CCITT, JBIG2, JPEG 2000) is drawn by these
+ * and by nothing else: without them pdf.js draws a WHITE page, no error on
+ * screen. PartReader.tsx passes this folder as `wasmUrl`, and pdf.js adds the
+ * file name itself, so the names stay fixed (the precache revision still
+ * changes when pdf.js does). Self-hosted: the CSP allows no CDN. The two
+ * `_nowasm_fallback.js` files are what pdf.js loads where WebAssembly is
+ * switched off (iPhone Lockdown Mode); they ship but are not precached.
+ * Pinned by scripts/csp.selfcheck.mjs, which reads the built dist.
+ */
+const PDFJS_WASM_DIR = 'assets/pdfjs-wasm';
+function pdfjsWasm(): Plugin {
+  return {
+    name: 'pdfjs-wasm',
+    apply: 'build',
+    generateBundle() {
+      for (const name of ['jbig2.wasm', 'openjpeg.wasm', 'jbig2_nowasm_fallback.js', 'openjpeg_nowasm_fallback.js']) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `${PDFJS_WASM_DIR}/${name}`,
+          source: readFileSync(resolve(ROOT, 'node_modules', 'pdfjs-dist', 'wasm', name)),
+        });
+      }
+    },
+  };
+}
+
+/**
  * Print a content hash of the generated service worker (release checklist:
  * "[sw-precache]"). Workbox precache revisions are content hashes of the
  * built files, so this hash changes exactly when the shipped app changed —
@@ -330,6 +358,7 @@ export default defineConfig(({ mode }) => {
   plugins: [
     react(),
     orgStatics(),
+    ...(ORG.features.personnel ? [pdfjsWasm()] : []),
     VitePWA({
       // Prompt flow: the new SW installs and WAITS; src/pwa.ts shows the
       // refresh toast and only then posts SKIP_WAITING. (The old hand-rolled
@@ -342,7 +371,9 @@ export default defineConfig(({ mode }) => {
         // Precache the whole app — including the lazy director chunk and the
         // campus map — so a staff device works offline immediately after a
         // deploy, not just after re-visiting every surface.
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,jpg,json,woff2}'],
+        // Personnel orgs add the parts reader's pdf.js worker (emitted as .mjs)
+        // and its decoders (.wasm, pdfjsWasm above).
+        globPatterns: [`**/*.{js,css,html,svg,png,ico,jpg,json,woff2${ORG.features.personnel ? ',mjs,wasm' : ''}}`],
         // dist/feeds/ is written AFTER vite build by generate-feeds.mjs and
         // regenerated every 4 hours; it must never enter the precache.
         // sw-cleanup.js is part of the SW itself (importScripts below) — the
@@ -369,7 +400,13 @@ export default defineConfig(({ mode }) => {
           // someone taps "Turn on alerts". Precaching them would make every
           // visitor download what only the opted-in few use.
           'assets/fcmLazy-*', 'assets/pushClient-*',
-          'assets/PdfSigner-*', 'assets/pdfStamp-*', 'assets/emergencyContacts-*', 'assets/pdf.worker.min-*',
+          'assets/PdfSigner-*', 'assets/pdfStamp-*', 'assets/emergencyContacts-*',
+          // pdf.js (its chunk and its worker). Personnel orgs PRECACHE it, with
+          // the decoders: a player relaunching the app with no signal must be
+          // able to open a part they saved, and the first visit after install
+          // is never controlled by the service worker, so a runtime cache
+          // could miss it. Only the no-WebAssembly fallbacks stay out.
+          ...(ORG.features.personnel ? [`${PDFJS_WASM_DIR}/*.js`] : ['assets/pdf.worker.min-*']),
           ...(ORG.hub2?.forEveryone === true ? [] : ['assets/*.woff2']),
         ],
         // Legacy-cache migration runs inside the SW's own activate (see
@@ -392,18 +429,11 @@ export default defineConfig(({ mode }) => {
           urlPattern: ({ sameOrigin, url }) => sameOrigin && /\/assets\/[^/]+\.woff2$/.test(url.pathname),
           handler: 'CacheFirst',
           options: { cacheName: 'hub2-fonts', expiration: { maxEntries: 24 } },
-        },
-        // Personnel orgs: pdf.js (its chunk and its worker, kept out of the
-        // precache above) cached the first time a player opens a part, so the
-        // reader opens offline afterwards. Public app CODE only, same-origin,
-        // hashed names; a member's part itself never touches the SW
-        // (src/director/member/partStore.ts). School orgs: no entry, so their
-        // sw.js is byte-identical.
-        ...(ORG.features.personnel ? [{
-          urlPattern: ({ sameOrigin, url }: { sameOrigin: boolean; url: URL }) => sameOrigin && /\/assets\/pdf\.worker\.min-[^/]+\.m?js$/.test(url.pathname),
-          handler: 'CacheFirst' as const,
-          options: { cacheName: 'parts-reader-code', expiration: { maxEntries: 4 } },
-        }] : [])],
+        }],
+        // (The parts reader's pdf.js used to be runtime-cached here, which
+        // missed a part saved in the first, uncontrolled visit. It is in the
+        // precache for personnel orgs now. A member's part itself never
+        // touches the SW: src/director/member/partStore.ts.)
       },
     }),
     cspPlugin(authDomain, functionsOrigin, ORG.features.personnel),
