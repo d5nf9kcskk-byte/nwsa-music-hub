@@ -57,6 +57,28 @@ via `src/org/index.ts` (`ORG`). Rules:
   other orgs (`features.campusMap`, `features.calendarSeed`): CampusMap,
   seedCalendar, classSchedule, the attendance-bulletin pipeline,
   import-official-calendar. Do not genericize them without a plan.
+- **Personnel builds ship none of the school's people or history** (Dec
+  2026, #292). Staff contacts, college classes, master-class sections, the
+  campus map, the school egg and the school's What's New entries fold out on
+  `__ORG_PERSONNEL__`; `buildOnlyAssets` in `config/orgs/*.json` lists files
+  in `public/` that only that org's build ships. `csp.selfcheck.mjs` fails a
+  personnel dist carrying a field-trip file or school names. A module loaded
+  by plain Node uses `typeof __ORG_PERSONNEL__ !== 'undefined' &&
+  __ORG_PERSONNEL__`. No push or feed doors on personnel builds (Phone alerts,
+  Subscribe, My calendar; pinned in `pushAlerts.selfcheck.ts`). Personnel
+  forms are open-only (players have no roster record). The urgent banner's
+  Edit is `isStaffMember()` there, since players have `directors` entries.
+- **On AISO every create the school takes without a sign-in needs one**
+  (#290): `parentMessages`, `signupResponses`, `signupSlotBookings`,
+  `plannedAbsences`, `copyRequests`, `assignmentSubmissions` and
+  `quizSubmissions` need `signedIn()`, and `calendarViews` is `isStaff()`,
+  by `scripts/gate-rules.mjs` substitution 6. The school's rules keep them
+  open. A new no-sign-in create in `firestore.rules` needs a line there and a
+  case in `members-gate.emulator-check.mjs`.
+- **`csvValueEscape`** (`src/shared/csv.ts`) for exports with money: a plain
+  number (a minus sign at most) goes out bare; everything else, handles and
+  `+` phones included, keeps `csvEscape`'s apostrophe, because Excel strips
+  CSV quotes before it reads a cell.
 
 ## The school's name — get this exactly right, everywhere
 
@@ -733,6 +755,18 @@ reader, pinned by `partBooks.selfcheck.ts` in the self-checks.
   and a bassoonist never the Bass book. Before, plain substring matching did
   both on live cards (nine and thirteen). `partForInstrument.selfcheck.ts`
   pins it with label lists copied from those cards.
+- **One rule for both answers to "is this part mine"** (Dec 2026, #288).
+  `namesInstrument` in `src/shared/instrumentName.ts` (zero imports) is the
+  rule for the school's `findPartForInstrument` AND AISO's `partIsMine`
+  (which the `memberPart` guard asks). Two-word instruments are their own
+  (`PAIRED`): Bass Trombone / Clarinet / Drum / Trumpet / Flute, English
+  Horn, Alto Flute, Piccolo Trumpet, Contrabassoon, Double Bassoon, so a
+  flutist is not handed the Alto Flute book. Add one there, for both, when a
+  card first carries it. AISO's reading on top: a key ("in F", "B♭") is no
+  instrument; a number, a mark or "and" ends a name; a bracket on a numbered
+  book is that chair's doubling ("Flute 2 (Clarinet)" is the 2nd flute's), on
+  an unnumbered one what else plays it. Pinned both ways in
+  `memberView.selfcheck.ts` and `partForInstrument.selfcheck.ts`.
 - **Only a performer is offered their own book.** The concert card on a
   student's schedule already lists only what they play (#student-repertoire),
   so an audience-only concert shows no book link at all; the event page offers
@@ -1533,6 +1567,25 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     or `countersignedBy`. The signer's name prints first name first
     (`displayName`). Pinned by `contractSheet.selfcheck.tsx` and
     `playerPage.selfcheck.ts`.
+  - **Sign out asks first** (`signOutQuestion` in `member/playerPage.ts`); the
+    player page deletes no parts itself, AuthGate's auth listener does when the
+    session ends, so Cancel keeps them. A refused part shows `memberPart`'s own
+    words (`PartRefused`, 4xx only); a 5xx still opens the kept copy; "check
+    your internet" is only for no answer. The status pills have their own AA
+    pairs in `member/member.css`, measured by `playerPage.selfcheck.ts`.
+  - **An invitation is marked `invite: true`, and a link a player asks for
+    never retires one**; setting a password retires every link. Asking has its
+    own daily count (`ASKED_DAILY_LIMIT`, 50), apart from `INVITE_LIMIT` (staff)
+    and `DAILY_CAP`; `passwordSetup.selfcheck.ts` pins that the three fit the
+    sending account's day. When asking is used up the office gets one email
+    that day (`alertOffice`), with no address in it. Every request answer
+    leaves after `REQUEST_FLOOR_MS` (2.5 s, a budget of `REQUEST_WORST_OPS`
+    round trips): a new round trip on that path means raising
+    `REQUEST_WORST_OPS`, or the self-check fails.
+  - **A player's sign-in receipt is written by the member functions**
+    (`signedInMember()` in `personnelIndex.ts`, `memberLoginReceipt()` in
+    `memberToken.ts`), one per `auth_time`, never by the browser; the
+    `loginEvents` create rule has no member clause.
 
 ## Personnel by concert (Nov 2026, #aiso-personnel, personnel orgs)
 
@@ -1560,7 +1613,11 @@ link itself (steps 3 to 5) is not built yet.
 - `personnel/concertRoster.ts` is the screen's arithmetic (section order,
   chairs, this concert's contract, parts by `partIsMine`), pinned by its
   self-check. Typed values pass `refusedCell()` from `importPlan.ts`, the
-  importer's own tax-id guard.
+  importer's own tax-id guard. `refusedHeader()` there refuses tax-id and
+  bank headings (Account/Acct/Acc, Banking, Direct deposit, Checking,
+  Savings, ABA, ACH, SWIFT, Transit, Wire, Beneficiary, Sort code), letting
+  payment-handle columns through; outside a phone or handle column any 8 to
+  17 digit value refuses the file.
 - **Step 3, the Hub writes the sheet** (`functions/src/sheetPush.ts`, pure
   planner `sheetPlan.ts`). Only tabs registered in `sheetLinks` sync, each
   bound by its GID (never a tab name or the first tab), with a `kind` that
@@ -1610,9 +1667,27 @@ link itself (steps 3 to 5) is not built yet.
   typed-in rows keep theirs.
   Refused and put back: tax-id shapes, words in Seat, a fee on a non-flat,
   signed or season contract, a season player's row; >5 rows gone at once or a
-  sort across sections is undone. Never "simplify" the base away: without it
-  a pass cannot tell which side changed. Spec: docs/aiso-personnel-screen.md
-  "Step 4".
+  sort across sections is undone. A contract naming another concert too (its
+  own rehearsals do not count) is paid and priced in the Hub: its Paid is
+  fixed on every tab (`MULTI_PAID`) and its Pay, Cartage and doubling fees
+  are locked, since one tab's edit would change the whole contract. On a
+  copied tab's first link a Declined roster row stays that player's one row
+  in any section; only a said-no-list name gets a new row. Never "simplify"
+  the base away: without it a pass cannot tell which side changed. Spec:
+  docs/aiso-personnel-screen.md "Step 4".
+- **An email from the sheet waits for staff** (#sheet-email, Grant
+  2026-12-11). A new or changed Email from the sheet, and a typed-in row's
+  first one, is stored as `personnelContacts.emailFromSheet` (+
+  `emailFromSheetAt`), never as `email`. Invitations, broadcasts and nudges
+  read `email` only; a player with an address waiting is not invited
+  (`invitable()` in `concertRoster.ts`). The sync's view is `emailFromSheet ||
+  email` (`sheetEmail()`), so the sheet keeps what was typed and nothing
+  loops; Use it copies it into `email`, Keep removes it and the next pass
+  writes the Hub's address back. A Hub-typed email settles any proposal.
+  `src/director/personnel/emailFromSheet.ts` is the one definition. Only the
+  functions write the proposal; a client may keep or remove it. Pinned in
+  `sheetPlan.selfcheck.ts` §15, both sheet emulator proofs and
+  `personnel-rules.emulator-check.mjs`.
 - **Who plays which part** (#part-assignment, Nov 2026): Personnel → a
   concert → Parts. `concertPersonnel.partHolders` (`{ pieceId, label,
   personnelIds }`) REPLACES the usual holders of one part on one piece at
