@@ -137,3 +137,36 @@ The **Require Google ties** workflow (from `main` only) takes a project: pick `a
 to switch AISO's requirement (it uses `AISO_SERVICE_ACCOUNT_JSON`). Only
 staff entries count toward "everyone is confirmed": players sign in with a
 password and are tied by their invitation.
+
+## Console settings (Dec 2026)
+
+The **AISO console settings** workflow (`aiso-console-settings.yml`, from
+`main` only, AISO's own key) reads the project's console settings and prints
+their state: reCAPTCHA for email sign-in (1), email enumeration protection
+(2), the password policy (3), whether the browser may make new accounts (4),
+`localhost` in the authorized domains (5), App Check enforcement and the share
+of verified requests (6), Owners, Editors and service-account keys (7), what
+`AISO_DEPLOY_KEY` opens (8), TTL on `expireAt` (10), the 4-year rule on
+Storage `exports/` (11), and who can edit each linked workbook (13). Leave
+"apply" blank for that preview. To set some, list their numbers: only
+`1 2 3 5 10 11` can be set, and 1 is set only on a project already on
+Identity Platform, and 3 always writes "force change at sign-in" off and
+refuses a live policy with any rule beyond a length. Names, addresses and key
+ids go to `serverConfig/consoleSettings` (Firebase console, Firestore), which
+only the Owner can read: a preview writes its field `preview` and an apply its
+field `apply`. The log prints states and counts. A part the key may not read
+says which role it needs, and fails the run when it holds a number asked
+for. The numbers and the reasons 4 and 9 are never set here are at the top
+of `scripts/aiso-console-settings.mjs`.
+
+The SMTP login (9) cannot move into a secret: the Trigger Email extension
+keeps it in `SMTP_CONNECTION_URI`, a plain setting, and only the password is a
+secret (it already is). To keep it out of this repo from now on, AISO's
+extension would have to be managed in the console only: delete the
+`"extensions"` block from `firebase.aiso.json` and the file
+`extensions/firestore-send-email.env.aisymphony-hub`, change the extension
+only in the Firebase console (Extensions, Trigger Email from Firestore,
+Manage, Reconfigure), and never run `firebase deploy --config
+firebase.aiso.json` without `--only` (with no extensions listed, a full
+deploy offers to delete the installed one). The login stays in this repo's
+history either way, and without the SMTP key it sends nothing.
