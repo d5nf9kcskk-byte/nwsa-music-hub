@@ -136,6 +136,8 @@ check(/allow read: if false;/.test(aisoSubs) && !/allow update:[^;]*pushMemberSu
     'Sign out turns a player\'s alerts off before the session ends');
   check(/if \(!u\) \{[^\n]*offMemberAlerts\?\.\(\)/.test(src('director/components/AuthGate.tsx')),
     'a session that ends any other way turns the player\'s alerts off too (the auth listener)');
+  check(/If you turn on alerts on your phone, the address the Hub uses to reach that phone/.test(src('public/PlayerPrivacy.tsx')),
+    'the players\' privacy page says the Hub keeps a phone\'s alerts address');
   check(/const offMemberAlerts = __ORG_PERSONNEL__\s*\?\s*\(\) => import\('\.\.\/member\/memberPush'\)/.test(src('director/components/AuthGate.tsx')),
     'AuthGate loads the player alerts code only in a personnel build (the school bundle stays byte-identical)');
 }
