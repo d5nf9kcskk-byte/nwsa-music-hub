@@ -11,7 +11,7 @@
  * agreement is accepted on the page (#contract-accept); one without says so.
  */
 import { readFileSync } from 'node:fs';
-import { callPlan, callTimes, canPrintContract, contractWords, isChanged, wasLine } from './playerPage';
+import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, signOutQuestion, wasLine } from './playerPage';
 import type { CalendarEvent, Contract } from '../types';
 
 let failures = 0;
@@ -118,6 +118,81 @@ for (const s of ['Sent', 'Signed', 'Countersigned'] as const) check(canPrintCont
 for (const s of ['Draft', 'Void'] as const) check(!canPrintContract({ status: s }), `${s} is not offered for print`);
 check(/canPrintContract\(c\) && \(/.test(app) && /<ContractPrintSheet contract=\{c\} \/>/.test(app), 'the player page prints ContractPrintSheet behind canPrintContract');
 check(/printViaPopup\(/.test(app) && /className="dir-signup-print-host"/.test(app), 'the copy prints through printViaPopup from an off-screen host');
+
+// ── Sign out (the pre-invitation review): asked first, in plain words, and
+// the page itself deletes nothing, so Cancel (here or AuthGate's own
+// question) keeps every saved part ──
+check(signOutQuestion(2) === 'Sign out? Parts saved on this phone will be removed.', 'with parts saved, the question says they go');
+check(signOutQuestion(0) === 'Sign out?', 'with none saved, it still asks');
+const leaveFn = app.slice(app.indexOf('function leave()'), app.indexOf('function leave()') + 400);
+check(/if \(!window\.confirm\(signOutQuestion\(saved\.length\)\)\) return;\s*signOut\(\);/.test(leaveFn), 'leave() asks before it signs out, and stops on Cancel');
+check(!/clearParts/.test(app), 'the player page never deletes parts itself (AuthGate does, once the session has ended)');
+check(/className="dir-header-icon-btn dir-member-signout"[^>]*>\s*<LogOut size=\{18\} aria-hidden \/> <span>\{preview \? 'Back' : 'Sign out'\}<\/span>/.test(app), 'Sign out is labelled in words beside its icon');
+
+// ── A refused part says why (memberPart's own words); only a request that
+// got no answer says "check your internet" ──
+check(partRefusal({ ok: false, message: 'That part is not yours. Ask the librarian if it should be.' }) === 'That part is not yours. Ask the librarian if it should be.', 'a 403 shows the function\'s words');
+check(partRefusal({ message: '  That part is not posted any more. ' }) === 'That part is not posted any more.', 'a 404 shows the function\'s words, trimmed');
+check(partRefusal({ message: 'x'.repeat(500) }).length === 200, 'a long answer is bounded');
+for (const body of [null, {}, { message: '' }, { message: 42 }, '<html>']) {
+  check(!/internet|connection|signal/i.test(partRefusal(body)), `an answer with no words never blames the connection (${JSON.stringify(body)})`);
+}
+check(/internet/i.test(PART_NO_SIGNAL), 'no answer at all still says check your internet');
+// 4xx is the Hub saying no; 5xx is the Hub failing, and a kept copy still opens.
+for (const s of [400, 401, 403, 404, 413]) check(partAnswerError(s, { message: 'No.' }) instanceof PartRefused, `${s} is a refusal (no saved-copy fallback)`);
+for (const s of [500, 502, 503, 504]) {
+  const e = partAnswerError(s, null);
+  check(!(e instanceof PartRefused) && e instanceof PartUnavailable && !/internet/i.test(e.message), `${s} is not a refusal: the kept copy opens, and with none the words do not blame the connection`);
+}
+check(/if \(!res\.ok\) throw partAnswerError\(res\.status, await res\.json\(\)\.catch\(\(\) => null\)\);/.test(app), 'a non-OK memberPart answer goes through partAnswerError');
+check(/if \(err instanceof PartRefused\) setPartError\(err\.message\);\s*else if \(kept\)/.test(app), 'a refusal is shown before any saved-copy fallback');
+check(/setPartError\(err instanceof PartUnavailable \? err\.message : BOOK_NO_SIGNAL\)/.test(app), 'the part book shows the Hub\'s words too');
+check(/if \(err instanceof PartRefused\) throw new PartRefused\(`\$\{pieceTitle\}, \$\{part\.label\}: \$\{err\.message\}`\);\s*bytes = kept\?\.bytes;/.test(app), 'in the part book, only a refusal skips the kept copy');
+check(/\} else setPartError\(err instanceof PartUnavailable \? err\.message : PART_NO_SIGNAL\);/.test(app), 'a 5xx with nothing kept shows the Hub\'s words, not the connection');
+check(app.split('PART_NO_SIGNAL').length === 3, 'the connection wording is used in one place only (no answer, no saved copy)');
+
+// ── "No calls" and "No parts" are answers: they wait for the calendar and
+// the library, not only memberHome ──
+check(/const callsReady = !!view && !eventsLoading;/.test(app) && /const partsReady = callsReady && !piecesLoading;/.test(app), 'ready means memberHome AND the events (and, for parts, the library) answered');
+check(/\{!callsReady \? null : !next \?/.test(app) && /\{callsReady && ahead\.map/.test(app), 'the Next call card says nothing until the calls are known');
+check(/\{!partsReady \? null : myParts\.length === 0/.test(app), 'My parts says nothing until the parts are known');
+check(/\{!partsReady && !error && \(\s*<div className="dir-member-skel"/.test(app), 'the skeleton stays until then');
+check(app.split('{!view ? null').length === 2 && /\{!view \? null : contracts\.length === 0/.test(app), 'only the contract (memberHome\'s own answer) waits on memberHome alone');
+
+// ── Office messages: open at the newest message's start, links tappable
+// through the app's one linkifier ──
+const thread = readFileSync(new URL('../office/ThreadPanel.tsx', import.meta.url), 'utf8');
+check(thread.includes('{linkify(m.text)}') && thread.includes("from '../components/Linkify'"), 'a web address in a message is a link (linkify)');
+check(!/scrollTop = [^;]*scrollHeight/.test(thread), 'the thread no longer jumps to its very last line');
+check(/const newest = box\?\.lastElementChild;/.test(thread) && /box\.scrollTop \+= newest\.getBoundingClientRect\(\)\.top - box\.getBoundingClientRect\(\)\.top/.test(thread), 'it scrolls to where the newest message starts');
+
+// ── Status words that can be read (WCAG AA 4.5:1) ──
+const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+const lum = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+// Each rule may name several statuses; every selector in it gets the pair.
+const pairs = [...css.replace(/\/\*[^]*?\*\//g, '').matchAll(/([^{}]*\.dir-contract-pill[^{}]*)\{ background: (#[0-9a-f]{6}); color: (#[0-9a-f]{6}); \}/g)]
+  .flatMap(m => m[1].split(',').map(sel => sel.trim()).filter(Boolean).map(sel => [sel, m[2], m[3]] as const));
+const seen = new Set(pairs.flatMap(([sel]) => {
+  const st = /^\.dir-member(\[data-dir-theme="dark"\])? \.dir-contract-pill\.(\w+)$/.exec(sel);
+  return st ? [`${st[1] ? 'dark' : 'light'}:${st[2]}`] : [];
+}));
+for (const theme of ['light', 'dark']) for (const st of ['Sent', 'none', 'Signed', 'Countersigned', 'Void']) {
+  check(seen.has(`${theme}:${st}`), `${st} has its own ${theme} pair on the player page`);
+}
+for (const [sel, bg, fg] of pairs) check(ratio(bg, fg) >= 4.5, `${sel} reads at ${ratio(bg, fg).toFixed(2)}:1 (needs 4.5)`);
+console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${bg} ${ratio(bg, fg).toFixed(2)}:1`))].join('; ')}`);
+
+// ── The crash screen (shared with the school): personnel builds get Home and
+// a mailto, as ternaries on the existing children so the school folds to
+// what it had ──
+const crash = readFileSync(new URL('../../shared/AppError.tsx', import.meta.url), 'utf8');
+check(/\{__ORG_PERSONNEL__ \? <a href=\{`mailto:\$\{ORG\.contactEmail\}`\}[^}]*\}[^]*?: ORG\.contactEmail\}/.test(crash), 'the office address is a mailto link (personnel builds)');
+check(/__ORG_PERSONNEL__ \? \([^]*?href=\{`\$\{import\.meta\.env\.BASE_URL\}director`\}[^]*?Home[^]*?\) : \(/.test(crash), 'the crash screen offers Home, the player page (personnel builds)');
+check(!/\{__ORG_PERSONNEL__ &&/.test(crash), 'no {__ORG_PERSONNEL__ && …} child (it would move the school build)');
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');

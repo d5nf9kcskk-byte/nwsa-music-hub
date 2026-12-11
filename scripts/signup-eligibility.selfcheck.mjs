@@ -176,4 +176,23 @@ assert(eligibleForSignup(sym(undefined), symHs), 'a blank grade stays in (never 
 assert(eligibleForSignup(sym('College Senior'), { ...symHs, highSchoolOnly: false }), 'off by default');
 assert(!eligibleForSignupPicker(sym('College Junior'), { ensembleIds: ['symphony'], highSchoolOnly: true }), 'the picker agrees');
 
+// A personnel org's forms (INFO-06). Players are not students and no roster is
+// published for them to pick a name from, so the editor there starts every
+// form as anyone-with-the-link, offers no pick-your-name audience and no
+// permission slip (its signed PDF is filed under a student), and says plainly
+// that an older pick-your-name form reaches no player.
+{
+  const { readFileSync } = await import('node:fs');
+  const view = readFileSync(new URL('../src/director/signups/SignupsView.tsx', import.meta.url), 'utf8');
+  assert(view.includes("...(__ORG_PERSONNEL__ || kind === 'open' ? { audienceMode: 'open' as const } : {})")
+    && view.includes("{ ...registrationDraft(today), formKind: kind, ...(__ORG_PERSONNEL__ ? { audienceMode: 'open' as const } : {}) }"),
+  'a personnel build starts every new form as anyone-with-the-link');
+  assert(view.includes('{__ORG_PERSONNEL__ ? null : <div className="dir-checkbox-group" style={{ marginBottom: 10 }}>'),
+    'a personnel build offers no pick-your-name audience');
+  assert((view.match(/\(__ORG_PERSONNEL__ \? FORM_KINDS\.filter\(k => k !== 'permission'\) : FORM_KINDS\)\.map/g) ?? []).length === 2,
+    'a personnel build offers no permission slip, in the picker or the kind select');
+  assert(view.includes("onClick={() => setAudienceMode('open')}") && view.includes('No player can fill this form in'),
+    'an older pick-your-name form says no player can fill it in, and offers the switch');
+}
+
 console.log('signup eligibility self-check OK');

@@ -31,8 +31,9 @@ export function PushAlertsButton({ rail = false, onOpen }: { rail?: boolean; onO
   const cls = rail ? 'dir-rail-item' : 'dir-menu-item';
   // Only the Cloud Functions send an alert, so a Hub without them would let a
   // director turn alerts on and then never deliver one. Decided here, in the
-  // one component both surfaces render, so neither can offer it alone.
-  if (!__ORG_SERVER_FUNCTIONS__) return null;
+  // one component both surfaces render, so neither can offer it alone. A
+  // personnel org deploys functions (sign-in) but none that sends an alert.
+  if (!__ORG_SERVER_FUNCTIONS__ || __ORG_PERSONNEL__) return null;
   return (
     <>
       {/* The phone drawer passes onOpen: the panel's state must live OUTSIDE

@@ -6,10 +6,11 @@ import {
   isStaffMember,
   primaryDirectorRole,
   directorRoleLabels,
+  type DirectorRoleFields,
 } from './directorRoles';
+import { readFileSync } from 'node:fs';
 import { ASSISTANT_CAPABILITY_LABEL, STAFF_ROLE_LABEL } from './types';
 import { runsTheOffice, scopedTabs, SCOPED_ROLE_HINT } from './scopedRoles';
-import { readFileSync } from 'node:fs';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -62,8 +63,9 @@ assert(ASSISTANT_CAPABILITY_LABEL.schedule === 'Rehearsals & concerts', 'schedul
 // AISO's Personnel level is honest about what it cannot do (#aiso-roles, Dec
 // 2026; Grant: the personnel manager is an Admin). The rules give Personnel
 // the paid roster and nothing that is Owner/Admin only: player sign-ins, the
-// sheet link, Messages and Requests, staff phone alerts. So no screen offers
-// it those, no hook listens for them, and the Admins screen says so.
+// sheet link, Messages and Requests. So no screen offers it those, no hook
+// listens for them, and the Admins screen says so. (Phone alerts are off for
+// every personnel-org user in PushAlertsButton itself.)
 assert(runsTheOffice({ roles: ['owner'] }) && runsTheOffice({ roles: ['director'] }) && runsTheOffice({}), 'Owner, Admin and a legacy entry run the office');
 assert(runsTheOffice({ roles: ['director', 'personnel'] }), 'Admin plus Personnel is an Admin');
 assert(!runsTheOffice({ roles: ['personnel'] }) && !runsTheOffice({ roles: ['librarian'] }), 'the scoped levels do not');
@@ -85,6 +87,17 @@ assert(pm.includes('inviteCount={office ? toInvite.length : 0}') && pm.includes(
 assert(pm.includes('office={office}') && src('./personnel/PlayerCard.tsx').includes('{!props.office ? <p className="pc-note">An Admin invites'), 'the card\'s sign-in block: Owner and Admin only');
 assert(/office = runsTheOffice\(useCurrentDirector\(\)\)[\s\S]*?gate === 'open' && office/.test(src('./hooks/useMemberEntries.ts')), 'the player sign-in list is not asked for by Personnel');
 assert(/!db \|\| gate !== 'open' \|\| !office\) return;\s*return watchCollection\(collection\(db, 'sheetLinks'\)/.test(src('./hooks/useConcertPersonnel.ts')), 'the sheet registry is not listened to by Personnel');
-assert((src('./DirectorApp.tsx').match(/__ORG_PERSONNEL__ && scopedTabs\(me\) \? null : <PushAlertsButton/g) ?? []).length === 2, 'Phone alerts: not offered to a scoped level, in the rail or the drawer');
+
+// A personnel org's players and scoped staff have entries too, and none of
+// them may write announcements (isStaff() in firestore.rules). The urgent
+// banner's "Edit" link asks isStaffMember, never "has an entry" (INFO-13).
+for (const roles of [['member'], ['personnel'], ['librarian']]) {
+  assert(!isStaffMember({ roles: roles as unknown as DirectorRoleFields['roles'] }), `${roles} is not staff`);
+}
+{
+  const alerts = readFileSync(new URL('../public/components/GlobalAlerts.tsx', import.meta.url), 'utf8');
+  assert(/setIsStaff\(__ORG_PERSONNEL__ \? snap\.exists\(\) && isStaffMember\(snap\.data\(\)\)/.test(alerts),
+    'GlobalAlerts: a personnel build shows "Edit" only to Owner/Director, never to a player entry');
+}
 
 console.log('directorRoles.selfcheck.ts: ok');
