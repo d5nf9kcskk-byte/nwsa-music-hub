@@ -8,7 +8,7 @@
  * is never stored, and the view agrees with the staff card's partsFor().
  * Everyone here is invented.
  */
-import { bySeat, pieceParts, withPartHolders } from './partAssignment.ts';
+import { bySeat, partChangesFor, pieceParts, withPartHolders } from './partAssignment.ts';
 import { partsFor } from './concertRoster.ts';
 import { playerSeats } from '../../shared/memberView.ts';
 import type { PartHolder, Personnel } from '../types.ts';
@@ -49,6 +49,16 @@ assert(row(v, 'Trumpet 1').offConcert.join() === 'gone', 'someone not on the con
 assert(row(v, 'Violins I').holders.length === 0 && row(v, 'Violins I').changed, '[] = nobody');
 assert(v.vanished.map(h => h.label).join() === 'Oboe 1', 'a change for a part the card no longer has is reported (and another piece\'s change is not)');
 assert(ids(row(v, 'Flute 2').holders) === 'f2' && !row(v, 'Flute 2').changed, 'untouched parts as usual');
+{
+  // A change that names the usual player again is stored but is not a change.
+  const same = pieceParts(piece, people, [], [{ pieceId: 'mozart', label: 'Flute 2', personnelIds: ['f2'] }]);
+  assert(row(same, 'Flute 2').stored && !row(same, 'Flute 2').changed, 'stored, back to the usual: not changed');
+  assert(row(v, 'Clarinet 1').stored && !row(plain, 'Clarinet 1').stored, 'stored says whether a change entry exists');
+  // The card's count of part changes counts real changes only.
+  assert(partChangesFor([piece], people, [], [{ pieceId: 'mozart', label: 'Flute 2', personnelIds: ['f2'] }], 'f2') === 0, 'a chair saved with its usual player is no part change');
+  const n = { cb: partChangesFor([piece], people, [], changes, 'cb'), t3: partChangesFor([piece], people, [], changes, 't3'), f2: partChangesFor([piece], people, [], changes, 'f2') };
+  assert(n.cb === 1 && n.t3 === 1 && n.f2 === 0, `part changes per player: ${JSON.stringify(n)}`);
+}
 
 // 4. The view and the staff card's Parts tab give the same answer for every player.
 const concert = { id: 'c1', pieceIds: ['mozart'] };
@@ -56,6 +66,11 @@ for (const who of people) {
   const card = partsFor([piece], concert, playerSeats(who, []), { holders: changes, personnelId: who.id }).map(x => x.label).sort().join();
   const view = v.rows.filter(r => r.holders.some(h => h.id === who.id)).map(r => r.part.label).sort().join();
   assert(card === view, `${who.id}: card ${card} vs view ${view}`);
+}
+{
+  // The card says which parts were handed over for this concert.
+  const t3 = partsFor([piece], concert, playerSeats(people[3], []), { holders: changes, personnelId: 't3' });
+  assert(t3.find(x => x.label === 'Trumpet 1')?.assigned === true && !t3.find(x => x.label === 'Trumpet 3')?.assigned, 'Trumpet 1 is assigned to the 3rd; Trumpet 3 is their own');
 }
 
 // 5. Storing: back to the usual removes; ticking exactly the usual stores nothing; others untouched.

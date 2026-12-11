@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { displayName } from '../../shared/personName';
+import { instrumentFamily } from '../../shared/instrumentFamily';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
 import { bySeat, pieceParts, withPartHolders, type PartRow } from './partAssignment';
@@ -16,31 +17,46 @@ import type { PartHolder, Personnel, RepertoirePiece } from '../types';
  * clarinet may switch"). A change never adds anyone to the concert; that is
  * still the contracts. Arithmetic in partAssignment.ts.
  */
-export function PartsView({ pieces, people, doubles, holders, nameOf, onSave }: {
+/** A wind or brass chair is one player's: two on it is worth a look. Strings share. */
+const oneChair = (label: string) => ['woodwind', 'brass'].includes(instrumentFamily(label) ?? '');
+
+export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, onSave }: {
   pieces: Pick<RepertoirePiece, 'id' | 'title' | 'composer' | 'memberParts'>[];
-  /** Who is on the concert (the contracts). */
-  people: Personnel[];
+  /** Who is on the concert (the contracts), with this concert's principal marks. */
+  people: (Personnel & { principal?: true })[];
   doubles: DoubleSeat[];
   holders: PartHolder[];
+  /** Players whose contract for this concert is still a Draft: they do not see their parts yet. */
+  draftIds: Set<string>;
   nameOf: (id: string) => string;
   onSave: (holders: PartHolder[]) => void;
 }) {
   const [editing, setEditing] = useState<{ pieceId: string; title: string; row: PartRow } | null>(null);
   const withParts = pieces.filter(p => (p.memberParts ?? []).some(x => x.role !== 'score'));
+  const without = pieces.filter(p => !withParts.includes(p));
+  const who = (p: Personnel & { principal?: true }) => `${displayName(p.name)}${p.principal ? ' (principal)' : ''}${draftIds.has(p.id) ? ' (contract is a draft: they do not see this yet)' : ''}`;
 
   if (!withParts.length) {
     return (
       <div className="dir-empty">
         <h3>No parts yet</h3>
-        <p>None of this concert's pieces has parts in the library. Once the librarian posts them, they show here.</p>
+        <p>None of this concert's pieces has parts in the library. The office posts parts here when they are ready.</p>
       </div>
     );
   }
   return (
     <div className="pm-parts-list">
+      {without.length > 0 && (
+        <p className="pm-parts-warn">No parts posted yet for {without.map(p => p.title).join(', ')}. The office posts parts here when they are ready.</p>
+      )}
       {withParts.map(piece => {
         const v = pieceParts(piece, people, doubles, holders);
         const changed = v.rows.filter(r => r.changed).length;
+        const empty = v.rows.filter(r => !r.holders.length).length;
+        const look = v.vanished.length > 0 || v.rows.some(r => r.offConcert.length > 0);
+        /** The chairs each player holds on this piece, to say "also holds". */
+        const chairsOf = new Map<string, string[]>();
+        for (const r of v.rows) for (const h of r.holders) chairsOf.set(h.id, [...(chairsOf.get(h.id) ?? []), r.chair]);
         // Closed by default, any number open at once: a piece is opened to
         // compare or fix it, and comparing two pieces is a real use.
         return (
@@ -50,7 +66,8 @@ export function PartsView({ pieces, people, doubles, holders, nameOf, onSave }: 
               <small className="pm-parts-hint">
                 {v.rows.length} {v.rows.length === 1 ? 'part' : 'parts'}
                 {changed > 0 && <> · {changed} changed</>}
-                {v.vanished.length > 0 && <> · <span className="pm-parts-hint-warn">needs a look</span></>}
+                {empty > 0 && <> · <span className="pm-parts-hint-warn">{empty} with nobody</span></>}
+                {look && <> · <span className="pm-parts-hint-warn">needs a look</span></>}
               </small>
             </summary>
             {v.vanished.map(h => (
@@ -66,18 +83,25 @@ export function PartsView({ pieces, people, doubles, holders, nameOf, onSave }: 
               </div>
             ))}
             <ol className="pm-rows">
-              {v.rows.map(row => (
-                <li key={`${row.part.label}|${row.chair}`} className="pm-row">
-                  <button className="pm-row-btn" onClick={() => setEditing({ pieceId: piece.id, title: piece.title, row })}>
-                    <span className="pm-parts-label">{row.chair}{row.chair !== row.part.label && <small> · {row.part.label}</small>}</span>
-                    <span className="pm-name">
-                      {row.holders.length ? row.holders.map(p => displayName(p.name)).join(', ') : <small>Nobody</small>}
-                      {row.changed && <small> · changed</small>}
-                      {row.offConcert.length > 0 && <small> · {row.offConcert.length} not on this concert</small>}
-                    </span>
-                  </button>
-                </li>
-              ))}
+              {v.rows.map(row => {
+                const also = row.holders.flatMap(h => (chairsOf.get(h.id) ?? []).filter(c => c !== row.chair).map(c => `${displayName(h.name)} also holds ${c}`));
+                const missed = row.changed ? row.usual.filter(u => !row.holders.some(h => h.id === u.id)) : [];
+                return (
+                  <li key={`${row.part.label}|${row.chair}`} className="pm-row">
+                    <button className="pm-row-btn" onClick={() => setEditing({ pieceId: piece.id, title: piece.title, row })}>
+                      <span className="pm-parts-label">{row.chair}{row.chair !== row.part.label && <small className="pm-parts-book">{row.part.label}</small>}</span>
+                      <span className="pm-name">
+                        {row.holders.length ? row.holders.map(who).join(', ') : <span className="pm-parts-hint-warn">Nobody</span>}
+                        {row.changed && <small> · changed</small>}
+                        {missed.length > 0 && <small> · not: {missed.map(u => displayName(u.name)).join(', ')}</small>}
+                        {row.holders.length > 1 && oneChair(row.chair) && <small className="pm-parts-hint-warn"> {row.holders.length} on one chair</small>}
+                        {also.length > 0 && <small> · {also.join('; ')}</small>}
+                        {row.offConcert.length > 0 && <small className="pm-parts-hint-warn"> {row.offConcert.map(id => displayName(nameOf(id))).join(', ')}: not on this concert</small>}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
             </ol>
           </details>
         );
@@ -143,7 +167,7 @@ function PartSheet({ title, row, people, nameOf, onClose, onSave }: {
           </ul>
         </div>
         <div className="dir-drawer-footer">
-          {row.changed && <button className="dir-btn dir-btn-ghost" onClick={() => onSave(null)}>Back to the usual</button>}
+          {row.stored && <button className="dir-btn dir-btn-ghost" onClick={() => onSave(null)}>Back to the usual</button>}
           <button className="dir-btn dir-btn-primary" onClick={() => onSave([...ticked])}>Save</button>
         </div>
       </div>
