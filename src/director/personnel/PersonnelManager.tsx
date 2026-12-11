@@ -345,6 +345,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           people={led.people}
           doubles={led.doubles}
           holders={cdoc?.partHolders ?? []}
+          draftIds={new Set(led.people.filter(p => concertContract(p.id)?.status === 'Draft').map(p => p.id))}
           nameOf={id => personnel.find(p => p.id === id)?.name ?? 'Someone no longer on the roster'}
           onSave={list => void savePartHolders(concert.id, list)}
         />
@@ -438,6 +439,9 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           contact={contacts[open.id] ?? null}
           signIns={members.filter(m => m.personnelId === open.id)}
           office={office}
+          active={!openContract && contractEdit === null && editing === null}
+          partChanges={(cdoc?.partHolders ?? []).filter(h => h.personnelIds.includes(open.id)).length}
+          eventTitle={id => { const e = eventsById.get(id); return e ? e.title || e.date : undefined; }}
           concert={concert}
           contract={openCC}
           contracts={contractsByPerson[open.id] ?? []}
@@ -458,7 +462,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           usualFeeCents={usualFee}
           onPerson={patch => void updatePersonnel(open.id, withDeletes(patch))}
           onSection={section => {
-            const others = personnel.filter(p => p.id !== open.id && p.section === section && (!called || called.has(p.id)));
+            // The roster seat counts the whole active section, so the roster never holds two seat 2s.
+            const others = personnel.filter(p => p.id !== open.id && p.section === section && p.status !== 'Inactive');
             void updatePersonnel(open.id, withDeletes({ section, seat: nextSeat(others) }));
           }}
           onContact={patch => void savePersonnelContact(open.id, patch as Omit<PersonnelContact, 'id'>)}
@@ -500,7 +505,11 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           onMarkSent={() => { if (openContract.termsText?.trim()) void updateContract(openContract.id, { status: 'Sent' }); }}
           onSign={sig => signContract(openContract.id, sig)}
           onCountersign={() => countersignContract(openContract.id)}
-          onVoid={() => voidContract(openContract.id)}
+          onVoid={() => {
+            // As Take off does: a voided contract for this concert is no longer a yes.
+            if (concert && openContract.eventIds?.includes(concert.id)) void setSaidYes(concert.id, openContract.personnelId, false);
+            return voidContract(openContract.id);
+          }}
           onDeleteDraft={() => deleteContract(openContract.id)}
           onSaveNotes={n => setContractNotes(openContract.id, n)}
           payments={paymentsByContract[openContract.id] ?? []}

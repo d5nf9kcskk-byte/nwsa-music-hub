@@ -413,3 +413,13 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 .pm-parts-sum h3 { flex: 1 1 auto; min-width: 0; }
 .pm-parts-hint { font-size: 12.5px; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
 .pm-parts-hint-warn { color: var(--dir-text); font-weight: 700; background: var(--dir-late-bg); border-radius: 999px; padding: 0 6px; }
+
+/* The card sheet keeps one height on a phone, so the tab row does not jump between tabs. */
+@media (max-width: 1023px) {
+  .pc-drawer { height: calc(min(90dvh, calc(var(--vv-h, 100dvh) * 0.9)) + var(--vv-pad, 0px)); }
+  .pc-drawer .pc-body { flex: 1 1 auto; }
+}
+/* "staff" on the selected (filled) Pay tab. */
+.pc-tabs .active .pc-staff { color: rgba(255, 255, 255, 0.85); }
+/* A chair printed in a shared book names the book on its own line. */
+.pm-parts-book { display: block; font-weight: 400; font-size: 12px; color: var(--dir-text-muted); }
