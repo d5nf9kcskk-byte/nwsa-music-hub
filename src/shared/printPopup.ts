@@ -17,6 +17,9 @@
  * Falls back to in-page `window.print()` if the popup itself is blocked
  * (desktop popup blockers).
  */
+/** A title is text (it often carries a person's name), never markup. */
+export const titleText = (s: string) => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+
 export function printViaPopup(title: string, bodyHtml: string) {
   const w = window.open('', '_blank');
   if (!w) { window.print(); return; }
@@ -27,7 +30,7 @@ export function printViaPopup(title: string, bodyHtml: string) {
     .map(s => `<style>${s.innerHTML}</style>`)
     .join('');
   w.document.write(
-    `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>${links}${styles}</head><body>${bodyHtml}</body></html>`,
+    `<!doctype html><html><head><meta charset="utf-8"><title>${titleText(title)}</title>${links}${styles}</head><body>${bodyHtml}</body></html>`,
   );
   w.document.close();
   w.focus();

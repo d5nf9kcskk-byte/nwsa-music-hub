@@ -26,6 +26,7 @@ import { byScoreSectionSeat, sectionIsInstrument } from './personnelOrder.ts';
 // same one rather than a literal, so this check is org-agnostic.
 import { ORG } from '../../org/index.ts';
 import { MEMBER_CONTRACT_KEYS } from '../../shared/memberView.ts';
+import { titleText } from '../../shared/printPopup.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -194,6 +195,13 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
   for (const t of STARTER_TEMPLATES) {
     assert(dressWording(t.bodyText) === '', `"${t.name}" says nothing about dress, so nothing is offered`);
   }
+}
+
+// ── A print window's title is text: a name never becomes markup there ────
+{
+  const t = titleText('AISO contract, </title><form action="x"><input name="pw"></form>');
+  assert(!t.includes('<') && !t.includes('>') && !t.includes('"'), `the title stays text, got: ${t}`);
+  assert(titleText('Grace Chen & Co') === 'Grace Chen &#38; Co', 'an ampersand is written as text');
 }
 
 console.log('contractSheet.selfcheck: ok');
