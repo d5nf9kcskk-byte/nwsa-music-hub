@@ -214,9 +214,13 @@ assert(richTextToPlain('[Big](font:georgia) news') === 'Big news', 'font markup 
 
 // ── A STORED address renders through safeHref() on the public site too, not
 // only through the link picker on the way in: a part, a document, a related
-// link. The scan reads every public .tsx for an href taken straight from a
-// stored url field.
+// link. The scan reads every public .tsx: an href is safeHref(...) or one of
+// the addresses the page builds itself. A new kind goes on this list on
+// purpose, never by default.
 {
+  const BUILT = ['`mailto:', '`https://maps.google.com/', '`#', 'webcal}', 'smsHref(', 'myCopy}', 'l.href}', 'googleAdd}', 'MAPSINDOORS_URL}', 'HUB_URL}',
+    // Subscribe links built from the site's own feed addresses (webcalUrl).
+    "platform === 'ios'"];
   const pub = fileURLToPath(new URL('../public', import.meta.url));
   const walk = (d: string): string[] => readdirSync(d).flatMap(n => {
     const p = join(d, n);
@@ -226,7 +230,9 @@ assert(richTextToPlain('[Big](font:georgia) news') === 'Big news', 'font markup 
   let wrapped = 0;
   for (const f of walk(pub)) {
     readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
-      if (/href=\{[\w.?]*(\.url|Url)\}/.test(line)) raw.push(`${f.slice(pub.length + 1)}:${i + 1}`);
+      for (const m of line.matchAll(/href=\{(.*)/g)) {
+        if (!m[1].startsWith('safeHref(') && !BUILT.some(b => m[1].startsWith(b))) raw.push(`${f.slice(pub.length + 1)}:${i + 1}`);
+      }
       wrapped += (line.match(/href=\{safeHref\(/g) ?? []).length;
     });
   }

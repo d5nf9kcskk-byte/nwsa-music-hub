@@ -852,4 +852,21 @@ let glassRules = 0;
     + 'classes must be the same set, or a stripe stays hard or a block loses its shadow');
 }
 
+// 8. A staff drawer never starts under the chrome (every org, look on or off).
+// On a phone the sheet is capped below the 96px header; from 1024px the
+// right-hand pane starts below the black Director Panel bar, whose height is
+// pinned by its line-height so --dir-bar-h can name it.
+{
+  const dirCss = read('../director/director.css');
+  const shellCss = read('../director/dirShell.css');
+  const dirUi = read('../director/uiUpdates.css');
+  assert.match(dirCss, /@media \(max-width: 1023\.98px\) and \(min-height: 501px\) \{\s*\.dir-drawer \{\s*max-height: calc\(min\([^;]*100dvh - 104px - env\(safe-area-inset-top\)\)/,
+    'director.css: a phone drawer must stop below the staff header (100dvh - 104px)');
+  assert.match(shellCss, /\.dir-app:has\(> \.dir-panel-banner\) \{ --dir-bar-h: calc\(31px \+ env\(safe-area-inset-top\)\); \}/,
+    'dirShell.css: the black bar must set --dir-bar-h');
+  assert.match(shellCss, /\.dir-drawer-overlay:not\(\.dir-drawer-full\) \{\s*top: calc\(var\(--vv-top, 0px\) \+ var\(--dir-bar-h, 0px\)\)/,
+    'dirShell.css: the wide drawer pane must start below the black bar');
+  assert.match(dirUi, /\.dir-panel-banner \{[^}]*line-height: 15px/, 'uiUpdates.css: the black bar keeps a 15px line-height, so it is 31px tall');
+}
+
 console.log(`hub2 self-check OK (${checked} org${checked === 1 ? '' : 's'}, ${fontImports.length} font files, ${pubSelectors.length} public rules, ${fills} accent fills covered, ${ambientLoops} ambient loops and no other motion, ${partsChecked} parts themed, ${glassRules} glass rules, ${glassClasses} glass classes rendered)`);
