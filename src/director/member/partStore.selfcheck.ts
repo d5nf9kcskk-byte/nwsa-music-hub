@@ -7,7 +7,7 @@
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS } from './partStore.ts';
+import { PARTS_DB, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -21,11 +21,31 @@ const ls = new Map<string, string>();
 
 // ── Minimal IndexedDB: versions, named stores, a transaction that commits
 // after its requests (a timer, so every queued request has run), a cursor.
-// Reads of the bytes store are counted, so the list can be held to none. ──
+// Reads of the bytes store are counted, so the list can be held to none.
+// Open connections are tracked: an upgrade or a delete first asks each one
+// to close (versionchange), and waits, firing `blocked`, while any stays. ──
 type Rows = Map<string, unknown>;
 const dbs = new Map<string, { version: number; stores: Map<string, Rows> }>();
 const bytesReads = { n: 0 };
 const fire = (r: Record<string, unknown>, k: string) => (r[k] as (() => void) | undefined)?.();
+type Conn = { close(): void; onversionchange?: (() => void) | null };
+const conns = new Map<string, Set<Conn>>();
+const connsOf = (name: string) => { if (!conns.has(name)) conns.set(name, new Set()); return conns.get(name)!; };
+const waiting: Array<() => boolean> = [];
+const blockedFires = { n: 0 };
+const whenFree = (name: string, r: Record<string, unknown>, then: () => void) => {
+  const open = connsOf(name);
+  [...open].forEach(c => c.onversionchange?.());
+  if (!open.size) { then(); return; }
+  blockedFires.n++;
+  fire(r, 'onblocked');
+  waiting.push(() => { if (open.size) return false; then(); return true; });
+};
+const closeConn = (name: string, c: Conn) => {
+  connsOf(name).delete(c);
+  for (let i = waiting.length; i--;) if (waiting[i]()) waiting.splice(i, 1);
+};
+const later = (ms = 5) => new Promise(r => setTimeout(r, ms));
 const req = <T>(fn: () => T) => {
   const r: Record<string, unknown> = {};
   queueMicrotask(() => { r.result = fn(); fire(r, 'onsuccess'); });
@@ -56,7 +76,7 @@ const storeOf = (name: string, rows: Rows) => {
       const d = dbs.get(name) ?? { version: 0, stores: new Map<string, Rows>() };
       dbs.set(name, d);
       const storeIn = (n: string) => { const rows = d.stores.get(n); if (!rows) throw new Error(`NotFoundError: ${n}`); return storeOf(n, rows); };
-      r.result = {
+      const conn: Conn & Record<string, unknown> = {
         objectStoreNames: { contains: (n: string) => d.stores.has(n) },
         createObjectStore: (n: string) => { if (d.stores.has(n)) throw new Error(`ConstraintError: ${n}`); d.stores.set(n, new Map()); return storeIn(n); },
         transaction: (names: string[]) => {
@@ -65,18 +85,26 @@ const storeOf = (name: string, rows: Rows) => {
           setTimeout(() => fire(t, 'oncomplete'));
           return t;
         },
-        close() {},
+        close: () => closeConn(name, conn),
       };
+      r.result = conn;
+      const succeed = () => { connsOf(name).add(conn); fire(r, 'onsuccess'); };
       if (version > d.version) {
-        r.transaction = { objectStore: storeIn };
-        fire(r, 'onupgradeneeded');
-        d.version = version;
-        setTimeout(() => fire(r, 'onsuccess'));
-      } else fire(r, 'onsuccess');
+        whenFree(name, r, () => {
+          r.transaction = { objectStore: storeIn };
+          fire(r, 'onupgradeneeded');
+          d.version = version;
+          setTimeout(succeed);
+        });
+      } else succeed();
     });
     return r;
   },
-  deleteDatabase(name: string) { return req(() => { dbs.delete(name); }); },
+  deleteDatabase(name: string) {
+    const r: Record<string, unknown> = {};
+    queueMicrotask(() => whenFree(name, r, () => { dbs.delete(name); fire(r, 'onsuccess'); }));
+    return r;
+  },
 };
 
 // ── The key ──
@@ -136,6 +164,51 @@ check((await getPart('uidC', 'members/parts/p9/Oboe.pdf'))?.bytes?.length === by
 await clearParts();
 check(!dbs.has(PARTS_DB), 'sign-out deletes the upgraded database too');
 
+// ── Another tab ──
+// A tab still on the old app holds version 1 open, with no versionchange
+// hook. Opening a part is refused at once, so the part downloads instead of
+// waiting, and the connection that opens once that tab lets go is closed.
+dbs.set(PARTS_DB, { version: 1, stores: new Map([['parts', new Map<string, unknown>()]]) });
+const oldTab: Conn = { close: () => closeConn(PARTS_DB, oldTab) };
+connsOf(PARTS_DB).add(oldTab);
+const opened = await Promise.race([getPart('uidC', 'members/parts/p9/Oboe.pdf').then(() => 'opened', () => 'refused'), later(300).then(() => 'still waiting')]);
+check(opened === 'refused', 'with an old tab holding the parts, opening one is refused at once (the part downloads instead)');
+oldTab.close();
+await later();
+check(connsOf(PARTS_DB).size === 0 && dbs.get(PARTS_DB)?.version === 2, 'once the old tab lets go, the upgrade finishes and its late connection is closed, not kept');
+// Every connection lets go when another tab upgrades or deletes, so a
+// sign-out while the list is being read is never held up.
+blockedFires.n = 0;
+const reading = listParts('uidC').catch(() => []);
+await clearParts();
+check(blockedFires.n === 0 && !dbs.has(PARTS_DB), 'an open connection closes itself for a delete: sign-out is not blocked');
+await reading;
+// Sign-out resolves when the parts are deleted, never when the delete is only
+// blocked. A tab that never lets go holds it up for the time limit at most,
+// and the delete still happens once that tab closes.
+const holdOpen = async () => {
+  await putPart('uidD', { path: 'members/parts/p1/Horn.pdf', label: 'Horn', pieceTitle: 'March', bytes });
+  const c: Conn = { close: () => closeConn(PARTS_DB, c) };
+  connsOf(PARTS_DB).add(c);
+  return c;
+};
+const holder = await holdOpen();
+let cleared = false;
+const clearing = clearParts(1000).then(() => { cleared = true; });
+await later(30);
+check(!cleared && dbs.has(PARTS_DB), 'sign-out waits while another tab blocks the delete (blocked is not deleted)');
+holder.close();
+await clearing;
+check(cleared && !dbs.has(PARTS_DB), 'and finishes, the parts gone, once that tab lets go');
+const stuck = await holdOpen();
+const t0 = Date.now();
+await Promise.race([clearParts(60), later(900)]);
+check(Date.now() - t0 < 850 && dbs.has(PARTS_DB), 'a tab that never lets go holds sign-out up for the time limit only');
+stuck.close();
+await later();
+check(!dbs.has(PARTS_DB), 'the delete still happens once that tab closes');
+check(CLEAR_LIMIT_MS >= 1000 && CLEAR_LIMIT_MS <= 5000, 'sign-out waits a few seconds at most');
+
 // ── Opening progress (the part's button while it downloads) ──
 const body = (...chunks: number[][]) => new ReadableStream<Uint8Array>({ start(c) { chunks.forEach(x => c.enqueue(new Uint8Array(x))); c.close(); } });
 const seen: number[] = [];
@@ -144,6 +217,11 @@ check(seen.join() === '0.4,1' && got.join() === '1,2,3,4,5,6,7,8,9,10', 'progres
 const seenShort: number[] = [];
 const gotLong = await readPart(new Response(body([1, 2, 3], [4, 5, 6]), { headers: { 'Content-Length': '4' } }), d => seenShort.push(d));
 check(gotLong.length === 6 && Math.max(...seenShort) === 1, 'a length shorter than the bytes (a compressed answer) never passes 100% and loses nothing');
+const gotFew = await readPart(new Response(body([1, 2, 3]), { headers: { 'Content-Length': '10' } }), () => {});
+check(gotFew.join() === '1,2,3' && gotFew.buffer.byteLength === 3, 'a length longer than the bytes keeps exactly the bytes that came');
+const storeSrc = readFileSync(new URL('./partStore.ts', import.meta.url), 'utf8');
+check(/let out = new Uint8Array\(total\);[^]*?out\.set\(value, got\);/.test(storeSrc) && !/chunks\.push\(/.test(storeSrc),
+  'with a length, the bytes land in one buffer as they arrive (not gathered, then copied)');
 const seenNone: number[] = [];
 check((await readPart(new Response(body([7, 8, 9])), d => seenNone.push(d))).join() === '7,8,9' && seenNone.length === 0,
   'with no length it reads the whole answer and reports nothing');

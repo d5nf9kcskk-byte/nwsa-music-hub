@@ -57,9 +57,18 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   return Array.from(d, b => b.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * Every connection closes itself when another tab upgrades or deletes the
+ * database, so it never holds them up. A tab still on the old app (which has
+ * no such hook) holding version 1 blocks the upgrade: that is refused at once,
+ * so the caller downloads the part instead of waiting, and the connection that
+ * opens once the old tab lets go is closed rather than kept.
+ */
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(PARTS_DB, 2);
+    let blocked = false;
+    req.onblocked = () => { blocked = true; reject(new Error('the parts store is held by another tab')); };
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'key' });
@@ -74,7 +83,11 @@ function open(): Promise<IDBDatabase> {
         c.continue();
       };
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => db.close();
+      if (blocked) db.close(); else resolve(db);
+    };
     req.onerror = () => reject(req.error);
   });
 }
@@ -121,24 +134,29 @@ export function deletePart(uid: string, path: string): Promise<void> {
  * A part's bytes from the Hub's answer, telling `onProgress` the share
  * downloaded so far (0 to 1) when the answer gives its length. With no
  * length, or no stream to read, it reads the whole answer and says nothing.
+ * With a length, the bytes land in one buffer of that size as they arrive
+ * (one copy of the part in memory, not two), which grows if more come.
  */
 export async function readPart(res: Response, onProgress: (done: number) => void): Promise<Uint8Array> {
   const total = Number(res.headers.get('content-length')) || 0;
   if (!total || !res.body) return new Uint8Array(await res.arrayBuffer());
   const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
+  let out = new Uint8Array(total);
   let got = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    chunks.push(value);
+    if (got + value.length > out.length) {
+      const more = new Uint8Array(Math.max(out.length * 2, got + value.length));
+      more.set(out.subarray(0, got));
+      out = more;
+    }
+    out.set(value, got);
     got += value.length;
     onProgress(Math.min(got / total, 1));
   }
-  const out = new Uint8Array(got);
-  let at = 0;
-  for (const c of chunks) { out.set(c, at); at += c.length; }
-  return out;
+  // A copy only when the length was wrong, so what is kept is exactly the part.
+  return got === out.length ? out : out.slice(0, got);
 }
 
 /** What a part's button says while it downloads: "Opening…", then "Opening… 40%". */
@@ -192,15 +210,25 @@ export async function removalConfirmed(
   return true;
 }
 
-/** Sign-out: every stored part, every account, and the remembered player, gone. Resolves even if the browser blocks it. */
-export function clearParts(): Promise<void> {
+/** How long sign-out waits for the parts to be deleted before it goes on. */
+export const CLEAR_LIMIT_MS = 5000;
+
+/**
+ * Sign-out: every stored part, every account, and the remembered player, gone.
+ * Resolves once the database is deleted. Another tab's connection closes itself
+ * when asked (open), so a wait is rare; a tab that will not let go holds it up
+ * for `limitMs` at most, and the delete still happens once that tab lets go.
+ */
+export function clearParts(limitMs = CLEAR_LIMIT_MS): Promise<void> {
   forgetMember();
   return new Promise(resolve => {
+    const timer = setTimeout(resolve, limitMs);
+    const done = () => { clearTimeout(timer); resolve(); };
     try {
       const req = indexedDB.deleteDatabase(PARTS_DB);
-      req.onsuccess = req.onerror = req.onblocked = () => resolve();
+      req.onsuccess = req.onerror = done;
     } catch {
-      resolve();
+      done();
     }
   });
 }

@@ -20,7 +20,8 @@ import { detectPlatform } from '../../public/platform';
  *
  * pdf.js loads once the reader is open, not with it: a phone that cannot run
  * it (iOS before 16.4) gets a plain message with Try again and Save, never
- * the crash screen.
+ * the crash screen. A failed load of the app's own code stays failed for the
+ * life of the page, so there Try again reloads the app.
  *
  * In the app, never a link to the PDF: an iPhone Home Screen app that opens a
  * PDF natively can leave the player with no way back (WebKit bug 290847).
@@ -45,6 +46,8 @@ const MOVED_PX = 10;
 const MAX_ZOOM = 3;
 const ZOOM_STEP = 1.5;
 const DOUBLE_TAP_MS = 300;
+/** A click this soon after a finger or the mouse lifted is that same tap, already read. */
+const CLICK_AFTER_UP_MS = 500;
 /** A page area this short and wider than tall (a phone turned sideways) fits the page's width. */
 const SHORT_AREA = 400;
 
@@ -69,9 +72,12 @@ const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
  * iOS); `<a download>` on a blob is unreliable in an iPhone Home Screen app.
  * A computer downloads the file, and prints the PDF itself from a hidden frame.
  * Android's share sheet has no Print, so there the button says Share.
+ * A phone or tablet with no share sheet for files gets no Save at all, and
+ * never a download: that is the shape of WebKit bug 290847.
  */
 const isTouch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 const sharesInstead = () => isTouch() && typeof navigator.canShare === 'function' && detectPlatform() !== 'ios';
+const canSave = () => !isTouch() || !!navigator.canShare?.({ files: [new File(['%'], 'part.pdf', { type: 'application/pdf' })] });
 
 async function sharePart(file: File): Promise<boolean> {
   if (!isTouch() || !navigator.canShare?.({ files: [file] })) return false;
@@ -101,7 +107,7 @@ function printPart(file: File) {
 }
 
 const asFile = (bytes: Uint8Array, fileName: string) => new File([bytes as BlobPart], fileName, { type: 'application/pdf' });
-async function savePart(f: File) { if (!(await sharePart(f))) downloadPart(f); }
+async function savePart(f: File) { if (!(await sharePart(f)) && !isTouch()) downloadPart(f); }
 async function printOrShare(f: File) { if (!(await sharePart(f))) printPart(f); }
 
 /** "Tap the right side to turn", the first time on a device. */
@@ -121,7 +127,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
 }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
-  const [failed, setFailed] = useState(false);
+  /** 'app': pdf.js itself did not load. 'part': pdf.js could not open this part. */
+  const [failed, setFailed] = useState<null | 'app' | 'part'>(null);
   const [attempt, setAttempt] = useState(0);
   const [box, setBox] = useState<Box>({ w: 0, h: 0 });
   const [zoom, setZoom] = useState(1);
@@ -129,6 +136,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
   const [hint] = useState(firstOpen);
   useEffect(() => { if (hint) try { localStorage.setItem(HINT_KEY, '1'); } catch { /* private mode */ } }, [hint]);
   const [printWord] = useState(() => (sharesInstead() ? 'Share' : 'Print'));
+  const [saves] = useState(canSave);
   const areaRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -140,7 +148,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
   const pointers = useRef(new Map<number, Pt>());
   const gesture = useRef<Gesture | null>(null);
   const lastTap = useRef<{ t: number; at: Pt } | null>(null);
-  const moved = useRef(false);
+  /** When a finger or the mouse last lifted off the page (its click is that same tap). */
+  const lastUp = useRef(-Infinity);
   const pages = doc?.numPages ?? 0;
   // Escape and Back close and Tab stays inside. Close takes focus, once.
   const panel = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
@@ -163,9 +172,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
         GlobalWorkerOptions.workerSrc = workerUrl;
         const loading = getDocument({ data: bytes.slice(), wasmUrl: WASM_URL });
         task = loading;
-        return loading.promise.then(d => { if (!dead) setDoc(d); });
-      })
-      .catch(() => { if (!dead) setFailed(true); });
+        return loading.promise.then(d => { if (!dead) setDoc(d); }, () => { if (!dead) setFailed('part'); });
+      }, () => { if (!dead) setFailed('app'); })
+      .catch(() => { if (!dead) setFailed('part'); });
     return () => { dead = true; void task?.destroy(); };
   }, [bytes, attempt]);
 
@@ -225,7 +234,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
 
   // Draw the page on screen at the current zoom, off screen first, so a turn
   // or a zoom never flashes white. Sharp at any zoom, within what an iPhone
-  // will draw; one page only.
+  // will draw; one page only. Each page lets go of what pdf.js kept for it
+  // once its drawing settles, so turning and zooming do not pile it up.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!doc || !canvas || !box.w || !box.h) return;
@@ -233,7 +243,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
     let dead = false;
     const off = document.createElement('canvas');
     void doc.getPage(page).then(p => {
-      if (dead) return;
+      if (dead) { p.cleanup(); return; }
       const base = p.getViewport({ scale: 1 });
       pageSize.current = { width: base.width, height: base.height };
       const scale = fitScale(base, box) * zoom;
@@ -255,7 +265,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
         const at = landAt.current;
         landAt.current = null;
         if (a && at) { a.scrollLeft = 0; a.scrollTop = at === 'bottom' ? a.scrollHeight : 0; }
-      });
+      }).finally(() => { p.cleanup(); });
     }).catch(() => { /* cancelled by a newer turn or zoom */ }).finally(() => { off.width = off.height = 0; });
     return () => { dead = true; task?.cancel(); };
   }, [doc, page, box, zoom]);
@@ -288,24 +298,27 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
   };
 
   // Gestures, by hand (touch-action: none): one finger taps, swipes or moves
-  // the page; two pinch.
+  // the page; two pinch. The page holds each pointer until it lifts, even off
+  // the page, so a finger that lifts over the header still ends its gesture.
+  // Only with a part open: the message's buttons get their clicks as usual.
   const local = (e: ReactPointerEvent): Pt => {
     const r = areaRef.current?.getBoundingClientRect();
     return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) };
   };
   const down = (e: ReactPointerEvent) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !doc) return;
+    // The first finger of a new touch (or the mouse) starts afresh.
+    if (e.isPrimary) pointers.current.clear();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
     const p = local(e);
     pointers.current.set(e.pointerId, p);
     const a = areaRef.current;
     const scroll = { left: a?.scrollLeft ?? 0, top: a?.scrollTop ?? 0 };
     if (pointers.current.size === 1) {
       gesture.current = { kind: 'one', at: p, ...scroll, moved: false };
-      moved.current = false;
     } else if (pointers.current.size === 2) {
       const [m, n] = [...pointers.current.values()];
       gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), ...scroll };
-      moved.current = true;
       lastTap.current = null;
     }
   };
@@ -322,12 +335,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
       return;
     }
     const dx = p.x - g.at.x, dy = p.y - g.at.y;
-    if (!g.moved && Math.hypot(dx, dy) > MOVED_PX) g.moved = moved.current = true;
+    if (!g.moved && Math.hypot(dx, dy) > MOVED_PX) g.moved = true;
     // A drag moves whatever does not fit: a zoomed page, or one read by scrolling down.
     if (g.moved) { a.scrollLeft = g.left - dx; a.scrollTop = g.top - dy; }
   };
+  /** A pointer lifts, is cancelled, or the page loses hold of it: only a lift taps or swipes. */
   const end = (e: ReactPointerEvent) => {
     if (!pointers.current.delete(e.pointerId)) return;
+    if (e.type === 'pointerup') lastUp.current = e.timeStamp;
     const g = gesture.current;
     if (g?.kind === 'pinch') {
       // The pinch keeps the gesture until every finger is up: one left down neither moves nor taps.
@@ -336,32 +351,38 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
       return;
     }
     gesture.current = null;
-    if (g?.kind !== 'one' || e.type === 'pointercancel') return;
+    if (g?.kind !== 'one' || e.type !== 'pointerup') return;
     const p = local(e);
     const dx = p.x - g.at.x, dy = p.y - g.at.y;
     // Swipes turn only while the page is not zoomed.
     if (!zoomed && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
-      moved.current = true;
       turnTo(page + (dx < 0 ? 1 : -1));
       return;
     }
     if (g.moved) return;
+    // A tap on the left or right third turns, while not zoomed. Read here, by
+    // where it lands: under the page's hold the click may not reach the side
+    // buttons, which stay for the keyboard and screen readers (`press`).
+    const w = areaRef.current?.clientWidth ?? 0;
+    const by = zoomed ? 0 : p.x < w / 3 ? -1 : p.x > (w * 2) / 3 ? 1 : 0;
+    if (by) { lastTap.current = null; step(by); return; }
     // Double tap: in the middle third, zoom in there; zoomed, anywhere fits the page again.
-    const onSide = e.target instanceof Element && !!e.target.closest('[data-side]');
     const last = lastTap.current;
-    if (!onSide && last && e.timeStamp - last.t < DOUBLE_TAP_MS && dist(last.at, p) < 30) {
+    if (last && e.timeStamp - last.t < DOUBLE_TAP_MS && dist(last.at, p) < 30) {
       lastTap.current = null;
       zoomAt(zoomed ? 1 : 2, p);
-    } else lastTap.current = onSide ? null : { t: e.timeStamp, at: p };
+    } else lastTap.current = { t: e.timeStamp, at: p };
   };
-  // A swipe or a drag that ends over a side must not also turn.
-  const tap = (by: 1 | -1) => { if (!moved.current) step(by); moved.current = false; };
+  // The side buttons, pressed by a key or a screen reader. A click that
+  // follows a finger or the mouse lifting is that tap, which `end` has read.
+  const press = (e: React.MouseEvent, by: 1 | -1) => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS) step(by); };
 
   const goTo = () => {
     const n = Number(window.prompt(`Go to page (1 to ${pages})`, String(page)));
     if (Number.isInteger(n) && n >= 1 && n <= pages) turnTo(n);
   };
-  const retry = () => { setFailed(false); setAttempt(n => n + 1); };
+  // pdf.js that did not load stays failed for the life of the page: reload the app.
+  const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
   const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 };
 
   const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
@@ -381,33 +402,36 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
         {/* Two lines, so the part's name is never cut off */}
         <div className="dir-part-reader-title">{title}</div>
         {/* Under 480px the two keep their icons and names only for screen readers. */}
-        <button className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }} aria-label="Save" title="Save to this device, Files or forScore">
+        {saves && <button className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }} aria-label="Save" title="Save to this device, Files or forScore">
           <Download size={18} aria-hidden /> <span className="dir-part-reader-word">Save</span>
-        </button>
+        </button>}
         <button className="dir-tool-btn" style={action} onClick={() => { void printOrShare(asFile(bytes, fileName)); }} aria-label={printWord} title={printWord}>
           {printWord === 'Share' ? <Share size={18} aria-hidden /> : <Printer size={18} aria-hidden />} <span className="dir-part-reader-word">{printWord}</span>
         </button>
       </header>
       {note && <p className="dir-part-reader-note">{note}</p>}
       {hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.</p>}
-      <div className="dir-part-reader-stage" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+      <div className="dir-part-reader-stage" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area">
           {failed ? (
             <div className="dir-part-reader-failed">
-              <p>This part will not open here. Try again, or save it and open it in Files or forScore.</p>
+              <p>
+                This part will not open here. {failed === 'app' ? 'Try again reloads the app, then open the part again.' : 'Try again.'}
+                {saves && ' Or save it and open it in Files or forScore.'}
+              </p>
               <div>
                 <button type="button" className="dir-tool-btn" style={action} onClick={retry}>Try again</button>
-                <button type="button" className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }}>
+                {saves && <button type="button" className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }}>
                   <Download size={18} aria-hidden /> Save
-                </button>
+                </button>}
               </div>
             </div>
           ) : !doc ? <p style={{ margin: 'auto', padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
             : <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, page ${page} of ${pages}`} />}
         </div>
         {doc && !zoomed && <>
-          <button data-side style={{ ...side, left: 0 }} onClick={() => tap(-1)} aria-label="Previous page" aria-disabled={page <= 1} />
-          <button data-side style={{ ...side, right: 0 }} onClick={() => tap(1)} aria-label="Next page" aria-disabled={page >= pages} />
+          <button data-side style={{ ...side, left: 0 }} onClick={e => press(e, -1)} aria-label="Previous page" aria-disabled={page <= 1} />
+          <button data-side style={{ ...side, right: 0 }} onClick={e => press(e, 1)} aria-label="Next page" aria-disabled={page >= pages} />
         </>}
       </div>
       <div className="dir-part-reader-foot">
