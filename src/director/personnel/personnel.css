@@ -41,7 +41,7 @@
 
 /* W-9 chip in the detail sheet — a STATUS only, never the number (types.ts). */
 .dir-w9-chip {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   padding: 2px 9px;
   border-radius: 999px;
@@ -55,7 +55,7 @@
 .dir-pers-contract {
   padding: 8px 10px;
   border: 1px solid var(--dir-border);
-  border-radius: 10px;
+  border-radius: 12px;
   margin-top: 8px;
   display: grid;
   gap: 3px;
@@ -66,11 +66,11 @@
   gap: 8px;
   flex-wrap: wrap;
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: 13px;
 }
 .dir-pers-contract-money { font-size: 13px; }
 .dir-pers-contract-line {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--dir-text-muted);
   padding-left: 10px;
 }
@@ -112,7 +112,7 @@
   padding: 10px 12px;
   margin-top: 8px;
   border: 1px solid var(--dir-border);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--dir-surface);
   color: inherit;
   font: inherit;
@@ -121,10 +121,10 @@
 }
 .dir-tmpl-row:hover { background: var(--dir-surface-2); }
 .dir-tmpl-name { font-weight: 600; flex: 1; min-width: 0; }
-.dir-tmpl-meta { font-size: 12px; color: var(--dir-text-muted); flex-shrink: 0; }
+.dir-tmpl-meta { font-size: 13px; color: var(--dir-text-muted); flex-shrink: 0; }
 .dir-tmpl-starters { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .dir-tmpl-body { font-size: 13px; line-height: 1.5; }
-.dir-tmpl-tokens { margin: 4px 0 12px; font-size: 12.5px; }
+.dir-tmpl-tokens { margin: 4px 0 12px; font-size: 13px; }
 .dir-tmpl-tokens summary { cursor: pointer; color: var(--dir-text-muted); font-weight: 600; }
 .dir-tmpl-tokens dl { margin: 6px 0 0; }
 .dir-tmpl-tokens dl > div { display: flex; gap: 10px; padding: 2px 0; }
@@ -148,7 +148,7 @@
   margin-top: 6px;
   padding: 10px 12px;
   border: 1px solid var(--dir-border);
-  border-radius: 10px;
+  border-radius: 12px;
   font-size: 13px;
   line-height: 1.55;
 }
@@ -169,7 +169,7 @@
    dark page. Paper was already white (base.css @media print). */
 .contract-sheet {
   padding: 28px 32px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
   color: #111;
   background: #fff;
@@ -221,7 +221,7 @@
 .dir-svc-att-row:last-child { border-bottom: none; }
 .dir-svc-att-row .dir-roster-info { flex: 1; min-width: 0; }
 .dir-svc-att-btns { flex: 0 0 auto; width: auto; }
-.dir-svc-att-btns .dir-att-btn { height: 34px; font-size: 12px; padding: 0 10px; }
+.dir-svc-att-btns .dir-att-btn { height: 34px; font-size: 13px; padding: 0 10px; }
 @media (min-width: 481px) {
   .dir-svc-att-btns { flex-wrap: nowrap; }
   .dir-svc-att-btns .dir-att-btn { min-width: 0; flex: 0 0 auto; }
@@ -281,7 +281,7 @@
 .pers-select-all { margin: 0 16px 4px; }
 
 /* The services picker on a contract. */
-.pers-services { max-height: 190px; overflow-y: auto; border: 1px solid var(--dir-border); border-radius: 10px; padding: 4px 10px; }
+.pers-services { max-height: 190px; overflow-y: auto; border: 1px solid var(--dir-border); border-radius: 12px; padding: 4px 10px; }
 .pers-service { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; }
 
 /* The printed sign-in sheet and seating list (#personnel reports). */
@@ -292,13 +292,13 @@
 /* One sign-in table: its head (the concert, the line to fill in, the
    column headings) repeats at the top of every printed page. */
 .pers-print-table thead { display: table-header-group; }
-.pers-print-table thead th { text-align: left; font-size: 12px; padding: 4px; border-bottom: 1.5px solid #111; }
+.pers-print-table thead th { text-align: left; font-size: 13px; padding: 4px; border-bottom: 1.5px solid #111; }
 .pers-print-table thead .pers-print-line { font-weight: 400; border-bottom: none; padding: 0 0 8px; }
 .pers-print-table tbody { break-inside: avoid; }
 .pers-print-caption { text-align: left; font-weight: 800; font-size: 13px; padding: 10px 4px 4px; border-bottom: 1.5px solid #111; }
 .pers-print-table tr { break-inside: avoid; }
 .pers-print-name { width: 38%; }
-.pers-print-seat { color: #555; font-size: 12px; margin-right: 10px; }
+.pers-print-seat { color: #555; font-size: 13px; margin-right: 10px; }
 .pers-print-table .pers-print-seat { width: 22%; margin: 0; }
 .pers-print-sign { border-bottom: 1px solid #111 !important; }
 .pers-print-section { break-inside: avoid; margin-bottom: 10px; }
@@ -322,7 +322,7 @@
   box-shadow: var(--dir-card-shadow); padding: 10px 14px; display: grid; gap: 2px;
 }
 .pm-tile b { font-size: 22px; font-variant-numeric: tabular-nums; }
-.pm-tile span { font-size: 12.5px; color: var(--dir-text-muted); }
+.pm-tile span { font-size: 13px; color: var(--dir-text-muted); }
 /* A phone (after the tile rules, so it wins): the numbers fold into one line, so the first player is near the top. */
 @media (max-width: 480px) {
   .pm-tiles { display: flex; flex-wrap: wrap; gap: 4px 12px; }
@@ -345,16 +345,16 @@
   box-shadow: var(--dir-card-shadow); padding: 12px 12px 10px; display: grid; gap: 8px;
 }
 .pm-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pm-sec-head h3 { margin: 0; font-size: 16px; }
+.pm-sec-head h3 { margin: 0; font-size: 15px; }
 .pm-fill {
-  font: inherit; font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+  font: inherit; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
   border: 0; border-radius: 999px; padding: 3px 10px; background: var(--dir-bg); color: var(--dir-text-muted); cursor: pointer;
 }
 span.pm-fill { cursor: default; }
 .pm-fill.full { background: var(--pm-ok-bg); color: var(--pm-ok); }
 .pm-fill.short { background: var(--dir-late-bg); color: var(--dir-text); }
 .pm-needed { width: 84px; padding: 4px 8px; }
-.pm-meter { height: 4px; border-radius: 4px; background: var(--dir-bg); overflow: hidden; }
+.pm-meter { height: 4px; border-radius: 999px; background: var(--dir-bg); overflow: hidden; }
 .pm-meter i { display: block; height: 100%; background: var(--dir-primary); }
 .pm-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .pm-row { display: flex; align-items: center; gap: 6px; border-radius: var(--dir-radius-sm); }
@@ -365,11 +365,11 @@ span.pm-fill { cursor: default; }
 }
 .pm-row-btn:hover { background: var(--dir-bg); }
 .pm-seat { width: 22px; text-align: right; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; font-size: 13px; }
-.pm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
+.pm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
 .pm-name small { color: var(--dir-text-muted); }
 .pm-name small.pm-principal { color: var(--dir-text); font-weight: 600; }
 .pm-tags { display: flex; gap: 4px; align-items: center; }
-.pm-tags .dir-contract-pill { padding: 1px 6px; font-size: 10.5px; }
+.pm-tags .dir-contract-pill { padding: 1px 6px; font-size: 11px; }
 .pm-tag { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--dir-bg); color: var(--dir-text-muted); }
 .pm-tag.ok { background: var(--pm-ok-bg); color: var(--pm-ok); }
 .pm-tag.paid { background: var(--dir-bg); color: var(--dir-primary); }
@@ -377,7 +377,7 @@ span.pm-fill { cursor: default; }
 .pm-tag.warn { background: var(--pm-bad-bg); color: var(--pm-bad); }
 .pm-tag.confirm { background: var(--pm-wait-bg); color: var(--pm-wait); }
 .pm-add {
-  justify-self: start; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--dir-blue-text);
+  justify-self: start; font: inherit; font-size: 13px; font-weight: 600; color: var(--dir-blue-text);
   background: none; border: 0; padding: 6px 4px; cursor: pointer; min-height: 36px;
 }
 /* Name and Email take the full width; the fee and Add sit under them. */
@@ -402,36 +402,36 @@ span.pm-fill { cursor: default; }
 .pc-seats .pc-where { grid-template-columns: minmax(0, 1fr) 72px 40px; align-items: end; }
 .pc-seats .pc-where .dir-tool-btn { justify-content: center; padding: 0; min-height: 40px; font-size: 18px; }
 .pc-pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 8px; }
-.pc-pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--dir-bg); color: var(--dir-text-muted); }
+.pc-pill { font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--dir-bg); color: var(--dir-text-muted); }
 .pc-pill.ok { background: var(--pm-ok-bg); color: var(--pm-ok); }
 .pc-pill.warn { background: var(--pm-bad-bg); color: var(--pm-bad); }
 .pc-tabs { padding: 0 12px; }
-.pc-staff { font-size: 10.5px; font-weight: 600; color: var(--dir-text-muted); }
+.pc-staff { font-size: 11px; font-weight: 600; color: var(--dir-text-muted); }
 .pc-body { display: grid; gap: 12px; align-content: start; }
 .pc-field { display: grid; gap: 4px; position: relative; }
-.pc-field-label { font-size: 12px; font-weight: 600; color: var(--dir-text-muted); }
-.pc-field-err { font-size: 12.5px; color: var(--dir-absent); }
-.pc-check { display: flex; gap: 8px; align-items: center; font-size: 14px; min-height: 36px; }
+.pc-field-label { font-size: 13px; font-weight: 600; color: var(--dir-text-muted); }
+.pc-field-err { font-size: 13px; color: var(--dir-absent); }
+.pc-check { display: flex; gap: 8px; align-items: center; font-size: 15px; min-height: 36px; }
 .pc-check input { width: 20px; height: 20px; }
 .pc-block { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius-sm); }
 .pc-block-title { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 700; }
 .pc-note { margin: 0; font-size: 13px; color: var(--dir-text-muted); }
 .pc-confirm { border-color: var(--dir-late); background: var(--dir-late-bg); }
-.pc-confirm-ask { margin: 0; font-size: 14px; color: var(--dir-text); overflow-wrap: anywhere; }
-.pc-lock { margin: 0; font-size: 12.5px; color: var(--dir-text); background: var(--dir-bg); padding: 6px 10px; border-radius: var(--dir-radius-sm); }
+.pc-confirm-ask { margin: 0; font-size: 15px; color: var(--dir-text); overflow-wrap: anywhere; }
+.pc-lock { margin: 0; font-size: 13px; color: var(--dir-text); background: var(--dir-bg); padding: 6px 10px; border-radius: var(--dir-radius-sm); }
 .pc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pc-fee { width: 120px; }
 .pc-paid { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
 .pc-yes { color: var(--pm-ok); }
 .pc-payment { justify-content: space-between; font-size: 13px; }
-.pc-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.pc-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 15px; }
 .pc-history { list-style: none; padding: 0; }
 .pc-history li { display: grid; gap: 1px; }
-.pc-history span { font-size: 12.5px; color: var(--dir-text-muted); }
-.pc-saved { margin: 0; padding: 8px 16px 12px; font-size: 12px; color: var(--dir-text-muted); }
+.pc-history span { font-size: 13px; color: var(--dir-text-muted); }
+.pc-saved { margin: 0; padding: 8px 16px 12px; font-size: 13px; color: var(--dir-text-muted); }
 .pc-field .dir-input, .pc-field .dir-select { width: 100%; min-width: 0; box-sizing: border-box; }
 .pc-block .dir-btn, .pm-addrow .dir-btn { flex: 0 0 auto; }
-.pm-sheet { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13.5px; }
+.pm-sheet { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
 .pm-sheet-bad { color: var(--dir-absent); }
 .pm-sheet-form .dir-input { flex: 1 1 260px; min-width: 0; }
 .pm-sheet-form .dir-btn { flex: 0 0 auto; }
@@ -441,10 +441,10 @@ span.pm-fill { cursor: default; }
 .pm-matches { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
 /* Out of sight until a keyboard reaches it: then it jumps to the bar under the list. */
 .pm-skip { position: absolute; left: -9999px; }
-.pm-skip:focus { position: static; justify-self: start; font: inherit; font-size: 13.5px; }
+.pm-skip:focus { position: static; justify-self: start; font: inherit; font-size: 13px; }
 
 /* Parts view (#part-assignment) */
-.pm-parts-label { min-width: 88px; font-weight: 700; font-size: 14px; }
+.pm-parts-label { min-width: 88px; font-weight: 700; font-size: 15px; }
 .pm-parts-composer { font-weight: 400; color: var(--dir-text-muted); font-size: 13px; }
 .pm-parts-warn { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; padding: 8px 10px; border-radius: var(--dir-radius-sm); background: var(--dir-late-bg); }
 .pm-parts .pm-row { min-width: 0; }
@@ -468,7 +468,7 @@ details.pm-parts > :not(summary) { margin: 0 12px 10px; }
 details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135deg); }
 .pm-parts-sum:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: -2px; border-radius: var(--dir-radius); }
 .pm-parts-sum h3 { flex: 1 1 auto; min-width: 0; }
-.pm-parts-hint { font-size: 12.5px; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
+.pm-parts-hint { font-size: 13px; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
 .pm-parts-hint-warn { color: var(--dir-text); font-weight: 700; background: var(--dir-late-bg); border-radius: 999px; padding: 0 6px; }
 
 /* The card sheet keeps one height on a phone, so the tab row does not jump between tabs. */
@@ -479,4 +479,12 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 /* "staff" on the selected (filled) Pay tab. */
 .pc-tabs .active .pc-staff { color: rgba(255, 255, 255, 0.85); }
 /* A chair printed in a shared book names the book on its own line. */
-.pm-parts-book { display: block; font-weight: 400; font-size: 12px; color: var(--dir-text-muted); }
+.pm-parts-book { display: block; font-weight: 400; font-size: 13px; color: var(--dir-text-muted); }
+
+/* A typed signature on a contract, in its self-hosted script face
+   (ContractSheet.tsx imports it). Two classes, so it wins over the
+   sign-up sheet's own script stack whatever order the chunks load in. */
+.dir-signup-sig.dir-contract-sig,
+.signup-sheet-sig.dir-contract-sig {
+  font-family: 'Dancing Script', 'Segoe Script', 'Snell Roundhand', 'Brush Script MT', cursive;
+}

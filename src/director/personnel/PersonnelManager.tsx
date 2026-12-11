@@ -17,7 +17,7 @@ import { recordActivity } from '../hooks/useActivityLog';
 import { useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import { formatDate, todayStr } from '../utils';
-import { displayName } from '../../shared/personName';
+import { displayName, lastFirst } from '../../shared/personName';
 import { normalizeText } from '../../shared/fuzzy';
 import { PersonnelForm } from './PersonnelForm';
 import { PlayerCard } from './PlayerCard';
@@ -230,7 +230,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     const seat = seatIn(card.name, card.people);
     const same = personnel.filter(p => nameKey(p.name) === nameKey(name));
     let id = same.length === 1 ? same[0].id : undefined;
-    if (id && called?.has(id)) return `${displayName(same[0].name)} is already on this concert. To seat them in ${card.name} too, open their card and use “Also plays in”.`;
+    if (id && called?.has(id)) return `${displayName(same[0].name)} is already on this concert. To put them in ${card.name} too, open their card and use “Also plays in”.`;
     if (id) {
       const p = same[0];
       await updatePersonnel(id, withDeletes({ section: card.name, seat, ...(p.status === 'Inactive' ? { status: 'SubList' as const } : {}) }));
@@ -728,13 +728,13 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag
           const status = concert && !p.extraSeat ? statusOf(p.id) : undefined;
           return (
             <li key={`${p.id}#${p.extraSeat ?? 1}`} className={`pm-row ${openId === p.id ? 'sel' : ''}`}>
-              <input type="checkbox" className="pers-tick" checked={selected.has(p.id)} aria-label={`Select ${p.name}`} onChange={() => onToggle(p.id)} />
+              <input type="checkbox" className="pers-tick" checked={selected.has(p.id)} aria-label={`Select ${displayName(p.name)}`} onChange={() => onToggle(p.id)} />
               <button className="pm-row-btn" onClick={() => onOpen(p.id)}>
                 <span className="pm-seat">{p.seat ?? '–'}</span>
-                <span className="pm-name">{displayName(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal ? <small className="pm-principal"> · Principal</small> : null}</span>
+                <span className="pm-name">{lastFirst(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal ? <small className="pm-principal"> · Principal</small> : null}</span>
                 <span className="pm-tags">
                   {(status === 'Draft' || status === 'Sent') && <span className={`dir-contract-pill ${status}`} title={`Contract ${status === 'Draft' ? 'not sent yet' : 'sent, not signed yet'}`}>{status}</span>}
-                  {concert && !p.extraSeat && rollTag(p.id) && <span className="pm-tag roll" title={`Roll at this concert's services: ${rollTag(p.id)}`}>{rollTag(p.id)}</span>}
+                  {concert && !p.extraSeat && rollTag(p.id) && <span className="pm-tag roll" title={`Roll at this concert's calls: ${rollTag(p.id)}`}>{rollTag(p.id)}</span>}
                   {concert && saidYes.has(p.id) && <span className="pm-tag ok" title="Said yes"><Check size={12} aria-label="Said yes" /></span>}
                   {concert && owed(p.id) === 0 && <span className="pm-tag paid" title="Paid"><DollarSign size={12} aria-label="Paid" /></span>}
                   {emailToConfirm(contacts[p.id])

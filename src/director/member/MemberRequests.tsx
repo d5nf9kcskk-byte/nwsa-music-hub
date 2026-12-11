@@ -60,7 +60,7 @@ export function MemberRequests({ personnelId, personnelName, calls, pieces, prev
             <p style={mutedStyle}>{kind === 'timeOff' ? 'You have no calls coming up.' : 'No pieces on your coming calls yet.'}</p>
           ) : (
             <>
-              <label htmlFor="m-req-pick" style={mutedStyle}>{kind === 'timeOff' ? 'Which service' : 'Which piece'}</label>
+              <label htmlFor="m-req-pick" style={mutedStyle}>{kind === 'timeOff' ? 'Which call' : 'Which piece'}</label>
               <select id="m-req-pick" className="dir-input" style={field} value={pick} onChange={e => { setPick(e.target.value); setSent(false); }}>
                 <option value="">Choose…</option>
                 {options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}
@@ -84,11 +84,11 @@ export function MemberRequests({ personnelId, personnelName, calls, pieces, prev
       ) : requests.map(r => (
         <div key={r.id} style={{ padding: '8px 0', borderTop: '1px solid var(--dir-border)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ fontWeight: 700, fontSize: 15 }}>{r.kind === 'timeOff' ? 'Time off' : 'Part'}: {r.label}</span>
+            <span style={{ fontWeight: 700, fontSize: 'var(--m-15)' }}>{r.kind === 'timeOff' ? 'Time off' : 'Part'}: {r.label}</span>
             <span className={`dir-contract-pill ${r.status === 'approved' ? 'Signed' : r.status === 'declined' ? 'Void' : 'Sent'}`}>{STATUS[r.status]}</span>
           </div>
           {r.note && <div style={mutedStyle}>{r.note}</div>}
-          {r.decisionNote && <div style={{ fontSize: 14, marginTop: 4 }}>{r.decidedBy ? `${r.decidedBy}: ` : ''}{r.decisionNote}</div>}
+          {r.decisionNote && <div style={{ fontSize: 'var(--m-15)', marginTop: 4 }}>{r.decidedBy ? `${r.decidedBy}: ` : ''}{r.decisionNote}</div>}
         </div>
       ))}
     </section>

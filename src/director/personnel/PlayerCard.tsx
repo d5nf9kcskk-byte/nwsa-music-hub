@@ -154,7 +154,7 @@ export function PlayerCard(props: PlayerCardProps) {
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer pc-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={person.name}>
+      <div className="dir-drawer pc-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={displayName(person.name)}>
         <div className="dir-drawer-handle" />
         <div className="pc-head">
           <div className="pc-avatar" aria-hidden="true">{initials}</div>
@@ -170,8 +170,8 @@ export function PlayerCard(props: PlayerCardProps) {
                   {sectionOptions.map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </label>
-              <AutoField label="Seat" type="number" className="pc-seat" value={person.seat != null ? String(person.seat) : ''}
-                check={v => (v && !/^\d+$/.test(v) ? 'A seat is a whole number.' : null)}
+              <AutoField label="Chair" type="number" className="pc-seat" value={person.seat != null ? String(person.seat) : ''}
+                check={v => (v && !/^\d+$/.test(v) ? 'A chair is a whole number.' : null)}
                 onSave={v => props.onPerson({ seat: v ? Number(v) : undefined })} />
             </div>
             {concert && contract && <ExtraSeats {...props} sectionOptions={sectionOptions} />}
@@ -235,10 +235,10 @@ function ExtraSeats(props: PlayerCardProps & { sectionOptions: string[] }) {
               {[d.section, ...free].map(s => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
-          <AutoField label="Seat" type="number" className="pc-seat" value={d.seat != null ? String(d.seat) : ''}
-            check={v => (v && !/^\d+$/.test(v) ? 'A seat is a whole number.' : null)}
+          <AutoField label="Chair" type="number" className="pc-seat" value={d.seat != null ? String(d.seat) : ''}
+            check={v => (v && !/^\d+$/.test(v) ? 'A chair is a whole number.' : null)}
             onSave={v => props.onChangeSeat(d, { seat: v ? Number(v) : undefined })} />
-          <button className="dir-tool-btn" onClick={() => props.onRemoveSeat(d)} aria-label={`Take ${person.name} out of ${d.section}`} title={`Out of ${d.section}`}>×</button>
+          <button className="dir-tool-btn" onClick={() => props.onRemoveSeat(d)} aria-label={`Take ${displayName(person.name)} out of ${d.section}`} title={`Out of ${d.section}`}>×</button>
         </div>
       ))}
       {free.length > 0 && (
@@ -432,7 +432,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
           ))}
           {total != null && (contract.lineItems ?? []).length > 0 && <b>Total {formatCents(total)}</b>}
           <div className="pc-paid">
-            {total == null ? <span className="pc-note">The total is not known until the contract has its service count.</span>
+            {total == null ? <span className="pc-note">The total is not known until the contract has its number of calls.</span>
               : paid >= total && total > 0 ? <b className="pc-yes">Paid {formatCents(paid)}</b>
               : <b>{paid > 0 ? `Paid ${formatCents(paid)} of ${formatCents(total)}` : `Not paid yet · ${formatCents(total)}`}</b>}
             {total != null && paid < total && takesPayment(contract) && !confirmPaid && <button className="dir-btn dir-btn-primary" onClick={() => setConfirmPaid(true)}>Mark paid</button>}
@@ -466,7 +466,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
             <div className="pc-row">
               <span className="pc-note">
                 {contract.status === 'Draft' ? 'Their draft contract for it is deleted' : 'Their contract for it is voided'}
-                {contract.eventIds?.length ? '' : ', and it is a season contract, so that takes them off every service it covers'}. They stay on the roster.
+                {contract.eventIds?.length ? '' : ', and it is a season contract, so that takes them off every call it covers'}. They stay on the roster.
                 {mine.length > 0 && ` ${formatCents(paidCents(mine))} already paid on it stays on record.`}
                 {props.partChanges > 0 && ` They hold ${props.partChanges} part ${props.partChanges === 1 ? 'change' : 'changes'} on this concert; see Parts.`}
               </span>
@@ -483,7 +483,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
           <button key={c.id} className="dir-pers-contract dir-pers-contract-open" onClick={() => props.onOpenContract(c)}>
             <div className="dir-pers-contract-head">
               <span className={`dir-contract-pill ${c.status}`}>{c.status}</span>
-              <span>{c.eventIds?.length ? c.eventIds.map(id => props.eventTitle(id) ?? 'A service no longer on the calendar').join(', ') : 'Season'}{c.startDate ? ` · ${formatDate(c.startDate, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
+              <span>{c.eventIds?.length ? c.eventIds.map(id => props.eventTitle(id) ?? 'A call no longer on the calendar').join(', ') : 'Season'}{c.startDate ? ` · ${formatDate(c.startDate, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
             </div>
             {props.reachNote(c) && <span className="pc-field-err">{props.reachNote(c)}</span>}
           </button>

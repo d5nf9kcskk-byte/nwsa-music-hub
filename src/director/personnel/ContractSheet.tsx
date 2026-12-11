@@ -12,6 +12,11 @@ import { printViaPopup } from '../../shared/printPopup';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { ORG } from '../../org';
 import { backdropClose } from '../../shared/backdropClose';
+// The typed signature's hand: one open-license script face, self-hosted, so a
+// contract signs the same on every device (a system script font is on some and
+// not others). Personnel builds only: this sheet is not in the school's bundle.
+import '@fontsource/dancing-script/400.css';
+import './personnel.css';
 
 /**
  * One contract (#personnel): the rendered agreement, the lifecycle actions,
@@ -193,7 +198,7 @@ function SignLine({ sig, caption, signed, printedName }: { sig: string; caption:
       <div style={PRINT.row}>
         <div style={{ flex: 1 }}>
           <div className="signup-sheet-line" style={signed ? undefined : PRINT.blankLine}>
-            <span className="signup-sheet-sig">{sig}</span>
+            <span className="signup-sheet-sig dir-contract-sig">{sig}</span>
           </div>
           <span className="signup-sheet-cap">{caption}</span>
         </div>
@@ -389,7 +394,7 @@ export function ContractSheet({
             <div className="dir-detail-section-title"><ClipboardSignature size={13} /> Signatures</div>
             {c.signature ? (
               <div className="dir-signup-answer">
-                <div className="dir-signup-sig">{c.signature}</div>
+                <div className="dir-signup-sig dir-contract-sig">{c.signature}</div>
                 <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : RECORDED_BY_OFFICE} · {signedTime(c.signedAt)}</div>
               </div>
             ) : c.status === 'Sent' ? (
@@ -423,7 +428,7 @@ export function ContractSheet({
             )}
             {c.countersignedBy && (
               <div className="dir-signup-answer">
-                <div className="dir-signup-sig">{c.countersignedBy}</div>
+                <div className="dir-signup-sig dir-contract-sig">{c.countersignedBy}</div>
                 <div className="dir-field-hint">Countersigned for {ORG.orgFullName} · {signedTime(c.countersignedAt)}</div>
               </div>
             )}

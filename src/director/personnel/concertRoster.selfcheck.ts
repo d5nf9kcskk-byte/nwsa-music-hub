@@ -76,15 +76,15 @@ const cal = [
   { id: 'party', date: '2027-01-03', ensembleIds: [] as string[], type: 'Event' as const },
 ];
 const bare = k('bare', { startDate: '2026-12-01', endDate: '2027-06-30' });
-assert(contractReachNote(bare, cal)?.includes('names no service,'), 'a form-made season contract calls them to nothing, and says so');
-assert(contractReachNote(k('summer', { ensembleIds: ['orch'], startDate: '2027-07-01', endDate: '2027-08-31' }), cal)?.includes('no service on the calendar'), 'a season with nothing in its dates says so');
-assert(contractReachNote(k('gone', { eventIds: ['deleted'] }), cal)?.includes('no service on the calendar'), 'a contract naming only a service that is gone says so');
+assert(contractReachNote(bare, cal)?.includes('names no call,'), 'a form-made season contract calls them to nothing, and says so');
+assert(contractReachNote(k('summer', { ensembleIds: ['orch'], startDate: '2027-07-01', endDate: '2027-08-31' }), cal)?.includes('to nothing on the calendar'), 'a season with nothing in its dates says so');
+assert(contractReachNote(k('gone', { eventIds: ['deleted'] }), cal)?.includes('to nothing on the calendar'), 'a contract naming only a service that is gone says so');
 assert(contractReachNote(contracts[1], cal) === null, 'a season contract with services in its dates is quiet');
 assert(contractReachNote(k('nyc-only', { eventIds: ['nyc'] }), cal) === null, 'a concert contract is quiet');
 assert(contractReachNote({ ...bare, status: 'Void' }, cal) === null, 'a void contract is quiet');
 {
   const off = cal.map(e => (e.id === 'party' ? e : { ...e, status: 'Cancelled' as const }));
-  assert(contractReachNote(k('nyc-off', { eventIds: ['nyc'] }), off) === 'Every service on this contract is cancelled.', 'a contract whose every service is cancelled says so');
+  assert(contractReachNote(k('nyc-off', { eventIds: ['nyc'] }), off) === 'Every call on this contract is cancelled.', 'a contract whose every service is cancelled says so');
   assert(contractReachNote(k('nyc-half', { eventIds: ['nyc'] }), [{ ...cal[0], status: 'Cancelled' as const }, cal[1]]) === null, 'one live service on it is enough');
 }
 assert(serviceReachNote(contracts, cal[2], cal)?.includes('no orchestra picked'), 'a service for no ensemble reaches no player, and says so');

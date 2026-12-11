@@ -16,6 +16,8 @@
  *     ("hasta el miércoles…") goes through `fmtLongDateInline`. The last
  *     section reads the public pages so a `{ date: fmtLongDate(` can't creep
  *     back into a `t()` call.
+ *  3. A personnel org is English only (§6): no EN|ES switch, and a device
+ *     that stored ES reads English.
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -110,6 +112,25 @@ for (const f of [...walk(join(root, 'public')), ...walk(join(root, 'shared'))].f
   });
 }
 check('every { date: … } param uses an inline helper', offenders.length === 0, offenders.join(', '));
+
+console.log('6. a personnel org is English only: no switch, and a stored ES is ignored');
+{
+  const g = globalThis as Record<string, unknown>;
+  const was = g.__ORG_PERSONNEL__;
+  const { getLang } = await import('./i18n');
+  store.set('nwsa.lang', 'es');
+  loc.pathname = '/calendar';
+  g.__ORG_PERSONNEL__ = true;
+  check('personnel: getLang en with ES stored', getLang() === 'en');
+  check('personnel: public formatLang en', formatLang() === 'en');
+  g.__ORG_PERSONNEL__ = false;
+  check('school: getLang still follows the stored ES', getLang() === 'es');
+  g.__ORG_PERSONNEL__ = was;
+  store.set('nwsa.lang', 'en');
+  const layout = readFileSync(join(root, 'public/PublicLayout.tsx'), 'utf8');
+  check('PublicLayout: LangToggle only in a ternary that drops it for personnel',
+    /__ORG_PERSONNEL__ \? null : <LangToggle \/>/.test(layout) && (layout.match(/<LangToggle\b/g) ?? []).length === 1);
+}
 
 if (failures) {
   console.error(`\n${failures} check(s) failed.`);

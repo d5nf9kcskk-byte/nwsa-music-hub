@@ -155,7 +155,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
       {mode === 'signin' && (
         <div style={{ display: 'grid', gap: 8, maxWidth: 340 }}>
           <p style={{ ...text, fontSize: 16, color: 'var(--dir-text)' }}>The {ORG.orgFullName}.</p>
-          <p style={text}>This is the private hub for {ORG.orgShortName} musicians and staff: rehearsals, music, and messages. Please sign in.</p>
+          <p style={text}>This is the private hub for {ORG.orgShortName} players and the office: calls, music and messages. Please sign in.</p>
         </div>
       )}
 
@@ -193,7 +193,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
         </form>
       ) : (
         <form style={form} onSubmit={signInWithPassword}>
-          <p style={text}>Musicians: your calls, your parts, your contract and your pay.</p>
+          <p style={text}>Players: your calls, your parts, your contract and your pay.</p>
           <label className="dir-field"><span className="dir-label">Email</span>
             <input className="dir-input" style={box} type="email" name="username" autoComplete="username" value={typedEmail} onChange={e => setTypedEmail(e.target.value)} required />
           </label>
@@ -209,7 +209,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
 
       {mode === 'signin' && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, borderTop: '1px solid var(--dir-border)', paddingTop: 16, width: '100%', maxWidth: 340 }}>
-          <p style={{ ...text, fontSize: 13 }}>Office and staff only. Musicians: use your email and password above.</p>
+          <p style={{ ...text, fontSize: 13 }}>Office only. Players: use your email and password above.</p>
           <button className="dir-google-btn" type="button" onClick={onGoogle}>Sign in with Google</button>
           {googleError && <p role="alert" style={alertText}>{googleError}</p>}
         </div>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CalendarX, CheckCircle2, FileMusic, Send, Trash2, X } from 'lucide-react';
 import { useMemberRequests, type MemberRequest } from '../hooks/useMemberRequests';
+import { lastFirst } from '../../shared/personName';
 import '../messages/messages.css';
 
 /**
@@ -43,7 +44,7 @@ export default function MemberRequestsView() {
       <article key={r.id} className={`dir-msg ${r.status === 'pending' ? 'unread' : ''}`}>
         <button className="dir-msg-head" onClick={() => setOpenId(open ? null : r.id)} aria-expanded={open}>
           {r.kind === 'timeOff' ? <CalendarX size={17} /> : <FileMusic size={17} />}
-          <span className="dir-msg-from">{r.personnelName}</span>
+          <span className="dir-msg-from">{lastFirst(r.personnelName)}</span>
           <span className="dir-msg-topic">{r.kind === 'timeOff' ? 'Time off' : 'Part'} · {r.label}</span>
           {r.status !== 'pending' && (
             <span className="dir-msg-replied" style={r.status === 'approved' ? undefined : { background: '#fee2e2', color: '#991b1b' }}>
@@ -110,7 +111,7 @@ export default function MemberRequestsView() {
       </div>
       {shown.length === 0 && (
         <div className="dir-messages-empty">
-          {show === 'answered' ? 'Nothing answered yet.' : 'Nothing waiting. Players ask from their Hub page: time off from a service, or a part.'}
+          {show === 'answered' ? 'Nothing answered yet.' : 'Nothing waiting. Players ask from their Hub page: time off from a call, or a part.'}
         </div>
       )}
       {shown.map(row)}
