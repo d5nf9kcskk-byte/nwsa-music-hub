@@ -13,7 +13,7 @@
  * The Forms card lists only open "Any player with the link" forms.
  */
 import { readFileSync } from 'node:fs';
-import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, playerForms, signOutQuestion, wasLine } from './playerPage';
+import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, playerForms, readyFacts, signOutQuestion, stageTimes, wasLine } from './playerPage';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
 
 let failures = 0;
@@ -210,6 +210,70 @@ for (const theme of ['light', 'dark']) for (const st of ['Sent', 'none', 'Signed
 }
 for (const [sel, bg, fg] of pairs) check(ratio(bg, fg) >= 4.5, `${sel} reads at ${ratio(bg, fg).toFixed(2)}:1 (needs 4.5)`);
 console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${bg} ${ratio(bg, fg).toFixed(2)}:1`))].join('; ')}`);
+
+// ── Concert night's stage card (Grant, 2026-12-11) ──
+{
+  const t = stageTimes({ callTime: '18:30', startTime: '19:30' });
+  check(t.map(x => `${x.label} ${x.time}${x.ampm ? ` ${x.ampm}` : ''}`).join() === 'Call 6:30,Downbeat 7:30 PM', `Call beside Downbeat drops the shared PM (${JSON.stringify(t)})`);
+  check(stageTimes({ callTime: '11:30', startTime: '12:30' })[0].ampm === 'AM', 'a Call before noon keeps its AM beside a PM Downbeat');
+  check(stageTimes({ startTime: '19:30' }).map(x => x.label).join() === 'Downbeat', 'no call time: the Downbeat alone');
+  check(stageTimes({}).length === 0, 'no times: nothing (the card keeps its usual line)');
+  const signed = { status: 'Countersigned' as const };
+  const piece = (...saved: boolean[]) => ({ posted: true, saved });
+  check(readyFacts([signed], [piece(true, true), piece(true)]).join() === 'Contract signed by both,All 3 parts on this phone', 'both facts when both are true');
+  check(readyFacts([signed, { status: 'Signed' }], [piece(true)]).join() === 'Your part is on this phone', 'a contract the office has not signed yet: no contract fact');
+  check(readyFacts([], [piece(true, false)]).length === 0, 'no contract calling tonight and a part not saved: nothing');
+  check(readyFacts([signed], []).join() === 'Contract signed by both', 'no parts on the card: no parts fact');
+  check(!readyFacts([signed], [piece(true)]).some(f => /countersign/i.test(f)), 'the office word is not shown to a player');
+  // Review of #300: "All" only when it is all. A piece with no parts posted
+  // could be one the player plays, so it holds the fact back; a piece posted
+  // with nothing for this player (a strings-only number) does not; a tacet
+  // piece asks nothing, posted or not.
+  check(readyFacts([], [piece(true, true), { posted: false, saved: [] }]).length === 0, 'a program piece with no parts posted: no parts fact');
+  check(readyFacts([], [piece(true), piece()]).join() === 'Your part is on this phone', 'a posted piece with no part for this player does not hold the fact back');
+  check(readyFacts([], [piece(true, true), { tacet: true, posted: false, saved: [] }]).join() === 'All 2 parts on this phone', 'a tacet piece asks nothing');
+  check(readyFacts([], [piece(true), { tacet: true, posted: true, saved: [false] }]).join() === 'Your part is on this phone', 'a tacet piece is never counted, even with a part posted');
+  check(readyFacts([], [piece(), piece()]).length === 0, 'no part of the player\'s on the program: no parts fact');
+  check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
+  check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: partsOn\(p, \[stage\]\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
+    'the facts read the contracts calling tonight (calledIds), every piece on tonight\'s program, and the copies kept on this device (current ones only)');
+  check(/dir-member-stage' : ''/.test(app) && /className="dir-member-stage-book" onClick=\{\(\) => \{ void openBook\(stageBook\.concert, stageBook\.parts\); \}\}/.test(app), 'the stage card is the Next call card, and its button opens tonight\'s part book');
+
+  // Readability on the stage, from AISO's own Spotlight tokens: each text
+  // colour on the navy and over each glow at its strongest.
+  const sp = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2.spotlight as Record<string, string>;
+  const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const hex = (c: number[]) => `#${c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  const over = (rgba: string, base: string) => {
+    const [r, g, b, a] = (/rgba\(([^)]+)\)/.exec(rgba)?.[1] ?? '').split(',').map(Number);
+    return hex([r, g, b].map((v, i) => a * v + (1 - a) * rgb(base)[i]));
+  };
+  const mix = (a: string, b: string, p: number) => hex(rgb(a).map((v, i) => p * v + (1 - p) * rgb(b)[i]));
+  const grounds = { navy: sp.bg, 'plum glow': over(sp.plumGlow, sp.bg), 'gold glow': over(sp.tealGlow, sp.bg) };
+  const texts = { gold: sp.gold, ink: sp.ink, muted: sp.muted };
+  for (const [tn, tc] of Object.entries(texts)) for (const [gn, gc] of Object.entries(grounds)) {
+    check(!!tc && ratio(tc, gc) >= 4.5, `stage ${tn} on ${gn} reads at ${ratio(tc, gc).toFixed(2)}:1 (needs 4.5)`);
+  }
+  check(ratio(sp.bg, sp.gold) >= 4.5, `the part book button's navy on gold reads at ${ratio(sp.bg, sp.gold).toFixed(2)}:1`);
+  check(ratio(mix(sp.bg, sp.gold, 0.82), sp.gold) >= 4.5, `its "N parts" line reads at ${ratio(mix(sp.bg, sp.gold, 0.82), sp.gold).toFixed(2)}:1`);
+  check(/color: color-mix\(in srgb, var\(--hub2-spot-bg\) 82%, var\(--hub2-spot-gold\)\);/.test(css) && /--dir-text-muted: var\(--hub2-spot-muted,/.test(css),
+    'member.css paints the pairs measured here');
+  // The Next call card's links (Open in Maps, the day-of phone number) read
+  // in the text colour on any other day, light and dark; on the stage, gold.
+  const look = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2;
+  check(/\.dir-member-hero-facts > a,\s*\.dir-member-hero-call a \{ color: var\(--dir-text\);/.test(css), 'the phone number on the card takes the page\'s link colour, as Open in Maps does');
+  check(/:root\[data-hub2="on"\] body \.dir-member-stage a \{ color: var\(--hub2-spot-gold\); \}/.test(css), 'on the stage, the card\'s links stay gold');
+  for (const th of ['light', 'dark'] as const) for (const ground of ['surface', 'bg'] as const) {
+    const [fg, bg] = [look[th].ink, look[th][ground]];
+    check(ratio(fg, bg) >= 4.5, `card link (${th}) on ${ground} reads at ${ratio(fg, bg).toFixed(2)}:1 (needs 4.5)`);
+  }
+  console.log(`  stage pairs: worst ${Math.min(...Object.values(texts).flatMap(tc => Object.values(grounds).map(gc => ratio(tc, gc)))).toFixed(2)}:1`);
+}
+
+// The parts reader opens hidden under its melt, where its own focus() cannot
+// land: its close button is the one the dissolve focuses once it shows.
+check(/<button ref=\{closeRef\} data-autofocus /.test(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8')),
+  'the reader\'s close button carries data-autofocus (focus lands once the reader shows)');
 
 // ── The crash screen (shared with the school): personnel builds get Home and
 // a mailto, as ternaries on the existing children so the school folds to

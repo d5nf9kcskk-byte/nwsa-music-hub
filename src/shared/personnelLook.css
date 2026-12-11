@@ -34,17 +34,29 @@
     --glass-bar: color-mix(in srgb, var(--hub2-surface) 92%, transparent);
   }
 
-  /* Light glass field in the logo's paper, not the accent's hue: the accent
-     is midnight navy now (header, links), and an oklch tint of navy is
-     lavender. Low chroma so the page reads as warm paper with a hint of
-     gold and wine, not yellow (Grant, 2026-11-25: "all yellow/gold"). */
-  /* Same two arms as hub2Glass.css's light block, so this ties on
-     specificity and wins by coming later. */
+  /* The wine field (Grant, 2026-12-11: "Wine background yes"). Wine leads,
+     gold is one small lobe, so the page is not "all yellow/gold" (Grant,
+     2026-11-25). The drawing is org config (`hub2.field`, emitted as
+     --hub2-field-light / -dark), in the same coordinates as hub2Glass.css's
+     own lobes. One layer, as in the sample Grant picked: ::after (the
+     second, offset drift) steps aside. The same two arms as hub2Glass.css's
+     theme blocks pick the drawing, so the staff shell's own switch decides
+     on the staff and player pages. */
   :root[data-hub2="on"]:not([data-pub-theme='dark']):not(:has(.dir-app)),
   :root[data-hub2="on"]:is(:has(.dir-app:not([data-dir-theme="dark"]))) {
-    --glass-field-teal: oklch(0.955 0.022 80);
-    --glass-field-warm: oklch(0.962 0.035 85);
-    --glass-field-plum: oklch(0.958 0.022 10);
+    --aiso-field: var(--hub2-field-light, none);
+  }
+  :root[data-hub2="on"][data-pub-theme='dark']:not(:has(.dir-app)),
+  :root[data-hub2="on"]:is(:has(.dir-app[data-dir-theme="dark"])) {
+    --aiso-field: var(--hub2-field-dark, none);
+  }
+  :root[data-hub2="on"] body::before { background: var(--aiso-field, none); }
+  :root[data-hub2="on"] body::after { content: none; }
+
+  /* The header's gold rule is AISO's own gold (concertHall.gold), not the
+     school logo's yellow gold every shell inherits. */
+  :root[data-hub2="on"] :is(.pub-header, .dir-app .dir-header) {
+    border-bottom-color: var(--hub2-hall-gold);
   }
 
   /* Calendar day dots: one gold, the logo's dot, instead of each event's
@@ -116,6 +128,10 @@
   }
   [data-hub2="on"] .dir-auth :is(button, input) { font-family: inherit; }
   [data-hub2="on"] .dir-auth .dir-btn-ghost { background: transparent; color: #0E1B33; border-color: #0E1B33; }
+}
+/* Less transparency asked for: no field, as hub2Glass.css §6 does for its own. */
+@media screen and (prefers-reduced-transparency: reduce) {
+  :root[data-hub2="on"] body::before { background: none; }
 }
 
 /* Touch targets on the staff screens (W4 release check, 2026-12-06). At

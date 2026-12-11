@@ -37,6 +37,37 @@ export function callTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime' | 'end
   return [`Call ${formatTime(e.callTime)}`, e.startTime ? `Starts ${formatTime(e.startTime)}` : ''].filter(Boolean).join(' · ');
 }
 
+/** Concert night's two times for the stage card, Call then Downbeat, each as
+ *  "6:30" and "PM" so the number can be set large. Only the ones the call has;
+ *  the Call drops its "PM" when the Downbeat beside it says the same. */
+export function stageTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime'>): { label: string; time: string; ampm: string }[] {
+  const out = ([['Call', e.callTime], ['Downbeat', e.startTime]] as const)
+    .filter(([, t]) => !!t)
+    .map(([label, t]) => { const [time, ampm = ''] = formatTime(t).split(' '); return { label, time, ampm }; });
+  if (out.length === 2 && out[0].ampm === out[1].ampm) out[0].ampm = '';
+  return out;
+}
+
+/** The stage card's quiet facts, each only when it is true. `contracts`: the
+ *  ones calling the player tonight. `program`: tonight's pieces, each with
+ *  `posted` (any part is posted for it) and `saved` (one per part of the
+ *  player's on it, true when this device holds its current copy). The parts
+ *  fact needs every piece the orchestra plays to have its parts posted: a
+ *  piece with none could be one the player plays, so "All" would be untrue. A
+ *  tacet piece asks nothing. "Signed by both" is the contract pill's own word:
+ *  the office's "countersigned" is not shown to a player. */
+export function readyFacts(
+  contracts: Pick<Contract, 'status'>[],
+  program: { tacet?: boolean; posted: boolean; saved: boolean[] }[],
+): string[] {
+  const facts: string[] = [];
+  if (contracts.length && contracts.every(c => c.status === 'Countersigned')) facts.push('Contract signed by both');
+  const played = program.filter(p => !p.tacet);
+  const saved = played.flatMap(p => p.saved);
+  if (saved.length && played.every(p => p.posted) && saved.every(Boolean)) facts.push(saved.length === 1 ? 'Your part is on this phone' : `All ${saved.length} parts on this phone`);
+  return facts;
+}
+
 /** What a changed call used to be, only the parts that differ now: "Was Thu,
  *  Dec 10 · 6:00 PM – 8:30 PM · Fellowship Hall". '' when nothing moved.
  *  A time or room the snapshot does not hold was BLANK before the change:
