@@ -1648,7 +1648,16 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
              'email', 'phone', 'address', 'emergencyName', 'emergencyPhone',
              'unionLocal', 'w9Status', 'payMethod', 'payHandle', 'extra',
+             'emailFromSheet', 'emailFromSheetAt',
            ])
+        // An address from the personnel sheet waits for staff (#sheet-email,
+        // src/director/personnel/emailFromSheet.ts). Only the sheet sync (Admin
+        // SDK) writes it; staff may keep it as stored or remove it (Use it
+        // copies it into `email`; Keep removes it), never set or change it.
+        && (!('emailFromSheet' in request.resource.data)
+            || (resource != null && request.resource.data.emailFromSheet == resource.data.get('emailFromSheet', null)))
+        && (!('emailFromSheetAt' in request.resource.data)
+            || (resource != null && request.resource.data.emailFromSheetAt == resource.data.get('emailFromSheetAt', null)))
         && (!('w9Status' in request.resource.data)
             || request.resource.data.w9Status in ['not-requested', 'requested', 'on-file'])
         && (!('payMethod' in request.resource.data)

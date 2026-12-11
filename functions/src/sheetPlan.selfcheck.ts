@@ -8,7 +8,9 @@
  * edits AND the Hub changes, plan again, and nothing is left to change on
  * either side.
  */
-import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, NEW_ROW_PAID, COPIED_TAB, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { readFileSync } from 'node:fs';
+import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, NEW_ROW_PAID, COPIED_TAB, EMAIL_WAITS, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { sheetEmail, sheetEmailPatch, staffContactPatch, emailToConfirm, type EmailFields } from '../../src/director/personnel/emailFromSheet.ts';
 
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(`sheetPlan self-check: ${msg}`); }
 
@@ -684,6 +686,103 @@ assert(planSheetSync([['Name', 'Email', 'Section'], ['Ada Whitlock', 'ada@exampl
   let refused = false;
   try { planSheetSync(rows.map(r => r[0]), aiso, { layout: { merges: [span(1, 3)] } }); } catch { refused = true; }
   assert(refused, 'merged sections need a color key');
+}
+
+// 15. An email from the sheet waits for staff (#sheet-email, Grant 2026-12-11).
+//     sheetPush.ts writes it as `emailFromSheet` through sheetEmailPatch(); the
+//     Hub's view of the player is sheetEmail(), so the sheet keeps what was
+//     typed and nothing loops. Nothing that sends reads it.
+{
+  const DEL = Symbol('delete');
+  const put = (c: EmailFields | undefined, patch: Record<string, unknown>): EmailFields => {
+    const n: Record<string, unknown> = { ...c };
+    for (const [k, v] of Object.entries(patch)) { if (v === DEL) delete n[k]; else n[k] = v; }
+    return n as EmailFields;
+  };
+  // The writes, one by one.
+  const had: EmailFields = { email: 'ada@example.org' };
+  const typo = put(had, sheetEmailPatch(had, 'ada@exmaple.org', 5, DEL));
+  assert(typo.email === 'ada@example.org' && typo.emailFromSheet === 'ada@exmaple.org' && typo.emailFromSheetAt === 5, 'a changed Email waits; the address the Hub sends to stays');
+  assert(emailToConfirm(typo) === 'ada@exmaple.org' && sheetEmail(typo) === 'ada@exmaple.org', 'it is to confirm, and it is what the sheet shows');
+  assert(emailToConfirm(had) === '' && sheetEmail(had) === 'ada@example.org', 'an address already in the Hub is not flagged');
+  const back = put(typo, sheetEmailPatch(typo, ' ADA@example.org ', 6, DEL));
+  assert(back.email === 'ada@example.org' && !('emailFromSheet' in back) && !('emailFromSheetAt' in back), "the Hub's own address typed back settles it");
+  const cleared = put(typo, sheetEmailPatch(typo, '', 6, DEL));
+  assert(cleared.email === 'ada@example.org' && !('emailFromSheet' in cleared), 'a cleared cell withdraws what was waiting, and keeps the address');
+  assert(!('email' in put(had, sheetEmailPatch(had, '', 6, DEL))), 'a cleared cell with nothing waiting clears the address, as before');
+  const first = put(undefined, sheetEmailPatch(undefined, 'new@example.org', 7, DEL));
+  assert(!('email' in first) && first.emailFromSheet === 'new@example.org', "a new row's first email waits too");
+  for (const v of ['a@b.co', 'ada@example.org', 'ada@exmaple.org', '', 'Name Only']) {
+    for (const c of [undefined, had, typo]) {
+      const w = sheetEmailPatch(c, v, 1, DEL);
+      assert(!('email' in w) || w.email === DEL, `the sheet never sets the address the Hub sends to (${JSON.stringify(v)})`);
+    }
+  }
+  const usedIt = put(typo, staffContactPatch(typo, { email: 'ada@exmaple.org' }, DEL));
+  assert(usedIt.email === 'ada@exmaple.org' && emailToConfirm(usedIt) === '' && !('emailFromSheetAt' in usedIt), 'Use it: the address moves into email');
+  const keptIt = put(typo, staffContactPatch(typo, { emailFromSheet: 'anything@else.org' }, DEL));
+  assert(keptIt.email === 'ada@example.org' && !('emailFromSheet' in keptIt), 'Keep: staff can only remove it, whatever they send');
+  assert(put(typo, staffContactPatch(typo, { phone: '555', email: 'ada@example.org' }, DEL)).emailFromSheet === 'ada@exmaple.org', 'saving another field leaves it waiting');
+  assert(!('emailFromSheet' in put(typo, staffContactPatch(typo, { email: 'third@example.org' }, DEL))), 'typing an email in the Hub settles it');
+
+  // The sync, end to end: the Hub side holds contacts the way Firestore does.
+  const contacts = new Map<string, EmailFields>([['hubAda', had], ['hubBo', {}]]);
+  const people = [{ id: 'hubAda', name: 'Whitlock, Ada', seat: 1 }, { id: 'hubBo', name: 'Lindgren, Bo', seat: 2 }];
+  const hubModel = (): SheetModel => ({
+    sections: [{ name: 'Violin I' }],
+    players: people.map(x => P(x.id, 'Violin I', x.name, { seat: x.seat, email: sheetEmail(contacts.get(x.id)), emailWaiting: !!emailToConfirm(contacts.get(x.id)) })),
+    roster: [],
+  });
+  const takes = (e: SheetEdits) => e.hub.forEach(ch => {
+    const v = ch.kind === 'set' && ch.field === 'email' ? ch.value : ch.kind === 'new' ? ch.vals.email : null;
+    if (ch.kind === 'new') people.push({ id: ch.id, name: ch.vals.name, seat: Number(ch.vals.seat) || 0 });
+    if (v != null && (ch.kind !== 'new' || v)) contacts.set(ch.id, put(contacts.get(ch.id), sheetEmailPatch(contacts.get(ch.id), v, 9, DEL)));
+  });
+  const run = (grid: Cell[][], base?: SheetBase) => { const e = planSheetSync(grid, hubModel(), { base, newId, today: TODAY }); takes(e); return { e, grid: applyEdits(grid, e), base: e.base }; };
+  const waits = (e: SheetEdits) => e.problems.filter(x => x.why === EMAIL_WAITS).map(x => x.row);
+  let r = run([H, ['Violin 1', '', '', '', '', '', '', '', '', '', ''],
+    row(1, 'Ada Whitlock', 'ada@example.org', 250, 'Violin 1', ''), row(2, 'Bo Lindgren', '', 250, 'Violin 1', '')]);
+  assert(r.e.hub.length === 0, `first link: nothing to take ${JSON.stringify(r.e.hub)}`);
+  const adaRow = r.grid.findIndex(x => x[11] === 'hubAda');
+  // The sheet types a typo over Ada's address: it waits, the sheet keeps it, the row is listed.
+  let g15 = r.grid.map(x => [...x]); g15[adaRow][3] = 'ada@exmaple.org';
+  r = run(g15, r.base);
+  assert(contacts.get('hubAda')!.email === 'ada@example.org' && emailToConfirm(contacts.get('hubAda')) === 'ada@exmaple.org', 'the typo waits');
+  let again = run(r.grid, r.base);
+  assert(quiet(again.e) && again.grid[adaRow][3] === 'ada@exmaple.org', `while it waits, both sides agree: ${JSON.stringify(again.e.cells)}`);
+  assert(waits(again.e).join() === String(adaRow + 1), `the waiting row is listed for the Hub tab: ${JSON.stringify(again.e.problems)}`);
+  // Keep the old one: the Hub's address goes back on the sheet, then all is quiet.
+  contacts.set('hubAda', put(contacts.get('hubAda'), staffContactPatch(contacts.get('hubAda'), { emailFromSheet: '' }, DEL)));
+  r = run(again.grid, again.base);
+  assert(r.e.hub.length === 0 && r.grid[adaRow][3] === 'ada@example.org', `Keep puts the Hub's address back on the sheet: ${JSON.stringify(r.e.cells)}`);
+  again = run(r.grid, r.base);
+  assert(quiet(again.e) && waits(again.e).length === 0, 'and then it settles, with nothing listed');
+  // Typed again, then Use it: nothing changes on either side.
+  g15 = again.grid.map(x => [...x]); g15[adaRow][3] = 'ada.w@example.org';
+  r = run(g15, again.base);
+  contacts.set('hubAda', put(contacts.get('hubAda'), staffContactPatch(contacts.get('hubAda'), { email: 'ada.w@example.org' }, DEL)));
+  again = run(r.grid, r.base);
+  assert(quiet(again.e) && waits(again.e).length === 0 && contacts.get('hubAda')!.email === 'ada.w@example.org', 'Use it: both sides already agree');
+  // A first email typed for someone the Hub had none for, and a new row typed in: both wait.
+  g15 = again.grid.map(x => [...x]);
+  g15[rowId(g15, 'hubBo')][3] = 'bo@example.org';
+  g15.push(row(3, 'Cy Moreau', 'cy@example.org', 250, 'Violin 1', ''));
+  r = run(g15, again.base);
+  const cy = r.e.hub.find(ch => ch.kind === 'new');
+  assert(cy?.kind === 'new' && !cy.join && cy.vals.name === 'Cy Moreau', 'the typed-in row is a new player');
+  assert(!contacts.get('hubBo')!.email && !contacts.get(cy.id)!.email && emailToConfirm(contacts.get(cy.id)) === 'cy@example.org', 'their emails wait; neither has an address the Hub sends to');
+  again = run(r.grid, r.base);
+  assert(quiet(again.e) && waits(again.e).length === 2, `both rows listed, and quiet: ${JSON.stringify(again.e.problems)}`);
+  // A row typed with the name of someone on the roster joins by NAME, whatever its email says.
+  const joined = planSheetSync([...again.grid, row(4, 'Ilse Novak', 'ilse@exmaple.org', 250, 'Violin 1', '')],
+    { ...hubModel(), roster: [{ id: 'hubIlse', name: 'Novak, Ilse' }] }, { base: again.base, newId, today: TODAY });
+  assert(joined.hub.some(ch => ch.kind === 'new' && ch.join && ch.id === 'hubIlse' && ch.vals.email === 'ilse@exmaple.org'), 'the join still matches by name');
+
+  // Nothing that sends reads it: invitations, broadcasts and office nudges read `email` only.
+  const root = new URL('../../', import.meta.url);
+  for (const f of ['functions/src/memberMessages.ts', 'functions/src/memberMail.ts', 'functions/src/passwordSetup.ts', 'src/director/hooks/useMemberEntries.ts']) {
+    assert(!/emailFromSheet|sheetEmail\b/.test(readFileSync(new URL(f, root), 'utf8')), `${f} must never read an address waiting from the sheet`);
+  }
 }
 
 console.log('sheetPlan self-check: all pass');
