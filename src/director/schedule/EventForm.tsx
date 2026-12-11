@@ -493,7 +493,10 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    // Full screen at every width (Grant, 2026-12-11: "should open into a full
+    // page, not a slide-over"): a concert's form runs past twenty fields and a
+    // program list, too much for a sheet or a 540px side pane.
+    <div className="dir-drawer-overlay dir-drawer-full" {...backdropClose(onClose)}>
       <div className="dir-drawer" data-event-type={form.type} role="dialog" aria-modal="true" aria-label={event ? 'Edit event' : 'New event'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">

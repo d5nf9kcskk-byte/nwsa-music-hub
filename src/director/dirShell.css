@@ -182,12 +182,17 @@
   align-items: stretch;
   background: var(--dir-bg);
 }
+/* padding-top: a sheet stops at 90dvh and never reached the status bar, but
+   this one starts at the top edge, and index.html sets viewport-fit=cover, so
+   on an iPhone Home Screen app the title and close button sat under the clock
+   and the Dynamic Island. */
 .dir-drawer-overlay.dir-drawer-full .dir-drawer {
   width: 100%;
   max-width: none;
   height: 100dvh;
   max-height: 100dvh;
   border-radius: 0;
+  padding-top: env(safe-area-inset-top);
   animation: dir-fade-in 0.15s ease-out;
 }
 .dir-drawer-overlay.dir-drawer-full .dir-drawer-handle { display: none; }
