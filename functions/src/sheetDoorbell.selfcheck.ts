@@ -159,5 +159,10 @@ assert(!/export (async )?function (connectTab|connectChoices|doorbellCaller)\b|t
 assert(/export async function ring\(db: Firestore, spreadsheetId: string, sheetId: number \| null\)/.test(push) && !/set\(\{ sheetAt/.test(push), 'the pass takes no ids and writes no per-row times');
 const script = readFileSync(new URL('../../docs/aiso-sheet-sync.gs', import.meta.url), 'utf8');
 assert(script.startsWith('/** @OnlyCurrentDoc */') && !/getOAuthToken|Authorization|openByUrl|ids:/.test(script), 'the workbook script reaches only its own workbook and sends no token and no ids');
+// The whole function: from its line to the first closing brace at the start of a line.
+const changedAt = script.indexOf('function changed(');
+const changedFn = script.slice(changedAt, script.indexOf('\n}', changedAt) + 2);
+assert(changedAt >= 0 && changedFn.endsWith('\n}') && changedFn.includes('post_('), 'the sheet script has a whole changed() function');
+assert(/changeType === 'EDIT'\) return;/.test(changedFn) && !/FORMAT/.test(changedFn), 'a format change rings: only a plain edit is left to edited()');
 
 console.log('sheetDoorbell self-check: all pass');

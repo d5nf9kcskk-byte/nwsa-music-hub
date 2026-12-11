@@ -1,7 +1,9 @@
 # AISO: staff features NWSA has and AISO does not (audit, 2026-12-02)
 
 What the school's Admin side has that AISO's does not, judged for an adult,
-paid orchestra. Nothing here is built. Source: `ADULT_TABS` vs `VALID_TABS` in
+paid orchestra. History: "nothing here is built" was true on 2026-12-02.
+Since then Take Roll, Who's Out and the Requests inbox have been built for
+AISO; read the rest as the audit of that day. Source: `ADULT_TABS` vs `VALID_TABS` in
 `src/director/DirectorApp.tsx`, and `features` in `config/orgs/*.json`.
 
 | Feature (NWSA) | Useful for AISO? | Recommendation |

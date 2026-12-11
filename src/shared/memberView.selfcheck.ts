@@ -34,10 +34,21 @@ check(v.contracts.length === 1 && v.contracts[0].id === 'c1', 'only the player\'
 check(v.payments.length === 1 && v.payments[0].id === 'y1', 'only payments against a contract the player can see');
 check(v.person?.name === 'Ana Ruiz' && v.contact.payHandle === 'ana@x.test', 'name and their own pay handle come through');
 check(memberView('p1', undefined, undefined, [], []).person === null, 'no roster row: person is null');
+{
+  const line = { id: 'l1', type: 'cartage', label: 'Harp', amountCents: 4000, basis: 'one-time', quantity: 1, note: 'charge them less', updatedBy: 'x@y' };
+  const k = memberView('p1', undefined, undefined, [{ id: 'c1', data: { personnelId: 'p1', status: 'Signed', lineItems: [line, 'junk'] } }], []).contracts[0] as { lineItems?: unknown[] };
+  check(JSON.stringify(k.lineItems) === JSON.stringify([{ id: 'l1', type: 'cartage', label: 'Harp', amountCents: 4000, basis: 'one-time', quantity: 1 }, {}]),
+    `a contract's line items reach the player field by field, nothing else on them: ${JSON.stringify(k.lineItems)}`);
+  const odd = memberView('p1', undefined, undefined, [{ id: 'c1', data: { personnelId: 'p1', status: 'Signed', lineItems: { secret: 1 } } }], []).contracts[0] as { lineItems?: unknown };
+  check(JSON.stringify(odd.lineItems) === '[]', 'line items that are not a list reach the player as an empty list');
+}
 
 // ── Which part is mine ──
 const me = (section: string, seat?: number, instrument?: string) => ({ section, seat, instrument });
 check(partIsMine({ label: 'Violins I' }, me('Violin I', 5)), 'Violins I is a Violin I player\'s');
+// Accents fold away: "Violín I" is the first violins', and never the first horn's, bassoon's or percussionist's.
+check(partIsMine({ label: 'Violín I' }, me('Violin I', 5)) && partIsMine({ label: 'Violin I' }, me('Violín I', 5)), 'Violín I is a Violin I player\'s, either way round');
+check(!['Horn', 'Bassoon', 'Percussion', 'Violin II'].some(s => partIsMine({ label: 'Violín I' }, me(s, 1))), 'and nobody else\'s');
 check(!partIsMine({ label: 'Violins II' }, me('Violin I', 5)), 'Violins II is not');
 check(partIsMine({ label: 'Violins II' }, me('Violin II', 1)), 'Violins II is a Violin II player\'s');
 check(partIsMine({ label: 'Basses' }, me('Bass', 2)), 'Basses is a bassist\'s');
