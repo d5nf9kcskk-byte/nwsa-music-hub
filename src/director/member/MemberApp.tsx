@@ -6,7 +6,7 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, Wallet, FileDown, MapPin, MessageCircle, Inbox, Printer } from 'lucide-react';
+import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -524,6 +524,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       </div>
                     )}
                     {next.notes && <p className="dir-member-hero-notes">{next.notes}</p>}
+                    {ORG.dayOfPhone && (
+                      <p className="dir-member-hero-call">
+                        <Phone size={14} aria-hidden /> Running late or can't make it on the day? Call {ORG.dayOfPhone.name}:{' '}
+                        <a href={`tel:${ORG.dayOfPhone.phone.replace(/[^\d+]/g, '')}`}>{ORG.dayOfPhone.phone}</a>
+                      </p>
+                    )}
                     {tonightParts.length > 0 && (
                       <div className="dir-member-tonight-parts" aria-label="Your parts for today">
                         {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (

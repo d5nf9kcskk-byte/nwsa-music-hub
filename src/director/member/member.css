@@ -164,6 +164,9 @@
 /* "Open in Maps": a real link, underlined, in the text colour. */
 .dir-member-hero-facts > a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .dir-member-hero-notes { margin: 12px 0 0; max-width: 62ch; font-size: 15px; line-height: 1.5; }
+.dir-member-hero-call { margin: 12px 0 0; font-size: 15px; line-height: 1.5; }
+.dir-member-hero-call svg { vertical-align: -2px; }
+.dir-member-hero-call a { white-space: nowrap; }
 
 /* ── The rail, from 1024px ── */
 @media (min-width: 1024px) {

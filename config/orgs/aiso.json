@@ -9,6 +9,7 @@
   "publicUrlDisplay": "app.aisymphonyorchestra.org",
   "timezone": "America/New_York",
   "contactEmail": "info@aisymphonyorchestra.org",
+  "dayOfPhone": { "name": "Cuong Tran", "phone": "(678) 617-2626" },
   "logoFile": "aiso-logo.png",
   "markFile": "aiso-mark.png",
   "faviconFile": "aiso-favicon.png",
