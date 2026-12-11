@@ -56,6 +56,10 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+          # Venue address suggestions (#venue-search): a browser key limited
+          # to Places API (New) and the Hub's origins. Unset, the Venue
+          # address box is a plain text field, exactly as before.
+          VITE_PLACES_API_KEY: ${{ secrets.VITE_PLACES_API_KEY }}
 
       # The CSP is generated into index.html at build time, so it can only be
       # checked here, against the built file. It has shipped broken twice and
