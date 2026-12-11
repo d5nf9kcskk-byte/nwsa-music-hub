@@ -714,14 +714,41 @@ for (const [label, existing] of [
     'the only two sends are the link (its place taken by the caller) and the notice (its own place)');
   const takeMail = squash(store.slice(store.indexOf('async takeMail('), store.indexOf('async alertOffice(')));
   check(/return db\.runTransaction\(async tx => \{/.test(takeMail) && /if \(!mailRoom\(kind, used, asked\)\) return false;/.test(takeMail)
-    && takeMail.includes('memberMailCaps/${day}`') && takeMail.includes('memberMailCaps/${day}_asked`'),
+    && takeMail.includes('memberMailCaps/${day}`') && takeMail.includes('memberMailCaps/${day}_asked`')
+    && /const \[c, a\] = await tx\.getAll\(capRef, askedRef\);/.test(takeMail),
     'the store reads and takes the day\'s count (and asking\'s share) in ONE transaction, and mailRoom decides');
-  check(/withinCap\(Number\(\(await tx\.get\(capRef\)\)\.get\('count'\) \?\? 0\), 1, MAIL_LINE\.office\)/.test(store), 'the "links are paused" alert stops at the office\'s line');
+  check(/withinCap\(Number\(c\.get\('count'\) \?\? 0\), 1, MAIL_LINE\.office\)/.test(store), 'the "links are paused" alert stops at the office\'s line');
+  // The floor's unit: one dep call is one read and its write. A transaction
+  // that read twice, one doc after the other, would be a round trip the
+  // count above cannot see.
+  for (const dep of ['allow', 'takeMail', 'alertOffice']) {
+    const from = store.indexOf(`async ${dep}(`);
+    const body = store.slice(from, store.slice(from + 1).search(/\n {4}(async \w+\(|newToken,)/) + from + 1);
+    const reads = (body.match(/await tx\.get(All)?\(/g) ?? []).length;
+    check(from > 0 && reads === 1, `the store's ${dep} reads the database once (getAll for two docs), so it is one round trip of REQUEST_WORST_OPS (${reads} reads)`);
+  }
   const issueFn = core.slice(core.indexOf('async function issueLink'), core.indexOf('export type StaffSendOutcome'));
   check(/await deps\.retireTokens\(email, !invite\);/.test(issueFn), 'a link asked for keeps invitations; an invitation retires everything');
   check(/const uid = await freshAccount\(deps\.auth, \{/.test(completeFn) && !/deps\.auth\.(createUser|updateUser|deleteUser|getUserByEmail)/.test(core),
     'the account is made through freshAccount and no other way');
   check(/randomBytes\(32\)/.test(core), 'a token is 32 random bytes');
+
+  // Staff's Invite (useMemberEntries): a player's other sign-in is removed
+  // only once the invitation is sent. A refused send ('full', the hourly cap)
+  // or a failed one must leave the old sign-in working, and Invite again must
+  // find the new entry on the same row and send again, creating nothing twice.
+  {
+    const hook = squash(noComments(readFileSync(resolve(repo, 'src/director/hooks/useMemberEntries.ts'), 'utf8')));
+    const inv = hook.slice(hook.indexOf('async function invite('), hook.indexOf('async function remove('));
+    const send = inv.indexOf('await staffSendPasswordLink(');
+    const stop = inv.indexOf('if (!answer.ok) return ');
+    check(send > 0 && stop > send && inv.indexOf('entriesFor(') > stop && inv.indexOf('deleteDoc(') > stop
+      && (inv.match(/deleteDoc\(/g) ?? []).length === 1,
+      'Invite sends first, stops on a refusal, and only then removes the player\'s other sign-ins');
+    check(/if \(!there\) \{ const saved = await trackWrite\('Invitation', \(\) => setDoc\(/.test(inv) && (inv.match(/setDoc\(/g) ?? []).length === 1
+      && /if \(there && there\.personnelId !== personnelId\) \{/.test(inv),
+      'Invite again after a refusal finds its own entry on the same row: no second entry, no "already another player\'s"');
+  }
 
   // The app's side of the same promise.
   const gate = noComments(readFileSync(resolve(repo, 'src/director/components/MemberSignIn.tsx'), 'utf8'));

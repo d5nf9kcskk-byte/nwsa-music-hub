@@ -89,9 +89,14 @@ export function passwordSetupStore(
       const day = capDay(Date.now());
       const capRef = db.doc(`memberMailCaps/${day}`);
       const askedRef = db.doc(`memberMailCaps/${day}_asked`);
+      // ONE read for both docs: a request is timed by its round trips
+      // (REQUEST_WORST_OPS in passwordSetup.ts), so this reads once and
+      // commits, like allow(). The asked count is its own doc because the
+      // other writers set the whole cap doc.
       return db.runTransaction(async tx => {
-        const used = Number((await tx.get(capRef)).get('count') ?? 0);
-        const asked = kind === 'asked' ? Number((await tx.get(askedRef)).get('count') ?? 0) : 0;
+        const [c, a] = await tx.getAll(capRef, askedRef);
+        const used = Number(c.get('count') ?? 0);
+        const asked = kind === 'asked' ? Number(a.get('count') ?? 0) : 0;
         if (!mailRoom(kind, used, asked)) return false;
         const expireAt = new Date(Date.now() + 3 * 86_400_000);
         tx.set(capRef, { count: used + 1, expireAt });
@@ -107,8 +112,9 @@ export function passwordSetupStore(
       const mailRef = db.doc(`mail/askedLinksPaused-${day}`);
       const capRef = db.doc(`memberMailCaps/${capDay(Date.now())}`);
       await db.runTransaction(async tx => {
-        const queued = (await tx.get(mailRef)).exists;
-        const next = withinCap(Number((await tx.get(capRef)).get('count') ?? 0), 1, MAIL_LINE.office);
+        const [m, c] = await tx.getAll(mailRef, capRef);
+        const queued = m.exists;
+        const next = withinCap(Number(c.get('count') ?? 0), 1, MAIL_LINE.office);
         if (queued || next === null) return;
         tx.set(capRef, { count: next, expireAt: new Date(Date.now() + 3 * 86_400_000) });
         tx.set(mailRef, { ...mail, expireAt: new Date(Date.now() + MAIL_TTL_MS) });

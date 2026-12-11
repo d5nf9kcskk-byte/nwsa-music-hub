@@ -103,8 +103,11 @@ export const INVITE_LIFETIME_MS = 14 * DAY_MS;
  * nothing about the address. It is a fixed budget above the slowest path, a
  * listed address that gets its link: REQUEST_WORST_OPS round trips to the
  * database or the mail queue, each allowed REQUEST_OP_BUDGET_MS, which is a
- * slow one. passwordSetup.selfcheck.ts counts the round trips on every path
- * and fails if one more is added without raising this.
+ * slow one. A round trip is one call on SetupDeps: one read and its write
+ * (a transaction reads once, with getAll when it needs two docs).
+ * passwordSetup.selfcheck.ts counts the round trips on every path, checks
+ * the store's transactions read once, and fails if one more is added
+ * without raising this.
  */
 export const REQUEST_WORST_OPS = 8;
 export const REQUEST_OP_BUDGET_MS = 300;
