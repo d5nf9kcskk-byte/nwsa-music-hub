@@ -58,7 +58,7 @@ export function initKeyboardViewport() {
     // view inside its own scroller, not the page's.
     if (opened) {
       const el = document.activeElement as HTMLElement | null;
-      if (el?.matches(FOCUSABLE) && el.closest('.dir-drawer')) {
+      if (el?.matches(FOCUSABLE) && el.closest('.dir-drawer, .pub-confirm-card')) {
         requestAnimationFrame(() => el.scrollIntoView({ block: 'nearest' }));
       }
     }
