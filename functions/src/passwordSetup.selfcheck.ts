@@ -29,6 +29,8 @@ import {
   staffSendLink, requestSetup, tokenId, type MailDoc, type MailOrg, type SetupDeps,
 } from './passwordSetup.ts';
 import type { AccountRecord } from './freshAccount.ts';
+import type { Firestore } from 'firebase-admin/firestore';
+import { servePart } from './memberPart.ts';
 import { MIN_PASSWORD_LENGTH, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
 
 let failures = 0;
@@ -498,6 +500,7 @@ for (const [label, existing] of [
     'memberHome reads nothing until the token is a member sign-in the rules would honour');
   check(/const personnelId = member\.director\.personnelId;/.test(home) && !/req\.body/.test(home), 'and the person is the entry\'s personnelId, never anything the caller sends');
   check(/memberView\(personnelId,/.test(home), 'and it answers only through the projection (memberView)');
+  check(/await principalRows\(db, concerts\.docs, personnelId\)/.test(home), 'memberHome seats the player through principalRows, the read servePart makes too (#section-principal)');
   const part = squash(index.slice(index.indexOf('export const memberPart')));
   check(/const member = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => memberFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(part) && part.indexOf("if (!member) { refuse(401") < part.indexOf('servePart('),
     'memberPart serves nothing until the token is a member sign-in the rules would honour');
@@ -552,6 +555,40 @@ for (const [label, existing] of [
     && /const NOT_CHECKED = 'This page could not be checked\. Reload it and try again\.';/.test(client),
     'a failed App Check says to reload the page; only a network failure says to check the internet');
   check(MIN_PASSWORD_LENGTH === 10, 'the shortest password the Hub\'s own link accepts is 10 characters');
+}
+
+// ── memberPart seats the player as their page does (#section-principal) ──
+// The real servePart over a fake store: Flute 2 is ticked principal on e1, so
+// the usual Flute 1 sits in chair 2 there. The page lists Flute 2 for them
+// (memberHome's chairs); the server must hand over that part and no other.
+{
+  const part = (label: string) => ({ label, role: 'part', path: `members/parts/pc/${label}.pdf` });
+  const store: Record<string, Record<string, unknown>> = {
+    'personnel/a': { section: 'Flute', instrument: 'Flute', seat: 1 },
+    'personnel/b': { section: 'Flute', instrument: 'Flute', seat: 2 },
+    'repertoire/pc': { eventIds: ['e1'], memberParts: [part('Score'), part('Flute 1'), part('Flute 2')] },
+    'concertPersonnel/e1': { principals: [{ section: 'Flute', personnelId: 'b' }] },
+  };
+  const snap = (path: string) => {
+    const data = store[path];
+    return { id: path.split('/').pop() ?? '', exists: !!data, data: () => data, get: (k: string) => data?.[k] };
+  };
+  const db = {
+    doc: (path: string) => ({ path, get: async () => snap(path) }),
+    collection: (name: string) => ({
+      get: async () => ({ docs: Object.keys(store).filter(k => k.startsWith(`${name}/`)).map(snap) }),
+      where: () => ({ get: async () => ({ docs: [] }) }),
+    }),
+    getAll: async (...refs: { path: string }[]) => refs.map(r => snap(r.path)),
+  } as unknown as Firestore;
+  const bucket = { file: () => ({ download: async (): Promise<[Buffer]> => [Buffer.from('%PDF-1.4')] }) };
+  const status = async (who: string, label: string) => (await servePart(db, bucket, who, `members/parts/pc/${label}.pdf`)).status;
+  check(await status('a', 'Flute 2') === 200 && await status('a', 'Flute 1') === 403,
+    'memberPart hands the usual chair 1, moved by a principal, the part their page lists (Flute 2) and refuses Flute 1');
+  check(await status('b', 'Flute 1') === 200 && await status('b', 'Flute 2') === 403,
+    'and hands the principal Flute 1, not their usual Flute 2');
+  delete store['concertPersonnel/e1'];
+  check(await status('a', 'Flute 1') === 200 && await status('a', 'Flute 2') === 403, 'with no principal ticked, chair 1 gets Flute 1 as usual');
 }
 
 if (failures) {

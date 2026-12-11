@@ -22,7 +22,8 @@
  *     writes, a player can neither open nor list it directly; the REAL
  *     servePart (functions/src/memberPart.ts, the memberPart function minus
  *     its HTTP wrapper) hands a player their own chair's part and refuses
- *     another chair's; a visitor reads nothing;
+ *     another chair's, following a part change and a principal ticked on the
+ *     concert as the player's page does; a visitor reads nothing;
  *   • a password on a STAFF entry is never honoured, and the password steps
  *     never mail a staff address; a password account the server did not bind
  *     is refused;
@@ -215,6 +216,19 @@ for (const [label, path, want] of [
 await adminDb.doc('concertPersonnel/e1').set({ partHolders: [{ pieceId: 'demo-piece', label: 'Violins II', personnelIds: ['p1'] }, { pieceId: 'demo-piece', label: 'Violins I', personnelIds: ['p9'] }] });
 say((await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins II v2.pdf')).status === 200, 'memberPart follows a part change: Violins II given to the player on the concert');
 say((await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf')).status === 403, 'and Violins I, given to someone else there, is refused');
+await adminDb.doc('concertPersonnel/e1').delete();
+// A principal ticked on the concert (#section-principal): Flute 2 leads, so the
+// usual Flute 1 sits in chair 2 there. memberPart must agree with the page.
+await adminDb.doc('personnel/fa').set({ name: 'Flo Ames', instrument: 'Flute', section: 'Flute', seat: 1, status: 'Contracted' });
+await adminDb.doc('personnel/fb').set({ name: 'Fay Bell', instrument: 'Flute', section: 'Flute', seat: 2, status: 'Contracted' });
+for (const label of ['Flute 1', 'Flute 2']) await bucket.file(`members/parts/flute-piece/${label}.pdf`).save(`%PDF-1.4 ${label}`);
+await adminDb.doc('repertoire/flute-piece').set({ title: 'Flutes', eventIds: ['e1'], memberParts: ['Flute 1', 'Flute 2'].map(label => ({ label, role: 'part', path: `members/parts/flute-piece/${label}.pdf`, sha256: '' })) });
+const flute = async (who, label) => (await servePart(adminDb, bucket, who, `members/parts/flute-piece/${label}.pdf`)).status;
+say(await flute('fa', 'Flute 1') === 200 && await flute('fa', 'Flute 2') === 403, 'with no principal ticked, the usual chair 1 gets Flute 1');
+await adminDb.doc('concertPersonnel/e1').set({ principals: [{ section: 'Flute', personnelId: 'fb' }] });
+say(await flute('fa', 'Flute 2') === 200, 'memberPart hands the usual chair 1, moved by the principal, the part their page lists (Flute 2)');
+say(await flute('fa', 'Flute 1') === 403, 'and refuses their usual Flute 1 on that concert');
+say(await flute('fb', 'Flute 1') === 200 && await flute('fb', 'Flute 2') === 403, 'and hands the principal Flute 1, not their usual Flute 2');
 await adminDb.doc('concertPersonnel/e1').delete();
 
 // ── Staff and visitors on the parts path ──
