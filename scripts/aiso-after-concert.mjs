@@ -32,10 +32,13 @@
  *     - the roll (serviceAttendance) of finished services
  *     - a finished concert's concertPersonnel once the concert is closed
  *     - office messages, player requests, broadcast records (+ per-player
- *       rows) and finished mail records dated on or before `through`; a thread
- *       summary goes once no message is left under it
- *     - every kept player's emergency contact, and the mailing address of
- *       anyone the Hub holds no contract or payment for
+ *       rows), Contact form messages and finished mail records dated on or
+ *       before `through`; a thread summary goes once no message is left under
+ *       it. A request still waiting for an answer, or about a service still
+ *       to come, stays.
+ *     - every kept player's emergency contact and other imported details
+ *       (`extra`), and the mailing address of anyone the Hub holds no
+ *       contract or payment for
  *     - every kept player's pay method and handle, unless money is still owed
  *       to them: a contract of theirs that is not Void and not paid in full
  *       (the same paid-in-full test as below)
@@ -45,6 +48,12 @@
  *     - the sign-in history (loginEvents, activityLog) of every player whose
  *       sign-in is gone: a player record (role member) whose email is on no
  *       player entry the run keeps
+ *     - one-at-a-time sign-in claims (signInLocks) older than a day: a
+ *       request lets go of its own claim, so only a stopped one leaves one
+ *
+ *   A removed player's sign-in ACCOUNT is deleted before their sign-in
+ *   entry: if deleting an account fails, the entry stays, and the next run
+ *   finds it and tries again.
  *
  *   SETTLED: done, every payment on it in a filed year, and either Void or
  *   paid in full (payments reach the contract's total, the same test the
@@ -98,9 +107,36 @@ const PROJECT_ID = 'aisymphony-hub';
 const TZ = 'America/New_York';
 const ROSTER_KEEP = ['name', 'instrument', 'section', 'status'];
 const CONTACT_COPY = ['email', 'phone', 'w9Status', 'unionLocal'];
-const CONTACT_STRIP = ['address', 'emergencyName', 'emergencyPhone', 'payMethod', 'payHandle'];
+// `extra`: the columns a roster import did not recognize, kept as notes. They
+// can hold anything (an emergency contact, a home address), so they go too.
+const CONTACT_STRIP = ['address', 'emergencyName', 'emergencyPhone', 'payMethod', 'payHandle', 'extra'];
 /** How long after the last concert `--through` may fall. */
 export const THROUGH_SLACK_DAYS = 7;
+/** A sign-in claim older than this is left over from a stopped request. */
+const LOCK_LEFTOVER_MS = 24 * 60 * 60 * 1000;
+
+/** The preview's words for each kind of record it deletes, in plain words. */
+export const DELETE_LABELS = {
+  paymentLog: 'Payment change records (who changed a payment, and when)',
+  payments: 'Payments',
+  contracts: 'Contracts',
+  serviceAttendance: 'Roll marks of finished rehearsals and concerts',
+  concertPersonnel: 'Sections, principals and part changes of closed concerts',
+  messages: 'Office messages',
+  threads: 'Office conversations with no message left',
+  memberRequests: 'Player requests already answered',
+  mailQueueRows: 'Per-player rows of broadcasts',
+  memberMailQueue: 'Broadcasts sent to players',
+  mail: 'Emails already sent or failed',
+  parentMessages: 'Messages from the website Contact form',
+  passwordSetup: 'Invitation and password links of removed players',
+  loginEvents: 'Sign-in history of removed players',
+  activityLog: 'Activity history of removed players',
+  directors: 'Sign-ins of Inactive players',
+  personnelContacts: 'Contact details of Inactive players removed from the roster',
+  personnel: 'Inactive players removed from the roster',
+  signInLocks: 'Leftover sign-in claims older than a day',
+};
 
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 const ms = t => (t == null ? null : typeof t === 'number' ? t : typeof t.toMillis === 'function' ? t.toMillis() : null);
@@ -142,11 +178,12 @@ export function filedProblem(year, today) {
  * Pure: what to copy and what to delete. `d` holds arrays of `{ id, ...data }`
  * per collection (messages carry `pid`, mail-queue rows carry `qid`).
  * `cutMs` is the end of the `through` day. `filedThrough`: the last year whose
- * 1099s are filed, or null for none.
+ * 1099s are filed, or null for none. `now`: the time of the run, in ms.
  */
-export function planCleanup(d, through, cutMs, filedThrough = null) {
+export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.now()) {
   const eventDate = new Map(d.events.map(e => [e.id, e.date]));
   const finished = id => { const dt = eventDate.get(id); return isDate(dt) && dt <= through; };
+  const toCome = id => { const dt = eventDate.get(id); return isDate(dt) && dt > through; };
   // A contract that names services is done when every one is finished (an id
   // the calendar no longer holds is not). A season contract (names none) is
   // done only on a real end date: none, or a blank one, is never done.
@@ -207,6 +244,11 @@ export function planCleanup(d, through, cutMs, filedThrough = null) {
   const queue = d.memberMailQueue.filter(q => before(q.queuedAt));
   const goneQueue = new Set(queue.map(q => q.id));
   const doneKept = keptContracts.filter(done);
+  // A request still waiting, or about a service still to come, is staff's to answer: it stays.
+  const openRequest = r => r.status === 'pending' || (typeof r.eventId === 'string' && toCome(r.eventId));
+  const oldRequests = d.memberRequests.filter(r => before(r.submittedAt));
+  // A claim's own time, else its document's: older than a day, nothing still holds it.
+  const leftover = l => { const t = ms(l.at) ?? ms(l._t); return t != null && now - t > LOCK_LEFTOVER_MS; };
   return {
     copy: {
       through,
@@ -232,16 +274,18 @@ export function planCleanup(d, through, cutMs, filedThrough = null) {
       concertPersonnel: d.concertPersonnel.filter(c => closed.has(c.id)),
       messages,
       threads: d.threads.filter(t => !leftIn.has(t.id) && (messages.some(m => m.pid === t.id) || before(t.lastAt))),
-      memberRequests: d.memberRequests.filter(r => before(r.submittedAt)),
+      memberRequests: oldRequests.filter(r => !openRequest(r)),
       memberMailQueue: queue,
       mailQueueRows: d.mailQueueRows.filter(r => goneQueue.has(r.qid)),
       mail: d.mail.filter(m => ['SUCCESS', 'ERROR'].includes(m.delivery?.state) && before(m.delivery?.endTime)),
+      parentMessages: d.parentMessages.filter(m => before(m.submittedAt)),
       personnel: removePeople,
       personnelContacts: d.personnelContacts.filter(c => gone.has(c.id)),
       directors: memberEntries,
       passwordSetup: d.passwordSetup.filter(s => goneEmails.has(s.email)),
       loginEvents: d.loginEvents.filter(pastSignIn),
       activityLog: d.activityLog.filter(pastSignIn),
+      signInLocks: d.signInLocks.filter(leftover),
     },
     // Contacts that stay, each with `_strip`: the private fields to clear.
     strip: d.personnelContacts.filter(c => !gone.has(c.id)).map(c => ({ ...c, _strip: stripOf(c) })).filter(c => c._strip.length),
@@ -255,6 +299,7 @@ export function planCleanup(d, through, cutMs, filedThrough = null) {
       noEndDate: d.contracts.filter(c => !c.eventIds?.length && !isDate(c.endDate)).length,
       openTab: keptContracts.filter(c => settled(c)).length,
       inactiveFor1099: signOff.length - removePeople.length,
+      openRequests: oldRequests.filter(openRequest).length,
     },
   };
 }
@@ -268,8 +313,13 @@ const sleep = n => new Promise(r => { setTimeout(r, n); });
  * most a minute; a pass that starts later finds no link and writes nothing),
  * then what the sync agreed with that tab, then the rest, children before
  * parents. Answers how many docs went; throws with `.done` set.
+ *
+ * The removed players' sign-in accounts go through `deleteAccounts(uids)`
+ * (the Admin SDK's deleteUsers) BEFORE their sign-in entries: an account
+ * that could not be deleted keeps its entry, so the next run finds it and
+ * tries again. With accounts to delete and no `deleteAccounts`, it stops there.
  */
-export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs = 2_000, now = Date.now } = {}) {
+export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs = 2_000, now = Date.now, deleteAccounts } = {}) {
   let done = 0;
   const rows = async (list, op) => {
     for (let i = 0; i < list.length; i += 400) {
@@ -291,10 +341,19 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
     await rows(plan.tabs, (b, id) => b.delete(db.doc(`sheetState/${id}`)));
     // The records first: a run that stops later still finds the payments and contracts they went with.
     const order = ['paymentLog', 'payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
-      'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'passwordSetup', 'loginEvents', 'activityLog', 'directors',
-      'personnelContacts', 'personnel'];
-    for (const k of order) await rows(plan.del[k], (b, r) => b.delete(r._ref, { lastUpdateTime: r._t }));
+      'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'loginEvents', 'activityLog',
+      'directors', 'personnelContacts', 'personnel'];
+    for (const k of order) {
+      if (k === 'directors' && plan.accounts.length) {
+        if (!deleteAccounts) throw new Error('No way to delete sign-in accounts was given. Their sign-in entries are kept.');
+        const r = await deleteAccounts(plan.accounts);
+        if (r.failureCount) throw new Error(`${r.failureCount} sign-in accounts could not be deleted, so every sign-in entry is kept. Run again.`);
+      }
+      await rows(plan.del[k], (b, r) => b.delete(r._ref, { lastUpdateTime: r._t }));
+    }
     await rows(plan.strip, (b, c) => b.update(c._ref, Object.fromEntries(c._strip.map(k => [k, FieldValue.delete()])), { lastUpdateTime: c._t }));
+    // Last: a claim taken again meanwhile fails only this batch, after everything else is done.
+    await rows(plan.del.signInLocks, (b, r) => b.delete(r._ref, { lastUpdateTime: r._t }));
   } catch (e) {
     throw Object.assign(e, { done });
   }
@@ -303,7 +362,7 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
 
 const COLLECTIONS = ['events', 'contracts', 'payments', 'paymentLog', 'serviceAttendance', 'concertPersonnel', 'personnel',
   'personnelContacts', 'directors', 'passwordSetup', 'threads', 'memberRequests', 'memberMailQueue', 'mail', 'sheetLinks',
-  'loginEvents', 'activityLog'];
+  'loginEvents', 'activityLog', 'parentMessages', 'signInLocks'];
 
 /** Everything planCleanup reads, each doc with its ref and update time. */
 export async function readAll(db) {
@@ -319,6 +378,7 @@ export async function readAll(db) {
 async function selfcheck() {
   const T = '2027-01-03', TODAY = '2027-01-04';
   const cut = cutFor(T);
+  const DAY = 24 * 60 * 60 * 1000, NOW = cut + DAY;
   assert.equal(cut, Date.parse(`${T}T23:59:59.999-05:00`));
   const refs = (name, rows) => rows.map(r => ({ ...r, _ref: { path: `${name}/${r.id}` } }));
   const d = Object.fromEntries(Object.entries({
@@ -377,7 +437,7 @@ async function selfcheck() {
       { id: 'p1', email: 'a@x', address: '1 St', payHandle: '@a', w9Status: 'on-file' },
       { id: 'p3', email: 'c@x' },
       { id: 'p4', email: 'd@x', address: '4 St' },
-      { id: 'p6', email: 'f@x', address: '6 St', emergencyName: 'Kin', payMethod: 'zelle' },
+      { id: 'p6', email: 'f@x', address: '6 St', emergencyName: 'Kin', payMethod: 'zelle', extra: { 'Emergency contact': 'Kin' } },
       { id: 'p8', email: 'h@x', address: '8 St' },
     ],
     directors: [
@@ -392,14 +452,19 @@ async function selfcheck() {
     activityLog: [{ id: 'a1', email: 'f@x', role: 'member' }, { id: 'a2', email: 'boss@x', role: 'owner' }, { id: 'a3', email: 'b@x', role: 'member' }],
     threads: [{ id: 'p1' }, { id: 'p4' }],
     messages: [{ id: 'm1', pid: 'p1', at: cut - 1 }, { id: 'm2', pid: 'p4', at: cut - 5 }, { id: 'm3', pid: 'p4', at: cut + 1 }],
-    memberRequests: [{ id: 'r1', submittedAt: cut }, { id: 'r2', submittedAt: cut + 1 }],
+    memberRequests: [{ id: 'r1', submittedAt: cut, status: 'approved' }, { id: 'r2', submittedAt: cut + 1, status: 'approved' },
+      { id: 'r3', submittedAt: cut - 9, status: 'pending' }, { id: 'r4', submittedAt: cut - 9, status: 'approved', eventId: 'spring' },
+      { id: 'r5', submittedAt: cut - 9, status: 'declined', eventId: 'fall' }],
+    parentMessages: [{ id: 'pm1', submittedAt: cut - 1 }, { id: 'pm2', submittedAt: cut + 1 }],
+    signInLocks: [{ id: 'old@x', at: NOW - 2 * DAY }, { id: 'sheet__concertRoster__ny', at: NOW - 1000 },
+      { id: 'no-time@x', _t: { toMillis: () => NOW - 3 * DAY } }, { id: 'new@x', _t: { toMillis: () => NOW - 5 } }],
     memberMailQueue: [{ id: 'q1', queuedAt: cut - 9 }, { id: 'q2', queuedAt: cut + 9 }],
     mailQueueRows: [{ id: 'p1', qid: 'q1' }, { id: 'p1', qid: 'q2' }],
     mail: [{ id: 'x1', delivery: { state: 'SUCCESS', endTime: cut - 1 } },
       { id: 'x2', delivery: { state: 'PENDING', endTime: cut - 1 } }, { id: 'x3' }],
   }).map(([k, v]) => [k, refs(k, v)]));
   const ids = a => a.map(x => x.id).sort().join(',');
-  const p = planCleanup(d, T, cut, '2026');
+  const p = planCleanup(d, T, cut, '2026', NOW);
 
   // ── 1. 1099s: nothing is filed unless --1099s-filed says so. ──
   const none = planCleanup(d, T, cut);
@@ -423,7 +488,8 @@ async function selfcheck() {
   // An Inactive player paid in a year not filed keeps row and contacts (address
   // too), loses emergency and pay fields, and their sign-in goes.
   assert.ok(!p.del.personnel.some(x => x.id === 'p6') && !p.del.personnelContacts.some(x => x.id === 'p6'));
-  assert.deepEqual(p.strip.find(c => c.id === 'p6')._strip, ['emergencyName', 'payMethod']);
+  // Imported details (`extra`) can hold anything, so they go with the emergency and pay fields.
+  assert.deepEqual(p.strip.find(c => c.id === 'p6')._strip, ['emergencyName', 'payMethod', 'extra']);
   assert.equal(p.kept.inactiveFor1099, 1);
   // Kept contracts and payments keep the address; nobody held = the address goes.
   // Money still owed (c10, Sent and unpaid) keeps the pay method and handle;
@@ -493,7 +559,8 @@ async function selfcheck() {
   };
   const FV = { delete: () => null };
   const db = fake('ends');
-  await applyPlan(db, p, FV, { pollMs: 1 });
+  const accounts = (log, failureCount = 0) => async uids => { log.push(`accounts ${uids.join(',')}`); return { successCount: uids.length - failureCount, failureCount }; };
+  await applyPlan(db, p, FV, { pollMs: 1, deleteAccounts: accounts(db.log) });
   const first = db.log.findIndex(x => /^delete (contracts|payments|concertPersonnel|personnel)/.test(x));
   assert.equal(db.log[0], 'delete sheetLinks/concertRoster__fall');
   assert.ok(db.log.indexOf('delete sheetState/concertRoster__fall') > 0 && db.log.indexOf('delete sheetState/concertRoster__fall') < first);
@@ -501,6 +568,13 @@ async function selfcheck() {
   const stuck = fake(true);
   await assert.rejects(applyPlan(stuck, p, FV, { waitMs: 5, pollMs: 1 }), e => e.done === 1);
   assert.deepEqual(stuck.log, ['delete sheetLinks/concertRoster__fall'], 'a pass still running: nothing else is deleted');
+  // Sign-in accounts go before their entries; an account that could not go keeps every entry, for the next run.
+  assert.ok(db.log.indexOf('accounts u3,u6') >= 0 && db.log.indexOf('accounts u3,u6') < db.log.indexOf('delete directors/c@x'), 'accounts before entries');
+  for (const how of [{ deleteAccounts: accounts([], 1) }, {}]) {
+    const failing = fake('ends');
+    await assert.rejects(applyPlan(failing, p, FV, { pollMs: 1, ...how }));
+    assert.ok(!failing.log.some(x => x.startsWith('delete directors/') || x.startsWith('delete personnel')), 'no account deleted: no entry deleted');
+  }
 
   // ── Unchanged rules. ──
   assert.equal(ids(p.del.serviceAttendance), 'ny__p1');
@@ -527,7 +601,17 @@ async function selfcheck() {
   // A thread with a newer message stays; its old messages go.
   assert.equal(ids(p.del.messages), 'm1,m2');
   assert.equal(ids(p.del.threads), 'p1');
-  assert.equal(ids(p.del.memberRequests), 'r1');
+  // Answered requests up to the date go; one still waiting (r3), or about a service to come (r4), stays.
+  assert.equal(ids(p.del.memberRequests), 'r1,r5');
+  assert.equal(p.kept.openRequests, 2);
+  // Contact form messages up to the date go.
+  assert.equal(ids(p.del.parentMessages), 'pm1');
+  // Sign-in claims older than a day go (by their own time, else the document's); a recent one stays.
+  assert.equal(ids(p.del.signInLocks), 'no-time@x,old@x');
+  assert.ok(db.log.indexOf('delete signInLocks/old@x') > db.log.indexOf('delete personnel/p3'), 'claims go last');
+  // Every kind of record the preview counts has words of its own, never a collection name.
+  assert.deepEqual(Object.keys(p.del).filter(k => !DELETE_LABELS[k]), []);
+  assert.ok(Object.values(DELETE_LABELS).every(l => !/[a-z][A-Z]/.test(l)), 'labels are plain words');
   assert.equal(ids(p.del.memberMailQueue), 'q1');
   assert.equal(p.del.mailQueueRows.length, 1);
   assert.equal(p.del.mailQueueRows[0].qid, 'q1');
@@ -541,6 +625,7 @@ async function selfcheck() {
   assert.equal(p.copy.filed1099sThrough, '2026');
   const r1 = p.copy.roster.find(r => r.id === 'p1');
   assert.deepEqual(r1, { id: 'p1', name: 'A', status: 'Contracted', email: 'a@x', w9Status: 'on-file' });
+  assert.ok(!p.copy.roster.some(r => 'extra' in r), 'imported details are not copied');
   console.log('aiso-after-concert self-check OK');
 }
 
@@ -572,20 +657,26 @@ async function main() {
   const plan = planCleanup(d, through, cutFor(through), filedThrough ?? null);
   console.log(`AISO after-concert cleanup, through ${through} (${apply ? 'APPLY' : 'preview, nothing written'})`);
   console.log(filedThrough ? `1099s filed: ${filedThrough} and every year before it.` : '1099s filed: none given, so every payment, its contract and the payee\'s address are kept.');
-  console.log(`Copy: ${plan.copy.contracts.length} contracts, ${plan.copy.payments.length} payments, ${plan.copy.paymentLog.length} payment records, ${plan.copy.roll.length} roll marks, ${plan.copy.roster.length} roster rows`);
-  console.log(`Sheet tabs of closed concerts to unlink first: ${plan.unlink.length}`);
-  for (const [k, rows] of Object.entries(plan.del)) console.log(`Delete ${k}: ${rows.length}`);
-  console.log(`Delete sign-in accounts: ${plan.accounts.length}`);
-  console.log(`Clear address/emergency/pay fields on kept contacts: ${plan.strip.length}`);
+  console.log(`The copy ${apply ? 'holds' : 'would hold'}: ${plan.copy.contracts.length} contracts, ${plan.copy.payments.length} payments, ${plan.copy.paymentLog.length} payment change records, ${plan.copy.roll.length} roll marks, ${plan.copy.roster.length} roster rows.`);
+  console.log('The copy does not hold: messages, requests, home addresses, emergency contacts, pay details or other imported details.');
+  console.log(`Sheet tabs of closed concerts, unlinked first: ${plan.unlink.length}`);
+  for (const [k, rows] of Object.entries(plan.del)) console.log(`${DELETE_LABELS[k]}: ${rows.length}`);
+  console.log(`Sign-in accounts of Inactive players: ${plan.accounts.length}`);
+  console.log(`Players who stay, whose emergency contact, pay details, other imported details or home address are erased: ${plan.strip.length}`);
+  console.log('  (A home address stays while the Hub holds a contract or payment for them; pay details stay while money is owed to them.)');
   const k = plan.kept;
   console.log(`Kept for 1099s: ${k.unfiled} contracts paid in a year not filed, ${k.noEndDate} season contracts with no end date, ${k.inactiveFor1099} Inactive players (sign-in removed)`);
   console.log(`Kept because their concert's tab is still open: ${k.openTab} contracts`);
+  console.log(`Requests kept (still waiting, or about a service still to come): ${k.openRequests}`);
   if (k.notPaid) {
     console.log(`${k.notPaid} contracts on finished concerts are neither paid in full nor void, so they are kept and hold ${k.heldOpen} finished concerts' tabs open.`
       + ' Nothing deletes them: pay or void them in the Hub, and their tab closes on the next run.');
   }
   if (plan.heldBack) console.log(`Inactive players left alone (still on a concert to come): ${plan.heldBack}`);
-  if (!apply) { console.log('Preview only. Tick "apply" to save the copy and delete.'); return; }
+  if (!apply) {
+    console.log('Preview only. Nothing was changed. Ticking "apply" saves a copy in the Hub\'s own storage, then deletes everything counted above. Deleting cannot be undone.');
+    return;
+  }
 
   // 1. The copy, read back before anything is deleted.
   const clean = o => JSON.parse(JSON.stringify(o, (key, v) => (key.startsWith('_') ? undefined : v)));
@@ -597,15 +688,17 @@ async function main() {
   if (Number(meta.size) !== Buffer.byteLength(body)) fail('The copy did not save completely. Nothing was deleted.');
   console.log(`Copy saved: ${file.name} (${meta.size} bytes) in the project's Storage.`);
 
-  // 2. Closed concerts' tabs unlinked, then the deletes, each with its read's update time.
+  // 2. Closed concerts' tabs unlinked, then the deletes, each with its read's
+  //    update time; sign-in accounts before their entries.
+  const { getAuth } = await import('firebase-admin/auth');
+  const deleteAccounts = async uids => {
+    const r = await getAuth().deleteUsers(uids);
+    console.log(`Sign-in accounts deleted: ${r.successCount}, failed: ${r.failureCount}`);
+    return r;
+  };
   let done;
   try {
-    done = await applyPlan(db, plan, FieldValue);
-    if (plan.accounts.length) {
-      const { getAuth } = await import('firebase-admin/auth');
-      const r = await getAuth().deleteUsers(plan.accounts);
-      console.log(`Sign-in accounts deleted: ${r.successCount}, failed: ${r.failureCount}`);
-    }
+    done = await applyPlan(db, plan, FieldValue, { deleteAccounts });
   } catch (e) {
     fail(`Stopped after ${e.done ?? done ?? 0} deletes: ${e.code ?? e.message}. The copy is saved; run again to finish.`);
   }

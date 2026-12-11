@@ -10,12 +10,15 @@
  *   1. setlist "AISO New Year's Concert <year of the concert date>", made if absent;
  *   2. every piece on the concert card that has memberParts gets a Newzik
  *      piece in that setlist (matched by title), score + parts uploaded, the
- *      missing ones only;
+ *      missing ones only. A part already in Newzik whose file is not the
+ *      Hub's (sha256 against the card's memberParts[].sha256) is REPLACED on
+ *      the same Newzik part, so a corrected part reaches Newzik too;
  *   3. parts in score order (score first, then scoreOrderRank);
  *   4. setlist in program order (the card's pieceIds, then linked extras,
  *      then anything Grant added in Newzik by hand, untouched, at the end);
  *   5. READ BACK from Newzik: setlist order, every part present and in order,
- *      every file downloadable. Prints a ✓/✗ table; exits 1 on any ✗.
+ *      every file downloaded and the same bytes as the Hub's. Prints a ✓/✗
+ *      table; exits 1 on any ✗.
  *
  * ⚠️ Newzik has no public API. These are the calls Newzik Web makes
  * (recorded 2026-11-25). If Newzik changes them this fails loudly at the
@@ -29,7 +32,7 @@
  */
 import { readFileSync, writeFileSync, existsSync, chmodSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -60,6 +63,24 @@ const norm = s => String(s ?? '').trim().toLowerCase();
 export const isPart = (versionName, label) => norm(versionName) === norm(label) || norm(versionName).endsWith(` - ${norm(label)}`);
 
 // ── Newzik ────────────────────────────────────────────────────────────────
+/** The file link in Newzik's answer to download-url: the answer itself, or the first https address in it. */
+export function downloadLink(answer) {
+  if (typeof answer === 'string') return /^https:\/\//.test(answer.trim()) ? answer.trim() : null;
+  return Object.values(answer ?? {}).find(v => typeof v === 'string' && /^https:\/\//.test(v)) ?? null;
+}
+
+/** sha256 of a Newzik file's bytes, fetched once per run (`seen` maps file → sha256). Throws if it cannot be read. */
+async function nzSha(nz, fileUuid, seen) {
+  if (seen.has(fileUuid)) return seen.get(fileUuid);
+  const url = downloadLink(await nz('GET', `/ws3/file/data/download-url/${fileUuid}`));
+  if (!url) throw new Error('Newzik answered with no file link');
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`Newzik file → ${r.status}`);
+  const sha = createHash('sha256').update(Buffer.from(await r.arrayBuffer())).digest('hex');
+  seen.set(fileUuid, sha);
+  return sha;
+}
+
 async function newzik() {
   if (!existsSync(AUTH)) throw new Error(`Newzik is not set up: ${AUTH} is missing (see the header of scripts/newzik-sync.mjs).`);
   const auth = JSON.parse(readFileSync(AUTH, 'utf8'));
@@ -139,6 +160,7 @@ export async function sync(eventId, { dryRun = false, log = console.log } = {}) 
 
   const nz = await newzik();
   const { PDFDocument } = await import('pdf-lib');
+  const shaOf = new Map();
 
   const all = await nz('GET', '/setlists');
   let setlist = Object.values(all.entities?.setlists ?? {}).find(s => s.title === title);
@@ -154,23 +176,32 @@ export async function sync(eventId, { dryRun = false, log = console.log } = {}) 
     let song = inSetlist.find(s => norm(s.title) === norm(p.title));
     let versions = song ? (await nz('GET', `/ws3/song/full/full-subentities/${song.uuid}`)).versions : [];
     const missing = parts.filter(part => !versions.some(v => isPart(v.name, part.label)));
-    if (missing.length) {
+    // A part posted again with other bytes keeps its label: its Newzik file is
+    // compared by sha256 and replaced on the same Newzik part.
+    const changed = [];
+    for (const part of parts) {
+      const v = versions.find(x => isPart(x.name, part.label));
+      if (v && part.sha256 && await nzSha(nz, v.displayFile, shaOf) !== part.sha256) changed.push({ part, v });
+    }
+    if (missing.length || changed.length) {
       const songUuid = song?.uuid ?? uuid();
       const now = new Date().toISOString();
       const files = [], newVersions = [], versionFiles = [];
-      for (const part of missing) {
+      for (const { part, v } of [...missing.map(part => ({ part })), ...changed]) {
         const bytes = await h.bytes(part.path);
         const pages = (await PDFDocument.load(bytes, { ignoreEncryption: true })).getPageCount();
         const form = new FormData();
         form.append('data', new File([bytes], part.path.split('/').pop(), { type: 'application/pdf' }));
         form.append('licensed', 'false');
         const fileUuid = (await nz('POST', `/ws3/file/data/${uuid()}`, form, { form: true, text: true })).trim();
-        const vUuid = uuid();
+        const vUuid = v?.uuid ?? uuid();
+        const pageSettings = Array.from({ length: pages }, (_, i) => ({ uuid: uuid(), pageId: i, pageNbr: i + 1, displayIndex: i }));
         files.push({ display: true, data: fileUuid, name: part.path.split('/').pop(), song: songUuid, sound: false, uuid: fileUuid });
-        newVersions.push({
+        // A replaced part keeps everything Newzik holds on it (its name, its
+        // annotations); only the file it shows, and its pages, change.
+        newVersions.push(v ? { ...v, displayFile: fileUuid, pageSettings } : {
           uuid: vUuid, name: part.label, displayFile: fileUuid, instrument: '', instrumentVariant: '', customInstrument: '',
-          customInstrumentVariant: '', tonality: 0, sectionNumber: 1, annotationLayers: [], bookmarks: [],
-          pageSettings: Array.from({ length: pages }, (_, i) => ({ uuid: uuid(), pageId: i, pageNbr: i + 1, displayIndex: i })),
+          customInstrumentVariant: '', tonality: 0, sectionNumber: 1, annotationLayers: [], bookmarks: [], pageSettings,
         });
         versionFiles.push({ cdate: now, mdate: now, file: fileUuid, soundParts: null, version: vUuid });
       }
@@ -182,7 +213,8 @@ export async function sync(eventId, { dryRun = false, log = console.log } = {}) 
         });
         song = { uuid: songUuid, title: p.title };
       }
-      log(`  ${p.title}: uploaded ${missing.length} file(s)`);
+      if (missing.length) log(`  ${p.title}: uploaded ${missing.length} file(s)`);
+      if (changed.length) log(`  ${p.title}: REPLACED ${changed.length} file(s) that changed on the Hub: ${changed.map(c => c.part.label).join(', ')}`);
       versions = (await nz('GET', `/ws3/song/full/full-subentities/${song.uuid}`)).versions;
     }
     const ordered = parts.map(part => versions.find(v => isPart(v.name, part.label)).uuid);
@@ -206,11 +238,15 @@ export async function sync(eventId, { dryRun = false, log = console.log } = {}) 
     const have = vs.filter(v => want.some(l => isPart(v.name, l)));
     const present = want.every(l => have.some(v => isPart(v.name, l)));
     const inOrder = present && want.every((l, k) => isPart(have[k].name, l));
-    let dl = 0;
-    for (const v of have) { try { await nz('GET', `/ws3/file/data/download-url/${v.displayFile}`); dl++; } catch { /* counted */ } }
-    const good = !!s && present && inOrder && dl === want.length;
+    // Each Newzik file is downloaded and must be the Hub's bytes (a part with no sha256 on the card: downloadable is enough).
+    let same = 0;
+    for (const v of have) {
+      const part = p.memberParts.find(x => isPart(v.name, x.label));
+      try { const sha = await nzSha(nz, v.displayFile, shaOf); if (!part?.sha256 || sha === part.sha256) same++; } catch { /* counted */ }
+    }
+    const good = !!s && present && inOrder && same === want.length;
     ok &&= good;
-    log(`  ${good ? '✓' : '✗'} ${i + 1}. ${p.title} — ${have.length}/${want.length} parts${inOrder ? ', score order' : ', NOT in score order'}, ${dl}/${want.length} files downloadable`);
+    log(`  ${good ? '✓' : '✗'} ${i + 1}. ${p.title} — ${have.length}/${want.length} parts${inOrder ? ', score order' : ', NOT in score order'}, ${same}/${want.length} files the same as the Hub's`);
   }
   log(ok ? `\nSYNCED: ${program.length} piece(s) confirmed in Newzik.` : '\nNOT SYNCED: see ✗ above. The hub is unchanged.');
   return ok;
@@ -231,6 +267,9 @@ function selfcheck() {
   assert(setlistTitle({ date: '2027-01-03' }) === "AISO New Year's Concert 2027", 'setlist title from the concert year');
   assert(JSON.stringify(plain({ mapValue: { fields: { a: { arrayValue: { values: [{ stringValue: 'x' }, { integerValue: '2' }] } } } } })) === '{"a":["x",2]}', 'firestore decode');
   assert(isPart('Viola', 'viola') && isPart('Monti - Czardas - Viola', 'Viola') && !isPart('Violin 1', 'Violin'), 'part matching');
+  const u = 'https://files.newzik.example/a.pdf';
+  assert(downloadLink(u) === u && downloadLink({ url: u }) === u && downloadLink({ id: 'x', link: ` ${u}` }) === null
+    && downloadLink('http://plain') === null && downloadLink(null) === null && downloadLink({ a: 1 }) === null, 'download link from Newzik\'s answer');
   console.log('newzik-sync self-check OK');
 }
 
