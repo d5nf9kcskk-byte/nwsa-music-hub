@@ -120,7 +120,7 @@ check(/includes\('member'\)\) rememberMember\(user\.uid\); else forgetMember\(\)
 // Sign-out deletes the parts once the session has ENDED, never before the
 // question: the player page asks and deletes nothing (playerPage.selfcheck.ts),
 // and this listener is what clears, so a Cancel anywhere keeps them.
-check(/u => \{\s*setUser\(u\);\s*if \(!u\) void clearParts\(\);\s*\}/.test(gate), 'AuthGate clears the parts when the session ends');
+check(/u => \{\s*setUser\(u\);\s*if \(!u\) \{ void clearParts\(\); try \{ clearDrafts\(sessionStorage\); \}/.test(gate), 'AuthGate clears the parts, and the unsent message drafts, when the session ends');
 
 if (failures) { console.error(`partStore self-check: ${failures} failed`); process.exit(1); }
 console.log('partStore self-check OK');
