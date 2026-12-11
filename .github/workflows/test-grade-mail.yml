@@ -43,10 +43,13 @@ jobs:
       - name: Send one grade email
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          KEEP: ${{ inputs.keep_fixture }}
+          TO: ${{ inputs.to }}
+          ASSIGNMENT: ${{ inputs.assignment }}
         run: |
-          EXTRA=""
-          [ "${{ inputs.keep_fixture }}" = "true" ] && EXTRA="--keep"
+          ARGS=()
+          [ "$KEEP" = "true" ] && ARGS+=(--keep)
           node scripts/test-grade-mail.mjs \
-            --to "${{ inputs.to }}" \
-            --assignment "${{ inputs.assignment }}" \
-            $EXTRA
+            --to "$TO" \
+            --assignment "$ASSIGNMENT" \
+            "${ARGS[@]}"

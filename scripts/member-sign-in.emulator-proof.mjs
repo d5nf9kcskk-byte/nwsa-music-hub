@@ -83,9 +83,19 @@ async function expect(label, want, fn) {
   try { await fn(); say(want === 'allow', label, `wanted ${want}, got allow`); }
   catch (e) {
     const denied = /permission-denied|unauthorized|storage\/unauthorized|PERMISSION_DENIED/i.test(code(e));
-    say(want === 'deny' && denied, label, `wanted ${want}, got ${code(e)}`);
+    // A rule that runs out of steps also reads as a deny (CLAUDE.md,
+    // #trip-arrivals), which hides which clause refused. A refusal that ends
+    // that way fails here unless it is one of the refusals listed below,
+    // which end that way today on the school's rules or AISO's.
+    const outOfSteps = /maximum of \d+ expressions/i.test(e?.message ?? '');
+    const ok = want === 'deny' && denied && (!outOfSteps || ENDS_AT_STEP_LIMIT.has(label));
+    say(ok, label, `wanted ${want}, got ${code(e)}${outOfSteps ? ', at the rules\' step limit' : ''}`);
   }
 }
+const ENDS_AT_STEP_LIMIT = new Set([
+  'the player cannot write the sign-in log',
+  'the player cannot read a student (school) directly (it comes through memberHome)',
+]);
 
 const apps = [];
 function client(name) {

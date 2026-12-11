@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
 
       # firebase-tools authenticates via a service-account key file pointed to
       # by GOOGLE_APPLICATION_CREDENTIALS. Write the secret JSON to a temp file.
@@ -79,14 +79,14 @@ jobs:
       # live and the blast radius is one step instead of the whole job.
       - name: Deploy Firestore rules
         run: |
-          npx --yes firebase-tools@13 deploy \
+          npx --yes firebase-tools@15.28.1 deploy \
             --only firestore:rules \
             --project nwsa-hub \
             --non-interactive
 
       - name: Deploy Storage rules
         run: |
-          npx --yes firebase-tools@13 deploy \
+          npx --yes firebase-tools@15.28.1 deploy \
             --only storage \
             --project nwsa-hub \
             --non-interactive
@@ -123,7 +123,7 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/asyo-sa.json
         run: |
-          npx --yes firebase-tools@13 deploy \
+          npx --yes firebase-tools@15.28.1 deploy \
             --only firestore:rules \
             --project asyo-hub-demo \
             --non-interactive
@@ -154,13 +154,29 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/as-sa.json
         run: |
-          npx --yes firebase-tools@13 deploy \
+          npx --yes firebase-tools@15.28.1 deploy \
             --only firestore:rules \
             --project as-hub-demo \
             --non-interactive
 
+      - name: Clean up credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json" "$RUNNER_TEMP/asyo-sa.json" "$RUNNER_TEMP/as-sa.json"
+
+  # AISO is its own job (#org-config): a failure in the school's or a demo's
+  # deploy above cannot skip it, and its failure cannot skip theirs. It
+  # waits on the same rules checks.
+  deploy-rules-aiso:
+    needs: rules-checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
       # ── AISO (#org-config) ─────────────────────────────────────────────
-      # Fourth project, same pattern as AS above, and the first that is a
+      # Fourth project, same pattern as AS, and the first that is a
       # real org rather than a demo, which is why its project is `aisymphony-hub`
       # (docs/aiso-setup.md). Skips cleanly until that project and its secret
       # exist. Like AS it holds the paid-roster tier, so this is here BEFORE
@@ -190,7 +206,7 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/aiso-sa.json
         run: |
-          npx --yes firebase-tools@13 deploy \
+          npx --yes firebase-tools@15.28.1 deploy \
             --config firebase.aiso.json \
             --only firestore:rules \
             --project aisymphony-hub \
@@ -205,7 +221,7 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/aiso-sa.json
         run: |
-          npx --yes firebase-tools@13 deploy \
+          npx --yes firebase-tools@15.28.1 deploy \
             --config firebase.aiso.json \
             --only storage \
             --project aisymphony-hub \
@@ -213,4 +229,4 @@ jobs:
 
       - name: Clean up credentials
         if: always()
-        run: rm -f "$RUNNER_TEMP/sa.json" "$RUNNER_TEMP/asyo-sa.json" "$RUNNER_TEMP/as-sa.json" "$RUNNER_TEMP/aiso-sa.json"
+        run: rm -f "$RUNNER_TEMP/aiso-sa.json"
