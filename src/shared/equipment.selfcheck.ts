@@ -47,6 +47,19 @@ assert(plan.unlisted.join('|') === 'Bolero|New piece', 'scored-for-percussion an
 assert(percussionStations(plan.lines) === 3, 'timpani, mallets, battery');
 assert(percussionStations(['Bass drum: X', 'Cymbals: X']) === 1, 'battery is one station');
 
+// Singular and plural are one instrument; the first spelling is the one shown.
+const plural = percussionPlan([
+  { title: 'Thunder', percussion: 'suspended cymbal, bongos' },
+  { title: 'Tico', percussion: 'Suspended cymbals, bongo, bass drum, castanets' },
+]);
+assert(plural.lines[0] === 'Suspended cymbal: Thunder, Tico', `plural merges, got ${plural.lines[0]}`);
+assert(plural.lines.length === 4, 'bongos and bongo are one line; bass drum keeps its s');
+
+// A mark tree, wind chimes, sleigh bells and cowbell are battery, not mallets.
+assert(percussionStations(['Mark chimes: Tico', 'Sleigh bells: X', 'Cowbell: X', 'Wind chimes: X']) === 1, 'hung chimes and bells are battery');
+assert(percussionStations(['Chimes: X', 'Bells: X']) === 1, 'tubular chimes and orchestra bells are mallets');
+assert(percussionStations(['Mark chimes: X', 'Glockenspiel: X']) === 2, 'battery and mallets are two stations');
+
 // A typed value replaces the count; an untyped one follows it.
 const tally = { players: 10, chairs: 9, stands: 6 };
 const auto = shownEquipment(undefined, tally, plan);
