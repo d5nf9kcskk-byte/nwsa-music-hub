@@ -1041,7 +1041,13 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 
 .dir-drawer-overlay {
   position: fixed;
-  inset: 0;
+  /* --vv-top / --vv-h: the visible box while an iPhone keyboard is up
+     (src/shared/keyboardViewport.ts). Unset everywhere else, so this is
+     inset: 0 as before. */
+  top: var(--vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vv-h, 100%);
   background: rgba(0,0,0,0.4);
   z-index: 200;
   display: flex;
@@ -1053,7 +1059,7 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 .dir-drawer {
   background: var(--dir-surface);
   border-radius: 20px 20px 0 0;
-  max-height: 90dvh;
+  max-height: min(90dvh, calc(var(--vv-h, 100dvh) * 0.9));
   display: flex;
   flex-direction: column;
   padding-bottom: env(safe-area-inset-bottom);
@@ -1144,6 +1150,9 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   gap: 14px;
   -webkit-overflow-scrolling: touch;
 }
+/* Room around a field the keyboard scrolls into view, so its focus ring is
+   not cut off by the footer (#ios-keyboard). */
+.dir-drawer-body :is(input, select, textarea) { scroll-margin-block: 12px; }
 
 .dir-drawer-footer {
   padding: 12px 16px;
