@@ -276,10 +276,12 @@ export function lastSetup<D extends Pick<ConcertPersonnel, 'id' | 'sections' | '
  * sections with the chairs each needs, its principals, chairs for that concert
  * only, and part changes on the pieces this concert also plays. Never
  * contracts, said-yes, payments, or extra seats (their pay is on a contract):
- * who plays is still the contracts.
+ * who plays is still the contracts. `copiedFrom` names the concert, which is
+ * what lets the rules take its principals and chairs in one write.
  */
-export function copiedSetup(from: Pick<ConcertPersonnel, 'sections' | 'principals' | 'chairs' | 'partHolders'>, pieceIds: readonly string[]) {
+export function copiedSetup(from: Pick<ConcertPersonnel, 'id' | 'sections' | 'principals' | 'chairs' | 'partHolders'>, pieceIds: readonly string[]) {
   return {
+    copiedFrom: from.id,
     sections: from.sections ?? [],
     principals: from.principals ?? [],
     chairs: from.chairs ?? [],

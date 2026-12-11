@@ -563,6 +563,15 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           concertSeat={(led.people.find(p => p.id === open.id) ?? open).seat}
           concertChair={concertChair}
           onUsualChair={() => { if (concert) void setConcertChair(concert.id, open.id, null); }}
+          onConcertChair={patch => {
+            if (!concert || !concertChair) return;
+            // A new section takes its next free chair on this concert, as on the roster.
+            const section = patch.section ?? concertChair.section;
+            const seat = patch.section != null
+              ? seatIn(section, (cards.find(c => c.name === section)?.people ?? []).filter(p => p.id !== open.id || p.extraSeat != null))
+              : patch.seat;
+            void setConcertChair(concert.id, open.id, { section, ...(seat != null ? { seat } : {}) });
+          }}
           principalOf={concert ? (cdoc?.principals ?? []).filter(x => x.personnelId === open.id).map(x => x.section) : []}
           onPrincipal={(section, on) => { if (concert) void setPrincipal(concert.id, section, on ? open.id : null); }}
           extraSeats={concert ? doubles.filter(d => d.personnelId === open.id) : []}

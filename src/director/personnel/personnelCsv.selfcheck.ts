@@ -9,7 +9,8 @@
  */
 import { payrollCsv, rosterCsv, form1099Csv, paymentYears } from './personnelCsv.ts';
 import { csvValueEscape } from '../../shared/csv.ts';
-import { seatLabel, calledIds, draftBlocksInvite, isRollMark, waitsOnDraft, rollStamp, withRollStamp } from './personnelOrder.ts';
+import { seatLabel, calledIds, draftBlocksInvite, isRollMark, waitsOnDraft, rollStamp, withRollStamp, ROLL_CALL_KEY } from './personnelOrder.ts';
+import { readFileSync } from 'node:fs';
 import type { Contract, Payment } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -161,10 +162,20 @@ assert(isRollMark('Late') && isRollMark('Absent') && isRollMark('Excused') && !i
 // "Roll taken" on a call (#roll-stamp): the school's receipt, per ensemble.
 {
   const svc = { ensembleIds: ['orch', 'winds'], rollTaken: { band: { at: 5, absent: 0 }, orch: { at: 1, absent: 2 } } };
-  const stamp = { at: 9, absent: 1, by: 'Pat Office' };
+  const stamp = { at: 9, absent: 1, by: 'Pat Office', byRole: 'director' as const };
   const next = withRollStamp(svc, stamp);
-  assert(next.orch === stamp && next.winds === stamp && next.band.at === 5, 'finishing stamps every ensemble on the call and keeps the others');
+  assert(JSON.stringify(next.orch) === '{"at":9,"by":"Pat Office","byRole":"director"}' && next.winds === next.orch && next.band.at === 5,
+    'finishing stamps every ensemble on the call and keeps the others');
+  assert(Object.values(next).filter(r => r !== svc.rollTaken.band).every(r => !('absent' in r)),
+    'the stamp is who and when only: players read events, so no absence count rides on it');
   assert(rollStamp({ rollTaken: next })?.by === 'Pat Office' && rollStamp(svc)?.at === 5 && rollStamp({}) === undefined, 'the call shows its latest stamp, none before roll is finished');
+  const bare = withRollStamp({ ensembleIds: [] }, { at: 3 });
+  assert(JSON.stringify(bare) === `{"${ROLL_CALL_KEY}":{"at":3}}` && rollStamp({ rollTaken: bare })?.at === 3,
+    'a call with no ensembles still keeps its stamp, under one key of its own');
+  const sheet = readFileSync(new URL('./ServiceAttendanceSheet.tsx', import.meta.url), 'utf8');
+  assert(/const canFinish = runsTheOffice\(useCurrentDirector\(\)\);/.test(sheet) && /\{canFinish && \(\s*<button[^>]*onClick=\{\(\) => void finishRoll\(\)\}/.test(sheet),
+    'Finish roll shows only to an Owner or Admin: the rules let only them change an event');
+  assert(/\$\{n\('Absent'\)\} absent/.test(sheet) && !/stamp\.absent/.test(sheet), 'the absences shown are counted from the roll records');
 }
 
 console.log('personnelCsv self-check: ok');

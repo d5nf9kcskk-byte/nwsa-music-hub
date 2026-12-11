@@ -322,6 +322,17 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   const pv = { id: 'pv', memberParts: [{ label: 'Violins I', path: 'members/parts/pv/Violins I.pdf' }, { label: 'Violins II', path: 'members/parts/pv/Violins II.pdf' }] };
   check(partAllowed(vv, pv, on('pv', 'e1'), 'members/parts/pv/Violins I.pdf') && !partAllowed(vv, pv, on('pv', 'e1'), 'members/parts/pv/Violins II.pdf'),
     'the server hands them the concert chair\'s part, not their usual one');
+  // The player page tells its own row from an "also plays" row by the
+  // `instrument` key (MemberApp's own()): the player's row carries it, even
+  // with no instrument on file and moved by a concert chair; an extra seat never.
+  const pp = { id: 'pv', memberParts: [...pv.memberParts, { label: 'Piccolo', path: 'members/parts/pv/Piccolo.pdf' }] };
+  for (const person of [{ section: 'Violin II', instrument: 'Violin', seat: 5 }, { section: 'Violin II', seat: 5 }]) {
+    const withExtra = { ...memberView('v', person, undefined, [], [], concerts), seats: [{ eventId: 'e1', section: 'Piccolo', seat: 1 }] };
+    const got = pieceParts(withExtra, pp, on('pv', 'e1'));
+    const row = (l: string) => got.find(x => x.part.label === l)?.seat;
+    check(!!row('Violins I') && 'instrument' in row('Violins I')! && !!row('Piccolo') && !('instrument' in row('Piccolo')!),
+      `the player's own row carries instrument and an extra seat never does (${JSON.stringify(got.map(x => [x.part.label, x.seat]))})`);
+  }
 }
 
 // ── Only the calls a player is called to give parts (#parts-guard) ──

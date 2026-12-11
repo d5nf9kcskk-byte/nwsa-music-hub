@@ -130,10 +130,20 @@ export function rollStamp(service: Pick<CalendarEvent, 'rollTaken'>): Receipt | 
   return Object.values(service.rollTaken ?? {}).sort((a, b) => b.at - a.at)[0];
 }
 
-/** Finish roll: the same receipt under every ensemble on the call, the
- *  receipts of other ensembles kept as they are. */
-export function withRollStamp(service: Pick<CalendarEvent, 'rollTaken' | 'ensembleIds'>, stamp: Receipt): NonNullable<CalendarEvent['rollTaken']> {
-  return { ...(service.rollTaken ?? {}), ...Object.fromEntries(service.ensembleIds.map(id => [id, stamp])) };
+/** The key a call with no ensembles keeps its stamp under. */
+export const ROLL_CALL_KEY = '_call';
+
+/** Finish roll: the same receipt under every ensemble on the call (or, on a
+ *  call with none, under ROLL_CALL_KEY), the receipts of other ensembles kept
+ *  as they are. Who and when only: players read events, so the stamp carries
+ *  no absence count; the sheet counts the roll records instead. */
+export function withRollStamp(
+  service: Pick<CalendarEvent, 'rollTaken' | 'ensembleIds'>, stamp: Pick<Receipt, 'at' | 'by' | 'byRole'>,
+): NonNullable<CalendarEvent['rollTaken']> {
+  const { at, by, byRole } = stamp;
+  const clean = { at, ...(by ? { by } : {}), ...(byRole ? { byRole } : {}) };
+  const keys = service.ensembleIds.length ? service.ensembleIds : [ROLL_CALL_KEY];
+  return { ...(service.rollTaken ?? {}), ...Object.fromEntries(keys.map(id => [id, clean])) };
 }
 
 /**

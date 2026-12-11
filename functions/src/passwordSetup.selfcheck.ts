@@ -33,7 +33,8 @@ import {
 import type { AccountRecord } from './freshAccount.ts';
 import type { Firestore } from 'firebase-admin/firestore';
 import { servePart, MAX_PART_BYTES } from './memberPart.ts';
-import { replacePart, sha256Hex } from './partReplace.ts';
+import { partLockKey, replacePart, sha256Hex } from './partReplace.ts';
+import type { EntryLock } from './entryLock.ts';
 import { DAILY_CAP, MAIL_LINE } from './memberMail.ts';
 import { MIN_PASSWORD_LENGTH, PRIVACY_PATH, inAppBrowser, privacyLink, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
 
@@ -901,21 +902,27 @@ for (const [label, existing] of [
     doc: (p: string) => { if (p !== 'repertoire/pc') throw new Error(`wrote ${p}`); return ref; },
     runTransaction: async <T,>(fn: (tx: unknown) => Promise<T>) => fn({ get: async () => ref.get(), update: (_: unknown, data: Record<string, unknown>) => { piece = { ...piece, ...data }; } }),
   } as unknown as Firestore;
-  const bucket = { file: (p: string) => ({ save: async () => { saved.push(p); } }) };
+  const steps: string[] = [];
+  const bucket = { file: (p: string) => ({ save: async () => { saved.push(p); steps.push('save'); } }) };
+  // The claim on the part: the file and the card are written inside it, never outside.
+  const lock = (async (key: string, fn: () => Promise<unknown>) => { steps.push(`claim ${key}`); try { return await fn(); } finally { steps.push('let go'); } }) as EntryLock;
   const pdf = Buffer.from('%PDF-1.7 new flute part');
-  const ok = await replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', pdf, 'Pat');
+  const ok = await replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', pdf, 'Pat', lock);
+  check(steps.join() === `claim ${partLockKey('members/parts/pc/Flute 1.pdf')},save,let go` && partLockKey('members/parts/pc/Flute 1.pdf') !== partLockKey('members/parts/pc/Oboe.pdf')
+    && /^part__[0-9a-f]{40}$/.test(partLockKey('members/parts/pc/Flute 1.pdf')),
+    `one replacement of a part at a time: the file and the card's sha256 are written under one claim on that part (${steps})`);
   const parts = piece.memberParts as typeof posted;
   check(ok.status === 200 && ok.sha256 === sha256Hex(pdf) && parts[0].sha256 === sha256Hex(pdf) && parts[1].sha256 === 'keep' && parts[0].label === 'Flute 1',
     'replacing a part writes the file and sets that part\'s sha256 alone, so a saved copy reads Updated');
   check(saved.join() === 'members/parts/pc/Flute 1.pdf' && piece.updatedBy === 'Pat', 'over the posted file, by the caller');
   saved.length = 0;
   const refused = await Promise.all([
-    replacePart(db, bucket, 'members/parts/pc/Horn.pdf', pdf, 'Pat'),
-    replacePart(db, bucket, 'members/parts/pc/../x/Flute 1.pdf', pdf, 'Pat'),
-    replacePart(db, bucket, 'exports/Flute 1.pdf', pdf, 'Pat'),
-    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', Buffer.from('<html>'), 'Pat'),
-    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', Buffer.alloc(MAX_PART_BYTES + 1, 0x25), 'Pat'),
-    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', undefined, 'Pat'),
+    replacePart(db, bucket, 'members/parts/pc/Horn.pdf', pdf, 'Pat', lock),
+    replacePart(db, bucket, 'members/parts/pc/../x/Flute 1.pdf', pdf, 'Pat', lock),
+    replacePart(db, bucket, 'exports/Flute 1.pdf', pdf, 'Pat', lock),
+    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', Buffer.from('<html>'), 'Pat', lock),
+    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', Buffer.alloc(MAX_PART_BYTES + 1, 0x25), 'Pat', lock),
+    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', undefined, 'Pat', lock),
   ]);
   check(refused.map(r => r.status).join() === '404,400,400,400,413,400' && saved.length === 0,
     `a part not on the card, a path outside the piece's parts, a file that is not a PDF, one over 9 MB or none: refused, nothing written (${refused.map(r => r.status)})`);
@@ -923,6 +930,11 @@ for (const [label, existing] of [
   const handler = index.slice(index.indexOf('export const replacePart'), index.indexOf('export const memberContractAccept'));
   check(/if \(!isStaffDoc\(staff\.director\)\) \{ refuse\(403/.test(handler) && handler.indexOf('isStaffDoc(') < handler.indexOf('swapPart('),
     'replacePart writes nothing until the caller is an Owner or Admin signed in on their tied Google account');
+  check(handler.startsWith('export const replacePart = runWith({ maxInstances: 20 }).https.onRequest(')
+    && /if \(Number\(req\.get\('content-length'\) \?\? 0\) > MAX_PART_BYTES\) \{ refuse\(413/.test(handler)
+    && handler.indexOf("req.get('content-length')") < handler.indexOf('rawBody'),
+    'replacePart runs at most 20 at once and refuses a body over 9 MB by its header before looking at it');
+  check(/'hub\/busy'\) \{ refuse\(409/.test(handler), 'a replacement that waited too long for the claim says so (409)');
 }
 
 check(unclaimedSends === 0, `every email these steps sent took its place on the day's mail count first (${unclaimedSends} did not)`);

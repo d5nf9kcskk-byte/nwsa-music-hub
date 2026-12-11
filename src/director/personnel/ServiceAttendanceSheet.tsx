@@ -7,7 +7,8 @@ import { ORG } from '../../org';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { todayStr, addDays, formatDate, formatTimeRange } from '../utils';
 import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp } from './personnelOrder';
-import { currentDirectorName, currentDirectorRole } from '../currentDirector';
+import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
+import { runsTheOffice } from '../scopedRoles';
 import type { Contract, Ensemble, Personnel, ServiceAttendanceStatus } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
 
@@ -124,12 +125,13 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
 
   // "Roll taken" (#roll-stamp): who finished it and when, on the call itself.
   const stamp = service ? rollStamp(service) : undefined;
+  // The stamp is written on the event, which only an Owner or Admin may
+  // change; Personnel take the roll and see the stamp, without the button.
+  const canFinish = runsTheOffice(useCurrentDirector());
   async function finishRoll() {
     if (!service) return;
     const by = currentDirectorName();
-    await updateEvent(service.id, {
-      rollTaken: withRollStamp(service, { at: Date.now(), absent: n('Absent'), ...(by ? { by } : {}), byRole: currentDirectorRole() }),
-    });
+    await updateEvent(service.id, { rollTaken: withRollStamp(service, { at: Date.now(), by, byRole: currentDirectorRole() }) });
   }
 
   return (
@@ -236,11 +238,13 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                   {service && (
                     <div className="dir-signup-qedit-row pers-roll-stamp">
                       <span className="dir-field-hint">
-                        {stamp ? `Roll taken${stamp.by ? ` by ${stamp.by}` : ''}, ${markedAt(stamp.at)} · ${stamp.absent} absent` : 'Roll not finished yet.'}
+                        {stamp ? `Roll taken${stamp.by ? ` by ${stamp.by}` : ''}, ${markedAt(stamp.at)} · ${n('Absent')} absent` : canFinish ? 'Roll not finished yet.' : 'Roll not finished yet. An Owner or Admin finishes it.'}
                       </span>
-                      <button className="dir-btn dir-btn-primary" onClick={() => void finishRoll()}>
-                        {stamp ? 'Finish roll again' : 'Finish roll'}
-                      </button>
+                      {canFinish && (
+                        <button className="dir-btn dir-btn-primary" onClick={() => void finishRoll()}>
+                          {stamp ? 'Finish roll again' : 'Finish roll'}
+                        </button>
+                      )}
                     </div>
                   )}
                 </>

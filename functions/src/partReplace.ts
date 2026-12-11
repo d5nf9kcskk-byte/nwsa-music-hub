@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { MAX_PART_BYTES } from './memberPart.ts';
+import { entryLock, type EntryLock } from './entryLock.ts';
 
 interface Bucket { file(path: string): { save(data: Buffer, opts: { contentType: string; resumable: boolean }): Promise<unknown> } }
 type Part = { label: string; role: string; path: string; sha256: string };
@@ -30,15 +31,24 @@ export function replaceRefusal(path: unknown, bytes: Buffer | undefined): Replac
 
 export const sha256Hex = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
-export async function replacePart(db: Firestore, bucket: Bucket, path: unknown, bytes: Buffer | undefined, by: string): Promise<ReplaceAnswer> {
+/** The claim one replacement holds on one part (signInLocks, entryLock.ts). */
+export const partLockKey = (path: string) => `part__${createHash('sha256').update(path).digest('hex').slice(0, 40)}`;
+
+export async function replacePart(db: Firestore, bucket: Bucket, path: unknown, bytes: Buffer | undefined, by: string, lock: EntryLock = entryLock(db)): Promise<ReplaceAnswer> {
   const ok = replaceRefusal(path, bytes);
   if ('status' in ok) return ok;
+  // One replacement of a part at a time, so the file and the card's sha256
+  // always come from the same upload.
+  return lock(partLockKey(ok.path), () => swap(db, bucket, ok, bytes!, by));
+}
+
+async function swap(db: Firestore, bucket: Bucket, ok: { pieceId: string; path: string }, bytes: Buffer, by: string): Promise<ReplaceAnswer> {
   const ref = db.doc(`repertoire/${ok.pieceId}`);
   const posted = ((await ref.get()).get('memberParts') ?? []) as Part[];
   if (!posted.some(p => p.path === ok.path)) return { status: 404, message: 'That part is not posted on this piece.' };
   // The file first: a card that names the new sha256 must have the new file behind it.
-  await bucket.file(ok.path).save(bytes!, { contentType: 'application/pdf', resumable: false });
-  const sha256 = sha256Hex(bytes!);
+  await bucket.file(ok.path).save(bytes, { contentType: 'application/pdf', resumable: false });
+  const sha256 = sha256Hex(bytes);
   return db.runTransaction(async tx => {
     const now = ((await tx.get(ref)).get('memberParts') ?? []) as Part[];
     if (!now.some(p => p.path === ok.path)) return { status: 409, message: 'That part was taken off the piece meanwhile.' } as const;

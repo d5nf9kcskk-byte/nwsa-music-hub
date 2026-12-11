@@ -105,7 +105,7 @@ export function useConcertPersonnel() {
 
   /** Set up a concert from another one (#copy-concert): the patch from
    *  `copiedSetup`, written once. Never contracts, said-yes or payments. */
-  async function copySetup(eventId: string, patch: Pick<ConcertPersonnel, 'sections' | 'principals' | 'chairs' | 'partHolders'>) {
+  async function copySetup(eventId: string, patch: Pick<ConcertPersonnel, 'sections' | 'principals' | 'chairs' | 'partHolders' | 'copiedFrom'>) {
     if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, patch); return; }
     const dbRef = db;
     await trackWrite('Copy from last concert', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { ...patch, ...stamps() }, { merge: true }));

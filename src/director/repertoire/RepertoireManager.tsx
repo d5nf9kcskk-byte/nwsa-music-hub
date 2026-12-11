@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo, lazy, Suspense } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import { Plus, Pencil, Music, FileMusic, Trash2, GripVertical, ChevronRight, ChevronLeft, ChevronDown } from 'lucide-react';
 import { useRepertoire } from '../hooks/useRepertoire';
@@ -16,9 +16,10 @@ import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
-import { ReplacePart } from '../personnel/ReplacePart';
 
 declare const __ORG_PERSONNEL__: boolean;
+// Replace a posted part (#part-replace): personnel builds only, loaded when shown.
+const ReplacePart = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.ReplacePart }))) : null;
 
 interface Props {
   onClose: () => void;
@@ -979,7 +980,7 @@ function PostedParts({ parts }: { parts: NonNullable<RepertoirePiece['memberPart
       <ul className="dir-posted-parts">
         {sorted.map(p => (
           <li key={p.path}>
-            <button type="button" className="dir-link-btn" onClick={() => open(p.path)}>{p.label}</button>{' '}<ReplacePart path={p.path} label={p.label} />
+            <button type="button" className="dir-link-btn" onClick={() => open(p.path)}>{p.label}</button>{' '}{__ORG_PERSONNEL__ && ReplacePart ? <Suspense fallback={null}><ReplacePart path={p.path} label={p.label} /></Suspense> : null}
           </li>
         ))}
       </ul>
@@ -1016,7 +1017,7 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
           )}
           {piece.memberParts?.length
             ? <PostedParts parts={piece.memberParts} />
-            : <div className="dir-empty-inline">No parts posted yet.</div>}
+            : <div className="dir-empty-inline">{__ORG_PERSONNEL__ ? 'No parts posted yet.' : 'No parts posted yet. The librarian posts them here.'}</div>}
         </div>
       </div>
     </div>

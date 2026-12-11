@@ -62,7 +62,7 @@ import { memberFromToken, memberLoginReceipt, playerEnded, PLAYER_ENDED } from '
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
-import { principalRows, servePart } from './memberPart.ts';
+import { MAX_PART_BYTES, principalRows, servePart } from './memberPart.ts';
 import { acceptContract } from './memberContractAccept.ts';
 import { replacePart as swapPart } from './partReplace.ts';
 import { handleEventChange, type PushDeps } from './pushSend.ts';
@@ -429,11 +429,13 @@ export const memberPart = https.onRequest(async (req, res) => {
  * posted one and sets that part's sha256 on the piece. Answers
  * { ok: true, sha256 } or { ok: false, message }.
  */
-export const replacePart = https.onRequest(async (req, res) => {
+export const replacePart = runWith({ maxInstances: 20 }).https.onRequest(async (req, res) => {
   if (cors(req, res, 'Content-Type, Authorization, X-Part-Path')) return;
   const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
   if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
+  // Too large by its own header: refused before the body is looked at.
+  if (Number(req.get('content-length') ?? 0) > MAX_PART_BYTES) { refuse(413, 'That file is over 9 MB, too large for players to open. Make it smaller and try again.'); return; }
   const idToken = bearer(req);
   if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
   const staff = await getAuth().verifyIdToken(idToken).then(d => staffFromToken(d, loadDirector)).catch(() => null);
@@ -445,6 +447,7 @@ export const replacePart = https.onRequest(async (req, res) => {
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
     res.status(200).json({ ok: true, sha256: answer.sha256 });
   } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === 'hub/busy') { refuse(409, 'Someone else is replacing this part right now. Try again in a moment.'); return; }
     console.error('replacePart failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
     refuse(500, 'That did not work on our side. Try again in a moment.');
   }

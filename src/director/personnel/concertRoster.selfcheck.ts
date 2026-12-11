@@ -213,8 +213,10 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   assert(lastSetup(docs, concerts, { id: 'fall', date: '2026-10-01' }) === undefined, 'the first concert has nothing to copy');
   assert(!hasSetup(docs[2]) && hasSetup(docs[0]), 'said-yes alone is no setup');
   const patch = copiedSetup(winter, ['kept']);
-  assert(JSON.stringify(Object.keys(patch).sort()) === JSON.stringify(['chairs', 'partHolders', 'principals', 'sections']),
+  assert(JSON.stringify(Object.keys(patch).sort()) === JSON.stringify(['chairs', 'copiedFrom', 'partHolders', 'principals', 'sections']),
     'copies sections, principals, concert chairs and part changes, and nothing else: never said-yes, extra seats, contracts or payments');
+  assert(patch.copiedFrom === 'winter' && JSON.stringify(patch.principals) === JSON.stringify(winter.principals) && JSON.stringify(patch.chairs) === JSON.stringify(winter.chairs),
+    'names the concert it came from, with its principals and chairs unchanged: the rules take them in one write only because that concert holds them');
   assert(patch.sections[0].needed === 2 && patch.principals[0].personnelId === 'a' && patch.chairs[0].seat === 2, 'chairs needed, principals and concert chairs come across as they were');
   assert(patch.partHolders.length === 1 && patch.partHolders[0].pieceId === 'kept', 'a part change comes across only for a piece the new concert plays');
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useStudents } from '../hooks/useStudents';
 import { useEvents } from '../hooks/useEvents';
@@ -32,7 +32,6 @@ import { usePersonnelGate } from '../hooks/personnelGate';
 import { serviceReachNote } from '../personnel/concertRoster';
 import { dressWording } from '../personnel/contractTerms';
 import VenueAddressInput from './VenueAddressInput';
-import { SavedVenues } from '../personnel/SavedVenues';
 import { percussionPlan, shownEquipment, tallyBasis } from '../../shared/equipment';
 import { schoolTally } from '../../shared/equipmentRoster';
 
@@ -41,6 +40,8 @@ import { schoolTally } from '../../shared/equipmentRoster';
 // the door check-in are a school's questions about students; a personnel org
 // has no screen that reads them (#adult-cleanup), so its form does not ask.
 declare const __ORG_PERSONNEL__: boolean;
+// Saved venues (#venues): personnel builds only, loaded when shown.
+const SavedVenues = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/SavedVenues').then(m => ({ default: m.SavedVenues }))) : null;
 
 interface Props {
   event: CalendarEvent | null;
@@ -1023,13 +1024,16 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           )}
 
           <div className="dir-field">
-            <label className="dir-label">Location</label>
-            {__ORG_PERSONNEL__ ? (
+            {/* Saved venues (#venues) ride on the label, so the school's field is unchanged. */}
+            {__ORG_PERSONNEL__ && SavedVenues ? (
               <>
-                <input className="dir-input" value={form.location ?? ''} onChange={e => set('location', e.target.value)} placeholder="e.g. Band Room / Auditorium" />
-                <SavedVenues name={form.location ?? ''} address={form.venueAddress ?? ''} onPick={(name, address) => { set('location', name); set('venueAddress', address); }} />
+                <label className="dir-label">Location</label>
+                <Suspense fallback={null}>
+                  <SavedVenues name={form.location ?? ''} address={form.venueAddress ?? ''} onPick={(name, address) => { set('location', name); set('venueAddress', address); }} />
+                </Suspense>
               </>
-            ) : <input className="dir-input" value={form.location ?? ''} onChange={e => set('location', e.target.value)} placeholder="e.g. Band Room / Auditorium" />}
+            ) : <label className="dir-label">Location</label>}
+            <input className="dir-input" value={form.location ?? ''} onChange={e => set('location', e.target.value)} placeholder="e.g. Band Room / Auditorium" />
           </div>
           <div className="dir-field">
             <label className="dir-label">Venue address</label>

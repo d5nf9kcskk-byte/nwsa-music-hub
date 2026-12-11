@@ -107,6 +107,8 @@ export interface PlayerCardProps {
   /** Their chair on this concert only (#concert-chair): the roster's stays as it is. */
   concertChair?: { section: string; seat?: number };
   onUsualChair: () => void;
+  /** With a concert chair set, Section and Chair change that chair, never the roster. */
+  onConcertChair: (patch: { section?: string; seat?: number }) => void;
   /** Mark or clear them as a section's principal on this concert. */
   onPrincipal: (section: string, on: boolean) => void;
   onFee: (cents: number) => void;
@@ -155,6 +157,8 @@ export function PlayerCard(props: PlayerCardProps) {
   /** Only the office sees sign-ins (the rules), so only it is told who signs in. */
   const signedIn = props.office && props.signIns.some(m => m.passwordSet || m.googleSub);
   const sectionOptions = [...new Set([...props.sections, person.section ?? ''].filter(Boolean))];
+  /** A chair for this concert only (#concert-chair): Section and Chair then edit it, not the roster. */
+  const here = concert ? props.concertChair : undefined;
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
@@ -168,19 +172,21 @@ export function PlayerCard(props: PlayerCardProps) {
               onSave={v => props.onPerson({ name: v })} />
             <div className="pc-where">
               <label className="pc-field">
-                <span className="pc-field-label">Section</span>
-                <select className="dir-select" value={person.section ?? ''} onChange={e => props.onSection(e.target.value)}>
-                  {!person.section && <option value="">No section</option>}
-                  {sectionOptions.map(s => <option key={s} value={s}>{s}</option>)}
+                <span className="pc-field-label">{here ? 'Section on this concert' : 'Section'}</span>
+                <select className="dir-select" value={here ? here.section : person.section ?? ''}
+                  onChange={e => (here ? props.onConcertChair({ section: e.target.value }) : props.onSection(e.target.value))}>
+                  {!here && !person.section && <option value="">No section</option>}
+                  {[...new Set([...(here ? [here.section] : []), ...sectionOptions])].map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </label>
-              <AutoField label="Chair" type="number" className="pc-seat" value={person.seat != null ? String(person.seat) : ''}
+              <AutoField key={here ? 'concert' : 'roster'} label={here ? 'Chair on this concert' : 'Chair'} type="number" className="pc-seat"
+                value={(here ? here.seat : person.seat) != null ? String(here ? here.seat : person.seat) : ''}
                 check={v => (v && !/^\d+$/.test(v) ? 'A chair is a whole number.' : null)}
-                onSave={v => props.onPerson({ seat: v ? Number(v) : undefined })} />
+                onSave={v => (here ? props.onConcertChair({ seat: v ? Number(v) : undefined }) : props.onPerson({ seat: v ? Number(v) : undefined }))} />
             </div>
-            {concert && props.concertChair && (
+            {here && (
               <p className="pc-note pc-only-here">
-                On this concert: <b>{props.concertChair.section}{props.concertChair.seat != null ? `, chair ${props.concertChair.seat}` : ''}</b>. Their usual chair above stays as it is.
+                These two change this concert only. Their usual chair stays <b>{person.section || 'no section'}{person.seat != null ? `, chair ${person.seat}` : ''}</b>.
                 {' '}<button type="button" className="dir-link-btn" onClick={props.onUsualChair}>Back to their usual chair</button>
               </p>
             )}
