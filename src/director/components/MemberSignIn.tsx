@@ -127,6 +127,8 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
   const text: React.CSSProperties = { fontSize: 14, maxWidth: 340, textAlign: 'center' };
   // .dir-btn is flex: 1 for button rows; in this column it must keep its own height.
   const btn: React.CSSProperties = { flex: 'none' };
+  // 16px or larger, or an iPhone zooms the page when a box is tapped.
+  const box: React.CSSProperties = { fontSize: 16 };
 
   return (
     <div className="dir-auth">
@@ -145,10 +147,10 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
           {/* For the password manager only: it pairs the new password with this address. */}
           <input type="email" name="username" autoComplete="username" readOnly hidden value={link.email} />
           <label className="dir-field"><span className="dir-label">New password</span>
-            <input className="dir-input" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} required />
+            <input className="dir-input" style={box} type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} required />
           </label>
           <label className="dir-field"><span className="dir-label">The same again</span>
-            <input className="dir-input" type="password" autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} required />
+            <input className="dir-input" style={box} type="password" autoComplete="new-password" value={again} onChange={e => setAgain(e.target.value)} required />
           </label>
           <button style={btn} className="dir-btn dir-btn-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save my password'}</button>
           <button style={btn} className="dir-btn dir-btn-ghost" type="button" onClick={() => leaveChoose('signin')}>I already have a password: sign in</button>
@@ -158,7 +160,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
         <form style={form} onSubmit={askForLink}>
           <p style={text}>Type the email the office has for you. We will email you a link to choose a password.</p>
           <label className="dir-field"><span className="dir-label">Email</span>
-            <input className="dir-input" type="email" autoComplete="username" value={typedEmail} onChange={e => setTypedEmail(e.target.value)} required />
+            <input className="dir-input" style={box} type="email" autoComplete="username" value={typedEmail} onChange={e => setTypedEmail(e.target.value)} required />
           </label>
           <button style={btn} className="dir-btn dir-btn-primary" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Email me the link'}</button>
           <button style={btn} className="dir-btn dir-btn-ghost" type="button" onClick={() => { setError(''); setMode('signin'); }}>Back to sign in</button>
@@ -167,10 +169,10 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
         <form style={form} onSubmit={signInWithPassword}>
           <p style={text}>Musicians: your calls, your parts, your contract and your pay.</p>
           <label className="dir-field"><span className="dir-label">Email</span>
-            <input className="dir-input" type="email" name="username" autoComplete="username" value={typedEmail} onChange={e => setTypedEmail(e.target.value)} required />
+            <input className="dir-input" style={box} type="email" name="username" autoComplete="username" value={typedEmail} onChange={e => setTypedEmail(e.target.value)} required />
           </label>
           <label className="dir-field"><span className="dir-label">Password</span>
-            <input className="dir-input" type="password" name="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
+            <input className="dir-input" style={box} type="password" name="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
           </label>
           <button style={btn} className="dir-btn dir-btn-primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
           <button style={btn} className="dir-btn dir-btn-ghost" type="button" onClick={() => { setError(''); setNote(''); setMode('reset'); }}>Set up or reset my password</button>

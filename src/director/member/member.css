@@ -170,6 +170,8 @@
 .dir-member-hero-call { margin: 12px 0 0; font-size: 15px; line-height: 1.5; }
 .dir-member-hero-call svg { vertical-align: -2px; }
 .dir-member-hero-call a { white-space: nowrap; }
+/* 16px or larger, or an iPhone zooms the page when a box is tapped. */
+.dir-member-main :is(input, select, textarea) { font-size: 16px; }
 
 /* ── The rail, from 1024px ── */
 @media (min-width: 1024px) {
