@@ -19,7 +19,10 @@ export const SUBJECT_MAX = 150;
 export const BODY_MAX = 5000;
 /** Mails the Hub may send in one UTC day, broadcasts and nudges together.
  *  Gmail's documented ceiling for the sender account is about 500 a day, and
- *  invitations (passwordSetup, 120 an hour) share that account. */
+ *  password links share that account: the office's invitations (passwordSetup
+ *  INVITE_LIMIT, 120 an hour) and the links people ask for, which have a fixed
+ *  daily count of their own (ASKED_DAILY_LIMIT) so asking cannot use up this
+ *  cap or the invitations' (pinned in passwordSetup.selfcheck.ts). */
 export const DAILY_CAP = 300;
 /** The slice of DAILY_CAP only the office's alerts may use (a player wrote or
  *  asked for something), so a day of broadcasts cannot use up the Hub's own

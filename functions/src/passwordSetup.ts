@@ -17,7 +17,10 @@
  *   request   Anyone may ask for a link for any address. It changes nothing.
  *             If the address is on the Directors list, the Hub emails it a
  *             one-time link; if not, nothing happens. The answer is the same
- *             either way, and takes the same time.
+ *             either way, and takes the same time. Asking never retires an
+ *             unused invitation from the office: the invitation keeps
+ *             working beside the new link, and setting a password retires
+ *             every link the address still holds.
  *
  *   complete  The link opens the Hub's own "choose your password" screen.
  *             Presenting the link's token is the proof of the inbox, and only
@@ -45,6 +48,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { normaliseEmail, passwordAcceptable, setupLink } from '../../src/shared/passwordSetupLink.ts';
 import { freshAccount, type AccountAuth } from './freshAccount.ts';
+import { capDay } from './memberMail.ts';
 // build-org.mjs resolves this to the personnel org's own config.
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 
@@ -68,10 +72,21 @@ export const COMPLETE_CALLER_LIMIT = { max: 30, windowMs: 15 * 60 * 1000 };
 export const ADDRESS_LIMIT = { max: 3, windowMs: 60 * 60 * 1000 };
 export const ADDRESS_DAILY_LIMIT = { max: 6, windowMs: 24 * 60 * 60 * 1000 };
 /**
- * Links the Hub's mailbox may send to everyone together in an hour. 120, not
- * PR #244's 60: an orchestra invites about 85 players in one sitting.
+ * Invitations the office may send in an hour, everyone together (staff-send).
+ * 120, not PR #244's 60: an orchestra invites about 85 players in one
+ * sitting. Nobody but an Owner or Director counts against it.
  */
-export const GLOBAL_LIMIT = { max: 120, windowMs: 60 * 60 * 1000 };
+export const INVITE_LIMIT = { max: 120, windowMs: 60 * 60 * 1000 };
+/**
+ * Links that ASKING may send in a day, every address together. Its own count,
+ * apart from the invitations above and from the broadcast cap in memberMail.ts
+ * (DAILY_CAP), so however many addresses are asked for, the office's
+ * invitations, broadcasts and alerts keep their room in the sending account's
+ * day. Past it nothing more is sent and the answer does not change, and the
+ * office gets one email that day saying so (buildAskedCapMail), so a player
+ * whose link did not come can be sent an invitation, which this never stops.
+ */
+export const ASKED_DAILY_LIMIT = { max: 50, windowMs: 24 * 60 * 60 * 1000 };
 /**
  * How long an INVITATION works (staff sent it from Personnel). Longer than a
  * link the person asked for themselves, because a player reads the invitation
@@ -81,8 +96,17 @@ export const GLOBAL_LIMIT = { max: 120, windowMs: 60 * 60 * 1000 };
  */
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const INVITE_LIFETIME_MS = 14 * DAY_MS;
-/** Every answer to "request" takes at least this long, so the time it takes says nothing about the address. */
-export const REQUEST_FLOOR_MS = 700;
+/**
+ * Every answer to "request" takes this long, so the time it takes says
+ * nothing about the address. It is a fixed budget above the slowest path, a
+ * listed address that gets its link: REQUEST_WORST_OPS round trips to the
+ * database or the mail queue, each allowed REQUEST_OP_BUDGET_MS, which is a
+ * slow one. passwordSetup.selfcheck.ts counts the round trips on every path
+ * and fails if one more is added without raising this.
+ */
+export const REQUEST_WORST_OPS = 8;
+export const REQUEST_OP_BUDGET_MS = 300;
+export const REQUEST_FLOOR_MS = 2500;
 
 export type SetupAuth = AccountAuth;
 
@@ -101,14 +125,23 @@ export interface SetupDeps {
   getDirector(email: string): Promise<Record<string, unknown> | undefined>;
   /** Record the fresh account on an EXISTING directors doc. False if the doc is gone. Never creates one. */
   bind(email: string, uid: string, now: number): Promise<boolean>;
-  saveToken(id: string, record: { email: string; expiresAt: number }): Promise<void>;
-  /** Throw away every unused link for this address, so only the newest email's link works. */
-  retireTokens(email: string): Promise<void>;
+  saveToken(id: string, record: { email: string; expiresAt: number; invite?: true }): Promise<void>;
+  /**
+   * Throw away every unused link for this address, so only the newest email's
+   * link works. With `keepInvites`, an unused invitation (isInvite) stays.
+   */
+  retireTokens(email: string, keepInvites?: boolean): Promise<void>;
   /** Whose link is this? Read only: the link is NOT used up. Null if there is no such link. */
   peekToken(id: string): Promise<{ email: string } | null>;
   /** Use a token up: the record if it existed and has not expired, else null. Never usable twice. */
   takeToken(id: string, now: number): Promise<{ email: string } | null>;
   sendMail(mail: MailDoc): Promise<void>;
+  /**
+   * Queue `mail` to the office at most once for the UTC `day`, inside the
+   * Hub's own daily mail count (memberMail.ts). Never more than one, however
+   * often it is asked.
+   */
+  alertOffice(mail: MailDoc, day: string): Promise<void>;
   /** Count one use of `key`; false once it is over `max` in the window. */
   allow(key: string, max: number, windowMs: number): Promise<boolean>;
   newToken(): string;
@@ -121,6 +154,13 @@ export interface SetupDeps {
 }
 
 export const newToken = (): string => randomBytes(32).toString('base64url');
+/**
+ * Is a stored link an invitation from the office? Marked so since it was
+ * issued; one issued before the mark is still known by having more life left
+ * than any link a person can ask for.
+ */
+export const isInvite = (r: { invite?: unknown; expiresAt?: unknown }, now: number): boolean =>
+  r.invite === true || (typeof r.expiresAt === 'number' && r.expiresAt - now > LINK_LIFETIME_MS);
 /**
  * Tokens are stored hashed: `passwordSetup` never holds a usable link. (The
  * email waiting to be sent, in `mail`, does carry the whole link until it is
@@ -206,6 +246,22 @@ export function buildSetupMail(email: string, link: string, org: MailOrg, invite
   ]);
 }
 
+/**
+ * To the office, once a day at most, when asking has used up
+ * ASKED_DAILY_LIMIT. It names no address.
+ */
+export function buildAskedCapMail(org: MailOrg): MailDoc {
+  const text = [
+    `Today the ${org.appName} has sent as many password links as people may ask for in one day (${ASKED_DAILY_LIMIT.max}).`,
+    'For up to 24 hours, asking for a link sends nothing.',
+    'If a player tells you their link has not come, send them an invitation from Personnel. Invitations are not affected.',
+  ].join('\n\n');
+  return {
+    to: [org.contactEmail],
+    message: { subject: `${org.appName}: password links are paused for now`, text, html: text.split('\n\n').map(p => `<p>${escapeHtml(p)}</p>`).join('') },
+  };
+}
+
 /** Sent after a password is set, so its owner hears about it even if someone else did it. No link, no password. */
 export function buildDoneMail(email: string, org: MailOrg): MailDoc {
   return renderMail(email, org, `${org.appName}: a password was just set`, [
@@ -225,7 +281,11 @@ async function requestNow(deps: SetupDeps, rawEmail: unknown, caller: string): P
   if (!await deps.getDirector(email)) return 'ok';
   if (!await deps.allow(limitKey('to', email), ADDRESS_LIMIT.max, ADDRESS_LIMIT.windowMs)) return 'ok';
   if (!await deps.allow(limitKey('day', email), ADDRESS_DAILY_LIMIT.max, ADDRESS_DAILY_LIMIT.windowMs)) return 'ok';
-  if (!await deps.allow(limitKey('all', 'everyone'), GLOBAL_LIMIT.max, GLOBAL_LIMIT.windowMs)) return 'ok';
+  if (!await deps.allow(limitKey('all', 'asked'), ASKED_DAILY_LIMIT.max, ASKED_DAILY_LIMIT.windowMs)) {
+    // Nothing is sent, so the office hears about it (once a day) instead of a player.
+    await deps.alertOffice(buildAskedCapMail(mailOrg(deps)), capDay(deps.now())).catch(() => { /* the answer is the same either way */ });
+    return 'ok';
+  }
   await issueLink(deps, email);
   return 'ok';
 }
@@ -233,12 +293,17 @@ async function requestNow(deps: SetupDeps, rawEmail: unknown, caller: string): P
 /**
  * One live link per address: a new one retires the ones before it. The
  * newest email in the inbox is always the one that works. (Past a cap
- * nothing new is issued, so nothing is retired either.)
+ * nothing new is issued, so nothing is retired either.) The one exception: a
+ * link someone ASKED for leaves an unused invitation working beside it, so
+ * asking in a player's name never undoes the office's invitation. A new
+ * invitation retires everything.
  */
 async function issueLink(deps: SetupDeps, email: string, invite = false): Promise<void> {
-  await deps.retireTokens(email);
+  await deps.retireTokens(email, !invite);
   const token = deps.newToken();
-  await deps.saveToken(tokenId(token), { email, expiresAt: deps.now() + (invite ? INVITE_LIFETIME_MS : LINK_LIFETIME_MS) });
+  await deps.saveToken(tokenId(token), invite
+    ? { email, expiresAt: deps.now() + INVITE_LIFETIME_MS, invite: true }
+    : { email, expiresAt: deps.now() + LINK_LIFETIME_MS });
   await deps.sendMail(buildSetupMail(email, setupLink(deps.publicUrl, token, email), mailOrg(deps), invite));
 }
 
@@ -251,12 +316,13 @@ export type StaffSendOutcome = 'sent' | 'not-listed' | 'limited';
  * against that inbox's hourly and daily caps: those can be used up by anyone
  * asking in the player's name, and the office is who a player turns to when
  * that has happened. The caller (personnelIndex.ts) has already established
- * that an Owner or Director is asking. The whole mailbox's cap still applies.
+ * that an Owner or Director is asking. Invitations have their own hourly cap
+ * (INVITE_LIMIT), which nobody's asking counts against.
  */
 export async function staffSendLink(deps: SetupDeps, rawEmail: unknown): Promise<StaffSendOutcome> {
   const email = normaliseEmail(rawEmail);
   if (!looksLikeEmail(email) || !await deps.getDirector(email)) return 'not-listed';
-  if (!await deps.allow(limitKey('all', 'everyone'), GLOBAL_LIMIT.max, GLOBAL_LIMIT.windowMs)) return 'limited';
+  if (!await deps.allow(limitKey('all', 'invited'), INVITE_LIMIT.max, INVITE_LIMIT.windowMs)) return 'limited';
   await issueLink(deps, email, true);
   return 'sent';
 }
@@ -355,6 +421,10 @@ async function completeNow(
     return await deps.bind(email, uid, deps.now()) ? 'recorded' : { status: 'expired' };
   });
   if (outcome !== 'recorded') return outcome;
+  // The password is set: every other link the address still holds (an unused
+  // invitation, an earlier email) has done its job. If this fails they expire
+  // on their own; the password stands either way.
+  try { await deps.retireTokens(email); } catch { /* they expire on their own */ }
   // Tell the person, at the address the link went to. If the notice cannot
   // be sent the password is still set; that is not a reason to fail.
   try { await deps.sendMail(buildDoneMail(email, mailOrg(deps))); } catch { /* the password stands */ }

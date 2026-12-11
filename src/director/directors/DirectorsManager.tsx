@@ -386,7 +386,7 @@ function LoginHistory() {
     return (
       <div className="dir-loc-empty">
         {__ORG_PERSONNEL__
-          ? 'Nothing recorded yet. A sign-in is logged each time anyone on this list opens the Hub from now on.'
+          ? 'Nothing recorded yet. A sign-in is logged each time anyone on this list, or a player, signs in to the Hub from now on.'
           : <>Nothing recorded yet. A sign-in is logged each time a director, teacher,
         or student assistant opens the Hub from now on.</>}
       </div>
@@ -399,7 +399,7 @@ function LoginHistory() {
           <div className="dir-loc-info">
             <div className="dir-loc-name">{ev.name || ev.email}</div>
             <div className="dir-ens-sub">
-              {ev.name ? `${ev.email} · ` : ''}{ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ev.role : ev.role)}
+              {ev.name ? `${ev.email} · ` : ''}{ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
             </div>
           </div>
           <span className="dir-ens-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtLoginTime(ev.at)}</span>

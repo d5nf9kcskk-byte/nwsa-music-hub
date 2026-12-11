@@ -1945,8 +1945,11 @@ service cloud.firestore {
       // display-only — it is the resolved display name, which has no
       // server-side source of truth (it can fall back to the Google account
       // name), so it is never used for access decisions anywhere.
-      // Players (member entries) sign in too: the Owner sees every login.
-      allow create: if (isKnownRole() || isChaperoneRole() || isMember())
+      // A player's (member entry's) receipt is written by the member
+      // functions, never by a browser (memberLoginReceipt in
+      // functions/src/memberToken.ts): one per real sign-in, with the time
+      // the server read from the token. So no clause here lets a player in.
+      allow create: if (isKnownRole() || isChaperoneRole())
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'at'])
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)

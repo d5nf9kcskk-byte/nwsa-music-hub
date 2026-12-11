@@ -107,7 +107,10 @@ const squash = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replac
 const index = squash(readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8'));
 const fn = index.slice(index.indexOf('export const memberContractAccept'));
 check(fn.length > 0 && index.includes('export const memberContractAccept'), 'personnelIndex.ts exports memberContractAccept, so the AISO deploy ships it');
-check(/const member = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => memberFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(fn)
+const signedIn = index.slice(index.indexOf('async function signedInMember'), index.indexOf('const isStaffDoc'));
+check(/const member = await signedInMember\(idToken\);/.test(fn)
+  && /const claims = await getAuth\(\)\.verifyIdToken\(idToken\)\.catch\(\(\) => null\);/.test(signedIn)
+  && /const member = claims \? await memberFromToken\(claims, loadDirector\)\.catch\(\(\) => null\) : null;/.test(signedIn)
   && fn.indexOf("if (!member) { refuse(401") < fn.indexOf('acceptContract('), 'nothing is read until the token is a member sign-in the rules would honour');
 check(/acceptContract\(getFirestore\(\), personnelId, member\.email, req\.body\)/.test(fn) && /const personnelId = member\.director\.personnelId;/.test(fn),
   'the person is the entry\'s personnelId and the address the sign-in\'s; the caller sends only the contract and what they saw');
