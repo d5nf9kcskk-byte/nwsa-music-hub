@@ -218,5 +218,12 @@ check(/\{__ORG_PERSONNEL__ \? <a href=\{`mailto:\$\{ORG\.contactEmail\}`\}[^}]*\
 check(/__ORG_PERSONNEL__ \? \([^]*?href=\{`\$\{import\.meta\.env\.BASE_URL\}director`\}[^]*?Home[^]*?\) : \(/.test(crash), 'the crash screen offers Home, the player page (personnel builds)');
 check(!/\{__ORG_PERSONNEL__ &&/.test(crash), 'no {__ORG_PERSONNEL__ && …} child (it would move the school build)');
 
+// An iPhone zooms the page when a text box under 16px is tapped.
+check(/\.dir-member-main :is\(input, select, textarea\) \{ font-size: 16px; \}/.test(css), 'player page text boxes are 16px (no iPhone zoom)');
+const signIn = readFileSync(new URL('../components/MemberSignIn.tsx', import.meta.url), 'utf8');
+check(/const box: React\.CSSProperties = \{ fontSize: 16 \}/.test(signIn)
+  && (signIn.match(/<input className="dir-input"/g) ?? []).length === (signIn.match(/<input className="dir-input" style=\{box\}/g) ?? []).length,
+  'every sign-in text box is 16px (no iPhone zoom)');
+
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');
