@@ -1670,7 +1670,7 @@ service cloud.firestore {
            'status', 'signature', 'signedAt',
            'countersignedBy', 'countersignedAt', 'notes',
            'createdAt', 'updatedAt', 'updatedBy', 'updatedByRole',
-           'acceptedBy', 'mailQuietAt',
+           'mailQuietAt', 'acceptedBy',
          ])
         // A write no person made (a sheet pass, the automatic doubling
         // write) sets mailQuietAt to its own updatedAt: it emails nobody.

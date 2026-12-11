@@ -54,22 +54,20 @@ if (typeof window !== 'undefined') {
 }
 
 /**
- * Run `fn` once every overlay has closed AND its history entry is gone. The
- * entry goes with a history.back() a moment after the last overlay closes,
- * and a navigation made before that pop is undone by it, so a button that
- * closes its drawer and then opens another page moves through here. Our own
- * popstate listener above runs first (it was added at load), so by the time
- * this one runs the pop has been counted.
+ * Leave the open overlays for another page. Navigate with `replace` when this
+ * returns true: the new page takes the overlays' one history entry, so nothing
+ * pops it when they unmount, and Back returns to the page under them. Moving
+ * with a push instead is undone by that pop, and waiting for the pop never
+ * ends while a page below still holds the entry (Schedule's day page on a
+ * phone, which also pops it when Schedule unmounts). The overlays left
+ * behind are forgotten: Back no longer closes them, and their unmount pushes
+ * and pops nothing.
  */
-export function afterOverlaysClose(fn: () => void): void {
-  const settled = () => stack.length === 0 && !sentinelOn && !ignoreNextPop && !syncScheduled;
-  if (settled()) { fn(); return; }
-  const onPop = () => {
-    if (!settled()) return;
-    window.removeEventListener('popstate', onPop);
-    fn();
-  };
-  window.addEventListener('popstate', onPop);
+export function leaveOverlays(): boolean {
+  const had = sentinelOn;
+  sentinelOn = false;
+  stack.length = 0;
+  return had;
 }
 
 /** Register an open overlay; returns the matching unregister. */

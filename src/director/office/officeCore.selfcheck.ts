@@ -141,45 +141,54 @@ assert(/if \(hasTaxId\(note\)\)/.test(src('../requests/MemberRequestsView.tsx'))
   assert(ov.includes('callChangeSubject(seed, fmtShortDate(seed.date))') && !/send\(\{[^}]*\}\)\s*;?\s*\}\s*,\s*\[/.test(ov), 'a changed call opens Write prefilled; only Send sends');
   const ef = src('../schedule/EventForm.tsx');
   assert(ef.includes('isChangedCall(saved)') && ef.includes('`/director/messages?event=${encodeURIComponent(tell)}`'), 'a changed call offers "Email the players on this call", which only opens Write');
-  // The drawer's Back entry is popped after it closes: moving before that pop
-  // lands back on Schedule (seen in the fixtures), so it closes, then moves
-  // through afterOverlaysClose, with no timer.
+  // The drawer's Back entry (and the phone day page's) is popped when they
+  // close: a pushed move lands back on Schedule (seen in the fixtures), so
+  // Messages takes that entry instead, with no timer.
   const wtc = ef.slice(ef.indexOf('const writeToCall = () => {'), ef.indexOf('return (', ef.indexOf('const writeToCall = () => {')));
-  assert(/onClose\(\);\s*afterOverlaysClose\(\(\) => navigate\(to\)\);/.test(wtc) && !/setTimeout|addEventListener/.test(wtc), 'the button closes the drawer, then moves once its history entry is popped, with no timer');
+  assert(/onClose\(\);\s*navigate\(to, \{ replace: leaveOverlays\(\) \}\);/.test(wtc) && !/setTimeout|addEventListener/.test(wtc), 'the button closes the drawer and Messages takes its history entry, with no timer');
   assert(/const office = runsTheOffice\(useCurrentDirector\(\)\);\s*const tell = gate === 'open' && office && /.test(ef), 'only the Owner or an Admin is offered the button: Personnel cannot send');
   assert(src('../DirectorApp.tsx').includes('<OfficeView key={intentKey} eventId={intent.eventId}'), 'Messages opens on the call the button named');
 }
 
-// afterOverlaysClose, run against a browser's history: the move waits for the
-// drawer's own Back entry to be popped, and then stays where it went.
+// leaveOverlays, run against a browser's history: Messages takes the
+// overlays' Back entry, stays put when they unmount, and Back returns to
+// Schedule. With the drawer alone (a laptop) and with the day page under it
+// (a phone, where the day page keeps the entry until Schedule unmounts).
 {
-  const entries: string[] = ['/director/schedule'];
+  const entries: string[] = [];
   let at = 0;
   const pops = new Set<() => void>();
   const tick = () => new Promise(r => setTimeout(r, 0));
+  const settle = async () => { for (let i = 0; i < 5; i++) await tick(); };
   (globalThis as { window?: unknown }).window = {
     history: {
       get state() { return { idx: at }; },
       pushState(_s: unknown, _t: string, url?: string) { entries.splice(at + 1, Infinity, url ?? entries[at]); at++; },
+      replaceState(_s: unknown, _t: string, url?: string) { entries[at] = url ?? entries[at]; },
       back() { setTimeout(() => { at = Math.max(0, at - 1); for (const f of [...pops]) f(); }, 0); },
     },
     addEventListener: (_: string, f: () => void) => { pops.add(f); },
     removeEventListener: (_: string, f: () => void) => { pops.delete(f); },
   };
-  const { afterOverlaysClose, registerOverlayClose } = await import('../../shared/overlayBack.ts');
-  const close = registerOverlayClose(() => {});
-  await tick();
-  assert(entries.length === 2 && at === 1, 'an open drawer has its Back entry on top');
-  let moved = 0;
-  const navigate = (to: string) => { moved++; window.history.pushState(null, '', to); };
-  close(); // the drawer unmounts
-  afterOverlaysClose(() => navigate('/director/messages?event=e1'));
-  assert(moved === 0, 'nothing moves while the drawer\'s entry is still on top');
-  for (let i = 0; i < 5; i++) await tick();
-  assert(moved === 1 && entries[at] === '/director/messages?event=e1' && at === 1 && pops.size === 1,
-    `the move lands after the pop, stays there, and leaves no listener behind (at ${entries[at]})`);
-  let now = 0;
-  afterOverlaysClose(() => { now++; });
-  assert(now === 1, 'with no drawer open it moves at once');
+  const { leaveOverlays, registerOverlayClose } = await import('../../shared/overlayBack.ts');
+  const navigate = (to: string, o: { replace: boolean }) => o.replace ? window.history.replaceState(null, '', to) : window.history.pushState(null, '', to);
+  const to = '/director/messages?event=e1';
+  for (const phone of [false, true]) {
+    entries.splice(0, Infinity, '/director/schedule'); at = 0;
+    const day = phone ? registerOverlayClose(() => {}) : () => {};
+    const drawer = registerOverlayClose(() => {});
+    await settle();
+    assert(entries.length === 2 && at === 1, 'open overlays keep one Back entry on top');
+    drawer(); // onClose: the drawer unmounts
+    navigate(to, { replace: leaveOverlays() });
+    await settle();
+    day(); // Schedule unmounts, and the day page with it
+    await settle();
+    assert(entries[at] === to && at === 1 && entries[0] === '/director/schedule',
+      `${phone ? 'phone' : 'laptop'}: Messages stays, and Back returns to Schedule (at ${entries[at]})`);
+  }
+  const before = entries.length;
+  navigate('/director/today', { replace: leaveOverlays() });
+  assert(entries.length === before + 1, 'with no overlay open it is an ordinary move');
 }
 console.log('officeCore self-check: all pass');

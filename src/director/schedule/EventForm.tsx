@@ -12,7 +12,7 @@ import { PiecePicker } from '../repertoire/PiecePicker';
 import { RichTextArea } from '../components/RichTextArea';
 import { EditedByLine } from '../components/EditedByLine';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { afterOverlaysClose } from '../../shared/overlayBack';
+import { leaveOverlays } from '../../shared/overlayBack';
 import { useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import { recordActivity } from '../hooks/useActivityLog';
@@ -1515,14 +1515,14 @@ function PlayersCalledNote({ service, events, saved, onClose }: { service: Param
   // Offered to the Owner or an Admin only: the rules let no one else send to players.
   const office = runsTheOffice(useCurrentDirector());
   const tell = gate === 'open' && office && saved?.id && isChangedCall(saved) ? saved.id : '';
-  // The drawer keeps one history entry for the phone's Back gesture
-  // (overlayBack.ts), and closing it pops that entry a moment later: a move
-  // made before that pop is undone by it. So the drawer closes, and the move
-  // waits for afterOverlaysClose, with no timer to guess the delay.
+  // The drawer (and on a phone the day page under it) keeps one history
+  // entry for the Back gesture (overlayBack.ts), popped when they close: a
+  // pushed move would be undone by that pop. Messages takes that entry
+  // instead (leaveOverlays), so Back from Messages returns to Schedule.
   const writeToCall = () => {
     const to = `/director/messages?event=${encodeURIComponent(tell)}`;
     onClose();
-    afterOverlaysClose(() => navigate(to));
+    navigate(to, { replace: leaveOverlays() });
   };
   return (
     <>
