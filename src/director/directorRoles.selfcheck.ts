@@ -6,7 +6,9 @@ import {
   isStaffMember,
   primaryDirectorRole,
   directorRoleLabels,
+  type DirectorRoleFields,
 } from './directorRoles';
+import { readFileSync } from 'node:fs';
 import { ASSISTANT_CAPABILITY_LABEL, STAFF_ROLE_LABEL } from './types';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -56,5 +58,17 @@ assert(
   'unknown caps dropped',
 );
 assert(ASSISTANT_CAPABILITY_LABEL.schedule === 'Rehearsals & concerts', 'schedule label');
+
+// A personnel org's players and scoped staff have entries too, and none of
+// them may write announcements (isStaff() in firestore.rules). The urgent
+// banner's "Edit" link asks isStaffMember, never "has an entry" (INFO-13).
+for (const roles of [['member'], ['personnel'], ['librarian']]) {
+  assert(!isStaffMember({ roles: roles as unknown as DirectorRoleFields['roles'] }), `${roles} is not staff`);
+}
+{
+  const alerts = readFileSync(new URL('../public/components/GlobalAlerts.tsx', import.meta.url), 'utf8');
+  assert(/setIsStaff\(__ORG_PERSONNEL__ \? snap\.exists\(\) && isStaffMember\(snap\.data\(\)\)/.test(alerts),
+    'GlobalAlerts: a personnel build shows "Edit" only to Owner/Director, never to a player entry');
+}
 
 console.log('directorRoles.selfcheck.ts: ok');

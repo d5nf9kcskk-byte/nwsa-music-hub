@@ -233,6 +233,13 @@ export interface OrgConfig {
    * another org's files.
    */
   assets: string[];
+  /**
+   * More of this org's files under public/, pruned from other orgs' dist
+   * exactly like `assets`, but read by the build only and left out of the
+   * injected config (vite.config.ts), so listing a file here moves no hash
+   * in this org's own build.
+   */
+  buildOnlyAssets?: string[];
   /** PWA/browser theme color (index.html meta + manifest). */
   themeColor: string;
   /**
