@@ -31,7 +31,7 @@ export default function PlayerPrivacy() {
             <ul>
               <li>Your name, the name you go by and how to say it, your instrument, your section and your chair.</li>
               <li>Your email, phone and mailing address, and an emergency contact if you give us one.</li>
-              <li>How and where you are paid, whether we have your W-9, and your union local if you have one. The Hub never keeps your tax number or a bank account number.</li>
+              <li>How and where you are paid, whether we have your W-9, and your union local if you have one. The Hub never asks for your tax number or a bank account number. Please do not type them into it.</li>
               <li>Your contracts and the payments made to you.</li>
               <li>Which calls you came to.</li>
               <li>Notes the office keeps to help book you.</li>
