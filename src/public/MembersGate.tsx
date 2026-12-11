@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Navigate } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { doc, getDocFromServer } from 'firebase/firestore';
 // Lazy chunk, personnel builds only: the school's public bundle never loads auth.
@@ -7,6 +7,8 @@ import { doc, getDocFromServer } from 'firebase/firestore';
 import { auth } from '../director/firebaseAuth';
 import { db } from '../director/firebase';
 import { directorEmailId } from '../director/hooks/useDirectors';
+import { PRIVACY_PATH } from '../shared/passwordSetupLink';
+import PlayerPrivacy from './PlayerPrivacy';
 
 /**
  * Members-only public site (#members-gate), personnel builds only: main.tsx
@@ -23,12 +25,17 @@ import { directorEmailId } from '../director/hooks/useDirectors';
  * listed, or a player whose sign-in staff removed) goes to /director too,
  * which says so, instead of an empty shell. Only the server's answer decides:
  * with no signal the pages open as before.
+ *
+ * One page opens for everyone, signed in or not: "What the Hub keeps about
+ * you" (/privacy, #player-privacy), which the invitation email links to
+ * before the player has a password. It reads nothing from the database.
  */
 export default function MembersGate({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null | undefined>(auth ? undefined : null);
   // The uid the server said has no entry, so a later sign-in starts clean.
   const [unlistedUid, setUnlistedUid] = useState('');
   useEffect(() => (auth ? onAuthStateChanged(auth, setUser) : undefined), []);
+  const { pathname } = useLocation();
   useEffect(() => {
     if (!user || !db) return;
     let live = true;
@@ -38,6 +45,7 @@ export default function MembersGate({ children }: { children: ReactNode }) {
     return () => { live = false; };
   }, [user]);
 
+  if (pathname === `/${PRIVACY_PATH}`) return <PlayerPrivacy />;
   if (user === undefined) return null; // auth still resolving: a blink, not a redirect
   if (user && unlistedUid !== user.uid) return <>{children}</>;
   return <Navigate to="/director" replace />;

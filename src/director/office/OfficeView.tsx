@@ -178,7 +178,7 @@ function Write({ onSent }: { onSent: () => void }) {
       <p className="off-hint">{body.length} / {BODY_MAX}. Write {'{name}'} to greet each player by name. Replies come to your own email.</p>
       <p className="off-hint" aria-live="polite">
         {picked && <><strong>Reaches {reach.send} player{reach.send === 1 ? '' : 's'}</strong>{reach.noAddress ? `; ${reach.noAddress} with no email on file will be listed as not reached` : ''}. </>}
-        The Hub sends up to {DAILY_MAIL_CAP} emails a day. A message that would go over is not sent at all.
+        Messages from here can send up to {DAILY_MAIL_CAP} emails a day; the rest of the day is kept for invitations. A message that would go over is not sent at all.
       </p>
       <button className="dir-tool-btn" style={{ minHeight: 44, marginTop: 8 }} disabled={!ready || busy} onClick={() => { void go(); }}>
         <SendIcon size={15} /> {busy ? 'Sending…' : 'Send'}

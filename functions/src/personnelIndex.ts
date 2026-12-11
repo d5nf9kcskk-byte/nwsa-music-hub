@@ -30,6 +30,9 @@
  *
  * Mail the Hub sends (the invitation, "a password was just set") is a `mail`
  * doc; the Trigger Email extension (firebase.json "extensions") sends it.
+ * Every `mail` doc written here is counted on ONE daily count first
+ * (memberMail.ts DAILY_CAP, the sending account's whole day), each kind
+ * stopping at its own line (MAIL_LINE).
  *   pushOnEventChange / pushTestAlert  phone alerts for same-day changes
  *                   (#push), re-exported unchanged from index.ts.
  *
@@ -208,6 +211,7 @@ export const passwordSetup = https.onRequest(async (req, res) => {
       const sent = await staffSendLink(deps, req.body?.email);
       if (sent === 'sent') res.status(200).json({ ok: true, sent: true });
       else if (sent === 'limited') refuse(429, 'The Hub has sent too many of these this hour. Try again in an hour.');
+      else if (sent === 'full') refuse(429, 'The Hub has sent all the email it may send today. Nothing was sent. Try again tomorrow.');
       else refuse(404, 'That address has not been added as a player yet.');
     } catch (err) {
       console.error('passwordSetup staff-send failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');

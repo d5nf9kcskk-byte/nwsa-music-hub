@@ -29,6 +29,14 @@ export function setupLink(publicUrl: string, token: string, email: string): stri
   return `${publicUrl}director#setup=${token}&for=${encodeURIComponent(email)}`;
 }
 
+/**
+ * "What the Hub keeps about you" (#player-privacy, personnel orgs): one page
+ * that opens without signing in (MembersGate lets it through). The invitation
+ * email and the sign-in screen link to it. A published address: never rename.
+ */
+export const PRIVACY_PATH = 'privacy';
+export const privacyLink = (publicUrl: string): string => `${publicUrl}${PRIVACY_PATH}`;
+
 export function readSetupLink(hash: string): { token: string; email: string } | null {
   const params = new URLSearchParams(hash.replace(/^#/, ''));
   const token = params.get('setup') ?? '';
