@@ -16,7 +16,7 @@
  * Refuses, before anything is read online or written:
  *   - a manifest for a tenant with no Hub project below;
  *   - a pieceId that is not a Firestore document id (a card made with the
- *     Library's "Add piece" has a random one, capitals included: that works);
+ *     Library's Repertoire "Add Piece" has a random one, capitals included: that works);
  *   - a file missing, a name that is not a bare filename, or a sha256 that
  *     differs from the manifest (the set changed after it was described);
  *   - a part over 9 MB: the memberPart function sends a player at most that

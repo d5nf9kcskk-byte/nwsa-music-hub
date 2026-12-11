@@ -132,7 +132,7 @@ export const ADULT_EVENTS: CalendarEvent[] = __ORG_PERSONNEL__ && import.meta.en
 export const ADULT_ANNOUNCEMENTS: Announcement[] = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
   {
     id: 'fx-ann-schedule', ensembleId: null, title: "New Year's Concert: the schedule is posted",
-    body: 'Two evening rehearsals, the dress and the concert are on the calendar, with the order for each night in its notes. Subscribe to the calendar and every call lands on your phone.',
+    body: 'Two evening rehearsals, the dress and the concert are on the calendar, with the order for each night in its notes. Your calls are on your page in the Hub, and Alerts on this phone tells you of a same-day change.',
     priority: 'important', pinned: true, createdAt: ago(3),
     links: [{ label: "New Year's Concert", url: '/event/fx-new-years-concert' }],
   },
