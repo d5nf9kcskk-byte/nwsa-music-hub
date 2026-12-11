@@ -7,7 +7,7 @@ import {
   DAILY_MAIL_CAP, clearDrafts, hasTaxId, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, sectionSlug, settleSend, linkOk, staffUnread, tally,
   type ThreadSummary,
 } from './officeCore.ts';
-import { DAILY_CAP, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
+import { MAIL_LINE, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg); }
 
@@ -40,7 +40,7 @@ const unsectioned = [...roster, { id: 'h', section: '', status: 'Contracted' }];
 const blankReach = previewReach(blank, unsectioned, id => (id === 'h' ? 'h@x.org' : mail[id]));
 assert(blankReach.send === 0 && blankReach.noAddress === 0
   && parseRequest({ byEmail: 'a@x.org', subject: 's', body: 'b', ...blank }) === null, 'no section picked reaches nobody, as the function says');
-assert(DAILY_MAIL_CAP === DAILY_CAP, 'the Write screen states the function\'s own daily cap');
+assert(DAILY_MAIL_CAP === MAIL_LINE.broadcast, 'the Write screen states where the function stops a broadcast');
 
 // A message box refuses a Social Security or bank-style number, and only that.
 for (const yes of ['123-45-6789', 'my ssn is 123456789.', 'acct 123 45 6789']) assert(hasTaxId(yes), `refuses "${yes}"`);

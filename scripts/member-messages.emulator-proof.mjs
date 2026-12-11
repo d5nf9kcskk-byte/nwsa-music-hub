@@ -20,7 +20,7 @@ process.env.FIRESTORE_EMULATOR_HOST ||= '127.0.0.1:8080';
 initializeApp({ projectId: PROJECT });
 const db = getFirestore();
 const { memberMailSend, memberMailStatus, officeMessageSent, memberRequestFiled } = await import('../functions/src/memberMessages.ts');
-const { DAILY_CAP, OFFICE_RESERVE } = await import('../functions/src/memberMail.ts');
+const { DAILY_CAP, MAIL_LINE } = await import('../functions/src/memberMail.ts');
 
 let failed = 0;
 const say = (ok, label, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? ` (${detail})` : ''}`); };
@@ -147,14 +147,18 @@ await req('r2', { personnelId: 'ben', kind: 'absence', text: 'Still sick' });
 say(!(await mailIds()).includes('office_request_r2'), 'a second request from that player within two hours sends no second email');
 await msg('ben', 'm1', { from: 'staff', text: 'Hello Ben', byEmail: 'boss@x.test', byName: 'Camille' });
 say(!(await mailIds()).includes('nudge_ben_m1') && (await db.doc('threads/ben').get()).exists, 'a player who cannot sign in yet gets the message in the thread and no nudge');
-await db.doc(`memberMailCaps/${day}`).set({ count: DAILY_CAP - OFFICE_RESERVE });
+await db.doc(`memberMailCaps/${day}`).set({ count: MAIL_LINE.broadcast });
 const q9 = await send('q9', { audience: 'person', personnelId: 'ana' });
 say(q9.status === 'refused' && /daily limit/.test(q9.reason), 'once broadcasts have used their share of the day, a broadcast is refused', q9.reason);
 await msg('dee', 'm1', { from: 'member', text: 'Running late' });
-say((await mailIds()).includes('office_dee_m1') && (await db.doc(`memberMailCaps/${day}`).get()).data().count === DAILY_CAP - OFFICE_RESERVE + 1,
+say((await mailIds()).includes('office_dee_m1') && (await db.doc(`memberMailCaps/${day}`).get()).data().count === MAIL_LINE.broadcast + 1,
   'and an office alert still goes, from the slice kept for it');
+await db.doc(`memberMailCaps/${day}`).set({ count: MAIL_LINE.office });
+await req('r3', { personnelId: 'cam', kind: 'part', text: 'The viola part' });
+say(!(await mailIds()).includes('office_request_r3') && (await db.doc(`memberMailCaps/${day}`).get()).data().count === MAIL_LINE.office,
+  'past the office\'s line an alert is skipped: the rest of the day is kept for invitations');
 await db.doc('personnelContacts/cam').set({ email: 'cam@x.test' }); await db.doc('directors/cam@x.test').set({ roles: ['member'], personnelId: 'cam' });
-await db.doc(`memberMailCaps/${day}`).set({ count: 300 });
+await db.doc(`memberMailCaps/${day}`).set({ count: DAILY_CAP });
 await msg('cam', 'm1', { from: 'staff', text: 'Hi Cam', byEmail: 'boss@x.test', byName: 'Camille' });
 say(!(await mailIds()).includes('nudge_cam_m1') && (await db.doc('threads/cam').get()).exists, 'at the daily cap a nudge is skipped, the message still lands');
 

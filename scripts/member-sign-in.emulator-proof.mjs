@@ -56,6 +56,7 @@ import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { requestSetup, staffSendLink, completeSetup } from '../functions/src/passwordSetup.ts';
+import { DAILY_CAP, MAIL_LINE } from '../functions/src/memberMail.ts';
 import { passwordSetupStore } from '../functions/src/passwordSetupStore.ts';
 import { memberFromToken, memberLoginReceipt } from '../functions/src/memberToken.ts';
 import { servePart } from '../functions/src/memberPart.ts';
@@ -163,6 +164,22 @@ say(!!link && link.email === ANA, 'the mail carries a one-time link for that add
 say(await staffSendLink(deps, 'director@orchestra.test') === 'not-listed', 'an invitation is never sent to a staff address');
 await requestSetup({ ...deps, sleepUntil: async () => {} }, 'owner@orchestra.test', '1.1.1.1');
 say(!(await lastLink('owner@orchestra.test')), 'and asking for a staff address sends nothing: staff keep Google');
+
+// The Hub's ONE daily mail count (memberMail.ts), on the real store: every
+// email takes its place first, and each kind stops at its own line.
+const capDoc = adminDb.doc(`memberMailCaps/${new Date().toISOString().slice(0, 10)}`);
+const counted = (await capDoc.get()).data()?.count ?? 0;
+say(counted === 1, 'the invitation took one place on the day\'s mail count', String(counted));
+const queued = async () => (await adminDb.collection('mail').get()).size;
+const before = await queued();
+await capDoc.set({ count: DAILY_CAP });
+say(await staffSendLink(deps, ANA) === 'full' && await queued() === before, 'with the day used up, an invitation is refused and nothing is queued');
+await capDoc.set({ count: MAIL_LINE.broadcast });
+await requestSetup({ ...deps, sleepUntil: async () => {} }, ANA, '1.1.1.2');
+say(await queued() === before + 1 && (await adminDb.collection('mail').get()).docs.some(d => /paused/.test(d.data().message?.subject ?? ''))
+  && (await capDoc.get()).data().count === MAIL_LINE.broadcast + 1,
+  'past the broadcasts\' line, asking sends no link; the office is told once instead, from its own slice');
+await capDoc.set({ count: counted });
 
 // A player who has not set a password yet: nothing.
 const ana = client('ana');
