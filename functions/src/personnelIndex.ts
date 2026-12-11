@@ -45,7 +45,7 @@ import { memberFromToken } from './memberToken.ts';
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { memberView } from '../../src/shared/memberView.ts';
-import { servePart } from './memberPart.ts';
+import { principalRows, servePart } from './memberPart.ts';
 import { acceptContract } from './memberContractAccept.ts';
 
 // index.ts calls initializeApp() as it loads; re-exporting from it does that.
@@ -245,13 +245,10 @@ export const memberHome = https.onRequest(async (req, res) => {
       db.collection('concertPersonnel').get(),
     ]);
     const docs = (q: typeof contracts) => q.docs.map(d => ({ id: d.id, data: d.data() }));
-    // The concerts' principals' roster rows (#section-principal): memberView
-    // reads only their section and seat, to seat whoever they move out of chair 1.
-    const leadIds = [...new Set(concerts.docs.flatMap(d => (Array.isArray(d.get('principals')) ? d.get('principals') as { personnelId?: unknown }[] : [])
-      .map(x => x?.personnelId).filter((x): x is string => typeof x === 'string' && !!x && !x.includes('/') && x !== personnelId)))];
-    const leads = leadIds.length ? await db.getAll(...leadIds.map(x => db.doc(`personnel/${x}`))) : [];
+    // The concerts' principals' roster rows (#section-principal), read as
+    // memberPart reads them (principalRows), so the page and the part agree.
     const view = memberView(personnelId, person.data(), contact.data(), docs(contracts), docs(payments), docs(concerts),
-      leads.filter(d => d.exists).map(d => ({ id: d.id, data: d.data() ?? {} })));
+      await principalRows(db, concerts.docs, personnelId));
     res.status(200).json({ ok: true, view });
   } catch (err) {
     console.error('memberHome failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
