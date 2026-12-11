@@ -451,6 +451,16 @@ check(`typed into another section: his second seat, at the typed fee (${JSON.str
   felixes === 1 && cp.doubles.some(d => d.personnelId === 'pNew' && d.section === 'Violin 1' && d.seat === 2)
   && (await kLines('kNew')).some(l => l.type === 'Doubling' && l.amountCents === 3000) && rowOf(`pNew#${cp.doubles.find(d => d.personnelId === 'pNew').n}`) > 0);
 check('and settled', /^Up to date/.test(await pushConcert()));
+// Someone new typed in with no Payment: no player and no contract yet (never a $0 Draft); the row is listed.
+grid.splice(grid.length, 0, ['', 5, 'Wren Abbot', 'wren@example.org', '', '', '', '', '', '', 'Flute']);
+await ring(db, SHEET, GID);
+link = (await db.doc(`sheetLinks/${LINK}`).get()).data();
+check(`a typed row with a blank Payment adds nobody, and is listed (${JSON.stringify(link.sync?.problems)})`,
+  (await db.collection('personnel').where('name', '==', 'Abbot, Wren').get()).empty
+  && (await db.collection('contracts').where('baseRateCents', '==', 0).get()).empty
+  && JSON.stringify(link.sync?.problems ?? []).includes('Payment is blank'));
+grid.splice(grid.findIndex(r => r[2] === 'Wren Abbot'), 1);
+check('and once the row is gone, settled', /^Up to date/.test(await pushConcert()));
 // Someone new typed into two sections at once: one player, a Draft carrying the doubling fee.
 grid.splice(grid.findIndex(r => r[0] === 'Flute'), 0, ['', 3, 'Uma Vale', 'uma@example.org', '', '', 250, '', '', '', 'Violin 1']);
 grid.splice(grid.length, 0, ['', 4, 'Uma Vale', 'uma@example.org', '', '', 20, '', '', '', 'Flute']);

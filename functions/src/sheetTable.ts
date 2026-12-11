@@ -29,12 +29,16 @@
  *   • A record the Hub removed (an event deleted) loses its row. One new in
  *     the Hub gets a row where the spec places it.
  *   • More than MAX_SHEET_GONE rows vanishing at once is an accident: they
- *     come back and nothing in the Hub changes.
+ *     come back and nothing in the Hub changes. So is more than that many
+ *     changes to a spec's `brake` field (Musicians: Status) in one pass:
+ *     every one goes back and nobody is archived.
+ *   • A heading a few characters off one the Hub reads ("Status?") is
+ *     reported, so a renamed column does not stop without a word.
  *   • A value the Hub refuses (a tax id's shape, a word in Seat, a date
  *     outside the season) is put back, and counted.
  */
 import { refusedCell } from '../../src/director/personnel/importPlan.ts';
-import { nameKey, sectionKey, type Cell } from './sheetPlan.ts';
+import { colLetter, nameKey, nearHeading, personKey, sectionKey, type Cell } from './sheetPlan.ts';
 
 /** A value the Hub writes: a plain cell, or a date/time with its display pattern. */
 export type Out = Cell | { serial: number; pattern: string };
@@ -52,6 +56,8 @@ export interface Column {
   show?: (v: string) => Out;
   /** Comparable form; two values are the same field value when these match. */
   fold?: (v: string) => string;
+  /** The form a row is MATCHED by, when looser than `fold` (a name's accents). */
+  matchFold?: (v: string) => string;
   /** Why the sheet may not give the Hub this value; '' when it may. */
   refuse?: (v: string) => string;
   /** What a typed row gets when this cell is blank (written back to the sheet). */
@@ -73,6 +79,9 @@ export interface TableSpec {
   goneWhy: string;
   /** Which existing row a new row goes after; undefined = the end. */
   place: (v: Vals, rows: { r: number; v: Vals }[]) => number | undefined;
+  /** A field the sheet may change on at most MAX_SHEET_GONE records in one
+   *  pass; more is a paste down the column, and every one is put back. */
+  brake?: string;
 }
 
 export interface TableRec { id: string; vals: Vals; hubAt?: number }
@@ -88,7 +97,8 @@ export interface TableEdits {
   newIdCol?: number;
   hub: TableChange[];
   base: TableBase;
-  counts: { matched: number; added: number; removed: number; unknown: number; fromSheet: number; refused: number; clashes: number; restored: number };
+  /** `held`: changes to the spec's `brake` field put back, all of them, because there were too many at once. */
+  counts: { matched: number; added: number; removed: number; unknown: number; fromSheet: number; refused: number; clashes: number; restored: number; held: number };
   /** 1-based rows as the sheet reads after these edits, with why. Never a value. */
   problems: { row: number; why: string }[];
 }
@@ -103,7 +113,7 @@ const heading = (v: Out | undefined) => text(v).toLowerCase().replace(/\s+/g, ' 
 export function planTableSync(grid: Out[][], spec: TableSpec, recs: TableRec[], opts: { base?: TableBase; sheetAt?: Record<string, number>; newId?: () => string } = {}): TableEdits {
   const out: TableEdits = {
     cells: [], deletes: [], inserts: [], hub: [], base: { rows: {} },
-    counts: { matched: 0, added: 0, removed: 0, unknown: 0, fromSheet: 0, refused: 0, clashes: 0, restored: 0 },
+    counts: { matched: 0, added: 0, removed: 0, unknown: 0, fromSheet: 0, refused: 0, clashes: 0, restored: 0, held: 0 },
     problems: [],
   };
   const problems: { r: number; why: string }[] = [];
@@ -128,6 +138,11 @@ export function planTableSync(grid: Out[][], spec: TableSpec, recs: TableRec[], 
   }
   const col: Record<string, number> = {};
   g[h].forEach((c, i) => { const k = keyOf(text(c)); if (k && col[k] == null) col[k] = i; });
+  // A heading a few characters off one the Hub reads ("Status?") would stop that column without a word.
+  g[h].forEach((c, i) => {
+    const near = nearHeading(text(c), keyOf), k = near ? keyOf(near) : undefined;
+    if (k && col[k] == null) problems.push({ r: h, why: `Column ${colLetter(i)}'s heading is not one the Hub reads, so the Hub leaves that column alone. To sync it, rename the heading ${near}.` });
+  });
   if (col.id == null) {
     col.id = Math.max(-1, ...g[h].map((c, i) => (text(c) ? i : -1))) + 1;
     out.newIdCol = col.id;
@@ -137,7 +152,7 @@ export function planTableSync(grid: Out[][], spec: TableSpec, recs: TableRec[], 
   const shown = cols.filter(c => col[c.key] != null);
   const cell = (r: number, k: string) => (col[k] == null ? undefined : g[r]?.[col[k]]);
   const rowVals = (r: number) => Object.fromEntries(shown.map(c => [c.key, read(c, cell(r, c.key))])) as Vals;
-  const matchKey = (v: Vals) => spec.match.filter(k => col[k] != null).map(k => fold(C.get(k)!, v[k])).join('|');
+  const matchKey = (v: Vals) => spec.match.filter(k => col[k] != null).map(k => { const c = C.get(k)!; return c.matchFold ? c.matchFold(v[k] ?? '') : fold(c, v[k]); }).join('|');
 
   const byId = new Map(recs.map(x => [x.id, x]));
   const base = opts.base?.rows ?? {};
@@ -188,6 +203,8 @@ export function planTableSync(grid: Out[][], spec: TableSpec, recs: TableRec[], 
     adds.push({ id: x.id, v });
   }
 
+  // The brake field's changes from the sheet wait here until they are counted.
+  const braked: { id: string; r: number; c: Column; s: string; hub: string; m: Vals }[] = [];
   for (const [id, r] of rowOf) {
     const x = byId.get(id)!;
     const b = firstMeeting.has(r) ? undefined : base[id];
@@ -206,13 +223,20 @@ export function planTableSync(grid: Out[][], spec: TableSpec, recs: TableRec[], 
       }
       const why = sheetWins ? no(c, s) : '';
       if (why) { out.counts.refused++; sheetWins = false; problems.push({ r, why: `${c.label} ${why}, so the Hub put its value back.` }); }
-      if (sheetWins) { m[c.key] = s; out.hub.push({ kind: 'set', id, field: c.key, value: s }); }
+      if (sheetWins && c.key === spec.brake) braked.push({ id, r, c, s, hub, m });
+      else if (sheetWins) { m[c.key] = s; out.hub.push({ kind: 'set', id, field: c.key, value: s }); }
       else out.cells.push({ r, c: col[c.key], v: show(c, hub) });
     }
     merged.set(id, m);
     out.counts.matched++;
     if (text(cell(r, 'id')) !== id) out.cells.push({ r, c: col.id, v: id });
   }
+
+  if (braked.length > MAX_SHEET_GONE) {
+    // A value pasted down the column (every player Inactive): nothing changes, the column goes back.
+    out.counts.held = braked.length;
+    for (const b of braked) out.cells.push({ r: b.r, c: col[b.c.key], v: show(b.c, b.hub) });
+  } else for (const b of braked) { b.m[b.c.key] = b.s; out.hub.push({ kind: 'set', id: b.id, field: b.c.key, value: b.s }); }
 
   // Records typed into the sheet: their row is the record, minus what the Hub refuses.
   for (const [r, id] of typed) {
@@ -277,7 +301,7 @@ export function musiciansSpec(): TableSpec {
     anchor: 'name',
     match: ['name'],
     columns: [
-      { key: 'name', label: 'Name', heads: /^(name|full name|player|musician)$/, fold: nameKey, refuse: notBlank,
+      { key: 'name', label: 'Name', heads: /^(name|full name|player|musician)$/, fold: nameKey, matchFold: personKey, refuse: notBlank,
         show: v => (v.includes(',') ? v.split(/\s*,\s*/).reverse().join(' ') : v) },
       { key: 'instrument', label: 'Instrument', heads: /^(instrument|primary instrument)$/ },
       { key: 'section', label: 'Section', heads: /^(section|part section)$/, fold: sectionKey },
@@ -291,6 +315,7 @@ export function musiciansSpec(): TableSpec {
     ],
     gone: () => null,
     goneWhy: 'Deleting a row does not take a player off the roster, so the Hub put it back. To retire a player, set their Status to Inactive.',
+    brake: 'status',
     // After the last row of their section; anyone without one goes at the end.
     place: (v, rows) => rows.filter(x => sectionKey(x.v.section ?? '') === sectionKey(v.section ?? '')).at(-1)?.r,
   };

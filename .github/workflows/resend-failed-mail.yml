@@ -48,12 +48,15 @@ jobs:
       - name: Re-send failed mail
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          SINCE: ${{ inputs.since }}
+          MATCH: ${{ inputs.match }}
+          LIMIT: ${{ inputs.limit }}
         run: |
-          EXTRA=""
-          [ "${{ inputs.dry_run }}" = "true" ] && EXTRA="--dry-run"
-          SINCE=""
-          [ -n "${{ inputs.since }}" ] && SINCE='--since ${{ inputs.since }}'
+          ARGS=()
+          [ "$DRY_RUN" = "true" ] && ARGS+=(--dry-run)
+          [ -n "$SINCE" ] && ARGS+=(--since "$SINCE")
           node scripts/resend-failed-mail.mjs \
-            --match "${{ inputs.match }}" \
-            --limit "${{ inputs.limit }}" \
-            $SINCE $EXTRA
+            --match "$MATCH" \
+            --limit "$LIMIT" \
+            "${ARGS[@]}"

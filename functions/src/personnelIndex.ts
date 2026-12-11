@@ -180,6 +180,17 @@ export const equipmentTallyEvents = firestore.document('events/{id}').onWrite((c
 export const sheetPushLink = firestore.document('sheetLinks/{id}').onWrite((change, ctx) =>
   linkChanged(getFirestore(), ctx.params.id, change.before.data(), change.after.data()));
 
+/** Every HTTPS function this file defines runs on at most this many instances
+ *  at once: an orchestra's players and one workbook never need more, and a
+ *  flood of requests then waits instead of running up the bill.
+ *  (bindGoogle and pushTestAlert are the school's own, re-exported as they are.) */
+const MAX_INSTANCES = 20;
+const capped = runWith({ maxInstances: MAX_INSTANCES }).https;
+/** The doorbell rings on every edit in the workbook, so it gets more room. A
+ *  ring refused under a flood loses nothing: the workbook's five-minute
+ *  heartbeat starts a pass that re-reads every linked tab. */
+const DOORBELL_INSTANCES = 50;
+
 /**
  * The workbook's doorbell (#aiso-personnel step 4). The Apps Script in the
  * personnel manager's workbook (docs/aiso-sheet-sync.gs) POSTs here on every
@@ -192,7 +203,7 @@ export const sheetPushLink = firestore.document('sheetLinks/{id}').onWrite((chan
  * The rules are in sheetDoorbell.ts. How a pass went is on the link's status
  * line and the workbook's Hub tab, never in here.
  */
-export const sheetEdited = https.onRequest(async (req, res) => {
+export const sheetEdited = runWith({ maxInstances: DOORBELL_INSTANCES }).https.onRequest(async (req, res) => {
   if (req.method !== 'POST') { res.status(405).json({ ok: false, message: 'POST only.' }); return; }
   try {
     const answer = await doorbell(getFirestore(), req.body);
@@ -256,6 +267,8 @@ const isStaffDoc = (d: Record<string, unknown> | undefined) =>
   !!d && (Array.isArray(d.roles)
     ? (d.roles as unknown[]).some(r => r === 'owner' || r === 'director')
     : (d.role ?? 'director') === 'owner' || (d.role ?? 'director') === 'director');
+/** A player's page has Sign out and nothing else to press, so this says to use it. */
+const SIGNED_OUT = 'Your sign-in has run out. Sign out, then sign in again.';
 
 /**
  * Set or reset a player's password (#member-sign-in). POST JSON, three actions:
@@ -274,7 +287,7 @@ const isStaffDoc = (d: Record<string, unknown> | undefined) =>
  * The rules and reasons are in passwordSetup.ts (ported from PR #244). Off
  * (404) unless the org is a personnel org. App Check is REQUIRED.
  */
-export const passwordSetup = https.onRequest(async (req, res) => {
+export const passwordSetup = capped.onRequest(async (req, res) => {
   if (cors(req, res, 'Content-Type, Authorization, X-Firebase-AppCheck')) return;
   const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
   if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
@@ -295,7 +308,7 @@ export const passwordSetup = https.onRequest(async (req, res) => {
     if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
     const staff = await getAuth().verifyIdToken(idToken).then(d => staffFromToken(d, loadDirector)).catch(() => null);
     if (!staff) { refuse(401, 'Sign in again, then try.'); return; }
-    if (!isStaffDoc(staff.director)) { refuse(403, 'Only an Owner or Director can invite.'); return; }
+    if (!isStaffDoc(staff.director)) { refuse(403, 'Only an Owner or Admin can invite.'); return; }
     try {
       const sent = await staffSendLink(deps, req.body?.email);
       if (sent === 'sent') res.status(200).json({ ok: true, sent: true });
@@ -351,15 +364,15 @@ export const passwordSetup = https.onRequest(async (req, res) => {
  * and in memberContractAccept, a player whose roster row is gone or Inactive
  * gets 403 and nothing else (playerEnded in memberToken.ts, #roster-ended).
  */
-export const memberHome = https.onRequest(async (req, res) => {
+export const memberHome = capped.onRequest(async (req, res) => {
   if (cors(req, res, 'Content-Type, Authorization')) return;
   const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
   if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
   const idToken = bearer(req);
-  if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
+  if (!idToken) { refuse(401, SIGNED_OUT); return; }
   const member = await signedInMember(idToken);
-  if (!member) { refuse(401, 'Sign in again, then try.'); return; }
+  if (!member) { refuse(401, SIGNED_OUT); return; }
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
@@ -399,15 +412,15 @@ export const memberHome = https.onRequest(async (req, res) => {
  * theirs by partAllowed() (servePart in memberPart.ts). Staff open parts
  * straight from Storage; this is only for members.
  */
-export const memberPart = https.onRequest(async (req, res) => {
+export const memberPart = capped.onRequest(async (req, res) => {
   if (cors(req, res, 'Content-Type, Authorization')) return;
   const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
   if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
   const idToken = bearer(req);
-  if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
+  if (!idToken) { refuse(401, SIGNED_OUT); return; }
   const member = await signedInMember(idToken);
-  if (!member) { refuse(401, 'Sign in again, then try.'); return; }
+  if (!member) { refuse(401, SIGNED_OUT); return; }
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
@@ -430,15 +443,15 @@ export const memberPart = https.onRequest(async (req, res) => {
  * theirs, Sent, with an agreement, and reads as `seen` says it did. Answers
  * { ok: true, signedAt }, or { ok: false, message } (409: it changed).
  */
-export const memberContractAccept = https.onRequest(async (req, res) => {
+export const memberContractAccept = capped.onRequest(async (req, res) => {
   if (cors(req, res, 'Content-Type, Authorization')) return;
   const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
   if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
   const idToken = bearer(req);
-  if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
+  if (!idToken) { refuse(401, SIGNED_OUT); return; }
   const member = await signedInMember(idToken);
-  if (!member) { refuse(401, 'Sign in again, then try.'); return; }
+  if (!member) { refuse(401, SIGNED_OUT); return; }
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {

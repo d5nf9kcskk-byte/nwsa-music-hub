@@ -48,6 +48,8 @@ import { planSheetSync, rowOps, sectionKey, hasColumn, SEASON_PAID, MULTI_PAID, 
 import { planTableSync, seasonRange, type Out, type TableBase, type TableEdits, type TableSpec } from './sheetTable.ts';
 import { areaFor, type Write } from './sheetAreas.ts';
 import { ringKey } from './sheetDoorbell.ts';
+import { sheetsError, statusNote, tableNote, quietNote } from './sheetNotes.ts';
+import { displayName } from '../../src/shared/personName.ts';
 import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
 import { contractTotalCents, paymentRecord, takesPayment } from '../../src/director/personnel/contractMoney.ts';
 import {
@@ -59,7 +61,10 @@ import { emailToConfirm, sheetEmail, sheetEmailPatch } from '../../src/director/
 import type { CalendarEvent, Contract, ContractLineItem, Payment, Personnel, PersonnelContact, ConcertPersonnel, SheetLink } from '../../src/director/types.ts';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 
-/** Overridable only by the emulator proof, which points them at a fake. */
+export { sheetsError, statusNote, tableNote };
+
+/** Overridable only by the emulator proofs, which point them at a fake; the
+ *  deployed bundle has neither (build-org.mjs defines both as undefined). */
 const API = process.env.SHEETS_API_BASE || 'https://sheets.googleapis.com/v4/spreadsheets';
 const META = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default';
 const SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
@@ -68,7 +73,7 @@ const BY = 'Personnel sheet';
 async function token(): Promise<string> {
   if (process.env.SHEETS_TEST_TOKEN) return process.env.SHEETS_TEST_TOKEN;
   const r = await fetch(`${META}/token?scopes=${SCOPE}`, { headers: { 'Metadata-Flavor': 'Google' } });
-  if (!r.ok) throw new Error(`no Google token (${r.status})`);
+  if (!r.ok) throw new Error('The Hub could not reach Google just now. It tries again on the next change.');
   return ((await r.json()) as { access_token: string }).access_token;
 }
 
@@ -79,22 +84,6 @@ async function hubAccount(): Promise<string> {
   return r?.ok ? (await r.text()).trim() : 'the Hub';
 }
 
-/** What a refusal from Google means, in words a person can act on. Never
- *  says which sheet (a status line, not a log, but still). Pinned by the
- *  emulator proof. */
-export function sheetsError(status: number, body: unknown, share: string): string {
-  const e = ((body as { error?: { details?: { reason?: string }[]; errors?: { reason?: string }[] } } | null)?.error) ?? {};
-  const reasons = [...(e.details ?? []), ...(e.errors ?? [])].map(d => d.reason);
-  if (reasons.includes('SERVICE_DISABLED') || reasons.includes('accessNotConfigured')) {
-    return `Google Sheets is switched off for the Hub. Turn on the Google Sheets API: console.cloud.google.com/apis/library/sheets.googleapis.com?project=${process.env.GCLOUD_PROJECT ?? ''}`;
-  }
-  if (reasons.includes('ACCESS_TOKEN_SCOPE_INSUFFICIENT')) return 'The Hub asked Google for the wrong kind of pass. This is the Hub\'s problem, not the sheet\'s: tell the Hub\'s builder.';
-  if (status === 404) return 'There is no spreadsheet at that link. Check the link.';
-  if (status === 403) return `The sheet is not shared with the Hub. Share it (Editor) with ${share}.`;
-  if (status === 429) return 'Google says the Hub is asking too often. It catches up on the next change.';
-  return `Google answered ${status}.`;
-}
-
 async function google<T>(url: string, init: RequestInit = {}, tries = 0): Promise<T> {
   const r = await fetch(url, { ...init, headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' } });
   if (r.ok) return r.json() as Promise<T>;
@@ -102,7 +91,7 @@ async function google<T>(url: string, init: RequestInit = {}, tries = 0): Promis
     await new Promise(res => { setTimeout(res, 1000 * 2 ** tries); });
     return google(url, init, tries + 1);
   }
-  throw new Error(sheetsError(r.status, await r.json().catch(() => null), await hubAccount()));
+  throw new Error(sheetsError(r.status, await r.json().catch(() => null), await hubAccount(), init.method === 'POST'));
 }
 
 const DAY = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -125,6 +114,8 @@ interface Ctx {
   otherConcerts: Set<string>;
   /** Every player's contact doc, for what an Email cell does (emailFromSheet.ts). */
   contacts: Map<string, PersonnelContact>;
+  /** Every roster name, for a contract that carries none. */
+  names: Map<string, string>;
 }
 
 /** The Hub's view of one concert, in the planner's shape. `cartageApart`: the
@@ -150,9 +141,9 @@ export async function concertModel(db: Firestore, eventId: string, cartageApart 
   const otherConcerts = new Set(named.length ? (await db.getAll(...named.map(e => db.doc(`events/${e}`)))).filter(d => d.data()?.type === 'Concert').map(d => d.id) : []);
   const ctx: Ctx = {
     concert, sections: link.sections ?? [], saidYes: [...saidYes], calling: new Map(), paymentsOf: new Map(), status: new Map(), payMethod: new Map(),
-    doubles: link.doubles ?? [], shownFee: new Map(), otherConcerts, contacts,
+    doubles: link.doubles ?? [], shownFee: new Map(), otherConcerts, contacts, names: new Map(),
   };
-  for (const [id, p] of people) ctx.status.set(id, p.status);
+  for (const [id, p] of people) { ctx.status.set(id, p.status); ctx.names.set(id, p.name ?? ''); }
   const players: SheetPlayer[] = [];
   ids.forEach(id => {
     const p = people.get(id);
@@ -202,7 +193,7 @@ export async function concertModel(db: Firestore, eventId: string, cartageApart 
       });
     }
   });
-  const roster = [...people].filter(([id, p]) => !called.has(id) && p.name).map(([id, p]) => ({ id, name: p.name }));
+  const roster = [...people].filter(([id, p]) => !called.has(id) && p.name).map(([id, p]) => ({ id, name: p.name, section: p.section, seat: p.seat }));
   return { model: { sections: ctx.sections, players, roster }, ctx };
 }
 
@@ -283,7 +274,7 @@ const cents = (dollars: string) => (dollars === '' ? 0 : Math.round(Number(dolla
  * per-concert flat contract, Mark paid / Undo. Answers the echo marks:
  * each written document's path and its commit time.
  */
-async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<Record<string, string>> {
+async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[], voided: string[] = []): Promise<Record<string, string>> {
   if (!changes.length) return {};
   const by = { updatedAt: Date.now(), updatedBy: BY };
   const person = new Map<string, Record<string, unknown>>();
@@ -358,6 +349,8 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
       for (const c of ctx.calling.get(ch.id) ?? []) {
         if (c.status === 'Draft') deletes.push(db.doc(`contracts/${c.id}`));
         else patch(contractPatch, c.id, { status: 'Void' });
+        // A signed contract voided from the sheet is named on the status line.
+        if (c.status === 'Signed' || c.status === 'Countersigned') voided.push(displayName(c.personnelName || ctx.names.get(ch.id) || '') || 'a player');
       }
       if (saidYes.delete(ch.id)) cpTouched = true;
       // Off the concert takes every seat of theirs.
@@ -475,9 +468,15 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
     // server time for every row (sheetDoorbell.ts). The Hub wins a tie.
     // Accepted: a ring at the moment of a genuine two-sided edit (both sides
     // changed one cell within seconds) gives that clash to the sheet.
-    const editAt = Number((await db.doc(`sheetRings/${ringKey(link.spreadsheetId, link.sheetId)}`).get()).get('editAt') ?? 0);
+    const [tabRing, bookRing] = await Promise.all([
+      db.doc(`sheetRings/${ringKey(link.spreadsheetId, link.sheetId)}`).get(), db.doc(`sheetRings/${ringKey(link.spreadsheetId, null)}`).get(),
+    ]);
+    const editAt = Number(tabRing.get('editAt') ?? 0);
+    // When the workbook's script last rang at all: a tab's edit, or its five-minute heartbeat.
+    const heardAt = Math.max(editAt, Number(bookRing.get('startAt') ?? 0));
     const sheetAt = (ids: string[]) => Object.fromEntries(ids.map(id => [id, editAt]));
     let note: string, ok = true, title: string | undefined, tabs: Tab[] | undefined, problems: SheetEdits['problems'] = [];
+    const voided: string[] = [];
     try {
       const area = areaFor(db, link);
       if (!area && link.kind !== 'concertRoster') throw new Error(`Nothing in the Hub reads a “${link.kind}” tab yet.`);
@@ -512,7 +511,7 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
           newId: () => db.collection('personnel').doc().id,
         });
         edits = roster;
-        echo = await writeHub(db, ctx, roster.hub);
+        echo = await writeHub(db, ctx, roster.hub, voided);
       }
       const requests = requestsFor(tab.sheetId, tab.columnCount, edits);
       if (requests.length) await google(`${base}:batchUpdate`, { method: 'POST', body: JSON.stringify({ requests }) });
@@ -520,7 +519,7 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
       const fresh = Object.fromEntries(Object.entries(state?.echo ?? {}).filter(([, v]) => Number(v.split('.')[0]) * 1000 > Date.now() - 120_000));
       // sheetAt: the per-row times older doorbells kept here, gone for good.
       await stateRef.set({ base: edits.base, echo: { ...fresh, ...echo }, at: Date.now(), sheetAt: FieldValue.delete() }, { mergeFields: ['base', 'echo', 'at', 'sheetAt'] });
-      note = spec ? tableNote(edits as TableEdits, requests.length, spec) : statusNote(edits as SheetEdits, requests.length);
+      note = (spec ? tableNote(edits as TableEdits, requests.length, spec) : statusNote(edits as SheetEdits, requests.length, voided)) + quietNote(heardAt, Date.now());
       problems = edits.problems;
     } catch (e) {
       ok = false;
@@ -532,40 +531,6 @@ export async function pushLink(db: Firestore, linkId: string, cause?: Cause): Pr
     if (tabs) await writeStatusTab(db, link.spreadsheetId, tabs).catch(() => undefined);
     return note;
   });
-}
-
-const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
-
-/** The status line, in counts only. */
-export function statusNote(e: SheetEdits, requests: number): string {
-  const { matched, added, removed, unknown, fromSheet, refused, clashes, restored } = e.counts;
-  const parts: string[] = [];
-  if (fromSheet) parts.push(`took ${n(fromSheet, 'change')} from the sheet`);
-  if (requests) parts.push(`wrote ${n(e.cells.length, 'cell')}, added ${added}, removed ${n(removed, 'row')} on the sheet`);
-  let note = parts.length ? `${parts.join('; ')}.` : 'Up to date.';
-  note = note[0].toUpperCase() + note.slice(1);
-  note += ` ${new Set(Object.keys(e.base.players).map(ownerOf)).size || matched + added} players on the tab.`;
-  if (clashes) note += ` ${n(clashes, 'cell')} changed on both sides at once: the later edit was kept.`;
-  if (refused) note += ` ${n(refused, 'value')} the Hub cannot take ${refused === 1 ? 'was' : 'were'} put back (a tax ID's shape, a word in Seat or Paid, a cleared Paid, Paid, a yes or Declined on a row it had just met, a fee on a signed contract, Paid on a contract not signed yet, a season player's row, a fee or Paid on a contract for several concerts).`;
-  if (restored) note += ` ${restored} rows vanished at once, so the Hub put them back. Take players off a few at a time.`;
-  if (unknown) note += ` ${n(unknown, 'row')} the Hub does not know left alone.`;
-  return note;
-}
-
-/** The status line for a flat tab (Musicians, Schedule), in counts only. */
-export function tableNote(e: TableEdits, requests: number, spec: Pick<TableSpec, 'noun' | 'goneWhy'>): string {
-  const { added, removed, unknown, fromSheet, refused, clashes, restored } = e.counts;
-  const parts: string[] = [];
-  if (fromSheet) parts.push(`took ${n(fromSheet, 'change')} from the sheet`);
-  if (requests) parts.push(`wrote ${n(e.cells.length, 'cell')}, added ${added}, removed ${n(removed, 'row')} on the sheet`);
-  let note = parts.length ? `${parts.join('; ')}.` : 'Up to date.';
-  note = note[0].toUpperCase() + note.slice(1);
-  note += ` ${n(Object.keys(e.base.rows).length, ...spec.noun)} on the tab.`;
-  if (clashes) note += ` ${n(clashes, 'cell')} changed on both sides at once: the later edit was kept.`;
-  if (refused) note += ` ${n(refused, 'value')} the Hub cannot take ${refused === 1 ? 'was' : 'were'} put back.`;
-  if (restored) note += restored > 5 ? ` ${restored} rows vanished at once, so the Hub put them back. Delete a few at a time.` : ` ${spec.goneWhy}`;
-  if (unknown) note += ` ${n(unknown, 'row')} the Hub could not use left alone.`;
-  return note;
 }
 
 /** Every registered tab. */
