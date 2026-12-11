@@ -82,6 +82,11 @@ export interface MemberView {
   partChanges?: MemberPartChange[];
   /** Absent from a function deployed before #section-principal: read it as `[]`. */
   chairs?: MemberChair[];
+  /** The calls the player is marked Excused from on the roll (#time-off-mark):
+   *  event ids only, never who marked it or when. Approving time off writes
+   *  that mark, so the call can say "Time off approved". Absent from a
+   *  function deployed before it: read it as `[]`. */
+  excused?: string[];
 }
 
 /** A player's seats on one concert, from their own view: the roster row (moved
@@ -114,6 +119,9 @@ export function memberView(
    *  moved out of chair 1 can be given the principal's usual seat. Only the
    *  principals' section and seat are read; nothing else reaches the view. */
   roster: { id: string; data: Doc }[] = [],
+  /** Roll marks (`serviceAttendance`). Only this player's Excused ones are
+   *  read, and only their event id reaches the view. */
+  marks: { id: string; data: Doc }[] = [],
 ): MemberView {
   const mine = contracts.filter(c => c.data.personnelId === personnelId
     && MEMBER_CONTRACT_STATUSES.includes(String(c.data.status)));
@@ -164,6 +172,9 @@ export function memberView(
     seats,
     partChanges,
     chairs,
+    excused: marks
+      .filter(m => m.data.personnelId === personnelId && m.data.status === 'Excused' && typeof m.data.eventId === 'string')
+      .map(m => m.data.eventId as string),
   };
 }
 

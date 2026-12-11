@@ -1,12 +1,14 @@
 import { Fragment, useRef, useState } from 'react';
 import { NotesText } from '../../public/components/NotesText';
 import { RichTextArea } from '../components/RichTextArea';
-import { Pencil, Printer, Trash2, Send, ClipboardSignature, Ban, FileText, Wallet } from 'lucide-react';
-import type { Contract, ContractTemplate, Payment, PayMethod } from '../types';
+import { Pencil, Printer, Trash2, Send, ClipboardSignature, Ban, FileText, Wallet, CalendarDays } from 'lucide-react';
+import type { CalendarEvent, Contract, ContractTemplate, Payment, PayMethod } from '../types';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
 import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, payableCents, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
 import { todayStr, formatDate } from '../utils';
 import { contractQuestion, longDate, resolveContractTokens, signedAtText, termText } from './contractTerms';
+import { contractCalls, contractReachNote } from './concertRoster';
+import { callLine } from '../member/playerPage';
 import { displayName } from '../../shared/personName';
 import { printViaPopup } from '../../shared/printPopup';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -52,6 +54,8 @@ interface Props {
   defaultMethod?: PayMethod | '';
   onMarkPaid: (p: { amountCents: number; paidOn: string; method: PayMethod; reference: string }) => Promise<void>;
   onDeletePayment: (id: string) => Promise<void>;
+  /** The calendar, once it has loaded: the calls this contract covers (#contract-calls). */
+  events?: CalendarEvent[];
   onClose: () => void;
 }
 
@@ -223,8 +227,12 @@ function SignLine({ sig, caption, signed, printedName }: { sig: string; caption:
  *  (MEMBER_CONTRACT_KEYS): no `signature`, `acceptedBy` or `countersignedBy`
  *  there, only the two times. So a line counts as signed by its TIME, and the
  *  player's copy reads "Signed" with their contract's own name, which is what
- *  "I accept" stores as the signature (contractAccept.ts). */
-export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
+ *  "I accept" stores as the signature (contractAccept.ts).
+ *
+ *  `calls`: the calls it covers print under the term (#contract-calls), one
+ *  line each, never inside the agreement's own text, with `callsNote` (older
+ *  calls not listed) after them. */
+export function ContractPrintSheet({ contract: c, calls = [], callsNote = '' }: { contract: Contract; calls?: readonly CalendarEvent[]; callsNote?: string }) {
   const terms = c.termsText ? resolveContractTokens(c.termsText, c, ORG.orgFullName) : '';
   const signedHow = c.signature ? (c.acceptedBy ? ACCEPTED_IN_HUB : RECORDED_BY_OFFICE) : 'Signed';
   // First name first however it is stored: "I accept" stores the raw
@@ -252,6 +260,7 @@ export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
         {(c.startDate || c.endDate) && (
           <><dt>Term</dt><dd>{termText(c)}</dd></>
         )}
+        {(calls.length > 0 || callsNote) && <><dt>Calls</dt><dd>{[...calls.map(callLine), callsNote].filter(Boolean).join('\n')}</dd></>}
       </dl>
       {terms && (
         <div className="contract-sheet-terms">
@@ -274,7 +283,7 @@ export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
 export function ContractSheet({
   contract: c, templates,
   onEdit, onMarkSent, onSign, onCountersign, onVoid, onDeleteDraft, onSaveNotes,
-  payments, defaultMethod, onMarkPaid, onDeletePayment, onClose,
+  payments, defaultMethod, onMarkPaid, onDeletePayment, events, onClose,
 }: Props) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   const printRef = useRef<HTMLDivElement>(null);
@@ -358,6 +367,15 @@ export function ContractSheet({
           )}
           {c.status === 'Void' && (
             <p className="dir-field-hint">A void contract cannot be reopened. It stays in the season’s records. Only the office note can change.</p>
+          )}
+
+          {/* ── The calls it covers (#contract-calls), and a word when it covers none ── */}
+          {events && (
+            <div className="dir-detail-section">
+              <div className="dir-detail-section-title"><CalendarDays size={13} /> Calls</div>
+              {contractCalls(c, events).map(e => <div key={e.id} className="dir-contract-call">{callLine(e)}</div>)}
+              {contractReachNote(c, events) && <p className="dir-field-hint">{contractReachNote(c, events)}</p>}
+            </div>
           )}
 
           {/* ── Compensation ── */}
@@ -452,7 +470,7 @@ export function ContractSheet({
             display:none and printViaPopup serializes this node). */}
         <div className="dir-signup-print-host" aria-hidden="true">
           <div ref={printRef}>
-            <ContractPrintSheet contract={c} />
+            <ContractPrintSheet contract={c} calls={events && contractCalls(c, events)} />
           </div>
         </div>
       </div>
