@@ -90,6 +90,19 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} can save a +1 phone handle`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '1 (404) 555-0100'.replace(/[()]/g, '') }));
   await expect(`${who} can save a @venmo handle`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: '@ada-lovelace' }));
   await expect(`${who} cannot save a 121-character handle`, 'deny', call(who, 'PATCH', '/personnelContacts/p1', { payHandle: 'x'.repeat(121) }));
+  // An email from the sheet waits for staff (#sheet-email): only the server writes the proposal;
+  // staff may copy it into email ("Use it"), remove it ("Keep"), or leave it alone.
+  const waiting = { email: 'old@example.org', emailFromSheet: 'new@example.org', emailFromSheetAt: 5 };
+  const wid = `/personnelContacts/w-${who}`;
+  await adminDb.doc(wid.slice(1)).set(waiting);
+  await expect(`${who} saves another field beside a waiting email`, 'allow', call(who, 'PATCH', `${wid}${mask('phone')}`, { phone: '555-0110' }));
+  await expect(`${who} cannot change the waiting email`, 'deny', call(who, 'PATCH', `${wid}${mask('emailFromSheet')}`, { emailFromSheet: 'other@example.org' }));
+  await expect(`${who} cannot re-date the waiting email`, 'deny', call(who, 'PATCH', `${wid}${mask('emailFromSheetAt')}`, { emailFromSheetAt: 6 }));
+  await expect(`${who} uses the waiting email`, 'allow', call(who, 'PATCH', `${wid}${mask('email', 'emailFromSheet', 'emailFromSheetAt')}`, { email: 'new@example.org' }));
+  await adminDb.doc(wid.slice(1)).set(waiting);
+  await expect(`${who} keeps the old email`, 'allow', call(who, 'PATCH', `${wid}${mask('emailFromSheet', 'emailFromSheetAt')}`, {}));
+  await expect(`${who} cannot propose an email on a contact`, 'deny', call(who, 'PATCH', `/personnelContacts/p1${mask('emailFromSheet', 'emailFromSheetAt')}`, { emailFromSheet: 'x@example.org', emailFromSheetAt: 1 }));
+  await expect(`${who} cannot create a contact with a proposed email`, 'deny', call(who, 'PATCH', `/personnelContacts/new-${who}`, { email: 'a@example.org', emailFromSheet: 'b@example.org' }));
   await expect(`${who} records a payment`, 'allow', call(who, 'PATCH', `/payments/${who}-1`, { ...pay, reference: 'conf 123', note: 'dress' }));
   await expect(`${who} cannot record a fractional-cent payment`, 'deny', call(who, 'PATCH', `/payments/${who}-2`, { ...pay, amountCents: 110.5 }));
   await expect(`${who} cannot record an unknown method`, 'deny', call(who, 'PATCH', `/payments/${who}-3`, { ...pay, method: 'cash-app' }));

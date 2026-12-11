@@ -85,6 +85,11 @@
  *     the extra row takes only that seat.
  *   • Cartage has its own column when the tab has one ("Cartage"); without one
  *     the Hub keeps it inside Pay.
+ *   • An Email the sheet typed or changed waits for staff to confirm it in the
+ *     Hub (#sheet-email, src/director/personnel/emailFromSheet.ts): sheetPush.ts
+ *     stores it apart from the address the Hub sends to. The Hub's view of the
+ *     player's email is the waiting address, so the sheet keeps what was typed
+ *     and nothing loops; the row is listed (EMAIL_WAITS) until it is settled.
  */
 import { refusedCell } from '../../src/director/personnel/importPlan.ts';
 import { ownerOf, isExtraSeat, seatN } from '../../src/director/personnel/doubling.ts';
@@ -113,6 +118,8 @@ export interface SheetPlayer {
   cartage?: number;
   /** Cells the sheet may not change on this row, and why. */
   fixed?: Partial<Record<Synced, string>>;
+  /** `email` came from the sheet and nobody in the Hub has confirmed it yet. */
+  emailWaiting?: boolean;
 }
 
 export interface SheetModel {
@@ -271,6 +278,8 @@ export const PAID_YES = ['yes', 'y', 'paid', 'x', '✓', '✔', '☑', '✅'];
 export const NEW_ROW_PAID = 'is not read from a row the Hub has only just met, such as a copied tab (to record a payment, type it again)';
 /** Why a copied tab's first link reads no yes and no Declined: they are another concert's answers. */
 export const COPIED_TAB = 'is not read on the first link of a tab copied from another concert\'s (set it again to keep it)';
+/** Listed on a row whose Email waits for staff (emailFromSheet.ts). */
+export const EMAIL_WAITS = 'Email is waiting for someone in the Hub to confirm it (Personnel, the player\'s card). Nothing is sent to it until then.';
 /** Why a season player's Paid cannot change from a concert's tab (sheetPush.ts sets it). */
 export const SEASON_PAID = 'is for a season contract (record its payments in the Hub)';
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
@@ -604,6 +613,7 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
     }
     merged.set(p.id, m);
     out.counts.matched++;
+    if (p.emailWaiting && !isExtraSeat(p.id) && same('email', m.email, hv.email)) problems.push({ r, why: EMAIL_WAITS });
     if (!flat && !same('section', label(r), m.section)) { out.deletes.push(r); add({ id: p.id, v: m, carry: grid[r] }); continue; }
     for (const f of write) {
       if (f === 'confirmed' && legend) paint(r, m.confirmed ? 'confirmed' : 'pending');
