@@ -11,6 +11,7 @@ import { useContracts } from '../hooks/useContracts';
 import { useContractTemplates } from '../hooks/useContractTemplates';
 import { usePayments } from '../hooks/usePayments';
 import { useMemberEntries, CONFIRM_FIRST } from '../hooks/useMemberEntries';
+import { useDirectors } from '../hooks/useDirectors';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { recordActivity } from '../hooks/useActivityLog';
 import { useCurrentDirector } from '../currentDirector';
@@ -102,6 +103,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   };
   const { templates, addTemplate, updateTemplate, deleteTemplate } = useContractTemplates();
   const { members, invite, remove: removeSignIn } = useMemberEntries();
+  const { directors: staffList } = useDirectors();
   const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, linkSheet } = useConcertPersonnel();
   /** Owner or Admin. The Personnel role may not invite, see sign-ins or link
    *  the sheet (firestore.rules), so none of that is offered to it. */
@@ -327,11 +329,19 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const selectedDrafts = [...selected].map(id => (concert ? concertContract(id) : [...(contractsByPerson[id] ?? [])].filter(c => c.status !== 'Void').sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0]))
     .filter((c): c is Contract => c?.status === 'Draft');
   const inv = inviteList(personnel.filter(p => selected.has(p.id)), contacts, members);
-  const toInvite = inv.invite;
+  // What inviteOne and invite() would refuse is left out before counting, and named.
+  // Staff addresses are known to the Owner only (listing `directors` is theirs);
+  // for an Admin the server's own check still refuses one, named in the tally.
+  const staffAt = new Set(staffList.map(d => d.email.trim().toLowerCase()));
+  const draftWaits = (p: Personnel) => draftBlocksInvite(contractsByPerson[p.id] ?? [], members.some(m => m.personnelId === p.id), todayStr());
+  const staffAddress = (p: Personnel) => staffAt.has((contacts[p.id]?.email ?? '').trim().toLowerCase());
+  const toInvite = inv.invite.filter(p => !draftWaits(p) && !staffAddress(p));
   const toConfirm = inv.toConfirm;
   const who = (p: Personnel) => displayName(p.name);
   const notInvited = [
-    ...inv.signedIn.map(p => `${who(p)} already signs in`),
+    ...inv.signedIn.map(x => `${who(x.person)} already signs in as ${x.email}`),
+    ...inv.invite.filter(draftWaits).map(p => `${who(p)}'s contract is still a Draft (mark it as sent first)`),
+    ...inv.invite.filter(p => !draftWaits(p) && staffAddress(p)).map(p => `${who(p)}'s address signs in as staff`),
     ...inv.shared.map(p => `${who(p)} shares an address that is already another player's sign-in`),
     ...inv.noEmail.map(p => `${who(p)} has no email we can use`),
   ];

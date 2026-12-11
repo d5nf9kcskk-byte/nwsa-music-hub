@@ -38,6 +38,10 @@ assert(lines[0].includes(',Concert,Date,Contract status,') && lines[1].includes(
   // Money paid on a contract later voided stays in the bookkeeper's file, under its concert's name.
   const voided = payrollCsv([{ ...c('v', 'Void, Vic', 'Void'), eventIds: ['nyc'], startDate: '2027-01-03' }], [pay('v', 5000, '2027-01-02')], {}, [{ id: 'nyc', title: 'New Year' }]).split('\r\n');
   assert(voided.length === 2 && voided[1].includes(',New Year,2027-01-03,Void,') && voided[1].includes(',50.00,'), `a voided contract with a payment stays: ${voided[1]}`);
+  assert(voided[1].includes(',542.00,50.00,,2027-01-02,'), `a voided contract owes nothing: ${voided[1]}`);
+  // Draft and Sent take no payment yet, so their Balance is blank, never owed.
+  const unsigned = payrollCsv([c('d', 'Draft, Dee', 'Draft'), c('s', 'Sent, Sam', 'Sent')], [], {}).split('\r\n');
+  assert(unsigned.slice(1).every(r => r.includes(',542.00,0.00,,')), `unsigned contracts have no balance: ${unsigned.slice(1).join(' | ')}`);
 }
 assert(lines[2].startsWith(`"'=HYPERLINK`), `a formula-shaped name is neutralized: ${lines[2]}`);
 assert(lines[2].includes('542.00,0.00,542.00'), 'unpaid contract owes the full total');

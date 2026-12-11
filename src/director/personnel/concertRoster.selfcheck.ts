@@ -44,6 +44,7 @@ assert(nextSeat([p('a', 'V', 1), p('b', 'V', 3)], 4) === 2 && nextSeat([p('a', '
 // Past the last also clears roster players who are not on this concert.
 assert(nextSeat([p('a', 'Bassoon', 1)], undefined, [p('off', 'Bassoon', 2)]) === 3, 'a roster seat 2 off this concert is not handed out again');
 assert(nextSeat([], undefined, [p('d', 'Percussion')]) === undefined, 'a seatless section on the roster stays seatless');
+assert(nextSeat([], 2, [p('o1', 'Oboe', 1)]) === 2, `a roster Oboe 1 off this concert keeps chair 1: ${nextSeat([], 2, [p('o1', 'Oboe', 1)])}`);
 
 // 4. This concert's contract: live, calling them, newest.
 const concert = { id: 'nyc', date: '2027-01-03', ensembleIds: ['orch'], pieceIds: ['w', 'm'] };
@@ -153,17 +154,20 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
     waiting: { email: 'wait@example.org' },
     google: { email: 'g@example.org' },
     twin: { email: 'in@example.org' },
+    moved: { email: 'new@example.org' },
   };
   const ticked = Object.keys(contacts).map(id => ({ id }));
   const signIns = [
     { email: 'in@example.org', personnelId: 'invited', passwordSet: true },
     { email: 'wait@example.org', personnelId: 'waiting' },
     { email: 'g@example.org', personnelId: 'google', googleSub: '123' },
+    { email: 'old@example.net', personnelId: 'moved', passwordSet: true },
   ];
   const { invite, toConfirm, noEmail, signedIn, shared } = inviteList(ticked, contacts, signIns);
   assert(invite.map(x => x.id).join() === 'ok,settled,waiting', `invited (an invitation never taken up is sent again): ${invite.map(x => x.id).join()}`);
   assert(toConfirm === 2, `held back to confirm: ${toConfirm}`);
-  assert(signedIn.map(x => x.id).join() === 'invited,google', `a password or a tied Google account signs in: ${signedIn.map(x => x.id).join()}`);
+  const signed = signedIn.map(x => `${x.person.id}:${x.email}`).join();
+  assert(signed === 'invited:in@example.org,google:g@example.org,moved:old@example.net', `a password or a tied Google account signs in, on any address (a new one would remove it): ${signed}`);
   assert(shared.map(x => x.id).join() === 'twin' && noEmail.map(x => x.id).join() === 'name', 'another player\'s address and a name in the Email column are named, not sent');
   assert(!invitable(contacts.onlySheet) && !invitable(contacts.both) && invitable(contacts.ok), 'invitable() says the same on the card');
 }

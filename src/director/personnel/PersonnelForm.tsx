@@ -100,7 +100,7 @@ interface Props {
   findSame?: (name: string, email: string) => Personnel | undefined;
   /** Open that person's card instead. */
   onOpenExisting?: (id: string) => void;
-  /** `removeSignIn`: archived here, with the box to remove their sign-in too left ticked. */
+  /** `removeSignIn`: archived here, and asked on Save to remove their sign-in too. */
   onSave: (data: Omit<Personnel, 'id'>, contact: PersonnelContactDraft, opts: { removeSignIn: boolean }) => Promise<void>;
   onDelete?: () => Promise<void>;
   onClose: () => void;
@@ -152,8 +152,8 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  /** Archiving someone with a sign-in: also remove it (ticked by default). */
-  const [dropSignIn, setDropSignIn] = useState(true);
+  /** Archiving someone with a sign-in: Save asks first whether to remove it too. */
+  const [archiveAsk, setArchiveAsk] = useState(false);
   /** A new person whose name or email is already on the roster: who, once asked. */
   const [same, setSame] = useState<Personnel | null>(null);
   const archiving = hasSignIn && form.status === 'Inactive' && person?.status !== 'Inactive';
@@ -176,7 +176,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
     return '';
   }
 
-  async function handleSave(anyway = false) {
+  async function handleSave(anyway = false, removeSignIn?: boolean) {
     if (!form.name.trim()) return;
     const why = refusal();
     setSaveError(why);
@@ -186,6 +186,8 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
       if (twin) { setSame(twin); return; }
     }
     setSame(null);
+    if (archiving && removeSignIn === undefined) { setArchiveAsk(true); return; }
+    setArchiveAsk(false);
     setSaving(true);
     setSaveError('');
     try {
@@ -198,7 +200,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
         emergencyPhone: contactForm.emergencyPhone.trim(),
         unionLocal: contactForm.unionLocal.trim(),
         payHandle: contactForm.payHandle.trim(),
-      }, { removeSignIn: archiving && dropSignIn }));
+      }, { removeSignIn: archiving && removeSignIn === true }));
       onClose();
     } catch (e) {
       setSaving(false);
@@ -294,12 +296,6 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
               <option value="SubList">Sub list</option>
               <option value="Inactive">Archived</option>
             </select>
-            {archiving && (
-              <label className="pc-check">
-                <input type="checkbox" checked={dropSignIn} onChange={e => setDropSignIn(e.target.checked)} />
-                Also remove their Hub sign-in
-              </label>
-            )}
           </div>
 
           <div className="dir-field">
@@ -405,6 +401,14 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
         </div>
         {saveError && (
           <div role="alert" style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
+        )}
+        {archiveAsk && person && (
+          <div className="pc-confirm" role="alertdialog" aria-label="Archive">
+            <span className="pc-confirm-ask">Archive {displayName(person.name)}? They have a Hub sign-in. Remove it too, so they can no longer get in?</span>
+            <button className="dir-btn dir-btn-danger" onClick={() => void handleSave(true, true)}>Archive and remove the sign-in</button>
+            <button className="dir-btn dir-btn-primary" onClick={() => void handleSave(true, false)}>Archive, keep the sign-in</button>
+            <button className="dir-btn dir-btn-ghost" onClick={() => setArchiveAsk(false)}>Cancel</button>
+          </div>
         )}
         {same && (
           <div className="pc-confirm" role="alertdialog" aria-label="Already on the roster">

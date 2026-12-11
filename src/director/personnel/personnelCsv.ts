@@ -1,6 +1,6 @@
 import { csvValueEscape } from '../../shared/csv.ts';
 import { seatLabel } from './personnelOrder.ts';
-import { contractTotalCents, paidCents } from './contractMoney.ts';
+import { contractTotalCents, paidCents, takesPayment } from './contractMoney.ts';
 import { PAY_METHOD_LABEL } from '../types.ts';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact } from '../types.ts';
 
@@ -34,7 +34,8 @@ export function rosterCsv(people: Personnel[], contacts: Record<string, Personne
 }
 
 /** One row per contract, Void ones only when money was paid on them: what is
- *  owed, what has been paid, and how to pay it. The concert names it calls the
+ *  owed, what has been paid, and how to pay it. Balance is blank unless the
+ *  contract takes payment (signed): a Draft or Sent one owes nothing yet. The concert names it calls the
  *  player to, or "Season", so rows from different concerts can be told apart.
  *  The mailing address rides along for checks and 1099s. */
 export function payrollCsv(
@@ -54,7 +55,7 @@ export function payrollCsv(
       c.personnelName, c.position, c.section,
       c.eventIds?.length ? c.eventIds.map(id => titles.get(id) ?? 'A service no longer on the calendar').join('; ') : 'Season',
       c.startDate, c.status, dollars(total), dollars(paid),
-      dollars(total == null ? null : total - paid),
+      dollars(total == null || !takesPayment(c) ? null : total - paid),
       mine.map(p => p.paidOn).sort().pop(),
       k?.payMethod ? PAY_METHOD_LABEL[k.payMethod] : '', k?.payHandle, w9(k), k?.email, k?.address,
     ])];
