@@ -120,7 +120,11 @@ type Service = Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'> & Partial<Pick
  * called. A void contract and a cancelled service call nobody on purpose.
  */
 export function contractReachNote(c: Contract, events: readonly Service[]): string | null {
-  if (c.status === 'Void' || events.some(e => calledIds([c], e, events).has(c.personnelId))) return null;
+  if (c.status === 'Void') return null;
+  // A cancelled service calls nobody here, as in serviceReachNote.
+  const reached = events.filter(e => calledIds([c], e, events).has(c.personnelId));
+  if (reached.some(e => e.status !== 'Cancelled')) return null;
+  if (reached.length) return 'Every service on this contract is cancelled.';
   return c.eventIds?.length || c.ensembleIds?.length
     ? 'This contract calls them to no service on the calendar, so their page shows no calls from it.'
     : 'This contract names no service, so it calls them to nothing and their page shows no calls from it.';

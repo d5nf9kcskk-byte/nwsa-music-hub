@@ -59,7 +59,8 @@ assert(usualFeeCents([k('1', {}), k('2', {}), k('3', { baseRateCents: 32000 })])
 //     ensemble), a season with no service in its dates, and a service saved
 //     for no ensemble ("None, for everyone"). Never said of a void contract or
 //     a cancelled service, and never when a concert-only contract reaches the
-//     rehearsal before it.
+//     rehearsal before it. A cancelled service calls nobody on either side, so
+//     a contract whose every service is cancelled says that.
 const cal = [
   { id: 'reh', date: '2026-12-30', ensembleIds: ['orch'], type: 'Rehearsal' as const },
   { id: 'nyc', date: '2027-01-03', ensembleIds: ['orch'], type: 'Concert' as const },
@@ -72,6 +73,11 @@ assert(contractReachNote(k('gone', { eventIds: ['deleted'] }), cal)?.includes('n
 assert(contractReachNote(contracts[1], cal) === null, 'a season contract with services in its dates is quiet');
 assert(contractReachNote(k('nyc-only', { eventIds: ['nyc'] }), cal) === null, 'a concert contract is quiet');
 assert(contractReachNote({ ...bare, status: 'Void' }, cal) === null, 'a void contract is quiet');
+{
+  const off = cal.map(e => (e.id === 'party' ? e : { ...e, status: 'Cancelled' as const }));
+  assert(contractReachNote(k('nyc-off', { eventIds: ['nyc'] }), off) === 'Every service on this contract is cancelled.', 'a contract whose every service is cancelled says so');
+  assert(contractReachNote(k('nyc-half', { eventIds: ['nyc'] }), [{ ...cal[0], status: 'Cancelled' as const }, cal[1]]) === null, 'one live service on it is enough');
+}
 assert(serviceReachNote(contracts, cal[2], cal)?.includes('no orchestra picked'), 'a service for no ensemble reaches no player, and says so');
 assert(serviceReachNote([k('p', { eventIds: ['party'] })], cal[2], cal) === null, 'unless a contract names it');
 assert(serviceReachNote([bare], cal[1], cal)?.includes('no contract covers it'), 'a concert nobody is contracted for says so');
