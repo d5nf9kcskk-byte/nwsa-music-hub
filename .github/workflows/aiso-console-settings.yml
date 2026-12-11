@@ -5,14 +5,17 @@ name: AISO console settings
 # and why 4 and 9 are never set here, is at the top of
 # scripts/aiso-console-settings.mjs.
 #
-# Leave "apply" blank to preview: every setting is read and printed. To set
-# some, list their numbers (only 1 2 3 5 10 11 can be set). Run a preview
-# first.
+# Leave "apply" blank to preview: every setting is read and printed, and no
+# setting changes. To set some, list their numbers (only 1 2 3 5 10 11 can be
+# set). Run a preview first. A number asked for that is not set, or whose
+# part could not be read, fails the run.
 #
 # This log is public. It prints states and counts only: no addresses, no key
 # ids, no sheet ids. Those go to serverConfig/consoleSettings, which only the
-# Owner can read (Firebase console, Firestore). Main only, and AISO's own key
-# only: the script refuses any other project.
+# Owner can read (Firebase console, Firestore): a preview writes its field
+# "preview" and an apply its field "apply", so a preview never replaces the
+# record of an apply. That report is the one thing a preview writes. Main
+# only, and AISO's own key only: the script refuses any other project.
 on:
   workflow_dispatch:
     inputs:
@@ -43,7 +46,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - run: npm install firebase-admin --no-save
+      - run: npm ci
       - name: Check the plans and the quiet log
         run: node scripts/aiso-console-settings.mjs --selfcheck
       - name: Read, and set what was named

@@ -150,11 +150,14 @@ of verified requests (6), Owners, Editors and service-account keys (7), what
 Storage `exports/` (11), and who can edit each linked workbook (13). Leave
 "apply" blank for that preview. To set some, list their numbers: only
 `1 2 3 5 10 11` can be set, and 1 is set only on a project already on
-Identity Platform. Names, addresses and key ids go to
-`serverConfig/consoleSettings` (Firebase console, Firestore), which only the
-Owner can read; the log prints states and counts. A part the key may not
-read says which role it needs. The numbers and the reasons 4 and 9 are never
-set here are at the top of `scripts/aiso-console-settings.mjs`.
+Identity Platform, and 3 always writes "force change at sign-in" off and
+refuses a live policy with any rule beyond a length. Names, addresses and key
+ids go to `serverConfig/consoleSettings` (Firebase console, Firestore), which
+only the Owner can read: a preview writes its field `preview` and an apply its
+field `apply`. The log prints states and counts. A part the key may not read
+says which role it needs, and fails the run when it holds a number asked
+for. The numbers and the reasons 4 and 9 are never set here are at the top
+of `scripts/aiso-console-settings.mjs`.
 
 The SMTP login (9) cannot move into a secret: the Trigger Email extension
 keeps it in `SMTP_CONNECTION_URI`, a plain setting, and only the password is a

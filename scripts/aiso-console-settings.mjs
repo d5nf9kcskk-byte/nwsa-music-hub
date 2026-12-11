@@ -5,8 +5,10 @@
  * *AISO console settings* workflow. Decided by Grant, 2026-12-11, in the
  * pre-invitation decisions (numbers below are his).
  *
- * PREVIEW (the default) reads every setting and prints its state. APPLY sets
- * only the numbers given (`APPLY="5 10 11"`), and only these can be set:
+ * PREVIEW (the default) reads every setting and prints its state; it changes
+ * no setting, and its one write is the Owner's report (field `preview`, below).
+ * APPLY sets only the numbers given (`APPLY="5 10 11"`), and only these can
+ * be set:
  *
  *   1  reCAPTCHA protection for email/password sign-in, in AUDIT (watch only).
  *      Google documents this as an Identity Platform feature, so it is set
@@ -23,13 +25,19 @@
  *   3  Password policy: at least MIN_PASSWORD_LENGTH characters, enforced.
  *      Every player password is set by the passwordSetup function through
  *      the Admin SDK, which already requires the same length, and the
- *      browser never sets one. Existing options are kept, a stricter length
- *      is kept, and "force upgrade on sign-in" is never switched on here.
+ *      browser never sets one. A stricter length is kept. "Force upgrade on
+ *      sign-in" is always written OFF, even when it was on: the player
+ *      sign-in screen cannot show a forced change, so it would lock players
+ *      out. A live policy with any rule beyond a length (a character class,
+ *      a lower maximum, a second version) is refused, never replaced.
  *   5  `localhost` taken off the authorized sign-in domains (the rest kept,
  *      in order). Emulators ignore the list.
  *  10  Firestore TTL on `expireAt` for `mail` (30 days), `memberMailQueue`
  *      and its `to` rows (90 days). The functions write those dates as
- *      Timestamps; TTL deletes nothing that has no date.
+ *      Timestamps; TTL deletes nothing that has no date. TTL on the group
+ *      `to` reaches EVERY subcollection named `to`; the only one in this
+ *      project is `memberMailQueue/{id}/to` (written by memberMessages.ts,
+ *      read by useOffice.ts), and the self-check fails if another appears.
  *  11  A Storage lifecycle rule: objects under `exports/` (the after-concert
  *      copies) are deleted 4 years after they are written.
  *
@@ -57,7 +65,13 @@
  * bodies are never printed (Google's can name the caller): a status number
  * and Google's one-word reason only. Names, addresses, key ids and sheet
  * ids go to `serverConfig/consoleSettings`, which no browser can write and
- * only the Owner can read (Firebase console, Firestore, serverConfig).
+ * only the Owner can read (Firebase console, Firestore, serverConfig). A
+ * preview writes its field `preview` and an apply its field `apply`, each
+ * replaced whole, so a preview never overwrites the record of an apply.
+ *
+ * Exits 1 when a number asked for was not set, including when the part
+ * holding it could not be read. FIREBASE_STORAGE_BUCKET must be one of the
+ * project's two default buckets, or 11 is not read.
  *
  * A setting the key may not read or write says which role it needs.
  *
@@ -72,7 +86,7 @@ import { join } from 'node:path';
 import { createSign } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { projectMismatch } from './lib/hubTool.mjs';
-import { MIN_PASSWORD_LENGTH } from '../src/shared/passwordSetupLink.ts';
+import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } from '../src/shared/passwordSetupLink.ts';
 
 export const PROJECT = 'aisymphony-hub';
 export const SETTABLE = [1, 2, 3, 5, 10, 11];
@@ -108,6 +122,20 @@ export function parseApply(text) {
 }
 
 /**
+ * Any rule in the live password policy beyond a minimum length: a character
+ * class, a second policy version, or a maximum below the Hub's own. 3 refuses
+ * rather than replace one.
+ */
+export function policyExtras(p = {}) {
+  const versions = p.passwordPolicyVersions ?? [];
+  const opts = versions[0]?.customStrengthOptions ?? {};
+  const extras = Object.keys(opts).filter(k => k !== 'minPasswordLength' && k !== 'maxPasswordLength' && opts[k]);
+  if (Number.isInteger(opts.maxPasswordLength) && opts.maxPasswordLength < MAX_PASSWORD_LENGTH) extras.push('maxPasswordLength');
+  if (versions.length > 1) extras.push('passwordPolicyVersions');
+  return extras;
+}
+
+/**
  * What to send to set auth setting n (1, 2, 3 or 5), given the live config:
  * null = already so; a string = refused, and why; else { mask, body }.
  */
@@ -115,7 +143,7 @@ export function authPlan(n, cfg) {
   if (n === 1) {
     const s = cfg.recaptchaConfig?.emailPasswordEnforcementState;
     if (s === 'AUDIT' || s === 'ENFORCE') return null;
-    if (cfg.subtype !== 'IDENTITY_PLATFORM') return 'needs Identity Platform, which this project is not on';
+    if (cfg.subtype !== 'IDENTITY_PLATFORM') return 'needs Identity Platform, which this project is not on. Upgrading needs Grant\'s yes';
     return { mask: 'recaptchaConfig.emailPasswordEnforcementState', body: { recaptchaConfig: { emailPasswordEnforcementState: 'AUDIT' } } };
   }
   if (n === 2) {
@@ -126,13 +154,17 @@ export function authPlan(n, cfg) {
     const p = cfg.passwordPolicyConfig ?? {};
     const opts = p.passwordPolicyVersions?.[0]?.customStrengthOptions ?? {};
     const min = opts.minPasswordLength ?? 0;
-    if (p.passwordPolicyEnforcementState === 'ENFORCE' && min >= MIN_PASSWORD_LENGTH) return null;
+    if (policyExtras(p).length) return 'the live policy asks for more than a minimum length; change it by hand in the console, or clear the extra rules first';
+    if (p.passwordPolicyEnforcementState === 'ENFORCE' && min >= MIN_PASSWORD_LENGTH && p.forceUpgradeOnSignin !== true) return null;
+    // forceUpgradeOnSignin is always false: a forced change at sign-in is a
+    // step the player sign-in screen cannot show, so it would lock players out.
+    const keep = Number.isInteger(opts.maxPasswordLength) ? { maxPasswordLength: opts.maxPasswordLength } : {};
     return {
       mask: 'passwordPolicyConfig',
       body: { passwordPolicyConfig: {
         passwordPolicyEnforcementState: 'ENFORCE',
-        forceUpgradeOnSignin: p.forceUpgradeOnSignin === true,
-        passwordPolicyVersions: [{ customStrengthOptions: { ...opts, minPasswordLength: Math.max(min, MIN_PASSWORD_LENGTH) } }],
+        forceUpgradeOnSignin: false,
+        passwordPolicyVersions: [{ customStrengthOptions: { ...keep, minPasswordLength: Math.max(min, MIN_PASSWORD_LENGTH) } }],
       } },
     };
   }
@@ -154,11 +186,20 @@ export function authLines(cfg) {
     `Sign-in service: ${cfg.subtype === 'IDENTITY_PLATFORM' ? 'Identity Platform' : cfg.subtype === 'FIREBASE_AUTH' ? 'Firebase Authentication (not upgraded)' : 'not reported'}`,
     `1: reCAPTCHA for email sign-in: ${rc === 'AUDIT' || rc === 'ENFORCE' ? rc : 'OFF'}`,
     `2: email enumeration protection: ${cfg.emailPrivacyConfig?.enableImprovedEmailPrivacy === true ? 'ON' : 'OFF'}`,
-    `3: password policy: ${pp.passwordPolicyEnforcementState === 'ENFORCE' ? 'ENFORCED' : 'OFF'}, minimum ${Number.isInteger(min) ? min : 'not set'}, force change at sign-in ${pp.forceUpgradeOnSignin === true ? 'ON' : 'OFF'}`,
+    `3: password policy: ${pp.passwordPolicyEnforcementState === 'ENFORCE' ? 'ENFORCED' : 'OFF'}, minimum ${Number.isInteger(min) ? min : 'not set'}, force change at sign-in ${pp.forceUpgradeOnSignin === true ? 'ON' : 'OFF'}, other rules ${policyExtras(pp).length ? 'SET' : 'none'}`,
     `4: new accounts made in the browser: ${cfg.client?.permissions?.disabledUserSignup === true ? 'REFUSED' : 'ALLOWED'} (read only: a first staff sign-in needs it allowed)`,
     `5: authorized domains: ${domains.length}, localhost ${domains.includes('localhost') ? 'LISTED' : 'not listed'}`,
   ];
 }
+
+/** A refused read fails the run when it covers a number the run was asked to set. */
+export const failsRequest = (covers, apply) => covers.some(n => apply.includes(n));
+
+/** The report field this run writes: a preview never replaces what an apply recorded. */
+export const reportField = apply => (apply.length ? 'apply' : 'preview');
+
+/** Only this project's own two default buckets: the name comes from a secret. */
+export const bucketOk = b => b === `${PROJECT}.appspot.com` || b === `${PROJECT}.firebasestorage.app`;
 
 /** TTL on `expireAt` for one collection group: null = already on. */
 export const ttlPlan = field => (field?.ttlConfig ? null : { mask: 'ttlConfig', body: { ttlConfig: {} } });
@@ -254,12 +295,23 @@ if (process.argv.includes('--selfcheck')) {
   const p3 = authPlan(3, {}).body.passwordPolicyConfig;
   check(p3.passwordPolicyEnforcementState === 'ENFORCE' && p3.passwordPolicyVersions[0].customStrengthOptions.minPasswordLength === MIN_PASSWORD_LENGTH && p3.forceUpgradeOnSignin === false, '3 enforces the Hub\'s own minimum and never forces a change at sign-in');
   check(MIN_PASSWORD_LENGTH === 10, '3 follows the Hub\'s 10-character rule');
-  const stricter = authPlan(3, { passwordPolicyConfig: { passwordPolicyEnforcementState: 'OFF', passwordPolicyVersions: [{ customStrengthOptions: { minPasswordLength: 14, containsNumericCharacter: true } }] } }).body.passwordPolicyConfig;
-  check(eq(stricter.passwordPolicyVersions[0].customStrengthOptions, { minPasswordLength: 14, containsNumericCharacter: true }), '3 keeps a stricter length and the other options');
+  const stricter = authPlan(3, { passwordPolicyConfig: { passwordPolicyEnforcementState: 'OFF', passwordPolicyVersions: [{ customStrengthOptions: { minPasswordLength: 14, maxPasswordLength: 4096 } }] } }).body.passwordPolicyConfig;
+  check(eq(stricter.passwordPolicyVersions[0].customStrengthOptions, { maxPasswordLength: 4096, minPasswordLength: 14 }), '3 keeps a stricter length and a maximum the Hub allows');
+  const forced = authPlan(3, { passwordPolicyConfig: { ...enforced.passwordPolicyConfig, forceUpgradeOnSignin: true } });
+  check(forced !== null && typeof forced === 'object' && forced.body.passwordPolicyConfig.forceUpgradeOnSignin === false, '3 turns a forced change at sign-in OFF, even under an enforced minimum');
+  const policyWith = o => ({ passwordPolicyConfig: { passwordPolicyEnforcementState: 'ENFORCE', passwordPolicyVersions: [{ customStrengthOptions: { minPasswordLength: 10, ...o } }] } });
+  check(typeof authPlan(3, policyWith({ containsNumericCharacter: true })) === 'string' && typeof authPlan(3, policyWith({ containsNonAlphanumericCharacter: true })) === 'string', '3 refuses a policy with a character rule');
+  check(typeof authPlan(3, policyWith({ maxPasswordLength: 64 })) === 'string' && authPlan(3, policyWith({ maxPasswordLength: 200 })) === null, '3 refuses a maximum below the Hub\'s own, and accepts one at it');
+  check(typeof authPlan(3, { passwordPolicyConfig: { passwordPolicyVersions: [{ customStrengthOptions: { minPasswordLength: 10 } }, { customStrengthOptions: {} }] } }) === 'string', '3 refuses a second policy version');
+  check(authLines(policyWith({ containsUppercaseCharacter: true }))[3].endsWith('other rules SET') && authLines(enforced)[3].endsWith('other rules none'), '3 says when the live policy has other rules');
   check(eq(authPlan(5, { authorizedDomains: ['a.example', 'localhost', 'b.example'] }).body, { authorizedDomains: ['a.example', 'b.example'] }), '5 takes off localhost only, the rest kept in order');
   check(authPlan(5, { authorizedDomains: ['a.example'] }) === null, '5 with no localhost changes nothing');
   check(authLines({ authorizedDomains: ['app.aisymphonyorchestra.org', 'localhost'] }).every(safeLine) && !authLines({ authorizedDomains: ['app.aisymphonyorchestra.org'] }).join(' ').includes('aisymphony'), 'the auth lines name no domain');
 
+  // A refused read fails the run when it held a number asked for; the report has two fields; the bucket is checked.
+  check(failsRequest([1, 2, 3, 5], [3]) && failsRequest([10], [5, 10]) && !failsRequest([11], []) && !failsRequest([], [1, 2, 3]), 'a refused read fails the run only when it covers a number asked for');
+  check(reportField([]) === 'preview' && reportField([5]) === 'apply', 'a preview and an apply write different fields');
+  check(bucketOk('aisymphony-hub.appspot.com') && bucketOk('aisymphony-hub.firebasestorage.app') && !bucketOk('nwsa-hub.firebasestorage.app') && !bucketOk('aisymphony-hub.evil.example') && !bucketOk(''), '11 reads only this project\'s two default buckets');
   check(ttlPlan({}).mask === 'ttlConfig' && ttlPlan(undefined) !== null && ttlPlan({ ttlConfig: { state: 'ACTIVE' } }) === null && ttlPlan({ ttlConfig: { state: 'CREATING' } }) === null, '10 asks for TTL only where there is none');
   const other = { action: { type: 'SetStorageClass', storageClass: 'COLDLINE' }, condition: { age: 30 } };
   const added = lifecyclePlan([other]).lifecycle.rule;
@@ -318,6 +370,10 @@ if (process.argv.includes('--selfcheck')) {
   const fixedBad = fixedText.filter(t => !safeLine(t));
   check(fixedText.length > 10 && !fixedBad.length, `every fixed line the real run prints passes say() (${fixedBad.join(' | ')})`);
   check(!/\.message\b|\.stack\b/.test(live), 'the real run never reads an error message');
+  check(/refused\('1 to 5', authRes, 'auth', \[1, 2, 3, 5\]\)/.test(live) && /refused\(`10 \(\$\{group\}\)`, f, 'ttl', \[10\]\)/.test(live) && /refused\('11', lc, 'storage', \[11\]\)/.test(live), 'each refused read names the numbers it holds');
+  check(/const refused = [^]*?if \(failsRequest\(covers, apply\)\) writeFailed = true;/.test(live), 'a refused read of a number asked for fails the run');
+  check(/const field = reportField\(apply\);\n\s*await db\.doc\('serverConfig\/consoleSettings'\)\.set\(\{ \[field\]: report \}, \{ mergeFields: \[field\] \}\);/.test(live) && (live.match(/\.set\(/g) ?? []).length === 1, 'the report replaces only its own field, and is the run\'s one Firestore write');
+  check(/const lc = bucketOk\(bucket\) \? await google\(B\) : null;/.test(live), '11 reads no bucket it has not checked');
   check(/for \(const ev of \['uncaughtException', 'unhandledRejection'\]\) \{\n\s*process\.on\(ev, \(\) => stop\('[^'$]*'\)\);/.test(live),'an error the run did not expect prints one fixed line, not its text');
 
   // 4 stays out while staff sign in by making their account in the browser.
@@ -329,7 +385,8 @@ if (process.argv.includes('--selfcheck')) {
   const branches = [...member.matchAll(/code === '(auth\/[a-z-]+)'/g)].map(m => m[1]).sort();
   check(eq(branches, ['auth/network-request-failed', 'auth/too-many-requests']), '2: the player sign-in reads only throttling and network errors; every other refusal is one message');
   const { readdirSync, statSync } = await import('node:fs');
-  const walk = d => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(f) ? [p] : []; });
+  const walkAll = d => readdirSync(d).flatMap(f => { const p = join(d, f); return f === 'node_modules' ? [] : statSync(p).isDirectory() ? walkAll(p) : /\.(tsx?|mjs|js)$/.test(f) ? [p] : []; });
+  const walk = d => walkAll(d).filter(f => /\.tsx?$/.test(f));
   const srcDir = new URL('../src', import.meta.url).pathname;
   const client = walk(srcDir).filter(f => !f.includes('selfcheck')).map(f => readFileSync(f, 'utf8')).join('\n');
   check(!/fetchSignInMethodsForEmail|verifyBeforeUpdateEmail|\bupdateEmail\(/.test(client), '2: the browser never asks for sign-in methods or changes an address');
@@ -342,6 +399,11 @@ if (process.argv.includes('--selfcheck')) {
   const mail = readFileSync(new URL('../functions/src/memberMail.ts', import.meta.url), 'utf8');
   const msgs = readFileSync(new URL('../functions/src/memberMessages.ts', import.meta.url), 'utf8');
   check(/MAIL_TTL_MS = 30 \* 86_400_000/.test(mail) && /RECORD_TTL_MS = 90 \* 86_400_000/.test(mail), '10: mail lives 30 days, broadcast records 90');
+  // 10: TTL on the group `to` reaches every subcollection named `to`. There is one.
+  const code = [new URL('../functions/src', import.meta.url).pathname, srcDir, new URL('.', import.meta.url).pathname]
+    .flatMap(d => walkAll(d)).filter(f => !/selfcheck|emulator|aiso-console-settings/.test(f));
+  const toUsers = code.filter(f => /collection\(\s*'to'\s*\)|collection\([^)]*,\s*'to'\s*\)|\/to\/\$\{/.test(readFileSync(f, 'utf8'))).map(f => f.split('/').pop()).sort();
+  check(eq(toUsers, ['memberMessages.ts', 'useOffice.ts']), `10: the only \`to\` subcollection is memberMailQueue's (${toUsers.join(', ')})`);
   check(/const expireIn = \(ms: number\) => new Date\(/.test(msgs) && /collection\('to'\)\.doc\([^)]*\)\.set\(\{[^}]*expireAt \}/.test(msgs) && /expireAt: new Date\(now \+ MAIL_TTL_MS\)/.test(mail), '10: expireAt is written as a date on mail, queue and to rows');
 
   // The workflow: main only, AISO's key only, the input never in a shell line.
@@ -349,6 +411,7 @@ if (process.argv.includes('--selfcheck')) {
   const first = wf.split(/\n\s*- name: /)[1] ?? '';
   check(first.startsWith('Run from main only') && first.includes('[ "$GITHUB_REF" != "refs/heads/main" ]') && /\n\s*exit 1\n/.test(first), 'the workflow refuses to run from anything but main');
   check(/EXPECT_PROJECT: aisymphony-hub/.test(wf) && /secrets\.AISO_SERVICE_ACCOUNT_JSON/.test(wf) && !/secrets\.FIREBASE_SERVICE_ACCOUNT_JSON/.test(wf), 'the workflow uses AISO\'s key, with EXPECT_PROJECT');
+  check(/\n\s+- run: npm ci\n/.test(wf) && !/npm install/.test(wf), 'the workflow installs from the lockfile, never an unpinned package');
   check((wf.match(/\$\{\{\s*(inputs|github\.event\.inputs)\./g) ?? []).length === 1 && /\n\s+APPLY: \$\{\{ inputs\.apply \}\}\n/.test(wf), 'the choice reaches the script through env only');
 
   for (const f of failures) console.error(`  ✗ ${f}`);
@@ -395,10 +458,14 @@ async function google(url, { method = 'GET', body, token = cloud } = {}) {
   const parsed = await r.json().catch(() => null);
   return { ok: r.ok, status: r.status, body: parsed, why: r.ok ? '' : `HTTP ${r.status}${reasonOf(parsed)}` };
 }
-const refused = (n, res, part) => say(`${n}: not read (${res.why}). The key needs ${NEEDS[part]}.`);
-
 const report = { at: Date.now(), applied: apply, results: {} };
 let writeFailed = false;
+/** A part Google would not read. It fails the run when it covers a number asked for. */
+const refused = (label, res, part, covers = []) => {
+  say(`${label}: not read (${res.why}). The key needs ${NEEDS[part]}.`);
+  for (const n of covers.filter(x => apply.includes(x))) report.results[n] = `not read: ${res.why}`;
+  if (failsRequest(covers, apply)) writeFailed = true;
+};
 const wrote = (n, res, done) => {
   report.results[n] = res.ok ? 'set' : res.why;
   if (res.ok) say(`${n}: ${done}`);
@@ -408,14 +475,14 @@ const wrote = (n, res, done) => {
 // 1 to 5: the sign-in service's own settings.
 const AUTH = `https://identitytoolkit.googleapis.com/admin/v2/projects/${PROJECT}/config`;
 const authRes = await google(AUTH);
-if (!authRes.ok) refused('1 to 5', authRes, 'auth');
+if (!authRes.ok) refused('1 to 5', authRes, 'auth', [1, 2, 3, 5]);
 else {
   for (const line of authLines(authRes.body)) say(line);
   report.auth = { subtype: authRes.body.subtype ?? null, authorizedDomains: authRes.body.authorizedDomains ?? [] };
   for (const n of apply.filter(x => x <= 5)) {
     const plan = authPlan(n, authRes.body);
     if (plan === null) { say(`${n}: already so, nothing changed`); report.results[n] = 'already'; }
-    else if (typeof plan === 'string') { say(`${n}: NOT set: ${plan}. Upgrading needs Grant's yes.`); report.results[n] = plan; writeFailed = true; }
+    else if (typeof plan === 'string') { say(`${n}: NOT set: ${plan}.`); report.results[n] = plan; writeFailed = true; }
     else wrote(n, await google(`${AUTH}?updateMask=${plan.mask}`, { method: 'PATCH', body: plan.body }), 'set');
   }
 }
@@ -517,7 +584,7 @@ say('9: not changed here: the mail extension has no secret field for the SMTP lo
 for (const group of TTL_GROUPS) {
   const url = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/collectionGroups/${group}/fields/expireAt`;
   const f = await google(url);
-  if (!f.ok && f.status !== 404) { refused(`10 (${group})`, f, 'ttl'); continue; }
+  if (!f.ok && f.status !== 404) { refused(`10 (${group})`, f, 'ttl', [10]); continue; }
   const state = f.ok ? f.body?.ttlConfig?.state ?? 'none' : 'none';
   say(`10: TTL on ${group}.expireAt: ${state}`);
   report[`ttl_${group}`] = state;
@@ -531,8 +598,11 @@ for (const group of TTL_GROUPS) {
 // 11: the exports lifecycle rule.
 const bucket = process.env.FIREBASE_STORAGE_BUCKET || `${PROJECT}.firebasestorage.app`;
 const B = `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}?fields=lifecycle`;
-const lc = await google(B);
-if (!lc.ok) refused('11', lc, 'storage');
+const lc = bucketOk(bucket) ? await google(B) : null;
+if (!lc) {
+  say('11: not read: the bucket named by FIREBASE_STORAGE_BUCKET is not one of the two default buckets of this project');
+  if (apply.includes(11)) { writeFailed = true; report.results[11] = 'bucket refused'; }
+} else if (!lc.ok) refused('11', lc, 'storage', [11]);
 else {
   const rules = lc.body?.lifecycle?.rule ?? [];
   const plan = lifecyclePlan(rules);
@@ -567,6 +637,8 @@ else {
 }
 
 // For the Owner only: serverConfig is read by the Owner and written by no browser.
-await db.doc('serverConfig/consoleSettings').set(report);
-say('Done. Names, addresses and key ids are in serverConfig/consoleSettings, for the Owner.');
+// A preview writes its own field and an apply its own, each replaced whole.
+const field = reportField(apply);
+await db.doc('serverConfig/consoleSettings').set({ [field]: report }, { mergeFields: [field] });
+say(`Done. Names, addresses and key ids are in serverConfig/consoleSettings, field "${field}", for the Owner.`);
 if (writeFailed) process.exit(1);
