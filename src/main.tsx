@@ -12,6 +12,7 @@ import './public/hub2Public.css';
 import './shared/hub2Glass.css';
 import { initLook } from './public/look';
 import { initHub2 } from './shared/hub2Preview';
+import { initKeyboardViewport } from './shared/keyboardViewport';
 import { dissolve } from './shared/hub2Dissolve';
 import { changesPage } from './shared/hub2Motion';
 
@@ -236,6 +237,7 @@ initLook(ORG.personalize);
 // The owner's on-device Hub 2.0 preview (#hub2-look). Off everywhere else,
 // where it does nothing at all.
 initHub2();
+initKeyboardViewport();
 
 // Offline app shell (#43) — registered after load so it never delays startup.
 // When a NEW version installs under an open tab, src/pwa.ts shows a one-tap
