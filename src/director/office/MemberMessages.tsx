@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link2, MessageCircle } from 'lucide-react';
 import { ThreadPanel } from './ThreadPanel';
 import { useMyThread, useSectionLinks, useThread } from './useOffice';
-import { linkOk, memberUnread } from './officeCore';
+import { TAX_ID_WORDS, linkOk, memberUnread, msgDraftKey } from './officeCore';
 import './office.css';
 
 /**
@@ -32,12 +32,12 @@ export function MemberMessages({ personnelId, section, mutedStyle }: {
           <MessageCircle size={14} /> Messages
           {wasNew && <>{' '}<span className="off-badge">New<span className="off-sr"> message</span></span></>}
         </h2>
-        <ThreadPanel messages={messages} mine="member" onSend={send} draftKey={`hub.msgDraft.${personnelId}`}
+        <ThreadPanel messages={messages} mine="member" onSend={send} draftKey={msgDraftKey(personnelId)}
           placeholder="Write to the office."
           empty="Write to the office here: a question, a conflict, a change. Only the office sees it." />
         <p style={{ ...mutedStyle, marginTop: 8 }}>
           Only the office sees this, and gets an email when you write. For anything about pay, use this, not email.
-          Never type a Social Security or bank number here.
+          {' '}{TAX_ID_WORDS}
         </p>
         <p style={{ ...mutedStyle, marginTop: 8 }}>Can't make a rehearsal or concert? Use Requests below so the office can excuse you.</p>
       </section>

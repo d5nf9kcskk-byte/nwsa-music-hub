@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
-import { MESSAGE_MAX, hasTaxId, type SendResult, type ThreadMessage } from './officeCore';
+import { MESSAGE_MAX, TAX_ID_WORDS, hasTaxId, type SendResult, type ThreadMessage } from './officeCore';
 import { fmtAt } from './useOffice';
 import { linkify } from '../components/Linkify';
 import './office.css';
 
 /** What the box says after a press. A sent message needs no words: its bubble says "Sent". */
-const ANSWER: Record<Exclude<SendResult, 'sent'> | 'taxId', string> = {
+const ANSWER: Record<Exclude<SendResult, 'sent'> | 'taxId' | 'late', string> = {
   queued: 'Saved on this device. It will send when you are back online.',
   refused: 'The Hub did not accept this. Sign out and sign in again, then try once more.',
   failed: 'That did not send. Check your connection and try again.',
-  taxId: 'Never type a Social Security or bank number here.',
+  taxId: TAX_ID_WORDS,
+  late: 'Your last message did not go through, so it is back in the box. Send it again.',
 };
 
 /** One conversation (#messages): bubbles, oldest first, and a box to answer.
@@ -19,7 +20,8 @@ const ANSWER: Record<Exclude<SendResult, 'sent'> | 'taxId', string> = {
  *  edit or delete here on purpose. `draftKey` keeps an unsent draft for this
  *  tab (sessionStorage), so a reload does not lose it. */
 export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftKey }: {
-  messages: ThreadMessage[]; mine: 'staff' | 'member'; onSend: (text: string) => Promise<SendResult>; placeholder: string; empty: string; draftKey: string;
+  messages: ThreadMessage[]; mine: 'staff' | 'member'; placeholder: string; empty: string; draftKey: string;
+  onSend: (text: string, onLate: (r: 'refused' | 'failed') => void) => Promise<SendResult>;
 }) {
   const [text, setTextRaw] = useState(() => { try { return sessionStorage.getItem(draftKey) ?? ''; } catch { return ''; } });
   const setText = (v: string) => {
@@ -42,7 +44,17 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
     // Messages cannot be deleted, so this one never leaves the box.
     if (hasTaxId(text)) { setAnswer('taxId'); return; }
     setBusy(true); setAnswer(null);
-    const result = await onSend(text).catch((): SendResult => 'failed');
+    const sent = text;
+    // A message that waited on this device and was refused later comes back into the box.
+    const onLate = () => {
+      setTextRaw(cur => {
+        const v = cur || sent;
+        try { sessionStorage.setItem(draftKey, v); } catch { /* private mode: no draft kept */ }
+        return v;
+      });
+      setAnswer('late');
+    };
+    const result = await onSend(text, onLate).catch((): SendResult => 'failed');
     setBusy(false);
     if (result === 'sent' || result === 'queued') setText('');
     setAnswer(result === 'sent' ? null : result);

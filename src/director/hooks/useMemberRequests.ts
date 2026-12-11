@@ -85,7 +85,7 @@ export function useMemberRequests() {
    *  (trackWrite has already said so). */
   async function decide(r: MemberRequest, status: 'approved' | 'declined', note: string, about = r.label): Promise<boolean> {
     const decidedAt = Date.now();
-    const decidedBy = currentDirectorName() ?? 'The office';
+    const decidedBy = (currentDirectorName() ?? 'The office').slice(0, 120); // the rules' ceiling
     const decisionNote = note.trim();
     const what = r.kind === 'timeOff' ? `time off from ${about}` : `the part request for ${about}`;
     const text = `${status === 'approved' ? 'Approved' : 'Declined'}: ${what}.${decisionNote ? ` ${decisionNote}` : ''}`;
@@ -113,14 +113,17 @@ export function useMemberRequests() {
       });
       b.update(doc(dbRef, 'memberRequests', r.id), { status, decidedAt, decidedBy, ...(decisionNote ? { decisionNote } : {}) });
       b.set(doc(collection(dbRef, 'threads', r.personnelId, 'messages')),
-        { from: 'staff', text: text.slice(0, 2000), at: decidedAt, byEmail: email, byName: decidedBy.slice(0, 120) });
+        { from: 'staff', text: text.slice(0, 2000), at: decidedAt, byEmail: email, byName: decidedBy });
       return b.commit().then(() => true);
     });
   }
 
-  async function remove(id: string) {
-    if (fixtures) { fxSet(list => list.filter(x => x.id !== id)); return; }
-    if (db) { const dbRef = db; await trackWrite('Request delete', () => deleteDoc(doc(dbRef, 'memberRequests', id))); }
+  /** Only a request still waiting: an answer was told to the player, and an
+   *  approval's Excused mark is on the roll (the rules refuse it too). */
+  async function remove(r: MemberRequest) {
+    if (r.status !== 'pending') return;
+    if (fixtures) { fxSet(list => list.filter(x => x.id !== r.id)); return; }
+    if (db) { const dbRef = db; await trackWrite('Request delete', () => deleteDoc(doc(dbRef, 'memberRequests', r.id))); }
   }
 
   return { requests, decide, remove };
@@ -137,7 +140,7 @@ export function useMyRequests(personnelId: string, personnelName: string) {
   }, [personnelId]);
   const requests = useMemo(() => (fixtures ? fx.filter(r => r.personnelId === personnelId) : [...live]).sort(newestFirst), [fx, live, personnelId]);
 
-  async function send(req: NewMemberRequest): Promise<SendResult> {
+  async function send(req: NewMemberRequest, onLate?: (r: 'refused' | 'failed') => void): Promise<SendResult> {
     const row = {
       personnelId, personnelName: personnelName.slice(0, 120), kind: req.kind, label: req.label.slice(0, 200), note: req.note.trim().slice(0, 1000),
       submittedAt: Date.now(), status: 'pending' as const,
@@ -145,7 +148,7 @@ export function useMyRequests(personnelId: string, personnelName: string) {
     };
     if (fixtures) { fxSet(list => [{ id: `fx-r${row.submittedAt}`, ...row }, ...list]); return 'sent'; }
     if (!db) return 'failed';
-    return sendOutcome(addDoc(collection(db, 'memberRequests'), row));
+    return sendOutcome(addDoc(collection(db, 'memberRequests'), row), 'Request', onLate);
   }
   return { requests, send };
 }

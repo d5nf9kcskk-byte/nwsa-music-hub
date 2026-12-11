@@ -8,7 +8,7 @@ import { displayName, lastFirst } from '../../shared/personName';
 import { ThreadPanel } from './ThreadPanel';
 import { fmtAt as when, useBroadcastTo, useBroadcasts, useSectionLinks, useThread, useThreads } from './useOffice';
 import {
-  BODY_MAX, DAILY_MAIL_CAP, STATE_LABEL, SUBJECT_MAX, linkOk, previewReach, staffUnread, tally,
+  BODY_MAX, DAILY_MAIL_CAP, STATE_LABEL, SUBJECT_MAX, TAX_ID_WORDS, hasTaxId, linkOk, officeDraftKey, previewReach, staffUnread, tally,
   type Audience, type Broadcast, type ThreadSummary,
 } from './officeCore';
 import './office.css';
@@ -111,7 +111,7 @@ function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
       <button className="dir-tool-btn" onClick={onBack}>‹ Conversations</button>
       <h2 style={{ fontSize: 18, margin: '10px 0 0' }}>{displayName(name)}</h2>
       {!signedIn && <p className="off-hint off-warn">{displayName(name)} has not set up sign-in yet, so will not see this. Invite them from Personnel, or email them.</p>}
-      <ThreadPanel messages={messages} mine="staff" onSend={send} draftKey={`hub.officeDraft.${id}`}
+      <ThreadPanel messages={messages} mine="staff" onSend={send} draftKey={officeDraftKey(id)}
         placeholder="Write to the player. Every admin can read this conversation." empty="No messages yet." />
       {signedIn && <p className="off-hint">The player may get a short heads-up email, without the message itself: at most one every two hours.</p>}
     </div>
@@ -131,6 +131,7 @@ function Write({ onSent }: { onSent: () => void }) {
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [taxId, setTaxId] = useState(false);
   const sections = useMemo(() => [...new Set(personnel.filter(p => p.status === 'Contracted' && p.section).map(p => p.section as string))].sort(), [personnel]);
   const reach = useMemo(
     () => previewReach({ audience, section, personnelId }, personnel.map(p => ({ id: p.id, section: p.section, status: p.status })), id => contacts[id]?.email),
@@ -140,6 +141,8 @@ function Write({ onSent }: { onSent: () => void }) {
   const ready = subject.trim() && body.trim() && picked && reach.send > 0;
 
   async function go() {
+    // An email cannot be unsent; a tax number never goes out in one.
+    if (hasTaxId(`${subject}\n${body}`)) { setTaxId(true); return; }
     const note = reach.noAddress ? ` ${reach.noAddress} ${reach.noAddress === 1 ? 'player has' : 'players have'} no email on file and will not get it.` : '';
     if (!window.confirm(`Email ${reach.send} player${reach.send === 1 ? '' : 's'} (${target})?${note} This cannot be unsent.`)) return;
     setBusy(true); setFailed(false);
@@ -169,9 +172,9 @@ function Write({ onSent }: { onSent: () => void }) {
         </select>
       )}
       <label className="off-label" htmlFor="off-subject">Subject</label>
-      <input id="off-subject" className="dir-input off-field" maxLength={SUBJECT_MAX} value={subject} onChange={e => setSubject(e.target.value)} />
+      <input id="off-subject" className="dir-input off-field" maxLength={SUBJECT_MAX} value={subject} onChange={e => { setSubject(e.target.value); setTaxId(false); }} />
       <label className="off-label" htmlFor="off-body">Message</label>
-      <textarea id="off-body" className="dir-input off-field" rows={7} maxLength={BODY_MAX} value={body} onChange={e => setBody(e.target.value)} placeholder="Hi {name}, …" />
+      <textarea id="off-body" className="dir-input off-field" rows={7} maxLength={BODY_MAX} value={body} onChange={e => { setBody(e.target.value); setTaxId(false); }} placeholder="Hi {name}, …" />
       <p className="off-hint">{body.length} / {BODY_MAX}. Write {'{name}'} to greet each player by name. Replies come to your own email.</p>
       <p className="off-hint" aria-live="polite">
         {picked && <><strong>Reaches {reach.send} player{reach.send === 1 ? '' : 's'}</strong>{reach.noAddress ? `; ${reach.noAddress} with no email on file will be listed as not reached` : ''}. </>}
@@ -181,6 +184,7 @@ function Write({ onSent }: { onSent: () => void }) {
         <SendIcon size={15} /> {busy ? 'Sending…' : 'Send'}
       </button>
       {failed && <p role="alert" className="off-hint off-warn">That did not send. Check your connection and try again.</p>}
+      {taxId && <p role="alert" className="off-hint off-warn">{TAX_ID_WORDS}</p>}
       <p className="off-hint">Keep pay amounts and private details out of this message. Write to the player under Conversations for those.</p>
     </div>
   );

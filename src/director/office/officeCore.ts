@@ -33,6 +33,39 @@ export const DAILY_MAIL_CAP = 300;
  *  123 45 6789 or nine digits in a row. A phone number or a ZIP+4 is not one.
  *  Messages cannot be deleted, so the box refuses it before it is sent. */
 export const hasTaxId = (text: string) => /(?:^|\D)\d{3}([- ]?)\d{2}\1\d{4}(?!\d)/.test(text);
+/** What every box that refuses one says. */
+export const TAX_ID_WORDS = 'Never type a Social Security or bank number here.';
+
+const failure = (e: unknown): 'refused' | 'failed' => ((e as { code?: string } | null)?.code === 'permission-denied' ? 'refused' : 'failed');
+
+/** The answer a send button hears. `race` says whether the write landed or is
+ *  waiting on this device (writeStatus.ts whenQueued). A write that was
+ *  waiting and is refused later (offline past the rules' 24-hour window, a
+ *  sign-in the Hub no longer honours) is not lost in silence: `onLate` hears
+ *  it, after the box was already cleared. */
+export async function settleSend(
+  write: Promise<unknown>,
+  race: (w: Promise<unknown>) => Promise<'saved' | 'queued'>,
+  onLate: (r: 'refused' | 'failed') => void,
+): Promise<SendResult> {
+  try {
+    if ((await race(write)) === 'saved') return 'sent';
+  } catch (e) {
+    return failure(e);
+  }
+  write.catch(e => onLate(failure(e)));
+  return 'queued';
+}
+
+/** Unsent drafts kept for a tab (sessionStorage): the player's own box and each office conversation. */
+export const msgDraftKey = (personnelId: string) => `hub.msgDraft.${personnelId}`;
+export const officeDraftKey = (personnelId: string) => `hub.officeDraft.${personnelId}`;
+/** Sign-out forgets every draft, so the next person on this tab never sees one. */
+export function clearDrafts(store: Pick<Storage, 'length' | 'key' | 'removeItem'>): void {
+  const keys: string[] = [];
+  for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k?.startsWith('hub.msgDraft.') || k?.startsWith('hub.officeDraft.')) keys.push(k); }
+  keys.forEach(k => store.removeItem(k));
+}
 
 /** The office has something unread from this player. */
 export const staffUnread = (t: ThreadSummary) => t.lastFrom === 'member' && t.lastAt > (t.staffReadAt ?? 0);

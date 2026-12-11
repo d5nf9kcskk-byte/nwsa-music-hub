@@ -10,12 +10,12 @@ import {
 } from '../hooks/fixturesAdult';
 import { usePersonnelGate } from '../hooks/personnelGate';
 import { currentDirectorName } from '../currentDirector';
-import { trackWrite, whenQueued } from '../writeStatus';
+import { reportWriteError, trackWrite, whenQueued } from '../writeStatus';
 import { formatDate, formatTime } from '../utils';
 import { ORG } from '../../org';
 import { orgClock } from '../../shared/memberView';
 import {
-  readStamp, sectionSlug, type Audience, type Broadcast, type BroadcastTo, type SendResult, type ThreadMessage, type ThreadSummary,
+  readStamp, sectionSlug, settleSend, type Audience, type Broadcast, type BroadcastTo, type SendResult, type ThreadMessage, type ThreadSummary,
 } from './officeCore';
 
 /**
@@ -33,15 +33,12 @@ export function fmtAt(at: number): string {
   return `${formatDate(today, { month: 'short', day: 'numeric' })}, ${formatTime(now)}`;
 }
 
-/** A player-facing send: 'queued' as soon as the write waits on this device
- *  (offline), so the button never sits on "Sending…"; 'refused' when the
- *  rules said no, which no amount of retrying fixes. */
-export async function sendOutcome(write: Promise<unknown>): Promise<SendResult> {
-  try {
-    return (await whenQueued(write)) === 'saved' ? 'sent' : 'queued';
-  } catch (e) {
-    return (e as { code?: string } | null)?.code === 'permission-denied' ? 'refused' : 'failed';
-  }
+/** A send button's answer (officeCore settleSend): 'queued' as soon as the
+ *  write waits on this device, so the button never sits on "Sending…";
+ *  'refused' when the rules said no. A queued write refused later goes to the
+ *  staff tray and to `onLate`, which the screen shows (the player page has no tray). */
+export function sendOutcome(write: Promise<unknown>, label: string, onLate?: (r: 'refused' | 'failed') => void): Promise<SendResult> {
+  return settleSend(write, whenQueued, r => { reportWriteError(`${label} did not send`); onLate?.(r); });
 }
 
 /** Fixture-only state shared by every screen that shows it (the nav badge and the
@@ -89,7 +86,7 @@ export function useThread(personnelId: string, side: 'staff' | 'member', enabled
     return onSnapshot(query(collection(db, 'threads', personnelId, 'messages'), orderBy('at'), limitToLast(300)), { includeMetadataChanges: true },
       snap => setLive(snap.docs.map(d => ({ id: d.id, ...d.data(), pending: d.metadata.hasPendingWrites } as ThreadMessage))), () => setLive([]));
   }, [ok, personnelId]);
-  async function send(text: string): Promise<SendResult> {
+  async function send(text: string, onLate?: (r: 'refused' | 'failed') => void): Promise<SendResult> {
     const body = text.trim();
     if (!body) return 'failed';
     const at = Date.now();
@@ -97,7 +94,8 @@ export function useThread(personnelId: string, side: 'staff' | 'member', enabled
     if (!db || !auth?.currentUser?.email) return 'failed';
     const email = auth.currentUser.email;
     return sendOutcome(addDoc(collection(db, 'threads', personnelId, 'messages'),
-      side === 'staff' ? { from: 'staff', text: body, at, byEmail: email, byName: currentDirectorName() ?? 'The office' } : { from: 'member', text: body, at }));
+      side === 'staff' ? { from: 'staff', text: body, at, byEmail: email, byName: (currentDirectorName() ?? 'The office').slice(0, 120) } : { from: 'member', text: body, at }),
+    'Message', onLate);
   }
   return { messages: fixtures ? fx : live, send };
 }

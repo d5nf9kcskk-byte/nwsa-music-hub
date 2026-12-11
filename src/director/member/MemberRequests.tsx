@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Inbox, Send } from 'lucide-react';
 import { serviceLabel, useMyRequests } from '../hooks/useMemberRequests';
-import type { SendResult } from '../office/officeCore';
+import { TAX_ID_WORDS, hasTaxId, type SendResult } from '../office/officeCore';
 import type { CalendarEvent, RepertoirePiece } from '../types';
 
 /**
@@ -11,12 +11,15 @@ import type { CalendarEvent, RepertoirePiece } from '../types';
  * (staff Musician view) shows the list and no form: it writes nothing.
  */
 const STATUS: Record<string, string> = { pending: 'Waiting', approved: 'Approved', declined: 'Declined' };
-const ANSWER: Record<SendResult, string> = {
+const ANSWER: Record<SendResult | 'taxId' | 'late', string> = {
   sent: 'Sent. The office will answer here and in your messages.',
   queued: 'Saved on this device. It will send when you are back online.',
   refused: 'The Hub did not accept this. Sign out and sign in again, then try once more.',
   failed: 'That did not send. Check your connection and try again.',
+  taxId: TAX_ID_WORDS,
+  late: 'Your last request did not go through, so it is back in the form. Send it again.',
 };
+const WARN = new Set(['refused', 'failed', 'taxId', 'late']);
 
 export function MemberRequests({ personnelId, personnelName, calls, pieces, preview, mutedStyle }: {
   personnelId: string; personnelName: string; calls: CalendarEvent[]; pieces: RepertoirePiece[]; preview?: boolean;
@@ -27,7 +30,7 @@ export function MemberRequests({ personnelId, personnelName, calls, pieces, prev
   const [pick, setPick] = useState('');
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState<SendResult | null>(null);
+  const [sent, setSent] = useState<keyof typeof ANSWER | null>(null);
 
   const pieceIds = new Set(calls.flatMap(e => e.pieceIds ?? []));
   const myPieces = pieces.filter(p => pieceIds.has(p.id) && !p.tacet); // a tacet placeholder has no part to ask for
@@ -39,8 +42,14 @@ export function MemberRequests({ personnelId, personnelName, calls, pieces, prev
 
   async function submit() {
     if (!chosen) return;
+    // A request is kept until the after-concert cleanup; a tax number never goes in one.
+    if (hasTaxId(note)) { setSent('taxId'); return; }
     setSending(true);
-    const result = await send({ kind, label: chosen.label, note, ...(kind === 'timeOff' ? { eventId: chosen.id } : { pieceId: chosen.id }) }).catch((): SendResult => 'failed');
+    const was = { kind, pick, note };
+    // A request that waited on this device and was refused later comes back into the form.
+    const onLate = () => { setKind(was.kind); setPick(was.pick); setNote(was.note); setSent('late'); };
+    const result = await send({ kind, label: chosen.label, note, ...(kind === 'timeOff' ? { eventId: chosen.id } : { pieceId: chosen.id }) }, onLate)
+      .catch((): SendResult => 'failed');
     setSending(false);
     if (result === 'sent' || result === 'queued') { setPick(''); setNote(''); }
     setSent(result);
@@ -77,13 +86,13 @@ export function MemberRequests({ personnelId, personnelName, calls, pieces, prev
               </select>
               <label htmlFor="m-req-note" style={mutedStyle}>{kind === 'timeOff' ? 'Note (optional)' : 'What do you need?'}</label>
               <textarea id="m-req-note" className="dir-input" rows={3} maxLength={1000} style={field} value={note}
-                onChange={e => setNote(e.target.value)}
+                onChange={e => { setNote(e.target.value); if (sent === 'taxId') setSent(null); }}
                 placeholder={kind === 'timeOff' ? 'Why, and anything the office should know' : 'For example: a clean copy, the second part, a bowed copy'} />
               <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!ready || sending} onClick={() => void submit()}>
                 <Send size={14} /> {sending ? 'Sending…' : 'Send request'}
               </button>
-              <p role={sent === 'refused' || sent === 'failed' ? 'alert' : 'status'}
-                style={{ ...mutedStyle, marginTop: 6, ...(sent === 'refused' || sent === 'failed' ? { color: 'var(--dir-danger)' } : {}) }}>
+              <p role={sent && WARN.has(sent) ? 'alert' : 'status'}
+                style={{ ...mutedStyle, marginTop: 6, ...(sent && WARN.has(sent) ? { color: 'var(--dir-danger)' } : {}) }}>
                 {sent ? ANSWER[sent] : 'Sending a request emails the office.'}
               </p>
             </>

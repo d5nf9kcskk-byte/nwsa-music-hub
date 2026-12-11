@@ -2,7 +2,11 @@
  * Pins the screens' small rules (#messages). Run:
  *   node --experimental-strip-types src/director/office/officeCore.selfcheck.ts
  */
-import { DAILY_MAIL_CAP, hasTaxId, memberUnread, previewReach, readStamp, sectionSlug, linkOk, staffUnread, tally, type ThreadSummary } from './officeCore.ts';
+import { readFileSync } from 'node:fs';
+import {
+  DAILY_MAIL_CAP, clearDrafts, hasTaxId, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, sectionSlug, settleSend, linkOk, staffUnread, tally,
+  type ThreadSummary,
+} from './officeCore.ts';
 import { DAILY_CAP, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg); }
@@ -41,4 +45,44 @@ assert(DAILY_MAIL_CAP === DAILY_CAP, 'the Write screen states the function\'s ow
 // A message box refuses a Social Security or bank-style number, and only that.
 for (const yes of ['123-45-6789', 'my ssn is 123456789.', 'acct 123 45 6789']) assert(hasTaxId(yes), `refuses "${yes}"`);
 for (const no of ['call me at 305-555-1234', '3055551234', 'Miami FL 33133-1234', '12345678', 'Dec 12, 7:30 PM', '123-456789', '1234567890']) assert(!hasTaxId(no), `lets "${no}" through`);
+const src = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+// Every box whose words are kept (thread, broadcast, request, the answer to one) refuses one on submit.
+assert(/if \(hasTaxId\(text\)\)/.test(src('./ThreadPanel.tsx')), 'the message box refuses a tax number');
+assert(/if \(hasTaxId\(`\$\{subject\}\\n\$\{body\}`\)\)/.test(src('./OfficeView.tsx')), 'Write to players refuses a tax number in the subject or body');
+assert(/if \(hasTaxId\(note\)\)/.test(src('../member/MemberRequests.tsx')), 'a player\'s request note refuses a tax number');
+assert(/if \(hasTaxId\(note\)\)/.test(src('../requests/MemberRequestsView.tsx')), 'the office\'s answer note refuses a tax number');
+
+// A send that waited on this device and is refused later is heard, not lost.
+{
+  const late: string[] = [];
+  const reject = (code: string) => Object.assign(new Error(code), { code });
+  let fail!: (e: unknown) => void;
+  const pending = new Promise((_, no) => { fail = no; });
+  const queued = await settleSend(pending, async () => 'queued', r => late.push(r));
+  fail(reject('permission-denied'));
+  await new Promise(r => setTimeout(r, 0));
+  assert(queued === 'queued' && late.join() === 'refused', `a queued write refused later reaches onLate: ${queued} ${late}`);
+  const refused = await settleSend(Promise.reject(reject('permission-denied')), w => w.then(() => 'saved' as const), r => late.push(`now-${r}`));
+  const failed = await settleSend(Promise.reject(reject('unavailable')), w => w.then(() => 'saved' as const), r => late.push(`now-${r}`));
+  const sent = await settleSend(Promise.resolve(), w => w.then(() => 'saved' as const), r => late.push(`now-${r}`));
+  assert(refused === 'refused' && failed === 'failed' && sent === 'sent' && late.length === 1, 'an answer in time is the press\'s own, and onLate stays quiet');
+  assert(/settleSend\(write, whenQueued, r => \{ reportWriteError\(/.test(src('./useOffice.ts')), 'the late failure also reaches the staff tray');
+}
+
+// Sign-out forgets every unsent draft, and the boxes keep their drafts under those keys.
+{
+  const m = new Map([[msgDraftKey('p1'), 'hi'], [officeDraftKey('p2'), 'yo'], ['hub.memberUid', 'u'], ['other', 'x']]);
+  const store = { get length() { return m.size; }, key: (i: number) => [...m.keys()][i] ?? null, removeItem: (k: string) => { m.delete(k); } };
+  clearDrafts(store);
+  assert([...m.keys()].join() === 'hub.memberUid,other', `drafts are cleared and nothing else: ${[...m.keys()]}`);
+  assert(src('./MemberMessages.tsx').includes('draftKey={msgDraftKey(') && src('./OfficeView.tsx').includes('draftKey={officeDraftKey('), 'the boxes keep drafts under the keys sign-out clears');
+}
+
+// An answered request is a record: neither the rules nor the hook delete one.
+{
+  const rules = src('../../../firestore.rules');
+  const block = rules.slice(rules.indexOf('match /memberRequests/{doc}'), rules.indexOf('function memberRequestOk'));
+  assert(/allow delete: if isStaff\(\) && resource\.data\.status == 'pending';/.test(block), 'the rules delete only a waiting request');
+  assert(/async function remove\(r: MemberRequest\) \{\s*if \(r\.status !== 'pending'\) return;/.test(src('../hooks/useMemberRequests.ts')), 'the hook deletes only a waiting request');
+}
 console.log('officeCore self-check: all pass');

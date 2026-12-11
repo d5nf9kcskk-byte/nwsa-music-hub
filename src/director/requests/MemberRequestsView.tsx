@@ -5,6 +5,7 @@ import { useEvents } from '../hooks/useEvents';
 import { usePersonnel } from '../hooks/usePersonnel';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { fmtAt as fmtWhen } from '../office/useOffice';
+import { TAX_ID_WORDS, hasTaxId } from '../office/officeCore';
 import { orgClock } from '../../shared/memberView';
 import { ORG } from '../../org';
 import type { DirNavigate } from '../types-nav';
@@ -42,12 +43,15 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
   const [answering, setAnswering] = useState<{ id: string; status: 'approved' | 'declined' } | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [taxId, setTaxId] = useState(false);
 
   // Time off from a service today goes first: it is the one that cannot wait.
   const waiting = requests.filter(r => r.status === 'pending').sort((a, b) => Number(isToday(b)) - Number(isToday(a)));
   const shown = show === 'waiting' ? waiting : requests.filter(r => r.status !== 'pending');
 
   async function answer(r: MemberRequest, status: 'approved' | 'declined') {
+    // The note goes to the player's thread, which cannot be deleted.
+    if (hasTaxId(note)) { setTaxId(true); return; }
     setBusy(true);
     try {
       if (await decide(r, status, note, about(r))) { setAnswering(null); setNote(''); }
@@ -93,17 +97,18 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
                   {box === 'approved' && r.kind === 'part' && ' Approving does not post a part: assign it in Personnel, under the concert’s Parts.'}
                 </label>
                 <textarea id={`note-${r.id}`} className="dir-input" rows={3} maxLength={1000} value={note}
-                  onChange={e => setNote(e.target.value)} autoFocus style={{ width: '100%', marginBottom: 8 }}
+                  onChange={e => { setNote(e.target.value); setTaxId(false); }} autoFocus style={{ width: '100%', marginBottom: 8 }}
                   placeholder={box === 'declined' ? 'Why not, and what to do instead' : 'Anything they should know'} />
+                {taxId && <p role="alert" className="dir-msg-meta" style={{ color: 'var(--dir-danger)' }}>{TAX_ID_WORDS}</p>}
               </div>
             )}
             <div className="dir-msg-actions">
               {r.status === 'pending' && !box && (
                 <>
-                  <button className="dir-tool-btn" onClick={() => { setAnswering({ id: r.id, status: 'approved' }); setNote(''); }}>
+                  <button className="dir-tool-btn" onClick={() => { setAnswering({ id: r.id, status: 'approved' }); setNote(''); setTaxId(false); }}>
                     <CheckCircle2 size={15} /> {r.kind === 'timeOff' ? 'Approve and mark excused…' : 'Approve…'}
                   </button>
-                  <button className="dir-tool-btn" onClick={() => { setAnswering({ id: r.id, status: 'declined' }); setNote(''); }}>
+                  <button className="dir-tool-btn" onClick={() => { setAnswering({ id: r.id, status: 'declined' }); setNote(''); setTaxId(false); }}>
                     <X size={15} /> Decline…
                   </button>
                 </>
@@ -124,7 +129,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
               {/* An answered request stays: the player was told, and an approval's Excused mark is on the roll. */}
               {r.status === 'pending' && (
                 <button className="dir-tool-btn dir-msg-delete"
-                  onClick={() => { if (window.confirm('Delete this request permanently?')) void remove(r.id); }}>
+                  onClick={() => { if (window.confirm('Delete this request permanently?')) void remove(r); }}>
                   <Trash2 size={15} /> Delete
                 </button>
               )}
