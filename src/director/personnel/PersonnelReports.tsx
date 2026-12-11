@@ -1,15 +1,16 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { downloadCsv } from '../attendance/attendanceCsv';
 import { printViaPopup } from '../../shared/printPopup';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
 import { ORG } from '../../org';
-import { formatDate, todayStr } from '../utils';
+import { formatDate, formatTime, todayStr } from '../utils';
 import { lastFirst } from '../../shared/personName';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact } from '../types';
 import { byScoreSectionSeat, sectionIsInstrument, seatLabel } from './personnelOrder';
-import { payrollCsv, rosterCsv } from './personnelCsv';
+import { payrollCsv, rosterCsv, form1099Csv, paymentYears } from './personnelCsv';
+import { dayOfCalls } from './concertRoster';
 
 /**
  * What a personnel manager takes away (#personnel): the payroll sheet and the
@@ -20,7 +21,7 @@ import { payrollCsv, rosterCsv } from './personnelCsv';
 
 /** A roster row as the concert seats it: `principal` is this concert's mark. */
 type Row = Personnel & { principal?: true };
-type Concert = Pick<CalendarEvent, 'title' | 'date'>;
+type Concert = Pick<CalendarEvent, 'title' | 'date'> & Partial<Pick<CalendarEvent, 'location' | 'venueAddress' | 'callTime' | 'startTime' | 'dress'>>;
 
 interface Props {
   /** The people to print and list: the picked concert's players, or everyone active on the roster. */
@@ -33,7 +34,57 @@ interface Props {
   events: Pick<CalendarEvent, 'id' | 'title'>[];
   /** The picked concert; null on the whole roster. */
   concert: Concert | null;
+  /** Owner or Admin (runsTheOffice): the 1099 file reads every payment. */
+  office: boolean;
+  /** The 1099 file's view: every payment, every player (Inactive too), every contract. */
+  allPayments: Payment[];
+  allPeople: Pick<Personnel, 'id' | 'name'>[];
+  allContracts: Contract[];
+  /** Every event, for the day-of list's calls on the concert's day. */
+  allEvents: CalendarEvent[];
   onClose: () => void;
+}
+
+/** The day-of call list (#day-of-list): who is called that day, their phone,
+ *  and when each of their calls is. Staff only; it carries phone numbers. */
+export function DayOfList({ people, contacts, calls, concert }: {
+  people: Personnel[]; contacts: Record<string, PersonnelContact>;
+  calls: ReturnType<typeof dayOfCalls>; concert: Concert;
+}) {
+  const at = (t?: string) => (t ? formatTime(t) : 'time to be set');
+  return (
+    <section className="signup-sheet pers-print">
+      <header className="signup-sheet-head">
+        <div className="signup-sheet-org">{ORG.orgFullName}</div>
+        <h1>Day-of call list: {concertLine(concert)}</h1>
+        <p>
+          {[concert.location, concert.venueAddress].filter(Boolean).join(', ')}
+          {concert.callTime ? ` · Call ${formatTime(concert.callTime)}` : ''}
+          {concert.startTime ? ` · Starts ${formatTime(concert.startTime)}` : ''}
+          {concert.dress ? ` · Dress: ${concert.dress}` : ''}
+        </p>
+        {ORG.dayOfPhone && <p>On the day, call {ORG.dayOfPhone.name}: {ORG.dayOfPhone.phone}</p>}
+      </header>
+      <table className="pers-print-table">
+        <thead>
+          <tr><th className="pers-print-seat">Chair</th><th className="pers-print-name">Name</th><th>Phone</th><th>Calls that day</th></tr>
+        </thead>
+        {bySection(people).map(g => (
+          <tbody key={g.section}>
+            <tr><th colSpan={4} className="pers-print-caption">{g.section}</th></tr>
+            {g.people.map(p => (
+              <tr key={p.id}>
+                <td className="pers-print-seat">{seatLabel(p)}</td>
+                <td className="pers-print-name">{lastFirst(p.name)}{p.status === 'SubList' ? ' (sub)' : ''}</td>
+                <td>{contacts[p.id]?.phone || 'No phone on file'}</td>
+                <td>{(calls.get(p.id) ?? []).map(c => `${c.title}, ${at(c.time)}`).join('; ') || 'No call that day'}</td>
+              </tr>
+            ))}
+          </tbody>
+        ))}
+      </table>
+    </section>
+  );
 }
 
 const concertLine = (c: Concert) => `${c.title || 'Concert'}, ${formatDate(c.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}`;
@@ -116,12 +167,18 @@ export function SeatingList({ people, concert = null }: { people: Row[]; concert
   );
 }
 
-export function PersonnelReports({ people, contacts, contracts, payments, events, concert, onClose }: Props) {
+export function PersonnelReports({ people, contacts, contracts, payments, events, concert, office, allPayments, allPeople, allContracts, allEvents, onClose }: Props) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   const signInRef = useRef<HTMLDivElement>(null);
   const seatingRef = useRef<HTMLDivElement>(null);
+  const dayOfRef = useRef<HTMLDivElement>(null);
   // Players only: anyone with a section or an instrument. Conductor and staff are not on a stand.
   const players = people.filter(p => p.section || p.instrument);
+  // The 1099s go out by Jan 31 for the year before: open on last year while it has payments.
+  const years = paymentYears(allPayments);
+  const lastYear = String(Number(todayStr().slice(0, 4)) - 1);
+  const [year, setYear] = useState(years.includes(lastYear) ? lastYear : years[0] ?? todayStr().slice(0, 4));
+  const calls = concert ? dayOfCalls(players.map(p => p.id), allContracts, allEvents, concert.date) : null;
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
@@ -157,12 +214,35 @@ export function PersonnelReports({ people, contacts, contracts, payments, events
               <button className="dir-tool-btn" onClick={() => seatingRef.current && printViaPopup(`${ORG.brandName} seating`, seatingRef.current.outerHTML)}>
                 <Printer size={14} /> Seating list
               </button>
+              {concert && (
+                <button className="dir-tool-btn" onClick={() => dayOfRef.current && printViaPopup(`${ORG.brandName} day-of call list`, dayOfRef.current.outerHTML)}>
+                  <Printer size={14} /> Day-of call list
+                </button>
+              )}
             </div>
+            {concert && <p className="dir-field-hint">The day-of call list has every player's phone number and their calls that day. Keep it private.</p>}
           </div>
+          {office && (
+            <div className="dir-detail-section">
+              <div className="dir-detail-section-title">1099s</div>
+              <p className="dir-field-hint">
+                One row per player paid in the year, by the date each payment was made, whatever concert it was for: name, mailing address, W-9, the year's total, and every payment. The Hub holds no tax numbers, so add those from the W-9s. Keep the file private.
+              </p>
+              <div className="dir-contract-actions">
+                <select className="dir-select" aria-label="Year" value={year} onChange={e => setYear(e.target.value)}>
+                  {(years.length ? years : [year]).map(y => <option key={y} value={y}>{y}</option>)}
+                </select>
+                <button className="dir-tool-btn" onClick={() => downloadCsv(`1099-payments-${year}.csv`, form1099Csv(year, allPayments, contacts, allPeople, allContracts))}>
+                  <Download size={14} /> Payments for {year}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
         <div className="dir-signup-print-host" aria-hidden="true">
           <div ref={signInRef}><SignInSheet people={players} concert={concert} /></div>
           <div ref={seatingRef}><SeatingList people={players} concert={concert} /></div>
+          {concert && calls && <div ref={dayOfRef}><DayOfList people={players} contacts={contacts} calls={calls} concert={concert} /></div>}
         </div>
       </div>
     </div>

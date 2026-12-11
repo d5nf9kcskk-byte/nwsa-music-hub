@@ -1,6 +1,6 @@
 import './personnel.css';
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { UserPlus, Users, FileText, ClipboardList, Upload, Download, Check, DollarSign, AtSign } from 'lucide-react';
+import { UserPlus, Users, FileText, ClipboardList, Upload, Download, Check, DollarSign, AtSign, ChevronDown, ChevronUp } from 'lucide-react';
 import { collection, deleteField, doc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
@@ -37,9 +37,9 @@ import { calledIds, contractCovers, draftBlocksInvite, isRollMark } from './pers
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
-import { contractLabel, contractReadyLine, playerSeats, withPrincipals } from '../../shared/memberView';
+import { contractLabel, contractReadyLine, playerSeats, withPrincipals, withConcertChairs } from '../../shared/memberView';
 import { PartsView } from './PartsView';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, type SectionCard, type SeatRow } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, type SectionCard, type SeatRow } from './concertRoster';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
 import { partChangesFor } from './partAssignment';
@@ -110,7 +110,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const { templates, addTemplate, updateTemplate, deleteTemplate } = useContractTemplates();
   const { members, invite, remove: removeSignIn } = useMemberEntries();
   const { directors: staffList } = useDirectors();
-  const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, linkSheet } = useConcertPersonnel();
+  const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, setConcertChair, copySetup, linkSheet } = useConcertPersonnel();
   /** Owner or Admin. The Personnel role may not invite, see sign-ins or link
    *  the sheet (firestore.rules), so none of that is offered to it. */
   const office = runsTheOffice(useCurrentDirector());
@@ -129,6 +129,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const saidYes = useMemo(() => new Set(cdoc?.saidYes ?? []), [cdoc]);
   /** Extra seats on this concert (#doubling): Missy on Piccolo also on Flute. */
   const doubles = useMemo(() => cdoc?.doubles ?? [], [cdoc]);
+  /** A concert with no setup yet can start from the last one's (#copy-concert). */
+  const copyFrom = useMemo(() => (concert && !hasSetup(cdoc) ? lastSetup(concertDocs, concerts, concert) : undefined), [concert, cdoc, concertDocs, concerts]);
 
   const [filter, setFilter] = useState<Filter>('all');
   /** "Players | Parts" on a concert (#part-assignment). */
@@ -146,6 +148,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [reportsOpen, setReportsOpen] = useState(false);
+  /** On a phone the tools and the summary fold behind one Tools button (personnel.css). */
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [attendanceOpen, setAttendanceOpen] = useState(Boolean(initialEventId));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const openContract = openContractId != null ? contracts.find(c => c.id === openContractId) ?? null : null;
@@ -187,9 +191,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const unpaid = (pid: string) => Boolean(concertContract(pid)) && owed(pid) !== 0;
   const pool = personnel.filter(p => called ? called.has(p.id) : filter === 'archived' ? p.status === 'Inactive' : p.status !== 'Inactive');
   const rosterSections = personnel.filter(p => p.status !== 'Inactive').map(p => p.section ?? '');
-  // This concert's principals take chair 1 (#section-principal): the seats every
-  // concert view shows. The roster itself (`pool`, `personnel`) is never moved.
-  const led = concert ? withPrincipals(pool, doubles, cdoc?.principals) : { people: pool, doubles };
+  // A chair for this concert only (#concert-chair), then this concert's principals
+  // take chair 1 (#section-principal): the seats every concert view shows. The
+  // roster itself (`pool`, `personnel`) is never moved.
+  const led = concert ? withPrincipals(withConcertChairs(pool, cdoc?.chairs), doubles, cdoc?.principals) : { people: pool, doubles };
   // A player who doubles has a row in each section; the people count stays `pool`.
   const cards = sectionCards(concert ? seatRows(led.people, led.doubles) : pool, concert ? cdoc?.sections : undefined, concert ? rosterSections : []);
   const sectionNames = cards.map(c => c.name).filter(Boolean);
@@ -238,7 +243,13 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     if (id && called?.has(id)) return `${displayName(same[0].name)} is already on this concert. To put them in ${card.name} too, open their card and use “Also plays in”.`;
     if (id) {
       const p = same[0];
-      await updatePersonnel(id, withDeletes({ section: card.name, seat, ...(p.status === 'Inactive' ? { status: 'SubList' as const } : {}) }));
+      // On a concert they sit here for this concert only (#concert-chair): their
+      // usual section and chair stay as they are. On the whole roster, it is a move.
+      if (!concert) await updatePersonnel(id, withDeletes({ section: card.name, seat, ...(p.status === 'Inactive' ? { status: 'SubList' as const } : {}) }));
+      else {
+        if (p.status === 'Inactive') await updatePersonnel(id, { status: 'SubList' });
+        if (p.section !== card.name || p.seat !== seat) await setConcertChair(concert.id, id, { section: card.name, seat });
+      }
       if (email && !contacts[id]?.email) await savePersonnelContact(id, { email });
     } else {
       id = await addPersonnel({ name, status: 'Contracted', section: card.name, ...(seat != null ? { seat } : {}), ensembleIds: concert?.ensembleIds ?? [] });
@@ -246,7 +257,9 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       if (email) await savePersonnelContact(id, { email });
     }
     if (concert && cents != null) await addContract(concertContractData({ name, section: card.name, seat }, id, cents));
-    return same.length === 1 ? `${displayName(same[0].name)} was on the roster, and is now in ${card.name}.` : '';
+    return same.length === 1
+      ? `${displayName(same[0].name)} was on the roster, and is now in ${card.name}${concert && same[0].section !== card.name ? ' for this concert. Their usual chair stays as it is' : ''}.`
+      : '';
   }
 
   /** The chair a newcomer to this section takes on this screen: the lowest
@@ -332,6 +345,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
   const open = openId ? personnel.find(p => p.id === openId) ?? null : null;
   const openCC = open ? concertContract(open.id) : undefined;
+  /** Their chair on this concert only (#concert-chair), if staff gave one. */
+  const concertChair = open && concert ? cdoc?.chairs?.find(c => c.personnelId === open.id) : undefined;
   // With a concert picked, Mark as sent means that concert's contracts, never a later concert's draft.
   const selectedDrafts = [...selected].map(id => (concert ? concertContract(id) : [...(contractsByPerson[id] ?? [])].filter(c => c.status !== 'Void').sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0]))
     .filter((c): c is Contract => c?.status === 'Draft');
@@ -366,7 +381,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             <option value={ROSTER}>Whole roster (every player, any concert)</option>
           </select>
         </label>
-        <div className="pm-tools">
+        <button className="dir-tool-btn pm-tools-toggle" aria-expanded={toolsOpen} onClick={() => setToolsOpen(o => !o)}>
+          {toolsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />} Tools
+        </button>
+        <div className={`pm-tools${toolsOpen ? ' open' : ''}`}>
           <button className="dir-tool-btn" onClick={() => setAttendanceOpen(true)}><ClipboardList size={15} /> Attendance</button>
           {personnel.length > 0 && <button className="dir-tool-btn" onClick={() => setReportsOpen(true)}><Download size={15} /> Reports</button>}
           <button className="dir-tool-btn" onClick={() => setImportOpen(true)}><Upload size={15} /> Import</button>
@@ -375,7 +393,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       </div>
 
       {tiles && !partsOn && (
-        <div className="pm-tiles">
+        <div className={`pm-tiles${toolsOpen ? ' open' : ''}`}>
           <div className="pm-tile"><b>{tiles.seated}</b><span>on this concert</span></div>
           <div className="pm-tile"><b>{tiles.yes}/{tiles.seated}</b><span>said yes</span></div>
           <div className="pm-tile">
@@ -390,9 +408,19 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         </div>
       )}
 
+      {!partsOn && concert && copyFrom && (
+        <div className="pm-sheet">
+          <span>
+            Nothing set up for this concert yet. Copy the sections, chairs needed, principals, chairs for that concert only and part assignments from <b>{copyFrom.concert.title || 'Concert'}, {formatDate(copyFrom.concert.date, { month: 'short', day: 'numeric', year: 'numeric' })}</b>? Contracts, who said yes and payments are not copied.
+          </span>
+          <button className="dir-tool-btn" onClick={() => void copySetup(concert.id, copiedSetup(copyFrom.doc, concertPieces(pieces, concert).map(p => p.id)))}>Copy from last concert</button>
+        </div>
+      )}
+
       {!partsOn && concert && office && (
         <SheetLink
           key={concert.id}
+          folded={!toolsOpen}
           link={sheetLinks.find(l => l.id === `concertRoster__${concert.id}`)}
           onLink={tab => linkSheet(concert.id, tab)}
         />
@@ -537,6 +565,17 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           sections={sectionNames}
           parts={concert ? partsFor(pieces, concert, playerSeats(led.people.find(p => p.id === open.id) ?? open, led.doubles.filter(d => d.personnelId === open.id)), { holders: cdoc?.partHolders, personnelId: open.id }) : []}
           concertSeat={(led.people.find(p => p.id === open.id) ?? open).seat}
+          concertChair={concertChair}
+          onUsualChair={() => { if (concert) void setConcertChair(concert.id, open.id, null); }}
+          onConcertChair={patch => {
+            if (!concert || !concertChair) return;
+            // A new section takes its next free chair on this concert, as on the roster.
+            const section = patch.section ?? concertChair.section;
+            const seat = patch.section != null
+              ? seatIn(section, (cards.find(c => c.name === section)?.people ?? []).filter(p => p.id !== open.id || p.extraSeat != null))
+              : patch.seat;
+            void setConcertChair(concert.id, open.id, { section, ...(seat != null ? { seat } : {}) });
+          }}
           principalOf={concert ? (cdoc?.principals ?? []).filter(x => x.personnelId === open.id).map(x => x.section) : []}
           onPrincipal={(section, on) => { if (concert) void setPrincipal(concert.id, section, on ? open.id : null); }}
           extraSeats={concert ? doubles.filter(d => d.personnelId === open.id) : []}
@@ -561,6 +600,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             void (openCC.status === 'Draft' ? deleteContract(openCC.id) : voidContract(openCC.id));
             void setSaidYes(concert.id, open.id, false);
             if (doubles.some(d => d.personnelId === open.id)) void saveDoubles(concert.id, doubles.filter(d => d.personnelId !== open.id));
+            if (concertChair) void setConcertChair(concert.id, open.id, null);
           }}
           onMarkPaid={() => {
             // Only an agreed contract takes a payment (takesPayment).
@@ -626,6 +666,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           contacts={contacts}
           contracts={concert ? contracts.filter(c => c.eventIds?.includes(concert.id) || pool.some(p => concertContract(p.id)?.id === c.id)) : contracts}
           payments={payments} events={events} concert={concert}
+          office={office} allPayments={payments} allPeople={personnel} allContracts={contracts} allEvents={events}
           onClose={() => setReportsOpen(false)}
         />
       )}
@@ -735,7 +776,7 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag
           const status = concert && !p.extraSeat ? statusOf(p.id) : undefined;
           return (
             <li key={`${p.id}#${p.extraSeat ?? 1}`} className={`pm-row ${openId === p.id ? 'sel' : ''}`}>
-              <input type="checkbox" className="pers-tick" checked={selected.has(p.id)} aria-label={`Select ${displayName(p.name)}`} onChange={() => onToggle(p.id)} />
+              <label className="pm-tick"><input type="checkbox" className="pers-tick" checked={selected.has(p.id)} aria-label={`Select ${displayName(p.name)}`} onChange={() => onToggle(p.id)} /></label>
               <button className="pm-row-btn" onClick={() => onOpen(p.id)}>
                 <span className="pm-seat">{p.seat ?? '–'}</span>
                 <span className="pm-name">{lastFirst(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal ? <small className="pm-principal"> · Principal</small> : null}</span>
@@ -805,8 +846,10 @@ function AddRow({ concert, section, usualFeeCents, names, onAdd, onDone }: {
  *  each other up to date (functions/src/sheetPush.ts). The sheet must be
  *  shared, as an Editor, with the Hub's service account, and carry the
  *  workbook script (docs/aiso-sheet-sync.gs) for its edits to reach the Hub. */
-function SheetLink({ link, onLink }: {
+function SheetLink({ link, onLink, folded }: {
   link?: SheetLinkDoc;
+  /** On a phone the link folds under Tools, unless its sync has a problem to show. */
+  folded?: boolean;
   onLink: (tab: { spreadsheetId: string; sheetId: number } | null) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -816,9 +859,10 @@ function SheetLink({ link, onLink }: {
   // The tab on screen is the one after '#'; '?gid=' can still name the tab the sheet opened on.
   const gid = (/#(?:.*&)?gid=(\d+)/.exec(url) ?? /[?&]gid=(\d+)/.exec(url))?.[1];
   const status = link?.sync;
+  const fold = folded && status?.ok !== false ? ' pm-folded' : '';
   const when = status ? new Date(status.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   if (link && !open) return (
-    <div className="pm-sheet">
+    <div className={`pm-sheet${fold}`}>
       <span><b>Linked to a Google Sheet</b>{status?.tab ? ` (tab “${status.tab}”)` : ''}. {status ? <span className={status.ok ? '' : 'pm-sheet-bad'}>{status.ok ? '' : 'Problem: '}{when}: {status.note}</span> : 'Waiting for the first sync.'}</span>
       {unlinking ? (
         <span className="pm-sheet-ask" role="alertdialog" aria-label="Unlink the sheet">
@@ -839,7 +883,7 @@ function SheetLink({ link, onLink }: {
       )}
     </div>
   );
-  if (!open) return <div className="pm-sheet"><button className="dir-tool-btn" onClick={() => setOpen(true)}>Link the personnel sheet</button></div>;
+  if (!open) return <div className={`pm-sheet${fold}`}><button className="dir-tool-btn" onClick={() => setOpen(true)}>Link the personnel sheet</button></div>;
   return (
     <form className="pm-sheet pm-sheet-form" onSubmit={e => { e.preventDefault(); if (spreadsheetId && gid) { void onLink({ spreadsheetId, sheetId: Number(gid) }); setOpen(false); setUrl(''); } }}>
       <input className="dir-input" placeholder="Paste the tab's address" aria-label="The tab's address" value={url} onChange={e => setUrl(e.target.value)} autoFocus />

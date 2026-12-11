@@ -20,7 +20,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { ContractPrintSheet, PaymentsSection } from './ContractSheet.tsx';
-import { PayTab, type PlayerCardProps } from './PlayerCard.tsx';
+import { PayTab, PlayerCard, type PlayerCardProps } from './PlayerCard.tsx';
 import { markPaidQuestion, noPaymentNote, removePaymentQuestion, takesPayment } from './contractMoney.ts';
 import { BLANK, STARTER_TEMPLATES, contractQuestion, dressWording, needsAgreement, resolveContractTokens, signedAtText, termText } from './contractTerms.ts';
 import type { CalendarEvent, Contract, Payment, Personnel } from '../types.ts';
@@ -56,7 +56,7 @@ const BASE: Contract = {
 const render = (c: Contract) => renderToStaticMarkup(<ContractPrintSheet contract={c} />);
 /** Visible words only — tags out, entities back to characters. */
 const textOf = (html: string) =>
-  html.replace(/<[^>]+>/g, ' ')
+  html.replace(/<wbr\s*\/?>/g, '').replace(/<[^>]+>/g, ' ')
     .replace(/&#x27;|&apos;/g, "'").replace(/&quot;/g, '"')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/\s+/g, ' ').trim();
@@ -383,6 +383,26 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
     'the staff sheet shows the same calls and prints them');
   const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
   assert(/events=\{eventsLoading \? undefined : events\}/.test(mgr), 'the staff sheet gets the calendar once it has loaded');
+}
+
+// ── A chair for this concert only (#concert-chair): with one set, the card's
+// Section and Chair show and change THAT chair, and say so; the roster's own
+// section and chair are named, not edited ──
+{
+  const noop = () => {};
+  const card = (concertChair?: { section: string; seat?: number }) => textOf(renderToStaticMarkup(
+    <PlayerCard {...({ person: { id: 'p1', name: 'Chen, Grace', section: 'Flute', seat: 1, status: 'Contracted' }, contact: null, signIns: [], office: true,
+      concert: { id: 'e1', date: '2027-01-03', title: 'Winter' }, contract: null, contracts: [], payments: [], extraSeats: [], parts: [], principalOf: [], sections: ['Flute', 'Piccolo'],
+      partChanges: 0, eventTitle: () => undefined, reachNote: () => null, concertChair, onUsualChair: noop, onConcertChair: noop, onClose: noop } as unknown as PlayerCardProps)} />));
+  const here = card({ section: 'Piccolo', seat: 2 });
+  assert(/Section on this concert/.test(here) && /Chair on this concert/.test(here) && /These two change this concert only\. Their usual chair stays Flute, chair 1 ?\./.test(here),
+    `with a concert chair the fields say they change this concert, and name the usual chair: ${here.slice(0, 300)}`);
+  const usual = card();
+  assert(!/on this concert|change this concert only/.test(usual) && /Section/.test(usual), 'without one they are the roster\'s Section and Chair');
+  const src = readFileSync(new URL('./PlayerCard.tsx', import.meta.url), 'utf8');
+  assert(/onChange=\{e => \(here \? props\.onConcertChair\(\{ section: e\.target\.value \}\) : props\.onSection\(e\.target\.value\)\)\}/.test(src)
+    && /onSave=\{v => \(here \? props\.onConcertChair\(\{ seat: v \? Number\(v\) : undefined \}\) : props\.onPerson\(\{ seat: v \? Number\(v\) : undefined \}\)\)\}/.test(src),
+    'a change to Section or Chair goes to the concert chair when one is set, and to the roster only when none is');
 }
 
 console.log('contractSheet.selfcheck: ok');

@@ -18,6 +18,8 @@
  *                   Storage members/parts/** is staff-only (#parts-guard).
  *   memberContractAccept  a player accepts their own Sent contract
  *                   (memberContractAccept.ts, #contract-accept).
+ *   replacePart     an Owner or Admin replaces a posted part's PDF and its
+ *                   sha256 on the piece (partReplace.ts, #part-replace).
  *   memberMailSend / memberMailStatus / officeMessageSent / memberRequestFiled
  *                   tracked broadcasts, their delivery status, the office
  *                   threads, and the office's alert when a player writes or
@@ -62,8 +64,9 @@ import { memberFromToken, memberLoginReceipt, playerEnded, PLAYER_ENDED } from '
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
-import { principalRows, servePart } from './memberPart.ts';
+import { MAX_PART_BYTES, principalRows, servePart } from './memberPart.ts';
 import { acceptContract } from './memberContractAccept.ts';
+import { replacePart as swapPart } from './partReplace.ts';
 import { handleEventChange, type PushDeps } from './pushSend.ts';
 import { memberDevices, playersCalled } from './memberPush.ts';
 import type { PushEventLike } from '../../src/shared/pushAlerts.ts';
@@ -430,6 +433,37 @@ export const memberPart = capped.onRequest(async (req, res) => {
     res.status(200).type('application/pdf').send(answer.bytes);
   } catch (err) {
     console.error('memberPart failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
+    refuse(500, 'That did not work on our side. Try again in a moment.');
+  }
+});
+
+/**
+ * Staff replace a posted part (#part-replace). POST the PDF's bytes
+ * (application/pdf), the part's Storage path in `X-Part-Path`, Bearer token
+ * of an Owner or Admin. replacePart (partReplace.ts) writes the file over the
+ * posted one and sets that part's sha256 on the piece. Answers
+ * { ok: true, sha256 } or { ok: false, message }.
+ */
+export const replacePart = capped.onRequest(async (req, res) => {
+  if (cors(req, res, 'Content-Type, Authorization, X-Part-Path')) return;
+  const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
+  if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
+  if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
+  // Too large by its own header: refused before the body is looked at.
+  if (Number(req.get('content-length') ?? 0) > MAX_PART_BYTES) { refuse(413, 'That file is over 9 MB, too large for players to open. Make it smaller and try again.'); return; }
+  const idToken = bearer(req);
+  if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
+  const staff = await getAuth().verifyIdToken(idToken).then(d => staffFromToken(d, loadDirector)).catch(() => null);
+  if (!staff) { refuse(401, 'Sign in again, then try.'); return; }
+  if (!isStaffDoc(staff.director)) { refuse(403, 'Only an Owner or Admin can replace a part.'); return; }
+  try {
+    const by = typeof staff.director?.name === 'string' && staff.director.name ? staff.director.name : 'Office';
+    const answer = await swapPart(getFirestore(), getStorage().bucket(), req.get('X-Part-Path'), (req as { rawBody?: Buffer }).rawBody, by);
+    if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
+    res.status(200).json({ ok: true, sha256: answer.sha256 });
+  } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === 'hub/busy') { refuse(409, 'Someone else is replacing this part right now. Try again in a moment.'); return; }
+    console.error('replacePart failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
     refuse(500, 'That did not work on our side. Try again in a moment.');
   }
 });

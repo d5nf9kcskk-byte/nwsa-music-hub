@@ -6,7 +6,9 @@ import { lastFirst } from '../../shared/personName';
 import { ORG } from '../../org';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { todayStr, addDays, formatDate, formatTimeRange } from '../utils';
-import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService } from './personnelOrder';
+import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp } from './personnelOrder';
+import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
+import { runsTheOffice } from '../scopedRoles';
 import type { Contract, Ensemble, Personnel, ServiceAttendanceStatus } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
 
@@ -66,7 +68,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
   const [from, setFrom] = useState(() => addDays(today, -WINDOW_BACK_DAYS));
   const [to, setTo] = useState(() => addDays(today, WINDOW_AHEAD_DAYS));
   const [everyone, setEveryone] = useState(false);
-  const { events, loading: eventsLoading } = useEvents({ from, to });
+  const { events, loading: eventsLoading, updateEvent } = useEvents({ from, to });
   // Every concert, not just this window's: a concert-only contract calls its
   // player to the rehearsals before that concert (calledIds), which may be
   // weeks past the window's end.
@@ -120,6 +122,17 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
 
   const n = (st: ServiceAttendanceStatus) => roster.filter(p => recordMap[p.id]?.status === st).length;
   const here = roster.filter(p => !recordMap[p.id] || recordMap[p.id].status === 'Late').length;
+
+  // "Roll taken" (#roll-stamp): who finished it and when, on the call itself.
+  const stamp = service ? rollStamp(service) : undefined;
+  // The stamp is written on the event, which only an Owner or Admin may
+  // change; Personnel take the roll and see the stamp, without the button.
+  const canFinish = runsTheOffice(useCurrentDirector());
+  async function finishRoll() {
+    if (!service) return;
+    const by = currentDirectorName();
+    await updateEvent(service.id, { rollTaken: withRollStamp(service, { at: Date.now(), by, byRole: currentDirectorRole() }) });
+  }
 
   return (
         <>
@@ -222,6 +235,18 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                       </Fragment>
                     );
                   })}
+                  {service && (
+                    <div className="dir-signup-qedit-row pers-roll-stamp">
+                      <span className="dir-field-hint">
+                        {stamp ? `Roll taken${stamp.by ? ` by ${stamp.by}` : ''}, ${markedAt(stamp.at)} · ${n('Absent')} absent` : canFinish ? 'Roll not finished yet.' : 'Roll not finished yet. An Owner or Admin finishes it.'}
+                      </span>
+                      {canFinish && (
+                        <button className="dir-btn dir-btn-primary" onClick={() => void finishRoll()}>
+                          {stamp ? 'Finish roll again' : 'Finish roll'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </>
