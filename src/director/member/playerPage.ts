@@ -89,10 +89,16 @@ export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents'
 export const signOutQuestion = (savedParts: number): string =>
   savedParts > 0 ? 'Sign out? Parts saved on this phone will be removed.' : 'Sign out?';
 
-/** The Hub answered and would not send a part. Its message is what the
- *  player reads; "check your internet" is only for a request that never got
- *  an answer (PART_NO_SIGNAL). */
-export class PartRefused extends Error {}
+/** A non-OK memberPart answer, carrying the Hub's words. A 5xx is the Hub
+ *  failing: a part kept on this device still opens (CLAUDE.md #parts-reader),
+ *  and with none the player reads the Hub's words. A 4xx is the Hub saying no
+ *  (PartRefused: not yours, not posted any more, too large, sign in again):
+ *  its words, and no saved-copy fallback. "Check your internet" is only for a
+ *  request that never got an answer (PART_NO_SIGNAL). */
+export class PartUnavailable extends Error {}
+export class PartRefused extends PartUnavailable {}
+export const partAnswerError = (status: number, body: unknown): PartUnavailable =>
+  status >= 400 && status < 500 ? new PartRefused(partRefusal(body)) : new PartUnavailable(partRefusal(body));
 export const PART_NO_SIGNAL = 'That part did not open. Check your internet, or tell the librarian.';
 export const BOOK_NO_SIGNAL = 'That part book did not build. Check your internet, or tell the librarian.';
 

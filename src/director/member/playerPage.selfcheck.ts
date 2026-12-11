@@ -11,7 +11,7 @@
  * agreement is accepted on the page (#contract-accept); one without says so.
  */
 import { readFileSync } from 'node:fs';
-import { PART_NO_SIGNAL, callPlan, callTimes, canPrintContract, contractWords, isChanged, partRefusal, signOutQuestion, wasLine } from './playerPage';
+import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, signOutQuestion, wasLine } from './playerPage';
 import type { CalendarEvent, Contract } from '../types';
 
 let failures = 0;
@@ -138,9 +138,17 @@ for (const body of [null, {}, { message: '' }, { message: 42 }, '<html>']) {
   check(!/internet|connection|signal/i.test(partRefusal(body)), `an answer with no words never blames the connection (${JSON.stringify(body)})`);
 }
 check(/internet/i.test(PART_NO_SIGNAL), 'no answer at all still says check your internet');
-check(/if \(!res\.ok\) throw new PartRefused\(partRefusal\(await res\.json\(\)\.catch\(\(\) => null\)\)\);/.test(app), 'a non-OK memberPart answer becomes its own words');
+// 4xx is the Hub saying no; 5xx is the Hub failing, and a kept copy still opens.
+for (const s of [400, 401, 403, 404, 413]) check(partAnswerError(s, { message: 'No.' }) instanceof PartRefused, `${s} is a refusal (no saved-copy fallback)`);
+for (const s of [500, 502, 503, 504]) {
+  const e = partAnswerError(s, null);
+  check(!(e instanceof PartRefused) && e instanceof PartUnavailable && !/internet/i.test(e.message), `${s} is not a refusal: the kept copy opens, and with none the words do not blame the connection`);
+}
+check(/if \(!res\.ok\) throw partAnswerError\(res\.status, await res\.json\(\)\.catch\(\(\) => null\)\);/.test(app), 'a non-OK memberPart answer goes through partAnswerError');
 check(/if \(err instanceof PartRefused\) setPartError\(err\.message\);\s*else if \(kept\)/.test(app), 'a refusal is shown before any saved-copy fallback');
-check(/setPartError\(err instanceof PartRefused \? err\.message : BOOK_NO_SIGNAL\)/.test(app), 'the part book shows a refusal\'s words too');
+check(/setPartError\(err instanceof PartUnavailable \? err\.message : BOOK_NO_SIGNAL\)/.test(app), 'the part book shows the Hub\'s words too');
+check(/if \(err instanceof PartRefused\) throw new PartRefused\(`\$\{pieceTitle\}, \$\{part\.label\}: \$\{err\.message\}`\);\s*bytes = kept\?\.bytes;/.test(app), 'in the part book, only a refusal skips the kept copy');
+check(/\} else setPartError\(err instanceof PartUnavailable \? err\.message : PART_NO_SIGNAL\);/.test(app), 'a 5xx with nothing kept shows the Hub\'s words, not the connection');
 check(app.split('PART_NO_SIGNAL').length === 3, 'the connection wording is used in one place only (no answer, no saved copy)');
 
 // ── "No calls" and "No parts" are answers: they wait for the calendar and

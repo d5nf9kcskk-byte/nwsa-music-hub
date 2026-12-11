@@ -27,7 +27,7 @@ import { termsSeen } from '../../shared/contractAccept';
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate, todayStr } from '../utils';
 import {
-  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, partRefusal, signOutQuestion, wasLine,
+  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, partAnswerError, signOutQuestion, wasLine,
 } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel } from '../types';
 import { ORG } from '../../org';
@@ -270,7 +270,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       refreshSaved();
       setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book') });
     } catch (err) {
-      setPartError(err instanceof PartRefused ? err.message : BOOK_NO_SIGNAL);
+      setPartError(err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL);
     } finally {
       setOpening('');
     }
@@ -286,8 +286,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ path }),
       });
-      // The Hub answered no: its own words, never "check your internet".
-      if (!res.ok) throw new PartRefused(partRefusal(await res.json().catch(() => null)));
+      // The Hub answered: its own words, never "check your internet". A 4xx
+      // refuses; a 5xx still lets a kept copy open (partAnswerError).
+      if (!res.ok) throw partAnswerError(res.status, await res.json().catch(() => null));
       return new Uint8Array(await res.arrayBuffer());
     }
     if (import.meta.env.VITE_FIXTURES) {
@@ -316,8 +317,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         setReading({ bytes, title, fileName });
       } catch (err) {
         if (err instanceof PartRefused) setPartError(err.message);
-        else if (kept) setReading({ bytes: kept.bytes, title, fileName, note: 'Your saved copy. A newer one is up: open it again with internet.' });
-        else setPartError(PART_NO_SIGNAL);
+        else if (kept) {
+          const note = err instanceof PartUnavailable
+            ? 'Your saved copy. A newer one is up; the Hub could not send it just now.'
+            : 'Your saved copy. A newer one is up: open it again with internet.';
+          setReading({ bytes: kept.bytes, title, fileName, note });
+        } else setPartError(err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL);
       }
     } finally {
       setOpening('');
