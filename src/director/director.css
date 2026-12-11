@@ -30,6 +30,15 @@
   --dir-excused-bg: #f0fdf4;
   --dir-lesson: #8b5cf6;
   --dir-lesson-bg: #f5f3ff;
+  /* A status MARK (the Absent / Late / Excused badges and a pressed roll
+     button) is small bold type on a fill, so it needs 4.5:1. White fails on
+     the bright amber and green (about 2.2:1), so those take dark ink; red,
+     teal and violet keep white on a deeper shade of the same colour.
+     statusMarks.selfcheck.ts measures every pair. */
+  --dir-mark-ink: #1f1300;
+  --dir-absent-fill: #dc2626;
+  --dir-lateexcused-fill: #0f766e;
+  --dir-lesson-fill: #7c3aed;
   --dir-header: 56px;
   --dir-nav: 64px;
   --dir-radius: 12px;
@@ -508,11 +517,11 @@ html:has(.dir-app) body {
   letter-spacing: 0.3px;
 }
 
-.dir-status-badge.absent { background: var(--dir-absent); color: #fff; }
-.dir-status-badge.late { background: var(--dir-late); color: #fff; }
-.dir-status-badge.excused { background: var(--dir-excused); color: #fff; }
-.dir-status-badge.lateexcused { background: #0d9488; color: #fff; }
-.dir-status-badge.lesson { background: var(--dir-lesson); color: #fff; }
+.dir-status-badge.absent { background: var(--dir-absent-fill); color: #fff; }
+.dir-status-badge.late { background: var(--dir-late); color: var(--dir-mark-ink); }
+.dir-status-badge.excused { background: var(--dir-excused); color: var(--dir-mark-ink); }
+.dir-status-badge.lateexcused { background: var(--dir-lateexcused-fill); color: #fff; }
+.dir-status-badge.lesson { background: var(--dir-lesson-fill); color: #fff; }
 
 .dir-att-btns {
   display: flex;
@@ -538,26 +547,26 @@ html:has(.dir-app) body {
 .dir-att-btn:active { transform: scale(0.96); }
 
 .dir-att-btn.absent-btn.active {
-  background: var(--dir-absent);
-  border-color: var(--dir-absent);
+  background: var(--dir-absent-fill);
+  border-color: var(--dir-absent-fill);
   color: #fff;
 }
 
 .dir-att-btn.late-btn.active {
   background: var(--dir-late);
   border-color: var(--dir-late);
-  color: #fff;
+  color: var(--dir-mark-ink);
 }
 
 .dir-att-btn.excused-btn.active {
   background: var(--dir-excused);
   border-color: var(--dir-excused);
-  color: #fff;
+  color: var(--dir-mark-ink);
 }
 
 .dir-att-btn.lateexcused-btn.active {
-  background: #0d9488;
-  border-color: #0d9488;
+  background: var(--dir-lateexcused-fill);
+  border-color: var(--dir-lateexcused-fill);
   color: #fff;
 }
 
@@ -568,8 +577,8 @@ html:has(.dir-app) body {
 .dir-att-btn.lesson-btn:not(.active):hover { border-color: var(--dir-lesson); color: var(--dir-lesson); }
 
 .dir-att-btn.lesson-btn.active {
-  background: var(--dir-lesson);
-  border-color: var(--dir-lesson);
+  background: var(--dir-lesson-fill);
+  border-color: var(--dir-lesson-fill);
   color: #fff;
 }
 
@@ -950,8 +959,8 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   text-transform: uppercase;
 }
 
-.dir-event-status.Completed { background: var(--dir-excused-bg); color: #16a34a; }
-.dir-event-status.Cancelled { background: #fef2f2; color: var(--dir-absent); }
+.dir-event-status.Completed { background: var(--dir-excused-bg); color: #15803d; }
+.dir-event-status.Cancelled { background: #fef2f2; color: #b91c1c; }
 
 .dir-event-meta {
   display: flex;
@@ -1999,6 +2008,8 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   outline: none; width: 100%;
 }
 .dir-piece-search-input::placeholder { color: var(--dir-text-muted); }
+/* The box has no edge of its own, so the row shows where the cursor is. */
+.dir-piece-search:focus-within { box-shadow: inset 0 0 0 2px var(--dir-blue-text); }
 
 .dir-piece-add-btn {
   width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
@@ -2085,7 +2096,7 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 .dir-programmed-when { color: var(--dir-text-muted); }
 
 .dir-event-program-btn {
-  align-self: flex-start; font-size: 12px; font-weight: 700; color: #ca8a04;
+  align-self: flex-start; font-size: 12px; font-weight: 700; color: #854d0e;
   text-decoration: none; border: 1px solid #fde68a; background: #fffbeb;
   border-radius: 8px; padding: 5px 10px; margin-top: 4px;
 }
@@ -2526,10 +2537,10 @@ a.dir-menu-item {
 }
 
 /* ── List view ─────────────────────────────────── */
-.dir-list-view { padding-bottom: 80px; }
+.dir-list-view { padding: 0 16px 80px; }
 .dir-list-date-header {
   display: flex; align-items: center; gap: 8px;
-  padding: 10px 12px 4px;
+  padding: 10px 0 4px;
   font-size: 12px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.4px; color: var(--dir-text-muted);
   border-top: 1px solid var(--dir-border);
@@ -2539,7 +2550,7 @@ a.dir-menu-item {
 /* Divider between what's coming and what already happened (#concerts). */
 .dir-list-past-header {
   margin-top: 20px;
-  padding: 14px 12px 6px;
+  padding: 14px 0 6px;
   font-size: 13px; font-weight: 800; text-transform: uppercase;
   letter-spacing: 0.6px; color: var(--dir-text-muted);
   border-top: 2px solid var(--dir-border);
@@ -2794,7 +2805,7 @@ a.dir-menu-item {
 /* Page roots that had no side gutter, so their text touched the glass. */
 .dir-ra, .dir-signups, .dir-messages, .dir-gradebook { padding-inline: 16px; }
 .dir-ra { padding-top: 12px; }
-.dir-tab-page > :is(.dir-form-section-label, .dir-empty-inline) { margin-inline: 16px; }
+.dir-tab-page > :is(.dir-form-section-label, .dir-empty-inline, .dir-signup-detail-head) { margin-inline: 16px; }
 
 /* Empty states: a dashed panel that reads as "this box is empty", not a line
    of grey words floating on the season pattern. */

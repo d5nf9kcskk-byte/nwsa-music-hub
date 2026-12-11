@@ -34,6 +34,7 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
   // to where the NEWEST message starts: a long one is read from its top, not its last line. The box
   // stops at its end by itself, so a short newest message still lands at the bottom.
   const log = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const box = log.current;
     const newest = box?.lastElementChild;
@@ -56,6 +57,11 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
     };
     const result = await onSend(text, onLate).catch((): SendResult => 'failed');
     setBusy(false);
+    // Send greys out while it works and again once the box is empty, which
+    // drops focus to the page; put it back in the box so a keyboard writer
+    // carries on where they were.
+    const at = document.activeElement;
+    if (!at || at === document.body || box.current?.parentElement?.contains(at)) box.current?.focus({ preventScroll: true });
     if (result === 'sent' || result === 'queued') setText('');
     setAnswer(result === 'sent' ? null : result);
   }
@@ -76,7 +82,7 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
         ))}
       </div>
       <div className="off-compose">
-        <textarea className="dir-input" aria-label="Your message" rows={Math.min(5, Math.max(2, text.split('\n').length))} maxLength={MESSAGE_MAX} value={text} placeholder={placeholder}
+        <textarea ref={box} className="dir-input" aria-label="Your message" rows={Math.min(5, Math.max(2, text.split('\n').length))} maxLength={MESSAGE_MAX} value={text} placeholder={placeholder}
           onChange={e => { setText(e.target.value); if (answer === 'taxId') setAnswer(null); }} />
         <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!text.trim() || busy} onClick={() => { void go(); }}>
           <Send size={15} /> {busy ? 'Sending…' : 'Send'}

@@ -572,6 +572,8 @@ a.pub-ens-tag::after { content: ''; position: absolute; inset: -13px 0; }
   padding: 2px 8px; border-radius: 8px; text-decoration: none;
 }
 .pub-announce-tag-all { background: var(--pub-muted); }
+/* In dark the muted grey is light, so white on it cannot be read: dark ink. */
+:root[data-pub-theme='dark'] .pub-announce-tag-all { color: #10151b; }
 .pub-announce-body { font-size: 14px; color: var(--pub-ink); margin-top: 6px; white-space: pre-wrap; line-height: 1.45; }
 .pub-announce-date { font-size: 12px; color: var(--pub-muted); margin-top: 8px; }
 

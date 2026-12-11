@@ -146,7 +146,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
           </div>
         )}
         {announcements.length > 0 && (
-          <div className="dir-messages-toolbar" style={{ marginBottom: 8 }}>
+          <div className="dir-messages-toolbar" style={{ marginBottom: 8, paddingInline: 16 }}>
             <button
               className={`dir-tool-btn${view === 'active' ? ' active' : ''}`}
               onClick={() => setView('active')}

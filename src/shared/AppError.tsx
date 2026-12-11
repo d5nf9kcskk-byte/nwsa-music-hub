@@ -47,7 +47,7 @@ export function AppError() {
       <p style={__ORG_PERSONNEL__ ? { margin: 0, fontSize: 14, color: crashLook().muted, maxWidth: 420 } : { margin: 0, fontSize: 14, color: '#6b7686', maxWidth: 420 }}>
         {__ORG_PERSONNEL__
           ? 'Try Reload. If you are offline, the page may not open until you are back online. If it keeps happening, email '
-          : 'The page hit an unexpected error. Reloading usually fixes it — if it keeps happening, email '}
+          : 'The page hit an unexpected error. Reloading usually fixes it. If it keeps happening, email '}
         {__ORG_PERSONNEL__ ? <a href={`mailto:${ORG.contactEmail}`} style={{ color: crashLook().accent, fontWeight: 700 }}>{ORG.contactEmail}</a> : ORG.contactEmail} with what you tapped.
       </p>
       <details style={__ORG_PERSONNEL__ ? { fontSize: 12, color: crashLook().muted, maxWidth: 420, overflowWrap: 'anywhere' } : { fontSize: 12, color: '#6b7686', maxWidth: 420, overflowWrap: 'anywhere' }}>

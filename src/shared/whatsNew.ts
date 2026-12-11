@@ -36,6 +36,22 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Keyboard access and readable marks (#keyboard-marks), in both kinds of build.
+  {
+    id: '2026-12-11-keyboard-marks',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Easier to read, easier from the keyboard',
+    audience: 'staff' as const,
+    expires: '2026-12-31',
+    bullets: [
+      __ORG_PERSONNEL__
+        ? 'The Late, Absent and Excused marks on the roll are easier to read, in light and dark. Each keeps its color.'
+        : 'The Late, Absent, Excused and Lesson marks are easier to read, in light and dark. Each keeps its color.',
+      'With a keyboard, press Tab to reach a calendar event or an announcement on Today, and Enter to open it. The first Tab offers Skip to main content.',
+      'The form responses spreadsheet keeps every question in its own column, even one with a comma in it.',
+    ],
+  },
   // Typing on an iPhone (#ios-keyboard), in both kinds of build.
   {
     id: '2026-12-11-iphone-typing',

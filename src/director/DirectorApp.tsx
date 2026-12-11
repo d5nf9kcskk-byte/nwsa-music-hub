@@ -668,6 +668,11 @@ export default function DirectorApp() {
                 : '· editing area — the student side shows what you set here'}
             </span>
           </div>
+          {/* The first Tab stop, so a keyboard user can pass the menu. Focus
+              goes to the screen itself, the one scroller. */}
+          <button type="button" className="dir-skip no-print" onClick={() => document.querySelector<HTMLElement>('.dir-content')?.focus({ preventScroll: true })}>
+            Skip to main content
+          </button>
           {/* Desktop/iPad-landscape rail (≥1024px): the phone drawer's list in
               the phone drawer's order, just always on screen. */}
           <aside className="dir-rail no-print">
@@ -802,7 +807,7 @@ export default function DirectorApp() {
             </div>
           </header>
 
-          <main className="dir-content">
+          <main className="dir-content" tabIndex={-1}>
             <StatusStrips />
             <ConcertDayBanner checkinNav={{ onClick: () => go('concertCheckin') }} />
             {TAB_HINTS[tab] && <div className="dir-page-hint no-print">{TAB_HINTS[tab]}</div>}
