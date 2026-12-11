@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Event cards list their pieces (#event-card-pieces), in both kinds of build.
+  {
+    id: '2026-12-11-card-pieces',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Concert cards list the music',
+    audience: 'staff' as const,
+    expires: '2026-12-31',
+    bullets: [
+      'On the Calendar and Concerts, a card now lists its pieces top to bottom with the composer, instead of a row of buttons.',
+      'Tap a title to open that piece’s page. A long program shows the first four and a See more that opens the rest.',
+    ],
+  },
   // Concert equipment counts itself (#equipment-auto), in both kinds of build.
   {
     id: '2026-12-11-equipment',
