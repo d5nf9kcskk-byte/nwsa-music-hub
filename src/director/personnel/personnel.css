@@ -488,3 +488,6 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 .signup-sheet-sig.dir-contract-sig {
   font-family: 'Dancing Script', 'Segoe Script', 'Snell Roundhand', 'Brush Script MT', cursive;
 }
+
+/* A contract's calls on its sheet (#contract-calls), one line each. */
+.dir-contract-call { padding: 2px 0; font-size: 13px; }
