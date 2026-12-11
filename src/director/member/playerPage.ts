@@ -1,6 +1,7 @@
 import { formatDate, formatTime, formatTimeRange, toDateStr } from '../utils';
 import { contractTotalCents, formatCents, paidCents, payState } from '../personnel/contractMoney';
 import type { CalendarEvent, Contract, Payment } from '../types';
+import { isOver } from '../../shared/memberView';
 
 /**
  * The words and the order of the player page (MemberApp.tsx), kept here so
@@ -10,14 +11,12 @@ import type { CalendarEvent, Contract, Payment } from '../types';
  * struck through, with the office's note, because a call that just vanishes
  * reads as "the page is broken" or, worse, "I was dropped". "Next call" is the
  * first call that is still on; any cancelled call before it (tonight's, most
- * often) is shown above it. Parts and Requests read `live` only.
+ * often) is shown above it. Parts and Requests read `live` only. A call that
+ * is over (isOver, on the org's clock) drops off, as the memberPart guard
+ * drops it.
  */
 export const isCancelled = (e: CalendarEvent) => e.status === 'Cancelled';
 
-/** Over already: today, and its end (or its start, with no end) is behind the
- *  clock. `now` is the device's "HH:MM". A call with no time stays all day. */
-export const isOver = (e: CalendarEvent, today: string, now: string) =>
-  e.date === today && !!(e.endTime || e.startTime) && (e.endTime || e.startTime)! <= now;
 
 export function callPlan(all: CalendarEvent[], today = '', now = ''): {
   live: CalendarEvent[]; next?: CalendarEvent; ahead: CalendarEvent[]; after: CalendarEvent[];

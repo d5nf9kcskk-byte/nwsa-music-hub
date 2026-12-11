@@ -338,6 +338,23 @@ export function chairHeld(
 /** A call as the parts rule reads it: a CalendarEvent, or an `events` doc. */
 export type PartCall = { id: string; type?: string; status?: string; pieceIds?: unknown };
 
+/** The org's date and "HH:MM", in its own timezone: the ONE clock of the
+ *  player page and the memberPart guard (#parts-guard), so a phone in another
+ *  zone, or the function in UTC, agrees on which calls are still to come. */
+export function orgClock(timeZone: string, at: Date = new Date()): { today: string; now: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(at);
+  const v = (t: string) => parts.find(x => x.type === t)?.value ?? '';
+  return { today: `${v('year')}-${v('month')}-${v('day')}`, now: `${v('hour')}:${v('minute')}` };
+}
+
+/** Over already: today, and its end (or its start, with no end) is behind the
+ *  clock (orgClock's `now`). A call with no time stays all day. The page drops
+ *  such a call (callPlan) and the guard serves nothing for it. */
+export const isOver = (e: { date: string; startTime?: string; endTime?: string }, today: string, now: string) =>
+  e.date === today && !!(e.endTime || e.startTime) && (e.endTime || e.startTime)! <= now;
+
 /** The last day the player page looks ahead to for calls (MemberApp's events
  *  window, `today` to this), and so the last a part is served for. */
 export function callsUntil(today: string): string {

@@ -109,6 +109,9 @@ check(/return pieceParts\(view, p, on\)/.test(app) && /parts: partsOn\(p, calls\
   'My parts asks pieceParts (partAllowed\'s rule) over every call, and nothing of its own');
 check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, partsOn\(p, \[c\]\)\]\)\)\)/.test(app) && /const program = concertPieces\(pieces, c\);/.test(app),
   'a concert\'s part book asks pieceParts for that concert alone (a part change governs its own concert)');
+check(/const \{ today, now: nowAt \} = orgClock\(ORG\.timezone\);/.test(app) && !/todayStr|toTimeString|new Date\(\)\.get(Hours|Minutes)/.test(app)
+  && /import \{ isOver \} from '\.\.\/\.\.\/shared\/memberView';/.test(readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8')),
+  'the page keeps the org\'s clock (orgClock) and memberPart\'s isOver, as the guard does');
 check(/const until = useMemo\(\(\) => callsUntil\(today\), \[today\]\);/.test(app) && /useEvents\(\{ from: today, to: until \}\)/.test(app), 'the page reads its calls in callsUntil\'s window, as memberPart does');
 
 // ── "I accept" (#contract-accept): the page sends what it showed, and a

@@ -14,7 +14,7 @@
  * 5-minute signed URL instead if a real part ever gets that big.
  */
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
-import { callsUntil, memberView, partAllowed } from '../../src/shared/memberView.ts';
+import { callsUntil, isOver, memberView, partAllowed } from '../../src/shared/memberView.ts';
 import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
 import type { CalendarEvent, Contract } from '../../src/director/types.ts';
 
@@ -39,32 +39,39 @@ type Bucket = { file(path: string): { download(): Promise<[Buffer]> } };
 export type PartAnswer = { status: 200; bytes: Buffer } | { status: 400 | 403 | 404 | 413; message: string };
 
 /**
- * `today` is the org's date (todayInZone): the player page reads its calls
- * from today to callsUntil(today), and so does this, so a part is served only
- * for a piece on a service the player is called to in that window.
+ * `clock` is the org's date and time (orgClock), the player page's own clock:
+ * the page reads its calls from today to callsUntil(today) and drops one that
+ * is over (isOver), and so does this, so a part is served only for a piece on
+ * a service the player is called to and the page still lists.
  */
-export async function servePart(db: Firestore, bucket: Bucket, personnelId: string, path: unknown, today: string): Promise<PartAnswer> {
+export async function servePart(
+  db: Firestore, bucket: Bucket, personnelId: string, path: unknown, clock: { today: string; now: string },
+): Promise<PartAnswer> {
   if (typeof path !== 'string' || path.length > 500 || !path.startsWith('members/parts/')) return { status: 400, message: 'Which part?' };
   const pieceId = path.split('/')[2] ?? '';
   if (!pieceId) return { status: 400, message: 'Which part?' };
-  const docs = (q: { docs: { id: string; data(): DocumentData }[] }) => q.docs.map(d => ({ id: d.id, data: d.data() }));
-  const [piece, person, contracts, concerts, events] = await Promise.all([
+  const { today, now } = clock;
+  const docs = (list: { id: string; data(): DocumentData | undefined }[]) => list.map(d => ({ id: d.id, data: d.data() ?? {} }));
+  const [piece, person, contracts, events] = await Promise.all([
     db.doc(`repertoire/${pieceId}`).get(),
     db.doc(`personnel/${personnelId}`).get(),
-    // Their contracts, extra seats, part changes and principals' chairs, as memberHome reads them.
+    // Their contracts, as memberHome reads them.
     db.collection('contracts').where('personnelId', '==', personnelId).get(),
-    db.collection('concertPersonnel').get(),
     // The page's own events window: calledIds reads a rehearsal's concerts from this same list.
     db.collection('events').where('date', '>=', today).where('date', '<=', callsUntil(today)).get(),
   ]);
   if (!piece.exists) return { status: 404, message: 'That part is not posted any more.' };
-  const view = memberView(personnelId, person.data(), undefined, docs(contracts), [], docs(concerts),
-    await principalRows(db, concerts.docs, personnelId));
   // The player's calls, as their page finds them (MemberApp: calledIds over
-  // memberHome's contracts, given the events). The school's seeded `reh-` ids, which
-  // the page's normalizeEvent retypes, never exist in a personnel org.
+  // memberHome's contracts, given the events; callPlan drops one that is over).
+  // The school's seeded `reh-` ids, which the page's normalizeEvent retypes,
+  // never exist in a personnel org.
+  const visible = memberView(personnelId, person.data(), undefined, docs(contracts.docs), []).contracts as unknown as Contract[];
   const evs = events.docs.map(d => ({ id: d.id, ...d.data() }) as CalendarEvent);
-  const calls = evs.filter(e => calledIds(view.contracts as unknown as Contract[], e, evs).has(personnelId));
+  const calls = evs.filter(e => calledIds(visible, e, evs).has(personnelId) && !isOver(e, today, now));
+  // Extra seats, part changes and principals' chairs: only the called services' records.
+  const concerts = calls.length ? (await db.getAll(...calls.map(e => db.doc(`concertPersonnel/${e.id}`)))).filter(d => d.exists) : [];
+  const view = memberView(personnelId, person.data(), undefined, docs(contracts.docs), [], docs(concerts),
+    await principalRows(db, concerts, personnelId));
   if (!partAllowed(view, { id: piece.id, eventIds: piece.get('eventIds'), memberParts: piece.get('memberParts') }, calls, path)) {
     return { status: 403, message: 'That part is not yours. Ask the librarian if it should be.' };
   }

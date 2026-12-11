@@ -114,9 +114,9 @@ await adminDb.doc('personnelContacts/p1').set({ email: 'ana@orchestra.test', pay
 await adminDb.doc('contracts/c1').set({ personnelId: 'p1', personnelName: 'Ana Ruiz', category: 'chair', position: 'Section', status: 'Signed', eventIds: ['e1'], baseRateCents: 15000, baseRateBasis: 'per-service', notes: 'staff only' });
 await adminDb.doc('payments/y1').set({ contractId: 'c1', personnelId: 'p1', amountCents: 15000, paidOn: '2027-01-04', method: 'zelle' });
 await adminDb.doc('students/s1').set({ name: 'A Student' });
-await adminDb.doc('events/e1').set({ title: 'Winter concert', type: 'Concert', date: '2027-01-02', ensembleIds: ['orch'], pieceIds: ['demo-piece', 'flute-piece'] });
-// The org's date memberPart is asked on (todayInZone in the function).
-const TODAY = '2026-12-20';
+await adminDb.doc('events/e1').set({ title: 'Winter concert', type: 'Concert', date: '2027-01-02', startTime: '19:30', endTime: '21:00', ensembleIds: ['orch'], pieceIds: ['demo-piece', 'flute-piece'] });
+// The org's clock memberPart is asked on (orgClock in the function).
+const TODAY = { today: '2026-12-20', now: '09:00' };
 await getAdminStorage(admin).bucket(BUCKET).file('members/parts/demo-piece/Violins I v2.pdf').save('%PDF-1.4 demo');
 await getAdminStorage(admin).bucket(BUCKET).file('members/parts/demo-piece/Violins II v2.pdf').save('%PDF-1.4 demo two');
 await adminDb.doc('repertoire/demo-piece').set({ title: 'Demo', eventIds: ['e1'], memberParts: [
@@ -259,7 +259,10 @@ await adminDb.doc('contracts/c2').delete();
 say(await demoV1() === 403, 'and refused once only the winter concert calls her');
 await adminDb.doc('concertPersonnel/e1').delete();
 await adminDb.doc('events/e2').update({ pieceIds: ['other-piece'] });
-say((await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf', '2027-01-03')).status === 403, 'a concert already over gives no part');
+const v1At = async (today, now) => (await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf', { today, now })).status;
+say(await v1At('2027-01-03', '09:00') === 403, 'a concert already over gives no part');
+say(await v1At('2027-01-02', '20:59') === 200 && await v1At('2027-01-02', '21:00') === 403,
+  'on the concert\'s day the part is served until it ends by the org\'s clock, then refused, as the page stops listing it');
 // A principal ticked on the concert (#section-principal): Flute 2 leads, so the
 // usual Flute 1 sits in chair 2 there. memberPart must agree with the page.
 await adminDb.doc('personnel/fa').set({ name: 'Flo Ames', instrument: 'Flute', section: 'Flute', seat: 1, status: 'Contracted' });

@@ -599,17 +599,19 @@ for (const [label, existing] of [
   const part = squash(index.slice(index.indexOf('export const memberPart')));
   check(/const member = await signedInMember\(idToken\);/.test(part) && part.indexOf("if (!member) { refuse(401") < part.indexOf('servePart('),
     'memberPart serves nothing until the token is a member sign-in the rules would honour');
-  check(/servePart\(getFirestore\(\), getStorage\(\)\.bucket\(\), personnelId, req\.body\?\.path, todayInZone\(ORG\.timezone\)\)/.test(part) && /const personnelId = member\.director\.personnelId;/.test(part),
-    'and it asks servePart (partAllowed) for the entry\'s own personnelId on the org\'s today; the caller sends only the path');
+  check(/servePart\(getFirestore\(\), getStorage\(\)\.bucket\(\), personnelId, req\.body\?\.path, orgClock\(ORG\.timezone\)\)/.test(part) && /const personnelId = member\.director\.personnelId;/.test(part),
+    'and it asks servePart (partAllowed) for the entry\'s own personnelId on the org\'s clock (orgClock); the caller sends only the path');
   // The guard finds the player's calls as their page does (#parts-guard).
   const serve = squash(noComments(readFileSync(resolve(here, 'memberPart.ts'), 'utf8')));
-  check(/db\.collection\('contracts'\)\.where\('personnelId', '==', personnelId\)\.get\(\)/.test(serve) && /memberView\(personnelId, person\.data\(\), undefined, docs\(contracts\),/.test(serve),
+  check(/db\.collection\('contracts'\)\.where\('personnelId', '==', personnelId\)\.get\(\)/.test(serve) && /const visible = memberView\(personnelId, person\.data\(\), undefined, docs\(contracts\.docs\), \[\]\)\.contracts/.test(serve),
     'servePart reads the player\'s contracts through memberView, as memberHome hands them to the page');
   check(/db\.collection\('events'\)\.where\('date', '>=', today\)\.where\('date', '<=', callsUntil\(today\)\)\.get\(\)/.test(serve),
     'and the page\'s own events window (callsUntil)');
-  check(/const calls = evs\.filter\(e => calledIds\(view\.contracts as unknown as Contract\[\], e, evs\)\.has\(personnelId\)\);/.test(serve)
+  check(/const calls = evs\.filter\(e => calledIds\(visible, e, evs\)\.has\(personnelId\) && !isOver\(e, today, now\)\);/.test(serve)
     && /partAllowed\(view, \{ id: piece\.id, eventIds: piece\.get\('eventIds'\), memberParts: piece\.get\('memberParts'\) \}, calls, path\)/.test(serve),
-    'and asks partAllowed over the services calledIds calls them to, given the events');
+    'and asks partAllowed over the services calledIds calls them to, given the events, less any the page drops as over (isOver)');
+  check(/db\.getAll\(\.\.\.calls\.map\(e => db\.doc\(`concertPersonnel\/\$\{e\.id\}`\)\)\)/.test(serve) && !/collection\('concertPersonnel'\)/.test(serve),
+    'and reads concertPersonnel for the called services only, never the whole collection');
 
   const store = noComments(readFileSync(resolve(here, 'passwordSetupStore.ts'), 'utf8'));
   check(/return isMemberEntry\(d\) \? d : undefined;/.test(store), 'the store hands the password steps member entries only: staff keep Google');
@@ -695,12 +697,13 @@ for (const [label, existing] of [
   });
   const db = {
     doc: (path: string) => ({ path, get: async () => snap(path) }),
-    collection: (name: string) => query(name),
+    // servePart reads concertPersonnel by doc (getAll), never as a collection.
+    collection: (name: string) => { if (name === 'concertPersonnel') throw new Error('whole concertPersonnel read'); return query(name); },
     getAll: async (...refs: { path: string }[]) => refs.map(r => snap(r.path)),
   } as unknown as Firestore;
   const bucket = { file: () => ({ download: async (): Promise<[Buffer]> => [Buffer.from('%PDF-1.4')] }) };
   const TODAY = '2027-01-10';
-  const status = async (who: string, label: string, piece = 'pc', today = TODAY) => (await servePart(db, bucket, who, `members/parts/${piece}/${label}.pdf`, today)).status;
+  const status = async (who: string, label: string, piece = 'pc', today = TODAY, now = '09:00') => (await servePart(db, bucket, who, `members/parts/${piece}/${label}.pdf`, { today, now })).status;
   check(await status('a', 'Flute 2') === 200 && await status('a', 'Flute 1') === 403,
     'memberPart hands the usual chair 1, moved by a principal, the part their page lists (Flute 2) and refuses Flute 1');
   check(await status('b', 'Flute 1') === 200 && await status('b', 'Flute 2') === 403,
@@ -744,6 +747,10 @@ for (const [label, existing] of [
   delete store['contracts/ka3'];
   delete store['concertPersonnel/e1'];
   store['events/e2'] = { ...store['events/e2'], pieceIds: ['solo'] };
+  // One clock with the page: a concert over by the org's clock (isOver) gives nothing, as callPlan drops it.
+  store['events/e1'] = { ...store['events/e1'], startTime: '19:30', endTime: '21:00' };
+  check(await status('a', 'Flute 1', 'pc', '2027-01-20', '20:59') === 200, 'on the concert\'s day, until it ends: served');
+  check(await status('a', 'Flute 1', 'pc', '2027-01-20', '21:00') === 403, 'once it ends by the org\'s clock: refused, as the page stops listing it');
   // The page's window: from today to callsUntil(today); cancelled gives nothing.
   check(await status('a', 'Flute 1', 'pc', '2027-01-21') === 403, 'a concert already past: refused (the page no longer lists it)');
   check(await status('a', 'Flute 1', 'pc', '2026-07-01') === 403, 'a concert past the page\'s 180-day window: refused');

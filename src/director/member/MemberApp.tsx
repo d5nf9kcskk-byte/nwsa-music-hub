@@ -15,7 +15,7 @@ import { FIXTURES_ON } from '../hooks/fixtures';
 import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
 } from '../hooks/fixturesAdult';
-import { memberView, pieceParts, callsUntil, type MemberView } from '../../shared/memberView';
+import { memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
 import { getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds, seatLabel } from '../personnel/personnelOrder';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
@@ -25,7 +25,7 @@ import { ContractPrintSheet } from '../personnel/ContractSheet';
 import { printViaPopup } from '../../shared/printPopup';
 import { termsSeen } from '../../shared/contractAccept';
 import { NotesText } from '../../public/components/NotesText';
-import { formatDate, todayStr } from '../utils';
+import { formatDate } from '../utils';
 import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, partAnswerError, signOutQuestion, wasLine,
 } from './playerPage';
@@ -152,7 +152,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // the document back, so the header stayed under the Dynamic Island
   // (Grant, 2026-12-08, iPhone simulator).
   useEffect(() => { if (!preview) window.scrollTo(0, 0); }, [preview]);
-  const today = todayStr();
+  // The org's date and clock, as the memberPart guard reads them (orgClock).
+  const { today, now: nowAt } = orgClock(ORG.timezone);
   // The memberPart guard reads the same window (callsUntil).
   const until = useMemo(() => callsUntil(today), [today]);
   const { events, loading: eventsLoading } = useEvents({ from: today, to: until });
@@ -184,8 +185,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     .filter((e: CalendarEvent) => e.date >= today && calledIds(contracts, e, events).has(personnelId))
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '')),
   [events, contracts, personnelId, today]);
-  // The clock as of this render: a call that ended earlier today drops off.
-  const nowAt = new Date().toTimeString().slice(0, 5);
+  // The clock as of this render (above): a call that ended earlier today drops off.
   const { live: calls, next, ahead, after } = useMemo(() => callPlan(allCalls, today, nowAt), [allCalls, today, nowAt]);
   // Concert-day screen: a call today leads with what a player needs in the hall.
   const tonight = next?.date === today ? next : undefined;

@@ -2,7 +2,7 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { memberView, withPrincipals, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { memberView, withPrincipals, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -318,6 +318,14 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(may(on('other', 'e1').concat(on('pc', 'e2'))), 'one called concert with it is enough');
   check(pieceParts(null, piece, on('pc', 'e1')).length === 0, 'no view yet: no parts');
   check(callsUntil('2026-12-11') === '2027-06-09' && callsUntil('2027-03-01') === '2027-08-28', 'the window is today plus 180 days');
+  // One clock: the org's zone, never the device's or the server's.
+  const c1 = orgClock('America/New_York', new Date('2026-12-12T03:30:00Z'));
+  check(c1.today === '2026-12-11' && c1.now === '22:30', `10:30 pm in New York is still the 11th there (got ${JSON.stringify(c1)})`);
+  const c2 = orgClock('America/New_York', new Date('2026-12-12T05:05:00Z'));
+  check(c2.today === '2026-12-12' && c2.now === '00:05', `just past midnight reads 00:05, never 24:05 (got ${JSON.stringify(c2)})`);
+  const show = { date: '2026-12-11', startTime: '19:30', endTime: '21:00' };
+  check(!isOver(show, '2026-12-11', '20:59') && isOver(show, '2026-12-11', '21:00') && !isOver(show, '2026-12-10', '23:59'), 'a call is over from its end, on its own day');
+  check(!isOver({ date: '2026-12-11' }, '2026-12-11', '23:59') && isOver({ date: '2026-12-11', startTime: '19:30' }, '2026-12-11', '19:30'), 'no time: all day; no end: from its start');
 }
 
 if (failures) { console.error(`member view self-check: ${failures} failure(s)`); process.exit(1); }
