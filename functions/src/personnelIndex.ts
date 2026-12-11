@@ -28,8 +28,11 @@
  *
  * Mail the Hub sends (the invitation, "a password was just set") is a `mail`
  * doc; the Trigger Email extension (firebase.json "extensions") sends it.
+ *   pushOnEventChange / pushTestAlert  phone alerts for same-day changes
+ *                   (#push), re-exported unchanged from index.ts.
+ *
  * Nothing else in index.ts is exported here: the feeds, check-in, tallies,
- * student mail, push and the drafter are the school's.
+ * student mail and the drafter are the school's.
  */
 import { https, firestore, runWith } from 'firebase-functions/v1';
 import { pushAll, linkChanged, ring, stamp } from './sheetPush.ts';
@@ -50,6 +53,10 @@ import { acceptContract } from './memberContractAccept.ts';
 
 // index.ts calls initializeApp() as it loads; re-exporting from it does that.
 export { bindGoogle } from './index.ts';
+// Phone alerts (#push). The staff panel shows on every org with
+// googleConfirm, AISO included, so these must ship here too: without them
+// "Send a test alert" hit a 404 and no change alert was ever sent (Dec 2026).
+export { pushOnEventChange, pushTestAlert } from './index.ts';
 // Messages to players (#messages): tracked broadcasts, office threads, and
 // the office's own alert when a player writes or files a request.
 export { memberMailSend, memberMailStatus, officeMessageSent, memberRequestFiled } from './memberMessages.ts';

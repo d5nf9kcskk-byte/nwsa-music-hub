@@ -149,6 +149,16 @@ const cancelled = {
   check(r.ok && h.sent.length === 1 && h.sent[0].data.title === 'Alerta de prueba', 'test alert, in the device language');
 }
 
+/* Every org that shows the Phone alerts panel deploys the senders. AISO's
+   bundle (personnelIndex.ts) once left them out: the panel turned alerts on
+   and the test alert hit a 404 on aisymphony-hub. */
+{
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8');
+  check(/export\s*\{[^}]*\bpushOnEventChange\b[^}]*\bpushTestAlert\b[^}]*\}\s*from\s*'\.\/index\.ts'/.test(src),
+    'personnelIndex.ts exports pushOnEventChange and pushTestAlert');
+}
+
 if (failures > 0) {
   console.error(`push sender self-check FAILED (${failures})`);
   process.exit(1);
