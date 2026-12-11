@@ -210,7 +210,9 @@ From Google's own docs (Nov 2026):
   which mean today. Any other word is refused and the Hub's value put back.
   Clearing Paid is refused too: the sheet never deletes a payment, so a
   payment is undone in the Hub. A season contract's Paid is never paid or
-  cleared from a concert's tab. Paid is read only from a row both sides have
+  cleared from a concert's tab, and neither is the Paid of a contract that
+  names another concert too (its own rehearsals do not count): one tab's
+  Paid would pay the whole contract, so those are recorded in the Hub. Paid is read only from a row both sides have
   already agreed on: on a newly linked tab (often a copy of last concert's,
   carrying last concert's payments), a row matched for the first time, or a
   row typed or pasted in, Paid is put back and a typed-in player starts

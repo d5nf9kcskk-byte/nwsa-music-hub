@@ -289,6 +289,26 @@ check(`a season player's Paid: put back, and pays nothing (${note})`, danRow > 0
 await db.doc('contracts/kDan').update({ status: 'Void' }); // off again, so the rest of this proof sees the tab it expects
 await pushConcert();
 check('and the season player is off the tab again', rowOf('pDan') === -1 && /^Up to date/.test(await pushConcert()));
+// A contract on two concerts: one tab's Paid would pay both, so it is the Hub's.
+// A contract on this concert and its own rehearsal is one concert: Paid works.
+await db.doc('events/gala').set({ type: 'Concert', title: 'Gala', date: '2027-02-07', ensembleIds: ['orch'], status: 'Scheduled' });
+await db.doc('events/nycReh').set({ type: 'Rehearsal', title: 'Rehearsal', date: '2027-01-02', ensembleIds: ['orch'], status: 'Scheduled' });
+await person('pEve', 'Lund, Eve', 'Violin I', 3);
+await db.doc('contracts/kEve').set({ personnelId: 'pEve', personnelName: 'pEve', category: 'chair', position: 'Section', eventIds: ['nyc', 'gala'], baseRateCents: 50000, baseRateBasis: 'flat', status: 'Sent', createdAt: 1 });
+await pushConcert();
+grid[rowOf('pEve')][8] = 'yes';
+note = (await ring(db, SHEET, GID))[0];
+check(`a two-concert contract's Paid: put back, and pays nothing (${note})`, rowOf('pEve') > 0 && /1 value the Hub cannot take/.test(note) && grid[rowOf('pEve')][8] === '' && !(await paysOf('kEve')).length);
+await db.doc('contracts/kEve').update({ eventIds: ['nycReh', 'nyc'] });
+await pushConcert();
+grid[rowOf('pEve')][8] = 'yes';
+await ring(db, SHEET, GID);
+const evePays = await paysOf('kEve');
+check(`a contract on this concert and its rehearsal: "yes" pays it (${JSON.stringify(evePays.map(x => x.amountCents))})`, evePays.length === 1 && evePays[0].amountCents === 50000);
+await db.doc('contracts/kEve').update({ status: 'Void' });
+for (const d of (await db.collection('payments').where('contractId', '==', 'kEve').get()).docs) await d.ref.delete();
+await pushConcert();
+check('and that player is off the tab again', rowOf('pEve') === -1 && /^Up to date/.test(await pushConcert()));
 
 // 7. A row deleted in the sheet takes the player off the concert: Sent → Void, Draft → deleted. They stay on the roster.
 const bramRow = rowOf('pBram'), elseRow = rowOf(elseId);
