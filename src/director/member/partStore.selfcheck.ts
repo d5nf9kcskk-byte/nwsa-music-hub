@@ -6,7 +6,7 @@
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, partFileName, partKey, isUpdated, getPart, listParts, putPart, clearParts, sha256Hex, rememberMember, rememberedMember, forgetMember } from './partStore.ts';
+import { PARTS_DB, partFileName, partKey, isUpdated, getPart, listParts, putPart, clearParts, sha256Hex, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -90,9 +90,31 @@ const gate = readFileSync(new URL('../components/AuthGate.tsx', import.meta.url)
 const timer = gate.slice(gate.indexOf('const failTimer = setTimeout('), gate.indexOf('}, 8000);'));
 check(gate.split('rememberedMember(').length === 2 && timer.includes('__ORG_PERSONNEL__ && rememberedMember(user.uid)'),
   'AuthGate reads the remembered player only in its no-answer timer');
-check(/if \(!snap\.exists\(\)\) \{ if \(__ORG_PERSONNEL__\) \{ forgetMember\(\); void clearParts\(\); \}/.test(gate)
-  && /p\.providerId === 'password'\)\) \{\s*forgetMember\(\);\s*void clearParts\(\);/.test(gate),
-  'AuthGate forgets the player, and clears their saved parts, when the Hub says there is no entry');
+check(/if \(!snap\.exists\(\)\) \{ if \(__ORG_PERSONNEL__\) \{ forgetMember\(\); void clearParts\(\); \}/.test(gate),
+  'AuthGate forgets the player, and clears their saved parts, when the server says there is no entry');
+
+// A refused read clears a player's saved parts only once a fresh server read
+// confirms the removal: App Check at a venue or a rules deploy landing
+// mid-session refuses an active player too, right before a concert.
+const refused = () => Promise.reject(Object.assign(new Error('refused'), { code: 'permission-denied' }));
+const offline = () => Promise.reject(Object.assign(new Error('offline'), { code: 'unavailable' }));
+const script = (...answers: Array<() => Promise<boolean>>) => { let i = 0; return () => answers[i++](); };
+const waits: number[] = [];
+const wait = async (ms: number) => { waits.push(ms); };
+check(await removalConfirmed(script(() => Promise.resolve(false)), wait) === true, 'the server saying "no such entry" confirms a removal');
+check(await removalConfirmed(script(refused, refused), wait) === true && waits.join() === String(REFUSAL_GAP_MS),
+  'two refusals in a row, a few seconds apart, confirm a removal');
+check(REFUSAL_GAP_MS >= 2000, 'the two refusals are seconds apart, not back to back');
+check(await removalConfirmed(script(refused, () => Promise.resolve(true)), wait) === false, 'one refusal, then the entry is there: not removed');
+check(await removalConfirmed(script(refused, offline), wait) === false, 'one refusal, then no signal: not removed');
+check(await removalConfirmed(script(offline), wait) === false, 'no signal: not removed');
+check(await removalConfirmed(script(() => Promise.resolve(true)), wait) === false, 'an entry that is there: not removed');
+// The listener's refusal goes through that test; it never clears by itself.
+const pwBranch = gate.slice(gate.indexOf("err.code === 'permission-denied'\n"), gate.indexOf('if (__ORG_PERSONNEL__\n          ? (err.code'));
+check(/void removalConfirmed\(\(\) => getDocFromServer\(doc\(db!, 'directors', email\)\)\.then\(s => s\.exists\(\)\)\)\.then\(gone => \{\s*if \(cancelled\) return;\s*if \(!gone\) \{ fallBack\(\); return; \}\s*forgetMember\(\);\s*void clearParts\(\);/.test(pwBranch),
+  'AuthGate clears a refused player\'s parts only after removalConfirmed, and otherwise shows "could not reach the Hub"');
+check(pwBranch.split('clearParts(').length === 2 && pwBranch.split('forgetMember(').length === 2,
+  'AuthGate\'s refusal branch clears and forgets in one place only');
 check(/includes\('member'\)\) rememberMember\(user\.uid\); else forgetMember\(\);/.test(gate), 'AuthGate remembers a player only at a real member grant');
 
 // Sign-out deletes the parts once the session has ENDED, never before the

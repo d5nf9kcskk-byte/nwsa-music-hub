@@ -6,9 +6,9 @@ import {
   signInWithCredential,
 } from 'firebase/auth';
 import type { User, UserCredential } from 'firebase/auth';
-import { doc, onSnapshot, updateDoc, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
+import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
 import { forgetStaffDevice, markStaffDevice } from '../firestoreCache';
-import { clearParts, forgetMember, rememberMember, rememberedMember } from '../member/partStore';
+import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
 import { Link } from 'react-router';
 import { db, isFirebaseConfigured } from '../firebase';
 import { auth } from '../firebaseAuth';
@@ -278,11 +278,18 @@ export function AuthGate({ children }: Props) {
         // (#member-sign-in) A refused PASSWORD sign-in is a player whose
         // entry is gone (staff removed it) or never existed: say so, instead
         // of blaming the connection. Confirming Google cannot fix it.
+        // One refusal is not proof (App Check at a venue, a rules deploy):
+        // only a fresh server read may clear the player's saved parts.
         if (__ORG_PERSONNEL__ && err.code === 'permission-denied'
           && user.providerData.some(p => p.providerId === 'password')) {
-          forgetMember();
-          void clearParts();
-          if (!resolved) { resolved = true; setAccess('denied'); }
+          void removalConfirmed(() => getDocFromServer(doc(db!, 'directors', email)).then(s => s.exists())).then(gone => {
+            if (cancelled) return;
+            if (!gone) { fallBack(); return; }
+            forgetMember();
+            void clearParts();
+            resolved = true;
+            setAccess('denied');
+          });
           return;
         }
         if (__ORG_PERSONNEL__
