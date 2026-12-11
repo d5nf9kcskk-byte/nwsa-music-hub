@@ -252,7 +252,11 @@ await expect('a director reads every request', 'allow', () => getDocs(reqs(staff
 await expect('a director cannot rewrite what was asked', 'deny', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Camille', note: 'x' }));
 await expect('a director approves', 'allow', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Camille', decisionNote: 'Fine.' }));
 await expect('an answer is not changed twice', 'deny', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'declined', decidedAt: now(), decidedBy: 'Camille' }));
-await expect('the owner deletes a request', 'allow', () => deleteDoc(doc(staff.owner.db, 'memberRequests', r1)));
+await expect('an answered request is not deleted, even by the owner', 'deny', () => deleteDoc(doc(staff.owner.db, 'memberRequests', r1)));
+let r2;
+await expect('a player asks again', 'allow', async () => { r2 = (await addDoc(reqs(ana), timeOff())).id; });
+await expect('a player cannot delete a waiting request', 'deny', () => deleteDoc(doc(ana.db, 'memberRequests', r2)));
+await expect('the owner deletes a request still waiting', 'allow', () => deleteDoc(doc(staff.owner.db, 'memberRequests', r2)));
 
 for (const c of [...Object.values(staff), ana, ben, rogue, visitor]) await terminate(c.db);
 for (const x of apps) await deleteApp(x);

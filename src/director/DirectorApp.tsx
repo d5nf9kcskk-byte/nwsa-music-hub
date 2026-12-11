@@ -850,7 +850,7 @@ export default function DirectorApp() {
             {tab === 'approvals'       && <ApprovalsView />}
             {tab === 'readAloud'       && <ReadAloudView />}
             {tab === 'requests'        && (__ORG_PERSONNEL__ && MemberRequestsView
-              ? <Suspense fallback={null}><MemberRequestsView /></Suspense>
+              ? <Suspense fallback={null}><MemberRequestsView onNavigate={go} /></Suspense>
               : <RequestsView />)}
             {tab === 'signups'         && <SignupsView />}
             {tab === 'concertCheckin'  && <CheckinView onNavigate={go} />}
