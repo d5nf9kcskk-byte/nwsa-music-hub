@@ -1,4 +1,4 @@
-import type { Contract, ContractLineItem, Payment, RateBasis } from '../types';
+import type { Contract, ContractLineItem, Payment, PayMethod, RateBasis } from '../types';
 
 /**
  * Money display for the paid roster (#personnel). Every function here takes
@@ -111,4 +111,51 @@ export function payState(c: Pick<Contract, 'baseRateCents' | 'baseRateBasis' | '
   if (total == null) return null;
   const paid = paidCents(payments);
   return paid >= total ? 'paid' : paid > 0 ? 'part' : 'unpaid';
+}
+
+/** A payment's amount: whole cents, and more than nothing. A refund is not a
+ *  payment (owner's call, Dec 2026); the /payments rule refuses the rest. */
+export const payableCents = (cents: number | null | undefined): cents is number =>
+  typeof cents === 'number' && Number.isInteger(cents) && cents > 0;
+
+/** A payment as stored, without its id. */
+export type PaymentData = Omit<Payment, 'id'>;
+
+/**
+ * The record a payment write leaves (#payment-log; owner's call, Dec 2026):
+ * which payment, created, changed or deleted, the whole payment before and
+ * after, when (`at`: the writer's server timestamp) and who. Written in the
+ * SAME batch as the payment write: the /payments rule refuses a write that
+ * comes without a new one, and the /paymentLog rule a record that does not
+ * match its write.
+ */
+export function paymentRecord(paymentId: string, before: PaymentData | null, after: PaymentData | null,
+  at: unknown, who: { byEmail?: string; byName?: string }) {
+  const p = (after ?? before) as PaymentData;
+  return {
+    paymentId, contractId: p.contractId, personnelId: p.personnelId,
+    action: !before ? 'create' : after ? 'update' : 'delete',
+    before, after, at, ...who,
+  };
+}
+
+/** A delete's record id: the payment's id and the `logId` of the write that
+ *  made it, so every delete has its own. The /payments delete rule asks for
+ *  exactly this id. */
+export const deleteRecordId = (paymentId: string, logId?: string): string => `del_${paymentId}_${logId ?? ''}`;
+
+/** The pay methods a screen offers: the org's own list (`payMethods` in
+ *  config/orgs; absent = every method), plus the one already stored, so an
+ *  old value still shows as itself. */
+export function payMethodChoices(all: readonly PayMethod[], offered: readonly string[] | undefined, current?: string): PayMethod[] {
+  const list = offered ? all.filter(m => offered.includes(m)) : [...all];
+  const stored = all.find(m => m === current);
+  return stored && !list.includes(stored) ? [...list, stored] : list;
+}
+
+/** The method "Mark paid" starts on: the player's own when the org offers
+ *  it, else the org's first. */
+export function startingPayMethod(all: readonly PayMethod[], offered: readonly string[] | undefined, stored?: string): PayMethod {
+  const list = payMethodChoices(all, offered);
+  return list.find(m => m === stored) ?? list[0] ?? 'check';
 }

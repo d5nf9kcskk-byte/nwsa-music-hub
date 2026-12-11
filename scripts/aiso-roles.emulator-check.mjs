@@ -71,8 +71,10 @@ await adminDb.doc('repertoire/r1').set({ title: 'Demo Overture' });
 await getAdminStorage(admin).bucket(BUCKET).file('members/parts/r1/Flute 1.pdf').save('%PDF-1.4');
 
 // Firestore REST, as each person. Values: strings, ints, string lists.
-const enc = v => Array.isArray(v) ? { arrayValue: { values: v.map(enc) } }
-  : Number.isInteger(v) ? { integerValue: String(v) } : { stringValue: String(v) };
+const enc = v => v === null ? { nullValue: null } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } }
+  : Number.isInteger(v) ? { integerValue: String(v) }
+  : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } }
+  : { stringValue: String(v) };
 const hdr = who => ({ 'Content-Type': 'application/json', ...(token[who] ? { Authorization: `Bearer ${token[who]}` } : {}) });
 const base = `http://${FS_HOST}/v1/projects/${PROJECT}/databases/(default)/documents`;
 const get = (who, path) => fetch(`${base}/${path}`, { headers: hdr(who) }).then(r => r.status);
@@ -86,6 +88,17 @@ const set = (who, path, data) => {
   return fetch(`${base}/${path}?${mask}`, { method: 'PATCH', headers: hdr(who), body: JSON.stringify({ fields }) }).then(r => r.status);
 };
 const del = (who, path) => fetch(`${base}/${path}`, { method: 'DELETE', headers: hdr(who) }).then(r => r.status);
+// A payment and its record in one batch, as the app writes them (#payment-log).
+const docName = path => `projects/${PROJECT}/databases/(default)/documents/${path}`;
+const fieldsOf = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, enc(v)]));
+const payWithRecord = (who, id, payment) => fetch(`${base}:commit`, {
+  method: 'POST', headers: hdr(who), body: JSON.stringify({ writes: [
+    { update: { name: docName(`payments/${id}`), fields: fieldsOf({ ...payment, logId: `L-${id}` }) } },
+    { update: { name: docName(`paymentLog/L-${id}`), fields: fieldsOf({ paymentId: id, contractId: payment.contractId, personnelId: payment.personnelId,
+      action: 'create', before: null, after: { ...payment, logId: `L-${id}` }, byEmail: `${who}@orchestra.test` }) },
+    updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] },
+  ] }),
+}).then(r => r.status);
 const stUrl = p => `http://${ST_HOST}/v0/b/${BUCKET}/o`;
 const stGet = (who, p) => fetch(`${stUrl()}/${encodeURIComponent(p)}?alt=media`, { headers: hdr(who) }).then(r => r.status);
 const stPut = (who, p) => fetch(`${stUrl()}?name=${encodeURIComponent(p)}`, {
@@ -122,7 +135,11 @@ await expect('librarian uploads a part (the ingest is the only writer)', 'deny',
 await expect('personnel reads a contact doc', 'allow', get('personnel', 'personnelContacts/p1'));
 await expect('personnel edits payHandle', 'allow', set('personnel', 'personnelContacts/p1', { payMethod: 'venmo', payHandle: '@sam-example' }));
 await expect('personnel lists payments', 'allow', list('personnel', 'payments'));
-await expect('personnel records a payment', 'allow', set('personnel', 'payments/pay2', { contractId: 'c1', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
+await expect('personnel records a payment, with its record', 'allow', payWithRecord('personnel', 'pay2', { contractId: 'c1', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
+await expect('personnel reads the payment records', 'allow', get('personnel', 'paymentLog/L-pay2'));
+await expect('librarian reads the payment records', 'deny', get('librarian', 'paymentLog/L-pay2'));
+await expect('librarian records a payment, with its record', 'deny', payWithRecord('librarian', 'pay3', { contractId: 'c1', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
+await expect('player reads the payment records', 'deny', get('player', 'paymentLog/L-pay2'));
 await expect('personnel edits the roster', 'allow', set('personnel', 'personnel/p1', { name: 'Sam Example', status: 'Contracted', seat: '2' }));
 await expect('personnel reads a contract', 'allow', get('personnel', 'contracts/c1'));
 await expect('personnel takes roll', 'allow', set('personnel', 'serviceAttendance/e1__p1', { personnelId: 'p1', eventId: 'e1', status: 'Late' }));

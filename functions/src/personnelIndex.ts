@@ -55,10 +55,10 @@ import { getMessaging } from 'firebase-admin/messaging';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { ALLOWED_ORIGIN } from './lessonsFeed.ts';
 import { staffFromToken } from './staffToken.ts';
-import { memberFromToken, memberLoginReceipt } from './memberToken.ts';
+import { memberFromToken, memberLoginReceipt, playerEnded, PLAYER_ENDED } from './memberToken.ts';
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
-import { callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
+import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
 import { principalRows, servePart } from './memberPart.ts';
 import { acceptContract } from './memberContractAccept.ts';
 import { handleEventChange, type PushDeps } from './pushSend.ts';
@@ -102,6 +102,9 @@ function memberPushDeps(eventId: string, after: PushEventLike): PushDeps {
       ]);
       const evs = events.docs.map(d => ({ id: d.id, ...d.data() }) as CalendarEvent);
       const called = playersCalled(contracts.docs.map(d => d.data()), { ...after, id: eventId } as CalendarEvent, evs);
+      // An archived player hears nothing, whatever their contracts say (#roster-ended).
+      const rows = called.size ? await db.getAll(...[...called].map(id => db.doc(`personnel/${id}`))) : [];
+      for (const r of rows) if (playerEnded(r.data())) called.delete(r.id);
       return memberDevices(subs.docs.map(d => ({ id: d.id, data: d.data() })), called);
     },
     // A player who turned alerts on asked for them; there is no switch.
@@ -244,6 +247,8 @@ async function signedInMember(idToken: string) {
   }
   return member;
 }
+/** The player's own roster row is gone or Inactive (playerEnded, #roster-ended). */
+const ended = async (personnelId: string) => playerEnded((await getFirestore().doc(`personnel/${personnelId}`).get()).data());
 const isStaffDoc = (d: Record<string, unknown> | undefined) =>
   !!d && (Array.isArray(d.roles)
     ? (d.roles as unknown[]).some(r => r === 'owner' || r === 'director')
@@ -339,7 +344,9 @@ export const passwordSetup = https.onRequest(async (req, res) => {
  * A signed-in player's own records (#member-sign-in). POST, Bearer token.
  * The token must be a member sign-in the rules would honour (memberToken.ts);
  * the person is the entry's `personnelId`, never anything the caller sends.
- * Answers { ok: true, view } (src/shared/memberView.ts).
+ * Answers { ok: true, view } (src/shared/memberView.ts). Here, in memberPart
+ * and in memberContractAccept, a player whose roster row is gone or Inactive
+ * gets 403 and nothing else (playerEnded in memberToken.ts, #roster-ended).
  */
 export const memberHome = https.onRequest(async (req, res) => {
   if (cors(req, res, 'Content-Type, Authorization')) return;
@@ -353,6 +360,7 @@ export const memberHome = https.onRequest(async (req, res) => {
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
+    if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
     const db = getFirestore();
     const [person, contact, contracts, payments, concerts] = await Promise.all([
       db.doc(`personnel/${personnelId}`).get(),
@@ -397,6 +405,7 @@ export const memberPart = https.onRequest(async (req, res) => {
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
+    if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
     const answer = await servePart(getFirestore(), getStorage().bucket(), personnelId, req.body?.path, orgClock(ORG.timezone));
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
     res.status(200).type('application/pdf').send(answer.bytes);
@@ -427,6 +436,7 @@ export const memberContractAccept = https.onRequest(async (req, res) => {
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
+    if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
     const answer = await acceptContract(getFirestore(), personnelId, member.email, req.body);
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
     res.status(200).json({ ok: true, signedAt: answer.signedAt });

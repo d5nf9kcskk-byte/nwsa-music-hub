@@ -7,7 +7,8 @@ import { formatDate, toDateStr } from '../utils';
 import { displayName, parseName } from '../../shared/personName';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
-import { formatCents, basisSuffix, contractTotalCents, markPaidQuestion, noPaymentNote, paidCents, parseCentsInput, removePaymentQuestion, takesPayment } from './contractMoney';
+import { formatCents, basisSuffix, contractTotalCents, markPaidQuestion, noPaymentNote, paidCents, parseCentsInput, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
+import { ORG } from '../../org';
 import { refusedCell, looksLikeAccount } from './importPlan';
 import { usableEmail, invitable } from './concertRoster';
 import { emailToConfirm } from './emailFromSheet';
@@ -291,7 +292,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         <span className="pc-field-label">How we pay them</span>
         <select className="dir-select" value={contact?.payMethod ?? ''} onChange={e => props.onContact({ payMethod: e.target.value as PayMethod | '' })}>
           <option value="">Not set</option>
-          {PAY_METHODS.map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
+          {payMethodChoices(PAY_METHODS, ORG.payMethods, contact?.payMethod).map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
         </select>
       </label>
       <AutoField label="Pay to (a handle, never a bank number)" value={contact?.payHandle ?? ''}
@@ -439,7 +440,7 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
           </div>
           {total != null && paid < total && takesPayment(contract) && confirmPaid && (
             <div className="pc-row">
-              <span className="pc-note">{markPaidQuestion(total - paid, displayName(props.person.name), PAY_METHOD_LABEL[props.contact?.payMethod || 'check'], 'today')}</span>
+              <span className="pc-note">{markPaidQuestion(total - paid, displayName(props.person.name), PAY_METHOD_LABEL[startingPayMethod(PAY_METHODS, ORG.payMethods, props.contact?.payMethod)], 'today')}</span>
               <button className="dir-btn dir-btn-primary" onClick={() => { setConfirmPaid(false); props.onMarkPaid(); }}>Record it</button>
               <button className="dir-tool-btn" onClick={() => setConfirmPaid(false)}>Cancel</button>
             </div>

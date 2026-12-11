@@ -217,7 +217,12 @@ check(signOutQuestion(2) === 'Sign out? Parts saved on this device will be remov
 check(signOutQuestion(0) === 'Sign out?', 'with none saved, it still asks');
 const leaveFn = app.slice(app.indexOf('function leave()'), app.indexOf('function leave()') + 400);
 check(/if \(!window\.confirm\(signOutQuestion\(saved\.length\)\)\) return;\s*signOut\(\);/.test(leaveFn), 'leave() asks before it signs out, and stops on Cancel');
-check(!/clearParts/.test(app), 'the player page never deletes parts itself (AuthGate does, once the session has ended)');
+// The one exception is the server saying the player's place on the roster
+// has ended (#roster-ended): memberHome's 403 carrying ROSTER_ENDED, never a
+// 403 alone. Their music goes then.
+check(!/clearParts/.test(leaveFn), 'Sign out never deletes parts itself (AuthGate does, once the session has ended)');
+check((app.match(/clearParts\(/g) ?? []).length === 1 && /else if \(res\.status === 403 && data\?\.code === ROSTER_ENDED\) \{[^}]*void clearParts\(\);/.test(app),
+  'the page deletes parts only when memberHome says the player\'s place on the roster has ended');
 check(/className="dir-header-icon-btn dir-member-signout"[^>]*>\s*<LogOut size=\{18\} aria-hidden \/> <span>\{preview \? 'Back' : 'Sign out'\}<\/span>/.test(app), 'Sign out is labelled in words beside its icon');
 
 // ── A refused part says why (memberPart's own words); only a request that

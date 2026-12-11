@@ -20,8 +20,8 @@ import { FIXTURES_ON } from '../hooks/fixtures';
 import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
 } from '../hooks/fixturesAdult';
-import { memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
-import { deletePart, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
+import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
+import { clearParts, deletePart, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
@@ -102,6 +102,8 @@ function fixtureView(): MemberView {
 function useMemberView(preview?: MemberView) {
   const [view, setView] = useState<MemberView | null>(preview ?? (FIXTURES_ON && !auth ? fixtureView() : null));
   const [error, setError] = useState('');
+  /** Archived (#roster-ended): memberHome answers 403 and nothing is served. */
+  const [ended, setEnded] = useState(false);
   const [round, setRound] = useState(0);
   const reload = useCallback(() => setRound(n => n + 1), []);
   /** A contract they just accepted (#contract-accept), shown at once, at the
@@ -119,10 +121,15 @@ function useMemberView(preview?: MemberView) {
     void (async () => {
       try {
         const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
-        const data = await res.json().catch(() => null) as { ok?: boolean; view?: MemberView; message?: string } | null;
+        const data = await res.json().catch(() => null) as { ok?: boolean; view?: MemberView; message?: string; code?: string } | null;
         if (gone) return;
-        if (res.ok && data?.ok && data.view) { setView(data.view); setError(''); }
-        else setError(data?.message ?? 'Your details did not load. Try again in a moment.');
+        if (res.ok && data?.ok && data.view) { setView(data.view); setError(''); setEnded(false); }
+        else if (res.status === 403 && data?.code === ROSTER_ENDED) {
+          // Their music goes with their place on the roster, from this device
+          // too: on that one answer, never on a 403 alone.
+          setView(null); setEnded(true); void clearParts();
+          setError(data?.message ?? 'Your place on the roster has ended.');
+        } else setError(data?.message ?? 'Your details did not load. Try again in a moment.');
       } catch {
         if (!gone) setError('That did not reach the Hub. Check your internet and try again.');
       }
@@ -131,11 +138,11 @@ function useMemberView(preview?: MemberView) {
   }, [preview, round]);
   // A Home Screen app has no reload button: the signal coming back is one.
   useEffect(() => {
-    if (preview || !error) return;
+    if (preview || !error || ended) return;
     window.addEventListener('online', reload);
     return () => window.removeEventListener('online', reload);
-  }, [preview, error, reload]);
-  return { view, error, reload, markSigned };
+  }, [preview, error, ended, reload]);
+  return { view, error, ended, reload, markSigned };
 }
 
 /** "Ana Ruiz" from "Ruiz, Ana" or "Ruiz,Ana" (the app's one name parser). */
@@ -168,7 +175,7 @@ function CallMarks({ e }: { e: CalendarEvent }) {
  * and the exit button goes back to the Admin Panel without clearing anything.
  */
 export default function MemberApp({ user, signOut, preview }: { user: User; signOut: () => void; preview?: MemberView }) {
-  const { view, error, reload, markSigned } = useMemberView(preview);
+  const { view, error, ended, reload, markSigned } = useMemberView(preview);
   useEffect(() => { if (!preview) recordActivity('member.open'); }, [preview]);
   // Typing the password scrolls the whole document up for the keyboard; the
   // page then swaps to this one (100dvh, overflow hidden), which can't scroll
@@ -589,8 +596,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             )}
             {error && (
               <div role="alert" className="dir-member-error dir-member-error-box">
-                <p>{error} If it keeps happening, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.</p>
-                <button className="dir-tool-btn" onClick={reload}>Try again</button>
+                <p>{error} {ended ? 'If that is a mistake' : 'If it keeps happening'}, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.</p>
+                {!ended && <button className="dir-tool-btn" onClick={reload}>Try again</button>}
               </div>
             )}
 

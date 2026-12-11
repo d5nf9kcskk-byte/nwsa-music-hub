@@ -103,7 +103,21 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.token.email_verified == true
         && exists(/databases/$(database)/documents/directors/$(request.auth.token.email))
-        && honouredSignIn();
+        && honouredSignIn()
+        && playerActive();
+    }
+
+    // AISO only (#roster-ended; added by scripts/gate-rules.mjs): a member
+    // entry counts only while its player's roster row exists and is not
+    // Inactive. One more document, read for players only.
+    function playerActive() {
+      return !isMemberEntry(myDirectorDoc())
+        || rosterActive(myDirectorDoc().get('personnelId', ''));
+    }
+    function rosterActive(pid) {
+      return pid is string && pid != ''
+        && exists(/databases/$(database)/documents/personnel/$(pid))
+        && get(/databases/$(database)/documents/personnel/$(pid)).data.get('status', '') != 'Inactive';
     }
 
     // WHICH account signed in (#google-binding). Being on the list is not
@@ -1833,24 +1847,62 @@ service cloud.firestore {
       allow delete: if isPayroll();
     }
 
+    // (#payment-log) The payment write `pid` brings a NEW record `logId` in
+    // the same batch, and the record is about that payment.
+    function paymentRecorded(pid, logId) {
+      return logId is string && logId != '' && logId.size() <= 200
+        && !exists(/databases/$(database)/documents/paymentLog/$(logId))
+        && existsAfter(/databases/$(database)/documents/paymentLog/$(logId))
+        && getAfter(/databases/$(database)/documents/paymentLog/$(logId)).data.paymentId == pid;
+    }
+    // A record says what the batch really does to its payment: created
+    // (nothing before), changed (both), or deleted (nothing after), each side
+    // the whole payment document as the database holds it.
+    function paymentLogFits(d) {
+      return d.paymentId is string && d.paymentId.size() > 0 && d.paymentId.size() <= 128
+        && ((d.action == 'create' && d.before == null
+             && !exists(/databases/$(database)/documents/payments/$(d.paymentId))
+             && paymentAsLogged(d, getAfter(/databases/$(database)/documents/payments/$(d.paymentId)).data, d.after))
+          || (d.action == 'update' && d.before != d.after
+             && paymentAsLogged(d, get(/databases/$(database)/documents/payments/$(d.paymentId)).data, d.before)
+             && paymentAsLogged(d, getAfter(/databases/$(database)/documents/payments/$(d.paymentId)).data, d.after))
+          || (d.action == 'delete' && d.after == null
+             && !existsAfter(/databases/$(database)/documents/payments/$(d.paymentId))
+             && paymentAsLogged(d, get(/databases/$(database)/documents/payments/$(d.paymentId)).data, d.before)));
+    }
+    function paymentAsLogged(d, payment, logged) {
+      return logged == payment
+        && d.contractId == payment.contractId
+        && d.personnelId == payment.personnelId;
+    }
+
     // Money paid against a contract (`Payment` in types.ts). Its own
     // collection because a signed contract's terms are frozen above and
     // "paid" keeps moving after signing. Owner/Director only, like every
     // #personnel sibling; no public mirror. `amountCents is int` for the same
-    // reason as baseRateCents. `reference` is a confirmation or check number:
-    // there is no key an account number could ride in on besides free text,
-    // so it is capped short. Delete is plain staff delete: it is how a
-    // mistaken "Mark paid" is taken back.
+    // reason as baseRateCents, and more than nothing: a refund is not a
+    // payment (owner's call, Dec 2026). `reference` is a confirmation or check
+    // number: there is no key an account number could ride in on besides free
+    // text, so it is capped short. Delete is how a mistaken "Mark paid" is
+    // taken back.
+    //
+    // Every create, change and delete comes with a NEW record in /paymentLog
+    // in the same batch (#payment-log), or it is refused: `logId` names the
+    // record of the write that made the payment what it is, and a delete's
+    // record id is deleteRecordId() in src/director/personnel/contractMoney.ts.
     match /payments/{doc} {
       allow read: if isPayroll();
       allow create, update: if isPayroll()
         && request.resource.data.keys().hasOnly([
              'contractId', 'personnelId', 'amountCents', 'paidOn', 'method',
              'reference', 'note', 'updatedAt', 'updatedBy', 'updatedByRole',
+             'logId',
            ])
+        && paymentRecorded(doc, request.resource.data.get('logId', ''))
         && request.resource.data.contractId is string
         && request.resource.data.personnelId is string
         && request.resource.data.amountCents is int
+        && request.resource.data.amountCents > 0
         && request.resource.data.paidOn is string
         && request.resource.data.paidOn.size() == 10
         && request.resource.data.method in ['zelle', 'venmo', 'paypal', 'check']
@@ -1858,7 +1910,31 @@ service cloud.firestore {
             || (request.resource.data.reference is string && request.resource.data.reference.size() <= 60))
         && (!('note' in request.resource.data)
             || (request.resource.data.note is string && request.resource.data.note.size() <= 500));
-      allow delete: if isPayroll();
+      allow delete: if isPayroll()
+        && paymentRecorded(doc, 'del_' + doc + '_' + resource.data.get('logId', ''));
+    }
+
+    // The record of one payment write (#payment-log; owner's call, Dec 2026):
+    // which payment, the action, the payment as it was before and after, the
+    // server's time, and who (the signed-in address). Written in the SAME
+    // batch as the write it records, which the /payments rule above requires,
+    // and it must match that write exactly. Create only: a record is kept as
+    // written, and no client edits or deletes one. Staff-only read, no
+    // mirror. The after-concert cleanup copies and clears them with their
+    // contract's payments (scripts/aiso-after-concert.mjs).
+    match /paymentLog/{logId} {
+      allow read: if isPayroll();
+      allow create: if isPayroll()
+        && request.resource.data.keys().hasOnly([
+             'paymentId', 'contractId', 'personnelId', 'action', 'before', 'after',
+             'at', 'byEmail', 'byName',
+           ])
+        && request.resource.data.at == request.time
+        && request.resource.data.byEmail == request.auth.token.email
+        && (!('byName' in request.resource.data)
+            || (request.resource.data.byName is string && request.resource.data.byName.size() <= 120))
+        && paymentLogFits(request.resource.data);
+      allow update, delete: if false;
     }
 
     // What a concert needs from the personnel manager that no contract holds

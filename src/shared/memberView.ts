@@ -35,6 +35,13 @@ export const MEMBER_PAYMENT_KEYS = ['contractId', 'amountCents', 'paidOn', 'meth
 /** A Draft was never sent: the player never sees it. */
 export const MEMBER_CONTRACT_STATUSES = ['Sent', 'Signed', 'Countersigned', 'Void'];
 
+/**
+ * The `code` on the member functions' one answer that a player's place on the
+ * roster has ended (#roster-ended). The player page deletes its saved parts
+ * on this code and on nothing else: never on a 403 alone.
+ */
+export const ROSTER_ENDED = 'roster-ended';
+
 const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
 
 function pick(d: Doc, keys: readonly string[]): Doc {

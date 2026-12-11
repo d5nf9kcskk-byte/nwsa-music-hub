@@ -52,6 +52,8 @@ import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore, FieldValue } from 'firebase-admin/firestore';
 import { bindGoogle } from '../functions/src/googleBinding.ts';
 import { googleBindingStore } from '../functions/src/googleBindingStore.ts';
+import { completeSetup, newToken, tokenId } from '../functions/src/passwordSetup.ts';
+import { passwordSetupStore } from '../functions/src/passwordSetupStore.ts';
 import { staffFromToken } from '../functions/src/staffToken.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-google-binding';
@@ -573,10 +575,56 @@ async function s8_theStoreItself() {
   }
 }
 
+async function s9_aPlayersTieAndTheirPassword() {
+  section('(9) A player (personnel orgs) who ties Google: the password goes with the old account, and a new link brings it back beside Google');
+  // The real password steps over the real store (passwordSetup.ts,
+  // passwordSetupStore.ts). A link is planted as the email would carry it.
+  const setup = passwordSetupStore(adminDb, adminAuth, { publicUrl: 'https://hub.example/', appName: 'Orchestra Hub' });
+  const choose = async (email, password) => {
+    const token = newToken();
+    await setup.saveToken(tokenId(token), { email, expiresAt: Date.now() + 3_600_000 });
+    return (await completeSetup(setup, token, password, '9.9.9.9')).status;
+  };
+  const withPassword = async (d, email, password) => {
+    try { return (await signInWithEmailAndPassword(d.auth, email, password)).user.uid; }
+    catch (e) { return e.code || 'refused'; }
+  };
+  const email = 'pia@orchestra.test';
+  await adminDb.doc(`directors/${email}`).set({ email, roles: ['member'], personnelId: 'p1' });
+  must(await choose(email, 'correct horse battery') === 'done', 'the player chooses a password from their link');
+  const pw = await entry(email);
+  const phone = device('pia-phone');
+  must(pw.passwordSet === true && await withPassword(phone, email, 'correct horse battery') === pw.boundUid,
+    'and signs in with it, on the account the entry names');
+
+  const g = await google('pia-laptop', email);
+  must(await askToBind(g.d) === 'again', 'the same player taps Sign in with Google: tied the same way, a fresh account, sign in once more');
+  const tied = await entry(email);
+  must(tied.googleSub === `google-${email}` && tied.boundUid && tied.boundUid !== pw.boundUid && tied.passwordSet === false,
+    'the record names Google and the new account, and says no password: the account that held it is gone');
+  must(!(await accountExists(pw.boundUid)), 'the password account is deleted');
+  must(await withPassword(device('pia-phone-2'), email, 'correct horse battery') !== tied.boundUid,
+    'so the old password no longer opens the account the entry names');
+
+  must(await choose(email, 'a new password 22') === 'done', '"Email me a new link": the player chooses a password again');
+  const both = await entry(email);
+  must(both.passwordSet === true && both.googleSub === tied.googleSub && both.boundUid !== tied.boundUid,
+    'the record keeps its Google identity, names the newest account, and has a password again');
+  must(await withPassword(device('pia-phone-3'), email, 'a new password 22') === both.boundUid, 'the password opens the account the entry names');
+  // The server put the entry's Google identity on that account itself, so
+  // nothing rests on the sign-in service merging accounts by address.
+  const providers = (await adminAuth.getUser(both.boundUid)).providerData;
+  must(providers.some(p => p.providerId === 'google.com' && p.uid === tied.googleSub) && providers.some(p => p.providerId === 'password'),
+    'that account carries both the password and the entry\'s own Google identity');
+  const g2 = await google('pia-laptop-2', email);
+  must(g2.user.uid === both.boundUid && await askToBind(g2.d) === 'bound', 'and so does Sign in with Google: the player has both');
+}
+
 await adminDb.doc('students/probe').set({ name: 'Probe Student (fictional)' });
 const steps = [
   s1_switchOff, s2_switchOn_everyRole, s3_whoMayWriteTheRecord, s4_accountsTheServerWillNotTie,
   s5_aSessionFromBeforeDoesNotCarryOver, s6_theOrdinaryCases, s7_reversible, s8_theStoreItself,
+  s9_aPlayersTieAndTheirPassword,
 ];
 for (const step of steps) {
   try { await step(); }

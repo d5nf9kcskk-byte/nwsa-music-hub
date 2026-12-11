@@ -49,7 +49,7 @@ import { planTableSync, seasonRange, type Out, type TableBase, type TableEdits, 
 import { areaFor, type Write } from './sheetAreas.ts';
 import { ringKey } from './sheetDoorbell.ts';
 import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
-import { contractTotalCents, takesPayment } from '../../src/director/personnel/contractMoney.ts';
+import { contractTotalCents, paymentRecord, takesPayment } from '../../src/director/personnel/contractMoney.ts';
 import {
   cartageCents, cartageIsOneAmount, doublingCents, isExtraSeat, ownerOf, playingFeeCents, seatN, seatRowId,
   withCartage, withDoubling, type DoubleSeat,
@@ -309,10 +309,13 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
   const pay = (k: Pick<Contract, 'id' | 'personnelId' | 'status'>, total: number, on: string, already: number) => {
     // The second guard behind the planner's UNSIGNED_PAID: a Draft, Sent or Void contract takes no payment.
     if (!takesPayment(k) || total - already <= 0) return;
-    creates.push([db.collection('payments').doc(), {
+    // With its record, in the same batch, as every payment write (#payment-log).
+    const ref = db.collection('payments').doc(), log = db.collection('paymentLog').doc();
+    const payment = {
       contractId: k.id, personnelId: k.personnelId, amountCents: total - already, paidOn: on,
-      method: ctx.payMethod.get(k.personnelId) || 'check', ...by,
-    }]);
+      method: ctx.payMethod.get(k.personnelId) || 'check', ...by, logId: log.id,
+    } as const;
+    creates.push([ref, payment], [log, paymentRecord(ref.id, null, payment, FieldValue.serverTimestamp(), { byName: BY })]);
   };
 
   for (const ch of changes) {
