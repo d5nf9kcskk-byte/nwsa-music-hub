@@ -56,6 +56,10 @@ import './signups.css';
 
 declare const __ORG_PERSONNEL__: boolean;
 
+/** A form a personnel org cannot use: players are not students, so a
+ *  pick-your-name form has no roster for them to pick from (INFO-06). */
+const NO_PLAYER_CAN = 'No player can fill this in: it asks them to pick their name from a roster the Hub does not publish. Edit it and choose “Let any player with the link fill it in”.';
+
 /**
  * Sign-ups (#signups) — the director side.
  *
@@ -125,9 +129,11 @@ export function SignupsView() {
 
   function newForm(kind: FormKind) {
     setPicking(false);
+    // A personnel org publishes no roster to pick a name from (players are
+    // not students), so its forms are ALL anyone-with-the-link (INFO-06).
     newSignup(kind === 'registration'
-      ? { ...registrationDraft(today), formKind: kind }
-      : { ...blankDraft(today), formKind: kind, ...(kind === 'open' ? { audienceMode: 'open' as const } : {}) });
+      ? { ...registrationDraft(today), formKind: kind, ...(__ORG_PERSONNEL__ ? { audienceMode: 'open' as const } : {}) }
+      : { ...blankDraft(today), formKind: kind, ...(__ORG_PERSONNEL__ || kind === 'open' ? { audienceMode: 'open' as const } : {}) });
   }
 
   function newSignup(draft?: Draft) {
@@ -222,7 +228,9 @@ export function SignupsView() {
 
       {picking && (
         <div className="dir-form-kinds" role="group" aria-label="What kind of form?">
-          {FORM_KINDS.map(k => (
+          {/* A permission slip files its signed PDF under a student on the
+              roster; a personnel org has none, so it is not offered there. */}
+          {(__ORG_PERSONNEL__ ? FORM_KINDS.filter(k => k !== 'permission') : FORM_KINDS).map(k => (
             <button key={k} className="dir-form-kind" onClick={() => newForm(k)}>
               <span className="dir-form-kind-name">{FORM_KIND_LABEL[k]}</span>
               <span className="dir-form-kind-hint">{FORM_KIND_HINT[k]}</span>
@@ -515,8 +523,8 @@ function SignupDetail({
         {form.audienceMode === 'open'
           ? 'Anyone with this link can fill it in, roster or not — send it wherever the people you want are (email, a flyer, a QR code). It won’t appear on the Hub home page.'
           : form.audienceMode === 'students'
-          ? (__ORG_PERSONNEL__ ? 'This form is by invitation — share the link with the players you picked. It won’t appear on the Hub home page.' : 'This form is by invitation — share the link with the students you picked. It won’t appear on the Hub home page.')
-          : (__ORG_PERSONNEL__ ? 'Members also see this on their Hub home page — they don’t need the link. It stops showing once they’ve sent it.' : 'Students also see this on the Hub home page and on their own schedule page — they don’t need the link. It stops showing once they’ve sent it.')}
+          ? (__ORG_PERSONNEL__ ? NO_PLAYER_CAN : 'This form is by invitation — share the link with the students you picked. It won’t appear on the Hub home page.')
+          : (__ORG_PERSONNEL__ ? NO_PLAYER_CAN : 'Students also see this on the Hub home page and on their own schedule page — they don’t need the link. It stops showing once they’ve sent it.')}
       </p>
 
       {/* The workflow row. */}
@@ -1273,7 +1281,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             <label className="dir-label" htmlFor="form-kind">Kind of form</label>
             <select id="form-kind" className="dir-select" value={formKindOf(draft)}
               onChange={e => set('formKind', e.target.value as FormKind)}>
-              {FORM_KINDS.map(k => <option key={k} value={k}>{FORM_KIND_LABEL[k]}</option>)}
+              {(__ORG_PERSONNEL__ ? FORM_KINDS.filter(k => k !== 'permission') : FORM_KINDS).map(k => <option key={k} value={k}>{FORM_KIND_LABEL[k]}</option>)}
             </select>
             <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for {__ORG_PERSONNEL__ ? 'members' : 'students'} and for your list — it changes nothing else.</div>
           </div>
@@ -1325,8 +1333,11 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
           </div>
 
           <div className="dir-field">
-            <label className="dir-label">Who is this for?</label>
-            <div className="dir-checkbox-group" style={{ marginBottom: 10 }}>
+            <label className="dir-label">{__ORG_PERSONNEL__ ? 'Who can fill this in' : 'Who is this for?'}</label>
+            {/* The other two modes ask a person to pick their name off
+                studentsPublic, which a personnel org does not publish: no
+                player could ever send one (INFO-06). */}
+            {__ORG_PERSONNEL__ ? null : <div className="dir-checkbox-group" style={{ marginBottom: 10 }}>
               <label className={`dir-checkbox-tag ${!inviteMode && !openMode ? 'checked' : ''}`}>
                 <input type="radio" name="audience-mode" checked={!inviteMode && !openMode}
                   onChange={() => setAudienceMode('groups')} />
@@ -1342,9 +1353,25 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                   onChange={() => setAudienceMode('open')} />
                 Anyone with the link
               </label>
-            </div>
+            </div>}
 
-            {openMode ? (
+            {__ORG_PERSONNEL__ ? (
+              openMode ? (
+                <div className="dir-signup-help">
+                  Any player with the link can fill this in. They type their own name, so
+                  nobody picks it from a list. Send them the link, for example from Messages,
+                  Write to players. Time slots and a PDF to sign can’t be used on it.
+                </div>
+              ) : (
+                <div className="dir-signup-help">
+                  No player can fill this form in: it asks them to pick their name from a
+                  roster the Hub does not publish.{' '}
+                  <button type="button" className="dir-btn dir-btn-ghost" onClick={() => setAudienceMode('open')}>
+                    Let any player with the link fill it in
+                  </button>
+                </div>
+              )
+            ) : openMode ? (
               <div className="dir-signup-help">
                 Nobody picks a name — whoever opens the link types their own, so this
                 reaches people who aren’t on a roster yet (new college students,

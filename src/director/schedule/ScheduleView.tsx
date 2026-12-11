@@ -447,7 +447,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
           {/* One-off "I'm in this one" (#my-calendar-extras): only for a
               meeting that is NOT already on your calendar through your
               assigned groups, and saved on your own staff doc, never the event. */}
-          {me?.email && !assistantMode && e.ensembleIds.length > 0
+          {!__ORG_PERSONNEL__ && me?.email && !assistantMode && e.ensembleIds.length > 0
             && !e.ensembleIds.some(id => myGroupIds.has(id)) && (() => {
             const on = me.extraEventIds.includes(e.id);
             return (
@@ -491,25 +491,29 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               ? <><LayoutList size={15} /> List view</>
               : <><Grid3x3 size={15} /> Calendar view</>}
           </button>
-          <FilteredCalendarSubscribe
+          {/* A personnel org builds no feed files and deploys no staffFeed
+              (deploy-aiso.yml, #members-gate), so Subscribe, Changes only,
+              My calendar and "+ My calendar" would each end on a calendar
+              that never arrives. */}
+          {__ORG_PERSONNEL__ ? null : <FilteredCalendarSubscribe
             events={visibleEvents}
             assignments={visibleAssignments}
             ensembles={ensembles}
             piecesById={piecesById}
             view={viewSpec}
-          />
+          />}
           {/* One calendar with only YOUR ensembles, classes and lessons
               (#my-calendar). Separate from Subscribe above, which follows the
               filters on screen: this one follows your assignments, so its
               address never changes when they do. */}
-          <button
+          {__ORG_PERSONNEL__ ? null : <button
             type="button"
             className={`dir-tool-btn${myCalOpen ? ' active' : ''}`}
             onClick={() => setMyCalOpen(v => !v)}
-            title={__ORG_PERSONNEL__ ? "A calendar with only your own ensembles" : "A calendar with only your own ensembles, classes and lessons"}
+            title="A calendar with only your own ensembles, classes and lessons"
           >
             <Bell size={15} /> My calendar
-          </button>
+          </button>}
           {/* One-time school-calendar import: hidden once school events exist.
               The whole seed family is NWSA-only (hardcoded MDCPS/MDC data) —
               other orgs never see these buttons (#org-config). Assistants never

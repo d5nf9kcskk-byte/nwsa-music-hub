@@ -7,7 +7,7 @@ import { usePublicEvents } from '../hooks/usePublicEvents';
 import { useAnnouncements, visibleAnnouncements, useMinuteTick } from '../../director/hooks/useAnnouncements';
 import { useEnsembles } from '../../director/hooks/useEnsembles';
 import { db } from '../../director/firebase';
-import { directorEmailId } from '../../director/hooks/useDirectors';
+import { directorEmailId, isStaffMember } from '../../director/hooks/useDirectors';
 import { todayStr, ensembleDisplayName } from '../../director/utils';
 import { getIdentity, onIdentityChange } from '../../shared/identity';
 import { t, useLang, getLang } from '../../shared/i18n';
@@ -59,7 +59,10 @@ function AlertStrip({ onHome }: { onHome: boolean }) {
           if (!u?.email || !db) { setIsStaff(false); return; }
           try {
             const snap = await getDoc(doc(db, 'directors', directorEmailId(u.email)));
-            setIsStaff(snap.exists());
+            // A personnel org lists its PLAYERS here too ({ roles: ['member'] }),
+            // so "has an entry" is not "may edit": only Owner/Director may
+            // write announcements (isStaff() in firestore.rules).
+            setIsStaff(__ORG_PERSONNEL__ ? snap.exists() && isStaffMember(snap.data()) : snap.exists());
           } catch {
             setIsStaff(false);
           }
