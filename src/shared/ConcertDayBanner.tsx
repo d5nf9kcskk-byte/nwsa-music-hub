@@ -1,10 +1,13 @@
 import { Link } from 'react-router';
+import { Music } from 'lucide-react';
 import { useEvents } from '../director/hooks/useEvents';
 import { useEnsembles } from '../director/hooks/useEnsembles';
 import { useRepertoire } from '../director/hooks/useRepertoire';
 import { formatTime, todayStr, ensembleDisplayName } from '../director/utils';
-import { concertsToday, repertoireLine, showCheckinLink } from './concertToday';
+import { concertsToday, concertOver, repertoireLine, showCheckinLink } from './concertToday';
 import { tIn, useLang } from './i18n';
+import { orgClock } from './memberView';
+import { ORG } from '../org';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
 declare const __ORG_PERSONNEL__: boolean;
@@ -33,7 +36,13 @@ export function ConcertDayBanner({ checkinNav, localized = false }: ConcertDayBa
   const { ensembles } = useEnsembles();
   const { pieces } = useRepertoire();
   const today = todayStr();
-  const concerts = concertsToday(events, today);
+  // Personnel builds take a concert down once it is over (an afternoon
+  // concert's banner used to stay up until midnight), on the org's own clock.
+  // Not the school: its banner carries the check-in door, and check-out scans
+  // come after a concert ends.
+  const concerts = __ORG_PERSONNEL__
+    ? (({ today: day, now }) => concertsToday(events, day).filter(e => !concertOver(e, now)))(orgClock(ORG.timezone))
+    : concertsToday(events, today);
 
   if (concerts.length === 0) return null;
 
@@ -52,13 +61,13 @@ export function ConcertDayBanner({ checkinNav, localized = false }: ConcertDayBa
         return (
           <details key={event.id} className="concert-day-banner-item">
             <summary>
-              🎵 {say('cday.tonight', { label })}
-              {time ? `, ${formatTime(time)}` : ''}
+              {__ORG_PERSONNEL__ ? <><Music size={15} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> </> : '🎵 '}{say('cday.tonight', { label })}
+              {time ? (__ORG_PERSONNEL__ ? `, ${event.callTime ? 'call' : 'starts'} ${formatTime(time)}` : `, ${formatTime(time)}`) : ''}
               {event.location ? ` · ${event.location}` : ''}
             </summary>
             <div className="concert-day-banner-detail">
               {names.length > 0 && <div>{say('cday.performing', { names: names.join(', ') })}</div>}
-              {time && <div>{say('cday.time', { time: formatTime(time) })}</div>}
+              {time && <div>{say(__ORG_PERSONNEL__ ? (event.callTime ? 'cday.callTime' : 'cday.startTime') : 'cday.time', { time: formatTime(time) })}</div>}
               {event.location && <div>{say('cday.location', { location: event.location })}</div>}
               {repertoire && <div>{say('cday.repertoire', { list: repertoire })}</div>}
               {event.concertAttendance === 'required' && <div>{say('cday.required')}</div>}

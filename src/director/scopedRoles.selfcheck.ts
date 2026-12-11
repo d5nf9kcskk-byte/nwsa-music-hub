@@ -1,5 +1,5 @@
 // The two scoped AISO roles (#aiso-roles): who is limited, and to what.
-import { scopedTabs, scopedTab, seesPayroll, scopedLoginRole, panelName } from './scopedRoles';
+import { scopedTabs, scopedTab, seesPayroll, scopedLoginRole, panelName, scopedRoleLabels } from './scopedRoles';
 
 const eq = (a: unknown, b: unknown, m: string) => {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m}: ${JSON.stringify(a)}`);
@@ -23,4 +23,9 @@ eq(panelName({ roles: ['librarian'] }), 'Office · Librarian', 'librarian badge'
 eq(panelName({ roles: ['personnel'] }), 'Office · Personnel', 'personnel badge');
 eq(panelName({ roles: ['director', 'librarian'] }), 'Office', 'admin badge');
 eq(panelName(null), 'Office', 'not loaded yet');
+// The Admins list: no empty slot where a scoped role has no school word, and
+// an Admin's scoped levels are not repeated beside it.
+eq(scopedRoleLabels({ roles: ['director', 'librarian'] }, 'Admin · '), 'Admin', 'admin label, scoped folded in');
+eq(scopedRoleLabels({ roles: ['librarian'] }, ''), 'Librarian', 'librarian label');
+eq(scopedRoleLabels({ roles: ['personnel', 'librarian'] }, ' · '), 'Personnel · Librarian', 'both scoped');
 console.log('scopedRoles: ok');

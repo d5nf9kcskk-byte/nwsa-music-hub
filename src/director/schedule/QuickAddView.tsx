@@ -16,7 +16,9 @@ interface Props {
   onContinue: (draft: Partial<Omit<CalendarEvent, 'id'>>) => void;
 }
 
-const EXAMPLE = 'Wind Ensemble Fall Concert Oct 24 7pm Chapman Conference Center';
+declare const __ORG_PERSONNEL__: boolean;
+
+const EXAMPLE = __ORG_PERSONNEL__ ? 'Dress rehearsal Mar 6 7pm' : 'Wind Ensemble Fall Concert Oct 24 7pm Chapman Conference Center';
 
 /**
  * Natural-language event entry (#quick-add) — type a plain-English sentence,
@@ -72,8 +74,10 @@ export function QuickAddView({ onClose, onContinue }: Props) {
               placeholder={EXAMPLE}
             />
             <div className="dir-field-hint">
-              e.g. "{EXAMPLE}" — dates and times are parsed on your device (no AI call);
-              ensemble and room are matched from your existing lists. You'll review everything on the next screen before it saves.
+              {/* Three children on both builds, so the school's folds to its own words. */}
+              {__ORG_PERSONNEL__ ? 'For example "' : 'e.g. "'}{EXAMPLE}{__ORG_PERSONNEL__
+                ? '". The date and time are read on this device, and the ensemble and room come from your own lists. You check everything on the next screen before it saves.'
+                : '" — dates and times are parsed on your device (no AI call); ensemble and room are matched from your existing lists. You\'ll review everything on the next screen before it saves.'}
             </div>
           </div>
 

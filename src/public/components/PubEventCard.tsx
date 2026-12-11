@@ -20,6 +20,9 @@ import './pubEventCard.css';
 import { linkAttrs } from '../../shared/richTextParse';
 import { LinkChips } from './LinkChips';
 
+// A rehearsal never runs all day either (personnel builds; build-time literal).
+declare const __ORG_PERSONNEL__: boolean;
+
 interface Props {
   event: CalendarEvent;
   ensembleMap: Record<string, Ensemble>;
@@ -85,7 +88,9 @@ export function PubEventCard({
   const [mountedAt] = useState(() => Date.now());
   const shownPieces = cardPieces(pieces, piecesOpen);
 
-  const showAddToCal = !cancelled && Boolean(e.date);
+  // Personnel builds: the event page's own day sheet carries the button, so
+  // the card there (detailLink off) leaves it out instead of repeating it.
+  const showAddToCal = __ORG_PERSONNEL__ ? !cancelled && Boolean(e.date) && detailLink : !cancelled && Boolean(e.date);
 
   // Part books (#part-books): a player's whole program as one PDF. On a
   // student's own schedule this card already lists only what they PLAY
@@ -130,7 +135,9 @@ export function PubEventCard({
                 {/* No time on a CONCERT means the time isn't set yet — a
                     concert never runs all day. Festival days, holidays and
                     other genuinely untimed items keep "All day". */}
-                {t(e.type === 'Concert' ? 'card.timeTba' : 'card.allDay')}
+                {__ORG_PERSONNEL__
+                  ? t(e.type === 'Concert' || e.type === 'Rehearsal' ? 'card.timeTba' : 'card.allDay')
+                  : t(e.type === 'Concert' ? 'card.timeTba' : 'card.allDay')}
               </span>}
           {endLabel && <span className="pub-ev2-end">– {endLabel}</span>}
           {e.type === 'Concert' && e.callTime && (

@@ -153,7 +153,9 @@ function DocumentForm({ document, ensembles, onSave, onDelete, onClose }: FormPr
               placeholder="https://…"
             />
             <div className="dir-field-hint">
-              Upload the file to Google Drive (or similar) and paste its share link here.
+              {__ORG_PERSONNEL__
+                ? 'Upload the file to Google Drive (or similar) and paste its share link here. Every player can open a document, so never post parts here: parts go on the piece, where each player gets only their own.'
+                : 'Upload the file to Google Drive (or similar) and paste its share link here.'}
             </div>
           </div>
 
@@ -253,7 +255,7 @@ export function DocumentsView({
   return (
     <div>
       <div className="dir-section-header">
-        <span className="dir-section-title">Document Repository</span>
+        <span className="dir-section-title">{__ORG_PERSONNEL__ ? 'Documents' : 'Document Repository'}</span>
       </div>
 
       {!loading && scopedDocuments.length === 0 && (

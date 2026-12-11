@@ -1,6 +1,9 @@
 import { ORG } from '../org';
 
-// Build-time literal (vite.config.ts `define`).
+// Build-time literal (vite.config.ts `define`). A personnel org's readers
+// are paid adult players, so the jokes written for students stay out: each
+// function below that one reaches answers with the plain sentence, or
+// nothing, when it is set (birthdays stay).
 declare const __ORG_PERSONNEL__: boolean;
 
 /**
@@ -90,6 +93,7 @@ function seedHash(seed: string): number {
 
 /** The pun of the day for a surface — same all day, different tomorrow. */
 export function dailyPun(seed: string, today: Date = new Date()): Pun {
+  if (__ORG_PERSONNEL__) return { en: '', es: '' };
   return MUSIC_PUNS[(dayOfYear(today) + seedHash(seed)) % MUSIC_PUNS.length];
 }
 
@@ -152,6 +156,7 @@ export const MUSIC_HOLIDAYS: MusicHoliday[] = [
 
 /** The musical holiday line for a date, if there is one. */
 export function musicHolidayOn(d: Date, lang: Lang): string | null {
+  if (__ORG_PERSONNEL__) return null;
   const m = d.getMonth() + 1, day = d.getDate();
   const hit = MUSIC_HOLIDAYS.find(h => h.month === m && h.day === day);
   return hit ? say(hit.line, lang) : null;
@@ -223,6 +228,7 @@ const SEARCH_EGGS: { match: RegExp; line: Pun }[] = [
 
 /** A hidden line for a "magic word" typed into search, or null. */
 export function searchEgg(query: string, lang: Lang): string | null {
+  if (__ORG_PERSONNEL__) return null;
   const q = query.trim();
   const hit = SEARCH_EGGS.find(e => e.match.test(q));
   return hit ? say(hit.line, lang) : null;
@@ -272,7 +278,7 @@ export function instrumentQuip(instrument: string | undefined, lang: Lang, today
 
 /** The ribbon shown on a concert's page (and Home) the day it happens. */
 export function concertDayLine(lang: Lang): string {
-  return lang === 'es'
+  return __ORG_PERSONNEL__ ? 'Concert today.' : lang === 'es'
     ? '🎭 ¡Hoy es día de concierto! Duerme bien, come algo y llega temprano.'
     : '🎭 It’s concert day! Sleep well, eat something, and arrive early.';
 }
@@ -286,7 +292,7 @@ export function practiceCompleteLine(lang: Lang): string {
 
 /** The "you found nothing" line on an unknown URL. */
 export function notFoundLine(lang: Lang): string {
-  return lang === 'es'
+  return __ORG_PERSONNEL__ ? 'There is no page at this address.' : lang === 'es'
     ? 'Esta página es un silencio — aquí no hay nada que tocar. 𝄽'
     : 'This page is a rest — there’s nothing to play here. 𝄽';
 }
@@ -326,6 +332,7 @@ export function schoolMomentLine(d: Date, lang: Lang): string | null {
 
 /** Friday after 3pm / Monday before noon — quiet time-of-week lines. */
 export function weekdayMomentLine(d: Date, lang: Lang): string | null {
+  if (__ORG_PERSONNEL__) return null;
   const day = d.getDay();
   const mins = d.getHours() * 60 + d.getMinutes();
   if (day === 5 && mins >= 15 * 60) {
@@ -382,6 +389,7 @@ const ALL_CLEAR_EXTRAS: Pun[] = [
 ];
 
 export function allClearExtraLine(lang: Lang, today: Date = new Date()): string {
+  if (__ORG_PERSONNEL__) return '';
   return say(ALL_CLEAR_EXTRAS[dayOfYear(today) % ALL_CLEAR_EXTRAS.length], lang);
 }
 
