@@ -315,7 +315,7 @@ function ChatLinks() {
   return (
     <div className="off-card">
       <p className="off-hint" style={{ marginTop: 0 }}>
-        <Link2 size={13} style={{ verticalAlign: -2 }} /> The Hub has no group chat. Paste a WhatsApp, WeChat, GroupMe or Signal invite link for a section and its players see a “Join your section chat” button on their home. Links must start with https://. Anyone signed in as a player can see every section’s link, so use links you are happy to share with the whole orchestra.
+        <Link2 size={13} style={{ verticalAlign: -2 }} /> The Hub has no group chat. Paste a WhatsApp, WeChat, GroupMe or Signal invite link for a section and its players, and anyone doubling in it on a concert, see a “Join the Flute chat” button (with that section’s name) on their page. Links must start with https://. Anyone signed in as a player can see every section’s link, so use links you are happy to share with the whole orchestra.
       </p>
       {sections.map(s => <LinkRow key={s} section={s} url={Object.entries(links).find(([k]) => key(k) === key(s))?.[1] ?? ''} onSave={u => save(s, u)} onClear={() => clear(s)} />)}
       {gone.map(s => <LinkRow key={`gone-${s}`} gone section={s} url={links[s]} onSave={u => save(s, u)} onClear={() => clear(s)} />)}
