@@ -90,6 +90,22 @@ function eventLabel(e: CalendarEvent, ensembleMap: Record<string, Ensemble>): st
 }
 
 /**
+ * Personnel builds (#player-search): a hit with a #hash scrolls to that post.
+ * The router scrolls to a hash only if the element is already drawn, and the
+ * announcements arrive after the page does, so look for a few seconds.
+ */
+function revealAnchor(to: string) {
+  const id = to.split('#')[1];
+  let tries = 0;
+  const look = () => {
+    const el = id ? document.getElementById(id) : null;
+    if (el) el.scrollIntoView({ block: 'center' });
+    else if (id && ++tries < 50) setTimeout(look, 100);
+  };
+  setTimeout(look, 0);
+}
+
+/**
  * Find Anything (#4): full-screen public search across events, repertoire,
  * announcements, ensembles, and assignments. Mounted only while open, so the
  * Firestore listeners it needs are live only during a search.
@@ -149,8 +165,12 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
     const today = todayStr();
     const out: ResultGroup[] = [];
 
-    // Events — upcoming first among equal scores.
-    const evs = rankMatches(events, q, e => [e.title, e.type, e.location], 8, (a, b) => {
+    // Events — upcoming first among equal scores. A personnel org also reads
+    // the words a player looks for the night before (#player-search): the
+    // notes, the dress, the address and the call time.
+    const evs = rankMatches(events, q, e => (__ORG_PERSONNEL__
+      ? [e.title, e.type, e.location, e.notes, e.dress, e.venueAddress, e.callTime && `Call ${formatTimeRange(e.callTime)}`]
+      : [e.title, e.type, e.location]), 8, (a, b) => {
       const aUp = a.date >= today;
       const bUp = b.date >= today;
       if (aUp !== bUp) return aUp ? -1 : 1;
@@ -185,7 +205,7 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
       });
     }
 
-    const anns = rankMatches(publishedAnnouncements, q, a => [a.title]);
+    const anns = rankMatches(publishedAnnouncements, q, a => (__ORG_PERSONNEL__ ? [a.title, a.body] : [a.title]));
     if (anns.length) {
       out.push({
         label: t('nav.announcements'), Icon: Megaphone,
@@ -193,7 +213,8 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
           key: `ann-${a.id}`,
           label: a.title,
           sub: a.ensembleId ? ensembleDisplayName(ensembleMap[a.ensembleId]) : t('search.schoolWide'),
-          to: '/announcements',
+          // A personnel org lands on the post itself (PubAnnouncements' anchor).
+          to: __ORG_PERSONNEL__ ? `/announcements#ann-${a.id}` : '/announcements',
         })),
       });
     }
@@ -242,6 +263,7 @@ function SearchOverlayInner({ onClose }: { onClose: () => void }) {
 
   function select(item: ResultItem) {
     navigate(item.to);
+    if (__ORG_PERSONNEL__) revealAnchor(item.to);
     onClose();
   }
 

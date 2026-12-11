@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { displayName } from '../../shared/personName';
 import { instrumentFamily } from '../../shared/instrumentFamily';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
-import { bySeat, pieceParts, withPartHolders, type PartRow } from './partAssignment';
+import { bySeat, pieceParts, sheetMatches, sheetSeat, type PartChange, type PartRow } from './partAssignment';
 import type { DoubleSeat } from './doubling';
 import type { PartHolder, Personnel, RepertoirePiece } from '../types';
 
@@ -16,6 +16,11 @@ import type { PartHolder, Personnel, RepertoirePiece } from '../types';
  * plays it on this piece at this concert ("On one piece first and second
  * clarinet may switch"). A change never adds anyone to the concert; that is
  * still the contracts. Arithmetic in partAssignment.ts.
+ *
+ * Each piece is worked out once per change to its inputs (`useMemo`): with
+ * ninety players and twenty pieces, every render would otherwise run the part
+ * matcher tens of thousands of times. A save sends ONE chair's change
+ * (`PartChange`), which the hook applies to the list as stored.
  */
 /** A wind or brass chair is one player's: two on it is worth a look. Strings share. */
 const oneChair = (label: string) => ['woodwind', 'brass'].includes(instrumentFamily(label) ?? '');
@@ -29,11 +34,18 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
   /** Players whose contract for this concert is still a Draft: they do not see their parts yet. */
   draftIds: Set<string>;
   nameOf: (id: string) => string;
-  onSave: (holders: PartHolder[]) => void;
+  onSave: (change: PartChange) => void;
 }) {
   const [editing, setEditing] = useState<{ pieceId: string; title: string; row: PartRow } | null>(null);
-  const withParts = pieces.filter(p => (p.memberParts ?? []).some(x => x.role !== 'score'));
+  const withParts = useMemo(() => pieces.filter(p => (p.memberParts ?? []).some(x => x.role !== 'score')), [pieces]);
   const without = pieces.filter(p => !withParts.includes(p));
+  /** Per piece: its chairs and who holds them, and the chairs each player holds (to say "also holds"). */
+  const views = useMemo(() => new Map(withParts.map(piece => {
+    const v = pieceParts(piece, people, doubles, holders);
+    const chairsOf = new Map<string, string[]>();
+    for (const r of v.rows) for (const h of r.holders) chairsOf.set(h.id, [...(chairsOf.get(h.id) ?? []), r.chair]);
+    return [piece.id, { v, chairsOf }] as const;
+  })), [withParts, people, doubles, holders]);
   const who = (p: Personnel & { principal?: true }) => `${displayName(p.name)}${p.principal ? ' (principal)' : ''}${draftIds.has(p.id) ? ' (contract is a draft: they do not see this yet)' : ''}`;
 
   if (!withParts.length) {
@@ -50,13 +62,10 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
         <p className="pm-parts-warn">No parts posted yet for {without.map(p => p.title).join(', ')}. The office posts parts here when they are ready.</p>
       )}
       {withParts.map(piece => {
-        const v = pieceParts(piece, people, doubles, holders);
+        const { v, chairsOf } = views.get(piece.id)!;
         const changed = v.rows.filter(r => r.changed).length;
         const empty = v.rows.filter(r => !r.holders.length).length;
         const look = v.vanished.length > 0 || v.rows.some(r => r.offConcert.length > 0);
-        /** The chairs each player holds on this piece, to say "also holds". */
-        const chairsOf = new Map<string, string[]>();
-        for (const r of v.rows) for (const h of r.holders) chairsOf.set(h.id, [...(chairsOf.get(h.id) ?? []), r.chair]);
         // Closed by default, any number open at once: a piece is opened to
         // compare or fix it, and comparing two pieces is a real use.
         return (
@@ -73,13 +82,13 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
             {v.vanished.map(h => (
               <div key={h.label} className="pm-parts-warn">
                 A change for “{h.label}”, a part this piece no longer has.
-                <button className="pm-add" onClick={() => onSave(withPartHolders(holders, piece.id, h.label, null))}>Remove</button>
+                <button className="pm-add" onClick={() => onSave({ pieceId: piece.id, label: h.label, ids: null })}>Remove</button>
               </div>
             ))}
             {v.books.map(h => (
               <div key={h.label} className="pm-parts-warn">
                 A change for the whole “{h.label}” book: {h.personnelIds.length ? h.personnelIds.map(id => displayName(nameOf(id))).join(', ') : 'nobody'}. It applies to each of its chairs without a change of its own.
-                <button className="pm-add" onClick={() => onSave(withPartHolders(holders, piece.id, h.label, null))}>Remove</button>
+                <button className="pm-add" onClick={() => onSave({ pieceId: piece.id, label: h.label, ids: null })}>Remove</button>
               </div>
             ))}
             <ol className="pm-rows">
@@ -109,15 +118,15 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
       {editing && (
         <PartSheet
           title={`${editing.title}: ${editing.row.chair}`}
-          row={editing.row} people={people} nameOf={nameOf}
+          row={editing.row} people={people} nameOf={nameOf} chairsOf={views.get(editing.pieceId)?.chairsOf ?? new Map()}
           onClose={() => setEditing(null)}
           onSave={ids => {
             const { row } = editing;
             const usual = row.usual.map(p => p.id);
             // Under a whole-file change, "Back to the usual" stores the usual players for this chair.
             onSave(row.book
-              ? withPartHolders(holders, editing.pieceId, row.chair, ids ?? usual, null)
-              : withPartHolders(holders, editing.pieceId, row.chair, ids, usual));
+              ? { pieceId: editing.pieceId, label: row.chair, ids: ids ?? usual, usualIds: null }
+              : { pieceId: editing.pieceId, label: row.chair, ids, usualIds: usual });
             setEditing(null);
           }}
         />
@@ -127,8 +136,10 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
 }
 
 /** Tick who plays this part on this piece. One decision per sheet. */
-function PartSheet({ title, row, people, nameOf, onClose, onSave }: {
+function PartSheet({ title, row, people, nameOf, chairsOf, onClose, onSave }: {
   title: string; row: PartRow; people: Personnel[]; nameOf: (id: string) => string;
+  /** The chairs each player holds on this piece. */
+  chairsOf: Map<string, string[]>;
   onClose: () => void; onSave: (ids: string[] | null) => void;
 }) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
@@ -137,6 +148,9 @@ function PartSheet({ title, row, people, nameOf, onClose, onSave }: {
   const toggle = (id: string) => setTicked(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
   // Everyone on the concert in score order (section, seat, last name); "usually" is a tag, not a position.
   const list = [...people].sort(bySeat);
+  // Ninety players is a long list: a box narrows it by name, section, seat or chair.
+  const [q, setQ] = useState('');
+  const shown = list.filter(p => sheetMatches(p, chairsOf.get(p.id) ?? [], q));
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
       <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}>
@@ -147,7 +161,8 @@ function PartSheet({ title, row, people, nameOf, onClose, onSave }: {
         </div>
         <div className="dir-drawer-body">
           <p className="pc-note">Who plays this {row.chair === row.part.label ? 'part' : `chair (printed in the “${row.part.label}” book)`} on this piece at this concert. Usually: {row.usual.length ? row.usual.map(p => displayName(p.name)).join(', ') : 'nobody matches it'}.</p>
-          <ul className="pm-rows">
+          <input className="dir-input pm-parts-filter" type="search" placeholder="Find a name, instrument or part" aria-label="Find a player" value={q} onChange={e => setQ(e.target.value)} />
+          <ul className="pm-rows pm-parts-sheet">
             {row.offConcert.map(id => (
               <li key={id} className="pm-row">
                 <label className="pm-row-btn">
@@ -156,14 +171,15 @@ function PartSheet({ title, row, people, nameOf, onClose, onSave }: {
                 </label>
               </li>
             ))}
-            {list.map(p => (
+            {shown.map(p => (
               <li key={p.id} className="pm-row">
                 <label className="pm-row-btn">
                   <input type="checkbox" checked={ticked.has(p.id)} onChange={() => toggle(p.id)} />
-                  <span className="pm-name">{displayName(p.name)} <small>· {p.section || p.instrument || 'no section'}{usual.has(p.id) ? ', usually' : ''}</small></span>
+                  <span className="pm-name">{displayName(p.name)} <small>· {sheetSeat(p)}{usual.has(p.id) ? ', usually' : ''}{chairsOf.get(p.id)?.length ? ` · plays ${chairsOf.get(p.id)!.join(', ')}` : ''}</small></span>
                 </label>
               </li>
             ))}
+            {!shown.length && q.trim() && <li className="pc-note">Nobody on this concert matches “{q.trim()}”.</li>}
           </ul>
         </div>
         <div className="dir-drawer-footer">

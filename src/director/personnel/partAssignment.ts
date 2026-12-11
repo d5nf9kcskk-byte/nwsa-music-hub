@@ -1,6 +1,8 @@
 import { scoreOrderRank, lastName } from '../scoreOrder.ts';
 import { chairHeld, partChairs, playerSeats } from '../../shared/memberView.ts';
+import { scoreMatch } from '../../shared/fuzzy.ts';
 import { changesFor } from './concertRoster.ts';
+import { seatLabel } from './personnelOrder.ts';
 import type { DoubleSeat } from './doubling.ts';
 import type { PartHolder, Personnel, RepertoirePiece } from '../types.ts';
 
@@ -109,4 +111,25 @@ export function withPartHolders(
   const rest = (holders ?? []).filter(h => !(h.pieceId === pieceId && h.label === label));
   const same = ids != null && usualIds != null && ids.length === usualIds.length && ids.every(id => usualIds.includes(id));
   return ids == null || same ? rest : [...rest, { pieceId, label, personnelIds: [...new Set(ids)] }];
+}
+
+/** One chair's edit on the Parts screen: `withPartHolders`' arguments. The
+ *  save applies it to the concert's list as STORED when it writes (a
+ *  transaction, useConcertPersonnel), never to the list on screen, so two
+ *  people editing Parts at once each keep their own change. */
+export interface PartChange { pieceId: string; label: string; ids: string[] | null; usualIds?: string[] | null }
+
+export const applyPartChange = (holders: PartHolder[] | undefined, c: PartChange): PartHolder[] =>
+  withPartHolders(holders, c.pieceId, c.label, c.ids, c.usualIds);
+
+/** A player's line on the Parts sheet: section, then seat ("Horn, Part 3"),
+ *  so two horns can be told apart by chair. */
+export const sheetSeat = (p: Pick<Personnel, 'section' | 'instrument' | 'seat'>): string =>
+  [p.section || p.instrument || 'no section', seatLabel(p)].filter(Boolean).join(', ');
+
+/** The Parts sheet's filter: a name, an instrument or section, a seat, or a
+ *  chair the player holds on this piece ("Flute 2"). Accents and case do not
+ *  matter, and every word typed must match (the app's one matcher). */
+export function sheetMatches(p: Personnel, chairs: string[], query: string): boolean {
+  return !query.trim() || scoreMatch(query, [p.name, p.preferredName, p.instrument, sheetSeat(p), ...chairs].filter(Boolean).join(' · ')) > 0;
 }

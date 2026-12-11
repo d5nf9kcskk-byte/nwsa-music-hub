@@ -10,6 +10,9 @@ import { onStaffShell } from '../../shared/staffShell';
 import { fmtMonthDay } from '../../shared/dates';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
 
+// Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
+declare const __ORG_PERSONNEL__: boolean;
+
 /** KB under a megabyte, MB above — a families-facing size, not a byte count. */
 function fileSize(bytes: number): string {
   if (!bytes) return '';
@@ -54,7 +57,8 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
         const pictures = announcementPictures(a);
         const downloads = announcementDownloads(a);
         return (
-          <div key={a.id} className={`pub-announce ${a.pinned ? 'pinned' : ''} ${a.priority === 'important' ? 'pub-announce-important' : ''} ${a.priority === 'urgent' ? 'pub-announce-urgent' : ''}`}>
+          // A personnel org's search lands on one post by this id (#player-search).
+          <div key={a.id} {...(__ORG_PERSONNEL__ ? { id: `ann-${a.id}` } : {})} className={`pub-announce ${a.pinned ? 'pinned' : ''} ${a.priority === 'important' ? 'pub-announce-important' : ''} ${a.priority === 'urgent' ? 'pub-announce-urgent' : ''}`}>
             <div className="pub-announce-head">
               {a.pinned && <Pin size={13} className="pub-announce-pin" />}
               <span className="pub-announce-title">{showTitle}</span>

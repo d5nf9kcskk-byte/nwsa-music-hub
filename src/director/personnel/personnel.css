@@ -436,6 +436,10 @@ span.pm-fill { cursor: default; }
 .pm-sheet-form .dir-input { flex: 1 1 260px; min-width: 0; }
 .pm-sheet-form .dir-btn { flex: 0 0 auto; }
 .pm-sheet-form .pc-note, .pm-sheet-err { flex-basis: 100%; margin: 0; }
+.pm-sheet-steps { padding-left: 20px; display: grid; gap: 6px; }
+/* The address to share with: one tap selects all of it, and it may wrap anywhere on a phone. */
+.pm-sheet-addr { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; font-size: 13px; }
+.pm-sheet-steps .dir-tool-btn { vertical-align: middle; }
 .pm-sheet-ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-basis: 100%; }
 .pm-sheet-problems { flex-basis: 100%; margin: 0; padding-left: 18px; font-size: 13px; color: var(--pm-bad); }
 .pm-matches { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
@@ -450,6 +454,10 @@ span.pm-fill { cursor: default; }
 .pm-parts .pm-row { min-width: 0; }
 .pm-parts .pm-name { white-space: normal; overflow: visible; }
 .pm-parts .pm-row-btn { align-items: baseline; }
+/* The sheet that picks who plays a chair: a filter box, then names that wrap
+   rather than lose their seat behind an ellipsis. */
+.pm-parts-filter { width: 100%; margin: 4px 0 8px; }
+.pm-parts-sheet .pm-name { white-space: normal; overflow: visible; }
 /* Pieces first, each opens downward (#parts-accordion). A <details> is not a
    reliable grid container in every engine, so it is a block with spacing. */
 .pm-parts-list { display: grid; gap: 10px; max-width: 760px; }
