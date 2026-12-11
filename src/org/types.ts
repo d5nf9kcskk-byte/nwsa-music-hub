@@ -142,8 +142,13 @@ export interface Hub2Look {
   shadow: string;
   /** "Concert Hall" — the serif on concert, event and program titles only. */
   concertHall: { gold: string };
-  /** "Spotlight" — concert night only (the Tonight card and check-in). */
-  spotlight: { bg: string; surface: string; ink: string; gold: string; tealGlow: string; plumGlow: string };
+  /** "Spotlight" — concert night only (the Tonight card and check-in).
+   *  `muted`: secondary text on the stage (the player page's concert card). */
+  spotlight: { bg: string; surface: string; ink: string; gold: string; tealGlow: string; plumGlow: string; muted?: string };
+  /** The glass field's own drawing, a CSS background per theme, for an org
+   *  that draws it differently from hub2Glass.css's lobes (AISO's wine field,
+   *  Grant 2026-12-11). Read by src/shared/personnelLook.css only. */
+  field?: { light: string; dark: string };
   /** CSS font-family stacks. The first family of each must be self-hosted in src/shared/hub2Fonts.ts. */
   fonts: { body: string; title: string; spotlightDisplay: string; spotlightBody: string };
   /** The glass layer and the page morph. Absent = the look with no glass. */
@@ -200,6 +205,10 @@ export interface OrgConfig {
    *  standing weekly rotations. Optional: when absent, the rotation form
    *  requires the director to type an end date. */
   termEnd?: string;
+  /** Where Venue address suggestions lean (#venue-search): the org's home
+   *  area, as a circle Google Places biases toward (radius at most 50000 m).
+   *  A bias, not a fence: a tour venue in another state still turns up. */
+  placesBias?: { lat: number; lng: number; radiusMeters: number };
   /** Logo/mark filenames under public/. */
   logoFile: string;
   markFile: string;

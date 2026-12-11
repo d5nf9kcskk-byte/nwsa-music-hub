@@ -1,9 +1,11 @@
 import { formatDate, formatTime, formatTimeRange, toDateStr } from '../utils';
 import { contractTotalCents, formatCents, paidCents, payState } from '../personnel/contractMoney';
-import type { CalendarEvent, Contract, Payment } from '../types';
-import { isOver } from '../../shared/memberView';
+import { seatLabel } from '../personnel/personnelOrder';
+import type { CalendarEvent, Contract, Payment, Personnel } from '../types';
+import { isOver, partChairs, partIsMine, type MemberPartChange, type PlayerSeat } from '../../shared/memberView';
 import { signupIsOpen } from '../../shared/signupEligibility';
 import type { SignupForm } from '../types';
+import { detectPlatform } from '../../public/platform';
 
 /**
  * The words and the order of the player page (MemberApp.tsx), kept here so
@@ -37,6 +39,37 @@ export function callTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime' | 'end
   return [`Call ${formatTime(e.callTime)}`, e.startTime ? `Starts ${formatTime(e.startTime)}` : ''].filter(Boolean).join(' · ');
 }
 
+/** Concert night's two times for the stage card, Call then Downbeat, each as
+ *  "6:30" and "PM" so the number can be set large. Only the ones the call has;
+ *  the Call drops its "PM" when the Downbeat beside it says the same. */
+export function stageTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime'>): { label: string; time: string; ampm: string }[] {
+  const out = ([['Call', e.callTime], ['Downbeat', e.startTime]] as const)
+    .filter(([, t]) => !!t)
+    .map(([label, t]) => { const [time, ampm = ''] = formatTime(t).split(' '); return { label, time, ampm }; });
+  if (out.length === 2 && out[0].ampm === out[1].ampm) out[0].ampm = '';
+  return out;
+}
+
+/** The stage card's quiet facts, each only when it is true. `contracts`: the
+ *  ones calling the player tonight. `program`: tonight's pieces, each with
+ *  `posted` (any part is posted for it) and `saved` (one per part of the
+ *  player's on it, true when this device holds its current copy). The parts
+ *  fact needs every piece the orchestra plays to have its parts posted: a
+ *  piece with none could be one the player plays, so "All" would be untrue. A
+ *  tacet piece asks nothing. "Signed by both" is the contract pill's own word:
+ *  the office's "countersigned" is not shown to a player. */
+export function readyFacts(
+  contracts: Pick<Contract, 'status'>[],
+  program: { tacet?: boolean; posted: boolean; saved: boolean[] }[],
+): string[] {
+  const facts: string[] = [];
+  if (contracts.length && contracts.every(c => c.status === 'Countersigned')) facts.push('Contract signed by both');
+  const played = program.filter(p => !p.tacet);
+  const saved = played.flatMap(p => p.saved);
+  if (saved.length && played.every(p => p.posted) && saved.every(Boolean)) facts.push(saved.length === 1 ? 'Your part is on this phone' : `All ${saved.length} parts on this phone`);
+  return facts;
+}
+
 /** What a changed call used to be, only the parts that differ now: "Was Thu,
  *  Dec 10 · 6:00 PM – 8:30 PM · Fellowship Hall". '' when nothing moved.
  *  A time or room the snapshot does not hold was BLANK before the change:
@@ -66,7 +99,14 @@ export const isChanged = (e: CalendarEvent) => !isCancelled(e) && (!!e.changeNot
  *  recorded ("Paid once it is signed" read as a step they were missing);
  *  once one is, the words follow the payments, whatever the status. */
 export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents' | 'paidOn'>[]): { pill: string; line: string; note?: string } {
-  if (c.status === 'Void') return { pill: 'Void', line: 'Replaced; nothing is owed on this one.' };
+  // Void has several causes (taken off a concert, a mistake), not only a
+  // replacement: say what is certain, and where to ask.
+  // What was paid on it stays on the card, as a plain fact above the
+  // payments: no owed or refund words.
+  if (c.status === 'Void') {
+    const paid = paidCents(payments);
+    return { pill: 'Cancelled', note: 'This contract was cancelled. Message the office if you have a question about it.', line: payments.length ? `Paid to you on this contract: ${money(paid)}` : '' };
+  }
   if (c.status !== 'Signed' && c.status !== 'Countersigned') {
     const pay = payments.length ? { note: payWords(c, payments) } : {};
     return c.termsText?.trim()
@@ -80,24 +120,113 @@ export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents'
   return { pill, note, line: payWords(c, payments) };
 }
 
-/** Paid in full (with the day the last payment was made), part paid, or what
- *  has been paid against an unknown total. The total test is payState's. */
+/** formatCents, never "-$0.00". */
+const money = (cents: number) => formatCents(cents || 0);
+
+/** Paid in full (with the day the last payment was made, and by how much it
+ *  went over), part paid, or what has been paid against an unknown total. The
+ *  total test is payState's. A total of $0 or less (a volunteer, a deduction
+ *  past the fee) has no pay line unless something was paid. */
 function payWords(c: Contract, payments: Pick<Payment, 'amountCents' | 'paidOn'>[]): string {
   const paid = paidCents(payments);
   const total = contractTotalCents(c);
   const state = payState(c, payments);
   const last = payments.reduce((d, p) => (p.paidOn > d ? p.paidOn : d), '');
   const on = last ? ` on ${formatDate(last, { month: 'long', day: 'numeric', year: 'numeric' })}` : '';
-  if (state === 'paid') return `Paid in full: ${formatCents(paid)}${on}`;
-  if (state === 'part' && total != null) return `Part paid: ${formatCents(paid)} of ${formatCents(total)}`;
-  return paid > 0 ? `Paid ${formatCents(paid)} so far` : 'Not paid yet';
+  if (total != null && total <= 0) return paid > 0 ? `Paid ${money(paid)}` : '';
+  if (state === 'paid') return `Paid in full: ${money(paid)}${on}${total != null && paid > total ? ` (${money(paid - total)} over)` : ''}`;
+  if (state === 'part' && total != null) return `Part paid: ${money(paid)} of ${money(total)}`;
+  return paid > 0 ? `Paid ${money(paid)} so far` : 'Not paid yet';
 }
+
+/** The contract card's money line. An agreed flat fee with no per-unit
+ *  extras is a "Fee"; anything priced by the service, week or hour is an
+ *  estimate, and says why. Nothing for an unknown, $0 or negative total. */
+export function feeWords(c: Pick<Contract, 'baseRateCents' | 'baseRateBasis' | 'baseRateQuantity' | 'lineItems'>): { label: string; note?: string } | null {
+  const total = contractTotalCents(c);
+  if (total == null || total <= 0) return null;
+  const flat = c.baseRateBasis === 'flat' && (c.lineItems ?? []).every(li => li.basis === 'flat' || li.basis === 'one-time');
+  return flat
+    ? { label: `Fee ${money(total)}` }
+    : { label: `Estimated total ${money(total)}`, note: 'Final pay depends on the rehearsals and concerts you play.' };
+}
+
+/** The concerts a contract names, among the events the page holds, by date. */
+function contractConcerts(c: Pick<Contract, 'eventIds'>, events: Pick<CalendarEvent, 'id' | 'type' | 'title' | 'date'>[]) {
+  const ids = c.eventIds ?? [];
+  return events.filter(e => e.type === 'Concert' && ids.includes(e.id)).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** A contract card's heading: the concert(s) it is for, with the date, so
+ *  two contracts both for "Section" read apart, and the position under it. A
+ *  season contract, or one whose concert is past, heads with its position
+ *  and season. */
+export function contractHeading(c: Pick<Contract, 'eventIds' | 'position' | 'season'>, events: Pick<CalendarEvent, 'id' | 'type' | 'title' | 'date'>[]): { title: string; sub: string } {
+  const shows = contractConcerts(c, events);
+  const role = [c.position, c.season].filter(Boolean).join(' · ');
+  return shows.length
+    ? { title: shows.map(e => `${e.title || 'Concert'}, ${formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}`).join('; '), sub: role }
+    : { title: role, sub: '' };
+}
+
+/** The cards in order: newest first (its last concert, else its start
+ *  date), and a cancelled one always after every live one. */
+export function contractOrder<C extends Pick<Contract, 'eventIds' | 'startDate' | 'status'>>(
+  contracts: C[], events: Pick<CalendarEvent, 'id' | 'type' | 'title' | 'date'>[],
+): C[] {
+  const when = (c: C) => contractConcerts(c, events).at(-1)?.date ?? c.startDate ?? '';
+  return [...contracts].sort((a, b) => Number(a.status === 'Void') - Number(b.status === 'Void') || when(b).localeCompare(when(a)));
+}
+
+/** The header's chair line: "Flute 2" for a wind, brass or percussion chair
+ *  (as the parts are labelled), "Violin 1 · Stand 2, inside" for strings. */
+export function chairLine(p: Pick<Personnel, 'section' | 'instrument' | 'seat'>): string {
+  const sec = p.section || p.instrument || '';
+  const seat = seatLabel(p);
+  return /^Part \d+$/.test(seat) ? `${sec} ${p.seat}`.trim() : [sec, seat].filter(Boolean).join(' · ');
+}
+
+/** On a file printed for several chairs ("Horn 1-2-3-4"), the one this player
+ *  plays: "Horn 3". '' for a one-chair file, or when it cannot be told (a
+ *  change stored under the whole file's label). Same reading as pieceParts:
+ *  a change for the chair first, then the seat that gave them the part. */
+export function chairOnFile(label: string, seat: PlayerSeat | undefined, changes: Pick<MemberPartChange, 'label' | 'mine'>[] = []): string {
+  const chairs = partChairs(label);
+  if (chairs.length < 2) return '';
+  const given = chairs.find(ch => changes.some(x => x.label === ch && x.mine));
+  if (given) return given;
+  if (changes.some(x => x.label === label)) return ''; // the whole file was given or taken
+  return (seat && chairs.find(ch => !changes.some(x => x.label === ch) && partIsMine({ label: ch }, seat))) || '';
+}
+
+/** "ET": the org's time zone, said once on the Next call. The generic name
+ *  only when it is an abbreviation ("ET", "MST"); a long one ("France Time")
+ *  falls back to the short name ("GMT+1"). '' if the browser cannot name it. */
+export function zoneName(timeZone: string, at = new Date()): string {
+  for (const timeZoneName of ['shortGeneric', 'short'] as const) {
+    try {
+      const z = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName }).formatToParts(at).find(x => x.type === 'timeZoneName')?.value;
+      if (z && (timeZoneName === 'short' || z.length <= 4)) return z;
+    } catch { /* an older browser without shortGeneric, or no such zone */ }
+  }
+  return '';
+}
+
+/** A part book's line in My parts: how many parts, in what order, and that
+ *  opening it keeps them on the device. */
+export const bookLine = (parts: number): string => parts === 1
+  ? '1 part. Opening it saves it on this device.'
+  : `All ${parts} parts, in concert order. Opening it saves them on this device.`;
+
+/** A note that only repeats the Cancelled tag beside it adds nothing. */
+export const noteRepeatsTag = (note: string | undefined, tag: string): boolean =>
+  (note ?? '').trim().replace(/[.!]+$/, '').toLowerCase() === tag.toLowerCase();
 
 /** Sign out asks first, and Cancel keeps everything: the parts are deleted
  *  only once the session has really ended (AuthGate's auth listener), never
  *  before the question. Saying so when there are parts to lose. */
 export const signOutQuestion = (savedParts: number): string =>
-  savedParts > 0 ? 'Sign out? Parts saved on this phone will be removed.' : 'Sign out?';
+  savedParts > 0 ? 'Sign out? Parts saved on this device will be removed.' : 'Sign out?';
 
 /** A non-OK memberPart answer, carrying the Hub's words. A 5xx is the Hub
  *  failing: a part kept on this device still opens (CLAUDE.md #parts-reader),
@@ -109,8 +238,8 @@ export class PartUnavailable extends Error {}
 export class PartRefused extends PartUnavailable {}
 export const partAnswerError = (status: number, body: unknown): PartUnavailable =>
   status >= 400 && status < 500 ? new PartRefused(partRefusal(body)) : new PartUnavailable(partRefusal(body));
-export const PART_NO_SIGNAL = 'That part did not open. Check your internet, or tell the librarian.';
-export const BOOK_NO_SIGNAL = 'That part book did not build. Check your internet, or tell the librarian.';
+export const PART_NO_SIGNAL = 'That part did not open. Check your internet, or tell the office.';
+export const BOOK_NO_SIGNAL = 'That part book did not build. Check your internet, or tell the office.';
 
 /** memberPart refuses as `{ ok: false, message }` (not yours, not posted any
  *  more, too large, sign in again): its own words, bounded. An answer with no
@@ -119,7 +248,7 @@ export function partRefusal(body: unknown): string {
   const m = (body as { message?: unknown } | null)?.message;
   return typeof m === 'string' && m.trim()
     ? m.trim().slice(0, 200)
-    : 'The Hub did not send that part. Try again in a moment, or tell the librarian.';
+    : 'The Hub did not send that part. Try again in a moment, or tell the office.';
 }
 
 /** "Print or save a copy" (the agreement, section 12: either party may print
@@ -139,4 +268,23 @@ export function playerForms<F extends Pick<SignupForm, 'audienceMode' | 'publish
   return forms
     .filter(f => f.audienceMode === 'open' && signupIsOpen(f, today, now))
     .sort((a, b) => (a.deadline ?? '9999-12-31').localeCompare(b.deadline ?? '9999-12-31'));
+}
+
+/* The Home Screen steps (InstallCoach.tsx), here so that file exports only
+   its component. */
+const DISMISSED_KEY = 'hub.installCoach.dismissed';
+
+/** The player hid the steps on this device (cleared by "Put the Hub on your Home Screen"). */
+export function coachDismissed(): boolean {
+  try { return localStorage.getItem(DISMISSED_KEY) === '1'; } catch { return false; }
+}
+export function setCoachDismissed(on: boolean): void {
+  try { if (on) localStorage.setItem(DISMISSED_KEY, '1'); else localStorage.removeItem(DISMISSED_KEY); } catch { /* private mode */ }
+}
+
+/** The steps apply only to a phone in a browser tab, not the Home Screen app or a computer. */
+export function coachApplies(): boolean {
+  const installed = window.matchMedia('(display-mode: standalone)').matches
+    || (navigator as { standalone?: boolean }).standalone === true;
+  return !installed && detectPlatform() !== 'desktop';
 }

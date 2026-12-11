@@ -8,6 +8,7 @@
   "publicUrl": "https://d5nf9kcskk-byte.github.io/asyo-music-hub/",
   "publicUrlDisplay": "d5nf9kcskk-byte.github.io/asyo-music-hub",
   "timezone": "America/New_York",
+  "placesBias": { "lat": 34.0754, "lng": -84.2941, "radiusMeters": 40000 },
   "contactEmail": "youth@alpharettasymphony.org",
   "logoFile": "asyo-logo.png",
   "markFile": "asyo-mark.png",

@@ -24,8 +24,11 @@ export interface PartRow {
   holders: Personnel[];
   /** Who would play it with no change. */
   usual: Personnel[];
-  /** A change governs this chair: its own, or one for the whole file (`book`). */
+  /** Who plays it differs from who usually would. A change that names the
+   *  usual players again (a principal mark moved them) is not a change. */
   changed: boolean;
+  /** A change is stored for this chair: its own, or one for the whole file (`book`). */
+  stored: boolean;
   /** A change stored for this chair itself. */
   own: boolean;
   /** A change for the whole file (stored before chairs existed), governing this chair because it has none of its own. */
@@ -68,17 +71,29 @@ export function pieceParts(
       const own = mine.find(h => h.label === chair);
       const book = own || chair === part.label ? undefined : mine.find(h => h.label === part.label);
       const entry = own ?? book;
+      const now = people.filter(p => plays(p, part.label, chair, true)).sort(bySeat);
+      const usual = people.filter(p => plays(p, part.label, chair, false)).sort(bySeat);
       return {
-        part, chair,
-        holders: people.filter(p => plays(p, part.label, chair, true)).sort(bySeat),
-        usual: people.filter(p => plays(p, part.label, chair, false)).sort(bySeat),
-        changed: Boolean(entry), own: Boolean(own), book,
+        part, chair, holders: now, usual,
+        changed: now.map(p => p.id).join() !== usual.map(p => p.id).join(), stored: Boolean(entry), own: Boolean(own), book,
         offConcert: entry ? entry.personnelIds.filter(id => !on.has(id)) : [],
       };
     })),
     vanished: mine.filter(h => !labels.has(h.label)),
     books: mine.filter(h => multi.has(h.label)),
   };
+}
+
+/** The chairs on this concert a player holds through a real change: rows that
+ *  differ from the usual and name them. A change that names the usual players
+ *  again is no change, so it is not counted. */
+export function partChangesFor(
+  pieces: Pick<RepertoirePiece, 'id' | 'memberParts'>[], people: Personnel[], doubles: DoubleSeat[],
+  holders: PartHolder[] | undefined, personnelId: string,
+): number {
+  if (!holders?.length) return 0;
+  return pieces.reduce((n, piece) => n + pieceParts(piece, people, doubles, holders).rows
+    .filter(r => r.changed && r.holders.some(h => h.id === personnelId)).length, 0);
 }
 
 /**

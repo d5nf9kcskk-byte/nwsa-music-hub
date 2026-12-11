@@ -82,6 +82,10 @@ export async function putPart(uid: string, part: Omit<StoredPart, 'key' | 'uid' 
   return rec;
 }
 
+/** One kept part, gone (a part the office no longer posts, removed by hand). */
+export const deletePart = (uid: string, path: string) =>
+  run<undefined>('readwrite', s => s.delete(partKey(uid, path)));
+
 /**
  * The player this device last saw the Hub let in, by sign-in account id
  * (localStorage). It exists for ONE moment: the app reopened with no signal
@@ -98,6 +102,33 @@ const local = (): Storage | null => { try { return globalThis.localStorage ?? nu
 export function rememberMember(uid: string): void { try { local()?.setItem(MEMBER_KEY, uid); } catch { /* private mode */ } }
 export function forgetMember(): void { try { local()?.removeItem(MEMBER_KEY); } catch { /* private mode */ } }
 export const rememberedMember = (uid: string): boolean => { try { return !!uid && local()?.getItem(MEMBER_KEY) === uid; } catch { return false; } };
+
+/** How far apart the two refused reads must be before they count as a removal. */
+export const REFUSAL_GAP_MS = 3000;
+
+/**
+ * Is this player really removed? One refused read proves nothing: App Check
+ * refusing a token at a venue, or a rules deploy landing mid-session, refuses
+ * an active player too, and clearing then would take every saved part away
+ * before a concert. `read` asks the server afresh (true = the entry exists).
+ * Removed = the server answers "no such entry", or refuses twice in a row
+ * REFUSAL_GAP_MS apart. Anything else (no signal, an entry that is there)
+ * answers false, and the caller keeps everything.
+ */
+export async function removalConfirmed(
+  read: () => Promise<boolean>,
+  wait: (ms: number) => Promise<void> = ms => new Promise(resolve => { setTimeout(resolve, ms); }),
+): Promise<boolean> {
+  for (let i = 0; i < 2; i++) {
+    if (i) await wait(REFUSAL_GAP_MS);
+    try {
+      return !(await read());
+    } catch (e) {
+      if ((e as { code?: string } | null)?.code !== 'permission-denied') return false;
+    }
+  }
+  return true;
+}
 
 /** Sign-out: every stored part, every account, and the remembered player, gone. Resolves even if the browser blocks it. */
 export function clearParts(): Promise<void> {

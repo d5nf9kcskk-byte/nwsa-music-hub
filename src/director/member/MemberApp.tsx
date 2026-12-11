@@ -6,7 +6,7 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer } from 'lucide-react';
+import { LogOut, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -19,10 +19,11 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
 } from '../hooks/fixturesAdult';
 import { memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
-import { getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
-import { calledIds, seatLabel } from '../personnel/personnelOrder';
+import { deletePart, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
+import { calledIds } from '../personnel/personnelOrder';
+import { displayName, firstName } from '../../shared/personName';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
-import { contractTotalCents, formatCents } from '../personnel/contractMoney';
+import { formatCents } from '../personnel/contractMoney';
 import { resolveContractTokens } from '../personnel/contractTerms';
 import { ContractPrintSheet } from '../personnel/ContractSheet';
 import { printViaPopup } from '../../shared/printPopup';
@@ -30,7 +31,9 @@ import { termsSeen } from '../../shared/contractAccept';
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
-  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, partAnswerError, playerForms, signOutQuestion, wasLine,
+  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed,
+  contractHeading, contractOrder, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, partAnswerError, playerForms, readyFacts, setCoachDismissed,
+  signOutQuestion, stageTimes, wasLine, zoneName,
 } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
 import { ORG } from '../../org';
@@ -70,7 +73,13 @@ import { useSystemDark } from '../../public/theme';
 
 const PartReader = lazy(() => import('./PartReader'));
 
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string };
+/** `opener`: the part's button, which takes focus back when the reader closes. */
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement };
+/** Where a part was opened from: the Next call card, or My parts. */
+type Where = 'top' | 'list';
+/** A part this device could not keep (private mode, a full disk). */
+const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
+const WELCOMED_KEY = 'hub.member.welcomed';
 
 function endpoint(name: 'memberHome' | 'memberPart' | 'memberContractAccept'): string {
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
@@ -117,10 +126,17 @@ function useMemberView(preview?: MemberView) {
     })();
     return () => { gone = true; };
   }, [preview, round]);
+  // A Home Screen app has no reload button: the signal coming back is one.
+  useEffect(() => {
+    if (preview || !error) return;
+    window.addEventListener('online', reload);
+    return () => window.removeEventListener('online', reload);
+  }, [preview, error, reload]);
   return { view, error, reload, markSigned };
 }
 
-const firstLast = (name: string) => name.includes(', ') ? name.split(', ').reverse().join(' ') : name;
+/** "Ana Ruiz" from "Ruiz, Ana" or "Ruiz,Ana" (the app's one name parser). */
+const firstLast = displayName;
 const dayLabel = (d: string) => formatDate(d, { weekday: 'long', month: 'long', day: 'numeric' });
 const shortDay = (d: string) => formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' });
 
@@ -132,10 +148,11 @@ function CallMarks({ e }: { e: CalendarEvent }) {
   const was = off ? '' : wasLine(e);
   // The body face, not the title's: these lines sit inside the hero title too.
   const line: React.CSSProperties = { display: 'block', fontFamily: 'var(--hub2-font-body, inherit)', fontSize: 14, fontWeight: 500, letterSpacing: 0, lineHeight: 1.4, marginTop: 2 };
+  const tag = off ? 'Cancelled' : 'Changed';
   return (
     <>
-      {' '}<span className={`dir-today-tag ${off ? 'cancelled' : 'changed'}`} style={{ verticalAlign: 'middle' }}>{off ? 'Cancelled' : 'Changed'}</span>
-      {e.changeNote?.trim() && <span style={line}>{e.changeNote.trim()}</span>}
+      {' '}<span className={`dir-today-tag ${off ? 'cancelled' : 'changed'}`} style={{ verticalAlign: 'middle' }}>{tag}</span>
+      {e.changeNote?.trim() && !noteRepeatsTag(e.changeNote, tag) && <span style={line}>{e.changeNote.trim()}</span>}
       {was && <span style={{ ...line, color: 'var(--dir-text-muted)' }}>{was}</span>}
     </>
   );
@@ -172,7 +189,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const callsReady = !!view && !eventsLoading;
   const partsReady = callsReady && !piecesLoading;
   const [opening, setOpening] = useState('');
-  const [partError, setPartError] = useState('');
+  // Shown where the player tapped: the Next call card ('top') or My parts.
+  const [partError, setPartError] = useState<{ text: string; at: Where } | null>(null);
   const [reading, setReading] = useState<Reading | null>(null);
   const uid = preview ? '' : user.uid || (FIXTURES_ON ? 'fixtures' : '');
   const [saved, setSaved] = useState<StoredPart[]>([]);
@@ -207,13 +225,22 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // both there; `assigned` marks a part that is mine only because of one.
   const partsOn = useCallback((p: RepertoirePiece, on: CalendarEvent[]) => {
     const own = (seat?: { section?: string; instrument?: string }) => !seat || (seat.section === person?.section && seat.instrument === person?.instrument);
+    // `chair`: on a file printed for several chairs, the one I play ("Horn 3").
+    const changes = (view?.partChanges ?? []).filter(c => c.pieceId === p.id);
     return pieceParts(view, p, on)
-      .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: own(seat) ? '' : seat?.section ?? '' }))
+      .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: own(seat) ? '' : seat?.section ?? '', chair: chairOnFile(part.label, seat, changes) }))
       .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
   }, [person, view]);
-  const myParts = useMemo(() => pieces
-    .map(p => ({ piece: p, parts: partsOn(p, calls) }))
-    .filter(x => x.parts.length), [calls, pieces, partsOn]);
+  // In concert order: the coming calls' programs, in date order, then any
+  // piece on no program.
+  const myParts = useMemo(() => {
+    const rank = new Map<string, number>();
+    for (const c of calls) for (const p of concertPieces(pieces, c)) if (!rank.has(p.id)) rank.set(p.id, rank.size);
+    return pieces
+      .map(p => ({ piece: p, parts: partsOn(p, calls) }))
+      .filter(x => x.parts.length)
+      .sort((a, b) => (rank.get(a.piece.id) ?? rank.size) - (rank.get(b.piece.id) ?? rank.size));
+  }, [calls, pieces, partsOn]);
 
   // The section I lead on this concert, if any (#section-principal).
   const leadOn = (eventId: string) => view?.chairs?.some(c => c.eventId === eventId && c.principal)
@@ -238,11 +265,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     })
     .filter(b => b.parts.length), [calls, pieces, partsOn]);
 
-  async function openBook(c: CalendarEvent, parts: BookEntry<{ path: string; label: string; sha256?: string }>[]) {
-    setPartError('');
+  async function openBook(c: CalendarEvent, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener: HTMLElement) {
+    setPartError(null);
     setOpening(`book:${c.id}`);
     const title = `${c.title || 'Concert'}: part book`;
     if (!preview) recordActivity('part.open', title);
+    let unkept = false;
     try {
       const [{ PDFDocument }, { addTacetPage }] = await Promise.all([import('pdf-lib'), import('./tacetPage')]);
       const book = await PDFDocument.create();
@@ -253,8 +281,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         let bytes = kept && !isUpdated(kept, part.sha256) ? kept.bytes : undefined;
         if (!bytes) {
           try {
-            bytes = await download(part.path, part.label, pieceTitle);
-            if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => {});
+            bytes = await download(part.path, part.label, pieceTitle, !!kept);
+            if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => { unkept = true; });
           } catch (err) {
             if (err instanceof PartRefused) throw new PartRefused(`${pieceTitle}, ${part.label}: ${err.message}`);
             bytes = kept?.bytes;
@@ -265,15 +293,17 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
       }
       refreshSaved();
-      setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book') });
+      setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book'), note: unkept ? NOT_KEPT : undefined, opener });
     } catch (err) {
-      setPartError(err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL);
+      setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
     } finally {
       setOpening('');
     }
   }
 
-  async function download(path: string, label: string, pieceTitle: string): Promise<Uint8Array> {
+  /** `quick`: a saved copy is there to fall back on, so stalled wifi gives up
+   *  after 8 seconds and opens it instead of sitting on "Opening…". */
+  async function download(path: string, label: string, pieceTitle: string, quick = false): Promise<Uint8Array> {
     if (preview && storage) return new Uint8Array(await (await getBlob(storageRef(storage, path))).arrayBuffer());
     const url = endpoint('memberPart');
     const user = auth?.currentUser;
@@ -282,6 +312,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         method: 'POST',
         headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ path }),
+        signal: quick && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(8000) : undefined,
       });
       // The Hub answered: its own words, never "check your internet". A 4xx
       // refuses; a 5xx still lets a kept copy open (partAnswerError).
@@ -297,29 +328,31 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     throw new Error('no storage');
   }
 
-  async function openPart(part: { path: string; label: string; sha256?: string }, pieceTitle: string) {
-    setPartError('');
+  async function openPart(part: { path: string; label: string; sha256?: string }, pieceTitle: string, at: Where, opener: HTMLElement) {
+    setPartError(null);
     setOpening(part.path);
-    const title = `${pieceTitle}: ${part.label}`;
+    // The part's name first in the reader, so a phone never cuts it off.
+    const title = `${part.label}, ${pieceTitle}`;
     const fileName = partFileName(pieceTitle, part.label);
-    if (!preview) recordActivity('part.open', title);
+    if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label}`);
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
-      if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName }); return; }
+      if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName, opener }); return; }
       try {
-        const bytes = await download(part.path, part.label, pieceTitle);
-        // A full or private-mode disk still lets them read it now.
-        if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => {});
+        const bytes = await download(part.path, part.label, pieceTitle, !!kept);
+        // A full or private-mode disk still lets them read it now, and says so.
+        let unkept = false;
+        if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => { unkept = true; });
         refreshSaved();
-        setReading({ bytes, title, fileName });
+        setReading({ bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener });
       } catch (err) {
-        if (err instanceof PartRefused) setPartError(err.message);
+        if (err instanceof PartRefused) setPartError({ text: err.message, at });
         else if (kept) {
           const note = err instanceof PartUnavailable
-            ? 'Your saved copy. A newer one is up; the Hub could not send it just now.'
-            : 'Your saved copy. A newer one is up: open it again with internet.';
-          setReading({ bytes: kept.bytes, title, fileName, note });
-        } else setPartError(err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL);
+            ? 'Your saved copy. A newer one is up, but the Hub could not send it just now.'
+            : 'Your saved copy. A newer one is up. Open it again with internet.';
+          setReading({ bytes: kept.bytes, title, fileName, note, opener });
+        } else setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
       }
     } finally {
       setOpening('');
@@ -339,7 +372,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const printHosts = useRef(new Map<string, HTMLDivElement>());
   function printContract(c: Contract) {
     const el = printHosts.current.get(c.id);
-    if (el) printViaPopup(`${ORG.brandName} contract, ${firstLast(c.personnelName)}`, el.outerHTML);
+    // The pop-up copies the app's styles, dark page and all: the sheet is paper.
+    if (el) printViaPopup(`${ORG.brandName} contract, ${firstLast(c.personnelName)}`, `<style>body{background:#fff;color:#111}</style>${el.outerHTML}`);
   }
 
   async function accept(c: Contract) {
@@ -387,20 +421,74 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const keptByPath = new Map(saved.map(p => [p.path, p]));
   const livePaths = new Set(myParts.flatMap(x => x.parts.map(p => p.path)));
   const savedOnly = saved.filter(p => !livePaths.has(p.path));
-  const chip: React.CSSProperties = { fontSize: 11, fontWeight: 800, padding: '1px 6px', borderRadius: 999, marginLeft: 6 };
-  const muted: React.CSSProperties = { fontSize: 13, color: 'var(--dir-text-muted)' };
+  // A kept part no piece lists any more (re-posted under a new name, or
+  // withdrawn): marked, and the player can remove it.
+  const postedPaths = new Set(pieces.flatMap(p => (p.memberParts ?? []).map(m => m.path)));
+  async function removeSaved(p: StoredPart) {
+    if (!uid || !window.confirm(`Remove ${p.label}, ${p.pieceTitle}, from this device?`)) return;
+    await deletePart(uid, p.path).catch(() => {});
+    refreshSaved();
+  }
+  // Concert night (Grant, 2026-12-11): the Next call card turns to the stage,
+  // with tonight's part book and two quiet facts, each shown only when true.
+  const stage = tonight?.type === 'Concert' ? tonight : undefined;
+  const stageBook = stage ? books.find(b => b.concert.id === stage.id) : undefined;
+  const stageParts = stageBook ? stageBook.parts.flatMap(e => ('part' in e ? [e.part] : [])) : [];
+  const stageFacts = stage ? readyFacts(
+    contracts.filter(c => calledIds([c], stage, events).has(personnelId)),
+    concertPieces(pieces, stage).map(p => ({
+      tacet: p.tacet,
+      posted: !!p.memberParts?.some(m => m.role === 'part'),
+      saved: partsOn(p, [stage]).map(x => { const k = keptByPath.get(x.path); return !!k && !isUpdated(k, x.sha256); }),
+    })),
+  ) : [];
+  const chip: React.CSSProperties = { fontSize: 13, fontWeight: 800, padding: '1px 6px', borderRadius: 999, marginLeft: 6 };
+  const quietChip: React.CSSProperties = { ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' };
+  const muted: React.CSSProperties = { fontSize: 15, color: 'var(--dir-text-muted)' };
   const systemDark = useSystemDark();
   const name = person?.preferredName || (person?.name ? firstLast(person.name) : preview ? '' : user.displayName ?? '');
+  const zone = zoneName(ORG.timezone);
+  // A contract waiting for "I accept" is the last section: the top says so.
+  const toSign = contracts.some(c => c.status === 'Sent' && !!c.termsText?.trim());
+  // The Home Screen steps sit under the Next call card; once hidden, the
+  // footer brings them back.
+  const [coachHidden, setCoachHidden] = useState(coachDismissed);
+  function showCoach() {
+    setCoachDismissed(false);
+    setCoachHidden(false);
+    requestAnimationFrame(() => document.getElementById('m-install')?.scrollIntoView({ block: 'center' }));
+  }
+  // One welcome line, the first time this device opens the page.
+  const [welcome] = useState(() => { try { return !preview && !localStorage.getItem(WELCOMED_KEY); } catch { return false; } });
+  useEffect(() => { if (welcome && view) try { localStorage.setItem(WELCOMED_KEY, '1'); } catch { /* private mode */ } }, [welcome, view]);
+  const base = import.meta.env.BASE_URL;
+  // Each part's Saved / Updated / Assigned chips, wherever its button is.
+  const partChips = (part: { path: string; sha256?: string; assigned: boolean }, usual: boolean) => {
+    const kept = keptByPath.get(part.path);
+    return (
+      <>
+        {part.assigned && <span style={quietChip}>Assigned for this concert</span>}
+        {usual && <span style={quietChip}>Your usual part</span>}
+        {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Updated</span>
+          : kept ? <span style={quietChip}>Saved</span> : null}
+      </>
+    );
+  };
+  const errorLine = (at: Where) => partError?.at === at
+    ? <p role="alert" className="dir-member-error" style={{ marginTop: 8 }}>{partError.text}</p> : null;
 
   // The menu (Grant, 2026-12-04: "a menu that shows up on the left that would
-  // scroll to that area on the page"): one entry per section on the page.
+  // scroll to that area on the page"): one entry per section on the page, in
+  // the page's order. Messages and Requests are there from the first render,
+  // so the strip does not jump when the details land.
   const sections = [
     { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true },
+    { id: 'm-parts', label: 'My parts', Icon: Music, on: true },
+    { id: 'm-program', label: 'Program', Icon: ListMusic, on: programs.length > 0 },
+    // As their sections: Messages shows in Musician view too (a note there).
     { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId) },
     { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId },
     { id: 'm-forms', label: 'Forms', Icon: ClipboardList, on: forms.length > 0 },
-    { id: 'm-program', label: 'Program', Icon: ListMusic, on: programs.length > 0 },
-    { id: 'm-parts', label: 'My parts', Icon: Music, on: true },
     { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true },
   ].filter(s => s.on);
   const shell = useRef<HTMLDivElement>(null);
@@ -411,12 +499,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const pinned = useRef(false); // a tap on the menu holds its answer until the player scrolls by hand
   const [here, setHere] = useState('m-next');
 
-  // The section under the menu: the last heading past the top of the page, or
-  // the last section once the page is at its end (a short one never reaches the top).
+  // The section under the menu: the last heading past the middle of the page,
+  // or the last section once the page is at its end (a short one never reaches it).
   function spy() {
     const box = scroller.current;
     if (!box || pinned.current) return;
-    const line = box.getBoundingClientRect().top + 120;
+    const line = box.getBoundingClientRect().top + box.clientHeight / 2;
     let id = sections[0].id;
     for (const s of sections) {
       const top = document.getElementById(s.id)?.getBoundingClientRect().top;
@@ -456,14 +544,13 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     // Follows the phone's light/dark like the staff shell; without it <html>
     // went dark and the header took the dark gold over a light page.
     <div ref={shell} className="dir-app dir-member" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'flex' }}>
-      <header className="dir-header">
+      {/* inert while a part is open: Tab and a screen reader stay in the reader. */}
+      <header className="dir-header" inert={!!reading}>
         <div className="dir-header-brand">
-          <img src={`${import.meta.env.BASE_URL}${ORG.markFile}`} alt={ORG.orgShortName} className="dir-header-mark" />
+          <img src={`${base}${ORG.markFile}`} alt={ORG.orgShortName} className="dir-header-mark" />
           <div>
-            <div className="dir-header-title">{name || ORG.appName}</div>
-            <div className="dir-header-sub">
-              {[person?.section || person?.instrument, person ? seatLabel(person) : ''].filter(Boolean).join(' · ') || ORG.orgShortName}
-            </div>
+            <h1 className="dir-header-title">{name || ORG.appName}</h1>
+            <div className="dir-header-sub">{(person ? chairLine(person) : '') || ORG.orgShortName}</div>
           </div>
         </div>
         <button className="dir-header-icon-btn dir-member-signout" onClick={leave} aria-label={preview ? 'Back to Admin Panel' : undefined} title={preview ? 'Back to Admin Panel' : undefined}>
@@ -471,7 +558,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         </button>
       </header>
 
-      <div className="dir-content" ref={scroller} onScroll={spy} onWheel={byHand} onTouchStart={byHand} onKeyDown={byHand}>
+      <div className="dir-content" ref={scroller} inert={!!reading} onScroll={spy} onWheel={byHand} onTouchStart={byHand} onKeyDown={byHand}>
         <div className="dir-member-layout">
           <nav ref={navRef} className="dir-member-nav no-print" aria-label="On this page">
             {sections.map(({ id, label, Icon }) => (
@@ -479,22 +566,38 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 <Icon size={16} aria-hidden /> {label}
               </a>
             ))}
+            {/* Off this page: the members' calendar, news and documents. */}
+            {!preview && (
+              <a href={base} className="dir-member-nav-out">
+                <CalendarDays size={16} aria-hidden /> Calendar and news
+              </a>
+            )}
           </nav>
 
           <main className="dir-member-main">
-            {error && <p role="alert" style={{ ...muted, color: '#b91c1c' }}>{error}</p>}
-            {!partsReady && !error && (
-              <div className="dir-member-skel" role="status" aria-label="Loading your details">
-                <div style={{ width: '40%' }} /><div style={{ width: '75%', height: 28 }} /><div style={{ width: '55%' }} /><div style={{ width: '90%' }} />
+            {welcome && view && (
+              <p className="dir-member-welcome">
+                Welcome{name ? `, ${firstName(name)}` : ''}. This is your page: calls, parts, contract. Use Messages to reach the office.
+              </p>
+            )}
+            {error && (
+              <div role="alert" className="dir-member-error dir-member-error-box">
+                <p>{error} If it keeps happening, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.</p>
+                <button className="dir-tool-btn" onClick={reload}>Try again</button>
               </div>
             )}
-            {!preview && <InstallCoach />}
 
             {/* ── Next call: a .dir-today-card, so it is the look's hero pane
                  (its frost and its slow shine, hub2Glass.css §4) ── */}
-            <section className={`dir-today-card dir-member-hero${tonight ? ' dir-member-tonight' : ''}`} aria-labelledby="m-next">
+            <section className={`dir-today-card dir-member-hero${tonight ? ' dir-member-tonight' : ''}${stage ? ' dir-member-stage' : ''}`} aria-labelledby="m-next">
               <div>
                 <h2 id="m-next"><CalendarClock size={16} aria-hidden /> {tonight ? (tonight.type === 'Concert' ? 'Concert today' : 'Today') : 'Next call'}</h2>
+                {/* Until the calls are known, the card holds their place. */}
+                {!callsReady && !error && (
+                  <div className="dir-member-skel" role="status" aria-label="Loading your details">
+                    <div style={{ width: '75%', height: 28 }} /><div style={{ width: '55%' }} /><div style={{ width: '90%' }} /><div style={{ width: '40%' }} />
+                  </div>
+                )}
                 {/* A cancelled call before the next one (tonight's, most often) leads the card. */}
                 {callsReady && ahead.map(e => (
                   <div key={e.id} className="dir-member-row" role="note">
@@ -505,11 +608,28 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                   </div>
                 ))}
                 {!callsReady ? null : !next ? (
-                  <p style={muted}>{ahead.length ? 'No other calls on the schedule for you yet.' : 'No calls on the schedule for you yet.'}</p>
+                  <p style={muted}>{ahead.length ? 'No other calls coming up for you.' : 'No calls coming up for you.'} To reach the office, use Messages below.</p>
                 ) : (
                   <>
                     <p className="dir-member-hero-title">{next.title || next.type}<CallMarks e={next} /></p>
-                    <p className="dir-member-hero-when">{[dayLabel(next.date), callTimes(next)].filter(Boolean).join(' · ')}</p>
+                    {stage && stageTimes(stage).length ? (
+                      <div className="dir-member-stage-times">
+                        {stageTimes(stage).map(t => (
+                          <p key={t.label} className={t.label === 'Call' ? 'dir-member-stage-call' : undefined}>
+                            <small>{t.label}</small>
+                            <span>{t.time}{t.ampm && <small> {t.ampm}</small>}</span>
+                          </p>
+                        ))}
+                      </div>
+                    ) : (
+                      // The day, then each time whole: a line breaks between them, never inside "7:30 PM".
+                      <p className="dir-member-hero-when">
+                        <span>{dayLabel(next.date)}</span>
+                        {callTimes(next).split(' · ').filter(Boolean).map((t, i, all) => (
+                          <Fragment key={t}> · <span className="dir-member-nowrap">{t}{i === all.length - 1 && zone ? ` ${zone}` : ''}</span></Fragment>
+                        ))}
+                      </p>
+                    )}
                     {(next.location || next.venueAddress?.trim() || next.dress) && (
                       <div className="dir-member-hero-facts">
                         {(next.location || next.venueAddress?.trim()) && (
@@ -521,42 +641,160 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         {next.dress && <span>Dress: {next.dress}</span>}
                       </div>
                     )}
-                    {next.notes && <p className="dir-member-hero-notes">{next.notes}</p>}
+                    {next.notes && <div className="dir-member-hero-notes"><NotesText text={next.notes} /></div>}
                     {ORG.dayOfPhone && (
                       <p className="dir-member-hero-call">
                         <Phone size={14} aria-hidden /> Running late or can't make it on the day? Call {ORG.dayOfPhone.name}:{' '}
                         <a href={`tel:${ORG.dayOfPhone.phone.replace(/[^\d+]/g, '')}`}>{ORG.dayOfPhone.phone}</a>
                       </p>
                     )}
+                    {stage && (stageBook || stageFacts.length > 0) && (
+                      <div className="dir-member-stage-ready">
+                        {stageBook && (
+                          <button className="dir-member-stage-book" onClick={e => { void openBook(stageBook.concert, stageBook.parts, 'top', e.currentTarget); }} disabled={opening === `book:${stage.id}`}>
+                            <FileDown size={20} aria-hidden />
+                            <span>{opening === `book:${stage.id}` ? 'Building…' : 'Part book'}</span>
+                            <small>{stageParts.length === 1 ? '1 part' : `${stageParts.length} parts`}, program order</small>
+                          </button>
+                        )}
+                        {stageFacts.length > 0 && (
+                          <ul aria-label="Ready for tonight">
+                            {stageFacts.map(f => <li key={f}><Check size={14} aria-hidden /> {f}</li>)}
+                          </ul>
+                        )}
+                      </div>
+                    )}
                     {tonightParts.length > 0 && (
                       <div className="dir-member-tonight-parts" aria-label="Your parts for today">
                         {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
-                          <button key={part.path} className="dir-tool-btn" onClick={() => { void openPart(part, piece.title); }} disabled={opening === part.path}>
-                            <FileDown size={14} /> {opening === part.path ? 'Opening…' : `${piece.title}: ${part.label}`}
+                          <button key={part.path} className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'top', e.currentTarget); }} disabled={opening === part.path}>
+                            <FileMusic size={16} aria-hidden /> {opening === part.path ? 'Opening…' : `${piece.title}: ${part.label}`}
+                            {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
+                            {partChips(part, false)}
                           </button>
                         )))}
                       </div>
                     )}
+                    {errorLine('top')}
                     {after.length > 0 && (
                       <ul className="dir-member-list" aria-label="After that">
                         {after.map(e => (
-                          <li key={e.id} className="dir-member-row" style={{ fontSize: 14 }}>
-                            <div>{isCancelled(e) ? <s>{e.title || e.type}</s> : e.title || e.type}<CallMarks e={e} /></div>
-                            <span style={muted}>{[shortDay(e.date), callTimes(e)].filter(Boolean).join(' · ')}</span>
+                          <li key={e.id} className="dir-member-row" style={{ fontSize: 15 }}>
+                            <a className="dir-member-after" href={`${base}event/${e.id}`}>
+                              <span>{isCancelled(e) ? <s>{e.title || e.type}</s> : e.title || e.type}<CallMarks e={e} /></span>
+                              <span style={muted}>{[shortDay(e.date), callTimes(e), e.location].filter(Boolean).join(' · ')}</span>
+                            </a>
                           </li>
                         ))}
                       </ul>
                     )}
+                    {!preview && <p className="dir-member-more"><a href={`${base}calendar`}>Full calendar</a></p>}
                   </>
+                )}
+                {toSign && (
+                  <p className="dir-member-hero-sign">
+                    <a href="#m-pay" onClick={e => jump(e, 'm-pay')}><ClipboardSignature size={15} aria-hidden /> Your contract is ready to read and sign.</a>
+                  </p>
                 )}
               </div>
             </section>
+
+            {/* Under the Next call card, so the call is the first thing a phone shows. */}
+            {!preview && !coachHidden && <InstallCoach onHide={() => setCoachHidden(true)} />}
+
+            {/* ── My parts ── */}
+            <section aria-labelledby="m-parts">
+              <h2 id="m-parts"><Music size={16} aria-hidden /> My parts</h2>
+              {!partsReady ? null : myParts.length === 0 && savedOnly.length === 0 ? (
+                <p style={muted}>No parts are up for your chair yet. The office posts them here when they are ready.</p>
+              ) : (
+                myParts.map(({ piece, parts }) => {
+                  // A part change on this piece: the player's other part is the usual one.
+                  const changed = parts.some(x => x.assigned);
+                  return (
+                    <div key={piece.id} className="dir-member-row">
+                      <div>
+                        <div className="dir-member-row-title">{piece.title}</div>
+                        <div style={muted}>{piece.composer}</div>
+                      </div>
+                      <div className="dir-member-parts">
+                        {parts.map((part, i) => (
+                          <Fragment key={part.path}>
+                            {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 13 }}>Also on {part.also}</div>}
+                            <button className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'list', e.currentTarget); }} disabled={opening === part.path}>
+                              <FileMusic size={16} aria-hidden /> {opening === part.path ? 'Opening…' : part.label}
+                              {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
+                              {partChips(part, changed && !part.assigned && !part.also)}
+                            </button>
+                          </Fragment>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              {books.map(({ concert, parts }) => (
+                <div key={concert.id} className="dir-member-row">
+                  <div>
+                    <div className="dir-member-row-title">{concert.title || 'Concert'}</div>
+                    <div style={muted}>{shortDay(concert.date)} · {bookLine(parts.filter(e => 'part' in e).length)}</div>
+                  </div>
+                  <button className="dir-tool-btn" onClick={e => { void openBook(concert, parts, 'list', e.currentTarget); }} disabled={opening === `book:${concert.id}`}>
+                    <FileMusic size={16} aria-hidden /> {opening === `book:${concert.id}` ? 'Building…' : 'Part book'}
+                  </button>
+                </div>
+              ))}
+              {savedOnly.length > 0 && (
+                <div style={{ marginTop: 8 }}>
+                  <div className="dir-member-sub">Saved on this device</div>
+                  {savedOnly.map(p => {
+                    const gone = partsReady && !postedPaths.has(p.path);
+                    return (
+                      <div key={p.key} className="dir-member-row">
+                        <div className="dir-member-row-title">{p.pieceTitle}</div>
+                        <div className="dir-member-parts">
+                          <button className="dir-tool-btn" onClick={e => { void openPart(p, p.pieceTitle, 'list', e.currentTarget); }} disabled={opening === p.path}>
+                            <FileMusic size={16} aria-hidden /> {opening === p.path ? 'Opening…' : p.label}
+                            {gone && <span style={quietChip}>No longer posted</span>}
+                          </button>
+                          {gone && <button className="dir-tool-btn" onClick={() => { void removeSaved(p); }}>Remove from this device</button>}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {errorLine('list')}
+            </section>
+
+            {/* ── Program: every piece on my coming concerts, and whether my part is up ── */}
+            {programs.length > 0 && (
+              <section aria-labelledby="m-program">
+                <h2 id="m-program"><ListMusic size={16} aria-hidden /> Program</h2>
+                {programs.map(({ concert, list }) => (
+                  <div key={concert.id} style={{ marginBottom: 8 }}>
+                    <div className="dir-member-sub">{concert.title || 'Concert'} · {shortDay(concert.date)}</div>
+                    {leadOn(concert.id) && <div className="dir-member-row-title">You are principal, {leadOn(concert.id)}</div>}
+                    {list.map(p => (
+                      <div key={p.id} className="dir-member-row">
+                        <div>
+                          <div className="dir-member-row-title">{p.title}</div>
+                          {p.composer && <div style={muted}>{p.composer}</div>}
+                        </div>
+                        {partsOn(p, [concert]).length ? <span style={quietChip}>Your part is up</span>
+                          : !p.memberParts?.length ? <span style={quietChip}>Parts not up yet</span> : null}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </section>
+            )}
 
             {/* ── Messages from the office, and my section's chat link (#messages) ── */}
             {preview ? (
               <section aria-labelledby="m-office">
                 <h2 id="m-office"><MessageCircle size={16} aria-hidden /> Messages</h2>
-                <p style={muted}>Messages with the office show here. Left out of Musician view, so opening this page never marks a player's messages read.</p>
+                <p style={muted}>Not shown in Musician view, so looking here never marks a player's messages as read.</p>
               </section>
             ) : view && personnelId && (
               <MemberMessages personnelId={personnelId} section={person?.section ?? ''} mutedStyle={muted} />
@@ -576,108 +814,24 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                   <div key={f.id} className="dir-member-row">
                     <div>
                       <div className="dir-member-row-title">{f.title}</div>
-                      {f.deadline && <div style={muted}>Answers needed by {formatDate(f.deadline, { weekday: 'short', month: 'short', day: 'numeric' })}</div>}
+                      {f.deadline && <div style={muted}>Answers needed by {shortDay(f.deadline)}</div>}
                     </div>
-                    <a className="dir-btn dir-btn-primary" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}${formPath(f.id)}`}>Fill it in</a>
+                    <a className="dir-btn dir-btn-primary" href={`${base.replace(/\/$/, '')}${formPath(f.id)}`}>Fill it in</a>
                   </div>
                 ))}
               </section>
             )}
 
-            {/* ── Program: every piece on my coming concerts; the icon and count
-                 say music is posted (any chair), nothing when none yet. ── */}
-            {programs.length > 0 && (
-              <section aria-labelledby="m-program">
-                <h2 id="m-program"><ListMusic size={16} aria-hidden /> Program</h2>
-                {programs.map(({ concert, list }) => (
-                  <div key={concert.id} style={{ marginBottom: 8 }}>
-                    <div className="dir-member-sub">{concert.title || 'Concert'} · {formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
-                    {leadOn(concert.id) && <div className="dir-member-row-title" style={{ fontSize: 14 }}>You are principal, {leadOn(concert.id)}</div>}
-                    {list.map(p => (
-                      <div key={p.id} className="dir-member-row">
-                        <div>
-                          <div className="dir-member-row-title">{p.title}</div>
-                          {p.composer && <div style={muted}>{p.composer}</div>}
-                        </div>
-                        {p.memberParts?.length ? (
-                          <span className="dir-rep-parts" title={`${p.memberParts.length} parts posted`} aria-label={`${p.memberParts.length} parts posted`}>
-                            <FileMusic size={14} aria-hidden />{p.memberParts.length}
-                          </span>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </section>
-            )}
-
-            {/* ── My parts ── */}
-            <section aria-labelledby="m-parts">
-              <h2 id="m-parts"><Music size={16} aria-hidden /> My parts</h2>
-              {!partsReady ? null : myParts.length === 0 && savedOnly.length === 0 ? (
-                <p style={muted}>No parts are up for your chair yet. The librarian posts them here.</p>
-              ) : (
-                myParts.map(({ piece, parts }) => (
-                  <div key={piece.id} className="dir-member-row">
-                    <div>
-                      <div className="dir-member-row-title">{piece.title}</div>
-                      <div style={muted}>{piece.composer}</div>
-                    </div>
-                    <div className="dir-member-parts">
-                      {parts.map((part, i) => {
-                        const kept = keptByPath.get(part.path);
-                        return (
-                          <Fragment key={part.path}>
-                            {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 12 }}>Also on {part.also}</div>}
-                            <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openPart(part, piece.title); }} disabled={opening === part.path}>
-                              <FileDown size={14} /> {opening === part.path ? 'Opening…' : part.label}
-                              {part.assigned && <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Assigned for this concert</span>}
-                              {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: '#b45309', color: '#fff' }}>Updated</span>
-                                : kept ? <span style={{ ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' }}>Saved</span> : null}
-                            </button>
-                          </Fragment>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))
-              )}
-              {books.map(({ concert, parts }) => (
-                <div key={concert.id} className="dir-member-row">
-                  <div>
-                    <div className="dir-member-row-title">{concert.title || 'Concert'}</div>
-                    <div style={muted}>{formatDate(concert.date, { weekday: 'short', month: 'short', day: 'numeric' })} · all {parts.filter(e => 'part' in e).length} parts, program order</div>
-                  </div>
-                  <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openBook(concert, parts); }} disabled={opening === `book:${concert.id}`}>
-                    <FileDown size={14} /> {opening === `book:${concert.id}` ? 'Building…' : 'Part book'}
-                  </button>
-                </div>
-              ))}
-              {savedOnly.length > 0 && (
-                <div style={{ marginTop: 8 }}>
-                  <div style={muted}>Saved on this phone</div>
-                  {savedOnly.map(p => (
-                    <div key={p.key} className="dir-member-row">
-                      <div className="dir-member-row-title">{p.pieceTitle}</div>
-                      <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => { void openPart(p, p.pieceTitle); }} disabled={opening === p.path}>
-                        <FileDown size={14} /> {opening === p.path ? 'Opening…' : p.label}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {partError && <p role="alert" style={{ ...muted, color: '#b91c1c', marginTop: 8 }}>{partError}</p>}
-            </section>
-
-            {/* ── My contract and pay ── */}
+            {/* ── Contract and pay ── */}
             <section aria-labelledby="m-pay">
-              <h2 id="m-pay"><ClipboardSignature size={16} aria-hidden /> My contract and pay</h2>
+              <h2 id="m-pay"><ClipboardSignature size={16} aria-hidden /> Contract and pay</h2>
               {!view ? null : contracts.length === 0 ? (
                 <p style={muted}>No contract yet. The office will send it.</p>
-              ) : contracts.map(c => {
+              ) : contractOrder(contracts, events).map(c => {
                 const mine = payments.filter(p => p.contractId === c.id);
-                const total = contractTotalCents(c);
                 const words = contractWords(c, mine);
+                const head = contractHeading(c, events);
+                const fee = c.status === 'Void' ? null : feeWords(c);
                 // The office's own agreement, its figures filled in (#contract-accept).
                 const terms = c.termsText?.trim() && c.status !== 'Void' ? resolveContractTokens(c.termsText, c, ORG.orgFullName) : '';
                 const offer = c.status === 'Sent' && !!terms;
@@ -685,11 +839,13 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                   <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                       <span className={`dir-contract-pill ${c.status}`}>{words.pill}</span>
-                      <span style={{ fontWeight: 700 }}>{c.position}{c.season ? ` · ${c.season}` : ''}</span>
+                      <span style={{ fontWeight: 700 }}>{head.title}</span>
                     </div>
-                    {total != null && <div style={{ fontSize: 14, marginTop: 6 }}>Estimated total {formatCents(total)}</div>}
-                    {words.note && <div style={{ fontSize: 14, marginTop: 4 }}>{words.note}</div>}
-                    <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>{words.line}</div>
+                    {head.sub && <div style={muted}>{head.sub}</div>}
+                    {fee && <div style={{ fontSize: 15, marginTop: 6 }}>{fee.label}</div>}
+                    {fee?.note && <div style={muted}>{fee.note}</div>}
+                    {words.note && <div style={{ fontSize: 15, marginTop: 4 }}>{words.note}</div>}
+                    {words.line && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>{words.line}</div>}
                     {mine.map(p => (
                       <div key={p.id} style={muted}>
                         {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}: {formatCents(p.amountCents)} by {PAY_METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ''}
@@ -717,7 +873,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         <ClipboardSignature size={15} aria-hidden /> I accept
                       </button>
                     ))}
-                    {acceptNote?.id === c.id && <p role="alert" style={{ ...muted, color: '#b91c1c', marginTop: 8 }}>{acceptNote.text}</p>}
+                    {acceptNote?.id === c.id && (
+                      <p role="alert" className="dir-member-error" style={{ marginTop: 8 }}>
+                        {acceptNote.text} If it keeps happening, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.
+                      </p>
+                    )}
                     {canPrintContract(c) && (
                       <>
                         <button className="dir-tool-btn dir-member-print-btn" onClick={() => printContract(c)}>
@@ -736,17 +896,24 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
               })}
               {view?.contact.payMethod ? (
                 <p style={{ ...muted, marginTop: 10, display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <Wallet size={13} /> Paid by {PAY_METHOD_LABEL[view.contact.payMethod as keyof typeof PAY_METHOD_LABEL] ?? String(view.contact.payMethod)}
-                  {view.contact.payHandle ? ` to ${String(view.contact.payHandle)}` : ''}. Wrong? Tell the office.
+                  <Wallet size={13} aria-hidden style={{ flex: 'none' }} /> We pay you by {PAY_METHOD_LABEL[view.contact.payMethod as keyof typeof PAY_METHOD_LABEL] ?? String(view.contact.payMethod)}
+                  {view.contact.payHandle ? ` to ${String(view.contact.payHandle)}` : ''}. Not right? Tell the office.
                 </p>
               ) : null}
             </section>
+
+            {/* Hidden the Home Screen steps? They come back from here. */}
+            {!preview && coachHidden && coachApplies() && (
+              <p className="dir-member-foot no-print">
+                <button type="button" className="dir-tool-btn" onClick={showCoach}>Put the Hub on your Home Screen</button>
+              </p>
+            )}
           </main>
         </div>
       </div>
       {reading && (
         <Suspense fallback={null}>
-          <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} onClose={() => setReading(null)} />
+          <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} onClose={() => setReading(null)} />
         </Suspense>
       )}
     </div>

@@ -174,7 +174,7 @@ const router = createBrowserRouter(
       path: '/director/*',
       errorElement: <AppError />,
       element: (
-        <Suspense fallback={<div style={{ padding: 32, textAlign: 'center', color: '#6b7686' }}>Loading director tools…</div>}>
+        <Suspense fallback={<div style={{ padding: 32, textAlign: 'center', color: __ORG_PERSONNEL__ ? 'var(--pub-muted)' : '#6b7686' }}>{__ORG_PERSONNEL__ ? 'Loading…' : 'Loading director tools…'}</div>}>
           <DirectorApp />
         </Suspense>
       ),

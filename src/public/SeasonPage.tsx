@@ -157,10 +157,13 @@ function SeasonRow({ e, ensembleMap, past }: {
           <Ticket size={14} style={{ verticalAlign: '-2px' }} /> {e.title || (ens.length > 0 ? ens.map(x => ensembleDisplayName(x)).join(', ') : tType('Concert'))}
           {cancelled && <span className="pub-season-cancelled-tag">{t('card.cancelled')}</span>}
         </span>
+        {/* Who plays it, as plain names with the ensemble's color as a dot
+            (a text glyph, so it prints), not a row of filled chips. */}
         {ens.length > 0 && (
-          <span className="pub-season-tags">
+          <span className="pub-season-ens">
             {ens.map(en => (
-              <span key={en.id} className="pub-season-tag" style={{ background: ensembleColor(en) }}>
+              <span key={en.id}>
+                <span className="pub-season-ens-dot" style={{ color: ensembleColor(en) }} aria-hidden>●</span>
                 {ensembleDisplayName(en)}
               </span>
             ))}

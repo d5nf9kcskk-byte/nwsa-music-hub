@@ -41,12 +41,17 @@
   gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
-  margin: 0 -16px 14px;
-  padding: 10px 16px;
+  /* Out to the header's edges: .dir-content is inset by the safe area (a
+     phone on its side), so the strip pays that back. */
+  margin: 0 calc(-16px - env(safe-area-inset-right)) 14px calc(-16px - env(safe-area-inset-left));
+  padding: 10px calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));
   background: var(--dir-bg);
   border-bottom: 1px solid var(--dir-border);
 }
 .dir-member-nav::-webkit-scrollbar { display: none; }
+/* A short screen (a phone on its side): the strip scrolls away with the page
+   instead of holding a third of it. */
+@media (max-height: 500px) { .dir-member-nav { position: static; } }
 .dir-member-nav a {
   flex: none;
   display: inline-flex;
@@ -99,7 +104,7 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--dir-text) 8%, transparent);
 }
-.dir-member-sub { margin: 4px 0 2px; font-size: 13px; font-weight: 700; color: var(--dir-text-muted); }
+.dir-member-sub { margin: 4px 0 2px; font-size: 15px; font-weight: 700; color: var(--dir-text-muted); }
 
 /* Rows: a hairline between, none after the last; a row that cannot fit
    its buttons beside the title puts them under it. */
@@ -119,9 +124,10 @@
 /* A button straight in a row keeps its width (and wraps under the title)
    instead of squeezing its label onto three lines. */
 .dir-member-row > .dir-btn { flex: 0 0 auto; min-height: 44px; text-decoration: none; }
-/* A piece's parts: each button its own width, under one another. */
+/* A piece's parts: each button its own width, under one another. On a
+   phone always under the title, so every row has the same layout. */
 .dir-member-parts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
-@media (max-width: 599px) { .dir-member-parts { align-items: flex-start; } }
+@media (max-width: 599px) { .dir-member-parts { flex-basis: 100%; align-items: flex-start; } }
 
 /* ── A contract's agreement and "I accept" (#contract-accept) ──
    The office's own text in its own panel (.dir-contract-terms, the staff
@@ -164,14 +170,44 @@
   color: var(--dir-text-muted);
 }
 .dir-member-hero-facts > span { display: inline-flex; align-items: center; gap: 5px; }
-/* "Open in Maps": a real link, underlined, in the text colour. */
-.dir-member-hero-facts > a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+/* "Open in Maps" and the day-of phone number: real links, underlined, in the
+   text colour. The phone number had none of its own and took the browser's
+   blue, unreadable on the dark card (2026-12-11). The stage card's gold
+   (below) still wins on concert night. */
+.dir-member-hero-facts > a,
+.dir-member-hero-call a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .dir-member-hero-notes { margin: 12px 0 0; max-width: 62ch; font-size: 15px; line-height: 1.5; }
 .dir-member-hero-call { margin: 12px 0 0; font-size: 15px; line-height: 1.5; }
 .dir-member-hero-call svg { vertical-align: -2px; }
 .dir-member-hero-call a { white-space: nowrap; }
 /* 16px or larger, or an iPhone zooms the page when a box is tapped. */
 .dir-member-main :is(input, select, textarea) { font-size: 16px; }
+/* A box's edge that can be seen (the page's hairline is too faint for a
+   field), and a hint in the page's own muted ink. */
+.dir-member-main .dir-input:not(:focus) { border-color: color-mix(in srgb, var(--dir-text) 45%, transparent); }
+.dir-member-main .dir-input::placeholder { color: var(--dir-text-muted); opacity: 1; }
+
+/* ── Words on the page: an error and an "Updated" part in colours that read
+   in light and dark (playerPage.selfcheck.ts measures them). ── */
+.dir-member { --member-error: #b91c1c; --member-warn: #b45309; --member-warn-ink: #ffffff; }
+.dir-member[data-dir-theme="dark"] { --member-error: #fca5a5; --member-warn: #fcd34d; --member-warn-ink: #422006; }
+.dir-member-error { margin: 0; font-size: 15px; font-weight: 600; color: var(--member-error); }
+.dir-member-error a { color: inherit; text-decoration: underline; }
+.dir-member-error-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; }
+.dir-member-error-box p { flex: 1 1 240px; margin: 0; }
+.dir-member-welcome { margin: 0 0 14px; font-size: 15px; line-height: 1.5; }
+.dir-member-nowrap { white-space: nowrap; }
+/* The player's chair on a file printed for several ("You play Horn 3"). */
+.dir-member-chair { font-size: 13px; font-weight: 600; color: var(--dir-text-muted); }
+/* The rows under Next call: each one opens that call's page. */
+.dir-member-after { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; min-height: 44px; color: inherit; text-decoration: none; }
+.dir-member-after:hover > :first-child, .dir-member-after:focus-visible > :first-child { text-decoration: underline; }
+.dir-member-more, .dir-member-hero-sign { margin: 10px 0 0; font-size: 15px; }
+.dir-member-more a, .dir-member-hero-sign a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.dir-member-foot { margin: 18px 0 0; text-align: center; }
+.dir-member .dir-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* The name is the page's one h1, set as the header's title. */
+.dir-member h1.dir-header-title { margin: 0; line-height: 1.25; }
 
 /* ── The rail, from 1024px ── */
 @media (min-width: 1024px) {
@@ -220,7 +256,10 @@
     -webkit-backdrop-filter: var(--glass-panel-fx);
     backdrop-filter: var(--glass-panel-fx);
   }
-  :root[data-hub2="on"] body .dir-app .dir-today-card.dir-member-hero { --glass-pane: var(--dir-surface); }
+  :root[data-hub2="on"] body .dir-app .dir-today-card.dir-member-hero {
+    --glass-pane: var(--dir-surface);
+    box-shadow: var(--glass-inner), var(--glass-bloom);
+  }
 
   :root[data-hub2="on"] body .dir-member-nav {
     background: var(--glass-chrome);
@@ -238,6 +277,8 @@
     background: color-mix(in srgb, var(--hub2-plum) 11%, transparent);
   }
   :root[data-hub2="on"] body .dir-member-hero-title { font-family: var(--hub2-font-title); font-size: 32px; font-weight: 600; letter-spacing: -.015em; }
+  /* Before the stage rules below, which keep their own 30px. */
+  :root[data-hub2="on"] body .dir-member-tonight .dir-member-hero-title { font-size: 34px; }
 
   @media (min-width: 1024px) {
     :root[data-hub2="on"] body .dir-member-nav {
@@ -252,6 +293,10 @@
 .dir-member-skel { display: grid; gap: 12px; padding: 18px; margin: 0 0 18px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-surface); }
 .dir-member-skel > div { height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--dir-text) 10%, transparent); }
 .dir-member-tonight-parts { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 14px; }
+@media (min-width: 600px) { .dir-member-tonight-parts { flex-direction: row; flex-wrap: wrap; } }
+.dir-member-tonight-parts .dir-tool-btn { color: var(--dir-text); }
+/* While the calls load, the card holds their place (no jump when they land). */
+.dir-member-hero .dir-member-skel { margin: 0; padding: 0; border: 0; background: none; }
 .dir-member-tonight .dir-member-hero-title { font-size: 34px; }
 .dir-member-tonight .dir-member-hero-when { font-size: 20px; }
 /* No grey iOS press box: it covered a third of the music in the parts reader
@@ -265,7 +310,192 @@
    school's build is untouched. */
 :root:has(.dir-member) .dir-home-hint { display: none; }
 .dir-member .dir-header-icon-btn { width: 44px; height: 44px; }
-.dir-member .dir-tool-btn { min-height: 44px; }
+.dir-member .dir-tool-btn { min-height: 44px; font-size: 15px; }
+/* A part's button wraps its name and chips on a narrow phone instead of
+   running off the screen. */
+.dir-member .dir-member-parts .dir-tool-btn,
+.dir-member .dir-member-tonight-parts .dir-tool-btn { flex-wrap: wrap; row-gap: 4px; max-width: 100%; white-space: normal; text-align: left; }
+/* No tab bar on the player page: an update notice sits at the foot. */
+:root:has(.dir-member), :root[data-hub2="on"]:has(.dir-member) { --nwsa-bottom-chrome: 12px; }
+
+/* ── Concert night: the Next call card is the stage (Grant, 2026-12-11:
+   "concert card yes"). That card only, never the page, and the same in
+   light and dark. Call and Downbeat side by side, tonight's part book in
+   gold, and two facts each shown only when true (readyFacts in
+   playerPage.ts). Its one motion is the pane's own shine (hub2Glass.css);
+   nothing here animates (#hub2-motion). A rehearsal day keeps the card
+   above. The layout is here; the stage's colours are under the look below,
+   where its tokens live, and playerPage.selfcheck.ts measures them. ── */
+.dir-member-stage-times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 18px;
+  margin: 10px 0 0;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.dir-member-stage-times > p { display: flex; flex-direction: column; margin: 0; }
+.dir-member-stage-times > p > small {
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--dir-text-muted);
+}
+.dir-member-stage-times > p > span { font-size: 30px; font-weight: 600; line-height: 1; }
+.dir-member-stage-times span > small { font-size: 13px; font-weight: 700; letter-spacing: .06em; }
+.dir-member-stage-call > span { font-size: 60px; line-height: .95; letter-spacing: -.02em; color: var(--dir-primary); }
+.dir-member-stage-ready::before {
+  content: '';
+  display: block;
+  height: 1px;
+  margin: 16px 0 12px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--dir-primary) 70%, transparent), transparent);
+}
+.dir-member-stage-book {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 10px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 54px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--dir-primary);
+  color: var(--dir-bg);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dir-member-stage-book > small { font-size: 13px; font-weight: 600; }
+.dir-member-stage-book:disabled { cursor: progress; }
+.dir-member-stage-book:focus-visible { outline: 2px solid var(--dir-text); outline-offset: 2px; }
+.dir-member-stage-ready > ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--dir-text-muted);
+}
+.dir-member-stage-ready li { display: inline-flex; align-items: center; gap: 5px; }
+.dir-member-stage-ready li > svg { flex: none; color: var(--dir-primary); }
+
+/* The stage, in AISO's Spotlight tokens (hub2.spotlight in the org config).
+   It sets the card's own tokens, so everything inside that reads --dir-*
+   follows, the way the staff Spotlight does (hub2Staff.css). The pane
+   (::before, hub2Glass.css §4) turns solid navy with the two glows and no
+   feathered edge; the shine (::after) turns gold. */
+@media screen {
+  :root[data-hub2="on"] body .dir-app .dir-today-card.dir-member-stage {
+    --dir-bg: var(--hub2-spot-bg);
+    --dir-surface: var(--hub2-spot-surface);
+    --dir-text: var(--hub2-spot-ink);
+    --dir-text-muted: var(--hub2-spot-muted, color-mix(in srgb, var(--hub2-spot-ink) 72%, var(--hub2-spot-bg)));
+    --dir-border: color-mix(in srgb, var(--hub2-spot-ink) 14%, transparent);
+    --dir-primary: var(--hub2-spot-gold);
+    --dir-blue: var(--hub2-spot-gold);
+    --dir-blue-text: var(--hub2-spot-gold);
+    --glass-pane: var(--hub2-spot-bg);
+    --glass-pane-fx: none;
+    --glass-shine: color-mix(in srgb, var(--hub2-spot-gold) 10%, transparent);
+    color: var(--dir-text);
+    border-color: color-mix(in srgb, var(--hub2-spot-gold) 35%, transparent);
+    box-shadow:
+      0 1px 2px color-mix(in srgb, black 25%, transparent),
+      0 26px 64px -18px color-mix(in srgb, black 45%, transparent);
+  }
+  :root[data-hub2="on"] body .dir-app .dir-today-card.dir-member-stage::before {
+    background-image:
+      radial-gradient(70% 45% at 85% 0%, var(--hub2-spot-plum-glow), transparent 70%),
+      radial-gradient(60% 40% at 0% 100%, var(--hub2-spot-teal-glow), transparent 70%);
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  :root[data-hub2="on"] body .dir-member-stage h2 {
+    font-family: var(--hub2-font-spot-body);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--hub2-spot-gold);
+  }
+  :root[data-hub2="on"] body .dir-member-stage h2 > svg { padding: 0; background: none; color: inherit; }
+  :root[data-hub2="on"] body .dir-member-stage .dir-member-hero-title { font-family: var(--hub2-font-spot-display); font-size: 30px; line-height: 1.1; }
+  :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-times { font-family: var(--hub2-font-spot-display); }
+  :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-times small { font-family: var(--hub2-font-spot-body); }
+  :root[data-hub2="on"] body .dir-member-stage a { color: var(--hub2-spot-gold); }
+  /* The rows under it are text that opens a page, not gold links. */
+  :root[data-hub2="on"] body .dir-member-stage a.dir-member-after { color: var(--dir-text); }
+  :root[data-hub2="on"] body .dir-app .dir-today-card.dir-member-stage { --member-error: #fca5a5; }
+  :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-book {
+    box-shadow: 0 1px 2px color-mix(in srgb, black 30%, transparent), 0 8px 18px -8px color-mix(in srgb, black 60%, transparent);
+  }
+  :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-book > small {
+    color: color-mix(in srgb, var(--hub2-spot-bg) 82%, var(--hub2-spot-gold));
+  }
+}
+
+/* The parts reader's box. A class, not an inline style: the page dissolve
+   melts a copy of it in and out (OVERLAY in hub2Dissolve.ts), and replaces
+   a copy's inline style with its position. */
+.dir-part-reader {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: var(--dir-bg, #fff);
+  color: var(--dir-text, #111);
+}
+/* The part's name first, on up to two lines, so a phone never cuts it off. */
+.dir-part-reader-title {
+  flex: 1;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+/* Under 480px Save and Print are their icons; the names stay for screen readers. */
+@media (max-width: 479px) { .dir-part-reader-word { display: none; } }
+.dir-part-reader-note,
+.dir-part-reader-hint { margin: 0; padding: 6px 12px; font-size: 13px; line-height: 1.4; border-bottom: 1px solid var(--dir-border); }
+.dir-part-reader-note { font-weight: 700; color: var(--member-warn); }
+.dir-part-reader-hint { color: var(--dir-text-muted); }
+.dir-part-reader-foot { text-align: center; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--dir-border); }
+.dir-part-reader-foot > button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* ── Paper. The page prints whole (its box is one screen tall otherwise);
+   with a part open, File > Print prints the part's page and nothing else. ── */
+@media print {
+  .dir-app.dir-member, .dir-member .dir-content { height: auto; overflow: visible; }
+  .dir-member:has(> .dir-part-reader) > :not(.dir-part-reader) { display: none; }
+  .dir-part-reader { position: static; }
+  .dir-part-reader > :not(:has(canvas)), .dir-part-reader button { display: none; }
+}
 
 /* Spring tokens (W3c, Grant's yes 2026-12-08). Values only: nothing reads
    them yet, and hub2.selfcheck.ts §7 pins that this sheet animates nothing.

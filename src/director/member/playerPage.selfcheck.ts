@@ -11,9 +11,16 @@
  * payments whatever its status. A Sent contract with its agreement is
  * accepted on the page (#contract-accept); one without says so.
  * The Forms card lists only open "Any player with the link" forms.
+ * The contract card's words for a cancelled contract, a fee, a $0 total and
+ * an overpayment; the cards' heading and order; the header's chair; the
+ * chair on a many-chair file; the time zone; and how the page is wired
+ * (section order, Try again, the reader's dialog behaviour).
  */
 import { readFileSync } from 'node:fs';
-import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, playerForms, signOutQuestion, wasLine } from './playerPage';
+import {
+  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
+  contractWords, feeWords, isChanged, noteRepeatsTag, partAnswerError, partRefusal, playerForms, readyFacts, signOutQuestion, stageTimes, wasLine, zoneName,
+} from './playerPage';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
 
 let failures = 0;
@@ -112,7 +119,66 @@ check(contractWords(k('Countersigned'), []).pill === 'Signed by both', 'the offi
 const noTotal = k('Signed', { baseRateCents: undefined });
 check(contractWords(noTotal, []).line === 'Not paid yet', 'a signed contract with no total never says "once it is signed"');
 check(contractWords(noTotal, [{ amountCents: 5000, paidOn: '2026-12-01' }]).line === 'Paid $50.00 so far', 'a signed contract with no total still shows what was paid');
-check(contractWords(k('Void'), []).line.startsWith('Replaced'), 'a void contract is unchanged');
+// A cancelled contract says only what is certain (it has several causes),
+// and where to ask; never "Replaced", never the office's word "Void".
+{
+  const v = contractWords(k('Void'), []);
+  check(v.pill === 'Cancelled' && /cancelled/.test(v.note ?? '') && /office/.test(v.note ?? '') && v.line === '' && !/replaced|void/i.test(`${v.pill} ${v.note}`), `a cancelled contract says so (${v.pill}: ${v.note})`);
+  // Paid on a cancelled one: one plain total above the payment rows, no
+  // owed, refund or "in full" words.
+  const vp = contractWords(k('Void'), [{ amountCents: 15000, paidOn: '2026-12-01' }, { amountCents: 5000, paidOn: '2026-12-05' }]);
+  check(vp.line === 'Paid to you on this contract: $200.00' && /cancelled/.test(vp.note ?? ''), `a cancelled contract with payments says what was paid (${vp.line})`);
+}
+// $0 or less, and overpaid: no "Paid in full: $0.00", never "-$0.00".
+check(contractWords(k('Signed', { baseRateCents: 0 }), []).line === '', 'a $0 contract has no pay line');
+check(contractWords(k('Signed', { baseRateCents: 0 }), [{ amountCents: 2500, paidOn: '2026-12-01' }]).line === 'Paid $25.00', 'a $0 contract with a payment says what was paid');
+check(contractWords(k('Signed', { baseRateCents: -500 }), []).line === '', 'a negative total is not "paid in full"');
+check(contractWords(k('Signed'), [{ amountCents: 45000, paidOn: '2026-12-01' }]).line === 'Paid in full: $450.00 on December 1, 2026 ($50.00 over)', `an overpayment says by how much (${contractWords(k('Signed'), [{ amountCents: 45000, paidOn: '2026-12-01' }]).line})`);
+
+// ── The fee: a flat fee is a Fee; anything per service, week or hour is an
+// estimate and says why; nothing for an unknown, $0 or negative total ──
+check(feeWords(k('Signed'))?.label === 'Fee $400.00' && !feeWords(k('Signed'))?.note, 'a flat fee is "Fee $400.00"');
+check(feeWords(k('Signed', { lineItems: [{ id: 'l', type: 'cartage', amountCents: 5000, basis: 'one-time' }] } as Partial<Contract>))?.label === 'Fee $450.00', 'a flat fee with a one-time extra is still a fee');
+{
+  const per = feeWords(k('Signed', { baseRateCents: 15000, baseRateBasis: 'per-service', baseRateQuantity: 4 }));
+  check(per?.label === 'Estimated total $600.00' && /depends/.test(per?.note ?? ''), `a per-service contract is an estimate, and says why (${per?.label})`);
+  const extra = feeWords(k('Signed', { lineItems: [{ id: 'l', type: 'doubling', amountCents: 2500, basis: 'per-service', quantity: 2 }] } as Partial<Contract>));
+  check(extra?.label === 'Estimated total $450.00' && !!extra?.note, 'a flat fee with a per-service extra is an estimate');
+}
+check(feeWords(k('Signed', { baseRateCents: 0 })) === null && feeWords(k('Signed', { baseRateCents: -100 })) === null, 'no fee line for a $0 or negative total');
+check(feeWords(k('Signed', { baseRateBasis: 'per-service', baseRateQuantity: undefined })) === null, 'no fee line when the total is unknown');
+
+// ── Contract cards: headed by their concert and date, newest first, a
+// cancelled one last ──
+{
+  const shows = [ev('jan', '2027-01-16', { type: 'Concert', title: 'Winter Concert' }), ev('dec', '2026-12-13', { type: 'Concert', title: 'Holiday Pops' }), ev('reh', '2026-12-10')];
+  const h = contractHeading(k('Signed', { eventIds: ['dec', 'reh'], season: '2026-27' }), shows);
+  check(h.title === 'Holiday Pops, Sun, Dec 13' && h.sub === 'Flute 2 · 2026-27', `a card is headed by its concert and date, the position under it (${h.title} / ${h.sub})`);
+  check(contractHeading(k('Signed', { eventIds: ['gone'], season: '2026-27' }), shows).title === 'Flute 2 · 2026-27', 'a card whose concert is not on the page keeps its position and season');
+  const order = contractOrder([
+    k('Void', { id: 'v', eventIds: ['jan'] }), k('Signed', { id: 'old', eventIds: ['dec'] }), k('Sent', { id: 'new', eventIds: ['jan'] }), k('Signed', { id: 'season', startDate: '2026-09-01' }),
+  ], shows).map(c => c.id).join();
+  check(order === 'new,old,season,v', `cards are newest first, a cancelled one last (${order})`);
+}
+
+// ── The header names the chair the way the parts do ──
+check(chairLine({ section: 'Flute', instrument: 'Flute', seat: 2 }) === 'Flute 2', `a wind chair reads "Flute 2" (${chairLine({ section: 'Flute', instrument: 'Flute', seat: 2 })})`);
+check(/^Violin 1 · Stand 1, (inside|outside)$/.test(chairLine({ section: 'Violin 1', instrument: 'Violin', seat: 2 })), `a string chair keeps its stand (${chairLine({ section: 'Violin 1', instrument: 'Violin', seat: 2 })})`);
+check(chairLine({ section: 'Harp', instrument: 'Harp' }) === 'Harp', 'no seat: the section alone');
+
+// ── A file printed for several chairs says which one is theirs ──
+const horn3 = { section: 'Horn', instrument: 'Horn', seat: 3 };
+check(chairOnFile('Horn 1-2-3-4', horn3) === 'Horn 3', `the 3rd horn is told "Horn 3" (${chairOnFile('Horn 1-2-3-4', horn3)})`);
+check(chairOnFile('Horn 3', horn3) === '', 'a one-chair file needs no line');
+check(chairOnFile('Horn 1-2-3-4', horn3, [{ label: 'Horn 1', mine: true }]) === 'Horn 1', 'a part change to another chair names that chair');
+check(chairOnFile('Horn 1-2-3-4', horn3, [{ label: 'Horn 1-2-3-4', mine: true }]) === '', 'a change for the whole file names no chair');
+
+// ── The zone, said once; the part book line; a note that repeats its tag ──
+check(zoneName('America/New_York') === 'ET', `the org's zone reads "ET" (${zoneName('America/New_York')})`);
+check(zoneName('Europe/Paris', new Date('2026-12-11T12:00:00Z')) === 'GMT+1', `a zone whose generic name is long ("France Time") gives its short name (${zoneName('Europe/Paris', new Date('2026-12-11T12:00:00Z'))})`);
+check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a short generic name is kept; a zone the browser cannot name says nothing');
+check(bookLine(1) === '1 part. Opening it saves it on this device.' && bookLine(6) === 'All 6 parts, in concert order. Opening it saves them on this device.', 'the part book line counts right and says it keeps them');
+check(noteRepeatsTag('Cancelled.', 'Cancelled') && noteRepeatsTag(' cancelled ', 'Cancelled') && !noteRepeatsTag('Cancelled: the hall flooded.', 'Cancelled') && !noteRepeatsTag(undefined, 'Cancelled'), 'a note that only says "Cancelled" is not repeated');
 
 // ── The page asks the roll's own rule WITH the events, so a concert-only
 // contract also calls the player to that concert's rehearsals and dress ──
@@ -125,7 +191,7 @@ check(/return pieceParts\(view, p, on\)/.test(app) && /parts: partsOn\(p, calls\
 check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, partsOn\(p, \[c\]\)\]\)\)\)/.test(app) && /const program = concertPieces\(pieces, c\);/.test(app),
   'a concert\'s part book asks pieceParts for that concert alone (a part change governs its own concert)');
 check(/const \{ today, now: nowAt \} = orgClock\(ORG\.timezone\);/.test(app) && !/todayStr|toTimeString|new Date\(\)\.get(Hours|Minutes)/.test(app)
-  && /import \{ isOver \} from '\.\.\/\.\.\/shared\/memberView';/.test(readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8')),
+  && /import \{ isOver,[^}]*\} from '\.\.\/\.\.\/shared\/memberView';/.test(readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8')),
   'the page keeps the org\'s clock (orgClock) and memberPart\'s isOver, as the guard does');
 check(/const until = useMemo\(\(\) => callsUntil\(today\), \[today\]\);/.test(app) && /useEvents\(\{ from: today, to: until \}\)/.test(app), 'the page reads its calls in callsUntil\'s window, as memberPart does');
 
@@ -147,7 +213,7 @@ check(/printViaPopup\(/.test(app) && /className="dir-signup-print-host"/.test(ap
 // ── Sign out (the pre-invitation review): asked first, in plain words, and
 // the page itself deletes nothing, so Cancel (here or AuthGate's own
 // question) keeps every saved part ──
-check(signOutQuestion(2) === 'Sign out? Parts saved on this phone will be removed.', 'with parts saved, the question says they go');
+check(signOutQuestion(2) === 'Sign out? Parts saved on this device will be removed.', 'with parts saved, the question says they go');
 check(signOutQuestion(0) === 'Sign out?', 'with none saved, it still asks');
 const leaveFn = app.slice(app.indexOf('function leave()'), app.indexOf('function leave()') + 400);
 check(/if \(!window\.confirm\(signOutQuestion\(saved\.length\)\)\) return;\s*signOut\(\);/.test(leaveFn), 'leave() asks before it signs out, and stops on Cancel');
@@ -170,10 +236,17 @@ for (const s of [500, 502, 503, 504]) {
   check(!(e instanceof PartRefused) && e instanceof PartUnavailable && !/internet/i.test(e.message), `${s} is not a refusal: the kept copy opens, and with none the words do not blame the connection`);
 }
 check(/if \(!res\.ok\) throw partAnswerError\(res\.status, await res\.json\(\)\.catch\(\(\) => null\)\);/.test(app), 'a non-OK memberPart answer goes through partAnswerError');
-check(/if \(err instanceof PartRefused\) setPartError\(err\.message\);\s*else if \(kept\)/.test(app), 'a refusal is shown before any saved-copy fallback');
-check(/setPartError\(err instanceof PartUnavailable \? err\.message : BOOK_NO_SIGNAL\)/.test(app), 'the part book shows the Hub\'s words too');
+check(/if \(err instanceof PartRefused\) setPartError\(\{ text: err\.message, at \}\);\s*else if \(kept\)/.test(app), 'a refusal is shown before any saved-copy fallback');
+check(/setPartError\(\{ text: err instanceof PartUnavailable \? err\.message : BOOK_NO_SIGNAL, at \}\)/.test(app), 'the part book shows the Hub\'s words too');
 check(/if \(err instanceof PartRefused\) throw new PartRefused\(`\$\{pieceTitle\}, \$\{part\.label\}: \$\{err\.message\}`\);\s*bytes = kept\?\.bytes;/.test(app), 'in the part book, only a refusal skips the kept copy');
-check(/\} else setPartError\(err instanceof PartUnavailable \? err\.message : PART_NO_SIGNAL\);/.test(app), 'a 5xx with nothing kept shows the Hub\'s words, not the connection');
+check(/\} else setPartError\(\{ text: err instanceof PartUnavailable \? err\.message : PART_NO_SIGNAL, at \}\);/.test(app), 'a 5xx with nothing kept shows the Hub\'s words, not the connection');
+// Shown where the player tapped: under today's buttons, or under My parts.
+check(/\{errorLine\('top'\)\}/.test(app) && /\{errorLine\('list'\)\}/.test(app) && /openPart\(part, piece\.title, 'top', e\.currentTarget\)/.test(app) && /openPart\(part, piece\.title, 'list', e\.currentTarget\)/.test(app),
+  'a part that fails says so beside the button that was tapped');
+// A kept copy to fall back on: stalled wifi gives up after 8 seconds.
+check(/download\(part\.path, part\.label, pieceTitle, !!kept\)/.test(app) && /AbortSignal\.timeout\(8000\)/.test(app), 'with a saved copy, a stalled download gives up and opens it');
+// A part the device could not keep says it will need internet next time.
+check((app.match(/\.catch\(\(\) => \{ unkept = true; \}\)/g) ?? []).length === 2 && /note: unkept \? NOT_KEPT : undefined/.test(app), 'a part that could not be saved says so');
 check(app.split('PART_NO_SIGNAL').length === 3, 'the connection wording is used in one place only (no answer, no saved copy)');
 
 // ── "No calls" and "No parts" are answers: they wait for the calendar and
@@ -181,7 +254,30 @@ check(app.split('PART_NO_SIGNAL').length === 3, 'the connection wording is used 
 check(/const callsReady = !!view && !eventsLoading;/.test(app) && /const partsReady = callsReady && !piecesLoading;/.test(app), 'ready means memberHome AND the events (and, for parts, the library) answered');
 check(/\{!callsReady \? null : !next \?/.test(app) && /\{callsReady && ahead\.map/.test(app), 'the Next call card says nothing until the calls are known');
 check(/\{!partsReady \? null : myParts\.length === 0/.test(app), 'My parts says nothing until the parts are known');
-check(/\{!partsReady && !error && \(\s*<div className="dir-member-skel"/.test(app), 'the skeleton stays until then');
+check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(app) && app.indexOf('className="dir-member-skel"') > app.indexOf('aria-labelledby="m-next"'),
+  'the skeleton holds the Next call card\'s place until the calls are known');
+
+// ── The page's order: the call, then the music, then the rest; the Home
+// Screen steps under the call card; the menu in the same order ──
+{
+  const at = (s: string) => app.indexOf(s);
+  const order = ['aria-labelledby="m-next"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"'].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, Home Screen steps, My parts, Program, Messages, Requests, Forms, Contract and pay (${order.join()})`);
+  const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
+  check(menu === 'm-next,m-parts,m-program,m-office,m-requests,m-forms,m-pay', `the menu follows the page (${menu})`);
+  // Each menu entry is on exactly when its section renders.
+  check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!!view && !!personnelId\) \}/.test(app)
+    && /\) : view && personnelId && \(\s*<MemberMessages /.test(app)
+    && /\{ id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId \}/.test(app)
+    && /\{view && personnelId && \(\s*<MemberRequests /.test(app), 'Messages and Requests are in the menu exactly when their sections show');
+  check(/<h2 id="m-pay">[^<]*<ClipboardSignature[^>]*\/> Contract and pay<\/h2>/.test(app), 'the heading is the menu\'s word');
+}
+// A failed load offers Try again, and tries again when the signal returns.
+check(/onClick=\{reload\}>Try again<\/button>/.test(app) && /window\.addEventListener\('online', reload\)/.test(app), 'a failed load has Try again, and reloads when back online');
+check(!/#b91c1c|#b45309/.test(app), 'the page\'s error and warning colours are tokens with a dark value (member.css)');
+check(/<NotesText text=\{next\.notes\} \/>/.test(app), 'the call\'s notes are written through NotesText (links, lists)');
+check(/if \(!uid \|\| !window\.confirm\([^)]*\)\) return;\s*await deletePart\(uid, p\.path\)/.test(app), 'removing a part that is no longer posted asks first');
+check(/<h1 className="dir-header-title">/.test(app), 'the player\'s name is the page\'s h1');
 check(app.split('{!view ? null').length === 2 && /\{!view \? null : contracts\.length === 0/.test(app), 'only the contract (memberHome\'s own answer) waits on memberHome alone');
 
 // ── Office messages: open at the newest message's start, links tappable
@@ -210,6 +306,101 @@ for (const theme of ['light', 'dark']) for (const st of ['Sent', 'none', 'Signed
 }
 for (const [sel, bg, fg] of pairs) check(ratio(bg, fg) >= 4.5, `${sel} reads at ${ratio(bg, fg).toFixed(2)}:1 (needs 4.5)`);
 console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${bg} ${ratio(bg, fg).toFixed(2)}:1`))].join('; ')}`);
+
+// ── Concert night's stage card (Grant, 2026-12-11) ──
+{
+  const t = stageTimes({ callTime: '18:30', startTime: '19:30' });
+  check(t.map(x => `${x.label} ${x.time}${x.ampm ? ` ${x.ampm}` : ''}`).join() === 'Call 6:30,Downbeat 7:30 PM', `Call beside Downbeat drops the shared PM (${JSON.stringify(t)})`);
+  check(stageTimes({ callTime: '11:30', startTime: '12:30' })[0].ampm === 'AM', 'a Call before noon keeps its AM beside a PM Downbeat');
+  check(stageTimes({ startTime: '19:30' }).map(x => x.label).join() === 'Downbeat', 'no call time: the Downbeat alone');
+  check(stageTimes({}).length === 0, 'no times: nothing (the card keeps its usual line)');
+  const signed = { status: 'Countersigned' as const };
+  const piece = (...saved: boolean[]) => ({ posted: true, saved });
+  check(readyFacts([signed], [piece(true, true), piece(true)]).join() === 'Contract signed by both,All 3 parts on this phone', 'both facts when both are true');
+  check(readyFacts([signed, { status: 'Signed' }], [piece(true)]).join() === 'Your part is on this phone', 'a contract the office has not signed yet: no contract fact');
+  check(readyFacts([], [piece(true, false)]).length === 0, 'no contract calling tonight and a part not saved: nothing');
+  check(readyFacts([signed], []).join() === 'Contract signed by both', 'no parts on the card: no parts fact');
+  check(!readyFacts([signed], [piece(true)]).some(f => /countersign/i.test(f)), 'the office word is not shown to a player');
+  // Review of #300: "All" only when it is all. A piece with no parts posted
+  // could be one the player plays, so it holds the fact back; a piece posted
+  // with nothing for this player (a strings-only number) does not; a tacet
+  // piece asks nothing, posted or not.
+  check(readyFacts([], [piece(true, true), { posted: false, saved: [] }]).length === 0, 'a program piece with no parts posted: no parts fact');
+  check(readyFacts([], [piece(true), piece()]).join() === 'Your part is on this phone', 'a posted piece with no part for this player does not hold the fact back');
+  check(readyFacts([], [piece(true, true), { tacet: true, posted: false, saved: [] }]).join() === 'All 2 parts on this phone', 'a tacet piece asks nothing');
+  check(readyFacts([], [piece(true), { tacet: true, posted: true, saved: [false] }]).join() === 'Your part is on this phone', 'a tacet piece is never counted, even with a part posted');
+  check(readyFacts([], [piece(), piece()]).length === 0, 'no part of the player\'s on the program: no parts fact');
+  check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
+  check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: partsOn\(p, \[stage\]\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
+    'the facts read the contracts calling tonight (calledIds), every piece on tonight\'s program, and the copies kept on this device (current ones only)');
+  check(/dir-member-stage' : ''/.test(app) && /className="dir-member-stage-book" onClick=\{e => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', e\.currentTarget\); \}\}/.test(app), 'the stage card is the Next call card, and its button opens tonight\'s part book');
+
+  // Readability on the stage, from AISO's own Spotlight tokens: each text
+  // colour on the navy and over each glow at its strongest.
+  const sp = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2.spotlight as Record<string, string>;
+  const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const hex = (c: number[]) => `#${c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  const over = (rgba: string, base: string) => {
+    const [r, g, b, a] = (/rgba\(([^)]+)\)/.exec(rgba)?.[1] ?? '').split(',').map(Number);
+    return hex([r, g, b].map((v, i) => a * v + (1 - a) * rgb(base)[i]));
+  };
+  const mix = (a: string, b: string, p: number) => hex(rgb(a).map((v, i) => p * v + (1 - p) * rgb(b)[i]));
+  const grounds = { navy: sp.bg, 'plum glow': over(sp.plumGlow, sp.bg), 'gold glow': over(sp.tealGlow, sp.bg) };
+  const texts = { gold: sp.gold, ink: sp.ink, muted: sp.muted };
+  for (const [tn, tc] of Object.entries(texts)) for (const [gn, gc] of Object.entries(grounds)) {
+    check(!!tc && ratio(tc, gc) >= 4.5, `stage ${tn} on ${gn} reads at ${ratio(tc, gc).toFixed(2)}:1 (needs 4.5)`);
+  }
+  check(ratio(sp.bg, sp.gold) >= 4.5, `the part book button's navy on gold reads at ${ratio(sp.bg, sp.gold).toFixed(2)}:1`);
+  check(ratio(mix(sp.bg, sp.gold, 0.82), sp.gold) >= 4.5, `its "N parts" line reads at ${ratio(mix(sp.bg, sp.gold, 0.82), sp.gold).toFixed(2)}:1`);
+  check(/color: color-mix\(in srgb, var\(--hub2-spot-bg\) 82%, var\(--hub2-spot-gold\)\);/.test(css) && /--dir-text-muted: var\(--hub2-spot-muted,/.test(css),
+    'member.css paints the pairs measured here');
+  // The Next call card's links (Open in Maps, the day-of phone number) read
+  // in the text colour on any other day, light and dark; on the stage, gold.
+  const look = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2;
+  check(/\.dir-member-hero-facts > a,\s*\.dir-member-hero-call a \{ color: var\(--dir-text\);/.test(css), 'the phone number on the card takes the page\'s link colour, as Open in Maps does');
+  check(/:root\[data-hub2="on"\] body \.dir-member-stage a \{ color: var\(--hub2-spot-gold\); \}/.test(css), 'on the stage, the card\'s links stay gold');
+  for (const th of ['light', 'dark'] as const) for (const ground of ['surface', 'bg'] as const) {
+    const [fg, bg] = [look[th].ink, look[th][ground]];
+    check(ratio(fg, bg) >= 4.5, `card link (${th}) on ${ground} reads at ${ratio(fg, bg).toFixed(2)}:1 (needs 4.5)`);
+  }
+  console.log(`  stage pairs: worst ${Math.min(...Object.values(texts).flatMap(tc => Object.values(grounds).map(gc => ratio(tc, gc)))).toFixed(2)}:1`);
+}
+
+// The parts reader opens hidden under its melt, where its own focus() cannot
+// land: its close button is the one the dissolve focuses once it shows.
+const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
+check(/<button ref=\{closeRef\} data-autofocus /.test(reader),
+  'the reader\'s close button carries data-autofocus (focus lands once the reader shows)');
+// A dialog: Back and Escape close it, Tab stays in it, focus returns; Close
+// takes focus ONCE (not on every page turn); the page behind is inert.
+check(/useModalA11y<HTMLDivElement>\(onClose, true, \{ closeOnBack: true \}\)/.test(reader) && /<div ref=\{panel\} tabIndex=\{-1\} role="dialog"/.test(reader),
+  'the reader is a dialog through useModalA11y, with Back');
+check(/useEffect\(\(\) => \{ closeRef\.current\?\.focus\(\); \}, \[\]\);/.test(reader) && (reader.match(/closeRef\.current\?\.focus\(\)/g) ?? []).length === 1,
+  'Close takes focus once, not on every render');
+check(/e\.target !== closeRef\.current && e\.target\.closest\('button, a, input, select, textarea'\)\) return;/.test(reader),
+  'Space presses a focused Save or Print, and still turns the page from Close (a pedal never shuts the part)');
+check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /onClick=\{goTo\}/.test(reader), 'Home, End, and a page number from the counter');
+check(/\(e\.metaKey \|\| e\.ctrlKey\) && e\.key\.toLowerCase\(\) === 'p'/.test(reader), 'Cmd/Ctrl+P prints the part, not the screen');
+check(/aria-live="polite">\{pages \? `Page \$\{page\} of \$\{pages\}`/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3", and the page has a name');
+check(/<header className="dir-header" inert=\{!!reading\}>/.test(app) && /className="dir-content" ref=\{scroller\} inert=\{!!reading\}/.test(app), 'the page behind an open part is inert');
+
+// ── Colours the page's words use, AA in light and dark ──
+{
+  const look = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2;
+  const tok = (theme: 'light' | 'dark', name: string) => {
+    const rule = theme === 'light' ? /\.dir-member \{ (--member-[^}]*)\}/ : /\.dir-member\[data-dir-theme="dark"\] \{ (--member-[^}]*)\}/;
+    return new RegExp(`--member-${name}: (#[0-9a-f]{6})`).exec(rule.exec(css)?.[1] ?? '')?.[1] ?? '';
+  };
+  for (const th of ['light', 'dark'] as const) {
+    for (const ground of ['surface', 'bg'] as const) {
+      for (const name of ['error', 'warn']) {
+        const fg = tok(th, name);
+        check(!!fg && ratio(fg, look[th][ground]) >= 4.5, `--member-${name} (${th}) on ${ground} reads at ${fg ? ratio(fg, look[th][ground]).toFixed(2) : '?'}:1 (needs 4.5)`);
+      }
+    }
+    check(ratio(tok(th, 'warn'), tok(th, 'warn-ink')) >= 4.5, `the Updated chip (${th}) reads at ${ratio(tok(th, 'warn'), tok(th, 'warn-ink')).toFixed(2)}:1`);
+  }
+}
 
 // ── The crash screen (shared with the school): personnel builds get Home and
 // a mailto, as ternaries on the existing children so the school folds to

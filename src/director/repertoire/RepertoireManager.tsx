@@ -1,11 +1,12 @@
 import { useState, useRef, useMemo } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
-import { Plus, Pencil, Music, FileMusic, Trash2, GripVertical, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Plus, Pencil, Music, FileMusic, Trash2, GripVertical, ChevronRight, ChevronLeft, ChevronDown } from 'lucide-react';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
 import { useSeatingCharts } from '../hooks/useSeatingCharts';
-import { ensembleColor, parseDate, musicEnsembles, pieceEnsembleIds } from '../utils';
+import { ensembleColor, parseDate, musicEnsembles, pieceEnsembleIds, formatTime, todayStr } from '../utils';
+import { cardPieces, upcomingFirst } from '../../shared/studentRepertoire';
 import { EnsembleFilter } from '../components/EnsembleFilter';
 import { EditedByLine } from '../components/EditedByLine';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -332,12 +333,23 @@ function RepertoireForm({
   const linkableEvents = useMemo(
     () => events
       .filter(e => e.ensembleIds.some(id => ensembleIds.includes(id)) && (e.type === 'Concert' || e.type === 'Event'))
-      .sort((a, b) => a.date.localeCompare(b.date)),
+      .sort(upcomingFirst(todayStr())),
     [events, ensembleIds],
   );
+  // The list folds after four like the concert cards. A concert that was
+  // ticked at any point while the form is open stays in view folded, so a
+  // programmed concert is never hidden and unticking one does not make its
+  // row vanish under the pointer.
+  const [eventsOpen, setEventsOpen] = useState(false);
+  const [pinnedEventIds, setPinnedEventIds] = useState(() => new Set(eventIds));
+  const foldedEventIds = new Set(cardPieces(linkableEvents, false).map(e => e.id));
+  const inFold = (e: CalendarEvent) => foldedEventIds.has(e.id) || pinnedEventIds.has(e.id);
+  const eventsFoldHides = linkableEvents.filter(e => !inFold(e)).length;
+  const shownEvents = eventsOpen ? linkableEvents : linkableEvents.filter(inFold);
 
   function toggleEvent(id: string) {
     setEventIds(ids => ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id]);
+    setPinnedEventIds(pinned => pinned.has(id) ? pinned : new Set(pinned).add(id));
   }
 
   /** Seating charts this piece could use as its own personnel: every chart
@@ -818,14 +830,30 @@ function RepertoireForm({
           {linkableEvents.length === 0 ? (
             <div className="dir-empty-inline">No concerts / events for this ensemble yet.</div>
           ) : (
-            <div className="dir-checklist">
-              {linkableEvents.map(ev => (
-                <label key={ev.id} className="dir-check-row">
-                  <input type="checkbox" checked={eventIds.includes(ev.id)} onChange={() => toggleEvent(ev.id)} />
-                  <span>{ev.title || ev.type} · {parseDate(ev.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
-                </label>
-              ))}
-            </div>
+            <>
+              <ul className="dir-programmed-list">
+                {shownEvents.map(ev => (
+                  <li key={ev.id}>
+                    <label className="dir-programmed-row">
+                      <input type="checkbox" checked={eventIds.includes(ev.id)} onChange={() => toggleEvent(ev.id)} />
+                      <span>
+                        <span className="dir-programmed-title">{ev.title || ev.type}</span>
+                        <span className="dir-programmed-when">
+                          {' · '}{parseDate(ev.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                          {ev.startTime ? `, ${formatTime(ev.startTime)}` : ''}
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              {eventsFoldHides > 0 && (
+                <button type="button" className="dir-event-pieces-more" aria-expanded={eventsOpen} onClick={() => setEventsOpen(o => !o)}>
+                  {eventsOpen ? 'See less' : `See ${eventsFoldHides} more`}
+                  <ChevronDown size={14} className={eventsOpen ? 'open' : undefined} aria-hidden />
+                </button>
+              )}
+            </>
           )}
 
           {/* Who played THIS work (#piece-rosters) — the winds for the Mozart,

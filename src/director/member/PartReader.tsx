@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { X, Download, Printer } from 'lucide-react';
+import { X, Download, Printer, Share } from 'lucide-react';
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import { useModalA11y } from '../../shared/useModalA11y';
+import { detectPlatform } from '../../public/platform';
 
 /**
  * A player's part on screen (#parts-reader, personnel orgs only). One page at
@@ -11,7 +13,9 @@ import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
  *
  * In the app, never a link to the PDF: an iPhone Home Screen app that opens a
  * PDF natively can leave the player with no way back (WebKit bug 290847).
- * Page turns are NOT animated on purpose: they happen constantly.
+ * Page turns are NOT animated on purpose: they happen constantly. Home and
+ * End go to the first and last page, and the page count takes a page number.
+ * Back, Escape and Close all close it; Tab stays inside while it is open.
  * The legacy pdf.js build, as PdfSigner: older Safari on players' phones.
  */
 
@@ -34,9 +38,10 @@ const SWIPE_PX = 50;
  * Phones and tablets get the share sheet (Save to Files, forScore, Print on
  * iOS); `<a download>` on a blob is unreliable in an iPhone Home Screen app.
  * A computer downloads the file, and prints the PDF itself from a hidden frame.
- * ponytail: Android's share sheet has no Print; they print from Files/Drive.
+ * Android's share sheet has no Print, so there the button says Share.
  */
 const isTouch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+const sharesInstead = () => isTouch() && typeof navigator.canShare === 'function' && detectPlatform() !== 'ios';
 
 async function sharePart(file: File): Promise<boolean> {
   if (!isTouch() || !navigator.canShare?.({ files: [file] })) return false;
@@ -65,19 +70,32 @@ function printPart(file: File) {
   setTimeout(() => { frame.remove(); URL.revokeObjectURL(url); }, 10 * 60_000);
 }
 
-export default function PartReader({ bytes, title, fileName, note, onClose }: {
+const asFile = (bytes: Uint8Array, fileName: string) => new File([bytes as BlobPart], fileName, { type: 'application/pdf' });
+async function savePart(f: File) { if (!(await sharePart(f))) downloadPart(f); }
+async function printOrShare(f: File) { if (!(await sharePart(f))) printPart(f); }
+
+/** "Tap the right side to turn", the first time on a device. */
+const HINT_KEY = 'hub.partReader.hinted';
+const firstOpen = () => { try { return !localStorage.getItem(HINT_KEY); } catch { return false; } };
+
+export default function PartReader({ bytes, title, fileName, note, opener, onClose }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
   fileName: string;
-  /** One line under the title, e.g. "Saved copy: a newer one is up". */
+  /** One line under the header, e.g. "Saved copy: a newer one is up". */
   note?: string;
+  /** The button that opened it, which takes focus back on close. */
+  opener?: HTMLElement;
   onClose: () => void;
 }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
   const [failed, setFailed] = useState(false);
   const [box, setBox] = useState({ w: 0, h: 0 });
+  const [hint] = useState(firstOpen);
+  useEffect(() => { if (hint) try { localStorage.setItem(HINT_KEY, '1'); } catch { /* private mode */ } }, [hint]);
+  const [printWord] = useState(() => (sharesInstead() ? 'Share' : 'Print'));
   const areaRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -85,6 +103,14 @@ export default function PartReader({ bytes, title, fileName, note, onClose }: {
   const swiped = useRef(false);
   const pages = doc?.numPages ?? 0;
   const turn = (by: number) => setPage(p => Math.min(Math.max(1, p + by), Math.max(1, pages)));
+  // Escape and Back close and Tab stays inside. Close takes focus, once.
+  const panel = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  useEffect(() => { closeRef.current?.focus(); }, []);
+  // On close the hook returns focus to whatever had it when the reader
+  // opened, and after a tap on an iPhone that is <body> (a tap does not focus
+  // a button). The part's button takes it back instead: this cleanup runs
+  // after the hook's, and the page is no longer inert by then.
+  useEffect(() => () => { opener?.focus({ preventScroll: true }); }, [opener]);
 
   // Load. pdf.js takes the buffer to its worker, so it gets a copy.
   useEffect(() => {
@@ -118,15 +144,21 @@ export default function PartReader({ bytes, title, fileName, note, onClose }: {
   }, []);
 
   useEffect(() => {
-    closeRef.current?.focus();
+    const last = Math.max(1, pages);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      else if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); turn(1); }
-      else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); turn(-1); }
+      // Cmd/Ctrl+P prints the part itself, not the screen.
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void printOrShare(asFile(bytes, fileName)); return; }
+      // Space on a focused button presses that button. Not on Close: focus
+      // starts there, and a page-turn pedal that sends Space must never shut the part.
+      if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
+      if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); setPage(p => Math.min(p + 1, last)); }
+      else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); setPage(p => Math.max(p - 1, 1)); }
+      else if (e.key === 'Home') { e.preventDefault(); setPage(1); }
+      else if (e.key === 'End') { e.preventDefault(); setPage(last); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [pages, bytes, fileName]);
 
   // Render the current page to fit the area.
   useEffect(() => {
@@ -161,44 +193,55 @@ export default function PartReader({ bytes, title, fileName, note, onClose }: {
   // A swipe that ends over a tap zone must not turn twice.
   const tap = (by: number) => () => { if (!swiped.current) turn(by); swiped.current = false; };
 
-  const file = () => new File([bytes as BlobPart], fileName, { type: 'application/pdf' });
-  const save = async () => { const f = file(); if (!(await sharePart(f))) downloadPart(f); };
-  const print = async () => { const f = file(); if (!(await sharePart(f))) printPart(f); };
-  const action: React.CSSProperties = { minHeight: 44, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 12px', fontSize: 15, fontWeight: 700 };
+  const goTo = () => {
+    const n = Number(window.prompt(`Go to page (1 to ${pages})`, String(page)));
+    if (Number.isInteger(n) && n >= 1 && n <= pages) setPage(n);
+  };
+  const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 15, fontWeight: 700 };
 
   const zone: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={title}
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', flexDirection: 'column', background: 'var(--dir-bg, #fff)', color: 'var(--dir-text, #111)' }}>
+    // Its box is a class (member.css), not an inline style: opening and
+    // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
+    // which melts a COPY whose inline style it replaces with a position.
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader">
       <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
-        <button ref={closeRef} onClick={onClose} aria-label="Close the part" title="Close"
+        {/* data-autofocus: the reader opens hidden under its melt, where the
+            focus below cannot land; the dissolve focuses this once it shows. */}
+        <button ref={closeRef} data-autofocus onClick={onClose} aria-label="Close the part" title="Close"
           style={{ minWidth: 44, minHeight: 44, display: 'grid', placeItems: 'center', background: 'transparent', border: 0, borderRadius: 8, color: 'inherit', cursor: 'pointer' }}>
           <X size={22} />
         </button>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ fontWeight: 700, fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</div>
-          {note && <div style={{ fontSize: 12, fontWeight: 700, color: '#b45309' }}>{note}</div>}
-        </div>
-        <button className="dir-tool-btn" style={action} onClick={() => { void save(); }} title="Save to this device, Files or forScore">
-          <Download size={18} /> Save
+        {/* Two lines, so the part's name is never cut off */}
+        <div className="dir-part-reader-title">{title}</div>
+        {/* Under 480px the two keep their icons and names only for screen readers. */}
+        <button className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }} aria-label="Save" title="Save to this device, Files or forScore">
+          <Download size={18} aria-hidden /> <span className="dir-part-reader-word">Save</span>
         </button>
-        <button className="dir-tool-btn" style={action} onClick={() => { void print(); }} title="Print">
-          <Printer size={18} /> Print
+        <button className="dir-tool-btn" style={action} onClick={() => { void printOrShare(asFile(bytes, fileName)); }} aria-label={printWord} title={printWord}>
+          {printWord === 'Share' ? <Share size={18} aria-hidden /> : <Printer size={18} aria-hidden />} <span className="dir-part-reader-word">{printWord}</span>
         </button>
       </header>
+      {note && <p className="dir-part-reader-note">{note}</p>}
+      {hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. To zoom, tap Save and open it in Files or forScore.</p>}
       <div ref={areaRef} onPointerDown={down} onPointerUp={up} onPointerCancel={() => { swipe.current = null; }}
         style={{ position: 'relative', flex: 1, minHeight: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', touchAction: 'none', userSelect: 'none', overflow: 'hidden' }}>
-        {failed ? <p style={{ padding: 16 }}>This part did not open. Tell the librarian.</p>
+        {failed ? <p style={{ padding: 16 }}>This part will not show here. Tap Save to open it in Files or forScore.</p>
           : !doc ? <p style={{ padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
-          : <canvas ref={canvasRef} style={{ background: '#fff', boxShadow: '0 0 0 1px var(--dir-border)' }} />}
+          : <canvas ref={canvasRef} role="img" aria-label={`${title}, page ${page} of ${pages}`} style={{ background: '#fff', boxShadow: '0 0 0 1px var(--dir-border)' }} />}
         {doc && <>
           <button style={{ ...zone, left: 0 }} onClick={tap(-1)} aria-label="Previous page" aria-disabled={page <= 1} />
           <button style={{ ...zone, right: 0 }} onClick={tap(1)} aria-label="Next page" aria-disabled={page >= pages} />
         </>}
       </div>
-      <div aria-live="polite" style={{ textAlign: 'center', padding: '6px 0 calc(6px + env(safe-area-inset-bottom))', fontSize: 28, fontWeight: 800, fontVariantNumeric: 'tabular-nums', borderTop: '1px solid var(--dir-border)' }}>
-        {pages ? <>{page}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span></> : ' '}
+      <div className="dir-part-reader-foot">
+        <span className="dir-sr" aria-live="polite">{pages ? `Page ${page} of ${pages}` : ''}</span>
+        {pages ? (
+          <button type="button" onClick={goTo} aria-label={`Page ${page} of ${pages}. Go to a page`} title="Go to a page">
+            {page}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
+          </button>
+        ) : ' '}
       </div>
     </div>
   );
