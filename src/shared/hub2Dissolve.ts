@@ -65,8 +65,10 @@ const SCROLLER = '.pub-content, .dir-content';
 const PLACEHOLDER = '.pub-skeleton-card, .dir-loading';
 /** Drawers, sheets and pop-up forms: each melts in and out by itself. Menus and
  *  search are left out on purpose: they are how you GET to a page, and that
- *  page change is the melt. */
-const OVERLAY = '.dir-drawer-overlay, .dir-subw-overlay, .pub-subw-overlay, .pub-confirm-overlay, .pub-welcome-overlay, .dir-checkin-modal';
+ *  page change is the melt. `.dir-part-reader` is the AISO player's parts
+ *  reader (Grant, 2026-12-11: a part melts in and out); only a personnel
+ *  build renders it, so for the school this list matches what it did. */
+const OVERLAY = '.dir-drawer-overlay, .dir-subw-overlay, .pub-subw-overlay, .pub-confirm-overlay, .pub-welcome-overlay, .dir-checkin-modal, .dir-part-reader';
 /** <html> carries the phase, so CSS can hide the live page while a copy shows. */
 export const PHASE_ATTR = 'data-hub2-dissolve';
 

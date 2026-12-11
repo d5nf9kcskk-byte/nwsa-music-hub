@@ -169,8 +169,10 @@ export default function PartReader({ bytes, title, fileName, note, onClose }: {
   const zone: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={title}
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', flexDirection: 'column', background: 'var(--dir-bg, #fff)', color: 'var(--dir-text, #111)' }}>
+    // Its box is a class (member.css), not an inline style: opening and
+    // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
+    // which melts a COPY whose inline style it replaces with a position.
+    <div role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader">
       <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
         <button ref={closeRef} onClick={onClose} aria-label="Close the part" title="Close"
           style={{ minWidth: 44, minHeight: 44, display: 'grid', placeItems: 'center', background: 'transparent', border: 0, borderRadius: 8, color: 'inherit', cursor: 'pointer' }}>

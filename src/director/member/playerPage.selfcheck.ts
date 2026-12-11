@@ -13,7 +13,7 @@
  * The Forms card lists only open "Any player with the link" forms.
  */
 import { readFileSync } from 'node:fs';
-import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, playerForms, signOutQuestion, wasLine } from './playerPage';
+import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, playerForms, readyFacts, signOutQuestion, stageTimes, wasLine } from './playerPage';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
 
 let failures = 0;
@@ -210,6 +210,46 @@ for (const theme of ['light', 'dark']) for (const st of ['Sent', 'none', 'Signed
 }
 for (const [sel, bg, fg] of pairs) check(ratio(bg, fg) >= 4.5, `${sel} reads at ${ratio(bg, fg).toFixed(2)}:1 (needs 4.5)`);
 console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${bg} ${ratio(bg, fg).toFixed(2)}:1`))].join('; ')}`);
+
+// ── Concert night's stage card (Grant, 2026-12-11) ──
+{
+  const t = stageTimes({ callTime: '18:30', startTime: '19:30' });
+  check(t.map(x => `${x.label} ${x.time}${x.ampm ? ` ${x.ampm}` : ''}`).join() === 'Call 6:30,Downbeat 7:30 PM', `Call beside Downbeat drops the shared PM (${JSON.stringify(t)})`);
+  check(stageTimes({ callTime: '11:30', startTime: '12:30' })[0].ampm === 'AM', 'a Call before noon keeps its AM beside a PM Downbeat');
+  check(stageTimes({ startTime: '19:30' }).map(x => x.label).join() === 'Downbeat', 'no call time: the Downbeat alone');
+  check(stageTimes({}).length === 0, 'no times: nothing (the card keeps its usual line)');
+  const signed = { status: 'Countersigned' as const };
+  check(readyFacts([signed], [true, true, true]).join() === 'Contract signed by both,All 3 parts on this phone', 'both facts when both are true');
+  check(readyFacts([signed, { status: 'Signed' }], [true]).join() === 'Your part is on this phone', 'a contract the office has not signed yet: no contract fact');
+  check(readyFacts([], [true, false]).length === 0, 'no contract calling tonight and a part not saved: nothing');
+  check(readyFacts([signed], []).join() === 'Contract signed by both', 'no parts on the card: no parts fact');
+  check(!readyFacts([signed], [true]).some(f => /countersign/i.test(f)), 'the office word is not shown to a player');
+  check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
+  check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*stageParts\.map\(p => \{ const k = keptByPath\.get\(p\.path\); return !!k && !isUpdated\(k, p\.sha256\); \}\),/.test(app),
+    'the facts read the contracts calling tonight (calledIds) and the copies kept on this device (current ones only)');
+  check(/dir-member-stage' : ''/.test(app) && /className="dir-member-stage-book" onClick=\{\(\) => \{ void openBook\(stageBook\.concert, stageBook\.parts\); \}\}/.test(app), 'the stage card is the Next call card, and its button opens tonight\'s part book');
+
+  // Readability on the stage, from AISO's own Spotlight tokens: each text
+  // colour on the navy and over each glow at its strongest.
+  const sp = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2.spotlight as Record<string, string>;
+  const rgb = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const hex = (c: number[]) => `#${c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  const over = (rgba: string, base: string) => {
+    const [r, g, b, a] = (/rgba\(([^)]+)\)/.exec(rgba)?.[1] ?? '').split(',').map(Number);
+    return hex([r, g, b].map((v, i) => a * v + (1 - a) * rgb(base)[i]));
+  };
+  const mix = (a: string, b: string, p: number) => hex(rgb(a).map((v, i) => p * v + (1 - p) * rgb(b)[i]));
+  const grounds = { navy: sp.bg, 'plum glow': over(sp.plumGlow, sp.bg), 'gold glow': over(sp.tealGlow, sp.bg) };
+  const texts = { gold: sp.gold, ink: sp.ink, muted: sp.muted };
+  for (const [tn, tc] of Object.entries(texts)) for (const [gn, gc] of Object.entries(grounds)) {
+    check(!!tc && ratio(tc, gc) >= 4.5, `stage ${tn} on ${gn} reads at ${ratio(tc, gc).toFixed(2)}:1 (needs 4.5)`);
+  }
+  check(ratio(sp.bg, sp.gold) >= 4.5, `the part book button's navy on gold reads at ${ratio(sp.bg, sp.gold).toFixed(2)}:1`);
+  check(ratio(mix(sp.bg, sp.gold, 0.82), sp.gold) >= 4.5, `its "N parts" line reads at ${ratio(mix(sp.bg, sp.gold, 0.82), sp.gold).toFixed(2)}:1`);
+  check(/color: color-mix\(in srgb, var\(--hub2-spot-bg\) 82%, var\(--hub2-spot-gold\)\);/.test(css) && /--dir-text-muted: var\(--hub2-spot-muted,/.test(css),
+    'member.css paints the pairs measured here');
+  console.log(`  stage pairs: worst ${Math.min(...Object.values(texts).flatMap(tc => Object.values(grounds).map(gc => ratio(tc, gc)))).toFixed(2)}:1`);
+}
 
 // ── The crash screen (shared with the school): personnel builds get Home and
 // a mailto, as ternaries on the existing children so the school folds to
