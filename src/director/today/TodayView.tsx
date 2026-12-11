@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { ClipboardList, MapPin, Clock, Music, GraduationCap, CalendarPlus, Users, Megaphone, ChevronRight, ChevronDown, ChevronUp, Plus, MessageSquarePlus, UserCog, Pencil, Inbox } from 'lucide-react';
+import { lazy, Suspense, useMemo, useState } from 'react';
+import { ClipboardList, MapPin, Clock, Music, GraduationCap, CalendarPlus, Users, Megaphone, ChevronRight, ChevronDown, ChevronUp, Plus, MessageSquarePlus, UserCog, Pencil, Inbox, Pin, QrCode } from 'lucide-react';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
 import { useStudents } from '../hooks/useStudents';
@@ -35,6 +35,9 @@ import { backdropClose } from '../../shared/backdropClose';
 // adult orchestra's Today has no student roll, requests, lessons or
 // assignments on it (#adult-cleanup): those screens are not in its shell.
 declare const __ORG_PERSONNEL__: boolean;
+// Players' requests and unread messages (personnel orgs): its own chunk, so
+// the school's bundle never loads the office hooks.
+const TodayWaiting = __ORG_PERSONNEL__ ? lazy(() => import('./TodayWaiting')) : null;
 
 const ENS_PREF_KEY = 'dir.today.ensemble';
 
@@ -174,7 +177,9 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
     <div className="dir-tab-page">
       <div className="dir-today-hero">
         <div className="dir-today-date">{dateLabel}</div>
-        <div className="dir-today-title">🎶 Today at {ORG.appName}</div>
+        {__ORG_PERSONNEL__ ? (
+          <h1 className="dir-today-title" style={{ margin: 0 }}><Music size={20} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> Today at {ORG.orgShortName}</h1>
+        ) : <div className="dir-today-title">🎶 Today at {ORG.appName}</div>}
         {composerBirthdaysOn(new Date()).map(b => (
           <div key={b.name} className="dir-today-birthday">{birthdayLine(b, 'en', new Date())}</div>
         ))}
@@ -194,7 +199,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
             <div key={a.id} className="dir-ens-row dir-announce-full" onClick={() => setPreviewingAnn(a)}>
               <span className="dir-ens-swatch" style={{ background: a.ensembleId ? ensembleColor(ensembleMap[a.ensembleId]) : '#64748b' }} />
               <div className="dir-ens-info">
-                <div className="dir-ens-name">{a.pinned ? '📌 ' : ''}{a.title}</div>
+                <div className="dir-ens-name">{a.pinned ? (__ORG_PERSONNEL__ ? <><Pin size={13} aria-label="Pinned" style={{ verticalAlign: '-2px' }} /> </> : '📌 ') : ''}{a.title}</div>
                 {a.body && <ClampedText className="dir-announce-body"><NotesText text={a.body} /></ClampedText>}
                 <div className="dir-ens-sub">
                   {a.ensembleId ? ensembleMap[a.ensembleId]?.name : __ORG_PERSONNEL__ ? 'Everyone' : 'School-wide'}
@@ -252,7 +257,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
       )}
 
       <div className="dir-page-body">
-        {!__ORG_PERSONNEL__ && requestCount > 0 && (
+        {__ORG_PERSONNEL__ ? (TodayWaiting && <Suspense fallback={null}><TodayWaiting onNavigate={onNavigate} /></Suspense>) : requestCount > 0 && (
           <button className="dir-roll-nudge" onClick={() => onNavigate('requests')}>
             <Inbox size={15} style={{ verticalAlign: '-3px' }} /> {requestCount} student request{requestCount === 1 ? '' : 's'} waiting for your answer
           </button>
@@ -354,7 +359,7 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
               close, seniors to graduate), so an adult orchestra gets neither. */}
           {!__ORG_PERSONNEL__ && <button className="dir-quick-btn" onClick={() => onNavigate('scheduleSwap', { date: today, closing: true })}>🌀 Close a day</button>}
           {!__ORG_PERSONNEL__ && <button className="dir-quick-btn" onClick={() => setShowChecklist(true)}>🍂 Term checklist</button>}
-          <button className="dir-quick-btn" onClick={() => setShowQrKit(true)}>📱 QR kit</button>
+          <button className="dir-quick-btn" onClick={() => setShowQrKit(true)}>{__ORG_PERSONNEL__ ? <><QrCode size={18} /> QR kit</> : '📱 QR kit'}</button>
         </div>
 
         {/* Coming up */}
@@ -503,7 +508,7 @@ function TodayCard({
             // Adult roll is per service, on the paid roster: this opens
             // Personnel → Attendance already on this service.
             <button className="dir-btn dir-btn-primary dir-today-action" onClick={() => onNavigate('personnel', { eventId: event.id })}>
-              <ClipboardList size={15} /> Attendance
+              <ClipboardList size={15} /> Take Roll
             </button>
           ) : (
             <button className="dir-btn dir-btn-primary dir-today-action" onClick={() => onNavigate('roll', rollTarget(event))}>
@@ -519,7 +524,7 @@ function TodayCard({
             </button>
           )}
           <button className="dir-btn dir-btn-ghost dir-today-action" onClick={() => onNavigate('schedule', { date: event.date, eventId: event.id })}>
-            {linkedPieces.length > 0 || event.repertoire ? 'Edit / details' : <><Plus size={14} /> Add repertoire</>}
+            {linkedPieces.length > 0 || event.repertoire ? (__ORG_PERSONNEL__ ? 'Details' : 'Edit / details') : <><Plus size={14} /> Add repertoire</>}
           </button>
         </div>
       </div>

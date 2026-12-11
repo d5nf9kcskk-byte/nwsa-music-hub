@@ -31,10 +31,10 @@ declare const __ORG_PERSONNEL__: boolean | undefined;
 const ADULT = typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__;
 
 export const FORM_KIND_HINT: Record<FormKind, string> = ADULT ? {
-  signup: 'Names, yes/no, time slots — availability, interest lists.',
-  permission: 'The official PDF, filled in, signed and dated — contracts, releases.',
-  registration: 'Your questions plus a signature — tours, special projects.',
-  open: 'Anyone with the link, roster or not — new players, guests.',
+  signup: 'Names, yes/no, time slots: availability, interest lists.',
+  permission: 'The official PDF, filled in, signed and dated: contracts, releases.',
+  registration: 'Your questions plus a signature: tours, special projects.',
+  open: 'Anyone with the link, roster or not: new players, guests.',
 } : {
   signup: 'Names, yes/no, time slots — auditions, interest lists.',
   permission: 'The official PDF, filled in, signed and dated — field trips.',

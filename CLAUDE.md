@@ -1271,7 +1271,11 @@ hits the rules evaluation limit and an error reads as deny.
   Firestore, so a Storage failure can't take the Firestore deploy with it —
   that was the bug that kept Storage out of this workflow while the project
   was on Spark and had no bucket. To deploy by hand anyway:
-  `firebase deploy --only firestore:rules,storage`.
+  `firebase deploy --only firestore:rules,storage`. AISO's rules deploy in
+  their own job (`deploy-rules-aiso`). firebase-tools is pinned in every
+  deploy (rules 13.35.1 on Node 20, functions 15.39.0 on Node 22, emulator
+  checks 15.28.1). `deploy-aiso.yml` publishes from a separate job and fails
+  on an empty Firebase setting.
 - Sign-out must keep purging the Firestore IndexedDB cache
   (`AuthGate.handleSignOut`: flush-with-consent → `signOut` → `terminate` →
   `clearIndexedDbPersistence`) — staff caches hold grades, contacts,
@@ -1472,7 +1476,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   takes `{ path }` with the member's Bearer token, asks `partAllowed()` in
   `src/shared/memberView.ts` (the path must be one of the piece's posted
   parts under `members/parts/<pieceId>/`), and answers the PDF bytes
-  (refused over 9 MB: a 1st gen response is capped at 10 MB). Never a
+  (refused over 9 MB: a 1st gen response is capped at 10 MB). The ingest and
+  `member-parts check` refuse a part over `MAX_PART_BYTES`; the ingest
+  accepts any Firestore card id and refuses a part no roster seat reaches
+  unless `--unmatched`; `newzik-sync` replaces a Newzik part whose sha256
+  changed, keeping each remaining page's id by page number. Never a
   download URL. Staff, including the Musician view preview, keep reading
   Storage directly. Pinned by `memberView.selfcheck.ts`,
   `passwordSetup.selfcheck.ts` and the member-sign-in emulator proof. Deploy
@@ -1529,6 +1537,29 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `clearParts()` drops it. Pinned by `partStore.selfcheck.ts`.
   Fixtures: the Flute 2 sample is drawn by `hooks/fixturePartPdf.ts` (pdf-lib,
   deterministic, its sha256 is on the fixture card).
+  **Zoom, sideways, and the store** (#315, Dec 2026). The reader zooms
+  (pinch, double-tap the middle, Zoom out / Zoom in; up to 3x, `MAX_ZOOM`)
+  and draws the page again at the zoomed size, cleaning each page up once
+  drawn. While zoomed, side taps and swipes do not turn; keys read down the
+  page, then turn. A phone sideways (area wider than tall and under 400px
+  tall, `SHORT_AREA`) fits the page width and scrolls. The stage captures
+  each pointer (lift, cancel and lost hold all end it; a new primary pointer
+  clears the rest), so side taps are read by position in `end`, and the side
+  buttons' click turns only for a key or screen reader (`CLICK_AFTER_UP_MS`).
+  pdf.js is imported INSIDE the reader: failing to load it (`failed ===
+  'app'`) shows a message whose Try again reloads the app; failing to open
+  the part (`'part'`) loads again. On a touch screen Save is the share sheet
+  only: no share sheet for files, no Save, and `downloadPart` never runs
+  (WebKit 290847). `csp.selfcheck.mjs` requires `pdf-*.js` and
+  `pdf.worker.min-*.mjs`, the reader importing a built `pdf-*.js`, and all
+  of them precached. `hub-member-parts` is version 2: a `meta` store (no
+  bytes) beside `parts`, same keys, written and deleted in one transaction;
+  `listParts` reads only `meta`, and a version 1 device is upgraded on open.
+  Every connection closes on `versionchange`; a blocked open rejects (the
+  caller downloads). `clearParts` resolves on success only, within
+  `CLEAR_LIMIT_MS` (5 s). `readPart()` / `openingLabel()` are the one
+  progress reader and label. Pinned in `partStore.selfcheck.ts` and
+  `playerPage.selfcheck.ts`.
 - **The player page has a menu, panels with an edge, and frost** (Grant,
   2026-12-04: "really drab... a menu that shows up on the left... some
   frostiness... a little definition so that not all of the sections blur
@@ -1564,12 +1595,22 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `firebase deploy --config firebase.aiso.json`. NEVER deploy a personnel org
   with firebase.json: its predeploy builds the school's bundle. For AISO the
   *Deploy AISO functions* workflow (`deploy-functions-aiso.yml`, run by hand
-  from `main`) does exactly that, after the self-checks.
+  from `main`) does exactly that, after the self-checks. Every personnel
+  HTTPS function is `runWith({ maxInstances: 20 })` (`capped` in
+  `personnelIndex.ts`), except the sheet doorbell at 50
+  (`DOORBELL_INSTANCES`); pinned in `passwordSetup.selfcheck.ts`. A new one
+  uses `capped.onRequest`. `memberPart` checks the object's metadata size
+  before downloading: no size or 0 is refused as unchecked (422), over 9 MB
+  as too large (413). The personnel functions bundle never reads
+  `SHEETS_API_BASE` or `SHEETS_TEST_TOKEN`: `build-org.mjs` defines them as
+  undefined and fails if they remain.
 - Client: gated on `__ORG_PERSONNEL__` and loaded lazily (`MemberSignIn`,
   `member/MemberApp`), so the school's dist is byte-identical. Fixtures:
   `?role=member` shows the second flute's home.
 - Proof: `scripts/member-sign-in.emulator-proof.mjs` (real rules, the real
-  invitation and password steps), in rules-checks.yml.
+  invitation and password steps), in rules-checks.yml. personnel-rules,
+  member-sign-in and messages-rules also run on
+  `firebase.emulators.aiso.json` there, and the sheet-tabs proof is wired in.
 - **Ready to invite** (Dec 2026, the pre-invitation review; findings are kept
   off this public repo on purpose). Rules that must not regress:
   - A staff invitation link lasts 14 days; a link a player asks for, one hour.
@@ -1596,6 +1637,40 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   - The player page keeps cancelled and changed calls on screen
     (`member/playerPage.ts`, pinned by its self-check); parts, the part book
     and Requests still offer live calls only.
+  - **A contract lists the calls it covers** (#contract-calls).
+    `contractCalls()` in `personnel/concertRoster.ts` is `calledIds()` given
+    the events, sorted by time, and `callLine()` in `member/playerPage.ts` is
+    the one line per call. `ContractPrintSheet` prints the `calls` it is
+    handed under the term, never inside the agreement. On the player page
+    `pageContractCalls()` is the list: from today on it is the page's own
+    `calledIds` over `events` (the `memberPart` window; `leadsUpTo` picks a
+    rehearsal's previous concert from whatever list it is given, so the two
+    must be one list), and the year back (`yearEvents`) only before today,
+    with a note when the contract began before it. Never load more history
+    for it.
+  - **Office posts on the player page** (#office-posts): "From the office",
+    `visibleAnnouncements()` over `playerEnsembleIds()` (roster row, live
+    contracts, calls), two then "Show N more". `announcements` is a world
+    read; never add a member rule for it.
+  - **Time off from the call** (#time-off-ask, #time-off-mark). Each coming
+    call offers "Ask for time off", which opens `MemberRequests` on that call
+    (`ask` prop; MemberApp owns `useMyRequests`). `timeOffOn()` is the one
+    answer: "Time off approved" ONLY when the player's own request for that
+    call was approved; an Excused mark alone from `memberHome`
+    (`MemberView.excused`, event ids of the player's OWN Excused
+    `serviceAttendance` marks and nothing else) reads "Excused"; a pending
+    request "Asked for time off" (`TIME_OFF_WORDS`). Not offered on the day,
+    on a cancelled call, or in the Player view. Widen `excused` only with the
+    allowlist pinned in `memberView.selfcheck.ts`.
+  - **A rehearsal has its own call time and dress on personnel builds**
+    (#rehearsal-call): a ternary on the concert's day-sheet block in
+    `EventForm.tsx`, so the school's form folds back to the concert block
+    alone.
+  - **The player header at 200% zoom**: below 280px Sign out is its icon
+    alone (its `aria-label` is "Sign out"), the logo hides, and the name
+    wraps (`overflow-wrap: anywhere`). On a phone the menu strip is 92%
+    `--dir-bg` under the look, so nothing shows through it. Pinned in
+    `playerPage.selfcheck.ts`.
   - **A player prints their own contract** (agreement section 12, Dec 2026).
     Sent, Signed and Countersigned only (`canPrintContract` in
     `member/playerPage.ts`). It is the staff `ContractPrintSheet` through
@@ -1690,7 +1765,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
 
 Steps 1 and 2 of the plan to keep AISO's Personnel in step with the
 personnel manager's Google Sheet: `docs/aiso-personnel-screen.md`. The sheet
-link itself (steps 3 to 5) is not built yet.
+link itself is steps 3 and 4 below; step 5 is not built.
 
 - **Who is on a concert is the contracts that call them** (`calledIds()` in
   `personnel/personnelOrder.ts`, the service roll's own answer). Taking a
@@ -1735,7 +1810,8 @@ link itself (steps 3 to 5) is not built yet.
   edit; both moved = the later edit wins (doorbell time vs the Hub's
   updatedAt; a tie is the Hub's). A pass compares STATE, so a missed wake-up
   loses nothing. The sheet wakes it through the workbook script
-  `docs/aiso-sheet-sync.gs` (installable onEdit/onChange + every 5 min) →
+  `docs/aiso-sheet-sync.gs` (installable onEdit/onChange, a FORMAT change
+  included, + every 5 min) →
   `sheetEdited`, a DOORBELL (`functions/src/sheetDoorbell.ts`, Dec 2026). A
   ring carries only a workbook id and a tab id; it sends no cells and no
   identity, and the pass re-reads the tab. Tabs are linked in the Hub only,
@@ -1774,6 +1850,25 @@ link itself (steps 3 to 5) is not built yet.
   in any section; only a said-no-list name gets a new row. Never "simplify"
   the base away: without it a pass cannot tell which side changed. Spec:
   docs/aiso-personnel-screen.md "Step 4".
+  **Roster seats and rows left alone** (#316, Dec 2026). The sync never
+  rewrites a roster player's standing section or seat: a typed row that
+  joins a roster player takes the roster's section and chair, and the row
+  moves (or its cells are written back), listed with why. Every row the sync
+  leaves alone or creates is listed on the Hub tab: an unknown Hub ID (read
+  by name, never "taken off"), a name on the roster twice, an email with no
+  name, a new player. Names match without accents (`personKey`), on the
+  concert tabs and the Musicians tab alike; a name CHANGE is still
+  accent-sensitive. A typed row with no usable Payment is never a $0 Draft:
+  it waits, listed (`NO_FEE`), until a fee is typed; a typed 0 is a no-fee
+  Draft on purpose. A join that would move a row counts toward
+  `MAX_SHEET_MOVES`; past it, no such join is taken (`SORTED_WHY`). Money in
+  the sheet goes through `moneyText()`: "1,200.00" and "1.200,00" are 1200,
+  an ambiguous form is refused, and a blank Payment is put back. A Musicians
+  pass that would change more than `MAX_SHEET_GONE` players' Status is put
+  back whole, like mass vanishing. The status line's words live in
+  `functions/src/sheetNotes.ts`, pinned in `sheetPlan.selfcheck.ts` (which
+  also runs `sheetTable.selfcheck.ts`); they say when the workbook script has
+  not rung for `QUIET_MS` (30 minutes).
 - **An email from the sheet waits for staff** (#sheet-email, Grant
   2026-12-11). A new or changed Email from the sheet, and a typed-in row's
   first one, is stored as `personnelContacts.emailFromSheet` (+
@@ -2005,7 +2100,14 @@ saves the copy first and deletes only after reading it back.
   pay method/handle of every kept player, and the address of anyone the Hub
   holds no contract or payment for; Inactive players whole when nothing is
   kept for them. An Inactive player still on a concert to come is held back
-  whole.
+  whole. Also Contact form messages (`parentMessages`) up to the date,
+  one-at-a-time sign-in claims (`signInLocks`) older than a day, and every
+  kept player's `contacts.extra`. A player request still waiting, or about a
+  service still to come, is kept. A removed player's sign-in account is
+  deleted before their `passwordSetup`, `loginEvents`, `activityLog` and
+  `directors` entry (`applyPlan`'s `deleteAccounts`), so a failed account
+  delete keeps all of them for the next run; `auth/user-not-found` counts as
+  deleted.
 - **Kept**: Contracted and Sub list players and their sign-ins, music, parts,
   events, chat links. Its `--selfcheck` pins all of it.
 

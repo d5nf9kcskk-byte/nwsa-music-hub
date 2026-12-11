@@ -7,6 +7,9 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import type { Ensemble } from '../types';
 import { whenQueued } from '../writeStatus';
 
+// Build-time literal (vite.config.ts `define`).
+declare const __ORG_PERSONNEL__: boolean;
+
 interface Props {
   onClose: () => void;
   /** Open straight into the "New Ensemble" form (Ensembles page shortcut). */
@@ -193,7 +196,9 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
             <input className="dir-input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Jazz Ensemble" />
           </div>
 
-          <div className="dir-field">
+          {/* Personnel builds list performing groups only: a class or college
+              group would vanish from every list there. */}
+          {__ORG_PERSONNEL__ ? null : <div className="dir-field">
             <label className="dir-label">What kind of group</label>
             <div className="dir-segment">
               <button type="button" className={`dir-segment-btn ${kind === 'ensemble' ? 'active' : ''}`} onClick={() => setKind('ensemble')}>
@@ -225,13 +230,13 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
                 </span>
               </span>
             </label>
-          </div>
+          </div>}
 
           <div className="dir-field">
             <label className="dir-label">
-              Conductor <span className="dir-label-hint">printed on concert programs, e.g. "Dr. Hyunjee Chung"</span>
+              Conductor <span className="dir-label-hint">{__ORG_PERSONNEL__ ? 'printed on concert programs' : 'printed on concert programs, e.g. "Dr. Hyunjee Chung"'}</span>
             </label>
-            <input className="dir-input" value={conductorName} onChange={e => setConductorName(e.target.value)} placeholder="e.g. Hyunjee Chung" />
+            <input className="dir-input" value={conductorName} onChange={e => setConductorName(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'Full name' : 'e.g. Hyunjee Chung'} />
           </div>
 
           {/* Shown on a class page beside the room and the time. A college

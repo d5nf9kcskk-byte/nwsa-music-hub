@@ -83,7 +83,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
   const now = useMinuteTick(); // drives the "Scheduled · posts …" chips below
 
   const ensembleName = (id: string | null) =>
-    id === null ? 'All ensembles' : ensembles.find(e => e.id === id)?.name ?? 'Unknown';
+    id === null ? (__ORG_PERSONNEL__ ? 'Everyone' : 'All ensembles') : ensembles.find(e => e.id === id)?.name ?? 'Unknown';
 
   if (editing) {
     return (
@@ -172,7 +172,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
             nested scroll, which is what a tab wants. */}
         <div className={asTab ? 'dir-page-body' : 'dir-drawer-body'}>
           {announcements.length === 0 ? (
-            <div className="dir-empty-inline">No announcements yet. Post one to show it on the public site.</div>
+            <div className="dir-empty-inline">{__ORG_PERSONNEL__ ? 'No announcements yet. Post one to show it to players.' : 'No announcements yet. Post one to show it on the public site.'}</div>
           ) : shown.length === 0 ? (
             <div className="dir-empty-inline">
               {view === 'archived'
@@ -492,7 +492,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
             <div className="dir-field-hint">
               {images.length >= MAX_ANNOUNCEMENT_IMAGES
                 ? `That is the limit of ${MAX_ANNOUNCEMENT_IMAGES} — remove one to add another.`
-                : 'Shown full width inside the post, tap to open the original. Good for a flyer or a screenshot of a times list. ' + (__ORG_PERSONNEL__ ? 'Members' : 'Families') + ' can read it without downloading anything.'}
+                : 'Shown full width inside the post, tap to open the original. Good for a flyer or a screenshot of a times list. ' + (__ORG_PERSONNEL__ ? 'Players' : 'Families') + ' can read it without downloading anything.'}
             </div>
           </div>
 
@@ -507,7 +507,9 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
             <div className="dir-field-hint">
               {files.length >= MAX_ANNOUNCEMENT_FILES
                 ? `That is the limit of ${MAX_ANNOUNCEMENT_FILES} — remove one to add another.`
-                : 'A PDF or form to download. Anything you attach is public, the same as the post itself.'}
+                : __ORG_PERSONNEL__
+                  ? 'A PDF or form to download. Every player can open anything you attach, the same as the post itself.'
+                  : 'A PDF or form to download. Anything you attach is public, the same as the post itself.'}
             </div>
           </div>
 
@@ -526,7 +528,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
               <button type="button" className={`dir-segment-btn ${priority === 'important' ? 'active' : ''}`} onClick={() => setPriority('important')}>Important</button>
               <button type="button" className={`dir-segment-btn ${priority === 'urgent' ? 'active' : ''}`} onClick={() => setPriority('urgent')}>🚨 Urgent</button>
             </div>
-            <div className="dir-field-hint">Urgent shows as a red banner on every public page. Important gets a gold edge.</div>
+            <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'Urgent shows as a red banner on every page players open. Important gets a gold edge.' : 'Urgent shows as a red banner on every public page. Important gets a gold edge.'}</div>
           </div>
 
           <div className="dir-field-row">
@@ -565,7 +567,9 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
                 </div>
                 <div className="dir-field-hint">
                   {isScheduling && scheduledPreview
-                    ? `Stays hidden from ${__ORG_PERSONNEL__ ? 'members' : 'families'} until ${new Date(scheduledPreview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} — it posts itself then. For urgent posts, the Teams/email relay is queued around that moment (whenever a director next has the Hub open).`
+                    ? (__ORG_PERSONNEL__
+                      ? `Stays hidden from players until ${new Date(scheduledPreview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. It posts itself then.`
+                      : `Stays hidden from families until ${new Date(scheduledPreview).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} — it posts itself then. For urgent posts, the Teams/email relay is queued around that moment (whenever a director next has the Hub open).`)
                     : 'Pick a future date and time — this announcement stays hidden until then.'}
                 </div>
               </>

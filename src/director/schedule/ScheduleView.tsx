@@ -665,7 +665,9 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
           selected={typeFilters}
           onChange={next => setTypeFilters(next as SchedTypeKey[])}
         />
-        <FilterMenu
+        {/* Personnel builds have no required-audience model: the filter
+            could only empty the calendar there. */}
+        {__ORG_PERSONNEL__ ? null : <FilterMenu
           prefix="dir"
           allLabel="Required & optional"
           ariaLabel="Filter by concert attendance"
@@ -675,7 +677,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
           // view matching both would be every tracked concert, which is not a
           // filter anyone asked for.
           onChange={next => setAttendance((next[next.length - 1] as ConcertAttendance) ?? '')}
-        />
+        />}
       </div>
       {collegeFilterIds(ensembles, 'all').length > 0 && (
         <div className="dir-filter-presets" role="group" aria-label="College calendar filters">

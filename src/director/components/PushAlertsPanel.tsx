@@ -65,8 +65,8 @@ const ERROR_TEXT: Record<string, string> = {
   'no-service-worker': 'The Hub app is still installing on this device. Reload once, then try again.',
 };
 
-const W = __ORG_PERSONNEL__ ? 'members' : 'families';
-const Wc = __ORG_PERSONNEL__ ? 'Members' : 'Families';
+const W = __ORG_PERSONNEL__ ? 'players' : 'families';
+const Wc = __ORG_PERSONNEL__ ? 'Players' : 'Families';
 export function PushAlertsPanel({ onClose }: { onClose: () => void }) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   const me = useCurrentDirector();

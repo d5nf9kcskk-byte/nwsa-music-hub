@@ -274,7 +274,7 @@ export function SignupsView() {
         return (
           <Fragment key={group}>
             <div className="dir-signup-section">
-              {group === 'open' ? 'Open' : group === 'scheduled' ? 'Scheduled' : (__ORG_PERSONNEL__ ? 'Closed — archived, not shown to members' : 'Closed — archived, not shown to students')}
+              {group === 'open' ? 'Open' : group === 'scheduled' ? 'Scheduled' : (__ORG_PERSONNEL__ ? 'Closed: archived, not shown to players' : 'Closed — archived, not shown to students')}
             </div>
             {inGroup.map(f => {
         const mine = latestPerStudent(responses.filter(r => r.formId === f.id))
@@ -572,14 +572,14 @@ function SignupDetail({
       {pdfError && <div className="dir-signup-warn"><AlertTriangle size={13} /> {pdfError}</div>}
       {form.signPdf && (
         <p className="dir-signup-hint">
-          Families fill in and sign <a href={form.signPdf.url} target="_blank" rel="noreferrer">this PDF</a> on
+          {__ORG_PERSONNEL__ ? 'Players fill in and sign ' : 'Families fill in and sign '}<a href={form.signPdf.url} target="_blank" rel="noreferrer">this PDF</a> on
           the sign-up page. Each response below carries their signed copy.
         </p>
       )}
 
       {docUrl && (
         <p className="dir-signup-hint">
-          Students see a link to <a href={docUrl} target="_blank" rel="noreferrer">the official form</a> on the form’s page.
+          {__ORG_PERSONNEL__ ? 'Players see a link to ' : 'Students see a link to '}<a href={docUrl} target="_blank" rel="noreferrer">the official form</a> on the form’s page.
         </p>
       )}
 
@@ -712,7 +712,8 @@ function SignupDetail({
 
       {/* Straight into the roster (#signups). Only the responses that still
           count: a withdrawn one is a person who took their name back. */}
-      {canManageRoster && (
+      {/* Not on a personnel org: its people are the paid roster, not students. */}
+      {!__ORG_PERSONNEL__ && canManageRoster && (
         <SignupRosterIntake
           form={form}
           responses={active}
@@ -1285,7 +1286,9 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               onChange={e => set('formKind', e.target.value as FormKind)}>
               {(__ORG_PERSONNEL__ ? FORM_KINDS.filter(k => k !== 'permission') : FORM_KINDS).map(k => <option key={k} value={k}>{FORM_KIND_LABEL[k]}</option>)}
             </select>
-            <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for {__ORG_PERSONNEL__ ? 'members' : 'students'} and for your list — it changes nothing else.</div>
+            {__ORG_PERSONNEL__
+              ? <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for players and for your list. It changes nothing else.</div>
+              : <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for {__ORG_PERSONNEL__ ? 'members' : 'students'} and for your list — it changes nothing else.</div>}
           </div>
 
           <div className="dir-field">
@@ -1328,7 +1331,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
           </div>
 
           <div className="dir-field">
-            <label className="dir-label">{__ORG_PERSONNEL__ ? 'What members should know' : 'What students should know'}</label>
+            <label className="dir-label">{__ORG_PERSONNEL__ ? 'What players should know' : 'What students should know'}</label>
             <RichTextArea value={draft.intro ?? ''} rows={4}
               onChange={v => set('intro', v)}
               placeholder={__ORG_PERSONNEL__ ? 'Dates, what is involved, what happens next…' : 'Dates, what auditioning involves, what happens next…'} />
@@ -1457,19 +1460,20 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               roster instrument is blank or unrecognized aren’t matched, so fix those on
               the Roster first.
             </div>
-            <label className={`dir-checkbox-tag ${draft.highSchoolOnly ? 'checked' : ''}`} style={{ marginTop: 10 }}>
+            {__ORG_PERSONNEL__ ? null : <label className={`dir-checkbox-tag ${draft.highSchoolOnly ? 'checked' : ''}`} style={{ marginTop: 10 }}>
               <input type="checkbox" checked={!!draft.highSchoolOnly}
                 onChange={e => set('highSchoolOnly', e.target.checked || undefined)} />
               High school students only
-            </label>
-            <div className="dir-signup-help">
+            </label>}
+            {__ORG_PERSONNEL__ ? null : <div className="dir-signup-help">
               Leaves out college students (a grade starting with “College”) — for a district
               form like a field-trip permission slip.
-            </div>
+            </div>}
           </div>
           )}
 
-          <div className="dir-field">
+          {/* A personnel org has no chaperones. */}
+          {__ORG_PERSONNEL__ ? null : <div className="dir-field">
             <label className={`dir-checkbox-tag ${draft.chaperoneVisible || formKindOf(draft) === 'permission' ? 'checked' : ''}`}>
               <input type="checkbox"
                 checked={!!draft.chaperoneVisible || formKindOf(draft) === 'permission'}
@@ -1482,7 +1486,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                 ? 'Chaperones see who turned it in and who hasn’t.'
                 : 'Chaperones see who turned it in and who hasn’t, and can open signed forms. Permission slips always show to them.'}
             </div>
-          </div>
+          </div>}
 
           <div className="dir-field">
             <label className="dir-label">Answers needed by</label>
@@ -1692,7 +1696,9 @@ function formGroup(f: SignupForm, today: string, now: number): 'open' | 'schedul
 function registrationDraft(today: string): Draft {
   return {
     ...blankDraft(today),
-    signatureStatement: 'Everything I have entered above is correct, and I will meet every deadline my director gives me.',
+    signatureStatement: __ORG_PERSONNEL__
+      ? 'Everything I have entered above is correct, and I will meet every deadline the orchestra gives me.'
+      : 'Everything I have entered above is correct, and I will meet every deadline my director gives me.',
     guardianStatement: __ORG_PERSONNEL__ ? undefined : 'I am the parent or guardian of the student above, and I give permission for them to take part.',
   };
 }
