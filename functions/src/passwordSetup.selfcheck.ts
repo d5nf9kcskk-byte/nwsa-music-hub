@@ -32,7 +32,9 @@ import {
 } from './passwordSetup.ts';
 import type { AccountRecord } from './freshAccount.ts';
 import type { Firestore } from 'firebase-admin/firestore';
-import { servePart } from './memberPart.ts';
+import { servePart, MAX_PART_BYTES } from './memberPart.ts';
+import { partLockKey, replacePart, sha256Hex } from './partReplace.ts';
+import type { EntryLock } from './entryLock.ts';
 import { DAILY_CAP, MAIL_LINE } from './memberMail.ts';
 import { MIN_PASSWORD_LENGTH, PRIVACY_PATH, inAppBrowser, privacyLink, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
 
@@ -643,7 +645,7 @@ for (const [label, existing] of [
   check(squash(handler).includes("const caller = callerAddress(req.get('X-Forwarded-For'), req.socket?.remoteAddress);") && !/req\.ip\b/.test(handler),
     'callers are counted by callerAddress, never by req.ip');
   const logged = [...index.matchAll(/console\.\w+\(([^;]*)\);/g)].map(m => m[1]);
-  check(logged.length === 6 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberPart|memberContractAccept) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
+  check(logged.length === 7 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberPart|replacePart|memberContractAccept) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
     'it logs an error code and nothing else: no address, token, password or raw error');
   const send = squash(handler.slice(handler.indexOf("action === 'staff-send'"), handler.indexOf("action === 'request'")));
   check(/const staff = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => staffFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(send)
@@ -690,7 +692,7 @@ for (const [label, existing] of [
     'servePart reads the part\'s size from its metadata and refuses one with no size, or too large, before it downloads anything');
   // Every HTTPS function personnelIndex.ts defines is capped (bindGoogle and pushTestAlert are the school's, re-exported).
   check(/const capped = runWith\(\{ maxInstances: MAX_INSTANCES \}\)\.https;/.test(index) && !/= https\.onRequest\(/.test(index)
-    && (index.match(/= capped\.onRequest\(/g) ?? []).length === 4
+    && (index.match(/= capped\.onRequest\(/g) ?? []).length === 5
     && /export const sheetEdited = runWith\(\{ maxInstances: DOORBELL_INSTANCES \}\)\.https\.onRequest\(/.test(index)
     && /const MAX_INSTANCES = 20;/.test(index) && /const DOORBELL_INSTANCES = 50;/.test(index),
     'every HTTPS function defined for a personnel org runs on at most MAX_INSTANCES instances, the sheet doorbell on DOORBELL_INSTANCES');
@@ -871,6 +873,11 @@ for (const [label, existing] of [
     'and hands the principal Flute 1, not their usual Flute 2');
   delete store['concertPersonnel/e1'];
   check(await status('a', 'Flute 1') === 200 && await status('a', 'Flute 2') === 403, 'with no principal ticked, chair 1 gets Flute 1 as usual');
+  // A chair for this concert only (#concert-chair): the guard seats them as their page does.
+  store['concertPersonnel/e1'] = { chairs: [{ personnelId: 'a', section: 'Flute', seat: 2 }] };
+  check(await status('a', 'Flute 2') === 200 && await status('a', 'Flute 1') === 403,
+    'a chair for this concert only moves the part memberPart serves, as their page lists it');
+  delete store['concertPersonnel/e1'];
   // A part over the limit is refused from its size alone: nothing is downloaded.
   size = 9 * 1024 * 1024 + 1; downloads = 0;
   const big = await servePart(db, bucket, 'a', 'members/parts/pc/Flute 1.pdf', { today: TODAY, now: '09:00' });
@@ -931,6 +938,51 @@ for (const [label, existing] of [
   for (const k of Object.keys(store)) if (k.startsWith('contracts/')) delete store[k];
   store['events/e1'] = { ...store['events/e1'], status: 'Scheduled' };
   check(await status('a', 'Flute 1') === 403 && await status('b', 'Flute 2') === 403, 'called to nothing: not even the roster seat\'s part');
+}
+
+// ── Staff replace a posted part (#part-replace) ──
+{
+  const posted = [{ label: 'Flute 1', role: 'part', path: 'members/parts/pc/Flute 1.pdf', sha256: 'old' }, { label: 'Oboe', role: 'part', path: 'members/parts/pc/Oboe.pdf', sha256: 'keep' }];
+  let piece: Record<string, unknown> = { memberParts: posted };
+  const saved: string[] = [];
+  const ref = { get: async () => ({ get: (k: string) => piece[k] }) };
+  const db = {
+    doc: (p: string) => { if (p !== 'repertoire/pc') throw new Error(`wrote ${p}`); return ref; },
+    runTransaction: async <T,>(fn: (tx: unknown) => Promise<T>) => fn({ get: async () => ref.get(), update: (_: unknown, data: Record<string, unknown>) => { piece = { ...piece, ...data }; } }),
+  } as unknown as Firestore;
+  const steps: string[] = [];
+  const bucket = { file: (p: string) => ({ save: async () => { saved.push(p); steps.push('save'); } }) };
+  // The claim on the part: the file and the card are written inside it, never outside.
+  const lock = (async (key: string, fn: () => Promise<unknown>) => { steps.push(`claim ${key}`); try { return await fn(); } finally { steps.push('let go'); } }) as EntryLock;
+  const pdf = Buffer.from('%PDF-1.7 new flute part');
+  const ok = await replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', pdf, 'Pat', lock);
+  check(steps.join() === `claim ${partLockKey('members/parts/pc/Flute 1.pdf')},save,let go` && partLockKey('members/parts/pc/Flute 1.pdf') !== partLockKey('members/parts/pc/Oboe.pdf')
+    && /^part__[0-9a-f]{40}$/.test(partLockKey('members/parts/pc/Flute 1.pdf')),
+    `one replacement of a part at a time: the file and the card's sha256 are written under one claim on that part (${steps})`);
+  const parts = piece.memberParts as typeof posted;
+  check(ok.status === 200 && ok.sha256 === sha256Hex(pdf) && parts[0].sha256 === sha256Hex(pdf) && parts[1].sha256 === 'keep' && parts[0].label === 'Flute 1',
+    'replacing a part writes the file and sets that part\'s sha256 alone, so a saved copy reads Updated');
+  check(saved.join() === 'members/parts/pc/Flute 1.pdf' && piece.updatedBy === 'Pat', 'over the posted file, by the caller');
+  saved.length = 0;
+  const refused = await Promise.all([
+    replacePart(db, bucket, 'members/parts/pc/Horn.pdf', pdf, 'Pat', lock),
+    replacePart(db, bucket, 'members/parts/pc/../x/Flute 1.pdf', pdf, 'Pat', lock),
+    replacePart(db, bucket, 'exports/Flute 1.pdf', pdf, 'Pat', lock),
+    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', Buffer.from('<html>'), 'Pat', lock),
+    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', Buffer.alloc(MAX_PART_BYTES + 1, 0x25), 'Pat', lock),
+    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', undefined, 'Pat', lock),
+  ]);
+  check(refused.map(r => r.status).join() === '404,400,400,400,413,400' && saved.length === 0,
+    `a part not on the card, a path outside the piece's parts, a file that is not a PDF, one over 9 MB or none: refused, nothing written (${refused.map(r => r.status)})`);
+  const index = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'personnelIndex.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/\s+/g, ' ');
+  const handler = index.slice(index.indexOf('export const replacePart'), index.indexOf('export const memberContractAccept'));
+  check(/if \(!isStaffDoc\(staff\.director\)\) \{ refuse\(403/.test(handler) && handler.indexOf('isStaffDoc(') < handler.indexOf('swapPart('),
+    'replacePart writes nothing until the caller is an Owner or Admin signed in on their tied Google account');
+  check(handler.startsWith('export const replacePart = capped.onRequest(')
+    && /if \(Number\(req\.get\('content-length'\) \?\? 0\) > MAX_PART_BYTES\) \{ refuse\(413/.test(handler)
+    && handler.indexOf("req.get('content-length')") < handler.indexOf('rawBody'),
+    'replacePart runs on the capped instances (MAX_INSTANCES) and refuses a body over 9 MB by its header before looking at it');
+  check(/'hub\/busy'\) \{ refuse\(409/.test(handler), 'a replacement that waited too long for the claim says so (409)');
 }
 
 check(unclaimedSends === 0, `every email these steps sent took its place on the day's mail count first (${unclaimedSends} did not)`);

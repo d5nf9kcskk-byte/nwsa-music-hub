@@ -2014,10 +2014,13 @@ service cloud.firestore {
     // `sections` is bounded by size and the app writes its shape.
     match /concertPersonnel/{eventId} {
       allow read: if isPayroll();
-      allow create, update: if isPayroll()
-        && exists(/databases/$(database)/documents/events/$(eventId))
+      // The role test is a ternary, not the first term of an &&: when it
+      // refuses (a player's session among them), nothing after it runs. As
+      // `isStaff() && ...` the seat checks below still counted toward the
+      // 1000-expression budget and a refusal ended at the step limit.
+      allow create, update: if isPayroll() ? (exists(/databases/$(database)/documents/events/$(eventId))
         && request.resource.data.keys().hasOnly([
-             'sections', 'saidYes', 'doubles', 'partHolders', 'principals', 'updatedAt', 'updatedBy', 'updatedByRole',
+             'sections', 'saidYes', 'doubles', 'partHolders', 'principals', 'chairs', 'copiedFrom', 'updatedAt', 'updatedBy', 'updatedByRole',
            ])
         && (!('sections' in request.resource.data)
             || (request.resource.data.sections is list && request.resource.data.sections.size() <= 40))
@@ -2033,9 +2036,45 @@ service cloud.firestore {
             || (request.resource.data.partHolders is list && request.resource.data.partHolders.size() <= 600))
         // Each section's principal on this concert (#section-principal):
         // { section, personnelId }, one per section (sections are <= 40).
-        && (!('principals' in request.resource.data)
-            || (request.resource.data.principals is list && request.resource.data.principals.size() <= 40));
+        && seatListOk('principals', ['section', 'personnelId'], 40)
+        // A roster player's chair on this concert only (#concert-chair):
+        // { personnelId, section, seat? }, one per player.
+        && seatListOk('chairs', ['personnelId', 'section', 'seat'], 300)
+        // The concert a "Copy from last concert" took its setup from (#copy-concert).
+        && (!('copiedFrom' in request.resource.data)
+            || (request.resource.data.copiedFrom is string && request.resource.data.copiedFrom.size() <= 128))) : false;
       allow delete: if isPayroll();
+
+      // `principals` and `chairs` are checked element by element where a write
+      // ADDS to them. Rules cannot loop, and checking every element on every
+      // write does not fit the rules' 1000-expression budget (about six
+      // elements on top of the sign-in checks). A write may add ONE element,
+      // checked in full, or copy elements another concert's list already
+      // holds (`copiedFrom`). An unchanged or shorter list adds nothing.
+      function seatListOk(f, keys, max) {
+        let d = request.resource.data;
+        return !(f in d)
+          || (d[f] is list && d[f].size() <= max && seatsAddedOk(d[f].removeAll(seatsBefore(f)), keys, f));
+      }
+      function seatsBefore(f) {
+        return resource == null || !(f in resource.data) ? [] : resource.data[f];
+      }
+      function seatsAddedOk(added, keys, f) {
+        return added.size() == 0
+          || (added.size() == 1 && seatOk(added[0], keys))
+          || ('copiedFrom' in request.resource.data
+              && added.removeAll(get(/databases/$(database)/documents/concertPersonnel/$(request.resource.data.copiedFrom)).data[f]).size() == 0);
+      }
+      // A map with only its own keys (a non-map has no keys(), which refuses).
+      function seatOk(entry, keys) {
+        let v = entry;
+        let k = v.keys();
+        let p = v.personnelId;
+        let s = v.section;
+        return k.hasOnly(keys) && k.hasAll(['personnelId', 'section'])
+          && p is string && p.size() <= 128 && s is string && s.size() <= 64
+          && (!('seat' in k) || v.seat is int);
+      }
     }
 
     // Which Google Sheet tab feeds which part of the Hub (`SheetLink` in

@@ -231,6 +231,49 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} marks a section's principal on a concert`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { principals: [{ section: 'Flute', personnelId: 'p1' }] }));
   await expect(`${who} cannot store principals as text`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { principals: 'Flute p1' }));
   await expect(`${who} cannot store 41 principals`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { principals: Array.from({ length: 41 }, (_, i) => ({ section: `S${i}`, personnelId: 'p1' })) }));
+  await expect(`${who} seats a player for this concert only`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { chairs: [{ personnelId: 'p1', section: 'Flute', seat: 2 }] }));
+  await expect(`${who} cannot store concert chairs as text`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { chairs: 'p1 Flute 2' }));
+  await expect(`${who} cannot store 301 concert chairs`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { chairs: Array.from({ length: 301 }, (_, i) => ({ personnelId: `p${i}`, section: 'Flute' })) }));
+  // Each chair and principal a write ADDS is checked: a map with only its own
+  // keys, short strings, a whole-number seat. One at a time, or copied whole
+  // from a concert that already holds them (copiedFrom).
+  const chairsN = n => Array.from({ length: n }, (_, i) => ({ personnelId: `p${i}`, section: 'Flute', seat: i + 1 }));
+  const principalsN = n => Array.from({ length: n }, (_, i) => ({ section: `S${i}`, personnelId: `p${i}` }));
+  const cp1 = '/concertPersonnel/concert-1';
+  const reset = data => adminDb.doc('concertPersonnel/concert-1').set(data);
+  await reset({ chairs: chairsN(2), principals: principalsN(2) });
+  await expect(`${who} seats one more player for this concert`, 'allow', call(who, 'PATCH', `${cp1}${mask('chairs')}`, { chairs: chairsN(3) }));
+  await expect(`${who} moves a player's concert chair`, 'allow', call(who, 'PATCH', `${cp1}${mask('chairs')}`, { chairs: [{ ...chairsN(1)[0], seat: 9 }, ...chairsN(3).slice(1)] }));
+  await expect(`${who} puts a player back in their usual chair`, 'allow', call(who, 'PATCH', `${cp1}${mask('chairs')}`, { chairs: chairsN(3).slice(1) }));
+  await expect(`${who} marks one more principal`, 'allow', call(who, 'PATCH', `${cp1}${mask('principals')}`, { principals: principalsN(3) }));
+  await reset({ chairs: chairsN(2), principals: principalsN(2) });
+  await expect(`${who} cannot add two concert chairs in one write`, 'deny', call(who, 'PATCH', `${cp1}${mask('chairs')}`, { chairs: chairsN(4) }));
+  await expect(`${who} cannot add two principals in one write`, 'deny', call(who, 'PATCH', `${cp1}${mask('principals')}`, { principals: principalsN(4) }));
+  for (const [what, bad] of [['an extra key', { personnelId: 'p1', section: 'Flute', fee: 100 }], ['no section', { personnelId: 'p1', seat: 2 }],
+    ['no player', { section: 'Flute', seat: 2 }], ['a seat in words', { personnelId: 'p1', section: 'Flute', seat: 'second' }], ['a seat of 2.5', { personnelId: 'p1', section: 'Flute', seat: 2.5 }],
+    ['a player id of 129 characters', { personnelId: 'p'.repeat(129), section: 'Flute' }], ['a section of 65 characters', { personnelId: 'p1', section: 'F'.repeat(65) }],
+    ['a player id that is a number', { personnelId: 7, section: 'Flute' }], ['a chair that is text', 'p1 Flute 2']]) {
+    await expect(`${who} cannot add a concert chair with ${what}`, 'deny', call(who, 'PATCH', `${cp1}${mask('chairs')}`, { chairs: [...chairsN(2), bad] }));
+    await expect(`${who} cannot add a concert chair with ${what}, first in the list`, 'deny', call(who, 'PATCH', `${cp1}${mask('chairs')}`, { chairs: [bad, ...chairsN(2)] }));
+  }
+  await expect(`${who} cannot add a principal with a seat`, 'deny', call(who, 'PATCH', `${cp1}${mask('principals')}`, { principals: [...principalsN(2), { section: 'Oboe', personnelId: 'p1', seat: 1 }] }));
+  await expect(`${who} cannot add a principal with no section`, 'deny', call(who, 'PATCH', `${cp1}${mask('principals')}`, { principals: [...principalsN(2), { personnelId: 'p1' }] }));
+  // "Copy from last concert": every chair and principal the earlier concert holds, in one write.
+  await adminDb.doc('events/concert-0').set({ type: 'Concert', title: 'Earlier concert', date: '2026-11-01', ensembleIds: [] });
+  await adminDb.doc('concertPersonnel/concert-0').set({ chairs: chairsN(30), principals: principalsN(20) });
+  await adminDb.doc('concertPersonnel/concert-1').delete();
+  const copy = { ...concert, chairs: chairsN(30), principals: principalsN(20), partHolders: [], copiedFrom: 'concert-0', updatedAt: 1, updatedBy: who, updatedByRole: 'director' };
+  await expect(`${who} cannot copy a chair the earlier concert does not hold`, 'deny', call(who, 'PATCH', cp1, { ...copy, chairs: [...chairsN(30), { personnelId: 'x', section: 'Oboe' }, { personnelId: 'y', section: 'Oboe' }] }));
+  await expect(`${who} cannot copy from a concert with no setup`, 'deny', call(who, 'PATCH', cp1, { ...copy, copiedFrom: 'no-such-concert' }));
+  await expect(`${who} cannot name the copied concert as a number`, 'deny', call(who, 'PATCH', cp1, { ...copy, chairs: [], principals: [], copiedFrom: 7 }));
+  await expect(`${who} cannot name the copied concert in 129 characters`, 'deny', call(who, 'PATCH', cp1, { ...copy, chairs: [], principals: [], copiedFrom: 'c'.repeat(129) }));
+  await expect(`${who} copies 30 concert chairs and 20 principals from the last concert in one write`, 'allow', call(who, 'PATCH', cp1, copy));
+  // A list stored before these checks is never re-judged by a save that leaves it alone.
+  await reset({ chairs: [{ personnelId: 'p1', section: 'Flute', note: 'stored before the check' }], principals: principalsN(2) });
+  await expect(`${who} saves who said yes beside a stored chair list it does not change`, 'allow', call(who, 'PATCH', `${cp1}${mask('saidYes')}`, { saidYes: ['p1'] }));
+  await expect(`${who} cannot add a bad chair to that list`, 'deny', call(who, 'PATCH', `${cp1}${mask('chairs')}`, { chairs: [{ personnelId: 'p1', section: 'Flute', note: 'stored before the check' }, { personnelId: 'p2', section: 'Flute', note: 'x' }] }));
+  await expect(`${who} adds a good chair to that list`, 'allow', call(who, 'PATCH', `${cp1}${mask('chairs')}`, { chairs: [{ personnelId: 'p1', section: 'Flute', note: 'stored before the check' }, { personnelId: 'p2', section: 'Flute' }] }));
+  await reset(concert);
   await expect(`${who} cannot store 601 part changes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: Array.from({ length: 601 }, (_, i) => ({ pieceId: 'mozart', label: `Part ${i}`, personnelIds: [] })) }));
   await expect(`${who} reads part changes back`, 'allow', call(who, 'GET', '/concertPersonnel/concert-1'));
   // Roll at a service (#aiso-roll): exception-only marks, one per player per service.
@@ -358,6 +401,7 @@ for (const who of ['teacher', 'unlisted', 'nobody']) {
   await expect(`${who} cannot register a Schedule tab`, 'deny', call(who, 'PATCH', '/sheetLinks/schedule__2026-27', { spreadsheetId: link.spreadsheetId, sheetId: 77, kind: 'schedule', season: '2026-27' }));
   await expect(`${who} cannot give a player a second seat`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: [{ personnelId: 'p9', n: 2, section: 'Flute' }] }));
   await expect(`${who} cannot mark a principal`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { principals: [{ section: 'Flute', personnelId: 'p9' }] }));
+  await expect(`${who} cannot seat a player for a concert`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { chairs: [{ personnelId: 'p9', section: 'Flute', seat: 1 }] }));
   await expect(`${who} cannot give anyone a part`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: [{ pieceId: 'mozart', label: 'Clarinet 1', personnelIds: ['p9'] }] }));
   await expect(`${who} cannot change who said yes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: ['p9'] }));
   await expect(`${who} cannot read a roll mark`, 'deny', call(who, 'GET', '/serviceAttendance/concert-1__p1'));

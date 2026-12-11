@@ -91,6 +91,26 @@ export function useConcertPersonnel() {
     await trackWrite('Principal', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { principals: next, ...stamps() }, { merge: true }));
   }
 
+  /** Seat a roster player for this concert only (#concert-chair), or, with
+   *  null, put them back in their usual chair. One per player, so a new chair
+   *  replaces the old. The roster row is never written. */
+  async function setConcertChair(eventId: string, personnelId: string, chair: { section: string; seat?: number } | null) {
+    const cur = all.find(d => d.id === eventId)?.chairs ?? [];
+    const next = [...cur.filter(x => x.personnelId !== personnelId),
+      ...(chair ? [{ personnelId, section: chair.section, ...(chair.seat != null ? { seat: chair.seat } : {}) }] : [])];
+    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, { chairs: next }); return; }
+    const dbRef = db;
+    await trackWrite('Concert chair', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { chairs: next, ...stamps() }, { merge: true }));
+  }
+
+  /** Set up a concert from another one (#copy-concert): the patch from
+   *  `copiedSetup`, written once. Never contracts, said-yes or payments. */
+  async function copySetup(eventId: string, patch: Pick<ConcertPersonnel, 'sections' | 'principals' | 'chairs' | 'partHolders' | 'copiedFrom'>) {
+    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, patch); return; }
+    const dbRef = db;
+    await trackWrite('Copy from last concert', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { ...patch, ...stamps() }, { merge: true }));
+  }
+
   /** Register a sheet tab as this concert's roster (bound by its gid), or,
    *  with null, unlink it. The registry: `sheetLinks/concertRoster__<id>`. */
   async function linkSheet(concertId: string, tab: { spreadsheetId: string; sheetId: number } | null) {
@@ -102,5 +122,5 @@ export function useConcertPersonnel() {
   }
 
   const sheetLinks = fixtures ? fxApply('sheetLinks', [] as SheetLink[]) : links;
-  return { concertDocs: all, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, linkSheet };
+  return { concertDocs: all, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, setConcertChair, copySetup, linkSheet };
 }

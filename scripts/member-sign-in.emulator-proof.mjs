@@ -310,6 +310,11 @@ await adminDb.doc('concertPersonnel/e1').set({ principals: [{ section: 'Flute', 
 say(await flute('fa', 'Flute 2') === 200, 'memberPart hands the usual chair 1, moved by the principal, the part their page lists (Flute 2)');
 say(await flute('fa', 'Flute 1') === 403, 'and refuses their usual Flute 1 on that concert');
 say(await flute('fb', 'Flute 1') === 200 && await flute('fb', 'Flute 2') === 403, 'and hands the principal Flute 1, not their usual Flute 2');
+// A chair for this concert only (#concert-chair): the usual chair 1 sits in
+// chair 2 on e1, and memberPart serves that chair's part, as the page lists it.
+await adminDb.doc('concertPersonnel/e1').set({ chairs: [{ personnelId: 'fa', section: 'Flute', seat: 2 }] });
+say(await flute('fa', 'Flute 2') === 200 && await flute('fa', 'Flute 1') === 403, 'a chair for this concert only moves the part memberPart serves');
+say((await adminDb.doc('personnel/fa').get()).data().seat === 1, 'and their usual chair on the roster stays 1');
 await adminDb.doc('concertPersonnel/e1').delete();
 
 // ── Staff and visitors on the parts path ──

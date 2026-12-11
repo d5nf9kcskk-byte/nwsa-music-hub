@@ -444,7 +444,9 @@ export interface CalendarEvent {
   /* ── Roll receipts (#22): keyed by ensembleId for multi-ensemble events.
    *    `by`/`byRole` record who finished roll (byRole 'assistant' shows the
    *    Student Assistant attribution on the director side). ── */
-  rollTaken?: Record<string, { at: number; by?: string; byRole?: StaffRole; absent: number }>;
+  /** `absent` is the school's count. A personnel org's stamp stores none:
+   *  its players read events, so the count comes from the roll records. */
+  rollTaken?: Record<string, { at: number; by?: string; byRole?: StaffRole; absent?: number }>;
   /**
    * Set when today's normal schedule is altered (rescheduled, double block,
    * block rotation, …). Shows a CHANGED tag on the event and drives the red
@@ -1216,6 +1218,9 @@ export interface CampusLocation {
   label: string;          // e.g. "Band Hall"
   directions?: string;    // e.g. "enter through East doors"
   mapAnchor?: string;     // fragment id on the campus-map image
+  /** A saved venue's street address (#venues, personnel orgs): picked on the
+   *  event form, it fills the Venue address. */
+  address?: string;
   /* ── Change tracking (director-side only, never shown publicly) ── */
   updatedAt?: number;
   updatedBy?: string; // director's display name (falls back to email)
@@ -2131,6 +2136,14 @@ export interface ConcertPersonnel {
    *  and not the contract: no pay moves. The principal takes chair 1 and the
    *  usual chair 1 takes their seat, for this concert only (`withPrincipals`). */
   principals?: { section: string; personnelId: string }[];
+  /** A roster player's chair on this concert only (#concert-chair): their
+   *  section and seat here, at most one per player. The roster row is never
+   *  written (`withConcertChairs`, applied before the principals). */
+  chairs?: { personnelId: string; section: string; seat?: number }[];
+  /** The concert "Copy from last concert" took this setup from (#copy-concert).
+   *  The rules let a write add several principals or chairs at once only when
+   *  that concert already holds them; otherwise one at a time, each checked. */
+  copiedFrom?: string;
   updatedAt?: number;
   updatedBy?: string;
   updatedByRole?: StaffRole;

@@ -150,7 +150,7 @@ function CompensationTable({ contract: c }: { contract: Contract }) {
       <tbody>
         <tr>
           <td>Base — {c.position}</td>
-          <td>{formatCents(c.baseRateCents)}{basisSuffix(c.baseRateBasis)}</td>
+          <td>{formatCents(c.baseRateCents)}<wbr />{basisSuffix(c.baseRateBasis)}</td>
           <td>{c.baseRateQuantity != null ? `× ${c.baseRateQuantity}` : ''}</td>
           <td>{baseTotal != null ? formatCents(baseTotal) : '—'}</td>
         </tr>
@@ -159,7 +159,7 @@ function CompensationTable({ contract: c }: { contract: Contract }) {
           return (
             <tr key={li.id}>
               <td>{li.type}{li.label ? ` — ${li.label}` : ''}</td>
-              <td>{formatCents(li.amountCents)}{basisSuffix(li.basis)}</td>
+              <td>{formatCents(li.amountCents)}<wbr />{basisSuffix(li.basis)}</td>
               <td>{li.quantity != null ? `× ${li.quantity}` : ''}</td>
               <td>{t != null ? formatCents(t) : '—'}</td>
             </tr>

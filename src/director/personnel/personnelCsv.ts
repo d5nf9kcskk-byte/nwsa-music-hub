@@ -33,6 +33,34 @@ export function rosterCsv(people: Personnel[], contacts: Record<string, Personne
   return [line(head), ...rows].join('\r\n');
 }
 
+/** The calendar years payments were made in, newest first (#1099s). */
+export function paymentYears(payments: Pick<Payment, 'paidOn'>[]): string[] {
+  return [...new Set(payments.map(p => p.paidOn?.slice(0, 4)).filter((y): y is string => /^\d{4}$/.test(y ?? '')))].sort().reverse();
+}
+
+/**
+ * The 1099 file (#1099s; Grant, 2026-12-11): one row per player paid in the
+ * calendar year, by each payment's own date (`paidOn`), whatever concert or
+ * contract it was for: name, mailing address, W-9, the year's total, and
+ * every payment with its date. Never a tax number: the Hub has none.
+ */
+export function form1099Csv(
+  year: string, payments: Payment[], contacts: Record<string, PersonnelContact>,
+  people: Pick<Personnel, 'id' | 'name'>[], contracts: Pick<Contract, 'personnelId' | 'personnelName'>[] = [],
+): string {
+  const head = ['Name', 'Mailing address', 'W-9', `Total paid in ${year}`, 'Payments (date and amount)'];
+  const paid = new Map<string, Payment[]>();
+  for (const p of payments) if (p.paidOn?.startsWith(`${year}-`)) paid.set(p.personnelId, [...(paid.get(p.personnelId) ?? []), p]);
+  const nameOf = (id: string) => people.find(p => p.id === id)?.name ?? contracts.find(c => c.personnelId === id)?.personnelName ?? 'A player no longer on the roster';
+  const rows = [...paid].map(([id, ps]) => ({ id, name: nameOf(id), ps: ps.sort((a, b) => a.paidOn.localeCompare(b.paidOn)) }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ id, name, ps }) => line([
+      name, contacts[id]?.address, w9(contacts[id]), dollars(paidCents(ps)),
+      ps.map(p => `${p.paidOn} ${dollars(p.amountCents)}`).join('; '),
+    ]));
+  return [line(head), ...rows].join('\r\n');
+}
+
 /** One row per contract, Void ones only when money was paid on them: what is
  *  owed, what has been paid, and how to pay it. Balance is blank unless the
  *  contract takes payment (signed): a Draft or Sent one owes nothing yet. The concert names it calls the

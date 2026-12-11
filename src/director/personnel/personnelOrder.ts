@@ -144,6 +144,30 @@ export const ROLL_MARKS: { status: ServiceAttendanceStatus; cls: string }[] = [
 /** A mark that is an exception (not the legacy explicit Present). */
 export const isRollMark = (s?: ServiceAttendanceStatus) => s === 'Late' || s === 'Absent' || s === 'Excused';
 
+type Receipt = NonNullable<CalendarEvent['rollTaken']>[string];
+
+/** "Roll taken" on a call (#roll-stamp): the school's own receipt,
+ *  `rollTaken`, kept per ensemble. A call's stamp is its latest. */
+export function rollStamp(service: Pick<CalendarEvent, 'rollTaken'>): Receipt | undefined {
+  return Object.values(service.rollTaken ?? {}).sort((a, b) => b.at - a.at)[0];
+}
+
+/** The key a call with no ensembles keeps its stamp under. */
+export const ROLL_CALL_KEY = '_call';
+
+/** Finish roll: the same receipt under every ensemble on the call (or, on a
+ *  call with none, under ROLL_CALL_KEY), the receipts of other ensembles kept
+ *  as they are. Who and when only: players read events, so the stamp carries
+ *  no absence count; the sheet counts the roll records instead. */
+export function withRollStamp(
+  service: Pick<CalendarEvent, 'rollTaken' | 'ensembleIds'>, stamp: Pick<Receipt, 'at' | 'by' | 'byRole'>,
+): NonNullable<CalendarEvent['rollTaken']> {
+  const { at, by, byRole } = stamp;
+  const clean = { at, ...(by ? { by } : {}), ...(byRole ? { byRole } : {}) };
+  const keys = service.ensembleIds.length ? service.ensembleIds : [ROLL_CALL_KEY];
+  return { ...(service.rollTaken ?? {}), ...Object.fromEntries(keys.map(id => [id, clean])) };
+}
+
 /**
  * The service ids a contract names whose event is gone from the calendar,
  * so the form can offer to untick them. Only from a calendar that loaded:
