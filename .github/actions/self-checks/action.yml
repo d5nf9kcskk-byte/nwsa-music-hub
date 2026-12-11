@@ -912,3 +912,11 @@ runs:
     - name: AISO after-concert cleanup self-check
       run: node scripts/aiso-after-concert.mjs --selfcheck
       shell: bash
+
+    # Concert equipment counts itself (#equipment-auto): basses get no chair,
+    # strings share a stand per two by section, percussion stands are stations
+    # from the program's own lists, a typed value replaces the count, and a
+    # piece with no percussion list is flagged rather than guessed.
+    - name: Check concert equipment count
+      run: node src/shared/equipment.selfcheck.ts
+      shell: bash
