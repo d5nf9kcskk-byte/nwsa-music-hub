@@ -596,6 +596,29 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 .dir-fm-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .dir-fm-opt-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
+/* Venue address suggestions (#venue-search, VenueAddressInput.tsx): the
+   FilterMenu panel and rows, two lines per row, and Google's credit line. */
+.dir-addr { position: relative; display: flex; flex-direction: column; }
+/* The glass themes make --dir-surface translucent, which is right for a card
+   and unreadable for a list floating over the form; --dir-bg underneath
+   makes the same colour opaque. */
+.dir-addr-panel {
+  background: linear-gradient(var(--dir-surface), var(--dir-surface)), var(--dir-bg);
+}
+.dir-addr-panel ul { list-style: none; margin: 0; padding: 0; }
+.dir-addr-opt { flex-direction: column; align-items: flex-start; gap: 1px; white-space: normal; }
+.dir-addr-opt.active { background: var(--dir-surface-2); }
+.dir-addr-main { color: var(--dir-text); font-weight: 700; }
+.dir-addr-sub { color: var(--dir-text-muted); font-size: 13px; font-weight: 500; }
+/* Google's attribution policy fixes this line's look: the words exactly,
+   one line, Roboto 400, and #5E5E5E (light) or white (dark) only. So these
+   two colours are policy, not palette, and stay literal. */
+.dir-addr-credit {
+  padding: 6px 10px 2px; text-align: right; white-space: nowrap;
+  font: 400 13px Roboto, Arial, sans-serif; color: #5e5e5e;
+}
+.dir-app[data-dir-theme="dark"] .dir-addr-credit { color: #fff; }
+
 /* Opt-in dark theme for the back end (Moon/Sun toggle in the header). The
    content surfaces are token-driven, so overriding the core tokens re-themes
    the whole editing area; the header and Director Panel strip are already dark. */

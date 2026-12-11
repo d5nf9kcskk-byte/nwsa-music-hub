@@ -28,6 +28,7 @@ import { ChangeNoteEsField } from './ChangeNoteEsField';
 import { bannerDrafterOn } from './bannerDrafterFlag';
 import { useContractTemplates } from '../hooks/useContractTemplates';
 import { dressWording } from '../personnel/contractTerms';
+import VenueAddressInput from './VenueAddressInput';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. Who
 // must sit in the audience, whether a concert counts for the semester, and
@@ -1004,10 +1005,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           </div>
           <div className="dir-field">
             <label className="dir-label">Venue address</label>
-            <input
-              className="dir-input"
+            <VenueAddressInput
               value={form.venueAddress ?? ''}
-              onChange={e => set('venueAddress', e.target.value)}
+              onChange={v => set('venueAddress', v)}
               placeholder="Full street address only (shows Get directions on the public page)"
             />
             <div className="dir-field-hint" style={{ marginTop: 4 }}>

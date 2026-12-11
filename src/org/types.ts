@@ -197,6 +197,10 @@ export interface OrgConfig {
    *  standing weekly rotations. Optional: when absent, the rotation form
    *  requires the director to type an end date. */
   termEnd?: string;
+  /** Where Venue address suggestions lean (#venue-search): the org's home
+   *  area, as a circle Google Places biases toward (radius at most 50000 m).
+   *  A bias, not a fence: a tour venue in another state still turns up. */
+  placesBias?: { lat: number; lng: number; radiusMeters: number };
   /** Logo/mark filenames under public/. */
   logoFile: string;
   markFile: string;

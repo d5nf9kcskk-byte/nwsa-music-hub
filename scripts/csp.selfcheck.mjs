@@ -104,6 +104,12 @@ requires('connect-src', 'https://fcmregistrations.googleapis.com',
 requires('connect-src', 'https://fcm.googleapis.com',
   'The FCM web SDK talks to this host for registration and token refresh.');
 
+// Venue address suggestions (#venue-search). Refused, the Venue address box
+// still types and saves, so nobody would ever see an error: the suggestions
+// would simply never appear and it would read as "the key doesn't work".
+requires('connect-src', 'https://places.googleapis.com',
+  'The Event form\'s Venue address box asks Places API (New) for suggestions here.');
+
 // The parts reader (#parts-reader, personnel orgs only). pdf.js renders in a
 // worker loaded from the app's own assets/. Refused, the reader would sit on
 // "Opening…" with no error, the same silent shape as everything above. And the
