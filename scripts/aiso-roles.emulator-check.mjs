@@ -12,8 +12,12 @@
  * the posted parts; never pay or contact details. Neither may raise its own
  * role. An Admin (stored 'director') keeps everything, and a player still
  * cannot open a part straight from Storage (memberPart is their only door).
+ * A player's phone for alerts (#player-push, AISO only): only the signed-in
+ * player, for their own roster row, at the token's hash, exactly its four
+ * keys; never read, never updated, deleted by id.
  * All people here are fictional.
  */
+import { createHash } from 'node:crypto';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, signInWithEmailAndPassword } from 'firebase/auth';
 import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
@@ -52,8 +56,13 @@ for (const [who, roles] of Object.entries(STAFF)) {
 const player = await getAdminAuth(admin).createUser({ email: 'player@orchestra.test', password: 'pw-123456', emailVerified: true });
 await adminDb.doc('directors/player@orchestra.test').set({ roles: ['member'], personnelId: 'p1', boundUid: player.uid, passwordSet: true });
 token.player = await (await signInWithEmailAndPassword(client('player'), 'player@orchestra.test', 'pw-123456')).user.getIdToken();
+// Invited, never finished setting a password: not an honoured sign-in.
+const loose = await getAdminAuth(admin).createUser({ email: 'loose@orchestra.test', password: 'pw-123456', emailVerified: true });
+await adminDb.doc('directors/loose@orchestra.test').set({ roles: ['member'], personnelId: 'p2', boundUid: loose.uid, passwordSet: false });
+token.loose = await (await signInWithEmailAndPassword(client('loose'), 'loose@orchestra.test', 'pw-123456')).user.getIdToken();
 
 await adminDb.doc('personnel/p1').set({ name: 'Sam Example', status: 'Contracted' });
+await adminDb.doc('personnel/p2').set({ name: 'Lee Example', status: 'Contracted' });
 await adminDb.doc('personnelContacts/p1').set({ email: 'sam@example.test', payMethod: 'zelle', payHandle: '555-010-0100' });
 await adminDb.doc('payments/pay1').set({ contractId: 'c1', personnelId: 'p1', amountCents: 10000, paidOn: '2027-01-03', method: 'zelle' });
 await adminDb.doc('contracts/c1').set({ personnelId: 'p1', personnelName: 'Sam Example', category: 'chair', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Draft' });
@@ -138,6 +147,26 @@ for (const who of ['personnel', 'librarian']) {
   await expect(`${who} leaves a sign-in receipt claiming director`, 'deny', set(who, `loginEvents/${who}2`, { email: `${who}@orchestra.test`, role: 'director', at: now }));
   await expect(`${who} reads the office threads`, 'deny', list(who, 'threads'));
 }
+
+// ── A player's phone for alerts (#player-push) ──
+const hex = t => createHash('sha256').update(t).digest('hex');
+const phone = (personnelId, tok = 'fcm-token-player-1') => ({ token: tok, personnelId, createdAt: now, updatedAt: now });
+const subAt = tok => `pushSubscriptions/${hex(tok)}`;
+await expect('player turns alerts on for their own phone', 'allow', set('player', subAt('fcm-token-player-1'), phone('p1')));
+await expect('player reads their device record', 'deny', get('player', subAt('fcm-token-player-1')));
+await expect('player lists device records', 'deny', list('player', 'pushSubscriptions'));
+await expect('player overwrites their device record (no update: delete + create)', 'deny', set('player', subAt('fcm-token-player-1'), phone('p1')));
+await expect('player turns alerts off (delete by id)', 'allow', del('player', subAt('fcm-token-player-1')));
+await expect('player signs a phone up for another player', 'deny', set('player', subAt('fcm-token-player-2'), phone('p2', 'fcm-token-player-2')));
+await expect('player puts a device at an address that is not its token\'s hash', 'deny', set('player', subAt('some-other-token'), phone('p1')));
+await expect('player adds a key (ensembleIds)', 'deny', set('player', subAt('fcm-token-player-1'), { ...phone('p1'), ensembleIds: ['x'] }));
+await expect('player leaves out a key (createdAt)', 'deny', set('player', subAt('fcm-token-player-1'), { token: 'fcm-token-player-1', personnelId: 'p1', updatedAt: now }));
+await expect('player with no password set signs up their phone', 'deny', set('loose', subAt('fcm-token-loose'), phone('p2', 'fcm-token-loose')));
+await expect('nobody signed in signs up a player\'s phone', 'deny', set('nobody', subAt('fcm-token-anon'), phone('p1', 'fcm-token-anon')));
+await expect('admin signs up a phone as a player', 'deny', set('admin', subAt('fcm-token-admin'), phone('p1', 'fcm-token-admin')));
+await expect('personnel signs up a phone as a player', 'deny', set('personnel', subAt('fcm-token-pers'), phone('p1', 'fcm-token-pers')));
+await expect('admin\'s own staff device still saves (the staff clause, after the player one)', 'allow', set('admin', subAt('fcm-token-staff'),
+  { token: 'fcm-token-staff', studentIds: [], ensembleIds: [], lang: 'en', scope: 'all', createdAt: now, updatedAt: now, staffEmail: 'admin@orchestra.test' }));
 
 // ── Admin keeps everything; a player still has no Storage door ──
 await expect('admin reads a payment', 'allow', get('admin', 'payments/pay1'));

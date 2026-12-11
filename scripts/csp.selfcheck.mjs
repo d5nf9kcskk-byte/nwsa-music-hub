@@ -160,6 +160,14 @@ if (readerShipped) {
   fail('a school dist ships or precaches the parts reader\'s pdf.js files: its sw.js must not change');
 }
 
+// The push handler (#push, and players' alerts on a personnel org,
+// #player-push). Not a CSP line, the same silent shape: a service worker that
+// does not import push-handler.js receives an alert and draws nothing, and
+// iOS then drops the subscription. Every build, school and personnel alike.
+if (!/importScripts\("sw-cleanup\.js","push-handler\.js"\)/.test(sw) || !existsSync(dist('push-handler.js'))) {
+  fail('the service worker does not import push-handler.js, or it was not built: an alert would arrive and show nothing');
+}
+
 // The players' sign-in door (#member-sign-in, personnel orgs only, keyed on the
 // same built chunk): passwordSetup refuses a request without an App Check
 // token, and reCAPTCHA Enterprise fetches from this path. Refused, a player

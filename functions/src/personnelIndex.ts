@@ -30,8 +30,12 @@
  *
  * Mail the Hub sends (the invitation, "a password was just set") is a `mail`
  * doc; the Trigger Email extension (firebase.json "extensions") sends it.
- *   pushOnEventChange / pushTestAlert  phone alerts for same-day changes
- *                   (#push), re-exported unchanged from index.ts.
+ *   pushOnEventChange  phone alerts to PLAYERS for a same-day change to a
+ *                   service that calls them (#player-push, memberPush.ts):
+ *                   the school's sender with the players' reach.
+ *   pushTestAlert   the school's staff test alert (#push), re-exported
+ *                   unchanged from index.ts. Staff have no Phone alerts door
+ *                   on a personnel build, so nothing calls it today.
  *
  * Nothing else in index.ts is exported here: the feeds, check-in, tallies,
  * student mail and the drafter are the school's.
@@ -40,29 +44,110 @@ import { https, firestore, runWith } from 'firebase-functions/v1';
 import { pushAll, linkChanged, ring, stamp } from './sheetPush.ts';
 import { tallyConcerts } from './equipmentTally.ts';
 import { PASS_TIMEOUT_S, doorbell, runKick } from './sheetDoorbell.ts';
-import { getFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
 import { getAppCheck } from 'firebase-admin/app-check';
 import { getStorage } from 'firebase-admin/storage';
+import { getMessaging } from 'firebase-admin/messaging';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { ALLOWED_ORIGIN } from './lessonsFeed.ts';
 import { staffFromToken } from './staffToken.ts';
 import { memberFromToken, memberLoginReceipt } from './memberToken.ts';
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
-import { memberView, orgClock } from '../../src/shared/memberView.ts';
+import { callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
 import { principalRows, servePart } from './memberPart.ts';
 import { acceptContract } from './memberContractAccept.ts';
+import { handleEventChange, type PushDeps } from './pushSend.ts';
+import { memberDevices, playersCalled } from './memberPush.ts';
+import type { PushEventLike } from '../../src/shared/pushAlerts.ts';
+import type { CalendarEvent } from '../../src/director/types.ts';
 
 // index.ts calls initializeApp() as it loads; re-exporting from it does that.
 export { bindGoogle } from './index.ts';
-// Phone alerts (#push). The staff panel shows on every org with
-// googleConfirm, AISO included, so these must ship here too: without them
-// "Send a test alert" hit a 404 and no change alert was ever sent (Dec 2026).
-export { pushOnEventChange, pushTestAlert } from './index.ts';
+// The staff test alert (#push). Staff have no Phone alerts door on a
+// personnel build (pushAlerts.selfcheck.ts), so nothing calls it; it stays
+// deployed rather than be deleted by hand.
+export { pushTestAlert } from './index.ts';
 // Messages to players (#messages): tracked broadcasts, office threads, and
 // the office's own alert when a player writes or files a request.
 export { memberMailSend, memberMailStatus, officeMessageSent, memberRequestFiled } from './memberMessages.ts';
+
+/**
+ * Phone alerts for players (#player-push; Grant, 2026-12-11). Staff change or
+ * cancel a service happening TODAY, with a change note, and the phones of the
+ * players that service calls buzz with it. handleEventChange (pushSend.ts) is
+ * the school's sender unchanged: same day, a new note or status, claimed in
+ * `pushSent` before anything goes out, the words from buildPushPayload (the
+ * event's title or its group, and the note: never a name, never pay). Who it
+ * reaches is memberPush.ts: calledIds given the events, over the contracts a
+ * player's own page sees, across the page's own window (callsUntil).
+ * Player devices only: a staff device has no door here, and the school's
+ * families switch means nothing for an orchestra, so it is not read.
+ */
+function memberPushDeps(eventId: string, after: PushEventLike): PushDeps {
+  const db = getFirestore();
+  return {
+    async listSubscriptions() {
+      const { today } = orgClock(ORG.timezone);
+      // ponytail: every device and every contract (a season is a few hundred);
+      // narrow by personnelId / eventIds if either grows past a few thousand.
+      const [subs, contracts, events] = await Promise.all([
+        db.collection('pushSubscriptions').get(),
+        db.collection('contracts').get(),
+        db.collection('events').where('date', '>=', today).where('date', '<=', callsUntil(today)).get(),
+      ]);
+      const evs = events.docs.map(d => ({ id: d.id, ...d.data() }) as CalendarEvent);
+      const called = playersCalled(contracts.docs.map(d => d.data()), { ...after, id: eventId } as CalendarEvent, evs);
+      return memberDevices(subs.docs.map(d => ({ id: d.id, data: d.data() })), called);
+    },
+    // A player who turned alerts on asked for them; there is no switch.
+    familiesOpen: async () => true,
+    async ensembleNames(ids) {
+      const out: Record<string, string> = {};
+      const refs = [...new Set(ids)].filter(Boolean).map(id => db.doc(`ensembles/${id}`));
+      if (refs.length === 0) return out;
+      for (const s of await db.getAll(...refs)) {
+        const name = s.exists ? s.get('name') : undefined;
+        if (typeof name === 'string' && name) out[s.id] = name;
+      }
+      return out;
+    },
+    async claimMarker(id) {
+      try {
+        await db.doc(`pushSent/${id}`).create({ at: FieldValue.serverTimestamp() });
+        return true;
+      } catch (err) {
+        // ALREADY_EXISTS (6): this change was already sent. Anything else retries.
+        if ((err as { code?: number }).code === 6) return false;
+        throw err;
+      }
+    },
+    async send(messages) {
+      const res = await getMessaging().sendEach(messages);
+      return res.responses.map(r => ({ success: r.success, error: r.error ? { code: r.error.code } : undefined }));
+    },
+    async deleteSubscription(id) {
+      await db.doc(`pushSubscriptions/${id}`).delete();
+    },
+    timeZone: ORG.timezone,
+    publicUrl: ORG.publicUrl,
+    icon: ORG.icons.icon192,
+    now: () => new Date(),
+  };
+}
+export const pushOnEventChange = firestore
+  .document('events/{eventId}')
+  .onUpdate(async (change, context) => {
+    const eventId = context.params.eventId as string;
+    const after = change.after.data() as PushEventLike;
+    const outcome = await handleEventChange(eventId, change.before.data() as PushEventLike, after, memberPushDeps(eventId, after));
+    // Counts only: never a token, never a name.
+    if (outcome.kind === 'sent') {
+      console.log(`pushOnEventChange: ${outcome.recipients} player device(s), ${outcome.sent} sent, `
+        + `${outcome.failed} failed, ${outcome.removed} dead token(s) removed`);
+    }
+  });
 
 // Hub ⇄ Google Sheet tabs (#aiso-personnel steps 3 and 4, sheetPush.ts): only
 // tabs registered in sheetLinks sync. Any write to the paid roster runs a pass

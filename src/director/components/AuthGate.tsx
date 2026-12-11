@@ -9,6 +9,7 @@ import type { User, UserCredential } from 'firebase/auth';
 import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
 import { forgetStaffDevice, markStaffDevice } from '../firestoreCache';
 import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
+import { turnOffMemberAlerts } from '../member/memberPush';
 import { Link } from 'react-router';
 import { db, isFirebaseConfigured } from '../firebase';
 import { auth } from '../firebaseAuth';
@@ -113,12 +114,13 @@ export function AuthGate({ children }: Props) {
 
   useEffect(() => {
     if (!auth) { setUser(null); return; }
-    // Personnel orgs: a signed-out device keeps no parts (#parts-reader),
-    // however the session ended; the Sign out button clears first, this
-    // catches the rest. Chosen at build time so the school's bundle is unchanged.
+    // Personnel orgs: a signed-out device keeps no parts (#parts-reader)
+    // and hears no player's alerts (#player-push), however the session ended;
+    // the Sign out button turns alerts off first, this catches the rest.
+    // Chosen at build time so the school's bundle is unchanged.
     return onAuthStateChanged(auth, __ORG_PERSONNEL__ ? u => {
       setUser(u);
-      if (!u) void clearParts();
+      if (!u) { void clearParts(); turnOffMemberAlerts().catch(() => {}); }
     } : u => setUser(u));
   }, []);
 
@@ -465,6 +467,11 @@ export function AuthGate({ children }: Props) {
     }
     clearCurrentDirector();
     try {
+      // A player's alerts go off while the Hub can still be reached: the
+      // reload below would drop a delete still in flight (#player-push).
+      // ponytail: with no signal it gives up after 4 s; the device keeps the
+      // record's id, and the auth listener above deletes it on the next open.
+      if (__ORG_PERSONNEL__) await Promise.race([turnOffMemberAlerts().catch(() => {}), new Promise(r => { setTimeout(r, 4000); })]);
       await signOut(auth);
       if (db) {
         await terminate(db);

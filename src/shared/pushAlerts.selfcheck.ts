@@ -12,6 +12,12 @@
  *      family clause is gated on the switch, the switch reads `== true`, and
  *      only Owner/Director may flip it.
  *   6. Subscriptions are never readable by a client.
+ *   7. A player's phone (#player-push, AISO only): the member clause is in
+ *      the GENERATED firestore.aiso.rules and nowhere in the school's rules;
+ *      it is the signed-in player's own (isMemberOf), exactly
+ *      MEMBER_SUB_KEYS, at its token's hash, with no read and no update. The
+ *      player page never offers it in Musician view, and Sign out turns it
+ *      off before the session ends.
  * (The CSP's FCM origins are pinned by scripts/csp.selfcheck.mjs, which needs
  * the built index.html.)
  */
@@ -19,13 +25,14 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import {
-  FAMILY_SUB_KEYS, STAFF_SUB_KEYS, buildPushPayload, changeFingerprint, isSubscriptionDocId,
+  FAMILY_SUB_KEYS, MEMBER_SUB_KEYS, STAFF_SUB_KEYS, buildPushPayload, changeFingerprint, isSubscriptionDocId,
   pushWorthy, subscriptionDocId, subscriptionReaches, todayInZone,
   type PushEventLike,
 } from './pushAlerts.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rules = readFileSync(resolve(here, '../../firestore.rules'), 'utf8');
+const aisoRules = readFileSync(resolve(here, '../../firestore.aiso.rules'), 'utf8');
 
 let failures = 0;
 function check(cond: unknown, msg: string) {
@@ -33,14 +40,14 @@ function check(cond: unknown, msg: string) {
 }
 
 /** The body of `function name(...) { ... }` or `match /path { ... }` in the rules. */
-function block(header: RegExp): string {
-  const m = header.exec(rules);
+function block(header: RegExp, text: string = rules): string {
+  const m = header.exec(text);
   if (!m) return '';
   let depth = 0;
   let start = -1;
-  for (let i = m.index + m[0].length; i < rules.length; i++) {
-    if (rules[i] === '{') { if (depth++ === 0) start = i; }
-    else if (rules[i] === '}') { if (--depth === 0) return rules.slice(start, i + 1); }
+  for (let i = m.index + m[0].length; i < text.length; i++) {
+    if (text[i] === '{') { if (depth++ === 0) start = i; }
+    else if (text[i] === '}') { if (--depth === 0) return text.slice(start, i + 1); }
   }
   return '';
 }
@@ -104,6 +111,31 @@ check(/allow read: if false;/.test(subs), 'pushSubscriptions: allow read: if fal
 check(!/allow (get|list|read)[^;]*if (true|isStaff|isKnownRole|signedIn)/.test(subs),
   'no role may read pushSubscriptions');
 
+/* ── 7. A player's phone (#player-push, AISO only) ───────────────────── */
+check(!/pushMemberSub/.test(rules), "the school's firestore.rules has no member clause (gate-rules.mjs adds it for AISO)");
+const memberFn = block(/function pushMemberSub\(/, aisoRules);
+const memberKeys = [...MEMBER_SUB_KEYS].sort();
+check(memberFn, 'firestore.aiso.rules has pushMemberSub() (run node scripts/gate-rules.mjs)');
+check(JSON.stringify(hasOnlyList(memberFn)) === JSON.stringify(memberKeys),
+  `player hasOnly matches MEMBER_SUB_KEYS (rules: ${hasOnlyList(memberFn)})`);
+check(JSON.stringify(hasAllList(memberFn)) === JSON.stringify(memberKeys), 'player hasAll matches MEMBER_SUB_KEYS (exact key set)');
+check(/isMemberOf\(d\.personnelId\)/.test(memberFn) && /d\.personnelId\.size\(\) > 0/.test(memberFn),
+  "a player's device names their OWN roster row (isMemberOf: an honoured, tied sign-in)");
+check(/hashing\.sha256\(d\.token\)\.toHexString\(\)\.lower\(\) == subId/.test(memberFn) && /d\.token\.size\(\) <= 4096/.test(memberFn),
+  "a player's device sits at its own token's hash, and the token is bounded");
+const aisoSubs = block(/match \/pushSubscriptions\/\{subId\}/, aisoRules);
+check(/allow create: if pushMemberSub\(subId\) \|\| pushStaffSub\(subId\) \|\| pushFamilySub\(subId\);/.test(aisoSubs),
+  'AISO: a player may create their device, checked first');
+check(/allow read: if false;/.test(aisoSubs) && !/allow update:[^;]*pushMemberSub/.test(aisoSubs),
+  'AISO: a player reads no device and updates none (turning on again is a delete + create)');
+{
+  const src = (f: string) => readFileSync(resolve(here, '..', f), 'utf8');
+  check(/\{!preview && view && personnelId && \(\s*<MemberAlerts\b/.test(src('director/member/MemberApp.tsx')),
+    'the player page offers alerts, never in Musician view (staff must not sign their phone up as a player)');
+  check(/if \(__ORG_PERSONNEL__\) await Promise\.race\(\[turnOffMemberAlerts\(\)[\s\S]{0,120}\]\);\s*await signOut\(auth\);/.test(src('director/components/AuthGate.tsx')),
+    'Sign out turns a player\'s alerts off before the session ends');
+}
+
 /* ── 3. Reach ──────────────────────────────────────────────────────────── */
 const symphony = { scope: 'groups' as const, ensembleIds: ['sym'] };
 const jazz = { scope: 'groups' as const, ensembleIds: ['jazz', 'combo'] };
@@ -165,10 +197,11 @@ check(id === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
 check(isSubscriptionDocId(id) && !isSubscriptionDocId('../students/x'), 'doc id shape');
 
 // ── No dead doors on a personnel build (INFO-11) ─────────────────────────
-// A personnel org deploys functions (sign-in) but no push sender, builds no
-// feed files and deploys no staffFeed. Offering Phone alerts, Subscribe,
-// Changes only, My calendar or "+ My calendar" there is a promise nothing
-// keeps: staff believe a same-day change reaches them, and it never does.
+// A personnel org's push sender reaches PLAYERS only (#player-push), and it
+// builds no feed files and deploys no staffFeed. Offering staff Phone alerts,
+// Subscribe, Changes only, My calendar or "+ My calendar" there is a promise
+// nothing keeps: staff believe a same-day change reaches them, and it never
+// does.
 {
   const src = (f: string) => readFileSync(resolve(here, '..', f), 'utf8');
   check(/if \(!__ORG_SERVER_FUNCTIONS__ \|\| __ORG_PERSONNEL__\) return null;/.test(src('director/components/PushAlertsPanel.tsx')),

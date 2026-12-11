@@ -10,9 +10,15 @@
  *   • a token FCM calls dead is deleted; a transient failure is not;
  *   • a change on another day, or one with no note, sends nothing;
  *   • with alerts closed to families, only staff devices are sent to.
+ *   • a PLAYER's phone (#player-push, personnel orgs) hears a change to a
+ *     service that calls them, by the player page's own answer (calledIds
+ *     given the events, over the contracts a player can see), and nothing
+ *     else: no name, no pay, never another player's change.
  */
 import { handleEventChange, sendTestAlert, type FcmMessage, type PushDeps, type SendResult } from './pushSend.ts';
+import { memberDevices, playersCalled } from './memberPush.ts';
 import type { PushEventLike, PushSubscriptionDoc } from '../../src/shared/pushAlerts.ts';
+import type { CalendarEvent } from '../../src/director/types.ts';
 
 let failures = 0;
 function check(cond: unknown, msg: string) {
@@ -149,14 +155,70 @@ const cancelled = {
   check(r.ok && h.sent.length === 1 && h.sent[0].data.title === 'Alerta de prueba', 'test alert, in the device language');
 }
 
-/* Every org that shows the Phone alerts panel deploys the senders. AISO's
-   bundle (personnelIndex.ts) once left them out: the panel turned alerts on
-   and the test alert hit a 404 on aisymphony-hub. */
+/* Players (#player-push). One concert today and its rehearsal this morning;
+   one contract per player, every way a contract can call (or not). */
+{
+  const today = '2026-11-03';
+  const concert = { id: 'k1', date: today, type: 'Concert', title: 'Fall Concert', ensembleIds: ['orch'], status: 'Scheduled' } as CalendarEvent;
+  const rehearsal = { id: 'r1', date: today, type: 'Rehearsal', ensembleIds: ['orch'], status: 'Scheduled' } as CalendarEvent;
+  const later = { id: 'k2', date: '2026-12-01', type: 'Concert', ensembleIds: ['orch'], status: 'Scheduled' } as CalendarEvent;
+  const events = [concert, rehearsal, later];
+  const pay = { baseRateCents: 25000, personnelName: 'Sam Paidwell', lineItems: [{ label: 'Cartage', amountCents: 4000 }] };
+  const contracts = [
+    { personnelId: 'named', status: 'Sent', eventIds: ['k1'], ...pay },      // names the concert
+    { personnelId: 'season', status: 'Signed', ensembleIds: ['orch'] },     // a season contract
+    { personnelId: 'draft', status: 'Draft', eventIds: ['k1'] },            // never sent: the player sees nothing
+    { personnelId: 'void', status: 'Void', eventIds: ['k1'] },
+    { personnelId: 'other', status: 'Signed', eventIds: ['k2'] },           // another concert only
+  ];
+  const calledK1 = playersCalled(contracts, concert, events);
+  check(JSON.stringify([...calledK1].sort()) === JSON.stringify(['named', 'season']),
+    `the concert calls its named and season players, not a Draft or Void one (got ${[...calledK1]})`);
+  const calledCancelled = playersCalled(contracts, { ...concert, status: 'Cancelled' } as CalendarEvent, events);
+  check(JSON.stringify([...calledCancelled].sort()) === JSON.stringify(['named', 'season']),
+    'a CANCELLED service still reaches the players it called (the trigger hands over the event as changed)');
+  const calledR1 = playersCalled(contracts, rehearsal, events);
+  check(calledR1.has('named') && calledR1.has('season') && !calledR1.has('other') && !calledR1.has('draft'),
+    `a concert's contract calls its player to that morning's rehearsal, given the events (got ${[...calledR1]})`);
+
+  const raw = [
+    { id: 'p-named', data: { token: 'tok-named', personnelId: 'named', createdAt: 1, updatedAt: 1 } },
+    { id: 'p-season', data: { token: 'tok-season', personnelId: 'season', createdAt: 1, updatedAt: 1 } },
+    { id: 'p-draft', data: { token: 'tok-draft', personnelId: 'draft', createdAt: 1, updatedAt: 1 } },
+    { id: 'p-other', data: { token: 'tok-other', personnelId: 'other', createdAt: 1, updatedAt: 1 } },
+    sub('staff', [], 'en', 'all', 'director@example.org'),
+    sub('family', []),
+  ] as unknown as { id: string; data: Record<string, unknown> }[];
+  check(JSON.stringify(memberDevices(raw, calledK1).map(d => d.id)) === JSON.stringify(['p-named', 'p-season']),
+    'only the called players\' devices: never another player\'s, a staff device or a family device');
+
+  const h = harness();
+  const deps: PushDeps = { ...h.deps, familiesOpen: async () => true, listSubscriptions: async () => memberDevices(raw, calledK1) };
+  const r = await handleEventChange('k1', concert, { ...concert, status: 'Cancelled', changeNote: 'Cancelled: snow' } as PushEventLike, deps);
+  const tokens = h.sent.map(m => m.token).sort();
+  check(r.kind === 'sent' && JSON.stringify(tokens) === JSON.stringify(['tok-named', 'tok-season']),
+    `a cancelled concert today buzzes exactly its players (got ${tokens.join(',')})`);
+  const words = JSON.stringify(h.sent.map(m => m.data)); // the token is the address, not the words
+  check(!/Paidwell|25000|250\.00|Cartage|4000|named|season/.test(words), 'no name, no pay and no roster id in a player\'s alert');
+  check(h.sent.every(m => m.data.title === 'Fall Concert' && m.data.body === 'Today: Cancelled: snow'),
+    'a player\'s alert is the event\'s title and the change note');
+  const n = h.sent.length;
+  const again = await handleEventChange('k1', concert, { ...concert, status: 'Cancelled', changeNote: 'Cancelled: snow' } as PushEventLike, deps);
+  check(again.kind === 'skipped' && h.sent.length === n, 'a player\'s alert is sent once');
+}
+
+/* AISO's bundle (personnelIndex.ts): its pushOnEventChange is the players'
+   sender (handleEventChange over memberDevices / playersCalled, across the
+   player page's window, callsUntil); the staff test alert stays re-exported. */
 {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('./personnelIndex.ts', import.meta.url), 'utf8');
-  check(/export\s*\{[^}]*\bpushOnEventChange\b[^}]*\bpushTestAlert\b[^}]*\}\s*from\s*'\.\/index\.ts'/.test(src),
-    'personnelIndex.ts exports pushOnEventChange and pushTestAlert');
+  check(/export\s*\{\s*pushTestAlert\s*\}\s*from\s*'\.\/index\.ts'/.test(src), 'personnelIndex.ts exports pushTestAlert');
+  check(!/export\s*\{[^}]*\bpushOnEventChange\b[^}]*\}\s*from/.test(src), "personnelIndex.ts does not re-export the school's sender");
+  check(/export const pushOnEventChange = firestore\s*\.document\('events\/\{eventId\}'\)\s*\.onUpdate\([\s\S]{0,400}handleEventChange\([\s\S]{0,120}memberPushDeps\(/.test(src),
+    'personnelIndex.ts: pushOnEventChange sends through handleEventChange with the players\' reach');
+  check(/playersCalled\(/.test(src) && /memberDevices\(/.test(src) && /callsUntil\(today\)/.test(src),
+    "the players' reach is calledIds over the player page's own window");
 }
 
 if (failures > 0) {

@@ -81,7 +81,9 @@ async function swRegistration(): Promise<ServiceWorkerRegistration> {
   return Promise.race([ready, timeout]);
 }
 
-async function fcmToken(): Promise<string> {
+/** This device's FCM token, against the app's own service worker. Also the
+ *  player page's (member/memberPush.ts, #player-push). */
+export async function fcmToken(): Promise<string> {
   if (!app) throw new Error('not-configured');
   const { getMessaging, getToken, isSupported } = await import('./fcmLazy');
   if (!(await isSupported())) throw new Error('unsupported');
