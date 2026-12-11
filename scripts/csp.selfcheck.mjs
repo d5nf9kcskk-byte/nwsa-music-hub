@@ -166,6 +166,26 @@ if (readerShipped) {
   fail('connect-src carries reCAPTCHA but no personnel chunk was built: a school org\'s policy must not change');
 }
 
+// The school's material stays off a personnel org's site (keyed on the same
+// built chunk). The orchestra's dist once carried the school's field-trip
+// form, its staff's work addresses and phones, its What's New history and its
+// name. Each is folded out at build time now (buildOnlyAssets, and the
+// __ORG_PERSONNEL__ folds in whatsNew.ts, staffMdcContacts.ts,
+// collegeClasses.ts, masterclassSections.ts, whimsy.ts and main.tsx); this
+// fails the deploy if one comes back.
+if (readerShipped) {
+  const SCHOOL = /new world|fillmore|freedom tower|@mdc\.edu|mymdc|gilman|mounger|gasior|fleischman|epstein|cambage|cowler|marcano|juan pe(n|ñ)a/i;
+  const walk = d => readdirSync(d, { withFileTypes: true })
+    .flatMap(e => (e.isDirectory() ? walk(new URL(`${e.name}/`, d)) : [new URL(e.name, d)]));
+  for (const f of walk(dist(''))) {
+    const name = f.pathname.split('/dist/')[1];
+    if (/^field-trip-/.test(name)) fail(`${name} is a school form and ships on a personnel site: list it in the school's assets or buildOnlyAssets`);
+    if (!/\.(js|mjs|html|css|json|webmanifest|svg|txt)$/.test(name)) continue;
+    const hit = readFileSync(f, 'utf8').match(SCHOOL);
+    if (hit) fail(`${name} carries school material ("${hit[0]}") on a personnel site`);
+  }
+}
+
 // Guards that must not erode.
 if (!directives["object-src"]?.includes("'none'")) fail("object-src must stay 'none'");
 if (!directives["base-uri"]?.includes("'self'")) fail("base-uri must stay 'self'");

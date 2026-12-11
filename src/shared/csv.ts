@@ -36,3 +36,28 @@ export function csvEscape(v: unknown): string {
   const safe = FORMULA_LEAD.test(s) ? `'${s}` : s;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
+
+/** A signed amount ("-40.00", "1,200.50"). */
+const PLAIN_NUMBER = /^[+-]?\d[\d,]*(\.\d+)?$/;
+/** A pay handle ("@name") or a phone number ("+44 20 7946 0958"). Letters
+ *  only after the @ and no brackets there, digits only after the +, so
+ *  neither can call a function. */
+const HANDLE_OR_PHONE = /^(@[\w.-]+|\+[\d ()-]+)$/;
+
+/**
+ * csvEscape for files that carry money, pay handles and phone numbers (the
+ * personnel exports, a personnel org's form export). The apostrophe there
+ * turned an overpaid balance (-40.00) into text that drops out of a column's
+ * total, and printed itself in front of every Venmo name and +44 phone in
+ * some apps. Those three shapes cannot run anything, so they pass: a number
+ * stays bare and is read as a number; a handle or a phone goes in quotes,
+ * which an importer that honours quotes keeps as text. Anything else is
+ * guarded exactly as csvEscape guards it, so `=HYPERLINK(...)`,
+ * `+cmd|...` and `@SUM(A1)` still arrive as text.
+ */
+export function csvValueEscape(v: unknown): string {
+  const s = v == null ? '' : String(v);
+  if (PLAIN_NUMBER.test(s) && !s.includes(',')) return s;
+  if (PLAIN_NUMBER.test(s) || HANDLE_OR_PHONE.test(s)) return `"${s}"`;
+  return csvEscape(s);
+}

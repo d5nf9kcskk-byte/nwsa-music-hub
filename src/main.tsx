@@ -148,8 +148,9 @@ const router = createBrowserRouter(
         // Concerts a group must attend without playing (#required-audience).
         { path: 'required-concerts', element: __ORG_PERSONNEL__ ? HOME : <RequiredConcertsPage /> },
         // Campus map is NWSA-only (hardcoded MDC Wolfson buildings) — other
-        // orgs drop the route entirely (#org-config).
-        ...(ORG.features.campusMap ? [{ path: 'map', element: <CampusMap /> }] : []),
+        // orgs drop the route entirely (#org-config). A personnel build drops
+        // the component too, so its words leave the bundle.
+        ...(__ORG_PERSONNEL__ ? [] : ORG.features.campusMap ? [{ path: 'map', element: <CampusMap /> }] : []),
         // Parent→admin contact form (#parent-messages) — org-gated.
         ...(ORG.features.contactForm ? [{ path: 'contact', element: <PublicContact /> }] : []),
         // Rehearsal absence / early dismissal report (#absence-report) —

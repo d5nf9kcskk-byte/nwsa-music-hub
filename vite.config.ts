@@ -300,7 +300,7 @@ function orgStatics(): Plugin {
         const other: OrgConfig = JSON.parse(
           readFileSync(resolve(ROOT, 'config', 'orgs', file), 'utf8'),
         );
-        for (const asset of other.assets) {
+        for (const asset of [...other.assets, ...(other.buildOnlyAssets ?? [])]) {
           if (ORG.assets.includes(asset)) continue; // shared asset
           const p = resolve(ROOT, 'dist', asset);
           if (existsSync(p)) rmSync(p);
@@ -332,7 +332,9 @@ export default defineConfig(({ mode }) => {
   return {
   base: BASE,
   define: {
-    __ORG_CONFIG__: JSON.stringify(ORG),
+    // `buildOnlyAssets` is the prune list's alone (see OrgConfig), so it is
+    // left out here and adding a file to it changes no bundle.
+    __ORG_CONFIG__: JSON.stringify(ORG, (k, v) => (k === 'buildOnlyAssets' ? undefined : v)),
     // ORG.features.personnel again, as a BARE boolean literal: the bundler
     // does not constant-fold member reads off the __ORG_CONFIG__ object, so
     // gating the personnel chunk on `ORG.features.personnel` shipped the
