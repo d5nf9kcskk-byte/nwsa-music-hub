@@ -66,6 +66,7 @@ await adminDb.doc('personnel/p2').set({ name: 'Lee Example', status: 'Contracted
 await adminDb.doc('personnelContacts/p1').set({ email: 'sam@example.test', payMethod: 'zelle', payHandle: '555-010-0100' });
 await adminDb.doc('payments/pay1').set({ contractId: 'c1', personnelId: 'p1', amountCents: 10000, paidOn: '2027-01-03', method: 'zelle' });
 await adminDb.doc('contracts/c1').set({ personnelId: 'p1', personnelName: 'Sam Example', category: 'chair', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Draft' });
+await adminDb.doc('contracts/c3').set({ personnelId: 'p1', personnelName: 'Sam Example', category: 'chair', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed', signature: 'Sam Example', signedAt: 1 });
 await adminDb.doc('contracts/c2').set({ personnelId: 'p2', personnelName: 'Lee Example', category: 'chair', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Draft' });
 await adminDb.doc('events/e1').set({ title: 'New Year Concert', type: 'Concert', date: '2027-01-03', pieceIds: [] });
 await adminDb.doc('repertoire/r1').set({ title: 'Demo Overture' });
@@ -136,10 +137,11 @@ await expect('librarian uploads a part (the ingest is the only writer)', 'deny',
 await expect('personnel reads a contact doc', 'allow', get('personnel', 'personnelContacts/p1'));
 await expect('personnel edits payHandle', 'allow', set('personnel', 'personnelContacts/p1', { payMethod: 'venmo', payHandle: '@sam-example' }));
 await expect('personnel lists payments', 'allow', list('personnel', 'payments'));
-await expect('personnel records a payment, with its record', 'allow', payWithRecord('personnel', 'pay2', { contractId: 'c1', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
+await expect('personnel cannot record a payment on a draft', 'deny', payWithRecord('personnel', 'pay4', { contractId: 'c2', personnelId: 'p2', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
+await expect('personnel records a payment, with its record', 'allow', payWithRecord('personnel', 'pay2', { contractId: 'c3', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
 await expect('personnel reads the payment records', 'allow', get('personnel', 'paymentLog/L-pay2'));
 await expect('librarian reads the payment records', 'deny', get('librarian', 'paymentLog/L-pay2'));
-await expect('librarian records a payment, with its record', 'deny', payWithRecord('librarian', 'pay3', { contractId: 'c1', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
+await expect('librarian records a payment, with its record', 'deny', payWithRecord('librarian', 'pay3', { contractId: 'c3', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
 await expect('player reads the payment records', 'deny', get('player', 'paymentLog/L-pay2'));
 await expect('personnel edits the roster', 'allow', set('personnel', 'personnel/p1', { name: 'Sam Example', status: 'Contracted', seat: '2' }));
 await expect('personnel reads a contract', 'allow', get('personnel', 'contracts/c1'));

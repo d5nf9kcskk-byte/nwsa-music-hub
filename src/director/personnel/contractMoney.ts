@@ -118,6 +118,14 @@ export function payState(c: Pick<Contract, 'baseRateCents' | 'baseRateBasis' | '
 export const payableCents = (cents: number | null | undefined): cents is number =>
   typeof cents === 'number' && Number.isInteger(cents) && cents > 0;
 
+/** A real calendar date written YYYY-MM-DD, the rules' `calendarDate`: a
+ *  round trip through Date refuses February 30th and April 31st. */
+export function paidOnOk(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
 /** A payment as stored, without its id. */
 export type PaymentData = Omit<Payment, 'id'>;
 

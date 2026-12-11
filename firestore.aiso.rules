@@ -1735,6 +1735,21 @@ service cloud.firestore {
     // (#contract-steps) Where a contract may go from where it is, and what
     // each step may change (the lifecycle described above /contracts).
     function contractStepOk(from, to, changed) {
+      return contractStampsOk(from, to, changed)
+        && contractMoveOk(from, to, changed);
+    }
+    // The step's own stamps: a void carries when and by whom, and so does the
+    // step from Draft to Sent. No other step writes either pair.
+    function contractStampsOk(from, to, changed) {
+      let d = request.resource.data;
+      return (from != 'Void' && to == 'Void'
+          ? d.voidedAt is number && d.voidedBy is string && d.voidedBy.size() <= 254
+          : !changed.hasAny(['voidedAt', 'voidedBy']))
+        && (from == 'Draft' && to == 'Sent'
+          ? d.sentAt is number && d.sentBy is string && d.sentBy.size() <= 254
+          : !changed.hasAny(['sentAt', 'sentBy']));
+    }
+    function contractMoveOk(from, to, changed) {
       return (from in ['Draft', 'Sent']
           && ((to in ['Draft', 'Sent', 'Void'] && !(from == 'Sent' && to == 'Draft')
                && !changed.hasAny(['signature', 'signedAt', 'recordedBy', 'countersignedBy', 'countersignedAt']))
@@ -1775,6 +1790,9 @@ service cloud.firestore {
     //   • Signing (Draft/Sent → Signed) needs the typed signature, its time,
     //     and `recordedBy`, the address of the staff member recording it,
     //     from their own sign-in.
+    //   • The step from Draft to Sent carries `sentAt` and `sentBy`, and a
+    //     void carries `voidedAt` and `voidedBy` (contractStampsOk). No other
+    //     step writes either pair.
     //   • Signed/Countersigned — the agreed terms (rate, line items, dates,
     //     prose) are FROZEN. Only the lifecycle fields may move, and status
     //     only forward or to Void — no un-signing, and no quiet edit of a
@@ -1795,7 +1813,7 @@ service cloud.firestore {
       allow create: if isPayroll() && contractShapeOk()
         && request.resource.data.status in ['Draft', 'Sent']
         && !request.resource.data.keys().hasAny(['acceptedBy', 'signature', 'signedAt', 'recordedBy',
-             'countersignedBy', 'countersignedAt', 'voidedAt', 'voidedBy']);
+             'countersignedBy', 'countersignedAt', 'sentAt', 'sentBy', 'voidedAt', 'voidedBy']);
       allow update: if isPayroll() && contractShapeOk()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['acceptedBy'])
         && contractStepOk(resource.data.status, request.resource.data.status,
@@ -1908,13 +1926,24 @@ service cloud.firestore {
         && d.personnelId == payment.personnelId;
     }
 
+    // A real calendar date written YYYY-MM-DD: no 13th month, no April 31st,
+    // and no February 30th (February 29th is allowed in any year).
+    function calendarDate(s) {
+      return s is string
+        && s.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && !(s.matches('^.{5}(04|06|09|11)-31$') || s.matches('^.{5}02-3[01]$'));
+    }
+
     // Money paid against a contract (`Payment` in types.ts). Its own
     // collection because a signed contract's terms are frozen above and
     // "paid" keeps moving after signing. Owner/Director only, like every
     // #personnel sibling; no public mirror. `amountCents is int` for the same
     // reason as baseRateCents, and more than nothing: a refund is not a
     // payment (owner's call, Dec 2026). At most $100,000, and `paidOn` is a
-    // calendar date written YYYY-MM-DD. `reference` is a confirmation or check
+    // calendar date written YYYY-MM-DD. A payment is made or changed only
+    // against a Signed or Countersigned contract (takesPayment() in
+    // contractMoney.ts); taking one back is allowed whatever the contract's
+    // status, so an undo always works. `reference` is a confirmation or check
     // number: there is no key an account number could ride in on besides free
     // text, so it is capped short. Delete is how a mistaken "Mark paid" is
     // taken back.
@@ -1933,12 +1962,13 @@ service cloud.firestore {
            ])
         && paymentRecorded(doc, request.resource.data.get('logId', ''))
         && request.resource.data.contractId is string
+        && get(/databases/$(database)/documents/contracts/$(request.resource.data.contractId)).data.status
+             in ['Signed', 'Countersigned']
         && request.resource.data.personnelId is string
         && request.resource.data.amountCents is int
         && request.resource.data.amountCents > 0
         && request.resource.data.amountCents <= 10000000
-        && request.resource.data.paidOn is string
-        && request.resource.data.paidOn.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && calendarDate(request.resource.data.paidOn)
         && request.resource.data.method in ['zelle', 'venmo', 'paypal', 'check']
         && (!('reference' in request.resource.data)
             || (request.resource.data.reference is string && request.resource.data.reference.size() <= 60))

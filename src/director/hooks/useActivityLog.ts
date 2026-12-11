@@ -3,6 +3,7 @@ import { addDoc, collection, limit, onSnapshot, orderBy, query } from 'firebase/
 import { db } from '../firebase';
 import { currentDirectorEmail, currentDirectorName, currentDirectorRole, currentDirectorRoles } from '../currentDirector';
 import type { DirectorRole } from './useDirectors';
+import { clipLogText, LOG_DETAIL_MAX, LOG_NAME_MAX } from '../logText';
 
 /**
  * Activity log (#activity-log): one entry per notable action a signed-in
@@ -55,12 +56,12 @@ export function recordActivity(action: string, detail?: string) {
   const name = currentDirectorName();
   addDoc(collection(db, 'activityLog'), {
     email,
-    ...(name ? { name } : {}),
+    ...(name ? { name: clipLogText(name, LOG_NAME_MAX) } : {}),
     // A player's entry claims 'member', the role the rules check it against
     // (personnel builds only; folds away in the school's build).
     role: __ORG_PERSONNEL__ && (currentDirectorRoles() as string[]).includes('member') ? 'member' : currentDirectorRole(),
     action,
-    ...(detail ? { detail } : {}),
+    ...(detail ? { detail: clipLogText(detail, LOG_DETAIL_MAX) } : {}),
     at: now,
   }).catch(() => { /* audit trail is best-effort */ });
 }

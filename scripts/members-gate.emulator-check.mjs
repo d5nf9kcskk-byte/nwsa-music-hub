@@ -152,6 +152,8 @@ await expect('player cannot log under another address', 'deny', log('player', 'a
 await expect('nobody logs as a player', 'deny', log('nobody', 'activityLog', { action: 'member.open', role: 'member' }));
 await expect('owner records an action', 'allow', log('owner', 'activityLog', { action: 'personnel.view', detail: 'x'.repeat(500), name: 'x'.repeat(300) }));
 await expect('owner leaves a sign-in receipt', 'allow', log('owner', 'loginEvents', { name: 'x'.repeat(300) }));
+await expect('owner records a 500-character detail written with accents', 'allow', log('owner', 'activityLog', { action: 'personnel.view', detail: '\u00e9'.repeat(500) }));
+await expect('owner cannot log as a player', 'deny', log('owner', 'activityLog', { action: 'member.open', role: 'member' }));
 for (const [what, bad] of [['a 501-character detail', { detail: 'x'.repeat(501) }], ['a detail that is not text', { detail: 5 }],
   ['a 301-character name', { name: 'x'.repeat(301) }], ['a 101-character action', { action: 'x'.repeat(101) }], ['an empty action', { action: '' }]]) {
   await expect(`owner cannot log ${what}`, 'deny', log('owner', 'activityLog', { action: 'personnel.view', ...bad }));

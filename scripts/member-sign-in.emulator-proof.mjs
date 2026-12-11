@@ -213,6 +213,7 @@ await expect('the player cannot write the sign-in log', 'deny', () => setDoc(doc
 await expect('the player\'s opening of their page reaches the activity log', 'allow', () => setDoc(doc(a, 'activityLog', 'a1'), { email: ANA, name: 'Ana Ruiz', role: 'member', action: 'member.open', at: 1 }));
 await expect('the player cannot log as staff', 'deny', () => setDoc(doc(a, 'activityLog', 'a2'), { email: ANA, role: 'director', action: 'member.open', at: 1 }));
 await expect('the player cannot log a 501-character detail', 'deny', () => setDoc(doc(a, 'activityLog', 'a3'), { email: ANA, role: 'member', action: 'part.open', detail: 'x'.repeat(501), at: 1 }));
+await expect('a director cannot log as a player', 'deny', () => setDoc(doc(staff.director.db, 'activityLog', 'a4'), { email: 'director@orchestra.test', role: 'member', action: 'member.open', at: 1 }));
 await expect('the player reads the public schedule like anyone', 'allow', () => getDoc(doc(a, 'events', 'e1')));
 await expect('the player cannot open a part straight from Storage (#parts-guard)', 'deny', () => getBytes(ref(ana.st, 'members/parts/demo-piece/Violins I v2.pdf')));
 await expect('the player cannot list a piece\'s parts', 'deny', () => listAll(ref(ana.st, 'members/parts/demo-piece')));

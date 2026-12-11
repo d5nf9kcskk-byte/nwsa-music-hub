@@ -226,6 +226,10 @@ if (readerShipped) {
   // (storage keys, cache names, campus ids), not words anyone reads.
   const SCHOOL_WORDS = /MDCPS|Miami Dade|NWSA/;
   const NO_SERVER = /Phone alerts|Create my private link/;
+  // The public assignment page and its video upload (SubmissionForm,
+  // chunkedUpload.ts): main.tsx sends /assignments home on a personnel org,
+  // and its storage rules take no coursework upload.
+  const NO_UPLOAD = /submissions-parts\//;
   // An orchestra prints its own program, so its program page has no cover
   // (PublicProgram.tsx), and it is English only, so no EN|ES switch (i18n.ts).
   const NOT_HERE = /pub-program-(leadership|mission|partners|wordmark)|pub-lang-btn/;
@@ -244,6 +248,7 @@ if (readerShipped) {
     if (word) fail(`${name} carries the school's name or calendar ("${word[0]}") on a personnel site`);
     const dead = text.match(NO_SERVER);
     if (dead) fail(`${name} carries "${dead[0]}", a panel a personnel org has no server for`);
+    if (NO_UPLOAD.test(text)) fail(`${name} carries the assignment video upload, which a personnel site never offers`);
     const gone = /\.m?js$/.test(name) && text.match(NOT_HERE);
     if (gone) fail(`${name} carries "${gone[0]}": a personnel org's program has no cover and its pages no EN|ES switch`);
     if (MDCPS_DAYS.test(text)) fail(`${name} carries the school's no-school calendar: a personnel build follows none (academicCalendars.ts)`);

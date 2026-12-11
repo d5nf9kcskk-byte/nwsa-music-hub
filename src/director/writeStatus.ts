@@ -123,18 +123,26 @@ let savedFlashUntil = 0;
 const busyListeners = new Set<() => void>();
 function emitBusy() { busyListeners.forEach(l => l()); }
 
+/** What the tray says when the rules refuse a write this copy of the app
+ *  offered: the rules have moved on since the page loaded. The same write
+ *  would be refused again, so the tray offers no Retry. */
+export const OUT_OF_DATE = 'This copy of the Hub is out of date. Reload the page, then try again.';
+
 /**
  * Track a mutation promise: shows "Saving…" while pending, flashes "Saved",
- * and reports a retryable failure to the tray if it rejects.
+ * and reports a retryable failure to the tray if it rejects. With
+ * `refusedMeansReload`, a refusal by the rules (permission-denied) says
+ * OUT_OF_DATE instead, with no Retry.
  */
-export function trackWrite<T>(label: string, run: () => Promise<T>): Promise<T | undefined> {
+export function trackWrite<T>(label: string, run: () => Promise<T>, refusedMeansReload = false): Promise<T | undefined> {
   inFlight++;
   emitBusy();
   return run().then(v => {
     savedFlashUntil = Date.now() + 1500;
     return v;
-  }).catch(() => {
-    reportWriteError(`${label} failed to save`, async () => { await trackWrite(label, run); });
+  }).catch((e: unknown) => {
+    if (refusedMeansReload && (e as { code?: unknown } | null)?.code === 'permission-denied') reportWriteError(OUT_OF_DATE);
+    else reportWriteError(`${label} failed to save`, async () => { await trackWrite(label, run, refusedMeansReload); });
     return undefined;
   }).finally(() => {
     inFlight--;

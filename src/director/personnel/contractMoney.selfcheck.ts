@@ -8,7 +8,7 @@
  * adds, what the contract adds up to, and where it stands on money.
  */
 import { readFileSync } from 'node:fs';
-import { contractTotalCents, deleteRecordId, formatCents, lineItemTotalCents, paidCents, parseCentsInput, payableCents, payMethodChoices, paymentRecord, payState, startingPayMethod, type PaymentData } from './contractMoney.ts';
+import { contractTotalCents, deleteRecordId, formatCents, lineItemTotalCents, paidCents, paidOnOk, parseCentsInput, payableCents, payMethodChoices, paymentRecord, payState, startingPayMethod, type PaymentData } from './contractMoney.ts';
 import { PAY_METHODS } from '../types.ts';
 import type { Contract, ContractLineItem } from '../types.ts';
 
@@ -128,6 +128,42 @@ eq(startingPayMethod(PAY_METHODS, ['check'], undefined), 'check', 'none stored: 
     assert(!src.includes('PAY_METHODS.map('), `${f} offers the org's methods, never the whole list`);
     assert(src.includes('payMethodChoices(PAY_METHODS, ORG.payMethods'), `${f} asks payMethodChoices`);
   }
+}
+
+// ── The day a payment was made: a real date, as the rules' calendarDate ──
+for (const ok of ['2027-01-31', '2028-02-29', '2027-04-30', '2027-12-01']) assert(paidOnOk(ok), `${ok} is a date`);
+for (const no of ['2027-02-30', '2027-02-29', '2027-04-31', '2027-06-31', '2027-09-31', '2027-11-31', '2027-13-01', '2027-00-10', '2027-1-5', '01/03/2027', '']) {
+  assert(!paidOnOk(no), `${no || 'blank'} is refused`);
+}
+{
+  // The rules may accept February 29th in any year; past that, a date the
+  // screen takes is one the rules take, and one the screen refuses they refuse.
+  const rules = readFileSync(new URL('../../../firestore.rules', import.meta.url), 'utf8');
+  const fn = rules.match(/function calendarDate\(s\) \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+  const [shape, ...short] = [...fn.matchAll(/s\.matches\('([^']+)'\)/g)].map(m => new RegExp(m[1]));
+  assert(shape && short.length === 2, 'calendarDate reads a shape and two short-month patterns');
+  const ruled = (d: string) => shape.test(d) && !short.some(r => r.test(d));
+  for (const y of ['2027', '2028']) for (let m = 0; m <= 13; m++) for (let day = 0; day <= 32; day++) {
+    const d = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const leapless = d === '2027-02-29';
+    assert(leapless ? ruled(d) && !paidOnOk(d) : ruled(d) === paidOnOk(d), `${d}: rules and screen agree`);
+  }
+  assert(readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8').includes('const bad = !payableCents(typed) || !paidOnOk(paidOn);'),
+    'Mark paid asks paidOnOk before it records a date');
+}
+
+// ── A contract write the rules refuse: reload, never Retry ──
+{
+  const status = readFileSync(new URL('../writeStatus.ts', import.meta.url), 'utf8');
+  assert(status.includes("export const OUT_OF_DATE = 'This copy of the Hub is out of date. Reload the page, then try again.';"), 'the tray words');
+  assert(status.includes("if (refusedMeansReload && (e as { code?: unknown } | null)?.code === 'permission-denied') reportWriteError(OUT_OF_DATE);"),
+    'a refusal by the rules says OUT_OF_DATE and offers no Retry');
+  const hook = readFileSync(new URL('../hooks/useContracts.ts', import.meta.url), 'utf8');
+  assert(hook.includes('const REFUSED_RELOADS = __ORG_PERSONNEL__;'), 'personnel builds only');
+  const writes = hook.match(/trackWrite\(/g)?.length ?? 0;
+  const reloads = hook.match(/, REFUSED_RELOADS\);/g)?.length ?? 0;
+  assert(writes === 7 && reloads === writes, `every contract write asks for the reload words (${reloads} of ${writes})`);
+  assert(!/\bawait (addDoc|updateDoc|deleteDoc)\(/.test(hook), 'no contract write goes around trackWrite');
 }
 
 console.log('contractMoney.selfcheck: ok');
