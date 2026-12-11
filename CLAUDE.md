@@ -1464,15 +1464,29 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   member-read rule let any player list and download every rental part. The
   `memberPart` function (personnelIndex.ts → `functions/src/memberPart.ts`)
   takes `{ path }` with the member's Bearer token, asks `partAllowed()` in
-  `src/shared/memberView.ts` (the same `partsForPlayer()` answer the page
-  shows, on any concert the piece is on, with that concert's extra seats and
-  part changes; the path must be one of the piece's posted parts under
-  `members/parts/<pieceId>/`), and answers the PDF bytes (refused over 9 MB:
-  a 1st gen response is capped at 10 MB). Never a download URL. Staff,
-  including the Musician view preview, keep reading Storage directly. Pinned
-  by `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts` and the
-  member-sign-in emulator proof. Deploy order: functions FIRST, then storage
-  rules, or players lose their parts in between.
+  `src/shared/memberView.ts` (the path must be one of the piece's posted
+  parts under `members/parts/<pieceId>/`), and answers the PDF bytes
+  (refused over 9 MB: a 1st gen response is capped at 10 MB). Never a
+  download URL. Staff, including the Musician view preview, keep reading
+  Storage directly. Pinned by `memberView.selfcheck.ts`,
+  `passwordSetup.selfcheck.ts` and the member-sign-in emulator proof. Deploy
+  order: functions FIRST, then storage rules, or players lose their parts in
+  between.
+  **Only the concerts a player is CALLED to** (Dec 2026). `partAllowed()` is
+  `pieceParts()`, the SAME function MemberApp's "My parts" and each
+  concert's part book call, so the page never lists a part the guard refuses
+  and the guard never serves one the page does not list. Calls are
+  `calledIds(contracts, service, events)` over the player's contracts as
+  `memberView` reads them (Draft and Void call nobody), for events from today
+  to `callsUntil(today)`, less any that is over (`isOver`). Page and function
+  share ONE clock, `orgClock(ORG.timezone)`, never the device's. A piece is
+  on a call when either side links them (its `eventIds` or the call's
+  `pieceIds`). Each called concert is asked on its own, with its own seats,
+  principals and part changes; a part is theirs if it is theirs on any, so a
+  part change governs its own concert only. Rehearsals count only for a
+  piece on no called concert, by the roster seat. No call, no part: there is
+  no roster-seat fallback. `servePart` reads `concertPersonnel` for the
+  called services only (`getAll`).
 - **Parts open in the in-app reader, and a part a player has opened stays on
   the device until sign-out** (#parts-reader). `member/PartReader.tsx`
   (pdf.js legacy, tap thirds / swipe / arrow keys, wake lock taken while open
@@ -1567,6 +1581,10 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     or `countersignedBy`. The signer's name prints first name first
     (`displayName`). Pinned by `contractSheet.selfcheck.tsx` and
     `playerPage.selfcheck.ts`.
+  - **Who to phone on the day** is `ORG.dayOfPhone` (AISO: Cuong Tran, the
+    number in section 4 of the agreement), a tap-to-call line on the Next
+    call card. Org config, so it is public in the site code; an org without
+    it shows nothing.
   - **Sign out asks first** (`signOutQuestion` in `member/playerPage.ts`); the
     player page deletes no parts itself, AuthGate's auth listener does when the
     session ends, so Cancel keeps them. A refused part shows `memberPart`'s own
@@ -1694,6 +1712,19 @@ link itself (steps 3 to 5) is not built yet.
   functions write the proposal; a client may keep or remove it. Pinned in
   `sheetPlan.selfcheck.ts` §15, both sheet emulator proofs and
   `personnel-rules.emulator-check.mjs`.
+- **Only a signed contract takes a payment** (#mark-paid, Dec 2026).
+  `takesPayment()` in `src/director/personnel/contractMoney.ts` (Signed or
+  Countersigned) is the one answer, asked by the card's Pay tab, the
+  contract sheet and the manager's guard behind both. Mark paid asks first
+  (`markPaidQuestion()`: amount, name first name first, method, day) and
+  writes only on Record it; every payment delete asks first
+  (`removePaymentQuestion()`) and deletes only on Remove it. The sheet asks
+  the same predicate: `concertModel()` locks Paid with `UNSIGNED_PAID` on a
+  contract that does not take payment, and `pay()` in `writeHub` refuses one
+  again. On the player page the pay words follow the payments whatever the
+  status, through `payState()`, the one total test. Pinned by
+  `contractSheet.selfcheck.tsx`, `playerPage.selfcheck.ts`,
+  `sheetPlan.selfcheck.ts` §7b and the sheet-push emulator proof 6b.
 - **A call that reaches no player says so** (#reach, Dec 2026).
   `contractReachNote()` / `serviceReachNote()` in `personnel/concertRoster.ts`
   ask `calledIds()` given the events, never a second answer, and both read a
