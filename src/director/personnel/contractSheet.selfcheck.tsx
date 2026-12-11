@@ -250,14 +250,34 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   assert(sent.includes('Signature Date') && !sent.includes('Signed ·'), 'a Sent copy leaves the signature line and a Date blank open');
 }
 
+// ── The printed agreement's money table never changes words (it is the
+// signed document): byte for byte what the sheet printed before the player
+// card shared the table. The staff sheet renders the same table. ──
+{
+  const printed = (c: Contract) => render(c).match(/<table class="contract-comp">[\s\S]*?<\/table>/)?.[0];
+  const signed = { ...BASE, status: 'Signed' } as Contract;
+  const want: [Contract, string][] = [
+    [{ ...signed, lineItems: [{ id: 'd', type: 'Doubling', label: 'Piccolo', amountCents: 2000, basis: 'per-service', quantity: 4 }] },
+      '<table class="contract-comp"><tbody><tr><td>Base — Principal</td><td>$150.00<wbr/>/service</td><td>× 20</td><td>$3,000.00</td></tr><tr><td>Doubling — Piccolo</td><td>$20.00<wbr/>/service</td><td>× 4</td><td>$80.00</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>$3,080.00</td></tr></tfoot></table>'],
+    [{ ...signed, baseRateBasis: 'flat', baseRateCents: 250000, baseRateQuantity: undefined, lineItems: [{ id: 'c', type: 'Cartage', label: 'Harp', amountCents: 7500, basis: 'one-time' }, { id: 'x', type: 'Extra', amountCents: 1000, basis: 'hourly' }] },
+      '<table class="contract-comp"><tbody><tr><td>Base — Principal</td><td>$2,500.00<wbr/></td><td></td><td>$2,500.00</td></tr><tr><td>Cartage — Harp</td><td>$75.00<wbr/></td><td></td><td>$75.00</td></tr><tr><td>Extra</td><td>$10.00<wbr/>/hour</td><td></td><td>—</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>—</td></tr></tfoot></table>'],
+    [{ ...signed, position: undefined, baseRateQuantity: undefined } as unknown as Contract,
+      '<table class="contract-comp"><tbody><tr><td>Base — </td><td>$150.00<wbr/>/service</td><td></td><td>—</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>—</td></tr></tfoot></table>'],
+  ];
+  for (const [c, html] of want) assert(printed(c) === html, `the printed money table is unchanged, got: ${printed(c)}`);
+  const sheetSrc = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
+  assert((sheetSrc.match(/<CompensationTable contract=\{c\} \/>/g) ?? []).length === 2 && !/<CompensationTable[^>]*player/.test(sheetSrc),
+    'the printed sheet and the staff sheet both use the table without the player\'s words');
+}
+
 // ── The player's contract card shows how the money adds up (CONTRACT-11):
-// the staff sheet's own CompensationTable, drawn from what memberHome sends
-// (memberView), never from a wider read. An agreed flat sum is a "Total";
-// anything per service an "Estimated total". No dashes. ──
+// the staff sheet's own CompensationTable with `player`, drawn from what
+// memberHome sends (memberView), never from a wider read. An agreed flat sum
+// is a "Total"; anything per service an "Estimated total". No dashes. ──
 {
   const asPlayer = (c: Contract) => memberView(c.personnelId, undefined, undefined, [{ id: c.id, data: { ...c, notes: 'INTERNAL NOTE' } as unknown as Record<string, unknown> }], [])
     .contracts[0] as unknown as Contract;
-  const table = (c: Contract) => textOf(renderToStaticMarkup(<CompensationTable contract={asPlayer(c)} />));
+  const table = (c: Contract) => textOf(renderToStaticMarkup(<CompensationTable contract={asPlayer(c)} player />));
   const per = table({ ...BASE, status: 'Signed', position: 'Section', baseRateCents: 11000, baseRateQuantity: 4,
     lineItems: [{ id: 'd', type: 'Doubling', label: 'Piccolo', amountCents: 2000, basis: 'per-service', quantity: 4 }] });
   assert(per.includes('Base: Section $110.00/service × 4 $440.00') && per.includes('Doubling: Piccolo $20.00/service × 4 $80.00') && per.includes('Estimated total $520.00'),

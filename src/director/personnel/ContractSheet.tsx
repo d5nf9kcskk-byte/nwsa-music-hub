@@ -137,44 +137,48 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
 }
 
 /** Base-plus-line-items breakdown — one source of arithmetic (contractMoney,
- *  integer cents) rendered identically on screen, on the printed page and on
- *  the player's own contract card (MemberApp, from the `memberHome`
- *  projection: every field it reads is in MEMBER_CONTRACT_KEYS and
- *  MEMBER_LINE_ITEM_KEYS, so it needs nothing more). An agreed flat sum is a
- *  "Total", anything priced by the service, week or hour an "Estimated
- *  total" (isFlatFee). A count not set yet says so. */
-const NOT_SET = 'Not set';
-export function CompensationTable({ contract: c }: { contract: Contract }) {
+ *  integer cents) rendered identically on screen and on the printed page.
+ *  The printed page is the signed agreement, so its words never change
+ *  (pinned byte for byte in contractSheet.selfcheck.tsx).
+ *
+ *  `player`: the player's own contract card (MemberApp, from the
+ *  `memberHome` projection: every field read here is in MEMBER_CONTRACT_KEYS
+ *  and MEMBER_LINE_ITEM_KEYS). Same numbers, plainer words: colons, "Not
+ *  set" for a count not set yet, and "Total" for an agreed flat sum
+ *  (isFlatFee) where anything priced by the service, week or hour stays an
+ *  "Estimated total". */
+export function CompensationTable({ contract: c, player = false }: { contract: Contract; player?: boolean }) {
   const baseTotal = lineItemTotalCents({
     id: 'base', type: 'Base', amountCents: c.baseRateCents,
     basis: c.baseRateBasis, quantity: c.baseRateQuantity,
   });
   const total = contractTotalCents(c);
+  const none = player ? 'Not set' : '—';
   return (
     <table className="contract-comp">
       <tbody>
         <tr>
-          <td>Base{c.position ? `: ${c.position}` : ''}</td>
+          <td>{player ? `Base${c.position ? `: ${c.position}` : ''}` : <>Base — {c.position}</>}</td>
           <td>{formatCents(c.baseRateCents)}<wbr />{basisSuffix(c.baseRateBasis)}</td>
           <td>{c.baseRateQuantity != null ? `× ${c.baseRateQuantity}` : ''}</td>
-          <td>{baseTotal != null ? formatCents(baseTotal) : NOT_SET}</td>
+          <td>{baseTotal != null ? formatCents(baseTotal) : none}</td>
         </tr>
         {(c.lineItems ?? []).map(li => {
           const t = lineItemTotalCents(li);
           return (
             <tr key={li.id}>
-              <td>{li.type}{li.label ? `: ${li.label}` : ''}</td>
+              <td>{li.type}{li.label ? `${player ? ': ' : ' — '}${li.label}` : ''}</td>
               <td>{formatCents(li.amountCents)}<wbr />{basisSuffix(li.basis)}</td>
               <td>{li.quantity != null ? `× ${li.quantity}` : ''}</td>
-              <td>{t != null ? formatCents(t) : NOT_SET}</td>
+              <td>{t != null ? formatCents(t) : none}</td>
             </tr>
           );
         })}
       </tbody>
       <tfoot>
         <tr>
-          <td colSpan={3}>{isFlatFee(c) ? 'Total' : 'Estimated total'}</td>
-          <td>{total != null ? formatCents(total) : NOT_SET}</td>
+          <td colSpan={3}>{player && isFlatFee(c) ? 'Total' : 'Estimated total'}</td>
+          <td>{total != null ? formatCents(total) : none}</td>
         </tr>
       </tfoot>
     </table>

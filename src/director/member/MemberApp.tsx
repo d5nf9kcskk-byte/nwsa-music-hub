@@ -980,7 +980,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     </div>
                     {head.sub && <div style={muted}>{head.sub}</div>}
                     {/* How the money adds up (rate × count, doubling, cartage): the staff sheet's own table. */}
-                    {fee && (feeBreakdown(c) ? <CompensationTable contract={c} /> : <div style={{ fontSize: 'var(--m-15)', marginTop: 6 }}>{fee.label}</div>)}
+                    {fee && (feeBreakdown(c) ? <CompensationTable contract={c} player /> : <div style={{ fontSize: 'var(--m-15)', marginTop: 6 }}>{fee.label}</div>)}
                     {fee?.note && <div style={muted}>{fee.note}</div>}
                     {words.note && <div style={{ fontSize: 'var(--m-15)', marginTop: 4 }}>{words.note}</div>}
                     {words.line && <div style={{ fontSize: 'var(--m-15)', fontWeight: 700, marginTop: 4 }}>{words.line}</div>}
