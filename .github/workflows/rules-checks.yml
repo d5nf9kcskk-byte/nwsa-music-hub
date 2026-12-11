@@ -50,6 +50,8 @@ on:
       - 'scripts/trip-arrivals.emulator-check.mjs'
       - 'scripts/gate-rules.mjs'
       - 'scripts/aiso-roles.emulator-check.mjs'
+      - 'scripts/members-gate.emulator-check.mjs'
+      - 'functions/src/playerBinding.ts'
       - 'firebase.emulators.aiso.json'
       - 'scripts/member-messages.emulator-proof.mjs'
       - 'functions/src/memberMail*.ts'
@@ -181,6 +183,16 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore,storage
           --project demo-aiso-roles
           "node scripts/aiso-roles.emulator-check.mjs"
+
+      # AISO's members-only gate (#members-gate), on the GENERATED rules: what
+      # a signed-in player may read and send, and that an archived player
+      # (roster row Inactive, or gone) gets none of it (#roster-ended).
+      - name: Prove the AISO members-only gate
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore,storage
+          --project demo-members-gate
+          "node scripts/members-gate.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

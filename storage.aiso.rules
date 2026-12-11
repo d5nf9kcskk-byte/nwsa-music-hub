@@ -139,7 +139,16 @@ service firebase.storage {
         && request.auth.token.email_verified == true
         && firestore.exists(/databases/(default)/documents/directors/$(request.auth.token.email))
         && honouredSignIn()
-        && hasRole('member');
+        && hasRole('member')
+        && rosterActive();
+    }
+    // AISO only (#roster-ended; added by scripts/gate-rules.mjs): firestore
+    // playerActive()'s test, the player's roster row exists and is not Inactive.
+    function rosterActive() {
+      let pid = directorDoc().get('personnelId', '');
+      return pid is string && pid != ''
+        && firestore.exists(/databases/(default)/documents/personnel/$(pid))
+        && firestore.get(/databases/(default)/documents/personnel/$(pid)).data.get('status', '') != 'Inactive';
     }
 
     function isStaff() {

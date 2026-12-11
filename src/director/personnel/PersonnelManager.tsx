@@ -28,7 +28,7 @@ import { ServiceAttendanceSheet } from './ServiceAttendanceSheet';
 import { PersonnelImport } from './PersonnelImport';
 import { PersonnelEmailBar } from './PersonnelEmailBar';
 import { PersonnelReports } from './PersonnelReports';
-import { contractTotalCents, paidCents, formatCents, parseCentsInput, takesPayment } from './contractMoney';
+import { contractTotalCents, paidCents, formatCents, parseCentsInput, startingPayMethod, takesPayment } from './contractMoney';
 import { needsAgreement } from './contractTerms';
 import { calledIds, contractCovers, draftBlocksInvite, isRollMark } from './personnelOrder';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
@@ -41,6 +41,8 @@ import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
 import { partChangesFor } from './partAssignment';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, SheetLink as SheetLinkDoc } from '../types';
+import { PAY_METHODS } from '../types';
+import { ORG } from '../../org';
 
 /**
  * The paid roster (#personnel), as an app (#aiso-personnel,
@@ -561,7 +563,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             if (!openCC || !takesPayment(openCC)) return;
             const total = contractTotalCents(openCC);
             const left = total == null ? 0 : total - paidCents(paymentsByContract[openCC.id] ?? []);
-            if (left > 0) void addPayment({ contractId: openCC.id, personnelId: open.id, amountCents: left, paidOn: todayStr(), method: contacts[open.id]?.payMethod || 'check' });
+            if (left > 0) void addPayment({ contractId: openCC.id, personnelId: open.id, amountCents: left, paidOn: todayStr(), method: startingPayMethod(PAY_METHODS, ORG.payMethods, contacts[open.id]?.payMethod) });
           }}
           onDeletePayment={id => void deletePayment(id)}
           onOpenContract={c => setOpenContractId(c.id)}

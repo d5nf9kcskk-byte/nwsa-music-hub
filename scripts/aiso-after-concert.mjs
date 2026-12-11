@@ -11,9 +11,10 @@
  *   `exports/`, so the catch-all denies every client; it is opened from the
  *   Firebase console. Never a file in this repo or an Actions artifact (the
  *   repo and its logs are public). It holds: every contract, every payment,
- *   the roll for each service, and the roster (name, instrument, section,
- *   status, email, phone, W-9 status, union local). Pay records are kept four
- *   years for taxes, which is the copy's job, not the Hub's.
+ *   the record of every payment write (paymentLog: who, when, before and
+ *   after), the roll for each service, and the roster (name, instrument,
+ *   section, status, email, phone, W-9 status, union local). Pay records are
+ *   kept four years for taxes, which is the copy's job, not the Hub's.
  *
  *   KEEP UNTIL THE YEAR'S 1099s ARE FILED. AISO pays players as contractors
  *   and sends 1099-NEC forms by Jan 31 for the year before, which needs each
@@ -26,17 +27,24 @@
  *   payment for keeps their roster row, email and mailing address.
  *
  *   DELETE, for everything up to and including `--through`:
- *     - contracts that are settled (below), and their payments
+ *     - contracts that are settled (below), their payments, and the records
+ *       of those payments' writes (paymentLog, matched by contract)
  *     - the roll (serviceAttendance) of finished services
  *     - a finished concert's concertPersonnel once the concert is closed
  *     - office messages, player requests, broadcast records (+ per-player
  *       rows) and finished mail records dated on or before `through`; a thread
  *       summary goes once no message is left under it
- *     - every kept player's emergency contact, pay method and handle, and the
- *       mailing address of anyone the Hub holds no contract or payment for
+ *     - every kept player's emergency contact, and the mailing address of
+ *       anyone the Hub holds no contract or payment for
+ *     - every kept player's pay method and handle, unless money is still owed
+ *       to them: a contract of theirs that is not Void and not paid in full
+ *       (the same paid-in-full test as below)
  *     - players marked Inactive: their Hub sign-in entry, the sign-in
  *       account and invitation records; and their roster row and contacts
  *       too, unless a kept contract or payment needs them for a 1099
+ *     - the sign-in history (loginEvents, activityLog) of every player whose
+ *       sign-in is gone: a player record (role member) whose email is on no
+ *       player entry the run keeps
  *
  *   SETTLED: done, every payment on it in a filed year, and either Void or
  *   paid in full (payments reach the contract's total, the same test the
@@ -181,7 +189,14 @@ export function planCleanup(d, through, cutMs, filedThrough = null) {
   const memberEntries = d.directors.filter(e => Array.isArray(e.roles) && e.roles.length === 1
     && e.roles[0] === 'member' && offIds.has(e.personnelId));
   const goneEmails = new Set(memberEntries.map(e => e.id));
-  const stripOf = c => CONTACT_STRIP.filter(k => k in c && !(k === 'address' && needs.has(c.id)));
+  // A player's sign-in history goes once no player entry the run keeps has that address.
+  const isMember = e => Array.isArray(e.roles) && e.roles.length === 1 && e.roles[0] === 'member';
+  const signsIn = new Set(d.directors.filter(e => isMember(e) && !goneEmails.has(e.id)).map(e => e.id));
+  const pastSignIn = r => r.role === 'member' && !signsIn.has(r.email);
+  // Still owed money (not Void, not paid in full): keeps how they are paid.
+  const owed = new Set(d.contracts.filter(c => c.status !== 'Void' && !paidUp(c)).map(c => c.personnelId));
+  const keeps = (k, c) => (k === 'address' && needs.has(c.id)) || ((k === 'payMethod' || k === 'payHandle') && owed.has(c.id));
+  const stripOf = c => CONTACT_STRIP.filter(k => k in c && !keeps(k, c));
 
   const messages = d.messages.filter(m => before(m.at));
   const leftIn = new Set(d.messages.filter(m => !before(m.at)).map(m => m.pid));
@@ -194,6 +209,7 @@ export function planCleanup(d, through, cutMs, filedThrough = null) {
       filed1099sThrough: filedThrough,
       contracts: d.contracts,
       payments: d.payments,
+      paymentLog: d.paymentLog.map(r => ({ ...r, at: ms(r.at) })),
       roll: d.serviceAttendance,
       roster: d.personnel.map(p => ({
         id: p.id, ...pick(p, ROSTER_KEEP),
@@ -207,6 +223,7 @@ export function planCleanup(d, through, cutMs, filedThrough = null) {
     del: {
       contracts,
       payments,
+      paymentLog: d.paymentLog.filter(r => goneContract.has(r.contractId)),
       serviceAttendance: d.serviceAttendance.filter(a => finished(a.eventId)),
       concertPersonnel: d.concertPersonnel.filter(c => closed.has(c.id)),
       messages,
@@ -219,6 +236,8 @@ export function planCleanup(d, through, cutMs, filedThrough = null) {
       personnelContacts: d.personnelContacts.filter(c => gone.has(c.id)),
       directors: memberEntries,
       passwordSetup: d.passwordSetup.filter(s => goneEmails.has(s.email)),
+      loginEvents: d.loginEvents.filter(pastSignIn),
+      activityLog: d.activityLog.filter(pastSignIn),
     },
     // Contacts that stay, each with `_strip`: the private fields to clear.
     strip: d.personnelContacts.filter(c => !gone.has(c.id)).map(c => ({ ...c, _strip: stripOf(c) })).filter(c => c._strip.length),
@@ -266,8 +285,9 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
       await sleep(pollMs);
     }
     await rows(plan.tabs, (b, id) => b.delete(db.doc(`sheetState/${id}`)));
-    const order = ['payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
-      'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'passwordSetup', 'directors',
+    // The records first: a run that stops later still finds the payments and contracts they went with.
+    const order = ['paymentLog', 'payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
+      'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'passwordSetup', 'loginEvents', 'activityLog', 'directors',
       'personnelContacts', 'personnel'];
     for (const k of order) await rows(plan.del[k], (b, r) => b.delete(r._ref, { lastUpdateTime: r._t }));
     await rows(plan.strip, (b, c) => b.update(c._ref, Object.fromEntries(c._strip.map(k => [k, FieldValue.delete()])), { lastUpdateTime: c._t }));
@@ -277,8 +297,9 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
   return done;
 }
 
-const COLLECTIONS = ['events', 'contracts', 'payments', 'serviceAttendance', 'concertPersonnel', 'personnel',
-  'personnelContacts', 'directors', 'passwordSetup', 'threads', 'memberRequests', 'memberMailQueue', 'mail', 'sheetLinks'];
+const COLLECTIONS = ['events', 'contracts', 'payments', 'paymentLog', 'serviceAttendance', 'concertPersonnel', 'personnel',
+  'personnelContacts', 'directors', 'passwordSetup', 'threads', 'memberRequests', 'memberMailQueue', 'mail', 'sheetLinks',
+  'loginEvents', 'activityLog'];
 
 /** Everything planCleanup reads, each doc with its ref and update time. */
 export async function readAll(db) {
@@ -325,6 +346,11 @@ async function selfcheck() {
       { id: 'pay9', contractId: 'c9', personnelId: 'p7', paidOn: '2026-12-20', amountCents: 10000 },
       { id: 'pay11', contractId: 'c11', personnelId: 'p7', paidOn: '2026-12-07', amountCents: 9999 },
     ],
+    paymentLog: [
+      { id: 'L1', paymentId: 'pay1', contractId: 'c1', action: 'create', at: { toMillis: () => 5 } },
+      { id: 'del_payX_L0', paymentId: 'payX', contractId: 'c1', action: 'delete' },
+      { id: 'L11', paymentId: 'pay11', contractId: 'c11', action: 'create' },
+    ],
     serviceAttendance: [{ id: 'ny__p1', eventId: 'ny' }, { id: 'spring__p1', eventId: 'spring' }],
     concertPersonnel: [{ id: 'fall' }, { id: 'ny' }, { id: 'spring' }],
     sheetLinks: [
@@ -356,6 +382,9 @@ async function selfcheck() {
       { id: 'boss@x', roles: ['owner'] },
     ],
     passwordSetup: [{ id: 's1', email: 'c@x' }, { id: 's2', email: 'a@x' }, { id: 's3', email: 'f@x' }],
+    loginEvents: [{ id: 'l1', email: 'c@x', role: 'member' }, { id: 'l2', email: 'b@x', role: 'member' },
+      { id: 'l3', email: 'old@x', role: 'member' }, { id: 'l4', email: 'boss@x', role: 'owner' }, { id: 'l5', email: 'f@x', role: 'member' }],
+    activityLog: [{ id: 'a1', email: 'f@x', role: 'member' }, { id: 'a2', email: 'boss@x', role: 'owner' }, { id: 'a3', email: 'b@x', role: 'member' }],
     threads: [{ id: 'p1' }, { id: 'p4' }],
     messages: [{ id: 'm1', pid: 'p1', at: cut - 1 }, { id: 'm2', pid: 'p4', at: cut - 5 }, { id: 'm3', pid: 'p4', at: cut + 1 }],
     memberRequests: [{ id: 'r1', submittedAt: cut }, { id: 'r2', submittedAt: cut + 1 }],
@@ -392,7 +421,15 @@ async function selfcheck() {
   assert.deepEqual(p.strip.find(c => c.id === 'p6')._strip, ['emergencyName', 'payMethod']);
   assert.equal(p.kept.inactiveFor1099, 1);
   // Kept contracts and payments keep the address; nobody held = the address goes.
-  assert.deepEqual(p.strip.find(c => c.id === 'p1')._strip, ['payHandle']);
+  // Money still owed (c10, Sent and unpaid) keeps the pay method and handle;
+  // once every contract is paid in full or Void, they go (p6 above).
+  assert.ok(!p.strip.some(c => c.id === 'p1'), 'p1 is still owed c10: address and pay handle kept');
+  const settledUp = planCleanup({ ...d, payments: [...d.payments, { id: 'pay10', contractId: 'c10', personnelId: 'p1', paidOn: '2027-01-02', amountCents: 10000 }] }, T, cut, '2026');
+  assert.deepEqual(settledUp.strip.find(c => c.id === 'p1')._strip, ['payHandle'], 'paid in full: the handle goes');
+  const voided = planCleanup({ ...d, contracts: d.contracts.map(c => (c.id === 'c10' ? { ...c, status: 'Void' } : c)) }, T, cut, '2026');
+  assert.ok(voided.strip.find(c => c.id === 'p1')._strip.includes('payHandle'), 'Void owes nothing');
+  const partPaid = planCleanup({ ...d, payments: [...d.payments, { id: 'pay10', contractId: 'c10', personnelId: 'p1', paidOn: '2026-12-08', amountCents: 9999 }] }, T, cut, '2026');
+  assert.ok(!partPaid.strip.some(c => c.id === 'p1'), 'part paid is still owed');
   assert.ok(!p.strip.some(c => c.id === 'p4'), 'a kept contract keeps the address');
   assert.deepEqual(p.strip.find(c => c.id === 'p8')._strip, ['address']);
   assert.equal(filedProblem(undefined, TODAY), null);
@@ -469,6 +506,14 @@ async function selfcheck() {
   assert.equal(ids(p.del.directors), 'c@x,f@x');
   assert.deepEqual(p.accounts, ['u3', 'u6']);
   assert.equal(ids(p.del.passwordSetup), 's1,s3');
+  // A player's sign-in history goes with their sign-in (c@x, f@x), and with one
+  // already gone (old@x); a held-back player's (b@x) and staff records stay.
+  assert.equal(ids(p.del.loginEvents), 'l1,l3,l5');
+  assert.equal(ids(p.del.activityLog), 'a1');
+  // A payment's records go with its contract: pay1's, and a deleted payment's on c1; c11's stays.
+  assert.equal(ids(p.del.paymentLog), 'L1,del_payX_L0');
+  assert.equal(ids(none.del.paymentLog), '');
+  assert.ok(db.log.indexOf('delete paymentLog/L1') < db.log.indexOf('delete payments/pay1'), 'records go first');
   // A thread with a newer message stays; its old messages go.
   assert.equal(ids(p.del.messages), 'm1,m2');
   assert.equal(ids(p.del.threads), 'p1');
@@ -481,6 +526,8 @@ async function selfcheck() {
   // The copy has every contract and payment, and NO address, pay handle or staff note.
   assert.equal(p.copy.contracts.length, 11);
   assert.equal(p.copy.payments.length, 7);
+  assert.equal(p.copy.paymentLog.length, 3, 'every payment record is in the copy');
+  assert.equal(p.copy.paymentLog[0].at, 5, 'the record time is saved as a number');
   assert.equal(p.copy.filed1099sThrough, '2026');
   const r1 = p.copy.roster.find(r => r.id === 'p1');
   assert.deepEqual(r1, { id: 'p1', name: 'A', status: 'Contracted', email: 'a@x', w9Status: 'on-file' });
@@ -515,7 +562,7 @@ async function main() {
   const plan = planCleanup(d, through, cutFor(through), filedThrough ?? null);
   console.log(`AISO after-concert cleanup, through ${through} (${apply ? 'APPLY' : 'preview, nothing written'})`);
   console.log(filedThrough ? `1099s filed: ${filedThrough} and every year before it.` : '1099s filed: none given, so every payment, its contract and the payee\'s address are kept.');
-  console.log(`Copy: ${plan.copy.contracts.length} contracts, ${plan.copy.payments.length} payments, ${plan.copy.roll.length} roll marks, ${plan.copy.roster.length} roster rows`);
+  console.log(`Copy: ${plan.copy.contracts.length} contracts, ${plan.copy.payments.length} payments, ${plan.copy.paymentLog.length} payment records, ${plan.copy.roll.length} roll marks, ${plan.copy.roster.length} roster rows`);
   console.log(`Sheet tabs of closed concerts to unlink first: ${plan.unlink.length}`);
   for (const [k, rows] of Object.entries(plan.del)) console.log(`Delete ${k}: ${rows.length}`);
   console.log(`Delete sign-in accounts: ${plan.accounts.length}`);

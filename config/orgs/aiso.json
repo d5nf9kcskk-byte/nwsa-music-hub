@@ -11,6 +11,7 @@
   "placesBias": { "lat": 33.749, "lng": -84.388, "radiusMeters": 50000 },
   "contactEmail": "info@aisymphonyorchestra.org",
   "dayOfPhone": { "name": "Cuong Tran", "phone": "(678) 617-2626" },
+  "payMethods": ["check"],
   "logoFile": "aiso-logo.png",
   "markFile": "aiso-mark.png",
   "faviconFile": "aiso-favicon.png",

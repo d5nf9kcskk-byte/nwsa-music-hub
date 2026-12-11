@@ -52,6 +52,7 @@ import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore, FieldValue } from 'firebase-admin/firestore';
 import { bindGoogle } from '../functions/src/googleBinding.ts';
 import { googleBindingStore } from '../functions/src/googleBindingStore.ts';
+import { playerBindingStore } from '../functions/src/playerBinding.ts';
 import { staffFromToken } from '../functions/src/staffToken.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-google-binding';
@@ -573,10 +574,35 @@ async function s8_theStoreItself() {
   }
 }
 
+async function s9_aPlayersTieKeepsTheirPassword() {
+  section('(9) A personnel org\'s tie (playerBindingStore): a player keeps their password record, staff get the school\'s write');
+  const players = playerBindingStore(adminDb, store);
+  const ask = async dev => bindGoogle(players, await claimsOf(await tokenOf(dev)), dev.googleToken);
+  {
+    const email = 'pia@orchestra.test';
+    await adminDb.doc(`directors/${email}`).set({ email, roles: ['member'], personnelId: 'p1', passwordSet: true });
+    const first = await google('pia-phone', email);
+    must(await ask(first.d) === 'again', 'a player who signs in with Google is tied the same way: a fresh account, sign in once more');
+    const e = await entry(email);
+    must(e.googleSub === `google-${email}` && typeof e.boundUid === 'string' && e.boundUid && e.passwordSet === true,
+      'the record names the Google identity and the new account, and passwordSet stays true');
+    const again = await google('pia-phone', email, undefined, first.d);
+    must(again.user.uid === e.boundUid && await ask(again.d) === 'bound', 'the same Google sign-in opens the new account');
+  }
+  {
+    const email = 'quin@school.test';
+    await list(email);
+    await adminDb.doc(`directors/${email}`).update({ passwordSet: true });
+    const q = await google('quin-phone', email);
+    must(await ask(q.d) === 'again' && (await entry(email)).passwordSet === false, 'a staff entry through the same store gets the school\'s write (passwordSet false)');
+  }
+}
+
 await adminDb.doc('students/probe').set({ name: 'Probe Student (fictional)' });
 const steps = [
   s1_switchOff, s2_switchOn_everyRole, s3_whoMayWriteTheRecord, s4_accountsTheServerWillNotTie,
   s5_aSessionFromBeforeDoesNotCarryOver, s6_theOrdinaryCases, s7_reversible, s8_theStoreItself,
+  s9_aPlayersTieKeepsTheirPassword,
 ];
 for (const step of steps) {
   try { await step(); }

@@ -2078,6 +2078,9 @@ export interface Payment {
   updatedAt?: number;
   updatedBy?: string;
   updatedByRole?: StaffRole;
+  /** The /paymentLog record of the write that made this payment what it is
+   *  (#payment-log). Absent on payments written before the log. */
+  logId?: string;
 }
 
 /**

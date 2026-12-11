@@ -45,6 +45,21 @@ export function memberSignInHonoured(claims: StaffClaims, d: DirectorData | unde
   return false;
 }
 
+/**
+ * An archived player gets nothing (#roster-ended; owner's call, Dec 2026): a
+ * roster row marked Inactive, or no row at all, ends their page, their parts
+ * and their contracts the moment staff archive them, not at the
+ * after-concert cleanup. Every member function asks this of the entry's own
+ * row before it reads or writes anything else, and the AISO rules ask the
+ * same of every read (rosterActive() in scripts/gate-rules.mjs).
+ */
+export function playerEnded(row: Record<string, unknown> | undefined): boolean {
+  return !row || row.status === 'Inactive';
+}
+
+/** What the player page says instead (403 from memberHome). */
+export const PLAYER_ENDED = 'Your place on the roster has ended, so your calls, music and contracts are no longer here.';
+
 /** The member's email and entry behind a decoded token, or null. */
 export async function memberFromToken(
   claims: StaffClaims,

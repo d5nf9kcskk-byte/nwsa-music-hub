@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import type { Personnel, PersonnelContact, Ensemble, PayMethod } from '../types';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
+import { payMethodChoices } from './contractMoney';
+import { ORG } from '../../org';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { musicEnsembles } from '../utils';
 import { whenQueued } from '../writeStatus';
@@ -354,7 +356,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
               <label className="dir-label">Paid by</label>
               <select className="dir-select" value={contactForm.payMethod} onChange={e => setContact('payMethod', e.target.value as PersonnelContactDraft['payMethod'])}>
                 <option value="">Not set</option>
-                {PAY_METHODS.map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
+                {payMethodChoices(PAY_METHODS, ORG.payMethods, contactForm.payMethod).map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
               </select>
             </div>
             <div className="dir-field">

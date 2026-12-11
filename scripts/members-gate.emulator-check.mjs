@@ -15,6 +15,10 @@
  * student-anchored creates (a sign-up time slot, an absence report, a copy
  * request, a video submission, an online test), asked here with every anchor
  * they need in place, so the sign-in is the only thing that can refuse them.
+ *
+ * An archived player (#roster-ended): once their roster row is Inactive, or
+ * gone, the same player gets nothing a stranger does not, and still reads
+ * their own entry, so the page can say why.
  */
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, signInWithEmailAndPassword } from 'firebase/auth';
@@ -54,6 +58,7 @@ await adminDb.doc('directors/owner@orchestra.test').set({ email: 'owner@orchestr
 // A player as passwordSetup leaves them: verified, password set, entry bound.
 const player = await getAdminAuth(admin).createUser({ email: 'player@orchestra.test', password: 'pw-123456', emailVerified: true });
 await adminDb.doc('directors/player@orchestra.test').set({ roles: ['member'], personnelId: 'p1', boundUid: player.uid, passwordSet: true });
+await adminDb.doc('personnel/p1').set({ name: 'Ruiz, Ana', status: 'Contracted' });
 token.player = await (await signInWithEmailAndPassword(client('player'), 'player@orchestra.test', 'pw-123456')).user.getIdToken();
 
 const PUBLIC = ['events', 'repertoire', 'announcements', 'ensembles', 'documents', 'signupForms', 'locations'];
@@ -121,6 +126,19 @@ let slot = 0;
 for (const [who, want] of [['nobody', 'deny'], ['stranger', 'deny'], ['player', 'allow'], ['owner', 'allow']]) {
   for (const [what, c, data, id] of anchored(slot++)) await expect(`${who} ${what}`, want, fsCreate(who, c, data, id));
 }
+
+// ── An archived player (#roster-ended) ─────────────────────────────────────
+for (const [state, set] of [['Inactive', () => adminDb.doc('personnel/p1').update({ status: 'Inactive' })], ['gone', () => adminDb.doc('personnel/p1').delete()]]) {
+  await set();
+  for (const c of PUBLIC) await expect(`an archived player (row ${state}) reads ${c}`, 'deny', fsGet('player', `/${c}/x1`));
+  await expect(`an archived player (row ${state}) downloads a document file`, 'deny', stGet('player'));
+  await expect(`an archived player (row ${state}) sends the office's contact form`, 'deny', fsCreate('player', 'parentMessages', contact()));
+  await expect(`an archived player (row ${state}) still reads their own entry`, 'allow', fsGet('player', '/directors/player@orchestra.test'));
+  await expect(`the owner is not affected (row ${state})`, 'allow', fsGet('owner', '/events/x1'));
+}
+await adminDb.doc('personnel/p1').set({ name: 'Ruiz, Ana', status: 'SubList' });
+await expect('back on the roster (Sub list): the player reads again', 'allow', fsGet('player', '/events/x1'));
+await expect('and downloads again', 'allow', stGet('player'));
 
 for (const a of apps) await deleteApp(a);
 console.log(failed ? `${failed} FAILED` : 'all pass');

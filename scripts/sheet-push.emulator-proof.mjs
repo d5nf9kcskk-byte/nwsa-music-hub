@@ -267,6 +267,13 @@ check('said yes came off', !cp.saidYes.includes('pBram'));
 check('the fee reached the Sent contract', (await db.doc('contracts/kBram').get()).data().baseRateCents === 27500);
 const celiaPays = (await db.collection('payments').where('contractId', '==', 'kCelia').get()).docs.map(d => d.data());
 check('Paid became a payment of the full fee on that day', celiaPays.length === 1 && celiaPays[0].amountCents === 30000 && celiaPays[0].paidOn === '2026-11-20');
+{
+  // #payment-log: the sheet's payment leaves its record in the same batch, like every payment write.
+  const rec = (await db.doc(`paymentLog/${celiaPays[0].logId}`).get()).data();
+  check('with its record: a create, the payment as written, the server\'s time, by the sheet',
+    rec?.action === 'create' && rec.before === null && JSON.stringify(rec.after) === JSON.stringify(celiaPays[0]) && rec.contractId === 'kCelia'
+    && typeof rec.at?.toMillis === 'function' && rec.byName === 'Personnel sheet');
+}
 check('Flute needs 3 now', cp.sections.find(x => x.name === 'Flute')?.needed === 3);
 check('the doorbell kept the tab\'s ring time, one field, and nothing it was sent', (await db.doc(`sheetRings/${KEY}`).get()).data().editAt > 0
   && !('sheetAt' in (await db.doc(`sheetState/${LINK}`).get()).data()));

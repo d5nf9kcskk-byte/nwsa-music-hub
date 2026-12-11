@@ -33,6 +33,8 @@ import {
 import type { AccountRecord } from './freshAccount.ts';
 import type { Firestore } from 'firebase-admin/firestore';
 import { servePart } from './memberPart.ts';
+import { playerBindingStore } from './playerBinding.ts';
+import type { BindDeps } from './googleBinding.ts';
 import { DAILY_CAP } from './memberMail.ts';
 import { MIN_PASSWORD_LENGTH, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
 
@@ -573,7 +575,7 @@ for (const [label, existing] of [
   check(squash(handler).includes("const caller = callerAddress(req.get('X-Forwarded-For'), req.socket?.remoteAddress);") && !/req\.ip\b/.test(handler),
     'callers are counted by callerAddress, never by req.ip');
   const logged = [...index.matchAll(/console\.\w+\(([^;]*)\);/g)].map(m => m[1]);
-  check(logged.length === 6 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberPart|memberContractAccept) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
+  check(logged.length === 7 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberPart|memberContractAccept|bindGoogle) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
     'it logs an error code and nothing else: no address, token, password or raw error');
   const send = squash(handler.slice(handler.indexOf("action === 'staff-send'"), handler.indexOf("action === 'request'")));
   check(/const staff = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => staffFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(send)
@@ -666,6 +668,47 @@ for (const [label, existing] of [
     && /const NOT_CHECKED = 'This page could not be checked\. Reload it and try again\.';/.test(client),
     'a failed App Check says to reload the page; only a network failure says to check the internet');
   check(MIN_PASSWORD_LENGTH === 10, 'the shortest password the Hub\'s own link accepts is 10 characters');
+
+  // A player's Google tie keeps their password record (owner's call, Dec 2026):
+  // the personnel bindGoogle is the school's handler over playerBindingStore,
+  // and the school's own (index.ts, googleBindingStore.ts) is unchanged.
+  const bind = squash(index.slice(index.indexOf('export const bindGoogle'), index.indexOf('\n});', index.indexOf('export const bindGoogle'))));
+  check(/runBindGoogle\(playerBindingStore\(db, googleBindingStore\(db, getAuth\(\), verifyGoogleLive\)\), claims, req\.body\?\.googleIdToken\)/.test(bind)
+    && !/export \{[^}]*\bbindGoogle\b[^}]*\} from '\.\/index\.ts'/.test(index),
+    'the personnel bundle\'s bindGoogle ties through playerBindingStore, never the school\'s handler');
+  check(/runBindGoogle\(googleBindingStore\(getFirestore\(\), getAuth\(\), verifyGoogleLive\), claims, req\.body\?\.googleIdToken\)/.test(squash(school)) && !/playerBinding/.test(school),
+    'the school\'s bindGoogle is untouched');
+}
+
+// ── A player's Google tie leaves passwordSet alone (playerBinding.ts) ───────
+{
+  const entries: Record<string, Record<string, unknown>> = {
+    'ana@orchestra.test': { roles: ['member'], personnelId: 'p1', boundUid: 'pw', passwordSet: true },
+    'boss@orchestra.test': { roles: ['owner'], passwordSet: true },
+    'ben@orchestra.test': { roles: ['member'], personnelId: 'p2', googleSub: 'g-ben' },
+  };
+  const updates: [string, Record<string, unknown>][] = [];
+  const db = {
+    doc: (path: string) => ({ path }),
+    runTransaction: async <T,>(fn: (tx: unknown) => Promise<T>) => fn({
+      get: async (ref: { path: string }) => {
+        const d = entries[ref.path.replace('directors/', '')];
+        return { exists: !!d, get: (k: string) => d?.[k], data: () => d };
+      },
+      update: (ref: { path: string }, data: Record<string, unknown>) => { updates.push([ref.path, data]); },
+      set: () => { throw new Error('set() must not be used'); },
+    }),
+  } as unknown as Firestore;
+  const store = playerBindingStore(db, { now: () => 1 } as unknown as BindDeps);
+  check(await store.tie('ana@orchestra.test', 'g-ana', 'fresh', 7) === 'tied'
+    && JSON.stringify(updates.pop()) === JSON.stringify(['directors/ana@orchestra.test', { googleSub: 'g-ana', boundUid: 'fresh', boundAt: 7 }]),
+    'a player\'s tie records Google and the new account, and leaves passwordSet as it was');
+  check(await store.tie('boss@orchestra.test', 'g-boss', 'fresh', 7) === 'tied'
+    && JSON.stringify(updates.pop()) === JSON.stringify(['directors/boss@orchestra.test', { googleSub: 'g-boss', boundUid: 'fresh', boundAt: 7, passwordSet: false }]),
+    'a staff entry gets exactly the school\'s write (passwordSet false)');
+  check(await store.tie('ben@orchestra.test', 'g-other', 'fresh', 7) === 'other-account' && !updates.length, 'a record is never moved to another Google account');
+  check(await store.tie('nobody@orchestra.test', 'g-x', 'fresh', 7) === 'not-listed' && !updates.length, 'and nobody is put on the list');
+  check(store.now() === 1, 'everything else is googleBindingStore\'s own');
 }
 
 // ── memberPart seats the player as their page does (#section-principal) ──

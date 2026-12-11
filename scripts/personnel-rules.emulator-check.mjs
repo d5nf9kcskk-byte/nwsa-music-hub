@@ -5,7 +5,8 @@
  * `payHandle` on personnelContacts, the /payments collection, and the concert
  * roll at a service (/serviceAttendance), the concert
  * link (/concertPersonnel: sections with chairs needed, and who said yes), and
- * a contract's `acceptedBy` (#contract-accept: the server's alone). It asserts
+ * a contract's `acceptedBy` (#contract-accept: the server's alone), and the
+ * record every payment write leaves in /paymentLog (#payment-log). It asserts
  * (unlike rules-verdicts.emulator-check.mjs, which only records): a wrong
  * answer exits 1.
  *
@@ -46,7 +47,8 @@ for (const who of Object.keys(PEOPLE)) {
 }
 
 // Firestore REST value encoding: integers and doubles are different types, which is the point.
-const enc = v => typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
+const enc = v => v === null ? { nullValue: null }
+  : typeof v === 'number' ? (Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v })
   : typeof v === 'boolean' ? { booleanValue: v }
   : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } }
   : v && typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } }
@@ -58,6 +60,31 @@ const call = (who, method, path, o) => fetch(`${base}${path}`, {
   headers: { 'Content-Type': 'application/json', ...(token[who] ? { Authorization: `Bearer ${token[who]}` } : {}) },
   ...(o ? { body: JSON.stringify(body(o)) } : {}),
 }).then(r => r.status);
+
+// A batch, as the app's payment writes are (#payment-log): the payment and its record together.
+const docName = path => `projects/${PROJECT}/databases/(default)/documents${path}`;
+const commit = (who, writes) => fetch(`${base}:commit`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', ...(token[who] ? { Authorization: `Bearer ${token[who]}` } : {}) },
+  body: JSON.stringify({ writes }),
+}).then(r => r.status);
+const put = (path, o, at) => ({ update: { name: docName(path), ...body(o) }, ...(at ? { updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] } : {}) });
+const drop = path => ({ delete: docName(path) });
+let logN = 0;
+/**
+ * The writes for one payment change, as usePayments makes them: `before` is
+ * the payment as stored (null for a create), `after` what it becomes (null for
+ * a delete). `bend` changes the record, `noLog` leaves it out, `skipAt` sends
+ * no server time. Answers [writes, the payment as stored afterwards].
+ */
+const payWrites = (who, id, before, after, { bend = {}, noLog = false, skipAt = false, logId } = {}) => {
+  const lid = logId ?? (after ? `L${++logN}` : `del_${id}_${before?.logId ?? ''}`);
+  const stored = after && { ...after, logId: lid };
+  const p = stored ?? before;
+  const rec = { paymentId: id, contractId: p.contractId, personnelId: p.personnelId, action: !before ? 'create' : after ? 'update' : 'delete',
+    before, after: stored, byEmail: emailOf(who), ...bend };
+  return [[stored ? put(`/payments/${id}`, stored) : drop(`/payments/${id}`), ...(noLog ? [] : [put(`/paymentLog/${lid}`, rec, !skipAt)])], stored];
+};
 
 let failed = 0;
 const expect = async (label, want, got) => {
@@ -103,14 +130,36 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} keeps the old email`, 'allow', call(who, 'PATCH', `${wid}${mask('emailFromSheet', 'emailFromSheetAt')}`, {}));
   await expect(`${who} cannot propose an email on a contact`, 'deny', call(who, 'PATCH', `/personnelContacts/p1${mask('emailFromSheet', 'emailFromSheetAt')}`, { emailFromSheet: 'x@example.org', emailFromSheetAt: 1 }));
   await expect(`${who} cannot create a contact with a proposed email`, 'deny', call(who, 'PATCH', `/personnelContacts/new-${who}`, { email: 'a@example.org', emailFromSheet: 'b@example.org' }));
-  await expect(`${who} records a payment`, 'allow', call(who, 'PATCH', `/payments/${who}-1`, { ...pay, reference: 'conf 123', note: 'dress' }));
-  await expect(`${who} cannot record a fractional-cent payment`, 'deny', call(who, 'PATCH', `/payments/${who}-2`, { ...pay, amountCents: 110.5 }));
-  await expect(`${who} cannot record an unknown method`, 'deny', call(who, 'PATCH', `/payments/${who}-3`, { ...pay, method: 'cash-app' }));
-  await expect(`${who} cannot add an account-number key to a payment`, 'deny', call(who, 'PATCH', `/payments/${who}-4`, { ...pay, accountNumber: '000123456' }));
-  await expect(`${who} cannot write a 61-character reference`, 'deny', call(who, 'PATCH', `/payments/${who}-5`, { ...pay, reference: 'x'.repeat(61) }));
-  await expect(`${who} cannot write a payment dated in words`, 'deny', call(who, 'PATCH', `/payments/${who}-6`, { ...pay, paidOn: 'January 3' }));
+  // Each refusal below comes with a correct record, so only the thing named can refuse it.
+  const [made, p1] = payWrites(who, `${who}-1`, null, { ...pay, reference: 'conf 123', note: 'dress' });
+  await expect(`${who} records a payment, with its record`, 'allow', commit(who, made));
+  for (const [what, bad] of [['a fractional-cent payment', { amountCents: 110.5 }], ['a payment of $0', { amountCents: 0 }], ['a negative payment (a refund)', { amountCents: -11000 }],
+    ['an unknown method', { method: 'cash-app' }], ['an account-number key', { accountNumber: '000123456' }], ['a 61-character reference', { reference: 'x'.repeat(61) }],
+    ['a payment dated in words', { paidOn: 'January 3' }]]) {
+    await expect(`${who} cannot record ${what}`, 'deny', commit(who, payWrites(who, `${who}-x${++logN}`, null, { ...pay, ...bad })[0]));
+  }
+  await expect(`${who} cannot record a payment with no record`, 'deny', commit(who, payWrites(who, `${who}-2`, null, pay, { noLog: true })[0]));
+  await expect(`${who} cannot record a payment alone, naming a record`, 'deny', call(who, 'PATCH', `/payments/${who}-2`, { ...pay, logId: 'L-elsewhere' }));
+  await expect(`${who} cannot reuse a record that exists`, 'deny', commit(who, payWrites(who, `${who}-2`, null, pay, { logId: p1.logId })[0]));
+  for (const [what, bend] of [['a different amount', { after: { ...pay, amountCents: 1 } }], ['the wrong action', { action: 'update' }], ['another payment', { paymentId: 'other' }],
+    ['another person\'s address', { byEmail: 'someone@orchestra.test' }], ['another contract', { contractId: 'c9' }], ['an extra key', { ip: '127.0.0.1' }]]) {
+    await expect(`${who} cannot file a record with ${what}`, 'deny', commit(who, payWrites(who, `${who}-3`, null, pay, { bend })[0]));
+  }
+  await expect(`${who} cannot file a record without the server's time`, 'deny', commit(who, payWrites(who, `${who}-3`, null, pay, { skipAt: true })[0]));
   await expect(`${who} reads payments`, 'allow', call(who, 'GET', `/payments/${who}-1`));
-  await expect(`${who} deletes a payment`, 'allow', call(who, 'DELETE', `/payments/${who}-1`));
+  await expect(`${who} reads the payment records`, 'allow', call(who, 'GET', `/paymentLog/${p1.logId}`));
+  await expect(`${who} cannot edit a record`, 'deny', call(who, 'PATCH', `/paymentLog/${p1.logId}${mask('byEmail')}`, { byEmail: 'x@orchestra.test' }));
+  await expect(`${who} cannot delete a record`, 'deny', call(who, 'DELETE', `/paymentLog/${p1.logId}`));
+  await expect(`${who} cannot change a payment with no record`, 'deny', call(who, 'PATCH', `/payments/${who}-1${mask('amountCents')}`, { amountCents: 12000 }));
+  const [changed, p1b] = payWrites(who, `${who}-1`, p1, { ...p1, amountCents: 12000 });
+  await expect(`${who} cannot file a change whose before is not the stored payment`, 'deny',
+    commit(who, payWrites(who, `${who}-1`, { ...p1, amountCents: 1 }, { ...p1, amountCents: 12000 })[0]));
+  await expect(`${who} changes a payment, with its record`, 'allow', commit(who, changed));
+  await expect(`${who} cannot delete a payment with no record`, 'deny', call(who, 'DELETE', `/payments/${who}-1`));
+  await expect(`${who} cannot delete it under another record id`, 'deny', commit(who, payWrites(who, `${who}-1`, p1b, null, { logId: `del_${who}-1_${p1.logId}` })[0]));
+  await expect(`${who} deletes a payment, with its record`, 'allow', commit(who, payWrites(who, `${who}-1`, p1b, null)[0]));
+  await expect(`${who} cannot file a delete record for a payment still there`, 'deny', commit(who, [put(`/paymentLog/del_x_${who}`,
+    { paymentId: `${who}-held`, contractId: 'c1', personnelId: 'p1', action: 'delete', before: pay, after: null, byEmail: emailOf(who) }, true)]));
   await expect(`${who} saves a concert's sections and who said yes`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { ...concert, updatedAt: 1, updatedBy: who, updatedByRole: 'director' }));
   await expect(`${who} changes the chairs needed`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { sections: [{ name: 'Violin 1', needed: 10 }] }));
   await expect(`${who} clears who said yes`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: [] }));
@@ -197,6 +246,8 @@ await adminDb.doc('sheetLinks/concertRoster__concert-1').set(link);
 for (const who of ['teacher', 'unlisted', 'nobody']) {
   await expect(`${who} cannot read a payment`, 'deny', call(who, 'GET', '/payments/owner-1'));
   await expect(`${who} cannot record a payment`, 'deny', call(who, 'PATCH', `/payments/${who}-1`, pay));
+  await expect(`${who} cannot record one with its record`, 'deny', commit(who, payWrites(who, `${who}-1`, null, pay)[0]));
+  await expect(`${who} cannot read the payment records`, 'deny', call(who, 'GET', '/paymentLog/L1'));
   await expect(`${who} cannot read a contact`, 'deny', call(who, 'GET', '/personnelContacts/p1'));
   await expect(`${who} cannot save a pay method`, 'deny', call(who, 'PATCH', '/personnelContacts/p9', contact));
   await expect(`${who} cannot read a concert's link`, 'deny', call(who, 'GET', '/concertPersonnel/concert-1'));

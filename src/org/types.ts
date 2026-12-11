@@ -201,6 +201,11 @@ export interface OrgConfig {
   /** Personnel orgs: who players phone on the day of a call, shown on the
    *  player page's call card as a tap-to-call link. Absent = no number. */
   dayOfPhone?: { name: string; phone: string };
+  /** Personnel orgs: the pay methods the Personnel screens offer (`PayMethod`
+   *  ids from src/director/types.ts), in order. Absent = every method. A
+   *  method already stored on a player or a payment still shows as itself
+   *  (payMethodChoices in src/director/personnel/contractMoney.ts). */
+  payMethods?: string[];
   /** Last day of the school term/year (YYYY-MM-DD) — the default end date for
    *  standing weekly rotations. Optional: when absent, the rotation form
    *  requires the director to type an end date. */

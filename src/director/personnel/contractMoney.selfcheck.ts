@@ -7,7 +7,9 @@
  * answers: how a typed amount becomes integer cents, what one line item
  * adds, what the contract adds up to, and where it stands on money.
  */
-import { contractTotalCents, formatCents, lineItemTotalCents, paidCents, parseCentsInput, payState } from './contractMoney.ts';
+import { readFileSync } from 'node:fs';
+import { contractTotalCents, deleteRecordId, formatCents, lineItemTotalCents, paidCents, parseCentsInput, payableCents, payMethodChoices, paymentRecord, payState, startingPayMethod, type PaymentData } from './contractMoney.ts';
+import { PAY_METHODS } from '../types.ts';
 import type { Contract, ContractLineItem } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -65,5 +67,64 @@ eq(payState(k(0, 'flat'), []), 'paid', 'a $0 fee owes nothing');
 // ── Display ───────────────────────────────────────────────────────────────
 eq(formatCents(123456), '$1,234.56', 'cents print as dollars');
 eq(formatCents(-4000), '-$40.00', 'a deduction prints with a minus');
+
+// ── A payment is more than nothing (owner's call, Dec 2026) ───────────────
+for (const c of [1, 100, 54000]) assert(payableCents(c), `${c} cents is a payment`);
+for (const c of [0, -1, -4000, 0.5, NaN, Infinity, null, undefined]) assert(!payableCents(c), `${String(c)} is not a payment`);
+{
+  const rules = readFileSync(new URL('../../../firestore.rules', import.meta.url), 'utf8');
+  const payments = rules.slice(rules.indexOf('match /payments/{doc}'), rules.indexOf('match /paymentLog/{logId}'));
+  assert(payments.includes('&& request.resource.data.amountCents > 0'), 'the /payments rule refuses a payment of $0 or less');
+  const sheet = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
+  assert(/const bad = !payableCents\(typed\)/.test(sheet), 'the Mark paid form refuses what the rule refuses');
+  const hook = readFileSync(new URL('../hooks/usePayments.ts', import.meta.url), 'utf8');
+  assert(hook.includes('if (!payableCents(data.amountCents))'), 'and so does the write');
+}
+
+// ── Every payment write keeps a record, in the same batch (#payment-log) ──
+{
+  const pay: PaymentData = { contractId: 'c1', personnelId: 'p1', amountCents: 5000, paidOn: '2026-12-11', method: 'check', logId: 'L1' };
+  const at = { stamp: 1 };
+  const made = paymentRecord('pay1', null, pay, at, { byEmail: 'boss@x', byName: 'Boss' });
+  eq(JSON.stringify(made), JSON.stringify({ paymentId: 'pay1', contractId: 'c1', personnelId: 'p1', action: 'create', before: null, after: pay, at, byEmail: 'boss@x', byName: 'Boss' }),
+    'a create: nothing before, the whole payment after, when and who');
+  const changed = { ...pay, amountCents: 6000, logId: 'L2' };
+  eq(paymentRecord('pay1', pay, changed, at, {}).action, 'update', 'both sides: a change');
+  const gone = paymentRecord('pay1', changed, null, at, {});
+  eq(`${gone.action} ${gone.contractId} ${String(gone.after)}`, 'delete c1 null', 'nothing after: a delete, still filed under its contract');
+  eq(deleteRecordId('pay1', 'L2'), 'del_pay1_L2', "a delete's record is named for the write it undoes");
+  eq(deleteRecordId('pay1'), 'del_pay1_', 'a payment from before the log');
+  const rules = readFileSync(new URL('../../../firestore.rules', import.meta.url), 'utf8');
+  const block = rules.slice(rules.indexOf('match /payments/{doc}'), rules.indexOf('// What a concert needs from the personnel manager'));
+  assert(block.includes("paymentRecorded(doc, request.resource.data.get('logId', ''))"), 'a create or change brings a new record');
+  assert(block.includes("paymentRecorded(doc, 'del_' + doc + '_' + resource.data.get('logId', ''))"), "a delete brings the record deleteRecordId() names");
+  assert(/match \/paymentLog\/\{logId\} \{[\s\S]*?allow update, delete: if false;/.test(block), 'a record is never edited or deleted from a client');
+  assert(block.includes('request.resource.data.at == request.time') && block.includes('request.resource.data.byEmail == request.auth.token.email'),
+    'the record carries the server time and the signed-in address');
+  const hook = readFileSync(new URL('../hooks/usePayments.ts', import.meta.url), 'utf8');
+  assert(!/addDoc|updateDoc|deleteDoc|offerUndo/.test(hook), 'no payment write outside a batch with its record');
+  assert(hook.split('\n').filter(l => l.includes('batch.set(') && l.includes('paymentRecord(')).length === 2,'both payment writes add their record');
+  const sheetPush = readFileSync(new URL('../../../functions/src/sheetPush.ts', import.meta.url), 'utf8');
+  assert(/creates\.push\(\[ref, payment\], \[log, paymentRecord\(ref\.id, null, payment,/.test(sheetPush), "the sheet's Paid writes its record too");
+}
+
+// ── Pay methods: the org's list, plus what is already stored ─────────────
+eq(payMethodChoices(PAY_METHODS, ['check']).join(), 'check', 'an org offering check offers only check');
+eq(payMethodChoices(PAY_METHODS, ['check'], 'zelle').join(), 'check,zelle', 'a stored Zelle still shows as itself');
+eq(payMethodChoices(PAY_METHODS, ['check'], 'check').join(), 'check', 'no repeat');
+eq(payMethodChoices(PAY_METHODS, ['check'], '').join(), 'check', '"Not set" adds nothing');
+eq(payMethodChoices(PAY_METHODS, undefined).join(), PAY_METHODS.join(), 'no list: every method');
+eq(startingPayMethod(PAY_METHODS, ['check'], 'venmo'), 'check', 'Mark paid starts on an offered method');
+eq(startingPayMethod(PAY_METHODS, undefined, 'venmo'), 'venmo', "and on the player's own when it is offered");
+eq(startingPayMethod(PAY_METHODS, ['check'], undefined), 'check', 'none stored: the first offered');
+{
+  const aiso = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8'));
+  eq(JSON.stringify(aiso.payMethods), '["check"]', 'AISO pays by check only for now');
+  for (const f of ['PlayerCard.tsx', 'ContractSheet.tsx', 'PersonnelForm.tsx']) {
+    const src = readFileSync(new URL(`./${f}`, import.meta.url), 'utf8');
+    assert(!src.includes('PAY_METHODS.map('), `${f} offers the org's methods, never the whole list`);
+    assert(src.includes('payMethodChoices(PAY_METHODS, ORG.payMethods'), `${f} asks payMethodChoices`);
+  }
+}
 
 console.log('contractMoney.selfcheck: ok');

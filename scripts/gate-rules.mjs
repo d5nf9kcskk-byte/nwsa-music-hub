@@ -49,6 +49,27 @@ const ROLE_FNS = `
       return isStaff() || isPersonnelRole();
     }
 `;
+const SIGNED_IN_FN = `    function signedIn() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/directors/$(request.auth.token.email))
+        && honouredSignIn();
+    }
+`;
+const PLAYER_FNS = `
+    // AISO only (#roster-ended; added by scripts/gate-rules.mjs): a member
+    // entry counts only while its player's roster row exists and is not
+    // Inactive. One more document, read for players only.
+    function playerActive() {
+      return !isMemberEntry(myDirectorDoc())
+        || rosterActive(myDirectorDoc().get('personnelId', ''));
+    }
+    function rosterActive(pid) {
+      return pid is string && pid != ''
+        && exists(/databases/$(database)/documents/personnel/$(pid))
+        && get(/databases/$(database)/documents/personnel/$(pid)).data.get('status', '') != 'Inactive';
+    }
+`;
 const PAY_FROM = '    match /personnel/{doc} {';
 const PAY_TO = '    match /sheetLinks/{linkId} {';
 const firestoreRoles = [
@@ -108,6 +129,14 @@ const firestoreRoles = [
             'assignmentId', 'studentId', 'studentName', 'answersJson',`,
    `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
             'assignmentId', 'studentId', 'studentName', 'answersJson',`, 1],
+  // 7. (#roster-ended; owner's call, Dec 2026) An archived player is out the
+  //    moment staff archive them: a player whose roster row is Inactive, or
+  //    gone, is not signedIn(), so every read and write a player has (the
+  //    members-only pages, their thread, their requests, section links) stops.
+  //    Staff entries never read the roster row. verifiedSelf() does not ask
+  //    this, so the player still reads their own entry and the page can say
+  //    why (memberHome answers 403, playerEnded in functions/src/memberToken.ts).
+  [SIGNED_IN_FN, SIGNED_IN_FN.replace('        && honouredSignIn();\n', '        && honouredSignIn()\n        && playerActive();\n') + PLAYER_FNS, 1],
 ];
 function aisoRoles(s) {
   for (const [from, to, n] of firestoreRoles) {
@@ -120,7 +149,7 @@ function aisoRoles(s) {
   if (a < 0 || b < a) throw new Error('gate-rules (#aiso-roles): paid-roster block not found');
   const block = s.slice(a, b);
   const hits = block.split('if isStaff()').length - 1;
-  if (hits !== 22) throw new Error(`gate-rules (#aiso-roles): expected 22 paid-roster rules, found ${hits}`);
+  if (hits !== 24) throw new Error(`gate-rules (#aiso-roles): expected 24 paid-roster rules, found ${hits}`);
   return s.slice(0, a) + block.split('if isStaff()').join('if isPayroll()') + s.slice(b);
 }
 
@@ -147,6 +176,24 @@ const storageRoles = [
   [`    match /members/parts/{pieceId}/{file} {
       allow read: if isStaff();`, `    match /members/parts/{pieceId}/{file} {
       allow read: if isStaff() || isLibrarian();`, 1],
+  // (#roster-ended) The members-only files stop for an archived player too:
+  // the roster row is the second (and last) document a Storage rule may read.
+  [`        && honouredSignIn()
+        && hasRole('member');
+    }
+`, `        && honouredSignIn()
+        && hasRole('member')
+        && rosterActive();
+    }
+    // AISO only (#roster-ended; added by scripts/gate-rules.mjs): firestore
+    // playerActive()'s test, the player's roster row exists and is not Inactive.
+    function rosterActive() {
+      let pid = directorDoc().get('personnelId', '');
+      return pid is string && pid != ''
+        && firestore.exists(/databases/(default)/documents/personnel/$(pid))
+        && firestore.get(/databases/(default)/documents/personnel/$(pid)).data.get('status', '') != 'Inactive';
+    }
+`, 1],
 ];
 function aisoStorageRoles(s) {
   for (const [from, to, n] of storageRoles) {

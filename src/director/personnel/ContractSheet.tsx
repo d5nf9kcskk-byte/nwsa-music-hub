@@ -4,7 +4,7 @@ import { RichTextArea } from '../components/RichTextArea';
 import { Pencil, Printer, Trash2, Send, ClipboardSignature, Ban, FileText, Wallet } from 'lucide-react';
 import type { Contract, ContractTemplate, Payment, PayMethod } from '../types';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
-import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, removePaymentQuestion, takesPayment } from './contractMoney';
+import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, payableCents, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
 import { todayStr, formatDate } from '../utils';
 import { contractQuestion, longDate, resolveContractTokens, signedAtText, termText } from './contractTerms';
 import { displayName } from '../../shared/personName';
@@ -57,16 +57,16 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
   const balance = total != null ? total - paid : null;
   const [amount, setAmount] = useState('');
   const [paidOn, setPaidOn] = useState(todayStr());
-  const [method, setMethod] = useState<PayMethod>(defaultMethod || 'check');
+  const [method, setMethod] = useState<PayMethod>(startingPayMethod(PAY_METHODS, ORG.payMethods, defaultMethod));
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   /** The payment whose trash icon was tapped: it asks before it removes. */
   const [removing, setRemoving] = useState<string | null>(null);
   const typed = amount.trim() ? parseCentsInput(amount) : balance;
-  const bad = typed == null || typed === 0 || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn);
+  const bad = !payableCents(typed) || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn);
   async function mark() {
-    if (bad || typed == null) return;
+    if (bad || !payableCents(typed)) return;
     setBusy(true);
     try {
       await onMarkPaid({ amountCents: typed, paidOn, method, reference: reference.trim() });
@@ -104,11 +104,12 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
           </div>
           <div className="dir-signup-qedit-row">
             <select className="dir-select" aria-label="Paid by" value={method} onChange={e => setMethod(e.target.value as PayMethod)}>
-              {PAY_METHODS.map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
+              {payMethodChoices(PAY_METHODS, ORG.payMethods, method).map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
             </select>
             <input className="dir-input" aria-label="Check number or confirmation, optional (the player sees this)" maxLength={60} value={reference} onChange={e => setReference(e.target.value)} placeholder="Check # (optional)" />
           </div>
           <p className="dir-field-hint">The player sees the check number or confirmation with the payment.</p>
+          {typed != null && !payableCents(typed) && <p className="dir-field-hint">A payment is more than $0. To take one back, remove it above.</p>}
           {confirming && typed != null ? (
             <div className="dir-signup-qedit-row">
               <span className="dir-field-hint">{markPaidQuestion(typed, displayName(c.personnelName), PAY_METHOD_LABEL[method], paidOn === todayStr() ? 'today' : `on ${formatDate(paidOn, { month: 'short', day: 'numeric' })}`)}</span>
@@ -117,7 +118,7 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
             </div>
           ) : (
             <button className="dir-btn dir-btn-primary" disabled={busy || bad} onClick={() => setConfirming(true)}>
-              Mark paid{typed != null && typed !== 0 ? ` ${formatCents(typed)}` : ''}
+              Mark paid{payableCents(typed) ? ` ${formatCents(typed)}` : ''}
             </button>
           )}
         </div>
