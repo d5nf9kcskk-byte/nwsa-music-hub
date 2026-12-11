@@ -2004,11 +2004,25 @@ export interface Contract {
    * client. Absent = the office recorded the signature (or none yet).
    */
   acceptedBy?: string;
+  /** The sign-in address of the staff member who recorded the signature
+   *  (firestore.rules requires it, from their own token, on that step). */
+  recordedBy?: string;
   /** Who countersigned for the organization, and when. */
   countersignedBy?: string;
   countersignedAt?: number;
   /** Internal note for the personnel manager. Never shown to the signer. */
   notes?: string;
+  /* ── The steps, each stamped once when it is taken (History reads them;
+   *    contracts written before Dec 2026 have none) ── */
+  /** Display name of whoever drafted it. */
+  createdBy?: string;
+  /** When it was marked sent, and by whom (display name). */
+  sentAt?: number;
+  sentBy?: string;
+  /** When it was voided, and by whom (display name). A later note save
+   *  moves `updatedAt`, never these. */
+  voidedAt?: number;
+  voidedBy?: string;
   /* ── Change tracking ── */
   createdAt?: number;
   updatedAt?: number;

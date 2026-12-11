@@ -396,7 +396,7 @@ export function ContractSheet({
             {c.signature ? (
               <div className="dir-signup-answer">
                 <div className="dir-signup-sig dir-contract-sig">{c.signature}</div>
-                <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : RECORDED_BY_OFFICE} · {signedTime(c.signedAt)}</div>
+                <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : c.recordedBy ? `Signature recorded by ${c.recordedBy}` : RECORDED_BY_OFFICE} · {signedTime(c.signedAt)}</div>
               </div>
             ) : c.status === 'Sent' ? (
               <>

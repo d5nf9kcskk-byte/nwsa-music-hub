@@ -128,6 +128,7 @@ function stateFrom(contract: Contract | null, person: Personnel): FormState {
 
 export type ContractDraftData = Omit<Contract,
   'id' | 'status' | 'signature' | 'signedAt' | 'countersignedBy' | 'countersignedAt'
+  | 'recordedBy' | 'createdBy' | 'sentAt' | 'sentBy' | 'voidedAt' | 'voidedBy'
   | 'createdAt' | 'updatedAt' | 'updatedBy' | 'updatedByRole'>;
 
 /** Collapse the draft to the stored shape, or an error string. */

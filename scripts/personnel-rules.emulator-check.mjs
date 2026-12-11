@@ -5,8 +5,11 @@
  * `payHandle` on personnelContacts, the /payments collection, and the concert
  * roll at a service (/serviceAttendance), the concert
  * link (/concertPersonnel: sections with chairs needed, and who said yes), and
- * a contract's `acceptedBy` (#contract-accept: the server's alone), and the
- * record every payment write leaves in /paymentLog (#payment-log). It asserts
+ * a contract's `acceptedBy` (#contract-accept: the server's alone), a
+ * contract's steps (#contract-steps: born Draft or Sent, never back to Draft
+ * once Sent, signed only with a signature recorded under the signer-in's own
+ * address, never back from Countersigned, the countersignature written once),
+ * and the record every payment write leaves in /paymentLog (#payment-log). It asserts
  * (unlike rules-verdicts.emulator-check.mjs, which only records): a wrong
  * answer exits 1.
  *
@@ -135,9 +138,11 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} records a payment, with its record`, 'allow', commit(who, made));
   for (const [what, bad] of [['a fractional-cent payment', { amountCents: 110.5 }], ['a payment of $0', { amountCents: 0 }], ['a negative payment (a refund)', { amountCents: -11000 }],
     ['an unknown method', { method: 'cash-app' }], ['an account-number key', { accountNumber: '000123456' }], ['a 61-character reference', { reference: 'x'.repeat(61) }],
-    ['a payment dated in words', { paidOn: 'January 3' }]]) {
+    ['a payment dated in words', { paidOn: 'January 3' }], ['a payment dated 01/03/2027', { paidOn: '01/03/2027' }],
+    ['a payment dated in month 13', { paidOn: '2027-13-03' }], ['a payment over $100,000', { amountCents: 10000001 }]]) {
     await expect(`${who} cannot record ${what}`, 'deny', commit(who, payWrites(who, `${who}-x${++logN}`, null, { ...pay, ...bad })[0]));
   }
+  await expect(`${who} records a payment of exactly $100,000`, 'allow', commit(who, payWrites(who, `${who}-max`, null, { ...pay, amountCents: 10000000 })[0]));
   await expect(`${who} cannot record a payment with no record`, 'deny', commit(who, payWrites(who, `${who}-2`, null, pay, { noLog: true })[0]));
   await expect(`${who} cannot record a payment alone, naming a record`, 'deny', call(who, 'PATCH', `/payments/${who}-2`, { ...pay, logId: 'L-elsewhere' }));
   await expect(`${who} cannot reuse a record that exists`, 'deny', commit(who, payWrites(who, `${who}-2`, null, pay, { logId: p1.logId })[0]));
@@ -221,7 +226,7 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} cannot issue a contract carrying acceptedBy`, 'deny', call(who, 'PATCH', `/contracts/${who}-forged`, { ...contract, acceptedBy: 'p1@orchestra.test' }));
   await expect(`${who} cannot add acceptedBy to a Sent contract`, 'deny', call(who, 'PATCH', `/contracts/${who}-sent${mask('acceptedBy')}`, { acceptedBy: 'p1@orchestra.test' }));
   await expect(`${who} cannot mark it accepted while signing it`, 'deny', call(who, 'PATCH', `/contracts/${who}-sent${mask('status', 'signature', 'signedAt', 'acceptedBy')}`, { status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, acceptedBy: 'p1@orchestra.test' }));
-  await expect(`${who} still records a signature the office's way`, 'allow', call(who, 'PATCH', `/contracts/${who}-sent${mask('status', 'signature', 'signedAt', 'updatedAt')}`, { status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, updatedAt: 2 }));
+  await expect(`${who} still records a signature the office's way`, 'allow', call(who, 'PATCH', `/contracts/${who}-sent${mask('status', 'signature', 'signedAt', 'recordedBy', 'updatedAt')}`, { status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, recordedBy: emailOf(who), updatedAt: 2 }));
   await adminDb.doc(`contracts/${who}-hub`).set({ ...contract, status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, acceptedBy: 'p1@orchestra.test', updatedAt: 1 });
   await expect(`${who} reads a contract the player accepted`, 'allow', call(who, 'GET', `/contracts/${who}-hub`));
   await expect(`${who} cannot change acceptedBy`, 'deny', call(who, 'PATCH', `/contracts/${who}-hub${mask('acceptedBy')}`, { acceptedBy: 'someone@orchestra.test' }));
@@ -230,6 +235,47 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} countersigns a contract the player accepted`, 'allow', call(who, 'PATCH', `/contracts/${who}-hub${mask('status', 'countersignedBy', 'countersignedAt', 'updatedAt', 'updatedBy', 'updatedByRole')}`,
     { status: 'Countersigned', countersignedBy: 'Office', countersignedAt: 3, updatedAt: 3, updatedBy: 'Office', updatedByRole: 'director' }));
   await expect(`${who} voids a contract the player accepted`, 'allow', call(who, 'PATCH', `/contracts/${who}-hub${mask('status', 'updatedAt')}`, { status: 'Void', updatedAt: 4 }));
+  // A contract's steps (#contract-steps). Each refusal is one step away from an allowed one.
+  const c = id => `/contracts/${who}-${id}`;
+  await expect(`${who} drafts a contract`, 'allow', call(who, 'PATCH', c('step'), { ...contract, status: 'Draft', createdBy: who }));
+  for (const status of ['Signed', 'Countersigned', 'Void']) {
+    await expect(`${who} cannot create a contract already ${status}`, 'deny', call(who, 'PATCH', c(`born-${status}`), { ...contract, status }));
+  }
+  await expect(`${who} cannot draft a contract carrying a signature`, 'deny', call(who, 'PATCH', c('born-sig'), { ...contract, status: 'Draft', signature: 'Lovelace, Ada', signedAt: 1 }));
+  await expect(`${who} cannot draft a contract carrying a countersignature`, 'deny', call(who, 'PATCH', c('born-cs'), { ...contract, status: 'Draft', countersignedBy: 'Office', countersignedAt: 1 }));
+  await expect(`${who} cannot put a signature on a draft without signing it`, 'deny', call(who, 'PATCH', `${c('step')}${mask('signature', 'signedAt')}`, { signature: 'Lovelace, Ada', signedAt: 1 }));
+  await expect(`${who} marks it sent, with when and by whom`, 'allow', call(who, 'PATCH', `${c('step')}${mask('status', 'sentAt', 'sentBy')}`, { status: 'Sent', sentAt: 2, sentBy: who }));
+  await expect(`${who} cannot take a sent contract back to Draft`, 'deny', call(who, 'PATCH', `${c('step')}${mask('status')}`, { status: 'Draft' }));
+  await expect(`${who} cannot delete a sent contract`, 'deny', call(who, 'DELETE', c('step')));
+  await expect(`${who} cannot countersign a contract nobody signed`, 'deny', call(who, 'PATCH', `${c('step')}${mask('status', 'countersignedBy', 'countersignedAt')}`, { status: 'Countersigned', countersignedBy: 'Office', countersignedAt: 3 }));
+  await expect(`${who} cannot move a sent contract straight to Countersigned`, 'deny', call(who, 'PATCH', `${c('step')}${mask('status')}`, { status: 'Countersigned' }));
+  await expect(`${who} cannot mark it signed with no signature`, 'deny', call(who, 'PATCH', `${c('step')}${mask('status', 'signedAt', 'recordedBy')}`, { status: 'Signed', signedAt: 3, recordedBy: emailOf(who) }));
+  await expect(`${who} cannot mark it signed with an empty signature`, 'deny', call(who, 'PATCH', `${c('step')}${mask('status', 'signature', 'signedAt', 'recordedBy')}`, { status: 'Signed', signature: '', signedAt: 3, recordedBy: emailOf(who) }));
+  await expect(`${who} cannot record a signature without saying who recorded it`, 'deny', call(who, 'PATCH', `${c('step')}${mask('status', 'signature', 'signedAt')}`, { status: 'Signed', signature: 'Lovelace, Ada', signedAt: 3 }));
+  await expect(`${who} cannot record a signature in someone else's name`, 'deny', call(who, 'PATCH', `${c('step')}${mask('status', 'signature', 'signedAt', 'recordedBy')}`, { status: 'Signed', signature: 'Lovelace, Ada', signedAt: 3, recordedBy: 'someone@orchestra.test' }));
+  await expect(`${who} records a signature under their own address`, 'allow', call(who, 'PATCH', `${c('step')}${mask('status', 'signature', 'signedAt', 'recordedBy')}`, { status: 'Signed', signature: 'Lovelace, Ada', signedAt: 3, recordedBy: emailOf(who) }));
+  await expect(`${who} cannot change who recorded it`, 'deny', call(who, 'PATCH', `${c('step')}${mask('recordedBy')}`, { recordedBy: 'someone@orchestra.test' }));
+  await expect(`${who} cannot re-date the sending of a signed contract`, 'deny', call(who, 'PATCH', `${c('step')}${mask('sentAt')}`, { sentAt: 9 }));
+  await expect(`${who} cannot put a countersignature on it without the step`, 'deny', call(who, 'PATCH', `${c('step')}${mask('countersignedBy', 'countersignedAt')}`, { countersignedBy: 'Office', countersignedAt: 4 }));
+  await expect(`${who} cannot countersign with no name`, 'deny', call(who, 'PATCH', `${c('step')}${mask('status', 'countersignedAt')}`, { status: 'Countersigned', countersignedAt: 4 }));
+  await expect(`${who} countersigns it`, 'allow', call(who, 'PATCH', `${c('step')}${mask('status', 'countersignedBy', 'countersignedAt')}`, { status: 'Countersigned', countersignedBy: 'Office', countersignedAt: 4 }));
+  await expect(`${who} cannot take a countersigned contract back to Signed`, 'deny', call(who, 'PATCH', `${c('step')}${mask('status')}`, { status: 'Signed' }));
+  await expect(`${who} cannot rewrite the countersignature`, 'deny', call(who, 'PATCH', `${c('step')}${mask('countersignedBy', 'countersignedAt')}`, { countersignedBy: 'Someone else', countersignedAt: 5 }));
+  await expect(`${who} cannot remove the countersignature`, 'deny', call(who, 'PATCH', `${c('step')}${mask('countersignedBy')}`, {}));
+  await expect(`${who} keeps a note on a countersigned contract`, 'allow', call(who, 'PATCH', `${c('step')}${mask('notes')}`, { notes: 'Filed.' }));
+  await expect(`${who} voids a countersigned contract, with when and by whom`, 'allow', call(who, 'PATCH', `${c('step')}${mask('status', 'voidedAt', 'voidedBy')}`, { status: 'Void', voidedAt: 6, voidedBy: who }));
+  await expect(`${who} cannot re-date the void`, 'deny', call(who, 'PATCH', `${c('step')}${mask('voidedAt')}`, { voidedAt: 7 }));
+  await expect(`${who} cannot revive a void contract`, 'deny', call(who, 'PATCH', `${c('step')}${mask('status')}`, { status: 'Sent' }));
+  await expect(`${who} keeps a note on a void contract`, 'allow', call(who, 'PATCH', `${c('step')}${mask('notes', 'updatedAt', 'updatedBy')}`, { notes: 'Voided by mistake? No.', updatedAt: 8, updatedBy: who }));
+  await expect(`${who} drafts another and voids it from Draft`, 'allow', call(who, 'PATCH', c('void-draft'), { ...contract, status: 'Draft' }));
+  await expect(`${who} voids a draft`, 'allow', call(who, 'PATCH', `${c('void-draft')}${mask('status', 'voidedAt', 'voidedBy')}`, { status: 'Void', voidedAt: 1, voidedBy: who }));
+  await expect(`${who} drafts one more and deletes it`, 'allow', call(who, 'PATCH', c('gone'), { ...contract, status: 'Draft' }));
+  await expect(`${who} deletes a draft`, 'allow', call(who, 'DELETE', c('gone')));
+  await expect(`${who} signs one straight from Sent and voids it from Signed`, 'allow', call(who, 'PATCH', c('signed-void'), contract));
+  await expect(`${who} records its signature`, 'allow', call(who, 'PATCH', `${c('signed-void')}${mask('status', 'signature', 'signedAt', 'recordedBy')}`, { status: 'Signed', signature: 'Lovelace, Ada', signedAt: 3, recordedBy: emailOf(who) }));
+  await expect(`${who} cannot unsign it (Signed to Sent)`, 'deny', call(who, 'PATCH', `${c('signed-void')}${mask('status')}`, { status: 'Sent' }));
+  await expect(`${who} cannot change its rate once signed`, 'deny', call(who, 'PATCH', `${c('signed-void')}${mask('baseRateCents')}`, { baseRateCents: 1 }));
+  await expect(`${who} voids a signed contract`, 'allow', call(who, 'PATCH', `${c('signed-void')}${mask('status', 'voidedAt', 'voidedBy')}`, { status: 'Void', voidedAt: 4, voidedBy: who }));
   // A Sent contract holding it (only the server could put it there): an edit that leaves it equal saves; one that drops it does not.
   await adminDb.doc(`contracts/${who}-held`).set({ ...contract, acceptedBy: 'p1@orchestra.test' });
   await expect(`${who} fixes a typo and leaves acceptedBy as it is`, 'allow', call(who, 'PATCH', `/contracts/${who}-held${mask('termsText')}`, { termsText: 'Sample terms, fixed.' }));

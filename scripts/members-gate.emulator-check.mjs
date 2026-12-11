@@ -16,6 +16,13 @@
  * request, a video submission, an online test), asked here with every anchor
  * they need in place, so the sign-in is the only thing that can refuse them.
  *
+ * No upload at all to the school's coursework paths (exam videos and the
+ * pieces of a large one), asked with the same anchors in place.
+ *
+ * The Owner's logs (#login-history, #activity-log): a player's own activity
+ * entry, in the shape the app sends, is recorded; every entry's text is
+ * bounded.
+ *
  * An archived player (#roster-ended): once their roster row is Inactive, or
  * gone, the same player gets nothing a stranger does not, and still reads
  * their own entry, so the page can say why.
@@ -126,6 +133,32 @@ let slot = 0;
 for (const [who, want] of [['nobody', 'deny'], ['stranger', 'deny'], ['player', 'allow'], ['owner', 'allow']]) {
   for (const [what, c, data, id] of anchored(slot++)) await expect(`${who} ${what}`, want, fsCreate(who, c, data, id));
 }
+
+// No coursework uploads here, signed in or not (gate-rules.mjs, Storage).
+const stPost = (who, p, type) => fetch(`http://${ST_HOST}/v0/b/${BUCKET}/o?name=${encodeURIComponent(p)}`, {
+  method: 'POST', headers: { ...hdr(who), 'Content-Type': type }, body: 'x',
+}).then(r => r.status);
+for (const who of ['nobody', 'stranger', 'player', 'owner']) {
+  await expect(`${who} uploads an exam video`, 'deny', stPost(who, `submissions/a1/s1/${who}.mp4`, 'video/mp4'));
+  await expect(`${who} uploads a piece of an exam video`, 'deny', stPost(who, `submissions-parts/a1/s1/${who}/0`, 'application/octet-stream'));
+}
+
+// The Owner's logs. The player's entry is the app's own (recordActivity).
+const log = (who, c, data) => fsCreate(who, c, { email: `${who}@orchestra.test`, role: who === 'player' ? 'member' : 'owner', at: 1, ...data });
+await expect('player records opening their page', 'allow', log('player', 'activityLog', { action: 'member.open' }));
+await expect('player records opening a part', 'allow', log('player', 'activityLog', { action: 'part.open', detail: 'Symphony No. 5: Flute 1', name: 'Ana Ruiz' }));
+await expect('player cannot log as staff', 'deny', log('player', 'activityLog', { action: 'member.open', role: 'director' }));
+await expect('player cannot log under another address', 'deny', log('player', 'activityLog', { action: 'member.open', email: 'owner@orchestra.test' }));
+await expect('nobody logs as a player', 'deny', log('nobody', 'activityLog', { action: 'member.open', role: 'member' }));
+await expect('owner records an action', 'allow', log('owner', 'activityLog', { action: 'personnel.view', detail: 'x'.repeat(500), name: 'x'.repeat(300) }));
+await expect('owner leaves a sign-in receipt', 'allow', log('owner', 'loginEvents', { name: 'x'.repeat(300) }));
+for (const [what, bad] of [['a 501-character detail', { detail: 'x'.repeat(501) }], ['a detail that is not text', { detail: 5 }],
+  ['a 301-character name', { name: 'x'.repeat(301) }], ['a 101-character action', { action: 'x'.repeat(101) }], ['an empty action', { action: '' }]]) {
+  await expect(`owner cannot log ${what}`, 'deny', log('owner', 'activityLog', { action: 'personnel.view', ...bad }));
+}
+await expect('player cannot log a 501-character detail', 'deny', log('player', 'activityLog', { action: 'part.open', detail: 'x'.repeat(501) }));
+await expect('owner cannot leave a sign-in receipt with a 301-character name', 'deny', log('owner', 'loginEvents', { name: 'x'.repeat(301) }));
+await expect('owner cannot leave a sign-in receipt with a name that is not text', 'deny', log('owner', 'loginEvents', { name: 5 }));
 
 // ── An archived player (#roster-ended) ─────────────────────────────────────
 for (const [state, set] of [['Inactive', () => adminDb.doc('personnel/p1').update({ status: 'Inactive' })], ['gone', () => adminDb.doc('personnel/p1').delete()]]) {

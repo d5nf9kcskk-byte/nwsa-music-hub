@@ -90,9 +90,18 @@ export function useFixtureWrites<T extends Lists & Record<string, unknown>>(live
     addPersonnel: async (d: object) => fxPatch('personnel', null, { ...d, ...stamp() }),
     updatePersonnel: async (id: string, d: object) => { fxPatch('personnel', id, { ...d, ...stamp() }); },
     savePersonnelContact: async (id: string, d: object) => { fxPatch('personnelContacts', id, { ...d }); },
-    addContract: async (d: object) => fxPatch('contracts', null, { ...d, createdAt: Date.now(), ...stamp() }),
-    updateContract: async (id: string, d: object) => { fxPatch('contracts', id, { ...d, ...stamp() }); },
-    voidContract: async (id: string) => { fxPatch('contracts', id, { status: 'Void', ...stamp() }); },
+    // Each step stamped once, as useContracts stamps it (#contract-steps).
+    addContract: async (d: object) => fxPatch('contracts', null, { ...d, createdAt: Date.now(), createdBy: 'You (sample)', ...stamp() }),
+    updateContract: async (id: string, d: { status?: string }) => {
+      fxPatch('contracts', id, { ...d, ...(d.status === 'Sent' ? { sentAt: Date.now(), sentBy: 'You (sample)' } : {}), ...stamp() });
+    },
+    signContract: async (id: string, signature: string) => {
+      fxPatch('contracts', id, { status: 'Signed', signature, signedAt: Date.now(), recordedBy: 'you@example.org', ...stamp() });
+    },
+    countersignContract: async (id: string) => {
+      fxPatch('contracts', id, { status: 'Countersigned', countersignedBy: 'You (sample)', countersignedAt: Date.now(), ...stamp() });
+    },
+    voidContract: async (id: string) => { fxPatch('contracts', id, { status: 'Void', voidedAt: Date.now(), voidedBy: 'You (sample)', ...stamp() }); },
     deleteContract: async (id: string) => { fxPatch('contracts', id, null); },
     addPayment: async (d: object) => { fxPatch('payments', null, { ...d, ...stamp() }); },
     deletePayment: async (id: string) => { fxPatch('payments', id, null); },

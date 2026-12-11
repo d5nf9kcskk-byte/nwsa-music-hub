@@ -224,6 +224,14 @@ const storageRoles = [
         && firestore.get(/databases/(default)/documents/personnel/$(pid)).data.get('status', '') != 'Inactive';
     }
 `, 1],
+  // (#members-gate) The school takes exam videos, and the pieces of a large
+  // one, with no sign-in. The orchestra has no coursework: nobody uploads to
+  // either path here. A sign-in test cannot be added instead: these rules
+  // already read the two Firestore documents a Storage rule may read.
+  [`      allow create: if firestore.exists(/databases/(default)/documents/assignments/$(assignmentId))`,
+   `      // AISO (#members-gate; added by scripts/gate-rules.mjs): no uploads here.
+      allow create: if false
+        && firestore.exists(/databases/(default)/documents/assignments/$(assignmentId))`, 2],
 ];
 function aisoStorageRoles(s) {
   for (const [from, to, n] of storageRoles) {

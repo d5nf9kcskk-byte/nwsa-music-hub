@@ -1667,10 +1667,10 @@ service cloud.firestore {
            'startDate', 'endDate', 'season',
            'baseRateCents', 'baseRateBasis', 'baseRateQuantity',
            'lineItems', 'termsText', 'templateId', 'templateVersion',
-           'status', 'signature', 'signedAt',
+           'status', 'signature', 'signedAt', 'recordedBy',
            'countersignedBy', 'countersignedAt', 'notes',
            'createdAt', 'updatedAt', 'updatedBy', 'updatedByRole',
-           'acceptedBy',
+           'acceptedBy', 'createdBy', 'sentAt', 'sentBy', 'voidedAt', 'voidedBy',
          ])
         && request.resource.data.personnelId is string
         && request.resource.data.personnelName is string
@@ -1680,21 +1680,58 @@ service cloud.firestore {
         && request.resource.data.status in ['Draft', 'Sent', 'Signed', 'Countersigned', 'Void'];
     }
 
+    // (#contract-steps) Where a contract may go from where it is, and what
+    // each step may change (the lifecycle described above /contracts).
+    function contractStepOk(from, to, changed) {
+      return (from in ['Draft', 'Sent']
+          && ((to in ['Draft', 'Sent', 'Void'] && !(from == 'Sent' && to == 'Draft')
+               && !changed.hasAny(['signature', 'signedAt', 'recordedBy', 'countersignedBy', 'countersignedAt']))
+            || (to == 'Signed' && signatureRecorded(request.resource.data)
+               && !changed.hasAny(['countersignedBy', 'countersignedAt']))))
+        || (from == 'Signed'
+          && changed.hasOnly(['status', 'countersignedBy', 'countersignedAt', 'voidedAt', 'voidedBy',
+               'notes', 'updatedAt', 'updatedBy', 'updatedByRole'])
+          && ((to == 'Countersigned'
+               && request.resource.data.countersignedBy is string
+               && request.resource.data.countersignedBy.size() > 0
+               && request.resource.data.countersignedAt is number)
+            || (to in ['Signed', 'Void'] && !changed.hasAny(['countersignedBy', 'countersignedAt']))))
+        || (from == 'Countersigned' && to in ['Countersigned', 'Void']
+          && changed.hasOnly(['status', 'voidedAt', 'voidedBy', 'notes', 'updatedAt', 'updatedBy', 'updatedByRole']))
+        || (from == 'Void'
+          && changed.hasOnly(['notes', 'updatedAt', 'updatedBy', 'updatedByRole']));
+    }
+    // A signature the office records: the name as signed, its time, and who
+    // recorded it (the signed-in staff member's own address).
+    function signatureRecorded(d) {
+      return d.signature is string && d.signature.size() > 0 && d.signature.size() <= 200
+        && d.signedAt is number
+        && d.recordedBy == request.auth.token.email;
+    }
+
     // Contracts: the most sensitive collection in the app — pay, and the
     // record of what was agreed. Reads and writes are Owner/Director only;
     // on top of that, the LIFECYCLE is enforced here rather than trusted to
     // the client, because a contract is a legal record, not app state:
+    //   • A new contract is a Draft or Sent, and carries none of the
+    //     records the steps below write (contractStepOk): nothing is born
+    //     signed.
     //   • Draft/Sent — a working document; staff edit freely (a typo found
     //     after sending is fixed and re-sent, the signature is what
-    //     freezes).
+    //     freezes). A Sent contract never goes back to Draft, so it can
+    //     never become deletable.
+    //   • Signing (Draft/Sent → Signed) needs the typed signature, its time,
+    //     and `recordedBy`, the address of the staff member recording it,
+    //     from their own sign-in.
     //   • Signed/Countersigned — the agreed terms (rate, line items, dates,
     //     prose) are FROZEN. Only the lifecycle fields may move, and status
     //     only forward or to Void — no un-signing, and no quiet edit of a
-    //     rate someone already signed against.
-    //   • Void — terminal. The record stays (it is part of the season's
-    //     history and of any dispute); only the internal note may change.
-    //     Status is absent from the allowed-keys list, so a Void contract
-    //     can never be revived.
+    //     rate someone already signed against. The countersignature is
+    //     written once, on the step to Countersigned, and never again.
+    //   • Void — terminal, from any state. The record stays (it is part of
+    //     the season's history and of any dispute); only the internal note
+    //     may change. Status is absent from the allowed-keys list, so a
+    //     Void contract can never be revived.
     //   • `acceptedBy`: the sign-in of a player who accepted their own Sent
     //     contract in the Hub (#contract-accept). Only the
     //     memberContractAccept function writes it (Admin SDK); no client may
@@ -1704,18 +1741,13 @@ service cloud.firestore {
     match /contracts/{doc} {
       allow read: if isStaff();
       allow create: if isStaff() && contractShapeOk()
-        && !('acceptedBy' in request.resource.data);
+        && request.resource.data.status in ['Draft', 'Sent']
+        && !request.resource.data.keys().hasAny(['acceptedBy', 'signature', 'signedAt', 'recordedBy',
+             'countersignedBy', 'countersignedAt', 'voidedAt', 'voidedBy']);
       allow update: if isStaff() && contractShapeOk()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['acceptedBy'])
-        && (resource.data.status in ['Draft', 'Sent']
-            || (resource.data.status in ['Signed', 'Countersigned']
-                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                     'status', 'countersignedBy', 'countersignedAt',
-                     'notes', 'updatedAt', 'updatedBy', 'updatedByRole'])
-                && request.resource.data.status in ['Signed', 'Countersigned', 'Void'])
-            || (resource.data.status == 'Void'
-                && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-                     'notes', 'updatedAt', 'updatedBy', 'updatedByRole'])));
+        && contractStepOk(resource.data.status, request.resource.data.status,
+             request.resource.data.diff(resource.data).affectedKeys());
       // Only a Draft — never shown to anyone — may be deleted. Everything
       // past Draft was communicated and is a record: void it instead.
       // (Admin SDK bypasses rules for true cleanup, e.g. demo reseeds.)
@@ -1829,7 +1861,8 @@ service cloud.firestore {
     // "paid" keeps moving after signing. Owner/Director only, like every
     // #personnel sibling; no public mirror. `amountCents is int` for the same
     // reason as baseRateCents, and more than nothing: a refund is not a
-    // payment (owner's call, Dec 2026). `reference` is a confirmation or check
+    // payment (owner's call, Dec 2026). At most $100,000, and `paidOn` is a
+    // calendar date written YYYY-MM-DD. `reference` is a confirmation or check
     // number: there is no key an account number could ride in on besides free
     // text, so it is capped short. Delete is how a mistaken "Mark paid" is
     // taken back.
@@ -1851,8 +1884,9 @@ service cloud.firestore {
         && request.resource.data.personnelId is string
         && request.resource.data.amountCents is int
         && request.resource.data.amountCents > 0
+        && request.resource.data.amountCents <= 10000000
         && request.resource.data.paidOn is string
-        && request.resource.data.paidOn.size() == 10
+        && request.resource.data.paidOn.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
         && request.resource.data.method in ['zelle', 'venmo', 'paypal', 'check']
         && (!('reference' in request.resource.data)
             || (request.resource.data.reference is string && request.resource.data.reference.size() <= 60))
@@ -1994,6 +2028,12 @@ service cloud.firestore {
         || (isStaff() && isMemberEntry(resource.data));
     }
 
+    // (#login-history, #activity-log) An optional text field of a log entry:
+    // absent, or text of at most `n` characters.
+    function logTextOk(d, k, n) {
+      return !(k in d) || (d[k] is string && d[k].size() <= n);
+    }
+
     // ── Sign-in log (#login-history) ────────────────────
     // One receipt per staff sign-in (all roles), written by the app the
     // moment access is confirmed. Anyone on the directors list may append
@@ -2015,7 +2055,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'at'])
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)
-        && request.resource.data.at is number;
+        && request.resource.data.at is number
+        && logTextOk(request.resource.data, 'name', 300);
       allow update, delete: if false;
     }
 
@@ -2028,13 +2069,21 @@ service cloud.firestore {
     match /activityLog/{doc} {
       allow read: if isOwner();
       // Same as loginEvents: `role` is verified against the directors doc,
-      // `name` is display-only (audit rec #5).
-      allow create: if (isKnownRole() || isMember())
+      // `name` is display-only (audit rec #5). The claimed role picks the
+      // one test that can answer, cheapest first: a player's entry (role
+      // 'member') is asked isMember() and never the staff helpers, which
+      // together run past the rules' per-request expression budget.
+      allow create: if ((request.resource.data.role == 'member' && isMember())
+          || (request.resource.data.role != 'member' && isKnownRole()))
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'action', 'detail', 'at'])
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)
         && request.resource.data.action is string
-        && request.resource.data.at is number;
+        && request.resource.data.action.size() > 0
+        && request.resource.data.action.size() <= 100
+        && request.resource.data.at is number
+        && logTextOk(request.resource.data, 'name', 300)
+        && logTextOk(request.resource.data, 'detail', 500);
       allow update, delete: if false;
     }
 

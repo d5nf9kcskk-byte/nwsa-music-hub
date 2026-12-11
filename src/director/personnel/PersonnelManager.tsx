@@ -92,10 +92,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const { events, loading: eventsLoading } = useEvents();
   const { pieces } = useRepertoire();
   const live = { ...usePersonnel(), ...usePersonnelContacts(), ...useContracts(), ...usePayments() };
-  const { loading, deletePersonnel, signContract, countersignContract, setContractNotes } = live;
+  const { loading, deletePersonnel, setContractNotes } = live;
   const {
     personnel, addPersonnel, updatePersonnel, contacts, savePersonnelContact: saveRaw,
-    contracts, addContract, updateContract, voidContract, deleteContract,
+    contracts, addContract, updateContract, signContract, countersignContract, voidContract, deleteContract,
     payments, addPayment, deletePayment,
   } = useFixtureWrites(live);
   /** Every contact write here: typing an email settles one the sheet has waiting (#sheet-email).

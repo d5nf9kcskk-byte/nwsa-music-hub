@@ -5,7 +5,7 @@ import {
 import { db } from '../firebase';
 import { watchCollection } from '../../shared/watchCollection';
 import { offerUndo, trackWrite, reportWriteError } from '../writeStatus';
-import { currentDirectorName, currentDirectorRole } from '../currentDirector';
+import { currentDirectorEmail, currentDirectorName, currentDirectorRole } from '../currentDirector';
 import type { Contract } from '../types';
 import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
@@ -25,6 +25,13 @@ import { FIXTURE_CONTRACTS } from './fixturesAdult';
  *   Void                  — terminal. Only the note may change.
  *   delete                — Draft only. Everything past Draft was
  *                           communicated and is a record: void it instead.
+ *                           A Sent contract never goes back to Draft.
+ *
+ * Each step is stamped once when it is taken (#contract-steps): who drafted
+ * it, when it was sent and voided and by whom, and the sign-in address that
+ * recorded a signature, which the rules require on that step. Personnel
+ * builds only: `__ORG_PERSONNEL__` folds each to the bare stamps in the
+ * school's build, whose bundle carries this hook unchanged.
  *
  * This hook is shaped so it cannot produce a write those rules reject: the
  * free-form updateContract refuses anything past Sent, and the only doors
@@ -33,6 +40,8 @@ import { FIXTURE_CONTRACTS } from './fixturesAdult';
  * floating-point baseRateCents unwritable (`is int`), and the guard here
  * catches line-item amounts too, which rules can't reach inside a list.
  */
+
+declare const __ORG_PERSONNEL__: boolean;
 
 const EDITABLE: Contract['status'][] = ['Draft', 'Sent'];
 
@@ -82,7 +91,7 @@ export function useContracts() {
       return;
     }
     const dbRef = db;
-    const payload = { ...data, createdAt: Date.now(), ...stamps() };
+    const payload = { ...data, createdAt: Date.now(), ...(__ORG_PERSONNEL__ ? { ...stamps(), createdBy: currentDirectorName() } : stamps()) };
     const ref = await trackWrite('Contract', () => addDoc(collection(dbRef, 'contracts'), payload));
     return ref?.id;
   }
@@ -107,7 +116,11 @@ export function useContracts() {
       return;
     }
     const dbRef = db;
-    await trackWrite('Contract update', () => updateDoc(doc(dbRef, 'contracts', id), { ...data, ...stamps() }));
+    await trackWrite('Contract update', () => updateDoc(doc(dbRef, 'contracts', id), {
+      ...data,
+      ...(__ORG_PERSONNEL__ && data.status === 'Sent' && cur.status !== 'Sent'
+        ? { ...stamps(), sentAt: Date.now(), sentBy: currentDirectorName() } : stamps()),
+    }));
   }
 
   /**
@@ -125,7 +138,8 @@ export function useContracts() {
     }
     const dbRef = db;
     await trackWrite('Contract signature', () => updateDoc(doc(dbRef, 'contracts', id), {
-      signature, signedAt: Date.now(), status: 'Signed', ...stamps(),
+      signature, signedAt: Date.now(), status: 'Signed',
+      ...(__ORG_PERSONNEL__ ? { ...stamps(), recordedBy: currentDirectorEmail() } : stamps()),
     }));
   }
 
@@ -150,7 +164,8 @@ export function useContracts() {
     if (!cur || cur.status === 'Void') return;
     const dbRef = db;
     await trackWrite('Contract void', () => updateDoc(doc(dbRef, 'contracts', id), {
-      status: 'Void', ...stamps(),
+      status: 'Void',
+      ...(__ORG_PERSONNEL__ ? { ...stamps(), voidedAt: Date.now(), voidedBy: currentDirectorName() } : stamps()),
     }));
   }
 

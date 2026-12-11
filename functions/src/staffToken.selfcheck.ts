@@ -158,9 +158,12 @@ for (const provider of ['password', 'anonymous', 'custom', 'phone', 'microsoft.c
   }
   // roleClaimValid only compares a label; each rule that uses it asks a
   // role helper first: isKnownRole(), or for the sign-in receipt that or
-  // isChaperoneRole() (#chaperone). Both go through hasRole.
-  const claimUses = [...fsRules.matchAll(/allow create: if ([^;]*roleClaimValid\([^;]*);/g)];
-  check(claimUses.length === 2 && claimUses.every(m => m[1].startsWith('isKnownRole()') || m[1].startsWith('(isKnownRole() || isMember())') || m[1].startsWith('(isKnownRole() || isChaperoneRole())')),
+  // isChaperoneRole() (#chaperone), or for the activity log isMember() or
+  // isKnownRole(), picked by the claimed label (#activity-log). All go
+  // through hasRole.
+  const claimUses = [...fsRules.matchAll(/allow create: if ([^;]*roleClaimValid\([^;]*);/g)].map(m => m[1].replace(/\s+/g, ' '));
+  check(claimUses.length === 2 && claimUses.every(m => m.startsWith('isKnownRole()') || m.startsWith('(isKnownRole() || isChaperoneRole())')
+    || m.startsWith("((request.resource.data.role == 'member' && isMember()) || (request.resource.data.role != 'member' && isKnownRole()))")),
     'roleClaimValid is used only in rules that begin with a role helper');
   check(fsFn('isMember') === "function isMember() { return hasRole('member') && isMemberEntry(myDirectorDoc()) && memberGoogleTied(myDirectorDoc());", 'isMember reads the role through hasRole, so through the gate');
   check(fsFn('isMemberOf') === "function isMemberOf(pid) { return hasRole('member') && isMemberEntry(myDirectorDoc()) && memberGoogleTied(myDirectorDoc()) && myDirectorDoc().get('personnelId', '') == pid;", 'isMemberOf is isMember tied to the caller\'s own roster row');
