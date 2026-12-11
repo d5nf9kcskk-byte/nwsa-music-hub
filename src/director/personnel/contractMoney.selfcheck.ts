@@ -139,7 +139,7 @@ for (const no of ['2027-02-30', '2027-02-29', '2027-04-31', '2027-06-31', '2027-
   // The rules may accept February 29th in any year; past that, a date the
   // screen takes is one the rules take, and one the screen refuses they refuse.
   const rules = readFileSync(new URL('../../../firestore.rules', import.meta.url), 'utf8');
-  const fn = rules.match(/function calendarDate\(s\) \{([\s\S]*?)\n {4}\}/)?.[1] ?? '';
+  const fn = rules.match(/function calendarDate\(s\) \{([\s\S]*?)\n {6}\}/)?.[1] ?? '';
   const [shape, ...short] = [...fn.matchAll(/s\.matches\('([^']+)'\)/g)].map(m => new RegExp(m[1]));
   assert(shape && short.length === 2, 'calendarDate reads a shape and two short-month patterns');
   const ruled = (d: string) => shape.test(d) && !short.some(r => r.test(d));
@@ -150,6 +150,15 @@ for (const no of ['2027-02-30', '2027-02-29', '2027-04-31', '2027-06-31', '2027-
   }
   assert(readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8').includes('const bad = !payableCents(typed) || !paidOnOk(paidOn);'),
     'Mark paid asks paidOnOk before it records a date');
+  // The rules compiler limits how many functions one scope declares, and the
+  // database scope is at that edge: these helpers live inside the match
+  // block that uses them, never beside the shared ones.
+  const inBlock = (block: string, names: string[]) => {
+    const body = rules.slice(rules.indexOf(`    match /${block}/{doc} {\n`), rules.indexOf('\n    }\n', rules.indexOf(`    match /${block}/{doc} {\n`)));
+    for (const n of names) assert(body.includes(`\n      function ${n}(`) && !rules.includes(`\n    function ${n}(`), `${n} is declared inside match /${block}`);
+  };
+  inBlock('contracts', ['contractStepOk', 'contractStampsOk', 'contractMoveOk', 'signatureRecorded']);
+  inBlock('payments', ['calendarDate']);
 }
 
 // ── A contract write the rules refuse: reload, never Retry ──

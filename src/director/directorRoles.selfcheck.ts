@@ -103,7 +103,7 @@ for (const roles of [['member'], ['personnel'], ['librarian']]) {
 
 // Sign-in receipts and activity entries are clipped by their writers to the
 // rules' bounds, so a long event title or display name is logged shortened
-// and never refused (firestore.rules logTextOk).
+// and never refused (the name and detail bounds in firestore.rules).
 {
   assert(clipLogText('abc', 5) === 'abc', 'short text is kept whole');
   assert(clipLogText('x'.repeat(501), LOG_DETAIL_MAX) === 'x'.repeat(500), 'a long detail is cut to 500');
@@ -112,8 +112,9 @@ for (const roles of [['member'], ['personnel'], ['librarian']]) {
   const cut = clipLogText(emoji, LOG_NAME_MAX);
   assert(cut.length <= LOG_NAME_MAX && !/[\uD800-\uDBFF]$/.test(cut), 'never ends on half a character');
   const rules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
-  assert(rules.includes(`logTextOk(request.resource.data, 'name', ${LOG_NAME_MAX})`), 'rules bound the name at LOG_NAME_MAX');
-  assert(rules.includes(`logTextOk(request.resource.data, 'detail', ${LOG_DETAIL_MAX})`), 'rules bound the detail at LOG_DETAIL_MAX');
+  const bound = (k: string, n: number) => `(!('${k}' in request.resource.data) || (request.resource.data.${k} is string && request.resource.data.${k}.size() <= ${n}))`;
+  assert(rules.split(bound('name', LOG_NAME_MAX)).length - 1 === 2, 'rules bound the name at LOG_NAME_MAX, on both logs');
+  assert(rules.split(bound('detail', LOG_DETAIL_MAX)).length - 1 === 1, 'rules bound the detail at LOG_DETAIL_MAX');
   const activity = src('./hooks/useActivityLog.ts');
   assert(activity.includes('name: clipLogText(name, LOG_NAME_MAX)'), 'recordActivity clips the name');
   assert(activity.includes('detail: clipLogText(detail, LOG_DETAIL_MAX)'), 'recordActivity clips the detail');

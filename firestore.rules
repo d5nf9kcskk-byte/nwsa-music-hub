@@ -1683,50 +1683,6 @@ service cloud.firestore {
         && request.resource.data.status in ['Draft', 'Sent', 'Signed', 'Countersigned', 'Void'];
     }
 
-    // (#contract-steps) Where a contract may go from where it is, and what
-    // each step may change (the lifecycle described above /contracts).
-    function contractStepOk(from, to, changed) {
-      return contractStampsOk(from, to, changed)
-        && contractMoveOk(from, to, changed);
-    }
-    // The step's own stamps: a void carries when and by whom, and so does the
-    // step from Draft to Sent. No other step writes either pair.
-    function contractStampsOk(from, to, changed) {
-      let d = request.resource.data;
-      return (from != 'Void' && to == 'Void'
-          ? d.voidedAt is number && d.voidedBy is string && d.voidedBy.size() <= 254
-          : !changed.hasAny(['voidedAt', 'voidedBy']))
-        && (from == 'Draft' && to == 'Sent'
-          ? d.sentAt is number && d.sentBy is string && d.sentBy.size() <= 254
-          : !changed.hasAny(['sentAt', 'sentBy']));
-    }
-    function contractMoveOk(from, to, changed) {
-      return (from in ['Draft', 'Sent']
-          && ((to in ['Draft', 'Sent', 'Void'] && !(from == 'Sent' && to == 'Draft')
-               && !changed.hasAny(['signature', 'signedAt', 'recordedBy', 'countersignedBy', 'countersignedAt']))
-            || (to == 'Signed' && signatureRecorded(request.resource.data)
-               && !changed.hasAny(['countersignedBy', 'countersignedAt']))))
-        || (from == 'Signed'
-          && changed.hasOnly(['status', 'countersignedBy', 'countersignedAt', 'voidedAt', 'voidedBy',
-               'notes', 'updatedAt', 'updatedBy', 'updatedByRole'])
-          && ((to == 'Countersigned'
-               && request.resource.data.countersignedBy is string
-               && request.resource.data.countersignedBy.size() > 0
-               && request.resource.data.countersignedAt is number)
-            || (to in ['Signed', 'Void'] && !changed.hasAny(['countersignedBy', 'countersignedAt']))))
-        || (from == 'Countersigned' && to in ['Countersigned', 'Void']
-          && changed.hasOnly(['status', 'voidedAt', 'voidedBy', 'notes', 'updatedAt', 'updatedBy', 'updatedByRole']))
-        || (from == 'Void'
-          && changed.hasOnly(['notes', 'updatedAt', 'updatedBy', 'updatedByRole']));
-    }
-    // A signature the office records: the name as signed, its time, and who
-    // recorded it (the signed-in staff member's own address).
-    function signatureRecorded(d) {
-      return d.signature is string && d.signature.size() > 0 && d.signature.size() <= 200
-        && d.signedAt is number
-        && d.recordedBy == request.auth.token.email;
-    }
-
     // Contracts: the most sensitive collection in the app — pay, and the
     // record of what was agreed. Reads and writes are Owner/Director only;
     // on top of that, the LIFECYCLE is enforced here rather than trusted to
@@ -1760,6 +1716,50 @@ service cloud.firestore {
     //     It is in contractShapeOk's list so that a countersign or a void on
     //     an accepted contract still saves.
     match /contracts/{doc} {
+      // (#contract-steps) Where a contract may go from where it is, and what
+      // each step may change (the lifecycle described above this block).
+      function contractStepOk(from, to, changed) {
+        return contractStampsOk(from, to, changed)
+          && contractMoveOk(from, to, changed);
+      }
+      // The step's own stamps: a void carries when and by whom, and so does the
+      // step from Draft to Sent. No other step writes either pair.
+      function contractStampsOk(from, to, changed) {
+        let d = request.resource.data;
+        return (from != 'Void' && to == 'Void'
+            ? d.voidedAt is number && d.voidedBy is string && d.voidedBy.size() <= 254
+            : !changed.hasAny(['voidedAt', 'voidedBy']))
+          && (from == 'Draft' && to == 'Sent'
+            ? d.sentAt is number && d.sentBy is string && d.sentBy.size() <= 254
+            : !changed.hasAny(['sentAt', 'sentBy']));
+      }
+      function contractMoveOk(from, to, changed) {
+        return (from in ['Draft', 'Sent']
+            && ((to in ['Draft', 'Sent', 'Void'] && !(from == 'Sent' && to == 'Draft')
+                 && !changed.hasAny(['signature', 'signedAt', 'recordedBy', 'countersignedBy', 'countersignedAt']))
+              || (to == 'Signed' && signatureRecorded(request.resource.data)
+                 && !changed.hasAny(['countersignedBy', 'countersignedAt']))))
+          || (from == 'Signed'
+            && changed.hasOnly(['status', 'countersignedBy', 'countersignedAt', 'voidedAt', 'voidedBy',
+                 'notes', 'updatedAt', 'updatedBy', 'updatedByRole'])
+            && ((to == 'Countersigned'
+                 && request.resource.data.countersignedBy is string
+                 && request.resource.data.countersignedBy.size() > 0
+                 && request.resource.data.countersignedAt is number)
+              || (to in ['Signed', 'Void'] && !changed.hasAny(['countersignedBy', 'countersignedAt']))))
+          || (from == 'Countersigned' && to in ['Countersigned', 'Void']
+            && changed.hasOnly(['status', 'voidedAt', 'voidedBy', 'notes', 'updatedAt', 'updatedBy', 'updatedByRole']))
+          || (from == 'Void'
+            && changed.hasOnly(['notes', 'updatedAt', 'updatedBy', 'updatedByRole']));
+      }
+      // A signature the office records: the name as signed, its time, and who
+      // recorded it (the signed-in staff member's own address).
+      function signatureRecorded(d) {
+        return d.signature is string && d.signature.size() > 0 && d.signature.size() <= 200
+          && d.signedAt is number
+          && d.recordedBy == request.auth.token.email;
+      }
+
       allow read: if isStaff();
       allow create: if isStaff() && contractShapeOk()
         && request.resource.data.status in ['Draft', 'Sent']
@@ -1877,14 +1877,6 @@ service cloud.firestore {
         && d.personnelId == payment.personnelId;
     }
 
-    // A real calendar date written YYYY-MM-DD: no 13th month, no April 31st,
-    // and no February 30th (February 29th is allowed in any year).
-    function calendarDate(s) {
-      return s is string
-        && s.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
-        && !(s.matches('^.{5}(04|06|09|11)-31$') || s.matches('^.{5}02-3[01]$'));
-    }
-
     // Money paid against a contract (`Payment` in types.ts). Its own
     // collection because a signed contract's terms are frozen above and
     // "paid" keeps moving after signing. Owner/Director only, like every
@@ -1904,6 +1896,14 @@ service cloud.firestore {
     // record of the write that made the payment what it is, and a delete's
     // record id is deleteRecordId() in src/director/personnel/contractMoney.ts.
     match /payments/{doc} {
+      // A real calendar date written YYYY-MM-DD: no 13th month, no April 31st,
+      // and no February 30th (February 29th is allowed in any year).
+      function calendarDate(s) {
+        return s is string
+          && s.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+          && !(s.matches('^.{5}(04|06|09|11)-31$') || s.matches('^.{5}02-3[01]$'));
+      }
+
       allow read: if isStaff();
       allow create, update: if isStaff()
         && request.resource.data.keys().hasOnly([
@@ -2061,12 +2061,6 @@ service cloud.firestore {
         || (isStaff() && isMemberEntry(resource.data));
     }
 
-    // (#login-history, #activity-log) An optional text field of a log entry:
-    // absent, or text of at most `n` characters.
-    function logTextOk(d, k, n) {
-      return !(k in d) || (d[k] is string && d[k].size() <= n);
-    }
-
     // ── Sign-in log (#login-history) ────────────────────
     // One receipt per staff sign-in (all roles), written by the app the
     // moment access is confirmed. Anyone on the directors list may append
@@ -2089,7 +2083,7 @@ service cloud.firestore {
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)
         && request.resource.data.at is number
-        && logTextOk(request.resource.data, 'name', 300);
+        && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 300));
       allow update, delete: if false;
     }
 
@@ -2119,8 +2113,8 @@ service cloud.firestore {
         && request.resource.data.action.size() > 0
         && request.resource.data.action.size() <= 100
         && request.resource.data.at is number
-        && logTextOk(request.resource.data, 'name', 300)
-        && logTextOk(request.resource.data, 'detail', 500);
+        && (!('name' in request.resource.data) || (request.resource.data.name is string && request.resource.data.name.size() <= 300))
+        && (!('detail' in request.resource.data) || (request.resource.data.detail is string && request.resource.data.detail.size() <= 500));
       allow update, delete: if false;
     }
 
