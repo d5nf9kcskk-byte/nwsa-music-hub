@@ -28,6 +28,8 @@ export interface MemberEntry {
   invitedAt?: number;
   /** The player has chosen their password (the server set it). */
   passwordSet?: boolean;
+  /** The player's Google sign-in is tied to this entry (the server set it). */
+  googleSub?: string;
 }
 
 /** What Invite says when the inviter's own Google sign-in is not confirmed:
@@ -84,7 +86,7 @@ export function useMemberEntries() {
       const saved = await trackWrite('Invitation', () => setDoc(doc(dbRef, 'directors', email), {
         roles: ['member'], personnelId, name, invitedAt: Date.now(), invitedBy: currentDirectorName(),
       }).then(() => true));
-      if (!saved) return 'Could not add them. Is that address already on the Directors list?';
+      if (!saved) return 'Could not save the invitation. Try again.';
     }
     // Read fresh, not from the list on screen, which may not have loaded.
     const theirs = await entriesFor(dbRef, personnelId);
