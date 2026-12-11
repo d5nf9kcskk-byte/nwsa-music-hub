@@ -134,6 +134,8 @@ check(/allow read: if false;/.test(aisoSubs) && !/allow update:[^;]*pushMemberSu
     'the player page offers alerts, never in Musician view (staff must not sign their phone up as a player)');
   check(/if \(__ORG_PERSONNEL__\) await Promise\.race\(\[turnOffMemberAlerts\(\)[\s\S]{0,120}\]\);\s*await signOut\(auth\);/.test(src('director/components/AuthGate.tsx')),
     'Sign out turns a player\'s alerts off before the session ends');
+  check(/if \(!u\) \{[^\n]*turnOffMemberAlerts\(\)/.test(src('director/components/AuthGate.tsx')),
+    'a session that ends any other way turns the player\'s alerts off too (the auth listener)');
 }
 
 /* ── 3. Reach ──────────────────────────────────────────────────────────── */

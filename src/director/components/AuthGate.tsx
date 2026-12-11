@@ -10,6 +10,7 @@ import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, ter
 import { forgetStaffDevice, markStaffDevice } from '../firestoreCache';
 import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
 import { turnOffMemberAlerts } from '../member/memberPush';
+import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
 import { db, isFirebaseConfigured } from '../firebase';
 import { auth } from '../firebaseAuth';
@@ -114,13 +115,14 @@ export function AuthGate({ children }: Props) {
 
   useEffect(() => {
     if (!auth) { setUser(null); return; }
-    // Personnel orgs: a signed-out device keeps no parts (#parts-reader)
-    // and hears no player's alerts (#player-push), however the session ended;
-    // the Sign out button turns alerts off first, this catches the rest.
-    // Chosen at build time so the school's bundle is unchanged.
+    // Personnel orgs: a signed-out device keeps no parts (#parts-reader), no
+    // unsent message drafts (#messages) and hears no player's alerts
+    // (#player-push), however the session ended; the Sign out button clears
+    // first, this catches the rest. Chosen at build time so the school's
+    // bundle is unchanged.
     return onAuthStateChanged(auth, __ORG_PERSONNEL__ ? u => {
       setUser(u);
-      if (!u) { void clearParts(); turnOffMemberAlerts().catch(() => {}); }
+      if (!u) { void clearParts(); try { clearDrafts(sessionStorage); } catch { /* no storage here */ } turnOffMemberAlerts().catch(() => {}); }
     } : u => setUser(u));
   }, []);
 

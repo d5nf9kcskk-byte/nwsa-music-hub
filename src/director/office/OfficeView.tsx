@@ -6,16 +6,16 @@ import { useMemberEntries } from '../hooks/useMemberEntries';
 import { currentDirectorEmail } from '../currentDirector';
 import { displayName, lastFirst } from '../../shared/personName';
 import { ThreadPanel } from './ThreadPanel';
-import { useBroadcastTo, useBroadcasts, useSectionLinks, useThread, useThreads } from './useOffice';
+import { fmtAt as when, useBroadcastTo, useBroadcasts, useSectionLinks, useThread, useThreads } from './useOffice';
 import {
-  BODY_MAX, STATE_LABEL, SUBJECT_MAX, linkOk, previewReach, staffUnread, tally,
+  BODY_MAX, DAILY_MAIL_CAP, STATE_LABEL, SUBJECT_MAX, TAX_ID_WORDS, hasTaxId, linkOk, officeDraftKey, previewReach, staffUnread, tally,
   type Audience, type Broadcast, type ThreadSummary,
 } from './officeCore';
 import './office.css';
 
 /**
  * Messages in a personnel org (#messages): everything the office says to players.
- *   Inbox       ONE shared inbox, a thread per player, answered by any Owner
+ *   Conversations  ONE shared inbox, a thread per player, answered by any Owner
  *               or Director (the Requests pattern, not one inbox per person).
  *   Write       a tracked broadcast to everyone, a section, or one player.
  *   Sent        what went out, and for each player: sent, failed, no email.
@@ -26,10 +26,9 @@ import './office.css';
  */
 type Pane = 'inbox' | 'write' | 'sent' | 'links' | 'form';
 const PANES: { id: Pane; label: string }[] = [
-  { id: 'inbox', label: 'Inbox' }, { id: 'write', label: 'Write to players' }, { id: 'sent', label: 'Sent' }, { id: 'links', label: 'Chat links' },
+  { id: 'inbox', label: 'Conversations' }, { id: 'write', label: 'Write to players' }, { id: 'sent', label: 'Sent' }, { id: 'links', label: 'Chat links' },
   { id: 'form', label: 'Website form' },
 ];
-const when = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export default function OfficeView({ form }: { form?: ReactNode }) {
   const [pane, setPane] = useState<Pane>('inbox');
@@ -72,7 +71,7 @@ function Inbox({ onWrite }: { onWrite: () => void }) {
   return (
     <div className="off-card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <p className="off-hint" style={{ margin: 0 }}>Players write to the office from their home screen. Any Owner or Admin can answer.</p>
+        <p className="off-hint" style={{ margin: 0 }}>Players write to the office from their own page. Every admin can read and answer.</p>
         <button className="dir-tool-btn" style={{ minHeight: 44 }} onClick={() => setPicking(p => !p)}><MessageSquarePlus size={15} /> New</button>
       </div>
       {picking && (
@@ -91,7 +90,7 @@ function Inbox({ onWrite }: { onWrite: () => void }) {
         <button key={t.personnelId} className={`off-row ${staffUnread(t) ? 'unread' : ''}`} onClick={() => setOpen(t.personnelId)}>
           <span className="off-row-main">
             <span className="off-row-title" style={{ display: 'block' }}>{nameOf(t.personnelId)}</span>
-            <span className="off-row-sub" style={{ display: 'block' }}>{t.lastFrom === 'staff' ? 'You: ' : ''}{t.lastText}</span>
+            <span className="off-row-sub" style={{ display: 'block' }}>{t.lastFrom === 'staff' ? 'Office: ' : ''}{t.lastText}</span>
           </span>
           <span className="off-when">{when(t.lastAt)}</span>
           {staffUnread(t) && <span className="off-dot" aria-label="Unread" />}
@@ -109,11 +108,12 @@ function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
   useEffect(() => { if (thread && staffUnread(thread)) markRead(thread); }, [thread, markRead]);
   return (
     <div className="off-card">
-      <button className="dir-tool-btn" onClick={onBack}>‹ Inbox</button>
+      <button className="dir-tool-btn" onClick={onBack}>‹ Conversations</button>
       <h2 style={{ fontSize: 18, margin: '10px 0 0' }}>{displayName(name)}</h2>
       {!signedIn && <p className="off-hint off-warn">{displayName(name)} has not set up sign-in yet, so will not see this. Invite them from Personnel, or email them.</p>}
-      <ThreadPanel messages={messages} mine="staff" onSend={send} placeholder="Write to the player. Any Owner or Admin sees this thread." empty="No messages yet." />
-      <p className="off-hint">The player gets a short email saying the office wrote, without the message itself.</p>
+      <ThreadPanel messages={messages} mine="staff" onSend={send} draftKey={officeDraftKey(id)}
+        placeholder="Write to the player. Every admin can read this conversation." empty="No messages yet." />
+      {signedIn && <p className="off-hint">The player may get a short heads-up email, without the message itself: at most one every two hours.</p>}
     </div>
   );
 }
@@ -131,15 +131,19 @@ function Write({ onSent }: { onSent: () => void }) {
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [taxId, setTaxId] = useState(false);
   const sections = useMemo(() => [...new Set(personnel.filter(p => p.status === 'Contracted' && p.section).map(p => p.section as string))].sort(), [personnel]);
   const reach = useMemo(
     () => previewReach({ audience, section, personnelId }, personnel.map(p => ({ id: p.id, section: p.section, status: p.status })), id => contacts[id]?.email),
     [audience, section, personnelId, personnel, contacts]);
-  const target = audience === 'all' ? 'everyone on the roster' : audience === 'section' ? (section || 'a section') : (personnel.find(p => p.id === personnelId)?.name ?? 'one player');
-  const ready = subject.trim() && body.trim() && (audience === 'all' || (audience === 'section' ? section : personnelId)) && reach.send > 0;
+  const target = audience === 'all' ? 'all contracted players' : audience === 'section' ? (section || 'a section') : (personnel.find(p => p.id === personnelId)?.name ?? 'one player');
+  const picked = audience === 'all' || !!(audience === 'section' ? section : personnelId);
+  const ready = subject.trim() && body.trim() && picked && reach.send > 0;
 
   async function go() {
-    const note = reach.noAddress ? ` ${reach.noAddress} have no email on file and will not get it.` : '';
+    // An email cannot be unsent; a tax number never goes out in one.
+    if (hasTaxId(`${subject}\n${body}`)) { setTaxId(true); return; }
+    const note = reach.noAddress ? ` ${reach.noAddress} ${reach.noAddress === 1 ? 'player has' : 'players have'} no email on file and will not get it.` : '';
     if (!window.confirm(`Email ${reach.send} player${reach.send === 1 ? '' : 's'} (${target})?${note} This cannot be unsent.`)) return;
     setBusy(true); setFailed(false);
     const ok = await send({ audience, section: audience === 'section' ? section : undefined, personnelId: audience === 'person' ? personnelId : undefined, subject, body }, reach);
@@ -151,7 +155,7 @@ function Write({ onSent }: { onSent: () => void }) {
     <div className="off-card">
       <label className="off-label" htmlFor="off-aud">Send to</label>
       <select id="off-aud" className="dir-select off-field" value={audience} onChange={e => setAudience(e.target.value as Audience)}>
-        <option value="all">Everyone on the roster</option>
+        <option value="all">All contracted players (not the sub list)</option>
         <option value="section">One section</option>
         <option value="person">One player</option>
       </select>
@@ -168,16 +172,20 @@ function Write({ onSent }: { onSent: () => void }) {
         </select>
       )}
       <label className="off-label" htmlFor="off-subject">Subject</label>
-      <input id="off-subject" className="dir-input off-field" maxLength={SUBJECT_MAX} value={subject} onChange={e => setSubject(e.target.value)} />
+      <input id="off-subject" className="dir-input off-field" maxLength={SUBJECT_MAX} value={subject} onChange={e => { setSubject(e.target.value); setTaxId(false); }} />
       <label className="off-label" htmlFor="off-body">Message</label>
-      <textarea id="off-body" className="dir-input off-field" rows={7} maxLength={BODY_MAX} value={body} onChange={e => setBody(e.target.value)} placeholder="Hi {name}, …" />
+      <textarea id="off-body" className="dir-input off-field" rows={7} maxLength={BODY_MAX} value={body} onChange={e => { setBody(e.target.value); setTaxId(false); }} placeholder="Hi {name}, …" />
       <p className="off-hint">{body.length} / {BODY_MAX}. Write {'{name}'} to greet each player by name. Replies come to your own email.</p>
-      <p className="off-hint" aria-live="polite"><strong>Reaches {reach.send} player{reach.send === 1 ? '' : 's'}</strong>{reach.noAddress ? `; ${reach.noAddress} with no email on file will be listed as not reached` : ''}.</p>
+      <p className="off-hint" aria-live="polite">
+        {picked && <><strong>Reaches {reach.send} player{reach.send === 1 ? '' : 's'}</strong>{reach.noAddress ? `; ${reach.noAddress} with no email on file will be listed as not reached` : ''}. </>}
+        The Hub sends up to {DAILY_MAIL_CAP} emails a day. A message that would go over is not sent at all.
+      </p>
       <button className="dir-tool-btn" style={{ minHeight: 44, marginTop: 8 }} disabled={!ready || busy} onClick={() => { void go(); }}>
         <SendIcon size={15} /> {busy ? 'Sending…' : 'Send'}
       </button>
       {failed && <p role="alert" className="off-hint off-warn">That did not send. Check your connection and try again.</p>}
-      <p className="off-hint">Keep pay amounts and private details out of the text: use a thread for those.</p>
+      {taxId && <p role="alert" className="off-hint off-warn">{TAX_ID_WORDS}</p>}
+      <p className="off-hint">Keep pay amounts and private details out of this message. Write to the player under Conversations for those.</p>
     </div>
   );
 }
@@ -191,10 +199,10 @@ function Sent() {
   const mine = currentDirectorEmail();
   return (
     <div className="off-card">
-      <p className="off-hint" style={{ marginTop: 0 }}>Each line is what the Hub did for one player. “Sent” means the mail server accepted it; it cannot say a player read it.</p>
+      <p className="off-hint" style={{ marginTop: 0 }}>Each line is what the Hub did for one player. “Sent” means the email left the Hub. The Hub cannot tell if the player read it.</p>
       {broadcasts.length === 0 && <p className="off-hint">Nothing sent yet.</p>}
       {broadcasts.map((b: Broadcast) => {
-        const audience = b.audience === 'all' ? 'Everyone' : b.audience === 'section' ? b.section : 'One player';
+        const audience = b.audience === 'all' ? 'All contracted players' : b.audience === 'section' ? b.section : 'One player';
         return (
           <div key={b.id}>
             <button className="off-row" aria-expanded={open === b.id} onClick={() => setOpen(o => o === b.id ? null : b.id)}>
@@ -206,7 +214,7 @@ function Sent() {
               </span>
               {b.status === 'refused' ? <span className="off-pill failed">Not sent</span>
                 : !b.status ? <span className="off-pill queued">Queued</span>
-                : <span className="off-pill">{b.counts ? `${b.counts.send} to send` : 'Queued'}</span>}
+                : <span className="off-pill">{b.counts ? `Sending to ${b.counts.send} player${b.counts.send === 1 ? '' : 's'}` : 'Queued'}</span>}
             </button>
             {open === b.id && (
               <div style={{ padding: '8px 0 12px' }}>
@@ -218,7 +226,7 @@ function Sent() {
                     <span className={`off-pill ${r.state}`}>{STATE_LABEL[r.state]}</span>
                   </div>
                 ))}
-                <details style={{ marginTop: 8 }}><summary className="off-hint">What was sent</summary><p style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{b.body}</p></details>
+                <details style={{ marginTop: 8 }}><summary className="off-hint">{b.status === 'refused' ? 'What you wrote' : 'What was sent'}</summary><p style={{ whiteSpace: 'pre-wrap', fontSize: 14 }}>{b.body}</p></details>
               </div>
             )}
           </div>
@@ -234,24 +242,28 @@ function ChatLinks() {
   const { personnel } = usePersonnel();
   const { links, save, clear } = useSectionLinks(true);
   const sections = useMemo(() => [...new Set(personnel.filter(p => p.status !== 'Inactive' && p.section).map(p => p.section as string))].sort(), [personnel]);
+  // A link saved under a section nobody is in now (renamed, emptied) still shows on no one's page; list it so it can go.
+  const key = (s: string) => s.trim().toLowerCase();
+  const gone = Object.keys(links).filter(s => !sections.some(x => key(x) === key(s))).sort();
   return (
     <div className="off-card">
       <p className="off-hint" style={{ marginTop: 0 }}>
         <Link2 size={13} style={{ verticalAlign: -2 }} /> The Hub has no group chat. Paste a WhatsApp, WeChat, GroupMe or Signal invite link for a section and its players see a “Join your section chat” button on their home. Links must start with https://. Anyone signed in as a player can see every section’s link, so use links you are happy to share with the whole orchestra.
       </p>
-      {sections.map(s => <LinkRow key={s} section={s} url={links[s] ?? ''} onSave={u => save(s, u)} onClear={() => clear(s)} />)}
+      {sections.map(s => <LinkRow key={s} section={s} url={Object.entries(links).find(([k]) => key(k) === key(s))?.[1] ?? ''} onSave={u => save(s, u)} onClear={() => clear(s)} />)}
+      {gone.map(s => <LinkRow key={`gone-${s}`} gone section={s} url={links[s]} onSave={u => save(s, u)} onClear={() => clear(s)} />)}
     </div>
   );
 }
 
-function LinkRow({ section, url, onSave, onClear }: { section: string; url: string; onSave: (u: string) => Promise<void>; onClear: () => Promise<void> }) {
+function LinkRow({ section, url, gone, onSave, onClear }: { section: string; url: string; gone?: boolean; onSave: (u: string) => Promise<void>; onClear: () => Promise<void> }) {
   const [draft, setDraft] = useState(url);
   const [shown, setShown] = useState(url);
   if (shown !== url) { setShown(url); setDraft(url); }
   const bad = draft.trim() !== '' && !linkOk(draft.trim());
   return (
     <div className="off-link-row">
-      <strong>{section}</strong>
+      <strong>{section}{gone && <span className="off-hint" style={{ display: 'block', fontWeight: 400 }}>No player is in this section now.</span>}</strong>
       <div>
         <input className="dir-input off-field" aria-label={`${section} chat link`} placeholder="https://chat.whatsapp.com/…" value={draft} onChange={e => setDraft(e.target.value)} aria-invalid={bad} />
         {bad && <span className="off-hint off-warn">A link starts with https:// and has no spaces.</span>}
