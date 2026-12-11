@@ -50,7 +50,7 @@ export default function PlayerPrivacy() {
             <ul>
               <li>After each concert we run a cleanup. It deletes every player's emergency contact and, once they are paid, how and where they are paid, messages and requests from before that concert, the record of emails sent, and who came to calls that are over.</li>
               <li>Contracts and payments stay in the Hub until that year's 1099 tax forms are filed, and so does your mailing address. Before each cleanup we save a copy of the contracts, payments, attendance and roster, and keep that copy for four years, for taxes.</li>
-              <li>When you stop playing with us, we mark you inactive. The next cleanup removes your sign-in and your sign-in times, and your roster record too unless a contract or payment of yours must still be kept for taxes.</li>
+              <li>When you stop playing with us, we mark you inactive. The next cleanup removes your sign-in and your sign-in times and the record of what you did in the Hub, and your roster record too unless a contract or payment of yours must still be kept for taxes.</li>
               <li>The rest stays while you are on the roster.</li>
             </ul>
 
