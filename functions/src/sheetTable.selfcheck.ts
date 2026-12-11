@@ -117,6 +117,23 @@ const rec = (id: string, vals: Record<string, string>, hubAt = 0): TableRec => (
   const fresh = pass(M, { grid: [], recs: s.recs });
   assert(fresh.grid[0].slice(0, 8).join() === 'Name,Instrument,Section,Seat,Status,Email,Phone,Hub ID' && fresh.grid.length === s.recs.length + 1, 'an empty tab is filled from the Hub');
   settles(M, fresh, 'musicians empty tab');
+
+  // 8. One value pasted down the Status column (every player Inactive) is an
+  //    accident: every cell goes back and nobody is archived. Up to
+  //    MAX_SHEET_GONE changes in one pass go through.
+  const band = { grid: [['Name', 'Section', 'Status']], recs: Array.from({ length: MAX_SHEET_GONE + 1 }, (_, i) => p(`pB${i}`, `Player, B${i}`, 'Viola', '')) } as S;
+  let b8 = pass(M, band);
+  const statusOf = (g: Out[][]) => g.slice(1).map(r => r[2]);
+  b8 = pass(M, { ...b8, grid: b8.grid.map((r, i) => (i ? Object.assign([...r], { 2: 'Inactive' }) : r)) });
+  assert(!b8.e.hub.length && b8.e.counts.held === MAX_SHEET_GONE + 1 && statusOf(b8.grid).every(v => v === 'Contracted') && b8.recs.every(x => x.vals.status === 'Contracted'),
+    `a Status pasted down the column is put back: ${JSON.stringify(b8.e.hub)}`);
+  settles(M, b8, 'musicians mass status');
+  b8 = pass(M, { ...b8, grid: b8.grid.map((r, i) => (i > 1 ? Object.assign([...r], { 2: 'Sub list' }) : r)) });
+  assert(b8.e.hub.length === MAX_SHEET_GONE && !b8.e.counts.held && b8.recs.filter(x => x.vals.status === 'SubList').length === MAX_SHEET_GONE, `exactly ${MAX_SHEET_GONE} Status changes go through`);
+  settles(M, b8, 'musicians five status changes');
+  // A heading a few characters off is listed.
+  const near = planTableSync([['Name', 'Section', 'Status?'], ['B0 Player', 'Viola', 'Contracted']], M, b8.recs, { base: b8.base });
+  assert(near.problems.some(x => x.row === 1 && /Column C's heading .* rename the heading Status\./.test(x.why)), `a renamed Status column is listed: ${JSON.stringify(near.problems)}`);
 }
 
 // ── Schedule ──────────────────────────────────────────────────────────────

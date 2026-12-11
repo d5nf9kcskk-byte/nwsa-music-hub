@@ -30,6 +30,8 @@ export const MEMBER_CONTRACT_KEYS = [
   'startDate', 'endDate', 'season', 'baseRateCents', 'baseRateBasis', 'baseRateQuantity', 'lineItems',
   'termsText', 'status', 'signedAt', 'countersignedAt',
 ] as const;
+/** Each of a contract's `lineItems`, field by field (ContractLineItem): nothing else on a line reaches the player. */
+export const MEMBER_LINE_ITEM_KEYS = ['id', 'type', 'label', 'amountCents', 'basis', 'quantity'] as const;
 /** Payment fields. Not `note` (internal). */
 export const MEMBER_PAYMENT_KEYS = ['contractId', 'amountCents', 'paidOn', 'method', 'reference'] as const;
 /** A Draft was never sent: the player never sees it. */
@@ -151,7 +153,11 @@ export function memberView(
     personnelId,
     person: person ? pick(person, MEMBER_PERSON_KEYS) : null,
     contact: contact ? pick(contact, MEMBER_CONTACT_KEYS) : {},
-    contracts: mine.map(c => ({ id: c.id, ...pick(c.data, MEMBER_CONTRACT_KEYS) })),
+    contracts: mine.map(c => {
+      const k: Doc = { id: c.id, ...pick(c.data, MEMBER_CONTRACT_KEYS) };
+      if (k.lineItems !== undefined) k.lineItems = !Array.isArray(k.lineItems) ? [] : (k.lineItems as unknown[]).map(l => pick(l && typeof l === 'object' ? l as Doc : {}, MEMBER_LINE_ITEM_KEYS));
+      return k;
+    }),
     payments: payments
       .filter(p => p.data.personnelId === personnelId && shown.has(String(p.data.contractId)))
       .map(p => ({ id: p.id, ...pick(p.data, MEMBER_PAYMENT_KEYS) })),
@@ -200,7 +206,8 @@ const NOT_A_NAME = /^(?:in|[a-g]b?|flat|sharp|and|solo|soloist)$/;
  *  instrument names that text holds. */
 function readLabel(s: string): { words: string[]; nums: string[]; text: string; names: string[] } {
   const words: string[] = [];
-  const text = s.toLowerCase().replace(/[a-z0-9]+|[^a-z0-9]+/g, t => {
+  // Accents fold away first: "Violín I" is "Violin I", never "viol" and "n".
+  const text = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[a-z0-9]+|[^a-z0-9]+/g, t => {
     if (!/^[a-z0-9]/.test(t)) return /^\s+$/.test(t) ? ' ' : ' / ';
     const w = ROMAN[t] ?? (/^[a-z]+sses$/.test(t) ? t.slice(0, -2) : /^[a-z]{3,}s$/.test(t) && !t.endsWith('ss') ? t.slice(0, -1) : t);
     words.push(w);

@@ -4,8 +4,8 @@
  * Personnel and Librarian". Admin (stored as 'director') keeps everything.
  *
  *   • personnel — the paid roster, contacts, contracts, pay and service roll.
- *   • librarian — repertoire, concert programs and the posted parts. No pay,
- *                 no contacts, no roster.
+ *   • librarian — the Repertoire screen only: piece cards, the pieces on each
+ *                 concert, and reading the posted parts. No pay, no contacts, no roster.
  *
  * Stored as plain strings in `roles` on directors/{email}. Kept OUT of
  * StaffRole / STAFF_ROLE_LABEL (types.ts) on purpose: those load in the
@@ -30,7 +30,7 @@ export const SCOPED_ROLE_LABEL: Record<ScopedRole, string> = {
  *  Admin (Grant's call, Dec 2026). */
 export const SCOPED_ROLE_HINT: Record<ScopedRole, string> = {
   personnel: ' Personnel: roster, contacts, contracts, pay and roll. Cannot read players’ messages or requests, invite players to sign in, or link the sheet.',
-  librarian: ' Librarian: repertoire, concert programs and parts. No pay, no contact details.',
+  librarian: ' Librarian: the Repertoire screen only (piece cards, the pieces on each concert, and reading the posted parts). Cannot post parts or say who plays one. No pay, no contact details.',
 };
 
 /** The screens each role opens. The first one is where they land. */

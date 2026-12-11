@@ -9,7 +9,8 @@
  * either side.
  */
 import { readFileSync } from 'node:fs';
-import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, UNSIGNED_PAID, NEW_ROW_PAID, COPIED_TAB, EMAIL_WAITS, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, moneyText, nearHeading, fieldOf, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, UNSIGNED_PAID, NEW_ROW_PAID, COPIED_TAB, EMAIL_WAITS, UNKNOWN_ID, SAME_NAME, NEW_PLAYER, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { sheetsError, statusNote, tableNote, quietNote, QUIET_MS } from './sheetNotes.ts';
 import { sheetEmail, sheetEmailPatch, staffContactPatch, emailToConfirm, type EmailFields } from '../../src/director/personnel/emailFromSheet.ts';
 
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(`sheetPlan self-check: ${msg}`); }
@@ -805,5 +806,110 @@ assert(planSheetSync([['Name', 'Email', 'Section'], ['Ada Whitlock', 'ada@exampl
     assert(!/emailFromSheet|sheetEmail\b/.test(readFileSync(new URL(f, root), 'utf8')), `${f} must never read an address waiting from the sheet`);
   }
 }
+
+
+// 16. Mistakes a person makes in the sheet, and what the Hub does about each.
+{
+  // Amounts: both ways of writing twelve hundred; one that reads two ways is refused, never guessed.
+  const reads: [string, string | null][] = [['1,200.00', '1200'], ['1.200,00', '1200'], ['$1,200', '1200'], ['1200', '1200'], ['12.50', '12.5'], ['1.200.000', '1200000'],
+    ['', ''], ['1,5', null], ['1.200', null], ['1200,00', null], ['1,200,50', null], ['12a', null], ['-5', null]];
+  for (const [v, want] of reads) assert(moneyText(v) === want, `money ${JSON.stringify(v)} → ${moneyText(v)}, wanted ${want}`);
+  let g16 = t.grid.map(r => [...r]);
+  g16[ada][6] = '1.200,00';
+  let r16 = pass(g16, t.model, t.base);
+  assert(r16.e.hub.some(c => c.kind === 'set' && c.id === 'hubAda' && c.field === 'fee' && c.value === '1200'), `"1.200,00" is $1,200: ${JSON.stringify(r16.e.hub)}`);
+  settles(r16, 'fee 1.200,00');
+  g16 = t.grid.map(r => [...r]); g16[ada][6] = '1,5';
+  r16 = pass(g16, t.model, t.base);
+  assert(!r16.e.hub.length && r16.e.counts.refused === 1 && r16.grid[ada][6] === 275 && /Payment takes an amount/.test(r16.e.problems[0]?.why ?? ''), '"1,5" is refused and put back');
+  // A blank Payment is put back, never a $0 fee.
+  g16 = t.grid.map(r => [...r]); g16[ada][6] = '';
+  r16 = pass(g16, t.model, t.base);
+  assert(!r16.e.hub.length && r16.e.counts.refused === 1 && r16.grid[ada][6] === 275 && /Payment cannot be blank/.test(r16.e.problems[0]?.why ?? ''), `a cleared Payment is put back: ${JSON.stringify(r16.e.hub)}`);
+  settles(r16, 'blank fee');
+  // A whole Payment column cleared: every cell back, nobody's fee changes.
+  g16 = t.grid.map((r, i) => (i > 0 && String(r[11] ?? '').startsWith('hub') ? Object.assign([...r], { 6: '' }) : [...r]));
+  r16 = pass(g16, t.model, t.base);
+  assert(!r16.e.hub.some(c => c.kind === 'set' && c.field === 'fee'), 'a cleared Payment column changes no fee');
+
+  // Text in the Hub ID cell the Hub never agreed on: the row is read by its name, and nobody comes off.
+  g16 = t.grid.map(r => [...r]);
+  const bramRow = rowId(g16, 'hubBram');
+  g16[bramRow][11] = 'hubBramm';
+  r16 = pass(g16, t.model, t.base);
+  assert(!r16.e.hub.some(c => c.kind === 'off') && !r16.e.deletes.length && r16.grid[bramRow][11] === 'hubBram'
+    && r16.e.problems.some(p => p.row === bramRow + 1 && p.why === UNKNOWN_ID), `an unknown Hub ID is a listed row, never "taken off": ${JSON.stringify({ hub: r16.e.hub, p: r16.e.problems })}`);
+  settles(r16, 'unknown Hub ID');
+
+  // A name typed with an accent the roster lacks still finds the person.
+  const fl16 = (gr: Cell[][]) => gr.findIndex(r => r[0] === 'Flute');
+  g16 = t.grid.map(r => [...r]);
+  g16.splice(fl16(g16) + 1, 0, row(3, 'Ilse Nóvak', 'ilse@example.org', 200, ''));
+  r16 = pass(g16, t.model, t.base);
+  assert(r16.e.hub.some(c => c.kind === 'new' && c.join && c.id === 'hubRosterOnly'), 'Nóvak finds Novak');
+  // Two people in the Hub with that name: the row is listed and left alone, never a new person.
+  const twice: SheetModel = { ...t.model, roster: [{ id: 'hubIlse1', name: 'Novak, Ilse' }, { id: 'hubIlse2', name: 'Ilse Novak' }] };
+  r16 = pass(g16, twice, t.base);
+  assert(!r16.e.hub.some(c => c.kind === 'new') && r16.e.counts.unknown === 1 && r16.e.problems.some(p => p.why === SAME_NAME), `a name on the roster twice: ${JSON.stringify(r16.e.hub)}`);
+  // Nobody by that name: a new player, and the row says so.
+  g16 = t.grid.map(r => [...r]);
+  g16.splice(fl16(g16) + 1, 0, row(3, 'Juno Park', 'juno@example.org', 200, ''));
+  r16 = pass(g16, t.model, t.base);
+  const juno = r16.e.hub.find(c => c.kind === 'new');
+  assert(juno?.kind === 'new' && !juno.join && r16.e.problems.some(p => p.why === NEW_PLAYER && r16.grid[p.row - 1][11] === juno.id), 'a new player is listed on their row');
+  // An email with no name: listed, left alone.
+  g16 = t.grid.map(r => [...r]);
+  g16.splice(fl16(g16) + 1, 0, row(3, '', 'who@example.org', 200, ''));
+  r16 = pass(g16, t.model, t.base);
+  assert(!r16.e.hub.length && r16.e.counts.unknown === 1 && r16.e.problems.some(p => /email but no name/.test(p.why)), 'an email with no name is listed');
+
+  // A roster player typed into another section's block joins in their OWN
+  // section and chair: the row moves there, says why, and the roster is untouched.
+  const standing: SheetModel = { ...t.model, roster: [{ id: 'hubIlse', name: 'Novak, Ilse', section: 'Violin I', seat: 4 }] };
+  g16 = t.grid.map(r => [...r]);
+  g16.splice(fl16(g16) + 1, 0, row(3, 'Ilse Novak', 'ilse@example.org', 200, 'Flute'));
+  r16 = pass(g16, standing, t.base);
+  const ilse = r16.e.hub.find(c => c.kind === 'new');
+  const ilseRow = rowId(r16.grid, 'hubIlse');
+  assert(ilse?.kind === 'new' && ilse.join && ilse.vals.section === 'Violin I' && ilse.vals.seat === '4', `the join keeps the roster's section and chair: ${JSON.stringify(ilse)}`);
+  assert(ilseRow > 0 && ilseRow < fl16(r16.grid) && r16.grid[ilseRow][1] === 4 && r16.grid[ilseRow][10] === 'Violin 1'
+    && r16.e.problems.some(p => p.row === ilseRow + 1 && /On the roster this player is in Violin I, chair 4/.test(p.why)), `the row moved to Violin 1, and is listed there: ${JSON.stringify(r16.e.problems)}`);
+  settles(r16, 'join in the standing section');
+  // A flat tab: the Section and Seat cells are written back instead.
+  const flatJoin = planSheetSync([...f1.grid, ['Ilse Novak', 'ilse@example.org', 'Flute', 7, '', '', 200, '', '']], { ...f1.model, roster: standing.roster }, { base: f1.base, newId, today: TODAY });
+  const fjRow = f1.grid.length;
+  assert(flatJoin.hub.some(c => c.kind === 'new' && c.join && c.vals.section === 'Violin I' && c.vals.seat === '4')
+    && flatJoin.cells.some(c => c.r === fjRow && c.c === 2 && c.v === 'Violin I') && flatJoin.cells.some(c => c.r === fjRow && c.c === 3 && c.v === 4)
+    && flatJoin.problems.some(p => p.row === fjRow + 1 && /so the Hub wrote it here/.test(p.why)), `flat: the roster's section and chair are written back: ${JSON.stringify(flatJoin.cells)}`);
+
+  // A heading a few characters off one the Hub reads is listed, never silently dropped.
+  assert(nearHeading('Paid?', fieldOf) === 'Paid' && nearHeading('Fee ($)', fieldOf) === 'Fee' && nearHeading('Seats', fieldOf) === 'Seat'
+    && nearHeading('Paid', fieldOf) === null && nearHeading('Her notes', fieldOf) === null, 'near headings');
+  const renamed = [H.map(x => (x === 'Paid' ? 'Paid?' : x)), ...t.grid.slice(1)];
+  const rn = planSheetSync(renamed, t.model, { base: t.base, newId, today: TODAY });
+  assert(rn.problems.some(p => p.row === 1 && p.why === 'Column I\'s heading is not one the Hub reads, so the Hub leaves that column alone. To sync it, rename the heading Paid.'), `a renamed Paid column is listed: ${JSON.stringify(rn.problems)}`);
+
+  // Exactly MAX_SHEET_OFFS rows deleted at once go through; one more and every one comes back (8, above).
+  const gone5 = withMany.grid.filter(r => !/^hubExtra/.test(String(r[11])));
+  const r16b = pass(gone5, withMany.model, withMany.base);
+  assert(r16b.e.hub.filter(c => c.kind === 'off').length === MAX_SHEET_OFFS && !r16b.e.counts.restored, `exactly ${MAX_SHEET_OFFS} deletions are taken`);
+
+  // The words on the status line.
+  const note = statusNote(r8b.e, 1, ['Ada Whitlock']);
+  assert(/voided the signed contract of Ada Whitlock\./.test(note) && /To take that many players off, do it in the Hub\./.test(note) && !/a few at a time/.test(note), `status line: ${note}`);
+  assert(/Ada Whitlock and Bram Okafor\./.test(statusNote(r8b.e, 0, ['Ada Whitlock', 'Bram Okafor'])), 'two names');
+  assert(/so the Hub put them back and changed nothing\. To change that many at once, do it in the Hub\./.test(tableNote({ cells: [], deletes: [], inserts: [], hub: [], base: { rows: {} }, problems: [],
+    counts: { matched: 0, added: 0, removed: 0, unknown: 0, fromSheet: 0, refused: 0, clashes: 0, restored: 9, held: 0 } }, 0, { noun: ['event', 'events'], goneWhy: 'x' })), 'flat tab mass delete');
+  assert(/not shared with the Hub/.test(sheetsError(403, null, 'hub@x')) && /can read the sheet but may not change it/.test(sheetsError(403, null, 'hub@x', true)), 'a Viewer share has its own words');
+  for (const [st, body] of [[503, null], [500, null], [400, null], [403, { error: { details: [{ reason: 'SERVICE_DISABLED' }] } }], [403, { error: { details: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] } }]] as [number, unknown][]) {
+    const w = sheetsError(st, body, 'hub@x');
+    assert(!/\d{3}|console|https?:|\.com|builder/i.test(w), `plain words for ${st}: ${w}`);
+  }
+  const now = Date.UTC(2026, 11, 11, 20);
+  assert(quietNote(now - 60_000, now) === '' && /never checked in/.test(quietNote(0, now)) && /not checked in since Dec 11/.test(quietNote(now - QUIET_MS - 1, now)), 'a silent sheet script is said');
+}
+
+// The flat tabs (Musicians, Schedule) run here too, so CI runs their self-check.
+await import('./sheetTable.selfcheck.ts');
 
 console.log('sheetPlan self-check: all pass');
