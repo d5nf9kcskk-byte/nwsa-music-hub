@@ -1,21 +1,22 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { NotesText } from './components/NotesText';
 import { soloistLine } from '../shared/soloistLine';
 import { useParams, Link } from 'react-router';
-import { ExternalLink, Clock, FileText, Video, Headphones, BookOpen, Armchair, Copy } from 'lucide-react';
+import { ExternalLink, Clock, FileText, Video, Headphones, BookOpen, Armchair, Copy, ChevronDown } from 'lucide-react';
 import { BackLink } from './components/BackLink';
 import { useRepertoire } from '../director/hooks/useRepertoire';
 import { useEnsembles } from '../director/hooks/useEnsembles';
 import { usePublicEvents } from './hooks/usePublicEvents';
 import { useSeatingCharts } from '../director/hooks/useSeatingCharts';
 import { useStudentsPublic } from './hooks/usePublicRoster';
-import { ensembleColor, ensembleDisplayName, findPartForInstrument, pieceEnsembleIds } from '../director/utils';
+import { ensembleColor, ensembleDisplayName, findPartForInstrument, pieceEnsembleIds, formatTime, todayStr } from '../director/utils';
 import { primaryStudent } from '../shared/identity';
 import { GradientHero } from './components/GradientHero';
 import { SeatingChartCard } from './components/SeatingChartCard';
 import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
 import { t, tType, useLang } from '../shared/i18n';
-import { fmtMonthDay } from '../shared/dates';
+import { fmtShortDate } from '../shared/dates';
+import { cardPieces, CARD_PIECES_SHOWN } from '../shared/studentRepertoire';
 import { concertChartFor, pieceChartsFor } from '../shared/concertRosters';
 
 export function PublicPiece() {
@@ -30,10 +31,28 @@ export function PublicPiece() {
   const { students: allStudents } = useStudentsPublic();
   const myPart = piece ? findPartForInstrument(piece, primaryStudent()?.instrument) : undefined;
   const ensemble = useMemo(() => piece ? ensembles.find(e => pieceEnsembleIds(piece).includes(e.id)) : undefined, [ensembles, piece]);
+  // Linked from either side, like the staff piece form's "Programmed for": a
+  // concert's program picker writes the event's pieceIds, not the piece's
+  // eventIds. Only a Concert or Event counts from that side, since a
+  // rehearsal's pieceIds is what gets rehearsed, not a program.
   const linkedEvents = useMemo(
-    () => (piece?.eventIds ?? []).map(eid => events.find(e => e.id === eid)).filter(Boolean),
+    () => piece
+      ? events
+        .filter(e => (piece.eventIds ?? []).includes(e.id)
+          || ((e.type === 'Concert' || e.type === 'Event') && (e.pieceIds ?? []).includes(piece.id)))
+        // Upcoming first, soonest at the top, then past ones newest first, so
+        // the next concert is never folded away under "See more".
+        .sort((a, b) => {
+          const today = todayStr();
+          const aPast = a.date < today, bPast = b.date < today;
+          if (aPast !== bPast) return aPast ? 1 : -1;
+          const soonest = a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '');
+          return aPast ? -soonest : soonest;
+        })
+      : [],
     [piece, events],
   );
+  const [concertsOpen, setConcertsOpen] = useState(false);
 
   if (!piece) {
     return (
@@ -58,22 +77,15 @@ export function PublicPiece() {
     <div className="pub-page">
       <BackLink fallback="/repertoire" label="Back" />
 
-      {/* Breadcrumb graph (#7): ensemble › concerts this piece is on */}
-      <div className="pub-crumbs">
-        {ensemble && (
+      {/* Breadcrumb (#7): the ensemble. The concerts used to ride here as a
+          row of pills too; they are the dated list under the hero now. */}
+      {ensemble && (
+        <div className="pub-crumbs">
           <Link to={`/ensemble/${ensemble.id}`} className="pub-crumb" style={{ borderColor: ensembleColor(ensemble) }}>
             {ensembleDisplayName(ensemble)}
           </Link>
-        )}
-        {(piece.eventIds ?? []).map(eid => {
-          const ev = events.find(e => e.id === eid);
-          return ev ? (
-            <Link key={eid} to={`/event/${eid}`} className="pub-crumb gold">
-              🎫 {ev.title || 'Concert'}
-            </Link>
-          ) : null;
-        })}
-      </div>
+        </div>
+      )}
 
       {/* Album hero — the one full-Spotify surface: the content here really
           is music. Gradient derives from the owning ensemble's color; ink is
@@ -106,6 +118,30 @@ export function PublicPiece() {
           </span>
         )}
       </div>
+
+      {/* The concerts this piece is on, one per line in date order, folding
+          after four like the concert cards' piece lists. */}
+      {linkedEvents.length > 0 && (
+        <div className="pub-card pub-piece-section">
+          <div className="pub-piece-section-title">Programmed for</div>
+          <ul className="pub-piece-events">
+            {cardPieces(linkedEvents, concertsOpen).map(e => (
+              <li key={e.id} className="pub-piece-event">
+                <Link to={`/event/${e.id}`} className="pub-piece-event-link">{e.title || tType(e.type)}</Link>
+                <span className="pub-piece-event-when">
+                  {' · '}{fmtShortDate(e.date)}{e.startTime ? `, ${formatTime(e.startTime)}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {linkedEvents.length > CARD_PIECES_SHOWN + 1 && (
+            <button type="button" className="pub-see-more" aria-expanded={concertsOpen} onClick={() => setConcertsOpen(o => !o)}>
+              {concertsOpen ? t('card.seeLess') : t('card.seeMore', { n: linkedEvents.length - CARD_PIECES_SHOWN })}
+              <ChevronDown size={14} className={concertsOpen ? 'open' : undefined} aria-hidden />
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Parts */}
       {(piece.partsSharedUrl || piece.partsUrl || (piece.partsLinks && piece.partsLinks.length > 0)) && (
@@ -229,19 +265,6 @@ export function PublicPiece() {
         </>
       )}
 
-      {/* Programmed for */}
-      {linkedEvents.length > 0 && (
-        <div className="pub-card pub-piece-section">
-          <div className="pub-piece-section-title">Programmed for</div>
-          {linkedEvents.map(e => e && (
-            <div key={e.id} className="pub-piece-event">
-              <Link to={`/event/${e.id}`} className="pub-piece-event-link">
-                {e.title || tType(e.type)} · {fmtMonthDay(e.date)}
-              </Link>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

@@ -119,6 +119,12 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
             'https://firebaseinstallations.googleapis.com',
             'https://fcmregistrations.googleapis.com',
             'https://fcm.googleapis.com',
+            // Venue address suggestions (#venue-search): Places API (New),
+            // autocomplete + the one Place Details call a pick makes. Listed
+            // ALWAYS, not only when VITE_PLACES_API_KEY is set, for the same
+            // reason as reCAPTCHA above: a key added to a build whose policy
+            // refuses the host would just show no suggestions, ever.
+            'https://places.googleapis.com',
           ].join(' '),
           // The invisible iframe signInWithPopup uses lives on authDomain;
           // reCAPTCHA runs its scoring in an iframe of its own.

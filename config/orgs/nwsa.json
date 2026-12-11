@@ -8,6 +8,7 @@
   "publicUrl": "https://d5nf9kcskk-byte.github.io/nwsa-music-hub/",
   "publicUrlDisplay": "d5nf9kcskk-byte.github.io/nwsa-music-hub",
   "timezone": "America/New_York",
+  "placesBias": { "lat": 25.7767, "lng": -80.191, "radiusMeters": 40000 },
   "termEnd": "2027-06-03",
   "contactEmail": "nwsaorchestras@gmail.com",
   "logoFile": "nwsa-logo.png",

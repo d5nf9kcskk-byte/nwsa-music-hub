@@ -666,7 +666,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--pub-purple); ou
   border-radius: 16px; background: var(--pub-surface);
   font-size: 12px; font-weight: 800; color: var(--pub-ink); text-decoration: none;
 }
-.pub-crumb.gold { border-left-color: #ca8a04; }
 
 /* Deep-linked assignment card flash (arriving via ?focus=) */
 @keyframes pub-assign-flash {
