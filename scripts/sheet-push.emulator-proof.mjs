@@ -247,6 +247,8 @@ check('a ring for a workbook the Hub never registered: the usual answer, nothing
   && !(await db.collection('sheetLinks').where('spreadsheetId', '==', 'someone-elses-workbook-000000').get()).size);
 const asked = await doorbell(db, { action: 'connect', spreadsheetId: SHEET, sheetId: GID, kind: 'concertRoster', concertId: 'nyc' });
 check('the door links no tab; it points to the Hub', asked.status === 400 && /Personnel/.test(asked.body.message) && (await db.collection('sheetRingQueue').get()).empty);
+// Only a signed contract takes a payment (takesPayment), so Celia signs before her Paid date below.
+await db.doc('contracts/kCelia').update({ status: 'Signed' });
 grid[2][3] = 'ada.whitlock@example.org';  // email
 grid[2][1] = 3;                            // seat
 grid[3][5] = '';                           // Bram: no longer confirmed
@@ -324,10 +326,21 @@ check(`the Hub tab lists Celia's row twice, with why (${listed})`, listed.length
 check('and never the refused value itself', !JSON.stringify(status.grid).includes('123-45-6789'));
 
 // 6b. Paid (Grant's call, 2026-12-11): only a date up to today or a short
-//     yes-list records a payment. A word is put back; a cleared cell is put
-//     back and deletes nothing, signed contract or not; a season contract's
-//     Paid is the Hub's alone.
+//     yes-list records a payment, and only on a signed contract. A word is
+//     put back; a cleared cell is put back and deletes nothing, signed
+//     contract or not; a season contract's Paid is the Hub's alone.
 const paysOf = async k => (await db.collection('payments').where('contractId', '==', k).get()).docs.map(d => d.data());
+// Ada's contract is only Sent: "yes" or a date is put back and pays nothing,
+// and the Hub tab says why (UNSIGNED_PAID; pay() refuses it again).
+for (const cell of ['yes', 46346]) {
+  grid[rowOf('pAda')][8] = cell;
+  note = (await ring(db, SHEET, GID))[0];
+  const why = (await db.doc(`sheetLinks/${LINK}`).get()).data().sync.problems.map(p => p.why);
+  check(`Paid ${JSON.stringify(cell)} on a Sent contract: put back, pays nothing, says why (${note})`, /1 value the Hub cannot take/.test(note)
+    && grid[rowOf('pAda')][8] === '' && !(await paysOf('kAda')).length && why.some(w => /^Paid is not recorded until the contract is signed/.test(w)));
+}
+await db.doc('contracts/kAda').update({ status: 'Signed' });
+await pushConcert();
 grid[rowOf('pAda')][8] = 'pending';
 note = (await ring(db, SHEET, GID))[0];
 check(`a word in Paid is put back, and pays nothing (${note})`, /1 value the Hub cannot take/.test(note) && grid[rowOf('pAda')][8] === '' && !(await paysOf('kAda')).length);
@@ -342,6 +355,9 @@ check(`"yes" in Paid is the full fee, paid today (${JSON.stringify(adaPays.map(x
 for (const d of (await db.collection('payments').where('contractId', '==', 'kAda').get()).docs) await d.ref.delete();
 await pushConcert();
 check('a payment undone in the Hub clears the cell, and settles', grid[rowOf('pAda')][8] === '' && /^Up to date/.test(await pushConcert()));
+// Back to Sent (a fixture move, not a real path), so the doubling steps below edit the contract they expect.
+await db.doc('contracts/kAda').update({ status: 'Sent' });
+await pushConcert();
 await person('pDan', 'Ruiz, Dan', 'Violin I', 3);
 await db.doc('contracts/kDan').set({ personnelId: 'pDan', personnelName: 'pDan', category: 'chair', position: 'Section', ensembleIds: ['orch'], startDate: '2026-09-01', endDate: '2027-06-30', baseRateCents: 100000, baseRateBasis: 'flat', status: 'Signed', createdAt: 1 });
 await pushConcert();
@@ -357,7 +373,7 @@ check('and the season player is off the tab again', rowOf('pDan') === -1 && /^Up
 await db.doc('events/gala').set({ type: 'Concert', title: 'Gala', date: '2027-02-07', ensembleIds: ['orch'], status: 'Scheduled' });
 await db.doc('events/nycReh').set({ type: 'Rehearsal', title: 'Rehearsal', date: '2027-01-02', ensembleIds: ['orch'], status: 'Scheduled' });
 await person('pEve', 'Lund, Eve', 'Violin I', 3);
-await db.doc('contracts/kEve').set({ personnelId: 'pEve', personnelName: 'pEve', category: 'chair', position: 'Section', eventIds: ['nyc', 'gala'], baseRateCents: 50000, baseRateBasis: 'flat', status: 'Sent', createdAt: 1 });
+await db.doc('contracts/kEve').set({ personnelId: 'pEve', personnelName: 'pEve', category: 'chair', position: 'Section', eventIds: ['nyc', 'gala'], baseRateCents: 50000, baseRateBasis: 'flat', status: 'Signed', createdAt: 1 });
 await pushConcert();
 grid[rowOf('pEve')][8] = 'yes';
 note = (await ring(db, SHEET, GID))[0];

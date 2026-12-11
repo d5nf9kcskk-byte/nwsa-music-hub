@@ -76,11 +76,37 @@ export function paidCents(payments: Pick<Payment, 'amountCents'>[]): number {
   return payments.reduce((n, p) => n + p.amountCents, 0);
 }
 
-/** Where a contract stands on money. Null while the estimate is unknown or
- *  the contract is not yet agreed (only Signed and Countersigned are owed). */
-export function payState(c: Pick<Contract, 'status' | 'baseRateCents' | 'baseRateBasis' | 'baseRateQuantity' | 'lineItems'>,
+/** The ONE answer to "does this contract take a payment": only an agreed one,
+ *  Signed or Countersigned. A Draft was never sent, a Sent one is not agreed
+ *  yet, and a Void one was replaced. "Mark paid" on the player card and on the
+ *  contract sheet, and the manager's own guard behind both, all ask this. */
+export const takesPayment = (c: Pick<Contract, 'status'>): boolean =>
+  c.status === 'Signed' || c.status === 'Countersigned';
+
+/** What the Pay tab and the contract sheet say instead of "Mark paid". */
+export function noPaymentNote(c: Pick<Contract, 'status'>): string | null {
+  if (takesPayment(c)) return null;
+  if (c.status === 'Draft') return 'A Draft is not sent yet, so it takes no payment. Mark paid appears once it is sent and signed.';
+  if (c.status === 'Sent') return 'Not signed yet, so it takes no payment. Mark paid appears once it is signed.';
+  return 'This contract is void, so it takes no payment.';
+}
+
+/** The question "Mark paid" asks before it records anything: how much, to
+ *  whom, how and when, in plain words. Nothing is written until Record it. */
+export const markPaidQuestion = (cents: number, who: string, how: string, when: string): string =>
+  `Record ${formatCents(cents)} paid to ${who} by ${how} ${when}?`;
+
+/** The question the contract sheet's trash icon asks before a payment is
+ *  removed: "Remove the $370.00 payment of December 9 to Celeste Vanterpool?" */
+export const removePaymentQuestion = (cents: number, when: string, who: string): string =>
+  `Remove the ${formatCents(cents)} payment of ${when} to ${who}?`;
+
+/** Where a contract stands on money, by the total test (sum >= total),
+ *  whatever its status: the payments recorded are the payments made. Null
+ *  while the total is unknown. Whether a contract may TAKE a payment is
+ *  `takesPayment`, a separate question. */
+export function payState(c: Pick<Contract, 'baseRateCents' | 'baseRateBasis' | 'baseRateQuantity' | 'lineItems'>,
   payments: Pick<Payment, 'amountCents'>[]): 'unpaid' | 'part' | 'paid' | null {
-  if (c.status !== 'Signed' && c.status !== 'Countersigned') return null;
   const total = contractTotalCents(c);
   if (total == null) return null;
   const paid = paidCents(payments);

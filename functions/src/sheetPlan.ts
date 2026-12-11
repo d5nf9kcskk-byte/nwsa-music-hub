@@ -64,8 +64,10 @@
  *     else is refused. So is a cleared Paid cell: the sheet never deletes a
  *     payment (undo one in the Hub). A season contract's Paid is fixed
  *     (sheetPush.ts, SEASON_PAID): one concert's tab never pays it. Nor
- *     does it pay a contract naming another concert too (MULTI_PAID); its
- *     own rehearsals do not count.
+ *     does it pay a contract naming another concert too (MULTI_PAID; its
+ *     own rehearsals do not count), nor a Draft, Sent or Void one
+ *     (UNSIGNED_PAID: only a signed contract takes a payment, the Hub's own
+ *     `takesPayment`).
  *   • Paid is read only from a row both sides have already agreed on. On a
  *     first link, a row matched for the first time, or a row typed or pasted
  *     in, it is put back (NEW_ROW_PAID) and a typed-in player starts unpaid:
@@ -286,6 +288,8 @@ export const EMAIL_WAITS = 'Email is waiting for someone in the Hub to confirm i
 export const SEASON_PAID = 'is for a season contract (record its payments in the Hub)';
 /** Why Paid cannot change from one concert's tab when the contract covers others too: it would pay the whole contract. */
 export const MULTI_PAID = 'is for a contract on more than one concert (record its payments in the Hub)';
+/** Why Paid is refused on a Draft, Sent or Void contract: only a signed one takes a payment (`takesPayment`, contractMoney.ts), the Hub's own rule. */
+export const UNSIGNED_PAID = 'is not recorded until the contract is signed';
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
 /** A Paid cell as a day in the last 12 months, up to today: a Sheets date (a

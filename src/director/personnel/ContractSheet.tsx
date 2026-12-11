@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { NotesText } from '../../public/components/NotesText';
 import { RichTextArea } from '../components/RichTextArea';
 import { Pencil, Printer, Trash2, Send, ClipboardSignature, Ban, FileText, Wallet } from 'lucide-react';
 import type { Contract, ContractTemplate, Payment, PayMethod } from '../types';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
-import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, parseCentsInput, paidCents } from './contractMoney';
+import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, removePaymentQuestion, takesPayment } from './contractMoney';
 import { todayStr, formatDate } from '../utils';
 import { resolveContractTokens } from './contractTerms';
 import { displayName } from '../../shared/personName';
@@ -51,7 +51,7 @@ interface Props {
 }
 
 /** "Mark paid": one row of the ledger. Defaults to the balance still owed. */
-function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onDeletePayment }: Pick<Props, 'contract' | 'payments' | 'defaultMethod' | 'onMarkPaid' | 'onDeletePayment'>) {
+export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onDeletePayment }: Pick<Props, 'contract' | 'payments' | 'defaultMethod' | 'onMarkPaid' | 'onDeletePayment'>) {
   const total = contractTotalCents(c);
   const paid = paidCents(payments);
   const balance = total != null ? total - paid : null;
@@ -61,6 +61,8 @@ function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onD
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  /** The payment whose trash icon was tapped: it asks before it removes. */
+  const [removing, setRemoving] = useState<string | null>(null);
   const typed = amount.trim() ? parseCentsInput(amount) : balance;
   const bad = typed == null || typed === 0 || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn);
   async function mark() {
@@ -78,13 +80,22 @@ function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onD
         {total != null ? `Paid ${formatCents(paid)} of ${formatCents(total)}${balance != null && balance > 0 ? ` · ${formatCents(balance)} still owed` : balance != null && balance < 0 ? ' · overpaid' : ' · settled'}` : `Paid ${formatCents(paid)}`}
       </p>
       {payments.map(p => (
-        <div key={p.id} className="dir-pay-row">
-          <span>{formatCents(p.amountCents)} · {PAY_METHOD_LABEL[p.method]} · {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}{p.reference ? ` · ${p.reference}` : ''}</span>
-          <button className="dir-tool-btn" aria-label="Delete this payment" onClick={() => void onDeletePayment(p.id)}><Trash2 size={13} /></button>
-        </div>
+        <Fragment key={p.id}>
+          <div className="dir-pay-row">
+            <span>{formatCents(p.amountCents)} · {PAY_METHOD_LABEL[p.method]} · {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}{p.reference ? ` · ${p.reference}` : ''}</span>
+            {removing !== p.id && <button className="dir-tool-btn" aria-label="Delete this payment" onClick={() => setRemoving(p.id)}><Trash2 size={13} /></button>}
+          </div>
+          {removing === p.id && (
+            <div className="dir-signup-qedit-row">
+              <span className="dir-field-hint">{removePaymentQuestion(p.amountCents, formatDate(p.paidOn, { month: 'long', day: 'numeric' }), displayName(c.personnelName))}</span>
+              <button className="dir-btn dir-btn-primary" disabled={busy} onClick={async () => { setBusy(true); try { await onDeletePayment(p.id); } finally { setBusy(false); setRemoving(null); } }}>Remove it</button>
+              <button className="dir-tool-btn" disabled={busy} onClick={() => setRemoving(null)}>Cancel</button>
+            </div>
+          )}
+        </Fragment>
       ))}
-      {c.status === 'Draft' && <p className="dir-field-hint">A Draft is not sent yet, so it takes no payment. Mark it sent first.</p>}
-      {c.status !== 'Void' && c.status !== 'Draft' && (
+      {noPaymentNote(c) && <p className="dir-field-hint">{noPaymentNote(c)}</p>}
+      {takesPayment(c) && (
         <div className="dir-pay-form">
           <div className="dir-signup-qedit-row">
             <input className="dir-input" inputMode="decimal" aria-label="Amount paid" value={amount} onChange={e => setAmount(e.target.value)}
@@ -99,7 +110,7 @@ function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onD
           </div>
           {confirming && typed != null ? (
             <div className="dir-signup-qedit-row">
-              <span className="dir-field-hint">Record {formatCents(typed)} paid to {c.personnelName} {paidOn === todayStr() ? 'today' : `on ${formatDate(paidOn, { month: 'short', day: 'numeric' })}`}?</span>
+              <span className="dir-field-hint">{markPaidQuestion(typed, displayName(c.personnelName), PAY_METHOD_LABEL[method], paidOn === todayStr() ? 'today' : `on ${formatDate(paidOn, { month: 'short', day: 'numeric' })}`)}</span>
               <button className="dir-btn dir-btn-primary" disabled={busy || bad} onClick={() => void mark()}>Record it</button>
               <button className="dir-tool-btn" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
             </div>
