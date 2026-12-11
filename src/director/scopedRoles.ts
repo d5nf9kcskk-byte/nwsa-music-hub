@@ -25,8 +25,11 @@ export const SCOPED_ROLE_LABEL: Record<ScopedRole, string> = {
   librarian: 'Librarian',
 };
 
+/** What the Admins screen says beside each level. The Personnel line names
+ *  what it cannot do, so the Owner can see why the personnel manager is an
+ *  Admin (Grant's call, Dec 2026). */
 export const SCOPED_ROLE_HINT: Record<ScopedRole, string> = {
-  personnel: ' Personnel: roster, contacts, contracts, pay and roll. Nothing else.',
+  personnel: ' Personnel: roster, contacts, contracts, pay and roll. Cannot read players’ messages or requests, invite players to sign in, or link the sheet.',
   librarian: ' Librarian: repertoire, concert programs and parts. No pay, no contact details.',
 };
 
@@ -65,6 +68,14 @@ export function scopedTab(d: RoleDoc, asked: DirTab): DirTab {
 /** May this person read the paid roster (usePersonnelGate)? */
 export function seesPayroll(d: RoleDoc): boolean {
   return !!d && (isAdmin(d) || scopedRolesOf(d).includes('personnel'));
+}
+
+/** Owner or Admin: the level firestore.rules calls isStaff(). Only it may
+ *  invite players, take a sign-in away, or link the personnel sheet; the
+ *  rules refuse a Personnel entry all three, so the Personnel screen does not
+ *  offer them to it (or listen for what it cannot read). */
+export function runsTheOffice(d: RoleDoc): boolean {
+  return !!d && isAdmin(d);
 }
 
 /** The role a sign-in receipt claims: firestore rules check it against the

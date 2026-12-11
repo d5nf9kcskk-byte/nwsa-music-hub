@@ -671,8 +671,9 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
               ? 'Owner already has full Hub access. Extra levels unlock their scoped tools — My Lessons for applied teaching, class roll/docs for classroom sections, etc.'
               : 'Pick every level that applies — e.g. a director who also teaches private lessons gets Director and Applied Teacher. At least one is required.'}
             {__ORG_PERSONNEL__
-              ? (hasDirector ? ' Admin: full edit access everywhere except this screen.' : '')
-                + scopedRolesOf({ roles: roles as string[] }).map(r => SCOPED_ROLE_HINT[r]).join('')
+              // Owner and Admin include both scoped levels, so their limits are not said beside them.
+              ? (hasDirector ? ' Admin: full edit access everywhere except this screen.'
+                : isOwnerRow ? '' : scopedRolesOf({ roles: roles as string[] }).map(r => SCOPED_ROLE_HINT[r]).join(''))
               : hasDirector && ' Director: full edit access everywhere except this screen.'}
             {hasTeacher && ' Applied Teacher: schedule and grade private lessons for assigned students.'}
             {hasClassroom && ' Classroom Teacher: roll, assignments, and documents for assigned class sections.'}

@@ -9,7 +9,7 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, serviceReachNote, type BookEntry } from './concertRoster.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat } from './doubling.ts';
 import type { Contract, Personnel } from '../types.ts';
@@ -53,6 +53,36 @@ const contracts = [
 assert(contractFor(contracts, concert, 'a')?.id === 'season', 'a season contract covers the concert; void and other concerts do not');
 assert(contractFor(contracts.slice(0, 1), concert, 'a') === undefined, 'voided = off the concert');
 assert(usualFeeCents([k('1', {}), k('2', {}), k('3', { baseRateCents: 32000 })]) === 25000, 'usual fee');
+
+// 4b. A call that reaches nobody says so (#reach), through calledIds alone:
+//     the season contract the contract form makes (no service ticked, no
+//     ensemble), a season with no service in its dates, and a service saved
+//     for no ensemble ("None, for everyone"). Never said of a void contract or
+//     a cancelled service, and never when a concert-only contract reaches the
+//     rehearsal before it. A cancelled service calls nobody on either side, so
+//     a contract whose every service is cancelled says that.
+const cal = [
+  { id: 'reh', date: '2026-12-30', ensembleIds: ['orch'], type: 'Rehearsal' as const },
+  { id: 'nyc', date: '2027-01-03', ensembleIds: ['orch'], type: 'Concert' as const },
+  { id: 'party', date: '2027-01-03', ensembleIds: [] as string[], type: 'Event' as const },
+];
+const bare = k('bare', { startDate: '2026-12-01', endDate: '2027-06-30' });
+assert(contractReachNote(bare, cal)?.includes('names no service,'), 'a form-made season contract calls them to nothing, and says so');
+assert(contractReachNote(k('summer', { ensembleIds: ['orch'], startDate: '2027-07-01', endDate: '2027-08-31' }), cal)?.includes('no service on the calendar'), 'a season with nothing in its dates says so');
+assert(contractReachNote(k('gone', { eventIds: ['deleted'] }), cal)?.includes('no service on the calendar'), 'a contract naming only a service that is gone says so');
+assert(contractReachNote(contracts[1], cal) === null, 'a season contract with services in its dates is quiet');
+assert(contractReachNote(k('nyc-only', { eventIds: ['nyc'] }), cal) === null, 'a concert contract is quiet');
+assert(contractReachNote({ ...bare, status: 'Void' }, cal) === null, 'a void contract is quiet');
+{
+  const off = cal.map(e => (e.id === 'party' ? e : { ...e, status: 'Cancelled' as const }));
+  assert(contractReachNote(k('nyc-off', { eventIds: ['nyc'] }), off) === 'Every service on this contract is cancelled.', 'a contract whose every service is cancelled says so');
+  assert(contractReachNote(k('nyc-half', { eventIds: ['nyc'] }), [{ ...cal[0], status: 'Cancelled' as const }, cal[1]]) === null, 'one live service on it is enough');
+}
+assert(serviceReachNote(contracts, cal[2], cal)?.includes('no orchestra picked'), 'a service for no ensemble reaches no player, and says so');
+assert(serviceReachNote([k('p', { eventIds: ['party'] })], cal[2], cal) === null, 'unless a contract names it');
+assert(serviceReachNote([bare], cal[1], cal)?.includes('no contract covers it'), 'a concert nobody is contracted for says so');
+assert(serviceReachNote([k('nyc-only', { eventIds: ['nyc'] })], cal[0], cal) === null, 'the rehearsal before a contracted concert is called (calledIds given the events)');
+assert(serviceReachNote([], { ...cal[1], status: 'Cancelled' }, cal) === null, 'a cancelled service is quiet');
 
 // 5. A name in the Email column, and the guard.
 assert(usableEmail('ada.whitlock@example.org') && !usableEmail('Ada Whitlock') && !usableEmail(''), 'usable email');

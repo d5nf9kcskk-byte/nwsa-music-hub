@@ -27,6 +27,9 @@ import { GroupPicker } from '../components/GroupPicker';
 import { ChangeNoteEsField } from './ChangeNoteEsField';
 import { bannerDrafterOn } from './bannerDrafterFlag';
 import { useContractTemplates } from '../hooks/useContractTemplates';
+import { useContracts } from '../hooks/useContracts';
+import { usePersonnelGate } from '../hooks/personnelGate';
+import { serviceReachNote } from '../personnel/concertRoster';
 import { dressWording } from '../personnel/contractTerms';
 import { percussionPlan, shownEquipment, tallyBasis } from '../../shared/equipment';
 import { schoolTally } from '../../shared/equipmentRoster';
@@ -645,8 +648,12 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 </span>
               </label>
             )}
-            {/* A personnel org's players are not students: no student picker. */}
-            {!__ORG_PERSONNEL__ && (
+            {/* A personnel org's players are not students: no student picker.
+                It says instead when no player is called to this (#reach). A
+                ternary on an existing child, so the school build is unchanged. */}
+            {__ORG_PERSONNEL__ ? (
+              <PlayersCalledNote service={{ id: event?.id ?? '', date: form.date, ensembleIds: form.ensembleIds, type: form.type, status: form.status }} events={liveEvents} />
+            ) : (
             <div className="dir-field-hint" style={{ marginTop: 8 }}>
               {masterClassEvent
                 ? 'Who is playing in this class'
@@ -1464,6 +1471,22 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
       </div>
     </div>
   );
+}
+
+/**
+ * Personnel orgs (#reach): a call that reaches no player says so as it is
+ * edited, through the same `calledIds` the player page asks. A warning; the
+ * event still saves. Its own component so the contracts listener runs only
+ * while the form is open, and only where the paid roster is readable.
+ */
+function PlayersCalledNote({ service, events }: { service: Parameters<typeof serviceReachNote>[1]; events: CalendarEvent[] }) {
+  const { contracts, loading } = useContracts();
+  const gate = usePersonnelGate();
+  const note = gate !== 'open' || loading ? null : serviceReachNote(contracts, service, events);
+  return note ? <div role="note" style={{
+    margin: '8px 0', padding: '8px 10px', borderRadius: 'var(--dir-radius-sm)',
+    background: 'var(--dir-late-bg)', border: '1px solid var(--dir-late)', color: 'var(--dir-text)', fontSize: 13,
+  }}>{note}</div> : null;
 }
 
 /**
