@@ -610,13 +610,20 @@ button.pub-back { border: none; background: none; padding: 0; cursor: pointer; f
 
 /* Confirm card (#3) */
 .pub-confirm-overlay {
-  position: fixed; inset: 0; z-index: 200; background: rgba(15,23,42,0.5);
+  position: fixed; z-index: 200; background: rgba(15,23,42,0.5);
   display: flex; align-items: center; justify-content: center; padding: 24px;
-  /* Run the dimming under Safari's address bar while a keyboard is up
-     (--vv-pad, keyboardViewport.ts) without moving the card. */
-  bottom: calc(-1 * var(--vv-pad, 0px));
+  /* While an iPhone keyboard is up the card centres in the VISIBLE box
+     (--vv-top / --vv-h, keyboardViewport.ts), not the whole page, whose
+     top half is panned off screen: that took the card's title with it.
+     --vv-pad runs the dimming on under Safari's address bar. All unset
+     otherwise, so this is inset: 0 as before. */
+  top: var(--vv-top, 0px); left: 0; right: 0;
+  height: calc(var(--vv-h, 100%) + var(--vv-pad, 0px));
   padding-bottom: calc(24px + var(--vv-pad, 0px));
 }
+/* A card taller than what the keyboard leaves scrolls inside itself. Only
+   then: the glass look's panel layer would scroll away in a scroller. */
+:root[data-keyboard] .pub-confirm-card { max-height: 100%; overflow-y: auto; }
 .pub-confirm-card {
   width: 100%; max-width: 340px; background: var(--pub-surface);
   border-radius: 18px; padding: 22px 18px; text-align: center;
