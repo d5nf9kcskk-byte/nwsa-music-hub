@@ -1,6 +1,7 @@
 import type { Contract, ContractTemplate } from '../types.ts';
 import { formatCents, basisSuffix, contractTotalCents } from './contractMoney.ts';
 import { displayName } from '../../shared/personName.ts';
+import { richTextToPlain } from '../../shared/richTextParse.ts';
 
 /**
  * Contract prose for the paid roster (#personnel): the `{{placeholder}}`
@@ -44,6 +45,21 @@ export const CONTRACT_TOKENS: { token: string; meaning: string }[] = [
  */
 export function needsAgreement(c: Pick<Contract, 'status' | 'termsText'>): boolean {
   return (c.status === 'Draft' || c.status === 'Sent') && !c.termsText?.trim();
+}
+
+/**
+ * The template's concert-dress sentences as plain text, which Edit Event
+ * offers for a concert's Dress field so the concert page says what the
+ * contract says. A sentence counts when it says "concert dress": a
+ * "Dress and conduct." heading and a "dress rehearsal" do not. '' when the
+ * template says nothing about dress.
+ */
+export function dressWording(bodyText: string): string {
+  // Split by matching, not a lookbehind: Safari before 16.4 cannot parse one.
+  return (richTextToPlain(bodyText).match(/[^.!?\n]+[.!?]*/g) ?? [])
+    .map(s => s.trim())
+    .filter(s => /\bconcert dress\b/i.test(s))
+    .join(' ');
 }
 
 /** "2026-09-01" → "September 1, 2026". Anything unparsable passes through. */

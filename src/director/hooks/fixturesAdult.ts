@@ -261,8 +261,10 @@ export const FIXTURE_PERSONNEL_CONTACTS: Record<string, PersonnelContact> = __OR
 
 // Sample wording. The {{tokens}} are filled from each contract's own fields
 // when it is shown (personnel/contractTerms.ts), so no figure is typed twice.
+// The dress sentence is what Edit Event offers for a concert's Dress field.
 const TERMS = '{{orgName}} engages {{name}} ({{position}}) for the services from {{startDate}} through {{endDate}}, '
   + 'at {{baseRate}} plus any amounts itemized in this agreement, for an estimated total of {{estimatedTotal}}.\n\n'
+  + 'Concert dress is all black, with sleeves.\n\n'
   + 'Sample wording for local fixtures. It is not an agreement.';
 
 export const FIXTURE_CONTRACT_TEMPLATES: ContractTemplate[] = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
