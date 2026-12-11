@@ -75,6 +75,10 @@ jobs:
           # request without a token, so player invitations and passwords
           # need this key. Empty until set; the site still builds.
           VITE_RECAPTCHA_SITE_KEY: ${{ secrets.AISO_RECAPTCHA_SITE_KEY }}
+          # Venue address suggestions (#venue-search): a browser key from the
+          # AISO Google Cloud project, limited to Places API (New) and AISO's
+          # origins. Unset, the Venue address box is a plain text field.
+          VITE_PLACES_API_KEY: ${{ secrets.AISO_PLACES_API_KEY }}
 
       # AISO's boot script differs from the school's (hub2Everyone), the case
       # the CSP check's inline-script hash test exists for.
