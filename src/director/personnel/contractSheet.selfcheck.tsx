@@ -134,6 +134,12 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   assert(!sectionIsInstrument({ instrument: undefined, section: undefined }), 'no section is not a repeat');
 }
 
+// ── {{name}} reads first name first, however the roster stored it ────────
+for (const stored of ['Lin, Avery', 'Avery Lin']) {
+  const got = resolveContractTokens('engages {{name}}', { ...BASE, personnelName: stored }, 'O');
+  assert(got === 'engages Avery Lin', `{{name}} from "${stored}" read "${got}"`);
+}
+
 // ── "Attach" fills only unsigned contracts that have no agreement ─────────
 assert(needsAgreement({ status: 'Draft' }), 'a Draft with no text needs one');
 assert(needsAgreement({ status: 'Sent', termsText: '  ' }), 'a Sent contract with blank text needs one');
