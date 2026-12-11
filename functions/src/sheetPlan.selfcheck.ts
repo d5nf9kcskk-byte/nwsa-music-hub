@@ -469,17 +469,22 @@ assert(planSheetSync([['Name', 'Email', 'Section'], ['Ada Whitlock', 'ada@exampl
       && greens.every(r => x.paints?.some(p => p.r === r && JSON.stringify(p.color) === JSON.stringify(LAV))), `a copied tab's green rows book nobody: ${JSON.stringify([x.hub, x.paints, x.counts])}`);
     // ...linked to a concert Cora and Gus ARE on: their Declined (Cora's row in
     // the roster, Gus on the said-no list) takes nobody off. Cora's row goes
-    // lavender; Gus gets a row in his section, and the said-no list is left alone.
+    // lavender; Gus gets a row in his section and comes off the said-no list,
+    // so the tab names him once.
     const onIt: SheetModel = { ...aiso, players: aiso.players.map(p => ({ ...p, saidYes: false })) };
     const y = planSheetSync(tab.grid, onIt, { newId, today: TODAY, layout: layout(tab) });
     const cora = name(tab, 'Cora Lind'), gusAt = tab.grid.findIndex(r => r[3] === 'Gus Hale');
     const declinedWhy = `Declined ${COPIED_TAB}, so the Hub put the color back.`;
+    const offListWhy = `Declined ${COPIED_TAB}, so the Hub took the name off the said-no list and gave the player a row in their section.`;
+    const shifted = (r: number) => r + 1 + y.inserts.filter(i => i.after < r).reduce((n, i) => n + i.rows.length, 0);
     assert(tab.grid[cora][5] === 'hubCora' && !y.hub.some(c => c.kind === 'off')
       && y.paints?.some(p => p.r === cora && JSON.stringify(p.color) === JSON.stringify(LAV))
-      && [cora, gusAt].every(r => y.problems.some(p => p.why === declinedWhy && p.row === r + 1 + y.inserts.filter(i => i.after < r).reduce((n, i) => n + i.rows.length, 0)))
+      && y.problems.some(p => p.why === declinedWhy && p.row === shifted(cora)) && y.problems.some(p => p.why === offListWhy && p.row === shifted(gusAt))
       && y.inserts.some(i => i.rows.some(row => row.includes('Hale, Gus') || row.includes('Gus Hale')))
-      && !y.cells.some(c => c.r === gusAt), `a copied tab's Declined takes nobody off: ${JSON.stringify([y.hub, y.problems, y.inserts, y.cells])}`);
+      && y.cells.filter(c => c.r === gusAt).map(c => `${c.c}=${c.v}`).join() === '3=', `a copied tab's Declined takes nobody off: ${JSON.stringify([y.hub, y.problems, y.inserts, y.cells])}`);
     const yGrid = land(tab, y);
+    const gusCells = yGrid.grid.flat().filter(c => c === 'Gus Hale' || c === 'Hale, Gus').length;
+    assert(gusCells === 1, `and Gus is on the tab once, in his section: ${gusCells} cells`);
     const again = planSheetSync(yGrid.grid, hubTakes(onIt, y.hub), { base: y.base, newId, today: TODAY, layout: layout(yGrid) });
     assert(!again.hub.some(c => c.kind === 'off') && quiet(again), `and the next pass takes nobody off either: ${JSON.stringify([again.hub, again.cells, again.paints])}`);
     // Cora now plays Viola on the new concert, but her copied row is a

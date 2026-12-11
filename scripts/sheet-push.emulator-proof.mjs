@@ -47,8 +47,10 @@ const cgrid = [
   ['Violin I', 1, 'Zoe Quinn', 'zoe@example.org', 200, 'pZoe', 'Confirmed'],
   ['', 2, 'Ian Yates', 'ian@example.org', 200, 'pIan', 'Pending'],   // Declined last concert, and in Violin I then
   ['', '', '', '', '', '', 'Declined'],
+  [],
+  ['', '', '', 'Kai Lund'],                                            // the said-no list: Kai said no last concert
 ];
-const cbg = [[], [, , GREEN, , , , GREEN], [, , PEACH, , , , LAV], [, , , , , , PEACH]];
+const cbg = [[], [, , GREEN, , , , GREEN], [, , PEACH, , , , LAV], [, , , , , , PEACH], [], [, , PEACH]];
 let cmerges = [{ sheetId: CGID, startRowIndex: 1, endRowIndex: 3, startColumnIndex: 0, endColumnIndex: 1 }];
 // A person's own tab that happens to be called "Hub": the Hub's status tab must never write over it.
 const OWN_HUB_GID = 55;
@@ -507,7 +509,8 @@ check('the Hub tab now names spring, escaped nowhere (plain text)', status.grid.
 await db.doc('events/copy').set({ type: 'Concert', title: 'Copy concert', date: '2099-05-01', ensembleIds: ['orch'], status: 'Scheduled' });
 await person('pZoe', 'Quinn, Zoe', 'Violin I', 1);
 await person('pIan', 'Yates, Ian', 'Flute', 1);
-for (const [k, pid] of [['kZoe', 'pZoe'], ['kIan', 'pIan']]) {
+await person('pKai', 'Lund, Kai', 'Violin I', 2);
+for (const [k, pid] of [['kZoe', 'pZoe'], ['kIan', 'pIan'], ['kKai', 'pKai']]) {
   await db.doc(`contracts/${k}`).set({ personnelId: pid, personnelName: pid, category: 'chair', position: 'Section', eventIds: ['copy'], baseRateCents: 20000, baseRateBasis: 'flat', status: 'Sent', createdAt: 1 });
 }
 await db.doc('concertPersonnel/copy').set({ sections: [{ name: 'Violin I' }, { name: 'Flute' }] });
@@ -516,6 +519,10 @@ note = await pushLink(db, 'concertRoster__copy');
 const ians = cgrid.filter(r => r[2] === 'Ian Yates' || r[2] === 'Yates, Ian').length;
 check(`a copied Declined row in another section: one row for Ian, still on the concert (${ians} rows; ${note})`,
   ians === 1 && (await db.doc('contracts/kIan').get()).data().status === 'Sent' && /cannot take/.test(note));
+const kais = cgrid.flat().filter(c => c === 'Kai Lund' || c === 'Lund, Kai').length;
+check(`and Kai, on the copied said-no list: one row in Violin I, off the list, still on the concert (${kais} cells)`,
+  kais === 1 && cmerges.some(m => m.startRowIndex <= rowOf2('pKai') && rowOf2('pKai') < m.endRowIndex && cgrid[m.startRowIndex][0] === 'Violin I')
+  && (await db.doc('contracts/kKai').get()).data().status === 'Sent');
 check('and his row and Zoe\'s take this concert\'s colors (nobody has said yes yet)', [rowOf2('pIan'), rowOf2('pZoe')].every(r => r > 0 && JSON.stringify(cbg[r][2]) === JSON.stringify(LAV)));
 
 server.close();

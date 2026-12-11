@@ -455,12 +455,18 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   const decline = (id: string, r: number) => {
     if (copiedTab) { // another concert's answer: the player stays on this one
       out.counts.refused++;
-      problems.push({ r, why: `Declined ${COPIED_TAB}, so the Hub put the color back.` });
-      // A roster row stays theirs, repainted (one row per player; in another
+      // One row per player. A roster row stays theirs, repainted (in another
       // section the Hub asks for it to be moved). A name on the said-no list
-      // is not a roster row: they get a row in their section.
-      if (label(r)) { paired.add(id); rowOf.set(id, r); keepColor.add(r); }
-      else if (text(at(r, 'id'))) out.cells.push({ r, c: col.id!, v: '' });
+      // is not a roster row: it comes off the list and they get a row in
+      // their section.
+      if (label(r)) {
+        paired.add(id); rowOf.set(id, r); keepColor.add(r);
+        problems.push({ r, why: `Declined ${COPIED_TAB}, so the Hub put the color back.` });
+      } else {
+        (grid[r] ?? []).forEach((c, i) => { if (nameKey(text(c)) === nameKey(byId.get(id)!.name)) out.cells.push({ r, c: i, v: '' }); });
+        if (text(at(r, 'id'))) out.cells.push({ r, c: col.id!, v: '' });
+        problems.push({ r, why: `Declined ${COPIED_TAB}, so the Hub took the name off the said-no list and gave the player a row in their section.` });
+      }
       return;
     }
     paired.add(id);

@@ -225,8 +225,8 @@ From Google's own docs (Nov 2026):
   back, nobody is booked or taken off, and the office sets them again to
   keep them. A copied Declined player keeps their row, repainted, even when it
   sits in another section (the Hub then asks for it to be moved, so the tab
-  never lists them twice); only a name on the said-no list, which is not a
-  roster row, gets them a new row in their section. A tab the
+  never lists them twice); a name on the said-no list, which is not a
+  roster row, comes off the list and they get a new row in their section. A tab the
   office made by hand (no Hub IDs) is read on its first link, and once a
   tab is linked every row is read.
 - **A row typed into the tab** is a player on the concert: someone on the
