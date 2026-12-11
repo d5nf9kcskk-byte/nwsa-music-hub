@@ -1,7 +1,8 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ClipboardSignature, KeyRound, Mail, Pencil } from 'lucide-react';
 import type { MemberEntry } from '../hooks/useMemberEntries';
-import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, PayMethod } from '../types';
+import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, PayMethod, RepertoirePiece } from '../types';
+import { pieceState } from '../member/playerPage';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
 import { formatDate, toDateStr } from '../utils';
 import { displayName, parseName } from '../../shared/personName';
@@ -80,7 +81,10 @@ export interface PlayerCardProps {
   saidYes: boolean;
   sections: string[];
   /** `assigned`: handed to them for this concert, not matched from their seat. */
-  parts: { piece: string; label: string; assigned?: true }[];
+  parts: { pieceId: string; piece: string; label: string; assigned?: true }[];
+  /** This concert's program, tacet placeholders out: a piece they hold no
+   *  part on is listed under their parts, and why (pieceState). */
+  program: Pick<RepertoirePiece, 'id' | 'title' | 'memberParts'>[];
   /** How many of this concert's part changes name them. */
   partChanges: number;
   /** A concert or service's title, for the contract list. */
@@ -159,6 +163,8 @@ export function PlayerCard(props: PlayerCardProps) {
   const sectionOptions = [...new Set([...props.sections, person.section ?? ''].filter(Boolean))];
   /** A chair for this concert only (#concert-chair): Section and Chair then edit it, not the roster. */
   const here = concert ? props.concertChair : undefined;
+  /** Program pieces that give them no part on this concert. */
+  const unheld = props.program.filter(p => !props.parts.some(x => x.pieceId === p.id));
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
@@ -219,12 +225,19 @@ export function PlayerCard(props: PlayerCardProps) {
           {tab === 'pay' && <PayTab {...props} total={total} paid={paid} />}
           {tab === 'parts' && (
             !concert ? <p className="pc-note">Pick a concert to see the parts it gives them.</p>
-              : props.parts.length === 0 ? <p className="pc-note">No parts match {props.concertChair?.section ?? person.section ?? 'their section'}{props.concertSeat != null ? ` seat ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their seat.</p>
               : <>
-                  {contract?.status === 'Draft' && <p className="pc-field-err">Their contract for this concert is a draft: they do not see these parts yet. Mark it as sent first.</p>}
-                  {props.parts.some(p => !p.assigned) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · seat ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (seat ${person.seat ?? 'none'} on the roster; a chair for this concert or a principal mark moves it)` : ''}. Change the section or seat above and this list, and their phone, change with it.</p>}
-                  <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : null}</li>)}</ul>
-                </>
+                {props.parts.length === 0 ? <p className="pc-note">No parts match {props.concertChair?.section ?? person.section ?? 'their section'}{props.concertSeat != null ? ` seat ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their seat.</p>
+                  : <>
+                    {contract?.status === 'Draft' && <p className="pc-field-err">Their contract for this concert is a draft: they do not see these parts yet. Mark it as sent first.</p>}
+                    {props.parts.some(p => !p.assigned) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · seat ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (seat ${person.seat ?? 'none'} on the roster; a chair for this concert or a principal mark moves it)` : ''}. Change the section or seat above and this list, and their phone, change with it.</p>}
+                    <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : null}</li>)}</ul>
+                  </>}
+                {/* The rest of the program, as their page shows it (pieceState): nothing posted yet, or nothing for their chair. */}
+                {unheld.length > 0 && <>
+                  <p className="pc-note">No part for them on {unheld.length === 1 ? 'this piece' : 'these pieces'} of the program. Their page says so too.</p>
+                  <ul className="pc-list">{unheld.map(p => <li key={p.id}><b>{p.title}</b> · {pieceState(p, 0) === 'unposted' ? 'no parts posted yet' : 'parts are posted, none for their chair. If they play it, give them one under Parts.'}</li>)}</ul>
+                </>}
+              </>
           )}
           {tab === 'history' && <HistoryTab {...props} />}
         </div>

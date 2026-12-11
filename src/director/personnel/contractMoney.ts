@@ -71,6 +71,13 @@ export function contractTotalCents(
   return total;
 }
 
+/** One agreed sum: a flat base, and every extra flat or one-time. Anything
+ *  priced by the service, week or hour is an estimate. The ONE test behind
+ *  the player's "Fee" / "Estimated total" line (feeWords) and the
+ *  compensation table's total. */
+export const isFlatFee = (c: Pick<Contract, 'baseRateBasis' | 'lineItems'>): boolean =>
+  c.baseRateBasis === 'flat' && (c.lineItems ?? []).every(li => li.basis === 'flat' || li.basis === 'one-time');
+
 /** Sum of payments, integer cents. */
 export function paidCents(payments: Pick<Payment, 'amountCents'>[]): number {
   return payments.reduce((n, p) => n + p.amountCents, 0);
