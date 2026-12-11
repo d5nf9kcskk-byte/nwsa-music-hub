@@ -1558,8 +1558,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   Every connection closes on `versionchange`; a blocked open rejects (the
   caller downloads). `clearParts` resolves on success only, within
   `CLEAR_LIMIT_MS` (5 s). `readPart()` / `openingLabel()` are the one
-  progress reader and label. Pinned in `partStore.selfcheck.ts` and
-  `playerPage.selfcheck.ts`.
+  progress reader and label: a part button shows `openingLabel(progress)`
+  from `readPart()` while it downloads (#323). A failed load of the reader's
+  own file falls back to `ReaderUnavailable` in MemberApp (the reader's plain
+  message, Try again reloads), never the crash screen. Pinned in
+  `partStore.selfcheck.ts` and `playerPage.selfcheck.ts`.
 - **The player page has a menu, panels with an edge, and frost** (Grant,
   2026-12-04: "really drab... a menu that shows up on the left... some
   frostiness... a little definition so that not all of the sections blur
@@ -2053,7 +2056,73 @@ link itself is steps 3 and 4 below; step 5 is not built.
   load only through `__ORG_PERSONNEL__` ternaries in DirectorApp.tsx. A
   JSX child like `{__ORG_PERSONNEL__ && tab === 'x' && ...}` leaves a stray
   `!1` in the school build and moves its hash: put personnel-only content
-  inside a ternary on an EXISTING child instead.
+  inside a ternary on an EXISTING child instead. In shared screens, never
+  destructure a new prop in a shared component such as `EventChip`, and never
+  add a `useState` there: either changes the school's compiled function and
+  moves the `[sw-precache]` hash. A personnel-only UI state that needs no new
+  hook can use a native `<details>` plus a sibling rule in
+  `personnelLook.css` (Repertoire's "Add a link", #317).
+- **Contract emails** (#contract-mail, Dec 2026). `memberContractMail`
+  (`contracts/{id}` onWrite) emails the player when a contract becomes Sent
+  ("ready"), when a Sent contract changes in a field the player's page shows
+  ("was updated"), and when a Sent, Signed or Countersigned contract is
+  voided ("was withdrawn"). `contractNotice()` and `contractLabel()` in
+  `src/shared/memberView.ts` are the one answer to when it sends and what it
+  names. It names the concert, links to the Hub, and never carries terms or
+  amounts. It goes only to a player who has set a password
+  (`signsInMember()`), never to an archived one (`playerEnded()`), and only
+  at `personnelContacts.email`.
+- **Only a person's Hub change emails.** A write no person made stamps
+  `mailQuietAt` equal to its own `updatedAt` (`quietWrite()`): every
+  `sheetPush` contract update, and the Hub's automatic doubling-fee write
+  (`updateContract(..., { quiet: true })`). A new automatic contract write
+  must stamp it too, or a sheet pass could mail the whole roster. The rules
+  refuse the stamp on a void of a signed contract.
+- **One queue step for throttled mail.** `queueThrottled()` in
+  `functions/src/memberMessages.ts` is the stamp, the place on the daily
+  count and the mail doc, in one transaction with one read. The office alert
+  uses it at `MAIL_LINE.office`, the contract email at `MAIL_LINE.broadcast`
+  with `contractMail/{id}`. At most one contract email every two hours: a
+  later change, a withdrawal included, sends nothing, and the player's page
+  always shows the contract as it stands.
+- **Mark sent is one batch.** `markSent()` in `PersonnelManager.tsx` moves
+  the contract to Sent and, for an Owner or Admin, writes a thread line
+  tagged `contractId`. `officeMessageSent` sends no nudge for a tagged line.
+  The Personnel role's Mark sent writes no line (the thread rules are
+  `isStaff()`). The nudge goes only to players who have set a password
+  (`signsInMember()`), and says that replying to the email does not reach the
+  thread.
+- **Players on one call** (`audience: 'call'`, `eventId`, a string of at
+  most 128 characters on any audience). The function reads the call and asks
+  `playersCalled()` (`personnel/personnelOrder.ts`) over the contracts in
+  `MEMBER_CONTRACT_STATUSES`, with the call window's events: the same answer
+  as player alerts and the player page, never a second one. `previewReach()`
+  mirrors `planRecipients()`, and `officeCore.selfcheck.ts` compares them.
+  "Email the players on this call" is `runsTheOffice()` only.
+- **A doubler is one chair per section, and only chairs.** A section reaches
+  its doublers on the next concert (`nextConcert()`, `sectionDoublers()`),
+  subs included. The seating cards (`seatRows`) and the player's own page
+  (`memberView` seats) count one chair per section a doubler sits in. Pay (a
+  doubling fee per extra seat in `sheetPush`) and the equipment tally are
+  not this rule.
+- **A shared address sends once.** The second player gets a `shared` row
+  with `with`. Sent pills come from `broadcastPill()` and `tally()`. A
+  `queued` row older than `STALE_MS` (one day) reads "Not sent". A request
+  with neither `counts.sent` nor `counts.failed` predates the counts and reads
+  "To N players", never "Not sent"; `memberMailSend` writes both at 0 before
+  any mail.
+- **AISO words.** Failure reasons come from `memberMailError()`, never the
+  school's `plainMailError`. The cap refusal names the reset time in the
+  org's zone (`capResetsAt()`). Function logs carry `errCode(err)` only.
+- **Leaving an overlay for another screen.** A button inside a
+  `closeOnBack` drawer that moves to another screen calls `navigate(to, {
+  replace: leaveOverlays() })` (`src/shared/overlayBack.ts`): the new page
+  takes the overlays' history entry. A pushed move is undone by that entry's
+  pop, and on a phone the Schedule day page keeps the entry until Schedule
+  unmounts, so waiting for the pop never ends.
+- **On AISO the urgent-post relay** (`announcements/urgentRelay.ts`) is a
+  no-op: AISO has no family push, and players get phone alerts through their
+  own page.
 
 ## After a concert: save a copy, then clear (Dec 2026, #aiso-retention, personnel orgs)
 
@@ -3317,6 +3386,13 @@ so every section was bare text on the season's bats. Rules for every screen:
   heading and capitalizes the Spanish weekday; "hasta el Miércoles" was the bug.
 - `src/shared/dateLang.selfcheck.ts` pins both, and fails on any
   `{ date: fmtLongDate(` / `fmtDayHeader(` / `fmtFullDate(` in a `t()` call.
+- **"Is today's concert over"** (#317, Dec 2026) is `concertOver(e, nowHM)`
+  in `src/shared/concertToday.ts`: true past the end time, or three hours
+  after the start when there is no end time; an untimed concert is never
+  over. Its self-check pins this. On personnel builds the concert-day banner
+  asks it with `orgClock(ORG.timezone)`. The school's banner never drops a
+  concert early: it carries the check-in door, and check-out comes after the
+  concert ends.
 
 ## Concert equipment counts itself (Dec 2026, #equipment-auto)
 
