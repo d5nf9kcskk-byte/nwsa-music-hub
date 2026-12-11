@@ -93,6 +93,24 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Type a number to replace a count. Back to automatic puts the count back.',
     ],
   },
+  // Office tools (Dec 2026). Personnel orgs only, folded out of school builds
+  // at build time like the entries below.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-office-tools',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'New office tools in Personnel',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Adding a roster player to a section on a concert now seats them there for that concert only. Their usual chair stays as it is, and “Back to their usual chair” on their card undoes it. Their phone shows that concert’s parts.',
+      'A new concert with nothing set up offers “Copy from last concert”: sections, chairs needed, principals and part assignments. Contracts, who said yes and payments are never copied.',
+      'Reports has a Day-of call list to print, with every player’s phone and their calls that day, and, for Owners and Admins, a 1099 file: each player’s payments and total for a year, with their mailing address.',
+      'The roll (Personnel → Attendance) has a Finish roll button, and the call then shows who took roll and when.',
+      'Edit Event remembers venues: type a venue and its address once, save it, then pick it next time.',
+      'Owners and Admins can replace a posted part’s PDF from the piece page. Players with a saved copy see “Updated”.',
+    ],
+  }] : []),
   // Open forms on the player page (Dec 2026). Personnel orgs only, folded
   // out of school builds at build time like the entries below.
   ...(__ORG_PERSONNEL__ ? [{

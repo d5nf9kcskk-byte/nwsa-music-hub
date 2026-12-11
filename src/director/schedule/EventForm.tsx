@@ -32,6 +32,7 @@ import { usePersonnelGate } from '../hooks/personnelGate';
 import { serviceReachNote } from '../personnel/concertRoster';
 import { dressWording } from '../personnel/contractTerms';
 import VenueAddressInput from './VenueAddressInput';
+import { SavedVenues } from '../personnel/SavedVenues';
 import { percussionPlan, shownEquipment, tallyBasis } from '../../shared/equipment';
 import { schoolTally } from '../../shared/equipmentRoster';
 
@@ -1023,7 +1024,12 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
 
           <div className="dir-field">
             <label className="dir-label">Location</label>
-            <input className="dir-input" value={form.location ?? ''} onChange={e => set('location', e.target.value)} placeholder="e.g. Band Room / Auditorium" />
+            {__ORG_PERSONNEL__ ? (
+              <>
+                <input className="dir-input" value={form.location ?? ''} onChange={e => set('location', e.target.value)} placeholder="e.g. Band Room / Auditorium" />
+                <SavedVenues name={form.location ?? ''} address={form.venueAddress ?? ''} onPick={(name, address) => { set('location', name); set('venueAddress', address); }} />
+              </>
+            ) : <input className="dir-input" value={form.location ?? ''} onChange={e => set('location', e.target.value)} placeholder="e.g. Band Room / Auditorium" />}
           </div>
           <div className="dir-field">
             <label className="dir-label">Venue address</label>

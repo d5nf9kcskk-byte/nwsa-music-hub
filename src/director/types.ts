@@ -1216,6 +1216,9 @@ export interface CampusLocation {
   label: string;          // e.g. "Band Hall"
   directions?: string;    // e.g. "enter through East doors"
   mapAnchor?: string;     // fragment id on the campus-map image
+  /** A saved venue's street address (#venues, personnel orgs): picked on the
+   *  event form, it fills the Venue address. */
+  address?: string;
   /* ── Change tracking (director-side only, never shown publicly) ── */
   updatedAt?: number;
   updatedBy?: string; // director's display name (falls back to email)
@@ -2113,6 +2116,10 @@ export interface ConcertPersonnel {
    *  and not the contract: no pay moves. The principal takes chair 1 and the
    *  usual chair 1 takes their seat, for this concert only (`withPrincipals`). */
   principals?: { section: string; personnelId: string }[];
+  /** A roster player's chair on this concert only (#concert-chair): their
+   *  section and seat here, at most one per player. The roster row is never
+   *  written (`withConcertChairs`, applied before the principals). */
+  chairs?: { personnelId: string; section: string; seat?: number }[];
   updatedAt?: number;
   updatedBy?: string;
   updatedByRole?: StaffRole;

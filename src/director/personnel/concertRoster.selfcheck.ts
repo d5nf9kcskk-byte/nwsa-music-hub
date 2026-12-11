@@ -9,10 +9,10 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, serviceReachNote, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, type BookEntry } from './concertRoster.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat } from './doubling.ts';
-import type { Contract, Personnel } from '../types.ts';
+import type { CalendarEvent, Contract, Personnel } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -170,6 +170,42 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   assert(signed === 'invited:in@example.org,google:g@example.org,moved:old@example.net', `a password or a tied Google account signs in, on any address (a new one would remove it): ${signed}`);
   assert(shared.map(x => x.id).join() === 'twin' && noEmail.map(x => x.id).join() === 'name', 'another player\'s address and a name in the Email column are named, not sent');
   assert(!invitable(contacts.onlySheet) && !invitable(contacts.both) && invitable(contacts.ok), 'invitable() says the same on the card');
+}
+
+// ── The day-of call list (#day-of-list) ──
+{
+  const ev = (id: string, date: string, extra: Partial<CalendarEvent> = {}) => ({ id, date, ensembleIds: ['orch'], type: 'Rehearsal', title: id, ...extra } as CalendarEvent);
+  const events = [
+    ev('show', '2027-02-06', { type: 'Concert', startTime: '19:30', callTime: '18:30' }),
+    ev('dress', '2027-02-06', { startTime: '14:00' }),
+    ev('gone', '2027-02-06', { startTime: '10:00', status: 'Cancelled' }),
+    ev('other', '2027-02-05', { startTime: '19:00' }),
+  ];
+  const k = (pid: string, eventIds: string[], status: Contract['status'] = 'Signed') => ({ id: `k${pid}`, personnelId: pid, personnelName: pid, category: 'chair', position: 'Section', eventIds, status } as Contract);
+  const calls = dayOfCalls(['a', 'b', 'c'], [k('a', ['show', 'dress', 'gone', 'other']), k('b', ['show']), k('c', ['show'], 'Void')], events, '2027-02-06');
+  assert(calls.get('a')!.map(x => `${x.id}@${x.time}`).join() === 'dress@14:00,show@18:30', `that day only, earliest first, the call time before the start, a cancelled call left out: ${JSON.stringify(calls.get('a'))}`);
+  assert(calls.get('b')!.map(x => x.id).join() === 'dress,show' && calls.get('c')!.length === 0, 'a contract naming only the concert calls them to its dress too; a Void one calls nobody');
+}
+
+// ── Copy from last concert (#copy-concert) ──
+{
+  const concerts = [{ id: 'fall', date: '2026-10-01' }, { id: 'winter', date: '2026-12-01' }, { id: 'bare', date: '2026-12-05' }, { id: 'spring', date: '2027-03-01' }, { id: 'later', date: '2027-05-01' }];
+  const winter = {
+    id: 'winter', sections: [{ name: 'Flute', needed: 2 }], principals: [{ section: 'Flute', personnelId: 'a' }],
+    chairs: [{ personnelId: 'b', section: 'Flute', seat: 2 }], saidYes: ['a', 'b'],
+    doubles: [{ personnelId: 'a', n: 2, section: 'Piccolo' }],
+    partHolders: [{ pieceId: 'kept', label: 'Flute 1', personnelIds: ['b'] }, { pieceId: 'gone', label: 'Flute 2', personnelIds: ['a'] }],
+  };
+  const docs = [{ id: 'fall', sections: [{ name: 'Oboe' }] }, winter, { id: 'bare', saidYes: ['a'] }, { id: 'later', sections: [{ name: 'Horn' }] }];
+  const spring = { id: 'spring', date: '2027-03-01' };
+  assert(lastSetup(docs, concerts, spring)?.concert.id === 'winter', 'the latest earlier concert with a setup; one with only said-yes is skipped, a later one never');
+  assert(lastSetup(docs, concerts, { id: 'fall', date: '2026-10-01' }) === undefined, 'the first concert has nothing to copy');
+  assert(!hasSetup(docs[2]) && hasSetup(docs[0]), 'said-yes alone is no setup');
+  const patch = copiedSetup(winter, ['kept']);
+  assert(JSON.stringify(Object.keys(patch).sort()) === JSON.stringify(['chairs', 'partHolders', 'principals', 'sections']),
+    'copies sections, principals, concert chairs and part changes, and nothing else: never said-yes, extra seats, contracts or payments');
+  assert(patch.sections[0].needed === 2 && patch.principals[0].personnelId === 'a' && patch.chairs[0].seat === 2, 'chairs needed, principals and concert chairs come across as they were');
+  assert(patch.partHolders.length === 1 && patch.partHolders[0].pieceId === 'kept', 'a part change comes across only for a piece the new concert plays');
 }
 
 console.log('concertRoster self-check: all pass');

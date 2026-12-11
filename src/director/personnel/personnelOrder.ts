@@ -122,6 +122,20 @@ export const ROLL_MARKS: { status: ServiceAttendanceStatus; cls: string }[] = [
 /** A mark that is an exception (not the legacy explicit Present). */
 export const isRollMark = (s?: ServiceAttendanceStatus) => s === 'Late' || s === 'Absent' || s === 'Excused';
 
+type Receipt = NonNullable<CalendarEvent['rollTaken']>[string];
+
+/** "Roll taken" on a call (#roll-stamp): the school's own receipt,
+ *  `rollTaken`, kept per ensemble. A call's stamp is its latest. */
+export function rollStamp(service: Pick<CalendarEvent, 'rollTaken'>): Receipt | undefined {
+  return Object.values(service.rollTaken ?? {}).sort((a, b) => b.at - a.at)[0];
+}
+
+/** Finish roll: the same receipt under every ensemble on the call, the
+ *  receipts of other ensembles kept as they are. */
+export function withRollStamp(service: Pick<CalendarEvent, 'rollTaken' | 'ensembleIds'>, stamp: Receipt): NonNullable<CalendarEvent['rollTaken']> {
+  return { ...(service.rollTaken ?? {}), ...Object.fromEntries(service.ensembleIds.map(id => [id, stamp])) };
+}
+
 /**
  * The service ids a contract names whose event is gone from the calendar,
  * so the form can offer to untick them. Only from a calendar that loaded:

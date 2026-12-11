@@ -2,7 +2,7 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { memberView, withPrincipals, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -293,6 +293,35 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
     'the rehearsal before a concert with a principal does not give chair 1 back');
   const vb = memberView('b', { section: 'Flute', seat: 2 }, undefined, [], [], concerts, roster);
   check(!vb.chairs?.length, 'a player the mark does not move gets no chair entry');
+}
+
+// ── A chair for one concert only (#concert-chair) ──
+// A Violin II player seated in Violins I, chair 3, for one concert: that
+// concert's cards, page and part guard read Violins I; every other concert,
+// and the roster row itself, still read Violin II, chair 5.
+{
+  const people = [{ id: 'v', section: 'Violin II', seat: 5 }, { id: 'w', section: 'Violin I', seat: 1 }];
+  const moved = withConcertChairs(people, [{ personnelId: 'v', section: 'Violin I', seat: 3 }]);
+  check(moved[0].section === 'Violin I' && moved[0].seat === 3 && moved[1] === people[1], 'a concert chair replaces section and seat; everyone else is the same row');
+  check(people[0].section === 'Violin II' && people[0].seat === 5, 'the roster row passed in is never changed');
+  check(!('seat' in withConcertChairs(people, [{ personnelId: 'v', section: 'Percussion' }])[0]), 'a concert chair with no seat seats nobody by number');
+  // Before the principal: the moved player can lead the section they were moved into.
+  const led = withPrincipals(withConcertChairs(people, [{ personnelId: 'v', section: 'Violin I', seat: 3 }]), [], [{ section: 'Violin I', personnelId: 'v' }]);
+  check(led.people[0].seat === 1 && led.people[0].principal === true && led.people[1].seat === 3, 'a principal mark reads the concert chair, not the roster one');
+
+  const concerts = [{ id: 'e1', data: { chairs: [{ personnelId: 'v', section: 'Violin I', seat: 3 }, { personnelId: 'x', section: 'Viola', seat: 9 }] } }, { id: 'e2', data: {} }];
+  const vv = memberView('v', { section: 'Violin II', instrument: 'Violin', seat: 5 }, undefined, [], [], concerts);
+  check(JSON.stringify(vv.chairs) === JSON.stringify([{ eventId: 'e1', section: 'Violin I', seat: 3 }]), 'the player sees their chair on that concert only');
+  check(!JSON.stringify(vv).includes('Viola') && !JSON.stringify(vv).includes('"x"'), 'another player\'s concert chair never reaches them');
+  const vw = memberView('w', { section: 'Violin I', instrument: 'Violin', seat: 1 }, undefined, [], [], concerts);
+  check(!vw.chairs?.length, 'a player with no concert chair gets no chair entry');
+  const meV = { section: 'Violin II', instrument: 'Violin', seat: 5 };
+  const vl = [{ label: 'Violins I' }, { label: 'Violins II' }];
+  check(partsForPlayer(vl, concertSeats(meV, vv, 'e1')).map(x => x.part.label).join() === 'Violins I', 'on that concert they get the Violins I part');
+  check(partsForPlayer(vl, concertSeats(meV, vv, 'e2')).map(x => x.part.label).join() === 'Violins II', 'on another concert, their usual Violins II');
+  const pv = { id: 'pv', memberParts: [{ label: 'Violins I', path: 'members/parts/pv/Violins I.pdf' }, { label: 'Violins II', path: 'members/parts/pv/Violins II.pdf' }] };
+  check(partAllowed(vv, pv, on('pv', 'e1'), 'members/parts/pv/Violins I.pdf') && !partAllowed(vv, pv, on('pv', 'e1'), 'members/parts/pv/Violins II.pdf'),
+    'the server hands them the concert chair\'s part, not their usual one');
 }
 
 // ── Only the calls a player is called to give parts (#parts-guard) ──

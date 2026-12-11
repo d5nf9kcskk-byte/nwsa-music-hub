@@ -234,13 +234,16 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // ('' = my own). A part change on that concert (#part-assignment) overrides
   // both there; `assigned` marks a part that is mine only because of one.
   const partsOn = useCallback((p: RepertoirePiece, on: CalendarEvent[]) => {
-    const own = (seat?: { section?: string; instrument?: string }) => !seat || (seat.section === person?.section && seat.instrument === person?.instrument);
+    // My own row always carries the `instrument` key (pieceParts), even where a
+    // chair for that concert puts it in another section (#concert-chair); an
+    // extra seat never does.
+    const own = (seat?: { section?: string; instrument?: string }) => !seat || 'instrument' in seat;
     // `chair`: on a file printed for several chairs, the one I play ("Horn 3").
     const changes = (view?.partChanges ?? []).filter(c => c.pieceId === p.id);
     return pieceParts(view, p, on)
       .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: own(seat) ? '' : seat?.section ?? '', chair: chairOnFile(part.label, seat, changes) }))
       .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
-  }, [person, view]);
+  }, [view]);
   // In concert order: the coming calls' programs, in date order, then any
   // piece on no program.
   const myParts = useMemo(() => {
@@ -254,7 +257,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
   // The section I lead on this concert, if any (#section-principal).
   const leadOn = (eventId: string) => view?.chairs?.some(c => c.eventId === eventId && c.principal)
-    ? person?.section || person?.instrument || 'your section'
+    ? view?.chairs?.find(c => c.eventId === eventId)?.section || person?.section || person?.instrument || 'your section'
     : view?.seats?.find(s => s.eventId === eventId && s.principal)?.section;
 
   const tonightParts = tonight ? myParts.filter(x => tonight.pieceIds?.includes(x.piece.id) || x.piece.eventIds?.includes(tonight.id)) : [];

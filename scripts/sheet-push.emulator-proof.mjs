@@ -317,6 +317,20 @@ check(`the sheet's later ring wins the clash (${seatCell()})`, (await db.doc('pe
 grid[rowOf('pAda')][1] = 3;
 await bell();
 check('and back to seat 3, settled', (await db.doc('personnel/pAda').get()).data().seat === 3 && /^Up to date/.test(await pushConcert()));
+// 5c. A chair for this concert only (#concert-chair): the tab shows it, the
+// sheet moves it, and their usual chair on the roster never moves.
+const bramSeat = () => grid[rowOf('pBram')][1];
+await db.doc('concertPersonnel/nyc').set({ chairs: [{ personnelId: 'pBram', section: 'Violin I', seat: 4 }], updatedAt: Date.now() }, { merge: true });
+await pushConcert();
+check(`the tab shows Bram's chair for this concert (${bramSeat()})`, bramSeat() === 4 && (await db.doc('personnel/pBram').get()).data().seat === 2);
+grid[rowOf('pBram')][1] = 5;
+await bell();
+cp = (await db.doc('concertPersonnel/nyc').get()).data();
+check('the sheet moving that row moves the concert chair, never the roster',
+  cp.chairs?.[0]?.seat === 5 && cp.chairs[0].personnelId === 'pBram' && (await db.doc('personnel/pBram').get()).data().seat === 2);
+await db.doc('concertPersonnel/nyc').update({ chairs: FieldValue.delete(), updatedAt: Date.now() });
+await pushConcert();
+check(`back to their usual chair, the tab shows the roster's (${bramSeat()})`, bramSeat() === 2 && /^Up to date/.test(await pushConcert()));
 
 // 6. Refused: a tax id's shape in Phone, a fee on a signed contract. Both are put back.
 await db.doc('contracts/kCelia').update({ status: 'Signed' });

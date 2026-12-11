@@ -7,9 +7,9 @@
  * unless money was paid on it, the concert column, the W-9 words, and the
  * stand and inside/outside wording.
  */
-import { payrollCsv, rosterCsv } from './personnelCsv.ts';
+import { payrollCsv, rosterCsv, form1099Csv, paymentYears } from './personnelCsv.ts';
 import { csvValueEscape } from '../../shared/csv.ts';
-import { seatLabel, calledIds, draftBlocksInvite, isRollMark, waitsOnDraft } from './personnelOrder.ts';
+import { seatLabel, calledIds, draftBlocksInvite, isRollMark, waitsOnDraft, rollStamp, withRollStamp } from './personnelOrder.ts';
 import type { Contract, Payment } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -142,4 +142,29 @@ assert(draftBlocksInvite([{ status: 'Draft', endDate: '2027-12-12' }], false, '2
 assert(!draftBlocksInvite([{ status: 'Draft', endDate: '2027-12-12' }], true, '2027-12-01'), 'a Draft does not block a player who has a sign-in');
 // The roll is exception-only (#aiso-roll): an old explicit Present is not a mark.
 assert(isRollMark('Late') && isRollMark('Absent') && isRollMark('Excused') && !isRollMark('Present') && !isRollMark(undefined), 'roll marks');
+// The 1099 file (#1099s): by each payment's own date, one row per player, never a tax number.
+{
+  const pay = (id: string, pid: string, cents: number, on: string): Payment => ({ id, contractId: `k-${pid}`, personnelId: pid, amountCents: cents, paidOn: on, method: 'check' });
+  const pays = [pay('1', 'ann', 25000, '2026-03-01'), pay('2', 'ann', 12550, '2026-12-31'), pay('3', 'ann', 9900, '2027-01-02'), pay('4', 'gone', 5000, '2026-06-01'), pay('5', 'bo', 100, '2025-12-31')];
+  const csv = form1099Csv('2026', pays,
+    { ann: { id: 'ann', address: '1 Main St, Alpharetta, GA', w9Status: 'on-file', payHandle: '=evil', emergencyPhone: '555' } },
+    [{ id: 'ann', name: 'Zed, Ann' }, { id: 'bo', name: 'Able, Bo' }], [{ personnelId: 'gone', personnelName: 'Past, Player' }]);
+  const rows = csv.split('\r\n');
+  assert(rows[0] === 'Name,Mailing address,W-9,Total paid in 2026,Payments (date and amount)', `1099 head: ${rows[0]}`);
+  assert(rows.length === 3, `only players paid in the year, by paidOn: ${rows.length - 1} rows`);
+  assert(rows[1] === 'Past, Player,,Not requested,50.00,2026-06-01 50.00'.replace('Past, Player', '"Past, Player"'), `a player no longer on the roster keeps a row under their contract name: ${rows[1]}`);
+  assert(rows[2] === '"Zed, Ann","1 Main St, Alpharetta, GA",On file,375.50,2026-03-01 250.00; 2026-12-31 125.50', `the year's total and every payment in it, a January payment left for next year: ${rows[2]}`);
+  assert(!/evil|555|tax|SSN|EIN/i.test(csv), 'no pay handle, no emergency phone, no tax number');
+  assert(paymentYears(pays).join() === '2027,2026,2025', 'years with payments, newest first');
+}
+
+// "Roll taken" on a call (#roll-stamp): the school's receipt, per ensemble.
+{
+  const svc = { ensembleIds: ['orch', 'winds'], rollTaken: { band: { at: 5, absent: 0 }, orch: { at: 1, absent: 2 } } };
+  const stamp = { at: 9, absent: 1, by: 'Pat Office' };
+  const next = withRollStamp(svc, stamp);
+  assert(next.orch === stamp && next.winds === stamp && next.band.at === 5, 'finishing stamps every ensemble on the call and keeps the others');
+  assert(rollStamp({ rollTaken: next })?.by === 'Pat Office' && rollStamp(svc)?.at === 5 && rollStamp({}) === undefined, 'the call shows its latest stamp, none before roll is finished');
+}
+
 console.log('personnelCsv self-check: ok');

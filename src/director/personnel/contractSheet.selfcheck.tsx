@@ -55,7 +55,7 @@ const BASE: Contract = {
 const render = (c: Contract) => renderToStaticMarkup(<ContractPrintSheet contract={c} />);
 /** Visible words only — tags out, entities back to characters. */
 const textOf = (html: string) =>
-  html.replace(/<[^>]+>/g, ' ')
+  html.replace(/<wbr\s*\/?>/g, '').replace(/<[^>]+>/g, ' ')
     .replace(/&#x27;|&apos;/g, "'").replace(/&quot;/g, '"')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/\s+/g, ' ').trim();

@@ -56,12 +56,14 @@ function pick(d: Doc, keys: readonly string[]): Doc {
 export const MEMBER_SEAT_KEYS = ['eventId', 'section', 'seat', 'principal'] as const;
 export interface MemberSeat { eventId: string; section: string; seat?: number; principal?: true }
 
-/** The player's roster row on one concert where a principal mark moved it
- *  (#section-principal, `withPrincipals`): its seat there (absent = none), and
- *  `principal` when they lead their section. Absent = as on the roster. Never
- *  who else leads or sits where. */
-export const MEMBER_CHAIR_KEYS = ['eventId', 'seat', 'principal'] as const;
-export interface MemberChair { eventId: string; seat?: number; principal?: true }
+/** The player's roster row on one concert where it differs from the roster: a
+ *  chair for that concert only (#concert-chair, `withConcertChairs`) or a
+ *  principal mark (#section-principal, `withPrincipals`). `section` only when
+ *  the concert seats them in another section, its seat there (absent = none),
+ *  and `principal` when they lead their section. Absent = as on the roster.
+ *  Never who else leads or sits where. */
+export const MEMBER_CHAIR_KEYS = ['eventId', 'section', 'seat', 'principal'] as const;
+export interface MemberChair { eventId: string; section?: string; seat?: number; principal?: true }
 
 /** A part change on one concert (#part-assignment), as the player sees it:
  *  whether that part is theirs on that piece now. Never who else holds it. */
@@ -91,7 +93,7 @@ export function concertSeats(
   let me = person;
   if (person && chair) {
     const { seat: _usual, ...rest } = person;
-    me = { ...rest, ...(chair.seat != null ? { seat: chair.seat } : {}) };
+    me = { ...rest, ...(chair.section ? { section: chair.section } : {}), ...(chair.seat != null ? { seat: chair.seat } : {}) };
   }
   return playerSeats(me, (view?.seats ?? []).filter(s => s.eventId === eventId));
 }
@@ -126,13 +128,15 @@ export function memberView(
     const doubles = list(c.data.doubles).filter(d => typeof d.personnelId === 'string' && typeof d.section === 'string')
       .map(d => ({ personnelId: d.personnelId as string, section: d.section as string, seat: seatOf(d) }));
     const principals = list(c.data.principals).filter(x => typeof x.section === 'string' && typeof x.personnelId === 'string') as unknown as Principal[];
+    const onlyHere = list(c.data.chairs).filter(d => typeof d.personnelId === 'string' && typeof d.section === 'string')
+      .map(d => ({ personnelId: d.personnelId as string, section: d.section as string, seat: seatOf(d) }));
     // A principal's usual seat is needed only to seat whoever they move out of chair 1.
     const others = roster.filter(r => r.id !== personnelId && principals.some(x => x.personnelId === r.id))
       .map(r => ({ id: r.id, section: str(r.data.section), seat: seatOf(r.data) }));
-    const lead = withPrincipals([...(me ? [{ id: personnelId, section: me.section, seat: me.seat }] : []), ...others], doubles, principals);
+    const lead = withPrincipals(withConcertChairs([...(me ? [{ id: personnelId, section: me.section, seat: me.seat }] : []), ...others], onlyHere), doubles, principals);
     const row = me ? lead.people[0] : undefined;
-    if (row && (row.seat !== me?.seat || row.principal)) {
-      chairs.push(pick({ eventId: c.id, seat: row.seat, principal: row.principal }, MEMBER_CHAIR_KEYS) as unknown as MemberChair);
+    if (row && (row.seat !== me?.seat || row.section !== me?.section || row.principal)) {
+      chairs.push(pick({ eventId: c.id, section: row.section !== me?.section ? row.section : undefined, seat: row.seat, principal: row.principal }, MEMBER_CHAIR_KEYS) as unknown as MemberChair);
     }
     for (const d of lead.doubles) if (d.personnelId === personnelId) {
       seats.push(pick({ eventId: c.id, section: d.section, seat: d.seat, principal: d.principal }, MEMBER_SEAT_KEYS) as unknown as MemberSeat);
@@ -229,6 +233,29 @@ export function partIsMine(
   const sectionNums = me.section ? section.nums : instrument.nums;
   if (sectionNums.length) return sectionNums.some(n => label.nums.includes(n));
   return me.seat != null && label.nums.includes(String(me.seat));
+}
+
+/** A player's chair on one concert only (#concert-chair; Grant, 2026-12-11):
+ *  `concertPersonnel/{eventId}.chairs`, at most one per player. Staff seat a
+ *  roster player in a section for one concert and their standing seat stays. */
+export interface ConcertChair { personnelId: string; section: string; seat?: number }
+
+/**
+ * The roster rows as one concert seats them: a player with a chair there
+ * takes its section and seat (no seat = none), everyone else is as on the
+ * roster. The ONE answer, applied BEFORE `withPrincipals` everywhere it is
+ * (the section cards, the Parts tab, the staff card, memberView and so the
+ * player's page and memberPart). Returns copies; never the roster.
+ */
+export function withConcertChairs<P extends { id: string; section?: string; seat?: number }>(people: P[], chairs: ConcertChair[] = []): P[] {
+  return people.map(p => {
+    const c = chairs.find(x => x.personnelId === p.id);
+    if (!c) return p;
+    const moved = { ...p, section: c.section };
+    if (c.seat != null) moved.seat = c.seat;
+    else delete moved.seat;
+    return moved;
+  });
 }
 
 /** A section's principal on one concert (#section-principal):

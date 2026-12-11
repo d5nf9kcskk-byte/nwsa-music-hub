@@ -6,7 +6,8 @@ import { lastFirst } from '../../shared/personName';
 import { ORG } from '../../org';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { todayStr, addDays, formatDate, formatTimeRange } from '../utils';
-import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService } from './personnelOrder';
+import { byScoreSectionSeat, sectionIsInstrument, calledIds, ROLL_MARKS, isRollMark, byWhen, defaultService, rollStamp, withRollStamp } from './personnelOrder';
+import { currentDirectorName, currentDirectorRole } from '../currentDirector';
 import type { Contract, Ensemble, Personnel, ServiceAttendanceStatus } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
 
@@ -66,7 +67,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
   const [from, setFrom] = useState(() => addDays(today, -WINDOW_BACK_DAYS));
   const [to, setTo] = useState(() => addDays(today, WINDOW_AHEAD_DAYS));
   const [everyone, setEveryone] = useState(false);
-  const { events, loading: eventsLoading } = useEvents({ from, to });
+  const { events, loading: eventsLoading, updateEvent } = useEvents({ from, to });
   // Every concert, not just this window's: a concert-only contract calls its
   // player to the rehearsals before that concert (calledIds), which may be
   // weeks past the window's end.
@@ -120,6 +121,16 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
 
   const n = (st: ServiceAttendanceStatus) => roster.filter(p => recordMap[p.id]?.status === st).length;
   const here = roster.filter(p => !recordMap[p.id] || recordMap[p.id].status === 'Late').length;
+
+  // "Roll taken" (#roll-stamp): who finished it and when, on the call itself.
+  const stamp = service ? rollStamp(service) : undefined;
+  async function finishRoll() {
+    if (!service) return;
+    const by = currentDirectorName();
+    await updateEvent(service.id, {
+      rollTaken: withRollStamp(service, { at: Date.now(), absent: n('Absent'), ...(by ? { by } : {}), byRole: currentDirectorRole() }),
+    });
+  }
 
   return (
         <>
@@ -222,6 +233,16 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                       </Fragment>
                     );
                   })}
+                  {service && (
+                    <div className="dir-signup-qedit-row pers-roll-stamp">
+                      <span className="dir-field-hint">
+                        {stamp ? `Roll taken${stamp.by ? ` by ${stamp.by}` : ''}, ${markedAt(stamp.at)} · ${stamp.absent} absent` : 'Roll not finished yet.'}
+                      </span>
+                      <button className="dir-btn dir-btn-primary" onClick={() => void finishRoll()}>
+                        {stamp ? 'Finish roll again' : 'Finish roll'}
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
             </>

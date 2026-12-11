@@ -104,6 +104,9 @@ export interface PlayerCardProps {
   principalOf: string[];
   /** Their roster seat on this concert once its principals take chair 1 (`withPrincipals`). */
   concertSeat?: number;
+  /** Their chair on this concert only (#concert-chair): the roster's stays as it is. */
+  concertChair?: { section: string; seat?: number };
+  onUsualChair: () => void;
   /** Mark or clear them as a section's principal on this concert. */
   onPrincipal: (section: string, on: boolean) => void;
   onFee: (cents: number) => void;
@@ -175,6 +178,12 @@ export function PlayerCard(props: PlayerCardProps) {
                 check={v => (v && !/^\d+$/.test(v) ? 'A chair is a whole number.' : null)}
                 onSave={v => props.onPerson({ seat: v ? Number(v) : undefined })} />
             </div>
+            {concert && props.concertChair && (
+              <p className="pc-note pc-only-here">
+                On this concert: <b>{props.concertChair.section}{props.concertChair.seat != null ? `, chair ${props.concertChair.seat}` : ''}</b>. Their usual chair above stays as it is.
+                {' '}<button type="button" className="dir-link-btn" onClick={props.onUsualChair}>Back to their usual chair</button>
+              </p>
+            )}
             {concert && contract && <ExtraSeats {...props} sectionOptions={sectionOptions} />}
           </div>
           <button className="dir-drawer-close" onClick={onClose} aria-label="Close">×</button>
@@ -204,10 +213,10 @@ export function PlayerCard(props: PlayerCardProps) {
           {tab === 'pay' && <PayTab {...props} total={total} paid={paid} />}
           {tab === 'parts' && (
             !concert ? <p className="pc-note">Pick a concert to see the parts it gives them.</p>
-              : props.parts.length === 0 ? <p className="pc-note">No parts match {person.section ?? 'their section'}{props.concertSeat != null ? ` seat ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their seat.</p>
+              : props.parts.length === 0 ? <p className="pc-note">No parts match {props.concertChair?.section ?? person.section ?? 'their section'}{props.concertSeat != null ? ` seat ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their seat.</p>
               : <>
                   {contract?.status === 'Draft' && <p className="pc-field-err">Their contract for this concert is a draft: they do not see these parts yet. Mark it as sent first.</p>}
-                  {props.parts.some(p => !p.assigned) && <p className="pc-note">Matched from <b>{person.section}{props.concertSeat != null ? ` · seat ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (seat ${person.seat ?? 'none'} on the roster; a principal mark moves it on this concert)` : ''}. Change the section or seat above and this list, and their phone, change with it.</p>}
+                  {props.parts.some(p => !p.assigned) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · seat ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (seat ${person.seat ?? 'none'} on the roster; a chair for this concert or a principal mark moves it)` : ''}. Change the section or seat above and this list, and their phone, change with it.</p>}
                   <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : null}</li>)}</ul>
                 </>
           )}
@@ -375,7 +384,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         </>}
       </div>
 
-      <button className="dir-tool-btn" onClick={props.onMoreDetails}><Pencil size={13} /> More details (instrument, address, W-9, notes{contact?.extra && Object.keys(contact.extra).length ? ', other columns from the import' : ''}…)</button>
+      <button className="dir-tool-btn pc-more" onClick={props.onMoreDetails}><Pencil size={13} /> More details (instrument, address, W-9, notes{contact?.extra && Object.keys(contact.extra).length ? ', other columns from the import' : ''}…)</button>
     </>
   );
 }

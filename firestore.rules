@@ -1898,7 +1898,7 @@ service cloud.firestore {
       allow create, update: if isStaff()
         && exists(/databases/$(database)/documents/events/$(eventId))
         && request.resource.data.keys().hasOnly([
-             'sections', 'saidYes', 'doubles', 'partHolders', 'principals', 'updatedAt', 'updatedBy', 'updatedByRole',
+             'sections', 'saidYes', 'doubles', 'partHolders', 'principals', 'chairs', 'updatedAt', 'updatedBy', 'updatedByRole',
            ])
         && (!('sections' in request.resource.data)
             || (request.resource.data.sections is list && request.resource.data.sections.size() <= 40))
@@ -1915,7 +1915,11 @@ service cloud.firestore {
         // Each section's principal on this concert (#section-principal):
         // { section, personnelId }, one per section (sections are <= 40).
         && (!('principals' in request.resource.data)
-            || (request.resource.data.principals is list && request.resource.data.principals.size() <= 40));
+            || (request.resource.data.principals is list && request.resource.data.principals.size() <= 40))
+        // A roster player's chair on this concert only (#concert-chair):
+        // { personnelId, section, seat? }, one per player.
+        && (!('chairs' in request.resource.data)
+            || (request.resource.data.chairs is list && request.resource.data.chairs.size() <= 300));
       allow delete: if isStaff();
     }
 

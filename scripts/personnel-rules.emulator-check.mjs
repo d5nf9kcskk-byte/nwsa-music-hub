@@ -202,6 +202,9 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} marks a section's principal on a concert`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { principals: [{ section: 'Flute', personnelId: 'p1' }] }));
   await expect(`${who} cannot store principals as text`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { principals: 'Flute p1' }));
   await expect(`${who} cannot store 41 principals`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { principals: Array.from({ length: 41 }, (_, i) => ({ section: `S${i}`, personnelId: 'p1' })) }));
+  await expect(`${who} seats a player for this concert only`, 'allow', call(who, 'PATCH', '/concertPersonnel/concert-1', { chairs: [{ personnelId: 'p1', section: 'Flute', seat: 2 }] }));
+  await expect(`${who} cannot store concert chairs as text`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { chairs: 'p1 Flute 2' }));
+  await expect(`${who} cannot store 301 concert chairs`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { chairs: Array.from({ length: 301 }, (_, i) => ({ personnelId: `p${i}`, section: 'Flute' })) }));
   await expect(`${who} cannot store 601 part changes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: Array.from({ length: 601 }, (_, i) => ({ pieceId: 'mozart', label: `Part ${i}`, personnelIds: [] })) }));
   await expect(`${who} reads part changes back`, 'allow', call(who, 'GET', '/concertPersonnel/concert-1'));
   // Roll at a service (#aiso-roll): exception-only marks, one per player per service.
@@ -259,6 +262,7 @@ for (const who of ['teacher', 'unlisted', 'nobody']) {
   await expect(`${who} cannot register a Schedule tab`, 'deny', call(who, 'PATCH', '/sheetLinks/schedule__2026-27', { spreadsheetId: link.spreadsheetId, sheetId: 77, kind: 'schedule', season: '2026-27' }));
   await expect(`${who} cannot give a player a second seat`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { doubles: [{ personnelId: 'p9', n: 2, section: 'Flute' }] }));
   await expect(`${who} cannot mark a principal`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { principals: [{ section: 'Flute', personnelId: 'p9' }] }));
+  await expect(`${who} cannot seat a player for a concert`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { chairs: [{ personnelId: 'p9', section: 'Flute', seat: 1 }] }));
   await expect(`${who} cannot give anyone a part`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { partHolders: [{ pieceId: 'mozart', label: 'Clarinet 1', personnelIds: ['p9'] }] }));
   await expect(`${who} cannot change who said yes`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: ['p9'] }));
   await expect(`${who} cannot read a roll mark`, 'deny', call(who, 'GET', '/serviceAttendance/concert-1__p1'));
