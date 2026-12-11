@@ -93,7 +93,9 @@ async function expect(label, want, fn) {
   }
 }
 const ENDS_AT_STEP_LIMIT = new Set([
+  // match /loginEvents `allow create`: isPersonnelRole() || isLibrarianRole() || isKnownRole() || isChaperoneRole(), four role lookups in a row.
   'the player cannot write the sign-in log',
+  // match /students `allow read: if isKnownRole()`, the one read clause there.
   'the player cannot read a student (school) directly (it comes through memberHome)',
 ]);
 

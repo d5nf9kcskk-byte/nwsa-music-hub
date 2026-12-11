@@ -350,12 +350,12 @@ ceiling, and the heartbeat's own uncounted lane.
 ## Doubling and cartage (2026-11-29, #doubling)
 
 Grant, 2026-11-29: "there needs to be the possibility of have someone in 2
-different sections ... Missy is listed as Piccolo but she will also double on
-flute for some pieces ... doubling can incur more fee. Also cartage is another
-expense, like for harp, percussion ... Make sure it also goes both ways."
-His answers on how the sheet shows it: a second row in the other section; the
-doubling extra on that second row's Pay; a new Cartage column; the doubling
-fee typed each time (no usual amount).
+different sections ... [a piccolo player] is listed as Piccolo but she will
+also double on flute for some pieces ... doubling can incur more fee. Also
+cartage is another expense, like for harp, percussion ... Make sure it also
+goes both ways." His answers on how the sheet shows it: a second row in the
+other section; the doubling extra on that second row's Pay; a new Cartage
+column; the doubling fee typed each time (no usual amount).
 
 **In the Hub.** A player's roster section stays their first seat. On the
 player card, "Also plays in" adds a seat in another section for THIS concert,

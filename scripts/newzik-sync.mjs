@@ -63,6 +63,16 @@ const norm = s => String(s ?? '').trim().toLowerCase();
 export const isPart = (versionName, label) => norm(versionName) === norm(label) || norm(versionName).endsWith(` - ${norm(label)}`);
 
 // ── Newzik ────────────────────────────────────────────────────────────────
+/**
+ * A part's pages for a file with `pages` pages. Page N keeps the id the old
+ * file's page N had (by page number), so what Newzik hangs on that id stays
+ * on it; a page the old file did not have gets a new id.
+ */
+export function pageSettingsFor(pages, old, newId) {
+  const byNbr = new Map((old ?? []).map(p => [p.pageNbr, p.uuid]));
+  return Array.from({ length: pages }, (_, i) => ({ uuid: byNbr.get(i + 1) ?? newId(), pageId: i, pageNbr: i + 1, displayIndex: i }));
+}
+
 /** The file link in Newzik's answer to download-url: the answer itself, or the first https address in it. */
 export function downloadLink(answer) {
   if (typeof answer === 'string') return /^https:\/\//.test(answer.trim()) ? answer.trim() : null;
@@ -195,10 +205,12 @@ export async function sync(eventId, { dryRun = false, log = console.log } = {}) 
         form.append('licensed', 'false');
         const fileUuid = (await nz('POST', `/ws3/file/data/${uuid()}`, form, { form: true, text: true })).trim();
         const vUuid = v?.uuid ?? uuid();
-        const pageSettings = Array.from({ length: pages }, (_, i) => ({ uuid: uuid(), pageId: i, pageNbr: i + 1, displayIndex: i }));
+        const pageSettings = pageSettingsFor(pages, v?.pageSettings, uuid);
         files.push({ display: true, data: fileUuid, name: part.path.split('/').pop(), song: songUuid, sound: false, uuid: fileUuid });
         // A replaced part keeps everything Newzik holds on it (its name, its
-        // annotations); only the file it shows, and its pages, change.
+        // annotation layers) and each page that still exists keeps its id, so
+        // marks made on page 3 stay on page 3. They are drawn where they were:
+        // if the new file moved the music on a page, the marks need checking.
         newVersions.push(v ? { ...v, displayFile: fileUuid, pageSettings } : {
           uuid: vUuid, name: part.label, displayFile: fileUuid, instrument: '', instrumentVariant: '', customInstrument: '',
           customInstrumentVariant: '', tonality: 0, sectionNumber: 1, annotationLayers: [], bookmarks: [], pageSettings,
@@ -227,7 +239,7 @@ export async function sync(eventId, { dryRun = false, log = console.log } = {}) 
   await nz('POST', `/setlists/${setlist.uuid}/sort`, { pieces: [...nzOrder, ...handAdded] });
 
   // ── Read back: the confirmation ──
-  log(`\nNEWZIK READ-BACK — setlist "${title}"`);
+  log(`\nNEWZIK READ-BACK, setlist "${title}"`);
   const back = [...(await nz('GET', `/setlists/${setlist.uuid}/pieces`))].sort((a, b) => a.sortOrder - b.sortOrder);
   let ok = JSON.stringify(back.slice(0, nzOrder.length).map(s => s.uuid)) === JSON.stringify(nzOrder);
   log(`  ${ok ? '✓' : '✗'} setlist order matches the concert card's program order`);
@@ -246,7 +258,7 @@ export async function sync(eventId, { dryRun = false, log = console.log } = {}) 
     }
     const good = !!s && present && inOrder && same === want.length;
     ok &&= good;
-    log(`  ${good ? '✓' : '✗'} ${i + 1}. ${p.title} — ${have.length}/${want.length} parts${inOrder ? ', score order' : ', NOT in score order'}, ${same}/${want.length} files the same as the Hub's`);
+    log(`  ${good ? '✓' : '✗'} ${i + 1}. ${p.title}: ${have.length}/${want.length} parts${inOrder ? ', score order' : ', NOT in score order'}, ${same}/${want.length} files the same as the Hub's`);
   }
   log(ok ? `\nSYNCED: ${program.length} piece(s) confirmed in Newzik.` : '\nNOT SYNCED: see ✗ above. The hub is unchanged.');
   return ok;
@@ -267,6 +279,11 @@ function selfcheck() {
   assert(setlistTitle({ date: '2027-01-03' }) === "AISO New Year's Concert 2027", 'setlist title from the concert year');
   assert(JSON.stringify(plain({ mapValue: { fields: { a: { arrayValue: { values: [{ stringValue: 'x' }, { integerValue: '2' }] } } } } })) === '{"a":["x",2]}', 'firestore decode');
   assert(isPart('Viola', 'viola') && isPart('Monti - Czardas - Viola', 'Viola') && !isPart('Violin 1', 'Violin'), 'part matching');
+  let n = 0;
+  const pagesNow = pageSettingsFor(3, [{ uuid: 'p2', pageNbr: 2 }, { uuid: 'p1', pageNbr: 1 }, { uuid: 'p4', pageNbr: 4 }], () => `new${++n}`);
+  assert(JSON.stringify(pagesNow.map(p => [p.uuid, p.pageNbr, p.pageId, p.displayIndex])) === '[["p1",1,0,0],["p2",2,1,1],["new1",3,2,2]]',
+    `a replaced part keeps each remaining page's id, by page number: ${JSON.stringify(pagesNow)}`);
+  assert(pageSettingsFor(2, undefined, () => 'x').every(p => p.uuid === 'x'), 'a new part gets new page ids');
   const u = 'https://files.newzik.example/a.pdf';
   assert(downloadLink(u) === u && downloadLink({ url: u }) === u && downloadLink({ id: 'x', link: ` ${u}` }) === null
     && downloadLink('http://plain') === null && downloadLink(null) === null && downloadLink({ a: 1 }) === null, 'download link from Newzik\'s answer');

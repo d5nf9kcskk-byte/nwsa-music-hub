@@ -51,9 +51,10 @@
  *     - one-at-a-time sign-in claims (signInLocks) older than a day: a
  *       request lets go of its own claim, so only a stopped one leaves one
  *
- *   A removed player's sign-in ACCOUNT is deleted before their sign-in
- *   entry: if deleting an account fails, the entry stays, and the next run
- *   finds it and tries again.
+ *   A removed player's sign-in ACCOUNT is deleted before their invitation
+ *   links, sign-in history and sign-in entry: if deleting an account fails,
+ *   all of those stay, and the next run finds the entry and tries again. An
+ *   account already gone counts as deleted.
  *
  *   SETTLED: done, every payment on it in a filed year, and either Void or
  *   paid in full (payments reach the contract's total, the same test the
@@ -315,9 +316,11 @@ const sleep = n => new Promise(r => { setTimeout(r, n); });
  * parents. Answers how many docs went; throws with `.done` set.
  *
  * The removed players' sign-in accounts go through `deleteAccounts(uids)`
- * (the Admin SDK's deleteUsers) BEFORE their sign-in entries: an account
- * that could not be deleted keeps its entry, so the next run finds it and
- * tries again. With accounts to delete and no `deleteAccounts`, it stops there.
+ * (the Admin SDK's deleteUsers) BEFORE their invitation links, sign-in
+ * history and sign-in entries: if an account could not be deleted, all of
+ * those are kept, so the next run finds the entry and tries again. An account
+ * already gone counts as deleted. With accounts to delete and no
+ * `deleteAccounts`, it stops there.
  */
 export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs = 2_000, now = Date.now, deleteAccounts } = {}) {
   let done = 0;
@@ -344,10 +347,11 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
       'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'loginEvents', 'activityLog',
       'directors', 'personnelContacts', 'personnel'];
     for (const k of order) {
-      if (k === 'directors' && plan.accounts.length) {
-        if (!deleteAccounts) throw new Error('No way to delete sign-in accounts was given. Their sign-in entries are kept.');
-        const r = await deleteAccounts(plan.accounts);
-        if (r.failureCount) throw new Error(`${r.failureCount} sign-in accounts could not be deleted, so every sign-in entry is kept. Run again.`);
+      // Before anything about the removed players' sign-ins goes: their links, history and entries.
+      if (k === 'passwordSetup' && plan.accounts.length) {
+        if (!deleteAccounts) throw new Error('No way to delete sign-in accounts was given. Their sign-in records are kept.');
+        const left = accountsLeft(await deleteAccounts(plan.accounts));
+        if (left) throw new Error(`${left} sign-in accounts could not be deleted, so every sign-in record is kept. Run again.`);
       }
       await rows(plan.del[k], (b, r) => b.delete(r._ref, { lastUpdateTime: r._t }));
     }
@@ -359,6 +363,9 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
   }
   return done;
 }
+
+/** Accounts deleteUsers could not delete. One already gone (an earlier run's) counts as deleted. */
+export const accountsLeft = r => (r.errors ?? []).filter(e => e.error?.code !== 'auth/user-not-found').length;
 
 const COLLECTIONS = ['events', 'contracts', 'payments', 'paymentLog', 'serviceAttendance', 'concertPersonnel', 'personnel',
   'personnelContacts', 'directors', 'passwordSetup', 'threads', 'memberRequests', 'memberMailQueue', 'mail', 'sheetLinks',
@@ -559,7 +566,11 @@ async function selfcheck() {
   };
   const FV = { delete: () => null };
   const db = fake('ends');
-  const accounts = (log, failureCount = 0) => async uids => { log.push(`accounts ${uids.join(',')}`); return { successCount: uids.length - failureCount, failureCount }; };
+  // deleteUsers' answer: one error per uid it could not delete, with the Auth error code.
+  const accounts = (log, codes = []) => async uids => {
+    log.push(`accounts ${uids.join(',')}`);
+    return { successCount: uids.length - codes.length, failureCount: codes.length, errors: codes.map((code, index) => ({ index, error: { code } })) };
+  };
   await applyPlan(db, p, FV, { pollMs: 1, deleteAccounts: accounts(db.log) });
   const first = db.log.findIndex(x => /^delete (contracts|payments|concertPersonnel|personnel)/.test(x));
   assert.equal(db.log[0], 'delete sheetLinks/concertRoster__fall');
@@ -568,13 +579,20 @@ async function selfcheck() {
   const stuck = fake(true);
   await assert.rejects(applyPlan(stuck, p, FV, { waitMs: 5, pollMs: 1 }), e => e.done === 1);
   assert.deepEqual(stuck.log, ['delete sheetLinks/concertRoster__fall'], 'a pass still running: nothing else is deleted');
-  // Sign-in accounts go before their entries; an account that could not go keeps every entry, for the next run.
-  assert.ok(db.log.indexOf('accounts u3,u6') >= 0 && db.log.indexOf('accounts u3,u6') < db.log.indexOf('delete directors/c@x'), 'accounts before entries');
-  for (const how of [{ deleteAccounts: accounts([], 1) }, {}]) {
+  // Sign-in accounts go before every record of the removed players' sign-ins;
+  // an account that could not go keeps all of them, for the next run.
+  const signInRecord = /^delete (passwordSetup|loginEvents|activityLog|directors|personnel)/;
+  const firstRecord = db.log.findIndex(x => signInRecord.test(x));
+  assert.ok(firstRecord > 0 && db.log.indexOf('accounts u3,u6') >= 0 && db.log.indexOf('accounts u3,u6') < firstRecord, 'accounts before links, history and entries');
+  for (const how of [{ deleteAccounts: accounts([], ['auth/internal-error']) }, {}]) {
     const failing = fake('ends');
     await assert.rejects(applyPlan(failing, p, FV, { pollMs: 1, ...how }));
-    assert.ok(!failing.log.some(x => x.startsWith('delete directors/') || x.startsWith('delete personnel')), 'no account deleted: no entry deleted');
+    assert.ok(!failing.log.some(x => signInRecord.test(x)), 'no account deleted: no link, history or entry deleted');
   }
+  // An account an earlier run already deleted is done, so a partial run never blocks the next.
+  const goneAlready = fake('ends');
+  await applyPlan(goneAlready, p, FV, { pollMs: 1, deleteAccounts: accounts([], ['auth/user-not-found']) });
+  assert.ok(goneAlready.log.includes('delete directors/c@x'), 'an account already gone counts as deleted');
 
   // ── Unchanged rules. ──
   assert.equal(ids(p.del.serviceAttendance), 'ny__p1');
@@ -693,7 +711,7 @@ async function main() {
   const { getAuth } = await import('firebase-admin/auth');
   const deleteAccounts = async uids => {
     const r = await getAuth().deleteUsers(uids);
-    console.log(`Sign-in accounts deleted: ${r.successCount}, failed: ${r.failureCount}`);
+    console.log(`Sign-in accounts deleted or already gone: ${plan.accounts.length - accountsLeft(r)}, not deleted: ${accountsLeft(r)}`);
     return r;
   };
   let done;
