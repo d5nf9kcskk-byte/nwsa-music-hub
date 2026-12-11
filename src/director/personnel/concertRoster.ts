@@ -2,7 +2,8 @@ import { scoreOrderRank, lastName } from '../scoreOrder.ts';
 import { partsForPlayer, type PlayerSeat } from '../../shared/memberView.ts';
 import { calledIds } from './personnelOrder.ts';
 import type { DoubleSeat } from './doubling.ts';
-import type { CalendarEvent, ConcertPersonnel, Contract, PartHolder, Personnel, RepertoirePiece } from '../types.ts';
+import { emailToConfirm } from './emailFromSheet.ts';
+import type { CalendarEvent, ConcertPersonnel, Contract, PartHolder, Personnel, PersonnelContact, RepertoirePiece } from '../types.ts';
 
 /**
  * The Personnel screen's arithmetic (#aiso-personnel,
@@ -13,6 +14,18 @@ import type { CalendarEvent, ConcertPersonnel, Contract, PartHolder, Personnel, 
 
 /** Something an invitation can go to. A name typed in the Email column is not. */
 export const usableEmail = (s?: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test((s ?? '').trim());
+
+/** Can the Hub invite them: a usable address staff confirmed, and nothing from
+ *  the sheet waiting (#sheet-email). A waiting address may say the Hub's one is
+ *  wrong, so neither is used until someone settles it on the player's card. */
+export const invitable = (c?: Pick<PersonnelContact, 'email' | 'emailFromSheet'> | null) => usableEmail(c?.email) && !emailToConfirm(c);
+
+/** The bar's Invite: ticked people the Hub can invite who have no sign-in at
+ *  that address yet, and how many were held back by an address to confirm. */
+export function inviteList<P extends { id: string }>(ticked: P[], contacts: Record<string, Pick<PersonnelContact, 'email' | 'emailFromSheet'>>, invited: Set<string>): { invite: P[]; toConfirm: number } {
+  const invite = ticked.filter(p => invitable(contacts[p.id]) && !invited.has((contacts[p.id]?.email ?? '').trim().toLowerCase()));
+  return { invite, toConfirm: ticked.filter(p => emailToConfirm(contacts[p.id])).length };
+}
 
 const key = (s?: string) => (s ?? '').trim().toLowerCase();
 

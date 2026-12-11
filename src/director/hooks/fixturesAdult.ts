@@ -236,6 +236,10 @@ const CONTACT_DIFFERS: Record<string, Partial<PersonnelContact>> = {
   // A name typed where the email goes, as happens on a real sheet: the
   // Personnel screen lists it under "No usable email".
   'fx-p24': { email: 'Dario Santangelo' },
+  // Addresses the personnel sheet sent that wait for staff (#sheet-email): a
+  // typo of one the Hub has (Use it / Keep), and a first one (Use it / Dismiss).
+  'fx-p05': { emailFromSheet: 'minjun.seo@exmaple.org', emailFromSheetAt: ago(1) },
+  'fx-p25': { email: '', emailFromSheet: 'minhchau.tran@example.org', emailFromSheetAt: ago(0) },
 };
 
 /** How each person is paid, in rotation. Handles are made up: the reserved
