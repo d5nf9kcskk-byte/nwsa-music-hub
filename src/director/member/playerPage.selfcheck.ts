@@ -266,10 +266,10 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
 // Screen steps under the call card; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['aria-labelledby="m-next"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"'].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, Home Screen steps, My parts, Program, Messages, Requests, Forms, Contract and pay (${order.join()})`);
+  const order = ['aria-labelledby="m-next"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"', '<MemberAlerts '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, Home Screen steps, My parts, Program, Messages, Requests, Forms, Contract and pay, Alerts on this phone (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
-  check(menu === 'm-next,m-parts,m-program,m-office,m-requests,m-forms,m-pay', `the menu follows the page (${menu})`);
+  check(menu === 'm-next,m-parts,m-program,m-office,m-requests,m-forms,m-pay,m-alerts', `the menu follows the page (${menu})`);
   // Each menu entry is on exactly when its section renders.
   check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!!view && !!personnelId\) \}/.test(app)
     && /\) : view && personnelId && \(\s*<MemberMessages /.test(app)
@@ -464,7 +464,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const corners = [...bare.matchAll(/border-radius: ([^;}]+)/g)].map(m => m[1].trim());
   const oddCorner = corners.filter(v => !['999px', 'var(--m-box)', 'var(--dir-radius)', '50%'].includes(v));
   check(oddCorner.join() === '16px', `the player page's corners are a box, a pill or a panel; only the concert-night book keeps 16px (got ${oddCorner.join(', ')})`);
-  for (const f of ['member/MemberApp.tsx', 'member/InstallCoach.tsx', 'member/MemberRequests.tsx', 'member/PartReader.tsx']) {
+  for (const f of ['member/MemberApp.tsx', 'member/InstallCoach.tsx', 'member/MemberRequests.tsx', 'member/PartReader.tsx', 'member/MemberAlerts.tsx']) {
     const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
     check(!/fontSize: \d/.test(src), `${f}: no fixed pixel font size inline (use a --m- size)`);
   }

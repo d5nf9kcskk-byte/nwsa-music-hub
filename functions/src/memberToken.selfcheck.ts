@@ -89,6 +89,9 @@ for (const p of ['anonymous', 'custom', 'phone', 'emailLink', '', undefined]) ch
       `${name} refuses an archived player (403) before it reads or writes anything else`);
   }
   check(PLAYER_ENDED.length > 0 && !/[\u2014]/.test(PLAYER_ENDED), 'the page says why, in plain words');
+  const push = index.slice(index.indexOf('function memberPushDeps('), index.indexOf('familiesOpen:', index.indexOf('function memberPushDeps(')));
+  check(/const called = playersCalled\([^;]*;\s*\/\/[^\n]*\n\s*const rows = called\.size \? await db\.getAll\(\.\.\.\[\.\.\.called\]\.map\(id => db\.doc\(`personnel\/\$\{id\}`\)\)\) : \[\];\s*for \(const r of rows\) if \(playerEnded\(r\.data\(\)\)\) called\.delete\(r\.id\);\s*return memberDevices\(/.test(push),
+    'a phone alert never reaches an archived player, whatever their contracts say');
   const page = src('../../src/director/member/MemberApp.tsx');
   check(/import \{ ROSTER_ENDED, [^}]*\} from '\.\.\/\.\.\/src\/shared\/memberView\.ts';/.test(index) && /import \{ ROSTER_ENDED, [^}]*\} from '\.\.\/\.\.\/shared\/memberView';/.test(page),
     'the function and the page read the one roster-ended code from memberView.ts');
