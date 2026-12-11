@@ -39,6 +39,16 @@ export function eventPieces(
   return [...ordered, ...extra];
 }
 
+/** Pieces an event card lists before its "See N more", staff and student
+ *  cards alike. */
+export const CARD_PIECES_SHOWN = 4;
+
+/** The pieces an event card shows: every one once opened, and every one when
+ *  only a single piece would hide (a button for one piece is not worth it). */
+export function cardPieces<T>(pieces: T[], open: boolean): T[] {
+  return open || pieces.length <= CARD_PIECES_SHOWN + 1 ? pieces : pieces.slice(0, CARD_PIECES_SHOWN);
+}
+
 /** What `studentExpectation()` says about this student on this event. */
 export interface PlayingOn {
   expected: boolean;

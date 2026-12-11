@@ -814,6 +814,17 @@ a.pub-ens-tag::after { content: ''; position: absolute; inset: -13px 0; }
 }
 .pub-event-mypart:active { background: #d4e9f2; }
 
+/* "See 3 more": a long program folds after its first four pieces and this
+   grows the card downward. A real 44px, like the piece rows it sits under. */
+.pub-event-pieces-more {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start;
+  min-height: 44px; padding: 0; background: none; border: none; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 700; color: var(--pub-accent);
+}
+.pub-event-pieces-more:hover { text-decoration: underline; text-underline-offset: 2px; }
+.pub-event-pieces-more svg { transition: transform .2s ease; }
+.pub-event-pieces-more svg.open { transform: rotate(180deg); }
+
 /* 321x16 measured, and up to three of them stack at the bottom of the
    piece list ("My book" / "Part books" / "View program"). Same reasoning as
    the piece link above: stacked targets cannot overlap, so they take the

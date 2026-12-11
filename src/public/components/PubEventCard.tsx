@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { MapPin, Music, ExternalLink, ScrollText, ChevronRight, StickyNote, BookOpen, Armchair, Link2 as LinkIcon } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { MapPin, Music, ExternalLink, ScrollText, ChevronDown, ChevronRight, StickyNote, BookOpen, Armchair, Link2 as LinkIcon } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import type { CalendarEvent, Ensemble, RepertoirePiece } from '../../director/types';
 import { formatTime, ensembleColor, ensembleDisplayName, findPartForInstrument, CONCERT_COLOR, eventPieceMovements } from '../../director/utils';
@@ -12,7 +12,7 @@ import { NotesText } from './NotesText';
 import { EventChip } from './EventChip';
 import { LocationText } from './LocationText';
 import { AddToCalendarButton } from './AddToCalendar';
-import { eventPieces } from '../../shared/studentRepertoire';
+import { eventPieces, cardPieces, CARD_PIECES_SHOWN } from '../../shared/studentRepertoire';
 import { hasPartBooks, myPartBook } from '../../shared/partBooks';
 import { audienceEnsembleIds } from '../../shared/requiredAudience';
 import { seniorsExcused } from '../../shared/audienceExcusal';
@@ -77,6 +77,11 @@ export function PubEventCard({
   const pieces: RepertoirePiece[] = piecesById
     ? eventPieces(e, piecesById).filter(p => !onlyPieceIds || onlyPieceIds.has(p.id))
     : [];
+  // A long program shows its first few and a See more that grows the card.
+  const [piecesOpen, setPiecesOpen] = useState(false);
+  // Read the clock once, not on every render: "Updated" means the last 5 days.
+  const [mountedAt] = useState(() => Date.now());
+  const shownPieces = cardPieces(pieces, piecesOpen);
 
   const showAddToCal = !cancelled && Boolean(e.date);
 
@@ -110,7 +115,7 @@ export function PubEventCard({
           {attendanceOnly && <span className="pub-attend-tag">{t('card.attendanceRequired')}</span>}
           {cancelled && <span className="pub-cancelled-tag">{t('card.cancelled')}</span>}
           {!cancelled && e.changeNote && <span className="pub-changed-tag">{t('card.changed')}</span>}
-          {!cancelled && !e.changeNote && e.updatedAt && Date.now() - e.updatedAt < 5 * 86400_000 && (
+          {!cancelled && !e.changeNote && e.updatedAt && mountedAt - e.updatedAt < 5 * 86400_000 && (
             <span className="pub-changed-tag" title={e.changeLog ?? 'Recently updated'}>{t('card.updated')}</span>
           )}
         </div>
@@ -202,14 +207,17 @@ export function PubEventCard({
 
         {pieces.length > 0 && (
           <div className="pub-event-pieces">
-            {pieces.map(p => {
+            {shownPieces.map(p => {
               const myPart = findPartForInstrument(p, studentInstrument);
               const mvts = eventPieceMovements(e, p).map(m => m.title).filter(Boolean);
               return (
                 <div key={p.id} className="pub-event-piece">
                   <div className="pub-event-piece-head">
                     <Link to={`/piece/${p.id}`} className="pub-event-piece-link">
-                      <Music size={11} /> {p.title}{p.composer ? <span className="pub-event-piece-by"> · {p.composer}</span> : ''}
+                      {/* Title and composer in ONE text run: as two flex
+                          items a long title and its composer wrapped into
+                          two side-by-side columns. */}
+                      <Music size={11} /> <span>{p.title}{p.composer ? <span className="pub-event-piece-by"> · {p.composer}</span> : ''}</span>
                     </Link>
                     {myPart && (
                       <a className="pub-event-mypart" href={myPart.url} target="_blank" rel="noreferrer">
@@ -227,6 +235,17 @@ export function PubEventCard({
                 </div>
               );
             })}
+            {pieces.length > CARD_PIECES_SHOWN + 1 && (
+              <button
+                type="button"
+                className="pub-event-pieces-more"
+                aria-expanded={piecesOpen}
+                onClick={() => setPiecesOpen(o => !o)}
+              >
+                {piecesOpen ? t('card.seeLess') : t('card.seeMore', { n: pieces.length - CARD_PIECES_SHOWN })}
+                <ChevronDown size={14} className={piecesOpen ? 'open' : undefined} aria-hidden="true" />
+              </button>
+            )}
             {myBook ? (
               <a className="pub-event-program-link" href={myBook.url} target="_blank" rel="noreferrer">
                 <BookOpen size={12} /> {t('card.myBook')} <ExternalLink size={10} />

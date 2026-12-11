@@ -49,6 +49,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Tap a title to open that piece’s page. A long program shows the first four and a See more that opens the rest.',
     ],
   },
+  // The same fold on the student site's event cards, in both kinds of build.
+  {
+    id: '2026-12-11-card-pieces-public',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Shorter concert cards',
+    audience: 'public' as const,
+    expires: '2026-12-31',
+    bullets: [
+      'A concert with a long program shows its first four pieces and a See more button. Tap it to see the rest.',
+    ],
+  },
   // Concert equipment counts itself (#equipment-auto), in both kinds of build.
   {
     id: '2026-12-11-equipment',

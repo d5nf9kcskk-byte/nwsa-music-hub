@@ -376,7 +376,9 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 
 /* Misc */
 .dir-field-row { display: flex; gap: 10px; }
-.dir-field-row > .dir-field { flex: 1; }
+/* min-width: 0, or a flex item never shrinks below its input's built-in
+   width (~183px) and a two-up row runs off a phone screen (Add Person). */
+.dir-field-row > .dir-field { flex: 1; min-width: 0; }
 .dir-loading { padding: 40px 16px; text-align: center; color: var(--dir-text-muted); font-size: 14px; }
 
 /* Formal toggle (announcement Pin, etc.) — inline, obvious on/off */
