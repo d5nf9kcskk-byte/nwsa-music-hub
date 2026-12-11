@@ -212,7 +212,9 @@ From Google's own docs (Nov 2026):
   payment is undone in the Hub. A season contract's Paid is never paid or
   cleared from a concert's tab, and neither is the Paid of a contract that
   names another concert too (its own rehearsals do not count): one tab's
-  Paid would pay the whole contract, so those are recorded in the Hub. Paid is read only from a row both sides have
+  Paid would pay the whole contract, so those are recorded in the Hub.
+  Such a contract's Payment and Cartage are fixed on every tab too, since
+  they are the whole contract's: change them in the Hub. Paid is read only from a row both sides have
   already agreed on: on a newly linked tab (often a copy of last concert's,
   carrying last concert's payments), a row matched for the first time, or a
   row typed or pasted in, Paid is put back and a typed-in player starts

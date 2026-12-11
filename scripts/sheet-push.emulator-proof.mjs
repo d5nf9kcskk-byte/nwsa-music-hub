@@ -299,6 +299,10 @@ await pushConcert();
 grid[rowOf('pEve')][8] = 'yes';
 note = (await ring(db, SHEET, GID))[0];
 check(`a two-concert contract's Paid: put back, and pays nothing (${note})`, rowOf('pEve') > 0 && /1 value the Hub cannot take/.test(note) && grid[rowOf('pEve')][8] === '' && !(await paysOf('kEve')).length);
+grid[rowOf('pEve')][6] = 600;
+note = (await ring(db, SHEET, GID))[0];
+check(`and its Pay: put back, the contract's fee unchanged (${note})`, /1 value the Hub cannot take/.test(note) && grid[rowOf('pEve')][6] === 500
+  && (await db.doc('contracts/kEve').get()).data().baseRateCents === 50000);
 await db.doc('contracts/kEve').update({ eventIds: ['nycReh', 'nyc'] });
 await pushConcert();
 grid[rowOf('pEve')][8] = 'yes';

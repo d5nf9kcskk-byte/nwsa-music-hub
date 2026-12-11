@@ -333,7 +333,7 @@ function refusal(f: Synced, v: string, lock: Pick<SheetPlayer, 'feeLocked' | 'fi
   if (refusedCell(v)) return 'looks like a tax ID, which the Hub never keeps';
   if ((f === 'name' || f === 'section') && v === '') return 'cannot be blank';
   if (f === 'seat' && !(v === '' || (/^\d+$/.test(v) && Number(v) >= 1))) return 'takes a chair number';
-  if ((f === 'fee' || f === 'cartage') && lock.feeLocked) return 'is fixed by a signed, void or season contract (change it in the Hub)';
+  if ((f === 'fee' || f === 'cartage') && lock.feeLocked) return 'is fixed by a signed, void, season or several-concert contract (change it in the Hub)';
   if ((f === 'fee' || f === 'cartage') && !(v === '' || /^\d+(\.\d{1,2})?$/.test(v))) return 'takes an amount in dollars';
   if (f === 'paid' && v === '') return 'cannot be cleared from the sheet (undo a payment in the Hub)';
   if (f === 'paid' && !day) return 'takes a date in the last 12 months, or "yes" for today';

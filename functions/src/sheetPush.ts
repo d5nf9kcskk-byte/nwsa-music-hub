@@ -166,6 +166,8 @@ export async function concertModel(db: Firestore, eventId: string, cartageApart 
     const sum = pays.reduce((n, x) => n + x.amountCents, 0);
     const last = pays.map(x => x.paidOn).sort().at(-1);
     const perConcert = !!k?.eventIds?.includes(eventId);
+    // A contract on another concert too: its fee, cartage and Paid are the whole contract's.
+    const manyConcerts = !!k?.eventIds?.some(e => otherConcerts.has(e));
     const seats = ctx.doubles.filter(d => d.personnelId === id);
     const shown = k ? playingFeeCents(k, seats.map(d => d.n), cartageApart) : null;
     if (k && shown != null) ctx.shownFee.set(k.id, shown);
@@ -176,12 +178,12 @@ export async function concertModel(db: Firestore, eventId: string, cartageApart 
       fee: shown == null || total === 0 ? undefined : shown / 100,
       paid: total != null && total > 0 && sum >= total && last ? DAY.format(new Date(`${last}T00:00:00Z`)) : '',
       hubAt: Math.max(p.updatedAt ?? 0, k?.updatedAt ?? 0, ...pays.map(x => x.updatedAt ?? 0)),
-      feeLocked: !k || !perConcert || k.baseRateBasis !== 'flat' || !['Draft', 'Sent'].includes(k.status),
+      feeLocked: !k || !perConcert || manyConcerts || k.baseRateBasis !== 'flat' || !['Draft', 'Sent'].includes(k.status),
       offLocked: !mine.every(x => x.eventIds?.includes(eventId)),
       ...(cart ? { cartage: cart / 100 } : {}),
       fixed: {
         // A season or several-concert contract is paid in the Hub, never from one concert's tab.
-        ...(k && !perConcert ? { paid: SEASON_PAID } : k?.eventIds?.some(e => otherConcerts.has(e)) ? { paid: MULTI_PAID } : {}),
+        ...(k && !perConcert ? { paid: SEASON_PAID } : manyConcerts ? { paid: MULTI_PAID } : {}),
         ...(cartageApart && k && !cartageIsOneAmount(k.lineItems) ? { cartage: 'is more than one cartage line on the contract (change it in the Hub)' } : {}),
       },
     };
@@ -383,7 +385,7 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
     else if (field === 'email' || field === 'phone') patch(contact, id, { [field]: value || FieldValue.delete() });
     else if (field === 'confirmed') { if (value) saidYes.add(id); else saidYes.delete(id); cpTouched = true; }
     else if (field === 'fee' && k) {
-      // The planner only lets the fee through for a per-concert flat Draft/Sent contract.
+      // The planner only lets the fee through for a flat Draft/Sent contract on this concert alone.
       // Pay shows the playing fee: what else the contract holds stays as it is.
       const extras = (ctx.shownFee.get(k.id) ?? k.baseRateCents) - k.baseRateCents;
       const b = Math.max(0, cents(value) - extras);
@@ -531,7 +533,7 @@ export function statusNote(e: SheetEdits, requests: number): string {
   note = note[0].toUpperCase() + note.slice(1);
   note += ` ${new Set(Object.keys(e.base.players).map(ownerOf)).size || matched + added} players on the tab.`;
   if (clashes) note += ` ${n(clashes, 'cell')} changed on both sides at once: the later edit was kept.`;
-  if (refused) note += ` ${n(refused, 'value')} the Hub cannot take ${refused === 1 ? 'was' : 'were'} put back (a tax ID's shape, a word in Seat or Paid, a cleared Paid, Paid, a yes or Declined on a row it had just met, a fee on a signed contract, a season player's row, Paid on a contract for several concerts).`;
+  if (refused) note += ` ${n(refused, 'value')} the Hub cannot take ${refused === 1 ? 'was' : 'were'} put back (a tax ID's shape, a word in Seat or Paid, a cleared Paid, Paid, a yes or Declined on a row it had just met, a fee on a signed contract, a season player's row, a fee or Paid on a contract for several concerts).`;
   if (restored) note += ` ${restored} rows vanished at once, so the Hub put them back. Take players off a few at a time.`;
   if (unknown) note += ` ${n(unknown, 'row')} the Hub does not know left alone.`;
   return note;
