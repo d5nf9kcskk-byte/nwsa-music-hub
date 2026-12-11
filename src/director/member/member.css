@@ -24,6 +24,44 @@
      look's ambient shine by being a .dir-today-card.
 ═══════════════════════════════════════════════════════════════ */
 
+/* ═══ One type scale, in the phone's own text size (Dec 2026) ═══
+   The root gate and the --m-* sizes live in memberScale.css, shared with the
+   sign-in screen. Every size on this page is one of them, and none is a fixed
+   pixel count. One set of corners too: 12px for a box inside a panel, a pill
+   for a button or a chip, and the look's own radius for panels. The
+   concert-night card keeps its own sizes (Grant's pick), in the same unit.
+   playerPage.selfcheck.ts pins that no other font size or corner comes back. */
+
+/* Shared pieces this page shows, on the same scale. */
+.dir-member .dir-header-title { font-size: var(--m-18); }
+.dir-member .dir-header-sub { font-size: var(--m-13); }
+.dir-member .dir-btn { font-size: var(--m-16); }
+.dir-member .dir-field-hint { font-size: var(--m-13); }
+.dir-member .dir-label { font-size: var(--m-11); }
+.dir-member .dir-today-tag { font-size: var(--m-11); }
+.dir-member .dir-contract-pill { font-size: var(--m-11); }
+.dir-member .dir-contract-terms { border-radius: var(--m-box); }
+.dir-member .dir-drawer-title { font-size: var(--m-18); }
+.dir-member .off-bubble { font-size: var(--m-15); border-radius: var(--m-box); }
+.dir-member .off-bubble small { font-size: var(--m-11); }
+.dir-member .off-hint { font-size: var(--m-13); }
+.dir-member .off-badge { font-size: var(--m-11); }
+
+/* The orchestra's name, small, over the player's own. */
+.dir-member .dir-member-org {
+  margin: 0 0 1px;
+  font-size: var(--m-11);
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+/* A phone has no room for the whole name beside Sign out: the short one. */
+.dir-member .dir-member-org-short { display: none; }
+@media (max-width: 519px) {
+  .dir-member .dir-member-org-full { display: none; }
+  .dir-member .dir-member-org-short { display: inline; }
+}
+
 .dir-member-layout {
   box-sizing: border-box;
   width: 100%;
@@ -63,7 +101,7 @@
   border-radius: 999px;
   background: var(--dir-surface);
   color: var(--dir-text);
-  font-size: 14px;
+  font-size: var(--m-15);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -89,7 +127,7 @@
   flex-wrap: wrap;
   gap: 10px;
   margin: 0 0 14px;
-  font-size: 18px;
+  font-size: var(--m-18);
   font-weight: 700;
   line-height: 1.25;
   color: var(--dir-text);
@@ -104,7 +142,7 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--dir-text) 8%, transparent);
 }
-.dir-member-sub { margin: 4px 0 2px; font-size: 15px; font-weight: 700; color: var(--dir-text-muted); }
+.dir-member-sub { margin: 4px 0 2px; font-size: var(--m-15); font-weight: 700; color: var(--dir-text-muted); }
 
 /* Rows: a hairline between, none after the last; a row that cannot fit
    its buttons beside the title puts them under it. */
@@ -120,7 +158,7 @@
 }
 .dir-member-row:last-child { border-bottom: 0; }
 .dir-member-row > :first-child { flex: 1 1 auto; min-width: 0; }
-.dir-member-row-title { font-size: 15px; font-weight: 700; }
+.dir-member-row-title { font-size: var(--m-15); font-weight: 700; }
 /* A button straight in a row keeps its width (and wraps under the title)
    instead of squeezing its label onto three lines. */
 .dir-member-row > .dir-btn { flex: 0 0 auto; min-height: 44px; text-decoration: none; }
@@ -134,11 +172,11 @@
    sheet's), at a size a phone reads, line breaks kept. Open while it waits
    for them; folded once signed. */
 .dir-member-agreement { margin-top: 10px; }
-.dir-member-agreement > summary { cursor: pointer; padding: 10px 0; font-size: 14px; font-weight: 700; }
+.dir-member-agreement > summary { cursor: pointer; padding: 10px 0; font-size: var(--m-15); font-weight: 700; }
 .dir-member-agreement .dir-contract-terms {
   margin-top: 0;
   max-width: 68ch;
-  font-size: 15px;
+  font-size: var(--m-15);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -146,27 +184,27 @@
 .dir-member-accept-btn { margin-top: 12px; min-height: 44px; }
 /* Print or save a copy: a quiet tool button on its own line, under "I accept"
    when that is there, tall enough for a thumb. */
-.dir-member-print-btn { display: flex; margin-top: 12px; min-height: 44px; padding: 0 16px; font-size: 14px; }
+.dir-member-print-btn { display: flex; margin-top: 12px; min-height: 44px; padding: 0 16px; font-size: var(--m-15); }
 .dir-member-accept {
   margin-top: 12px;
   padding: 12px;
   border: 1px solid var(--dir-border);
-  border-radius: 10px;
+  border-radius: var(--m-box);
 }
-.dir-member-accept p { margin: 0 0 10px; font-size: 15px; line-height: 1.5; }
+.dir-member-accept p { margin: 0 0 10px; font-size: var(--m-15); line-height: 1.5; }
 .dir-member-accept .dir-btn { flex: 0 0 auto; min-height: 44px; }
 
 /* ── Next call: the one thing a player opens this page for ── */
 .dir-member-hero > div { flex: 1; min-width: 0; }
-.dir-member-hero-title { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
-.dir-member-hero-when { margin: 6px 0 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dir-member-hero-title { margin: 0; font-size: var(--m-32); font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
+.dir-member-hero-when { margin: 6px 0 0; font-size: var(--m-18); font-weight: 600; font-variant-numeric: tabular-nums; }
 .dir-member-hero-facts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 14px;
   margin-top: 10px;
-  font-size: 14px;
+  font-size: var(--m-15);
   color: var(--dir-text-muted);
 }
 .dir-member-hero-facts > span { display: inline-flex; align-items: center; gap: 5px; }
@@ -176,12 +214,12 @@
    (below) still wins on concert night. */
 .dir-member-hero-facts > a,
 .dir-member-hero-call a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
-.dir-member-hero-notes { margin: 12px 0 0; max-width: 62ch; font-size: 15px; line-height: 1.5; }
-.dir-member-hero-call { margin: 12px 0 0; font-size: 15px; line-height: 1.5; }
+.dir-member-hero-notes { margin: 12px 0 0; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
+.dir-member-hero-call { margin: 12px 0 0; font-size: var(--m-15); line-height: 1.5; }
 .dir-member-hero-call svg { vertical-align: -2px; }
 .dir-member-hero-call a { white-space: nowrap; }
 /* 16px or larger, or an iPhone zooms the page when a box is tapped. */
-.dir-member-main :is(input, select, textarea) { font-size: 16px; }
+.dir-member-main :is(input, select, textarea) { font-size: max(16px, var(--m-16)); }
 /* A box's edge that can be seen (the page's hairline is too faint for a
    field), and a hint in the page's own muted ink. */
 .dir-member-main .dir-input:not(:focus) { border-color: color-mix(in srgb, var(--dir-text) 45%, transparent); }
@@ -191,18 +229,18 @@
    in light and dark (playerPage.selfcheck.ts measures them). ── */
 .dir-member { --member-error: #b91c1c; --member-warn: #b45309; --member-warn-ink: #ffffff; }
 .dir-member[data-dir-theme="dark"] { --member-error: #fca5a5; --member-warn: #fcd34d; --member-warn-ink: #422006; }
-.dir-member-error { margin: 0; font-size: 15px; font-weight: 600; color: var(--member-error); }
+.dir-member-error { margin: 0; font-size: var(--m-15); font-weight: 600; color: var(--member-error); }
 .dir-member-error a { color: inherit; text-decoration: underline; }
 .dir-member-error-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; }
 .dir-member-error-box p { flex: 1 1 240px; margin: 0; }
-.dir-member-welcome { margin: 0 0 14px; font-size: 15px; line-height: 1.5; }
+.dir-member-welcome { margin: 0 0 14px; font-size: var(--m-15); line-height: 1.5; }
 .dir-member-nowrap { white-space: nowrap; }
 /* The player's chair on a file printed for several ("You play Horn 3"). */
-.dir-member-chair { font-size: 13px; font-weight: 600; color: var(--dir-text-muted); }
+.dir-member-chair { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); }
 /* The rows under Next call: each one opens that call's page. */
 .dir-member-after { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; min-height: 44px; color: inherit; text-decoration: none; }
 .dir-member-after:hover > :first-child, .dir-member-after:focus-visible > :first-child { text-decoration: underline; }
-.dir-member-more, .dir-member-hero-sign { margin: 10px 0 0; font-size: 15px; }
+.dir-member-more, .dir-member-hero-sign { margin: 10px 0 0; font-size: var(--m-15); }
 .dir-member-more a, .dir-member-hero-sign a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .dir-member-foot { margin: 18px 0 0; text-align: center; }
 .dir-member .dir-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -231,7 +269,7 @@
     background: var(--dir-surface);
     box-shadow: var(--dir-card-shadow);
   }
-  .dir-member-nav a { border-color: transparent; border-radius: 12px; background: transparent; padding: 0 12px; }
+  .dir-member-nav a { border-color: transparent; border-radius: var(--m-box); background: transparent; padding: 0 12px; }
   .dir-member-main > section { scroll-margin-top: 28px; }
 }
 
@@ -271,14 +309,14 @@
   /* Selection is plum under the look, as every selection is (hub2Staff.css). */
   :root[data-hub2="on"] body .dir-member-nav a[aria-current] { background: var(--hub2-plum); border-color: var(--hub2-plum); color: white; }
 
-  :root[data-hub2="on"] body .dir-member-main h2 { font-family: var(--hub2-font-title); font-size: 21px; font-weight: 600; letter-spacing: -.01em; }
+  :root[data-hub2="on"] body .dir-member-main h2 { font-family: var(--hub2-font-title); font-size: var(--m-22); font-weight: 600; letter-spacing: -.01em; }
   :root[data-hub2="on"] body .dir-member-main h2 > svg {
     color: var(--hub2-plum-text);
     background: color-mix(in srgb, var(--hub2-plum) 11%, transparent);
   }
-  :root[data-hub2="on"] body .dir-member-hero-title { font-family: var(--hub2-font-title); font-size: 32px; font-weight: 600; letter-spacing: -.015em; }
+  :root[data-hub2="on"] body .dir-member-hero-title { font-family: var(--hub2-font-title); font-size: var(--m-32); font-weight: 600; letter-spacing: -.015em; }
   /* Before the stage rules below, which keep their own 30px. */
-  :root[data-hub2="on"] body .dir-member-tonight .dir-member-hero-title { font-size: 34px; }
+  :root[data-hub2="on"] body .dir-member-tonight .dir-member-hero-title { font-size: var(--m-32); }
 
   @media (min-width: 1024px) {
     :root[data-hub2="on"] body .dir-member-nav {
@@ -291,14 +329,14 @@
 /* ── W3c (Dec 2026): skeleton, concert-day card, 44px targets. Static: no
    shimmer, because #hub2-motion allows no animation beyond the dissolve. ── */
 .dir-member-skel { display: grid; gap: 12px; padding: 18px; margin: 0 0 18px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-surface); }
-.dir-member-skel > div { height: 16px; border-radius: 8px; background: color-mix(in srgb, var(--dir-text) 10%, transparent); }
+.dir-member-skel > div { height: 16px; border-radius: 999px; background: color-mix(in srgb, var(--dir-text) 10%, transparent); }
 .dir-member-tonight-parts { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 14px; }
 @media (min-width: 600px) { .dir-member-tonight-parts { flex-direction: row; flex-wrap: wrap; } }
 .dir-member-tonight-parts .dir-tool-btn { color: var(--dir-text); }
 /* While the calls load, the card holds their place (no jump when they land). */
 .dir-member-hero .dir-member-skel { margin: 0; padding: 0; border: 0; background: none; }
-.dir-member-tonight .dir-member-hero-title { font-size: 34px; }
-.dir-member-tonight .dir-member-hero-when { font-size: 20px; }
+.dir-member-tonight .dir-member-hero-title { font-size: var(--m-32); }
+.dir-member-tonight .dir-member-hero-when { font-size: var(--m-22); }
 /* No grey iOS press box: it covered a third of the music in the parts reader
    and blotted the menu pills. Inherited, so this one line reaches every tap
    on the player page, the reader included (it renders inside .dir-member).
@@ -310,7 +348,7 @@
    school's build is untouched. */
 :root:has(.dir-member) .dir-home-hint { display: none; }
 .dir-member .dir-header-icon-btn { width: 44px; height: 44px; }
-.dir-member .dir-tool-btn { min-height: 44px; font-size: 15px; }
+.dir-member .dir-tool-btn { min-height: 44px; font-size: var(--m-15); }
 /* A part's button wraps its name and chips on a narrow phone instead of
    running off the screen. */
 .dir-member .dir-member-parts .dir-tool-btn,
@@ -337,15 +375,15 @@
 .dir-member-stage-times > p { display: flex; flex-direction: column; margin: 0; }
 .dir-member-stage-times > p > small {
   margin-bottom: 2px;
-  font-size: 11px;
+  font-size: var(--m-11);
   font-weight: 700;
   letter-spacing: .14em;
   text-transform: uppercase;
   color: var(--dir-text-muted);
 }
-.dir-member-stage-times > p > span { font-size: 30px; font-weight: 600; line-height: 1; }
-.dir-member-stage-times span > small { font-size: 13px; font-weight: 700; letter-spacing: .06em; }
-.dir-member-stage-call > span { font-size: 60px; line-height: .95; letter-spacing: -.02em; color: var(--dir-primary); }
+.dir-member-stage-times > p > span { font-size: calc(var(--m-rem) * 30 / 16); font-weight: 600; line-height: 1; }
+.dir-member-stage-times span > small { font-size: var(--m-13); font-weight: 700; letter-spacing: .06em; }
+.dir-member-stage-call > span { font-size: calc(var(--m-rem) * 60 / 16); line-height: .95; letter-spacing: -.02em; color: var(--dir-primary); }
 .dir-member-stage-ready::before {
   content: '';
   display: block;
@@ -368,11 +406,11 @@
   background: var(--dir-primary);
   color: var(--dir-bg);
   font: inherit;
-  font-size: 16px;
+  font-size: var(--m-16);
   font-weight: 700;
   cursor: pointer;
 }
-.dir-member-stage-book > small { font-size: 13px; font-weight: 600; }
+.dir-member-stage-book > small { font-size: var(--m-13); font-weight: 600; }
 .dir-member-stage-book:disabled { cursor: progress; }
 .dir-member-stage-book:focus-visible { outline: 2px solid var(--dir-text); outline-offset: 2px; }
 .dir-member-stage-ready > ul {
@@ -382,7 +420,7 @@
   margin: 14px 0 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: var(--m-13);
   color: var(--dir-text-muted);
 }
 .dir-member-stage-ready li { display: inline-flex; align-items: center; gap: 5px; }
@@ -421,14 +459,14 @@
   }
   :root[data-hub2="on"] body .dir-member-stage h2 {
     font-family: var(--hub2-font-spot-body);
-    font-size: 12px;
+    font-size: calc(var(--m-rem) * 12 / 16);
     font-weight: 700;
     letter-spacing: .14em;
     text-transform: uppercase;
     color: var(--hub2-spot-gold);
   }
   :root[data-hub2="on"] body .dir-member-stage h2 > svg { padding: 0; background: none; color: inherit; }
-  :root[data-hub2="on"] body .dir-member-stage .dir-member-hero-title { font-family: var(--hub2-font-spot-display); font-size: 30px; line-height: 1.1; }
+  :root[data-hub2="on"] body .dir-member-stage .dir-member-hero-title { font-family: var(--hub2-font-spot-display); font-size: calc(var(--m-rem) * 30 / 16); line-height: 1.1; }
   :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-times { font-family: var(--hub2-font-spot-display); }
   :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-times small { font-family: var(--hub2-font-spot-body); }
   :root[data-hub2="on"] body .dir-member-stage a { color: var(--hub2-spot-gold); }
@@ -464,14 +502,14 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
-  font-size: 15px;
+  font-size: var(--m-15);
   font-weight: 700;
   line-height: 1.25;
 }
 /* Under 480px Save and Print are their icons; the names stay for screen readers. */
 @media (max-width: 479px) { .dir-part-reader-word { display: none; } }
 .dir-part-reader-note,
-.dir-part-reader-hint { margin: 0; padding: 6px 12px; font-size: 13px; line-height: 1.4; border-bottom: 1px solid var(--dir-border); }
+.dir-part-reader-hint { margin: 0; padding: 6px 12px; font-size: var(--m-13); line-height: 1.4; border-bottom: 1px solid var(--dir-border); }
 .dir-part-reader-note { font-weight: 700; color: var(--member-warn); }
 .dir-part-reader-hint { color: var(--dir-text-muted); }
 .dir-part-reader-foot { text-align: center; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--dir-border); }
@@ -482,7 +520,7 @@
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 28px;
+  font-size: var(--m-22);
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   cursor: pointer;
@@ -517,10 +555,11 @@
    an unmarked icon was one stray tap from losing every saved part). ── */
 .dir-member .dir-header-icon-btn.dir-member-signout {
   width: auto;
+  border-radius: 999px;
   gap: 6px;
   padding: 0 12px;
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--m-15);
   font-weight: 700;
   white-space: nowrap;
 }

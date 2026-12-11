@@ -428,7 +428,7 @@ function ConcertDaySheet({ event, ensembleName }: { event: CalendarEvent; ensemb
       )}
       {hasProgram && (
         <Link to={`/program/${event.id}`} className="pub-daysheet-program">
-          <ScrollText size={14} /> {t('event.printableProgram')}
+          <ScrollText size={14} /> {__ORG_PERSONNEL__ ? t('card.viewProgram') : t('event.printableProgram')}
         </Link>
       )}
     </div>

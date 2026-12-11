@@ -1,0 +1,35 @@
+/* ═══ One type scale, in the phone's own text size (Dec 2026) ═══
+   Every size on a player's screens is one of these, and none is a fixed pixel
+   count, so a player's Larger Text setting reaches the whole page with no
+   control of our own. That is the player page (.dir-member) AND the sign-in
+   screen before it (.dir-member-auth), which sits outside the page; both
+   import this sheet. Elsewhere base.css pins the root at 16px; on these
+   screens it is the browser's own size (100%), and on an iPhone it is Dynamic
+   Type (-apple-system-body, 17px at the phone's default), with the unit
+   scaled back by 16/17 so the default looks exactly as before. The gate is
+   iOS only: a Mac's -apple-system-body is 13px. playerPage.selfcheck.ts pins
+   it. */
+:root:has(.dir-member, .dir-member-auth) { font-size: 100%; }
+.dir-member, .dir-member-auth {
+  --m-rem: 1rem;
+  --m-11: calc(var(--m-rem) * 11 / 16);
+  --m-13: calc(var(--m-rem) * 13 / 16);
+  --m-15: calc(var(--m-rem) * 15 / 16);
+  --m-16: var(--m-rem);
+  --m-18: calc(var(--m-rem) * 18 / 16);
+  --m-22: calc(var(--m-rem) * 22 / 16);
+  --m-32: calc(var(--m-rem) * 2);
+  --m-box: 12px;
+}
+@supports (font: -apple-system-body) and (-webkit-touch-callout: default) {
+  :root:has(.dir-member, .dir-member-auth) { font: -apple-system-body; }
+  .dir-member, .dir-member-auth { --m-rem: calc(1rem * 16 / 17); }
+}
+
+/* The sign-in screen's shared pieces, on the same scale. :root lifts these
+   over the look's own sign-in rules (personnelLook.css) whatever order the
+   sheets load in. */
+:root .dir-auth.dir-member-auth h1 { font-size: calc(var(--m-rem) * 30 / 16); }
+:root .dir-member-auth .dir-label { font-size: calc(var(--m-rem) * 12 / 16); }
+:root .dir-member-auth .dir-btn { font-size: var(--m-16); }
+:root .dir-member-auth .dir-google-btn { font-size: var(--m-15); }

@@ -151,6 +151,24 @@ assert(
   + '  them silently gets the other\'s styling. Put it in the two skins instead.',
 );
 
+// One orchestra (personnel orgs): no Ensembles list of one, but the screen
+// keeps a plain row in Library on both surfaces (the one shellNavGroups list
+// they both map), so a second orchestra can still be added. Folds away in the
+// school build.
+assert(
+  /const oneOrchestra = __ORG_PERSONNEL__ && highSchoolEnsembles\(ensembles\)\.length <= 1;/.test(shell)
+    && /groupAccordions: DirNavGroupSpec\[\] = __ORG_PERSONNEL__ && \(scopedTabs\(me\) \|\| oneOrchestra\) \? \[\] :/.test(shell)
+    && /oneOrchestra && g\.head === 'Library' \? \[\{ id: 'ensembles' as const, label: 'Ensembles'/.test(shell),
+  'with one orchestra, the Ensembles accordion must fold to a plain Library row (DirectorApp.tsx oneOrchestra)',
+);
+// The public site asks the same on both of its navs: the drawer's heading and
+// its list, and the rail's heading. Each condition folds to the school's own.
+assert(
+  (src.match(/\{__ORG_PERSONNEL__ && navPerforming\.length <= 1 \? null : /g) || []).length === 2
+    && /\{navPerforming\.length > \(__ORG_PERSONNEL__ \? 1 : 0\) && \(/.test(src),
+  'with one orchestra, the public drawer and rail must both drop the Ensembles list (PublicLayout.tsx)',
+);
+
 console.log(
   `one-nav self-check OK — public nav: ${inDrawer.size} labels identical in both navs;`
   + ' director nav: one renderer, two skins',

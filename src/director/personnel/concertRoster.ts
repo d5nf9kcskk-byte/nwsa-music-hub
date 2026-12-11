@@ -158,10 +158,10 @@ export function contractReachNote(c: Contract, events: readonly Service[]): stri
   // A cancelled service calls nobody here, as in serviceReachNote.
   const reached = events.filter(e => calledIds([c], e, events).has(c.personnelId));
   if (reached.some(e => e.status !== 'Cancelled')) return null;
-  if (reached.length) return 'Every service on this contract is cancelled.';
+  if (reached.length) return 'Every call on this contract is cancelled.';
   return c.eventIds?.length || c.ensembleIds?.length
-    ? 'This contract calls them to no service on the calendar, so their page shows no calls from it.'
-    : 'This contract names no service, so it calls them to nothing and their page shows no calls from it.';
+    ? 'This contract calls them to nothing on the calendar, so their page shows no calls from it.'
+    : 'This contract names no call, so it calls them to nothing and their page shows no calls from it.';
 }
 
 export function serviceReachNote(contracts: Contract[], service: Service, events: readonly Service[]): string | null {

@@ -53,7 +53,7 @@ export function payrollCsv(
     const k = contacts[c.personnelId];
     return [line([
       c.personnelName, c.position, c.section,
-      c.eventIds?.length ? c.eventIds.map(id => titles.get(id) ?? 'A service no longer on the calendar').join('; ') : 'Season',
+      c.eventIds?.length ? c.eventIds.map(id => titles.get(id) ?? 'A call no longer on the calendar').join('; ') : 'Season',
       c.startDate, c.status, dollars(total), dollars(paid),
       dollars(total == null || !takesPayment(c) ? null : total - paid),
       mine.map(p => p.paidOn).sort().pop(),

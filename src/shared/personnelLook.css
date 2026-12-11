@@ -82,6 +82,11 @@
       #0B1830;
   }
   :root:has(.dir-auth) body { background: transparent; }
+  /* director.css pins html and body to one screen, so on a card taller than
+     the screen (Larger Text, a short phone) the field above repeated below
+     the fold with a hard edge. Here they grow with the card. */
+  html:has(.dir-auth),
+  html:has(.dir-auth) body { height: auto; min-height: 100%; }
   :root[data-hub2="on"]:has(.dir-auth) body::before,
   :root[data-hub2="on"]:has(.dir-auth) body::after { display: none; }
   #root:has(> .dir-auth) {
