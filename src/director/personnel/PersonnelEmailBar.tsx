@@ -22,12 +22,14 @@ interface Props {
   onMarkSent: () => void;
   /** Ticked people with an email and no Hub sign-in yet (#member-sign-in). */
   inviteCount: number;
+  /** Ticked people held back: the sheet sent an email nobody has confirmed (#sheet-email). */
+  toConfirm: number;
   /** Invite them; answers a line for the bar. */
   onInvite: () => Promise<string>;
   onClear: () => void;
 }
 
-export function PersonnelEmailBar({ people, contacts, draftCount, bareDrafts, onMarkSent, inviteCount, onInvite, onClear }: Props) {
+export function PersonnelEmailBar({ people, contacts, draftCount, bareDrafts, onMarkSent, inviteCount, toConfirm, onInvite, onClear }: Props) {
   const [message, setMessage] = useState('');
   const [inviting, setInviting] = useState(false);
   const [inviteNote, setInviteNote] = useState('');
@@ -89,6 +91,11 @@ export function PersonnelEmailBar({ people, contacts, draftCount, bareDrafts, on
         </div>
       )}
       {inviteNote && <p className="dir-field-hint" role="status">{inviteNote}</p>}
+      {toConfirm > 0 && (
+        <p className="dir-field-hint">
+          {toConfirm === 1 ? '1 is' : `${toConfirm} are`} not invited: the sheet sent a new email nobody has confirmed yet. Open their card to use it or keep the old one.
+        </p>
+      )}
       {draftCount > 0 && <p className="dir-field-hint">Mark sent records that you sent the contract. It sends nothing itself.</p>}
       {bareDrafts.length > 0 && (
         <p className="dir-field-hint">

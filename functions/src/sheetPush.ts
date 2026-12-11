@@ -55,6 +55,7 @@ import {
   withCartage, withDoubling, type DoubleSeat,
 } from '../../src/director/personnel/doubling.ts';
 import { toLastFirst } from '../../src/director/personnel/importPlan.ts';
+import { emailToConfirm, sheetEmail, sheetEmailPatch } from '../../src/director/personnel/emailFromSheet.ts';
 import type { CalendarEvent, Contract, ContractLineItem, Payment, Personnel, PersonnelContact, ConcertPersonnel, SheetLink } from '../../src/director/types.ts';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 
@@ -122,6 +123,8 @@ interface Ctx {
   shownFee: Map<string, number>;
   /** Other concerts the contracts calling this one also name: such a contract is paid in the Hub. */
   otherConcerts: Set<string>;
+  /** Every player's contact doc, for what an Email cell does (emailFromSheet.ts). */
+  contacts: Map<string, PersonnelContact>;
 }
 
 /** The Hub's view of one concert, in the planner's shape. `cartageApart`: the
@@ -131,13 +134,13 @@ export async function concertModel(db: Firestore, eventId: string, cartageApart 
   const ev = await db.doc(`events/${eventId}`).get();
   if (!ev.exists) throw new Error('The concert is not on the calendar any more.');
   const concert = { id: eventId, ...ev.data() } as CalendarEvent;
-  const [contractSnap, peopleSnap, payments] = await Promise.all([
-    db.collection('contracts').get(), db.collection('personnel').get(), db.collection('payments').get(),
+  const [contractSnap, peopleSnap, payments, contactSnap] = await Promise.all([
+    db.collection('contracts').get(), db.collection('personnel').get(), db.collection('payments').get(), db.collection('personnelContacts').get(),
   ]);
   const contracts = contractSnap.docs.map(d => ({ id: d.id, ...d.data() }) as Contract);
   const called = calledIds(contracts, concert);
   const ids = [...called];
-  const contacts = await Promise.all(ids.map(id => db.doc(`personnelContacts/${id}`).get()));
+  const contacts = new Map(contactSnap.docs.map(d => [d.id, d.data() as PersonnelContact]));
   const people = new Map(peopleSnap.docs.map(d => [d.id, d.data() as Personnel]));
   const paid = new Map<string, Payment[]>();
   for (const d of payments.docs) { const p = { ...(d.data() as Payment), id: d.id }; paid.set(p.contractId, [...(paid.get(p.contractId) ?? []), p]); }
@@ -147,14 +150,14 @@ export async function concertModel(db: Firestore, eventId: string, cartageApart 
   const otherConcerts = new Set(named.length ? (await db.getAll(...named.map(e => db.doc(`events/${e}`)))).filter(d => d.data()?.type === 'Concert').map(d => d.id) : []);
   const ctx: Ctx = {
     concert, sections: link.sections ?? [], saidYes: [...saidYes], calling: new Map(), paymentsOf: new Map(), status: new Map(), payMethod: new Map(),
-    doubles: link.doubles ?? [], shownFee: new Map(), otherConcerts,
+    doubles: link.doubles ?? [], shownFee: new Map(), otherConcerts, contacts,
   };
   for (const [id, p] of people) ctx.status.set(id, p.status);
   const players: SheetPlayer[] = [];
-  ids.forEach((id, i) => {
+  ids.forEach(id => {
     const p = people.get(id);
     if (!p?.section) return; // podium and staff sit on no sheet block
-    const c = (contacts[i].data() ?? {}) as PersonnelContact;
+    const c = contacts.get(id) ?? ({} as PersonnelContact);
     if (c.payMethod) ctx.payMethod.set(id, c.payMethod);
     const mine = contracts.filter(x => x.personnelId === id && calledIds([x], concert).has(id))
       .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
@@ -174,7 +177,8 @@ export async function concertModel(db: Firestore, eventId: string, cartageApart 
     const cart = k && cartageApart ? cartageCents(k.lineItems) : 0;
     const first: SheetPlayer = {
       id, section: p.section, seat: p.seat, name: p.name,
-      email: c.email ?? '', phone: c.phone ?? '', saidYes: saidYes.has(id),
+      // An address from the sheet waiting for staff is what the sheet shows (emailFromSheet.ts).
+      email: sheetEmail(c), emailWaiting: !!emailToConfirm(c), phone: c.phone ?? '', saidYes: saidYes.has(id),
       fee: shown == null || total === 0 ? undefined : shown / 100,
       paid: total != null && total > 0 && sum >= total && last ? DAY.format(new Date(`${last}T00:00:00Z`)) : '',
       hubAt: Math.max(p.updatedAt ?? 0, k?.updatedAt ?? 0, ...pays.map(x => x.updatedAt ?? 0)),
@@ -363,7 +367,8 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
       } else {
         creates.push([db.doc(`personnel/${ch.id}`), { name: toLastFirst(v.name), status: 'Contracted', section: v.section, ...seat, ensembleIds: concert.ensembleIds ?? [], ...by }]);
       }
-      if (v.email) patch(contact, ch.id, { email: v.email });
+      // Never `email` itself: an address from the sheet waits for staff (emailFromSheet.ts).
+      if (v.email) patch(contact, ch.id, sheetEmailPatch(ctx.contacts.get(ch.id), v.email, by.updatedAt, FieldValue.delete()));
       if (v.phone) patch(contact, ch.id, { phone: v.phone });
       const ref = db.collection('contracts').doc();
       const fee = cents(v.fee), cart = cents(v.cartage);
@@ -382,7 +387,8 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[]): Promise<
     if (field === 'name') patch(person, id, { name: toLastFirst(value) });
     else if (field === 'section') patch(person, id, { section: value });
     else if (field === 'seat') patch(person, id, { seat: value ? Number(value) : FieldValue.delete() });
-    else if (field === 'email' || field === 'phone') patch(contact, id, { [field]: value || FieldValue.delete() });
+    else if (field === 'email') patch(contact, id, sheetEmailPatch(ctx.contacts.get(id), value, by.updatedAt, FieldValue.delete()));
+    else if (field === 'phone') patch(contact, id, { phone: value || FieldValue.delete() });
     else if (field === 'confirmed') { if (value) saidYes.add(id); else saidYes.delete(id); cpTouched = true; }
     else if (field === 'fee' && k) {
       // The planner only lets the fee through for a flat Draft/Sent contract on this concert alone.

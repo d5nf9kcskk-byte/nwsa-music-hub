@@ -15,7 +15,7 @@
  */
 import http from 'node:http';
 import { initializeApp } from '../functions/node_modules/firebase-admin/lib/esm/app/index.js';
-import { getFirestore } from '../functions/node_modules/firebase-admin/lib/esm/firestore/index.js';
+import { getFirestore, FieldValue } from '../functions/node_modules/firebase-admin/lib/esm/firestore/index.js';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-sheet-tabs';
 if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must start with demo-.'); process.exit(2); }
@@ -171,9 +171,21 @@ g(MUS).push(['Dana Fictitious', 'Viola', 'Viola', 1, '', 'dana@example.org', '',
 await ring(db, SHEET, MUS);
 const danaId = g(MUS).at(-1)[mid];
 const dana = danaId && (await db.doc(`personnel/${danaId}`).get()).data();
-check(`a row typed into Musicians is a new player, Contracted, on the orchestra (${JSON.stringify(dana)})`, dana?.name === 'Fictitious, Dana' && dana.status === 'Contracted'
-  && dana.ensembleIds.join() === 'orch' && (await db.doc(`personnelContacts/${danaId}`).get()).data()?.email === 'dana@example.org'
+const danaC = (await db.doc(`personnelContacts/${danaId}`).get()).data();
+check(`a row typed into Musicians is a new player, Contracted, on the orchestra, the email waiting for staff (${JSON.stringify(dana)})`, dana?.name === 'Fictitious, Dana' && dana.status === 'Contracted'
+  && dana.ensembleIds.join() === 'orch' && danaC?.emailFromSheet === 'dana@example.org' && !('email' in danaC)
   && g(MUS).at(-1)[g(MUS)[0].indexOf('Status')] === 'Contracted');
+// An email changed on Musicians waits for staff too (#sheet-email); the sheet keeps what was typed.
+g(MUS)[rowOf(MUS, 'pAda')][g(MUS)[0].indexOf('Email')] = 'ada.new@example.org';
+await ring(db, SHEET, MUS);
+let adaC = (await db.doc('personnelContacts/pAda').get()).data();
+check('a changed email on Musicians waits; the Hub still sends to the old one', adaC.email === 'ada@example.org' && adaC.emailFromSheet === 'ada.new@example.org'
+  && cellOf(MUS, 'pAda', 'Email') === 'ada.new@example.org');
+await settled('musicians__roster', 'waiting');
+await db.doc('personnelContacts/pAda').update({ emailFromSheet: FieldValue.delete(), emailFromSheetAt: FieldValue.delete() });
+await pushLink(db, 'musicians__roster');
+check('Keep puts the old address back on Musicians', cellOf(MUS, 'pAda', 'Email') === 'ada@example.org');
+await settled('musicians__roster', 'kept');
 g(MUS).splice(rowOf(MUS, 'pAda'), 1);
 note = (await ring(db, SHEET, MUS))[0];
 check(`a deleted Musicians row comes back and the player is untouched (${note})`, rowOf(MUS, 'pAda') > 0 && (await db.doc('personnel/pAda').get()).data().status === 'Contracted' && /put it back/.test(note));

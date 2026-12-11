@@ -9,7 +9,7 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor, partBookEntries, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, type BookEntry } from './concertRoster.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat } from './doubling.ts';
 import type { Contract, Personnel } from '../types.ts';
@@ -101,5 +101,23 @@ const mine = new Map([['wz', ['Flute 1']], ['ov', ['Flute 1', 'Flute 2']]]);
 assert(shown(partBookEntries(prog, mine)) === 'Overture:Flute 1|Overture:Flute 2|TACET Choral Pieces|Waltz:Flute 1|TACET Gospel', `book: ${shown(partBookEntries(prog, mine))}`);
 assert(partBookEntries(prog, new Map()).length === 0, 'TACET pages alone are no book');
 assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], ['wz', ['Flute 1']]]))) === 'TACET Choral Pieces|Waltz:Flute 1', 'tacet wins over a stray part');
+
+// An email from the sheet that nobody has confirmed (#sheet-email) is never
+// invited, and neither is the Hub's old address while one waits beside it.
+{
+  const contacts = {
+    ok: { email: 'ok@example.org' },
+    onlySheet: { emailFromSheet: 'typo@exmaple.org' },
+    both: { email: 'old@example.org', emailFromSheet: 'new@example.org' },
+    settled: { email: 'same@example.org', emailFromSheet: 'SAME@example.org' },
+    invited: { email: 'in@example.org' },
+    name: { email: 'Just A Name' },
+  };
+  const ticked = Object.keys(contacts).map(id => ({ id }));
+  const { invite, toConfirm } = inviteList(ticked, contacts, new Set(['in@example.org']));
+  assert(invite.map(x => x.id).join() === 'ok,settled', `invited: ${invite.map(x => x.id).join()}`);
+  assert(toConfirm === 2, `held back to confirm: ${toConfirm}`);
+  assert(!invitable(contacts.onlySheet) && !invitable(contacts.both) && invitable(contacts.ok), 'invitable() says the same on the card');
+}
 
 console.log('concertRoster self-check: all pass');

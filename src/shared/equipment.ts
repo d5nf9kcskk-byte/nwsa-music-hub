@@ -64,6 +64,16 @@ export interface PercussionPlan {
 }
 
 /** Daniels' shorthand names percussion when it says tmp, timp, perc or drums. */
+/**
+ * One instrument however a list spells it: parenthetical dropped, case
+ * ignored, and each word made singular, so "Suspended cymbal" and "Suspended
+ * cymbals" are one line. A word ending ss, us or is keeps its s (bass, ...).
+ */
+export function instrumentKey(item: string): string {
+  const bare = item.replace(/\([^)]*\)/g, '').trim().toLowerCase() || item.trim().toLowerCase();
+  return bare.split(/\s+/).map(w => (w.length > 3 && /s$/.test(w) && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w)).join(' ');
+}
+
 const SCORED_PERC = /\b(tmp|timp|timpani|perc|percussion|drums?)\b/i;
 
 export function percussionPlan(pieces: ProgramPiece[]): PercussionPlan {
@@ -78,7 +88,7 @@ export function percussionPlan(pieces: ProgramPiece[]): PercussionPlan {
       continue;
     }
     for (const item of items) {
-      const key = item.replace(/\([^)]*\)/g, '').trim().toLowerCase() || item.toLowerCase();
+      const key = instrumentKey(item);
       const entry = byKey.get(key) ?? { name: item.charAt(0).toUpperCase() + item.slice(1), titles: [] };
       if (!entry.titles.includes(piece.title)) entry.titles.push(piece.title);
       byKey.set(key, entry);
@@ -88,6 +98,9 @@ export function percussionPlan(pieces: ProgramPiece[]): PercussionPlan {
 }
 
 const MALLETS = /xylo|glock|marimba|vibra|crotale|chime|tubular|bells|mallet/i;
+/** Hung or shaken, not played from a keyboard: a mark tree ("mark chimes"),
+ *  wind chimes, sleigh bells, cowbell, bell tree. Battery, whatever the word. */
+const NOT_MALLETS = /mark|wind\s*chime|sleigh|cow\s*bell|bell\s*tree/i;
 
 /** Percussion stations a list needs: timpani, mallets, battery (everything else). */
 export function percussionStations(lines: string[]): number {
@@ -95,7 +108,7 @@ export function percussionStations(lines: string[]): number {
   for (const line of lines) {
     const name = line.split(':')[0];
     if (!name.trim()) continue;
-    stations.add(/timp/i.test(name) ? 'timpani' : MALLETS.test(name) ? 'mallets' : 'battery');
+    stations.add(/timp/i.test(name) ? 'timpani' : MALLETS.test(name) && !NOT_MALLETS.test(name) ? 'mallets' : 'battery');
   }
   return stations.size;
 }
