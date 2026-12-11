@@ -103,11 +103,27 @@ for (const [header, v] of [['Doubles', '"Clarinet, 12345678"'], ['Seat', 'Part 1
 }
 const longOk = planPersonnelImport('Name,Paid,Address,Email,Seat\nA B,12/11/2026,"12 Main St, Atlanta GA 30303-1234",ab19871234@example.org,Part 150', []);
 assert(!longOk.refused, `a date, a ZIP+4 and digits in an email are not bank numbers: ${longOk.refused}`);
+// Dates and times are not bank numbers, written any of the usual ways; the
+// digits next to one still are.
+for (const v of ['2026-12-11', '2026-12-11T19:30', '2026-12-11 19:30:00', '12-11-2026', 'Dec 11 2026 19:30', '12/11/2026 1930']) {
+  const p = planPersonnelImport(`Name,Paid\nA B,${v}`, []);
+  assert(!p.refused, `a date or time (${v}) is not a bank number: ${p.refused}`);
+}
+for (const v of ['2026-12-11 12345678', '1234-56-78', '20261211']) {
+  const p = planPersonnelImport(`Name,Notes\nA B,${v}`, []).refused ?? '';
+  assert(/row 2, column “Notes”/.test(p), `a digit run beside or shaped like a date (${v}) is still refused, got: ${p}`);
+}
 assert(longOk.people[0].seat === undefined && longOk.people[0].extra.Seat === 'Part 150', 'a seat over 99 is kept as a note, not a seat');
 
-// Only an Instrument makes a chair contract: a section heading may name a crew.
-const secOnly = planPersonnelImport('Name,Section,Fee\nA B,Viola,200', []).people[0];
-assert(draftContractFor(secOnly, dec)?.category === 'staff', 'a Section with no Instrument drafts a staff contract');
+// A chair contract needs an Instrument, or a section (own cell or heading)
+// the ranking table reads as an instrument. A crew heading stays Staff.
+const secOnly = planPersonnelImport('Name,Section,Fee\nA B,Bass,200\nC D,Stage crew,100', []).people;
+assert(draftContractFor(secOnly[0], dec)?.category === 'chair', 'a Section naming an instrument drafts a chair contract');
+assert(draftContractFor(secOnly[1], dec)?.category === 'staff', 'a Section naming a crew drafts a staff contract');
+const heads = planPersonnelImport(',Part/Seat,Name,Payment\nFlute,2/2,,\n,1,Fay Fluter,200\nBasses,1/1,,\n,1,Bo Bassman,200\nStaff,1/1,,\n,,Lu Librarian,100\n', []).people;
+assert(heads.length === 3 && draftContractFor(heads[0], dec)?.category === 'chair' && draftContractFor(heads[0], dec)?.position === 'Section', 'a player under a "Flute" heading drafts a chair contract');
+assert(draftContractFor(heads[1], dec)?.category === 'chair', 'a player under a "Basses" heading drafts a chair contract');
+assert(draftContractFor(heads[2], dec)?.category === 'staff', 'a row under a "Staff" heading drafts a staff contract');
 const crew = planPersonnelImport(',Part/Seat,Name,Instrument,Payment\nStage crew,,,,\n,,Sam Rigger,,100\nHorn,1/1,,,\n,1,Hal Horner,Horn,250\n', []);
 assert(crew.people[0].section === 'Stage crew' && draftContractFor(crew.people[0], dec)?.category === 'staff' && draftContractFor(crew.people[0], dec)?.position === 'Staff', 'a row under a crew heading is not a chair');
 assert(draftContractFor(crew.people[1], dec)?.category === 'chair', 'a row with an Instrument is a chair');

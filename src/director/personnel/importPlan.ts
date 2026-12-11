@@ -1,6 +1,7 @@
 import { parseDelimited } from '../roster/rosterCsv.ts';
 import { parseCentsInput } from './contractMoney.ts';
 import type { PayMethod, PersonnelContact } from '../types.ts';
+import { scoreOrderRank } from '../scoreOrder.ts';
 
 /**
  * Pure half of the personnel importer (#personnel): spreadsheet text in, a
@@ -87,6 +88,10 @@ const digitsLikeAccount = (v: string) => /^\d{8,17}$/.test(v.replace(/[\s-]/g, '
  *  between groups ("Clarinet, 12345678", "acct 0045 1234 5678"). Any other
  *  mark ends a run, so a ZIP+4 (30303-1234) or a date (12/11/2026) is not one. */
 const digitRun = (v: string) => (v.match(/\d+(?: \d+)*/g) ?? []).some(run => run.replace(/ /g, '').length >= 8);
+/** A date (2026-12-11, 12-11-2026, 12/11/2026), with or without a time
+ *  ("T19:30"), or a time alone. Masked out before the bank-number checks, so
+ *  "2026-12-11" is not read as eight digits; the digits around it still are. */
+const DATE_TIME = /(?:(?:19|20)\d\d[-/](?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|1[0-2])[-/](?:0?[1-9]|[12]\d|3[01])[-/](?:19|20)\d\d)(?:[T ](?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?|\b(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?/g;
 
 type Field =
   | 'name' | 'first' | 'last' | 'preferredName' | 'instrument' | 'doubles' | 'section' | 'seat' | 'partSeat'
@@ -223,8 +228,11 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
   // cell or as a run of digits inside it. Only a phone column (and a payment
   // handle, checked above, which may be a Zelle phone) may hold a
   // phone-shaped number. An email address may hold a long digit run.
-  const acctAt = where((c, i) => !phoneCol(i) && fields[i] !== 'payHandle'
-    && (digitsLikeAccount(c) || (digitRun(c) && !(fields[i] === 'email' && c.includes('@')))));
+  const acctAt = where((c, i) => {
+    if (phoneCol(i) || fields[i] === 'payHandle') return false;
+    const m = c.replace(DATE_TIME, '|');
+    return digitsLikeAccount(m) || (digitRun(m) && !(fields[i] === 'email' && c.includes('@')));
+  });
   if (acctAt) {
     out.refused = `The cell in ${acctAt} looks like a bank account number. The Hub never stores those. Remove it and import again.`;
     return out;
@@ -337,15 +345,19 @@ export type ImportConcert = { id: string; date: string; ensembleIds: string[] };
  * archived, or no concert was picked. The draft names that one concert, the
  * same shape "+ Add player" and the sheet write, so it calls the player to
  * that concert and the rehearsals leading up to it (contractCovers), never to
- * every service of the ensemble forever. Only an Instrument makes it a chair:
- * a section heading may name a crew as well as a section.
+ * every service of the ensemble forever. It is a chair when the row has an
+ * Instrument, or when its section (its own cell or the heading above it)
+ * names one, read by the ranking table ("Basses" as "Bass"). A crew or staff
+ * heading the table cannot read stays Staff.
  */
 export function draftContractFor(p: ImportPerson, concert: ImportConcert | null) {
   if (p.feeCents == null || !concert || p.status === 'Inactive') return null;
   const podium = /conductor|director/i.test(p.position ?? '');
+  const sec = p.section ?? '';
+  const plays = !!p.instrument || scoreOrderRank(sec) < 998 || scoreOrderRank(sec.replace(/e?s$/i, '')) < 998;
   return {
-    category: podium ? 'podium' as const : p.instrument ? 'chair' as const : 'staff' as const,
-    position: p.position || (podium ? 'Conductor' : p.instrument ? (p.status === 'SubList' ? 'Substitute' : 'Section') : 'Staff'),
+    category: podium ? 'podium' as const : plays ? 'chair' as const : 'staff' as const,
+    position: p.position || (podium ? 'Conductor' : plays ? (p.status === 'SubList' ? 'Substitute' : 'Section') : 'Staff'),
     baseRateCents: p.feeCents,
     baseRateBasis: p.services ? 'per-service' as const : 'flat' as const,
     ...(p.services ? { baseRateQuantity: p.services } : {}),
