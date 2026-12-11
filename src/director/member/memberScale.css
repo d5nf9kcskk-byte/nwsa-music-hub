@@ -30,6 +30,6 @@
    over the look's own sign-in rules (personnelLook.css) whatever order the
    sheets load in. */
 :root .dir-auth.dir-member-auth h1 { font-size: calc(var(--m-rem) * 30 / 16); }
-:root .dir-member-auth .dir-label { font-size: var(--m-11); }
+:root .dir-member-auth .dir-label { font-size: calc(var(--m-rem) * 12 / 16); }
 :root .dir-member-auth .dir-btn { font-size: var(--m-16); }
 :root .dir-member-auth .dir-google-btn { font-size: var(--m-15); }
