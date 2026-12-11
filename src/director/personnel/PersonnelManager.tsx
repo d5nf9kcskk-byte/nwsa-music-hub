@@ -413,15 +413,14 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         </div>
       )}
 
-      {!partsOn && concert && office && (() => {
-        const link = sheetLinks.find(l => l.id === `concertRoster__${concert.id}`);
-        // On a phone it folds under Tools, unless the sync has a problem to show.
-        return (
-          <div className={`pm-sheet-fold${toolsOpen || link?.sync?.ok === false ? ' open' : ''}`}>
-            <SheetLink key={concert.id} link={link} onLink={tab => linkSheet(concert.id, tab)} />
-          </div>
-        );
-      })()}
+      {!partsOn && concert && office && (
+        <SheetLink
+          key={concert.id}
+          folded={!toolsOpen}
+          link={sheetLinks.find(l => l.id === `concertRoster__${concert.id}`)}
+          onLink={tab => linkSheet(concert.id, tab)}
+        />
+      )}
 
       {concert && (
         <div className="pm-filters" role="group" aria-label="View">
@@ -833,8 +832,10 @@ function AddRow({ concert, section, usualFeeCents, names, onAdd, onDone }: {
  *  each other up to date (functions/src/sheetPush.ts). The sheet must be
  *  shared, as an Editor, with the Hub's service account, and carry the
  *  workbook script (docs/aiso-sheet-sync.gs) for its edits to reach the Hub. */
-function SheetLink({ link, onLink }: {
+function SheetLink({ link, onLink, folded }: {
   link?: SheetLinkDoc;
+  /** On a phone the link folds under Tools, unless its sync has a problem to show. */
+  folded?: boolean;
   onLink: (tab: { spreadsheetId: string; sheetId: number } | null) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
@@ -844,9 +845,10 @@ function SheetLink({ link, onLink }: {
   // The tab on screen is the one after '#'; '?gid=' can still name the tab the sheet opened on.
   const gid = (/#(?:.*&)?gid=(\d+)/.exec(url) ?? /[?&]gid=(\d+)/.exec(url))?.[1];
   const status = link?.sync;
+  const fold = folded && status?.ok !== false ? ' pm-folded' : '';
   const when = status ? new Date(status.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   if (link && !open) return (
-    <div className="pm-sheet">
+    <div className={`pm-sheet${fold}`}>
       <span><b>Linked to a Google Sheet</b>{status?.tab ? ` (tab “${status.tab}”)` : ''}. {status ? <span className={status.ok ? '' : 'pm-sheet-bad'}>{status.ok ? '' : 'Problem: '}{when}: {status.note}</span> : 'Waiting for the first sync.'}</span>
       {unlinking ? (
         <span className="pm-sheet-ask" role="alertdialog" aria-label="Unlink the sheet">
@@ -867,7 +869,7 @@ function SheetLink({ link, onLink }: {
       )}
     </div>
   );
-  if (!open) return <div className="pm-sheet"><button className="dir-tool-btn" onClick={() => setOpen(true)}>Link the personnel sheet</button></div>;
+  if (!open) return <div className={`pm-sheet${fold}`}><button className="dir-tool-btn" onClick={() => setOpen(true)}>Link the personnel sheet</button></div>;
   return (
     <form className="pm-sheet pm-sheet-form" onSubmit={e => { e.preventDefault(); if (spreadsheetId && gid) { void onLink({ spreadsheetId, sheetId: Number(gid) }); setOpen(false); setUrl(''); } }}>
       <input className="dir-input" placeholder="Paste the tab's address" aria-label="The tab's address" value={url} onChange={e => setUrl(e.target.value)} autoFocus />

@@ -504,7 +504,7 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 .pm-tools-toggle { display: none; }
 @media (max-width: 599px) {
   .pm-tools-toggle { display: inline-flex; }
-  .pm-tools:not(.open), .pm-tiles:not(.open), .pm-sheet-fold:not(.open) { display: none; }
+  .pm-tools:not(.open), .pm-tiles:not(.open), .pm-sheet.pm-folded { display: none; }
   .pm-filterbar .pm-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .pm-filterbar .pm-chip { flex: 0 0 auto; }
 }
