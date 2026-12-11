@@ -26,6 +26,8 @@ import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
 import { ChangeNoteEsField } from './ChangeNoteEsField';
 import { bannerDrafterOn } from './bannerDrafterFlag';
+import { useContractTemplates } from '../hooks/useContractTemplates';
+import { dressWording } from '../personnel/contractTerms';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. Who
 // must sit in the audience, whether a concert counts for the semester, and
@@ -1048,6 +1050,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   onChange={e => set('dress', e.target.value)}
                   placeholder="e.g. Concert black — long sleeves, black shoes"
                 />
+                {__ORG_PERSONNEL__ && <ContractDress value={form.dress ?? ''} onPick={dress => set('dress', dress)} />}
               </div>
               <div className="dir-section-title" style={{ margin: '6px 0 2px' }}>Equipment</div>
               <div className="dir-field-hint" style={{ marginBottom: 10 }}>
@@ -1394,5 +1397,28 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Under a concert's Dress field: the dress wording from the org's contract
+ * templates, one tap to use, so the concert page says what the players
+ * signed. Its own component so the templates listener runs only while a
+ * concert's Dress field is on screen. It shows nothing to a role the
+ * templates are closed to, and nothing once the field already says it.
+ */
+function ContractDress({ value, onPick }: { value: string; onPick: (dress: string) => void }) {
+  const { templates } = useContractTemplates();
+  const offers = [...new Set(templates.map(t => dressWording(t.bodyText)))]
+    .filter(w => w && w !== value.trim());
+  return (
+    <>
+      {offers.map(w => (
+        <div key={w} style={{ marginTop: 6 }}>
+          <button type="button" className="dir-tool-btn" onClick={() => onPick(w)}>Use the contract’s wording</button>
+          <div className="dir-field-hint" style={{ marginTop: 4 }}>{w}</div>
+        </div>
+      ))}
+    </>
   );
 }

@@ -19,7 +19,7 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ContractPrintSheet } from './ContractSheet.tsx';
-import { STARTER_TEMPLATES, needsAgreement, resolveContractTokens } from './contractTerms.ts';
+import { STARTER_TEMPLATES, dressWording, needsAgreement, resolveContractTokens } from './contractTerms.ts';
 import type { Contract, Personnel } from '../types.ts';
 import { byScoreSectionSeat, sectionIsInstrument } from './personnelOrder.ts';
 // The sheet stamps the org's own name; resolve the expected text with the
@@ -146,6 +146,21 @@ assert(needsAgreement({ status: 'Sent', termsText: '  ' }), 'a Sent contract wit
 assert(!needsAgreement({ status: 'Draft', termsText: 'Terms' }), 'text already attached is kept');
 for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
   assert(!needsAgreement({ status }), `${status} terms are frozen, never attached to`);
+}
+
+// ── Edit Event's Dress offer: the contract's concert-dress sentences only ──
+{
+  const men = 'Concert dress for men is a tuxedo, a white wing-tip collar shirt and black socks.';
+  const women = 'Concert dress for women is all black: black trousers or a long skirt, black shoes.';
+  const body = '**Musician Agreement**\n\n'
+    + 'This agreement covers the rehearsals and dress rehearsal for each concert.\n\n'
+    + `**6. Dress and conduct.** ${men} ${women} The Musician will treat colleagues with respect.\n\n`
+    + '**7. Recording.** The Orchestra may record Services.';
+  const got = dressWording(body);
+  assert(got === `${men} ${women}`, `dress wording is the two concert-dress sentences, got: "${got}"`);
+  for (const t of STARTER_TEMPLATES) {
+    assert(dressWording(t.bodyText) === '', `"${t.name}" says nothing about dress, so nothing is offered`);
+  }
 }
 
 console.log('contractSheet.selfcheck: ok');
