@@ -20,11 +20,32 @@ export const usableEmail = (s?: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test((s 
  *  wrong, so neither is used until someone settles it on the player's card. */
 export const invitable = (c?: Pick<PersonnelContact, 'email' | 'emailFromSheet'> | null) => usableEmail(c?.email) && !emailToConfirm(c);
 
-/** The bar's Invite: ticked people the Hub can invite who have no sign-in at
- *  that address yet, and how many were held back by an address to confirm. */
-export function inviteList<P extends { id: string }>(ticked: P[], contacts: Record<string, Pick<PersonnelContact, 'email' | 'emailFromSheet'>>, invited: Set<string>): { invite: P[]; toConfirm: number } {
-  const invite = ticked.filter(p => invitable(contacts[p.id]) && !invited.has((contacts[p.id]?.email ?? '').trim().toLowerCase()));
-  return { invite, toConfirm: ticked.filter(p => emailToConfirm(contacts[p.id])).length };
+/** A player sign-in entry as this screen reads it (a `directors` member entry). */
+export interface SignInEntry { email: string; personnelId: string; passwordSet?: boolean; googleSub?: string }
+
+/** Has this sign-in been used: a password chosen, or a Google account tied. */
+export const signsIn = (m: Pick<SignInEntry, 'passwordSet' | 'googleSub'>) => Boolean(m.passwordSet || m.googleSub);
+
+/**
+ * The bar's Invite: ticked people the Hub can invite. An invitation that was
+ * never taken up is sent again. Left out, and named: anyone who already signs
+ * in, anyone whose address is another player's sign-in, anyone with no email
+ * the Hub can use, and (counted) anyone with an address from the sheet to confirm.
+ */
+export function inviteList<P extends { id: string }>(
+  ticked: P[], contacts: Record<string, Pick<PersonnelContact, 'email' | 'emailFromSheet'>>, signIns: SignInEntry[],
+): { invite: P[]; toConfirm: number; noEmail: P[]; signedIn: P[]; shared: P[] } {
+  const out = { invite: [] as P[], toConfirm: 0, noEmail: [] as P[], signedIn: [] as P[], shared: [] as P[] };
+  for (const p of ticked) {
+    const c = contacts[p.id];
+    if (emailToConfirm(c)) { out.toConfirm++; continue; }
+    if (!invitable(c)) { out.noEmail.push(p); continue; }
+    const at = signIns.find(m => m.email === (c?.email ?? '').trim().toLowerCase());
+    if (at && at.personnelId !== p.id) out.shared.push(p);
+    else if (at && signsIn(at)) out.signedIn.push(p);
+    else out.invite.push(p);
+  }
+  return out;
 }
 
 const key = (s?: string) => (s ?? '').trim().toLowerCase();
@@ -94,12 +115,21 @@ export function fillLabel(c: SectionCard): string {
 
 export const isOpen = (c: SectionCard) => c.name !== '' && c.needed != null && c.people.length < c.needed;
 
-/** The chair a new player in this section takes: one past the last. A section
- *  that seats nobody by number (percussion) stays seatless. */
-export function nextSeat(sectionPeople: Personnel[]): number | undefined {
-  const seats = sectionPeople.map(p => p.seat).filter((s): s is number => s != null);
-  if (sectionPeople.length && !seats.length) return undefined;
-  return Math.max(0, ...seats) + 1;
+/**
+ * The chair a new player in this section takes: the lowest empty chair up to
+ * the chairs `needed` (a sub replacing Oboe 1 takes chair 1, so the Oboe 1
+ * parts reach them), else one past the last. `alsoTaken` are seats held by
+ * roster players who are not on this concert: a new chair past the last
+ * clears them too, so the roster does not gain a second seat 2. A section
+ * that seats nobody by number (percussion) stays seatless.
+ */
+export function nextSeat(sectionPeople: Pick<Personnel, 'seat'>[], needed?: number, alsoTaken: Pick<Personnel, 'seat'>[] = []): number | undefined {
+  const seatsOf = (xs: Pick<Personnel, 'seat'>[]) => xs.map(p => p.seat).filter((s): s is number => s != null);
+  const here = new Set(seatsOf(sectionPeople));
+  const all = [...sectionPeople, ...alsoTaken];
+  if (all.length && !seatsOf(all).length) return undefined;
+  for (let s = 1; needed != null && s <= needed; s++) if (!here.has(s)) return s;
+  return Math.max(0, ...here, ...seatsOf(alsoTaken)) + 1;
 }
 
 /** This concert's contract for a person: the newest live one that calls them
@@ -137,10 +167,14 @@ export function serviceReachNote(contracts: Contract[], service: Service, events
     : 'With no orchestra picked and no contract naming it, no player is called to this, so it is on no player’s page.';
 }
 
-/** The fee most of this concert's flat contracts carry, to pre-fill the add row. */
+/** The fee most of this concert's flat contracts carry, to pre-fill the add
+ *  row. Only when flat contracts are most of the concert's: one flat fee among
+ *  per-service contracts is not this concert's usual fee. */
 export function usualFeeCents(contracts: Contract[]): number | undefined {
   const n = new Map<number, number>();
-  for (const c of contracts) if (c.baseRateBasis === 'flat' && c.baseRateCents > 0) n.set(c.baseRateCents, (n.get(c.baseRateCents) ?? 0) + 1);
+  let flat = 0;
+  for (const c of contracts) if (c.baseRateBasis === 'flat' && c.baseRateCents > 0) { flat++; n.set(c.baseRateCents, (n.get(c.baseRateCents) ?? 0) + 1); }
+  if (flat * 2 <= contracts.length) return undefined;
   return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
 }
 

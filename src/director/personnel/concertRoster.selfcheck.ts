@@ -38,6 +38,12 @@ assert(sectionCards([], [{ name: 'Harp' }], ['Flute']).length === 1, 'stored sec
 // 3. Seats.
 assert(nextSeat([]) === 1 && nextSeat([p('a', 'V', 3), p('b', 'V', 1)]) === 4, 'next seat');
 assert(nextSeat([p('d', 'Percussion')]) === undefined, 'percussion stays seatless');
+// An empty chair up to the chairs needed is taken first: a sub replacing Oboe 1 is Oboe 1.
+assert(nextSeat([p('o2', 'Oboe', 2)], 2) === 1, `a sub replacing Oboe 1 takes chair 1: ${nextSeat([p('o2', 'Oboe', 2)], 2)}`);
+assert(nextSeat([p('a', 'V', 1), p('b', 'V', 3)], 4) === 2 && nextSeat([p('a', 'V', 1), p('b', 'V', 2)], 2) === 3, 'the lowest empty chair, else past the last');
+// Past the last also clears roster players who are not on this concert.
+assert(nextSeat([p('a', 'Bassoon', 1)], undefined, [p('off', 'Bassoon', 2)]) === 3, 'a roster seat 2 off this concert is not handed out again');
+assert(nextSeat([], undefined, [p('d', 'Percussion')]) === undefined, 'a seatless section on the roster stays seatless');
 
 // 4. This concert's contract: live, calling them, newest.
 const concert = { id: 'nyc', date: '2027-01-03', ensembleIds: ['orch'], pieceIds: ['w', 'm'] };
@@ -53,6 +59,8 @@ const contracts = [
 assert(contractFor(contracts, concert, 'a')?.id === 'season', 'a season contract covers the concert; void and other concerts do not');
 assert(contractFor(contracts.slice(0, 1), concert, 'a') === undefined, 'voided = off the concert');
 assert(usualFeeCents([k('1', {}), k('2', {}), k('3', { baseRateCents: 32000 })]) === 25000, 'usual fee');
+assert(usualFeeCents([k('1', {}), k('2', { baseRateBasis: 'per-service' }), k('3', { baseRateBasis: 'per-service' })]) === undefined, 'one flat fee among per-service contracts pre-fills nothing');
+assert(usualFeeCents([k('1', {}), k('2', { baseRateBasis: 'per-service' })]) === undefined, 'half is not most');
 
 // 4b. A call that reaches nobody says so (#reach), through calledIds alone:
 //     the season contract the contract form makes (no service ticked, no
@@ -142,11 +150,21 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
     settled: { email: 'same@example.org', emailFromSheet: 'SAME@example.org' },
     invited: { email: 'in@example.org' },
     name: { email: 'Just A Name' },
+    waiting: { email: 'wait@example.org' },
+    google: { email: 'g@example.org' },
+    twin: { email: 'in@example.org' },
   };
   const ticked = Object.keys(contacts).map(id => ({ id }));
-  const { invite, toConfirm } = inviteList(ticked, contacts, new Set(['in@example.org']));
-  assert(invite.map(x => x.id).join() === 'ok,settled', `invited: ${invite.map(x => x.id).join()}`);
+  const signIns = [
+    { email: 'in@example.org', personnelId: 'invited', passwordSet: true },
+    { email: 'wait@example.org', personnelId: 'waiting' },
+    { email: 'g@example.org', personnelId: 'google', googleSub: '123' },
+  ];
+  const { invite, toConfirm, noEmail, signedIn, shared } = inviteList(ticked, contacts, signIns);
+  assert(invite.map(x => x.id).join() === 'ok,settled,waiting', `invited (an invitation never taken up is sent again): ${invite.map(x => x.id).join()}`);
   assert(toConfirm === 2, `held back to confirm: ${toConfirm}`);
+  assert(signedIn.map(x => x.id).join() === 'invited,google', `a password or a tied Google account signs in: ${signedIn.map(x => x.id).join()}`);
+  assert(shared.map(x => x.id).join() === 'twin' && noEmail.map(x => x.id).join() === 'name', 'another player\'s address and a name in the Email column are named, not sent');
   assert(!invitable(contacts.onlySheet) && !invitable(contacts.both) && invitable(contacts.ok), 'invitable() says the same on the card');
 }
 

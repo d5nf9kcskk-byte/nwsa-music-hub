@@ -17,6 +17,7 @@ import { useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import { formatDate, todayStr } from '../utils';
 import { displayName } from '../../shared/personName';
+import { normalizeText } from '../../shared/fuzzy';
 import { PersonnelForm } from './PersonnelForm';
 import { PlayerCard } from './PlayerCard';
 import { ContractSheet } from './ContractSheet';
@@ -34,7 +35,7 @@ import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
 import { playerSeats, withPrincipals } from '../../shared/memberView';
 import { PartsView } from './PartsView';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, contractReachNote, type SectionCard, type SeatRow } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, type SectionCard, type SeatRow } from './concertRoster';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, SheetLink as SheetLinkDoc } from '../types';
@@ -53,15 +54,17 @@ import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, She
  * A parallel screen to the student roster on purpose, never a flag on it.
  */
 
-type Filter = 'all' | 'unpaid' | 'noemail' | 'confirm' | 'unconf' | 'open' | 'subs' | 'archived';
+type Filter = 'all' | 'unpaid' | 'unsigned' | 'noemail' | 'confirm' | 'unconf' | 'open' | 'subs' | 'archived' | 'notinvited' | 'invited';
 /** Shown only while someone is in it (or it is the one picked). */
 const TO_CONFIRM = { id: 'confirm' as const, label: 'Email to confirm' };
+/** Sign-ins: Owner and Admin only, who are the ones that can see them. */
+const SIGN_IN_FILTERS: { id: Filter; label: string }[] = [{ id: 'notinvited', label: 'Not invited' }, { id: 'invited', label: 'Invited, not signed in' }];
 const CONCERT_FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'Everyone' }, { id: 'unpaid', label: 'Unpaid' }, { id: 'noemail', label: 'No usable email' }, TO_CONFIRM,
-  { id: 'unconf', label: 'Not confirmed' }, { id: 'open', label: 'Open chairs' },
+  { id: 'all', label: 'Everyone' }, { id: 'unpaid', label: 'Unpaid' }, { id: 'unsigned', label: 'Not signed' }, { id: 'noemail', label: 'No email we can use' }, TO_CONFIRM,
+  { id: 'unconf', label: 'Has not said yes' }, { id: 'open', label: 'Open chairs' }, ...SIGN_IN_FILTERS,
 ];
 const ROSTER_FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'Everyone' }, { id: 'noemail', label: 'No usable email' }, TO_CONFIRM, { id: 'subs', label: 'Sub list' }, { id: 'archived', label: 'Archived' },
+  { id: 'all', label: 'Everyone' }, { id: 'noemail', label: 'No email we can use' }, TO_CONFIRM, { id: 'subs', label: 'Sub list' }, { id: 'archived', label: 'Archived' }, ...SIGN_IN_FILTERS,
 ];
 const ROSTER = 'roster';
 
@@ -91,8 +94,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     contracts, addContract, updateContract, voidContract, deleteContract,
     payments, addPayment, deletePayment,
   } = useFixtureWrites(live);
-  /** Every contact write here: typing an email settles one the sheet has waiting (#sheet-email). */
-  const savePersonnelContact = (id: string, patch: Omit<PersonnelContact, 'id'>) => saveRaw(id, staffContactPatch(contacts[id], patch, deleteField()));
+  /** Every contact write here: typing an email settles one the sheet has waiting (#sheet-email).
+   *  The roster row is stamped too, so the sheet sync reads this as the Hub's newer edit. */
+  const savePersonnelContact = async (id: string, patch: Omit<PersonnelContact, 'id'>) => {
+    await saveRaw(id, staffContactPatch(contacts[id], patch, deleteField()));
+    await updatePersonnel(id, {});
+  };
   const { templates, addTemplate, updateTemplate, deleteTemplate } = useContractTemplates();
   const { members, invite, remove: removeSignIn } = useMemberEntries();
   const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, linkSheet } = useConcertPersonnel();
@@ -179,30 +186,30 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const cards = sectionCards(concert ? seatRows(led.people, led.doubles) : pool, concert ? cdoc?.sections : undefined, concert ? rosterSections : []);
   const sectionNames = cards.map(c => c.name).filter(Boolean);
 
-  const q = search.trim().toLowerCase();
-  const rowShown = (p: Personnel) => {
-    if (q && !`${p.name} ${displayName(p.name)} ${p.preferredName ?? ''}`.toLowerCase().includes(q)) return false;
-    if (filter === 'unpaid') return unpaid(p.id);
-    if (filter === 'noemail') return !usableEmail(contacts[p.id]?.email);
-    if (filter === 'confirm') return !!emailToConfirm(contacts[p.id]);
-    if (filter === 'unconf') return !saidYes.has(p.id);
-    if (filter === 'subs') return p.status === 'SubList';
-    return true;
-  };
+  const q = normalizeText(search.trim());
+  /** Search matches accents and all: "Dvorak" finds "Dvořák". */
+  const nameMatches = (p: Personnel) => normalizeText(`${p.name} ${displayName(p.name)} ${p.preferredName ?? ''}`).includes(q);
+  const unsigned = (pid: string) => { const c = concertContract(pid); return !c || !takesPayment(c); };
+  const signIns = (pid: string) => members.filter(m => m.personnelId === pid);
+  /** Does this row belong in filter f. Counts ignore the search box and the active filter. */
+  const inFilter = (p: Personnel, f: Filter) =>
+    f === 'unpaid' ? unpaid(p.id) : f === 'unsigned' ? unsigned(p.id) : f === 'noemail' ? !usableEmail(contacts[p.id]?.email)
+      : f === 'confirm' ? !!emailToConfirm(contacts[p.id]) : f === 'unconf' ? !saidYes.has(p.id) : f === 'subs' ? p.status === 'SubList'
+        : f === 'notinvited' ? signIns(p.id).length === 0 : f === 'invited' ? signIns(p.id).length > 0 && !signIns(p.id).some(signsIn) : true;
+  const rowShown = (p: Personnel) => (!q || nameMatches(p)) && inFilter(p, filter);
   const count = (f: Filter) => {
     if (f === 'open') return cards.filter(isOpen).length;
     if (f === 'all') return undefined;
     if (f === 'archived') return personnel.filter(p => p.status === 'Inactive').length;
-    // Counts ignore the search box and the active filter.
-    return pool.filter(p =>
-      f === 'unpaid' ? unpaid(p.id) : f === 'noemail' ? !usableEmail(contacts[p.id]?.email)
-        : f === 'confirm' ? !!emailToConfirm(contacts[p.id]) : f === 'unconf' ? !saidYes.has(p.id) : f === 'subs' ? p.status === 'SubList' : false).length;
+    return pool.filter(p => inFilter(p, f)).length;
   };
-  const filters = concert ? CONCERT_FILTERS : ROSTER_FILTERS;
+  const filters = (concert ? CONCERT_FILTERS : ROSTER_FILTERS).filter(f => office || !SIGN_IN_FILTERS.includes(f));
   const shownCards = cards
     .filter(c => filter !== 'open' || isOpen(c))
     .map(c => ({ card: c, rows: c.people.filter(rowShown) }))
     .filter(({ card, rows }) => rows.length || (!q && (filter === 'all' || filter === 'open') && card.name !== ''));
+  /** A concert search that finds nobody on the concert: who on the roster it does find. */
+  const rosterMatches = concert && q && !shownCards.length ? personnel.filter(p => !called?.has(p.id) && nameMatches(p)).slice(0, 8) : [];
 
   // ── Writes ──
   function concertContractData(person: Pick<Personnel, 'name' | 'section' | 'seat'>, personnelId: string, cents: number) {
@@ -217,10 +224,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   /** Add-in-place. A name already on the roster exactly once is that person. */
   async function addPlayer(card: SectionCard, rawName: string, email: string, cents: number | null): Promise<string> {
     const name = toLastFirst(rawName);
-    const seat = nextSeat(card.people);
+    const seat = seatIn(card.name, card.people);
     const same = personnel.filter(p => nameKey(p.name) === nameKey(name));
     let id = same.length === 1 ? same[0].id : undefined;
-    if (id && called?.has(id)) return `${displayName(name)} is already on this concert. To seat them in ${card.name} too, open their card and use “Also plays in”.`;
+    if (id && called?.has(id)) return `${displayName(same[0].name)} is already on this concert. To seat them in ${card.name} too, open their card and use “Also plays in”.`;
     if (id) {
       const p = same[0];
       await updatePersonnel(id, withDeletes({ section: card.name, seat, ...(p.status === 'Inactive' ? { status: 'SubList' as const } : {}) }));
@@ -231,19 +238,35 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       if (email) await savePersonnelContact(id, { email });
     }
     if (concert && cents != null) await addContract(concertContractData({ name, section: card.name, seat }, id, cents));
-    return same.length === 1 ? `${displayName(name)} was on the roster, and is now in ${card.name}.` : '';
+    return same.length === 1 ? `${displayName(same[0].name)} was on the roster, and is now in ${card.name}.` : '';
+  }
+
+  /** The chair a newcomer to this section takes on this screen: the lowest
+   *  empty chair this concert needs, else past every seat in the section,
+   *  roster players who are not on the concert included. */
+  function seatIn(section: string, people: Pick<Personnel, 'seat'>[]) {
+    const card = cards.find(c => c.name === section);
+    const offConcert = called ? personnel.filter(p => p.section === section && p.status !== 'Inactive' && !called.has(p.id)) : [];
+    return nextSeat(people, card?.needed, offConcert);
+  }
+
+  /** Names the add row suggests: this section's sub list first, then the rest of the roster not on this concert. */
+  function addNames(section: string) {
+    const off = personnel.filter(p => p.status !== 'Inactive' && !called?.has(p.id));
+    const subs = off.filter(p => p.section === section && p.status === 'SubList');
+    return [...subs, ...off.filter(p => !subs.includes(p))].map(p => displayName(p.name));
   }
 
   // ── Extra seats and their pay (#doubling) ──
   function addSeat(pid: string, section: string) {
     if (!concert) return;
-    const seat = nextSeat(cards.find(c => c.name === section)?.people ?? []);
+    const seat = seatIn(section, cards.find(c => c.name === section)?.people ?? []);
     void saveDoubles(concert.id, [...doubles, { personnelId: pid, n: nextDoubleN(doubles, pid), section, ...(seat != null ? { seat } : {}) }]);
   }
   function changeSeat(d: DoubleSeat, patch: { section?: string; seat?: number }) {
     if (!concert) return;
     const section = patch.section ?? d.section;
-    const seat = patch.section ? nextSeat(cards.find(c => c.name === section)?.people ?? []) : 'seat' in patch ? patch.seat : d.seat;
+    const seat = patch.section ? seatIn(section, cards.find(c => c.name === section)?.people ?? []) : 'seat' in patch ? patch.seat : d.seat;
     void saveDoubles(concert.id, doubles.map(x => (x === d ? { personnelId: d.personnelId, n: d.n, section, ...(seat != null ? { seat } : {}) } : x)));
   }
   function removeSeat(d: DoubleSeat, k?: Contract) {
@@ -280,18 +303,38 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   }
 
   // ── Numbers at the top ──
+  // Still to pay counts agreed contracts only (takesPayment); a Draft or Sent
+  // fee is shown apart as unsigned, and a contract with no total is counted, never read as $0.
+  const money = { toPay: 0, unsigned: 0, unknown: 0 };
+  for (const p of concert ? pool : []) {
+    const c = concertContract(p.id);
+    const total = c ? contractTotalCents(c) : null;
+    if (!c) continue;
+    if (total == null) money.unknown++;
+    else if (takesPayment(c)) money.toPay += Math.max(0, total - paidCents(paymentsByContract[c.id] ?? []));
+    else money.unsigned += total;
+  }
   const tiles = concert ? {
     seated: pool.length,
     yes: pool.filter(p => saidYes.has(p.id)).length,
-    toPay: pool.reduce((n, p) => n + (owed(p.id) ?? 0), 0),
     invitable: pool.filter(p => invitable(contacts[p.id])).length,
   } : null;
   const usualFee = useMemo(() => usualFeeCents(contracts.filter(c => c.status !== 'Void' && concert && c.eventIds?.includes(concert.id))), [contracts, concert]);
 
   const open = openId ? personnel.find(p => p.id === openId) ?? null : null;
   const openCC = open ? concertContract(open.id) : undefined;
-  const selectedDrafts = [...selected].map(id => [...(contractsByPerson[id] ?? [])].filter(c => c.status !== 'Void').sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0]).filter((c): c is Contract => c?.status === 'Draft');
-  const { invite: toInvite, toConfirm } = inviteList(personnel.filter(p => selected.has(p.id)), contacts, new Set(members.map(m => m.email)));
+  // With a concert picked, Mark as sent means that concert's contracts, never a later concert's draft.
+  const selectedDrafts = [...selected].map(id => (concert ? concertContract(id) : [...(contractsByPerson[id] ?? [])].filter(c => c.status !== 'Void').sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0]))
+    .filter((c): c is Contract => c?.status === 'Draft');
+  const inv = inviteList(personnel.filter(p => selected.has(p.id)), contacts, members);
+  const toInvite = inv.invite;
+  const toConfirm = inv.toConfirm;
+  const who = (p: Personnel) => displayName(p.name);
+  const notInvited = [
+    ...inv.signedIn.map(p => `${who(p)} already signs in`),
+    ...inv.shared.map(p => `${who(p)} shares an address that is already another player's sign-in`),
+    ...inv.noEmail.map(p => `${who(p)} has no email we can use`),
+  ];
   const isEmpty = !loading && personnel.length === 0;
 
   return (
@@ -314,16 +357,23 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         </div>
       </div>
 
-      {tiles && (
+      {tiles && !partsOn && (
         <div className="pm-tiles">
           <div className="pm-tile"><b>{tiles.seated}</b><span>on this concert</span></div>
           <div className="pm-tile"><b>{tiles.yes}/{tiles.seated}</b><span>said yes</span></div>
-          <div className="pm-tile"><b>{formatCents(tiles.toPay).replace(/\.00$/, '')}</b><span>still to pay</span></div>
-          {office && <div className="pm-tile"><b>{tiles.invitable}/{tiles.seated}</b><span>can be invited to sign in</span></div>}
+          <div className="pm-tile">
+            <b>{formatCents(money.toPay)}</b>
+            <span>
+              still to pay on signed contracts
+              {money.unsigned > 0 && `, plus ${formatCents(money.unsigned)} not signed yet`}
+              {money.unknown > 0 && `; ${money.unknown} with no total yet`}
+            </span>
+          </div>
+          {office && <div className="pm-tile"><b>{tiles.invitable}/{tiles.seated}</b><span>have an email we can invite</span></div>}
         </div>
       )}
 
-      {concert && office && (
+      {!partsOn && concert && office && (
         <SheetLink
           key={concert.id}
           link={sheetLinks.find(l => l.id === `concertRoster__${concert.id}`)}
@@ -366,6 +416,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         </div>
       )}
 
+      {!(concert && partsOn) && selected.size > 0 && (
+        <button className="pm-skip" onClick={() => document.getElementById('pers-bar')?.focus()}>Skip to what to do with the {selected.size} selected</button>
+      )}
+
       {!(concert && partsOn) && shownCards.length > 0 && (
         <div className="pm-grid">
           {shownCards.map(({ card, rows }) => (
@@ -373,6 +427,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
               key={card.name || '(none)'} card={card} rows={rows} concert={concert}
               saidYes={saidYes} contacts={contacts} owed={owed} rollTag={rollTag} selected={selected} openId={openId}
               usualFeeCents={usualFee}
+              statusOf={id => concertContract(id)?.status}
+              names={addNames(card.name)}
               onOpen={setOpenId}
               onToggle={id => setSelected(s => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; })}
               onNeeded={n => saveNeeded(card, n)}
@@ -393,7 +449,17 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         <div className="dir-empty">
           <Users size={40} />
           <h3>Nothing to show</h3>
-          <p>{q ? `No one matches “${search}”.` : filter === 'open' ? 'Every section with a chair count is full.' : 'Nobody in this view.'}</p>
+          <p>{q ? `No one${concert ? ' on this concert' : ''} matches “${search}”.` : filter === 'open' ? 'Every section with a chair count is full.' : 'Nobody in this view.'}</p>
+          {rosterMatches.length > 0 && (
+            <>
+              <p>On the roster, not on this concert. Open their card, then Pay, to add them:</p>
+              <ul className="pm-matches">
+                {rosterMatches.map(p => (
+                  <li key={p.id}><button className="dir-tool-btn" onClick={() => setOpenId(p.id)}>Open {displayName(p.name)}{p.section ? ` (${p.section})` : ''}</button></li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
       )}
 
@@ -405,11 +471,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           bareDrafts={selectedDrafts.filter(c => !c.termsText?.trim()).map(c => c.personnelName)}
           onMarkSent={() => {
             // A contract goes out with its terms: one with no agreement text stays a Draft.
-            const ready = selectedDrafts.filter(c => c.termsText?.trim());
-            if (!window.confirm(`Mark ${ready.length} draft contract${ready.length === 1 ? '' : 's'} as sent? This only records it. Send them from your own email first.`)) return;
-            ready.forEach(c => void updateContract(c.id, { status: 'Sent' }));
+            // The bar asks first, in the page.
+            selectedDrafts.filter(c => c.termsText?.trim()).forEach(c => void updateContract(c.id, { status: 'Sent' }));
           }}
           inviteCount={office ? toInvite.length : 0}
+          inviteNames={toInvite.map(who)}
+          notInvited={office ? notInvited : []}
           toConfirm={office ? toConfirm : 0}
           onInvite={async () => {
             let sent = 0; const failed: string[] = [];
@@ -417,15 +484,17 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             for (const p of toInvite) {
               const note = await inviteOne(p).catch(() => 'failed');
               if (note === CONFIRM_FIRST) return `Nobody was invited. ${CONFIRM_FIRST}`;
-              if (note.startsWith('Invitation sent')) sent++; else failed.push(`${p.name}: ${note}`);
+              if (note.startsWith('Invitation sent')) sent++; else failed.push(`${who(p)}: ${note}`);
             }
-            return failed.length ? `${sent} sent. Not sent: ${failed.join('; ')}` : `${sent} invitations sent. Each link works for 14 days.`;
+            const tally = `${sent} ${sent === 1 ? 'invitation' : 'invitations'} sent.`;
+            const left = notInvited.length ? ` Not invited: ${notInvited.join('; ')}.` : '';
+            return failed.length ? `${tally} Not sent: ${failed.join('; ')}${left}` : `${tally} Each link works for 14 days.${left}`;
           }}
           onClear={() => setSelected(new Set())}
         />
       )}
 
-      {selected.size === 0 && (
+      {selected.size === 0 && !(concert && partsOn) && (
         <button className="dir-fab" onClick={() => setEditing('new')} aria-label="Add a conductor, staff member or player with full details">
           <UserPlus size={22} />
         </button>
@@ -526,8 +595,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       )}
       {reportsOpen && (
         <PersonnelReports
-          people={personnel.filter(p => p.status !== 'Inactive')}
-          contacts={contacts} contracts={contracts} payments={payments}
+          people={concert ? led.people : personnel.filter(p => p.status !== 'Inactive')}
+          contacts={contacts}
+          contracts={concert ? contracts.filter(c => c.eventIds?.includes(concert.id) || pool.some(p => concertContract(p.id)?.id === c.id)) : contracts}
+          payments={payments} events={events} concert={concert}
           onClose={() => setReportsOpen(false)}
         />
       )}
@@ -550,10 +621,16 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           contact={editing !== 'new' ? contacts[editing.id] ?? null : null}
           ensembles={ensembles}
           hasContracts={editing !== 'new' && (contractsByPerson[editing.id] ?? []).length > 0}
-          onSave={async (data, contact) => {
+          sections={[...new Set(rosterSections.filter(Boolean))].sort()}
+          hasSignIn={office && editing !== 'new' && members.some(m => m.personnelId === editing.id)}
+          findSame={(n, e) => personnel.find(p => nameKey(p.name) === nameKey(n) || (!!e && (contacts[p.id]?.email ?? '').trim().toLowerCase() === e.toLowerCase()))}
+          onOpenExisting={setOpenId}
+          onSave={async (data, contact, { removeSignIn: dropSignIn }) => {
             if (editing === 'new') {
               const newId = await addPersonnel(data);
               if (newId) await savePersonnelContact(newId, contact);
+              // Open the new card, so it is plain whether they are on this concert.
+              if (newId) setOpenId(newId);
             } else {
               // updateDoc keeps keys the patch omits, so an emptied seat has
               // to be deleted explicitly — the one field the form clears by
@@ -562,6 +639,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
               if (data.seat == null && editing.seat != null) (patch as Record<string, unknown>).seat = deleteField();
               await updatePersonnel(editing.id, patch);
               await savePersonnelContact(editing.id, contact);
+              if (dropSignIn) await removeSignIn(editing.id);
             }
           }}
           onDelete={
@@ -575,6 +653,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
                     email: '', phone: '', address: '', emergencyName: '',
                     emergencyPhone: '', unionLocal: '', payMethod: '', payHandle: '', w9Status: 'not-requested',
                   });
+                  // A deleted row leaves no way in behind it.
+                  if (office && members.some(m => m.personnelId === editing.id)) await removeSignIn(editing.id);
                   await deletePersonnel(editing.id);
                   setOpenId(null);
                 }
@@ -587,10 +667,14 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   );
 }
 
-function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag, selected, openId, usualFeeCents, onOpen, onToggle, onNeeded, onAdd }: {
+function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag, selected, openId, usualFeeCents, statusOf, names, onOpen, onToggle, onNeeded, onAdd }: {
   card: SectionCard; rows: SeatRow[]; concert: CalendarEvent | null; saidYes: Set<string>;
   contacts: Record<string, PersonnelContact>; owed: (id: string) => number | null; rollTag: (id: string) => string | null; selected: Set<string>; openId: string | null;
   usualFeeCents?: number;
+  /** This concert's contract status for a player, to mark the ones not signed yet. */
+  statusOf: (id: string) => Contract['status'] | undefined;
+  /** Roster names the add row suggests. */
+  names: string[];
   onOpen: (id: string) => void; onToggle: (id: string) => void;
   onNeeded: (n: number | undefined) => Promise<void>;
   onAdd: (name: string, email: string, cents: number | null) => Promise<string>;
@@ -621,6 +705,7 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag
       <ol className="pm-rows">
         {rows.map(p => {
           const email = contacts[p.id]?.email;
+          const status = concert && !p.extraSeat ? statusOf(p.id) : undefined;
           return (
             <li key={`${p.id}#${p.extraSeat ?? 1}`} className={`pm-row ${openId === p.id ? 'sel' : ''}`}>
               <input type="checkbox" className="pers-tick" checked={selected.has(p.id)} aria-label={`Select ${p.name}`} onChange={() => onToggle(p.id)} />
@@ -628,12 +713,13 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag
                 <span className="pm-seat">{p.seat ?? '–'}</span>
                 <span className="pm-name">{displayName(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal ? <small className="pm-principal"> · Principal</small> : null}</span>
                 <span className="pm-tags">
+                  {(status === 'Draft' || status === 'Sent') && <span className={`dir-contract-pill ${status}`} title={`Contract ${status === 'Draft' ? 'not sent yet' : 'sent, not signed yet'}`}>{status}</span>}
                   {concert && !p.extraSeat && rollTag(p.id) && <span className="pm-tag roll" title={`Roll at this concert's services: ${rollTag(p.id)}`}>{rollTag(p.id)}</span>}
                   {concert && saidYes.has(p.id) && <span className="pm-tag ok" title="Said yes"><Check size={12} aria-label="Said yes" /></span>}
                   {concert && owed(p.id) === 0 && <span className="pm-tag paid" title="Paid"><DollarSign size={12} aria-label="Paid" /></span>}
                   {emailToConfirm(contacts[p.id])
                     ? <span className="pm-tag confirm" title="Email from the sheet to confirm"><AtSign size={12} aria-label="Email from the sheet to confirm" /></span>
-                    : !usableEmail(email) && <span className="pm-tag warn" title="No usable email"><AtSign size={12} aria-label="No usable email" /></span>}
+                    : !usableEmail(email) && <span className="pm-tag warn" title="No email we can use"><AtSign size={12} aria-label="No email we can use" /></span>}
                 </span>
               </button>
             </li>
@@ -641,44 +727,47 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag
         })}
       </ol>
       {card.name && (adding
-        ? <AddRow concert={concert} section={card.name} usualFeeCents={usualFeeCents} onAdd={onAdd} onDone={() => setAdding(false)} />
+        ? <AddRow concert={concert} section={card.name} usualFeeCents={usualFeeCents} names={names} onAdd={onAdd} onDone={() => setAdding(false)} />
         : <button className="pm-add" onClick={() => setAdding(true)}>+ Add player</button>)}
     </article>
   );
 }
 
 /** Name, Tab, Email, Tab, Fee, Enter. Saves and stays open for the next one. */
-function AddRow({ concert, section, usualFeeCents, onAdd, onDone }: {
-  concert: CalendarEvent | null; section: string; usualFeeCents?: number;
+function AddRow({ concert, section, usualFeeCents, names, onAdd, onDone }: {
+  concert: CalendarEvent | null; section: string; usualFeeCents?: number; names: string[];
   onAdd: (name: string, email: string, cents: number | null) => Promise<string>; onDone: () => void;
 }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [fee, setFee] = useState(usualFeeCents != null ? (usualFeeCents / 100).toFixed(2) : '');
-  const [note, setNote] = useState('');
+  /** What the row says last: a refusal, or what was added (only then the Enter and Escape hint). */
+  const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const listId = `pm-names-${section.replace(/\W+/g, '-')}`;
   async function submit() {
     const n = name.trim(), e = email.trim();
     if (!n) { onDone(); return; }
-    if ([n, e, fee].some(refusedCell)) { setNote('That looks like a Social Security or employer id number. The Hub never stores those.'); return; }
+    if ([n, e, fee].some(refusedCell)) { setNote({ text: 'That looks like a Social Security or employer id number. The Hub never stores those.', ok: false }); return; }
     const cents = concert ? parseCentsInput(fee) : null;
-    if (concert && (cents == null || cents < 0)) { setNote('Type the fee as a dollar amount, like 250.'); return; }
+    if (concert && (cents == null || cents < 0)) { setNote({ text: 'Type the fee as a dollar amount, like 250.', ok: false }); return; }
     setBusy(true);
     const said = await onAdd(n, e, cents);
     setBusy(false);
-    setNote(said || `Added ${n} to ${section}.`);
+    setNote({ text: said || `Added ${n} to ${section}.`, ok: !said || said.includes(' was on the roster') });
     setName(''); setEmail('');
     nameRef.current?.focus();
   }
   return (
     <form className="pm-addrow" onSubmit={ev => { ev.preventDefault(); void submit(); }}
       onKeyDown={ev => { if (ev.key === 'Escape') { ev.stopPropagation(); onDone(); } }}>
-      <input ref={nameRef} className="dir-input" placeholder="Name" aria-label={`New player's name in ${section}`} value={name} autoFocus onChange={e => setName(e.target.value)} />
+      <input ref={nameRef} className="dir-input" placeholder="Name" aria-label={`New player's name in ${section}`} list={listId} value={name} autoFocus onChange={e => setName(e.target.value)} />
+      <datalist id={listId}>{names.map(x => <option key={x} value={x} />)}</datalist>
       <input className="dir-input" type="email" placeholder="Email" aria-label="Email" value={email} onChange={e => setEmail(e.target.value)} />
-      {concert && <input className="dir-input pm-addfee" inputMode="decimal" placeholder="Fee" aria-label="Fee" value={fee} onChange={e => setFee(e.target.value)} />}
+      {concert && <input className="dir-input pm-addfee" inputMode="decimal" placeholder="Fee $" aria-label="Fee in dollars" value={fee} onChange={e => setFee(e.target.value)} />}
       <button className="dir-btn dir-btn-primary" disabled={busy}>{busy ? 'Adding…' : 'Add'}</button>
-      {note && <p className="pc-note pm-addnote" role="status">{note} Enter adds the next one; Escape closes.</p>}
+      {note && <p className={`pc-note pm-addnote${note.ok ? '' : ' pc-field-err'}`} role={note.ok ? 'status' : 'alert'}>{note.text}{note.ok ? ' Enter adds the next one; Escape closes.' : ''}</p>}
     </form>
   );
 }
@@ -694,6 +783,7 @@ function SheetLink({ link, onLink }: {
   onLink: (tab: { spreadsheetId: string; sheetId: number } | null) => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const [unlinking, setUnlinking] = useState(false);
   const [url, setUrl] = useState('');
   const spreadsheetId = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,100})/.exec(url)?.[1] ?? '';
   // The tab on screen is the one after '#'; '?gid=' can still name the tab the sheet opened on.
@@ -702,9 +792,24 @@ function SheetLink({ link, onLink }: {
   const when = status ? new Date(status.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
   if (link && !open) return (
     <div className="pm-sheet">
-      <span><b>Linked to a Google Sheet</b>{status?.tab ? ` (tab “${status.tab}”)` : ''}. {status ? <span className={status.ok ? '' : 'pm-sheet-bad'}>{when}: {status.note}</span> : 'Waiting for the first sync.'}</span>
-      <button className="dir-tool-btn" onClick={() => setOpen(true)}>Change tab</button>
-      <button className="dir-tool-btn" onClick={() => { void onLink(null); }}>Unlink</button>
+      <span><b>Linked to a Google Sheet</b>{status?.tab ? ` (tab “${status.tab}”)` : ''}. {status ? <span className={status.ok ? '' : 'pm-sheet-bad'}>{status.ok ? '' : 'Problem: '}{when}: {status.note}</span> : 'Waiting for the first sync.'}</span>
+      {unlinking ? (
+        <span className="pm-sheet-ask" role="alertdialog" aria-label="Unlink the sheet">
+          Unlink? The tab stops syncing with the Hub. Linking it again later starts afresh, and the Hub then takes the tab as it is.
+          <button className="dir-tool-btn" autoFocus onClick={() => { setUnlinking(false); void onLink(null); }}>Unlink</button>
+          <button className="dir-tool-btn" onClick={() => setUnlinking(false)}>Keep it linked</button>
+        </span>
+      ) : (
+        <>
+          <button className="dir-tool-btn" onClick={() => setOpen(true)}>Change tab</button>
+          <button className="dir-tool-btn" onClick={() => setUnlinking(true)}>Unlink</button>
+        </>
+      )}
+      {status?.problems && status.problems.length > 0 && (
+        <ul className="pm-sheet-problems">
+          {status.problems.map((x, i) => <li key={i}>Row {x.row}: {x.why}</li>)}
+        </ul>
+      )}
     </div>
   );
   if (!open) return <div className="pm-sheet"><button className="dir-tool-btn" onClick={() => setOpen(true)}>Link the personnel sheet</button></div>;
@@ -715,8 +820,12 @@ function SheetLink({ link, onLink }: {
       <button type="button" className="dir-tool-btn" onClick={() => setOpen(false)}>Cancel</button>
       <p className="pc-note">
         Open the tab in Google Sheets and copy the address bar: it ends in “#gid=” and a number, which is how the Hub knows the tab even if it is renamed. Share the sheet (Editor) with the Hub's service account first. For edits made in the sheet to reach the Hub, the workbook also needs the AISO Hub script (Extensions, Apps Script; then AISO Hub, Turn on sync). Tabs are linked here only; the sheet's menu opens this screen.
-        {url && !spreadsheetId ? ' That does not look like a Google Sheets address.' : url && !gid ? ' That address does not say which tab: open the tab, then copy the address again.' : ''}
       </p>
+      {url && (!spreadsheetId || !gid) && (
+        <p className="pc-field-err pm-sheet-err" role="alert">
+          {!spreadsheetId ? 'That does not look like a Google Sheets address.' : 'That address does not say which tab: open the tab, then copy the address again.'}
+        </p>
+      )}
     </form>
   );
 }

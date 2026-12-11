@@ -3,8 +3,9 @@
  *   npx tsx --tsconfig tsconfig.app.json src/director/personnel/personnelCsv.selfcheck.ts
  * Pins the payroll arithmetic (integer cents to plain dollars), that a name
  * which looks like a formula is neutralized, a pay handle and a phone keep
- * the apostrophe and a plain number does not, that a Void contract is left out,
- * and the stand and inside/outside wording.
+ * the apostrophe and a plain number does not, that a Void contract is left out
+ * unless money was paid on it, the concert column, the W-9 words, and the
+ * stand and inside/outside wording.
  */
 import { payrollCsv, rosterCsv } from './personnelCsv.ts';
 import { csvValueEscape } from '../../shared/csv.ts';
@@ -31,7 +32,13 @@ const csv = payrollCsv(
 const lines = csv.split('\r\n');
 assert(lines.length === 3, `header + 2 rows (void left out), got ${lines.length}`);
 assert(lines[1].includes('542.00,442.00,100.00,2027-01-03'), `total 542.00, paid 442.00, owed 100.00, last paid: ${lines[1]}`);
-assert(lines[1].includes('Zelle,r@example.org,on-file'), 'pay method and handle ride along');
+assert(lines[1].includes('Zelle,r@example.org,On file'), `pay method, handle and the W-9 in words ride along: ${lines[1]}`);
+assert(lines[0].includes(',Concert,Date,Contract status,') && lines[1].includes(',Season,,Countersigned,'), `a contract with no concert reads Season: ${lines[1]}`);
+{
+  // Money paid on a contract later voided stays in the bookkeeper's file, under its concert's name.
+  const voided = payrollCsv([{ ...c('v', 'Void, Vic', 'Void'), eventIds: ['nyc'], startDate: '2027-01-03' }], [pay('v', 5000, '2027-01-02')], {}, [{ id: 'nyc', title: 'New Year' }]).split('\r\n');
+  assert(voided.length === 2 && voided[1].includes(',New Year,2027-01-03,Void,') && voided[1].includes(',50.00,'), `a voided contract with a payment stays: ${voided[1]}`);
+}
 assert(lines[2].startsWith(`"'=HYPERLINK`), `a formula-shaped name is neutralized: ${lines[2]}`);
 assert(lines[2].includes('542.00,0.00,542.00'), 'unpaid contract owes the full total');
 

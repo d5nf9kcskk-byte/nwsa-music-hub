@@ -7,6 +7,16 @@ import { musicEnsembles } from '../utils';
 import { whenQueued } from '../writeStatus';
 import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
+import { displayName } from '../../shared/personName';
+import { refusedCell, looksLikeAccount, toLastFirst } from './importPlan';
+import { usableEmail } from './concertRoster';
+
+/** The player card's own sentences, so both doors refuse a value the same way. */
+const TAX_ID = 'That looks like a Social Security or employer id number. The Hub never stores those.';
+const ACCOUNT = 'That looks like an account number. Use a Zelle email or phone, or a Venmo or PayPal name.';
+const NOT_EMAIL = 'Not an email address, so no sign-in invitation can go out.';
+const NOT_SEAT = 'A seat is a whole number, like 2.';
+const isSeat = (v: string) => !v.trim() || /^\d+$/.test(v.trim());
 
 /**
  * Add/edit one person on the paid roster (#personnel) — the StudentForm
@@ -61,7 +71,7 @@ const BLANK: FormState = {
 function normalize(form: FormState): Omit<Personnel, 'id'> {
   const seatNum = /^\d+$/.test(form.seat.trim()) ? Number(form.seat.trim()) : undefined;
   return {
-    name: form.name.trim(),
+    name: toLastFirst(form.name),
     preferredName: form.preferredName.trim(),
     pronunciation: form.pronunciation.trim(),
     instrument: form.instrument.trim(),
@@ -82,7 +92,16 @@ interface Props {
   /** True once any contract points at this person — the roster doc then
    *  archives instead of deleting, so the contract never orphans. */
   hasContracts: boolean;
-  onSave: (data: Omit<Personnel, 'id'>, contact: PersonnelContactDraft) => Promise<void>;
+  /** Section names already on the roster, offered as the Section box's list. */
+  sections: string[];
+  /** Has a Hub sign-in, and the person editing may remove it (Owner or Admin). */
+  hasSignIn: boolean;
+  /** A new person: someone on the roster with this name or email, to ask about first. */
+  findSame?: (name: string, email: string) => Personnel | undefined;
+  /** Open that person's card instead. */
+  onOpenExisting?: (id: string) => void;
+  /** `removeSignIn`: archived here, with the box to remove their sign-in too left ticked. */
+  onSave: (data: Omit<Personnel, 'id'>, contact: PersonnelContactDraft, opts: { removeSignIn: boolean }) => Promise<void>;
   onDelete?: () => Promise<void>;
   onClose: () => void;
 }
@@ -101,7 +120,7 @@ function draftFromContact(contact: PersonnelContact | null): PersonnelContactDra
   };
 }
 
-export function PersonnelForm({ person, contact, ensembles, hasContracts, onSave, onDelete, onClose }: Props) {
+export function PersonnelForm({ person, contact, ensembles, hasContracts, sections, hasSignIn, findSame, onOpenExisting, onSave, onDelete, onClose }: Props) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   // The drawer mounts fresh each time it opens (the manager renders it
   // conditionally), so props seed lazy initializers — no state-syncing
@@ -133,6 +152,11 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, onSave
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** Archiving someone with a sign-in: also remove it (ticked by default). */
+  const [dropSignIn, setDropSignIn] = useState(true);
+  /** A new person whose name or email is already on the roster: who, once asked. */
+  const [same, setSame] = useState<Personnel | null>(null);
+  const archiving = hasSignIn && form.status === 'Inactive' && person?.status !== 'Inactive';
 
   function set<K extends keyof FormState>(k: K, v: FormState[K]) {
     setForm(f => ({ ...f, [k]: v }));
@@ -141,8 +165,27 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, onSave
     setContactForm(f => ({ ...f, [k]: v }));
   }
 
-  async function handleSave() {
+  /** The card's checks, run on every field: why the form cannot save, or ''. */
+  function refusal(): string {
+    const texts = [form.name, form.preferredName, form.pronunciation, form.instrument, form.doubles, form.section, form.seat, form.notes,
+      contactForm.email, contactForm.phone, contactForm.address, contactForm.emergencyName, contactForm.emergencyPhone, contactForm.unionLocal, contactForm.payHandle];
+    if (texts.some(refusedCell)) return TAX_ID;
+    if (looksLikeAccount(contactForm.payHandle)) return ACCOUNT;
+    if (contactForm.email.trim() && !usableEmail(contactForm.email)) return NOT_EMAIL;
+    if (!isSeat(form.seat)) return NOT_SEAT;
+    return '';
+  }
+
+  async function handleSave(anyway = false) {
     if (!form.name.trim()) return;
+    const why = refusal();
+    setSaveError(why);
+    if (why) return;
+    if (!person && !anyway && findSame) {
+      const twin = findSame(form.name, contactForm.email.trim());
+      if (twin) { setSame(twin); return; }
+    }
+    setSame(null);
     setSaving(true);
     setSaveError('');
     try {
@@ -155,11 +198,11 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, onSave
         emergencyPhone: contactForm.emergencyPhone.trim(),
         unionLocal: contactForm.unionLocal.trim(),
         payHandle: contactForm.payHandle.trim(),
-      }));
+      }, { removeSignIn: archiving && dropSignIn }));
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setSaveError(e instanceof Error ? e.message : 'Could not save. Try again.');
     }
   }
 
@@ -172,7 +215,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, onSave
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not delete — try again.');
+      setSaveError(e instanceof Error ? e.message : 'Could not delete. Try again.');
     }
   }
 
@@ -214,17 +257,19 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, onSave
 
           <div className="dir-field-row">
             <div className="dir-field">
-              <label className="dir-label">Section</label>
-              <input className="dir-input" value={form.section} onChange={e => set('section', e.target.value)} placeholder="e.g. Violin I" />
+              <label className="dir-label">Section <span className="dir-label-hint">pick one, or type a new one</span></label>
+              <input className="dir-input" list="pers-form-sections" value={form.section} onChange={e => set('section', e.target.value)} placeholder="e.g. Violin I" />
+              <datalist id="pers-form-sections">{sections.map(x => <option key={x} value={x} />)}</datalist>
             </div>
             <div className="dir-field">
               <label className="dir-label">Seat <span className="dir-label-hint">1 = principal</span></label>
               <input className="dir-input" inputMode="numeric" value={form.seat} onChange={e => set('seat', e.target.value)} placeholder="e.g. 3" />
+              {!isSeat(form.seat) && <span className="pc-field-err" role="alert">{NOT_SEAT}</span>}
             </div>
           </div>
 
           <div className="dir-field">
-            <label className={`dir-checkbox-tag ${form.sectionLeader ? 'checked' : ''}`} style={{ display: 'inline-flex' }}>
+            <label className="pc-check">
               <input type="checkbox" checked={form.sectionLeader} onChange={e => set('sectionLeader', e.target.checked)} />
               Section leader
             </label>
@@ -247,12 +292,18 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, onSave
             <select className="dir-select" value={form.status} onChange={e => set('status', e.target.value as Personnel['status'])}>
               <option value="Contracted">Contracted</option>
               <option value="SubList">Sub list</option>
-              <option value="Inactive">Inactive (archived)</option>
+              <option value="Inactive">Archived</option>
             </select>
+            {archiving && (
+              <label className="pc-check">
+                <input type="checkbox" checked={dropSignIn} onChange={e => setDropSignIn(e.target.checked)} />
+                Also remove their Hub sign-in
+              </label>
+            )}
           </div>
 
           <div className="dir-field">
-            <label className="dir-label">Notes <span className="dir-label-hint">personnel manager only</span></label>
+            <label className="dir-label">Notes <span className="dir-label-hint">staff only; Preview shows the formatting</span></label>
             <RichTextArea value={form.notes} onChange={v => set('notes', v)} rows={2} placeholder="e.g. prefers early calls" />
           </div>
 
@@ -277,7 +328,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, onSave
           <div className="dir-field-row">
             <div className="dir-field">
               <label className="dir-label">Emergency contact</label>
-              <input className="dir-input" value={contactForm.emergencyName} onChange={e => setContact('emergencyName', e.target.value)} placeholder="name — optional" />
+              <input className="dir-input" value={contactForm.emergencyName} onChange={e => setContact('emergencyName', e.target.value)} placeholder="name (optional)" />
             </div>
             <div className="dir-field">
               <label className="dir-label">Emergency phone</label>
@@ -317,14 +368,28 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, onSave
             </div>
           </div>
 
+          {contact?.extra && Object.keys(contact.extra).length > 0 && (
+            <div className="dir-field">
+              <span className="dir-label">Other columns from the import <span className="dir-label-hint">read only</span></span>
+              <ul className="pc-list">
+                {Object.entries(contact.extra).map(([k, v]) => <li key={k}><b>{k}:</b> {v}</li>)}
+              </ul>
+            </div>
+          )}
+
           {person && (
             onDelete ? (
               confirmDelete ? (
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>
-                    Confirm Delete
-                  </button>
-                  <button className="dir-btn dir-btn-ghost" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                <div className="dir-field" role="alertdialog" aria-label={`Delete ${displayName(person.name)}`}>
+                  <p className="dir-field-hint">
+                    Delete {displayName(person.name)}? Their roster row and contact details go{hasSignIn ? ', and so does their Hub sign-in' : ''}. You can restore the row for a few seconds afterwards.
+                  </p>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>
+                      Delete {displayName(person.name)}
+                    </button>
+                    <button className="dir-btn dir-btn-ghost" onClick={() => setConfirmDelete(false)}>Cancel</button>
+                  </div>
                 </div>
               ) : (
                 <button className="dir-btn dir-btn-danger" onClick={() => setConfirmDelete(true)}>
@@ -333,17 +398,24 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, onSave
               )
             ) : hasContracts ? (
               <div className="dir-field-hint">
-                Contracts point at this person, so the record can’t be deleted — set the status to Inactive to archive them instead.
+                Contracts point at this person, so the record cannot be deleted. Set the status to Archived instead.
               </div>
             ) : null
           )}
         </div>
         {saveError && (
-          <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
+          <div role="alert" style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
+        )}
+        {same && (
+          <div className="pc-confirm" role="alertdialog" aria-label="Already on the roster">
+            <span className="pc-confirm-ask">{displayName(same.name)} is already on the roster{same.status === 'Inactive' ? ' (archived)' : ''}. Open their card?</span>
+            <button className="dir-btn dir-btn-primary" onClick={() => { onOpenExisting?.(same.id); onClose(); }}>Open their card</button>
+            <button className="dir-btn dir-btn-ghost" onClick={() => void handleSave(true)}>Add a new person anyway</button>
+          </div>
         )}
         <div className="dir-drawer-footer">
           <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !form.name.trim()}>
+          <button className="dir-btn dir-btn-primary" onClick={() => void handleSave()} disabled={saving || !form.name.trim()}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </div>

@@ -84,7 +84,7 @@ export function useMemberEntries() {
       const saved = await trackWrite('Invitation', () => setDoc(doc(dbRef, 'directors', email), {
         roles: ['member'], personnelId, name, invitedAt: Date.now(), invitedBy: currentDirectorName(),
       }).then(() => true));
-      if (!saved) return 'Could not add them. Is that address already on the Directors list?';
+      if (!saved) return 'Could not save the invitation. Try again.';
     }
     // Read fresh, not from the list on screen, which may not have loaded.
     const theirs = await entriesFor(dbRef, personnelId);
