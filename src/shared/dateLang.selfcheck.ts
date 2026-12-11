@@ -132,6 +132,16 @@ console.log('6. a personnel org is English only: no switch, and a stored ES is i
     /__ORG_PERSONNEL__ \? null : <LangToggle \/>/.test(layout) && (layout.match(/<LangToggle\b/g) ?? []).length === 1);
 }
 
+console.log('7. a post dated in another year says the year');
+{
+  const { fmtPostedDate } = await import('./dates');
+  loc.pathname = '/announcements';
+  const now = new Date(2026, 11, 11, 9);
+  check(`this year: "${fmtPostedDate(new Date(2026, 11, 6), now)}"`, fmtPostedDate(new Date(2026, 11, 6), now) === 'Dec 6');
+  check(`last year: "${fmtPostedDate(new Date(2025, 11, 6), now)}"`, fmtPostedDate(new Date(2025, 11, 6), now) === 'Dec 6, 2025');
+  check('a date string works the same', fmtPostedDate('2025-12-06', now) === 'Dec 6, 2025');
+}
+
 if (failures) {
   console.error(`\n${failures} check(s) failed.`);
   process.exit(1);

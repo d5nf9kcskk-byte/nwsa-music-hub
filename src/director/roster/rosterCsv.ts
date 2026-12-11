@@ -8,17 +8,27 @@ import type { Student, StudentContact, Guardian, Ensemble } from '../types';
 
 // ── CSV / TSV parsing ───────────────────────────────────────────────────────
 
+/** A parsed row, with the spreadsheet row it came from (1 = the first line,
+ *  blank rows counted, a quoted cell spanning lines counted once), so a
+ *  message can name the row the person sees in their spreadsheet. */
+export type CsvRow = string[] & { line: number };
+
 /** Parse delimited text into rows of string cells. Handles quoted fields with
- *  "" escapes, CRLF, a leading BOM, and auto-detects tab vs comma. */
-export function parseDelimited(text: string): string[][] {
-  const s = text.replace(/^﻿/, '');
+ *  "" escapes, CRLF, a leading BOM, and auto-detects tab, comma or semicolon
+ *  (how Excel saves CSV in much of Europe) from the first line. Blank rows
+ *  are dropped, but every row keeps its own row number. */
+export function parseDelimited(text: string): CsvRow[] {
+  const s = text.replace(/^\uFEFF/, '');
   const nl = s.indexOf('\n');
   const firstLine = nl === -1 ? s : s.slice(0, nl);
-  const delim = (firstLine.match(/\t/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? '\t' : ',';
-  const rows: string[][] = [];
+  const count = (ch: string) => firstLine.split(ch).length - 1;
+  const delim = ['\t', ';'].reduce((best, ch) => (count(ch) > count(best) ? ch : best), ',');
+  const rows: CsvRow[] = [];
   let row: string[] = [];
   let cell = '';
   let inQuotes = false;
+  let line = 1;
+  const end = () => { row.push(cell); rows.push(Object.assign(row, { line })); cell = ''; row = []; line++; };
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (inQuotes) {
@@ -30,12 +40,12 @@ export function parseDelimited(text: string): string[][] {
     } else if (c === delim) {
       row.push(cell); cell = '';
     } else if (c === '\n') {
-      row.push(cell); cell = ''; rows.push(row); row = [];
+      end();
     } else if (c !== '\r') {
       cell += c;
     }
   }
-  if (cell.length > 0 || row.length > 0) { row.push(cell); rows.push(row); }
+  if (cell.length > 0 || row.length > 0) end();
   return rows.filter(r => r.some(c => c.trim() !== ''));
 }
 

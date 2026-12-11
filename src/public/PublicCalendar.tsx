@@ -308,15 +308,19 @@ export function PublicCalendar() {
                 return listItems.map((item, i) => {
                   const showHeader = item.date !== lastDate;
                   lastDate = item.date;
+                  // Late at night the next thing is tomorrow's: the line goes
+                  // above tomorrow's heading, never under it.
+                  const nowAboveHead = i === nowIdx && showHeader && item.date !== today;
                   return (
                     <Fragment key={item.kind === 'event' ? item.e.id : item.a.id}>
+                      {nowAboveHead && <NowLine />}
                       {showHeader && (
                         <div className={`pub-list-datehead${item.date === today ? ' today' : ''}`}>
                           {fmtDayHeader(item.date)}
                           {item.date === today && <span className="pub-today-badge">{t('cal.today')}</span>}
                         </div>
                       )}
-                      {i === nowIdx && <NowLine />}
+                      {i === nowIdx && !nowAboveHead && <NowLine />}
                       {item.kind === 'event'
                         ? (
                           <div className={isPast(item.e) ? 'pub-past-dim' : undefined}>

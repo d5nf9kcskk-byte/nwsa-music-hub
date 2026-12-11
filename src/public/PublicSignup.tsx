@@ -37,6 +37,7 @@ const ADULT = __ORG_PERSONNEL__;
 import type { Attachment, SignPdfQuestion, SignupForm, SignupQuestion, SignupSlotBooking, Student } from '../director/types';
 import type { PdfMark } from '../shared/pdfStamp';
 import './signup.css';
+import { safeHref } from '../shared/richTextParse';
 
 /**
  * The student side of a sign-up (#signups): "I want to do this — here's my
@@ -412,7 +413,7 @@ export function PublicSignup() {
         </div>
         {form.intro && <div className="pub-signup-intro"><NotesText text={form.intro} /></div>}
         {docUrl && (
-          <a className="pub-signup-doc" href={docUrl} target="_blank" rel="noreferrer">
+          <a className="pub-signup-doc" href={safeHref(docUrl)} target="_blank" rel="noreferrer">
             <FileText size={15} /> {t('su.open')}
           </a>
         )}
@@ -852,13 +853,13 @@ function QuestionReference({ file }: { file: Attachment }) {
   useLang(); // re-render when the EN|ES toggle flips
   if (isImageAttachment(file)) {
     return (
-      <a className="pub-signup-ref" href={file.url} target="_blank" rel="noreferrer">
+      <a className="pub-signup-ref" href={safeHref(file.url)} target="_blank" rel="noreferrer">
         <img className="pub-signup-ref-img" src={file.url} alt={file.name} />
       </a>
     );
   }
   return (
-    <a className="pub-signup-ref-link" href={file.url} target="_blank" rel="noreferrer">
+    <a className="pub-signup-ref-link" href={safeHref(file.url)} target="_blank" rel="noreferrer">
       <Paperclip size={14} /> {file.name || t('su.refFile')}
     </a>
   );

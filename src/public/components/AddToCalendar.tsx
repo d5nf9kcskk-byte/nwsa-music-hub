@@ -49,14 +49,12 @@ function fold(line: string): string {
   return out.join('\r\n');
 }
 
-function buildIcs(event: CalendarEvent, ensembleName?: string): string {
-  const summary = event.title || (ensembleName ? `${ensembleName} — ${event.type}` : event.type);
-  const location = [event.location, event.venueAddress].filter(Boolean).join(', ');
-
-  // Concerts with a call time start the calendar entry AT call time — that is
-  // when performers must arrive; a downbeat-time alert fires too late.
-  const arriveBy = event.type === 'Concert' && event.callTime ? event.callTime : event.startTime;
-
+/**
+ * The entry's notes, ONE list for both ways in: the .ics file and the Google
+ * Calendar link carry the same lines, the change warning and the notes
+ * included.
+ */
+function eventDescription(event: CalendarEvent): string {
   const descParts: string[] = [];
   if (event.changeNote) descParts.push(`⚠ Changed: ${event.changeNote}`);
   // Before the logistics: whoever saves this to their phone needs to know the
@@ -69,6 +67,17 @@ function buildIcs(event: CalendarEvent, ensembleName?: string): string {
   if (event.dress) descParts.push(`Dress: ${event.dress}`);
   if (event.pickupTime) descParts.push(`Pickup: ${formatTime(event.pickupTime)}`);
   if (event.notes) descParts.push(event.notes);
+  return descParts.join('\n');
+}
+
+function buildIcs(event: CalendarEvent, ensembleName?: string): string {
+  const summary = event.title || (ensembleName ? `${ensembleName} — ${event.type}` : event.type);
+  const location = [event.location, event.venueAddress].filter(Boolean).join(', ');
+
+  // Concerts with a call time start the calendar entry AT call time — that is
+  // when performers must arrive; a downbeat-time alert fires too late.
+  const arriveBy = event.type === 'Concert' && event.callTime ? event.callTime : event.startTime;
+  const description = eventDescription(event);
 
   const lines: string[] = [
     'BEGIN:VCALENDAR',
@@ -99,16 +108,15 @@ function buildIcs(event: CalendarEvent, ensembleName?: string): string {
 
   lines.push(`SUMMARY:${esc(summary)}`);
   if (location) lines.push(`LOCATION:${esc(location)}`);
-  if (descParts.length) lines.push(`DESCRIPTION:${esc(descParts.join('\n'))}`);
+  if (description) lines.push(`DESCRIPTION:${esc(description)}`);
   lines.push('END:VEVENT', 'END:VCALENDAR');
 
   return lines.map(fold).join('\r\n') + '\r\n';
 }
 
-/* Google Calendar event-template URL: on Android (and desktop, where Google
-   Calendar dominates for this audience) this opens a visible "save event"
-   screen — unlike the silent .ics file download, which non-technical users
-   never find in their downloads bar. iOS keeps .ics: it opens straight into
+/* Google Calendar event-template URL: a visible "save event" screen, one of
+   the two choices on Android and on a computer (the other is the .ics file,
+   for Apple Calendar and Outlook). iOS keeps .ics: it opens straight into
    the Apple Calendar add sheet. */
 function googleCalendarUrl(event: CalendarEvent, ensembleName?: string): string {
   const summary = event.title || (ensembleName ? `${ensembleName} — ${event.type}` : event.type);
@@ -129,16 +137,11 @@ function googleCalendarUrl(event: CalendarEvent, ensembleName?: string): string 
     dates = `${dateStamp(event.date)}/${dateStamp(event.date, 1)}`;
   }
 
-  const descParts: string[] = [];
-  if (event.slot) descParts.push(event.slot);
-  if (event.callTime) descParts.push(`Call time: ${formatTime(event.callTime)}`);
-  if (event.type === 'Concert' && event.callTime && event.startTime) descParts.push(`Concert starts: ${formatTime(event.startTime)}`);
-  if (event.dress) descParts.push(`Dress: ${event.dress}`);
-  if (event.pickupTime) descParts.push(`Pickup: ${formatTime(event.pickupTime)}`);
+  const description = eventDescription(event);
 
   const p = new URLSearchParams({ action: 'TEMPLATE', text: summary, dates });
   if (location) p.set('location', location);
-  if (descParts.length) p.set('details', descParts.join('\n'));
+  if (description) p.set('details', description);
   return `https://calendar.google.com/calendar/render?${p.toString()}`;
 }
 
@@ -158,22 +161,23 @@ function downloadIcs(event: CalendarEvent, ensembleName?: string) {
 }
 
 /**
- * One-tap "Add to my calendar" (#14, reworked in the redesign): opens the
- * Google Calendar save screen on Android/desktop and the .ics add sheet on
- * iOS — with visible confirmation either way, because the old silent .ics
- * download stranded non-technical Android users. The confirmation includes
- * a manual ".ics file" fallback for Outlook/other calendars. Refuses
- * cancelled events with a tooltip instead of adding a dead entry.
+ * "Add to my calendar" (#14, reworked in the redesign). On iOS one tap sends
+ * the .ics straight to the Apple Calendar add sheet. On Android and on a
+ * computer the tap offers two plain choices, Google Calendar or a .ics file
+ * (Apple Calendar, Outlook), because a phone or laptop may use either. Every
+ * path ends in a visible confirmation, because the old silent .ics download
+ * stranded non-technical Android users. Refuses cancelled events with a
+ * tooltip instead of adding a dead entry.
  */
 export function AddToCalendarButton({ event, ensembleName, variant }: { event: CalendarEvent; ensembleName?: string; variant?: 'primary' }) {
   useLang();
-  const [tip, setTip] = useState<'cancelled' | 'opened' | 'sent' | null>(null);
+  const [tip, setTip] = useState<'cancelled' | 'choose' | 'opened' | 'sent' | 'file' | null>(null);
   const tipTimer = useRef<number | undefined>(undefined);
   const cancelled = event.status === 'Cancelled';
 
   useEffect(() => () => window.clearTimeout(tipTimer.current), []);
 
-  function showTip(kind: 'cancelled' | 'opened' | 'sent', ms: number) {
+  function showTip(kind: 'cancelled' | 'choose' | 'opened' | 'sent' | 'file', ms: number) {
     setTip(kind);
     window.clearTimeout(tipTimer.current);
     tipTimer.current = window.setTimeout(() => setTip(null), ms);
@@ -187,15 +191,26 @@ export function AddToCalendarButton({ event, ensembleName, variant }: { event: C
     if (detectPlatform() === 'ios') {
       downloadIcs(event, ensembleName);
       showTip('sent', 6000);
+    } else if (tip === 'choose') {
+      setTip(null);
     } else {
-      // window.open WITHOUT a features string: passing 'noopener' as a
-      // feature makes browsers treat it as a suppressible popup window (and
-      // some suppress it silently — the exact dead-button failure this rework
-      // exists to fix). Nulling opener on the handle gives the same security.
-      const w = window.open(googleCalendarUrl(event, ensembleName), '_blank');
-      if (w) w.opener = null;
-      showTip('opened', 6000);
+      showTip('choose', 12000);
     }
+  }
+
+  function openGoogle() {
+    // window.open WITHOUT a features string: passing 'noopener' as a
+    // feature makes browsers treat it as a suppressible popup window (and
+    // some suppress it silently — the exact dead-button failure this rework
+    // exists to fix). Nulling opener on the handle gives the same security.
+    const w = window.open(googleCalendarUrl(event, ensembleName), '_blank');
+    if (w) w.opener = null;
+    showTip('opened', 6000);
+  }
+
+  function saveFile() {
+    downloadIcs(event, ensembleName);
+    showTip('file', 6000);
   }
 
   return (
@@ -205,6 +220,7 @@ export function AddToCalendarButton({ event, ensembleName, variant }: { event: C
         className={`pub-atc-btn${cancelled ? ' pub-atc-btn-off' : ''}`}
         onClick={handleClick}
         aria-disabled={cancelled}
+        aria-expanded={cancelled ? undefined : tip === 'choose'}
         title={cancelled ? t('atc.cancelledTitle') : t('misc.addToCalendar')}
       >
         <span aria-hidden="true">📅</span> {t('misc.addToCalendar')}
@@ -212,12 +228,23 @@ export function AddToCalendarButton({ event, ensembleName, variant }: { event: C
       {tip === 'cancelled' && (
         <span className="pub-atc-tip" role="tooltip">{t('atc.cancelledTip')}</span>
       )}
-      {(tip === 'opened' || tip === 'sent') && (
+      {tip === 'choose' && (
+        <span className="pub-atc-tip pub-atc-choose" role="group" aria-label={t('misc.addToCalendar')}>
+          <button type="button" className="pub-atc-pick" onClick={openGoogle}>{t('atc.google')}</button>
+          <button type="button" className="pub-atc-pick" onClick={saveFile}>{t('atc.icsFile')}</button>
+        </span>
+      )}
+      {(tip === 'opened' || tip === 'sent' || tip === 'file') && (
         <span className="pub-atc-tip pub-atc-ok" role="status">
-          {t(tip === 'opened' ? 'atc.openedGoogle' : 'atc.sentIos')}{' '}
-          <button type="button" className="pub-atc-alt" onClick={() => { downloadIcs(event, ensembleName); setTip(null); }}>
-            {t('atc.icsInstead')}
-          </button>
+          {t(tip === 'opened' ? 'atc.openedGoogle' : tip === 'file' ? 'atc.savedFile' : 'atc.sentIos')}
+          {tip !== 'file' && (
+            <>
+              {' '}
+              <button type="button" className="pub-atc-alt" onClick={() => { downloadIcs(event, ensembleName); setTip(null); }}>
+                {t('atc.icsInstead')}
+              </button>
+            </>
+          )}
         </span>
       )}
     </span>

@@ -2,6 +2,7 @@ import { FileText, ExternalLink, Download } from 'lucide-react';
 import { DOC_CATEGORY_COLOR } from '../../shared/docMeta';
 import { NotesText } from './NotesText';
 import type { LibraryDocument } from '../../director/types';
+import { safeHref } from '../../shared/richTextParse';
 
 /** One document as a tappable card — opens the uploaded file or external link
  *  in a new tab. Shared by the public Documents page and per-ensemble lists. */
@@ -12,7 +13,7 @@ export function PubDocCard({ doc, ensembleNames }: { doc: LibraryDocument; ensem
   const title = doc.title;
   const description = doc.description;
   return (
-    <a className="pub-doc-card" href={href} target="_blank" rel="noreferrer">
+    <a className="pub-doc-card" href={safeHref(href)} target="_blank" rel="noreferrer">
       <span className="pub-doc-icon" style={{ color }}><FileText size={20} /></span>
       <div className="pub-doc-main">
         <div className="pub-doc-title">{title}</div>

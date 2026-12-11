@@ -78,6 +78,10 @@ export function hub2TokenCss(look: Hub2Look | undefined): string {
       `--hub2-dissolve-ms:${look.glass.dissolveMs}ms;`,
       `--hub2-dissolve-blur:${look.glass.dissolveBlur};`,
       `--hub2-dissolve-hold-ms:${look.glass.dissolveHoldMs}ms;`,
+      // With no panel blur (AISO), a panel that floats over text would be a
+      // thin tint the text reads through: hub2Glass.css gives those panels
+      // this solid surface instead. Absent where panels blur (the school).
+      ...(parseFloat(look.glass.panelBlur) === 0 ? ['--hub2-float-bg:var(--hub2-surface);'] : []),
     ] : []),
   ];
   const light = [...palette(look.light), ...shared].join('');

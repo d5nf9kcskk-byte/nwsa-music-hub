@@ -160,6 +160,19 @@
     animation: dir-slide-in-right 0.18s ease-out;
   }
   .dir-drawer-handle { display: none; }
+  /* The pane starts under the black DIRECTOR PANEL / OFFICE bar, not over it
+     (its glass pulled the bar into a grey band). The bar's line height is
+     fixed in uiUpdates.css, so its height is 31px plus the notch. A
+     full-screen drawer still takes the whole screen. */
+  .dir-app:has(> .dir-panel-banner) { --dir-bar-h: calc(31px + env(safe-area-inset-top)); }
+  .dir-app .dir-drawer-overlay:not(.dir-drawer-full) {
+    top: calc(var(--vv-top, 0px) + var(--dir-bar-h, 0px));
+    height: calc(var(--vv-h, 100%) + var(--vv-pad, 0px) - var(--dir-bar-h, 0px));
+  }
+  .dir-app .dir-drawer-overlay:not(.dir-drawer-full) .dir-drawer {
+    height: calc(var(--vv-h, 100dvh) + var(--vv-pad, 0px) - var(--dir-bar-h, 0px));
+    max-height: calc(var(--vv-h, 100dvh) + var(--vv-pad, 0px) - var(--dir-bar-h, 0px));
+  }
 }
 @keyframes dir-slide-in-right {
   from { transform: translateX(48px); opacity: 0; }

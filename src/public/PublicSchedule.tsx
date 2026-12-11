@@ -42,6 +42,7 @@ import { NoteBurst } from '../shared/NoteBurst';
 import { fmtDayHeader, fmtMonthYear, weekdayInitials } from '../shared/dates';
 import type { CalendarEvent } from '../director/types';
 import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
+import { safeHref } from '../shared/richTextParse';
 
 type TypeFilter = 'all' | 'rehearsals' | 'classes' | 'concerts' | 'events';
 
@@ -399,7 +400,7 @@ export function PublicSchedule() {
                     <div className="pub-mypart-events">{eventTitles.join(', ')}</div>
                   )}
                 </div>
-                <a className="pub-mypart-btn" href={partUrl} target="_blank" rel="noreferrer">
+                <a className="pub-mypart-btn" href={safeHref(partUrl)} target="_blank" rel="noreferrer">
                   {t('sched.part')} <ExternalLink size={12} />
                 </a>
               </div>

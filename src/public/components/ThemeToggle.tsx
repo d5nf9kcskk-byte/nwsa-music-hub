@@ -26,16 +26,27 @@ export function ThemeToggle({ onCustomize }: { onCustomize?: () => void }) {
   const { season, seasonOn } = useLook();
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
   const { cheer, show } = useEggCheer();
 
-  // Tap anywhere else to dismiss the menu.
+  // Tap anywhere else to dismiss the menu; Escape closes it and hands focus
+  // back to the button that opened it.
   useEffect(() => {
     if (!open) return;
     function onDown(ev: PointerEvent) {
       if (!wrapRef.current?.contains(ev.target as Node)) setOpen(false);
     }
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key !== 'Escape') return;
+      setOpen(false);
+      btnRef.current?.focus();
+    }
     window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   const EffectiveIcon = resolvedPubTheme(choice) === 'dark' ? Moon : Sun;
@@ -51,6 +62,7 @@ export function ThemeToggle({ onCustomize }: { onCustomize?: () => void }) {
   return (
     <div className="pub-textsize-wrap" ref={wrapRef}>
       <button
+        ref={btnRef}
         className={`pub-textsize ${choice !== 'auto' ? 'adjusted' : ''}`}
         onClick={() => setOpen(o => !o)}
         aria-haspopup="menu"

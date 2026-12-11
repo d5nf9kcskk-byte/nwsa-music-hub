@@ -6,9 +6,10 @@
  * Submit Video button.
  */
 import {
-  wantsPersistence, isQueueLatch, armNoPersistFallback, stuckCacheVerdict,
+  wantsPersistence, isQueueLatch, armNoPersistFallback, stuckCacheVerdict, clearCacheWithRetry,
   STAFF_DEVICE_KEY, NO_PERSIST_KEY,
 } from './firestoreCache';
+import { readFileSync } from 'node:fs';
 
 function assert(cond: unknown, msg: string): void {
   if (!cond) throw new Error(msg);
@@ -63,5 +64,20 @@ assert(stuckCacheVerdict(true, true) === 'fine', 'a cache that heard from the se
 assert(stuckCacheVerdict(true, false) === 'fine', 'a cache that heard from the server is never stuck');
 assert(stuckCacheVerdict(false, false) === 'wait', 'a hidden tab must not be judged: its timers were frozen');
 assert(stuckCacheVerdict(false, true) === 'probe', 'a visible tab with no server answer must check the network');
+
+// 6. Sign-out's cache clear is tried twice, then reported, never swallowed.
+{
+  let calls = 0;
+  const failing = () => { calls++; return Promise.reject(new Error('failed-precondition')); };
+  assert(!(await clearCacheWithRetry(failing, 0)) && calls === 2, 'a refused clear is tried once more, then reported as kept');
+  let second = 0;
+  assert(await clearCacheWithRetry(() => (++second === 1 ? Promise.reject(new Error('busy')) : Promise.resolve()), 0) && second === 2,
+    'a clear that works on the second try counts as cleared');
+  let once = 0;
+  assert(await clearCacheWithRetry(() => { once++; return Promise.resolve(); }, 0) && once === 1, 'a clear that works is not repeated');
+  const gate = readFileSync(new URL('./components/AuthGate.tsx', import.meta.url), 'utf8');
+  assert(/clearCacheWithRetry\(\(\) => clearIndexedDbPersistence\(/.test(gate), 'AuthGate signs out through clearCacheWithRetry');
+  assert(/if \(cacheKept\) window\.alert\(/.test(gate), 'AuthGate tells the person when the copy was kept');
+}
 
 console.log('firestoreCache.selfcheck: ok');

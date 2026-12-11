@@ -7,7 +7,7 @@ import {
 } from 'firebase/auth';
 import type { User, UserCredential } from 'firebase/auth';
 import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
-import { forgetStaffDevice, markStaffDevice } from '../firestoreCache';
+import { clearCacheWithRetry, forgetStaffDevice, markStaffDevice } from '../firestoreCache';
 import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
 import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
@@ -446,10 +446,12 @@ export function AuthGate({ children }: Props) {
   // must not survive a sign-out on a shared or lost device. Order matters:
   // wait (bounded) for queued writes like dead-zone roll marks to flush,
   // and if they can't (still offline), ASK before destroying them — the
-  // purge deletes the mutation queue along with the cache. The clear itself
-  // is best-effort (with the app open in another tab it throws
-  // failed-precondition), so the finally still hard-reloads: the db handle
-  // is dead after terminate(), and a fresh boot lands on the sign-in gate.
+  // purge deletes the mutation queue along with the cache. The browser can
+  // refuse the clear while another Hub tab holds the database, so it is
+  // tried once more and, if it still fails, the person is told: after
+  // sign-out this device boots memory-only, so nothing else would ever clear
+  // that copy. The finally still hard-reloads: the db handle is dead after
+  // terminate(), and a fresh boot lands on the sign-in gate.
   async function handleSignOut() {
     if (!auth) return;
     if (db) {
@@ -473,6 +475,7 @@ export function AuthGate({ children }: Props) {
       try { sessionStorage.removeItem(`nwsa.loginLogged.${directorEmailId(auth.currentUser?.email ?? '')}`); } catch { /* private mode */ }
     }
     clearCurrentDirector();
+    let cacheKept = !!db;
     try {
       // A player's alerts go off while the Hub can still be reached: the
       // reload below would drop a delete still in flight (#player-push).
@@ -481,12 +484,14 @@ export function AuthGate({ children }: Props) {
       if (offMemberAlerts) await Promise.race([offMemberAlerts(), new Promise(r => { setTimeout(r, 4000); })]);
       await signOut(auth);
       if (db) {
-        await terminate(db);
-        await clearIndexedDbPersistence(db);
+        const fs = db;
+        await terminate(fs);
+        cacheKept = !(await clearCacheWithRetry(() => clearIndexedDbPersistence(fs)));
       }
-    } catch { /* best-effort — the reload below recovers regardless */ }
+    } catch { /* the reload below recovers the session; a kept copy is reported */ }
     finally {
       forgetStaffDevice(); // a signed-out device is a public device again
+      if (cacheKept) window.alert('You are signed out, but this device still holds a saved copy of what you opened in the Hub. Another Hub tab or window is probably open. Close every Hub tab, then sign in and sign out again to remove it.');
       window.location.reload();
     }
   }

@@ -14,15 +14,23 @@
  * exactly as on the live page, but nothing else from the app shell (header,
  * tab bar, banners) is present to print alongside it.
  *
- * Falls back to in-page `window.print()` if the popup itself is blocked
- * (desktop popup blockers).
+ * The popup gets no way back into this tab (`opener` is cut, the same as
+ * `noopener`, but keeping the handle the content is written through). If the
+ * browser blocks the popup, the person is told so. It never falls back to
+ * printing this tab, which is the whole screen the button sits on.
  */
+import { tIn } from './i18n';
+import { formatLang } from './dates';
+
 /** A title is text (it often carries a person's name), never markup. */
 export const titleText = (s: string) => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
 export function printViaPopup(title: string, bodyHtml: string) {
+  // No features string: 'noopener' there would hand back null and leave
+  // nothing to write the page into. Cutting opener on the handle is the same.
   const w = window.open('', '_blank');
-  if (!w) { window.print(); return; }
+  if (!w) { window.alert(tIn(formatLang(), 'print.blocked')); return; }
+  w.opener = null;
   const links = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
     .map(l => `<link rel="stylesheet" href="${(l as HTMLLinkElement).href}">`)
     .join('');

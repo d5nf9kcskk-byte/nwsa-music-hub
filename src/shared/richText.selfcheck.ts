@@ -4,6 +4,9 @@
  * Pins the cases that actually went wrong on students' screens, above all
  * the multi-line bold that used to render as raw asterisks.
  */
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseRichText, richTextToPlain, safeHref, type RichBlock } from './richTextParse.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -208,5 +211,29 @@ assert(
   `origin absolutizes app paths, got ${JSON.stringify(richTextToPlain('[Concert](/event/x)', 'https://hub.test/'))}`,
 );
 assert(richTextToPlain('[Big](font:georgia) news') === 'Big news', 'font markup drops out of plain text');
+
+// ── A STORED address renders through safeHref() on the public site too, not
+// only through the link picker on the way in: a part, a document, a related
+// link. The scan reads every public .tsx for an href taken straight from a
+// stored url field.
+{
+  const pub = fileURLToPath(new URL('../public', import.meta.url));
+  const walk = (d: string): string[] => readdirSync(d).flatMap(n => {
+    const p = join(d, n);
+    return statSync(p).isDirectory() ? walk(p) : p.endsWith('.tsx') ? [p] : [];
+  });
+  const raw: string[] = [];
+  let wrapped = 0;
+  for (const f of walk(pub)) {
+    readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+      if (/href=\{[\w.?]*(\.url|Url)\}/.test(line)) raw.push(`${f.slice(pub.length + 1)}:${i + 1}`);
+      wrapped += (line.match(/href=\{safeHref\(/g) ?? []).length;
+    });
+  }
+  assert(raw.length === 0, `stored addresses rendered without safeHref(): ${raw.join(', ')}`);
+  assert(wrapped >= 20, `only ${wrapped} safeHref() hrefs found on the public site: the scan is broken`);
+  const chips = readFileSync(join(pub, 'components/LinkChips.tsx'), 'utf8');
+  assert(/const href = safeHref\(l\.url\);\s*return href \?/.test(chips), 'related links drop an address safeHref() refuses');
+}
 
 console.log('richText self-check passed');

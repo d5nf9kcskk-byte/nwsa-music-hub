@@ -15,7 +15,7 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { changeNoteFor, reconcileChangeNoteEs } from '../../shared/changeNoteEs.ts';
+import { changeNoteBesideStatus, changeNoteFor, reconcileChangeNoteEs } from '../../shared/changeNoteEs.ts';
 import { revertPlan } from './changePlan.ts';
 import type { CalendarEvent } from '../types.ts';
 
@@ -35,6 +35,12 @@ assert(changeNoteFor({ changeNote: 'Moved' }, 'es') === 'Moved', 'no Spanish not
 assert(changeNoteFor({ changeNote: 'Moved', changeNoteEs: '   ' }, 'es') === 'Moved', 'a blank Spanish note is no note');
 assert(changeNoteFor({ changeNoteEs: 'Huérfano' }, 'es') === undefined, 'Spanish without English never shows');
 assert(changeNoteFor({}, 'en') === undefined, 'no note stays undefined');
+// Beside a status: the bare word a cancel writes is not printed again; a reason is.
+assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: 'Cancelled', changeNoteEs: 'Cancelado' }, 'es') === undefined, 'a cancelled row does not repeat "Cancelled", in either language');
+assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: ' canceled. ' }, 'en') === undefined, 'nor a spelling of it');
+assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: 'Cancelled: the hall flooded' }, 'en') === 'Cancelled: the hall flooded', 'a reason still prints');
+assert(changeNoteBesideStatus({ status: 'Scheduled', changeNote: 'Cancelled' }, 'en') === 'Cancelled', 'a live event keeps its note, whatever it says');
+assert(changeNoteBesideStatus({ status: 'Cancelled', changeNote: 'Cancelled', changeNoteEs: 'Cancelado' }, 'en') === undefined && changeNoteFor({ changeNote: 'Cancelled' }, 'en') === 'Cancelled', 'the stored note is untouched');
 
 // ── 1b. reconcileChangeNoteEs ────────────────────────────────────────────
 const before = { changeNote: 'Cancelled', changeNoteEs: 'Cancelado' };
@@ -120,7 +126,12 @@ for (const p of [
   'src/public/PublicHome.tsx', 'src/public/PublicEvent.tsx', 'src/public/components/GlobalAlerts.tsx',
   'src/public/components/EnsembleAlerts.tsx', 'src/public/components/PubEventCard.tsx',
 ]) {
-  assert(read(p).includes('changeNoteFor('), `${p} shows a change note and must read it through changeNoteFor`);
+  assert(/changeNoteFor\(|changeNoteBesideStatus\(/.test(read(p)), `${p} shows a change note and must read it through changeNoteFor`);
+}
+// A row that already says Cancelled does not repeat the note a cancel writes
+// ("Cancelled"), on the three surfaces that print the status beside the note.
+for (const p of ['src/public/components/GlobalAlerts.tsx', 'src/public/components/EnsembleAlerts.tsx', 'src/public/components/PubEventCard.tsx']) {
+  assert(read(p).includes('changeNoteBesideStatus(e, formatLang())'), `${p} prints the note beside the status through changeNoteBesideStatus`);
 }
 
 // ── 3. Off everywhere ────────────────────────────────────────────────────

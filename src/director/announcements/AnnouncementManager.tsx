@@ -86,9 +86,15 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
     id === null ? 'All ensembles' : ensembles.find(e => e.id === id)?.name ?? 'Unknown';
 
   if (editing) {
+    // Two people editing one post: the form loaded `editing`; a newer
+    // updatedAt on the live copy means someone else saved since, and saving
+    // now would silently replace their change.
+    const live = editing === 'new' ? undefined : announcements.find(a => a.id === editing.id);
+    const editedElsewhere = editing !== 'new' && (live?.updatedAt ?? 0) > (editing.updatedAt ?? 0);
     return (
       <AnnouncementForm
         announcement={editing === 'new' ? null : editing}
+        editedElsewhere={editedElsewhere}
         ensembles={musicEns}
         onSave={async data => {
           let id: string | undefined;
@@ -274,10 +280,15 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
   );
 }
 
+/** The refusal when someone else saved the post while this form was open. */
+const STALE_ANNOUNCEMENT = 'Someone else changed this announcement while you had it open. Reload the page to see their change, then make yours.';
+
 interface FormProps {
   announcement: Announcement | null;
   ensembles: { id: string; name: string }[];
   onSave: (data: Omit<Announcement, 'id'>) => Promise<void>;
+  /** Someone else saved this post after this form opened. */
+  editedElsewhere?: boolean;
   onDelete?: () => Promise<void>;
   onArchive?: () => Promise<void>;
   onRestore?: () => Promise<void>;
@@ -286,7 +297,7 @@ interface FormProps {
   asTab?: boolean;
 }
 
-function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive, onRestore, onBack, onClose, asTab }: FormProps) {
+function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, onDelete, onArchive, onRestore, onBack, onClose, asTab }: FormProps) {
   // Drawer mode only — asTab renders as ordinary page content, not an
   // overlay, so there's no back-gesture-closes-overlay behavior to wire up.
   const panelRef = useModalA11y<HTMLDivElement>(onBack, !asTab, { closeOnBack: true });
@@ -348,6 +359,10 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
 
   async function handleSave() {
     if (!title.trim()) return;
+    if (editedElsewhere) {
+      setSaveError(STALE_ANNOUNCEMENT);
+      return;
+    }
     // A post scheduled to publish after its own "Hide after" date would never
     // show anywhere — catch the crossed dates instead of saving a ghost.
     if (isScheduling && expiresOn && publishDate > expiresOn) {

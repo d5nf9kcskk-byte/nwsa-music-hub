@@ -173,15 +173,28 @@ for (const f of stock.filter(f => /\/src\/(public|shared)\//.test(f))) {
 }
 assert.ok(fills >= 32, `only ${fills} white-on-accent fills found — the scan is broken`);
 
-// 4. Fonts: latin subsets only, the first family of every configured stack is
-//    one hub2Fonts.ts loads, and the files stay out of the precache.
+// 4. Fonts: latin subsets only, each with its latin-ext twin (a Czech or
+//    Polish letter set in the same font), the first family of every
+//    configured stack is one hub2Fonts.ts loads, and the files stay out of
+//    the precache.
 const fontImports = [...read('./hub2Fonts.ts').matchAll(/^import '@fontsource\/([a-z-]+)\/([a-z0-9-]+)\.css';$/gm)];
 assert.ok(fontImports.length > 0, 'hub2Fonts.ts imports no fonts');
-for (const [, , file] of fontImports) assert.match(file, /^latin-\d{3}$/, `font file ${file}: latin subset, normal style only`);
+for (const [, , file] of fontImports) assert.match(file, /^latin-(ext-)?\d{3}$/, `font file ${file}: latin or latin-ext subset, normal style only`);
+const fontFiles = new Set(fontImports.map(m => `${m[1]}/${m[2]}`));
+for (const f of fontFiles) {
+  if (f.includes('/latin-ext-')) assert.ok(fontFiles.has(f.replace('/latin-ext-', '/latin-')), `${f} has no latin file beside it`);
+  else assert.ok(fontFiles.has(f.replace('/latin-', '/latin-ext-')), `${f} has no latin-ext twin, so a name like Dvořák borrows a letter from another font`);
+}
 const loaded = new Set(fontImports.map(m => m[1]));
 const vite = read('../../vite.config.ts');
 assert.ok(vite.includes("...(ORG.hub2?.forEveryone === true ? [] : ['assets/*.woff2'])"),
   'vite.config.ts must keep the preview fonts out of the precache, and precache them once the look is on for everyone');
+assert.ok(vite.includes("'assets/*-latin-ext-*.woff2',"), 'vite.config.ts must keep the latin-ext fonts out of the precache for every org');
+// `/director` (AISO's Home Screen address, and staff bookmarks at the school)
+// is a real page: the build copies index.html there, byte for byte, and keeps
+// the copy out of the precache so the SW manifest does not grow a duplicate.
+assert.ok(/copyFileSync\(indexPath, resolve\(ROOT, 'dist', 'director', 'index\.html'\)\)/.test(vite)
+  && vite.includes("'director/index.html',"), 'vite.config.ts must copy index.html to director/index.html and keep that copy out of the precache');
 assert.match(vite, /runtimeCaching:[\s\S]*sameOrigin && [^\n]*woff2/, 'the preview fonts must be runtime-cached, same-origin only');
 assert.ok(!strip(read('../main.tsx')).includes('hub2Fonts'), 'main.tsx must not load the fonts eagerly');
 assert.ok(previewSrc.includes("import('./hub2Fonts')"), 'the fonts load by dynamic import only');
@@ -199,6 +212,16 @@ for (const file of readdirSync(new URL('../../config/orgs/', import.meta.url))) 
     for (const decl of body.split(';').filter(Boolean)) {
       assert.ok(decl.startsWith('--hub2-'), `${file}: tokens emitted ${decl}, which is not a --hub2-* property`);
     }
+  }
+  // A panel that floats over text gets a solid surface exactly when panels
+  // do not blur (panelBlur 0px), and never under a look whose panels blur.
+  if (look.glass) {
+    assert.equal(out.includes('--hub2-float-bg:var(--hub2-surface);'), parseFloat(look.glass.panelBlur) === 0,
+      `${file}: --hub2-float-bg is emitted when, and only when, panelBlur is 0 (it is ${look.glass.panelBlur})`);
+    const floats = read('./hub2Glass.css');
+    assert.ok(/:is\(\.pub-fm-panel, \.pub-xfer-panel, \.pub-confirm-card\) \{\s*background-color: var\(--hub2-float-bg, var\(--pub-surface\)\);/.test(floats)
+      && /\.dir-app :is\(\.dir-fm-panel, \.dir-page-actions\) \{\s*background-color: var\(--hub2-float-bg, var\(--dir-surface\)\);/.test(floats),
+      'hub2Glass.css: filter menus, sheets and the sticky form footer take --hub2-float-bg, falling back to the glass surface');
   }
   for (const [name, stack] of Object.entries(look.fonts)) {
     const first = stack.split(',')[0].trim().replace(/^'|'$/g, '');
@@ -486,7 +509,8 @@ let ambientLoops = 0;
     `${MOVER}: taps on the page wait while a drawer forms (a capture listener on window)`);
   assert.ok(/hiding\.add\(live\)/.test(mover) && /hiding\.delete\(live\)/.test(mover) && /hiding\.delete\(gone\)/.test(mover),
     `${MOVER}: a drawer blocks the page only while it forms`);
-  assert.match(mover, /querySelector<HTMLElement>\('\[data-autofocus\]'\)\?\.focus\(/, `${MOVER}: once a drawer shows, its data-autofocus control takes the focus that could not land while it was hidden`);
+  assert.match(mover, /\(live\.querySelector<HTMLElement>\('\[data-autofocus\]'\) \?\? \(live\.matches\(PANEL\) \? live : live\.querySelector<HTMLElement>\(PANEL\)\)\)\s*\?\.focus\(/, `${MOVER}: once a drawer shows, its data-autofocus control, or else the drawer panel itself, takes the focus that could not land while it was hidden`);
+  assert.match(mover, /const PANEL = '\[role="dialog"\]\[tabindex="-1"\]';/, `${MOVER}: the fallback is the focusable dialog panel useModalA11y meant to focus`);
   assert.match(mover, /export function useDissolvedState</, `${MOVER}: in-place page swaps change through useDissolvedState`);
   const glassSrc = strip(read('./hub2Glass.css'));
   assert.match(glassSrc, /\[data-hub2-dissolve\] :is\(\.pub-content, \.dir-content\):not\(\.hub2-ghost\) \{\s*visibility: hidden;\s*\}/,

@@ -101,20 +101,46 @@ export function initPwa() {
   });
 }
 
+/** "Later" hides the notice until the app is next opened (a new page load
+ *  finds the waiting version again and asks again). */
+let laterThisVisit = false;
+
+/**
+ * The org's own colours: its dark palette when it has a Hub 2.0 look (a dark
+ * slab, the accent as the button), otherwise the stock slab and theme colour.
+ */
+function toastColors() {
+  const dark = ORG.hub2?.dark;
+  return dark
+    ? { bg: dark.bg, ink: dark.ink, btn: dark.accent, btnInk: dark.bg }
+    : { bg: '#18212f', ink: '#fff', btn: ORG.themeColor, btnInk: '#fff' };
+}
+
 function promptRefresh(onAccept: () => void) {
-  if (document.getElementById('nwsa-update-toast')) return;
+  if (laterThisVisit || document.getElementById('nwsa-update-toast')) return;
+  const c = toastColors();
   const toast = document.createElement('div');
   toast.id = 'nwsa-update-toast';
   toast.setAttribute('role', 'status');
+  // z-index is the toast rung of base.css's ladder, under the parts reader
+  // and the PDF signer, which take the whole screen. The bottom offset is
+  // base.css's --nwsa-bottom-chrome: clear of a tab bar only when one shows.
   toast.style.cssText =
-    'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nwsa-bottom-chrome, 76px) + env(safe-area-inset-bottom));' +
-    'z-index:9999;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;' +
-    'background:#18212f;color:#fff;font:600 13.5px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;' +
-    'box-shadow:0 8px 24px rgba(0,0,0,0.35);max-width:92vw;';
+    'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nwsa-bottom-chrome, 12px) + env(safe-area-inset-bottom));' +
+    `z-index:var(--z-toast, 400);display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 14px;border-radius:12px;` +
+    `background:${c.bg};color:${c.ink};font:600 13.5px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;` +
+    'box-shadow:0 8px 24px rgba(0,0,0,0.35);width:max-content;max-width:92vw;';
+  const btn = 'border-radius:8px;padding:9px 14px;min-height:40px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;';
   toast.innerHTML =
     `<span>A new version of ${ORG.appName} is ready.</span>` +
-    '<button style="border:none;border-radius:8px;padding:7px 12px;background:#0d7e8e;color:#fff;' +
-    'font:inherit;font-weight:700;font-size:13px;cursor:pointer;">Refresh</button>';
-  toast.querySelector('button')!.addEventListener('click', onAccept);
+    '<span style="display:flex;gap:8px;margin-left:auto">' +
+    `<button type="button" data-act="later" style="${btn}border:1px solid currentColor;background:transparent;color:inherit;">Later</button>` +
+    `<button type="button" data-act="refresh" style="${btn}border:none;background:${c.btn};color:${c.btnInk};">Refresh</button>` +
+    '</span>';
+  toast.querySelector('[data-act="refresh"]')!.addEventListener('click', onAccept);
+  toast.querySelector('[data-act="later"]')!.addEventListener('click', () => {
+    laterThisVisit = true;
+    toast.remove();
+  });
   document.body.appendChild(toast);
 }

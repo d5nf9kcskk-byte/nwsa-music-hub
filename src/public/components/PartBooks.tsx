@@ -3,6 +3,7 @@ import type { CalendarEvent } from '../../director/types';
 import { t, useLang } from '../../shared/i18n';
 import { primaryStudent } from '../../shared/identity';
 import { partBooksOf, performsOn, myPartBook } from '../../shared/partBooks';
+import { safeHref } from '../../shared/richTextParse';
 
 /**
  * The concert's part books (#part-books) on its own page: one PDF per player
@@ -27,21 +28,21 @@ export function PartBooks({ event }: { event: CalendarEvent }) {
       <div className="pub-card pub-piece-section">
         <div className="pub-muted" style={{ fontSize: 13, marginBottom: 8 }}>{t('event.partBooksIntro')}</div>
         {mine && (
-          <a className="pub-piece-link" href={mine.url} target="_blank" rel="noreferrer" style={{ fontWeight: 800, marginTop: 0, marginBottom: 8 }}>
+          <a className="pub-piece-link" href={safeHref(mine.url)} target="_blank" rel="noreferrer" style={{ fontWeight: 800, marginTop: 0, marginBottom: 8 }}>
             ⭐ {t('event.myBook', { instrument: mine.instrument })} <ExternalLink size={12} />
           </a>
         )}
         {books.length > 0 && (
           <div className="pub-piece-parts-list">
             {books.map((b, i) => (
-              <a key={i} className="pub-piece-part-link" href={b.url} target="_blank" rel="noreferrer">
+              <a key={i} className="pub-piece-part-link" href={safeHref(b.url)} target="_blank" rel="noreferrer">
                 {b.instrument} <ExternalLink size={11} />
               </a>
             ))}
           </div>
         )}
         {folder && (
-          <a className="pub-piece-link" href={folder} target="_blank" rel="noreferrer">
+          <a className="pub-piece-link" href={safeHref(folder)} target="_blank" rel="noreferrer">
             {t('event.partBooksFolder')} <ExternalLink size={12} />
           </a>
         )}

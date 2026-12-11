@@ -199,9 +199,9 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
   const body = rows.slice(1);
   /** Where the first cell `bad` finds is: "row 4, column “Notes”". */
   const where = (isBad: (c: string, i: number) => boolean) => {
-    for (const [r, cells] of body.entries()) {
+    for (const cells of body) {
       const i = cells.findIndex((c, i) => isBad((c ?? '').trim(), i));
-      if (i >= 0) return `row ${r + 2}, column “${headers[i] || i + 1}”`;
+      if (i >= 0) return `row ${cells.line}, column “${headers[i] || i + 1}”`;
     }
     return null;
   };
@@ -254,8 +254,9 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
   const known: [name: string, said: string][] = existingNames.map(n => [n, `${n}, who is already on the roster`]);
   const emails = new Map<string, string>();
   let fromInstrument = 0;
-  body.forEach((cells, r) => {
-    const at = `Row ${r + 2}`;
+  // A row is named by its row in the spreadsheet, blank rows counted.
+  body.forEach(cells => {
+    const at = `Row ${cells.line}`;
     if (headers.every((h, i) => (cells[i] ?? '').trim().toLowerCase() === h.toLowerCase())) { out.skipped.push(`${at}: the heading row again`); return; }
     const p: ImportPerson = { name: '', status: 'Contracted', extra: {} };
     let first = '', last = '', typed = '', feeText = '', impliedMethod: PayMethod | undefined;
@@ -310,16 +311,16 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
     const key = nameKey(p.name);
     if (roster.has(key)) { out.skipped.push(`${at}: ${p.name} is already on the roster. Nothing in this row was changed.`); return; }
     if (inFile.has(key)) { out.skipped.push(`${at}: ${p.name} is already on row ${inFile.get(key)} of this file.`); return; }
-    inFile.set(key, r + 2);
+    inFile.set(key, cells.line);
     const like = known.find(([n]) => nearName(n, p.name))?.[1];
     if (like) out.notes.push(`${at}: ${p.name} looks like ${like}. If it is the same person, fix the name in the file, or they will be on the roster twice.`);
-    known.push([p.name, `${p.name} on row ${r + 2}`]);
+    known.push([p.name, `${p.name} on row ${cells.line}`]);
     const better = typed && wholeSurname(typed);
     if (better) out.notes.push(`${at}: “${typed}” will be stored as “${p.name}”. To keep the surname whole, write “${better}” in the file.`);
     if (p.email) {
       const prev = emails.get(p.email.toLowerCase());
       if (prev) out.notes.push(`${at}: ${p.name} has the same email as ${prev}. One address can sign in as only one player.`);
-      else emails.set(p.email.toLowerCase(), `${p.name} on row ${r + 2}`);
+      else emails.set(p.email.toLowerCase(), `${p.name} on row ${cells.line}`);
     }
     if (!p.section && heading) p.section = heading;
     if (!p.section && p.instrument) { p.section = p.instrument; fromInstrument++; }

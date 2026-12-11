@@ -100,3 +100,23 @@ export function markStaffDevice(): void {
 export function forgetStaffDevice(): void {
   try { storageArea('localStorage')?.removeItem(STAFF_DEVICE_KEY); } catch { /* private mode */ }
 }
+
+/**
+ * Sign-out's cache clear (audit S7). The browser can refuse it while another
+ * Hub tab still holds the database, so it is tried once more after a short
+ * wait, for a tab that was closing. False means the copy is still on this
+ * device: the caller tells the person rather than swallowing it, because
+ * after sign-out this device boots memory-only and nothing would ever clear
+ * that copy on its own.
+ */
+export async function clearCacheWithRetry(clear: () => Promise<void>, waitMs = 1500): Promise<boolean> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await clear();
+      return true;
+    } catch {
+      if (attempt === 2) return false;
+      await new Promise(resolve => { setTimeout(resolve, waitMs); });
+    }
+  }
+}

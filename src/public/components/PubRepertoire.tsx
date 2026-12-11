@@ -7,6 +7,7 @@ import { fmtMonthDay } from '../../shared/dates';
 import { cardPieces, CARD_PIECES_SHOWN } from '../../shared/studentRepertoire';
 import type { RepertoirePiece, CalendarEvent } from '../../director/types';
 import { Linkify } from '../../director/components/Linkify';
+import { safeHref } from '../../shared/richTextParse';
 
 interface Props {
   pieces: RepertoirePiece[];
@@ -68,12 +69,12 @@ export function PubRepertoire({ pieces, eventsById, studentInstrument }: Props) 
               {(myPart || partsUrl) && (
                 <div className="pub-rep-links">
                   {myPart && (
-                    <a className="pub-rep-link" href={myPart.url} target="_blank" rel="noreferrer">
+                    <a className="pub-rep-link" href={safeHref(myPart.url)} target="_blank" rel="noreferrer">
                       {t('rep.yourPart', { instrument: myPart.instrument })} <ExternalLink size={11} />
                     </a>
                   )}
                   {partsUrl && (
-                    <a className="pub-rep-link" href={partsUrl} target="_blank" rel="noreferrer">
+                    <a className="pub-rep-link" href={safeHref(partsUrl)} target="_blank" rel="noreferrer">
                       {t('rep.parts')} <ExternalLink size={11} />
                     </a>
                   )}

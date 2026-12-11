@@ -327,7 +327,9 @@ function guardTap(e: Event) {
 /** A drawer opened: a copy of it forms out of the peak melt above it, and the
  *  live drawer (real glass) is revealed under it near the end. A focus asked
  *  for while it was hidden did not land (a hidden element takes none), so
- *  once it shows, its `data-autofocus` control gets focus if nothing in it has. */
+ *  once it shows, its `data-autofocus` control gets focus if nothing in it has,
+ *  or else the drawer panel itself (the dialog useModalA11y meant to focus). */
+const PANEL = '[role="dialog"][tabindex="-1"]';
 function overlayIn(live: HTMLElement) {
   const z = getComputedStyle(live).zIndex;
   const g = copyOf(live);
@@ -339,7 +341,10 @@ function overlayIn(live: HTMLElement) {
   const shown = live.animate(REVEAL, T);
   g.animate(melt(1, 0, LAW.down), T).finished.then(() => {
     g.remove(); shown.cancel(); forming.delete(live); hiding.delete(live);
-    if (live.isConnected && !live.contains(document.activeElement)) live.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
+    if (live.isConnected && !live.contains(document.activeElement)) {
+      (live.querySelector<HTMLElement>('[data-autofocus]') ?? (live.matches(PANEL) ? live : live.querySelector<HTMLElement>(PANEL)))
+        ?.focus({ preventScroll: true });
+    }
   }, () => {});
 }
 

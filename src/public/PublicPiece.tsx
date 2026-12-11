@@ -18,6 +18,7 @@ import { t, tType, useLang } from '../shared/i18n';
 import { fmtShortDate } from '../shared/dates';
 import { cardPieces, CARD_PIECES_SHOWN, upcomingFirst } from '../shared/studentRepertoire';
 import { concertChartFor, pieceChartsFor } from '../shared/concertRosters';
+import { safeHref } from '../shared/richTextParse';
 
 export function PublicPiece() {
   useLang();
@@ -140,26 +141,26 @@ export function PublicPiece() {
         <div className="pub-card pub-piece-section">
           <div className="pub-piece-section-title">Parts</div>
           {myPart && (
-            <a className="pub-piece-link" href={myPart.url} target="_blank" rel="noreferrer" style={{ fontWeight: 800 }}>
+            <a className="pub-piece-link" href={safeHref(myPart.url)} target="_blank" rel="noreferrer" style={{ fontWeight: 800 }}>
               ⭐ My part ({myPart.instrument}) <ExternalLink size={12} />
             </a>
           )}
           {piece.partsLinks && piece.partsLinks.length > 0 && (
             <div className="pub-piece-parts-list">
               {piece.partsLinks.map((l, i) => (
-                <a key={i} className="pub-piece-part-link" href={l.url} target="_blank" rel="noreferrer">
+                <a key={i} className="pub-piece-part-link" href={safeHref(l.url)} target="_blank" rel="noreferrer">
                   {l.instrument} <ExternalLink size={11} />
                 </a>
               ))}
             </div>
           )}
           {piece.partsSharedUrl && (
-            <a className="pub-piece-link" href={piece.partsSharedUrl} target="_blank" rel="noreferrer">
+            <a className="pub-piece-link" href={safeHref(piece.partsSharedUrl)} target="_blank" rel="noreferrer">
               All parts (shared folder) <ExternalLink size={12} />
             </a>
           )}
           {!piece.partsSharedUrl && piece.partsUrl && (
-            <a className="pub-piece-link" href={piece.partsUrl} target="_blank" rel="noreferrer">
+            <a className="pub-piece-link" href={safeHref(piece.partsUrl)} target="_blank" rel="noreferrer">
               Download parts <ExternalLink size={12} />
             </a>
           )}
@@ -182,17 +183,17 @@ export function PublicPiece() {
           <div className="pub-piece-section-title">Score &amp; recordings</div>
           <div className="pub-piece-media-row">
             {piece.imslpUrl && (
-              <a className="pub-piece-media-btn" href={piece.imslpUrl} target="_blank" rel="noreferrer">
+              <a className="pub-piece-media-btn" href={safeHref(piece.imslpUrl)} target="_blank" rel="noreferrer">
                 <FileText size={14} /> Find on IMSLP
               </a>
             )}
             {piece.videoUrl && (
-              <a className="pub-piece-media-btn" href={piece.videoUrl} target="_blank" rel="noreferrer">
+              <a className="pub-piece-media-btn" href={safeHref(piece.videoUrl)} target="_blank" rel="noreferrer">
                 <Video size={14} /> Find recording
               </a>
             )}
             {piece.audioUrl && (
-              <a className="pub-piece-media-btn" href={piece.audioUrl} target="_blank" rel="noreferrer">
+              <a className="pub-piece-media-btn" href={safeHref(piece.audioUrl)} target="_blank" rel="noreferrer">
                 <Headphones size={14} /> Audio
               </a>
             )}
@@ -237,7 +238,7 @@ export function PublicPiece() {
           </div>
           {piece.programNotes && <div className="pub-piece-body"><NotesText text={piece.programNotes} /></div>}
           {piece.programNotesUrl && (
-            <a className="pub-piece-link" href={piece.programNotesUrl} target="_blank" rel="noreferrer">
+            <a className="pub-piece-link" href={safeHref(piece.programNotesUrl)} target="_blank" rel="noreferrer">
               Read full notes <ExternalLink size={12} />
             </a>
           )}

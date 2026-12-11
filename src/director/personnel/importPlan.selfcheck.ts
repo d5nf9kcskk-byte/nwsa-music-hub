@@ -201,4 +201,13 @@ const pronouns = planPersonnelImport('Name,Preferred pronouns,Preferred name\nA 
 assert(pronouns.preferredName === 'Abe' && pronouns.extra['Preferred pronouns'] === 'they/them', 'Preferred pronouns is a note, Preferred name is Goes by');
 assert(again.notes[0].startsWith('4 people have no section in the file, so their instrument is used'), `a section taken from the instrument is said: ${again.notes[0]}`);
 assert(again.people.find(p => p.name === 'Khoury, Sami')?.section === 'Flute', 'and it is the instrument');
+// A row is named by its row in the spreadsheet: blank rows count, and a
+// quoted cell over two lines is still one row.
+const gaps = planPersonnelImport('Name,Notes\r\n\r\nRania Khoury,"two\nlines"\n\n\nSami Khoury,\n,,\nRania Khoury,\n', []);
+assert(gaps.skipped.includes('Row 8: Khoury, Rania is already on row 3 of this file.'), `blank rows are counted, got: ${gaps.skipped.join('; ')}`);
+assert(planPersonnelImport('Name,Notes\n\nA B,1234567890123\n', []).refused?.includes('row 3, column “Notes”'), 'a refusal names the row past a blank one');
+// A semicolon file (how Excel saves CSV in much of Europe) reads like a comma one.
+const semi = planPersonnelImport('Name;Instrument;Email\nAda Whitlock;Violin;ada@example.org\n', []);
+assert(!semi.refused && semi.people[0]?.name === 'Whitlock, Ada' && semi.people[0].instrument === 'Violin', `a semicolon file is read, got: ${semi.refused ?? JSON.stringify(semi.people)}`);
+assert(planPersonnelImport('Name,"Notes; misc"\n"Whitlock, Ada","a; b"\n', []).people[0]?.name === 'Whitlock, Ada', 'a comma file with a semicolon in one cell stays a comma file');
 console.log('importPlan self-check: ok');

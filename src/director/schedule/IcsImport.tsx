@@ -3,6 +3,8 @@ import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
 import type { CalendarEvent } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
+import { useModalA11y } from '../../shared/useModalA11y';
+import { ORG } from '../../org';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -89,6 +91,8 @@ function veventToEvent(v: Record<string, string>): Partial<Omit<CalendarEvent, '
 export function IcsImport({ onClose }: Props) {
   const { ensembles } = useEnsembles();
   const { events: existingEvents, addEvent } = useEvents();
+  // Escape closes, and focus goes back to the button that opened it.
+  const panelRef = useModalA11y<HTMLDivElement>(onClose);
 
   const [url, setUrl] = useState('');
   const [text, setText] = useState('');
@@ -149,7 +153,7 @@ export function IcsImport({ onClose }: Props) {
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer">
+      <div className="dir-drawer" ref={panelRef} tabIndex={-1}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">Import Calendar (ICS)</span>
@@ -180,7 +184,7 @@ export function IcsImport({ onClose }: Props) {
                     inputMode="url"
                     spellCheck={false}
                   />
-                  <div className="dir-contact-note">{__ORG_PERSONNEL__ ? 'A Google calendar: go to calendar.google.com → ⋮ beside the calendar → Settings → copy "Public address in iCal format"' : 'MDC/MDCPS calendars: go to calendar.google.com → Other Calendars → ⋮ → Settings → copy "Public address in iCal format"'}</div>
+                  <div className="dir-contact-note">{`${ORG.icsImportSource ?? 'A Google calendar'}: go to calendar.google.com → ⋮ beside the calendar → Settings → copy "Public address in iCal format"`}</div>
                 </div>
               ) : (
                 <div className="dir-field">
