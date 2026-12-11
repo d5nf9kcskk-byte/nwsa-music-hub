@@ -25,6 +25,8 @@
  *   sheetEdited     Google Sheet tab registered in sheetLinks (a concert's
  *   sheetRingPass   players, Musicians, a season's Schedule), and the sheet's
  *                   edits written into the Hub (sheetPush.ts, #aiso-personnel).
+ *   equipmentTally* a concert's player, chair and stand counts, written onto
+ *                   the event for its public page (equipmentTally.ts).
  *
  * Mail the Hub sends (the invitation, "a password was just set") is a `mail`
  * doc; the Trigger Email extension (firebase.json "extensions") sends it.
@@ -33,6 +35,7 @@
  */
 import { https, firestore, runWith } from 'firebase-functions/v1';
 import { pushAll, linkChanged, ring, stamp } from './sheetPush.ts';
+import { tallyConcerts } from './equipmentTally.ts';
 import { PASS_TIMEOUT_S, doorbell, runKick } from './sheetDoorbell.ts';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
@@ -71,6 +74,12 @@ export const sheetPushPayments = rosterWrite('payments/{id}');
 export const sheetPushConcert = rosterWrite('concertPersonnel/{id}');
 // The Schedule tab (and a concert tab's date) follows the calendar.
 export const sheetPushEvents = rosterWrite('events/{id}');
+// A concert's chairs and stands follow its roster (#equipment-auto,
+// equipmentTally.ts): the count the public page shows is written here.
+export const equipmentTallyContracts = firestore.document('contracts/{id}').onWrite(() => tallyConcerts(getFirestore()));
+export const equipmentTallyPersonnel = firestore.document('personnel/{id}').onWrite(() => tallyConcerts(getFirestore()));
+export const equipmentTallyEvents = firestore.document('events/{id}').onWrite((change, ctx) =>
+  change.after.exists ? tallyConcerts(getFirestore(), ctx.params.id) : null);
 export const sheetPushLink = firestore.document('sheetLinks/{id}').onWrite((change, ctx) =>
   linkChanged(getFirestore(), ctx.params.id, change.before.data(), change.after.data()));
 

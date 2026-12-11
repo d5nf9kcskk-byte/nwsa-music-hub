@@ -28,6 +28,8 @@ import { ChangeNoteEsField } from './ChangeNoteEsField';
 import { bannerDrafterOn } from './bannerDrafterFlag';
 import { useContractTemplates } from '../hooks/useContractTemplates';
 import { dressWording } from '../personnel/contractTerms';
+import { percussionPlan, shownEquipment, tallyBasis } from '../../shared/equipment';
+import { schoolTally } from '../../shared/equipmentRoster';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. Who
 // must sit in the audience, whether a concert counts for the semester, and
@@ -247,6 +249,17 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
   // render unchecked here, and saving ANY edit would destroy that link
   // through the reverse sync. Merge is add-only and runs once per event.
   const { pieces } = useRepertoire();
+  // Equipment counts itself (#equipment-auto): a school counts the live
+  // roster here; a personnel org shows the count the server last wrote.
+  const equipmentTally = useMemo(
+    () => __ORG_PERSONNEL__ ? form.equipment?.tally : schoolTally({ id: event?.id ?? '', date: form.date, ensembleIds: form.ensembleIds }, students, overrides),
+    [form.equipment?.tally, event?.id, form.date, form.ensembleIds, students, overrides],
+  );
+  const equipmentPlan = useMemo(() => {
+    const byId = new Map(pieces.map(p => [p.id, p]));
+    return percussionPlan((form.pieceIds ?? []).map(id => byId.get(id)).filter((p): p is NonNullable<typeof p> => !!p));
+  }, [pieces, form.pieceIds]);
+  const shownEq = shownEquipment(form.equipment, equipmentTally, equipmentPlan);
   /** The works a piece chart is the personnel for — one chart can cover a
    *  whole reduced-orchestra half, so this names all of them. */
   const chartWorks = (c: SeatingChart) =>
@@ -428,6 +441,8 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
         if (eq.podium) cleaned.podium = true;
         const percussion = (eq.percussion ?? []).map(s => s.trim()).filter(Boolean);
         if (percussion.length) cleaned.percussion = percussion;
+        // The server's count, carried as loaded (#equipment-auto); never typed.
+        if (eq.tally) cleaned.tally = eq.tally;
         data.equipment = cleaned;
       }
       // #banner-drafter. Off: no write ever carries a Spanish note (the form
@@ -1054,36 +1069,49 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               </div>
               <div className="dir-section-title" style={{ margin: '6px 0 2px' }}>Equipment</div>
               <div className="dir-field-hint" style={{ marginBottom: 10 }}>
-                Shown to everyone on the public event page — chairs, stands, conductor
-                podium/stand, and the percussion battery for this concert's repertoire.
+                Shown to everyone on the public event page. Chairs, stands and
+                percussion count themselves from the roster and the program;
+                type a number to replace one.
               </div>
               <div className="dir-field-row">
-                <div className="dir-field">
-                  <label className="dir-label">Chairs</label>
-                  <input
-                    className="dir-input"
-                    type="number"
-                    min="0"
-                    value={form.equipment?.chairs ?? ''}
-                    onChange={e => set('equipment', {
-                      ...(form.equipment ?? {}),
-                      chairs: e.target.value === '' ? undefined : Number(e.target.value),
-                    })}
-                  />
-                </div>
-                <div className="dir-field">
-                  <label className="dir-label">Music stands</label>
-                  <input
-                    className="dir-input"
-                    type="number"
-                    min="0"
-                    value={form.equipment?.stands ?? ''}
-                    onChange={e => set('equipment', {
-                      ...(form.equipment ?? {}),
-                      stands: e.target.value === '' ? undefined : Number(e.target.value),
-                    })}
-                  />
-                </div>
+                {(['chairs', 'stands'] as const).map(key => {
+                  const typed = form.equipment?.[key];
+                  const auto = shownEquipment({ ...form.equipment, [key]: undefined }, equipmentTally, equipmentPlan)[key];
+                  return (
+                    <div className="dir-field" key={key}>
+                      <label className="dir-label">{key === 'chairs' ? 'Chairs' : 'Music stands'}</label>
+                      <input
+                        className="dir-input"
+                        type="number"
+                        min="0"
+                        value={typed ?? ''}
+                        placeholder={auto != null ? String(auto) : ''}
+                        onChange={e => set('equipment', {
+                          ...(form.equipment ?? {}),
+                          [key]: e.target.value === '' ? undefined : Number(e.target.value),
+                        })}
+                      />
+                      <div className="dir-field-hint" style={{ marginTop: 4 }}>
+                        {typed != null ? (
+                          <>
+                            Typed by hand{auto != null ? `; the count is ${auto}` : ''}.{' '}
+                            <button type="button" className="dir-link-btn"
+                              onClick={() => set('equipment', { ...(form.equipment ?? {}), [key]: undefined })}>
+                              Back to automatic
+                            </button>
+                          </>
+                        ) : auto != null && equipmentTally ? (
+                          <>Automatic: {auto}, {tallyBasis(equipmentTally)}
+                            {key === 'stands' && shownEq.percussion.length > 0 ? ' and the percussion stations' : ''}.</>
+                        ) : __ORG_PERSONNEL__ ? (
+                          'Counted once players are booked on this concert.'
+                        ) : (
+                          'Counted once the concert has ensembles with players.'
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
               <div className="dir-field">
                 <label className="dir-checkbox-label">
@@ -1097,20 +1125,55 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               </div>
               <div className="dir-field">
                 <label className="dir-label">Percussion</label>
-                <textarea
-                  className="dir-input"
-                  rows={5}
-                  value={(form.equipment?.percussion ?? []).join('\n')}
-                  onChange={e => set('equipment', {
-                    ...(form.equipment ?? {}),
-                    percussion: e.target.value.split('\n'),
-                  })}
-                  placeholder={'One instrument per line, e.g.\nTimpani (set of 4 drums) — 1 set\nBass drum — 1'}
-                />
-                <div className="dir-field-hint" style={{ marginTop: 4 }}>
-                  Itemize by instrument with quantities and which pieces use each.
-                  Never a percussion player count.
-                </div>
+                {form.equipment?.percussion !== undefined ? (
+                  <>
+                    <textarea
+                      className="dir-input"
+                      rows={5}
+                      value={form.equipment.percussion.join('\n')}
+                      onChange={e => set('equipment', {
+                        ...(form.equipment ?? {}),
+                        percussion: e.target.value.split('\n'),
+                      })}
+                      placeholder={'One instrument per line, e.g.\nTimpani: Finlandia\nBass drum: Finlandia, Bolero'}
+                    />
+                    <div className="dir-field-hint" style={{ marginTop: 4 }}>
+                      Typed by hand: this list replaces the one from the program.{' '}
+                      <button type="button" className="dir-link-btn"
+                        onClick={() => set('equipment', { ...(form.equipment ?? {}), percussion: undefined })}>
+                        Back to automatic
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {equipmentPlan.lines.length > 0 ? (
+                      <ul style={{ margin: '2px 0 4px', paddingLeft: 18, color: 'var(--dir-text)', fontSize: 14, lineHeight: 1.5 }}>
+                        {equipmentPlan.lines.map(line => <li key={line}>{line}</li>)}
+                      </ul>
+                    ) : equipmentPlan.unlisted.length === 0 && (
+                      <div className="dir-field-hint">
+                        {(form.pieceIds ?? []).length ? 'None of these pieces uses percussion.' : 'Comes from the program once pieces are on it.'}
+                      </div>
+                    )}
+                    {equipmentPlan.unlisted.length > 0 && (
+                      <div role="note" style={{
+                        margin: '6px 0', padding: '8px 10px', borderRadius: 'var(--dir-radius-sm)',
+                        background: 'var(--dir-late-bg)', border: '1px solid var(--dir-late)', color: 'var(--dir-text)', fontSize: 13,
+                      }}>
+                        Percussion not listed yet for {equipmentPlan.unlisted.join(', ')}. Add it on the piece in
+                        Repertoire; the public page says it is missing until then.
+                      </div>
+                    )}
+                    <div className="dir-field-hint" style={{ marginTop: 4 }}>
+                      From each piece's own percussion list in Repertoire.{' '}
+                      <button type="button" className="dir-link-btn"
+                        onClick={() => set('equipment', { ...(form.equipment ?? {}), percussion: [...equipmentPlan.lines] })}>
+                        Type my own list
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
               <div className="dir-field">
                 <label className="dir-label">Our slot</label>
