@@ -42,9 +42,13 @@ export function initKeyboardViewport() {
     if (shrunk) {
       root.setProperty('--vv-top', `${vv.offsetTop}px`);
       root.setProperty('--vv-h', `${vv.height}px`);
+      // Safari (iOS 26+) draws page content below the visible box, behind
+      // its floating address bar; overlays run this far past it to cover it.
+      root.setProperty('--vv-pad', '200px');
     } else if (on) {
       root.removeProperty('--vv-top');
       root.removeProperty('--vv-h');
+      root.removeProperty('--vv-pad');
     }
     const opened = shrunk && !on;
     on = shrunk;

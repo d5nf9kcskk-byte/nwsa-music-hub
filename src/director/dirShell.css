@@ -154,8 +154,8 @@
   }
   .dir-drawer {
     width: min(540px, 92vw);
-    height: var(--vv-h, 100dvh);
-    max-height: var(--vv-h, 100dvh);
+    height: calc(var(--vv-h, 100dvh) + var(--vv-pad, 0px));
+    max-height: calc(var(--vv-h, 100dvh) + var(--vv-pad, 0px));
     border-radius: 0;
     animation: dir-slide-in-right 0.18s ease-out;
   }
@@ -189,8 +189,8 @@
 .dir-drawer-overlay.dir-drawer-full .dir-drawer {
   width: 100%;
   max-width: none;
-  height: var(--vv-h, 100dvh);
-  max-height: var(--vv-h, 100dvh);
+  height: calc(var(--vv-h, 100dvh) + var(--vv-pad, 0px));
+  max-height: calc(var(--vv-h, 100dvh) + var(--vv-pad, 0px));
   border-radius: 0;
   padding-top: env(safe-area-inset-top);
   animation: dir-fade-in 0.15s ease-out;

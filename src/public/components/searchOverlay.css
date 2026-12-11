@@ -8,7 +8,7 @@
   top: var(--vv-top, 0px);
   left: 0;
   right: 0;
-  height: var(--vv-h, 100%);
+  height: calc(var(--vv-h, 100%) + var(--vv-pad, 0px));
   z-index: 400;
   background: rgba(0, 0, 0, 0.45);
   display: flex;
@@ -18,7 +18,8 @@
 
 .pub-search-panel {
   width: 100%;
-  height: var(--vv-h, 100dvh);
+  height: calc(var(--vv-h, 100dvh) + var(--vv-pad, 0px));
+  padding-bottom: var(--vv-pad, 0px);
   background: var(--pub-bg);
   display: flex;
   flex-direction: column;
@@ -30,6 +31,7 @@
   .pub-search-panel {
     max-width: 560px;
     height: auto;
+    padding-bottom: 0;
     max-height: 76dvh;
     border: 1px solid var(--pub-border);
     border-radius: var(--pub-radius);
