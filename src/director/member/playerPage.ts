@@ -1,5 +1,5 @@
 import { formatDate, formatTime, formatTimeRange, toDateStr } from '../utils';
-import { contractTotalCents, formatCents, paidCents, payState } from '../personnel/contractMoney';
+import { contractTotalCents, formatCents, isFlatFee, paidCents, payState } from '../personnel/contractMoney';
 import { seatLabel } from '../personnel/personnelOrder';
 import { contractCalls } from '../personnel/concertRoster';
 import type { CalendarEvent, Contract, Payment, Personnel } from '../types';
@@ -208,10 +208,48 @@ function payWords(c: Contract, payments: Pick<Payment, 'amountCents' | 'paidOn'>
 export function feeWords(c: Pick<Contract, 'baseRateCents' | 'baseRateBasis' | 'baseRateQuantity' | 'lineItems'>): { label: string; note?: string } | null {
   const total = contractTotalCents(c);
   if (total == null || total <= 0) return null;
-  const flat = c.baseRateBasis === 'flat' && (c.lineItems ?? []).every(li => li.basis === 'flat' || li.basis === 'one-time');
-  return flat
+  return isFlatFee(c)
     ? { label: `Fee ${money(total)}` }
     : { label: `Estimated total ${money(total)}`, note: 'Final pay depends on the rehearsals and concerts you play.' };
+}
+
+/** The contract card shows the compensation table (the staff sheet's own,
+ *  CompensationTable) in place of the fee line when the table explains
+ *  something: a rate times a count, or an extra such as doubling or
+ *  cartage. A plain flat fee stays one line. */
+export const feeBreakdown = (c: Pick<Contract, 'baseRateBasis' | 'lineItems'>): boolean =>
+  c.baseRateBasis !== 'flat' || (c.lineItems ?? []).length > 0;
+
+/** What My parts says on one program piece (the review: "not posted yet",
+ *  "I sit this one out" and "wrong chair" all looked the same: nothing).
+ *  'parts': the player's to open. 'unposted': no part is posted for anyone.
+ *  'notYours': parts are posted and none is for this chair. Never "tacet": a
+ *  player with no part may sit the piece out or may hold the wrong chair, and
+ *  only the office knows which. `mine` = how many of its parts are theirs
+ *  (pieceParts / partsForPlayer, never a second matcher). A score alone is
+ *  no part. */
+export function pieceState(piece: { memberParts?: readonly { role: string }[] }, mine: number): 'parts' | 'unposted' | 'notYours' {
+  if (mine > 0) return 'parts';
+  return piece.memberParts?.some(m => m.role === 'part') ? 'notYours' : 'unposted';
+}
+/** The words for each; 'notYours' goes on with a link to the office thread. */
+export const PIECE_WORDS = { unposted: 'Parts not posted yet.', notYours: 'No part for your chair on this piece.' } as const;
+/** The Program card's chip for each, the same three answers. */
+export const PROGRAM_CHIP = { parts: 'Your part is up', unposted: 'Parts not posted yet', notYours: 'No part for your chair' } as const;
+
+/** Every section a player plays in on their coming calls (#messages): the
+ *  roster's, a section a concert seats them in for that concert only
+ *  (#concert-chair, `chairs`), and each one they double in (#doubling,
+ *  `seats`), once each, roster's first. `callIds`: their live calls. */
+export function playerSections(
+  person: Pick<Personnel, 'section'> | null | undefined,
+  view: { chairs?: readonly { eventId: string; section?: string }[]; seats?: readonly { eventId: string; section: string }[] } | null | undefined,
+  callIds: readonly string[],
+): string[] {
+  const on = (x: { eventId: string }) => callIds.includes(x.eventId);
+  const all = [person?.section ?? '', ...(view?.chairs ?? []).filter(on).map(c => c.section ?? ''), ...(view?.seats ?? []).filter(on).map(s => s.section)];
+  const seen = new Set<string>();
+  return all.map(s => s.trim()).filter(s => s && !seen.has(s.toLowerCase()) && seen.add(s.toLowerCase()));
 }
 
 /** The concerts a contract names, among the events the page holds, by date. */

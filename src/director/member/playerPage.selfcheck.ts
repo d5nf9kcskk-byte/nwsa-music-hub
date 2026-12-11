@@ -21,6 +21,7 @@ import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
+  feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections,
 } from './playerPage';
 import { calledIds } from '../personnel/personnelOrder';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
@@ -149,6 +150,17 @@ check(feeWords(k('Signed', { lineItems: [{ id: 'l', type: 'cartage', amountCents
 }
 check(feeWords(k('Signed', { baseRateCents: 0 })) === null && feeWords(k('Signed', { baseRateCents: -100 })) === null, 'no fee line for a $0 or negative total');
 check(feeWords(k('Signed', { baseRateBasis: 'per-service', baseRateQuantity: undefined })) === null, 'no fee line when the total is unknown');
+// The card shows how it adds up (the staff sheet's CompensationTable) when
+// the table says more than the one line: a rate times a count, or an extra.
+check(!feeBreakdown(k('Signed')), 'a plain flat fee stays one line');
+check(feeBreakdown(k('Signed', { baseRateBasis: 'per-service', baseRateQuantity: 4 })), 'a per-service fee shows rate × count');
+check(feeBreakdown(k('Signed', { lineItems: [{ id: 'l', type: 'Cartage', amountCents: 5000, basis: 'one-time' }] } as Partial<Contract>)), 'a fee with cartage or doubling shows each line');
+{
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  check(/\{fee && \(feeBreakdown\(c\) \? <CompensationTable contract=\{c\} \/> : <div style=\{\{ fontSize: 'var\(--m-15\)', marginTop: 6 \}\}>\{fee\.label\}<\/div>\)\}/.test(app)
+    && /\{fee\?\.note && <div style=\{muted\}>\{fee\.note\}<\/div>\}/.test(app),
+    'the contract card draws the breakdown from the projected contract it holds (memberHome), with the estimate\'s note under it');
+}
 
 // ── Contract cards: headed by their concert and date, newest first, a
 // cancelled one last ──
@@ -192,6 +204,60 @@ check(/return pieceParts\(view, p, on\)/.test(app) && /parts: partsOn\(p, calls\
   'My parts asks pieceParts (partAllowed\'s rule) over every call, and nothing of its own');
 check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, partsOn\(p, \[c\]\)\]\)\)\)/.test(app) && /const program = concertPieces\(pieces, c\);/.test(app),
   'a concert\'s part book asks pieceParts for that concert alone (a part change governs its own concert)');
+
+// ── Every program piece has a row in My parts, and says why it has no part
+// (the review: "not posted yet", "I sit this one out" and "wrong chair" all
+// looked the same). Never "tacet": only the office knows which it is. ──
+{
+  const part = (label: string, role = 'part') => ({ label, role });
+  check(pieceState({ memberParts: [part('Flute 1')] }, 1) === 'parts', 'a piece with the player\'s part offers it');
+  check(pieceState({}, 0) === 'unposted' && pieceState({ memberParts: [] }, 0) === 'unposted', 'a piece with nothing posted says parts are not posted yet');
+  check(pieceState({ memberParts: [part('Full score', 'score')] }, 0) === 'unposted', 'a score alone is no part posted');
+  check(pieceState({ memberParts: [part('Flute 1'), part('Oboe 1')] }, 0) === 'notYours', 'parts posted and none for this chair says so');
+  const words = [...Object.values(PIECE_WORDS), ...Object.values(PROGRAM_CHIP)].join(' ');
+  check(!/tacet|sit out|don't play|do not play/i.test(words) && !/[—–]/.test(words), `no state guesses that the player sits the piece out, and no dashes (${words})`);
+  check(/\.filter\(x => x\.parts\.length \|\| \(rank\.has\(x\.piece\.id\) && !x\.piece\.tacet\)\)/.test(app),
+    'My parts lists every piece on the coming calls\' programs (a tacet placeholder is not repertoire), not only those with a part');
+  check(/const state = pieceState\(piece, parts\.length\);/.test(app)
+    && /\{state === 'unposted' && <p className="dir-member-piece-state">\{PIECE_WORDS\.unposted\}<\/p>\}/.test(app)
+    && /\{PIECE_WORDS\.notYours\} If you play it, ask the office in <a href="#m-office" onClick=\{e => jump\(e, 'm-office'\)\}>Messages<\/a>\./.test(app),
+    'a piece with no part says why, and a wrong chair links to the office thread');
+  check(/\{parts\.length > 0 && <div className="dir-member-parts">/.test(app), 'the parts column shows only when there are parts');
+  check(/<span style=\{quietChip\}>\{PROGRAM_CHIP\[pieceState\(p, partsOn\(p, \[concert\]\)\.length\)\]\}<\/span>/.test(app), 'the Program card gives the same three answers, per concert');
+  // The staff player card lists the rest of the concert's program the same way.
+  const card = readFileSync(new URL('../personnel/PlayerCard.tsx', import.meta.url), 'utf8');
+  const mgr = readFileSync(new URL('../personnel/PersonnelManager.tsx', import.meta.url), 'utf8');
+  check(/const unheld = props\.program\.filter\(p => !props\.parts\.some\(x => x\.pieceId === p\.id\)\);/.test(card) && /pieceState\(p, 0\) === 'unposted'/.test(card)
+    && /program=\{concert \? concertPieces\(pieces, concert\)\.filter\(p => !p\.tacet\) : \[\]\}/.test(mgr),
+    'the staff card\'s Parts tab lists the program pieces that give them no part, and why');
+}
+
+// ── A piece's notes for players (bowings, cuts) under it in My parts ──
+check(/\{piece\.notes\?\.trim\(\) && \(\s*<div className="dir-member-piece-notes"><ClampedText lines=\{2\} moreLabel="More" lessLabel="Less"><NotesText text=\{piece\.notes\} \/><\/ClampedText><\/div>/.test(app)
+  && /\.dir-member-piece-notes \{ flex-basis: 100%;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
+  'a piece\'s notes show under it, the row\'s full width, two lines then More');
+{
+  const rep = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
+  check(/\{__ORG_PERSONNEL__ \? 'Notes for players' : 'Director notes'\}/.test(rep) && /Players read these under the piece in My parts on their page\./.test(rep),
+    'the Repertoire form tells a personnel org where players read the notes; the school\'s words stay');
+}
+
+// ── A doubler gets every section's chat link (#messages) ──
+{
+  const calls = ['k1', 'r1'];
+  const person = { section: 'Flute' };
+  const view = {
+    chairs: [{ eventId: 'k1', section: 'Flute 2' }, { eventId: 'old', section: 'Oboe' }],
+    seats: [{ eventId: 'k1', section: 'Piccolo' }, { eventId: 'r1', section: 'piccolo' }, { eventId: 'gone', section: 'Alto Flute' }],
+  };
+  const got = playerSections(person, view, calls).join();
+  check(got === 'Flute,Flute 2,Piccolo', `the roster's section, a concert's own chair and a doubled seat, once each, on live calls only (got ${got})`);
+  check(playerSections(null, null, []).length === 0 && playerSections({ section: ' ' }, { chairs: [{ eventId: 'k1' }] }, ['k1']).length === 0, 'no section, no chat');
+  check(/sections=\{playerSections\(person, view, calls\.map\(e => e\.id\)\)\}/.test(app), 'the page hands Messages every section, over its live calls');
+  const msgs = readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8');
+  check(/const chats = sections\s*\.map\(section =>/.test(msgs) && /\{chats\.map\(c => \(\s*<a key=\{c\.section\}[^>]*href=\{c\.link\}[^>]*>Join the \{c\.section\} chat<\/a>/.test(msgs) && !/\bsection: string\b/.test(msgs.slice(0, msgs.indexOf('}) {'))),
+    'Messages shows one chat link per section, each named by its section');
+}
 check(/const \{ today, now: nowAt \} = orgClock\(ORG\.timezone\);/.test(app) && !/todayStr|toTimeString|new Date\(\)\.get(Hours|Minutes)/.test(app)
   && /import \{ isOver,[^}]*\} from '\.\.\/\.\.\/shared\/memberView';/.test(readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8')),
   'the page keeps the org\'s clock (orgClock) and memberPart\'s isOver, as the guard does');

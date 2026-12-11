@@ -564,6 +564,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           saidYes={saidYes.has(open.id)}
           sections={sectionNames}
           parts={concert ? partsFor(pieces, concert, playerSeats(led.people.find(p => p.id === open.id) ?? open, led.doubles.filter(d => d.personnelId === open.id)), { holders: cdoc?.partHolders, personnelId: open.id }) : []}
+          program={concert ? concertPieces(pieces, concert).filter(p => !p.tacet) : []}
           concertSeat={(led.people.find(p => p.id === open.id) ?? open).seat}
           concertChair={concertChair}
           onUsualChair={() => { if (concert) void setConcertChair(concert.id, open.id, null); }}

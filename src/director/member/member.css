@@ -227,6 +227,14 @@
 .dir-member-calls { margin: 0 0 6px; padding-left: 20px; font-size: var(--m-15); line-height: 1.5; }
 /* The office's posts (#office-posts): the body, then its links and files. */
 .dir-member-post-body { margin-top: 4px; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
+/* A piece's notes for players under it in My parts, and why it has no part. */
+.dir-member-piece-notes { flex-basis: 100%; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
+.dir-member-piece-state { margin: 4px 0 0; font-size: var(--m-15); }
+.dir-member-piece-state a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+/* "More" under a clamped note or post: the page's size, and a target a finger can hit. */
+.dir-member .clamped-text-toggle { font-size: var(--m-15); min-height: 44px; }
+/* The contract's money, line by line (the staff sheet's CompensationTable). */
+.dir-member .contract-comp { font-size: var(--m-15); }
 .dir-member-post-links { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: var(--m-15); }
 .dir-member-post-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 /* 16px or larger, or an iPhone zooms the page when a box is tapped. */

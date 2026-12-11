@@ -841,7 +841,7 @@ function RepertoireForm({
             <label className="dir-label">{__ORG_PERSONNEL__ ? 'Notes for players' : 'Director notes'}</label>
             {__ORG_PERSONNEL__ ? <>
               <RichTextArea value={notes} onChange={setNotes} rows={2} placeholder="Edition, cuts, bowings, etc." />
-              <div className="dir-field-hint">Every player can read these.</div>
+              <div className="dir-field-hint">Players read these under the piece in My parts on their page.</div>
             </> : <RichTextArea value={notes} onChange={setNotes} rows={2} placeholder="Edition, cuts, bowings, etc." />}
           </div>
 

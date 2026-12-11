@@ -19,7 +19,7 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
-import { ContractPrintSheet, PaymentsSection } from './ContractSheet.tsx';
+import { CompensationTable, ContractPrintSheet, PaymentsSection } from './ContractSheet.tsx';
 import { PayTab, PlayerCard, type PlayerCardProps } from './PlayerCard.tsx';
 import { markPaidQuestion, noPaymentNote, removePaymentQuestion, takesPayment } from './contractMoney.ts';
 import { BLANK, STARTER_TEMPLATES, contractQuestion, dressWording, needsAgreement, resolveContractTokens, signedAtText, termText } from './contractTerms.ts';
@@ -28,7 +28,7 @@ import { byScoreSectionSeat, byWhen, defaultService, deletedServiceIds, sectionI
 // The sheet stamps the org's own name; resolve the expected text with the
 // same one rather than a literal, so this check is org-agnostic.
 import { ORG } from '../../org/index.ts';
-import { MEMBER_CONTRACT_KEYS } from '../../shared/memberView.ts';
+import { MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, memberView } from '../../shared/memberView.ts';
 import { contractCalls } from './concertRoster.ts';
 import { titleText } from '../../shared/printPopup.ts';
 
@@ -250,6 +250,35 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   assert(sent.includes('Signature Date') && !sent.includes('Signed ·'), 'a Sent copy leaves the signature line and a Date blank open');
 }
 
+// ── The player's contract card shows how the money adds up (CONTRACT-11):
+// the staff sheet's own CompensationTable, drawn from what memberHome sends
+// (memberView), never from a wider read. An agreed flat sum is a "Total";
+// anything per service an "Estimated total". No dashes. ──
+{
+  const asPlayer = (c: Contract) => memberView(c.personnelId, undefined, undefined, [{ id: c.id, data: { ...c, notes: 'INTERNAL NOTE' } as unknown as Record<string, unknown> }], [])
+    .contracts[0] as unknown as Contract;
+  const table = (c: Contract) => textOf(renderToStaticMarkup(<CompensationTable contract={asPlayer(c)} />));
+  const per = table({ ...BASE, status: 'Signed', position: 'Section', baseRateCents: 11000, baseRateQuantity: 4,
+    lineItems: [{ id: 'd', type: 'Doubling', label: 'Piccolo', amountCents: 2000, basis: 'per-service', quantity: 4 }] });
+  assert(per.includes('Base: Section $110.00/service × 4 $440.00') && per.includes('Doubling: Piccolo $20.00/service × 4 $80.00') && per.includes('Estimated total $520.00'),
+    `rate × count and each extra, from the projected contract, got: ${per}`);
+  const flat = table({ ...BASE, status: 'Signed', position: 'Section', baseRateCents: 250000, baseRateBasis: 'flat', baseRateQuantity: undefined,
+    lineItems: [{ id: 'c', type: 'Cartage', label: 'Harp', amountCents: 7500, basis: 'one-time' }] });
+  assert(flat.includes('Cartage: Harp $75.00') && /Total \$2,575\.00$/.test(flat) && !flat.includes('Estimated'), `an agreed flat sum is a Total, got: ${flat}`);
+  const unknown = table({ ...BASE, status: 'Signed', baseRateQuantity: undefined });
+  assert(unknown.includes('Not set') && unknown.endsWith('Estimated total Not set'), `a count not set yet says so, got: ${unknown}`);
+  for (const t of [per, flat, unknown]) {
+    assert(!/[—–]/.test(t) && !t.includes('INTERNAL NOTE'), `the table has no dashes and nothing the projection drops, got: ${t}`);
+  }
+  // Every field the table reads is one the projection carries.
+  const sheetSrc = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
+  const body = sheetSrc.slice(sheetSrc.indexOf('export function CompensationTable('), sheetSrc.indexOf('\n}\n', sheetSrc.indexOf('export function CompensationTable(')));
+  const read = [...new Set([...body.matchAll(/\bc\.(\w+)/g)].map(m => m[1]))];
+  const lineRead = [...new Set([...body.matchAll(/\bli\.(\w+)/g)].map(m => m[1]))];
+  assert(read.length > 3 && read.every(k => (MEMBER_CONTRACT_KEYS as readonly string[]).includes(k)), `the table reads only projected contract fields (${read.join()})`);
+  assert(lineRead.length > 3 && lineRead.every(k => (MEMBER_LINE_ITEM_KEYS as readonly string[]).includes(k)), `the table reads only projected line fields (${lineRead.join()})`);
+}
+
 // ── The attendance sheet's order and person line (personnelOrder.ts) ─────
 {
   const p = (name: string, instrument: string, section: string, seat?: number) =>
@@ -392,7 +421,7 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
   const noop = () => {};
   const card = (concertChair?: { section: string; seat?: number }) => textOf(renderToStaticMarkup(
     <PlayerCard {...({ person: { id: 'p1', name: 'Chen, Grace', section: 'Flute', seat: 1, status: 'Contracted' }, contact: null, signIns: [], office: true,
-      concert: { id: 'e1', date: '2027-01-03', title: 'Winter' }, contract: null, contracts: [], payments: [], extraSeats: [], parts: [], principalOf: [], sections: ['Flute', 'Piccolo'],
+      concert: { id: 'e1', date: '2027-01-03', title: 'Winter' }, contract: null, contracts: [], payments: [], extraSeats: [], parts: [], program: [], principalOf: [], sections: ['Flute', 'Piccolo'],
       partChanges: 0, eventTitle: () => undefined, reachNote: () => null, concertChair, onUsualChair: noop, onConcertChair: noop, onClose: noop } as unknown as PlayerCardProps)} />));
   const here = card({ section: 'Piccolo', seat: 2 });
   assert(/Section on this concert/.test(here) && /Chair on this concert/.test(here) && /These two change this concert only\. Their usual chair stays Flute, chair 1 ?\./.test(here),
