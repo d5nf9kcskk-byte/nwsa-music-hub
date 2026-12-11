@@ -8,7 +8,7 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2 } from 'lucide-react';
+import { LogOut, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -17,6 +17,7 @@ import { useSignupForms } from '../hooks/useSignups';
 import { useAnnouncements, useMinuteTick, visibleAnnouncements } from '../hooks/useAnnouncements';
 import { useMyRequests } from '../hooks/useMemberRequests';
 import { ClampedText } from '../../shared/ClampedText';
+import { useModalA11y } from '../../shared/useModalA11y';
 import { fmtMonthDay } from '../../shared/dates';
 import { announcementDownloads, announcementPictures } from '../../shared/announcementMedia';
 import { formPath } from '../../shared/formLink';
@@ -25,7 +26,7 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
-import { clearParts, deletePart, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
+import { clearParts, deletePart, getPart, isUpdated, openingLabel, partFileName, listParts, putPart, readPart, type StoredPart } from './partStore';
 import { calledIds } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
@@ -78,7 +79,29 @@ import { useSystemDark } from '../../public/theme';
  * card's, and opening it fetches the new one.
  */
 
-const PartReader = lazy(() => import('./PartReader'));
+/** The reader's own file did not load (no signal at the venue, or an update
+ *  mid-way): its plain message, never the crash screen. A failed load stays
+ *  failed until the page reloads, so Try again reloads the app. */
+function ReaderUnavailable({ title, onClose }: { title: string; onClose: () => void }) {
+  const panel = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  return (
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader">
+      <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
+        <button data-autofocus onClick={onClose} aria-label="Close the part" title="Close"
+          style={{ minWidth: 44, minHeight: 44, display: 'grid', placeItems: 'center', background: 'transparent', border: 0, borderRadius: 8, color: 'inherit', cursor: 'pointer' }}>
+          <X size={22} />
+        </button>
+        <div className="dir-part-reader-title">{title}</div>
+      </header>
+      <div className="dir-part-reader-failed">
+        <p>This part will not open here. Try again reloads the app, then open the part again.</p>
+        <div><button type="button" className="dir-tool-btn" style={{ minHeight: 44, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 }} onClick={() => location.reload()}>Try again</button></div>
+      </div>
+    </div>
+  );
+}
+
+const PartReader = lazy(() => import('./PartReader').catch(() => ({ default: ReaderUnavailable })));
 
 /** `opener`: the part's button, which takes focus back when the reader closes. */
 type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement };
@@ -210,6 +233,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const callsReady = !!view && !eventsLoading;
   const partsReady = callsReady && !piecesLoading;
   const [opening, setOpening] = useState('');
+  // The share of the part downloaded so far, while it comes in (readPart).
+  const [progress, setProgress] = useState<number | undefined>();
   // Shown where the player tapped: the Next call card ('top') or My parts.
   const [partError, setPartError] = useState<{ text: string; at: Where } | null>(null);
   const [reading, setReading] = useState<Reading | null>(null);
@@ -319,6 +344,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
     } finally {
       setOpening('');
+      setProgress(undefined);
     }
   }
 
@@ -338,7 +364,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       // The Hub answered: its own words, never "check your internet". A 4xx
       // refuses; a 5xx still lets a kept copy open (partAnswerError).
       if (!res.ok) throw partAnswerError(res.status, await res.json().catch(() => null));
-      return new Uint8Array(await res.arrayBuffer());
+      return readPart(res, setProgress);
     }
     if (import.meta.env.VITE_FIXTURES) {
       // The fixture's sample stands in for Storage, so it needs "the network" too.
@@ -377,6 +403,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       }
     } finally {
       setOpening('');
+      setProgress(undefined);
     }
   }
 
@@ -718,7 +745,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       <div className="dir-member-tonight-parts" aria-label="Your parts for today">
                         {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
                           <button key={part.path} className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'top', e.currentTarget); }} disabled={opening === part.path}>
-                            <FileMusic size={16} aria-hidden /> {opening === part.path ? 'Opening…' : `${piece.title}: ${part.label}`}
+                            <FileMusic size={16} aria-hidden /> {opening === part.path ? openingLabel(progress) : `${piece.title}: ${part.label}`}
                             {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
                             {partChips(part, false)}
                           </button>
@@ -814,7 +841,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                           <Fragment key={part.path}>
                             {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 'var(--m-13)' }}>Also on {part.also}</div>}
                             <button className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'list', e.currentTarget); }} disabled={opening === part.path}>
-                              <FileMusic size={16} aria-hidden /> {opening === part.path ? 'Opening…' : part.label}
+                              <FileMusic size={16} aria-hidden /> {opening === part.path ? openingLabel(progress) : part.label}
                               {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
                               {partChips(part, changed && !part.assigned && !part.also)}
                             </button>
@@ -846,7 +873,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         <div className="dir-member-row-title">{p.pieceTitle}</div>
                         <div className="dir-member-parts">
                           <button className="dir-tool-btn" onClick={e => { void openPart(p, p.pieceTitle, 'list', e.currentTarget); }} disabled={opening === p.path}>
-                            <FileMusic size={16} aria-hidden /> {opening === p.path ? 'Opening…' : p.label}
+                            <FileMusic size={16} aria-hidden /> {opening === p.path ? openingLabel(progress) : p.label}
                             {gone && <span style={quietChip}>No longer posted</span>}
                           </button>
                           {gone && <button className="dir-tool-btn" onClick={() => { void removeSaved(p); }}>Remove from this device</button>}
