@@ -105,7 +105,10 @@ const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
 check(/calledIds\(contracts, e, events\)/.test(app), 'MemberApp passes the events to calledIds (rehearsals of a concert-only contract)');
 // ── My parts is the memberPart guard's own answer (#parts-guard): the same
 // pieceParts over the same calls, in the same events window ──
-check(/parts: pieceParts\(view, p, calls\)/.test(app) && !/partsForPlayer|concertSeats|playerSeats/.test(app), 'My parts asks pieceParts (partAllowed\'s rule) and nothing of its own');
+check(/return pieceParts\(view, p, on\)/.test(app) && /parts: partsOn\(p, calls\)/.test(app) && !/partsForPlayer|concertSeats|playerSeats/.test(app),
+  'My parts asks pieceParts (partAllowed\'s rule) over every call, and nothing of its own');
+check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, partsOn\(p, \[c\]\)\]\)\)\)/.test(app) && /const program = concertPieces\(pieces, c\);/.test(app),
+  'a concert\'s part book asks pieceParts for that concert alone (a part change governs its own concert)');
 check(/const until = useMemo\(\(\) => callsUntil\(today\), \[today\]\);/.test(app) && /useEvents\(\{ from: today, to: until \}\)/.test(app), 'the page reads its calls in callsUntil\'s window, as memberPart does');
 
 // ── "I accept" (#contract-accept): the page sends what it showed, and a

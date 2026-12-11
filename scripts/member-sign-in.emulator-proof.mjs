@@ -24,7 +24,8 @@
  *     its HTTP wrapper) hands a player their own chair's part and refuses
  *     another chair's, following a part change and a principal ticked on the
  *     concert as the player's page does, and only for a piece on a concert
- *     their contract calls them to; a visitor reads nothing;
+ *     their contract calls them to (linked from either side), a part change
+ *     governing its own concert only; a visitor reads nothing;
  *   • a password on a STAFF entry is never honoured, and the password steps
  *     never mail a staff address; a password account the server did not bind
  *     is refused;
@@ -241,7 +242,23 @@ const otherPart = async () => (await servePart(adminDb, bucket, 'p1', 'members/p
 say(await otherPart() === 403, 'memberPart refuses the player\'s own chair (Violins I) on a piece only on a concert they are not called to');
 await adminDb.doc('contracts/c2').set({ personnelId: 'p1', category: 'chair', status: 'Sent', eventIds: ['e2'] });
 say(await otherPart() === 200, 'and hands it over once a contract calls them to that concert');
+// A piece is on a concert when EITHER side links them.
+await adminDb.doc('events/e2').update({ pieceIds: [] });
+say(await otherPart() === 200, 'linked from the piece side only (its eventIds): served');
+await adminDb.doc('events/e2').update({ pieceIds: ['other-piece'] });
+await adminDb.doc('repertoire/other-piece').update({ eventIds: [] });
+say(await otherPart() === 200, 'linked from the program side only (the concert\'s pieceIds): served');
+await adminDb.doc('repertoire/other-piece').update({ eventIds: ['e2'] });
+// A part change governs ONE concert: Violins I given to someone else on the
+// winter concert only stays Ana's for the spring concert.
+const demoV1 = async () => (await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf', TODAY)).status;
+await adminDb.doc('events/e2').update({ pieceIds: ['other-piece', 'demo-piece'] });
+await adminDb.doc('concertPersonnel/e1').set({ partHolders: [{ pieceId: 'demo-piece', label: 'Violins I', personnelIds: ['p9'] }] });
+say(await demoV1() === 200, 'Violins I, given to someone else on the winter concert only, is still served for the spring concert');
 await adminDb.doc('contracts/c2').delete();
+say(await demoV1() === 403, 'and refused once only the winter concert calls her');
+await adminDb.doc('concertPersonnel/e1').delete();
+await adminDb.doc('events/e2').update({ pieceIds: ['other-piece'] });
 say((await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf', '2027-01-03')).status === 403, 'a concert already over gives no part');
 // A principal ticked on the concert (#section-principal): Flute 2 leads, so the
 // usual Flute 1 sits in chair 2 there. memberPart must agree with the page.

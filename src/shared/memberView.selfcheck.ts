@@ -228,7 +228,11 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   const dbl = { ...fl2, seats: [{ eventId: 'e2', section: 'Piccolo', seat: 1 }] };
   check(ok(dbl, 'Piccolo', ['e1', 'e2']) && !ok(dbl, 'Piccolo', ['e1']), 'a doubled seat counts only on a concert the piece is on');
   const away = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Flute 2', mine: false }] };
-  check(!ok(away, 'Flute 2', ['e1']) && !ok(away, 'Flute 2', ['e1', 'e3']), 'a part taken away on a call of the piece is refused, as the page lists it (one rule: pieceParts)');
+  check(!ok(away, 'Flute 2', ['e1']) && ok(away, 'Flute 2', ['e1', 'e3']), 'a part taken away on its only concert is refused; kept where it is still theirs');
+  // A part change governs ONE concert: taken on A only, it is still listed (the page) and served (the guard) for B.
+  const listed = (calls: PartCall[]) => pieceParts(away, piece, calls).map(x => x.part.label).join();
+  check(listed(on('pc', 'e1', 'e3')) === 'Flute 2' && ok(away, 'Flute 2', ['e3', 'e1']) && listed(on('pc', 'e1')) === '',
+    'taken on concert A only: still listed and served for concert B, and not for A alone (A\'s book)');
   const given = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Oboe 1', mine: true }] };
   check(ok(given, 'Oboe 1', ['e1']), 'a part given to them by a part change is theirs');
   // The guard asks the same matcher as the page: the review's books are refused to the wrong player.
@@ -304,7 +308,13 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(!may([]), 'called to nothing: refused');
   check(!may([{ id: 'e1', type: 'Concert', status: 'Cancelled', pieceIds: ['pc'] }]), 'a cancelled call gives nothing');
   check(may([{ id: 'r1', type: 'Rehearsal', pieceIds: ['pc'] }]), 'a called rehearsal of the piece (a concert\'s lead-up) gives the roster seat\'s part');
-  check(!may(on('other', 'e1'), { eventIds: ['e1'] }), 'a piece linked to a called concert but not on its program: refused, as the page lists nothing');
+  // A piece is on a concert when EITHER side links them, as the Program section reads it.
+  const linkedOnly = { id: 'e1', type: 'Concert', pieceIds: ['other'] };
+  check(may([linkedOnly], { eventIds: ['e1'] }) && pieceParts(fl2, { ...piece, eventIds: ['e1'] }, [linkedOnly]).length === 1,
+    'linked from the piece\'s side only (its eventIds): served and listed');
+  check(may(on('pc', 'e1'), { eventIds: [] }) && pieceParts(fl2, piece, on('pc', 'e1')).length === 1, 'linked from the program side only (pieceIds): served and listed');
+  check(!may([linkedOnly], { eventIds: ['e9'] }) && pieceParts(fl2, { ...piece, eventIds: ['e9'] }, [linkedOnly]).length === 0,
+    'linked to a concert they are not called to: refused and not listed');
   check(may(on('other', 'e1').concat(on('pc', 'e2'))), 'one called concert with it is enough');
   check(pieceParts(null, piece, on('pc', 'e1')).length === 0, 'no view yet: no parts');
   check(callsUntil('2026-12-11') === '2027-06-09' && callsUntil('2027-03-01') === '2027-08-28', 'the window is today plus 180 days');

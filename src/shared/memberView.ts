@@ -352,30 +352,38 @@ export function callsUntil(today: string): string {
  * page never lists a part the guard refuses and the guard never serves one the
  * page does not list. `calls` are the services the player is CALLED to
  * (`calledIds`, given the events, so a concert's rehearsals count) from today
- * on; a cancelled one gives nothing. The piece must be on the program
- * (`pieceIds`) of one of them, so a piece on no call gives nothing at all.
- * Seats come from each called CONCERT the piece is on (a rehearsal carries no
- * principal mark, and would hand chair 1 back to the usual player), or the
- * roster seat when it is on rehearsals only; part changes from every call it
- * is on.
+ * on; a cancelled one gives nothing. A piece is on a call when EITHER side
+ * links them (its `eventIds`, or the call's program `pieceIds`), as the
+ * Program section reads it (`concertPieces`); a piece on no call gives nothing.
+ *
+ * Each called CONCERT the piece is on is asked on its own, with that concert's
+ * seats, principals and part changes (a part change governs one part on one
+ * piece at THAT concert), and a part is theirs when it is theirs on any of
+ * them. A rehearsal carries no principal mark, and would hand chair 1 back to
+ * the usual player, so rehearsals count only for a piece on no called concert:
+ * each by the roster seat and its own changes.
  */
 export function pieceParts<P extends { label: string; role?: string }>(
   view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'> | null | undefined,
   piece: { id: string; eventIds?: unknown; memberParts?: P[] },
   calls: readonly PartCall[],
 ): { part: P; seat?: PlayerSeat; assigned?: true }[] {
-  const plays = (e: PartCall) => Array.isArray(e.pieceIds) && e.pieceIds.includes(piece.id);
-  const live = calls.filter(e => e.status !== 'Cancelled');
-  if (!view || !live.some(plays)) return [];
   const linked = Array.isArray(piece.eventIds) ? piece.eventIds : [];
-  const onCalls = live.filter(e => plays(e) || linked.includes(e.id));
-  const on = new Set(onCalls.map(e => e.id));
+  const onCalls = calls.filter(e => e.status !== 'Cancelled'
+    && ((Array.isArray(e.pieceIds) && e.pieceIds.includes(piece.id)) || linked.includes(e.id)));
+  if (!view || !onCalls.length) return [];
   const p = view.person;
   const me = p ? { section: str(p.section), instrument: str(p.instrument), seat: typeof p.seat === 'number' ? p.seat : undefined } : null;
   const shows = onCalls.filter(e => e.type === 'Concert').map(e => e.id);
-  const seats = shows.length ? shows.flatMap(id => concertSeats(me, view, id)) : playerSeats(me, []);
-  return partsForPlayer(piece.memberParts ?? [], seats,
-    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && on.has(c.eventId)));
+  const parts = piece.memberParts ?? [];
+  const each = (shows.length ? shows : onCalls.map(e => e.id)).map(id => partsForPlayer(parts,
+    shows.length ? concertSeats(me, view, id) : playerSeats(me, []),
+    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id)));
+  // Each part once: by a seat where one gives it, else by a change.
+  return parts.flatMap(part => {
+    const got = each.map(r => r.find(x => x.part === part)).filter(x => x != null);
+    return got.length ? [got.find(x => x.seat) ?? got[0]] : [];
+  });
 }
 
 /**

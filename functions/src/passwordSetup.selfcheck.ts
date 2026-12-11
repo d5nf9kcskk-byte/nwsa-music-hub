@@ -726,6 +726,24 @@ for (const [label, existing] of [
   check(await status('a', 'Flute 1', 'reh') === 200, 'a piece on a rehearsal of a concert they are called to is theirs');
   store['events/r1'] = { type: 'Rehearsal', date: '2027-01-25', ensembleIds: ['orch'], pieceIds: ['reh'] };
   check(await status('a', 'Flute 1', 'reh') === 403, 'a rehearsal after that concert is not its lead-up');
+  // A piece is on a concert when EITHER side links them.
+  store['repertoire/solo'] = { ...store['repertoire/solo'], eventIds: [] };
+  store['contracts/ka3'] = { personnelId: 'a', status: 'Signed', eventIds: ['e2'] };
+  check(await status('a', 'Flute 1', 'solo') === 200, 'linked from the program side only (the concert\'s pieceIds): served');
+  store['repertoire/solo'] = { ...store['repertoire/solo'], eventIds: ['e2'] };
+  store['events/e2'] = { ...store['events/e2'], pieceIds: [] };
+  check(await status('a', 'Flute 1', 'solo') === 200, 'linked from the piece side only (its eventIds): served');
+  delete store['contracts/ka3'];
+  check(await status('a', 'Flute 1', 'solo') === 403, 'and refused once they are not called to that concert');
+  // A part change governs ONE concert: taken from a on e1, still theirs on e2.
+  store['concertPersonnel/e1'] = { partHolders: [{ pieceId: 'pc', label: 'Flute 1', personnelIds: ['b'] }] };
+  check(await status('a', 'Flute 1') === 403, 'a part given to someone else on the only concert of the piece: refused');
+  store['events/e2'] = { ...store['events/e2'], pieceIds: ['pc'] };
+  store['contracts/ka3'] = { personnelId: 'a', status: 'Signed', eventIds: ['e2'] };
+  check(await status('a', 'Flute 1') === 200, 'taken on concert A only: still served for concert B');
+  delete store['contracts/ka3'];
+  delete store['concertPersonnel/e1'];
+  store['events/e2'] = { ...store['events/e2'], pieceIds: ['solo'] };
   // The page's window: from today to callsUntil(today); cancelled gives nothing.
   check(await status('a', 'Flute 1', 'pc', '2027-01-21') === 403, 'a concert already past: refused (the page no longer lists it)');
   check(await status('a', 'Flute 1', 'pc', '2026-07-01') === 403, 'a concert past the page\'s 180-day window: refused');

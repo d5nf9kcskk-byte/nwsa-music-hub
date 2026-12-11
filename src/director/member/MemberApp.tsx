@@ -29,7 +29,7 @@ import { formatDate, todayStr } from '../utils';
 import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, partAnswerError, signOutQuestion, wasLine,
 } from './playerPage';
-import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel } from '../types';
+import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
 import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
 import { MemberRequests } from './MemberRequests';
@@ -191,22 +191,20 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const tonight = next?.date === today ? next : undefined;
 
   // My parts: pieces on my coming calls, the ones for my chair, through
-  // pieceParts, the memberPart guard's own answer (#parts-guard). A section I
-  // double in on a concert (#doubling) adds its parts for that concert's
-  // pieces, at its rehearsals too; `also` names that section ('' = my own).
-  // A part change on that concert (#part-assignment) overrides both;
-  // `assigned` marks a part that is mine only because of one.
-  const myParts = useMemo(() => {
+  // pieceParts, the memberPart guard's own answer (#parts-guard), concert by
+  // concert. A section I double in on a concert (#doubling) adds its parts for
+  // that concert's pieces, at its rehearsals too; `also` names that section
+  // ('' = my own). A part change on that concert (#part-assignment) overrides
+  // both there; `assigned` marks a part that is mine only because of one.
+  const partsOn = useCallback((p: RepertoirePiece, on: CalendarEvent[]) => {
     const own = (seat?: { section?: string; instrument?: string }) => !seat || (seat.section === person?.section && seat.instrument === person?.instrument);
-    return pieces
-      .map(p => ({
-        piece: p,
-        parts: pieceParts(view, p, calls)
-          .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: own(seat) ? '' : seat?.section ?? '' }))
-          .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also)),
-      }))
-      .filter(x => x.parts.length);
-  }, [calls, pieces, person, view]);
+    return pieceParts(view, p, on)
+      .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: own(seat) ? '' : seat?.section ?? '' }))
+      .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
+  }, [person, view]);
+  const myParts = useMemo(() => pieces
+    .map(p => ({ piece: p, parts: partsOn(p, calls) }))
+    .filter(x => x.parts.length), [calls, pieces, partsOn]);
 
   // The section I lead on this concert, if any (#section-principal).
   const leadOn = (eventId: string) => view?.chairs?.some(c => c.eventId === eventId && c.principal)
@@ -223,12 +221,13 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
   // Part books (#part-books): per coming concert, my parts in program order, one
   // PDF, with a TACET page where a piece the orchestra does not play falls.
-  const books = useMemo(() => {
-    const mine = new Map(myParts.map(x => [x.piece.id, x.parts]));
-    return calls.filter(e => e.type === 'Concert')
-      .map(c => ({ concert: c, parts: partBookEntries(concertPieces(pieces, c), mine) }))
-      .filter(b => b.parts.length);
-  }, [calls, pieces, myParts]);
+  // That concert's parts only: a part change there governs its book.
+  const books = useMemo(() => calls.filter(e => e.type === 'Concert')
+    .map(c => {
+      const program = concertPieces(pieces, c);
+      return { concert: c, parts: partBookEntries(program, new Map(program.map(p => [p.id, partsOn(p, [c])]))) };
+    })
+    .filter(b => b.parts.length), [calls, pieces, partsOn]);
 
   async function openBook(c: CalendarEvent, parts: BookEntry<{ path: string; label: string; sha256?: string }>[]) {
     setPartError('');
