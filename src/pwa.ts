@@ -14,6 +14,12 @@ export const BUILD_ID: string = __BUILD_ID__;
 // without waiting for a cold start.
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
 
+// Personnel builds: the last field anyone typed in, for Refresh's question
+// below. Once its screen closes (saved or cancelled) it leaves the page and
+// no longer counts.
+let typedIn: EventTarget | null = null;
+if (__ORG_PERSONNEL__) document.addEventListener('input', e => { typedIn = e.target; }, true);
+
 /**
  * The live registration, kept so the director menu can force an update check
  * on demand (#stale-client). A phone that quietly runs last week's bundle
@@ -116,10 +122,13 @@ function promptRefresh(onAccept: () => void) {
     `<span>A new version of ${ORG.appName} is ready.</span>` +
     '<button style="border:none;border-radius:8px;padding:7px 12px;background:#0d7e8e;color:#fff;' +
     'font:inherit;font-weight:700;font-size:13px;cursor:pointer;">Refresh</button>';
-  // Personnel builds ask first while a form is open: Refresh reloads the page.
+  // Personnel builds ask first while anything could hold unsaved words:
+  // Refresh reloads the page. Any dialog, drawer, sheet or editor page, or a
+  // field typed in that is still on the page.
   toast.querySelector('button')!.addEventListener('click', __ORG_PERSONNEL__ ? () => {
-    if (document.querySelector('.dir-drawer-overlay, .dir-assign-form-page')
-      && !window.confirm('Refresh now? Anything on this screen you have not saved is lost.')) return;
+    const busy = document.querySelector('[role="dialog"], [aria-modal="true"], .dir-drawer-overlay, .dir-assign-form-page')
+      || (typedIn instanceof Node && typedIn.isConnected);
+    if (busy && !window.confirm('Refresh now? Anything on this screen you have not saved is lost.')) return;
     onAccept();
   } : onAccept);
   document.body.appendChild(toast);

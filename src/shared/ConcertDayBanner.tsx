@@ -6,6 +6,8 @@ import { useRepertoire } from '../director/hooks/useRepertoire';
 import { formatTime, todayStr, ensembleDisplayName } from '../director/utils';
 import { concertsToday, concertOver, repertoireLine, showCheckinLink } from './concertToday';
 import { tIn, useLang } from './i18n';
+import { orgClock } from './memberView';
+import { ORG } from '../org';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
 declare const __ORG_PERSONNEL__: boolean;
@@ -35,9 +37,11 @@ export function ConcertDayBanner({ checkinNav, localized = false }: ConcertDayBa
   const { pieces } = useRepertoire();
   const today = todayStr();
   // Personnel builds take a concert down once it is over (an afternoon
-  // concert's banner used to stay up until midnight).
+  // concert's banner used to stay up until midnight), on the org's own clock.
+  // Not the school: its banner carries the check-in door, and check-out scans
+  // come after a concert ends.
   const concerts = __ORG_PERSONNEL__
-    ? concertsToday(events, today).filter(e => !concertOver(e, new Date().toTimeString().slice(0, 5)))
+    ? (({ today: day, now }) => concertsToday(events, day).filter(e => !concertOver(e, now)))(orgClock(ORG.timezone))
     : concertsToday(events, today);
 
   if (concerts.length === 0) return null;

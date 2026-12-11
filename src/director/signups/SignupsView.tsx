@@ -1286,7 +1286,9 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               onChange={e => set('formKind', e.target.value as FormKind)}>
               {(__ORG_PERSONNEL__ ? FORM_KINDS.filter(k => k !== 'permission') : FORM_KINDS).map(k => <option key={k} value={k}>{FORM_KIND_LABEL[k]}</option>)}
             </select>
-            <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for {__ORG_PERSONNEL__ ? 'players' : 'students'} and for your list — it changes nothing else.</div>
+            {__ORG_PERSONNEL__
+              ? <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for players and for your list. It changes nothing else.</div>
+              : <div className="dir-signup-help">{FORM_KIND_HINT[formKindOf(draft)]} A label for {__ORG_PERSONNEL__ ? 'members' : 'students'} and for your list — it changes nothing else.</div>}
           </div>
 
           <div className="dir-field">

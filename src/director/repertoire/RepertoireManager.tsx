@@ -776,7 +776,10 @@ function RepertoireForm({
           <div className="dir-form-section-label">Parts</div>
 
           {/* Personnel builds: the posted parts, then, while any of the three
-              link fields below still holds a value, why to clear it. */}
+              link fields below still holds a value, why to clear it. A piece
+              saved with no links folds the three fields behind "Add a link"
+              (a native <details>; personnelLook.css hides the .dir-part-link
+              fields after it until it is opened). */}
           {__ORG_PERSONNEL__ ? <>
             {piece?.memberParts?.length ? <PostedParts parts={piece.memberParts} /> : null}
             {partsSharedUrl || partsUrl || partsLinks.length ? (
@@ -784,18 +787,21 @@ function RepertoireForm({
                 Every player can open these links, whatever their chair. Clear them and keep parts in Posted parts, where each player gets only their own.
               </div>
             ) : null}
+            {piece?.partsSharedUrl || piece?.partsUrl || piece?.partsLinks?.length ? null : (
+              <details className="dir-part-links-toggle"><summary className="dir-link-btn">Add a link</summary></details>
+            )}
           </> : null}
-          {__ORG_PERSONNEL__ && !partsSharedUrl ? null : <div className="dir-field">
+          <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
             <label className="dir-label">Shared folder / all-parts link</label>
             <input className="dir-input" value={partsSharedUrl} onChange={e => setPartsSharedUrl(e.target.value)} placeholder="Google Drive folder or IMSLP parts page" inputMode="url" spellCheck={false} />
-          </div>}
+          </div>
 
-          {__ORG_PERSONNEL__ && !partsUrl ? null : <div className="dir-field">
+          <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
             <label className="dir-label">Legacy single parts link</label>
-            <input className="dir-input" value={partsUrl} onChange={e => setPartsUrl(e.target.value)} placeholder="(optional — use per-instrument links below instead)" inputMode="url" spellCheck={false} />
-          </div>}
+            <input className="dir-input" value={partsUrl} onChange={e => setPartsUrl(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'Optional. Use per-instrument links below instead.' : '(optional — use per-instrument links below instead)'} inputMode="url" spellCheck={false} />
+          </div>
 
-          {__ORG_PERSONNEL__ && partsLinks.length === 0 ? null : <div className="dir-field">
+          <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
             <div className="dir-label-row">
               <label className="dir-label">Per-instrument parts</label>
               <button className="dir-link-btn" onClick={addPartLink} type="button">+ Add</button>
@@ -827,7 +833,7 @@ function RepertoireForm({
                 ))}
               </div>
             )}
-          </div>}
+          </div>
 
           <div className="dir-field">
             <label className="dir-label">{__ORG_PERSONNEL__ ? 'Notes for players' : 'Director notes'}</label>
@@ -984,7 +990,8 @@ function deleteWarning(piece: RepertoirePiece): string {
     : 'Delete this piece? Players stop seeing it on every concert it is on.';
 }
 
-/** The parts the Bottega ingest posted (members/parts/<pieceId>/), score first.
+/** Personnel builds only (rendered under __ORG_PERSONNEL__; the school's build
+ *  drops it). The parts the Bottega ingest posted (members/parts/<pieceId>/), score first.
  *  Read-only: the ingest is the only writer. Staff may read them (storage.rules). */
 function PostedParts({ parts }: { parts: NonNullable<RepertoirePiece['memberParts']> }) {
   const [err, setErr] = useState('');
@@ -1018,7 +1025,8 @@ function PostedParts({ parts }: { parts: NonNullable<RepertoirePiece['memberPart
   );
 }
 
-/** Read-only piece page: what a musician sees, plus every posted part (staff
+/** Personnel builds only (rendered under __ORG_PERSONNEL__; the school's build
+ *  drops it). Read-only piece page: what a musician sees, plus every posted part (staff
  *  may open any). Editing is behind the Edit button only. */
 function PieceView({ piece, concerts, onEdit, onBack }: {
   piece: RepertoirePiece;

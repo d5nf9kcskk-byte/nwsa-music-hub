@@ -636,7 +636,9 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
             {__ORG_PERSONNEL__ ? (
               <>
                 {/* Admin includes both smaller levels: ticking it clears them,
-                    and they stay greyed while it is ticked. */}
+                    and an unticked one stays greyed while Admin is ticked. The
+                    boxes always show what is stored, so an older entry holding
+                    both shows both (and either can still be unticked). */}
                 <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
                   <input type="checkbox" checked={hasDirector} onChange={() => {
                     toggleRole('director');
@@ -646,8 +648,8 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                 </label>
                 {/* The two scoped roles (#aiso-roles): stored as plain strings. */}
                 {SCOPED_ROLES.map(r => (
-                  <label key={r} className={`dir-checkbox-tag ${!hasDirector && (roles as string[]).includes(r) ? 'checked' : ''}`} style={hasDirector ? { opacity: 0.5 } : undefined}>
-                    <input type="checkbox" disabled={hasDirector} checked={!hasDirector && (roles as string[]).includes(r)} onChange={() => toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>)} />
+                  <label key={r} className={`dir-checkbox-tag ${(roles as string[]).includes(r) ? 'checked' : ''}`} style={hasDirector && !(roles as string[]).includes(r) ? { opacity: 0.5 } : undefined}>
+                    <input type="checkbox" disabled={hasDirector && !(roles as string[]).includes(r)} checked={(roles as string[]).includes(r)} onChange={() => toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>)} />
                     {r === 'personnel' ? <Users size={14} /> : <Music size={14} />} {SCOPED_ROLE_LABEL[r]}
                   </label>
                 ))}
