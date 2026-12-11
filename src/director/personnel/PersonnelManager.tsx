@@ -25,6 +25,7 @@ import { PersonnelImport } from './PersonnelImport';
 import { PersonnelEmailBar } from './PersonnelEmailBar';
 import { PersonnelReports } from './PersonnelReports';
 import { contractTotalCents, paidCents, formatCents, parseCentsInput } from './contractMoney';
+import { needsAgreement } from './contractTerms';
 import { calledIds, contractCovers, draftBlocksInvite, isRollMark } from './personnelOrder';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { refusedCell, toLastFirst } from './importPlan';
@@ -523,7 +524,13 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         <PersonnelImport ensembles={ensembles} concerts={concerts.filter(c => c.date >= todayStr())} existingNames={personnel.map(p => p.name)} onClose={() => setImportOpen(false)} />
       )}
       {templatesOpen && (
-        <ContractTemplatesView templates={templates} onAdd={addTemplate} onUpdate={updateTemplate} onDelete={deleteTemplate} onClose={() => setTemplatesOpen(false)} />
+        <ContractTemplatesView
+          templates={templates}
+          needing={contracts.filter(needsAgreement)}
+          onAttach={t => contracts
+            .filter(c => needsAgreement(c) && c.category === t.category)
+            .forEach(c => void updateContract(c.id, { termsText: t.bodyText, templateId: t.id, templateVersion: t.version }))}
+          onAdd={addTemplate} onUpdate={updateTemplate} onDelete={deleteTemplate} onClose={() => setTemplatesOpen(false)} />
       )}
 
       {editing !== null && (
