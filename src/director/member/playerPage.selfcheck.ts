@@ -403,6 +403,63 @@ check(/e\.target !== closeRef\.current && e\.target\.closest\('button, a, input,
 check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /onClick=\{goTo\}/.test(reader), 'Home, End, and a page number from the counter');
 check(/\(e\.metaKey \|\| e\.ctrlKey\) && e\.key\.toLowerCase\(\) === 'p'/.test(reader), 'Cmd/Ctrl+P prints the part, not the screen');
 check(/aria-live="polite">\{pages \? `Page \$\{page\} of \$\{pages\}`/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3", and the page has a name');
+// pdf.js loads inside the reader, so a phone that cannot load or run it
+// (iOS before 16.4) gets the reader's own message, never the crash screen.
+check(!/^import \{[^}]*\} from 'pdfjs-dist\/legacy\/build\/pdf\.mjs'/m.test(reader) && /import\('pdfjs-dist\/legacy\/build\/pdf\.mjs'\)/.test(reader)
+  && /\}, \(\) => \{ if \(!dead\) setFailed\('app'\); \}\)\s*\.catch\(\(\) => \{ if \(!dead\) setFailed\('part'\); \}\);\s*return \(\) => \{ dead = true;/.test(reader)
+  && /loading\.promise\.then\(d => \{ if \(!dead\) setDoc\(d\); \}, \(\) => \{ if \(!dead\) setFailed\('part'\); \}\)/.test(reader),
+  'pdf.js is loaded by the open reader; failing to load it, or to open the part, is caught there, and told apart');
+// A failed import() stays failed for the life of the page, so Try again
+// reloads the app there (and says so); a part pdf.js could not open loads again.
+check(/const retry = \(\) => \{ if \(failed === 'app'\) location\.reload\(\); else \{ setFailed\(null\); setAttempt\(n => n \+ 1\); \} \};/.test(reader)
+  && /\{failed === 'app' \? 'Try again reloads the app, then open the part again\.' : 'Try again\.'\}/.test(reader) && /\}, \[bytes, attempt\]\);/.test(reader),
+  'Try again reloads the app when pdf.js did not load, says so, and otherwise loads the part again');
+check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>]*onClick=\{\(\) => \{ void savePart\(asFile\(bytes, fileName\)\); \}\}>[^]*?\) : !doc/.test(reader)
+  && /\{saves && ' Or save it and open it in Files or forScore\.'\}/.test(reader),
+  'a part that will not open offers Try again, and Save only where Save can work');
+// Save on a phone or tablet is the share sheet and nothing else: no share
+// sheet for files, no Save button, and never an <a download> on a touch
+// screen (WebKit 290847). A computer downloads.
+check(/async function savePart\(f: File\) \{ if \(!\(await sharePart\(f\)\) && !isTouch\(\)\) downloadPart\(f\); \}/.test(reader)
+  && (reader.match(/downloadPart\(/g) ?? []).length === 2
+  && /const canSave = \(\) => !isTouch\(\) \|\| !!navigator\.canShare\?\.\(\{ files: \[new File\(/.test(reader)
+  && /\{saves && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void savePart/.test(reader),
+  'a touch screen never downloads a part; with no share sheet it shows no Save at all');
+// pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
+check(/if \(dead\) \{ p\.cleanup\(\); return; \}/.test(reader) && /\}\)\.finally\(\(\) => \{ p\.cleanup\(\); \}\);/.test(reader),
+  'each page is cleaned up once its drawing settles');
+// The page holds each pointer until it lifts, so a finger lifted over the
+// header cannot leave a stale pointer that turns the next touch into a pinch.
+check(/if \(e\.button !== 0 \|\| !doc\) return;\s*\/\/[^\n]*\n\s*if \(e\.isPrimary\) pointers\.current\.clear\(\);\s*try \{ e\.currentTarget\.setPointerCapture\(e\.pointerId\); \}/.test(reader)
+  && /onPointerUp=\{end\} onPointerCancel=\{end\} onLostPointerCapture=\{end\}/.test(reader)
+  && /if \(g\?\.kind !== 'one' \|\| e\.type !== 'pointerup'\) return;/.test(reader),
+  'the page holds each pointer, lets it go on lift, cancel or lost hold, and a fresh touch starts afresh');
+// Under that hold a tap's click may not reach the side buttons, so a tap is
+// read by where it lands, and the buttons answer only a key or a screen reader.
+check(/const by = zoomed \? 0 : p\.x < w \/ 3 \? -1 : p\.x > \(w \* 2\) \/ 3 \? 1 : 0;\s*if \(by\) \{ lastTap\.current = null; step\(by\); return; \}/.test(reader)
+  && /const press = \(e: React\.MouseEvent, by: 1 \| -1\) => \{ if \(e\.timeStamp - lastUp\.current > CLICK_AFTER_UP_MS\) step\(by\); \};/.test(reader)
+  && /onClick=\{e => press\(e, -1\)\} aria-label="Previous page"/.test(reader) && /onClick=\{e => press\(e, 1\)\} aria-label="Next page"/.test(reader),
+  'a tap on a side turns once, read where it lands; the side buttons still turn from a key or a screen reader');
+// Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
+check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
+  && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
+check(/const scale = fitScale\(base, box\) \* zoom;/.test(reader) && /\}, \[doc, page, box, zoom\]\);/.test(reader) && /doc\.getPage\(page\)/.test(reader) && (reader.match(/getPage\(/g) ?? []).length === 1,
+  'the page on screen, and only it, is drawn again at the zoomed size (sharp notes)');
+check(/pointers\.current\.size === 2\) \{[^}]*kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
+  && /aria-label="Zoom out"/.test(reader) && /aria-label="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in buttons');
+// Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
+check(/\{doc && !zoomed && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
+check(/if \(\['ArrowRight', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
+  'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
+// Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
+check(/box\.w > box\.h && box\.h < SHORT_AREA \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
+  'a short, wide area (a phone turned sideways) fits the page\'s width; anything else, the whole page');
+check(/if \(a && room > 1\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turnTo\(page \+ by, by > 0 \? 'top' : 'bottom'\);/.test(reader),
+  'a tap or a key reads down the page before it turns, and back up before it turns back');
+// The reader's own gestures: a pinch must zoom the part, not the screen.
+check(/\.dir-part-reader-stage \{[^}]*touch-action: none;/.test(css) && /\.dir-part-reader-area \{[^}]*overflow: auto;[^}]*touch-action: none;/.test(css),
+  'the page area scrolls, and takes no browser gestures (a pinch zooms the part)');
+check(!/tap Save and open it in Files or forScore/.test(reader), 'the first-time hint no longer sends a player elsewhere to zoom');
 check(/<header className="dir-header" inert=\{!!reading\}>/.test(app) && /className="dir-content" ref=\{scroller\} inert=\{!!reading\}/.test(app), 'the page behind an open part is inert');
 
 // ── Colours the page's words use, AA in light and dark ──
