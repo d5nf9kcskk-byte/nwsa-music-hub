@@ -1039,7 +1039,27 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             </div>
           </div>
 
-          {form.type === 'Concert' && (
+          {/* A rehearsal's call time and dress (#rehearsal-call), personnel
+              orgs only: a ternary on the concert's existing block, so the
+              school's build folds back to that block alone. */}
+          {__ORG_PERSONNEL__ && form.type === 'Rehearsal' ? (
+            <>
+              <div className="dir-section-title" style={{ margin: '6px 0 2px' }}>Call and dress</div>
+              <div className="dir-field-hint" style={{ marginBottom: 10 }}>
+                Shown on the call on each player's page. Leave blank when there is nothing to say.
+              </div>
+              <div className="dir-field-row">
+                <div className="dir-field">
+                  <label className="dir-label">Call time</label>
+                  <input className="dir-input" type="time" value={form.callTime ?? ''} onChange={e => set('callTime', e.target.value)} />
+                </div>
+              </div>
+              <div className="dir-field">
+                <label className="dir-label">Dress</label>
+                <input className="dir-input" value={form.dress ?? ''} onChange={e => set('dress', e.target.value)} placeholder="e.g. Street clothes, or Concert black for the dress" />
+              </div>
+            </>
+          ) : form.type === 'Concert' && (
             <>
               <div className="dir-section-title" style={{ margin: '6px 0 2px' }}>Concert day sheet</div>
               <div className="dir-field-hint" style={{ marginBottom: 10 }}>

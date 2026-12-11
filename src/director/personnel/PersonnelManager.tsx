@@ -601,6 +601,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           defaultMethod={contacts[openContract.personnelId]?.payMethod}
           onMarkPaid={async p => { if (takesPayment(openContract)) await addPayment({ contractId: openContract.id, personnelId: openContract.personnelId, ...p }); }}
           onDeletePayment={deletePayment}
+          events={eventsLoading ? undefined : events}
           onClose={() => setOpenContractId(null)}
         />
       )}

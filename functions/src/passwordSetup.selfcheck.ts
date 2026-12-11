@@ -666,6 +666,9 @@ for (const [label, existing] of [
   check(/const personnelId = member\.director\.personnelId;/.test(home) && !/req\.body/.test(home), 'and the person is the entry\'s personnelId, never anything the caller sends');
   check(/memberView\(personnelId,/.test(home), 'and it answers only through the projection (memberView)');
   check(/await principalRows\(db, concerts\.docs, personnelId\)/.test(home), 'memberHome seats the player through principalRows, the read servePart makes too (#section-principal)');
+  check(/db\.collection\('serviceAttendance'\)\.where\('personnelId', '==', personnelId\)\.get\(\)/.test(home) && (home.match(/serviceAttendance/g) ?? []).length === 1
+    && /principalRows\(db, concerts\.docs, personnelId\), docs\(marks\)\)/.test(home),
+    'memberHome reads only the player\'s own roll marks, and only through the projection (memberView keeps their Excused event ids, #time-off-mark)');
   const part = squash(index.slice(index.indexOf('export const memberPart')));
   check(/const member = await signedInMember\(idToken\);/.test(part) && part.indexOf("if (!member) { refuse(401") < part.indexOf('servePart('),
     'memberPart serves nothing until the token is a member sign-in the rules would honour');
