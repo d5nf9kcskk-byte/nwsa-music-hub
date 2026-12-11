@@ -521,7 +521,9 @@ function SignupDetail({
       </div>
       <p className="dir-signup-hint">
         {form.audienceMode === 'open'
-          ? 'Anyone with this link can fill it in, roster or not — send it wherever the people you want are (email, a flyer, a QR code). It won’t appear on the Hub home page.'
+          ? (__ORG_PERSONNEL__
+            ? 'Anyone with this link can fill it in, on the roster or not. Players also find it on their own page while it is open, so they don’t need the link.'
+            : 'Anyone with this link can fill it in, roster or not — send it wherever the people you want are (email, a flyer, a QR code). It won’t appear on the Hub home page.')
           : form.audienceMode === 'students'
           ? (__ORG_PERSONNEL__ ? NO_PLAYER_CAN : 'This form is by invitation — share the link with the students you picked. It won’t appear on the Hub home page.')
           : (__ORG_PERSONNEL__ ? NO_PLAYER_CAN : 'Students also see this on the Hub home page and on their own schedule page — they don’t need the link. It stops showing once they’ve sent it.')}

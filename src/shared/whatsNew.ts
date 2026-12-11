@@ -88,7 +88,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'A player’s page now has a Forms card listing every open “Any player with the link” form, soonest deadline first, with a button that opens it. You no longer have to send the link for a player to find it.',
       'The form editor now speaks of players, not students, and no longer mentions time slots or permission slips.',
-      'Leftover school wording is gone from the staff screens: no school holidays, no college calendar, and no Phone alerts or private calendar link panels.',
+      'Leftover school wording is gone from the staff screens: no school holidays, no college calendar, and no alert or private calendar panels, which need a server this site does not have.',
     ],
   }] : []),
   // Ready to invite players (Dec 2026). Personnel orgs only, folded out of

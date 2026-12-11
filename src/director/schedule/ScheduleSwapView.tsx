@@ -272,7 +272,8 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
    */
   // A personnel build follows no school calendar (academicCalendars.ts), so
   // there is never a split to name, and the school's names stay out of it.
-  const closureHint = useMemo(__ORG_PERSONNEL__ ? () => null : () => {
+  const closureHint = useMemo(() => {
+    if (__ORG_PERSONNEL__) return null;
     const shut = splitClosure(date);
     if (!shut || (dayEvents.length === 0 && dayLessons.length === 0)) return null;
     const open: Campus = shut === 'mdcps' ? 'mdc' : 'mdcps';

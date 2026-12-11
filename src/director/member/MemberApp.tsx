@@ -12,6 +12,7 @@ import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { useSignupForms } from '../hooks/useSignups';
+import { useMinuteTick } from '../hooks/useAnnouncements';
 import { formPath } from '../../shared/formLink';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import {
@@ -164,7 +165,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // still open). Before this, a form reached a player only if someone sent
   // the link.
   const { forms: allForms } = useSignupForms();
-  const forms = useMemo(() => playerForms(allForms, today, Date.now()), [allForms, today]);
+  const tick = useMinuteTick();
+  const forms = useMemo(() => playerForms(allForms, today, tick), [allForms, today, tick]);
   // "No calls" and "No parts" are answers, so they wait for the calendar and
   // the library as well as memberHome; until then the skeleton shows.
   const callsReady = !!view && !eventsLoading;

@@ -223,7 +223,7 @@ check(!/\{__ORG_PERSONNEL__ &&/.test(crash), 'no {__ORG_PERSONNEL__ && …} chil
     f('later', { audienceMode: 'open', publishAt: now + 60_000 }),
   ], '2026-12-10', now).map(x => x.id).join();
   check(list === 'today,soon,late,none', `forms: open "any player" forms only, soonest first (got ${list})`);
-  check(/playerForms\(allForms, today, Date\.now\(\)\)/.test(app) && /aria-labelledby="m-forms"[^]*?forms\.map\(f =>[^]*?formPath\(f\.id\)/.test(app),
+  check(/playerForms\(allForms, today, tick\)/.test(app) && /aria-labelledby="m-forms"[^]*?forms\.map\(f =>[^]*?formPath\(f\.id\)/.test(app),
     'the player page lists those forms, each linking to its form page');
 }
 
