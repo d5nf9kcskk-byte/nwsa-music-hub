@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import { FileText, Plus, Trash2 } from 'lucide-react';
-import type { ContractTemplate, PositionCategory } from '../types';
+import type { Contract, ContractTemplate, PositionCategory } from '../types';
 import { CONTRACT_TOKENS, STARTER_TEMPLATES } from './contractTerms';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { whenQueued } from '../writeStatus';
@@ -35,13 +35,17 @@ interface Draft {
 
 interface Props {
   templates: ContractTemplate[];
+  /** Unsigned contracts with no agreement text (`needsAgreement`). */
+  needing: Pick<Contract, 'category'>[];
+  /** Copies a template onto every one of `needing` in its category. */
+  onAttach: (t: ContractTemplate) => void;
   onAdd: (data: Draft) => Promise<string | undefined>;
   onUpdate: (id: string, data: Draft) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onClose: () => void;
 }
 
-export function ContractTemplatesView({ templates, onAdd, onUpdate, onDelete, onClose }: Props) {
+export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onUpdate, onDelete, onClose }: Props) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   // null = list; 'new' opens the starter picker; a template id opens its editor.
   const [editing, setEditing] = useState<string | 'new' | null>(null);
@@ -49,6 +53,7 @@ export function ContractTemplatesView({ templates, onAdd, onUpdate, onDelete, on
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [attached, setAttached] = useState('');
 
   const current = editing !== null && editing !== 'new'
     ? templates.find(t => t.id === editing) ?? null
@@ -124,6 +129,19 @@ export function ContractTemplatesView({ templates, onAdd, onUpdate, onDelete, on
                 <span className="dir-tmpl-meta">{CATEGORY_LABEL[t.category]} · v{t.version}</span>
               </button>
             ))}
+            {/* Contracts the sheet, the importer or "+ Add player" made have no
+                agreement yet; one press gives them this template's text. */}
+            {templates.map(t => {
+              const n = needing.filter(c => c.category === t.category).length;
+              if (!n) return null;
+              return (
+                <button key={`attach-${t.id}`} className="dir-btn" style={{ marginTop: 10 }}
+                  onClick={() => { onAttach(t); setAttached(`Attached “${t.name}” to ${n} contract${n === 1 ? '' : 's'}.`); }}>
+                  Attach “{t.name}” to {n} contract{n === 1 ? '' : 's'} with no agreement
+                </button>
+              );
+            })}
+            {attached && <p className="dir-field-hint" role="status">{attached}</p>}
             <div className="dir-detail-section-title" style={{ marginTop: 18 }}>
               <Plus size={13} /> New template
             </div>

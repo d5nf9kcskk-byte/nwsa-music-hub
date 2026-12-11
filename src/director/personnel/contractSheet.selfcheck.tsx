@@ -19,7 +19,7 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ContractPrintSheet } from './ContractSheet.tsx';
-import { STARTER_TEMPLATES, resolveContractTokens } from './contractTerms.ts';
+import { STARTER_TEMPLATES, needsAgreement, resolveContractTokens } from './contractTerms.ts';
 import type { Contract, Personnel } from '../types.ts';
 import { byScoreSectionSeat, sectionIsInstrument } from './personnelOrder.ts';
 // The sheet stamps the org's own name; resolve the expected text with the
@@ -132,6 +132,14 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   assert(sectionIsInstrument({ instrument: 'Flute', section: ' flute ' }), 'Flute / flute is one word');
   assert(!sectionIsInstrument({ instrument: 'Violin', section: 'Violin I' }), 'Violin / Violin I are both shown');
   assert(!sectionIsInstrument({ instrument: undefined, section: undefined }), 'no section is not a repeat');
+}
+
+// ── "Attach" fills only unsigned contracts that have no agreement ─────────
+assert(needsAgreement({ status: 'Draft' }), 'a Draft with no text needs one');
+assert(needsAgreement({ status: 'Sent', termsText: '  ' }), 'a Sent contract with blank text needs one');
+assert(!needsAgreement({ status: 'Draft', termsText: 'Terms' }), 'text already attached is kept');
+for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
+  assert(!needsAgreement({ status }), `${status} terms are frozen, never attached to`);
 }
 
 console.log('contractSheet.selfcheck: ok');

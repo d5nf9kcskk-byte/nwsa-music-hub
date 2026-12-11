@@ -35,6 +35,16 @@ export const CONTRACT_TOKENS: { token: string; meaning: string }[] = [
   { token: '{{estimatedTotal}}', meaning: 'the estimated total including line items' },
 ];
 
+/**
+ * A contract not yet signed that carries no agreement text: what a template's
+ * "Attach" button fills. Contracts made by the sheet, the importer and
+ * "+ Add player" start this way. Signed and Void are never touched (their
+ * terms are frozen by the rules).
+ */
+export function needsAgreement(c: Pick<Contract, 'status' | 'termsText'>): boolean {
+  return (c.status === 'Draft' || c.status === 'Sent') && !c.termsText?.trim();
+}
+
 /** "2026-09-01" → "September 1, 2026". Anything unparsable passes through. */
 function longDate(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
