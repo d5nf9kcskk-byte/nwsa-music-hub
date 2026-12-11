@@ -164,6 +164,12 @@ for (const no of ['2027-02-30', '2027-02-29', '2027-04-31', '2027-06-31', '2027-
   const reloads = hook.match(/, REFUSED_RELOADS\);/g)?.length ?? 0;
   assert(writes === 7 && reloads === writes, `every contract write asks for the reload words (${reloads} of ${writes})`);
   assert(!/\bawait (addDoc|updateDoc|deleteDoc)\(/.test(hook), 'no contract write goes around trackWrite');
+  // Mark sent's own batch (PersonnelManager) takes the step from Draft too:
+  // it carries the sent stamp the rules ask for, and asks for the reload words.
+  const manager = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  const markSent = manager.slice(manager.indexOf('async function markSent('));
+  assert(markSent.includes("...(c.status === 'Draft' ? { sentAt: at, sentBy: currentDirectorName() } : {})"), 'Mark sent stamps a Draft it sends');
+  assert(/return b\.commit\(\);\n {2}\}, true\);/.test(markSent), 'Mark sent asks for the reload words');
 }
 
 console.log('contractMoney.selfcheck: ok');

@@ -328,7 +328,11 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} cannot stamp mailQuietAt with anything but a number`, 'deny', call(who, 'PATCH', `/contracts/${who}-held${mask('mailQuietAt')}`, { mailQuietAt: 'later' }));
   await adminDb.doc(`contracts/${who}-quiet`).set({ ...contract, status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, mailQuietAt: 1, updatedAt: 1 });
   await expect(`${who} cannot make a void of a signed contract quiet`, 'deny', call(who, 'PATCH', `/contracts/${who}-quiet${mask('status', 'updatedAt', 'mailQuietAt')}`, { status: 'Void', updatedAt: 6, mailQuietAt: 6 }));
-  await expect(`${who} voids a signed contract a sheet pass last wrote`, 'allow', call(who, 'PATCH', `/contracts/${who}-quiet${mask('status', 'updatedAt')}`, { status: 'Void', updatedAt: 6 }));
+  await expect(`${who} cannot make a void of a signed contract quiet, void stamp and all`, 'deny', call(who, 'PATCH', `/contracts/${who}-quiet${mask('status', 'voidedAt', 'voidedBy', 'updatedAt', 'mailQuietAt')}`, { status: 'Void', voidedAt: 6, voidedBy: 'Ada Admin', updatedAt: 6, mailQuietAt: 6 }));
+  await expect(`${who} cannot void a signed contract a sheet pass last wrote without the void stamp`, 'deny', call(who, 'PATCH', `/contracts/${who}-quiet${mask('status', 'updatedAt')}`, { status: 'Void', updatedAt: 6 }));
+  await expect(`${who} voids a signed contract a sheet pass last wrote`, 'allow', call(who, 'PATCH', `/contracts/${who}-quiet${mask('status', 'voidedAt', 'voidedBy', 'updatedAt')}`, { status: 'Void', voidedAt: 6, voidedBy: 'Ada Admin', updatedAt: 6 }));
+  await adminDb.doc(`contracts/${who}-quiet-sent`).set({ ...contract, status: 'Sent', updatedAt: 1 });
+  await expect(`${who} voids a Sent contract quietly, void stamp and all`, 'allow', call(who, 'PATCH', `/contracts/${who}-quiet-sent${mask('status', 'voidedAt', 'voidedBy', 'updatedAt', 'mailQuietAt')}`, { status: 'Void', voidedAt: 6, voidedBy: 'Ada Admin', updatedAt: 6, mailQuietAt: 6 }));
   await expect(`${who} keeps a note on it once void`, 'allow', call(who, 'PATCH', `/contracts/${who}-quiet${mask('notes', 'updatedAt')}`, { notes: 'Voided in the Hub.', updatedAt: 7 }));
 }
 await adminDb.doc('contracts/hub').set({ ...contract, status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, acceptedBy: 'p1@orchestra.test' });
