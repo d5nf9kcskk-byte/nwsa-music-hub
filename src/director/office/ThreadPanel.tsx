@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
 import { MESSAGE_MAX, type ThreadMessage } from './officeCore';
+import { linkify } from '../components/Linkify';
 import './office.css';
 
 /** One conversation (#messages): bubbles, oldest first, and a box to answer.
@@ -13,9 +14,15 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty }: {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  // Scroll the thread box itself, never the page (scrollIntoView would drag the whole home screen down).
+  // Scroll the thread box itself, never the page (scrollIntoView would drag the whole home screen down),
+  // to where the NEWEST message starts: a long one is read from its top, not its last line. The box
+  // stops at its end by itself, so a short newest message still lands at the bottom.
   const log = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (log.current) log.current.scrollTop = log.current.scrollHeight; }, [messages.length]);
+  useEffect(() => {
+    const box = log.current;
+    const newest = box?.lastElementChild;
+    if (box && newest) box.scrollTop += newest.getBoundingClientRect().top - box.getBoundingClientRect().top - 4;
+  }, [messages.length]);
   async function go() {
     if (!text.trim() || busy) return;
     setBusy(true); setFailed(false);
@@ -30,7 +37,7 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty }: {
         {messages.length === 0 && <p className="off-hint">{empty}</p>}
         {messages.map(m => (
           <div key={m.id} className={`off-bubble ${m.from === mine ? 'mine' : ''}`}>
-            {m.text}
+            {linkify(m.text)}
             <small>{m.from === 'staff' && m.byName ? `${m.byName} · ` : ''}{when(m.at)}</small>
           </div>
         ))}

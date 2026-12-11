@@ -19,6 +19,8 @@
 .off-thread { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; padding: 4px 0 8px; }
 .off-bubble { max-width: 86%; padding: 9px 12px; border-radius: 14px; font-size: 15px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--dir-surface-2); color: var(--dir-text); align-self: flex-start; }
 .off-bubble.mine { align-self: flex-end; background: var(--dir-blue); color: #fff; }
+/* A web address in a message is a link (linkify: http(s) and www. only); on my own coloured bubble it keeps the bubble's text colour. */
+.off-bubble.mine .auto-link { color: inherit; }
 .off-bubble small { display: block; font-size: 11px; opacity: .75; margin-top: 3px; }
 .off-compose { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
 .off-compose textarea { flex: 1; min-height: 44px; resize: vertical; }
