@@ -1535,6 +1535,22 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `--glass-hero-fx` (AISO's panelBlur is 0). Next call is a
   `.dir-today-card`, the look's hero pane. The Musician view hides `#root`
   instead of laying an opaque sheet over it, which hid the colour field.
+  Text boxes on the player page and the player sign-in are 16px or larger
+  (an iPhone zooms the page on a smaller one); the staff `.dir-input` is
+  shared with the school and stays 15px. Pinned in `playerPage.selfcheck.ts`.
+- **Concert night is a stage card, the rehearsal day is not** (Grant,
+  2026-12-11, with AISO's wine field and a 900 ms dissolve, picked from a
+  tappable sample; the sample's other moves were not picked). A concert today
+  turns the Next call card alone to AISO's Spotlight (`dir-member-stage`,
+  member.css), never the page. Its facts come from `readyFacts()` in
+  `member/playerPage.ts` and show only when true ("signed by both", never
+  "countersigned"; "All N parts on this phone" only when every played piece
+  has parts posted and all are saved). The stage's pairs are measured from
+  `hub2.spotlight` in `playerPage.selfcheck.ts`; a new colour there needs its
+  pair. AISO's field is org config (`hub2.field`, light and dark), painted by
+  `personnelLook.css` on one layer. The parts reader melts with the page
+  (`.dir-part-reader` in `OVERLAY`); keep its box a class, since a melted
+  copy's inline style is replaced by its position.
 - **Functions per org**: the school builds `functions/src/index.ts` with
   `npm run build`, exactly as before. A personnel org builds
   `functions/src/personnelIndex.ts` with `node functions/build-org.mjs <org>`
@@ -2888,6 +2904,13 @@ any change. Later sessions apply it page by page.
     nothing for reduced motion, nothing inside a dialog (the parts reader turns
     pages on taps). `hub2.selfcheck.ts` §7 pins all of it, and that it and the
     dissolve are the only Web Animations in `src/`.
+  - **A drawer forming holds the page's taps.** Its copy takes no tap and the
+    hidden drawer cannot, so `guardTap` in `hub2Dissolve.ts` drops taps on the
+    page until the drawer shows. A focus asked for while hidden does not land;
+    once the drawer shows, its `data-autofocus` control gets focus if nothing
+    in it has. Pinned in `hub2.selfcheck.ts` §7. Staff drawers that focus
+    their panel (`useModalA11y`) still lose that focus under the look; adding
+    `data-autofocus` to a panel is the fix when wanted.
   - **Nothing at all** with the look off, reduced motion, reduced
     transparency, or a browser that cannot animate a backdrop filter: the page
     simply changes.
