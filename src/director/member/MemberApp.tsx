@@ -6,11 +6,13 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer } from 'lucide-react';
+import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
 import { useRepertoire } from '../hooks/useRepertoire';
+import { useSignupForms } from '../hooks/useSignups';
+import { formPath } from '../../shared/formLink';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
@@ -27,7 +29,7 @@ import { termsSeen } from '../../shared/contractAccept';
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
-  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, partAnswerError, signOutQuestion, wasLine,
+  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, partAnswerError, playerForms, signOutQuestion, wasLine,
 } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
 import { ORG } from '../../org';
@@ -158,6 +160,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const until = useMemo(() => callsUntil(today), [today]);
   const { events, loading: eventsLoading } = useEvents({ from: today, to: until });
   const { pieces, loading: piecesLoading } = useRepertoire();
+  // Forms a player can fill in (playerForms: "Any player with the link" and
+  // still open). Before this, a form reached a player only if someone sent
+  // the link.
+  const { forms: allForms } = useSignupForms();
+  const forms = useMemo(() => playerForms(allForms, today, Date.now()), [allForms, today]);
   // "No calls" and "No parts" are answers, so they wait for the calendar and
   // the library as well as memberHome; until then the skeleton shows.
   const callsReady = !!view && !eventsLoading;
@@ -389,6 +396,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true },
     { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId) },
     { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId },
+    { id: 'm-forms', label: 'Forms', Icon: ClipboardList, on: forms.length > 0 },
     { id: 'm-program', label: 'Program', Icon: ListMusic, on: programs.length > 0 },
     { id: 'm-parts', label: 'My parts', Icon: Music, on: true },
     { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true },
@@ -556,6 +564,22 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             {view && personnelId && (
               <MemberRequests personnelId={personnelId} personnelName={person?.name ?? name} calls={calls} pieces={pieces} preview={!!preview}
                 mutedStyle={muted} />
+            )}
+
+            {/* ── Forms to fill in (the office's "Any player with the link" forms) ── */}
+            {forms.length > 0 && (
+              <section aria-labelledby="m-forms">
+                <h2 id="m-forms"><ClipboardList size={16} aria-hidden /> Forms</h2>
+                {forms.map(f => (
+                  <div key={f.id} className="dir-member-row">
+                    <div>
+                      <div className="dir-member-row-title">{f.title}</div>
+                      {f.deadline && <div style={muted}>Answers needed by {formatDate(f.deadline, { weekday: 'short', month: 'short', day: 'numeric' })}</div>}
+                    </div>
+                    <a className="dir-btn dir-btn-primary" href={`${import.meta.env.BASE_URL.replace(/\/$/, '')}${formPath(f.id)}`}>Fill it in</a>
+                  </div>
+                ))}
+              </section>
             )}
 
             {/* ── Program: every piece on my coming concerts; the icon and count

@@ -172,17 +172,32 @@ if (readerShipped) {
 // name. Each is folded out at build time now (buildOnlyAssets, and the
 // __ORG_PERSONNEL__ folds in whatsNew.ts, staffMdcContacts.ts,
 // collegeClasses.ts, masterclassSections.ts, whimsy.ts and main.tsx); this
-// fails the deploy if one comes back.
+// fails the deploy if one comes back. Later the school's calendar words (an
+// orchestra follows no Miami-Dade calendar: academicCalendars.ts is empty
+// there) and two panels a personnel org has no server for (phone alerts,
+// the private "My calendar" link) were folded out too.
 if (readerShipped) {
   const SCHOOL = /new world|fillmore|freedom tower|@mdc\.edu|mymdc|gilman|mounger|gasior|fleischman|epstein|cambage|cowler|marcano|juan pe(n|ñ)a/i;
+  // Case-sensitive on purpose: lowercase nwsa and mdcps are code names
+  // (storage keys, cache names, campus ids), not words anyone reads.
+  const SCHOOL_WORDS = /MDCPS|Miami Dade|NWSA/;
+  const NO_SERVER = /Phone alerts|Create my private link/;
+  // The school's no-school days (its three August planning days, in order).
+  const MDCPS_DAYS = /2026-08-10.{1,4}2026-08-11.{1,4}2026-08-12/;
   const walk = d => readdirSync(d, { withFileTypes: true })
     .flatMap(e => (e.isDirectory() ? walk(new URL(`${e.name}/`, d)) : [new URL(e.name, d)]));
   for (const f of walk(dist(''))) {
     const name = f.pathname.split('/dist/')[1];
     if (/^field-trip-/.test(name)) fail(`${name} is a school form and ships on a personnel site: list it in the school's assets or buildOnlyAssets`);
     if (!/\.(js|mjs|html|css|json|webmanifest|svg|txt)$/.test(name)) continue;
-    const hit = readFileSync(f, 'utf8').match(SCHOOL);
+    const text = readFileSync(f, 'utf8');
+    const hit = text.match(SCHOOL);
     if (hit) fail(`${name} carries school material ("${hit[0]}") on a personnel site`);
+    const word = text.match(SCHOOL_WORDS);
+    if (word) fail(`${name} carries the school's name or calendar ("${word[0]}") on a personnel site`);
+    const dead = text.match(NO_SERVER);
+    if (dead) fail(`${name} carries "${dead[0]}", a panel a personnel org has no server for`);
+    if (MDCPS_DAYS.test(text)) fail(`${name} carries the school's no-school calendar: a personnel build follows none (academicCalendars.ts)`);
   }
 }
 

@@ -156,6 +156,8 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   }, [initialEventId, events]);
 
   async function handleSeed() {
+    // The seeds are the school's own data: a personnel build ships none of it.
+    if (__ORG_PERSONNEL__) return;
     setSeedState('seeding');
     setSeedError('');
     try {
@@ -168,6 +170,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   }
 
   async function handleSeedClasses() {
+    if (__ORG_PERSONNEL__) return;
     setClassesState('seeding');
     setClassesMsg('');
     try {
@@ -182,6 +185,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   }
 
   async function handleSeedCollege() {
+    if (__ORG_PERSONNEL__) return;
     setCollegeState('seeding');
     setCollegeMsg('');
     try {
@@ -195,6 +199,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   }
 
   async function handleSchoolCal() {
+    if (__ORG_PERSONNEL__) return;
     setSchoolCalState('seeding');
     setSchoolCalError('');
     try {
@@ -561,9 +566,10 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
           </button>}
           {/* One-time school-calendar import: hidden once school events exist.
               The whole seed family is NWSA-only (hardcoded MDCPS/MDC data) —
-              other orgs never see these buttons (#org-config). Assistants never
+              other orgs never see these buttons (#org-config), and a personnel
+              build does not ship them or the seed data. Assistants never
               seed or import — those are director tools. */}
-          {!assistantMode && ORG.features.calendarSeed && (!hasSchoolEvents || schoolCalState === 'seeding' || schoolCalState === 'error') && (
+          {!__ORG_PERSONNEL__ && !assistantMode && ORG.features.calendarSeed && (!hasSchoolEvents || schoolCalState === 'seeding' || schoolCalState === 'error') && (
             <button
               className="dir-tool-btn"
               onClick={handleSchoolCal}
@@ -579,7 +585,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
             </span>
           )}
           {/* One-time season seed: only offered while the calendar is empty */}
-          {!assistantMode && ORG.features.calendarSeed && events.length === 0 && seedState !== 'done' && (
+          {!__ORG_PERSONNEL__ && !assistantMode && ORG.features.calendarSeed && events.length === 0 && seedState !== 'done' && (
             <button
               className="dir-tool-btn"
               onClick={handleSeed}
@@ -595,7 +601,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
             </span>
           )}
           {/* Add the theory/academic classes to an already-seeded calendar. */}
-          {!assistantMode && ORG.features.calendarSeed && events.length > 0 && classesState !== 'done' && (
+          {!__ORG_PERSONNEL__ && !assistantMode && ORG.features.calendarSeed && events.length > 0 && classesState !== 'done' && (
             <button
               className="dir-tool-btn"
               onClick={handleSeedClasses}
@@ -610,7 +616,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               {classesMsg}
             </span>
           )}
-          {!assistantMode && ORG.features.calendarSeed && events.length > 0 && collegeState !== 'done' && (
+          {!__ORG_PERSONNEL__ && !assistantMode && ORG.features.calendarSeed && events.length > 0 && collegeState !== 'done' && (
             <button
               className="dir-tool-btn"
               onClick={handleSeedCollege}
@@ -635,7 +641,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
           </button>
       </div>
 
-      {myCalOpen && <MyCalendarFeedPanel />}
+      {!__ORG_PERSONNEL__ && myCalOpen && <MyCalendarFeedPanel />}
 
       {/* Filters — multi-select: several ensembles AND several types at once. */}
       <div className="dir-multi-filter">

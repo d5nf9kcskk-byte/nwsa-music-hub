@@ -2,6 +2,8 @@ import { formatDate, formatTime, formatTimeRange, toDateStr } from '../utils';
 import { contractTotalCents, formatCents, paidCents, payState } from '../personnel/contractMoney';
 import type { CalendarEvent, Contract, Payment } from '../types';
 import { isOver } from '../../shared/memberView';
+import { signupIsOpen } from '../../shared/signupEligibility';
+import type { SignupForm } from '../types';
 
 /**
  * The words and the order of the player page (MemberApp.tsx), kept here so
@@ -116,3 +118,16 @@ export function partRefusal(body: unknown): string {
  *  reaches a player, and a Void one was replaced. */
 export const canPrintContract = (c: Pick<Contract, 'status'>) =>
   c.status === 'Sent' || c.status === 'Signed' || c.status === 'Countersigned';
+
+/** The forms a player can fill in now, for the player page's Forms card.
+ *  Only "Any player with the link": a player has no roster record to pick
+ *  their name from, so no other kind of form reaches them. Published, not
+ *  closed, not past its deadline (signupIsOpen, the public list's own test).
+ *  Soonest deadline first; a form with no deadline last. */
+export function playerForms<F extends Pick<SignupForm, 'audienceMode' | 'publishAt' | 'closed' | 'deadline'>>(
+  forms: F[], today: string, now: number,
+): F[] {
+  return forms
+    .filter(f => f.audienceMode === 'open' && signupIsOpen(f, today, now))
+    .sort((a, b) => (a.deadline ?? '9999-12-31').localeCompare(b.deadline ?? '9999-12-31'));
+}

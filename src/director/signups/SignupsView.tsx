@@ -315,7 +315,7 @@ export function SignupsView() {
 
       {/* Only once there is something to put on it — a subscribe panel for an
           empty calendar is a question nobody asked. */}
-      {iOwnTimeslots && canHoldAppointmentsFeed && <SignupAppointmentsFeedPanel />}
+      {!__ORG_PERSONNEL__ && iOwnTimeslots && canHoldAppointmentsFeed && <SignupAppointmentsFeedPanel />}
     </div>
   );
 }
@@ -1003,7 +1003,7 @@ function SignupLessonConverter({ form, bookings, students, today }: {
             Added <strong>{result.people}</strong> standing {result.people === 1 ? 'time' : 'times'} and{' '}
             <strong>{result.lessons}</strong> {result.lessons === 1 ? 'lesson' : 'lessons'} through {formatDate(through)}.
             {result.replaced > 0 && ` ${result.replaced} replaced a time you had already set.`}
-            {result.skipped > 0 && ` Skipped ${result.skipped} ${result.skipped === 1 ? 'week' : 'weeks'} MDCPS is closed.`}
+            {!__ORG_PERSONNEL__ && result.skipped > 0 && ` Skipped ${result.skipped} ${result.skipped === 1 ? 'week' : 'weeks'} MDCPS is closed.`}
           </p>
           {result.conflicts > 0 && (
             <p className="dir-signup-hint">
@@ -1317,7 +1317,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                   Students see the name on the form, so they know whose time they&rsquo;re booking.
                 </>
               ) : (
-                <>
+                __ORG_PERSONNEL__ ? 'Players see this name on the form.' : <>
                   Students see this name on the form. Add a time slot question below and the
                   booked times will land on this person&rsquo;s calendar too.
                 </>
@@ -1476,8 +1476,9 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               Chaperones can see this form
             </label>
             <div className="dir-signup-help">
-              Chaperones see who turned it in and who hasn’t, and can open signed forms.
-              Permission slips always show to them.
+              {__ORG_PERSONNEL__
+                ? 'Chaperones see who turned it in and who hasn’t.'
+                : 'Chaperones see who turned it in and who hasn’t, and can open signed forms. Permission slips always show to them.'}
             </div>
           </div>
 
@@ -1495,7 +1496,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             <div className="dir-checkbox-group">
               <label className={`dir-checkbox-tag ${draft.collectEmail ? 'checked' : ''}`}>
                 <input type="checkbox" checked={!!draft.collectEmail} onChange={e => set('collectEmail', e.target.checked || undefined)} />
-                Student email
+                {__ORG_PERSONNEL__ ? 'Email' : 'Student email'}
               </label>
               <label className={`dir-checkbox-tag ${draft.collectPhone ? 'checked' : ''}`}>
                 <input type="checkbox" checked={!!draft.collectPhone} onChange={e => set('collectPhone', e.target.checked || undefined)} />

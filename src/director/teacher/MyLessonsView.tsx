@@ -54,6 +54,8 @@ import './lessonLog.css';
 import { LessonAttachmentsCell } from './LessonAttachmentsCell';
 import { backdropClose } from '../../shared/backdropClose';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 const EMPTY_IDS: string[] = [];
 
 type LessonPayload = Omit<Lesson, 'id' | 'createdAt' | 'updatedAt' | 'updatedBy' | 'overrideId'>;
@@ -1159,7 +1161,7 @@ function WeeklySlotPanel({
           {/* Say the number BEFORE the press. A teacher who counted the
               Fridays on a wall calendar and is offered three fewer needs to
               know it is Thanksgiving and not a broken generator. */}
-          {noSchool > 0 && (
+          {!__ORG_PERSONNEL__ && noSchool > 0 && (
             <div className="dir-page-hint" style={{ margin: '6px 0 0', padding: 0 }}>
               {noSchool} more {noSchool === 1 ? 'week is' : 'weeks are'} skipped —
               MDCPS is closed {noSchool === 1 ? 'that day' : 'those days'} (holiday, break,
@@ -1193,7 +1195,7 @@ function WeeklySlotPanel({
         <div className="dir-page-hint" style={{ marginTop: 0, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <span>
             Added {added.count} lesson{added.count === 1 ? '' : 's'}.
-            {added.skipped > 0 && (
+            {!__ORG_PERSONNEL__ && added.skipped > 0 && (
               <> Skipped {added.skipped} — MDCPS is closed
               {added.skipped === 1 ? ' that day' : ' those days'} (holiday, break, or a
               teacher planning day), so no lesson was put on

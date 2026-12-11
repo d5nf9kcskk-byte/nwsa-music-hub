@@ -9,10 +9,11 @@
  * blank says so); a time is labelled when there is a call time; and a contract
  * says nothing about pay until it is signed. A Sent contract with its
  * agreement is accepted on the page (#contract-accept); one without says so.
+ * The Forms card lists only open "Any player with the link" forms.
  */
 import { readFileSync } from 'node:fs';
-import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, signOutQuestion, wasLine } from './playerPage';
-import type { CalendarEvent, Contract } from '../types';
+import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, playerForms, signOutQuestion, wasLine } from './playerPage';
+import type { CalendarEvent, Contract, SignupForm } from '../types';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -203,6 +204,28 @@ const crash = readFileSync(new URL('../../shared/AppError.tsx', import.meta.url)
 check(/\{__ORG_PERSONNEL__ \? <a href=\{`mailto:\$\{ORG\.contactEmail\}`\}[^}]*\}[^]*?: ORG\.contactEmail\}/.test(crash), 'the office address is a mailto link (personnel builds)');
 check(/__ORG_PERSONNEL__ \? \([^]*?href=\{`\$\{import\.meta\.env\.BASE_URL\}director`\}[^]*?Home[^]*?\) : \(/.test(crash), 'the crash screen offers Home, the player page (personnel builds)');
 check(!/\{__ORG_PERSONNEL__ &&/.test(crash), 'no {__ORG_PERSONNEL__ && …} child (it would move the school build)');
+
+// ── Forms: only what a player can fill in, soonest deadline first ──
+{
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  type F = { id: string } & Partial<Pick<SignupForm, 'audienceMode' | 'publishAt' | 'closed' | 'deadline'>>;
+  const f = (id: string, more: Omit<F, 'id'>): F => ({ id, ...more });
+  const list = playerForms([
+    f('late', { audienceMode: 'open', deadline: '2026-12-20' }),
+    f('none', { audienceMode: 'open' }),
+    f('soon', { audienceMode: 'open', deadline: '2026-12-12' }),
+    f('groups', { audienceMode: 'groups', deadline: '2026-12-12' }),
+    f('legacy', { deadline: '2026-12-12' }),
+    f('invite', { audienceMode: 'students' }),
+    f('shut', { audienceMode: 'open', closed: true }),
+    f('past', { audienceMode: 'open', deadline: '2026-12-09' }),
+    f('today', { audienceMode: 'open', deadline: '2026-12-10' }),
+    f('later', { audienceMode: 'open', publishAt: now + 60_000 }),
+  ], '2026-12-10', now).map(x => x.id).join();
+  check(list === 'today,soon,late,none', `forms: open "any player" forms only, soonest first (got ${list})`);
+  check(/playerForms\(allForms, today, Date\.now\(\)\)/.test(app) && /aria-labelledby="m-forms"[^]*?forms\.map\(f =>[^]*?formPath\(f\.id\)/.test(app),
+    'the player page lists those forms, each linking to its form page');
+}
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');

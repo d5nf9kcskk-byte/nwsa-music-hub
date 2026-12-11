@@ -4,6 +4,12 @@ import type { Lesson, Student, StudentContact } from './types';
 // that loader cannot resolve an extensionless relative import.
 import { isLessonGrade, needsGrade } from './lessonGrades.ts';
 
+// A personnel build (an adult orchestra, not a school) does not name the
+// school. `typeof` because the lesson-log function and the self-checks load
+// this file outside Vite; in a build it folds away.
+declare const __ORG_PERSONNEL__: boolean | undefined;
+const ADULT = typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__;
+
 /**
  * High School Private Lesson Log helpers (#applied). Pure functions over the
  * paper template's blanks, in the two shapes the form actually has:
@@ -386,7 +392,7 @@ export function lessonLogMailBody(f: LessonLogMailFields): string {
     f.teacherInitials ? `Teacher initials: ${f.teacherInitials}` : null,
     f.studentInitials ? `Student initials: ${f.studentInitials}` : null,
     ``,
-    `This message is a summary of what was logged in the NWSA Music Hub. If anything looks wrong, reply to the teacher.`,
+    ADULT ? `This message is a summary of what was logged in the Hub. If anything looks wrong, reply to the teacher.` : `This message is a summary of what was logged in the NWSA Music Hub. If anything looks wrong, reply to the teacher.`,
   ];
   return lines.filter(x => x !== null).join('\n');
 }

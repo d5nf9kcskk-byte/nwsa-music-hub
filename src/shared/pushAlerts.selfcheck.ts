@@ -180,6 +180,19 @@ check(isSubscriptionDocId(id) && !isSubscriptionDocId('../students/x'), 'doc id 
     'ScheduleView: My calendar is hidden on a personnel build');
   check(/\{!__ORG_PERSONNEL__ && me\?\.email && !assistantMode/.test(sched),
     'ScheduleView: "+ My calendar" is hidden on a personnel build');
+  // The panels themselves, wherever they are opened, so the build drops them.
+  check(/\{!__ORG_PERSONNEL__ && myCalOpen && <MyCalendarFeedPanel \/>\}/.test(sched),
+    'ScheduleView: the My calendar panel is not built on a personnel build');
+  check(/\{!__ORG_PERSONNEL__ && pushOpen && <PushAlertsPanel /.test(src('director/DirectorApp.tsx')),
+    'DirectorApp: the Phone alerts panel is not built on a personnel build');
+  for (const shell of ['director/assistant/AssistantApp.tsx', 'director/classroom/ClassroomTeacherApp.tsx']) {
+    check(/\{__ORG_PERSONNEL__ \? null : <div style=\{\{ marginTop: 32 \}\}><MyCalendarFeedPanel \/><\/div>\}/.test(src(shell)),
+      `${shell}: no My calendar panel on a personnel build`);
+  }
+  check(/\{!__ORG_PERSONNEL__ && tab === 'lessons' && <div style=\{\{ marginTop: 32 \}\}><MyCalendarFeedPanel/.test(src('director/teacher/TeacherApp.tsx')),
+    'TeacherApp: no My calendar panel on a personnel build');
+  check(/\{!__ORG_PERSONNEL__ && iOwnTimeslots && canHoldAppointmentsFeed && <SignupAppointmentsFeedPanel/.test(src('director/signups/SignupsView.tsx')),
+    'SignupsView: no appointments calendar panel on a personnel build');
 }
 
 if (failures > 0) {
