@@ -28,6 +28,8 @@ export interface MemberEntry {
   invitedAt?: number;
   /** The player has chosen their password (the server set it). */
   passwordSet?: boolean;
+  /** The player's Google sign-in is tied to this entry (the server set it). */
+  googleSub?: string;
 }
 
 /** What Invite says when the inviter's own Google sign-in is not confirmed:

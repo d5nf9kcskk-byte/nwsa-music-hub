@@ -219,10 +219,10 @@ export function partsFor(
   seats: PlayerSeat[],
   /** This concert's part changes (#part-assignment) and whose card this is. */
   changes: { holders?: PartHolder[]; personnelId: string } = { personnelId: '' },
-): { piece: string; label: string }[] {
+): { piece: string; label: string; assigned?: true }[] {
   return concertPieces(pieces, concert)
     .flatMap(p => partsForPlayer(p.memberParts ?? [], seats, changesFor(changes.holders, p.id, changes.personnelId))
-      .map(({ part }) => ({ piece: p.title, label: part.label })));
+      .map(({ part, assigned }) => ({ piece: p.title, label: part.label, ...(assigned ? { assigned } : {}) })));
 }
 
 /** One piece's part changes as one player sees them: `{ label, mine }`. */
