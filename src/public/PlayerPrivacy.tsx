@@ -1,0 +1,74 @@
+import { Link } from 'react-router';
+import { ORG } from '../org';
+
+/**
+ * "What the Hub keeps about you" (#player-privacy), personnel builds only:
+ * MembersGate draws it, signed in or not, at /privacy (PRIVACY_PATH in
+ * src/shared/passwordSetupLink.ts). The invitation email and the sign-in
+ * screen link here. The school's bundle never loads it.
+ *
+ * Every sentence must stay TRUE of the Hub as built: what it stores
+ * (src/director/types.ts Personnel / PersonnelContact, contracts, payments,
+ * the roll, threads, memberRequests, loginEvents, the part store), who may
+ * read it (firestore.rules), and what the after-concert cleanup deletes and
+ * keeps (scripts/aiso-after-concert.mjs). Change one of those and this page
+ * with it. The office's own address comes from the org config.
+ */
+export default function PlayerPrivacy() {
+  return (
+    <div className="pub-app">
+      <main className="pub-content">
+        <div className="pub-page">
+          <h1 className="pub-h1">What the Hub keeps about you</h1>
+          <div className="pub-card" style={{ lineHeight: 1.55 }}>
+            <p style={{ marginTop: 0 }}>
+              The {ORG.appName} is where the {ORG.orgFullName} keeps its players' calls, music, contracts and pay.
+              This page says what it keeps about you, who sees it, and for how long.
+            </p>
+
+            <h2 className="pub-section-title">What it keeps</h2>
+            <ul>
+              <li>Your name, the name you go by and how to say it, your instrument, your section and your chair.</li>
+              <li>Your email, phone and mailing address, and an emergency contact if you give us one.</li>
+              <li>How and where you are paid, whether we have your W-9, and your union local if you have one. The Hub never keeps your tax number or a bank account number.</li>
+              <li>Your contracts and the payments made to you.</li>
+              <li>Which calls you came to.</li>
+              <li>Notes the office keeps to help book you.</li>
+              <li>Your messages with the office, the requests you send us (such as time off or a part), and a record of the emails we send you.</li>
+              <li>The time of each sign-in.</li>
+              <li>The parts you open. They are saved on your own phone so they open with no signal. Signing out deletes them from the phone.</li>
+            </ul>
+
+            <h2 className="pub-section-title">Who sees it</h2>
+            <ul>
+              <li>The office staff who book and pay players. The office also keeps the roster in its own spreadsheet, which the Hub keeps up to date.</li>
+              <li>You, when you sign in: your own calls, parts, contracts, payments and messages. Other players do not see your record.</li>
+              <li>Only the Hub's owner sees the list of sign-in times.</li>
+            </ul>
+
+            <h2 className="pub-section-title">How long we keep it</h2>
+            <ul>
+              <li>After each concert we run a cleanup. It deletes every player's emergency contact and how and where they are paid, messages and requests from before that concert, the record of emails sent, and who came to calls that are over.</li>
+              <li>Contracts and payments stay in the Hub until that year's 1099 tax forms are filed, and so does your mailing address. Before each cleanup we save a copy of the contracts, payments, attendance and roster, and keep that copy for four years, for taxes.</li>
+              <li>When you stop playing with us, we mark you inactive. The next cleanup removes your sign-in, and your roster record too unless a contract or payment of yours must still be kept for taxes.</li>
+              <li>The rest stays while you are on the roster.</li>
+            </ul>
+
+            <h2 className="pub-section-title">We do not sell or share it</h2>
+            <p>
+              The Hub does not sell your information or share it with anyone outside the office. It is stored with
+              Google, which runs the Hub's servers, and our emails go out through an email service.
+            </p>
+
+            <h2 className="pub-section-title">Questions</h2>
+            <p style={{ marginBottom: 0 }}>
+              To ask what we hold about you, or to have something corrected or removed, write to the office
+              at <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.
+            </p>
+          </div>
+          <p style={{ textAlign: 'center', marginTop: 16 }}><Link to="/director">Back to the Hub</Link></p>
+        </div>
+      </main>
+    </div>
+  );
+}

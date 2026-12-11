@@ -1578,9 +1578,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     server fault answers "try again". `MemberSignIn` clears the code from the
     address on 400 only, then offers "Email me a new link".
   - `invite()` (`useMemberEntries.ts`) reads fresh, never from the screen's
-    snapshot: it creates the new entry only after a read that succeeded, then
-    deletes every other member entry for the same `personnelId` (a corrected
-    address must not leave the old one signed in). It refuses a staff address
+    snapshot: it creates the new entry only after a read that succeeded, sends,
+    and only AFTER the send succeeds deletes every other member entry for the
+    same `personnelId` (a corrected address must not leave the old one signed
+    in; a refused or failed send leaves the old sign-in working, and Invite
+    again reuses the new entry). It refuses a staff address
     and another player's address, refuses until the inviter's own Google
     sign-in is tied, and a FIRST invitation waits until the player's contract
     is Sent (a Draft player would open an empty page).
@@ -1613,14 +1615,34 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     your internet" is only for no answer. The status pills have their own AA
     pairs in `member/member.css`, measured by `playerPage.selfcheck.ts`.
   - **An invitation is marked `invite: true`, and a link a player asks for
-    never retires one**; setting a password retires every link. Asking has its
-    own daily count (`ASKED_DAILY_LIMIT`, 50), apart from `INVITE_LIMIT` (staff)
-    and `DAILY_CAP`; `passwordSetup.selfcheck.ts` pins that the three fit the
-    sending account's day. When asking is used up the office gets one email
+    never retires one**; setting a password retires every link.
+  - **One mail count, 300 a day** (Dec 2026). The sending account sends 300 a
+    day in all, so every `mail` doc the personnel functions write first takes
+    a place on `memberMailCaps/<UTC day>.count`, and each kind stops at its
+    line (`MAIL_LINE` in `memberMail.ts`): invitations 300; the office's
+    alerts and "a password was just set" 200 (`INVITE_RESERVE` 100);
+    broadcasts, nudges and asked-for links 175 (`OFFICE_RESERVE` 25).
+    Asked-for links also keep `ASKED_DAILY_LIMIT` (50) on
+    `memberMailCaps/<day>_asked`. `takeMail()` in `passwordSetupStore.ts`
+    reads both docs with ONE `getAll` in one transaction. An invitation takes
+    its place before anything is retired, so a refused one ('full', 429)
+    leaves the last link working. The Write screen's `DAILY_MAIL_CAP` is
+    `MAIL_LINE.broadcast`. Pinned in `memberMail.selfcheck.ts`,
+    `passwordSetup.selfcheck.ts` (which also fails if any email is sent
+    without its place) and `officeCore.selfcheck.ts`. When asking is used up the office gets one email
     that day (`alertOffice`), with no address in it. Every request answer
     leaves after `REQUEST_FLOOR_MS` (2.5 s, a budget of `REQUEST_WORST_OPS`
-    round trips): a new round trip on that path means raising
-    `REQUEST_WORST_OPS`, or the self-check fails.
+    round trips; one store transaction reads once): a new round trip on that
+    path means raising `REQUEST_WORST_OPS`, or the self-check fails.
+  - **What the Hub keeps about you** (#player-privacy):
+    `src/public/PlayerPrivacy.tsx` at `/privacy` (`PRIVACY_PATH`, a published
+    address), served by `MembersGate` before any sign-in check, so the
+    school's `main.tsx` and bundle never see it. Linked from `MemberSignIn`
+    and the invitation (`privacyLink()`). Every sentence must stay true of
+    `types.ts`, the rules and `scripts/aiso-after-concert.mjs`, and Grant
+    approves its words: a change to what the Hub keeps, who sees it or the
+    cleanup changes this page in the same PR. The invitation and the
+    asked-for link carry `PHONES_LINE` (iOS 16.4+, current Chrome on Android).
   - **A player's sign-in receipt is written by the member functions**
     (`signedInMember()` in `personnelIndex.ts`, `memberLoginReceipt()` in
     `memberToken.ts`), one per `auth_time`, never by the browser; the

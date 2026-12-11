@@ -58,9 +58,11 @@ export function useMemberEntries() {
    * Writes nothing the server would refuse to follow with a link: the
    * inviter's own sign-in must be the Google account the server tied to
    * their entry, and a staff member's address is never turned into a
-   * player's (firestore.rules refuses that too). After the entry is saved,
-   * any other sign-in for the same roster row is removed, so a corrected
-   * address leaves no old one working.
+   * player's (firestore.rules refuses that too). Once the invitation is
+   * sent, any other sign-in for the same roster row is removed, so a
+   * corrected address leaves no old one working. Not before: a refused or
+   * failed send leaves the old sign-in working, and Invite again finds this
+   * entry on the same row and sends again.
    */
   async function invite(personnelId: string, name: string, rawEmail: string): Promise<string> {
     const email = directorEmailId(rawEmail);
@@ -88,6 +90,8 @@ export function useMemberEntries() {
       }).then(() => true));
       if (!saved) return 'Could not save the invitation. Try again.';
     }
+    const answer = await staffSendPasswordLink(await user.getIdToken(), email);
+    if (!answer.ok) return answer.message === SERVER_SIGN_IN_AGAIN ? CONFIRM_FIRST : answer.message ?? 'The invitation did not send.';
     // Read fresh, not from the list on screen, which may not have loaded.
     const theirs = await entriesFor(dbRef, personnelId);
     const left: string[] = [];
@@ -98,9 +102,7 @@ export function useMemberEntries() {
     }
     const oldNote = theirs === null ? ' Could not check for an older sign-in for this player: open their card to see.'
       : left.length ? ` The old sign-in for ${left.join(' and ')} is still there: press Remove sign-in, then invite again.` : '';
-    const answer = await staffSendPasswordLink(await user.getIdToken(), email);
-    if (answer.ok) return `Invitation sent to ${email}. The link works for 14 days.${oldNote}`;
-    return (answer.message === SERVER_SIGN_IN_AGAIN ? CONFIRM_FIRST : answer.message ?? 'The invitation did not send.') + oldNote;
+    return `Invitation sent to ${email}. The link works for 14 days.${oldNote}`;
   }
 
   /** Take away a player's sign-in, every one on that roster row. Their row

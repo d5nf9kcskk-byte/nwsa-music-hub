@@ -46,9 +46,9 @@
  * the function, the emulator proof and the self-check run the same code.
  */
 import { createHash, randomBytes } from 'node:crypto';
-import { normaliseEmail, passwordAcceptable, setupLink } from '../../src/shared/passwordSetupLink.ts';
+import { normaliseEmail, passwordAcceptable, privacyLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
 import { freshAccount, type AccountAuth } from './freshAccount.ts';
-import { capDay } from './memberMail.ts';
+import { MAIL_LINE, capDay, withinCap } from './memberMail.ts';
 // build-org.mjs resolves this to the personnel org's own config.
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 
@@ -74,17 +74,19 @@ export const ADDRESS_DAILY_LIMIT = { max: 6, windowMs: 24 * 60 * 60 * 1000 };
 /**
  * Invitations the office may send in an hour, everyone together (staff-send).
  * 120, not PR #244's 60: an orchestra invites about 85 players in one
- * sitting. Nobody but an Owner or Director counts against it.
+ * sitting. Nobody but an Owner or Director counts against it. Each one also
+ * takes its place on the Hub's one daily mail count (takeMail, below).
  */
 export const INVITE_LIMIT = { max: 120, windowMs: 60 * 60 * 1000 };
 /**
- * Links that ASKING may send in a day, every address together. Its own count,
- * apart from the invitations above and from the broadcast cap in memberMail.ts
- * (DAILY_CAP), so however many addresses are asked for, the office's
- * invitations, broadcasts and alerts keep their room in the sending account's
- * day. Past it nothing more is sent and the answer does not change, and the
- * office gets one email that day saying so (buildAskedCapMail), so a player
- * whose link did not come can be sent an invitation, which this never stops.
+ * Links that ASKING may send in a UTC day, every address together: a count of
+ * its own inside the Hub's one daily mail count, where asking also stops at
+ * the broadcasts' line (MAIL_LINE.broadcast). So however many addresses are
+ * asked for, broadcasts keep most of their room, and the office's alerts and
+ * invitations keep all of theirs. Past either, nothing more is sent and the
+ * answer does not change, and the office gets one email that day saying so
+ * (buildAskedCapMail), so a player whose link did not come can be sent an
+ * invitation, which this never stops.
  */
 export const ASKED_DAILY_LIMIT = { max: 50, windowMs: 24 * 60 * 60 * 1000 };
 /**
@@ -101,14 +103,33 @@ export const INVITE_LIFETIME_MS = 14 * DAY_MS;
  * nothing about the address. It is a fixed budget above the slowest path, a
  * listed address that gets its link: REQUEST_WORST_OPS round trips to the
  * database or the mail queue, each allowed REQUEST_OP_BUDGET_MS, which is a
- * slow one. passwordSetup.selfcheck.ts counts the round trips on every path
- * and fails if one more is added without raising this.
+ * slow one. A round trip is one call on SetupDeps: one read and its write
+ * (a transaction reads once, with getAll when it needs two docs).
+ * passwordSetup.selfcheck.ts counts the round trips on every path, checks
+ * the store's transactions read once, and fails if one more is added
+ * without raising this.
  */
 export const REQUEST_WORST_OPS = 8;
 export const REQUEST_OP_BUDGET_MS = 300;
 export const REQUEST_FLOOR_MS = 2500;
 
 export type SetupAuth = AccountAuth;
+
+/**
+ * The mail these steps send, and its line on the Hub's one daily mail count
+ * (memberMail.ts): an invitation may use the whole day, "a password was just
+ * set" stops where the office's alerts stop, and a link a player asks for
+ * stops with the broadcasts.
+ */
+export type SetupMailKind = 'invite' | 'asked' | 'notice';
+export const SETUP_MAIL_LINE: Record<SetupMailKind, number> = {
+  invite: MAIL_LINE.invite,
+  notice: MAIL_LINE.office,
+  asked: MAIL_LINE.broadcast,
+};
+/** May one more `kind` go out, with `used` mails on today's count, `asked` of them links a player asked for? */
+export const mailRoom = (kind: SetupMailKind, used: number, asked: number): boolean =>
+  withinCap(used, 1, SETUP_MAIL_LINE[kind]) !== null && (kind !== 'asked' || asked < ASKED_DAILY_LIMIT.max);
 
 export interface MailDoc {
   to: string[];
@@ -136,6 +157,11 @@ export interface SetupDeps {
   /** Use a token up: the record if it existed and has not expired, else null. Never usable twice. */
   takeToken(id: string, now: number): Promise<{ email: string } | null>;
   sendMail(mail: MailDoc): Promise<void>;
+  /**
+   * Take one place on today's mail count for a `kind` (mailRoom decides), or
+   * false when there is no room. Every sendMail is preceded by one.
+   */
+  takeMail(kind: SetupMailKind): Promise<boolean>;
   /**
    * Queue `mail` to the office at most once for the UTC `day`, inside the
    * Hub's own daily mail count (memberMail.ts). Never more than one, however
@@ -202,6 +228,8 @@ export interface MailOrg {
   hubAt: string;
   /** The office's inbox; every one of these emails replies to it. */
   contactEmail: string;
+  /** "What the Hub keeps about you", the public page an invitation links to. */
+  privacyUrl: string;
 }
 
 /** The deps' name and address (the link is made from the same address), the org config for the rest. */
@@ -211,19 +239,24 @@ export const mailOrg = (deps: Pick<SetupDeps, 'appName' | 'publicUrl'>): MailOrg
   orgShortName: ORG.orgShortName,
   hubAt: deps.publicUrl.replace(/^https?:\/\//, '').replace(/\/$/, ''),
   contactEmail: ORG.contactEmail,
+  privacyUrl: privacyLink(deps.publicUrl),
 });
 
-/** A paragraph; a list is lines of one paragraph; `{ link }` is the one-time link. */
-type Para = string | string[] | { link: string };
+/** A paragraph; a list is lines of one paragraph; `{ link }` is the one-time link, or with `label`, another page. */
+type Para = string | string[] | { link: string; label?: string };
 
 function renderMail(email: string, org: MailOrg, subject: string, body: Para[]): MailDoc {
   const paras: Para[] = ['Hello,', ...body, ['Questions? Just reply to this email.', `The ${org.orgShortName} office`]];
-  const text = paras.map(p => typeof p === 'string' ? p : Array.isArray(p) ? p.join('\n') : p.link).join('\n\n');
+  const text = paras.map(p => typeof p === 'string' ? p : Array.isArray(p) ? p.join('\n')
+    : p.label ? `${p.label}: ${p.link}` : p.link).join('\n\n');
   const html = paras.map(p => `<p>${typeof p === 'string' ? escapeHtml(p)
     : Array.isArray(p) ? p.map(escapeHtml).join('<br>')
-      : `<a href="${escapeHtml(p.link)}">Choose my password</a>`}</p>`).join('');
+      : `<a href="${escapeHtml(p.link)}">${escapeHtml(p.label ?? 'Choose my password')}</a>`}</p>`).join('');
   return { to: [email], replyTo: org.contactEmail, message: { subject, text, html } };
 }
+
+/** Which phones can run the Hub, in every email with a password link (#23). */
+export const PHONES_LINE = 'The Hub needs an iPhone with iOS 16.4 or newer, or an Android phone with a current version of Chrome. If your phone is older, please update it first.';
 
 export function buildSetupMail(email: string, link: string, org: MailOrg, invite = false): MailDoc {
   const { appName, hubAt } = org;
@@ -234,27 +267,30 @@ export function buildSetupMail(email: string, link: string, org: MailOrg, invite
       { link },
       // Install coaching (#member-sign-in): the Home Screen app keeps its own sign-in.
       'Then put the Hub on your Home Screen so it stays signed in. iPhone: in Safari tap Share, then Add to Home Screen. Android: in Chrome tap ⋮, then Install app.',
+      PHONES_LINE,
       'To reach the office once you are in, use Messages.',
       `The link works once, for ${INVITE_LIFETIME_MS / DAY_MS} days. After that, go to ${hubAt} and tap "Set up or reset my password". You are getting this email because the office added you to the Hub.`,
+      { link: org.privacyUrl, label: 'What the Hub keeps about you' },
     ]);
   }
   return renderMail(email, org, `${appName}: choose your password`, [
     `Someone asked to set or reset the password for ${email} on the ${appName}, at ${hubAt}.`,
     'If that was you, open this link and choose your password:',
     { link },
+    PHONES_LINE,
     'The link works once, for one hour. If it was not you, ignore this email. Nothing has changed, and nothing will unless the link is used.',
   ]);
 }
 
 /**
- * To the office, once a day at most, when asking has used up
- * ASKED_DAILY_LIMIT. It names no address.
+ * To the office, once a day at most, when asking has no room left today
+ * (ASKED_DAILY_LIMIT, or the broadcasts' line). It names no address.
  */
 export function buildAskedCapMail(org: MailOrg): MailDoc {
   const text = [
-    `Today the ${org.appName} has sent as many password links as people may ask for in one day (${ASKED_DAILY_LIMIT.max}).`,
-    'For up to 24 hours, asking for a link sends nothing.',
-    'If a player tells you their link has not come, send them an invitation from Personnel. Invitations are not affected.',
+    `Today the ${org.appName} has sent as many password links as people may ask for in one day.`,
+    'Until tomorrow, asking for a link sends nothing.',
+    'If a player tells you their link has not come, send them an invitation from Personnel. Invitations keep room of their own.',
   ].join('\n\n');
   return {
     to: [org.contactEmail],
@@ -281,7 +317,7 @@ async function requestNow(deps: SetupDeps, rawEmail: unknown, caller: string): P
   if (!await deps.getDirector(email)) return 'ok';
   if (!await deps.allow(limitKey('to', email), ADDRESS_LIMIT.max, ADDRESS_LIMIT.windowMs)) return 'ok';
   if (!await deps.allow(limitKey('day', email), ADDRESS_DAILY_LIMIT.max, ADDRESS_DAILY_LIMIT.windowMs)) return 'ok';
-  if (!await deps.allow(limitKey('all', 'asked'), ASKED_DAILY_LIMIT.max, ASKED_DAILY_LIMIT.windowMs)) {
+  if (!await deps.takeMail('asked')) {
     // Nothing is sent, so the office hears about it (once a day) instead of a player.
     await deps.alertOffice(buildAskedCapMail(mailOrg(deps)), capDay(deps.now())).catch(() => { /* the answer is the same either way */ });
     return 'ok';
@@ -307,7 +343,8 @@ async function issueLink(deps: SetupDeps, email: string, invite = false): Promis
   await deps.sendMail(buildSetupMail(email, setupLink(deps.publicUrl, token, email), mailOrg(deps), invite));
 }
 
-export type StaffSendOutcome = 'sent' | 'not-listed' | 'limited';
+/** 'limited': the invitations' hourly cap. 'full': no room left on today's mail count. */
+export type StaffSendOutcome = 'sent' | 'not-listed' | 'limited' | 'full';
 
 /**
  * Staff invite one listed player (Personnel → the person → Invite). It is the
@@ -323,6 +360,8 @@ export async function staffSendLink(deps: SetupDeps, rawEmail: unknown): Promise
   const email = normaliseEmail(rawEmail);
   if (!looksLikeEmail(email) || !await deps.getDirector(email)) return 'not-listed';
   if (!await deps.allow(limitKey('all', 'invited'), INVITE_LIMIT.max, INVITE_LIMIT.windowMs)) return 'limited';
+  // Before anything is retired: a refused invitation leaves the last one working.
+  if (!await deps.takeMail('invite')) return 'full';
   await issueLink(deps, email, true);
   return 'sent';
 }
@@ -427,6 +466,6 @@ async function completeNow(
   try { await deps.retireTokens(email); } catch { /* they expire on their own */ }
   // Tell the person, at the address the link went to. If the notice cannot
   // be sent the password is still set; that is not a reason to fail.
-  try { await deps.sendMail(buildDoneMail(email, mailOrg(deps))); } catch { /* the password stands */ }
+  try { if (await deps.takeMail('notice')) await deps.sendMail(buildDoneMail(email, mailOrg(deps))); } catch { /* the password stands */ }
   return { status: 'done', email };
 }
