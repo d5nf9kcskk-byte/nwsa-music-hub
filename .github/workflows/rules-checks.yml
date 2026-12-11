@@ -40,6 +40,7 @@ on:
       - 'scripts/personnel-rules.emulator-check.mjs'
       - 'scripts/personnel-import.emulator-check.mjs'
       - 'scripts/sheet-push.emulator-proof.mjs'
+      - 'scripts/sheet-tabs.emulator-proof.mjs'
       - 'scripts/aiso-after-concert.mjs'
       - 'functions/src/sheetPush.ts'
       - 'functions/src/sheetPlan.ts'
@@ -52,6 +53,8 @@ on:
       - 'scripts/aiso-roles.emulator-check.mjs'
       - 'scripts/members-gate.emulator-check.mjs'
       - 'firebase.emulators.aiso.json'
+      - 'firestore.aiso.rules'
+      - 'storage.aiso.rules'
       - 'scripts/member-messages.emulator-proof.mjs'
       - 'functions/src/memberMail*.ts'
       - 'functions/src/memberMessages.ts'
@@ -143,6 +146,18 @@ jobs:
           --project demo-sheet-push
           "npx tsx --import ./scripts/vite-defines-shim.mjs scripts/sheet-push.emulator-proof.mjs"
 
+      # The other sheet tabs (#aiso-personnel step 4): links written as the
+      # Personnel screen writes them, both directions, the change receipt,
+      # the Hub tab. Uses the functions/node_modules installed above.
+      - name: Prove the sheet tabs sync both ways (personnel)
+        env:
+          VITE_ORG: aiso
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.json --only firestore
+          --project demo-sheet-tabs
+          "npx tsx --import ./scripts/vite-defines-shim.mjs scripts/sheet-tabs.emulator-proof.mjs"
+
       # Players sign in by invitation (#member-sign-in): staff invite, the
       # player sets a password, and a signed-in player reads their own entry
       # and nothing else; their own parts come only from memberPart
@@ -192,6 +207,29 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore,storage
           --project demo-members-gate
           "node scripts/members-gate.emulator-check.mjs"
+
+      # The three checks above that run on the school's rules, again on AISO's
+      # GENERATED rules, which are the ones AISO's players and staff meet.
+      - name: Check the pay tier's rules (AISO's rules)
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore
+          --project demo-personnel-rules-aiso
+          "node scripts/personnel-rules.emulator-check.mjs"
+
+      - name: Prove player sign-in (AISO's rules)
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore,storage
+          --project demo-member-sign-in-aiso
+          "node scripts/member-sign-in.emulator-proof.mjs"
+
+      - name: Prove the message rules (AISO's rules)
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore
+          --project demo-messages-rules-aiso
+          "node scripts/messages-rules.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

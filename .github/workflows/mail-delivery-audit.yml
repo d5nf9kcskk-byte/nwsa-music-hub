@@ -29,4 +29,5 @@ jobs:
       - name: Audit mail delivery
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-        run: node scripts/mail-delivery-audit.mjs --limit "${{ inputs.limit }}"
+          LIMIT: ${{ inputs.limit }}
+        run: node scripts/mail-delivery-audit.mjs --limit "$LIMIT"

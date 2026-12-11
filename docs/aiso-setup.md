@@ -2,7 +2,8 @@
 
 AISO (the Atlanta International Symphony Orchestra) is the fourth deployment
 of this codebase: `VITE_ORG=aiso`, its own Firebase project, its own Pages
-site at **https://d5nf9kcskk-byte.github.io/aiso-music-hub/**. The steps are
+site at **https://app.aisymphonyorchestra.org/** (published from the
+`aiso-music-hub` repo's `gh-pages`). The steps are
 the ones in `docs/new-org-setup.md` (the script) and `docs/demo-as-setup.md`
 (the same by hand). This page is only what is different.
 
@@ -21,17 +22,21 @@ the ones in `docs/new-org-setup.md` (the script) and `docs/demo-as-setup.md`
   emails, and a project id can never be changed. It is pinned in
   `REAL_PROJECT_IDS` in `scripts/setup-new-org.mjs`, in the seeder, in
   `deploy-rules.yml` and as the `.firebaserc` alias `aiso`.
-- **The owner email is required and has no default.** Google is the only way
-  in and the owner is the only role that can add anyone else, so a wrong
-  address locks everyone out. The fix is to run **Seed AISO** again with the
-  right address; the wrong one stays listed as an owner until the real owner
-  removes it in Directors.
+- **The owner email is required and has no default.** Staff sign in with
+  Google (players sign in with a password, by invitation), and the owner is
+  the only role that can add staff, so a wrong address locks everyone out.
+  The fix is to run **Seed AISO** again with the right address. The wrong one
+  stays listed as an owner: the Admins screen never removes an Owner, so
+  delete its document by hand (Firebase console, Firestore, `directors`, that
+  address). See also "If the Owner cannot get in" below.
 - **The Hub 2.0 look is on for everyone** (`hub2.forEveryone: true` in
   `config/orgs/aiso.json`, which also holds its colors). Nobody sees the
   stock look on screen, and the owner has no preview toggle.
 - Secrets are `AISO_*`; the workflows are **Deploy AISO** (hourly at :50) and
-  **Seed AISO**. The seven `ics` strings in the config freeze the first time
-  a player subscribes to a calendar.
+  **Seed AISO**. AISO publishes no calendar feeds (it is members-only, and a
+  feed file on Pages is readable by anyone), so the seven `ics` strings in the
+  config are unused. If a feed is ever added, they freeze the first time
+  someone subscribes.
 
 ## Setup
 
@@ -51,9 +56,9 @@ setup script's) still goes red at the publish step, on purpose.
 
 ## Before launch
 
-- [ ] **Contact email.** `contactEmail` in `config/orgs/aiso.json` is the
-      placeholder `contact@example.org`; error messages and the Start guide
-      print it.
+- [x] **Contact email.** `contactEmail` in `config/orgs/aiso.json` is the
+      office's own address; error messages, the invitations and the Start
+      guide print it.
 - [ ] **The owner's sign-in address**, one that can complete a Google
       sign-in, for `--owner-email`.
 - [ ] **Final logo files.** The nine `public/aiso-*` files (logo, mark,
@@ -71,8 +76,9 @@ setup script's) still goes red at the publish step, on purpose.
       the Trigger Email extension with an
       `extensions/firestore-send-email.env.aisymphony-hub` of AISO's own sender;
       then the functions (below, "Functions and rules"); then
-      `features.googleConfirm: true` in `config/orgs/aiso.json`. Phone alerts
-      are still the school's only.
+      `features.googleConfirm: true` in `config/orgs/aiso.json` (done). Phone
+      alerts on AISO are the players' own, turned on from their page; staff
+      have none.
 - [ ] **Someone reads `contactEmail`.** A player's message or request emails
       that inbox (no message text, only who wrote and a link to the Admin
       Panel), at most once every two hours per player, messages and requests
@@ -137,6 +143,97 @@ The **Require Google ties** workflow (from `main` only) takes a project: pick `a
 to switch AISO's requirement (it uses `AISO_SERVICE_ACCOUNT_JSON`). Only
 staff entries count toward "everyone is confirmed": players sign in with a
 password and are tied by their invitation.
+
+## If the Owner cannot get in
+
+The Admins screen never removes an Owner or resets the Owner's own Google
+record, on purpose. Two cases:
+
+- **The Owner's Google account changed** (or the Hub says a different Google
+  account is on file): run **Require Google Ties** from the Actions tab, from
+  `main`, with mode **clear-owner** and project **aisymphony-hub**. It clears
+  the record on the Owner's entry and nothing else, works with the
+  requirement on, and its log names nobody. The Owner then signs in and
+  confirms again. More in `docs/google-binding.md`, "If someone is stuck".
+- **The Owner's address is wrong** (the seed named the wrong one): run **Seed
+  AISO** again with the right address, as above.
+
+Never fix an Owner through *Fix One Field*: it refuses `directors`.
+
+## The personnel sheet (once per workbook)
+
+The Hub and the personnel manager's Google Sheet keep each other up to date
+(#aiso-personnel in CLAUDE.md; the design and its limits are in
+`docs/aiso-personnel-screen.md`, "Step 4").
+
+1. Turn on the Google Sheets API for `aisymphony-hub` (Google Cloud console,
+   one click). **AISO console settings** line 13 shows who can edit each
+   linked workbook.
+2. Share the workbook (Editor) with the Hub's service account,
+   `aisymphony-hub@appspot.gserviceaccount.com`.
+3. Link each concert's tab in the Hub: Admin Panel, Personnel, the concert,
+   "Link the personnel sheet" (paste the tab's address). Tabs are linked only
+   here, never from the sheet.
+4. In the workbook, signed in as the account that owns it: Extensions, Apps
+   Script, replace what is there with `docs/aiso-sheet-sync.gs`, Save, reload
+   the sheet, then AISO Hub, Turn on sync, and allow it. If Google says
+   "unable to open the file", open the workbook in a browser window signed in
+   to that one account only.
+5. Whenever `docs/aiso-sheet-sync.gs` changes, paste the new file over the
+   old one and run AISO Hub, Turn on sync, once more.
+
+If the sheet stops syncing, the link's status line on Personnel says why
+(the Sheets API off, the sheet not shared, no spreadsheet at that link).
+
+## Posting and replacing parts
+
+Parts are posted from a finished Bottega set (a folder of PDFs with its
+`manifest.json`), never through the Hub's screens:
+
+1. `node scripts/ingest-bottega-set.mjs "<piece>/final" --dry-run` checks the
+   set offline: every file present and unchanged since the manifest, the
+   licence, and every part at most 9 MB (the most a player can be sent; scan
+   a bigger one smaller). Rental and cc-by-nc parts never upload.
+2. The same command with `FIREBASE_SERVICE_ACCOUNT_JSON` set and no
+   `--dry-run` posts it. It needs the card to exist already (Library,
+   Repertoire, Add Piece) and to have no parts. It prints how many roster players each part
+   reaches by their seat and refuses a part nobody gets: fix its label in the
+   manifest to the instrument as the roster spells it, or run again with
+   `--unmatched` and give the part out on Personnel, the concert, Parts.
+3. `node scripts/member-parts.mjs check "<piece>/final"` reads it back.
+
+To **replace** parts players already have, run `node scripts/member-parts.mjs
+clear "<posted set folder>"` (it takes down exactly what that folder posted,
+and Storage keeps a deleted file 7 days), then post the new set. Keep each
+part's label; a new label is a new part to the player page and to
+`newzik-sync`. `node scripts/newzik-sync.mjs <concert event id>` then brings
+Newzik in line: it uploads missing parts, replaces any whose file changed,
+and reads every file back.
+
+## After a concert: the cleanup
+
+**AISO after-concert cleanup** (Actions tab) deletes the player data the Hub
+no longer needs (#aiso-retention in CLAUDE.md; the full list is at the top of
+`scripts/aiso-after-concert.mjs`).
+
+1. **Pay everyone first, or void what will not be paid.** A contract on a
+   finished concert that is neither paid in full nor void is kept, and it
+   holds that concert's sheet tab open. The run's log says how many.
+2. Run it with **through** = the date of the last finished concert and
+   "apply" unticked. That is a preview: it prints counts only and changes
+   nothing.
+3. Read the counts, then run it again with "apply" ticked. It first saves a
+   copy of the contracts, payments, roll and roster in the project's own
+   Storage, `exports/after-concert-<date>-<time>.json`, which only the
+   Firebase console opens (Storage, `exports/`); it is kept four years, for
+   taxes. Then it deletes.
+4. **"1099s filed"** stays blank until that year's 1099 forms are filed.
+   After filing, run it once more with that year: only then do that year's
+   paid contracts, their payments and the payees' mailing addresses go.
+
+**There is no undo.** The copy in `exports/` is the only record of what was
+deleted, and nothing puts it back into the Hub. A finished concert's sheet
+tab is unlinked when its concert closes; the tab itself is never emptied.
 
 ## Console settings (Dec 2026)
 

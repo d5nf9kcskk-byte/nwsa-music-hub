@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       through:
-        description: 'Date of the last finished concert (YYYY-MM-DD). Everything up to and including this day is cleaned.'
+        description: 'Date of the last finished concert (YYYY-MM-DD). Player records up to and including this day are deleted.'
         required: true
       filed_1099s:
         description: 'Only after filing: the year the 1099s were for (YYYY); it covers every year before it too. Blank = nothing filed, so every payment, its contract and the payee''s address are kept.'
