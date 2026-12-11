@@ -6,7 +6,7 @@
  * Submit Video button.
  */
 import {
-  wantsPersistence, isQueueLatch, armNoPersistFallback, stuckCacheVerdict, clearCacheWithRetry,
+  wantsPersistence, isQueueLatch, armNoPersistFallback, stuckCacheVerdict, clearCacheWithRetry, signOutSteps, signOutMessage,
   STAFF_DEVICE_KEY, NO_PERSIST_KEY,
 } from './firestoreCache';
 import { readFileSync } from 'node:fs';
@@ -75,9 +75,32 @@ assert(stuckCacheVerdict(false, true) === 'probe', 'a visible tab with no server
     'a clear that works on the second try counts as cleared');
   let once = 0;
   assert(await clearCacheWithRetry(() => { once++; return Promise.resolve(); }, 0) && once === 1, 'a clear that works is not repeated');
+
+  // Every step is tried, each failure is reported by its cause, and the copy
+  // is called kept only after a clear was tried and refused.
+  const ok = () => Promise.resolve();
+  const no = () => Promise.reject(new Error('refused'));
+  const ran: string[] = [];
+  const log = (name: string, f: () => Promise<void>) => () => { ran.push(name); return f(); };
+  assert((await signOutSteps({ signOut: ok, fs: { terminate: ok, clear: ok }, waitMs: 0 })).length === 0, 'a clean sign-out reports nothing');
+  assert(signOutMessage([]) === null, 'a clean sign-out shows no message');
+  assert((await signOutSteps({ signOut: ok })).length === 0, 'with no saved copy, only the sign-out runs');
+  let p = await signOutSteps({ signOut: log('signOut', no), fs: { terminate: log('terminate', ok), clear: log('clear', ok) }, waitMs: 0 });
+  assert(p.join() === 'signOut' && ran.join() === 'signOut,terminate,clear', 'a refused sign-out still clears the saved copy, and is the only problem reported');
+  const msgSignOut = signOutMessage(p)!;
+  assert(/could not sign you out/.test(msgSignOut) && !/saved copy|copy is still/.test(msgSignOut), 'a refused sign-out is not reported as a kept copy');
+  ran.length = 0;
+  p = await signOutSteps({ signOut: ok, fs: { terminate: log('terminate', no), clear: log('clear', ok) }, waitMs: 0 });
+  assert(p.join() === 'terminate' && ran.join() === 'terminate', 'a failed close skips the clear and is reported as the close');
+  assert(/could not close/.test(signOutMessage(p)!) && !/could not sign you out/.test(signOutMessage(p)!), 'a failed close is worded as a close');
+  p = await signOutSteps({ signOut: ok, fs: { terminate: ok, clear: no }, waitMs: 0 });
+  assert(p.join() === 'clear' && /Another Hub tab/.test(signOutMessage(p)!), 'a refused clear (twice) is reported as a kept copy');
+  p = await signOutSteps({ signOut: no, fs: { terminate: ok, clear: no }, waitMs: 0 });
+  assert(p.join() === 'signOut,clear' && /could not sign you out[\s\S]*Another Hub tab/.test(signOutMessage(p)!), 'two failures name both causes');
   const gate = readFileSync(new URL('./components/AuthGate.tsx', import.meta.url), 'utf8');
-  assert(/clearCacheWithRetry\(\(\) => clearIndexedDbPersistence\(/.test(gate), 'AuthGate signs out through clearCacheWithRetry');
-  assert(/if \(cacheKept\) window\.alert\(/.test(gate), 'AuthGate tells the person when the copy was kept');
+  assert(/const fs = db, a = auth;\s*problem = signOutMessage\(await signOutSteps\(\{\s*signOut: \(\) => signOut\(a\),\s*fs: fs \? \{ terminate: \(\) => terminate\(fs\), clear: \(\) => clearIndexedDbPersistence\(fs\) \}/.test(gate),
+    'AuthGate signs out through signOutSteps, with the real sign-out, close and clear');
+  assert(/if \(problem\) window\.alert\(problem\)/.test(gate), 'AuthGate tells the person what did not finish');
 }
 
 console.log('firestoreCache.selfcheck: ok');

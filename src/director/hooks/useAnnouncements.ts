@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, deleteField, doc } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, deleteField, doc, runTransaction } from 'firebase/firestore';
 import { db } from '../firebase';
 import { noteLoadError, noteLoadOk } from '../../shared/appStatus';
 import { offerUndo } from '../writeStatus';
@@ -9,6 +9,7 @@ import type { Announcement, Attachment } from '../types';
 import { proposeWrite } from './usePendingActions';
 import { FIXTURES_ON } from './fixtures';
 import { ADULT_ANNOUNCEMENTS } from './fixturesAdult';
+import { saveAnnouncementEdit } from './announcementSave';
 
 // The bare build-time literal, as in DirectorApp.tsx. Only the adult fixture
 // set has announcements, so the fixture line below folds out of a school build.
@@ -62,8 +63,14 @@ export function useAnnouncements() {
     return ref.id;
   }
 
-  async function updateAnnouncement(id: string, data: Partial<Omit<Announcement, 'id'>>) {
-    if (!db) return;
+  /**
+   * `expectUpdatedAt` is the updatedAt of the copy an edit form opened on
+   * (null when it had never been edited): the save is refused if the stored
+   * copy has moved since (announcementSave.ts). Archive and restore pass none.
+   */
+  async function updateAnnouncement(id: string, data: Partial<Omit<Announcement, 'id'>>, expectUpdatedAt?: number | null) {
+    const fs = db;
+    if (!fs) return;
     // Explicit undefined = DELETE the field. ignoreUndefinedProperties would
     // otherwise silently drop the key and the old value would survive every
     // "clear" (e.g. removing a publish schedule or an expiry date).
@@ -85,7 +92,16 @@ export function useAnnouncements() {
     const dropped = touchesFiles
       ? uploadedUrls(before).filter(url => !uploadedUrls(data).includes(url))
       : [];
-    await updateDoc(doc(db, 'announcements', id), payload);
+    const ref = doc(fs, 'announcements', id);
+    await saveAnnouncementEdit({
+      update: () => updateDoc(ref, payload),
+      transaction: decide => runTransaction(fs, async tx => {
+        const snap = await tx.get(ref);
+        const go = decide(snap.exists() ? snap.data() as { updatedAt?: number } : undefined);
+        if (go) tx.update(ref, payload);
+        return go;
+      }),
+    }, expectUpdatedAt, typeof navigator === 'undefined' || navigator.onLine !== false);
     for (const url of dropped) void deleteStoredFile(url);
   }
 

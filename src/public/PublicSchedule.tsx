@@ -108,8 +108,8 @@ export function PublicSchedule() {
   const mySchedule = day.events;
 
   const todayItems = mySchedule.filter(x => x.event.date === today);
-  const { nowHM, isPast } = usePastDimming();
-  const todayNowIdx = nowLineIndex(todayItems.map(x => x.event), today, nowHM);
+  const { today: clockToday, nowHM, isPast } = usePastDimming();
+  const todayNowIdx = nowLineIndex(todayItems.map(x => x.event), clockToday, nowHM);
   const upcomingItems = mySchedule.filter(x => x.event.date > today && matchesFilter(x.event, filter));
 
   const myAnnouncements = useMemo(

@@ -18,6 +18,7 @@ import { join, resolve } from 'node:path';
 import { changeNoteBesideStatus, changeNoteFor, reconcileChangeNoteEs } from '../../shared/changeNoteEs.ts';
 import { revertPlan } from './changePlan.ts';
 import type { CalendarEvent } from '../types.ts';
+import { capDetails, eventDescription, googleDetails, GOOGLE_DETAILS_MAX } from '../../public/components/calendarText.ts';
 
 const repo = resolve(import.meta.dirname, '../../..');
 const read = (p: string) => readFileSync(join(repo, p), 'utf8');
@@ -147,6 +148,29 @@ for (const f of readdirSync(join(repo, 'config/orgs')).filter(n => n.endsWith('.
   const hasServerStep = f === 'nwsa.json'
     || (existsSync(join(repo, `firebase.${name}.json`)) && /export \{ bindGoogle \}/.test(read('functions/src/personnelIndex.ts')));
   assert(org.features?.googleConfirm === hasServerStep, `config/orgs/${f}: features.googleConfirm is true only where the server step exists (NWSA, and a personnel org that deploys bindGoogle)`);
+}
+
+// Add to my calendar: the Google link carries the reader's note; the .ics
+// file keeps the stored English one (every .ics the Hub writes is English).
+// Google's notes ride in the link, so long ones stop and point to the Hub.
+{
+  const ev = { id: 'e1', date: '2026-12-15', type: 'Rehearsal', ensembleIds: [], changeNote: 'Moved to 4 PM', changeNoteEs: 'Cambiado a las 4 PM', notes: 'Bring a stand.' } as unknown as CalendarEvent;
+  const link = 'https://hub.test/event/e1';
+  const es = googleDetails(ev, 'es', link);
+  assert(es.includes('Cambiado a las 4 PM') && !es.includes('Moved to 4 PM') && es.includes('Bring a stand.'), 'Google notes for a Spanish reader carry the Spanish change note');
+  assert(googleDetails(ev, 'en', link).includes('Moved to 4 PM'), 'Google notes for an English reader carry the English note');
+  assert(googleDetails({ ...ev, changeNoteEs: undefined }, 'es', link).includes('Moved to 4 PM'), 'with no confirmed Spanish note, the English one');
+  assert(eventDescription(ev).includes('Moved to 4 PM') && !eventDescription(ev).includes('Cambiado'), 'the .ics notes keep the English note');
+  assert(googleDetails(ev, 'es', link) === eventDescription(ev, 'Cambiado a las 4 PM'), 'one list of lines for both');
+  const long = { ...ev, notes: 'word '.repeat(1000) } as CalendarEvent;
+  const capped = googleDetails(long, 'en', link);
+  assert(capped.length <= GOOGLE_DETAILS_MAX && capped.endsWith(link) && capped.includes('Moved to 4 PM'), `long Google notes stop at ${GOOGLE_DETAILS_MAX} characters and end with the event's link`);
+  assert(/word…\n\nThe rest is on the Hub: /.test(capped), 'a cut ends on a whole word');
+  assert(capDetails('short', link) === 'short', 'short notes are left whole');
+  assert(capDetails('x'.repeat(GOOGLE_DETAILS_MAX), link) === 'x'.repeat(GOOGLE_DETAILS_MAX), 'notes exactly at the limit are left whole');
+  const atc = read('src/public/components/AddToCalendar.tsx');
+  assert(/const description = eventDescription\(event\);/.test(atc), 'the .ics file is written from eventDescription with the stored note');
+  assert(/const description = googleDetails\(event, formatLang\(\), link\);/.test(atc), 'the Google link is written from googleDetails in the reader\'s language');
 }
 
 console.log(`changeNoteEs self-check: ok (${checks} checks)`);

@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { Link2 as LinkIcon } from 'lucide-react';
-import { safeHref } from '../../shared/richTextParse';
+import { opensInNewTab, safeHref } from '../../shared/richTextParse';
 
 /**
  * Related links (#linking) under an announcement or an event card. A stored
@@ -20,7 +20,9 @@ export function LinkChips({ links }: { links?: { label: string; url: string }[] 
       {safe.map((l, i) => (
         l.href.startsWith('/')
           ? <Link key={`${l.href}-${i}`} to={l.href} className="pub-announce-link"><LinkIcon size={12} />{l.label}</Link>
-          : <a key={`${l.href}-${i}`} href={l.href} target="_blank" rel="noopener noreferrer" className="pub-announce-link"><LinkIcon size={12} />{l.label}</a>
+          : opensInNewTab(l.href)
+            ? <a key={`${l.href}-${i}`} href={l.href} target="_blank" rel="noopener noreferrer" className="pub-announce-link"><LinkIcon size={12} />{l.label}</a>
+            : <a key={`${l.href}-${i}`} href={l.href} className="pub-announce-link"><LinkIcon size={12} />{l.label}</a>
       ))}
     </div>
   );

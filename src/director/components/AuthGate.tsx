@@ -7,7 +7,7 @@ import {
 } from 'firebase/auth';
 import type { User, UserCredential } from 'firebase/auth';
 import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
-import { clearCacheWithRetry, forgetStaffDevice, markStaffDevice } from '../firestoreCache';
+import { forgetStaffDevice, markStaffDevice, signOutMessage, signOutSteps } from '../firestoreCache';
 import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
 import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
@@ -475,23 +475,21 @@ export function AuthGate({ children }: Props) {
       try { sessionStorage.removeItem(`nwsa.loginLogged.${directorEmailId(auth.currentUser?.email ?? '')}`); } catch { /* private mode */ }
     }
     clearCurrentDirector();
-    let cacheKept = !!db;
+    let problem: string | null = null;
     try {
       // A player's alerts go off while the Hub can still be reached: the
       // reload below would drop a delete still in flight (#player-push).
       // ponytail: with no signal it gives up after 4 s; the device keeps the
       // record's id, and the auth listener above deletes it on the next open.
-      if (offMemberAlerts) await Promise.race([offMemberAlerts(), new Promise(r => { setTimeout(r, 4000); })]);
-      await signOut(auth);
-      if (db) {
-        const fs = db;
-        await terminate(fs);
-        cacheKept = !(await clearCacheWithRetry(() => clearIndexedDbPersistence(fs)));
-      }
-    } catch { /* the reload below recovers the session; a kept copy is reported */ }
-    finally {
+      if (offMemberAlerts) await Promise.race([offMemberAlerts().catch(() => {}), new Promise(r => { setTimeout(r, 4000); })]);
+      const fs = db, a = auth;
+      problem = signOutMessage(await signOutSteps({
+        signOut: () => signOut(a),
+        fs: fs ? { terminate: () => terminate(fs), clear: () => clearIndexedDbPersistence(fs) } : undefined,
+      }));
+    } finally {
       forgetStaffDevice(); // a signed-out device is a public device again
-      if (cacheKept) window.alert('You are signed out, but this device still holds a saved copy of what you opened in the Hub. Another Hub tab or window is probably open. Close every Hub tab, then sign in and sign out again to remove it.');
+      if (problem) window.alert(problem);
       window.location.reload();
     }
   }

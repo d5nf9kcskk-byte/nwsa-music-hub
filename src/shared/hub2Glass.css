@@ -1309,17 +1309,5 @@
     border-color: var(--dir-border);
   }
 
-  /* FLOATING PANELS WITH NO PANEL BLUR. A filter menu, a confirm sheet and a
-     sticky form footer sit over other text. Where panels blur (the school) the
-     glass hides that text; with panelBlur 0px (AISO) the panel is a thin tint
-     and the words underneath read straight through it. hub2Tokens.ts emits
-     --hub2-float-bg (the solid surface) only when panelBlur is 0, so the
-     fallback keeps every other org's look exactly as it was. */
-  :root[data-hub2="on"] :is(.pub-fm-panel, .pub-xfer-panel, .pub-confirm-card) {
-    background-color: var(--hub2-float-bg, var(--pub-surface));
-  }
-  :root[data-hub2="on"] .dir-app :is(.dir-fm-panel, .dir-page-actions) {
-    background-color: var(--hub2-float-bg, var(--dir-surface));
-  }
-
 } /* @media screen */
+

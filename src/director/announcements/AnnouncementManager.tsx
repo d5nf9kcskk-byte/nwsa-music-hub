@@ -16,7 +16,8 @@ import {
 import { FileUpload } from '../components/FileUpload';
 import { RichTextArea } from '../components/RichTextArea';
 import { LazyLinkPicker } from '../components/LinkPickerLazy';
-import { whenQueued } from '../writeStatus';
+import { reportWriteError, whenQueued } from '../writeStatus';
+import { STALE_ANNOUNCEMENT } from '../hooks/announcementSave';
 import { useCurrentDirector } from '../currentDirector';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
 import { backdropClose } from '../../shared/backdropClose';
@@ -99,7 +100,7 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
         onSave={async data => {
           let id: string | undefined;
           if (editing === 'new') id = await addAnnouncement(data);
-          else { await updateAnnouncement(editing.id, data); id = editing.id; }
+          else { await updateAnnouncement(editing.id, data, editing.updatedAt ?? null); id = editing.id; }
           // Urgent announcements enter the notification relay queue (#21).
           // Queue now unless the post is scheduled for later (the sweep in
           // urgentRelay.ts handles those when they go live). Guards:
@@ -280,8 +281,6 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
   );
 }
 
-/** The refusal when someone else saved the post while this form was open. */
-const STALE_ANNOUNCEMENT = 'Someone else changed this announcement while you had it open. Reload the page to see their change, then make yours.';
 
 interface FormProps {
   announcement: Announcement | null;
@@ -372,7 +371,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, on
     setSaving(true);
     setSaveError('');
     try {
-      await whenQueued(onSave({
+      const save = onSave({
         title: title.trim(),
         body: body.trim() || undefined,
         ensembleId,
@@ -386,7 +385,13 @@ function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, on
         expiresOn: expiresOn || undefined,
         publishAt: publishAtValue(),
         createdAt: announcement?.createdAt ?? Date.now(),
-      }));
+      });
+      // A save still out when the form closes (a slow line) can be refused
+      // later, as when someone else saved first: it goes to the save tray
+      // rather than nowhere.
+      if (await whenQueued(save) === 'queued') {
+        void save.catch(e => reportWriteError(e instanceof Error ? e.message : 'An announcement did not save.'));
+      }
       onBack();
     } catch (e) {
       setSaving(false);

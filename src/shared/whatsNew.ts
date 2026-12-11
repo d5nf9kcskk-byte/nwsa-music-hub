@@ -62,6 +62,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2026-12-25',
     bullets: [
       'If someone else saves an announcement while you have it open, your save stops and asks you to reload, instead of replacing their change.',
+      'A link in an announcement can now call a number (tel:), start a text (sms:), add a calendar subscription (webcal:) or open an email with the subject filled in. Only web links open a new tab.',
       'If your browser blocks a print window, the Hub says so instead of printing the screen behind it.',
       'Escape now closes Import Calendar, and the Text size and Appearance menus at the top of the public pages.',
       'A form that slides in stops below the header on a phone, and below the black bar on a computer.',

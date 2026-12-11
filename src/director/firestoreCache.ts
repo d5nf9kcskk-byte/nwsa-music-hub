@@ -120,3 +120,42 @@ export async function clearCacheWithRetry(clear: () => Promise<void>, waitMs = 1
     }
   }
 }
+
+/** What went wrong at sign-out, step by step; empty when nothing did. */
+export type SignOutProblem = 'signOut' | 'terminate' | 'clear';
+
+/**
+ * Sign-out's three steps, each tried even when an earlier one failed: the
+ * saved copy holds grades and contacts, so a refused sign-out must not also
+ * leave it on the device. The clear needs a closed database, so a failed
+ * close skips it (and is reported as the close). With no saved copy (`fs`
+ * absent) only the sign-out runs.
+ */
+export async function signOutSteps(steps: {
+  signOut: () => Promise<void>;
+  fs?: { terminate: () => Promise<void>; clear: () => Promise<void> };
+  waitMs?: number;
+}): Promise<SignOutProblem[]> {
+  const problems: SignOutProblem[] = [];
+  try { await steps.signOut(); } catch { problems.push('signOut'); }
+  if (steps.fs) {
+    let closed = true;
+    try { await steps.fs.terminate(); } catch { closed = false; problems.push('terminate'); }
+    if (closed && !(await clearCacheWithRetry(steps.fs.clear, steps.waitMs))) problems.push('clear');
+  }
+  return problems;
+}
+
+/** The words for a sign-out that did not finish, by cause; null when it did. */
+export function signOutMessage(problems: SignOutProblem[]): string | null {
+  const lines: string[] = [];
+  if (problems.includes('signOut')) {
+    lines.push('The Hub could not sign you out. Close every Hub tab, open the Hub again and tap Sign out once more.');
+  }
+  if (problems.includes('terminate')) {
+    lines.push('The Hub could not close the copy of what you opened that it keeps on this device, so the copy is still here. Close every Hub tab, then sign in and sign out again to remove it.');
+  } else if (problems.includes('clear')) {
+    lines.push('This device still holds a saved copy of what you opened in the Hub. Another Hub tab or window is probably open. Close every Hub tab, then sign in and sign out again to remove it.');
+  }
+  return lines.length ? lines.join('\n\n') : null;
+}

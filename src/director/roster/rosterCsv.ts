@@ -19,9 +19,14 @@ export type CsvRow = string[] & { line: number };
  *  are dropped, but every row keeps its own row number. */
 export function parseDelimited(text: string): CsvRow[] {
   const s = text.replace(/^\uFEFF/, '');
-  const nl = s.indexOf('\n');
-  const firstLine = nl === -1 ? s : s.slice(0, nl);
-  const count = (ch: string) => firstLine.split(ch).length - 1;
+  // The delimiter is whichever of tab, ";" and "," the first row uses most,
+  // counted outside quoted cells only (a heading "Notes; misc" is one cell).
+  const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
+  for (let i = 0, quoted = false; i < s.length && (quoted || s[i] !== '\n'); i++) {
+    if (s[i] === '"') quoted = !quoted;
+    else if (!quoted && s[i] in counts) counts[s[i]]++;
+  }
+  const count = (ch: string) => counts[ch];
   const delim = ['\t', ';'].reduce((best, ch) => (count(ch) > count(best) ? ch : best), ',');
   const rows: CsvRow[] = [];
   let row: string[] = [];

@@ -11,7 +11,8 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Hub2Look } from '../org/types';
-import { HUB2_ATTR, HUB2_SCOPE, hub2TokenCss } from './hub2Tokens';
+import { HUB2_ATTR, HUB2_SCOPE, hub2TokenCss, solidFloats } from './hub2Tokens';
+import { focusAfterForming } from './hub2Dissolve';
 
 const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
 let glassClasses = 0;
@@ -205,7 +206,12 @@ let checked = 0;
 for (const file of readdirSync(new URL('../../config/orgs/', import.meta.url))) {
   const look: Hub2Look | undefined = JSON.parse(read(`../../config/orgs/${file}`)).hub2;
   if (!look) continue;
-  const out = hub2TokenCss(look);
+  // The tokens, then (only for an org whose panels do not blur) the solid
+  // floating panels. The token checks read the tokens alone.
+  const all = hub2TokenCss(look);
+  const floats = solidFloats(look);
+  assert.ok(all.endsWith(floats), `${file}: the solid floating panels come after the tokens`);
+  const out = all.slice(0, all.length - floats.length);
   for (const sel of Object.values(HUB2_SCOPE)) assert.ok(out.includes(sel), `${file}: tokens miss ${sel}`);
   for (const v of [...Object.values(look.light), ...Object.values(look.dark)]) assert.ok(out.includes(`:${v};`), `${file}: ${v} not emitted`);
   for (const [, body] of out.matchAll(/\{([^}]*)\}/g)) {
@@ -215,14 +221,16 @@ for (const file of readdirSync(new URL('../../config/orgs/', import.meta.url))) 
   }
   // A panel that floats over text gets a solid surface exactly when panels
   // do not blur (panelBlur 0px), and never under a look whose panels blur.
-  if (look.glass) {
-    assert.equal(out.includes('--hub2-float-bg:var(--hub2-surface);'), parseFloat(look.glass.panelBlur) === 0,
-      `${file}: --hub2-float-bg is emitted when, and only when, panelBlur is 0 (it is ${look.glass.panelBlur})`);
-    const floats = read('./hub2Glass.css');
-    assert.ok(/:is\(\.pub-fm-panel, \.pub-xfer-panel, \.pub-confirm-card\) \{\s*background-color: var\(--hub2-float-bg, var\(--pub-surface\)\);/.test(floats)
-      && /\.dir-app :is\(\.dir-fm-panel, \.dir-page-actions\) \{\s*background-color: var\(--hub2-float-bg, var\(--dir-surface\)\);/.test(floats),
-      'hub2Glass.css: filter menus, sheets and the sticky form footer take --hub2-float-bg, falling back to the glass surface');
-  }
+  // The rules do not exist at all where panels blur (the school), so nothing
+  // of its glass can change; hub2Glass.css carries no copy of them.
+  const solid = !!look.glass && parseFloat(look.glass.panelBlur) === 0;
+  assert.equal(floats, solid
+    ? '@media screen{'
+      + ':root[data-hub2="on"] :is(.pub-fm-panel,.pub-xfer-panel,.pub-confirm-card){background-color:var(--hub2-surface);}'
+      + ':root[data-hub2="on"] .dir-app :is(.dir-fm-panel,.dir-page-actions){background-color:var(--hub2-surface);}'
+      + '}'
+    : '', `${file}: filter menus, sheets and the sticky form footer are solid when, and only when, panelBlur is 0 (it is ${look.glass?.panelBlur})`);
+  assert.ok(!/fm-panel|page-actions|xfer-panel/.test(out), `${file}: the token block names no panel`);
   for (const [name, stack] of Object.entries(look.fonts)) {
     const first = stack.split(',')[0].trim().replace(/^'|'$/g, '');
     const slug = first.toLowerCase().replace(/\s+/g, '-');
@@ -509,8 +517,36 @@ let ambientLoops = 0;
     `${MOVER}: taps on the page wait while a drawer forms (a capture listener on window)`);
   assert.ok(/hiding\.add\(live\)/.test(mover) && /hiding\.delete\(live\)/.test(mover) && /hiding\.delete\(gone\)/.test(mover),
     `${MOVER}: a drawer blocks the page only while it forms`);
-  assert.match(mover, /\(live\.querySelector<HTMLElement>\('\[data-autofocus\]'\) \?\? \(live\.matches\(PANEL\) \? live : live\.querySelector<HTMLElement>\(PANEL\)\)\)\s*\?\.focus\(/, `${MOVER}: once a drawer shows, its data-autofocus control, or else the drawer panel itself, takes the focus that could not land while it was hidden`);
-  assert.match(mover, /const PANEL = '\[role="dialog"\]\[tabindex="-1"\]';/, `${MOVER}: the fallback is the focusable dialog panel useModalA11y meant to focus`);
+  assert.match(mover, /\(focusAfterForming\(live, document\.activeElement, document\.body\) as HTMLElement \| null\)\?\.focus\(\{ preventScroll: true \}\)/,
+    `${MOVER}: once a drawer shows, focusAfterForming decides where the focus that could not land goes`);
+  {
+    // Fake elements: just enough of matches / querySelector / isConnected.
+    type Fake = { name: string; sel: string[]; kids: Fake[]; isConnected: boolean };
+    const el = (name: string, sel: string[], kids: Fake[] = []): Fake => ({ name, sel, kids, isConnected: true });
+    const find = (f: Fake, q: string): Fake | null => {
+      for (const k of f.kids) { if (k.sel.includes(q)) return k; const d = find(k, q); if (d) return d; }
+      return null;
+    };
+    const root = (f: Fake) => ({ name: f.name, isConnected: f.isConnected, matches: (q: string) => f.sel.includes(q), querySelector: (q: string) => find(f, q) }) as unknown as Element;
+    const at = (f: Fake | null) => f as unknown as Element | null;
+    const body = el('body', []);
+    const input = el('input', ['[data-autofocus]']);
+    const panel = el('panel', ['[tabindex="-1"]'], [el('title', [])]);
+    const withAuto = el('overlay', [], [el('panel2', ['[tabindex="-1"]'], [input])]);
+    const outerPanel = el('drawer', ['[tabindex="-1"]'], [el('x', [])]);
+    const onlyPanel = el('overlay', [], [panel]);
+    const pick = (f: Fake, active: Fake | null) => (focusAfterForming(root(f), at(active), at(body)) as unknown as Fake | null)?.name ?? null;
+    assert.equal(pick(withAuto, body), 'input', 'focus on the page: the data-autofocus control takes it');
+    assert.equal(pick(onlyPanel, body), 'panel', 'no data-autofocus: the focusable panel inside the drawer takes it');
+    assert.equal(pick(outerPanel, null), 'drawer', 'focus nowhere: a drawer that is itself the panel takes it');
+    assert.equal(pick(withAuto, el('field', [])), null, 'a control the person is in keeps the focus');
+    assert.equal(pick(onlyPanel, input), null, 'focus already inside the drawer stays where it is');
+    assert.equal(pick({ ...onlyPanel, isConnected: false }, body), null, 'a drawer already closed takes nothing');
+    assert.equal(pick(el('overlay', [], [el('plain', [])]), body), null, 'nothing focusable: focus is left alone');
+  }
+  // Import Calendar's drawer is a dialog like every other one.
+  assert.match(read('../director/schedule/IcsImport.tsx'), /<div className="dir-drawer" ref=\{panelRef\} tabIndex=\{-1\} role="dialog"/,
+    'IcsImport.tsx: the Import Calendar drawer is a focusable dialog');
   assert.match(mover, /export function useDissolvedState</, `${MOVER}: in-place page swaps change through useDissolvedState`);
   const glassSrc = strip(read('./hub2Glass.css'));
   assert.match(glassSrc, /\[data-hub2-dissolve\] :is\(\.pub-content, \.dir-content\):not\(\.hub2-ghost\) \{\s*visibility: hidden;\s*\}/,
@@ -683,6 +719,25 @@ let glassRules = 0;
   // this and an update toast lands on top of the tab bar.
   assert.match(glassCss, /--nwsa-bottom-chrome: \d+px/,
     'hub2Glass.css: a floating tab bar has to re-state --nwsa-bottom-chrome');
+  // The notice sits at the foot only where nothing is docked there: a tab
+  // bar lifts it (stock and floating), and so does every staff shell, whose
+  // save tray and + button live at the foot at every width. The player page
+  // has neither.
+  {
+    const baseCss = read('../base.css');
+    assert.match(baseCss, /--nwsa-bottom-chrome: 12px;/, 'base.css: with nothing docked, the notice sits at the foot');
+    assert.match(baseCss, /@media \(max-width: 1023\.98px\) \{\s*:root:has\(\.pub-tabbar\) \{ --nwsa-bottom-chrome: 76px; \}/,
+      'base.css: the public tab bar lifts the notice');
+    assert.match(baseCss, /\n:root:has\(\.dir-app:not\(\.dir-member\)\) \{ --nwsa-bottom-chrome: 76px; \}/,
+      'base.css: every staff shell lifts the notice above its save tray and + button, at every width');
+    assert.match(glassCss, /:root\[data-hub2="on"\]:has\(\.pub-tabbar\) \{ --nwsa-bottom-chrome: 88px; \}/,
+      'hub2Glass.css: the floating tab bar lifts the notice only while it shows');
+    assert.ok(!/:root\[data-hub2="on"\] \{ --nwsa-bottom-chrome/.test(glassCss),
+      'hub2Glass.css: the look does not lift the notice where no tab bar shows');
+    const tray = read('../director/components/writeTray.css');
+    assert.match(tray, /\.dir-tray \{\s*position: fixed;[^}]*bottom: calc\(14px \+ env\(safe-area-inset-bottom\)\)/,
+      'writeTray.css: the save tray sits under the 76px the staff shells reserve');
+  }
   // And a pane never takes `position` off a bar. This file is the last sheet
   // in, so one blanket `position: relative` on the pane hosts dropped the
   // event action bar out of fixed positioning and into the middle of the

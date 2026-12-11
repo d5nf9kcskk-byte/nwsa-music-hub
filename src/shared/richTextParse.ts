@@ -64,22 +64,35 @@ const BLOCK_PREFIXES: { re: RegExp; kind: RichBlockKind }[] = [
 ];
 
 /**
- * The href allowlist for `[label](target)`.
+ * The href allowlist for `[label](target)` and for every stored link the
+ * public pages render (parts, documents, related links).
  *
  * Rich text is world-readable (announcements) and an assistant holding the
  * `announcements` capability can write it, so this is fail-closed: anything
- * not explicitly allowed is not a link at all. `javascript:` and `data:`
- * fall through every branch, and so does protocol-relative `//evil.com` —
- * the classic bypass of a naive "starts with a slash" check.
+ * not explicitly allowed is not a link at all. `javascript:`, `data:` and
+ * `vbscript:` fall through every branch, and so does protocol-relative
+ * `//evil.com` (the classic bypass of a naive "starts with a slash" check),
+ * along with `/\evil.com`, which a browser reads the same way. A relative
+ * address carries no whitespace or control character, since a browser drops
+ * a tab or newline inside one and could join `/` and `/` into `//`.
  */
 export function safeHref(raw: string): string | undefined {
   const t = raw.trim();
   if (!t) return undefined;
-  if (t.startsWith('/') && !t.startsWith('//')) return t; // app-relative
+  if (/^(\/(?![/\\])|\.\/(?![/\\])|#)[^\s\\]*$/.test(t)) return t; // in-app: /x, ./x, #x
   if (/^https?:\/\//i.test(t)) return t;
-  if (/^mailto:[^\s@]+@[^\s@]+$/i.test(t)) return t;
+  if (/^webcal:\/\/[^\s/]/i.test(t)) return t;
+  if (/^mailto:[^\s@?]+@[^\s@?]+(\?\S*)?$/i.test(t)) return t;
+  if (/^tel:\+?[\d().\- ]*\d[\d().\- ]*$/i.test(t) && (t.match(/\d/g) ?? []).length >= 3) return t;
+  if (/^sms:(\+?[\d().-]*\d[\d().-]*)?(\?\S+)?$/i.test(t) && t.length > 4) return t;
   if (/^www\./i.test(t)) return `https://${t}`;
   return undefined;
+}
+
+/** Only a web address opens in a new tab; an in-app path, an anchor, a phone
+ *  number, a text, an email or a calendar opens where it is. */
+export function opensInNewTab(href: string): boolean {
+  return /^https?:/i.test(href);
 }
 
 export interface BracketSpan {

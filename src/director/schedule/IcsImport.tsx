@@ -153,7 +153,7 @@ export function IcsImport({ onClose }: Props) {
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer" ref={panelRef} tabIndex={-1}>
+      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Import Calendar">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">Import Calendar (ICS)</span>

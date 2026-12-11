@@ -324,12 +324,20 @@ function guardTap(e: Event) {
   }
 }
 
+/** Where focus goes once a forming drawer shows. A focus asked for while it
+ *  was hidden did not land (a hidden element takes none), so its
+ *  `data-autofocus` control takes it, or else the drawer's focusable panel
+ *  (the one useModalA11y meant to focus). Only when focus is nowhere (the
+ *  page body, or none): a control the person is already in keeps it. */
+const PANEL = '[tabindex="-1"]';
+type FocusRoot = Pick<Element, 'matches' | 'querySelector' | 'isConnected'>;
+export function focusAfterForming(live: FocusRoot, active: Element | null, body: Element | null): Element | null {
+  if (!live.isConnected || (active && active !== body)) return null;
+  return live.querySelector('[data-autofocus]') ?? (live.matches(PANEL) ? live as Element : live.querySelector(PANEL));
+}
+
 /** A drawer opened: a copy of it forms out of the peak melt above it, and the
- *  live drawer (real glass) is revealed under it near the end. A focus asked
- *  for while it was hidden did not land (a hidden element takes none), so
- *  once it shows, its `data-autofocus` control gets focus if nothing in it has,
- *  or else the drawer panel itself (the dialog useModalA11y meant to focus). */
-const PANEL = '[role="dialog"][tabindex="-1"]';
+ *  live drawer (real glass) is revealed under it near the end. */
 function overlayIn(live: HTMLElement) {
   const z = getComputedStyle(live).zIndex;
   const g = copyOf(live);
@@ -341,10 +349,7 @@ function overlayIn(live: HTMLElement) {
   const shown = live.animate(REVEAL, T);
   g.animate(melt(1, 0, LAW.down), T).finished.then(() => {
     g.remove(); shown.cancel(); forming.delete(live); hiding.delete(live);
-    if (live.isConnected && !live.contains(document.activeElement)) {
-      (live.querySelector<HTMLElement>('[data-autofocus]') ?? (live.matches(PANEL) ? live : live.querySelector<HTMLElement>(PANEL)))
-        ?.focus({ preventScroll: true });
-    }
+    (focusAfterForming(live, document.activeElement, document.body) as HTMLElement | null)?.focus({ preventScroll: true });
   }, () => {});
 }
 

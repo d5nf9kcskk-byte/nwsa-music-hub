@@ -16,6 +16,7 @@
  */
 import { planPersonnelImport, draftContractFor } from './importPlan.ts';
 import { rosterCsv } from './personnelCsv.ts';
+import { parseDelimited } from '../roster/rosterCsv.ts';
 import type { Personnel } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -210,4 +211,12 @@ assert(planPersonnelImport('Name,Notes\n\nA B,1234567890123\n', []).refused?.inc
 const semi = planPersonnelImport('Name;Instrument;Email\nAda Whitlock;Violin;ada@example.org\n', []);
 assert(!semi.refused && semi.people[0]?.name === 'Whitlock, Ada' && semi.people[0].instrument === 'Violin', `a semicolon file is read, got: ${semi.refused ?? JSON.stringify(semi.people)}`);
 assert(planPersonnelImport('Name,"Notes; misc"\n"Whitlock, Ada","a; b"\n', []).people[0]?.name === 'Whitlock, Ada', 'a comma file with a semicolon in one cell stays a comma file');
+// Delimiters are counted outside quoted cells only: two semicolons inside a
+// quoted heading do not outvote the one comma that separates the columns.
+{
+  const rows = parseDelimited('Name,"a; b; c"\nAda,x\n');
+  assert(rows[0].length === 2 && rows[0][1] === 'a; b; c' && rows[1].join('|') === 'Ada|x', `Name,"a; b; c" is a comma file, got: ${JSON.stringify(rows)}`);
+  const tabs = parseDelimited('Name\t"x, y, z"\nAda\tq\n');
+  assert(tabs[0].length === 2 && tabs[0][1] === 'x, y, z', 'a tab file with commas inside a quoted heading stays a tab file');
+}
 console.log('importPlan self-check: ok');

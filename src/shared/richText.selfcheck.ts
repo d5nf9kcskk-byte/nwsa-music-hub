@@ -7,7 +7,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRichText, richTextToPlain, safeHref, type RichBlock } from './richTextParse.ts';
+import { opensInNewTab, parseRichText, richTextToPlain, safeHref, type RichBlock } from './richTextParse.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -176,6 +176,21 @@ for (const bad of [
   'vbscript:x',
   'file:///etc/passwd',
   'x',                           // bare word, not an address
+  '/\\evil.example.com',          // a browser reads /\ as // too
+  './/evil.example.com',
+  '.\\evil.example.com',
+  'DATA:text/html,x',
+  'VBScript:x',
+  'webcal:',                     // a calendar with no address
+  'webcal:///x',
+  'tel:',                        // no number
+  'tel:12',
+  'tel:javascript:alert(1)',
+  'sms:',
+  'sms:javascript:alert(1)',
+  'mailto:',
+  'mailto:nobody',
+  'mailto:?subject=x',
 ]) {
   assert(safeHref(bad) === undefined, `safeHref rejects ${bad}`);
   const out = parseRichText(`[click](${bad})`)[0];
@@ -185,8 +200,24 @@ for (const bad of [
   assert(flat(out) === `[click](${bad})`, `rejected target stays literal, got ${flat(out)}`);
 }
 
-for (const good of ['https://x.test/a', 'http://x.test', 'mailto:a@b.test', '/event/x', '/calendar?ensemble=a,b']) {
+for (const good of [
+  'https://x.test/a', 'http://x.test', 'mailto:a@b.test', '/event/x', '/calendar?ensemble=a,b',
+  'mailto:office@x.test?subject=Absence&body=Hello%20there',
+  'tel:+13055551234', 'tel:305-555-1234', 'tel:(305)555-1234',
+  'sms:+13055551234', 'sms:3055551234?body=Running%20late', 'sms:?body=Hi',
+  'webcal://hub.test/feeds/x.ics', 'WEBCAL://hub.test/x.ics',
+  './handbook.pdf', '#part-books', '#',
+]) {
   assert(safeHref(good) === good, `safeHref allows ${good}`);
+}
+// A stored link with a space or a tab inside an in-app address is refused:
+// a browser drops the tab and "/\t/evil" would become "//evil".
+for (const bad of ['/\t/evil.example.com', '/a b', '#a\nb']) assert(safeHref(bad) === undefined, `safeHref rejects ${JSON.stringify(bad)}`);
+assert(safeHref('  https://x.test  ') === 'https://x.test', 'surrounding spaces are trimmed');
+// Only a web address opens a new tab.
+for (const [h, tab] of [['https://x.test', true], ['HTTP://x.test', true], ['tel:+13055551234', false], ['sms:+1305', false],
+  ['mailto:a@b.test', false], ['webcal://x.test/a.ics', false], ['#a', false], ['./a', false]] as const) {
+  assert(opensInNewTab(h) === tab, `${h} ${tab ? 'opens' : 'does not open'} a new tab`);
 }
 assert(safeHref('www.x.test/a') === 'https://www.x.test/a', 'bare www is upgraded to https');
 

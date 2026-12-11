@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CalendarEvent } from '../../director/types';
-import { formatTime } from '../../director/utils';
 import { detectPlatform } from '../platform';
 import { t, useLang } from '../../shared/i18n';
 import './addToCalendar.css';
 import { ORG } from '../../org';
+import { formatLang } from '../../shared/dates';
+import { eventDescription, googleDetails } from './calendarText';
 
 /* ── ICS generation (single event, client-side) ─────────────────────────
    Times in Firestore are wall-clock America/New_York. We convert them to
@@ -47,27 +48,6 @@ function fold(line: string): string {
   const out: string[] = [line.slice(0, 74)];
   for (let i = 74; i < line.length; i += 73) out.push(' ' + line.slice(i, i + 73));
   return out.join('\r\n');
-}
-
-/**
- * The entry's notes, ONE list for both ways in: the .ics file and the Google
- * Calendar link carry the same lines, the change warning and the notes
- * included.
- */
-function eventDescription(event: CalendarEvent): string {
-  const descParts: string[] = [];
-  if (event.changeNote) descParts.push(`⚠ Changed: ${event.changeNote}`);
-  // Before the logistics: whoever saves this to their phone needs to know the
-  // block is not all ours before they read a call time against it.
-  if (event.slot) descParts.push(event.slot);
-  if (event.callTime) descParts.push(`Call time: ${formatTime(event.callTime)}`);
-  if (event.type === 'Concert' && event.callTime && event.startTime) {
-    descParts.push(`Concert starts: ${formatTime(event.startTime)}`);
-  }
-  if (event.dress) descParts.push(`Dress: ${event.dress}`);
-  if (event.pickupTime) descParts.push(`Pickup: ${formatTime(event.pickupTime)}`);
-  if (event.notes) descParts.push(event.notes);
-  return descParts.join('\n');
 }
 
 function buildIcs(event: CalendarEvent, ensembleName?: string): string {
@@ -137,7 +117,8 @@ function googleCalendarUrl(event: CalendarEvent, ensembleName?: string): string 
     dates = `${dateStamp(event.date)}/${dateStamp(event.date, 1)}`;
   }
 
-  const description = eventDescription(event);
+  const link = `${window.location.origin}${import.meta.env.BASE_URL}event/${encodeURIComponent(event.id)}`;
+  const description = googleDetails(event, formatLang(), link);
 
   const p = new URLSearchParams({ action: 'TEMPLATE', text: summary, dates });
   if (location) p.set('location', location);

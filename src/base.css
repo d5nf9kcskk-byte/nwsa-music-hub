@@ -50,6 +50,11 @@ body {
 @media (max-width: 1023.98px) {
   :root:has(.pub-tabbar) { --nwsa-bottom-chrome: 76px; }
 }
+/* A staff shell keeps the foot for its save tray (WriteTray, 14px up) and
+   its + button (20px up), at every width, so the update notice sits above
+   both, where it always sat. The player page has neither and keeps the
+   foot (member.css). */
+:root:has(.dir-app:not(.dir-member)) { --nwsa-bottom-chrome: 76px; }
 
 /* ── Accessibility ── */
 :focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; }

@@ -188,10 +188,10 @@ export function PublicCalendar() {
     return out;
   }, [cursor]);
 
-  const today = todayStr();
+  // Today and now from the org's clock, so "Today" and the NOW line agree.
+  const { today, nowHM, isPast } = usePastDimming();
   const monthLabel = fmtMonthYear(cursor);
   const weekdays = weekdayInitials();
-  const { nowHM, isPast } = usePastDimming();
   const nowIdx = nowLineIndex(
     listItems.map(it => (it.kind === 'event' ? { date: it.date, startTime: it.e.startTime } : { date: it.date })),
     today, nowHM,
