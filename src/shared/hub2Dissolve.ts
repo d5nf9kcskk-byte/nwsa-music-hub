@@ -309,17 +309,38 @@ export function useDissolvedState<T>(init: T | (() => T), melt: () => boolean = 
 /** A drawer copy waiting to clear, by the live drawer it is a copy of. */
 const forming = new WeakMap<HTMLElement, HTMLElement>();
 
+/** Live drawers still forming. Until one shows, a tap meant for it would land
+ *  on the PAGE under it (a part button, Sign out): its copy takes no tap and a
+ *  hidden drawer cannot. So while one is hidden the page takes none
+ *  (review of #300, 2026-12-11). */
+const hiding = new Set<HTMLElement>();
+function guardTap(e: Event) {
+  for (const l of hiding) {
+    if (!l.isConnected || getComputedStyle(l).visibility !== 'hidden') continue;
+    if (e.target instanceof Node && l.contains(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+}
+
 /** A drawer opened: a copy of it forms out of the peak melt above it, and the
- *  live drawer (real glass) is revealed under it near the end. */
+ *  live drawer (real glass) is revealed under it near the end. A focus asked
+ *  for while it was hidden did not land (a hidden element takes none), so
+ *  once it shows, its `data-autofocus` control gets focus if nothing in it has. */
 function overlayIn(live: HTMLElement) {
   const z = getComputedStyle(live).zIndex;
   const g = copyOf(live);
   g.style.zIndex = z;
   forming.set(live, g);
+  hiding.add(live);
   const T: KeyframeAnimationOptions = { duration: clock().ms * (1 - UP), easing: 'linear', fill: 'both' };
   g.animate([{ opacity: 0 }, { opacity: 1, offset: OUT_FADE }, { opacity: 1, offset: REVEAL_AT }, { opacity: 0 }], T);
   const shown = live.animate(REVEAL, T);
-  g.animate(melt(1, 0, LAW.down), T).finished.then(() => { g.remove(); shown.cancel(); forming.delete(live); }, () => {});
+  g.animate(melt(1, 0, LAW.down), T).finished.then(() => {
+    g.remove(); shown.cancel(); forming.delete(live); hiding.delete(live);
+    if (live.isConnected && !live.contains(document.activeElement)) live.querySelector<HTMLElement>('[data-autofocus]')?.focus({ preventScroll: true });
+  }, () => {});
 }
 
 /** A drawer closed: the node React just removed goes back where it was, as a
@@ -328,6 +349,7 @@ function overlayOut(gone: HTMLElement, parent: Node, next: Node | null) {
   if (!parent.isConnected) return;
   gone.getAnimations().forEach(a => a.cancel());
   forming.get(gone)?.remove();
+  hiding.delete(gone);
   gone.querySelectorAll('[id]').forEach(e => e.removeAttribute('id'));
   parent.insertBefore(gone, next && next.parentNode === parent ? next : null);
   const z = getComputedStyle(gone).zIndex;
@@ -358,6 +380,7 @@ if (typeof MutationObserver === 'function' && typeof document !== 'undefined') {
       r.addedNodes.forEach(n => { const o = overlayOf(n); if (o && o.isConnected && gate()) overlayIn(o); });
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
+  for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) window.addEventListener(t, guardTap, true);
 }
 
 /** For test scripts: the phase and the level, read only. */

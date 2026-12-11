@@ -219,14 +219,24 @@ console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${b
   check(stageTimes({ startTime: '19:30' }).map(x => x.label).join() === 'Downbeat', 'no call time: the Downbeat alone');
   check(stageTimes({}).length === 0, 'no times: nothing (the card keeps its usual line)');
   const signed = { status: 'Countersigned' as const };
-  check(readyFacts([signed], [true, true, true]).join() === 'Contract signed by both,All 3 parts on this phone', 'both facts when both are true');
-  check(readyFacts([signed, { status: 'Signed' }], [true]).join() === 'Your part is on this phone', 'a contract the office has not signed yet: no contract fact');
-  check(readyFacts([], [true, false]).length === 0, 'no contract calling tonight and a part not saved: nothing');
+  const piece = (...saved: boolean[]) => ({ posted: true, saved });
+  check(readyFacts([signed], [piece(true, true), piece(true)]).join() === 'Contract signed by both,All 3 parts on this phone', 'both facts when both are true');
+  check(readyFacts([signed, { status: 'Signed' }], [piece(true)]).join() === 'Your part is on this phone', 'a contract the office has not signed yet: no contract fact');
+  check(readyFacts([], [piece(true, false)]).length === 0, 'no contract calling tonight and a part not saved: nothing');
   check(readyFacts([signed], []).join() === 'Contract signed by both', 'no parts on the card: no parts fact');
-  check(!readyFacts([signed], [true]).some(f => /countersign/i.test(f)), 'the office word is not shown to a player');
+  check(!readyFacts([signed], [piece(true)]).some(f => /countersign/i.test(f)), 'the office word is not shown to a player');
+  // Review of #300: "All" only when it is all. A piece with no parts posted
+  // could be one the player plays, so it holds the fact back; a piece posted
+  // with nothing for this player (a strings-only number) does not; a tacet
+  // piece asks nothing, posted or not.
+  check(readyFacts([], [piece(true, true), { posted: false, saved: [] }]).length === 0, 'a program piece with no parts posted: no parts fact');
+  check(readyFacts([], [piece(true), piece()]).join() === 'Your part is on this phone', 'a posted piece with no part for this player does not hold the fact back');
+  check(readyFacts([], [piece(true, true), { tacet: true, posted: false, saved: [] }]).join() === 'All 2 parts on this phone', 'a tacet piece asks nothing');
+  check(readyFacts([], [piece(true), { tacet: true, posted: true, saved: [false] }]).join() === 'Your part is on this phone', 'a tacet piece is never counted, even with a part posted');
+  check(readyFacts([], [piece(), piece()]).length === 0, 'no part of the player\'s on the program: no parts fact');
   check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
-  check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*stageParts\.map\(p => \{ const k = keptByPath\.get\(p\.path\); return !!k && !isUpdated\(k, p\.sha256\); \}\),/.test(app),
-    'the facts read the contracts calling tonight (calledIds) and the copies kept on this device (current ones only)');
+  check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: partsOn\(p, \[stage\]\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
+    'the facts read the contracts calling tonight (calledIds), every piece on tonight\'s program, and the copies kept on this device (current ones only)');
   check(/dir-member-stage' : ''/.test(app) && /className="dir-member-stage-book" onClick=\{\(\) => \{ void openBook\(stageBook\.concert, stageBook\.parts\); \}\}/.test(app), 'the stage card is the Next call card, and its button opens tonight\'s part book');
 
   // Readability on the stage, from AISO's own Spotlight tokens: each text
@@ -259,6 +269,11 @@ console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${b
   }
   console.log(`  stage pairs: worst ${Math.min(...Object.values(texts).flatMap(tc => Object.values(grounds).map(gc => ratio(tc, gc)))).toFixed(2)}:1`);
 }
+
+// The parts reader opens hidden under its melt, where its own focus() cannot
+// land: its close button is the one the dissolve focuses once it shows.
+check(/<button ref=\{closeRef\} data-autofocus /.test(readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8')),
+  'the reader\'s close button carries data-autofocus (focus lands once the reader shows)');
 
 // ── The crash screen (shared with the school): personnel builds get Home and
 // a mailto, as ternaries on the existing children so the school folds to

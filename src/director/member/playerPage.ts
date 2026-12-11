@@ -49,13 +49,22 @@ export function stageTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime'>): { 
 }
 
 /** The stage card's quiet facts, each only when it is true. `contracts`: the
- *  ones calling the player tonight. `saved`: one per part on the card, true
- *  when this device holds its current copy. "Signed by both" is the contract
- *  pill's own word: the office's "countersigned" is not shown to a player. */
-export function readyFacts(contracts: Pick<Contract, 'status'>[], saved: boolean[]): string[] {
+ *  ones calling the player tonight. `program`: tonight's pieces, each with
+ *  `posted` (any part is posted for it) and `saved` (one per part of the
+ *  player's on it, true when this device holds its current copy). The parts
+ *  fact needs every piece the orchestra plays to have its parts posted: a
+ *  piece with none could be one the player plays, so "All" would be untrue. A
+ *  tacet piece asks nothing. "Signed by both" is the contract pill's own word:
+ *  the office's "countersigned" is not shown to a player. */
+export function readyFacts(
+  contracts: Pick<Contract, 'status'>[],
+  program: { tacet?: boolean; posted: boolean; saved: boolean[] }[],
+): string[] {
   const facts: string[] = [];
   if (contracts.length && contracts.every(c => c.status === 'Countersigned')) facts.push('Contract signed by both');
-  if (saved.length && saved.every(Boolean)) facts.push(saved.length === 1 ? 'Your part is on this phone' : `All ${saved.length} parts on this phone`);
+  const played = program.filter(p => !p.tacet);
+  const saved = played.flatMap(p => p.saved);
+  if (saved.length && played.every(p => p.posted) && saved.every(Boolean)) facts.push(saved.length === 1 ? 'Your part is on this phone' : `All ${saved.length} parts on this phone`);
   return facts;
 }
 

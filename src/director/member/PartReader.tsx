@@ -174,7 +174,9 @@ export default function PartReader({ bytes, title, fileName, note, onClose }: {
     // which melts a COPY whose inline style it replaces with a position.
     <div role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader">
       <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
-        <button ref={closeRef} onClick={onClose} aria-label="Close the part" title="Close"
+        {/* data-autofocus: the reader opens hidden under its melt, where the
+            focus below cannot land; the dissolve focuses this once it shows. */}
+        <button ref={closeRef} data-autofocus onClick={onClose} aria-label="Close the part" title="Close"
           style={{ minWidth: 44, minHeight: 44, display: 'grid', placeItems: 'center', background: 'transparent', border: 0, borderRadius: 8, color: 'inherit', cursor: 'pointer' }}>
           <X size={22} />
         </button>

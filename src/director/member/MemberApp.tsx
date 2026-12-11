@@ -394,7 +394,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const stageParts = stageBook ? stageBook.parts.flatMap(e => ('part' in e ? [e.part] : [])) : [];
   const stageFacts = stage ? readyFacts(
     contracts.filter(c => calledIds([c], stage, events).has(personnelId)),
-    stageParts.map(p => { const k = keptByPath.get(p.path); return !!k && !isUpdated(k, p.sha256); }),
+    concertPieces(pieces, stage).map(p => ({
+      tacet: p.tacet,
+      posted: !!p.memberParts?.some(m => m.role === 'part'),
+      saved: partsOn(p, [stage]).map(x => { const k = keptByPath.get(x.path); return !!k && !isUpdated(k, x.sha256); }),
+    })),
   ) : [];
   const chip: React.CSSProperties = { fontSize: 11, fontWeight: 800, padding: '1px 6px', borderRadius: 999, marginLeft: 6 };
   const muted: React.CSSProperties = { fontSize: 13, color: 'var(--dir-text-muted)' };
