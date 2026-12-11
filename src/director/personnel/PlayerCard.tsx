@@ -260,6 +260,10 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
   const member = signIns.find(m => m.email === typed) ?? signIns[0];
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Inviting a new address removes every other sign-in: asked first when one is in use. */
+  const replaced = signIns.filter(m => m.email !== typed);
+  const [replaceAsk, setReplaceAsk] = useState(false);
+  const sendInvite = async () => { setReplaceAsk(false); setBusy(true); setNote(await props.onInvite()); setBusy(false); };
   const [confirmRemove, setConfirmRemove] = useState(false);
   /** Archiving someone with a sign-in asks what to do with it first. */
   const [archiveAsk, setArchiveAsk] = useState(false);
@@ -344,7 +348,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         )}
         <div className="pc-row">
           {invitable(contact) && (
-            <button className="dir-tool-btn" disabled={busy} onClick={async () => { setBusy(true); setNote(await props.onInvite()); setBusy(false); }}>
+            <button className="dir-tool-btn" disabled={busy || replaceAsk} onClick={() => (replaced.some(m => m.passwordSet || m.googleSub) ? setReplaceAsk(true) : void sendInvite())}>
               <Mail size={13} /> {busy ? 'Sending…' : !member ? 'Invite to the Hub' : member.email !== typed ? 'Invite this address instead' : member.passwordSet || member.googleSub ? 'Email a new password link' : 'Send the invitation again'}
             </button>
           )}
@@ -357,6 +361,15 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
             </>
           )}
         </div>
+        {replaceAsk && (
+          <div className="pc-block pc-confirm" role="alertdialog" aria-label="Replace their sign-in">
+            <p className="pc-confirm-ask">Invite {typed} instead? {displayName(person.name)} signs in as {replaced.map(m => m.email).join(' and ')}, and that sign-in is removed once the new one is saved.</p>
+            <div className="pc-row">
+              <button className="dir-tool-btn" disabled={busy} onClick={() => void sendInvite()}>Invite and replace the sign-in</button>
+              <button className="dir-tool-btn" onClick={() => setReplaceAsk(false)}>Cancel</button>
+            </div>
+          </div>
+        )}
         {note && <p className="pc-note" role="status">{note}</p>}
         </>}
       </div>

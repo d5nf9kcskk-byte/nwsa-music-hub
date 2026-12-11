@@ -84,6 +84,18 @@ export function pieceParts(
   };
 }
 
+/** The chairs on this concert a player holds through a real change: rows that
+ *  differ from the usual and name them. A change that names the usual players
+ *  again is no change, so it is not counted. */
+export function partChangesFor(
+  pieces: Pick<RepertoirePiece, 'id' | 'memberParts'>[], people: Personnel[], doubles: DoubleSeat[],
+  holders: PartHolder[] | undefined, personnelId: string,
+): number {
+  if (!holders?.length) return 0;
+  return pieces.reduce((n, piece) => n + pieceParts(piece, people, doubles, holders).rows
+    .filter(r => r.changed && r.holders.some(h => h.id === personnelId)).length, 0);
+}
+
 /**
  * The concert's changes with one chair (or part) set to these players. `null`,
  * or the same set as the usual holders, removes the change ("Back to the

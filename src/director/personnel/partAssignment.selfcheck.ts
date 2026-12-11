@@ -8,7 +8,7 @@
  * is never stored, and the view agrees with the staff card's partsFor().
  * Everyone here is invented.
  */
-import { bySeat, pieceParts, withPartHolders } from './partAssignment.ts';
+import { bySeat, partChangesFor, pieceParts, withPartHolders } from './partAssignment.ts';
 import { partsFor } from './concertRoster.ts';
 import { playerSeats } from '../../shared/memberView.ts';
 import type { PartHolder, Personnel } from '../types.ts';
@@ -54,6 +54,10 @@ assert(ids(row(v, 'Flute 2').holders) === 'f2' && !row(v, 'Flute 2').changed, 'u
   const same = pieceParts(piece, people, [], [{ pieceId: 'mozart', label: 'Flute 2', personnelIds: ['f2'] }]);
   assert(row(same, 'Flute 2').stored && !row(same, 'Flute 2').changed, 'stored, back to the usual: not changed');
   assert(row(v, 'Clarinet 1').stored && !row(plain, 'Clarinet 1').stored, 'stored says whether a change entry exists');
+  // The card's count of part changes counts real changes only.
+  assert(partChangesFor([piece], people, [], [{ pieceId: 'mozart', label: 'Flute 2', personnelIds: ['f2'] }], 'f2') === 0, 'a chair saved with its usual player is no part change');
+  const n = { cb: partChangesFor([piece], people, [], changes, 'cb'), t3: partChangesFor([piece], people, [], changes, 't3'), f2: partChangesFor([piece], people, [], changes, 'f2') };
+  assert(n.cb === 1 && n.t3 === 1 && n.f2 === 0, `part changes per player: ${JSON.stringify(n)}`);
 }
 
 // 4. The view and the staff card's Parts tab give the same answer for every player.

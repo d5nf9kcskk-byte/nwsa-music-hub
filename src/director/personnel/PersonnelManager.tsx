@@ -37,6 +37,7 @@ import { PartsView } from './PartsView';
 import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, contractReachNote, type SectionCard, type SeatRow } from './concertRoster';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
+import { partChangesFor } from './partAssignment';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, SheetLink as SheetLinkDoc } from '../types';
 
 /**
@@ -440,7 +441,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           signIns={members.filter(m => m.personnelId === open.id)}
           office={office}
           active={!openContract && contractEdit === null && editing === null}
-          partChanges={(cdoc?.partHolders ?? []).filter(h => h.personnelIds.includes(open.id)).length}
+          partChanges={concert ? partChangesFor(concertPieces(pieces, concert), led.people, led.doubles, cdoc?.partHolders, open.id) : 0}
           eventTitle={id => { const e = eventsById.get(id); return e ? e.title || e.date : undefined; }}
           concert={concert}
           contract={openCC}
