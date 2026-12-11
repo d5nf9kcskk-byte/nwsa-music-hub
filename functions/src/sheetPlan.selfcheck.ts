@@ -480,6 +480,14 @@ assert(planSheetSync([['Name', 'Email', 'Section'], ['Ada Whitlock', 'ada@exampl
     const yGrid = land(tab, y);
     const again = planSheetSync(yGrid.grid, hubTakes(onIt, y.hub), { base: y.base, newId, today: TODAY, layout: layout(yGrid) });
     assert(!again.hub.some(c => c.kind === 'off') && quiet(again), `and the next pass takes nobody off either: ${JSON.stringify([again.hub, again.cells, again.paints])}`);
+    // Cora now plays Viola on the new concert, but her copied row is a
+    // Declined one in Violin I: it stays her one row (the Hub asks for it to
+    // be moved), never a second Cora in Viola.
+    const moved: SheetModel = { ...onIt, players: onIt.players.map(p => (p.id === 'hubCora' ? { ...p, section: 'Viola' } : p)) };
+    const z = planSheetSync(tab.grid, moved, { newId, today: TODAY, layout: layout(tab) });
+    const zt = land(tab, z), coras = zt.grid.filter(r => r[2] === 'Cora Lind' || r[2] === 'Lind, Cora').length;
+    assert(coras === 1 && !z.hub.some(c => c.kind === 'off') && z.problems.some(p => /Move the row/.test(p.why)) && zt.grid[cora][5] === 'hubCora',
+      `a copied Declined row in another section stays the player's one row: ${coras} rows, ${JSON.stringify([z.hub, z.problems, z.inserts])}`);
   }
 
   // The Hub says yes for Bram: his row turns green, no cell written.

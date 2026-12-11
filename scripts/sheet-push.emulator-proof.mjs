@@ -37,6 +37,19 @@ let grid = [
   ['', 2, 'Someone Else', 'else@example.org', '', 'Y', 250, '', '', '', 'Flute'],
 ];
 let columns = 11, hidden = new Set(), protectedCols = 0, batches = 0, otherTabWrites = 0;
+// A third tab on the color layout (sheetPlan.ts): sections are merges in A, a
+// row's status is its Name cell's color, and the key in G says which is which.
+// It is a copy of another concert's tab (it carries Hub IDs).
+const CGID = 7001, CTITLE = 'Copied roster';
+const GREEN = { red: 0.71, green: 0.88, blue: 0.8 }, LAV = { red: 0.85, green: 0.82, blue: 0.91 }, PEACH = { red: 0.99, green: 0.8, blue: 0.65 };
+const cgrid = [
+  ['Instrument', 'Seat', 'Name', 'Email', 'Pay', 'Hub ID', 'Key'],
+  ['Violin I', 1, 'Zoe Quinn', 'zoe@example.org', 200, 'pZoe', 'Confirmed'],
+  ['', 2, 'Ian Yates', 'ian@example.org', 200, 'pIan', 'Pending'],   // Declined last concert, and in Violin I then
+  ['', '', '', '', '', '', 'Declined'],
+];
+const cbg = [[], [, , GREEN, , , , GREEN], [, , PEACH, , , , LAV], [, , , , , , PEACH]];
+let cmerges = [{ sheetId: CGID, startRowIndex: 1, endRowIndex: 3, startColumnIndex: 0, endColumnIndex: 1 }];
 // A person's own tab that happens to be called "Hub": the Hub's status tab must never write over it.
 const OWN_HUB_GID = 55;
 /** The Hub's status tab, once the Hub has made it. */
@@ -54,6 +67,7 @@ function apply(req) {
     else throw new Error(`unexpected status-tab request ${Object.keys(req)}`);
     return false;
   }
+  if (target === CGID) return applyColor(req);
   if (target !== GID) { otherTabWrites++; return false; }
   if (req.appendDimension) columns += req.appendDimension.length;
   else if (req.updateCells) {
@@ -74,6 +88,27 @@ function apply(req) {
   else throw new Error(`unexpected request ${Object.keys(req)}`);
   return true;
 }
+/** What Google does on the color tab: values, fills, inserted rows (shifting colors and merges), merges. */
+function applyColor(req) {
+  const span = r => [r.startRowIndex, r.endRowIndex, r.startColumnIndex, r.endColumnIndex];
+  if (req.updateCells) {
+    const { rowIndex, columnIndex } = req.updateCells.start;
+    req.updateCells.rows.forEach((row, i) => row.values.forEach((c, j) => { (cgrid[rowIndex + i] ??= [])[columnIndex + j] = valueOf(c.userEnteredValue); }));
+  } else if (req.repeatCell) {
+    const [r0, r1, c0, c1] = span(req.repeatCell.range);
+    for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) (cbg[r] ??= [])[c] = req.repeatCell.cell.userEnteredFormat.backgroundColor;
+  } else if (req.insertRange) {
+    const [r0, r1] = span(req.insertRange.range), n = r1 - r0;
+    cgrid.splice(r0, 0, ...Array.from({ length: n }, () => []));
+    cbg.splice(r0, 0, ...Array.from({ length: n }, () => []));
+    cmerges = cmerges.map(m => (m.startRowIndex >= r0 ? { ...m, startRowIndex: m.startRowIndex + n, endRowIndex: m.endRowIndex + n } : m));
+  } else if (req.unmergeCells) {
+    const [r0, r1] = span(req.unmergeCells.range);
+    cmerges = cmerges.filter(m => m.endRowIndex <= r0 || m.startRowIndex >= r1);
+  } else if (req.mergeCells) cmerges.push({ ...req.mergeCells.range });
+  else if (!(req.copyPaste || req.appendDimension || req.updateDimensionProperties || req.addProtectedRange)) throw new Error(`unexpected color-tab request ${Object.keys(req)}`);
+  return true;
+}
 const server = http.createServer((req, res) => {
   let body = '';
   req.on('data', c => { body += c; });
@@ -87,12 +122,16 @@ const server = http.createServer((req, res) => {
     if (req.method === 'POST' && url.endsWith(':batchUpdate')) { if (JSON.parse(body).requests.map(apply).some(Boolean)) batches++; return send(200, {}); }
     if (url.includes('/values/')) {
       const which = url.split('/values/')[1].split('?')[0].replace(/^'|'$/g, '');
-      const g = which === title ? grid : which === 'Sheet1' ? old : null;
+      const g = which === title ? grid : which === 'Sheet1' ? old : which === CTITLE ? cgrid : null;
       if (!g) return send(400, {});
       return send(200, { values: g.map(r => { const t = [...r]; while (t.length && t[t.length - 1] === '') t.pop(); return t; }) });
     }
+    if (url.includes(`ranges='${CTITLE}'`)) {
+      return send(200, { sheets: [{ merges: cmerges, data: [{ rowData: cgrid.map((_, r) => ({ values: Array.from({ length: 8 }, (__, c) => ({ effectiveFormat: { backgroundColor: cbg[r]?.[c] ?? { red: 1, green: 1, blue: 1 } } })) })) }] }] });
+    }
     return send(200, { sheets: [
       { properties: { sheetId: OLD_GID, title: 'Sheet1', gridProperties: { columnCount: 26 } } },
+      { properties: { sheetId: CGID, title: CTITLE, gridProperties: { columnCount: 8 } } },
       { properties: { sheetId: GID, title, gridProperties: { columnCount: columns } } },
       { properties: { sheetId: OWN_HUB_GID, title: 'Hub', gridProperties: { columnCount: 26 } } },
       ...(status ? [{ properties: { sheetId: status.gid, title: status.title, gridProperties: { columnCount: 26 } }, developerMetadata: [{ metadataKey: status.marked }] }] : []),
@@ -126,6 +165,7 @@ const pushConcert = () => pushLink(db, LINK);
 let failed = 0;
 const check = (label, ok) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`); };
 const rowOf = id => grid.findIndex(r => r[11] === id);
+const rowOf2 = id => cgrid.findIndex(r => r[5] === id);
 
 // ── The Hub: one concert, three players called by contracts, one not. ──
 await db.doc('events/nyc').set({ type: 'Concert', title: 'Sample concert', date: '2027-01-03', ensembleIds: ['orch'], status: 'Scheduled' });
@@ -437,6 +477,25 @@ const springYes = (await db.doc('concertPersonnel/spring').get()).data()?.saidYe
 check(`the copied tab's nyc yeses book nobody on spring, and are cleared (${JSON.stringify(springYes)}, ${grid.filter(r => r[5] === 'Y').length} Y left)`,
   !springYes.length && !grid.some(r => r[5] === 'Y'));
 check('the Hub tab now names spring, escaped nowhere (plain text)', status.grid.some(r => r[1] === 'Spring <Gala> & co (Apr 1, 2099)') && !status.grid.some(r => /Sample concert/.test(r[1] ?? '')));
+
+// 13. A copied tab on the color layout, linked to a new concert. Ian was
+//     Declined in Violin I on the old concert; on this one he plays Flute.
+//     His Declined row is the other concert's answer: it takes him off
+//     nothing, and stays his one row (the Hub asks for it to be moved),
+//     never a second Ian in a new Flute block.
+await db.doc('events/copy').set({ type: 'Concert', title: 'Copy concert', date: '2099-05-01', ensembleIds: ['orch'], status: 'Scheduled' });
+await person('pZoe', 'Quinn, Zoe', 'Violin I', 1);
+await person('pIan', 'Yates, Ian', 'Flute', 1);
+for (const [k, pid] of [['kZoe', 'pZoe'], ['kIan', 'pIan']]) {
+  await db.doc(`contracts/${k}`).set({ personnelId: pid, personnelName: pid, category: 'chair', position: 'Section', eventIds: ['copy'], baseRateCents: 20000, baseRateBasis: 'flat', status: 'Sent', createdAt: 1 });
+}
+await db.doc('concertPersonnel/copy').set({ sections: [{ name: 'Violin I' }, { name: 'Flute' }] });
+await db.doc('sheetLinks/concertRoster__copy').set({ spreadsheetId: SHEET, sheetId: CGID, kind: 'concertRoster', concertId: 'copy', updatedAt: Date.now(), updatedBy: 'boss@example.org' });
+note = await pushLink(db, 'concertRoster__copy');
+const ians = cgrid.filter(r => r[2] === 'Ian Yates' || r[2] === 'Yates, Ian').length;
+check(`a copied Declined row in another section: one row for Ian, still on the concert (${ians} rows; ${note})`,
+  ians === 1 && (await db.doc('contracts/kIan').get()).data().status === 'Sent' && /cannot take/.test(note));
+check('and his row and Zoe\'s take this concert\'s colors (nobody has said yes yet)', [rowOf2('pIan'), rowOf2('pZoe')].every(r => r > 0 && JSON.stringify(cbg[r][2]) === JSON.stringify(LAV)));
 
 server.close();
 console.log(failed ? `${failed} FAILED` : 'all pass');

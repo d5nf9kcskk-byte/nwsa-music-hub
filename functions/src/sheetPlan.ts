@@ -447,8 +447,10 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
     if (copiedTab) { // another concert's answer: the player stays on this one
       out.counts.refused++;
       problems.push({ r, why: `Declined ${COPIED_TAB}, so the Hub put the color back.` });
-      // Their own row is repainted; a row anywhere else lets go, and they get one in their section.
-      if (label(r) && sectionKey(label(r)) === sectionKey(byId.get(id)!.section)) { paired.add(id); rowOf.set(id, r); keepColor.add(r); }
+      // A roster row stays theirs, repainted (one row per player; in another
+      // section the Hub asks for it to be moved). A name on the said-no list
+      // is not a roster row: they get a row in their section.
+      if (label(r)) { paired.add(id); rowOf.set(id, r); keepColor.add(r); }
       else if (text(at(r, 'id'))) out.cells.push({ r, c: col.id!, v: '' });
       return;
     }
