@@ -8,6 +8,7 @@ import {
 import type { User, UserCredential } from 'firebase/auth';
 import { doc, onSnapshot, updateDoc, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
 import { forgetStaffDevice, markStaffDevice } from '../firestoreCache';
+import { clearParts, forgetMember, rememberMember, rememberedMember } from '../member/partStore';
 import { Link } from 'react-router';
 import { db, isFirebaseConfigured } from '../firebase';
 import { auth } from '../firebaseAuth';
@@ -117,7 +118,7 @@ export function AuthGate({ children }: Props) {
     // catches the rest. Chosen at build time so the school's bundle is unchanged.
     return onAuthStateChanged(auth, __ORG_PERSONNEL__ ? u => {
       setUser(u);
-      if (!u) void import('../member/partStore').then(m => m.clearParts());
+      if (!u) void clearParts();
     } : u => setUser(u));
   }, []);
 
@@ -194,6 +195,11 @@ export function AuthGate({ children }: Props) {
         markStaffDevice();
         recordLogin({ email, name: user.displayName?.trim() || undefined, role: 'owner' });
         setAccess('granted');
+      } else if (__ORG_PERSONNEL__ && rememberedMember(user.uid)) {
+        // A player reopening with no signal before this device holds their
+        // entry: open their page, so their saved parts open (partStore.ts).
+        setCurrentDirector({ email, roles: ['member'] } as unknown as Director, user.displayName);
+        setAccess('granted');
       } else {
         setAccess('error');
       }
@@ -204,8 +210,11 @@ export function AuthGate({ children }: Props) {
         if (snap.metadata.fromCache && !snap.exists()) return;
         resolved = true;
         clearTimeout(failTimer);
-        if (!snap.exists()) { setAccess('denied'); return; }
+        if (!snap.exists()) { if (__ORG_PERSONNEL__) forgetMember(); setAccess('denied'); return; }
         const directorDoc = { email, ...snap.data() } as Director;
+        if (__ORG_PERSONNEL__) {
+          if ((directorDoc.roles as string[] | undefined)?.includes('member')) rememberMember(user.uid); else forgetMember();
+        }
         setCurrentDirector(directorDoc, user.displayName);
         // This browser is a staff device: from the next load on, Firestore
         // keeps its IndexedDB cache here (firestoreCache.ts).
@@ -268,6 +277,7 @@ export function AuthGate({ children }: Props) {
         // of blaming the connection. Confirming Google cannot fix it.
         if (__ORG_PERSONNEL__ && err.code === 'permission-denied'
           && user.providerData.some(p => p.providerId === 'password')) {
+          forgetMember();
           if (!resolved) { resolved = true; setAccess('denied'); }
           return;
         }
