@@ -8,11 +8,12 @@
  * edits AND the Hub changes, plan again, and nothing is left to change on
  * either side.
  */
-import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
 
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(`sheetPlan self-check: ${msg}`); }
 
 const TODAY = '2026-11-26';
+const DAY = (iso: string) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
 let seq = 0;
 const newId = () => `hubNewId${String(++seq).padStart(4, '0')}`;
 
@@ -34,7 +35,7 @@ function hubTakes(m: SheetModel, changes: HubChange[]): SheetModel {
       if (c.join) roster.splice(roster.findIndex(x => x.id === c.id), 1);
       const owner = c.id.includes('#') ? players.find(x => x.id === c.id.split('#')[0]) : undefined;
       if (owner) { players.push({ ...owner, id: c.id, section: v.section, seat: v.seat ? Number(v.seat) : undefined, fee, cartage: undefined, offLocked: false }); continue; }
-      players.push({ id: c.id, section: v.section, seat: v.seat ? Number(v.seat) : undefined, name: v.name, email: v.email, phone: v.phone, saidYes: !!v.confirmed, fee, paid: c.paidOn && fee ? v.paid : '' });
+      players.push({ id: c.id, section: v.section, seat: v.seat ? Number(v.seat) : undefined, name: v.name, email: v.email, phone: v.phone, saidYes: !!v.confirmed, fee, paid: c.paidOn && fee ? DAY(c.paidOn) : '' });
     } else {
       const p = players.find(x => x.id === c.id)!;
       const v = c.value;
@@ -42,7 +43,7 @@ function hubTakes(m: SheetModel, changes: HubChange[]): SheetModel {
       else if (c.field === 'fee') p.fee = v ? Number(v) : undefined;
       else if (c.field === 'cartage') p.cartage = v ? Number(v) : undefined;
       else if (c.field === 'confirmed') p.saidYes = !!v;
-      else if (c.field === 'paid') p.paid = v ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${v}T00:00:00Z`)) : '';
+      else if (c.field === 'paid') p.paid = v ? DAY(v) : '';
       else (p as unknown as Record<string, string>)[c.field] = v;
     }
   }
@@ -171,6 +172,67 @@ assert(!JSON.stringify(r7.e.problems).includes('123-45-6789') && /tax ID/.test(r
 const r7b = pass(g, { ...locked, players: locked.players.filter(p => p.id !== 'hubAda') }, t.base);
 assert(r7b.e.deletes.includes(ada) && ada < bram && r7b.e.problems.some(p => p.row === bram && p.why.startsWith('Seat'))
   && r7b.grid[r7b.e.problems.find(p => p.why.startsWith('Seat'))!.row - 1][11] === 'hubBram', `shifted problem row: ${JSON.stringify(r7b.e.problems)}`);
+
+// 7b. Paid (Grant's call, 2026-12-11): a date in the last 12 months, up to
+//     today, or a short yes-list, records a payment. Anything else is refused
+//     and put back, and so is a cleared cell: the sheet never deletes a
+//     payment. A season contract's Paid is fixed. TODAY is Nov 26, 2026.
+{
+  const bramAt = (gr: Cell[][]) => rowId(gr, 'hubBram');
+  const tryPaid = (cell: Cell, from: { grid: Cell[][]; model: SheetModel; base: SheetBase } = t) => {
+    const gp = from.grid.map(r => [...r]); gp[bramAt(gp)][8] = cell;
+    return pass(gp, from.model, from.base);
+  };
+  const paidSet = (x: ReturnType<typeof pass>) => x.e.hub.find(c => c.kind === 'set' && c.id === 'hubBram' && c.field === 'paid');
+  const refusedBack = (x: ReturnType<typeof pass>, shown: Cell, why: RegExp, label: string) => {
+    assert(!x.e.hub.length && x.e.counts.refused === 1, `${label}: refused, nothing reaches the Hub: ${JSON.stringify(x.e.hub)}`);
+    assert(x.grid[bramAt(x.grid)][8] === shown, `${label}: the Hub's value is put back (${x.grid[bramAt(x.grid)][8]})`);
+    assert(x.e.problems.some(p => p.row === bramAt(x.grid) + 1 && p.why.startsWith('Paid') && why.test(p.why)), `${label}: listed with why: ${JSON.stringify(x.e.problems)}`);
+    settles(x, label);
+  };
+  // Words: refused, never "paid today". A near-miss date ("Novx 20", "2/30", a day-first date) is a word too.
+  for (const w of ['no', 'No', 'TBD', 'pending', '?', 'n/a', 'yes please', 'paid in full', 'Novx 20', '2/30', '20.11.2026', 'TRUE', true, 250, 0])
+    refusedBack(tryPaid(w), '', /last 12 months/, `Paid ${JSON.stringify(w)}`);
+  // The yes-list: paid today. The Hub's date then replaces the word.
+  for (const w of [...PAID_YES, 'Yes', 'Y', 'PAID', 'X', ' yes ', '✔\uFE0F' /* as an emoji keyboard types it */]) {
+    const x = tryPaid(w);
+    assert(paidSet(x)?.kind === 'set' && (paidSet(x) as { value: string }).value === TODAY && !x.e.counts.refused, `Paid ${JSON.stringify(w)} is paid today: ${JSON.stringify(x.e.hub)}`);
+    const y = pass(x.grid, x.model, x.base);
+    assert(!y.e.hub.length && y.grid[bramAt(y.grid)][8] === 'Nov 26', `Paid ${JSON.stringify(w)}: the Hub's date replaces the word`);
+    settles(y, `Paid ${JSON.stringify(w)}`);
+  }
+  // Dates up to today, inside the last 12 months: that day. With no year, this year's.
+  const dates: [Cell, string][] = [[46346, '2026-11-20'], [46352.9, TODAY], ['11/20', '2026-11-20'], ['Nov 20', '2026-11-20'], ['nov. 20', '2026-11-20'],
+    ['Sept 3', '2026-09-03'], ['November 20, 2026', '2026-11-20'], ['2026-11-26', TODAY], ['12/30/25', '2025-12-30'], ['2025-11-27', '2025-11-27']];
+  for (const [cell, want] of dates) {
+    const x = tryPaid(cell);
+    assert((paidSet(x) as { value: string } | undefined)?.value === want && !x.e.counts.refused, `Paid ${JSON.stringify(cell)} is ${want}: ${JSON.stringify(x.e.hub)}`);
+    settles(x, `Paid ${JSON.stringify(cell)}`);
+  }
+  // After today, or more than a year back: refused. A date with no year is never moved to last year.
+  for (const cell of ['Nov 27', 'Dec 30', '12/30', 46386, '2026-11-27', '2027-01-02', '2025-11-26', 'Nov 20, 2024', 30000])
+    refusedBack(tryPaid(cell), '', /last 12 months/, `Paid ${JSON.stringify(cell)}`);
+  // A typed-in player: a word is cleared (no payment), "yes" is paid today.
+  const typed = (cell: Cell) => { const gp = t.grid.map(r => [...r]); gp.splice(gp.findIndex(r => r[0] === 'Flute') + 1, 0, ['', 3, 'Juno Park', 'juno@example.org', '', '', 200, '', cell, '', '']); return pass(gp, t.model, t.base); };
+  const tw = typed('pending'), tn = tw.e.hub.find(c => c.kind === 'new');
+  assert(tn?.kind === 'new' && tn.paidOn === '' && tn.vals.paid === '' && tw.e.counts.refused === 1 && tw.grid.find(r => r[2] === 'Juno Park')?.[8] === '', `a typed-in row: a word in Paid is cleared, no payment: ${JSON.stringify(tn)}`);
+  const ty = typed('y'), yn = ty.e.hub.find(c => c.kind === 'new');
+  assert(yn?.kind === 'new' && yn.paidOn === TODAY && !ty.e.counts.refused, `a typed-in row: "y" in Paid is paid today: ${JSON.stringify(yn)}`);
+  // Cleared: refused and put back. Only the Hub undoes a payment, signed contract or not.
+  const paidM = { ...t.model, players: t.model.players.map(p => p.id === 'hubBram' ? { ...p, paid: 'Nov 20' } : p) };
+  const shown = pass(t.grid, paidM, t.base);
+  assert(!shown.e.hub.length && shown.grid[bramAt(shown.grid)][8] === 'Nov 20', 'the Hub\'s payment reaches the sheet');
+  refusedBack(tryPaid('', shown), 'Nov 20', /cannot be cleared/, 'a cleared Paid');
+  refusedBack(tryPaid('', { ...shown, model: { ...shown.model, players: shown.model.players.map(p => p.id === 'hubBram' ? { ...p, feeLocked: true } : p) } }), 'Nov 20', /cannot be cleared/, 'a cleared Paid on a signed contract');
+  // ...while the Hub undoing it clears the cell.
+  const undone = pass(shown.grid, t.model, shown.base);
+  assert(!undone.e.hub.length && undone.grid[bramAt(undone.grid)][8] === '', 'a payment undone in the Hub clears the cell');
+  // A season contract's Paid: neither paid nor cleared from the tab.
+  const season = { ...shown, model: { ...shown.model, players: shown.model.players.map(p => p.id === 'hubBram' ? { ...p, fixed: { paid: SEASON_PAID } } : p) } };
+  refusedBack(tryPaid(46350, season), 'Nov 20', /season contract/, 'a season player\'s Paid date');
+  refusedBack(tryPaid('', season), 'Nov 20', /season contract/, 'a season player\'s Paid cleared');
+  refusedBack(tryPaid('yes', { ...season, grid: t.grid, base: t.base, model: { ...season.model, players: season.model.players.map(p => p.id === 'hubBram' ? { ...p, paid: '' } : p) } }), '', /season contract/, 'a season player\'s Paid "yes"');
+}
 
 // 8. A row deleted in the sheet takes that player off the concert; the Hub then has them gone.
 g = t.grid.filter((_, i) => i !== rowId(t.grid, 'hubDario'));

@@ -260,6 +260,36 @@ check(`the Hub tab lists Celia's row twice, with why (${listed})`, listed.length
   && (await db.doc(`sheetLinks/${LINK}`).get()).data().sync.problems.length === 2);
 check('and never the refused value itself', !JSON.stringify(status.grid).includes('123-45-6789'));
 
+// 6b. Paid (Grant's call, 2026-12-11): only a date up to today or a short
+//     yes-list records a payment. A word is put back; a cleared cell is put
+//     back and deletes nothing, signed contract or not; a season contract's
+//     Paid is the Hub's alone.
+const paysOf = async k => (await db.collection('payments').where('contractId', '==', k).get()).docs.map(d => d.data());
+grid[rowOf('pAda')][8] = 'pending';
+note = (await ring(db, SHEET, GID))[0];
+check(`a word in Paid is put back, and pays nothing (${note})`, /1 value the Hub cannot take/.test(note) && grid[rowOf('pAda')][8] === '' && !(await paysOf('kAda')).length);
+grid[rowOf('pCelia')][8] = '';
+note = (await ring(db, SHEET, GID))[0];
+check(`Paid cleared on a signed contract: put back, the payment kept (${note})`, /1 value the Hub cannot take/.test(note) && grid[rowOf('pCelia')][8] === 'Nov 20' && (await paysOf('kCelia')).length === 1);
+grid[rowOf('pAda')][8] = 'yes';
+await ring(db, SHEET, GID);
+const adaPays = await paysOf('kAda');
+check(`"yes" in Paid is the full fee, paid today (${JSON.stringify(adaPays.map(x => [x.amountCents, x.paidOn]))})`,
+  adaPays.length === 1 && adaPays[0].amountCents === 25000 && adaPays[0].paidOn === new Date().toISOString().slice(0, 10));
+for (const d of (await db.collection('payments').where('contractId', '==', 'kAda').get()).docs) await d.ref.delete();
+await pushConcert();
+check('a payment undone in the Hub clears the cell, and settles', grid[rowOf('pAda')][8] === '' && /^Up to date/.test(await pushConcert()));
+await person('pDan', 'Ruiz, Dan', 'Violin I', 3);
+await db.doc('contracts/kDan').set({ personnelId: 'pDan', personnelName: 'pDan', category: 'chair', position: 'Section', ensembleIds: ['orch'], startDate: '2026-09-01', endDate: '2027-06-30', baseRateCents: 100000, baseRateBasis: 'flat', status: 'Signed', createdAt: 1 });
+await pushConcert();
+const danRow = rowOf('pDan');
+grid[danRow][8] = 'yes';
+note = (await ring(db, SHEET, GID))[0];
+check(`a season player's Paid: put back, and pays nothing (${note})`, danRow > 0 && /1 value the Hub cannot take/.test(note) && grid[rowOf('pDan')][8] === '' && !(await paysOf('kDan')).length);
+await db.doc('contracts/kDan').update({ status: 'Void' }); // off again, so the rest of this proof sees the tab it expects
+await pushConcert();
+check('and the season player is off the tab again', rowOf('pDan') === -1 && /^Up to date/.test(await pushConcert()));
+
 // 7. A row deleted in the sheet takes the player off the concert: Sent → Void, Draft → deleted. They stay on the roster.
 const bramRow = rowOf('pBram'), elseRow = rowOf(elseId);
 grid.splice(Math.max(bramRow, elseRow), 1); grid.splice(Math.min(bramRow, elseRow), 1);

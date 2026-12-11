@@ -203,9 +203,14 @@ From Google's own docs (Nov 2026):
   their section.
 - **Every synced column goes both ways**: Seat, Name, Email, Phone,
   Confirmed (said yes), Payment (this concert's fee), Paid, the section, and
-  the "/needed" in a section's header row. Typing a date (or anything) in Paid
-  records a payment of what is still owed on that date (today when it is not
-  a date); clearing it deletes that concert's payments for that player.
+  the "/needed" in a section's header row. Paid records a payment of what is
+  still owed from two things only (Grant's call, 2026-12-11): a date in the
+  last 12 months, up to today (no year means this year; a day after today is
+  refused, never moved to another year), or yes, y, paid, x or a check mark,
+  which mean today. Any other word is refused and the Hub's value put back.
+  Clearing Paid is refused too: the sheet never deletes a payment, so a
+  payment is undone in the Hub. A season contract's Paid is never paid or
+  cleared from a concert's tab.
 - **A row typed into the tab** is a player on the concert: someone on the
   roster with exactly that name joins (a sub), anyone else is a new roster
   player; either way with a Draft contract for this concert at the typed fee.
@@ -493,8 +498,8 @@ script to `aisymphony-hub` waits for Grant's yes.
   the orchestra) and Schedule (calendar, one tab per season). Both built
   2026-11-26 (above, "Musicians and Schedule tabs").
 - **Who may connect a tab**: anyone who can edit the workbook.
-- **Payments** are edited only through the roster's Paid column. A Payments
-  ledger tab, if one is ever built, is Hub → sheet only.
+- **Payments** are added through the roster's Paid column and undone only in
+  the Hub. A Payments ledger tab, if one is ever built, is Hub → sheet only.
 - **"Sheet1"** stays unconnected and ignored (the registry already does this).
 - **Step 4 in the sheet**: an "AISO Hub → Connect this tab…" menu with two
   dropdowns (what the tab is; which concert or season), and a locked "Hub"
