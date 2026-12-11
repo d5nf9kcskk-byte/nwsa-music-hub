@@ -261,10 +261,10 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
 // Screen steps under the call card; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['aria-labelledby="m-next"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"'].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, Home Screen steps, My parts, Program, Messages, Requests, Forms, Contract and pay (${order.join()})`);
+  const order = ['aria-labelledby="m-next"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"', '<MemberAlerts '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, Home Screen steps, My parts, Program, Messages, Requests, Forms, Contract and pay, Alerts on this phone (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
-  check(menu === 'm-next,m-parts,m-program,m-office,m-requests,m-forms,m-pay', `the menu follows the page (${menu})`);
+  check(menu === 'm-next,m-parts,m-program,m-office,m-requests,m-forms,m-pay,m-alerts', `the menu follows the page (${menu})`);
   // Each menu entry is on exactly when its section renders.
   check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!!view && !!personnelId\) \}/.test(app)
     && /\) : view && personnelId && \(\s*<MemberMessages /.test(app)

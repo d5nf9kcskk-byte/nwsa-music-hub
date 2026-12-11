@@ -141,12 +141,8 @@ export const pushOnEventChange = firestore
   .onUpdate(async (change, context) => {
     const eventId = context.params.eventId as string;
     const after = change.after.data() as PushEventLike;
-    const outcome = await handleEventChange(eventId, change.before.data() as PushEventLike, after, memberPushDeps(eventId, after));
-    // Counts only: never a token, never a name.
-    if (outcome.kind === 'sent') {
-      console.log(`pushOnEventChange: ${outcome.recipients} player device(s), ${outcome.sent} sent, `
-        + `${outcome.failed} failed, ${outcome.removed} dead token(s) removed`);
-    }
+    // Logs nothing: this file logs only the error codes passwordSetup.selfcheck.ts pins.
+    await handleEventChange(eventId, change.before.data() as PushEventLike, after, memberPushDeps(eventId, after));
   });
 
 // Hub ⇄ Google Sheet tabs (#aiso-personnel steps 3 and 4, sheetPush.ts): only
