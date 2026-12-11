@@ -139,6 +139,12 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   for (const hidden of ['INTERNAL NOTE', 'avery@orchestra.test', 'Office Person']) {
     assert(!shown.includes(hidden), `the player copy never prints "${hidden}"`);
   }
+  // The signed line reads first name first: "I accept" stores the raw
+  // personnelName, and the live roster stores "Last, First".
+  const sigLine = (html: string) => textOf((html.match(/<span class="signup-sheet-sig">([^<]*)<\/span>/) ?? [])[1] ?? '');
+  const commaSig = sigLine(render({ ...projected, personnelName: 'Lin, Avery' }));
+  assert(commaSig === 'Avery Lin', `the signed line prints "Avery Lin", never "Lin, Avery", got "${commaSig}"`);
+  assert(sigLine(render({ ...office, signature: 'Avery Lin' })) === 'Avery Lin', 'a typed office signature prints as typed');
   const sent = textOf(render({ ...projected, status: 'Sent', signedAt: undefined, countersignedAt: undefined }));
   assert(sent.includes('Signature · date') && !sent.includes('Signed ·'), 'a Sent copy leaves the signature line open');
 }

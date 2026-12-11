@@ -7,6 +7,7 @@ import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
 import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, parseCentsInput, paidCents } from './contractMoney';
 import { todayStr, formatDate } from '../utils';
 import { resolveContractTokens } from './contractTerms';
+import { displayName } from '../../shared/personName';
 import { printViaPopup } from '../../shared/printPopup';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { ORG } from '../../org';
@@ -168,6 +169,9 @@ const ACCEPTED_IN_HUB = 'Accepted by the player in the Hub';
 export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
   const terms = c.termsText ? resolveContractTokens(c.termsText, c, ORG.orgFullName) : '';
   const signedHow = c.signature ? (c.acceptedBy ? ACCEPTED_IN_HUB : 'Signature (typed)') : 'Signed';
+  // First name first however it is stored: "I accept" stores the raw
+  // personnelName ("Chen, Grace"). A typed "Grace Chen" prints as typed.
+  const signerName = c.signature ? displayName(c.signature) : c.signedAt ? displayName(c.personnelName) : ' ';
   return (
     <section className="contract-sheet">
       <header className="signup-sheet-head">
@@ -198,7 +202,7 @@ export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
       </div>
       <div className="signup-sheet-sign">
         <div className="signup-sheet-line">
-          <span className="signup-sheet-sig">{c.signature ?? (c.signedAt ? c.personnelName : ' ')}</span>
+          <span className="signup-sheet-sig">{signerName}</span>
           <span className="signup-sheet-cap">
             {c.signature || c.signedAt
               ? `${signedHow} · ${new Date(c.signedAt ?? 0).toLocaleString()}`
