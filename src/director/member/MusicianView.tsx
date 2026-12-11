@@ -78,7 +78,8 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
         <select value={id} onChange={e => setPicked(e.target.value)} aria-label="Musician to view as" style={{ minHeight: 36, maxWidth: 260 }}>
           {people.map(p => <option key={p.id} value={p.id}>{p.name}{p.section ? ` (${p.section})` : ''}</option>)}
         </select>
-        <button className="dir-tool-btn" style={{ marginLeft: 'auto' }} onClick={onExit}>Back to Admin Panel</button>
+        {/* The page's own header has Back; with no page, this is the way out. */}
+        {!view && <button className="dir-tool-btn" style={{ marginLeft: 'auto' }} onClick={onExit}>Back to Admin Panel</button>}
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', position: 'relative' }}>
         {view ? (
