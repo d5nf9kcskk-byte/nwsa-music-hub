@@ -49,6 +49,18 @@ export function cardPieces<T>(pieces: T[], open: boolean): T[] {
   return open || pieces.length <= CARD_PIECES_SHOWN + 1 ? pieces : pieces.slice(0, CARD_PIECES_SHOWN);
 }
 
+/** Sort for a piece's concert list (the piece page, the staff piece form):
+ *  upcoming first, soonest at the top, then past ones newest first, so the
+ *  next concert is never the one folded away under "See more". */
+export function upcomingFirst(today: string) {
+  return (a: { date: string; startTime?: string }, b: { date: string; startTime?: string }): number => {
+    const aPast = a.date < today, bPast = b.date < today;
+    if (aPast !== bPast) return aPast ? 1 : -1;
+    const soonest = a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '');
+    return aPast ? -soonest : soonest;
+  };
+}
+
 /** What `studentExpectation()` says about this student on this event. */
 export interface PlayingOn {
   expected: boolean;

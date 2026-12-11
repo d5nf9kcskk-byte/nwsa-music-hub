@@ -16,7 +16,7 @@ import { SeatingChartCard } from './components/SeatingChartCard';
 import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
 import { t, tType, useLang } from '../shared/i18n';
 import { fmtShortDate } from '../shared/dates';
-import { cardPieces, CARD_PIECES_SHOWN } from '../shared/studentRepertoire';
+import { cardPieces, CARD_PIECES_SHOWN, upcomingFirst } from '../shared/studentRepertoire';
 import { concertChartFor, pieceChartsFor } from '../shared/concertRosters';
 
 export function PublicPiece() {
@@ -40,15 +40,7 @@ export function PublicPiece() {
       ? events
         .filter(e => (piece.eventIds ?? []).includes(e.id)
           || ((e.type === 'Concert' || e.type === 'Event') && (e.pieceIds ?? []).includes(piece.id)))
-        // Upcoming first, soonest at the top, then past ones newest first, so
-        // the next concert is never folded away under "See more".
-        .sort((a, b) => {
-          const today = todayStr();
-          const aPast = a.date < today, bPast = b.date < today;
-          if (aPast !== bPast) return aPast ? 1 : -1;
-          const soonest = a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '');
-          return aPast ? -soonest : soonest;
-        })
+        .sort(upcomingFirst(todayStr()))
       : [],
     [piece, events],
   );

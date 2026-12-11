@@ -51,7 +51,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   },
   // Event cards list their pieces (#event-card-pieces), in both kinds of build.
   {
-    id: '2026-12-11-card-pieces',
+    id: '2026-12-11-card-pieces-2',
     ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
     date: '2026-12-11',
     title: 'Concert cards list the music',
@@ -60,6 +60,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'On the Calendar and Concerts, a card now lists its pieces top to bottom with the composer, instead of a row of buttons.',
       'Tap a title to open that piece’s page. A long program shows the first four and a See more that opens the rest.',
+      'Editing a piece, Programmed for is a plain list with the next concert on top. Older concerts fold under See more.',
     ],
   },
   // The same fold on the student site's event cards, in both kinds of build.

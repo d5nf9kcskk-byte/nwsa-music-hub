@@ -2,7 +2,7 @@
 // Run: npx tsx --import ./scripts/vite-defines-shim.mjs src/shared/studentRepertoire.selfcheck.ts
 import assert from 'node:assert/strict';
 import type { CalendarEvent, RepertoirePiece, SeatingChart } from '../director/types';
-import { cardPieces, studentEventPieces } from './studentRepertoire';
+import { cardPieces, studentEventPieces, upcomingFirst } from './studentRepertoire';
 
 const piece = (id: string, ensembleIds: string[], extra: Partial<RepertoirePiece> = {}) =>
   ({ id, title: id, ensembleIds, order: 0, ...extra }) as RepertoirePiece;
@@ -48,5 +48,15 @@ assert.ok(ids(studentEventPieces('ava', concert, exp, piecesById, [chart(['ava']
 assert.equal(cardPieces([1, 2, 3, 4, 5], false).length, 5);
 assert.deepEqual(cardPieces([1, 2, 3, 4, 5, 6], false), [1, 2, 3, 4]);
 assert.equal(cardPieces([1, 2, 3, 4, 5, 6], true).length, 6);
+
+// A piece's concerts: upcoming soonest first (today counts as upcoming), then
+// past newest first.
+assert.deepEqual(
+  [
+    { date: '2026-11-01' }, { date: '2026-12-20' }, { date: '2026-12-11', startTime: '19:00' },
+    { date: '2026-11-29' }, { date: '2026-12-11', startTime: '15:00' },
+  ].sort(upcomingFirst('2026-12-11')).map(e => `${e.date}${'startTime' in e ? ' ' + e.startTime : ''}`),
+  ['2026-12-11 15:00', '2026-12-11 19:00', '2026-12-20', '2026-11-29', '2026-11-01'],
+);
 
 console.log('studentRepertoire self-check: ok');
