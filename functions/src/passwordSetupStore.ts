@@ -13,7 +13,7 @@
  * (signInLocks, entryLock.ts).
  */
 import type { Firestore } from 'firebase-admin/firestore';
-import { newToken, type SetupAuth, type SetupDeps } from './passwordSetup.ts';
+import { isInvite, newToken, type SetupAuth, type SetupDeps } from './passwordSetup.ts';
 import { entryLock } from './entryLock.ts';
 import { isMemberEntry } from './memberToken.ts';
 
@@ -50,9 +50,10 @@ export function passwordSetupStore(
     async saveToken(id, record) {
       await db.doc(`passwordSetup/${id}`).set(record);
     },
-    async retireTokens(email) {
+    async retireTokens(email, keepInvites = false) {
       const unused = await db.collection('passwordSetup').where('email', '==', email).get();
-      await Promise.all(unused.docs.map(d => d.ref.delete()));
+      const now = Date.now();
+      await Promise.all(unused.docs.filter(d => !(keepInvites && isInvite(d.data(), now))).map(d => d.ref.delete()));
     },
     async peekToken(id) {
       const snap = await db.doc(`passwordSetup/${id}`).get();

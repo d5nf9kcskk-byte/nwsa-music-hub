@@ -14,7 +14,9 @@
  *   • the record is written on an existing directors doc only, and the
  *     person is told by email that a password was set;
  *   • the limits, as numbers: per network address and per step, per inbox
- *     per hour and per day, and for the whole mailbox;
+ *     per hour and per day, a day's asking for everyone together, and the
+ *     office's invitations; asking never retires an unused invitation and
+ *     never touches the invitations' count or the broadcast cap;
  *   • the function is off until the org flag is on, wants App Check before
  *     it reads anything, counts callers by the address Google appended, logs
  *     nothing but an error code, takes a link inside a transaction, and the
@@ -24,13 +26,14 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import {
-  ADDRESS_DAILY_LIMIT, ADDRESS_LIMIT, COMPLETE_CALLER_LIMIT, GLOBAL_LIMIT, INVITE_LIFETIME_MS, LINK_LIFETIME_MS, REQUEST_CALLER_LIMIT,
-  REQUEST_FLOOR_MS, buildDoneMail, buildSetupMail, callerAddress, completeSetup, limitKey, looksLikeEmail, mailOrg,
+  ADDRESS_DAILY_LIMIT, ADDRESS_LIMIT, ASKED_DAILY_LIMIT, COMPLETE_CALLER_LIMIT, INVITE_LIFETIME_MS, INVITE_LIMIT, LINK_LIFETIME_MS, REQUEST_CALLER_LIMIT,
+  REQUEST_FLOOR_MS, buildDoneMail, buildSetupMail, callerAddress, completeSetup, isInvite, limitKey, looksLikeEmail, mailOrg,
   staffSendLink, requestSetup, tokenId, type MailDoc, type MailOrg, type SetupDeps,
 } from './passwordSetup.ts';
 import type { AccountRecord } from './freshAccount.ts';
 import type { Firestore } from 'firebase-admin/firestore';
 import { servePart } from './memberPart.ts';
+import { DAILY_CAP } from './memberMail.ts';
 import { MIN_PASSWORD_LENGTH, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
 
 let failures = 0;
@@ -45,7 +48,7 @@ const EXAMPLE_ORG: MailOrg = { appName: 'Example Hub', orgFullName: 'Example Orc
 function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<string, unknown>>; bindFails?: boolean; mailFails?: 'done'; busy?: () => boolean } = {}) {
   const users = new Map((opts.users ?? []).map(u => [u.uid, u]));
   const directors = new Map(Object.entries(opts.listed ?? { [PAT]: { role: 'director' } }));
-  const tokens = new Map<string, { email: string; expiresAt: number }>();
+  const tokens = new Map<string, { email: string; expiresAt: number; invite?: true }>();
   const mails: MailDoc[] = [];
   const counts = new Map<string, number>();
   const log: string[] = [];
@@ -107,7 +110,7 @@ function harness(opts: { users?: FakeUser[]; listed?: Record<string, Record<stri
       return true;
     },
     async saveToken(id, record) { tokens.set(id, record); },
-    async retireTokens(email) { for (const [id, r] of tokens) if (r.email === email) tokens.delete(id); },
+    async retireTokens(email, keepInvites) { for (const [id, r] of tokens) if (r.email === email && !(keepInvites && isInvite(r, clock))) tokens.delete(id); },
     async peekToken(id) { const r = tokens.get(id); return r ? { email: r.email } : null; },
     async takeToken(id, now) {
       log.push('take link');
@@ -320,11 +323,11 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
   check(await staffSendLink(h.deps, 'stranger@elsewhere.test') === 'not-listed' && await staffSendLink(h.deps, 'a/b@school.test') === 'not-listed' && await staffSendLink(h.deps, 42) === 'not-listed',
     'an address that is not listed gets nothing');
   const many: Record<string, Record<string, unknown>> = {};
-  for (let i = 0; i < GLOBAL_LIMIT.max + 1; i++) many[`q${i}@school.test`] = { role: 'director' };
+  for (let i = 0; i < INVITE_LIMIT.max + 1; i++) many[`q${i}@school.test`] = { role: 'director' };
   const all = harness({ listed: many });
   let sent = 0;
-  for (let i = 0; i < GLOBAL_LIMIT.max + 1; i++) if (await staffSendLink(all.deps, `q${i}@school.test`) === 'sent') sent++;
-  check(sent === GLOBAL_LIMIT.max, 'the whole mailbox\'s hourly cap still applies to it');
+  for (let i = 0; i < INVITE_LIMIT.max + 1; i++) if (await staffSendLink(all.deps, `q${i}@school.test`) === 'sent') sent++;
+  check(sent === INVITE_LIMIT.max, 'the invitations\' own hourly cap applies to it');
 }
 
 // ── Which account is recorded ───────────────────────────────────────────────
@@ -399,9 +402,14 @@ for (const [label, existing] of [
 
 // ── The limits ──────────────────────────────────────────────────────────────
 {
-  check(JSON.stringify([REQUEST_CALLER_LIMIT, COMPLETE_CALLER_LIMIT, ADDRESS_LIMIT, ADDRESS_DAILY_LIMIT, GLOBAL_LIMIT])
-    === JSON.stringify([{ max: 30, windowMs: 900000 }, { max: 30, windowMs: 900000 }, { max: 3, windowMs: 3600000 }, { max: 6, windowMs: 86400000 }, { max: 120, windowMs: 3600000 }]),
+  check(JSON.stringify([REQUEST_CALLER_LIMIT, COMPLETE_CALLER_LIMIT, ADDRESS_LIMIT, ADDRESS_DAILY_LIMIT, ASKED_DAILY_LIMIT, INVITE_LIMIT])
+    === JSON.stringify([{ max: 30, windowMs: 900000 }, { max: 30, windowMs: 900000 }, { max: 3, windowMs: 3600000 }, { max: 6, windowMs: 86400000 }, { max: 50, windowMs: 86400000 }, { max: 120, windowMs: 3600000 }]),
   'the limits are the agreed numbers (change them here on purpose, not by accident)');
+  // The sending account's day (about 500, memberMail.ts): broadcasts, a day's
+  // asking and a full hour of invitations all fit together, so asking can
+  // never take the office's room.
+  check(DAILY_CAP + ASKED_DAILY_LIMIT.max + INVITE_LIMIT.max <= 500,
+    `broadcasts (${DAILY_CAP}) + a day of asking (${ASKED_DAILY_LIMIT.max}) + an hour of invitations (${INVITE_LIMIT.max}) fit in the mailbox's day`);
 
   const h = harness();
   for (let i = 0; i < ADDRESS_LIMIT.max; i++) await requestSetup(h.deps, PAT, `10.0.0.${i}`);
@@ -424,12 +432,16 @@ for (const [label, existing] of [
   for (let i = 0; i < ADDRESS_DAILY_LIMIT.max + 4; i++) await requestSetup(day.deps, PAT, `10.1.0.${i}`);
   check(day.links().length === ADDRESS_DAILY_LIMIT.max, `one inbox gets at most ${ADDRESS_DAILY_LIMIT.max} links in a day, however the hours fall`);
 
-  // The whole mailbox.
+  // Everyone's asking together, in a day.
   const many: Record<string, Record<string, unknown>> = {};
-  for (let i = 0; i < GLOBAL_LIMIT.max + 5; i++) many[`p${i}@school.test`] = { role: 'director' };
+  for (let i = 0; i < ASKED_DAILY_LIMIT.max + 5; i++) many[`p${i}@school.test`] = { role: 'director' };
   const all = harness({ listed: many });
-  for (let i = 0; i < GLOBAL_LIMIT.max + 5; i++) await requestSetup(all.deps, `p${i}@school.test`, `10.2.${Math.floor(i / 20)}.${i % 20}`);
-  check(all.links().length === GLOBAL_LIMIT.max, `the Hub's mailbox sends at most ${GLOBAL_LIMIT.max} links an hour to everyone together`);
+  for (let i = 0; i < ASKED_DAILY_LIMIT.max + 5; i++) {
+    check(await requestSetup(all.deps, `p${i}@school.test`, `10.2.${Math.floor(i / 20)}.${i % 20}`) === 'ok', `asking for address ${i} answers the same`);
+  }
+  check(all.links().length === ASKED_DAILY_LIMIT.max, `asking sends at most ${ASKED_DAILY_LIMIT.max} links a day, every address together`);
+  check(await staffSendLink(all.deps, 'p0@school.test') === 'sent' && all.links().length === ASKED_DAILY_LIMIT.max + 1,
+    'and the office can still send an invitation: asking never counts against it');
 
   // Per caller, and separately for each step.
   const busy = harness();
@@ -460,8 +472,30 @@ for (const [label, existing] of [
   check(/invited/.test(mail.message.subject) && /for 14 days\./.test(mail.message.text) && /Set up or reset my password/.test(mail.message.text), 'it says it is an invitation, how long it lasts, and what to do after');
   check(/Add to Home Screen/.test(mail.message.text) && /Install app/.test(mail.message.html) && !/Home Screen/.test(buildSetupMail(PAT, 'x', EXAMPLE_ORG).message.text), 'an invitation coaches the Home Screen install; a reset does not');
   check(await staffSendLink(h.deps, 'nobody@school.test') === 'not-listed', 'an address that is not listed is not sent anything');
+  const invited = h.links()[h.links().length - 1].message.text;
+  const inviteToken = readSetupLink(invited.slice(invited.indexOf('#')).split('\n')[0])!.token;
   await requestSetup(h.deps, PAT, '1.1.1.1');
-  check(h.tokens.size === 1 && [...h.tokens.values()][0].expiresAt - h.deps.now() <= LINK_LIFETIME_MS, 'a link the player asks for still lasts one hour, and retires the invitation');
+  const asked = [...h.tokens.values()].filter(r => !r.invite);
+  check(h.tokens.size === 2 && asked.length === 1 && asked[0].expiresAt - h.deps.now() <= LINK_LIFETIME_MS,
+    'a link someone asks for lasts one hour and leaves the unused invitation working beside it');
+  await requestSetup(h.deps, PAT, '1.1.1.2');
+  check(h.tokens.size === 2 && [...h.tokens.values()].filter(r => r.invite).length === 1, 'asking again retires the earlier asked-for link, never the invitation');
+  check((await completeSetup(h.deps, inviteToken, GOOD, '1.1.1.3')).status === 'done', 'so the invitation still works after someone asked in the player\'s name');
+  check(h.tokens.size === 0, 'and once a password is set, every other link the address held is retired');
+
+  // A newer invitation replaces everything, the older invitation included.
+  const again = harness();
+  await staffSendLink(again.deps, PAT);
+  await requestSetup(again.deps, PAT, '1.1.1.1');
+  await staffSendLink(again.deps, PAT);
+  check(again.tokens.size === 1 && [...again.tokens.values()][0].invite === true, '"Send again" leaves exactly one live link, the new invitation');
+
+  // An invitation stored before it was marked is still known by its lifetime.
+  const old = harness();
+  old.tokens.set('legacy', { email: PAT, expiresAt: old.deps.now() + INVITE_LIFETIME_MS - 1000 });
+  await requestSetup(old.deps, PAT, '1.1.1.1');
+  check(old.tokens.has('legacy') && old.tokens.size === 2, 'an unmarked invitation (more than an hour of life left) is kept too');
+  check(!isInvite({ expiresAt: 1000 + LINK_LIFETIME_MS }, 1000) && isInvite({ invite: true, expiresAt: 0 }, 1000), 'a link asked for is never taken for an invitation');
 }
 
 // ── The wiring, read from the source ────────────────────────────────────────
@@ -495,14 +529,19 @@ for (const [label, existing] of [
   const complete = handler.slice(handler.indexOf("action === 'complete'"), handler.lastIndexOf("refuse(400, 'That did not reach"));
   check((complete.match(/refuse\(/g) ?? []).length === 3 && (complete.match(/res\.status\(/g) ?? []).length === 1 && !/outcome\.status === '(weak|expired)'/.test(complete),
     'completing has one success answer, "too many tries", "busy", and one answer for every other failure, never saying why');
+  const signedIn = squash(index.slice(index.indexOf('async function signedInMember'), index.indexOf('const isStaffDoc')));
+  check(/const claims = await getAuth\(\)\.verifyIdToken\(idToken\)\.catch\(\(\) => null\);/.test(signedIn)
+    && /const member = claims \? await memberFromToken\(claims, loadDirector\)\.catch\(\(\) => null\) : null;/.test(signedIn)
+    && /return member;/.test(signedIn),
+    'signedInMember answers a player only for a token memberFromToken honours, and null otherwise');
   const home = squash(index.slice(index.indexOf('export const memberHome'), index.indexOf('export const memberPart')));
-  check(/const member = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => memberFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(home) && home.indexOf("if (!member) { refuse(401") < home.indexOf('db.doc(`personnel/'),
+  check(/const member = await signedInMember\(idToken\);/.test(home) && home.indexOf("if (!member) { refuse(401") < home.indexOf('db.doc(`personnel/'),
     'memberHome reads nothing until the token is a member sign-in the rules would honour');
   check(/const personnelId = member\.director\.personnelId;/.test(home) && !/req\.body/.test(home), 'and the person is the entry\'s personnelId, never anything the caller sends');
   check(/memberView\(personnelId,/.test(home), 'and it answers only through the projection (memberView)');
   check(/await principalRows\(db, concerts\.docs, personnelId\)/.test(home), 'memberHome seats the player through principalRows, the read servePart makes too (#section-principal)');
   const part = squash(index.slice(index.indexOf('export const memberPart')));
-  check(/const member = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => memberFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(part) && part.indexOf("if (!member) { refuse(401") < part.indexOf('servePart('),
+  check(/const member = await signedInMember\(idToken\);/.test(part) && part.indexOf("if (!member) { refuse(401") < part.indexOf('servePart('),
     'memberPart serves nothing until the token is a member sign-in the rules would honour');
   check(/servePart\(getFirestore\(\), getStorage\(\)\.bucket\(\), personnelId, req\.body\?\.path\)/.test(part) && /const personnelId = member\.director\.personnelId;/.test(part),
     'and it asks servePart (partAllowed) for the entry\'s own personnelId; the caller sends only the path');
@@ -526,8 +565,13 @@ for (const [label, existing] of [
   check(completeFn.indexOf('deps.takeToken(') < completeFn.indexOf('passwordAcceptable(') && completeFn.indexOf('deps.takeToken(') < completeFn.indexOf('deps.getDirector('),
     'the link is used up before the password or the list is looked at');
   const sendFn = core.slice(core.indexOf('export async function staffSendLink'), core.indexOf('export type CompleteOutcome'));
-  check(sendFn.length > 0 && !/deps\.auth|deps\.bind|freshAccount|limitKey\('(to|day)'/.test(sendFn) && /limitKey\('all', 'everyone'\)/.test(sendFn),
-    'an invitation touches no account and no record, skips the inbox\'s own caps and keeps the mailbox\'s');
+  check(sendFn.length > 0 && !/deps\.auth|deps\.bind|freshAccount|limitKey\('(to|day)'/.test(sendFn) && /limitKey\('all', 'invited'\)/.test(sendFn),
+    'an invitation touches no account and no record, skips the inbox\'s own caps and keeps its own hourly cap');
+  const askFn = core.slice(core.indexOf('async function requestNow'), core.indexOf('async function issueLink'));
+  check(/limitKey\('all', 'asked'\)/.test(askFn) && !/'invited'|memberMailCaps/.test(askFn) && /await issueLink\(deps, email\);/.test(askFn),
+    'asking counts against its own daily cap only, never the invitations\' or the broadcasts\', and asks for a plain (not invitation) link');
+  const issueFn = core.slice(core.indexOf('async function issueLink'), core.indexOf('export type StaffSendOutcome'));
+  check(/await deps\.retireTokens\(email, !invite\);/.test(issueFn), 'a link asked for keeps invitations; an invitation retires everything');
   check(/const uid = await freshAccount\(deps\.auth, \{/.test(completeFn) && !/deps\.auth\.(createUser|updateUser|deleteUser|getUserByEmail)/.test(core),
     'the account is made through freshAccount and no other way');
   check(/randomBytes\(32\)/.test(core), 'a token is 32 random bytes');

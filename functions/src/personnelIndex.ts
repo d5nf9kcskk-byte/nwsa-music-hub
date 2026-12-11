@@ -47,7 +47,7 @@ import { getStorage } from 'firebase-admin/storage';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { ALLOWED_ORIGIN } from './lessonsFeed.ts';
 import { staffFromToken } from './staffToken.ts';
-import { memberFromToken } from './memberToken.ts';
+import { memberFromToken, memberLoginReceipt } from './memberToken.ts';
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { memberView } from '../../src/shared/memberView.ts';
@@ -140,6 +140,26 @@ const bearer = (req: Req) => {
   return header.startsWith('Bearer ') ? header.slice(7) : '';
 };
 const loadDirector = async (email: string) => (await getFirestore().doc(`directors/${email}`).get()).data();
+/**
+ * The player behind a Bearer token, or null: memberFromToken, the rules' own
+ * honoured-sign-in test. Their sign-in leaves its one receipt in the Owner's
+ * Sign-in history (memberLoginReceipt), written here because every player
+ * page load passes through these functions. create() keeps the first and
+ * refuses the rest; a receipt that cannot be written never stops the page.
+ */
+// ponytail: one remembered id per warm instance, so repeat calls skip the
+// write; a cold instance tries once more and create() refuses it.
+const receipted = new Set<string>();
+async function signedInMember(idToken: string) {
+  const claims = await getAuth().verifyIdToken(idToken).catch(() => null);
+  const member = claims ? await memberFromToken(claims, loadDirector).catch(() => null) : null;
+  const receipt = member && memberLoginReceipt(claims!, member);
+  if (receipt && !receipted.has(receipt.id)) {
+    await getFirestore().doc(`loginEvents/${receipt.id}`).create(receipt.data).catch(() => { /* already there, or best effort */ });
+    receipted.add(receipt.id);
+  }
+  return member;
+}
 const isStaffDoc = (d: Record<string, unknown> | undefined) =>
   !!d && (Array.isArray(d.roles)
     ? (d.roles as unknown[]).some(r => r === 'owner' || r === 'director')
@@ -150,7 +170,7 @@ const isStaffDoc = (d: Record<string, unknown> | undefined) =>
  *
  *   { action: 'staff-send', email }          an Owner or Director, signed in
  *                                            with Google, invites one listed
- *                                            player (Personnel). Three-day link.
+ *                                            player (Personnel). Two-week link.
  *   { action: 'request', email }             email a one-hour link, if the
  *                                            address is a listed player.
  *                                            Changes nothing. Same answer
@@ -243,7 +263,7 @@ export const memberHome = https.onRequest(async (req, res) => {
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
   const idToken = bearer(req);
   if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
-  const member = await getAuth().verifyIdToken(idToken).then(d => memberFromToken(d, loadDirector)).catch(() => null);
+  const member = await signedInMember(idToken);
   if (!member) { refuse(401, 'Sign in again, then try.'); return; }
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
@@ -287,7 +307,7 @@ export const memberPart = https.onRequest(async (req, res) => {
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
   const idToken = bearer(req);
   if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
-  const member = await getAuth().verifyIdToken(idToken).then(d => memberFromToken(d, loadDirector)).catch(() => null);
+  const member = await signedInMember(idToken);
   if (!member) { refuse(401, 'Sign in again, then try.'); return; }
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
@@ -317,7 +337,7 @@ export const memberContractAccept = https.onRequest(async (req, res) => {
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
   const idToken = bearer(req);
   if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
-  const member = await getAuth().verifyIdToken(idToken).then(d => memberFromToken(d, loadDirector)).catch(() => null);
+  const member = await signedInMember(idToken);
   if (!member) { refuse(401, 'Sign in again, then try.'); return; }
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }

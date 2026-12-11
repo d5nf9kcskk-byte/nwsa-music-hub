@@ -27,6 +27,9 @@
  *   • a password on a STAFF entry is never honoured, and the password steps
  *     never mail a staff address; a password account the server did not bind
  *     is refused;
+ *   • a player's sign-in leaves one receipt in the Owner's Sign-in history,
+ *     written by the member functions (memberLoginReceipt, with create() as
+ *     signedInMember does), never by the player's browser;
  *   • staff remove a player, and the player is out.
  *
  * Project ids must start with demo-. Everyone here is made up. Run from the
@@ -52,7 +55,7 @@ import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { requestSetup, staffSendLink, completeSetup } from '../functions/src/passwordSetup.ts';
 import { passwordSetupStore } from '../functions/src/passwordSetupStore.ts';
-import { memberFromToken } from '../functions/src/memberToken.ts';
+import { memberFromToken, memberLoginReceipt } from '../functions/src/memberToken.ts';
 import { servePart } from '../functions/src/memberPart.ts';
 import { staffFromToken } from '../functions/src/staffToken.ts';
 import { readSetupLink } from '../src/shared/passwordSetupLink.ts';
@@ -198,6 +201,15 @@ const claims = await adminAuth.verifyIdToken(await user.getIdToken());
 const load = async email => (await adminDb.doc(`directors/${email}`).get()).data();
 const m = await memberFromToken(claims, load);
 say(m?.director.personnelId === 'p1', 'memberHome would serve this player their own roster row (personnelId from the entry)');
+// Their sign-in receipt (#login-history), as signedInMember writes it.
+const receipt = memberLoginReceipt(claims, m);
+say(receipt?.data.role === 'member' && receipt.data.email === ANA && receipt.data.name === 'Ana Ruiz' && receipt.data.at === claims.auth_time * 1000,
+  'the sign-in makes one receipt: the player, role member, the time they signed in');
+await adminDb.doc(`loginEvents/${receipt.id}`).create(receipt.data);
+const againCode = await adminDb.doc(`loginEvents/${receipt.id}`).create(receipt.data).then(() => 'created', e => e.code);
+say(againCode === 6, 'the next page load of the same sign-in adds none', String(againCode));
+await expect('the owner reads the player\'s sign-in in Sign-in history', 'allow', () => getDoc(doc(o, 'loginEvents', receipt.id)));
+await expect('the player cannot read the sign-in log', 'deny', () => getDoc(doc(a, 'loginEvents', receipt.id)));
 say(await staffFromToken(claims, load) === null, 'and no staff function honours a player\'s password sign-in');
 // memberPart: the real servePart, for the personnelId memberFromToken found.
 const bucket = getAdminStorage(admin).bucket(BUCKET);

@@ -17,7 +17,10 @@
  *   request   Anyone may ask for a link for any address. It changes nothing.
  *             If the address is on the Directors list, the Hub emails it a
  *             one-time link; if not, nothing happens. The answer is the same
- *             either way, and takes the same time.
+ *             either way, and takes the same time. Asking never retires an
+ *             unused invitation from the office: the invitation keeps
+ *             working beside the new link, and setting a password retires
+ *             every link the address still holds.
  *
  *   complete  The link opens the Hub's own "choose your password" screen.
  *             Presenting the link's token is the proof of the inbox, and only
@@ -68,10 +71,20 @@ export const COMPLETE_CALLER_LIMIT = { max: 30, windowMs: 15 * 60 * 1000 };
 export const ADDRESS_LIMIT = { max: 3, windowMs: 60 * 60 * 1000 };
 export const ADDRESS_DAILY_LIMIT = { max: 6, windowMs: 24 * 60 * 60 * 1000 };
 /**
- * Links the Hub's mailbox may send to everyone together in an hour. 120, not
- * PR #244's 60: an orchestra invites about 85 players in one sitting.
+ * Invitations the office may send in an hour, everyone together (staff-send).
+ * 120, not PR #244's 60: an orchestra invites about 85 players in one
+ * sitting. Nobody but an Owner or Director counts against it.
  */
-export const GLOBAL_LIMIT = { max: 120, windowMs: 60 * 60 * 1000 };
+export const INVITE_LIMIT = { max: 120, windowMs: 60 * 60 * 1000 };
+/**
+ * Links that ASKING may send in a day, every address together. Its own count,
+ * apart from the invitations above and from the broadcast cap in memberMail.ts
+ * (DAILY_CAP), so however many addresses are asked for, the office's
+ * invitations, broadcasts and alerts keep their room in the sending account's
+ * day. Past it nothing more is sent and the answer does not change; the
+ * office can still send that person an invitation.
+ */
+export const ASKED_DAILY_LIMIT = { max: 50, windowMs: 24 * 60 * 60 * 1000 };
 /**
  * How long an INVITATION works (staff sent it from Personnel). Longer than a
  * link the person asked for themselves, because a player reads the invitation
@@ -101,9 +114,12 @@ export interface SetupDeps {
   getDirector(email: string): Promise<Record<string, unknown> | undefined>;
   /** Record the fresh account on an EXISTING directors doc. False if the doc is gone. Never creates one. */
   bind(email: string, uid: string, now: number): Promise<boolean>;
-  saveToken(id: string, record: { email: string; expiresAt: number }): Promise<void>;
-  /** Throw away every unused link for this address, so only the newest email's link works. */
-  retireTokens(email: string): Promise<void>;
+  saveToken(id: string, record: { email: string; expiresAt: number; invite?: true }): Promise<void>;
+  /**
+   * Throw away every unused link for this address, so only the newest email's
+   * link works. With `keepInvites`, an unused invitation (isInvite) stays.
+   */
+  retireTokens(email: string, keepInvites?: boolean): Promise<void>;
   /** Whose link is this? Read only: the link is NOT used up. Null if there is no such link. */
   peekToken(id: string): Promise<{ email: string } | null>;
   /** Use a token up: the record if it existed and has not expired, else null. Never usable twice. */
@@ -121,6 +137,13 @@ export interface SetupDeps {
 }
 
 export const newToken = (): string => randomBytes(32).toString('base64url');
+/**
+ * Is a stored link an invitation from the office? Marked so since it was
+ * issued; one issued before the mark is still known by having more life left
+ * than any link a person can ask for.
+ */
+export const isInvite = (r: { invite?: unknown; expiresAt?: unknown }, now: number): boolean =>
+  r.invite === true || (typeof r.expiresAt === 'number' && r.expiresAt - now > LINK_LIFETIME_MS);
 /**
  * Tokens are stored hashed: `passwordSetup` never holds a usable link. (The
  * email waiting to be sent, in `mail`, does carry the whole link until it is
@@ -225,7 +248,7 @@ async function requestNow(deps: SetupDeps, rawEmail: unknown, caller: string): P
   if (!await deps.getDirector(email)) return 'ok';
   if (!await deps.allow(limitKey('to', email), ADDRESS_LIMIT.max, ADDRESS_LIMIT.windowMs)) return 'ok';
   if (!await deps.allow(limitKey('day', email), ADDRESS_DAILY_LIMIT.max, ADDRESS_DAILY_LIMIT.windowMs)) return 'ok';
-  if (!await deps.allow(limitKey('all', 'everyone'), GLOBAL_LIMIT.max, GLOBAL_LIMIT.windowMs)) return 'ok';
+  if (!await deps.allow(limitKey('all', 'asked'), ASKED_DAILY_LIMIT.max, ASKED_DAILY_LIMIT.windowMs)) return 'ok';
   await issueLink(deps, email);
   return 'ok';
 }
@@ -233,12 +256,17 @@ async function requestNow(deps: SetupDeps, rawEmail: unknown, caller: string): P
 /**
  * One live link per address: a new one retires the ones before it. The
  * newest email in the inbox is always the one that works. (Past a cap
- * nothing new is issued, so nothing is retired either.)
+ * nothing new is issued, so nothing is retired either.) The one exception: a
+ * link someone ASKED for leaves an unused invitation working beside it, so
+ * asking in a player's name never undoes the office's invitation. A new
+ * invitation retires everything.
  */
 async function issueLink(deps: SetupDeps, email: string, invite = false): Promise<void> {
-  await deps.retireTokens(email);
+  await deps.retireTokens(email, !invite);
   const token = deps.newToken();
-  await deps.saveToken(tokenId(token), { email, expiresAt: deps.now() + (invite ? INVITE_LIFETIME_MS : LINK_LIFETIME_MS) });
+  await deps.saveToken(tokenId(token), invite
+    ? { email, expiresAt: deps.now() + INVITE_LIFETIME_MS, invite: true }
+    : { email, expiresAt: deps.now() + LINK_LIFETIME_MS });
   await deps.sendMail(buildSetupMail(email, setupLink(deps.publicUrl, token, email), mailOrg(deps), invite));
 }
 
@@ -251,12 +279,13 @@ export type StaffSendOutcome = 'sent' | 'not-listed' | 'limited';
  * against that inbox's hourly and daily caps: those can be used up by anyone
  * asking in the player's name, and the office is who a player turns to when
  * that has happened. The caller (personnelIndex.ts) has already established
- * that an Owner or Director is asking. The whole mailbox's cap still applies.
+ * that an Owner or Director is asking. Invitations have their own hourly cap
+ * (INVITE_LIMIT), which nobody's asking counts against.
  */
 export async function staffSendLink(deps: SetupDeps, rawEmail: unknown): Promise<StaffSendOutcome> {
   const email = normaliseEmail(rawEmail);
   if (!looksLikeEmail(email) || !await deps.getDirector(email)) return 'not-listed';
-  if (!await deps.allow(limitKey('all', 'everyone'), GLOBAL_LIMIT.max, GLOBAL_LIMIT.windowMs)) return 'limited';
+  if (!await deps.allow(limitKey('all', 'invited'), INVITE_LIMIT.max, INVITE_LIMIT.windowMs)) return 'limited';
   await issueLink(deps, email, true);
   return 'sent';
 }
@@ -355,6 +384,10 @@ async function completeNow(
     return await deps.bind(email, uid, deps.now()) ? 'recorded' : { status: 'expired' };
   });
   if (outcome !== 'recorded') return outcome;
+  // The password is set: every other link the address still holds (an unused
+  // invitation, an earlier email) has done its job. If this fails they expire
+  // on their own; the password stands either way.
+  try { await deps.retireTokens(email); } catch { /* they expire on their own */ }
   // Tell the person, at the address the link went to. If the notice cannot
   // be sent the password is still set; that is not a reason to fail.
   try { await deps.sendMail(buildDoneMail(email, mailOrg(deps))); } catch { /* the password stands */ }

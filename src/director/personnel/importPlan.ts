@@ -9,8 +9,9 @@ import type { PayMethod, PersonnelContact } from '../types.ts';
  *
  * THIS FILE IS THE ONLY GUARD against a taxpayer id or bank number arriving
  * by import. firestore.rules cannot look inside `extra` (a map of free text),
- * so any column that looks like one is refused outright, and so is any cell
- * that is shaped like an SSN or EIN.
+ * so any column that looks like one is refused outright (refusedHeader), and
+ * so is any cell that is shaped like an SSN or EIN, or like a bank account
+ * number outside a phone column.
  */
 
 export interface ImportPerson {
@@ -43,7 +44,16 @@ export interface ImportPlan {
   refused?: string;
 }
 
-const REFUSED_HEADER = /\b(ssn|social\s*sec\w*|tin|ein|tax\s*(payer)?\s*(id|no|num)\w*|routing|account\s*(no|num)\w*|bank|iban|card\s*(no|num)\w*|credit\s*card|debit)\b/i;
+const REFUSED_HEADER = /\b(ssn|social\s*sec\w*|tin|ein|tax\s*(payer)?\s*(id|no|num)\w*|routing|aba|swift|iban|bank\w*|direct\s*dep\w*|account\s*(no|num)\w*|card\s*(no|num)\w*|credit\s*card|debit)\b/i;
+/** "Account", "Acct #", "Checking", "Savings": a bank account by another
+ *  name. Refused too, unless the column is a Zelle, Venmo or PayPal handle
+ *  ("Zelle account"), whose every cell is checked by looksLikeAccount. */
+const ACCOUNT_HEADER = /\b(acc(oun)?t\w*|checking|savings)\b/i;
+
+/** A column heading that names a taxpayer id or a bank detail: the whole file is refused. */
+export function refusedHeader(h: string): boolean {
+  return REFUSED_HEADER.test(h) || (ACCOUNT_HEADER.test(h) && fieldFor(h) !== 'payHandle');
+}
 const SSN_SHAPE = /^\d{3}-?\d{2}-?\d{4}$/;
 const EIN_SHAPE = /^\d{2}-\d{7}$/;
 
@@ -107,7 +117,7 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
   const rows = parseDelimited(text);
   if (rows.length < 2) { out.refused = 'Nothing to import: the first row should be the column headings, then one person per row.'; return out; }
   const headers = rows[0].map(h => h.trim());
-  const bad = headers.find(h => REFUSED_HEADER.test(h));
+  const bad = headers.find(refusedHeader);
   if (bad) {
     out.refused = `The column “${bad}” looks like a taxpayer id or bank number. The Hub never stores those. Remove the column and import again.`;
     return out;
@@ -120,6 +130,14 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
   const fields = headers.map(fieldFor);
   if (rows.slice(1).some(r => r.some((c, i) => fields[i] === 'payHandle' && looksLikeAccount(c ?? '')))) {
     out.refused = 'A payment handle looks like a bank account number. The Hub never stores those. Use a Zelle email or phone, or a Venmo or PayPal name, and import again.';
+    return out;
+  }
+  // Under any other heading too ("Notes", "Info"): a bank number never lands
+  // in `extra`, where nothing would show it.
+  const acctCol = rows.slice(1).flatMap(r => r.map((c, i) => ({ c: (c ?? '').trim(), i })))
+    .find(({ c, i }) => fields[i] !== 'phone' && looksLikeAccount(c));
+  if (acctCol) {
+    out.refused = `A cell in the column “${headers[acctCol.i]}” looks like a bank account number. The Hub never stores those. Remove it and import again.`;
     return out;
   }
   if (!fields.includes('name') && !(fields.includes('first') && fields.includes('last'))) {

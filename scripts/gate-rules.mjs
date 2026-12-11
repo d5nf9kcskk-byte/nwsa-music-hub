@@ -67,8 +67,27 @@ const firestoreRoles = [
   // 4. both roles leave a sign-in receipt (role claim still checked against the entry).
   //    First in the list: nine hasRole() chains in a row exceed the rules' per-request
   //    expression budget and the create is refused.
-  ['allow create: if (isKnownRole() || isChaperoneRole() || isMember())',
-   'allow create: if (isPersonnelRole() || isLibrarianRole() || isKnownRole() || isChaperoneRole() || isMember())', 1],
+  ['allow create: if (isKnownRole() || isChaperoneRole())',
+   'allow create: if (isPersonnelRole() || isLibrarianRole() || isKnownRole() || isChaperoneRole())', 1],
+  // 6. the writes the school takes with no sign-in (#members-gate). AISO's
+  //    public pages sit behind MembersGate, so everyone who can reach these
+  //    forms is signed in: the office's contact form ("Website form") and a
+  //    response to an open form need an honoured sign-in here too, and
+  //    calendarViews (no feeds are built for AISO) is staff only.
+  [`    match /parentMessages/{doc} {`, `    match /parentMessages/{doc} {
+      // AISO (#members-gate): signedIn() added by scripts/gate-rules.mjs.`, 1],
+  [`      allow create: if request.resource.data.keys().hasOnly(
+            ['parentName', 'email',`,
+   `      allow create: if signedIn() && request.resource.data.keys().hasOnly(
+            ['parentName', 'email',`, 1],
+  [`      allow create: if request.resource.data.keys().hasOnly([
+            'formId', 'studentId',`,
+   `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
+            'formId', 'studentId',`, 1],
+  [`      allow create, update: if request.resource.data.keys().hasOnly(
+            ['ensembleIds', 'school', 'types', 'attendance', 'label', 'updatedAt'])`,
+   `      allow create, update: if isStaff() && request.resource.data.keys().hasOnly(
+            ['ensembleIds', 'school', 'types', 'attendance', 'label', 'updatedAt'])`, 1],
 ];
 function aisoRoles(s) {
   for (const [from, to, n] of firestoreRoles) {

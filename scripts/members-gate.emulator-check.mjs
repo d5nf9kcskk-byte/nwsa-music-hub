@@ -9,6 +9,9 @@
  *
  * The world (no sign-in) and a stranger's Google account are refused what
  * used to be public; a bound player (password) and the owner (Google) read it.
+ * The same goes for the writes the school takes with no sign-in: the
+ * office's contact form and a response to an open form need an honoured
+ * sign-in, and calendarViews (no feeds for AISO) is staff only.
  */
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, signInWithEmailAndPassword } from 'firebase/auth';
@@ -76,6 +79,25 @@ for (const [who, want] of [['nobody', 'deny'], ['stranger', 'deny'], ['player', 
     await expect(`${who} lists ${c}`, want, fsList(who, c));
   }
   await expect(`${who} downloads a document file`, want, stGet(who));
+}
+
+// The no-sign-in writes (gate-rules.mjs step 6). Each create carries the
+// exact shape the school accepts from anyone, so only the sign-in decides.
+await adminDb.doc('signupForms/open1').set({ title: 'Info', audienceMode: 'open', closed: false });
+const rest = v => typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v }
+  : Array.isArray(v) ? { arrayValue: { values: v.map(rest) } } : { stringValue: v };
+let n = 0;
+const fsCreate = (who, c, data) => fetch(`http://${FS_HOST}/v1/projects/${PROJECT}/databases/(default)/documents/${c}?documentId=w${++n}`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json', ...hdr(who) },
+  body: JSON.stringify({ fields: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, rest(v)])) }),
+}).then(r => r.status);
+const contact = () => ({ parentName: 'Ana Ruiz', email: 'ana@elsewhere.test', topic: 'other', message: 'A message for the office.', submittedAt: 1, status: 'new' });
+const response = () => ({ formId: 'open1', studentName: 'Ana Ruiz', grade: '', submittedAt: 1, status: 'submitted' });
+const view = () => ({ ensembleIds: [], school: true, types: [], label: 'x', updatedAt: 1 });
+for (const [who, contactWant, viewWant] of [['nobody', 'deny', 'deny'], ['stranger', 'deny', 'deny'], ['player', 'allow', 'deny'], ['owner', 'allow', 'allow']]) {
+  await expect(`${who} sends the office's contact form`, contactWant, fsCreate(who, 'parentMessages', contact()));
+  await expect(`${who} answers an open form`, contactWant, fsCreate(who, 'signupResponses', response()));
+  await expect(`${who} registers a calendar view`, viewWant, fsCreate(who, 'calendarViews', view()));
 }
 
 for (const a of apps) await deleteApp(a);
