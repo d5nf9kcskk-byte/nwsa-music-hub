@@ -55,3 +55,26 @@ export async function memberFromToken(
   if (!director || !memberSignInHonoured(claims, director)) return null;
   return { email: claims.email, director };
 }
+
+/**
+ * A player's sign-in receipt (#login-history), in the shape the Owner's
+ * Sign-in history reads (`loginEvents`): who and when, nothing else (the
+ * name is the one already on their entry, display only). The member
+ * functions write it, never the player's browser, so a sign-in that is only
+ * ever used from a script still leaves one, with a time the server read from
+ * the token. One per real sign-in: the id is the account and the moment the
+ * password (or Google) was last entered (`auth_time`), so every page load of
+ * the same sign-in finds its receipt already there. Null when the token
+ * lacks either, which a verified Firebase token never does.
+ */
+export function memberLoginReceipt(
+  claims: StaffClaims & { auth_time?: unknown },
+  member: { email: string; director: DirectorData },
+): { id: string; data: { email: string; name?: string; role: 'member'; at: number } } | null {
+  const uid = claims.uid ?? claims.sub;
+  const authTime = claims.auth_time;
+  if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) return null;
+  if (typeof authTime !== 'number' || !Number.isInteger(authTime) || authTime <= 0) return null;
+  const name = typeof member.director.name === 'string' ? member.director.name.trim().slice(0, 120) : '';
+  return { id: `member_${uid}_${authTime}`, data: { email: member.email, ...(name ? { name } : {}), role: 'member', at: authTime * 1000 } };
+}
