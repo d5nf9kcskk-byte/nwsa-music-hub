@@ -158,9 +158,16 @@ const ACCEPTED_IN_HUB = 'Accepted by the player in the Hub';
 
 /** The printable one-page agreement (the signup-sheet pattern). Exported
  *  so tooling can render it headlessly (react-dom/server) and check the
- *  arithmetic and token resolution on the printed page. */
+ *  arithmetic and token resolution on the printed page.
+ *
+ *  The player prints it too, from the projected contract `memberHome` sends
+ *  (MEMBER_CONTRACT_KEYS): no `signature`, `acceptedBy` or `countersignedBy`
+ *  there, only the two times. So a line counts as signed by its TIME, and the
+ *  player's copy reads "Signed" with their contract's own name, which is what
+ *  "I accept" stores as the signature (contractAccept.ts). */
 export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
   const terms = c.termsText ? resolveContractTokens(c.termsText, c, ORG.orgFullName) : '';
+  const signedHow = c.signature ? (c.acceptedBy ? ACCEPTED_IN_HUB : 'Signature (typed)') : 'Signed';
   return (
     <section className="contract-sheet">
       <header className="signup-sheet-head">
@@ -191,10 +198,10 @@ export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
       </div>
       <div className="signup-sheet-sign">
         <div className="signup-sheet-line">
-          <span className="signup-sheet-sig">{c.signature ?? ' '}</span>
+          <span className="signup-sheet-sig">{c.signature ?? (c.signedAt ? c.personnelName : ' ')}</span>
           <span className="signup-sheet-cap">
-            {c.signature
-              ? `${c.acceptedBy ? ACCEPTED_IN_HUB : 'Signature (typed)'} · ${new Date(c.signedAt ?? 0).toLocaleString()}`
+            {c.signature || c.signedAt
+              ? `${signedHow} · ${new Date(c.signedAt ?? 0).toLocaleString()}`
               : 'Signature · date'}
           </span>
         </div>
@@ -203,7 +210,7 @@ export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
         <div className="signup-sheet-line">
           <span className="signup-sheet-sig">{c.countersignedBy ?? ' '}</span>
           <span className="signup-sheet-cap">
-            {c.countersignedBy
+            {c.countersignedBy || c.countersignedAt
               ? `Countersigned for ${ORG.orgFullName} · ${new Date(c.countersignedAt ?? 0).toLocaleString()}`
               : `Countersigned for ${ORG.orgFullName} · date`}
           </span>

@@ -3,9 +3,10 @@ import '../uiUpdates.css';
 import '../dirShell.css';
 import '../personnel/personnel.css';
 import './member.css';
+import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, Wallet, FileDown, MapPin, MessageCircle, Inbox } from 'lucide-react';
+import { LogOut, CalendarClock, Music, FileMusic, ListMusic, ClipboardSignature, Wallet, FileDown, MapPin, MessageCircle, Inbox, Printer } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -20,10 +21,12 @@ import { calledIds, seatLabel } from '../personnel/personnelOrder';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
 import { contractTotalCents, formatCents } from '../personnel/contractMoney';
 import { resolveContractTokens } from '../personnel/contractTerms';
+import { ContractPrintSheet } from '../personnel/ContractSheet';
+import { printViaPopup } from '../../shared/printPopup';
 import { termsSeen } from '../../shared/contractAccept';
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate, todayStr } from '../utils';
-import { callPlan, callTimes, contractWords, isCancelled, isChanged, wasLine } from './playerPage';
+import { callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, wasLine } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel } from '../types';
 import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
@@ -315,6 +318,16 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const [confirming, setConfirming] = useState('');
   const [accepting, setAccepting] = useState('');
   const [acceptNote, setAcceptNote] = useState<{ id: string; text: string } | null>(null);
+
+  // "Either party may print a copy from the Hub" (the agreement, section 12):
+  // the staff sheet's own printed page (ContractPrintSheet), drawn from this
+  // projected contract only, in an off-screen host per contract.
+  const printHosts = useRef(new Map<string, HTMLDivElement>());
+  function printContract(c: Contract) {
+    const el = printHosts.current.get(c.id);
+    if (el) printViaPopup(`${ORG.brandName} contract, ${firstLast(c.personnelName)}`, el.outerHTML);
+  }
+
   async function accept(c: Contract) {
     setAcceptNote(null);
     const url = endpoint('memberContractAccept');
@@ -665,6 +678,19 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       </button>
                     ))}
                     {acceptNote?.id === c.id && <p role="alert" style={{ ...muted, color: '#b91c1c', marginTop: 8 }}>{acceptNote.text}</p>}
+                    {canPrintContract(c) && (
+                      <>
+                        <button className="dir-tool-btn dir-member-print-btn" onClick={() => printContract(c)}>
+                          <Printer size={15} aria-hidden /> Print or save a copy
+                        </button>
+                        {/* Off-screen, never display:none (.dir-signup-print-host). */}
+                        <div className="dir-signup-print-host" aria-hidden="true">
+                          <div ref={el => { if (el) printHosts.current.set(c.id, el); else printHosts.current.delete(c.id); }}>
+                            <ContractPrintSheet contract={c} />
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </div>
                 );
               })}

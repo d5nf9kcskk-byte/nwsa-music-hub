@@ -82,3 +82,9 @@ export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents'
   if (state === 'part' && total != null) return { pill, note, line: `Paid ${formatCents(paid)} of ${formatCents(total)}` };
   return { pill, note, line: paid > 0 ? `Paid ${formatCents(paid)} so far` : 'Not paid yet' };
 }
+
+/** "Print or save a copy" (the agreement, section 12: either party may print
+ *  a copy from the Hub). Sent, Signed and Countersigned only: a Draft never
+ *  reaches a player, and a Void one was replaced. */
+export const canPrintContract = (c: Pick<Contract, 'status'>) =>
+  c.status === 'Sent' || c.status === 'Signed' || c.status === 'Countersigned';
