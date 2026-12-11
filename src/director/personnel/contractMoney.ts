@@ -96,6 +96,11 @@ export function noPaymentNote(c: Pick<Contract, 'status'>): string | null {
 export const markPaidQuestion = (cents: number, who: string, how: string, when: string): string =>
   `Record ${formatCents(cents)} paid to ${who} by ${how} ${when}?`;
 
+/** The question the contract sheet's trash icon asks before a payment is
+ *  removed: "Remove the $370.00 payment of December 9 to Celeste Vanterpool?" */
+export const removePaymentQuestion = (cents: number, when: string, who: string): string =>
+  `Remove the ${formatCents(cents)} payment of ${when} to ${who}?`;
+
 /** Where a contract stands on money, by the total test (sum >= total),
  *  whatever its status: the payments recorded are the payments made. Null
  *  while the total is unknown. Whether a contract may TAKE a payment is

@@ -7,7 +7,7 @@ import { formatDate } from '../utils';
 import { displayName } from '../../shared/personName';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
-import { formatCents, basisSuffix, contractTotalCents, markPaidQuestion, noPaymentNote, paidCents, parseCentsInput, takesPayment } from './contractMoney';
+import { formatCents, basisSuffix, contractTotalCents, markPaidQuestion, noPaymentNote, paidCents, parseCentsInput, removePaymentQuestion, takesPayment } from './contractMoney';
 import { refusedCell, looksLikeAccount } from './importPlan';
 import { usableEmail, invitable } from './concertRoster';
 import { emailToConfirm } from './emailFromSheet';
@@ -321,6 +321,8 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
   const [fee, setFee] = useState(props.usualFeeCents != null ? (props.usualFeeCents / 100).toFixed(2) : '');
   const [confirmOff, setConfirmOff] = useState(false);
   const [confirmPaid, setConfirmPaid] = useState(false);
+  /** The payment whose Remove was tapped: it asks before it removes. */
+  const [removingPay, setRemovingPay] = useState<string | null>(null);
   const editable = contract && (contract.status === 'Draft' || contract.status === 'Sent');
   const mine = contract ? props.payments.filter(p => p.contractId === contract.id) : [];
   const feeCheck = (v: string) => (parseCentsInput(v) == null || (parseCentsInput(v) ?? 0) < 0 ? 'Type a dollar amount, like 250 or 250.00.' : null);
@@ -382,7 +384,13 @@ export function PayTab(props: PlayerCardProps & { total: number | null; paid: nu
           {mine.map(p => (
             <div key={p.id} className="pc-row pc-payment">
               <span>{formatCents(p.amountCents)} · {formatDate(p.paidOn, { month: 'short', day: 'numeric' })} · {PAY_METHOD_LABEL[p.method]}</span>
-              <button className="dir-tool-btn" onClick={() => props.onDeletePayment(p.id)}>Undo</button>
+              {removingPay !== p.id ? <button className="dir-tool-btn" onClick={() => setRemovingPay(p.id)}>Remove</button> : (
+                <>
+                  <span className="pc-note">{removePaymentQuestion(p.amountCents, formatDate(p.paidOn, { month: 'long', day: 'numeric' }), displayName(props.person.name))}</span>
+                  <button className="dir-btn dir-btn-primary" onClick={() => { setRemovingPay(null); props.onDeletePayment(p.id); }}>Remove it</button>
+                  <button className="dir-tool-btn" onClick={() => setRemovingPay(null)}>Cancel</button>
+                </>
+              )}
             </div>
           ))}
           <div className="pc-row">

@@ -1,10 +1,10 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { NotesText } from '../../public/components/NotesText';
 import { RichTextArea } from '../components/RichTextArea';
 import { Pencil, Printer, Trash2, Send, ClipboardSignature, Ban, FileText, Wallet } from 'lucide-react';
 import type { Contract, ContractTemplate, Payment, PayMethod } from '../types';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
-import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, takesPayment } from './contractMoney';
+import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, removePaymentQuestion, takesPayment } from './contractMoney';
 import { todayStr, formatDate } from '../utils';
 import { resolveContractTokens } from './contractTerms';
 import { displayName } from '../../shared/personName';
@@ -61,6 +61,8 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  /** The payment whose trash icon was tapped: it asks before it removes. */
+  const [removing, setRemoving] = useState<string | null>(null);
   const typed = amount.trim() ? parseCentsInput(amount) : balance;
   const bad = typed == null || typed === 0 || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn);
   async function mark() {
@@ -78,10 +80,19 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
         {total != null ? `Paid ${formatCents(paid)} of ${formatCents(total)}${balance != null && balance > 0 ? ` · ${formatCents(balance)} still owed` : balance != null && balance < 0 ? ' · overpaid' : ' · settled'}` : `Paid ${formatCents(paid)}`}
       </p>
       {payments.map(p => (
-        <div key={p.id} className="dir-pay-row">
-          <span>{formatCents(p.amountCents)} · {PAY_METHOD_LABEL[p.method]} · {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}{p.reference ? ` · ${p.reference}` : ''}</span>
-          <button className="dir-tool-btn" aria-label="Delete this payment" onClick={() => void onDeletePayment(p.id)}><Trash2 size={13} /></button>
-        </div>
+        <Fragment key={p.id}>
+          <div className="dir-pay-row">
+            <span>{formatCents(p.amountCents)} · {PAY_METHOD_LABEL[p.method]} · {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}{p.reference ? ` · ${p.reference}` : ''}</span>
+            {removing !== p.id && <button className="dir-tool-btn" aria-label="Delete this payment" onClick={() => setRemoving(p.id)}><Trash2 size={13} /></button>}
+          </div>
+          {removing === p.id && (
+            <div className="dir-signup-qedit-row">
+              <span className="dir-field-hint">{removePaymentQuestion(p.amountCents, formatDate(p.paidOn, { month: 'long', day: 'numeric' }), displayName(c.personnelName))}</span>
+              <button className="dir-btn dir-btn-primary" disabled={busy} onClick={async () => { setBusy(true); try { await onDeletePayment(p.id); } finally { setBusy(false); setRemoving(null); } }}>Remove it</button>
+              <button className="dir-tool-btn" disabled={busy} onClick={() => setRemoving(null)}>Cancel</button>
+            </div>
+          )}
+        </Fragment>
       ))}
       {noPaymentNote(c) && <p className="dir-field-hint">{noPaymentNote(c)}</p>}
       {takesPayment(c) && (

@@ -9,7 +9,7 @@
  * either side.
  */
 import { readFileSync } from 'node:fs';
-import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, NEW_ROW_PAID, COPIED_TAB, EMAIL_WAITS, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, UNSIGNED_PAID, NEW_ROW_PAID, COPIED_TAB, EMAIL_WAITS, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
 import { sheetEmail, sheetEmailPatch, staffContactPatch, emailToConfirm, type EmailFields } from '../../src/director/personnel/emailFromSheet.ts';
 
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(`sheetPlan self-check: ${msg}`); }
@@ -256,6 +256,14 @@ assert(r7b.e.deletes.includes(ada) && ada < bram && r7b.e.problems.some(p => p.r
   refusedBack(tryPaid(46350, season), 'Nov 20', /season contract/, 'a season player\'s Paid date');
   refusedBack(tryPaid('', season), 'Nov 20', /season contract/, 'a season player\'s Paid cleared');
   refusedBack(tryPaid('yes', { ...season, grid: t.grid, base: t.base, model: { ...season.model, players: season.model.players.map(p => p.id === 'hubBram' ? { ...p, paid: '' } : p) } }), '', /season contract/, 'a season player\'s Paid "yes"');
+  // A contract that is not signed (Draft, Sent, Void) takes no payment, the
+  // Hub's own rule (takesPayment): "yes" or a date is put back and pays nothing.
+  const unsigned = { ...t, model: { ...t.model, players: t.model.players.map(p => p.id === 'hubBram' ? { ...p, fixed: { paid: UNSIGNED_PAID } } : p) } };
+  for (const cell of ['yes', 46346] as Cell[]) refusedBack(tryPaid(cell, unsigned), '', /until the contract is signed/, `an unsigned contract's Paid ${JSON.stringify(cell)}`);
+  // The model sets that lock from takesPayment, and pay() asks it again before it writes.
+  const push = readFileSync(new URL('./sheetPush.ts', import.meta.url), 'utf8');
+  assert(/k && !takesPayment\(k\) \? \{ paid: UNSIGNED_PAID \}/.test(push), 'the model locks Paid on a contract that takes no payment');
+  assert(/const pay = [^\n]*\n[^\n]*\n\s*if \(!takesPayment\(k\) \|\|/.test(push), 'pay() refuses a contract that takes no payment, as a second guard');
 }
 
 // 8. A row deleted in the sheet takes that player off the concert; the Hub then has them gone.
