@@ -928,3 +928,11 @@ runs:
     - name: Check concert equipment count
       run: node src/shared/equipment.selfcheck.ts
       shell: bash
+
+    # AISO console settings: only 1 2 3 5 10 11 can be set, sign-up off (4)
+    # stays out while a first staff sign-in makes its account in the browser,
+    # reCAPTCHA is set only in AUDIT and only on Identity Platform, and the
+    # public log refuses any line that could hold an address or an id.
+    - name: AISO console settings self-check
+      run: node scripts/aiso-console-settings.mjs --selfcheck
+      shell: bash
