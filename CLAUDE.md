@@ -208,6 +208,11 @@ submissions came from. `src/director/firestoreCache.ts` is the ONE policy:
   per audit A8). A staff device is a browser that completed an allowlisted
   sign-in (`AuthGate` marks `localStorage`, sign-out forgets it), so the FIRST
   load after a fresh sign-in is memory-only and every later one persists.
+  **An AISO player's phone counts as one, on purpose** (owner's call,
+  2026-12-11): `markStaffDevice()` runs for member entries too, so the player
+  page reopens offline at a venue with no signal (the `hub.memberUid` device
+  mark leans on it). Sign-out purges it as for staff. Do not "fix" it to
+  memory-only.
 - **A latched queue reloads once** into the memory cache for that tab
   (`sessionStorage`), triggered by the SDK's single `INTERNAL UNHANDLED ERROR`
   log line via `onLog`. Never twice — a reload loop is worse than an error.

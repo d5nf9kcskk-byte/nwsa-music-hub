@@ -379,7 +379,7 @@ html:has(.pub-app) body {
    NOT `filter`/`opacity`: both would take the text down with the fill
    (and `filter` is off limits anywhere near glass). */
 .pub-ens-tag { font-size: 12px; font-weight: 700; color: #fff; padding: 3px 10px; border-radius: 9px; }
-.pub-ens-tag, .pub-season-tag { box-shadow: inset 0 0 0 100px rgba(0, 0, 0, 0.34); }
+.pub-ens-tag { box-shadow: inset 0 0 0 100px rgba(0, 0, 0, 0.34); }
 
 /* Roster */
 .pub-roster { padding: 4px 16px; }
