@@ -1,0 +1,59 @@
+name: AISO console settings
+
+# The Firebase and Google Cloud console settings of aisymphony-hub, read and,
+# only when named, set. Grant's decisions of 2026-12-11; what each number is,
+# and why 4 and 9 are never set here, is at the top of
+# scripts/aiso-console-settings.mjs.
+#
+# Leave "apply" blank to preview: every setting is read and printed, and no
+# setting changes. To set some, list their numbers (only 1 2 3 5 10 11 can be
+# set). Run a preview first. A number asked for that is not set, or whose
+# part could not be read, fails the run.
+#
+# This log is public. It prints states and counts only: no addresses, no key
+# ids, no sheet ids. Those go to serverConfig/consoleSettings, which only the
+# Owner can read (Firebase console, Firestore): a preview writes its field
+# "preview" and an apply its field "apply", so a preview never replaces the
+# record of an apply. That report is the one thing a preview writes. Main
+# only, and AISO's own key only: the script refuses any other project.
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'Blank = preview (read only). Or the numbers to set, e.g. "5 10 11". Settable: 1 2 3 5 10 11.'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aiso-console-settings
+  cancel-in-progress: false
+
+jobs:
+  settings:
+    runs-on: ubuntu-latest
+    steps:
+      # Only main runs it: a branch picked in the Actions tab is refused.
+      - name: Run from main only
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::AISO console settings runs from main only."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Check the plans and the quiet log
+        run: node scripts/aiso-console-settings.mjs --selfcheck
+      - name: Read, and set what was named
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.AISO_FIREBASE_STORAGE_BUCKET }}
+          AISO_DEPLOY_KEY: ${{ secrets.AISO_DEPLOY_KEY }}
+          EXPECT_PROJECT: aisymphony-hub
+          APPLY: ${{ inputs.apply }}
+        run: node scripts/aiso-console-settings.mjs
