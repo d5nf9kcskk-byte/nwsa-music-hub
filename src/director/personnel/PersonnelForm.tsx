@@ -403,18 +403,22 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
           <div role="alert" style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         {archiveAsk && person && (
-          <div className="pc-confirm" role="alertdialog" aria-label="Archive">
-            <span className="pc-confirm-ask">Archive {displayName(person.name)}? They have a Hub sign-in. Remove it too, so they can no longer get in?</span>
-            <button className="dir-btn dir-btn-danger" onClick={() => void handleSave(true, true)}>Archive and remove the sign-in</button>
-            <button className="dir-btn dir-btn-primary" onClick={() => void handleSave(true, false)}>Archive, keep the sign-in</button>
-            <button className="dir-btn dir-btn-ghost" onClick={() => setArchiveAsk(false)}>Cancel</button>
+          <div className="pc-block pc-confirm" style={{ margin: '8px 16px 0' }} role="alertdialog" aria-label="Archive">
+            <p className="pc-confirm-ask">Archive {displayName(person.name)}? They have a Hub sign-in. Remove it too, so they can no longer get in?</p>
+            <div className="pc-row">
+              <button className="dir-tool-btn" disabled={saving} onClick={() => void handleSave(true, true)}>Archive and remove the sign-in</button>
+              <button className="dir-tool-btn" disabled={saving} onClick={() => void handleSave(true, false)}>Archive, keep the sign-in</button>
+              <button className="dir-tool-btn" onClick={() => setArchiveAsk(false)}>Cancel</button>
+            </div>
           </div>
         )}
         {same && (
-          <div className="pc-confirm" role="alertdialog" aria-label="Already on the roster">
-            <span className="pc-confirm-ask">{displayName(same.name)} is already on the roster{same.status === 'Inactive' ? ' (archived)' : ''}. Open their card?</span>
-            <button className="dir-btn dir-btn-primary" onClick={() => { onOpenExisting?.(same.id); onClose(); }}>Open their card</button>
-            <button className="dir-btn dir-btn-ghost" onClick={() => void handleSave(true)}>Add a new person anyway</button>
+          <div className="pc-block pc-confirm" style={{ margin: '8px 16px 0' }} role="alertdialog" aria-label="Already on the roster">
+            <p className="pc-confirm-ask">{displayName(same.name)} is already on the roster{same.status === 'Inactive' ? ' (archived)' : ''}. Open their card?</p>
+            <div className="pc-row">
+              <button className="dir-tool-btn" onClick={() => { onOpenExisting?.(same.id); onClose(); }}>Open their card</button>
+              <button className="dir-tool-btn" onClick={() => void handleSave(true)}>Add a new person anyway</button>
+            </div>
           </div>
         )}
         <div className="dir-drawer-footer">
