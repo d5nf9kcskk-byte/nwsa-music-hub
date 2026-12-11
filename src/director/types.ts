@@ -256,6 +256,11 @@ export type EventStatus = 'Scheduled' | 'Completed' | 'Cancelled';
  * pieces use it). Shown to everyone on the public event page so the venue,
  * the crew, and families can see what the concert takes. ABSENT = nothing
  * renders, which is every event that predates the field.
+ *
+ * Automatic since Dec 2026 (#equipment-auto, src/shared/equipment.ts): chairs,
+ * stands and percussion are COUNTED from the roster and the program, and a
+ * value stored here is a typed one that replaces the count. Clearing it goes
+ * back to automatic. `shownEquipment()` is the one reader.
  */
 export interface EventEquipment {
   chairs?: number;
@@ -263,6 +268,22 @@ export interface EventEquipment {
   /** Conductor podium and stand. */
   podium?: boolean;
   percussion?: string[];
+  /**
+   * Personnel orgs only: the concert's roster count, written by the
+   * `equipmentTally*` Cloud Functions whenever a contract, a player or the
+   * event changes, because the public page cannot read contracts. Never typed.
+   * A school counts its roster live from `studentsPublic` instead.
+   */
+  tally?: EquipmentTally;
+}
+
+/** Players counted on a concert, and the chairs and stands they need (stands before percussion stations). */
+export interface EquipmentTally {
+  players: number;
+  chairs: number;
+  stands: number;
+  /** People with no instrument the count can seat (podium, staff, voices). */
+  uncounted?: number;
 }
 
 /**

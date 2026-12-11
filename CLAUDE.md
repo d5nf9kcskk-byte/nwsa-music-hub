@@ -2943,6 +2943,31 @@ so every section was bare text on the season's bats. Rules for every screen:
 - `src/shared/dateLang.selfcheck.ts` pins both, and fails on any
   `{ date: fmtLongDate(` / `fmtDayHeader(` / `fmtFullDate(` in a `t()` call.
 
+## Concert equipment counts itself (Dec 2026, #equipment-auto)
+
+Chairs, music stands and percussion on a concert are COUNTED, not typed.
+`src/shared/equipment.ts` is the one rule and `shownEquipment()` the one
+reader, for the Edit Event form and the public event page alike; pinned by
+`equipment.selfcheck.ts` in the self-checks. Grant's rules (2026-12-11):
+
+- Chairs: one per player except string basses. Percussion, harp, keyboard
+  one each. No conductor chair (the podium checkbox covers the podium).
+- Stands: strings one per two, rounded up per SECTION; winds, brass, harp,
+  keyboard one each; percussion one per STATION on the program's list
+  (timpani, mallets, battery), never per percussionist.
+- A stored value is a TYPED override and stops following the roster; clearing
+  it ("Back to automatic") resumes the count. An automatic value is never
+  stored, so there is no flag to drift.
+- Percussion is the union of each program piece's own `percussion` list,
+  naming the pieces. A piece with no list whose instrumentation does not rule
+  percussion out is FLAGGED, on the form and the public page. Never guess.
+- Who is counted: a school counts live from `studentsPublic` +
+  `rosterOverridesPublic` (`schoolTally`, publishes nothing new). A personnel
+  org's roster is private, so the `equipmentTally*` functions
+  (`functions/src/equipmentTally.ts`, personnel builds only) write
+  `equipment.tally` onto the event on every contract, player or event write.
+  Counts only, never a name or a fee.
+
 ## What's New banner (auto)
 
 Product/UX changes that affect all staff or the public student site must

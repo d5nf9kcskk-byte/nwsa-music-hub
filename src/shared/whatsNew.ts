@@ -36,6 +36,21 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Concert equipment counts itself (#equipment-auto), in both kinds of build.
+  {
+    id: '2026-12-11-equipment',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Concert equipment fills itself in',
+    audience: 'staff' as const,
+    expires: '2027-01-31',
+    bullets: [
+      'Edit Event now counts chairs and music stands from who is playing the concert, and the numbers change on their own as players are added or taken off.',
+      'Basses get no chair; strings share a stand per two players; percussion gets a stand per station (timpani, mallets, battery).',
+      'Percussion lists every instrument the program’s pieces call for and which pieces use it. A piece with no percussion list is flagged, here and on the public page.',
+      'Type a number to replace a count. Back to automatic puts the count back.',
+    ],
+  },
   // Ready to invite players (Dec 2026). Personnel orgs only, folded out of
   // school builds at build time like the entries below.
   ...(__ORG_PERSONNEL__ ? [{

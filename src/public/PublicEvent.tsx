@@ -22,7 +22,10 @@ import { concertDayLine, cancelledNotPersonalLine } from '../shared/whimsy';
 import { getLang } from '../shared/i18n';
 import { useEggCheer } from '../shared/useEggCheer';
 import { NoteBurst } from '../shared/NoteBurst';
-import type { CalendarEvent } from '../director/types';
+import type { CalendarEvent, EquipmentTally, RepertoirePiece } from '../director/types';
+import { percussionPlan, shownEquipment } from '../shared/equipment';
+import { schoolTally } from '../shared/equipmentRoster';
+import { useStudentsPublic, usePublicOverrides } from './hooks/usePublicRoster';
 import { audienceEnsembleIds } from '../shared/requiredAudience';
 import './pubDaySheet.css';
 import './pubEventShell.css';
@@ -239,8 +242,10 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
               stands, conductor podium/stand, and the percussion battery.
               Public on purpose — the venue and crew work from this page.
               Absent on every event that predates the field. */}
-          {!cancelled && event.equipment && (
-            <EquipmentSection equipment={event.equipment} />
+          {!cancelled && (event.type === 'Concert' || event.equipment) && (
+            __ORG_PERSONNEL__
+              ? <EquipmentSection event={event} piecesById={piecesById} tally={event.equipment?.tally} />
+              : <SchoolEquipment event={event} piecesById={piecesById} />
           )}
 
           {event.notes && (
@@ -281,14 +286,32 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
 }
 
 /**
- * Equipment needed for a concert (#equipment) — totals first, then the
- * percussion battery itemized by instrument. Renders nothing when the
- * event carries no equipment data at all.
+ * A school concert counts its own roster, live, from the public projections
+ * (#equipment-auto, src/shared/equipmentRoster.ts). They already publish every
+ * field the count reads, so it publishes nothing new.
  */
-function EquipmentSection({ equipment }: { equipment: import('../director/types').EventEquipment }) {
-  const percussion = (equipment.percussion ?? []).map(s => s.trim()).filter(Boolean);
+function SchoolEquipment({ event, piecesById }: { event: CalendarEvent; piecesById: Record<string, RepertoirePiece> }) {
+  const { students } = useStudentsPublic();
+  const { overrides } = usePublicOverrides();
+  const tally = useMemo(() => schoolTally(event, students, overrides), [event, students, overrides]);
+  return <EquipmentSection event={event} piecesById={piecesById} tally={tally} />;
+}
+
+/**
+ * Equipment needed for a concert (#equipment) — totals first, then the
+ * percussion battery itemized by instrument, then any program piece whose
+ * percussion nobody has listed yet. Counted from the roster and the program
+ * unless the director typed a value (`shownEquipment`, the one reader shared
+ * with the Edit Event form). Renders nothing when there is nothing to say.
+ */
+function EquipmentSection({ event, piecesById, tally }: {
+  event: CalendarEvent; piecesById: Record<string, RepertoirePiece>; tally?: EquipmentTally;
+}) {
+  const pieces = (event.pieceIds ?? []).map(id => piecesById[id]).filter(Boolean);
+  const equipment = shownEquipment(event.equipment, tally, percussionPlan(pieces));
+  const percussion = equipment.percussion;
   const hasTotals = equipment.chairs != null || equipment.stands != null || equipment.podium;
-  if (!hasTotals && percussion.length === 0) return null;
+  if (!hasTotals && percussion.length === 0 && equipment.unlisted.length === 0) return null;
   return (
     <>
       <h2 className="pub-section-title">{t('event.equipment')}</h2>
@@ -322,6 +345,9 @@ function EquipmentSection({ equipment }: { equipment: import('../director/types'
               {percussion.map((line, i) => <li key={i}>{line}</li>)}
             </ul>
           </>
+        )}
+        {equipment.unlisted.length > 0 && (
+          <p className="pub-muted" style={{ margin: "10px 0 0", fontSize: 14 }}>{t('event.eqUnlisted', { pieces: equipment.unlisted.join(', ') })}</p>
         )}
       </div>
     </>

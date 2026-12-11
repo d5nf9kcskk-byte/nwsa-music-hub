@@ -342,6 +342,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'event.eqStands':         { en: 'Music stands',                es: 'Atriles' },
   'event.eqPodium':         { en: 'Conductor podium/stand',      es: 'Podio y atril del director' },
   'event.eqPercussion':     { en: 'Percussion',                  es: 'Percusión' },
+  'event.eqUnlisted':       { en: 'Percussion not listed yet for {pieces}.', es: 'Percusión aún sin indicar para {pieces}.' },
   'event.seeFullCalendar':  { en: 'See the full calendar',       es: 'Ver el calendario completo' },
   'event.scheduleChange':   { en: 'Schedule change:',            es: 'Cambio de horario:' },
   'event.notOnCalendar':    { en: "This event isn't on the calendar anymore.", es: 'Este evento ya no está en el calendario.' },
