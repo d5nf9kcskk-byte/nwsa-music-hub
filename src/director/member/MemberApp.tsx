@@ -28,7 +28,7 @@ import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, type Member
 import { clearParts, deletePart, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
-import { concertPieces, contractCalls, partBookEntries, type BookEntry } from '../personnel/concertRoster';
+import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
 import { formatCents } from '../personnel/contractMoney';
 import { resolveContractTokens } from '../personnel/contractTerms';
 import { ContractPrintSheet } from '../personnel/ContractSheet';
@@ -38,8 +38,8 @@ import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed,
-  contractHeading, contractOrder, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, playerEnsembleIds, playerForms, readyFacts,
-  setCoachDismissed, signOutQuestion, stageTimes, timeOffOn, wasLine, zoneName,
+  contractHeading, contractOrder, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
+  readyFacts, setCoachDismissed, signOutQuestion, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
 } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
 import { ORG } from '../../org';
@@ -472,11 +472,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // and each call shows its own time off (#time-off-mark).
   const mine = useMyRequests(personnelId, person?.name ?? name);
   const [askFor, setAskFor] = useState<{ eventId: string; at: number } | null>(null);
-  /** On a call: "Time off approved" (the roll's Excused mark, or the office's
-   *  yes), "Asked for time off", or the button that opens the request on it. */
+  /** On a call: "Time off approved" (the office approved the player's own
+   *  request), "Excused" (the roll's mark alone), "Asked for time off", or the
+   *  button that opens the request on it. */
   const timeOffBit = (e: CalendarEvent) => {
     const state = timeOffOn(e.id, mine.requests, view?.excused);
-    if (state) return <span className={`dir-contract-pill ${state === 'approved' ? 'Signed' : 'Sent'}`}>{state === 'approved' ? 'Time off approved' : 'Asked for time off'}</span>;
+    if (state) return <span className={`dir-contract-pill ${state === 'asked' ? 'Sent' : 'Signed'}`}>{TIME_OFF_WORDS[state]}</span>;
     return !preview && offersTimeOff(e, today)
       ? <button type="button" className="dir-tool-btn dir-member-timeoff-btn" onClick={() => setAskFor({ eventId: e.id, at: Date.now() })}>Ask for time off</button>
       : null;
@@ -601,7 +602,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             <div className="dir-header-sub">{(person ? chairLine(person) : '') || ORG.orgShortName}</div>
           </div>
         </div>
-        <button className="dir-header-icon-btn dir-member-signout" onClick={leave} aria-label={preview ? 'Back to the Office' : undefined} title={preview ? 'Back to the Office' : undefined}>
+        <button className="dir-header-icon-btn dir-member-signout" onClick={leave} aria-label={preview ? 'Back to the Office' : 'Sign out'} title={preview ? 'Back to the Office' : undefined}>
           <LogOut size={18} aria-hidden /> <span>{preview ? 'Back' : 'Sign out'}</span>
         </button>
       </header>
@@ -926,7 +927,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 const terms = c.termsText?.trim() && c.status !== 'Void' ? resolveContractTokens(c.termsText, c, ORG.orgFullName) : '';
                 const offer = c.status === 'Sent' && !!terms;
                 // The calls it covers (#contract-calls), calledIds' own answer.
-                const covers = contractCalls(c, yearEvents);
+                const { calls: covers, note: coversNote } = pageContractCalls(c, yearEvents, events, today, since);
                 return (
                   <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -943,9 +944,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}: {formatCents(p.amountCents)} by {PAY_METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ''}
                       </div>
                     ))}
-                    {covers.length > 0 && (
+                    {(covers.length > 0 || coversNote) && (
                       <details className="dir-member-agreement" open={offer}>
-                        <summary>{covers.length === 1 ? 'The call on this contract' : `The ${covers.length} calls on this contract`}</summary>
+                        <summary>{[covers.length === 1 ? 'The call on this contract.' : `The ${covers.length} calls on this contract.`, coversNote].filter(Boolean).join(' ')}</summary>
                         <ul className="dir-member-calls">{covers.map(e => <li key={e.id}>{callLine(e)}</li>)}</ul>
                       </details>
                     )}
@@ -984,7 +985,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         {/* Off-screen, never display:none (.dir-signup-print-host). */}
                         <div className="dir-signup-print-host" aria-hidden="true">
                           <div ref={el => { if (el) printHosts.current.set(c.id, el); else printHosts.current.delete(c.id); }}>
-                            <ContractPrintSheet contract={c} events={yearEvents} />
+                            <ContractPrintSheet contract={c} calls={covers} callsNote={coversNote} />
                           </div>
                         </div>
                       </>

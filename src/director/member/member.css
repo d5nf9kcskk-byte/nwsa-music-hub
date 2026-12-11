@@ -329,6 +329,12 @@
   /* Before the stage rules below, which keep their own 30px. */
   :root[data-hub2="on"] body .dir-member-tonight .dir-member-hero-title { font-size: var(--m-32); }
 
+  /* The strip on a phone is near solid, in the page's own colour: at the
+     chrome's 34% (9% in dark) the card text scrolled under it showed through
+     and smeared. The look's blur stays behind it. */
+  @media (max-width: 1023.98px) {
+    :root[data-hub2="on"] body .dir-member-nav { background: color-mix(in srgb, var(--dir-bg) 92%, transparent); }
+  }
   @media (min-width: 1024px) {
     :root[data-hub2="on"] body .dir-member-nav {
       border-color: var(--dir-border);
@@ -573,6 +579,18 @@
   font-size: var(--m-15);
   font-weight: 700;
   white-space: nowrap;
+}
+/* At 200% zoom a phone is about 187 to 280px wide, and the player's name ran
+   across Sign out. The header keeps a gap between them, the name wraps
+   (breaking a long word only when it must), and below 280px Sign out is its
+   icon alone, still named "Sign out" (aria-label) for a screen reader, and
+   the logo steps aside so the name keeps its words whole. */
+.dir-app.dir-member > .dir-header { gap: 8px; }
+.dir-member h1.dir-header-title { overflow-wrap: anywhere; }
+@media (max-width: 279.98px) {
+  .dir-member .dir-header-icon-btn.dir-member-signout { width: 44px; padding: 0; flex-shrink: 0; }
+  .dir-member .dir-member-signout > span { display: none; }
+  .dir-member .dir-header-mark { display: none; }
 }
 
 /* ── Status words a player reads (a contract's pill, a request's Waiting /

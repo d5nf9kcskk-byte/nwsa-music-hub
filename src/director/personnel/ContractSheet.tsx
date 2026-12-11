@@ -229,10 +229,10 @@ function SignLine({ sig, caption, signed, printedName }: { sig: string; caption:
  *  player's copy reads "Signed" with their contract's own name, which is what
  *  "I accept" stores as the signature (contractAccept.ts).
  *
- *  `events`: the calls it covers print under the term (#contract-calls), one
- *  line each, never inside the agreement's own text. */
-export function ContractPrintSheet({ contract: c, events }: { contract: Contract; events?: CalendarEvent[] }) {
-  const calls = events ? contractCalls(c, events) : [];
+ *  `calls`: the calls it covers print under the term (#contract-calls), one
+ *  line each, never inside the agreement's own text, with `callsNote` (older
+ *  calls not listed) after them. */
+export function ContractPrintSheet({ contract: c, calls = [], callsNote = '' }: { contract: Contract; calls?: readonly CalendarEvent[]; callsNote?: string }) {
   const terms = c.termsText ? resolveContractTokens(c.termsText, c, ORG.orgFullName) : '';
   const signedHow = c.signature ? (c.acceptedBy ? ACCEPTED_IN_HUB : RECORDED_BY_OFFICE) : 'Signed';
   // First name first however it is stored: "I accept" stores the raw
@@ -260,7 +260,7 @@ export function ContractPrintSheet({ contract: c, events }: { contract: Contract
         {(c.startDate || c.endDate) && (
           <><dt>Term</dt><dd>{termText(c)}</dd></>
         )}
-        {calls.length > 0 && <><dt>Calls</dt><dd>{calls.map(callLine).join('\n')}</dd></>}
+        {(calls.length > 0 || callsNote) && <><dt>Calls</dt><dd>{[...calls.map(callLine), callsNote].filter(Boolean).join('\n')}</dd></>}
       </dl>
       {terms && (
         <div className="contract-sheet-terms">
@@ -470,7 +470,7 @@ export function ContractSheet({
             display:none and printViaPopup serializes this node). */}
         <div className="dir-signup-print-host" aria-hidden="true">
           <div ref={printRef}>
-            <ContractPrintSheet contract={c} events={events} />
+            <ContractPrintSheet contract={c} calls={events && contractCalls(c, events)} />
           </div>
         </div>
       </div>

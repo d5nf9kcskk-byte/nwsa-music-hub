@@ -20,8 +20,9 @@ import { readFileSync } from 'node:fs';
 import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
-  stageTimes, timeOffOn, wasLine, zoneName,
+  pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
 } from './playerPage';
+import { calledIds } from '../personnel/personnelOrder';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
 
 let failures = 0;
@@ -198,7 +199,7 @@ check(/const \{ today, now: nowAt \} = orgClock\(ORG\.timezone\);/.test(app) && 
 // part and request reads `events`, cut back to today (#contract-calls).
 check(/const until = useMemo\(\(\) => callsUntil\(today\), \[today\]\);/.test(app) && /useEvents\(\{ from: since, to: until \}\)/.test(app)
   && /const events = useMemo\(\(\) => yearEvents\.filter\(e => e\.date >= today\)/.test(app)
-  && (app.match(/yearEvents/g) ?? []).length === 5, 'the page reads its calls in callsUntil\'s window, as memberPart does');
+  && (app.match(/yearEvents/g) ?? []).length === 4, 'the page reads its calls in callsUntil\'s window, as memberPart does');
 
 // ── "I accept" (#contract-accept): the page sends what it showed, and a
 // contract the office changed meanwhile is shown again, not signed ──
@@ -212,7 +213,7 @@ check(/disabled=\{!!preview/.test(app), 'the staff Musician view cannot accept f
 // from the projected contract the page already holds ──
 for (const s of ['Sent', 'Signed', 'Countersigned'] as const) check(canPrintContract({ status: s }), `${s} can be printed`);
 for (const s of ['Draft', 'Void'] as const) check(!canPrintContract({ status: s }), `${s} is not offered for print`);
-check(/canPrintContract\(c\) && \(/.test(app) && /<ContractPrintSheet contract=\{c\} events=\{yearEvents\} \/>/.test(app), 'the player page prints ContractPrintSheet behind canPrintContract');
+check(/canPrintContract\(c\) && \(/.test(app) && /<ContractPrintSheet contract=\{c\} calls=\{covers\} callsNote=\{coversNote\} \/>/.test(app), 'the player page prints ContractPrintSheet behind canPrintContract');
 check(/printViaPopup\(/.test(app) && /className="dir-signup-print-host"/.test(app), 'the copy prints through printViaPopup from an off-screen host');
 
 // ── Sign out (the pre-invitation review): asked first, in plain words, and
@@ -229,6 +230,14 @@ check(!/clearParts/.test(leaveFn), 'Sign out never deletes parts itself (AuthGat
 check((app.match(/clearParts\(/g) ?? []).length === 1 && /else if \(res\.status === 403 && data\?\.code === ROSTER_ENDED\) \{[^}]*void clearParts\(\);/.test(app),
   'the page deletes parts only when memberHome says the player\'s place on the roster has ended');
 check(/className="dir-header-icon-btn dir-member-signout"[^>]*>\s*<LogOut size=\{18\} aria-hidden \/> <span>\{preview \? 'Back' : 'Sign out'\}<\/span>/.test(app), 'Sign out is labelled in words beside its icon');
+// At 200% zoom (about 187 to 280px wide) the name ran across Sign out: below
+// 280px it is its icon alone and keeps its name for a screen reader.
+check(/className="dir-header-icon-btn dir-member-signout" onClick=\{leave\} aria-label=\{preview \? 'Back to the Office' : 'Sign out'\}/.test(app), 'Sign out has its own accessible name');
+check(/@media \(max-width: 279\.98px\) \{\s*\.dir-member \.dir-header-icon-btn\.dir-member-signout \{ width: 44px; padding: 0; flex-shrink: 0; \}\s*\.dir-member \.dir-member-signout > span \{ display: none; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8"))
+  && /\.dir-member h1\.dir-header-title \{ overflow-wrap: anywhere; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")), 'below 280px Sign out is an icon, and the name wraps instead of running under it');
+// The phone's menu strip hides what scrolls under it: near solid, the page's own colour.
+check(/@media \(max-width: 1023\.98px\) \{\s*:root\[data-hub2="on"\] body \.dir-member-nav \{ background: color-mix\(in srgb, var\(--dir-bg\) 92%, transparent\); \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")),
+  'the phone\'s menu strip is near solid under the look');
 
 // ── A refused part says why (memberPart's own words); only a request that
 // got no answer says "check your internet" ──
@@ -519,9 +528,34 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(callLine(dressR) === 'Dress rehearsal, Sat, Jan 2, 2027 · Call 6:30 PM · Starts 7:00 PM · Concert Hall', `a call's line (${callLine(dressR)})`);
   check(callLine({ ...fri, title: undefined }) === 'Rehearsal, Fri, Dec 11, 2026 · 7:00 PM – 9:30 PM · Rehearsal Hall', `no title: the type names it (${callLine({ ...fri, title: undefined })})`);
   check(callLine(satOff).endsWith('(cancelled)'), 'a cancelled call says so');
-  check(/const covers = contractCalls\(c, yearEvents\);/.test(app) && /<ContractPrintSheet contract=\{c\} events=\{yearEvents\} \/>/.test(app)
-    && /covers\.map\(e => <li key=\{e\.id\}>\{callLine\(e\)\}<\/li>\)/.test(app),
-    'the contract card and its printed copy list the calls it covers');
+  check(/const \{ calls: covers, note: coversNote \} = pageContractCalls\(c, yearEvents, events, today, since\);/.test(app)
+    && /<ContractPrintSheet contract=\{c\} calls=\{covers\} callsNote=\{coversNote\} \/>/.test(app)
+    && /covers\.map\(e => <li key=\{e\.id\}>\{callLine\(e\)\}<\/li>\)/.test(app)
+    && /`The \$\{covers\.length\} calls on this contract\.`, coversNote\]/.test(app),
+    'the contract card and its printed copy list the calls it covers, and say when older ones are not listed');
+
+  // A coming rehearsal whose concert's previous concert is in the past: the
+  // year back would find that concert and the page would not. The list takes
+  // the page's own answer for every call from today on, and the year back
+  // only for calls before today.
+  const today = '2026-12-11';
+  const k1 = ev('k1', '2026-11-01', { type: 'Concert' });
+  const r0 = ev('r0', '2026-11-20');
+  const r1 = ev('r1', '2026-12-20');
+  const r2 = ev('r2', '2027-03-15');
+  const k2 = ev('k2', '2027-03-20', { type: 'Concert' });
+  const year = [k1, r0, r1, r2, k2];
+  const page = year.filter(e => e.date >= today);
+  const k = { id: 'c', personnelId: 'p', status: 'Signed', eventIds: ['k2'] } as unknown as Contract;
+  const { calls, note } = pageContractCalls(k, year, page, today, '2025-12-11');
+  const pageIds = page.filter(e => calledIds([k], e, page).has('p')).map(e => e.id).join();
+  check(calls.filter(e => e.date >= today).map(e => e.id).join() === pageIds && pageIds === 'r2,k2',
+    `coming calls on the contract are the page's (${calls.map(e => e.id).join()} vs page ${pageIds})`);
+  check(calls[0]?.id === 'r0' && calls.length === 3, `a past call comes from the year back (${calls.map(e => e.id).join()})`);
+  check(note === '', 'a contract with no start date before the year back has no note');
+  check(pageContractCalls({ ...k, startDate: '2025-06-01' }, year, page, today, '2025-12-11').note === 'Calls before Dec 11, 2025 are not listed.',
+    'a contract that began before the year back says its older calls are not listed');
+  check(pageContractCalls({ ...k, startDate: '2026-01-05' }, year, page, today, '2025-12-11').note === '', 'one that began inside it does not');
   check(/const events = useMemo\(\(\) => yearEvents\.filter\(e => e\.date >= today\), \[yearEvents, today\]\);/.test(app),
     'the calls, parts and requests still read the calendar from today only, the memberPart guard\'s window');
 }
@@ -535,10 +569,13 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     { kind: 'part', eventId: 'a4', status: 'approved' },
   ];
   check(timeOffOn('a1', reqs) === 'asked', 'a request waiting: asked');
-  check(timeOffOn('a2', reqs) === 'approved', 'the office said yes: approved');
+  check(timeOffOn('a2', reqs) === 'approved' && timeOffOn('a2', reqs, ['a2']) === 'approved', 'the office said yes to their request: approved, with or without the mark');
   check(timeOffOn('a3', reqs) === '', 'declined: the call offers the button again');
   check(timeOffOn('a4', reqs) === '', 'a part request is not time off');
-  check(timeOffOn('a5', reqs, ['a5']) === 'approved' && timeOffOn('a1', reqs, ['a1']) === 'approved', 'an Excused mark on the roll (memberHome) is approved, with or without a request');
+  check(timeOffOn('a5', reqs, ['a5']) === 'excused', 'an Excused mark with no request (a director\'s mark, a concert too) says Excused, never approved');
+  check(timeOffOn('a1', reqs, ['a1']) === 'excused' && timeOffOn('a3', reqs, ['a3']) === 'excused', 'a mark over a waiting or declined request says Excused');
+  check(TIME_OFF_WORDS.approved === 'Time off approved' && TIME_OFF_WORDS.excused === 'Excused' && TIME_OFF_WORDS.asked === 'Asked for time off', 'the words on a call');
+  check(/\{TIME_OFF_WORDS\[state\]\}/.test(app), 'the call shows those words');
   check(timeOffOn('a5', reqs) === '', 'nothing asked: nothing shown');
   check(offersTimeOff(ev('t', '2026-12-12'), '2026-12-11') && !offersTimeOff(ev('t', '2026-12-11'), '2026-12-11'), 'the button is on coming calls, not on the day (the phone line is)');
   check(!offersTimeOff(satOff, '2026-12-01'), 'not on a cancelled call');
