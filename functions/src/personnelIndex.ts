@@ -15,6 +15,8 @@
  *                   projection (src/shared/memberView.ts).
  *   memberPart      one of a player's own parts, as bytes (memberPart.ts):
  *                   Storage members/parts/** is staff-only (#parts-guard).
+ *   memberContractAccept  a player accepts their own Sent contract
+ *                   (memberContractAccept.ts, #contract-accept).
  *   memberMailSend / memberMailStatus / officeMessageSent / memberRequestFiled
  *                   tracked broadcasts, their delivery status, the office
  *                   threads, and the office's alert when a player writes or
@@ -44,6 +46,7 @@ import { callerAddress, completeSetup, requestSetup, staffSendLink, type Request
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { memberView } from '../../src/shared/memberView.ts';
 import { servePart } from './memberPart.ts';
+import { acceptContract } from './memberContractAccept.ts';
 
 // index.ts calls initializeApp() as it loads; re-exporting from it does that.
 export { bindGoogle } from './index.ts';
@@ -281,6 +284,36 @@ export const memberPart = https.onRequest(async (req, res) => {
     res.status(200).type('application/pdf').send(answer.bytes);
   } catch (err) {
     console.error('memberPart failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
+    refuse(500, 'That did not work on our side. Try again in a moment.');
+  }
+});
+
+/**
+ * A signed-in player accepts one of their own contracts (#contract-accept).
+ * POST JSON { contractId, seen }, Bearer token. The same member test as
+ * memberHome; the person is the entry's `personnelId` and the address is the
+ * sign-in's, never anything the caller sends. acceptContract
+ * (memberContractAccept.ts) signs it in one transaction, only while it is
+ * theirs, Sent, with an agreement, and reads as `seen` says it did. Answers
+ * { ok: true, signedAt }, or { ok: false, message } (409: it changed).
+ */
+export const memberContractAccept = https.onRequest(async (req, res) => {
+  if (cors(req, res, 'Content-Type, Authorization')) return;
+  const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
+  if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
+  if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
+  const idToken = bearer(req);
+  if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
+  const member = await getAuth().verifyIdToken(idToken).then(d => memberFromToken(d, loadDirector)).catch(() => null);
+  if (!member) { refuse(401, 'Sign in again, then try.'); return; }
+  const personnelId = member.director.personnelId;
+  if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
+  try {
+    const answer = await acceptContract(getFirestore(), personnelId, member.email, req.body);
+    if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
+    res.status(200).json({ ok: true, signedAt: answer.signedAt });
+  } catch (err) {
+    console.error('memberContractAccept failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
     refuse(500, 'That did not work on our side. Try again in a moment.');
   }
 });

@@ -7,7 +7,8 @@
  * ended earlier today drops off; parts and requests get live calls only; a
  * moved call says what it was, and only what changed (a time or room that was
  * blank says so); a time is labelled when there is a call time; and a contract
- * says nothing about pay until it is signed.
+ * says nothing about pay until it is signed. A Sent contract with its
+ * agreement is accepted on the page (#contract-accept); one without says so.
  */
 import { readFileSync } from 'node:fs';
 import { callPlan, callTimes, contractWords, isChanged, wasLine } from './playerPage';
@@ -76,9 +77,19 @@ check(!isChanged(fri), 'an untouched call is not marked');
 // ── Contract: nothing about pay until signed ──
 const k = (status: Contract['status'], more: Partial<Contract> = {}) =>
   ({ id: 'c1', personnelId: 'p', status, position: 'Flute 2', baseRateCents: 40000, baseRateBasis: 'flat', ...more }) as unknown as Contract;
-const sent = contractWords(k('Sent'), []);
-check(sent.pill === 'Sent to you' && sent.line === 'Sent by the office. They will tell you how to sign.', 'a Sent contract says the office will say how to sign');
-check(!/paid/i.test(sent.line) && !/paid/i.test(sent.pill), 'a Sent contract says nothing about being paid');
+const sent = contractWords(k('Sent', { termsText: 'The agreement.' }), []);
+check(sent.pill === 'Sent to you' && sent.line === 'Read the agreement below, then tap “I accept” to sign it.', 'a Sent contract with its agreement asks them to read it and accept');
+check(!/paid/i.test(sent.line) && !/paid/i.test(sent.pill) && !sent.note, 'a Sent contract says nothing about being paid');
+for (const termsText of [undefined, '', '  \n ']) {
+  const bare = contractWords(k('Sent', { termsText }), []);
+  check(bare.line.startsWith('The office has not attached the agreement yet.') && !/accept/i.test(bare.line), `a Sent contract with no agreement says so, and offers nothing to accept (${JSON.stringify(termsText)})`);
+}
+const at = new Date(2026, 11, 10, 15, 30).getTime();
+const accepted = contractWords(k('Signed', { signedAt: at }), []);
+check(accepted.note === 'You accepted it on December 10, 2026. The office will sign it too.', `signed, waiting on the office: when they accepted, and what comes next (${accepted.note})`);
+check(contractWords(k('Signed'), []).note === 'You accepted it. The office will sign it too.', 'no date stored: no date invented');
+check(!contractWords(k('Countersigned', { signedAt: at }), []).note, 'signed by both: nothing left to wait for');
+check(![contractWords(k('Sent', { termsText: 'x' }), []), accepted].some(w => /countersign/i.test(`${w.line} ${w.note ?? ''}`)), 'the office word "countersign" is not shown to a player');
 check(contractWords(k('Signed'), []).line === 'Not paid yet', 'signed, nothing paid');
 check(contractWords(k('Signed'), [{ amountCents: 10000 }]).line === 'Paid $100.00 of $400.00', `signed, part paid (${contractWords(k('Signed'), [{ amountCents: 10000 }]).line})`);
 check(contractWords(k('Countersigned'), [{ amountCents: 40000 }]).line === 'Paid in full: $400.00', 'paid in full');
@@ -92,6 +103,13 @@ check(contractWords(k('Void'), []).line.startsWith('Replaced'), 'a void contract
 // contract also calls the player to that concert's rehearsals and dress ──
 const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
 check(/calledIds\(contracts, e, events\)/.test(app), 'MemberApp passes the events to calledIds (rehearsals of a concert-only contract)');
+
+// ── "I accept" (#contract-accept): the page sends what it showed, and a
+// contract the office changed meanwhile is shown again, not signed ──
+check(/endpoint\('memberContractAccept'\)/.test(app) && /seen: termsSeen\(c as unknown as Record<string, unknown>\)/.test(app), 'the page sends the terms it showed (termsSeen) to memberContractAccept');
+check(/if \(res\.status === 409\) reload\(\);/.test(app), 'a 409 (the office changed it) reloads the contract');
+check(/resolveContractTokens\(c\.termsText, c, ORG\.orgFullName\)/.test(app), 'the agreement is the office\'s own text with its figures filled in');
+check(/disabled=\{!!preview/.test(app), 'the staff Musician view cannot accept for a player');
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');

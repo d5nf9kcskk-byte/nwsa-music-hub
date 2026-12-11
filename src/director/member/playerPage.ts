@@ -1,4 +1,4 @@
-import { formatDate, formatTime, formatTimeRange } from '../utils';
+import { formatDate, formatTime, formatTimeRange, toDateStr } from '../utils';
 import { contractTotalCents, formatCents, paidCents, payState } from '../personnel/contractMoney';
 import type { CalendarEvent, Contract, Payment } from '../types';
 
@@ -57,21 +57,28 @@ export function wasLine(e: CalendarEvent): string {
 /** A call still on that the office changed: a note, or a different day, time or place. */
 export const isChanged = (e: CalendarEvent) => !isCancelled(e) && (!!e.changeNote?.trim() || !!wasLine(e));
 
-/** The contract card's pill and its one line about money. A player sees only
- *  Sent, Signed, Countersigned and Void (memberView.ts). Nothing about being
- *  paid until it is signed: the player cannot sign in the Hub, and "Paid once
- *  it is signed" read as a step they were missing. */
-export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents'>[]): { pill: string; line: string } {
+/** The contract card's pill, its one line, and (signed, not yet by the
+ *  office) when they accepted. A player sees only Sent, Signed, Countersigned
+ *  and Void (memberView.ts). A Sent contract with its agreement attached is
+ *  accepted on the page itself (#contract-accept); one without says so
+ *  honestly. Nothing about being paid until it is signed: "Paid once it is
+ *  signed" read as a step they were missing. */
+export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents'>[]): { pill: string; line: string; note?: string } {
   if (c.status === 'Void') return { pill: 'Void', line: 'Replaced; nothing is owed on this one.' };
   if (c.status !== 'Signed' && c.status !== 'Countersigned') {
-    return { pill: 'Sent to you', line: 'Sent by the office. They will tell you how to sign.' };
+    return c.termsText?.trim()
+      ? { pill: 'Sent to you', line: 'Read the agreement below, then tap “I accept” to sign it.' }
+      : { pill: 'Sent to you', line: 'The office has not attached the agreement yet. They will let you know when it is ready to sign.' };
   }
   const pill = c.status === 'Countersigned' ? 'Signed by both' : 'Signed';
+  const note = c.status === 'Signed'
+    ? `You accepted it${c.signedAt ? ` on ${formatDate(toDateStr(new Date(c.signedAt)), { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}. The office will sign it too.`
+    : undefined;
   const paid = paidCents(payments);
   const total = contractTotalCents(c);
   // payState is null for a signed contract only when its total is unknown.
   const state = payState(c, payments);
-  if (state === 'paid') return { pill, line: `Paid in full: ${formatCents(paid)}` };
-  if (state === 'part' && total != null) return { pill, line: `Paid ${formatCents(paid)} of ${formatCents(total)}` };
-  return { pill, line: paid > 0 ? `Paid ${formatCents(paid)} so far` : 'Not paid yet' };
+  if (state === 'paid') return { pill, note, line: `Paid in full: ${formatCents(paid)}` };
+  if (state === 'part' && total != null) return { pill, note, line: `Paid ${formatCents(paid)} of ${formatCents(total)}` };
+  return { pill, note, line: paid > 0 ? `Paid ${formatCents(paid)} so far` : 'Not paid yet' };
 }

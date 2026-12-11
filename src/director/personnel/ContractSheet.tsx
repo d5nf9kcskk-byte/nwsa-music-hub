@@ -152,6 +152,10 @@ function CompensationTable({ contract: c }: { contract: Contract }) {
   );
 }
 
+/** Beside the signature when the player accepted it themselves in the Hub
+ *  (`acceptedBy`, #contract-accept). Their address is not shown. */
+const ACCEPTED_IN_HUB = 'Accepted by the player in the Hub';
+
 /** The printable one-page agreement (the signup-sheet pattern). Exported
  *  so tooling can render it headlessly (react-dom/server) and check the
  *  arithmetic and token resolution on the printed page. */
@@ -190,7 +194,7 @@ export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
           <span className="signup-sheet-sig">{c.signature ?? ' '}</span>
           <span className="signup-sheet-cap">
             {c.signature
-              ? `Signature (typed) · ${new Date(c.signedAt ?? 0).toLocaleString()}`
+              ? `${c.acceptedBy ? ACCEPTED_IN_HUB : 'Signature (typed)'} · ${new Date(c.signedAt ?? 0).toLocaleString()}`
               : 'Signature · date'}
           </span>
         </div>
@@ -333,7 +337,7 @@ export function ContractSheet({
             {c.signature ? (
               <div className="dir-signup-answer">
                 <div className="dir-signup-sig">{c.signature}</div>
-                <div className="dir-field-hint">Signed (typed) · {new Date(c.signedAt ?? 0).toLocaleString()}</div>
+                <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : 'Signed (typed)'} · {new Date(c.signedAt ?? 0).toLocaleString()}</div>
               </div>
             ) : editable ? (
               <>

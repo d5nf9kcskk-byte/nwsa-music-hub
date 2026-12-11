@@ -1969,6 +1969,13 @@ export interface Contract {
   /** Typed full name = the signature, matching the SignupResponse pattern. */
   signature?: string;
   signedAt?: number;
+  /**
+   * Set when the player accepted it themselves in the Hub (#contract-accept):
+   * the sign-in address that accepted. Written only by the
+   * memberContractAccept function; firestore.rules refuses it from every
+   * client. Absent = the office recorded the signature (or none yet).
+   */
+  acceptedBy?: string;
   /** Who countersigned for the organization, and when. */
   countersignedBy?: string;
   countersignedAt?: number;

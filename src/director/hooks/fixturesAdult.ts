@@ -331,6 +331,17 @@ export const FIXTURE_CONTRACTS: Contract[] = __ORG_PERSONNEL__ && import.meta.en
     lineItems: [{ ...LINE_ITEMS['fx-p17'], quantity: 3 }],
     notes: 'Replaced when the dress rehearsal was added: three services became four.',
   },
+  // The second flute's spring offer, still waiting on them, so the player
+  // home (`?role=member`) shows an agreement and "I accept" (#contract-accept).
+  // Months out, so it calls them to nothing on the fixture calendar.
+  {
+    ...engagement('fx-p02', 'Sent'), id: 'fx-c-fx-p02-spring', createdAt: ago(2),
+    category: 'chair', position: 'Section', section: 'Flute', seat: 2, ensembleIds: ['orchestra'],
+    season: 'Spring 2027', startDate: day(90), endDate: day(110),
+    baseRateCents: 11000, baseRateBasis: 'per-service', baseRateQuantity: 6,
+    lineItems: [{ ...LINE_ITEMS['fx-p02'], quantity: 6 }],
+    templateId: 'fx-tmpl-chair', templateVersion: 1,
+  },
 ] : [];
 
 /** The concert link (docs/aiso-personnel-screen.md): sections in the order a
