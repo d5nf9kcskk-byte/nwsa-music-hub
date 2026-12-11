@@ -3,6 +3,8 @@ import { signInWithPopup, GoogleAuthProvider } from 'firebase/auth';
 import { auth } from '../firebaseAuth';
 import { ORG } from '../../org';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 // ponytail: hardcoded NWSA fallback until we know the Firebase SA
 // client_email; Connect still works without share — cron skips unshared
@@ -10,7 +12,9 @@ const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 // Console → Project settings → Service accounts).
 const SERVICE_ACCOUNT_EMAIL =
   import.meta.env.VITE_FIREBASE_SERVICE_ACCOUNT_EMAIL
-  || 'firebase-adminsdk@nwsa-hub.iam.gserviceaccount.com';
+  // The school's own address; a personnel build carries none (no Drive
+  // folders to share there).
+  || (__ORG_PERSONNEL__ ? '' : 'firebase-adminsdk@nwsa-hub.iam.gserviceaccount.com');
 
 interface DriveState {
   connected: boolean;

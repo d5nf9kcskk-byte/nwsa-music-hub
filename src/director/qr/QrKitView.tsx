@@ -126,9 +126,10 @@ const QR_PRINT_CSS = `
 function HomeScreenStep() {
   return (
     <div className="dir-qr-a2hs">
-      <strong>Step 1: put it on your Home Screen</strong>
-      iPhone: Safari → Share → Add to Home Screen. Android: Chrome → ⋮ → Install app.
-      It opens like an app and still works when the signal drops.
+      <strong>{__ORG_PERSONNEL__ ? 'Put it on your Home Screen' : 'Step 1: put it on your Home Screen'}</strong>
+      {__ORG_PERSONNEL__
+        ? 'iPhone: open it in Safari, tap Share, then Add to Home Screen. Android: open it in Chrome, tap the menu, then Install app. It opens like an app and still works when the signal drops.'
+        : 'iPhone: Safari → Share → Add to Home Screen. Android: Chrome → ⋮ → Install app. It opens like an app and still works when the signal drops.'}
     </div>
   );
 }
@@ -146,11 +147,11 @@ function LaunchPosterPage() {
       </h2>
       <p className="dir-qr-launch-tag">
         {__ORG_PERSONNEL__
-          ? 'Schedules, parts, concerts & announcements — one place for every member of the orchestra.'
+          ? 'Schedules, parts, concerts and announcements in one place, for every player in the orchestra.'
           : 'Schedules, parts, concerts & announcements — one place for every music student and family.'}
       </p>
       <div className="dir-qr-launch-qr" dangerouslySetInnerHTML={{ __html: svg }} />
-      <p className="dir-qr-launch-scan">Scan to open</p>
+      <p className="dir-qr-launch-scan">{__ORG_PERSONNEL__ ? 'Scan, then sign in' : 'Scan to open'}</p>
       <HomeScreenStep />
       <div className="dir-qr-launch-spacer" aria-hidden="true" />
       <div className="dir-qr-launch-cta">
@@ -194,7 +195,7 @@ function SlipsPage({ ensemble }: { ensemble: Ensemble }) {
             <div className="dir-qr-slip-code" dangerouslySetInnerHTML={{ __html: svg }} />
             <div className="dir-qr-slip-info">
               <div className="dir-qr-slip-name">{ensemble.name}</div>
-              <div className="dir-qr-slip-sub">Scan for schedule, parts &amp; announcements</div>
+              <div className="dir-qr-slip-sub">{__ORG_PERSONNEL__ ? 'Scan for schedules, parts & announcements' : 'Scan for schedule, parts & announcements'}</div>
               <div className="dir-qr-slip-url">{SHORT_HOST}{vanity ?? ''}</div>
             </div>
           </div>
@@ -225,7 +226,7 @@ export function QrKitView({ onClose }: { onClose?: () => void }) {
     if (!w || !body) { window.print(); return; }
     w.document.write(
       '<!doctype html><html><head><meta charset="utf-8">'
-      + `<title>${ORG.appName} — QR kit</title>`
+      + (__ORG_PERSONNEL__ ? `<title>${ORG.appName} QR kit</title>` : `<title>${ORG.appName} — QR kit</title>`)
       + `<style>${QR_PRINT_CSS}</style></head><body>${body}</body></html>`,
     );
     w.document.close();
@@ -293,7 +294,7 @@ export function QrKitView({ onClose }: { onClose?: () => void }) {
             <Fragment key={e.id}>
               <PosterPage
                 name={e.name}
-                tagline="Scan for schedule, parts & announcements"
+                tagline={__ORG_PERSONNEL__ ? 'Scan for schedules, parts & announcements' : 'Scan for schedule, parts & announcements'}
                 url={`${SITE_URL}ensemble/${e.id}`}
                 urlLabel={`${SHORT_HOST}${vanityPathFor(e.name) ?? ''}`}
                 accent={ensembleColor(e)}

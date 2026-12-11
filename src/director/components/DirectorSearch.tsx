@@ -166,7 +166,8 @@ function withPeople(groups: ResultGroup[], people: Personnel[] | undefined, q: s
     items: persons.map(p => ({
       key: `per-${p.id}`,
       label: p.preferredName ? `${p.name} “${p.preferredName}”` : p.name,
-      sub: [p.instrument, p.section, p.status === 'SubList' ? 'Sub list' : p.status === 'Inactive' ? 'Archived' : undefined]
+      // "Flute · Flute" said nothing: a section named for the instrument is left out.
+      sub: [p.instrument, p.section?.toLowerCase() === p.instrument?.toLowerCase() ? undefined : p.section, p.status === 'SubList' ? 'Sub list' : p.status === 'Inactive' ? 'Archived' : undefined]
         .filter(Boolean).join(' · '),
       onSelect: () => { onOpen(p.id); onClose(); },
     })),

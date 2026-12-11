@@ -86,9 +86,12 @@ export function scopedLoginRole(d: RoleDoc): ScopedRole | null {
   return d && !isAdmin(d) ? scopedRolesOf(d)[0] ?? null : null;
 }
 
-/** "Admin · Librarian" for the Admins list. */
+/** "Personnel · Librarian" for the Admins list. `base` is the school's own
+ *  role words, which leave a blank where a scoped role sits; an Admin or the
+ *  Owner already holds both scoped levels, so only their own word shows. */
 export function scopedRoleLabels(d: RoleDoc, base: string): string {
-  return [base, ...scopedRolesOf(d).map(r => SCOPED_ROLE_LABEL[r])].filter(Boolean).join(' · ');
+  const scoped = d && isAdmin(d) ? [] : scopedRolesOf(d).map(r => SCOPED_ROLE_LABEL[r]);
+  return [...base.split(' · '), ...scoped].filter(Boolean).join(' · ');
 }
 
 /** The panel badge: "Office" for an Admin and anyone not limited to a

@@ -97,7 +97,7 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
   const lastCancelTap = useRef(0);
   const onCancelTap = useCallback(() => {
     const now = Date.now();
-    if (now - lastCancelTap.current < 500) show(cancelledNotPersonalLine(getLang()));
+    if (!__ORG_PERSONNEL__ && now - lastCancelTap.current < 500) show(cancelledNotPersonalLine(getLang()));
     lastCancelTap.current = now;
   }, [show]);
   // The concert card's "Part books" link lands on /event/<id>#part-books
@@ -175,7 +175,9 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
         <div className="pub-event-side">
           {event.type === 'Concert' && <ConcertDaySheet event={event} ensembleName={primaryEnsembleName} />}
           {event.type !== 'Concert' && (
-            <div className="pub-daysheet pub-event-desktop-side">
+            // Personnel builds show it at every width: on a phone it is the
+            // only place a rehearsal's address and directions appear.
+            <div className={__ORG_PERSONNEL__ ? 'pub-daysheet' : 'pub-daysheet pub-event-desktop-side'}>
               <div className="pub-daysheet-head">{t('event.when')}</div>
               <div className="pub-daysheet-rows">
                 <div className="pub-daysheet-row">
@@ -211,7 +213,8 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
         </div>
 
         <div className="pub-event-main">
-          <PubEventCard event={event} ensembleMap={ensembleMap} piecesById={piecesById} showNotes detailLink={false} />
+          {/* Personnel builds print the notes once, under Notes & directions. */}
+          <PubEventCard event={event} ensembleMap={ensembleMap} piecesById={piecesById} showNotes={!__ORG_PERSONNEL__} detailLink={false} />
 
           {/* One PDF per player with the whole program (#part-books). */}
           {!cancelled && hasPartBooks(event) && <PartBooks event={event} />}

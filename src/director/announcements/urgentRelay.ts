@@ -7,6 +7,9 @@ import { ORG } from '../../org';
 import { useAnnouncements, useMinuteTick } from '../hooks/useAnnouncements';
 import type { Announcement } from '../types';
 
+// Build-time literal (vite.config.ts `define`).
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * Urgent-announcement relay plumbing (#21 + scheduled posts): the app writes a
  * notifyQueue entry, an external Power Automate flow posts it to Teams /
@@ -30,7 +33,8 @@ import type { Announcement } from '../types';
 export async function queueUrgentRelay(
   a: Pick<Announcement, 'id' | 'title' | 'body' | 'ensembleId' | 'links'>,
 ) {
-  if (!db) return;
+  // A personnel org has no relay reading the queue.
+  if (__ORG_PERSONNEL__ || !db) return;
   const ref = doc(db, 'notifyQueue', `ann-${a.id}`);
   // Never overwrite: if the entry exists (processed or not), the relay for
   // this announcement is already in flight — re-writing would reset
@@ -83,7 +87,7 @@ export function useUrgentRelaySweep(enabled: boolean) {
   const now = useMinuteTick();
 
   useEffect(() => {
-    if (!enabled || !db) return;
+    if (__ORG_PERSONNEL__ || !enabled || !db) return;
     for (const a of announcements) {
       if (a.priority !== 'urgent' || !a.publishAt || a.publishAt > now || a.relayQueuedAt) continue;
       const stale = (a.expiresOn && a.expiresOn < todayStr()) || now - a.publishAt > RELAY_GRACE_MS;

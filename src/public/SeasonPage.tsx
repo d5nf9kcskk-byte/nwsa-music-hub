@@ -60,7 +60,12 @@ export function SeasonPage() {
         }
       />
       <p className="pub-season-intro">
-        <span className="pub-season-intro-screen">{t('season.intro')}</span>
+        {/* Personnel builds name the orchestra on paper (personnelLook.css
+            shows .pub-season-org in print only). */}
+        {__ORG_PERSONNEL__ ? <>
+          <span className="pub-season-org">{ORG.brandName}</span>
+          <span className="pub-season-intro-screen">{t('season.intro')}</span>
+        </> : <span className="pub-season-intro-screen">{t('season.intro')}</span>}
         {filter && (
           <span className="pub-season-filter-note">
             {' '}{t('season.showingOnly', { name: ensembleDisplayName(concertEnsembles.find(e => e.id === filter)) || '—' })}
