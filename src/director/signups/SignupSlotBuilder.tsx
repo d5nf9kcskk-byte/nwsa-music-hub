@@ -329,7 +329,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
             hold auditions on a teacher planning day, and this screen does not
             get to overrule them. Same posture as a lesson conflict: say it
             plainly, let them decide. */}
-        {pickedClosures.length > 0 && (
+        {!__ORG_PERSONNEL__ && pickedClosures.length > 0 && (
           <div className="dir-signup-slot-nl-warn">
             {pickedClosures.length === 1
               ? `${fmtClosure(pickedClosures[0])} is an MDCPS no-school day.`
@@ -353,8 +353,8 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
               // is that a closure is invisible on a bare grid of numbers, and
               // colour alone reaches neither a screen reader nor a phone in
               // sunlight.
-              title={isOpenDay(d) ? undefined : 'MDCPS no-school day'}
-              aria-label={isOpenDay(d) ? undefined : `${fmtClosure(d)} — MDCPS no-school day`}
+              title={__ORG_PERSONNEL__ || isOpenDay(d) ? undefined : 'MDCPS no-school day'}
+              aria-label={__ORG_PERSONNEL__ || isOpenDay(d) ? undefined : `${fmtClosure(d)} — MDCPS no-school day`}
             >
               <span className="dir-cal-day">{parseDate(d).getDate()}</span>
             </button>
@@ -394,7 +394,7 @@ export function SignupSlotBuilder({ slotDefs, manualDraft, optionGrades, bookedI
           {/* The slots already saved that fall on a closure. The calendar
               warning above only catches the NEXT mistake; this catches the one
               a form is carrying right now, which is the one students book. */}
-          {savedClosures.length > 0 && (
+          {!__ORG_PERSONNEL__ && savedClosures.length > 0 && (
             <div className="dir-signup-slot-nl-warn">
               This form already offers times on {savedClosures.length === 1 ? 'an' : ''} MDCPS
               no-school {savedClosures.length === 1 ? 'day' : 'days'}:{' '}

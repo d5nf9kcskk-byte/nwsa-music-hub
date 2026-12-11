@@ -871,7 +871,7 @@ export default function DirectorApp() {
           <NoteBurst cheer={logoCheer || panelCheer} />
 
           {qrOpen && <QrKitView onClose={() => setQrOpen(false)} />}
-          {pushOpen && <PushAlertsPanel onClose={() => setPushOpen(false)} />}
+          {!__ORG_PERSONNEL__ && pushOpen && <PushAlertsPanel onClose={() => setPushOpen(false)} />}
 
           <DirectorSearch
             open={searchOpen}

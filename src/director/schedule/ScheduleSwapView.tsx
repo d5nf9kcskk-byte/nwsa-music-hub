@@ -270,7 +270,10 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
    * cancel, whether or not both campuses are represented — the missing
    * campus is itself worth noticing.
    */
+  // A personnel build follows no school calendar (academicCalendars.ts), so
+  // there is never a split to name, and the school's names stay out of it.
   const closureHint = useMemo(() => {
+    if (__ORG_PERSONNEL__) return null;
     const shut = splitClosure(date);
     if (!shut || (dayEvents.length === 0 && dayLessons.length === 0)) return null;
     const open: Campus = shut === 'mdcps' ? 'mdc' : 'mdcps';
@@ -567,7 +570,7 @@ export function ScheduleSwapView({ initialDate, closing = false, onNavigate }: {
         )}
 
         {closureHint && <div className="dir-att-summary" style={{ borderRadius: 10 }}>{closureHint}</div>}
-        {strandedLessons.length > 0 && (
+        {!__ORG_PERSONNEL__ && strandedLessons.length > 0 && (
           <div className="dir-sc-error">
             ⚠ {strandedLessons.length} private lesson{strandedLessons.length === 1 ? '' : 's'}{' '}
             {strandedLessons.length === 1 ? 'is' : 'are'} still on the calendar for a day
@@ -1206,7 +1209,7 @@ function PlanReviewSheet({ action, planned, dayEvents, labelOf, combineLabelOf, 
               Pull-outs stay keyed to ensemble + date, so they still apply — adjust the lesson if it no longer fits.
             </div>
           )}
-          {action.kind === 'cancelDay' && action.campus && untouched.length > 0 && (
+          {!__ORG_PERSONNEL__ && action.kind === 'cancelDay' && action.campus && untouched.length > 0 && (
             <div className="dir-field-hint">
               Still meeting: {untouched.map(labelOf).join(', ')} —{' '}
               {CAMPUS_FULL_NAME[action.campus === 'mdcps' ? 'mdc' : 'mdcps']} runs its own

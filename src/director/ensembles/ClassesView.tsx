@@ -13,6 +13,8 @@ import { MASTERCLASS_SECTIONS } from '../masterclassSections';
 import { ORG } from '../../org';
 import type { DirNavigate } from '../types-nav';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * All Classes — high-school classes only (#classes, #college). College
  * dual-enrollment courses live on the College tab.
@@ -116,7 +118,7 @@ export function ClassesView({ onNavigate }: { onNavigate: DirNavigate }) {
 
         {classes.length === 0 ? (
           <div className="dir-empty-inline">
-            No classes yet — tap <strong>New Class</strong> to create one, or use the setup buttons for NWSA theory, choir, and string master classes.
+            No classes yet — tap <strong>New Class</strong>{__ORG_PERSONNEL__ ? ' to create one.' : ' to create one, or use the setup buttons for NWSA theory, choir, and string master classes.'}
           </div>
         ) : (
           classes.map(e => {

@@ -180,7 +180,7 @@ export function IcsImport({ onClose }: Props) {
                     inputMode="url"
                     spellCheck={false}
                   />
-                  <div className="dir-contact-note">MDC/MDCPS calendars: go to calendar.google.com → Other Calendars → ⋮ → Settings → copy "Public address in iCal format"</div>
+                  <div className="dir-contact-note">{__ORG_PERSONNEL__ ? 'A Google calendar: go to calendar.google.com → ⋮ beside the calendar → Settings → copy "Public address in iCal format"' : 'MDC/MDCPS calendars: go to calendar.google.com → Other Calendars → ⋮ → Settings → copy "Public address in iCal format"'}</div>
                 </div>
               ) : (
                 <div className="dir-field">
