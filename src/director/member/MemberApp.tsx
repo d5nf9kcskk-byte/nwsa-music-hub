@@ -3,6 +3,7 @@ import '../uiUpdates.css';
 import '../dirShell.css';
 import '../hub2Staff.css'; // the look's staff rules, which the page had from the staff app before it loaded alone
 import '../personnel/personnel.css';
+import './memberScale.css';
 import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';

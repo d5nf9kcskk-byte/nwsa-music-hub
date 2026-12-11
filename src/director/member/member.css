@@ -25,33 +25,12 @@
 ═══════════════════════════════════════════════════════════════ */
 
 /* ═══ One type scale, in the phone's own text size (Dec 2026) ═══
-   Every size on this page is one of these, and none is a fixed pixel count,
-   so a player's Larger Text setting reaches the whole page with no control of
-   our own. Elsewhere base.css pins the root at 16px; here it is the
-   browser's own size (100%), and on an iPhone it is Dynamic Type
-   (-apple-system-body, 17px at the phone's default), with the unit scaled
-   back by 16/17 so the default looks exactly as before. The gate is iOS
-   only: a Mac's -apple-system-body is 13px. One set of corners too: 12px
-   for a box inside a panel, a pill for a button or a chip, and the look's own
-   radius for panels. The concert-night card keeps its own sizes
-   (Grant's pick), in the same unit. playerPage.selfcheck.ts pins that no
-   other font size or corner comes back. */
-:root:has(.dir-member) { font-size: 100%; }
-.dir-member {
-  --m-rem: 1rem;
-  --m-11: calc(var(--m-rem) * 11 / 16);
-  --m-13: calc(var(--m-rem) * 13 / 16);
-  --m-15: calc(var(--m-rem) * 15 / 16);
-  --m-16: var(--m-rem);
-  --m-18: calc(var(--m-rem) * 18 / 16);
-  --m-22: calc(var(--m-rem) * 22 / 16);
-  --m-32: calc(var(--m-rem) * 2);
-  --m-box: 12px;
-}
-@supports (font: -apple-system-body) and (-webkit-touch-callout: default) {
-  :root:has(.dir-member) { font: -apple-system-body; }
-  .dir-member { --m-rem: calc(1rem * 16 / 17); }
-}
+   The root gate and the --m-* sizes live in memberScale.css, shared with the
+   sign-in screen. Every size on this page is one of them, and none is a fixed
+   pixel count. One set of corners too: 12px for a box inside a panel, a pill
+   for a button or a chip, and the look's own radius for panels. The
+   concert-night card keeps its own sizes (Grant's pick), in the same unit.
+   playerPage.selfcheck.ts pins that no other font size or corner comes back. */
 
 /* Shared pieces this page shows, on the same scale. */
 .dir-member .dir-header-title { font-size: var(--m-18); }

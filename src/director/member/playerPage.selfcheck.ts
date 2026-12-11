@@ -413,7 +413,7 @@ check(!/\{__ORG_PERSONNEL__ &&/.test(crash), 'no {__ORG_PERSONNEL__ && …} chil
 // An iPhone zooms the page when a text box under 16px is tapped.
 check(/\.dir-member-main :is\(input, select, textarea\) \{ font-size: max\(16px, var\(--m-16\)\); \}/.test(css), 'player page text boxes are never under 16px (no iPhone zoom)');
 const signIn = readFileSync(new URL('../components/MemberSignIn.tsx', import.meta.url), 'utf8');
-check(/const box: React\.CSSProperties = \{ fontSize: 16 \}/.test(signIn)
+check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\)' \}/.test(signIn)
   && (signIn.match(/<input className="dir-input"/g) ?? []).length === (signIn.match(/<input className="dir-input" style=\{box\}/g) ?? []).length,
   'every sign-in text box is 16px (no iPhone zoom)');
 // ── Forms: only what a player can fill in, soonest deadline first ──
@@ -442,10 +442,17 @@ check(/const box: React\.CSSProperties = \{ fontSize: 16 \}/.test(signIn)
 // (Larger Text and the AISO-only screens' sizes, Dec 2026) ──
 {
   const bare = css.replace(/\/\*[^]*?\*\//g, '');
-  check(/:root:has\(\.dir-member\) \{ font-size: 100%; \}/.test(bare), 'the player page reads the browser\'s own text size (root 100%, not base.css\'s 16px)');
-  check(/@supports \(font: -apple-system-body\) and \(-webkit-touch-callout: default\) \{\s*:root:has\(\.dir-member\) \{ font: -apple-system-body; \}\s*\.dir-member \{ --m-rem: calc\(1rem \* 16 \/ 17\); \}/.test(bare),
+  // The gate and the sizes are one sheet, shared by the page and the sign-in
+  // screen before it (which sits outside .dir-member).
+  const scale = readFileSync(new URL('./memberScale.css', import.meta.url), 'utf8').replace(/\/\*[^]*?\*\//g, '');
+  check(/:root:has\(\.dir-member, \.dir-member-auth\) \{ font-size: 100%; \}/.test(scale), 'the player page and its sign-in read the browser\'s own text size (root 100%, not base.css\'s 16px)');
+  check(/@supports \(font: -apple-system-body\) and \(-webkit-touch-callout: default\) \{\s*:root:has\(\.dir-member, \.dir-member-auth\) \{ font: -apple-system-body; \}\s*\.dir-member, \.dir-member-auth \{ --m-rem: calc\(1rem \* 16 \/ 17\); \}/.test(scale),
     'an iPhone reads Dynamic Type, scaled so its default looks as before');
-  const sizes = [...bare.matchAll(/font-size: ([^;}]+)/g)].map(m => m[1].trim());
+  check(/^import '\.\/memberScale\.css';$/m.test(app), 'MemberApp loads the scale');
+  check(/^import '\.\.\/member\/memberScale\.css';$/m.test(signIn) && /<div className="dir-auth dir-member-auth">/.test(signIn),
+    'the sign-in screen loads the scale and carries its class');
+  check(!/fontSize: \d/.test(signIn), 'MemberSignIn.tsx: no fixed pixel font size inline (use a --m- size)');
+  const sizes = [...(bare + scale).matchAll(/font-size: ([^;}]+)/g)].map(m => m[1].trim());
   const odd = sizes.filter(v => !/^var\(--m-(11|13|15|16|18|22|32)\)$/.test(v) && v !== 'max(16px, var(--m-16))'
     && !/^calc\(var\(--m-rem\) \* (12|30|60) \/ 16\)$/.test(v) && v !== '100%');
   check(odd.length === 0, `every font size on the player page is on the scale, in the page's unit (off it: ${odd.join(', ')})`);
