@@ -53,6 +53,23 @@ if (typeof window !== 'undefined') {
   });
 }
 
+/**
+ * Leave the open overlays for another page. Navigate with `replace` when this
+ * returns true: the new page takes the overlays' one history entry, so nothing
+ * pops it when they unmount, and Back returns to the page under them. Moving
+ * with a push instead is undone by that pop, and waiting for the pop never
+ * ends while a page below still holds the entry (Schedule's day page on a
+ * phone, which also pops it when Schedule unmounts). The overlays left
+ * behind are forgotten: Back no longer closes them, and their unmount pushes
+ * and pops nothing.
+ */
+export function leaveOverlays(): boolean {
+  const had = sentinelOn;
+  sentinelOn = false;
+  stack.length = 0;
+  return had;
+}
+
 /** Register an open overlay; returns the matching unregister. */
 export function registerOverlayClose(close: Close): () => void {
   stack.push(close);
