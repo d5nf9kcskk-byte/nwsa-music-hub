@@ -122,6 +122,19 @@ export const ROLL_MARKS: { status: ServiceAttendanceStatus; cls: string }[] = [
 /** A mark that is an exception (not the legacy explicit Present). */
 export const isRollMark = (s?: ServiceAttendanceStatus) => s === 'Late' || s === 'Absent' || s === 'Excused';
 
+/**
+ * The service ids a contract names whose event is gone from the calendar,
+ * so the form can offer to untick them. Only from a calendar that loaded:
+ * while loading, or when the list came back empty (a listener that failed
+ * leaves it empty), none is called deleted, so nothing is unticked by
+ * mistake. The form never drops an id on its own either way.
+ */
+export function deletedServiceIds(eventIds: readonly string[], events: readonly Pick<CalendarEvent, 'id'>[], loading: boolean): string[] {
+  if (loading || events.length === 0) return [];
+  const known = new Set(events.map(e => e.id));
+  return eventIds.filter(id => !known.has(id));
+}
+
 type Timed = Pick<CalendarEvent, 'date' | 'startTime' | 'endTime'>;
 
 /** Services in the order they happen: by date, then start time. */

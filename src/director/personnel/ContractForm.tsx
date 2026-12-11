@@ -14,6 +14,7 @@ import { useEvents } from '../hooks/useEvents';
 import { addDays, todayStr, formatDate, formatTimeRange } from '../utils';
 import { backdropClose } from '../../shared/backdropClose';
 import { contractReachNote } from './concertRoster';
+import { deletedServiceIds } from './personnelOrder';
 
 /**
  * Draft/edit one contract (#personnel) — the working document, editable only
@@ -234,8 +235,9 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
   const { events, loading: eventsLoading } = useEvents();
   const from = addDays(today, -30), to = addDays(today, 400);
   const services = events.filter(e => e.status !== 'Cancelled' && e.ensembleIds.length > 0 && e.date >= from && e.date <= to || form.eventIds.includes(e.id));
-  // Ids this contract names whose event was deleted: listed so they can be unticked.
-  const deleted = eventsLoading ? [] : form.eventIds.filter(id => !events.some(e => e.id === id));
+  // Ids this contract names whose event was deleted: listed so they can be
+  // unticked, and only once the calendar has loaded.
+  const deleted = deletedServiceIds(form.eventIds, events, eventsLoading);
   // Does this draft call its player to anything (#reach)? Asked of the form as
   // it stands, so ticking a service clears it. A warning; Save still works.
   const reach = !eventsLoading && contractReachNote({

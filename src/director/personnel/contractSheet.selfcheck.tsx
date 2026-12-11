@@ -24,7 +24,7 @@ import { PayTab, type PlayerCardProps } from './PlayerCard.tsx';
 import { markPaidQuestion, noPaymentNote, removePaymentQuestion, takesPayment } from './contractMoney.ts';
 import { BLANK, STARTER_TEMPLATES, contractQuestion, dressWording, needsAgreement, resolveContractTokens, signedAtText, termText } from './contractTerms.ts';
 import type { Contract, Payment, Personnel } from '../types.ts';
-import { byScoreSectionSeat, byWhen, defaultService, sectionIsInstrument } from './personnelOrder.ts';
+import { byScoreSectionSeat, byWhen, defaultService, deletedServiceIds, sectionIsInstrument } from './personnelOrder.ts';
 // The sheet stamps the org's own name; resolve the expected text with the
 // same one rather than a literal, so this check is org-agnostic.
 import { ORG } from '../../org/index.ts';
@@ -177,6 +177,15 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   assert(formSrc.includes('...(perUnit ? { quantity: Number(q) } : {}),'), 'a saved per-unit line keeps its count');
   assert(formSrc.includes('aria-label="How many"') && !formSrc.includes('placeholder="×"'), 'the count box is labelled How many');
   assert(!formSrc.includes('window.confirm'), 'the form asks in the page, never with a browser box');
+  // A service whose event is gone can be unticked, but only once the
+  // calendar has loaded: an empty or failed list calls nothing deleted, and
+  // the save keeps every id the form holds.
+  const ev = [{ id: 'a' }, { id: 'b' }];
+  assert(deletedServiceIds(['a', 'x'], ev, false).join() === 'x', 'an id with no event is offered for unticking');
+  assert(deletedServiceIds(['a', 'x'], ev, true).length === 0, 'nothing is called deleted while the calendar loads');
+  assert(deletedServiceIds(['a', 'x'], [], false).length === 0, 'an empty or failed calendar calls nothing deleted');
+  assert(formSrc.includes('const deleted = deletedServiceIds(form.eventIds, events, eventsLoading);'), 'the form asks deletedServiceIds');
+  assert(formSrc.includes('    eventIds: form.eventIds,\n'), 'the save keeps every service id the form holds');
 }
 
 // ── Take Roll opens on the service that is on now ─────────────────────────
@@ -199,6 +208,12 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   const rollSrc = readFileSync(new URL('./ServiceAttendanceSheet.tsx', import.meta.url), 'utf8');
   assert(rollSrc.includes('.sort(byWhen)') && rollSrc.includes('defaultService(services, today, openedAt)'), 'Take Roll sorts by time and opens on the service on now');
   assert(/if \(current === 'Excused'\) setUnexcusing\(/.test(rollSrc), 'a tap on an Excused row asks before it changes the mark');
+  // "Clear it" removes the mark doc; it does not lean on setStatus's toggle,
+  // which would write Excused again if the mark had changed meanwhile.
+  assert(rollSrc.includes("void (asking === 'Excused' ? clearMark(service.id, p.id) : setStatus(service.id, p.id, asking))"), 'Clear it calls clearMark');
+  const hookSrc = readFileSync(new URL('../hooks/useServiceAttendance.ts', import.meta.url), 'utf8');
+  const clearBody = hookSrc.slice(hookSrc.indexOf('async function clearMark('), hookSrc.indexOf('async function setStatus('));
+  assert(clearBody.includes("fxPatch('serviceAttendance', id, null)") && clearBody.includes('deleteDoc(ref)') && !clearBody.includes('setDoc(') && !clearBody.includes('setStatus('), 'clearMark deletes the mark and writes no status');
 }
 
 // ── The player's own printed copy: only what memberHome sends them ───────

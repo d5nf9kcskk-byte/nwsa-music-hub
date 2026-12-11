@@ -89,7 +89,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
   /** A tap that would take away an Excused mark waits here for a yes. */
   const [unexcusing, setUnexcusing] = useState<{ id: string; status: ServiceAttendanceStatus } | null>(null);
 
-  const { records, loading, setStatus } = useServiceAttendance();
+  const { records, loading, setStatus, clearMark } = useServiceAttendance();
   const recordMap = useMemo(
     () => Object.fromEntries(records.filter(r => r.eventId === service?.id && isRollMark(r.status)).map(r => [r.personnelId, r])),
     [records, service],
@@ -213,7 +213,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                             <span className="dir-field-hint">
                               {asking === 'Excused' ? `Clear ${name}’s Excused mark? Unmarked means here.` : `Change ${name} from Excused to ${asking}?`}
                             </span>
-                            <button className="dir-btn dir-btn-primary" onClick={() => { if (service) void setStatus(service.id, p.id, asking); setUnexcusing(null); }}>
+                            <button className="dir-btn dir-btn-primary" onClick={() => { if (service) void (asking === 'Excused' ? clearMark(service.id, p.id) : setStatus(service.id, p.id, asking)); setUnexcusing(null); }}>
                               {asking === 'Excused' ? 'Clear it' : 'Change it'}
                             </button>
                             <button className="dir-tool-btn" onClick={() => setUnexcusing(null)}>Keep Excused</button>
