@@ -37,27 +37,21 @@ export function csvEscape(v: unknown): string {
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-/** A signed amount ("-40.00", "1,200.50"). */
-const PLAIN_NUMBER = /^[+-]?\d[\d,]*(\.\d+)?$/;
-/** A pay handle ("@name") or a phone number ("+44 20 7946 0958"). Letters
- *  only after the @ and no brackets there, digits only after the +, so
- *  neither can call a function. */
-const HANDLE_OR_PHONE = /^(@[\w.-]+|\+[\d ()-]+)$/;
+/** A plain amount ("-40.00", "12"). Minus only: a leading + is how a phone
+ *  number starts ("+15551234567"), and a phone must stay text. */
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
 
 /**
- * csvEscape for files that carry money, pay handles and phone numbers (the
- * personnel exports, a personnel org's form export). The apostrophe there
- * turned an overpaid balance (-40.00) into text that drops out of a column's
- * total, and printed itself in front of every Venmo name and +44 phone in
- * some apps. Those three shapes cannot run anything, so they pass: a number
- * stays bare and is read as a number; a handle or a phone goes in quotes,
- * which an importer that honours quotes keeps as text. Anything else is
- * guarded exactly as csvEscape guards it, so `=HYPERLINK(...)`,
- * `+cmd|...` and `@SUM(A1)` still arrive as text.
+ * csvEscape for files that carry money (the personnel exports, a personnel
+ * org's form export). The apostrophe there turned an overpaid balance
+ * (-40.00) into text that drops out of a column's total. A plain number
+ * cannot run anything, so it goes out bare and is read as a number.
+ * Everything else is guarded exactly as csvEscape guards it: a pay handle
+ * (@name) and a phone (+44 ...) keep the apostrophe, because Excel strips
+ * CSV quotes before it reads a cell, so quoting alone opens them as #NAME?
+ * or an error. `=HYPERLINK(...)`, `+cmd|...` and `@SUM(A1)` stay text too.
  */
 export function csvValueEscape(v: unknown): string {
   const s = v == null ? '' : String(v);
-  if (PLAIN_NUMBER.test(s) && !s.includes(',')) return s;
-  if (PLAIN_NUMBER.test(s) || HANDLE_OR_PHONE.test(s)) return `"${s}"`;
-  return csvEscape(s);
+  return PLAIN_NUMBER.test(s) ? s : csvEscape(s);
 }

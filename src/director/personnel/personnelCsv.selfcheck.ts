@@ -2,8 +2,8 @@
  * Runnable self-check:
  *   npx tsx --tsconfig tsconfig.app.json src/director/personnel/personnelCsv.selfcheck.ts
  * Pins the payroll arithmetic (integer cents to plain dollars), that a name
- * which looks like a formula is neutralized while a number, a pay handle and
- * a phone stay values, that a Void contract is left out,
+ * which looks like a formula is neutralized, a pay handle and a phone keep
+ * the apostrophe and a plain number does not, that a Void contract is left out,
  * and the stand and inside/outside wording.
  */
 import { payrollCsv, rosterCsv } from './personnelCsv.ts';
@@ -35,7 +35,9 @@ assert(lines[1].includes('Zelle,r@example.org,on-file'), 'pay method and handle 
 assert(lines[2].startsWith(`"'=HYPERLINK`), `a formula-shaped name is neutralized: ${lines[2]}`);
 assert(lines[2].includes('542.00,0.00,542.00'), 'unpaid contract owes the full total');
 
-// Numbers, pay handles and phones stay values; formulas stay text (R2-COV-D-01).
+// A plain number stays a number (R2-COV-D-01). Pay handles, phones and
+// formulas keep the apostrophe: Excel strips CSV quotes before it reads a
+// cell, so a quoted "@name" still opens as #NAME?.
 // An overpaid contract's balance is the one negative number in the payroll.
 const over = payrollCsv(
   [c('o', 'Over, Paid', 'Countersigned')],
@@ -43,14 +45,14 @@ const over = payrollCsv(
   { 'p-o': { id: 'p-o', payMethod: 'venmo', payHandle: '@dominik-k.2', w9Status: 'on-file' } },
 ).split('\r\n')[1];
 assert(over.includes(',542.00,582.00,-40.00,2027-01-02,'), `an overpaid balance stays a number: ${over}`);
-assert(over.includes(',"@dominik-k.2",'), `a pay handle carries no apostrophe: ${over}`);
+assert(over.includes(",'@dominik-k.2,"), `a pay handle stays guarded: ${over}`);
 const phoneRow = rosterCsv([{ id: 'ph', name: 'Ph, One', status: 'Contracted' }], { ph: { id: 'ph', phone: '+44 20 7946 0958', emergencyPhone: '+1 (404) 555-0100' } });
-assert(phoneRow.includes(',"+44 20 7946 0958",,"+1 (404) 555-0100",'), `phones carry no apostrophe: ${phoneRow}`);
-for (const [raw, want] of [['-40.00', '-40.00'], ['+5', '+5'], ['1,200.50', '"1,200.50"'], ['@name', '"@name"'], ['+44 20 7946 0958', '"+44 20 7946 0958"']]) {
-  assert(csvValueEscape(raw) === want, `${raw} passes as a value: ${csvValueEscape(raw)}`);
+assert(phoneRow.includes(",'+44 20 7946 0958,,'+1 (404) 555-0100,"), `phones stay guarded: ${phoneRow}`);
+for (const [raw, want] of [['-40.00', '-40.00'], ['40.00', '40.00'], ['12', '12']]) {
+  assert(csvValueEscape(raw) === want, `${raw} passes as a number: ${csvValueEscape(raw)}`);
 }
-for (const f of ['=HYPERLINK("http://x","y")', '+HYPERLINK("http://x")', '-1+cmd|\' /C calc\'!A0', '@SUM(A1:A9)', '-2+3', '+1-2*3', '@x|y', '=1+1', '\t=1']) {
-  assert(csvValueEscape(f).replace(/^"/, '').startsWith("'"), `a formula stays guarded: ${csvValueEscape(f)}`);
+for (const f of ['@dominik-k.2', '@name', '+44 20 7946 0958', '+15551234567', '+5', '-1,200.50', '=HYPERLINK("http://x","y")', '+HYPERLINK("http://x")', '-1+cmd|\' /C calc\'!A0', '@SUM(A1:A9)', '-2+3', '+1-2*3', '@x|y', '=1+1', '\t=1']) {
+  assert(csvValueEscape(f).replace(/^"/, '').startsWith("'"), `${JSON.stringify(f)} stays guarded: ${csvValueEscape(f)}`);
 }
 
 assert(seatLabel({ section: 'Violin I', seat: 3 }) === 'Stand 2, outside', 'seat 3 is stand 2 outside');
