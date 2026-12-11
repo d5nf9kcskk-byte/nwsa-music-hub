@@ -16,7 +16,7 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
 } from '../hooks/fixturesAdult';
 import { memberView, partsForPlayer, playerSeats, concertSeats, type MemberView } from '../../shared/memberView';
-import { clearParts, getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
+import { getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds, seatLabel } from '../personnel/personnelOrder';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
 import { contractTotalCents, formatCents } from '../personnel/contractMoney';
@@ -26,7 +26,9 @@ import { printViaPopup } from '../../shared/printPopup';
 import { termsSeen } from '../../shared/contractAccept';
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate, todayStr } from '../utils';
-import { callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, wasLine } from './playerPage';
+import {
+  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, callPlan, callTimes, canPrintContract, contractWords, isCancelled, isChanged, partRefusal, signOutQuestion, wasLine,
+} from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel } from '../types';
 import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
@@ -155,8 +157,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     d.setDate(d.getDate() + 180);
     return d.toISOString().slice(0, 10);
   }, [today]);
-  const { events } = useEvents({ from: today, to: until });
-  const { pieces } = useRepertoire();
+  const { events, loading: eventsLoading } = useEvents({ from: today, to: until });
+  const { pieces, loading: piecesLoading } = useRepertoire();
+  // "No calls" and "No parts" are answers, so they wait for the calendar and
+  // the library as well as memberHome; until then the skeleton shows.
+  const callsReady = !!view && !eventsLoading;
+  const partsReady = callsReady && !piecesLoading;
   const [opening, setOpening] = useState('');
   const [partError, setPartError] = useState('');
   const [reading, setReading] = useState<Reading | null>(null);
@@ -252,15 +258,19 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
           try {
             bytes = await download(part.path, part.label, pieceTitle);
             if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => {});
-          } catch { bytes = kept?.bytes; if (!bytes) throw new Error('missing'); }
+          } catch (err) {
+            if (err instanceof PartRefused) throw new PartRefused(`${pieceTitle}, ${part.label}: ${err.message}`);
+            bytes = kept?.bytes;
+            if (!bytes) throw err;
+          }
         }
         const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
         (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
       }
       refreshSaved();
       setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book') });
-    } catch {
-      setPartError('That part book did not build. Check your internet, or tell the librarian.');
+    } catch (err) {
+      setPartError(err instanceof PartRefused ? err.message : BOOK_NO_SIGNAL);
     } finally {
       setOpening('');
     }
@@ -276,7 +286,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ path }),
       });
-      if (!res.ok) throw new Error(`memberPart ${res.status}`);
+      // The Hub answered no: its own words, never "check your internet".
+      if (!res.ok) throw new PartRefused(partRefusal(await res.json().catch(() => null)));
       return new Uint8Array(await res.arrayBuffer());
     }
     if (import.meta.env.VITE_FIXTURES) {
@@ -303,9 +314,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => {});
         refreshSaved();
         setReading({ bytes, title, fileName });
-      } catch {
-        if (kept) setReading({ bytes: kept.bytes, title, fileName, note: 'Your saved copy. A newer one is up: open it again with internet.' });
-        else setPartError('That part did not open. Check your internet, or tell the librarian.');
+      } catch (err) {
+        if (err instanceof PartRefused) setPartError(err.message);
+        else if (kept) setReading({ bytes: kept.bytes, title, fileName, note: 'Your saved copy. A newer one is up: open it again with internet.' });
+        else setPartError(PART_NO_SIGNAL);
       }
     } finally {
       setOpening('');
@@ -360,10 +372,13 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     }
   }
 
-  async function leave() {
+  // Ask FIRST; Cancel keeps the session and every saved part. Nothing is
+  // cleared here: AuthGate's auth listener deletes the parts once the session
+  // has really ended, so its own question (unsent changes, offline) can still
+  // be answered Cancel with the parts kept.
+  function leave() {
     if (preview) { signOut(); return; } // back to the Admin Panel; nothing to clear
-    await clearParts(); // a signed-out device keeps no parts
-    setSaved([]);
+    if (!window.confirm(signOutQuestion(saved.length))) return;
     signOut();
   }
 
@@ -448,8 +463,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             </div>
           </div>
         </div>
-        <button className="dir-header-icon-btn" onClick={() => { void leave(); }} aria-label={preview ? 'Back to Admin Panel' : 'Sign out'} title={preview ? 'Back to Admin Panel' : 'Sign out'}>
-          <LogOut size={18} />
+        <button className="dir-header-icon-btn dir-member-signout" onClick={leave} aria-label={preview ? 'Back to Admin Panel' : undefined} title={preview ? 'Back to Admin Panel' : undefined}>
+          <LogOut size={18} aria-hidden /> <span>{preview ? 'Back' : 'Sign out'}</span>
         </button>
       </header>
 
@@ -465,7 +480,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
           <main className="dir-member-main">
             {error && <p role="alert" style={{ ...muted, color: '#b91c1c' }}>{error}</p>}
-            {!view && !error && (
+            {!partsReady && !error && (
               <div className="dir-member-skel" role="status" aria-label="Loading your details">
                 <div style={{ width: '40%' }} /><div style={{ width: '75%', height: 28 }} /><div style={{ width: '55%' }} /><div style={{ width: '90%' }} />
               </div>
@@ -478,7 +493,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
               <div>
                 <h2 id="m-next"><CalendarClock size={16} aria-hidden /> {tonight ? (tonight.type === 'Concert' ? 'Concert today' : 'Today') : 'Next call'}</h2>
                 {/* A cancelled call before the next one (tonight's, most often) leads the card. */}
-                {view && ahead.map(e => (
+                {callsReady && ahead.map(e => (
                   <div key={e.id} className="dir-member-row" role="note">
                     <div>
                       <div className="dir-member-row-title"><s>{e.title || e.type}</s><CallMarks e={e} /></div>
@@ -486,7 +501,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     </div>
                   </div>
                 ))}
-                {!view ? null : !next ? (
+                {!callsReady ? null : !next ? (
                   <p style={muted}>{ahead.length ? 'No other calls on the schedule for you yet.' : 'No calls on the schedule for you yet.'}</p>
                 ) : (
                   <>
@@ -574,7 +589,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             {/* ── My parts ── */}
             <section aria-labelledby="m-parts">
               <h2 id="m-parts"><Music size={16} aria-hidden /> My parts</h2>
-              {!view ? null : myParts.length === 0 && savedOnly.length === 0 ? (
+              {!partsReady ? null : myParts.length === 0 && savedOnly.length === 0 ? (
                 <p style={muted}>No parts are up for your chair yet. The librarian posts them here.</p>
               ) : (
                 myParts.map(({ piece, parts }) => (

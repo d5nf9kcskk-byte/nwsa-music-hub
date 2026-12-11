@@ -83,6 +83,29 @@ export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents'
   return { pill, note, line: paid > 0 ? `Paid ${formatCents(paid)} so far` : 'Not paid yet' };
 }
 
+/** Sign out asks first, and Cancel keeps everything: the parts are deleted
+ *  only once the session has really ended (AuthGate's auth listener), never
+ *  before the question. Saying so when there are parts to lose. */
+export const signOutQuestion = (savedParts: number): string =>
+  savedParts > 0 ? 'Sign out? Parts saved on this phone will be removed.' : 'Sign out?';
+
+/** The Hub answered and would not send a part. Its message is what the
+ *  player reads; "check your internet" is only for a request that never got
+ *  an answer (PART_NO_SIGNAL). */
+export class PartRefused extends Error {}
+export const PART_NO_SIGNAL = 'That part did not open. Check your internet, or tell the librarian.';
+export const BOOK_NO_SIGNAL = 'That part book did not build. Check your internet, or tell the librarian.';
+
+/** memberPart refuses as `{ ok: false, message }` (not yours, not posted any
+ *  more, too large, sign in again): its own words, bounded. An answer with no
+ *  words (a gateway page) still never blames the player's connection. */
+export function partRefusal(body: unknown): string {
+  const m = (body as { message?: unknown } | null)?.message;
+  return typeof m === 'string' && m.trim()
+    ? m.trim().slice(0, 200)
+    : 'The Hub did not send that part. Try again in a moment, or tell the librarian.';
+}
+
 /** "Print or save a copy" (the agreement, section 12: either party may print
  *  a copy from the Hub). Sent, Signed and Countersigned only: a Draft never
  *  reaches a player, and a Void one was replaced. */
