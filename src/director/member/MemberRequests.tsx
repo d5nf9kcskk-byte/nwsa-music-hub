@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Inbox, Send } from 'lucide-react';
-import { serviceLabel, useMyRequests } from '../hooks/useMemberRequests';
+import { serviceLabel, type useMyRequests } from '../hooks/useMemberRequests';
 import { TAX_ID_WORDS, hasTaxId, type SendResult } from '../office/officeCore';
 import type { CalendarEvent, RepertoirePiece } from '../types';
 
@@ -9,6 +9,9 @@ import type { CalendarEvent, RepertoirePiece } from '../types';
  * a service they are called to, or for a part on their concerts, and see each
  * answer. The answer also arrives as a message from the office. `preview`
  * (staff Musician view) shows the list and no form: it writes nothing.
+ * `ask`: "Ask for time off" on a call (#time-off-ask) opens the form on that
+ * call, with the note box ready. The page holds the requests (`mine`), since
+ * its calls show each one's answer too.
  */
 const STATUS: Record<string, string> = { pending: 'Waiting', approved: 'Approved', declined: 'Declined' };
 const ANSWER: Record<SendResult | 'taxId' | 'late', string> = {
@@ -21,16 +24,30 @@ const ANSWER: Record<SendResult | 'taxId' | 'late', string> = {
 };
 const WARN = new Set(['refused', 'failed', 'taxId', 'late']);
 
-export function MemberRequests({ personnelId, personnelName, calls, pieces, preview, mutedStyle }: {
-  personnelId: string; personnelName: string; calls: CalendarEvent[]; pieces: RepertoirePiece[]; preview?: boolean;
+export function MemberRequests({ mine: { requests, send }, ask, calls, pieces, preview, mutedStyle }: {
+  mine: ReturnType<typeof useMyRequests>; ask?: { eventId: string; at: number } | null;
+  calls: CalendarEvent[]; pieces: RepertoirePiece[]; preview?: boolean;
   mutedStyle: React.CSSProperties;
 }) {
-  const { requests, send } = useMyRequests(personnelId, personnelName);
   const [kind, setKind] = useState<'timeOff' | 'part'>('timeOff');
   const [pick, setPick] = useState('');
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<keyof typeof ANSWER | null>(null);
+  // A call's "Ask for time off": the form turns to that call (set while
+  // rendering, React's pattern for state that follows a prop), then the note
+  // box takes focus with the form in view.
+  const [asked, setAsked] = useState(ask);
+  if (ask !== asked) {
+    setAsked(ask);
+    if (ask) { setKind('timeOff'); setPick(ask.eventId); setSent(null); }
+  }
+  useEffect(() => {
+    if (!ask) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById('m-requests')?.closest('section')?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    document.getElementById('m-req-note')?.focus({ preventScroll: true });
+  }, [ask]);
 
   const pieceIds = new Set(calls.flatMap(e => e.pieceIds ?? []));
   const myPieces = pieces.filter(p => pieceIds.has(p.id) && !p.tacet); // a tacet placeholder has no part to ask for
