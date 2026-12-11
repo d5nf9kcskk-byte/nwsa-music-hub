@@ -6,7 +6,7 @@ import type { Contract, ContractTemplate, Payment, PayMethod } from '../types';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
 import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, removePaymentQuestion, takesPayment } from './contractMoney';
 import { todayStr, formatDate } from '../utils';
-import { resolveContractTokens } from './contractTerms';
+import { contractQuestion, longDate, resolveContractTokens, signedAtText, termText } from './contractTerms';
 import { displayName } from '../../shared/personName';
 import { printViaPopup } from '../../shared/printPopup';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -106,8 +106,9 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
             <select className="dir-select" aria-label="Paid by" value={method} onChange={e => setMethod(e.target.value as PayMethod)}>
               {PAY_METHODS.map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
             </select>
-            <input className="dir-input" aria-label="Confirmation or check number" maxLength={60} value={reference} onChange={e => setReference(e.target.value)} placeholder="confirmation or check # (optional)" />
+            <input className="dir-input" aria-label="Check number or confirmation, optional (the player sees this)" maxLength={60} value={reference} onChange={e => setReference(e.target.value)} placeholder="Check # (optional)" />
           </div>
+          <p className="dir-field-hint">The player sees the check number or confirmation with the payment.</p>
           {confirming && typed != null ? (
             <div className="dir-signup-qedit-row">
               <span className="dir-field-hint">{markPaidQuestion(typed, displayName(c.personnelName), PAY_METHOD_LABEL[method], paidOn === todayStr() ? 'today' : `on ${formatDate(paidOn, { month: 'short', day: 'numeric' })}`)}</span>
@@ -156,7 +157,7 @@ function CompensationTable({ contract: c }: { contract: Contract }) {
       </tbody>
       <tfoot>
         <tr>
-          <td colSpan={3}>Estimated total{c.baseRateBasis !== 'flat' ? ' (settled against services performed)' : ''}</td>
+          <td colSpan={3}>Estimated total</td>
           <td>{total != null ? formatCents(total) : '—'}</td>
         </tr>
       </tfoot>
@@ -167,6 +168,46 @@ function CompensationTable({ contract: c }: { contract: Contract }) {
 /** Beside the signature when the player accepted it themselves in the Hub
  *  (`acceptedBy`, #contract-accept). Their address is not shown. */
 const ACCEPTED_IN_HUB = 'Accepted by the player in the Hub';
+/** Beside a signature the office typed from a copy signed on paper or by email. */
+const RECORDED_BY_OFFICE = 'Signature recorded by the office';
+/** A signing time, written the one way, in the orchestra's time zone. */
+const signedTime = (ms: number | undefined) => signedAtText(ms, ORG.timezone);
+
+/** The printed agreement's own additions. Inline, because they travel with
+ *  the sheet's markup into the print window (personnel.css holds the rest). */
+const PRINT = {
+  banner: { border: '2px solid #111', padding: '6px 10px', margin: '0 0 16px', fontWeight: 700, textAlign: 'center' as const },
+  row: { display: 'flex', gap: 24 },
+  blankLine: { minHeight: 56 },
+  printedName: { marginTop: 8 },
+  nameBlank: { display: 'inline-block', width: 220, maxWidth: '60%', borderBottom: '1px solid #111', verticalAlign: 'bottom' },
+  footer: { marginTop: 24, fontSize: 10.5, color: '#444' },
+};
+
+/** One signature block: the line with its caption under it. An unsigned
+ *  copy gets room to sign, a Date blank beside the line, and the printed
+ *  name under it. */
+function SignLine({ sig, caption, signed, printedName }: { sig: string; caption: string; signed: boolean; printedName: string }) {
+  return (
+    <div className="signup-sheet-sign">
+      <div style={PRINT.row}>
+        <div style={{ flex: 1 }}>
+          <div className="signup-sheet-line" style={signed ? undefined : PRINT.blankLine}>
+            <span className="signup-sheet-sig">{sig}</span>
+          </div>
+          <span className="signup-sheet-cap">{caption}</span>
+        </div>
+        {!signed && (
+          <div style={{ flex: '0 0 150px' }}>
+            <div className="signup-sheet-line" style={PRINT.blankLine} />
+            <span className="signup-sheet-cap">Date</span>
+          </div>
+        )}
+      </div>
+      {!signed && <div style={PRINT.printedName}>Printed name: {printedName || <span style={PRINT.nameBlank}>{'\u00a0'}</span>}</div>}
+    </div>
+  );
+}
 
 /** The printable one-page agreement (the signup-sheet pattern). Exported
  *  so tooling can render it headlessly (react-dom/server) and check the
@@ -179,18 +220,22 @@ const ACCEPTED_IN_HUB = 'Accepted by the player in the Hub';
  *  "I accept" stores as the signature (contractAccept.ts). */
 export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
   const terms = c.termsText ? resolveContractTokens(c.termsText, c, ORG.orgFullName) : '';
-  const signedHow = c.signature ? (c.acceptedBy ? ACCEPTED_IN_HUB : 'Signature (typed)') : 'Signed';
+  const signedHow = c.signature ? (c.acceptedBy ? ACCEPTED_IN_HUB : RECORDED_BY_OFFICE) : 'Signed';
   // First name first however it is stored: "I accept" stores the raw
   // personnelName ("Chen, Grace"). A typed "Grace Chen" prints as typed.
   const signerName = c.signature ? displayName(c.signature) : c.signedAt ? displayName(c.personnelName) : ' ';
+  const signed = Boolean(c.signature || c.signedAt);
+  const countersigned = Boolean(c.countersignedBy || c.countersignedAt);
+  const mark = c.status === 'Void' ? ' (VOID)' : c.status === 'Draft' ? ' (DRAFT)' : '';
   return (
     <section className="contract-sheet">
       <header className="signup-sheet-head">
         <div className="signup-sheet-org">{ORG.orgFullName}</div>
-        <h1>Agreement of Engagement{c.status === 'Void' ? ' — VOID' : ''}</h1>
+        <h1>Agreement of Engagement{mark}</h1>
       </header>
+      {c.status === 'Void' && <div style={PRINT.banner}>VOID. This contract was cancelled. Nothing more is owed on it.</div>}
       <dl className="signup-sheet-fields">
-        <dt>Engaged</dt><dd>{c.personnelName}</dd>
+        <dt>{c.category === 'staff' ? 'Staff member' : 'Musician'}</dt><dd>{displayName(c.personnelName)}</dd>
         <dt>Position</dt>
         <dd>
           {c.position}
@@ -199,7 +244,7 @@ export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
         </dd>
         {c.season && <><dt>Season</dt><dd>{c.season}</dd></>}
         {(c.startDate || c.endDate) && (
-          <><dt>Term</dt><dd>{[c.startDate, c.endDate].filter(Boolean).join(' through ')}</dd></>
+          <><dt>Term</dt><dd>{termText(c)}</dd></>
         )}
       </dl>
       {terms && (
@@ -211,26 +256,11 @@ export function ContractPrintSheet({ contract: c }: { contract: Contract }) {
         <div className="contract-sheet-comp-title">Compensation</div>
         <CompensationTable contract={c} />
       </div>
-      <div className="signup-sheet-sign">
-        <div className="signup-sheet-line">
-          <span className="signup-sheet-sig">{signerName}</span>
-          <span className="signup-sheet-cap">
-            {c.signature || c.signedAt
-              ? `${signedHow} · ${new Date(c.signedAt ?? 0).toLocaleString()}`
-              : 'Signature · date'}
-          </span>
-        </div>
-      </div>
-      <div className="signup-sheet-sign">
-        <div className="signup-sheet-line">
-          <span className="signup-sheet-sig">{c.countersignedBy ?? ' '}</span>
-          <span className="signup-sheet-cap">
-            {c.countersignedBy || c.countersignedAt
-              ? `Countersigned for ${ORG.orgFullName} · ${new Date(c.countersignedAt ?? 0).toLocaleString()}`
-              : `Countersigned for ${ORG.orgFullName} · date`}
-          </span>
-        </div>
-      </div>
+      <SignLine sig={signerName} signed={signed} printedName={displayName(c.personnelName)}
+        caption={signed ? `${signedHow} · ${signedTime(c.signedAt)}` : 'Signature'} />
+      <SignLine sig={c.countersignedBy ?? ' '} signed={countersigned} printedName=""
+        caption={countersigned ? `Countersigned for ${ORG.orgFullName} · ${signedTime(c.countersignedAt)}` : `Signature for ${ORG.orgFullName}`} />
+      <div style={PRINT.footer}>Printed {longDate(todayStr())}</div>
     </section>
   );
 }
@@ -244,16 +274,20 @@ export function ContractSheet({
   const printRef = useRef<HTMLDivElement>(null);
   const [signature, setSignature] = useState('');
   const [notes, setNotes] = useState(c.notes ?? '');
-  const [confirmVoid, setConfirmVoid] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  /** The step waiting on its question. Nothing in this list is written in one tap. */
+  const [asking, setAsking] = useState<'sent' | 'countersign' | 'void' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
 
   const editable = c.status === 'Draft' || c.status === 'Sent';
   const template = c.templateId ? templates.find(t => t.id === c.templateId) : undefined;
   const terms = c.termsText ? resolveContractTokens(c.termsText, c, ORG.orgFullName) : '';
+  const name = displayName(c.personnelName);
+  const question = asking && contractQuestion(asking, name, paidCents(payments), ORG.orgFullName);
 
   function printContract() {
-    if (printRef.current) printViaPopup(`${ORG.brandName} — Contract — ${c.personnelName}`, printRef.current.outerHTML);
+    // White paper behind the sheet: the window copies the app's styles,
+    // whose page is dark until the print dialog takes over.
+    if (printRef.current) printViaPopup(`${ORG.brandName} contract, ${name}`, `<style>body{background:#fff;color:#111}</style>${printRef.current.outerHTML}`);
   }
 
   async function run(fn: () => Promise<void>) {
@@ -261,66 +295,63 @@ export function ContractSheet({
     try { await fn(); } finally { setBusy(false); }
   }
 
+  async function answer() {
+    if (asking === 'sent') onMarkSent();
+    else if (asking === 'countersign') await run(onCountersign);
+    else if (asking === 'void') await run(onVoid);
+    else if (asking === 'delete') { await run(onDeleteDraft); onClose(); return; }
+    setAsking(null);
+  }
+
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Contract — ${c.personnelName}`}>
+      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Contract, ${name}`}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="dir-drawer-title">{c.personnelName}</div>
+            <div className="dir-drawer-title">{name}</div>
             <div style={{ fontSize: 12, color: 'var(--dir-text-muted)', marginTop: 2 }}>
               {[c.position, c.section, c.season].filter(Boolean).join(' · ')}
             </div>
           </div>
           <span className={`dir-contract-pill ${c.status}`}>{c.status}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" aria-label="Close" onClick={onClose}>×</button>
         </div>
 
         <div className="dir-drawer-body">
-          {/* ── Actions for the current lifecycle state ── */}
+          {/* ── Actions for the current lifecycle state; each one asks first ── */}
           <div className="dir-contract-actions">
             {editable && (
               <button className="dir-tool-btn" onClick={onEdit}><Pencil size={14} /> Edit</button>
             )}
             {c.status === 'Draft' && (
-              <button className="dir-tool-btn" disabled={!c.termsText?.trim()} onClick={onMarkSent}><Send size={14} /> Mark sent</button>
+              <button className="dir-tool-btn" disabled={!c.termsText?.trim()} onClick={() => setAsking('sent')}><Send size={14} /> Mark as sent</button>
             )}
             {c.status === 'Signed' && (
-              <button className="dir-tool-btn" disabled={busy} onClick={() => void run(onCountersign)}>
+              <button className="dir-tool-btn" onClick={() => setAsking('countersign')}>
                 <ClipboardSignature size={14} /> Countersign
               </button>
             )}
-            <button className="dir-tool-btn" onClick={printContract}><Printer size={14} /> Print / save PDF</button>
+            <button className="dir-tool-btn" onClick={printContract}><Printer size={14} /> Print or save as PDF</button>
             {c.status !== 'Void' && (
-              confirmVoid ? (
-                <>
-                  <button className="dir-tool-btn dir-btn-danger" disabled={busy} onClick={() => void run(onVoid).then(() => setConfirmVoid(false))}>
-                    Confirm void
-                  </button>
-                  <button className="dir-tool-btn" onClick={() => setConfirmVoid(false)}>Cancel</button>
-                </>
-              ) : (
-                <button className="dir-tool-btn" onClick={() => setConfirmVoid(true)}><Ban size={14} /> Void</button>
-              )
+              <button className="dir-tool-btn" onClick={() => setAsking('void')}><Ban size={14} /> Void</button>
             )}
             {c.status === 'Draft' && (
-              confirmDelete ? (
-                <>
-                  <button className="dir-tool-btn dir-btn-danger" disabled={busy} onClick={() => void run(onDeleteDraft).then(onClose)}>
-                    Confirm delete
-                  </button>
-                  <button className="dir-tool-btn" onClick={() => setConfirmDelete(false)}>Cancel</button>
-                </>
-              ) : (
-                <button className="dir-tool-btn" onClick={() => setConfirmDelete(true)}><Trash2 size={14} /> Delete draft</button>
-              )
+              <button className="dir-tool-btn" onClick={() => setAsking('delete')}><Trash2 size={14} /> Delete draft</button>
             )}
           </div>
+          {question && (
+            <div className="dir-signup-qedit-row">
+              <span className="dir-field-hint">{question.text}</span>
+              <button className={`dir-btn ${question.danger ? 'dir-btn-danger' : 'dir-btn-primary'}`} disabled={busy} onClick={() => void answer()}>{question.yes}</button>
+              <button className="dir-tool-btn" disabled={busy} onClick={() => setAsking(null)}>Cancel</button>
+            </div>
+          )}
           {c.status === 'Draft' && !c.termsText?.trim() && (
-            <p className="dir-field-hint">Mark sent needs the agreement text, so the player can read what they agree to. Press Edit and insert a template first.</p>
+            <p className="dir-field-hint">Mark as sent needs the agreement text, so the player can read what they agree to. Choose Edit, then pick a template.</p>
           )}
           {c.status === 'Void' && (
-            <p className="dir-field-hint">Void is terminal — the record stays for the season’s history; only the internal note can change.</p>
+            <p className="dir-field-hint">A void contract cannot be reopened. It stays in the season’s records. Only the office note can change.</p>
           )}
 
           {/* ── Compensation ── */}
@@ -341,14 +372,14 @@ export function ContractSheet({
               </div>
             ) : (
               <div style={{ fontSize: 13, color: 'var(--dir-text-muted)', marginTop: 6 }}>
-                No agreement text attached{editable ? ' — Edit and insert a template.' : '.'}
+                {editable ? 'This contract has no text yet. Choose Edit, then pick a template.' : 'This contract has no agreement text.'}
               </div>
             )}
             {c.templateId && (
               <p className="dir-field-hint">
-                Issued from “{template?.name ?? 'a deleted template'}”
-                {c.templateVersion != null ? ` v${c.templateVersion}` : ''} — the text above is this
-                contract’s own frozen copy{editable ? '' : '; it cannot change now that it is signed'}.
+                Made from the template “{template?.name ?? 'a deleted template'}”
+                {c.templateVersion != null ? ` v${c.templateVersion}` : ''}. The text above belongs to this
+                contract{editable ? '' : c.status === 'Void' ? ' and cannot change now that it is void' : ' and cannot change now that it is signed'}.
               </p>
             )}
           </div>
@@ -359,45 +390,49 @@ export function ContractSheet({
             {c.signature ? (
               <div className="dir-signup-answer">
                 <div className="dir-signup-sig">{c.signature}</div>
-                <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : 'Signed (typed)'} · {new Date(c.signedAt ?? 0).toLocaleString()}</div>
+                <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : RECORDED_BY_OFFICE} · {signedTime(c.signedAt)}</div>
               </div>
-            ) : editable ? (
+            ) : c.status === 'Sent' ? (
               <>
                 <p className="dir-field-hint">
-                  The typed full name is the signature, stamped with the moment it’s saved —
-                  the same as the sign-up forms. Signing freezes the terms above.
+                  For a contract the player signed on paper or by email. Type their name as signed
+                  to record the signed copy the office holds. The date and time are saved with it,
+                  and after that the terms cannot be edited.
                 </p>
                 <div className="dir-signup-qedit-row" style={{ marginTop: 6 }}>
                   <input
                     className="dir-input"
+                    aria-label="Name as signed"
                     value={signature}
                     onChange={e => setSignature(e.target.value)}
-                    placeholder="Type full name to sign"
+                    placeholder="Name as signed"
                   />
                   <button
                     className="dir-btn dir-btn-primary"
                     disabled={busy || !signature.trim()}
                     onClick={() => void run(() => onSign(signature.trim()))}
                   >
-                    Record signature
+                    Record a signed copy
                   </button>
                 </div>
               </>
             ) : (
-              <div style={{ fontSize: 13, color: 'var(--dir-text-muted)', marginTop: 6 }}>Not signed.</div>
+              <div style={{ fontSize: 13, color: 'var(--dir-text-muted)', marginTop: 6 }}>
+                {c.status === 'Draft' ? 'Not signed. A signed copy can be recorded once it is marked as sent.' : 'Not signed.'}
+              </div>
             )}
             {c.countersignedBy && (
               <div className="dir-signup-answer">
                 <div className="dir-signup-sig">{c.countersignedBy}</div>
-                <div className="dir-field-hint">Countersigned for {ORG.orgFullName} · {new Date(c.countersignedAt ?? 0).toLocaleString()}</div>
+                <div className="dir-field-hint">Countersigned for {ORG.orgFullName} · {signedTime(c.countersignedAt)}</div>
               </div>
             )}
           </div>
 
-          {/* ── Internal note — editable in every state, Void included ── */}
+          {/* ── Office note: editable in every state, Void included ── */}
           <div className="dir-detail-section">
-            <div className="dir-detail-section-title">Internal note <span className="dir-detail-private">never shown to the signer</span></div>
-            <RichTextArea value={notes} onChange={setNotes} rows={2} placeholder="e.g. superseded by the revised offer" />
+            <div className="dir-detail-section-title">Office note <span className="dir-detail-private">players never see this</span></div>
+            <RichTextArea value={notes} onChange={setNotes} rows={2} placeholder="For example: replaced by the new contract" />
             {notes !== (c.notes ?? '') && (
               <button className="dir-tool-btn" style={{ marginTop: 6 }} disabled={busy} onClick={() => void run(() => onSaveNotes(notes))}>
                 Save note

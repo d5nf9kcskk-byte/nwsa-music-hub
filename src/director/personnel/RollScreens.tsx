@@ -8,7 +8,7 @@ import { useContracts } from '../hooks/useContracts';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
 import { todayStr, addDays, toDateStr, parseDate, formatTimeRange } from '../utils';
 import { displayName } from '../../shared/personName';
-import { byScoreSectionSeat, isRollMark } from './personnelOrder';
+import { byScoreSectionSeat, byWhen, isRollMark } from './personnelOrder';
 import { ServiceRoll } from './ServiceAttendanceSheet';
 import type { DirNavigate } from '../types-nav';
 
@@ -63,6 +63,7 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
 
   const services = events
     .filter(e => e.date === date && e.status !== 'Cancelled' && e.ensembleIds.length > 0)
+    .sort(byWhen)
     .map(e => ({ e, out: marks.filter(r => r.eventId === e.id).sort((a, b) => byScoreSectionSeat(byId[a.personnelId], byId[b.personnelId])) }));
   const totalOut = services.reduce((n, s) => n + s.out.length, 0);
   const dateLabel = parseDate(date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
@@ -105,7 +106,7 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
           <div className="dir-page-body">
             <div className="dir-att-summary" style={{ borderRadius: 10 }}>
               {services.length === 0 ? 'No services on this day.'
-                : totalOut === 0 ? 'Nobody marked out.'
+                : totalOut === 0 ? 'Nobody marked out (unmarked means here).'
                   : <><strong>{totalOut}</strong> marked</>}
             </div>
             {services.map(({ e, out }) => (
@@ -113,7 +114,7 @@ export function ServiceWhosOut({ initialDate, onNavigate }: { initialDate?: stri
                 <div className="dir-section-head">
                   <span>{[e.title || e.type, formatTimeRange(e.startTime, e.endTime)].filter(Boolean).join(' · ')}</span>
                   <button className="dir-link-btn" onClick={() => onNavigate('roll', { eventId: e.id })}>
-                    <ClipboardList size={13} /> Open roll
+                    <ClipboardList size={13} /> Take Roll
                   </button>
                 </div>
                 {out.length === 0 && <div className="dir-empty-inline">Everyone called is expected.</div>}
