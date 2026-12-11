@@ -210,7 +210,16 @@ From Google's own docs (Nov 2026):
   which mean today. Any other word is refused and the Hub's value put back.
   Clearing Paid is refused too: the sheet never deletes a payment, so a
   payment is undone in the Hub. A season contract's Paid is never paid or
-  cleared from a concert's tab.
+  cleared from a concert's tab. Paid is read only from a row both sides have
+  already agreed on: on a newly linked tab (often a copy of last concert's,
+  carrying last concert's payments), a row matched for the first time, or a
+  row typed or pasted in, Paid is put back and a typed-in player starts
+  unpaid. Type it again once the row is tied to record a payment. Said-yes
+  (Confirmed, or the green color) is likewise not read on a first link from
+  a row that already carries a Hub ID, since such a row was copied from
+  another concert's tab; it is put back, and set again to keep it. A tab
+  the office made by hand (no Hub IDs) still brings its yeses on its first
+  link, and a row typed in once the tab is linked keeps its yes.
 - **A row typed into the tab** is a player on the concert: someone on the
   roster with exactly that name joins (a sub), anyone else is a new roster
   player; either way with a Draft contract for this concert at the typed fee.
