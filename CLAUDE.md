@@ -1449,12 +1449,23 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `clearParts()` deletes the whole database on Sign out AND whenever auth
   goes null (AuthGate, personnel builds only). "Updated" = the kept copy's
   sha256 is not the card's `memberParts[].sha256`; online it refetches,
-  offline it opens the kept copy and says so. The SW caches pdf.js's chunk and
-  worker at runtime (`parts-reader-code`, personnel builds only) so the reader
-  itself opens offline; `worker-src 'self'` is in the CSP for personnel builds
-  only. Both are conditional so the school's sw.js and index.html stay
-  byte-identical. `partStore.selfcheck.ts` pins the key and the clear;
-  `csp.selfcheck.mjs` pins worker-src when a `PartReader-*` chunk is built.
+  offline it opens the kept copy and says so. Personnel builds PRECACHE
+  everything the reader needs to open a saved part (Dec 2026): pdf.js's
+  chunk, its `.mjs` worker, and its decoders
+  `assets/pdfjs-wasm/{jbig2,openjpeg}.wasm`. A runtime cache missed a part
+  saved in the first visit after install, which is never SW-controlled.
+  Scanned parts (CCITT fax, JBIG2, JPEG 2000) draw only with those decoders
+  (a white page with no error otherwise): `PartReader` passes `wasmUrl`,
+  `pdfjsWasm` in `vite.config.ts` copies them from
+  `node_modules/pdfjs-dist/wasm/`, and the `_nowasm_fallback.js` pair ships
+  un-precached for phones with WebAssembly off. No CSP change for them: they
+  compile in pdf.js's worker. `worker-src 'self'` is in the CSP for
+  personnel builds only. All of it is conditional so the school's sw.js and
+  index.html stay byte-identical. `partStore.selfcheck.ts` pins the key and
+  the clear; `csp.selfcheck.mjs` pins worker-src, the decoders and the
+  precache against the built dist, and that a school dist has none of it.
+  Known gap: a player's first offline relaunch after their first sign-in can
+  stop at "Couldn't verify your access" (`AuthGate.tsx`).
   Fixtures: the Flute 2 sample is drawn by `hooks/fixturePartPdf.ts` (pdf-lib,
   deterministic, its sha256 is on the fixture card).
 - **The player page has a menu, panels with an edge, and frost** (Grant,
@@ -1506,6 +1517,15 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   - The player page keeps cancelled and changed calls on screen
     (`member/playerPage.ts`, pinned by its self-check); parts, the part book
     and Requests still offer live calls only.
+  - **A player prints their own contract** (agreement section 12, Dec 2026).
+    Sent, Signed and Countersigned only (`canPrintContract` in
+    `member/playerPage.ts`). It is the staff `ContractPrintSheet` through
+    `printViaPopup`, drawn from the `memberHome` projection, which is never
+    widened for it: the sheet reads a line as signed from `signedAt` /
+    `countersignedAt`, since the projection has no `signature`, `acceptedBy`
+    or `countersignedBy`. The signer's name prints first name first
+    (`displayName`). Pinned by `contractSheet.selfcheck.tsx` and
+    `playerPage.selfcheck.ts`.
 
 ## Personnel by concert (Nov 2026, #aiso-personnel, personnel orgs)
 
@@ -1566,7 +1586,14 @@ link itself (steps 3 to 5) is not built yet.
   fire the workbook's triggers, and the Hub's own writes are skipped by
   commit time (`sheetState.echo`). Typed rows become players (roster name
   once = join) with a Draft contract; a deleted row voids (draft: deletes);
-  a typed Paid records what is owed, a cleared one deletes those payments.
+  Paid records what is owed only from a date in the last 12 months, up to
+  today (no year = this year; after today is refused, never moved to another
+  year), or a word from `PAID_YES` (yes, y, paid, x, a check mark = today)
+  (Grant's call, 2026-12-11). Any other word is refused and put back, and so
+  is a cleared Paid: the sheet never deletes a payment (undo it in the Hub),
+  and `writeHub` has no delete path for Paid. A season contract's Paid is
+  fixed (`SEASON_PAID`, set in `concertModel`). Pinned in
+  `sheetPlan.selfcheck.ts` 7b and the sheet-push emulator proof 6b.
   Refused and put back: tax-id shapes, words in Seat, a fee on a non-flat,
   signed or season contract, a season player's row; >5 rows gone at once or a
   sort across sections is undone. Never "simplify" the base away: without it
@@ -1597,7 +1624,11 @@ link itself (steps 3 to 5) is not built yet.
   concert only. `withPrincipals()` in `src/shared/memberView.ts` is the ONE
   answer, applied to the section cards, the Parts tab, the staff card and
   (through `memberHome`'s `chairs`) the player's own page and `memberPart`.
-  Rehearsals carry no mark, so the player page reads seats from concerts
+  `principalRows()` in `functions/src/memberPart.ts` is the ONE read of the
+  principals' roster rows; `memberHome` and `memberPart` (`servePart`) both
+  call it, so the page and the part guard seat a player the same way.
+  Pinned in `passwordSetup.selfcheck.ts` and
+  `member-sign-in.emulator-proof.mjs`. Rehearsals carry no mark, so the player page reads seats from concerts
   only. The roster's own seat is never written. The sheet is not told.
 - `personnel/fixtureWrites.ts` makes the fixture build's edits stick in
   memory. It lives in the screen's chunk ON PURPOSE: the shared paid-roster
