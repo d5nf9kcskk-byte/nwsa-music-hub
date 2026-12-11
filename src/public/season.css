@@ -43,14 +43,11 @@
 .pub-season-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
 .pub-season-title { font-size: 14px; font-weight: 800; line-height: 1.3; }
 
-.pub-season-tags { display: flex; flex-wrap: wrap; gap: 5px; }
-/* The fill comes inline from `ensembleColor()`; the scrim that makes white
-   legible on it is on `.pub-ens-tag, .pub-season-tag` in public.css, so the
-   two chips cannot drift apart. */
-.pub-season-tag {
-  font-size: 11px; font-weight: 700; color: #fff;
-  padding: 2px 7px; border-radius: 8px; white-space: nowrap;
-}
+/* Who plays it: plain names, each after a dot in its ensemble's color
+   (inline from `ensembleColor()`). Replaced a row of filled chips. */
+.pub-season-ens { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; font-weight: 600; color: var(--pub-ink); }
+.pub-season-ens > span { white-space: nowrap; }
+.pub-season-ens-dot { margin-right: 5px; font-size: 10px; vertical-align: 1px; }
 
 .pub-season-meta {
   display: flex; flex-wrap: wrap; gap: 4px 12px;
@@ -92,7 +89,7 @@
   /* `box-shadow: none` with the background: the screen chip darkens its
      inline fill with an inset shadow, and on paper there is no fill to
      darken — only black ink to put a grey block behind. */
-  .pub-season-tag { color: #000; background: none !important; box-shadow: none; border: 1px solid #999; padding: 1px 6px; }
+  .pub-season-ens { color: #000; }
   .pub-season-month-title { color: #000; border-bottom: 2px solid #000; padding-bottom: 3px; }
   /* The muted lines take an explicit print colour. `--pub-muted` is a pale
      grey in dark mode, and a sheet printed from a dark-themed screen put the
