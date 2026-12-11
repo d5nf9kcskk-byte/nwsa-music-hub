@@ -11,7 +11,7 @@
  * agreement is accepted on the page (#contract-accept); one without says so.
  */
 import { readFileSync } from 'node:fs';
-import { callPlan, callTimes, contractWords, isChanged, wasLine } from './playerPage';
+import { callPlan, callTimes, canPrintContract, contractWords, isChanged, wasLine } from './playerPage';
 import type { CalendarEvent, Contract } from '../types';
 
 let failures = 0;
@@ -110,6 +110,14 @@ check(/endpoint\('memberContractAccept'\)/.test(app) && /seen: termsSeen\(c as u
 check(/if \(res\.status === 409\) reload\(\);/.test(app), 'a 409 (the office changed it) reloads the contract');
 check(/resolveContractTokens\(c\.termsText, c, ORG\.orgFullName\)/.test(app), 'the agreement is the office\'s own text with its figures filled in');
 check(/disabled=\{!!preview/.test(app), 'the staff Musician view cannot accept for a player');
+
+// ── "Print or save a copy" (agreement section 12): Sent, Signed and
+// Countersigned only, and the printed page is the staff sheet itself, drawn
+// from the projected contract the page already holds ──
+for (const s of ['Sent', 'Signed', 'Countersigned'] as const) check(canPrintContract({ status: s }), `${s} can be printed`);
+for (const s of ['Draft', 'Void'] as const) check(!canPrintContract({ status: s }), `${s} is not offered for print`);
+check(/canPrintContract\(c\) && \(/.test(app) && /<ContractPrintSheet contract=\{c\} \/>/.test(app), 'the player page prints ContractPrintSheet behind canPrintContract');
+check(/printViaPopup\(/.test(app) && /className="dir-signup-print-host"/.test(app), 'the copy prints through printViaPopup from an off-screen host');
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');

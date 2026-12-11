@@ -25,6 +25,7 @@ import { byScoreSectionSeat, sectionIsInstrument } from './personnelOrder.ts';
 // The sheet stamps the org's own name; resolve the expected text with the
 // same one rather than a literal, so this check is org-agnostic.
 import { ORG } from '../../org/index.ts';
+import { MEMBER_CONTRACT_KEYS } from '../../shared/memberView.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -114,6 +115,38 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   const hub = textOf(render({ ...signed, acceptedBy: 'avery@orchestra.test' }));
   assert(hub.includes('Accepted by the player in the Hub ·') && !hub.includes('avery@orchestra.test'), 'an accepted contract prints "Accepted by the player in the Hub" and no address');
   assert(textOf(render(signed)).includes('Signature (typed) ·'), 'one the office signed still prints "Signature (typed)"');
+}
+
+// ── The player's own printed copy: only what memberHome sends them ───────
+// MEMBER_CONTRACT_KEYS carries no signature, acceptedBy, countersignedBy or
+// notes, so the sheet must say signed / countersigned from the times alone,
+// and nothing the player was not sent can reach the page.
+{
+  const office = {
+    ...BASE, status: 'Countersigned' as const, termsText: '{{name}} plays {{section}}.',
+    signature: 'Avery Lin', signedAt: 1_800_000_000_000, acceptedBy: 'avery@orchestra.test',
+    countersignedBy: 'Office Person', countersignedAt: 1_800_100_000_000,
+    notes: 'INTERNAL NOTE never for the player',
+  };
+  const projected = Object.fromEntries(
+    Object.entries(office).filter(([k]) => k === 'id' || (MEMBER_CONTRACT_KEYS as readonly string[]).includes(k)),
+  ) as unknown as Contract;
+  const shown = textOf(render(projected));
+  assert(shown.includes('Avery Lin plays Violin I.'), 'the player copy fills the agreement\'s tokens');
+  assert(shown.includes('$150.00/service') && shown.includes('$3,000.00'), `the player copy prints the fee lines, got: ${shown.slice(0, 300)}`);
+  assert(shown.includes(`Signed · ${new Date(office.signedAt).toLocaleString()}`), 'the player copy says when they signed');
+  assert(shown.includes(`Countersigned for ${ORG.orgFullName} · ${new Date(office.countersignedAt).toLocaleString()}`), 'the player copy says when the office countersigned');
+  for (const hidden of ['INTERNAL NOTE', 'avery@orchestra.test', 'Office Person']) {
+    assert(!shown.includes(hidden), `the player copy never prints "${hidden}"`);
+  }
+  // The signed line reads first name first: "I accept" stores the raw
+  // personnelName, and the live roster stores "Last, First".
+  const sigLine = (html: string) => textOf((html.match(/<span class="signup-sheet-sig">([^<]*)<\/span>/) ?? [])[1] ?? '');
+  const commaSig = sigLine(render({ ...projected, personnelName: 'Lin, Avery' }));
+  assert(commaSig === 'Avery Lin', `the signed line prints "Avery Lin", never "Lin, Avery", got "${commaSig}"`);
+  assert(sigLine(render({ ...office, signature: 'Avery Lin' })) === 'Avery Lin', 'a typed office signature prints as typed');
+  const sent = textOf(render({ ...projected, status: 'Sent', signedAt: undefined, countersignedAt: undefined }));
+  assert(sent.includes('Signature · date') && !sent.includes('Signed ·'), 'a Sent copy leaves the signature line open');
 }
 
 // ── The attendance sheet's order and person line (personnelOrder.ts) ─────

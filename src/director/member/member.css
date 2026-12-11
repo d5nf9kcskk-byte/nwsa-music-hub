@@ -135,6 +135,9 @@
   overflow-wrap: anywhere;
 }
 .dir-member-accept-btn { margin-top: 12px; min-height: 44px; }
+/* Print or save a copy: a quiet tool button on its own line, under "I accept"
+   when that is there, tall enough for a thumb. */
+.dir-member-print-btn { display: flex; margin-top: 12px; min-height: 44px; padding: 0 16px; font-size: 14px; }
 .dir-member-accept {
   margin-top: 12px;
   padding: 12px;
