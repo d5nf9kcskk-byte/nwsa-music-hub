@@ -136,7 +136,7 @@ function normalize(form: FormState, person: Personnel): ContractDraftData | stri
   const baseRateCents = parseCentsInput(form.baseRate);
   if (baseRateCents == null) return 'Base rate must be a dollar amount in whole cents, e.g. 150 or 82.50.';
   const quantity = form.baseRateQuantity.trim();
-  if (quantity && !/^\d+$/.test(quantity)) return 'Expected services / weeks / hours must be a whole number.';
+  if (quantity && !/^\d+$/.test(quantity)) return 'Expected calls / weeks / hours must be a whole number.';
   const lineItems: ContractLineItem[] = [];
   for (const li of form.lineItems) {
     const amountCents = parseCentsInput(li.amount);
@@ -269,7 +269,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
             <div className="dir-field">
               <label className="dir-label">Engaged as</label>
               <select className="dir-select" value={form.category} onChange={e => set('category', e.target.value as PositionCategory)}>
-                <option value="chair">Musician (chair)</option>
+                <option value="chair">Player (chair)</option>
                 <option value="podium">Podium</option>
                 <option value="staff">Staff</option>
               </select>
@@ -296,7 +296,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
                 <input className="dir-input" value={form.section} onChange={e => set('section', e.target.value)} placeholder="e.g. Violin I" />
               </div>
               <div className="dir-field">
-                <label className="dir-label">Seat <span className="dir-label-hint">1 = principal</span></label>
+                <label className="dir-label">Chair <span className="dir-label-hint">1 = principal</span></label>
                 <input className="dir-input" inputMode="numeric" value={form.seat} onChange={e => set('seat', e.target.value)} placeholder="optional" />
               </div>
             </div>
@@ -321,8 +321,8 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
 
           {services.length + deleted.length > 0 && (
             <div className="dir-field">
-              <label className="dir-label">Services <span className="dir-label-hint">tick the calls this contract covers{contract?.ensembleIds?.length ? '; none = every call in its dates' : ''}</span></label>
-              <div className="pers-services" role="group" aria-label="Services this contract covers">
+              <label className="dir-label">Calls <span className="dir-label-hint">tick the ones this contract covers{contract?.ensembleIds?.length ? '; none = every call in its dates' : ''}</span></label>
+              <div className="pers-services" role="group" aria-label="Calls this contract covers">
                 {services.map(e => (
                   <label key={e.id} className="pers-service">
                     <input type="checkbox" checked={form.eventIds.includes(e.id)} onChange={() => toggleService(e.id)} />
@@ -362,7 +362,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
             </div>
             {form.baseRateBasis !== 'flat' && (
               <div className="dir-field">
-                <label className="dir-label">Expected # <span className="dir-label-hint">services/weeks/hours</span></label>
+                <label className="dir-label">Expected # <span className="dir-label-hint">calls/weeks/hours</span></label>
                 <input className="dir-input" inputMode="numeric" value={form.baseRateQuantity} onChange={e => set('baseRateQuantity', e.target.value)} placeholder="e.g. 40" />
               </div>
             )}

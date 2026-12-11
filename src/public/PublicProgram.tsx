@@ -19,6 +19,10 @@ import './programTemplate.css';
 import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
 import { ORG } from '../org';
 
+// Build-time literal (vite.config.ts `define`): the personnel branch below
+// folds away in a school build.
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * Static cover-page boilerplate (#program-template): the school's leadership
  * list and mission statement don't change concert-to-concert, only the
@@ -180,7 +184,25 @@ export function PublicProgram() {
     );
   }
 
-  return (
+  // A personnel org prints its own program, so this page is only what a
+  // player looks up: the concert, its day and place, and the pieces in order.
+  // No cover, so no empty spots for a mission, leadership or sponsors. A
+  // ternary, not an early return, so the cover drops out of that bundle.
+  return __ORG_PERSONNEL__ ? (
+    <div className="pub-page pub-program pub-hall">
+      <div className="pub-program-toolbar">
+        <BackLink fallback="/calendar" label="Back" />
+      </div>
+      <h1 className="pub-program-title">{event.title || 'Concert'}</h1>
+      <div className="pub-program-when">{[fmtFullDate(event.date), formatTimeRange(event.startTime, event.endTime)].filter(Boolean).join(', ')}</div>
+      {(event.location || event.venueAddress) && (
+        <div className="pub-program-venue">{[event.location, event.venueAddress].filter(Boolean).join(', ')}</div>
+      )}
+      {programPieces.length === 0
+        ? <div className="pub-muted pub-program-empty">No pieces on this program yet.</div>
+        : <ol className="pub-program-list">{programPieces.map(renderPiece)}</ol>}
+    </div>
+  ) : (
     <div className="pub-page pub-program pub-hall">
       <div className="pub-program-toolbar">
         <BackLink fallback="/calendar" label="Back" />

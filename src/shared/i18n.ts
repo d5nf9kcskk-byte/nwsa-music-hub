@@ -17,10 +17,18 @@ export type Lang = 'en' | 'es';
 
 const KEY = 'nwsa.lang';
 
+// Build-time literal (vite.config.ts `define`); the typeof guard lets plain
+// Node load this module for the self-checks.
+declare const __ORG_PERSONNEL__: boolean;
+
 type Listener = () => void;
 const listeners = new Set<Listener>();
 
 export function getLang(): Lang {
+  // A personnel org's Hub is English only and shows no EN|ES switch, so a
+  // device that picked ES before the switch went away is not left in Spanish
+  // with no way back (dateLang.selfcheck.ts §6).
+  if (typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__) return 'en';
   try {
     return localStorage.getItem(KEY) === 'es' ? 'es' : 'en';
   } catch {

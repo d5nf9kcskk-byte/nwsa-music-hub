@@ -1,7 +1,9 @@
 import '../director.css';
 import '../uiUpdates.css';
 import '../dirShell.css';
+import '../hub2Staff.css'; // the look's staff rules, which the page had from the staff app before it loaded alone
 import '../personnel/personnel.css';
+import './memberScale.css';
 import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -148,7 +150,7 @@ function CallMarks({ e }: { e: CalendarEvent }) {
   if (!off && !isChanged(e)) return null;
   const was = off ? '' : wasLine(e);
   // The body face, not the title's: these lines sit inside the hero title too.
-  const line: React.CSSProperties = { display: 'block', fontFamily: 'var(--hub2-font-body, inherit)', fontSize: 14, fontWeight: 500, letterSpacing: 0, lineHeight: 1.4, marginTop: 2 };
+  const line: React.CSSProperties = { display: 'block', fontFamily: 'var(--hub2-font-body, inherit)', fontSize: 'var(--m-15)', fontWeight: 500, letterSpacing: 0, lineHeight: 1.4, marginTop: 2 };
   const tag = off ? 'Cancelled' : 'Changed';
   return (
     <>
@@ -443,9 +445,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       saved: partsOn(p, [stage]).map(x => { const k = keptByPath.get(x.path); return !!k && !isUpdated(k, x.sha256); }),
     })),
   ) : [];
-  const chip: React.CSSProperties = { fontSize: 13, fontWeight: 800, padding: '1px 6px', borderRadius: 999, marginLeft: 6 };
+  const chip: React.CSSProperties = { fontSize: 'var(--m-13)', fontWeight: 800, padding: '1px 6px', borderRadius: 999, marginLeft: 6 };
   const quietChip: React.CSSProperties = { ...chip, border: '1px solid var(--dir-border)', color: 'var(--dir-text-muted)' };
-  const muted: React.CSSProperties = { fontSize: 15, color: 'var(--dir-text-muted)' };
+  const muted: React.CSSProperties = { fontSize: 'var(--m-15)', color: 'var(--dir-text-muted)' };
   const systemDark = useSystemDark();
   const name = person?.preferredName || (person?.name ? firstLast(person.name) : preview ? '' : user.displayName ?? '');
   const zone = zoneName(ORG.timezone);
@@ -552,11 +554,13 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         <div className="dir-header-brand">
           <img src={`${base}${ORG.markFile}`} alt={ORG.orgShortName} className="dir-header-mark" />
           <div>
+            {/* The orchestra's name, small, once the page knows who this is. */}
+            {name ? <div className="dir-header-sub dir-member-org"><span className="dir-member-org-full">{ORG.brandName}</span><span className="dir-member-org-short">{ORG.orgShortName}</span></div> : null}
             <h1 className="dir-header-title">{name || ORG.appName}</h1>
             <div className="dir-header-sub">{(person ? chairLine(person) : '') || ORG.orgShortName}</div>
           </div>
         </div>
-        <button className="dir-header-icon-btn dir-member-signout" onClick={leave} aria-label={preview ? 'Back to Admin Panel' : undefined} title={preview ? 'Back to Admin Panel' : undefined}>
+        <button className="dir-header-icon-btn dir-member-signout" onClick={leave} aria-label={preview ? 'Back to the Office' : undefined} title={preview ? 'Back to the Office' : undefined}>
           <LogOut size={18} aria-hidden /> <span>{preview ? 'Back' : 'Sign out'}</span>
         </button>
       </header>
@@ -682,7 +686,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     {after.length > 0 && (
                       <ul className="dir-member-list" aria-label="After that">
                         {after.map(e => (
-                          <li key={e.id} className="dir-member-row" style={{ fontSize: 15 }}>
+                          <li key={e.id} className="dir-member-row" style={{ fontSize: 'var(--m-15)' }}>
                             <a className="dir-member-after" href={`${base}event/${e.id}`}>
                               <span>{isCancelled(e) ? <s>{e.title || e.type}</s> : e.title || e.type}<CallMarks e={e} /></span>
                               <span style={muted}>{[shortDay(e.date), callTimes(e), e.location].filter(Boolean).join(' · ')}</span>
@@ -723,7 +727,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       <div className="dir-member-parts">
                         {parts.map((part, i) => (
                           <Fragment key={part.path}>
-                            {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 13 }}>Also on {part.also}</div>}
+                            {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 'var(--m-13)' }}>Also on {part.also}</div>}
                             <button className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'list', e.currentTarget); }} disabled={opening === part.path}>
                               <FileMusic size={16} aria-hidden /> {opening === part.path ? 'Opening…' : part.label}
                               {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
@@ -797,7 +801,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             {preview ? (
               <section aria-labelledby="m-office">
                 <h2 id="m-office"><MessageCircle size={16} aria-hidden /> Messages</h2>
-                <p style={muted}>Not shown in Musician view, so looking here never marks a player's messages as read.</p>
+                <p style={muted}>Not shown in Player view, so looking here never marks a player's messages as read.</p>
               </section>
             ) : view && personnelId && (
               <MemberMessages personnelId={personnelId} section={person?.section ?? ''} mutedStyle={muted} />
@@ -845,10 +849,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       <span style={{ fontWeight: 700 }}>{head.title}</span>
                     </div>
                     {head.sub && <div style={muted}>{head.sub}</div>}
-                    {fee && <div style={{ fontSize: 15, marginTop: 6 }}>{fee.label}</div>}
+                    {fee && <div style={{ fontSize: 'var(--m-15)', marginTop: 6 }}>{fee.label}</div>}
                     {fee?.note && <div style={muted}>{fee.note}</div>}
-                    {words.note && <div style={{ fontSize: 15, marginTop: 4 }}>{words.note}</div>}
-                    {words.line && <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>{words.line}</div>}
+                    {words.note && <div style={{ fontSize: 'var(--m-15)', marginTop: 4 }}>{words.note}</div>}
+                    {words.line && <div style={{ fontSize: 'var(--m-15)', fontWeight: 700, marginTop: 4 }}>{words.line}</div>}
                     {mine.map(p => (
                       <div key={p.id} style={muted}>
                         {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}: {formatCents(p.amountCents)} by {PAY_METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ''}

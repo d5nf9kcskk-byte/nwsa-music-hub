@@ -15,7 +15,7 @@ import { usableEmail } from './concertRoster';
 const TAX_ID = 'That looks like a Social Security or employer id number. The Hub never stores those.';
 const ACCOUNT = 'That looks like an account number. Use a Zelle email or phone, or a Venmo or PayPal name.';
 const NOT_EMAIL = 'Not an email address, so no sign-in invitation can go out.';
-const NOT_SEAT = 'A seat is a whole number, like 2.';
+const NOT_SEAT = 'A chair is a whole number, like 2.';
 const isSeat = (v: string) => !v.trim() || /^\d+$/.test(v.trim());
 
 /**
@@ -264,7 +264,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
               <datalist id="pers-form-sections">{sections.map(x => <option key={x} value={x} />)}</datalist>
             </div>
             <div className="dir-field">
-              <label className="dir-label">Seat <span className="dir-label-hint">1 = principal</span></label>
+              <label className="dir-label">Chair <span className="dir-label-hint">1 = principal</span></label>
               <input className="dir-input" inputMode="numeric" value={form.seat} onChange={e => set('seat', e.target.value)} placeholder="e.g. 3" />
               {!isSeat(form.seat) && <span className="pc-field-err" role="alert">{NOT_SEAT}</span>}
             </div>

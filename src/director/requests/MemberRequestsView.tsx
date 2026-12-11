@@ -9,6 +9,7 @@ import { TAX_ID_WORDS, hasTaxId } from '../office/officeCore';
 import { orgClock } from '../../shared/memberView';
 import { ORG } from '../../org';
 import type { DirNavigate } from '../types-nav';
+import { lastFirst } from '../../shared/personName';
 import '../messages/messages.css';
 
 /**
@@ -67,7 +68,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
       <article key={r.id} className={`dir-msg ${r.status === 'pending' ? 'unread' : ''}`}>
         <button className="dir-msg-head" onClick={() => setOpenId(open ? null : r.id)} aria-expanded={open}>
           {r.kind === 'timeOff' ? <CalendarX size={17} /> : <FileMusic size={17} />}
-          <span className="dir-msg-from">{who(r)}</span>
+          <span className="dir-msg-from">{lastFirst(who(r))}</span>
           <span className="dir-msg-topic">{r.status === 'pending' && isToday(r) ? 'Today · ' : ''}{r.kind === 'timeOff' ? 'Time off' : 'Part'} · {about(r)}</span>
           {r.status !== 'pending' && (
             <span className="dir-msg-replied" style={r.status === 'approved' ? undefined : { background: '#fee2e2', color: '#991b1b' }}>
@@ -149,7 +150,7 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
       </div>
       {shown.length === 0 && (
         <div className="dir-messages-empty">
-          {show === 'answered' ? 'Nothing answered yet.' : 'Nothing waiting. Players ask from their Hub page: time off from a service, or a part.'}
+          {show === 'answered' ? 'Nothing answered yet.' : 'Nothing waiting. Players ask from their Hub page: time off from a call, or a part.'}
         </div>
       )}
       {shown.map(row)}

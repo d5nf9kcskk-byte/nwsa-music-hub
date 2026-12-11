@@ -6,7 +6,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
 import { ORG } from '../../org';
 import { formatDate, todayStr } from '../utils';
-import { displayName } from '../../shared/personName';
+import { lastFirst } from '../../shared/personName';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact } from '../types';
 import { byScoreSectionSeat, sectionIsInstrument, seatLabel } from './personnelOrder';
 import { payrollCsv, rosterCsv } from './personnelCsv';
@@ -69,7 +69,7 @@ export function SignInSheet({ people, concert = null }: { people: Personnel[]; c
             <tr><th colSpan={3} className="pers-print-caption">{g.section}</th></tr>
             {g.people.map(p => (
               <tr key={p.id}>
-                <td className="pers-print-name">{displayName(p.name)}{p.status === 'SubList' ? ' (sub)' : ''}</td>
+                <td className="pers-print-name">{lastFirst(p.name)}{p.status === 'SubList' ? ' (sub)' : ''}</td>
                 <td className="pers-print-seat">{seatLabel(p)}</td>
                 <td className="pers-print-sign" />
               </tr>
@@ -103,7 +103,7 @@ export function SeatingList({ people, concert = null }: { people: Row[]; concert
             {g.people.map(p => (
               <li key={p.id}>
                 {seatLabel(p) && <span className="pers-print-seat">{seatLabel(p)}</span>}
-                {displayName(p.name)}
+                {lastFirst(p.name)}
                 {isPrincipal(p) ? ' (principal)' : ''}
                 {p.doubles?.length ? ` (also ${p.doubles.join(', ')})` : ''}
                 {p.instrument && !sectionIsInstrument(p) && p.section ? ` · ${p.instrument}` : ''}

@@ -102,6 +102,9 @@ const local = (): Storage | null => { try { return globalThis.localStorage ?? nu
 export function rememberMember(uid: string): void { try { local()?.setItem(MEMBER_KEY, uid); } catch { /* private mode */ } }
 export function forgetMember(): void { try { local()?.removeItem(MEMBER_KEY); } catch { /* private mode */ } }
 export const rememberedMember = (uid: string): boolean => { try { return !!uid && local()?.getItem(MEMBER_KEY) === uid; } catch { return false; } };
+/** Any player's mark on this device: /director opens the light player door
+ *  (PersonnelEntry.tsx) instead of downloading the staff app first. */
+export const hasMemberMark = (): boolean => { try { return !!local()?.getItem(MEMBER_KEY); } catch { return false; } };
 
 /** How far apart the two refused reads must be before they count as a removal. */
 export const REFUSAL_GAP_MS = 3000;

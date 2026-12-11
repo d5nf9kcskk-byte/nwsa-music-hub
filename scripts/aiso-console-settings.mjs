@@ -104,6 +104,7 @@ export const NEEDS = {
   ttl: 'Cloud Datastore Index Admin',
   storage: 'Storage Admin',
   sheets: 'Service Account Token Creator on the functions account, and the Google Drive API turned on',
+  usage: 'Service Usage Viewer',
 };
 
 /** A line may be printed only if it holds no address and no id-shaped run. */
@@ -579,6 +580,11 @@ else {
 
 // 9: never touched here.
 say('9: not changed here: the mail extension has no secret field for the SMTP login; it changes only by reconfiguring the extension by hand');
+
+// 14: the API player phone alerts are sent through, read only.
+const fcm = await google(`https://serviceusage.googleapis.com/v1/projects/${PROJECT}/services/fcm.googleapis.com`);
+if (!fcm.ok) refused('14', fcm, 'usage');
+else say(`14: phone alert sending (Firebase Cloud Messaging API V1): ${fcm.body?.state === 'ENABLED' ? 'ON' : 'OFF'}`);
 
 // 10: TTL on expireAt.
 for (const group of TTL_GROUPS) {

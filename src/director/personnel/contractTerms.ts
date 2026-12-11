@@ -98,7 +98,7 @@ export function contractQuestion(
       yes: 'Countersign', danger: false,
     };
     case 'void': return {
-      text: `Void this contract? It takes ${name} off the services it covers, and they see it marked void. It cannot be undone, and nothing more will be owed on it.`
+      text: `Void this contract? It takes ${name} off the calls it covers, and they see it marked void. It cannot be undone, and nothing more will be owed on it.`
         + (paid > 0 ? ` The ${formatCents(paid)} already paid on it stays on record.` : ''),
       yes: 'Void it', danger: true,
     };

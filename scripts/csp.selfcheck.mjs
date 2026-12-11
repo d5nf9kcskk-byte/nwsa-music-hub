@@ -200,6 +200,16 @@ if (readerShipped) {
   if (html.includes(FRAME_CHECK)) fail('a school dist carries the personnel frame check: its index.html must not change');
 }
 
+// A contract's typed signature has its own script face (ContractSheet.tsx,
+// personnel builds only). It must ship with a personnel site and never with
+// the school's, whose bytes and precache must not change.
+const sigFont = readdirSync(dist('assets/')).filter(f => /^dancing-script-.*\.woff2$/.test(f));
+if (readerShipped) {
+  if (!sigFont.length) fail('no contract signature font (Dancing Script) was built: a signed contract falls back to whatever script face the device has');
+} else if (sigFont.length) {
+  fail(`a school dist ships the contract signature font (${sigFont.join(', ')}): its bytes and sw.js must not change`);
+}
+
 // The school's material stays off a personnel org's site (keyed on the same
 // built chunk). The orchestra's dist once carried the school's field-trip
 // form, its staff's work addresses and phones, its What's New history and its
@@ -216,6 +226,9 @@ if (readerShipped) {
   // (storage keys, cache names, campus ids), not words anyone reads.
   const SCHOOL_WORDS = /MDCPS|Miami Dade|NWSA/;
   const NO_SERVER = /Phone alerts|Create my private link/;
+  // An orchestra prints its own program, so its program page has no cover
+  // (PublicProgram.tsx), and it is English only, so no EN|ES switch (i18n.ts).
+  const NOT_HERE = /pub-program-(leadership|mission|partners|wordmark)|pub-lang-btn/;
   // The school's no-school days (its three August planning days, in order).
   const MDCPS_DAYS = /2026-08-10.{1,4}2026-08-11.{1,4}2026-08-12/;
   const walk = d => readdirSync(d, { withFileTypes: true })
@@ -231,6 +244,8 @@ if (readerShipped) {
     if (word) fail(`${name} carries the school's name or calendar ("${word[0]}") on a personnel site`);
     const dead = text.match(NO_SERVER);
     if (dead) fail(`${name} carries "${dead[0]}", a panel a personnel org has no server for`);
+    const gone = /\.m?js$/.test(name) && text.match(NOT_HERE);
+    if (gone) fail(`${name} carries "${gone[0]}": a personnel org's program has no cover and its pages no EN|ES switch`);
     if (MDCPS_DAYS.test(text)) fail(`${name} carries the school's no-school calendar: a personnel build follows none (academicCalendars.ts)`);
   }
 }

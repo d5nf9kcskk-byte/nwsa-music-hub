@@ -24,7 +24,7 @@ import { ORG } from '../../org';
  */
 
 const CATEGORY_LABEL: Record<PositionCategory, string> = {
-  chair: 'Musicians (chair)',
+  chair: 'Players (chair)',
   podium: 'Podium',
   staff: 'Staff',
 };
@@ -182,7 +182,7 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
               <div className="dir-field-row">
                 <div className="dir-field">
                   <label className="dir-label">Name *</label>
-                  <input className="dir-input" value={draft.name} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} placeholder="e.g. Per-service musician agreement" />
+                  <input className="dir-input" value={draft.name} onChange={e => setDraft(d => ({ ...d, name: e.target.value }))} placeholder="e.g. Player agreement" />
                 </div>
                 <div className="dir-field">
                   <label className="dir-label">Written for</label>

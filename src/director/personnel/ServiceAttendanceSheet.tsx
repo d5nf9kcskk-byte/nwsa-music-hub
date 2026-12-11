@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { useEvents } from '../hooks/useEvents';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
-import { displayName } from '../../shared/personName';
+import { lastFirst } from '../../shared/personName';
 import { ORG } from '../../org';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { todayStr, addDays, formatDate, formatTimeRange } from '../utils';
@@ -135,12 +135,12 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
           </div>
           {services.length === 0 ? (
             <div className="dir-empty-inline">
-              {eventsLoading ? 'Loading services…' : 'No services on the calendar in these dates. Widen the range above.'}
+              {eventsLoading ? 'Loading calls…' : 'No calls on the calendar in these dates. Widen the range above.'}
             </div>
           ) : (
             <>
               <div className="dir-field">
-                <label className="dir-label">Service</label>
+                <label className="dir-label">Call</label>
                 <select
                   className="dir-select"
                   value={service?.id ?? ''}
@@ -154,11 +154,11 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
 
               <label className="pers-service">
                 <input type="checkbox" checked={byContract} disabled={called.size === 0} onChange={e => setEveryone(!e.target.checked)} />
-                <span>Only people contracted for this service{called.size === 0 ? ' (no contract covers it, so everyone in the ensemble is listed)' : ''}</span>
+                <span>Only people contracted for this call{called.size === 0 ? ' (no contract covers it, so everyone in the ensemble is listed)' : ''}</span>
               </label>
 
               {roster.length === 0 ? (
-                <div className="dir-empty-inline">No active personnel in this service’s ensemble.</div>
+                <div className="dir-empty-inline">No active personnel in this call’s ensemble.</div>
               ) : (
                 <>
                   {service && <h3 style={{ margin: '4px 0 10px', fontSize: 16, fontWeight: 700 }}>{serviceLabel(service)}</h3>}
@@ -170,7 +170,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
                   {roster.map((p, i) => {
                     const rec = recordMap[p.id];
                     const current = rec?.status;
-                    const name = displayName(p.name);
+                    const name = lastFirst(p.name);
                     const section = p.section || p.instrument || 'Other';
                     const prev = roster[i - 1];
                     const asking = unexcusing?.id === p.id ? unexcusing.status : null;
