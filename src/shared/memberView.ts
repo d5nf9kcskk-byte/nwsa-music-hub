@@ -335,6 +335,49 @@ export function chairHeld(
   return seat ? { seat } : null;
 }
 
+/** A call as the parts rule reads it: a CalendarEvent, or an `events` doc. */
+export type PartCall = { id: string; type?: string; status?: string; pieceIds?: unknown };
+
+/** The last day the player page looks ahead to for calls (MemberApp's events
+ *  window, `today` to this), and so the last a part is served for. */
+export function callsUntil(today: string): string {
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 180);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * The parts of one piece a player gets (#parts-guard): the ONE answer for the
+ * player page's "My parts" and the `memberPart` guard (partAllowed), so the
+ * page never lists a part the guard refuses and the guard never serves one the
+ * page does not list. `calls` are the services the player is CALLED to
+ * (`calledIds`, given the events, so a concert's rehearsals count) from today
+ * on; a cancelled one gives nothing. The piece must be on the program
+ * (`pieceIds`) of one of them, so a piece on no call gives nothing at all.
+ * Seats come from each called CONCERT the piece is on (a rehearsal carries no
+ * principal mark, and would hand chair 1 back to the usual player), or the
+ * roster seat when it is on rehearsals only; part changes from every call it
+ * is on.
+ */
+export function pieceParts<P extends { label: string; role?: string }>(
+  view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'> | null | undefined,
+  piece: { id: string; eventIds?: unknown; memberParts?: P[] },
+  calls: readonly PartCall[],
+): { part: P; seat?: PlayerSeat; assigned?: true }[] {
+  const plays = (e: PartCall) => Array.isArray(e.pieceIds) && e.pieceIds.includes(piece.id);
+  const live = calls.filter(e => e.status !== 'Cancelled');
+  if (!view || !live.some(plays)) return [];
+  const linked = Array.isArray(piece.eventIds) ? piece.eventIds : [];
+  const onCalls = live.filter(e => plays(e) || linked.includes(e.id));
+  const on = new Set(onCalls.map(e => e.id));
+  const p = view.person;
+  const me = p ? { section: str(p.section), instrument: str(p.instrument), seat: typeof p.seat === 'number' ? p.seat : undefined } : null;
+  const shows = onCalls.filter(e => e.type === 'Concert').map(e => e.id);
+  const seats = shows.length ? shows.flatMap(id => concertSeats(me, view, id)) : playerSeats(me, []);
+  return partsForPlayer(piece.memberParts ?? [], seats,
+    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && on.has(c.eventId)));
+}
+
 /**
  * May this player have this part file? (#parts-guard) The `memberPart`
  * function's one test, so the server hands over exactly what the player's
@@ -342,24 +385,18 @@ export function chairHeld(
  *
  * The path must be one of THIS piece's posted parts, under
  * `members/parts/<pieceId>/` (memberParts is staff-written, so a path pointing
- * anywhere else is refused, not served). Then partsForPlayer() must give it to
- * them on at least one concert the piece is on (`eventIds`), each with that
- * concert's extra seats and part changes from their own view; a piece on no
- * concert goes by the roster seat alone. A score is nobody's chair.
+ * anywhere else is refused, not served). Then pieceParts() must give it to
+ * them over the calls they are called to. A score is nobody's chair.
  */
 export function partAllowed(
   view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'>,
-  piece: { id: string; memberParts?: unknown },
-  eventIds: string[],
+  piece: { id: string; eventIds?: unknown; memberParts?: unknown },
+  calls: readonly PartCall[],
   path: string,
 ): boolean {
   if (!piece.id || piece.id.includes('/') || path.includes('..') || !path.startsWith(`members/parts/${piece.id}/`)) return false;
   const part = (Array.isArray(piece.memberParts) ? piece.memberParts as Doc[] : [])
     .find(p => !!p && p.path === path && typeof p.label === 'string') as { label: string; role?: string } | undefined;
   if (!part) return false;
-  const p = view.person;
-  const me = p ? { section: str(p.section), instrument: str(p.instrument), seat: typeof p.seat === 'number' ? p.seat : undefined } : null;
-  return (eventIds.length ? eventIds : ['']).some(id => partsForPlayer([part],
-    concertSeats(me, view, id),
-    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id)).length > 0);
+  return pieceParts(view, { id: piece.id, eventIds: piece.eventIds, memberParts: [part] }, calls).length > 0;
 }

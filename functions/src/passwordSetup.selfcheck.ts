@@ -599,8 +599,17 @@ for (const [label, existing] of [
   const part = squash(index.slice(index.indexOf('export const memberPart')));
   check(/const member = await signedInMember\(idToken\);/.test(part) && part.indexOf("if (!member) { refuse(401") < part.indexOf('servePart('),
     'memberPart serves nothing until the token is a member sign-in the rules would honour');
-  check(/servePart\(getFirestore\(\), getStorage\(\)\.bucket\(\), personnelId, req\.body\?\.path\)/.test(part) && /const personnelId = member\.director\.personnelId;/.test(part),
-    'and it asks servePart (partAllowed) for the entry\'s own personnelId; the caller sends only the path');
+  check(/servePart\(getFirestore\(\), getStorage\(\)\.bucket\(\), personnelId, req\.body\?\.path, todayInZone\(ORG\.timezone\)\)/.test(part) && /const personnelId = member\.director\.personnelId;/.test(part),
+    'and it asks servePart (partAllowed) for the entry\'s own personnelId on the org\'s today; the caller sends only the path');
+  // The guard finds the player's calls as their page does (#parts-guard).
+  const serve = squash(noComments(readFileSync(resolve(here, 'memberPart.ts'), 'utf8')));
+  check(/db\.collection\('contracts'\)\.where\('personnelId', '==', personnelId\)\.get\(\)/.test(serve) && /memberView\(personnelId, person\.data\(\), undefined, docs\(contracts\),/.test(serve),
+    'servePart reads the player\'s contracts through memberView, as memberHome hands them to the page');
+  check(/db\.collection\('events'\)\.where\('date', '>=', today\)\.where\('date', '<=', callsUntil\(today\)\)\.get\(\)/.test(serve),
+    'and the page\'s own events window (callsUntil)');
+  check(/const calls = evs\.filter\(e => calledIds\(view\.contracts as unknown as Contract\[\], e, evs\)\.has\(personnelId\)\);/.test(serve)
+    && /partAllowed\(view, \{ id: piece\.id, eventIds: piece\.get\('eventIds'\), memberParts: piece\.get\('memberParts'\) \}, calls, path\)/.test(serve),
+    'and asks partAllowed over the services calledIds calls them to, given the events');
 
   const store = noComments(readFileSync(resolve(here, 'passwordSetupStore.ts'), 'utf8'));
   check(/return isMemberEntry\(d\) \? d : undefined;/.test(store), 'the store hands the password steps member entries only: staff keep Google');
@@ -668,27 +677,63 @@ for (const [label, existing] of [
     'personnel/b': { section: 'Flute', instrument: 'Flute', seat: 2 },
     'repertoire/pc': { eventIds: ['e1'], memberParts: [part('Score'), part('Flute 1'), part('Flute 2')] },
     'concertPersonnel/e1': { principals: [{ section: 'Flute', personnelId: 'b' }] },
+    'events/e1': { type: 'Concert', date: '2027-01-20', ensembleIds: ['orch'], pieceIds: ['pc'] },
+    'contracts/ka': { personnelId: 'a', status: 'Signed', eventIds: ['e1'] },
+    'contracts/kb': { personnelId: 'b', status: 'Sent', eventIds: ['e1'] },
   };
   const snap = (path: string) => {
     const data = store[path];
     return { id: path.split('/').pop() ?? '', exists: !!data, data: () => data, get: (k: string) => data?.[k] };
   };
+  type Pred = (d: Record<string, unknown>) => boolean;
+  const ops: Record<string, (a: unknown, b: unknown) => boolean> = {
+    '==': (a, b) => a === b, '>=': (a, b) => String(a) >= String(b), '<=': (a, b) => String(a) <= String(b),
+  };
+  const query = (name: string, preds: Pred[] = []): unknown => ({
+    get: async () => ({ docs: Object.keys(store).filter(k => k.startsWith(`${name}/`) && preds.every(p => p(store[k]))).map(snap) }),
+    where: (f: string, op: string, v: unknown) => query(name, [...preds, d => !!ops[op] && ops[op](d[f], v)]),
+  });
   const db = {
     doc: (path: string) => ({ path, get: async () => snap(path) }),
-    collection: (name: string) => ({
-      get: async () => ({ docs: Object.keys(store).filter(k => k.startsWith(`${name}/`)).map(snap) }),
-      where: () => ({ get: async () => ({ docs: [] }) }),
-    }),
+    collection: (name: string) => query(name),
     getAll: async (...refs: { path: string }[]) => refs.map(r => snap(r.path)),
   } as unknown as Firestore;
   const bucket = { file: () => ({ download: async (): Promise<[Buffer]> => [Buffer.from('%PDF-1.4')] }) };
-  const status = async (who: string, label: string) => (await servePart(db, bucket, who, `members/parts/pc/${label}.pdf`)).status;
+  const TODAY = '2027-01-10';
+  const status = async (who: string, label: string, piece = 'pc', today = TODAY) => (await servePart(db, bucket, who, `members/parts/${piece}/${label}.pdf`, today)).status;
   check(await status('a', 'Flute 2') === 200 && await status('a', 'Flute 1') === 403,
     'memberPart hands the usual chair 1, moved by a principal, the part their page lists (Flute 2) and refuses Flute 1');
   check(await status('b', 'Flute 1') === 200 && await status('b', 'Flute 2') === 403,
     'and hands the principal Flute 1, not their usual Flute 2');
   delete store['concertPersonnel/e1'];
   check(await status('a', 'Flute 1') === 200 && await status('a', 'Flute 2') === 403, 'with no principal ticked, chair 1 gets Flute 1 as usual');
+
+  // Only the services a player is CALLED to give parts (#parts-guard).
+  store['repertoire/solo'] = { eventIds: ['e2'], memberParts: [part('Flute 1')].map(x => ({ ...x, path: 'members/parts/solo/Flute 1.pdf' })) };
+  store['events/e2'] = { type: 'Concert', date: '2027-02-10', ensembleIds: ['orch'], pieceIds: ['solo'] };
+  store['contracts/kb2'] = { personnelId: 'b', status: 'Signed', eventIds: ['e2'] };
+  check(await status('a', 'Flute 1', 'solo') === 403, 'chair 1 is refused Flute 1 on a piece only on a concert they are not called to');
+  store['contracts/ka2'] = { personnelId: 'a', status: 'Draft', eventIds: ['e2'] };
+  check(await status('a', 'Flute 1', 'solo') === 403, 'a Draft calls nobody (the player never sees it)');
+  store['contracts/ka2'] = { personnelId: 'a', status: 'Signed', eventIds: ['e2'] };
+  check(await status('a', 'Flute 1', 'solo') === 200, 'and given once a contract calls them to that concert');
+  store['contracts/ka2'] = { personnelId: 'a', status: 'Void', eventIds: ['e2'] };
+  check(await status('a', 'Flute 1', 'solo') === 403, 'a Void contract calls nobody');
+  delete store['contracts/ka2'];
+  // A concert-only contract calls the player to that concert's rehearsals too (calledIds, given the events).
+  store['repertoire/reh'] = { memberParts: [{ label: 'Flute 1', role: 'part', path: 'members/parts/reh/Flute 1.pdf' }] };
+  store['events/r1'] = { type: 'Rehearsal', date: '2027-01-15', ensembleIds: ['orch'], pieceIds: ['reh'] };
+  check(await status('a', 'Flute 1', 'reh') === 200, 'a piece on a rehearsal of a concert they are called to is theirs');
+  store['events/r1'] = { type: 'Rehearsal', date: '2027-01-25', ensembleIds: ['orch'], pieceIds: ['reh'] };
+  check(await status('a', 'Flute 1', 'reh') === 403, 'a rehearsal after that concert is not its lead-up');
+  // The page's window: from today to callsUntil(today); cancelled gives nothing.
+  check(await status('a', 'Flute 1', 'pc', '2027-01-21') === 403, 'a concert already past: refused (the page no longer lists it)');
+  check(await status('a', 'Flute 1', 'pc', '2026-07-01') === 403, 'a concert past the page\'s 180-day window: refused');
+  store['events/e1'] = { ...store['events/e1'], status: 'Cancelled' };
+  check(await status('a', 'Flute 1') === 403, 'a cancelled concert: refused');
+  for (const k of Object.keys(store)) if (k.startsWith('contracts/')) delete store[k];
+  store['events/e1'] = { ...store['events/e1'], status: 'Scheduled' };
+  check(await status('a', 'Flute 1') === 403 && await status('b', 'Flute 2') === 403, 'called to nothing: not even the roster seat\'s part');
 }
 
 if (failures) {

@@ -52,6 +52,7 @@ import { callerAddress, completeSetup, requestSetup, staffSendLink, type Request
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { memberView } from '../../src/shared/memberView.ts';
 import { principalRows, servePart } from './memberPart.ts';
+import { todayInZone } from '../../src/shared/pushAlerts.ts';
 import { acceptContract } from './memberContractAccept.ts';
 
 // index.ts calls initializeApp() as it loads; re-exporting from it does that.
@@ -312,7 +313,7 @@ export const memberPart = https.onRequest(async (req, res) => {
   const personnelId = member.director.personnelId;
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
-    const answer = await servePart(getFirestore(), getStorage().bucket(), personnelId, req.body?.path);
+    const answer = await servePart(getFirestore(), getStorage().bucket(), personnelId, req.body?.path, todayInZone(ORG.timezone));
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
     res.status(200).type('application/pdf').send(answer.bytes);
   } catch (err) {

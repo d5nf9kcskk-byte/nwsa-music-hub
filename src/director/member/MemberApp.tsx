@@ -15,7 +15,7 @@ import { FIXTURES_ON } from '../hooks/fixtures';
 import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS,
 } from '../hooks/fixturesAdult';
-import { memberView, partsForPlayer, playerSeats, concertSeats, type MemberView } from '../../shared/memberView';
+import { memberView, pieceParts, callsUntil, type MemberView } from '../../shared/memberView';
 import { getPart, isUpdated, partFileName, listParts, putPart, type StoredPart } from './partStore';
 import { calledIds, seatLabel } from '../personnel/personnelOrder';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
@@ -51,8 +51,9 @@ import { useSystemDark } from '../../public/theme';
  *   • my parts: the members-only Storage path the Bottega ingest writes. That
  *     path is staff-only (#parts-guard), so a player's part comes as bytes
  *     from the `memberPart` function, which hands over only what
- *     partsForPlayer gives them (partAllowed); never a download URL. This
- *     screen lists the same parts, including a section they double in on
+ *     pieceParts gives them over their calls (partAllowed); never a download
+ *     URL. This screen lists the same parts, through the same pieceParts,
+ *     including a section they double in on
  *     that concert (`view.seats`, #doubling). The staff Musician view
  *     (`preview`) reads Storage directly, as staff may.
  * In a fixture build the same projection runs over the fixture roster, for
@@ -152,11 +153,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // (Grant, 2026-12-08, iPhone simulator).
   useEffect(() => { if (!preview) window.scrollTo(0, 0); }, [preview]);
   const today = todayStr();
-  const until = useMemo(() => {
-    const d = new Date(`${today}T12:00:00`);
-    d.setDate(d.getDate() + 180);
-    return d.toISOString().slice(0, 10);
-  }, [today]);
+  // The memberPart guard reads the same window (callsUntil).
+  const until = useMemo(() => callsUntil(today), [today]);
   const { events, loading: eventsLoading } = useEvents({ from: today, to: until });
   const { pieces, loading: piecesLoading } = useRepertoire();
   // "No calls" and "No parts" are answers, so they wait for the calendar and
@@ -192,30 +190,21 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // Concert-day screen: a call today leads with what a player needs in the hall.
   const tonight = next?.date === today ? next : undefined;
 
-  // My parts: pieces on my coming calls, the ones for my chair. A section I
+  // My parts: pieces on my coming calls, the ones for my chair, through
+  // pieceParts, the memberPart guard's own answer (#parts-guard). A section I
   // double in on a concert (#doubling) adds its parts for that concert's
   // pieces, at its rehearsals too; `also` names that section ('' = my own).
   // A part change on that concert (#part-assignment) overrides both;
   // `assigned` marks a part that is mine only because of one.
   const myParts = useMemo(() => {
-    const ids = new Set(calls.flatMap(e => e.pieceIds ?? []));
-    const changes = view?.partChanges ?? [];
+    const own = (seat?: { section?: string; instrument?: string }) => !seat || (seat.section === person?.section && seat.instrument === person?.instrument);
     return pieces
-      .filter(p => ids.has(p.id) && p.memberParts?.length)
-      .map(p => {
-        const onCalls = calls.filter(e => e.pieceIds?.includes(p.id) || p.eventIds?.includes(e.id));
-        const on = new Set(onCalls.map(e => e.id));
-        // Per concert, so a principal mark (#section-principal) moves the roster row on that concert only.
-        // Concerts only: a rehearsal carries no mark, and would hand chair 1 back to the usual player.
-        const shows = onCalls.filter(e => e.type === 'Concert').map(e => e.id);
-        const seats = shows.length ? shows.flatMap(id => concertSeats(person, view, id)) : playerSeats(person, []);
-        const own = (seat?: { section?: string; instrument?: string }) => !seat || (seat.section === person?.section && seat.instrument === person?.instrument);
-        const parts = partsForPlayer(p.memberParts ?? [], seats,
-          changes.filter(c => c.pieceId === p.id && on.has(c.eventId)))
+      .map(p => ({
+        piece: p,
+        parts: pieceParts(view, p, calls)
           .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: own(seat) ? '' : seat?.section ?? '' }))
-          .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
-        return { piece: p, parts };
-      })
+          .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also)),
+      }))
       .filter(x => x.parts.length);
   }, [calls, pieces, person, view]);
 
