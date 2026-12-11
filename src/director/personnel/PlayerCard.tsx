@@ -9,7 +9,8 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
 import { formatCents, basisSuffix, contractTotalCents, paidCents, parseCentsInput } from './contractMoney';
 import { refusedCell, looksLikeAccount } from './importPlan';
-import { usableEmail } from './concertRoster';
+import { usableEmail, invitable } from './concertRoster';
+import { emailToConfirm } from './emailFromSheet';
 import { cartageCents, cartageIsOneAmount, doublingCents, type DoubleSeat } from './doubling';
 
 /**
@@ -149,7 +150,7 @@ export function PlayerCard(props: PlayerCardProps) {
           {concert && <span className={`pc-pill ${saidYes ? 'ok' : ''}`}>{saidYes ? 'Said yes' : 'Not confirmed'}</span>}
           {concert && props.principalOf.map(s => <span key={s} className="pc-pill ok">Principal, {s}</span>)}
           {contract && total != null && <span className={`pc-pill ${paid >= total && total > 0 ? 'ok' : ''}`}>{paid >= total && total > 0 ? 'Paid' : paid > 0 ? 'Part paid' : 'Unpaid'}</span>}
-          <span className={`pc-pill ${usableEmail(email) ? '' : 'warn'}`}>{usableEmail(email) ? 'Can be invited' : 'No usable email'}</span>
+          <span className={`pc-pill ${invitable(contact) ? '' : 'warn'}`}>{emailToConfirm(contact) ? 'Email to confirm' : usableEmail(email) ? 'Can be invited' : 'No usable email'}</span>
           {person.status !== 'Contracted' && <span className="pc-pill">{person.status === 'SubList' ? 'Sub list' : 'Archived'}</span>}
         </div>
 
@@ -223,10 +224,25 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const waiting = emailToConfirm(contact);
   return (
     <>
       <AutoField label="Email" type="email" value={email} onSave={v => props.onContact({ email: v })}
         hint={email && !usableEmail(email) ? <span className="pc-field-err">Not an email address, so no sign-in invitation can go out.</span> : null} />
+      {waiting && (
+        // #sheet-email: an address the sheet sent waits here; nothing is sent to it until someone chooses.
+        <div className="pc-block pc-confirm" role="group" aria-label="Email from the personnel sheet">
+          <p className="pc-confirm-ask">
+            The sheet says <b>{waiting}</b>{contact?.emailFromSheetAt ? ` (${dateOf(contact.emailFromSheetAt)})` : ''}. Use it?
+            {!usableEmail(waiting) && ' It is not an email address.'}
+          </p>
+          <div className="pc-row">
+            <button className="dir-tool-btn" onClick={() => props.onContact({ email: waiting })}>Use it</button>
+            <button className="dir-tool-btn" onClick={() => props.onContact({ emailFromSheet: '' })}>{email ? `Keep ${email}` : 'Dismiss'}</button>
+          </div>
+          <p className="pc-note">Nothing is sent to it, and no invitation goes out, until you choose. {email ? 'Keeping the old one puts it back on the sheet.' : 'Dismissing clears it from the sheet.'}</p>
+        </div>
+      )}
       <AutoField label="Phone" type="tel" value={contact?.phone ?? ''} onSave={v => props.onContact({ phone: v })} />
       <label className="pc-field">
         <span className="pc-field-label">How we pay them</span>
@@ -272,7 +288,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
           </p>
         )}
         <div className="pc-row">
-          {usableEmail(email) && (
+          {invitable(contact) && (
             <button className="dir-tool-btn" disabled={busy} onClick={async () => { setBusy(true); setNote(await props.onInvite()); setBusy(false); }}>
               <Mail size={13} /> {busy ? 'Sending…' : !member ? 'Invite to the Hub' : member.email !== typed ? 'Invite this address instead' : member.passwordSet ? 'Email a new password link' : 'Send the invitation again'}
             </button>

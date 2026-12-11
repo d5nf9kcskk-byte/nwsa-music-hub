@@ -72,6 +72,19 @@ assert(part(['Score', 'Bass Trumpet in C', 'Trombone 3', 'Trumpet in C'], 'Trump
 // And the other way round: the two-word player is not handed the one-word book.
 assert(part(['Score', 'Horn 1', 'Oboe 1'], 'English Horn') === undefined, 'English Horn is never handed a Horn book');
 
+// The AISO launch review (2026-12): AISO's matcher now asks this same rule
+// (src/shared/instrumentName.ts), which gained Alto Flute, Bass Flute, Piccolo
+// Trumpet, Contrabassoon and Double Bassoon as instruments of their own.
+assert(part(['Score', 'Alto Flute', 'Bass Flute', 'Flute 1'], 'Flute') === 'Flute 1', 'Flute skips "Alto Flute" and "Bass Flute"');
+assert(part(['Score', 'Flute 1', 'Oboe 1'], 'Alto Flute') === undefined, 'an alto flutist is never handed a Flute book');
+assert(part(['Score', 'Alto Flute', 'Alto Saxophone'], 'Saxophone') === 'Alto Saxophone', 'Saxophone skips "Alto Flute"');
+assert(part(['Score', 'Bass Flute', 'Basses'], 'Bass') === 'Basses', 'Bass skips "Bass Flute"');
+assert(part(['Score', 'Piccolo Trumpet', 'Trumpet 1'], 'Trumpet') === 'Trumpet 1', 'Trumpet skips "Piccolo Trumpet"');
+assert(part(['Score', 'Piccolo Trumpet', 'Flute 2 / Piccolo'], 'Piccolo') === 'Flute 2 / Piccolo', 'Piccolo skips "Piccolo Trumpet"');
+assert(part(['Score', 'Contrabassoon', 'Double Bassoon', 'Bassoon 1-2'], 'Bassoon') === 'Bassoon 1-2', 'Bassoon skips "Contrabassoon" and "Double Bassoon"');
+assert(part(['Score', 'Bassoon 1-2', 'Bass'], 'Contrabassoon') === undefined, 'a contrabassoonist is never handed a Bassoon or Bass book');
+assert(part(['Score', 'Horn in F 1', 'Clarinet in B♭ 1'], 'Clarinet') === 'Clarinet in B♭ 1', 'Clarinet skips "Horn in F 1"');
+
 // Grant, 2026-12-08: "Trombone 3 is always Bass Trombone, 100% of the time."
 assert(part(BATTLE_HYMN, 'Bass Trombone') === 'Trombone 3', 'Bass Trombone ↔ "Trombone 3"');
 assert(part(['Score', 'Trombone 1', 'Trombone 2', 'Trombone 3'], 'Bass Trombone') === 'Trombone 3',

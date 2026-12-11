@@ -154,15 +154,17 @@ check('Celia\'s phone reaches the sheet; her Extra is left alone', grid[5][4] ==
 check('a name typed in Email is kept', grid[3][3] === 'Bram Okafor');
 let bram = (await db.doc('personnelContacts/pBram').get()).data();
 let cp = (await db.doc('concertPersonnel/nyc').get()).data();
-check('the sheet filled the Hub: Bram\'s email as typed, his said-yes', bram?.email === 'Bram Okafor' && cp.saidYes.includes('pBram'));
+check('the sheet filled the Hub: Bram\'s email as typed, waiting for staff (#sheet-email), and his said-yes',
+  !('email' in bram) && bram.emailFromSheet === 'Bram Okafor' && bram.emailFromSheetAt > 0 && cp.saidYes.includes('pBram'));
 // A row typed into the sheet is a player on this concert.
 const elseId = grid[6][11];
 const elsePerson = elseId && (await db.doc(`personnel/${elseId}`).get()).data();
 const elseK = (await db.collection('contracts').where('personnelId', '==', elseId).get()).docs.map(d => d.data());
-check('the typed-in row became a player: on the roster, a Draft contract for this concert, its fee and email',
+check('the typed-in row became a player: on the roster, a Draft contract for this concert, its fee, and its email waiting for staff',
   elsePerson?.name === 'Else, Someone' && elsePerson.section === 'Flute' && elseK.length === 1 && elseK[0].status === 'Draft'
   && elseK[0].eventIds[0] === 'nyc' && elseK[0].baseRateCents === 25000
-  && (await db.doc(`personnelContacts/${elseId}`).get()).data()?.email === 'else@example.org');
+  && (await db.doc(`personnelContacts/${elseId}`).get()).data()?.emailFromSheet === 'else@example.org'
+  && !('email' in (await db.doc(`personnelContacts/${elseId}`).get()).data()));
 check('Flute header counts both players: 2/2', grid[4][1] === '2/2');
 let link = (await db.doc(`sheetLinks/${LINK}`).get()).data();
 check('status line saved on the registry, with the tab\'s name', link.sync?.ok === true && link.sync.tab === 'Live roster');
@@ -215,7 +217,8 @@ check(`the background pass runs (${notes})`, /took 6 changes from the sheet/i.te
 const adaC = (await db.doc('personnelContacts/pAda').get()).data();
 const adaP = (await db.doc('personnel/pAda').get()).data();
 cp = (await db.doc('concertPersonnel/nyc').get()).data();
-check('email and seat reached the Hub', adaC.email === 'ada.whitlock@example.org' && adaP.seat === 3 && adaP.updatedBy === 'Personnel sheet');
+check('seat reached the Hub; the new email waits for staff and the address the Hub sends to stays',
+  adaC.email === 'ada@example.org' && adaC.emailFromSheet === 'ada.whitlock@example.org' && adaP.seat === 3 && adaP.updatedBy === 'Personnel sheet');
 check('said yes came off', !cp.saidYes.includes('pBram'));
 check('the fee reached the Sent contract', (await db.doc('contracts/kBram').get()).data().baseRateCents === 27500);
 const celiaPays = (await db.collection('payments').where('contractId', '==', 'kCelia').get()).docs.map(d => d.data());
@@ -224,6 +227,23 @@ check('Flute needs 3 now', cp.sections.find(x => x.name === 'Flute')?.needed ===
 check('the doorbell kept the tab\'s ring time, one field, and nothing it was sent', (await db.doc(`sheetRings/${KEY}`).get()).data().editAt > 0
   && !('sheetAt' in (await db.doc(`sheetState/${LINK}`).get()).data()));
 check('and then settled, both sides', /^Up to date/.test(await pushConcert()));
+check('the sheet still shows what was typed, and its Hub tab lists the row as waiting',
+  grid[2][3] === 'ada.whitlock@example.org' && status.grid.some(r => r[1] === 'Row 3' && /waiting for someone in the Hub to confirm/.test(r[3])));
+
+// 5b. Staff settle it (#sheet-email). Keep: the Hub's address goes back on the sheet.
+await db.doc('personnelContacts/pAda').update({ emailFromSheet: FieldValue.delete(), emailFromSheetAt: FieldValue.delete() });
+note = await pushConcert();
+check(`Keep puts the Hub's address back on the sheet (${note})`, grid[2][3] === 'ada@example.org' && /took 0|^Wrote/i.test(note)
+  && (await db.doc('personnelContacts/pAda').get()).data().email === 'ada@example.org');
+check('and settles', /^Up to date/.test(await pushConcert()) && !status.grid.some(r => r[1] === 'Row 3'));
+// Typed again, then Use it: the address moves into email and nothing changes on the sheet.
+grid[2][3] = 'ada.whitlock@example.org';
+await pushConcert();
+check('typed again, it waits again', (await db.doc('personnelContacts/pAda').get()).data().emailFromSheet === 'ada.whitlock@example.org');
+await db.doc('personnelContacts/pAda').update({ email: 'ada.whitlock@example.org', emailFromSheet: FieldValue.delete(), emailFromSheetAt: FieldValue.delete() });
+const usedBefore = batches;
+note = await pushConcert();
+check(`Use it: both sides already agree (${note})`, /^Up to date/.test(note) && batches === usedBefore && grid[2][3] === 'ada.whitlock@example.org');
 // Rings cannot make a document grow: forty rings, each with a long list of ids.
 const shape = async p => { const d = (await db.doc(p).get()).data() ?? {}; return [Object.keys(d).sort().join(), JSON.stringify(d).length]; };
 const stateBefore = JSON.stringify((await db.doc(`sheetState/${LINK}`).get()).data());
@@ -257,7 +277,8 @@ check(`refused values put back (${note})`, /2 values the Hub cannot take/.test(n
 check('and never stored', (await db.doc('personnelContacts/pCelia').get()).data().phone === '555-0101' && (await db.doc('contracts/kCelia').get()).data().baseRateCents === 30000);
 const listed = status.grid.filter(r => r[1] === `Row ${rowOf('pCelia') + 1}`).map(r => r[3]);
 check(`the Hub tab lists Celia's row twice, with why (${listed})`, listed.length === 2 && listed.some(w => /^Phone looks like a tax ID/.test(w)) && listed.some(w => /^Payment is fixed/.test(w))
-  && (await db.doc(`sheetLinks/${LINK}`).get()).data().sync.problems.length === 2);
+  // Bram's and the typed-in row's emails still wait for staff (#sheet-email); those rows are listed too.
+  && (await db.doc(`sheetLinks/${LINK}`).get()).data().sync.problems.filter(p => !/waiting for someone in the Hub/.test(p.why)).length === 2);
 check('and never the refused value itself', !JSON.stringify(status.grid).includes('123-45-6789'));
 
 // 6b. Paid (Grant's call, 2026-12-11): only a date up to today or a short
