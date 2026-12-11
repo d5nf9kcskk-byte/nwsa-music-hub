@@ -220,7 +220,7 @@ assert(planPersonnelImport('Name,"Notes; misc"\n"Whitlock, Ada","a; b"\n', []).p
   // count stops at the first line, and an odd quote count counts them all.
   assert(delimiterOf('Name;Instru"ment;Email\nAda;Flute;a@x.test\n') === ';', 'a semicolon heading with a stray quote is still a semicolon file');
   assert(delimiterOf('"Name;Instrument;Email\nAda;Flute;a@x.test\n') === ';', 'a stray quote at the start of the heading does not zero the count');
-  assert(delimiterOf('Name;Email\n"Ada, with a comma, and, more, commas"\n') === ';', 'the count reads the first line only');
+  assert(delimiterOf('Name;Email\nAda, B, C, D;x\nEd, F, G;y\n') === ';', 'the count reads the first line only');
   assert(delimiterOf('Name,"a; b; c"') === ',', 'a one-line file with a quoted cell');
   const tabs = parseDelimited('Name\t"x, y, z"\nAda\tq\n');
   assert(tabs[0].length === 2 && tabs[0][1] === 'x, y, z', 'a tab file with commas inside a quoted heading stays a tab file');

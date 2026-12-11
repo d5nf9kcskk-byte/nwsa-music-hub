@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { NotesText } from './components/NotesText';
 import { soloistLine } from '../shared/soloistLine';
 import { useParams, Link } from 'react-router';
@@ -31,20 +31,17 @@ export function PublicPiece() {
   const { charts: seatingCharts } = useSeatingCharts(piece ? (pieceEnsembleIds(piece)[0] ?? '') : '');
   const { students: allStudents } = useStudentsPublic();
   const myPart = piece ? findPartForInstrument(piece, primaryStudent()?.instrument) : undefined;
-  const ensemble = useMemo(() => piece ? ensembles.find(e => pieceEnsembleIds(piece).includes(e.id)) : undefined, [ensembles, piece]);
+  const ensemble = piece ? ensembles.find(e => pieceEnsembleIds(piece).includes(e.id)) : undefined;
   // Linked from either side, like the staff piece form's "Programmed for": a
   // concert's program picker writes the event's pieceIds, not the piece's
   // eventIds. Only a Concert or Event counts from that side, since a
   // rehearsal's pieceIds is what gets rehearsed, not a program.
-  const linkedEvents = useMemo(
-    () => piece
-      ? events
-        .filter(e => (piece.eventIds ?? []).includes(e.id)
-          || ((e.type === 'Concert' || e.type === 'Event') && (e.pieceIds ?? []).includes(piece.id)))
-        .sort(upcomingFirst(todayStr()))
-      : [],
-    [piece, events],
-  );
+  const linkedEvents = piece
+    ? events
+      .filter(e => (piece.eventIds ?? []).includes(e.id)
+        || ((e.type === 'Concert' || e.type === 'Event') && (e.pieceIds ?? []).includes(piece.id)))
+      .sort(upcomingFirst(todayStr()))
+    : [];
   const [concertsOpen, setConcertsOpen] = useState(false);
 
   if (!piece) {
