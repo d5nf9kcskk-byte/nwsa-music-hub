@@ -777,6 +777,13 @@ runs:
       run: node --experimental-strip-types src/shared/memberView.selfcheck.ts
       shell: bash
 
+    # A player accepts their own contract (#contract-accept): only while it
+    # is theirs, Sent, with an agreement, and unchanged since they were shown
+    # it; the signature is the contract's own name; no client writes acceptedBy.
+    - name: Check a player accepting their contract
+      run: node --experimental-strip-types functions/src/memberContractAccept.selfcheck.ts
+      shell: bash
+
     # Messages to players (#messages): who a broadcast reaches, the caps, the
     # nudge, and what an inbox row shows.
     - name: Check the broadcast rules

@@ -19,6 +19,9 @@ import { clearParts, getPart, isUpdated, partFileName, listParts, putPart, type 
 import { calledIds, seatLabel } from '../personnel/personnelOrder';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
 import { contractTotalCents, formatCents } from '../personnel/contractMoney';
+import { resolveContractTokens } from '../personnel/contractTerms';
+import { termsSeen } from '../../shared/contractAccept';
+import { NotesText } from '../../public/components/NotesText';
 import { formatDate, todayStr } from '../utils';
 import { callPlan, callTimes, contractWords, isCancelled, isChanged, wasLine } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel } from '../types';
@@ -60,7 +63,7 @@ const PartReader = lazy(() => import('./PartReader'));
 
 type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string };
 
-function endpoint(name: 'memberHome' | 'memberPart'): string {
+function endpoint(name: 'memberHome' | 'memberPart' | 'memberContractAccept'): string {
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
   return projectId ? `https://us-central1-${projectId}.cloudfunctions.net/${name}` : '';
 }
@@ -75,9 +78,17 @@ function fixtureView(): MemberView {
     FIXTURE_CONCERT_PERSONNEL.map(c => ({ id: c.id, data: c as unknown as Record<string, unknown> })));
 }
 
-function useMemberView(preview?: MemberView): { view: MemberView | null; error: string } {
+function useMemberView(preview?: MemberView) {
   const [view, setView] = useState<MemberView | null>(preview ?? (FIXTURES_ON && !auth ? fixtureView() : null));
   const [error, setError] = useState('');
+  const [round, setRound] = useState(0);
+  const reload = useCallback(() => setRound(n => n + 1), []);
+  /** A contract they just accepted (#contract-accept), shown at once, at the
+   *  time the function stored (this device's clock in a fixture build). */
+  const markSigned = useCallback((id: string, stored?: number) => {
+    const signedAt = stored ?? Date.now();
+    setView(v => v && { ...v, contracts: v.contracts.map(c => (c.id === id ? { ...c, status: 'Signed', signedAt } : c)) });
+  }, []);
   useEffect(() => {
     if (preview) return; // Musician view: staff built it from what they already read
     const url = endpoint('memberHome');
@@ -89,15 +100,15 @@ function useMemberView(preview?: MemberView): { view: MemberView | null; error: 
         const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
         const data = await res.json().catch(() => null) as { ok?: boolean; view?: MemberView; message?: string } | null;
         if (gone) return;
-        if (res.ok && data?.ok && data.view) setView(data.view);
+        if (res.ok && data?.ok && data.view) { setView(data.view); setError(''); }
         else setError(data?.message ?? 'Your details did not load. Try again in a moment.');
       } catch {
         if (!gone) setError('That did not reach the Hub. Check your internet and try again.');
       }
     })();
     return () => { gone = true; };
-  }, [preview]);
-  return { view, error };
+  }, [preview, round]);
+  return { view, error, reload, markSigned };
 }
 
 const firstLast = (name: string) => name.includes(', ') ? name.split(', ').reverse().join(' ') : name;
@@ -128,7 +139,7 @@ function CallMarks({ e }: { e: CalendarEvent }) {
  * and the exit button goes back to the Admin Panel without clearing anything.
  */
 export default function MemberApp({ user, signOut, preview }: { user: User; signOut: () => void; preview?: MemberView }) {
-  const { view, error } = useMemberView(preview);
+  const { view, error, reload, markSigned } = useMemberView(preview);
   useEffect(() => { if (!preview) recordActivity('member.open'); }, [preview]);
   // Typing the password scrolls the whole document up for the keyboard; the
   // page then swaps to this one (100dvh, overflow hidden), which can't scroll
@@ -295,6 +306,44 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       }
     } finally {
       setOpening('');
+    }
+  }
+
+  // "I accept" (#contract-accept): one tap opens the confirm step, the second
+  // signs. The page sends the terms it showed (termsSeen); the function
+  // refuses with 409 if the office changed them since, and the page reloads.
+  const [confirming, setConfirming] = useState('');
+  const [accepting, setAccepting] = useState('');
+  const [acceptNote, setAcceptNote] = useState<{ id: string; text: string } | null>(null);
+  async function accept(c: Contract) {
+    setAcceptNote(null);
+    const url = endpoint('memberContractAccept');
+    const user = auth?.currentUser;
+    if (!url || !user) {
+      // A fixture build has no Hub to ask: show the result on this page only.
+      if (FIXTURES_ON) markSigned(c.id);
+      else setAcceptNote({ id: c.id, text: 'That did not reach the Hub. Reload the page and try again.' });
+      setConfirming('');
+      return;
+    }
+    setAccepting(c.id);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contractId: c.id, seen: termsSeen(c as unknown as Record<string, unknown>) }),
+      });
+      const data = await res.json().catch(() => null) as { ok?: boolean; signedAt?: number; message?: string } | null;
+      if (res.ok && data?.ok) markSigned(c.id, data.signedAt);
+      else {
+        setAcceptNote({ id: c.id, text: data?.message ?? 'That did not work. Try again in a moment.' });
+        if (res.status === 409) reload();
+      }
+    } catch {
+      setAcceptNote({ id: c.id, text: 'That did not reach the Hub. Check your internet and try again.' });
+    } finally {
+      setAccepting('');
+      setConfirming('');
     }
   }
 
@@ -576,6 +625,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 const mine = payments.filter(p => p.contractId === c.id);
                 const total = contractTotalCents(c);
                 const words = contractWords(c, mine);
+                // The office's own agreement, its figures filled in (#contract-accept).
+                const terms = c.termsText?.trim() && c.status !== 'Void' ? resolveContractTokens(c.termsText, c, ORG.orgFullName) : '';
+                const offer = c.status === 'Sent' && !!terms;
                 return (
                   <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -583,12 +635,36 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       <span style={{ fontWeight: 700 }}>{c.position}{c.season ? ` · ${c.season}` : ''}</span>
                     </div>
                     {total != null && <div style={{ fontSize: 14, marginTop: 6 }}>Estimated total {formatCents(total)}</div>}
+                    {words.note && <div style={{ fontSize: 14, marginTop: 4 }}>{words.note}</div>}
                     <div style={{ fontSize: 15, fontWeight: 700, marginTop: 4 }}>{words.line}</div>
                     {mine.map(p => (
                       <div key={p.id} style={muted}>
                         {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}: {formatCents(p.amountCents)} by {PAY_METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ''}
                       </div>
                     ))}
+                    {terms && (
+                      <details className="dir-member-agreement" open={offer}>
+                        <summary>The agreement</summary>
+                        <div className="dir-contract-terms"><NotesText text={terms} /></div>
+                      </details>
+                    )}
+                    {offer && (confirming === c.id ? (
+                      <div className="dir-member-accept" role="group" aria-label="Confirm your signature">
+                        <p>Tapping Accept and sign is your signature: it signs the agreement above in your name, {firstLast(c.personnelName)}.</p>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          {/* autoFocus: this step replaces the button that had focus */}
+                          <button className="dir-btn dir-btn-primary" autoFocus disabled={!!preview || accepting === c.id} onClick={() => { void accept(c); }}>
+                            {accepting === c.id ? 'Signing…' : 'Accept and sign'}
+                          </button>
+                          <button className="dir-btn" disabled={accepting === c.id} onClick={() => setConfirming('')}>Not yet</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button className="dir-btn dir-btn-primary dir-member-accept-btn" disabled={!!preview} onClick={() => { setAcceptNote(null); setConfirming(c.id); }}>
+                        <ClipboardSignature size={15} aria-hidden /> I accept
+                      </button>
+                    ))}
+                    {acceptNote?.id === c.id && <p role="alert" style={{ ...muted, color: '#b91c1c', marginTop: 8 }}>{acceptNote.text}</p>}
                   </div>
                 );
               })}

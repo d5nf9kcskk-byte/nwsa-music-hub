@@ -71,6 +71,7 @@ jobs:
           node --experimental-strip-types functions/src/sheetTable.selfcheck.ts
           node --experimental-strip-types functions/src/memberMail.selfcheck.ts
           node --experimental-strip-types functions/src/sheetDoorbell.selfcheck.ts
+          node --experimental-strip-types functions/src/memberContractAccept.selfcheck.ts
 
       - name: Build AISO's functions
         run: node functions/build-org.mjs aiso

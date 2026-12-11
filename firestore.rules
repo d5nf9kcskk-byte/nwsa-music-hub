@@ -1661,6 +1661,7 @@ service cloud.firestore {
            'status', 'signature', 'signedAt',
            'countersignedBy', 'countersignedAt', 'notes',
            'createdAt', 'updatedAt', 'updatedBy', 'updatedByRole',
+           'acceptedBy',
          ])
         && request.resource.data.personnelId is string
         && request.resource.data.personnelName is string
@@ -1685,10 +1686,18 @@ service cloud.firestore {
     //     history and of any dispute); only the internal note may change.
     //     Status is absent from the allowed-keys list, so a Void contract
     //     can never be revived.
+    //   • `acceptedBy`: the sign-in of a player who accepted their own Sent
+    //     contract in the Hub (#contract-accept). Only the
+    //     memberContractAccept function writes it (Admin SDK); no client may
+    //     create a contract carrying it, or set, change or remove it later.
+    //     It is in contractShapeOk's list so that a countersign or a void on
+    //     an accepted contract still saves.
     match /contracts/{doc} {
       allow read: if isStaff();
-      allow create: if isStaff() && contractShapeOk();
+      allow create: if isStaff() && contractShapeOk()
+        && !('acceptedBy' in request.resource.data);
       allow update: if isStaff() && contractShapeOk()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['acceptedBy'])
         && (resource.data.status in ['Draft', 'Sent']
             || (resource.data.status in ['Signed', 'Countersigned']
                 && request.resource.data.diff(resource.data).affectedKeys().hasOnly([

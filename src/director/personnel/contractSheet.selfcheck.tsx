@@ -108,6 +108,14 @@ assert(
 const plain = 'The Musician\'s fee is 2 * 3 dollars per service (see below).';
 assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain prose round-trips verbatim');
 
+// ── A contract the player accepted in the Hub says so, without the address ──
+{
+  const signed = { ...BASE, status: 'Signed' as const, signature: 'Avery Lin', signedAt: 1_800_000_000_000 };
+  const hub = textOf(render({ ...signed, acceptedBy: 'avery@orchestra.test' }));
+  assert(hub.includes('Accepted by the player in the Hub ·') && !hub.includes('avery@orchestra.test'), 'an accepted contract prints "Accepted by the player in the Hub" and no address');
+  assert(textOf(render(signed)).includes('Signature (typed) ·'), 'one the office signed still prints "Signature (typed)"');
+}
+
 // ── The attendance sheet's order and person line (personnelOrder.ts) ─────
 {
   const p = (name: string, instrument: string, section: string, seat?: number) =>

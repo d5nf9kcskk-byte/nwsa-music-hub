@@ -120,6 +120,30 @@
 .dir-member-parts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 @media (max-width: 599px) { .dir-member-parts { align-items: flex-start; } }
 
+/* ── A contract's agreement and "I accept" (#contract-accept) ──
+   The office's own text in its own panel (.dir-contract-terms, the staff
+   sheet's), at a size a phone reads, line breaks kept. Open while it waits
+   for them; folded once signed. */
+.dir-member-agreement { margin-top: 10px; }
+.dir-member-agreement > summary { cursor: pointer; padding: 10px 0; font-size: 14px; font-weight: 700; }
+.dir-member-agreement .dir-contract-terms {
+  margin-top: 0;
+  max-width: 68ch;
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dir-member-accept-btn { margin-top: 12px; min-height: 44px; }
+.dir-member-accept {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--dir-border);
+  border-radius: 10px;
+}
+.dir-member-accept p { margin: 0 0 10px; font-size: 15px; line-height: 1.5; }
+.dir-member-accept .dir-btn { flex: 0 0 auto; min-height: 44px; }
+
 /* ── Next call: the one thing a player opens this page for ── */
 .dir-member-hero > div { flex: 1; min-width: 0; }
 .dir-member-hero-title { margin: 0; font-size: 28px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }

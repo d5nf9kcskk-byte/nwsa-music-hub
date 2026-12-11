@@ -3,8 +3,9 @@
  * The pay tier's rules, asked on the Firestore emulator (#personnel).
  * Covers what the paid-roster collections added for pay: `payMethod` and
  * `payHandle` on personnelContacts, the /payments collection, and the concert
- * roll at a service (/serviceAttendance), and the concert
- * link (/concertPersonnel: sections with chairs needed, and who said yes). It asserts
+ * roll at a service (/serviceAttendance), the concert
+ * link (/concertPersonnel: sections with chairs needed, and who said yes), and
+ * a contract's `acceptedBy` (#contract-accept: the server's alone). It asserts
  * (unlike rules-verdicts.emulator-check.mjs, which only records): a wrong
  * answer exits 1.
  *
@@ -72,6 +73,9 @@ const pay = { contractId: 'c1', personnelId: 'p1', amountCents: 11000, paidOn: '
 await adminDb.doc('events/concert-1').set({ type: 'Concert', title: 'Sample concert', date: '2027-01-03', ensembleIds: [] });
 const concert = { sections: [{ name: 'Violin 1', needed: 12 }, { name: 'Flute' }], saidYes: ['p1', 'p2'] };
 const link = { spreadsheetId: 'a'.repeat(44), sheetId: 1234567, kind: 'concertRoster', concertId: 'concert-1' };
+const contract = { personnelId: 'p1', personnelName: 'Lovelace, Ada', category: 'chair', position: 'Section', baseRateCents: 11000, baseRateBasis: 'per-service', baseRateQuantity: 4, termsText: 'Sample terms.', status: 'Sent' };
+/** An update (PATCH with a mask): fields in the mask but not in the body are removed. */
+const mask = (...keys) => `?${keys.map(k => `updateMask.fieldPaths=${k}`).join('&')}`;
 
 for (const who of ['owner', 'director']) {
   await expect(`${who} saves a contact with a pay method and handle`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', contact));
@@ -145,6 +149,34 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} cannot put a fee on a mark`, 'deny', call(who, 'PATCH', '/serviceAttendance/concert-1__p1', { personnelId: 'p1', eventId: 'concert-1', status: 'Absent', feeCents: 0 }));
   await expect(`${who} clears a mark (delete)`, 'allow', call(who, 'DELETE', '/serviceAttendance/concert-1__p2'));
   await expect(`${who} cannot store 301 said-yes ids`, 'deny', call(who, 'PATCH', '/concertPersonnel/concert-1', { saidYes: Array.from({ length: 301 }, (_, i) => `p${i}`) }));
+  // A player accepts their own contract in the Hub (#contract-accept): the
+  // memberContractAccept function writes acceptedBy with the Admin SDK. No
+  // staff write may set, change or remove it, and the office's own steps
+  // (sign, countersign, void, note) still save on a contract that holds it.
+  await expect(`${who} issues a contract`, 'allow', call(who, 'PATCH', `/contracts/${who}-sent`, contract));
+  await expect(`${who} cannot issue a contract carrying acceptedBy`, 'deny', call(who, 'PATCH', `/contracts/${who}-forged`, { ...contract, acceptedBy: 'p1@orchestra.test' }));
+  await expect(`${who} cannot add acceptedBy to a Sent contract`, 'deny', call(who, 'PATCH', `/contracts/${who}-sent${mask('acceptedBy')}`, { acceptedBy: 'p1@orchestra.test' }));
+  await expect(`${who} cannot mark it accepted while signing it`, 'deny', call(who, 'PATCH', `/contracts/${who}-sent${mask('status', 'signature', 'signedAt', 'acceptedBy')}`, { status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, acceptedBy: 'p1@orchestra.test' }));
+  await expect(`${who} still records a signature the office's way`, 'allow', call(who, 'PATCH', `/contracts/${who}-sent${mask('status', 'signature', 'signedAt', 'updatedAt')}`, { status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, updatedAt: 2 }));
+  await adminDb.doc(`contracts/${who}-hub`).set({ ...contract, status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, acceptedBy: 'p1@orchestra.test', updatedAt: 1 });
+  await expect(`${who} reads a contract the player accepted`, 'allow', call(who, 'GET', `/contracts/${who}-hub`));
+  await expect(`${who} cannot change acceptedBy`, 'deny', call(who, 'PATCH', `/contracts/${who}-hub${mask('acceptedBy')}`, { acceptedBy: 'someone@orchestra.test' }));
+  await expect(`${who} cannot remove acceptedBy`, 'deny', call(who, 'PATCH', `/contracts/${who}-hub${mask('acceptedBy')}`, {}));
+  await expect(`${who} keeps a note on a contract the player accepted`, 'allow', call(who, 'PATCH', `/contracts/${who}-hub${mask('notes', 'updatedAt')}`, { notes: 'Accepted on the phone.', updatedAt: 2 }));
+  await expect(`${who} countersigns a contract the player accepted`, 'allow', call(who, 'PATCH', `/contracts/${who}-hub${mask('status', 'countersignedBy', 'countersignedAt', 'updatedAt', 'updatedBy', 'updatedByRole')}`,
+    { status: 'Countersigned', countersignedBy: 'Office', countersignedAt: 3, updatedAt: 3, updatedBy: 'Office', updatedByRole: 'director' }));
+  await expect(`${who} voids a contract the player accepted`, 'allow', call(who, 'PATCH', `/contracts/${who}-hub${mask('status', 'updatedAt')}`, { status: 'Void', updatedAt: 4 }));
+  // A Sent contract holding it (only the server could put it there): an edit that leaves it equal saves; one that drops it does not.
+  await adminDb.doc(`contracts/${who}-held`).set({ ...contract, acceptedBy: 'p1@orchestra.test' });
+  await expect(`${who} fixes a typo and leaves acceptedBy as it is`, 'allow', call(who, 'PATCH', `/contracts/${who}-held${mask('termsText')}`, { termsText: 'Sample terms, fixed.' }));
+  await expect(`${who} saves the whole contract with acceptedBy unchanged`, 'allow', call(who, 'PATCH', `/contracts/${who}-held`, { ...contract, acceptedBy: 'p1@orchestra.test' }));
+  await expect(`${who} cannot save the whole contract without it`, 'deny', call(who, 'PATCH', `/contracts/${who}-held`, contract));
+}
+await adminDb.doc('contracts/hub').set({ ...contract, status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, acceptedBy: 'p1@orchestra.test' });
+for (const who of ['teacher', 'unlisted', 'nobody']) {
+  await expect(`${who} cannot read a contract`, 'deny', call(who, 'GET', '/contracts/hub'));
+  await expect(`${who} cannot issue one marked accepted`, 'deny', call(who, 'PATCH', `/contracts/${who}-forged`, { ...contract, acceptedBy: 'p1@orchestra.test' }));
+  await expect(`${who} cannot change who accepted`, 'deny', call(who, 'PATCH', `/contracts/hub${mask('acceptedBy')}`, { acceptedBy: `${who}@orchestra.test` }));
 }
 await expect('director deletes a concert link', 'allow', call('director', 'DELETE', '/concertPersonnel/concert-1'));
 await adminDb.doc('concertPersonnel/concert-1').set(concert);
