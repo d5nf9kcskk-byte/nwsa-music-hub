@@ -82,6 +82,10 @@ export async function putPart(uid: string, part: Omit<StoredPart, 'key' | 'uid' 
   return rec;
 }
 
+/** One kept part, gone (a part the office no longer posts, removed by hand). */
+export const deletePart = (uid: string, path: string) =>
+  run<undefined>('readwrite', s => s.delete(partKey(uid, path)));
+
 /**
  * The player this device last saw the Hub let in, by sign-in account id
  * (localStorage). It exists for ONE moment: the app reopened with no signal
