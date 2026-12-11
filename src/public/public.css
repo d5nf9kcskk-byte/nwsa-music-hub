@@ -710,7 +710,9 @@ a.pub-ens-tag::after { content: ''; position: absolute; inset: -13px 0; }
 }
 .pub-piece-media-btn:active { background: var(--pub-accent-soft); }
 
-.pub-piece-event { padding: 6px 0; border-bottom: 1px solid var(--pub-border); }
+.pub-piece-events { list-style: none; margin: 0; padding: 0; }
+.pub-piece-event { padding: 6px 0; border-bottom: 1px solid var(--pub-border); line-height: 1.4; }
+.pub-piece-event-when { font-size: 13px; color: var(--pub-muted); }
 .pub-piece-event:last-child { border-bottom: none; }
 .pub-piece-event-link { font-size: 14px; color: var(--pub-accent); text-decoration: none; font-weight: 600; }
 
