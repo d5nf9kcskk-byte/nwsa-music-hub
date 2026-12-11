@@ -4,7 +4,8 @@
  * runs the pass and commits these writes in one batch.
  *
  *   musicians  every `personnel` doc (name, instrument, section, seat,
- *              status) and its `personnelContacts` email and phone. Never a
+ *              status) and its `personnelContacts` email and phone (an
+ *              email from the sheet waits for staff: emailFromSheet.ts). Never a
  *              pay field: notes, pay method and handle stay off the sheet.
  *   schedule   every event dated in the link's season, through the same
  *              writes the Event form makes: a move of date, time, room or
@@ -21,6 +22,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
 import { musiciansSpec, scheduleSpec, seasonRange, type TableChange, type TableRec, type TableSpec, type Vals } from './sheetTable.ts';
 import { toLastFirst } from '../../src/director/personnel/importPlan.ts';
+import { sheetEmail, sheetEmailPatch } from '../../src/director/personnel/emailFromSheet.ts';
 import { changeReceipt } from '../../src/director/schedule/changePlan.ts';
 import type { CalendarEvent, Personnel, PersonnelContact, SheetLink } from '../../src/director/types.ts';
 
@@ -50,7 +52,7 @@ async function musicians(db: Firestore): Promise<Area> {
     const p = d.data() as Personnel, c = contact.get(d.id) ?? ({} as PersonnelContact);
     return {
       id: d.id, hubAt: p.updatedAt,
-      vals: { name: p.name ?? '', instrument: p.instrument ?? '', section: p.section ?? '', seat: p.seat == null ? '' : String(p.seat), status: p.status ?? '', email: c.email ?? '', phone: c.phone ?? '' },
+      vals: { name: p.name ?? '', instrument: p.instrument ?? '', section: p.section ?? '', seat: p.seat == null ? '' : String(p.seat), status: p.status ?? '', email: sheetEmail(c), phone: c.phone ?? '' },
     };
   });
   const PERSON = ['instrument', 'section', 'status'];
@@ -67,14 +69,15 @@ async function musicians(db: Firestore): Promise<Area> {
             name: toLastFirst(v.name), status: v.status || 'Contracted', ensembleIds, ...by(),
             ...(v.instrument ? { instrument: v.instrument } : {}), ...(v.section ? { section: v.section } : {}), ...(v.seat ? { seat: Number(v.seat) } : {}),
           } });
-          if (v.email || v.phone) out.push({ path: `personnelContacts/${ch.id}`, mode: 'merge', data: { ...(v.email ? { email: v.email } : {}), ...(v.phone ? { phone: v.phone } : {}) } });
+          if (v.email || v.phone) out.push({ path: `personnelContacts/${ch.id}`, mode: 'merge', data: { ...(v.email ? sheetEmailPatch(contact.get(ch.id), v.email, Date.now(), FieldValue.delete()) : {}), ...(v.phone ? { phone: v.phone } : {}) } });
           continue;
         }
         const { id, field, value } = ch;
         if (field === 'name') patch(person, id, { name: toLastFirst(value) });
         else if (field === 'seat') patch(person, id, { seat: value ? Number(value) : FieldValue.delete() });
         else if (PERSON.includes(field)) patch(person, id, { [field]: orDelete(value) });
-        else if (field === 'email' || field === 'phone') patch(more, id, { [field]: orDelete(value) });
+        else if (field === 'email') patch(more, id, sheetEmailPatch(contact.get(id), value, Date.now(), FieldValue.delete()));
+        else if (field === 'phone') patch(more, id, { phone: orDelete(value) });
       }
       for (const [id, data] of person) out.push({ path: `personnel/${id}`, mode: 'update', data: { ...data, ...by() } });
       // Contacts have no change-tracking fields (their rule allows none).

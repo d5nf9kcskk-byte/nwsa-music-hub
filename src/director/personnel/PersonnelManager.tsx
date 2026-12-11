@@ -34,7 +34,8 @@ import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
 import { playerSeats, withPrincipals } from '../../shared/memberView';
 import { PartsView } from './PartsView';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, partsFor, concertPieces, contractReachNote, type SectionCard, type SeatRow } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, contractReachNote, type SectionCard, type SeatRow } from './concertRoster';
+import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, SheetLink as SheetLinkDoc } from '../types';
 
@@ -52,13 +53,15 @@ import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, She
  * A parallel screen to the student roster on purpose, never a flag on it.
  */
 
-type Filter = 'all' | 'unpaid' | 'noemail' | 'unconf' | 'open' | 'subs' | 'archived';
+type Filter = 'all' | 'unpaid' | 'noemail' | 'confirm' | 'unconf' | 'open' | 'subs' | 'archived';
+/** Shown only while someone is in it (or it is the one picked). */
+const TO_CONFIRM = { id: 'confirm' as const, label: 'Email to confirm' };
 const CONCERT_FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'Everyone' }, { id: 'unpaid', label: 'Unpaid' }, { id: 'noemail', label: 'No usable email' },
+  { id: 'all', label: 'Everyone' }, { id: 'unpaid', label: 'Unpaid' }, { id: 'noemail', label: 'No usable email' }, TO_CONFIRM,
   { id: 'unconf', label: 'Not confirmed' }, { id: 'open', label: 'Open chairs' },
 ];
 const ROSTER_FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'Everyone' }, { id: 'noemail', label: 'No usable email' }, { id: 'subs', label: 'Sub list' }, { id: 'archived', label: 'Archived' },
+  { id: 'all', label: 'Everyone' }, { id: 'noemail', label: 'No usable email' }, TO_CONFIRM, { id: 'subs', label: 'Sub list' }, { id: 'archived', label: 'Archived' },
 ];
 const ROSTER = 'roster';
 
@@ -84,10 +87,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const live = { ...usePersonnel(), ...usePersonnelContacts(), ...useContracts(), ...usePayments() };
   const { loading, deletePersonnel, signContract, countersignContract, setContractNotes } = live;
   const {
-    personnel, addPersonnel, updatePersonnel, contacts, savePersonnelContact,
+    personnel, addPersonnel, updatePersonnel, contacts, savePersonnelContact: saveRaw,
     contracts, addContract, updateContract, voidContract, deleteContract,
     payments, addPayment, deletePayment,
   } = useFixtureWrites(live);
+  /** Every contact write here: typing an email settles one the sheet has waiting (#sheet-email). */
+  const savePersonnelContact = (id: string, patch: Omit<PersonnelContact, 'id'>) => saveRaw(id, staffContactPatch(contacts[id], patch, deleteField()));
   const { templates, addTemplate, updateTemplate, deleteTemplate } = useContractTemplates();
   const { members, invite, remove: removeSignIn } = useMemberEntries();
   const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, linkSheet } = useConcertPersonnel();
@@ -179,6 +184,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     if (q && !`${p.name} ${displayName(p.name)} ${p.preferredName ?? ''}`.toLowerCase().includes(q)) return false;
     if (filter === 'unpaid') return unpaid(p.id);
     if (filter === 'noemail') return !usableEmail(contacts[p.id]?.email);
+    if (filter === 'confirm') return !!emailToConfirm(contacts[p.id]);
     if (filter === 'unconf') return !saidYes.has(p.id);
     if (filter === 'subs') return p.status === 'SubList';
     return true;
@@ -190,7 +196,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     // Counts ignore the search box and the active filter.
     return pool.filter(p =>
       f === 'unpaid' ? unpaid(p.id) : f === 'noemail' ? !usableEmail(contacts[p.id]?.email)
-        : f === 'unconf' ? !saidYes.has(p.id) : f === 'subs' ? p.status === 'SubList' : false).length;
+        : f === 'confirm' ? !!emailToConfirm(contacts[p.id]) : f === 'unconf' ? !saidYes.has(p.id) : f === 'subs' ? p.status === 'SubList' : false).length;
   };
   const filters = concert ? CONCERT_FILTERS : ROSTER_FILTERS;
   const shownCards = cards
@@ -269,6 +275,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   function inviteOne(p: Personnel): Promise<string> {
     const hasSignIn = members.some(m => m.personnelId === p.id);
     if (draftBlocksInvite(contractsByPerson[p.id] ?? [], hasSignIn, todayStr())) return Promise.resolve('Mark the contract Sent first, so they can see their calls.');
+    if (emailToConfirm(contacts[p.id])) return Promise.resolve('The sheet sent a new email for them. Use it or keep the old one first (above).');
     return invite(p.id, p.preferredName || p.name, contacts[p.id]?.email ?? '');
   }
 
@@ -277,18 +284,14 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     seated: pool.length,
     yes: pool.filter(p => saidYes.has(p.id)).length,
     toPay: pool.reduce((n, p) => n + (owed(p.id) ?? 0), 0),
-    invitable: pool.filter(p => usableEmail(contacts[p.id]?.email)).length,
+    invitable: pool.filter(p => invitable(contacts[p.id])).length,
   } : null;
   const usualFee = useMemo(() => usualFeeCents(contracts.filter(c => c.status !== 'Void' && concert && c.eventIds?.includes(concert.id))), [contracts, concert]);
 
   const open = openId ? personnel.find(p => p.id === openId) ?? null : null;
   const openCC = open ? concertContract(open.id) : undefined;
   const selectedDrafts = [...selected].map(id => [...(contractsByPerson[id] ?? [])].filter(c => c.status !== 'Void').sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0]).filter((c): c is Contract => c?.status === 'Draft');
-  const invitedEmails = new Set(members.map(m => m.email));
-  const toInvite = personnel.filter(p => {
-    const email = (contacts[p.id]?.email ?? '').trim().toLowerCase();
-    return selected.has(p.id) && usableEmail(email) && !invitedEmails.has(email);
-  });
+  const { invite: toInvite, toConfirm } = inviteList(personnel.filter(p => selected.has(p.id)), contacts, new Set(members.map(m => m.email)));
   const isEmpty = !loading && personnel.length === 0;
 
   return (
@@ -353,7 +356,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           <div className="pm-filters" role="group" aria-label="Show">
             {filters.map(f => {
               const n = count(f.id);
-              return (
+              return f.id === 'confirm' && !n && filter !== 'confirm' ? null : (
                 <button key={f.id} className={`pm-chip ${filter === f.id ? 'active' : ''}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
                   {f.label}{n != null ? ` · ${n}` : ''}
                 </button>
@@ -407,6 +410,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             ready.forEach(c => void updateContract(c.id, { status: 'Sent' }));
           }}
           inviteCount={office ? toInvite.length : 0}
+          toConfirm={office ? toConfirm : 0}
           onInvite={async () => {
             let sent = 0; const failed: string[] = [];
             // One at a time: the server's mailbox cap is per hour, and a tally beats 80 parallel calls.
@@ -627,7 +631,9 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag
                   {concert && !p.extraSeat && rollTag(p.id) && <span className="pm-tag roll" title={`Roll at this concert's services: ${rollTag(p.id)}`}>{rollTag(p.id)}</span>}
                   {concert && saidYes.has(p.id) && <span className="pm-tag ok" title="Said yes"><Check size={12} aria-label="Said yes" /></span>}
                   {concert && owed(p.id) === 0 && <span className="pm-tag paid" title="Paid"><DollarSign size={12} aria-label="Paid" /></span>}
-                  {!usableEmail(email) && <span className="pm-tag warn" title="No usable email"><AtSign size={12} aria-label="No usable email" /></span>}
+                  {emailToConfirm(contacts[p.id])
+                    ? <span className="pm-tag confirm" title="Email from the sheet to confirm"><AtSign size={12} aria-label="Email from the sheet to confirm" /></span>
+                    : !usableEmail(email) && <span className="pm-tag warn" title="No usable email"><AtSign size={12} aria-label="No usable email" /></span>}
                 </span>
               </button>
             </li>

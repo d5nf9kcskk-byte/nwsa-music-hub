@@ -5,6 +5,7 @@ import { isClassGroup, isMasterClass, isCollegeGroup, isAdultStudent } from './g
 import { plannedAbsenceAppliesToRoll } from './plannedAbsenceScope';
 declare const __ORG_PERSONNEL__: boolean;
 import { takesAttendance, pieceEnsembleIds, isPublished, isAssignmentOpen, byDueDateOpenFirst, studentHasAssignment } from '../shared/pureRules';
+import { namesInstrument } from '../shared/instrumentName';
 
 // ── Date helpers (work in local time, store as YYYY-MM-DD) ──────────────────────
 
@@ -284,42 +285,14 @@ export function rollTarget(e: Pick<CalendarEvent, 'id' | 'date' | 'type' | 'ense
 
 // ── Repertoire helpers ─────────────────────────────────────────────────
 
-/** A word that NAMES an instrument when it follows another word: in "bass
- *  trombone", "bass clarinet" or "bass drum" the first word only modifies it. */
-const HEAD_NOUN = /^[\s-]+(trombone|clarinet|drums?|guitar|flute|sax(ophone)?|oboe|trumpet|tuba|horn|voice|recorder)\b/;
-
-/** Two-word instruments, each its own instrument: "trombone" is not "bass
- *  trombone", nor "horn" "english horn". AISO's four (`PAIR`,
- *  src/shared/memberView.ts) plus Bass Trumpet (Korngold's Glück); add one
- *  when a card first carries it. */
-const PAIRED = /\b(?:bass[\s-]+(?:trombone|clarinet|drum|trumpet)|english[\s-]+horn)$/;
-
 /** A book carrying Trombone 3 among others: "Trombone 1, 2, 3 and Tuba". */
 const CARRIES_TROMBONE_3 = /\btrombones? (?:[1-4](?:[\s,&-]|and)+)*3\b/;
 
 /**
- * Does `hay` name the instrument `needle`? It may END a longer word ("cello" in
- * "violoncello", "bass" in "contrabass") or be plural ("basses"), but never
- * START one ("bass" is not "bassoon"), never merely modify another
- * instrument ("bass" is not "bass trombone") and never be the last word of a
- * two-word one ("trombone" is not "bass trombone"). Both already normalized.
- */
-function namesInstrument(hay: string, needle: string): boolean {
-  if (!needle) return false;
-  const re = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(e?s)?(?![a-z])', 'g');
-  for (const m of hay.matchAll(re)) {
-    const at = m.index ?? 0;
-    if (HEAD_NOUN.test(hay.slice(at + m[0].length))) continue;
-    if (PAIRED.test(hay.slice(0, at) + needle) && !PAIRED.test(needle)) continue;
-    return true;
-  }
-  return false;
-}
-
-/**
  * Find the part link matching a student's instrument. An exact name match wins;
  * otherwise names may contain each other as whole instruments ("Trumpet in B♭"
- * ↔ "Trumpet", "Cello" ↔ "Violoncello 1"; see `namesInstrument`, which is why a
+ * ↔ "Trumpet", "Cello" ↔ "Violoncello 1"; see `namesInstrument` in
+ * src/shared/instrumentName.ts, the ONE rule AISO's `partIsMine` uses too, which is why a
  * Bass player is never handed a Bassoon or Bass Trombone book, nor a bassoonist
  * the Bass book) — but never across DIFFERENT part numbers, so a Violin II
  * student is never handed the Violin I part just because the names overlap.

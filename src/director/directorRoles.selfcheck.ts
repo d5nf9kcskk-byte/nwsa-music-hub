@@ -81,7 +81,7 @@ for (const m of ['match /sheetLinks/{linkId} {', 'match /threads/{pid} {', 'matc
 }
 const pm = src('./personnel/PersonnelManager.tsx');
 assert(/concert && office && \(\s*<SheetLink/.test(pm), 'Link the personnel sheet: Owner and Admin only');
-assert(pm.includes('inviteCount={office ? toInvite.length : 0}') && pm.includes('{office && <div className="pm-tile">'), 'Invite N, and the invite tile: Owner and Admin only');
+assert(pm.includes('inviteCount={office ? toInvite.length : 0}') && pm.includes('toConfirm={office ? toConfirm : 0}') && pm.includes('{office && <div className="pm-tile">'), 'Invite N, its "not invited" line, and the invite tile: Owner and Admin only');
 assert(pm.includes('office={office}') && src('./personnel/PlayerCard.tsx').includes('{!props.office ? <p className="pc-note">An Admin invites'), 'the card\'s sign-in block: Owner and Admin only');
 assert(/office = runsTheOffice\(useCurrentDirector\(\)\)[\s\S]*?gate === 'open' && office/.test(src('./hooks/useMemberEntries.ts')), 'the player sign-in list is not asked for by Personnel');
 assert(/!db \|\| gate !== 'open' \|\| !office\) return;\s*return watchCollection\(collection\(db, 'sheetLinks'\)/.test(src('./hooks/useConcertPersonnel.ts')), 'the sheet registry is not listened to by Personnel');

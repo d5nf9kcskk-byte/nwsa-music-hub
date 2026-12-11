@@ -325,6 +325,7 @@ span.pm-fill { cursor: default; }
 .pm-tag.paid { background: var(--dir-bg); color: var(--dir-primary); }
 .pm-tag.roll { width: auto; padding: 0 7px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; background: var(--dir-absent-bg); color: var(--dir-absent); }
 .pm-tag.warn { background: var(--dir-absent-bg); color: var(--dir-absent); }
+.pm-tag.confirm { background: var(--dir-late-bg); color: var(--dir-late); }
 .pm-add {
   justify-self: start; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--dir-blue-text);
   background: none; border: 0; padding: 6px 4px; cursor: pointer; min-height: 36px;
@@ -364,6 +365,8 @@ span.pm-fill { cursor: default; }
 .pc-block { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius-sm); }
 .pc-block-title { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 700; }
 .pc-note { margin: 0; font-size: 13px; color: var(--dir-text-muted); }
+.pc-confirm { border-color: var(--dir-late); background: var(--dir-late-bg); }
+.pc-confirm-ask { margin: 0; font-size: 14px; color: var(--dir-text); overflow-wrap: anywhere; }
 .pc-lock { margin: 0; font-size: 12.5px; color: var(--dir-text); background: var(--dir-bg); padding: 6px 10px; border-radius: var(--dir-radius-sm); }
 .pc-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pc-fee { width: 120px; }

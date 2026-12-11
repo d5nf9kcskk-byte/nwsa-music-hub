@@ -1799,7 +1799,14 @@ export interface Personnel {
  */
 export interface PersonnelContact {
   id: string; // === personnel id
+  /** The address the Hub sends to (invitations, messages). Staff-confirmed. */
   email?: string;
+  /** An address the personnel sheet typed, waiting for staff to confirm it
+   *  (#sheet-email, personnel/emailFromSheet.ts). Nothing sends to it. Only
+   *  the sheet sync writes it; staff may only remove it. */
+  emailFromSheet?: string;
+  /** When the sheet sent it (ms). */
+  emailFromSheetAt?: number;
   phone?: string;
   /** Mailing address — needed to send a physical check or a 1099. */
   address?: string;
