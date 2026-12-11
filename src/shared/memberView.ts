@@ -335,6 +335,74 @@ export function chairHeld(
   return seat ? { seat } : null;
 }
 
+/** A call as the parts rule reads it: a CalendarEvent, or an `events` doc. */
+export type PartCall = { id: string; type?: string; status?: string; pieceIds?: unknown };
+
+/** The org's date and "HH:MM", in its own timezone: the ONE clock of the
+ *  player page and the memberPart guard (#parts-guard), so a phone in another
+ *  zone, or the function in UTC, agrees on which calls are still to come. */
+export function orgClock(timeZone: string, at: Date = new Date()): { today: string; now: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(at);
+  const v = (t: string) => parts.find(x => x.type === t)?.value ?? '';
+  return { today: `${v('year')}-${v('month')}-${v('day')}`, now: `${v('hour')}:${v('minute')}` };
+}
+
+/** Over already: today, and its end (or its start, with no end) is behind the
+ *  clock (orgClock's `now`). A call with no time stays all day. The page drops
+ *  such a call (callPlan) and the guard serves nothing for it. */
+export const isOver = (e: { date: string; startTime?: string; endTime?: string }, today: string, now: string) =>
+  e.date === today && !!(e.endTime || e.startTime) && (e.endTime || e.startTime)! <= now;
+
+/** The last day the player page looks ahead to for calls (MemberApp's events
+ *  window, `today` to this), and so the last a part is served for. */
+export function callsUntil(today: string): string {
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 180);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * The parts of one piece a player gets (#parts-guard): the ONE answer for the
+ * player page's "My parts" and the `memberPart` guard (partAllowed), so the
+ * page never lists a part the guard refuses and the guard never serves one the
+ * page does not list. `calls` are the services the player is CALLED to
+ * (`calledIds`, given the events, so a concert's rehearsals count) from today
+ * on; a cancelled one gives nothing. A piece is on a call when EITHER side
+ * links them (its `eventIds`, or the call's program `pieceIds`), as the
+ * Program section reads it (`concertPieces`); a piece on no call gives nothing.
+ *
+ * Each called CONCERT the piece is on is asked on its own, with that concert's
+ * seats, principals and part changes (a part change governs one part on one
+ * piece at THAT concert), and a part is theirs when it is theirs on any of
+ * them. A rehearsal carries no principal mark, and would hand chair 1 back to
+ * the usual player, so rehearsals count only for a piece on no called concert:
+ * each by the roster seat and its own changes.
+ */
+export function pieceParts<P extends { label: string; role?: string }>(
+  view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'> | null | undefined,
+  piece: { id: string; eventIds?: unknown; memberParts?: P[] },
+  calls: readonly PartCall[],
+): { part: P; seat?: PlayerSeat; assigned?: true }[] {
+  const linked = Array.isArray(piece.eventIds) ? piece.eventIds : [];
+  const onCalls = calls.filter(e => e.status !== 'Cancelled'
+    && ((Array.isArray(e.pieceIds) && e.pieceIds.includes(piece.id)) || linked.includes(e.id)));
+  if (!view || !onCalls.length) return [];
+  const p = view.person;
+  const me = p ? { section: str(p.section), instrument: str(p.instrument), seat: typeof p.seat === 'number' ? p.seat : undefined } : null;
+  const shows = onCalls.filter(e => e.type === 'Concert').map(e => e.id);
+  const parts = piece.memberParts ?? [];
+  const each = (shows.length ? shows : onCalls.map(e => e.id)).map(id => partsForPlayer(parts,
+    shows.length ? concertSeats(me, view, id) : playerSeats(me, []),
+    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id)));
+  // Each part once: by a seat where one gives it, else by a change.
+  return parts.flatMap(part => {
+    const got = each.map(r => r.find(x => x.part === part)).filter(x => x != null);
+    return got.length ? [got.find(x => x.seat) ?? got[0]] : [];
+  });
+}
+
 /**
  * May this player have this part file? (#parts-guard) The `memberPart`
  * function's one test, so the server hands over exactly what the player's
@@ -342,24 +410,18 @@ export function chairHeld(
  *
  * The path must be one of THIS piece's posted parts, under
  * `members/parts/<pieceId>/` (memberParts is staff-written, so a path pointing
- * anywhere else is refused, not served). Then partsForPlayer() must give it to
- * them on at least one concert the piece is on (`eventIds`), each with that
- * concert's extra seats and part changes from their own view; a piece on no
- * concert goes by the roster seat alone. A score is nobody's chair.
+ * anywhere else is refused, not served). Then pieceParts() must give it to
+ * them over the calls they are called to. A score is nobody's chair.
  */
 export function partAllowed(
   view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'>,
-  piece: { id: string; memberParts?: unknown },
-  eventIds: string[],
+  piece: { id: string; eventIds?: unknown; memberParts?: unknown },
+  calls: readonly PartCall[],
   path: string,
 ): boolean {
   if (!piece.id || piece.id.includes('/') || path.includes('..') || !path.startsWith(`members/parts/${piece.id}/`)) return false;
   const part = (Array.isArray(piece.memberParts) ? piece.memberParts as Doc[] : [])
     .find(p => !!p && p.path === path && typeof p.label === 'string') as { label: string; role?: string } | undefined;
   if (!part) return false;
-  const p = view.person;
-  const me = p ? { section: str(p.section), instrument: str(p.instrument), seat: typeof p.seat === 'number' ? p.seat : undefined } : null;
-  return (eventIds.length ? eventIds : ['']).some(id => partsForPlayer([part],
-    concertSeats(me, view, id),
-    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id)).length > 0);
+  return pieceParts(view, { id: piece.id, eventIds: piece.eventIds, memberParts: [part] }, calls).length > 0;
 }

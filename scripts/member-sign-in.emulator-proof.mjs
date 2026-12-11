@@ -23,7 +23,9 @@
  *     servePart (functions/src/memberPart.ts, the memberPart function minus
  *     its HTTP wrapper) hands a player their own chair's part and refuses
  *     another chair's, following a part change and a principal ticked on the
- *     concert as the player's page does; a visitor reads nothing;
+ *     concert as the player's page does, and only for a piece on a concert
+ *     their contract calls them to (linked from either side), a part change
+ *     governing its own concert only; a visitor reads nothing;
  *   • a password on a STAFF entry is never honoured, and the password steps
  *     never mail a staff address; a password account the server did not bind
  *     is refused;
@@ -109,10 +111,12 @@ for (const [who, roles] of Object.entries(STAFF)) {
 }
 await adminDb.doc('personnel/p1').set({ name: 'Ana Ruiz', instrument: 'Violin', section: 'Violin I', seat: 3, status: 'Contracted', notes: 'staff only' });
 await adminDb.doc('personnelContacts/p1').set({ email: 'ana@orchestra.test', payMethod: 'zelle', payHandle: 'ana@orchestra.test' });
-await adminDb.doc('contracts/c1').set({ personnelId: 'p1', personnelName: 'Ana Ruiz', category: 'chair', position: 'Section', status: 'Signed', baseRateCents: 15000, baseRateBasis: 'per-service', notes: 'staff only' });
+await adminDb.doc('contracts/c1').set({ personnelId: 'p1', personnelName: 'Ana Ruiz', category: 'chair', position: 'Section', status: 'Signed', eventIds: ['e1'], baseRateCents: 15000, baseRateBasis: 'per-service', notes: 'staff only' });
 await adminDb.doc('payments/y1').set({ contractId: 'c1', personnelId: 'p1', amountCents: 15000, paidOn: '2027-01-04', method: 'zelle' });
 await adminDb.doc('students/s1').set({ name: 'A Student' });
-await adminDb.doc('events/e1').set({ title: 'Dress rehearsal', date: '2027-01-02' });
+await adminDb.doc('events/e1').set({ title: 'Winter concert', type: 'Concert', date: '2027-01-02', startTime: '19:30', endTime: '21:00', ensembleIds: ['orch'], pieceIds: ['demo-piece', 'flute-piece'] });
+// The org's clock memberPart is asked on (orgClock in the function).
+const TODAY = { today: '2026-12-20', now: '09:00' };
 await getAdminStorage(admin).bucket(BUCKET).file('members/parts/demo-piece/Violins I v2.pdf').save('%PDF-1.4 demo');
 await getAdminStorage(admin).bucket(BUCKET).file('members/parts/demo-piece/Violins II v2.pdf').save('%PDF-1.4 demo two');
 await adminDb.doc('repertoire/demo-piece').set({ title: 'Demo', eventIds: ['e1'], memberParts: [
@@ -213,7 +217,7 @@ await expect('the player cannot read the sign-in log', 'deny', () => getDoc(doc(
 say(await staffFromToken(claims, load) === null, 'and no staff function honours a player\'s password sign-in');
 // memberPart: the real servePart, for the personnelId memberFromToken found.
 const bucket = getAdminStorage(admin).bucket(BUCKET);
-const own = await servePart(adminDb, bucket, m.director.personnelId, 'members/parts/demo-piece/Violins I v2.pdf');
+const own = await servePart(adminDb, bucket, m.director.personnelId, 'members/parts/demo-piece/Violins I v2.pdf', TODAY);
 say(own.status === 200 && own.bytes.toString() === '%PDF-1.4 demo', 'memberPart hands the player their own chair\'s part (Violins I)', `got ${own.status}`);
 for (const [label, path, want] of [
   ['another chair\'s part (Violins II)', 'members/parts/demo-piece/Violins II v2.pdf', 403],
@@ -222,20 +226,51 @@ for (const [label, path, want] of [
   ['a path outside members/parts', 'checkins/x.jpg', 400],
   ['a part of a piece that does not exist', 'members/parts/no-piece/Violins I v2.pdf', 404],
 ]) {
-  const r = await servePart(adminDb, bucket, 'p1', path);
+  const r = await servePart(adminDb, bucket, 'p1', path, TODAY);
   say(r.status === want && !('bytes' in r), `memberPart refuses ${label}`, `got ${r.status}`);
 }
 await adminDb.doc('concertPersonnel/e1').set({ partHolders: [{ pieceId: 'demo-piece', label: 'Violins II', personnelIds: ['p1'] }, { pieceId: 'demo-piece', label: 'Violins I', personnelIds: ['p9'] }] });
-say((await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins II v2.pdf')).status === 200, 'memberPart follows a part change: Violins II given to the player on the concert');
-say((await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf')).status === 403, 'and Violins I, given to someone else there, is refused');
+say((await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins II v2.pdf', TODAY)).status === 200, 'memberPart follows a part change: Violins II given to the player on the concert');
+say((await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf', TODAY)).status === 403, 'and Violins I, given to someone else there, is refused');
 await adminDb.doc('concertPersonnel/e1').delete();
+// Only a concert the player is CALLED to gives parts. The same chair's part on a
+// piece only on a concert Ana's contract does not name is refused.
+await bucket.file('members/parts/other-piece/Violins I.pdf').save('%PDF-1.4 other');
+await adminDb.doc('events/e2').set({ title: 'Spring concert', type: 'Concert', date: '2027-03-06', ensembleIds: ['orch'], pieceIds: ['other-piece'] });
+await adminDb.doc('repertoire/other-piece').set({ title: 'Other', eventIds: ['e2'], memberParts: [{ label: 'Violins I', role: 'part', path: 'members/parts/other-piece/Violins I.pdf', sha256: '' }] });
+const otherPart = async () => (await servePart(adminDb, bucket, 'p1', 'members/parts/other-piece/Violins I.pdf', TODAY)).status;
+say(await otherPart() === 403, 'memberPart refuses the player\'s own chair (Violins I) on a piece only on a concert they are not called to');
+await adminDb.doc('contracts/c2').set({ personnelId: 'p1', category: 'chair', status: 'Sent', eventIds: ['e2'] });
+say(await otherPart() === 200, 'and hands it over once a contract calls them to that concert');
+// A piece is on a concert when EITHER side links them.
+await adminDb.doc('events/e2').update({ pieceIds: [] });
+say(await otherPart() === 200, 'linked from the piece side only (its eventIds): served');
+await adminDb.doc('events/e2').update({ pieceIds: ['other-piece'] });
+await adminDb.doc('repertoire/other-piece').update({ eventIds: [] });
+say(await otherPart() === 200, 'linked from the program side only (the concert\'s pieceIds): served');
+await adminDb.doc('repertoire/other-piece').update({ eventIds: ['e2'] });
+// A part change governs ONE concert: Violins I given to someone else on the
+// winter concert only stays Ana's for the spring concert.
+const demoV1 = async () => (await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf', TODAY)).status;
+await adminDb.doc('events/e2').update({ pieceIds: ['other-piece', 'demo-piece'] });
+await adminDb.doc('concertPersonnel/e1').set({ partHolders: [{ pieceId: 'demo-piece', label: 'Violins I', personnelIds: ['p9'] }] });
+say(await demoV1() === 200, 'Violins I, given to someone else on the winter concert only, is still served for the spring concert');
+await adminDb.doc('contracts/c2').delete();
+say(await demoV1() === 403, 'and refused once only the winter concert calls her');
+await adminDb.doc('concertPersonnel/e1').delete();
+await adminDb.doc('events/e2').update({ pieceIds: ['other-piece'] });
+const v1At = async (today, now) => (await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf', { today, now })).status;
+say(await v1At('2027-01-03', '09:00') === 403, 'a concert already over gives no part');
+say(await v1At('2027-01-02', '20:59') === 200 && await v1At('2027-01-02', '21:00') === 403,
+  'on the concert\'s day the part is served until it ends by the org\'s clock, then refused, as the page stops listing it');
 // A principal ticked on the concert (#section-principal): Flute 2 leads, so the
 // usual Flute 1 sits in chair 2 there. memberPart must agree with the page.
 await adminDb.doc('personnel/fa').set({ name: 'Flo Ames', instrument: 'Flute', section: 'Flute', seat: 1, status: 'Contracted' });
 await adminDb.doc('personnel/fb').set({ name: 'Fay Bell', instrument: 'Flute', section: 'Flute', seat: 2, status: 'Contracted' });
 for (const label of ['Flute 1', 'Flute 2']) await bucket.file(`members/parts/flute-piece/${label}.pdf`).save(`%PDF-1.4 ${label}`);
+for (const who of ['fa', 'fb']) await adminDb.doc(`contracts/c-${who}`).set({ personnelId: who, category: 'chair', status: 'Signed', eventIds: ['e1'] });
 await adminDb.doc('repertoire/flute-piece').set({ title: 'Flutes', eventIds: ['e1'], memberParts: ['Flute 1', 'Flute 2'].map(label => ({ label, role: 'part', path: `members/parts/flute-piece/${label}.pdf`, sha256: '' })) });
-const flute = async (who, label) => (await servePart(adminDb, bucket, who, `members/parts/flute-piece/${label}.pdf`)).status;
+const flute = async (who, label) => (await servePart(adminDb, bucket, who, `members/parts/flute-piece/${label}.pdf`, TODAY)).status;
 say(await flute('fa', 'Flute 1') === 200 && await flute('fa', 'Flute 2') === 403, 'with no principal ticked, the usual chair 1 gets Flute 1');
 await adminDb.doc('concertPersonnel/e1').set({ principals: [{ section: 'Flute', personnelId: 'fb' }] });
 say(await flute('fa', 'Flute 2') === 200, 'memberPart hands the usual chair 1, moved by the principal, the part their page lists (Flute 2)');

@@ -2,10 +2,12 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { memberView, withPrincipals, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { memberView, withPrincipals, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
+/** Concerts the player is called to, each with this piece on its program. */
+const on = (pieceId: string, ...ids: string[]): PartCall[] => ids.map(id => ({ id, type: 'Concert', pieceIds: [pieceId] }));
 
 // ── Internal notes never leave ──
 for (const keys of [MEMBER_PERSON_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_CONTACT_KEYS] as readonly (readonly string[])[]) {
@@ -203,7 +205,7 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   ]);
   check((yv.partChanges ?? []).map(x => `${x.label}:${x.mine}`).join() === 'Flute 2:false', `chair changes reach only the chair's players (got ${JSON.stringify(yv.partChanges)})`);
   const pc2 = { label: 'Flute 1-2', path: 'members/parts/yao/Flute 1-2.pdf' };
-  check(!partAllowed(yv, { id: 'yao', memberParts: [pc2] }, ['e1'], pc2.path) && partAllowed({ ...yv, partChanges: [] }, { id: 'yao', memberParts: [pc2] }, ['e1'], pc2.path),
+  check(!partAllowed(yv, { id: 'yao', memberParts: [pc2] }, on('yao', 'e1'), pc2.path) && partAllowed({ ...yv, partChanges: [] }, { id: 'yao', memberParts: [pc2] }, on('yao', 'e1'), pc2.path),
     'the function serves the file exactly when the page lists it');
 }
 
@@ -212,27 +214,31 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   const P = (label: string, role = 'part') => ({ label, role, path: `members/parts/pc/${label}.pdf`, sha256: '' });
   const piece = { id: 'pc', memberParts: [P('Score', 'score'), P('Flute 1'), P('Flute 2'), P('Piccolo'), P('Oboe 1')] };
   const fl2 = { person: { section: 'Flute', instrument: 'Flute', seat: 2 }, seats: [], partChanges: [] };
-  const ok = (v: Parameters<typeof partAllowed>[0], label: string, ev: string[] = ['e1']) => partAllowed(v, piece, ev, `members/parts/pc/${label}.pdf`);
+  const ok = (v: Parameters<typeof partAllowed>[0], label: string, ev: string[] = ['e1']) => partAllowed(v, piece, on('pc', ...ev), `members/parts/pc/${label}.pdf`);
   check(ok(fl2, 'Flute 2'), 'a player gets their own chair\'s part');
-  check(ok(fl2, 'Flute 2', []), 'and on a piece on no concert, by the roster seat');
+  check(!ok(fl2, 'Flute 2', []), 'called to nothing: not even their own chair (no roster-seat fallback)');
   check(!ok(fl2, 'Flute 1') && !ok(fl2, 'Oboe 1'), 'never another chair\'s part');
   check(!ok(fl2, 'Score'), 'never the score');
   check(!ok({ ...fl2, person: null }, 'Flute 2'), 'no roster row, no part');
-  check(!partAllowed(fl2, piece, ['e1'], 'members/parts/pc/Not posted.pdf'), 'only a posted part of this piece');
-  check(!partAllowed(fl2, { id: 'pc', memberParts: [{ label: 'Flute 2', path: 'signupSignedForms/x.pdf' }] }, ['e1'], 'signupSignedForms/x.pdf'),
+  check(!partAllowed(fl2, piece, on('pc', 'e1'), 'members/parts/pc/Not posted.pdf'), 'only a posted part of this piece');
+  check(!partAllowed(fl2, { id: 'pc', memberParts: [{ label: 'Flute 2', path: 'signupSignedForms/x.pdf' }] }, on('pc', 'e1'), 'signupSignedForms/x.pdf'),
     'a posted path outside members/parts/<piece>/ is refused');
-  check(!partAllowed(fl2, { id: 'pc', memberParts: [{ label: 'Flute 2', path: 'members/parts/pc/../other/x.pdf' }] }, ['e1'], 'members/parts/pc/../other/x.pdf'), 'no ..');
-  check(!partAllowed(fl2, { id: 'other', memberParts: piece.memberParts }, ['e1'], 'members/parts/pc/Flute 2.pdf'), 'the path must be under the piece it names');
+  check(!partAllowed(fl2, { id: 'pc', memberParts: [{ label: 'Flute 2', path: 'members/parts/pc/../other/x.pdf' }] }, on('pc', 'e1'), 'members/parts/pc/../other/x.pdf'), 'no ..');
+  check(!partAllowed(fl2, { id: 'other', memberParts: piece.memberParts }, on('pc', 'e1'), 'members/parts/pc/Flute 2.pdf'), 'the path must be under the piece it names');
   const dbl = { ...fl2, seats: [{ eventId: 'e2', section: 'Piccolo', seat: 1 }] };
   check(ok(dbl, 'Piccolo', ['e1', 'e2']) && !ok(dbl, 'Piccolo', ['e1']), 'a doubled seat counts only on a concert the piece is on');
   const away = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Flute 2', mine: false }] };
   check(!ok(away, 'Flute 2', ['e1']) && ok(away, 'Flute 2', ['e1', 'e3']), 'a part taken away on its only concert is refused; kept where it is still theirs');
+  // A part change governs ONE concert: taken on A only, it is still listed (the page) and served (the guard) for B.
+  const listed = (calls: PartCall[]) => pieceParts(away, piece, calls).map(x => x.part.label).join();
+  check(listed(on('pc', 'e1', 'e3')) === 'Flute 2' && ok(away, 'Flute 2', ['e3', 'e1']) && listed(on('pc', 'e1')) === '',
+    'taken on concert A only: still listed and served for concert B, and not for A alone (A\'s book)');
   const given = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Oboe 1', mine: true }] };
   check(ok(given, 'Oboe 1', ['e1']), 'a part given to them by a part change is theirs');
   // The guard asks the same matcher as the page: the review's books are refused to the wrong player.
   const rv = { id: 'rv', memberParts: ['Horn in F 1', 'Alto Flute', 'Bass Flute'].map(l => ({ label: l, role: 'part', path: `members/parts/rv/${l}.pdf` })) };
   const as = (person: ReturnType<typeof me>) => ({ person, seats: [], partChanges: [] });
-  const serves = (person: ReturnType<typeof me>, l: string) => partAllowed(as(person), rv, ['e1'], `members/parts/rv/${l}.pdf`);
+  const serves = (person: ReturnType<typeof me>, l: string) => partAllowed(as(person), rv, on('rv', 'e1'), `members/parts/rv/${l}.pdf`);
   check(!serves(me('Clarinet', 1, 'Clarinet in Bb'), 'Horn in F 1') && serves(me('Horn', 1, 'Horn'), 'Horn in F 1'), 'memberPart: Horn in F 1 to the first horn, never the first clarinet');
   check(!serves(me('Saxophone', 1, 'Alto Saxophone'), 'Alto Flute') && serves(me('Alto Flute'), 'Alto Flute'), 'memberPart: Alto Flute never to the alto sax');
   check(!serves(me('Bass', 1, 'Double Bass'), 'Bass Flute') && serves(me('Bass Flute'), 'Bass Flute'), 'memberPart: Bass Flute never to the double bass');
@@ -279,10 +285,47 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(partsForPlayer(fl, concertSeats(meA, va, 'e2')).map(x => x.part.label).join() === 'Flute 1', 'on e2 (no principal) Flute 1 as usual');
   check(partsForPlayer(fl, concertSeats({ section: 'Flute', instrument: 'Flute', seat: 3 }, vc, 'e1')).map(x => x.part.label).join() === 'Flute 1', 'the principal gets the Flute 1 part');
   const pc = { id: 'pc', memberParts: [{ label: 'Flute 1', path: 'members/parts/pc/Flute 1.pdf' }, { label: 'Flute 3', path: 'members/parts/pc/Flute 3.pdf' }] };
-  check(partAllowed(vc, pc, ['e1'], 'members/parts/pc/Flute 1.pdf') && !partAllowed(vc, pc, ['e1'], 'members/parts/pc/Flute 3.pdf'), 'the server hands the principal Flute 1, not their usual Flute 3');
-  check(!partAllowed(va, pc, ['e1'], 'members/parts/pc/Flute 1.pdf') && partAllowed(va, pc, ['e1', 'e2'], 'members/parts/pc/Flute 1.pdf'), 'chair 1 moved out loses Flute 1 on that concert only');
+  check(partAllowed(vc, pc, on('pc', 'e1'), 'members/parts/pc/Flute 1.pdf') && !partAllowed(vc, pc, on('pc', 'e1'), 'members/parts/pc/Flute 3.pdf'), 'the server hands the principal Flute 1, not their usual Flute 3');
+  check(!partAllowed(va, pc, on('pc', 'e1'), 'members/parts/pc/Flute 1.pdf') && partAllowed(va, pc, on('pc', 'e1', 'e2'), 'members/parts/pc/Flute 1.pdf'), 'chair 1 moved out loses Flute 1 on that concert only');
+  // A rehearsal of that concert carries no mark: it never hands chair 1 back.
+  const withReh = [...on('pc', 'e1'), { id: 'r1', type: 'Rehearsal', pieceIds: ['pc'] }];
+  check(!partAllowed(va, pc, withReh, 'members/parts/pc/Flute 1.pdf') && partAllowed(va, pc, withReh, 'members/parts/pc/Flute 3.pdf'),
+    'the rehearsal before a concert with a principal does not give chair 1 back');
   const vb = memberView('b', { section: 'Flute', seat: 2 }, undefined, [], [], concerts, roster);
   check(!vb.chairs?.length, 'a player the mark does not move gets no chair entry');
+}
+
+// ── Only the calls a player is called to give parts (#parts-guard) ──
+// partAllowed is pieceParts, the page's own "My parts", over the calls the
+// player is CALLED to (calledIds). A piece on someone else's concert is not theirs.
+{
+  const P = (label: string) => ({ label, role: 'part', path: `members/parts/pc/${label}.pdf` });
+  const piece = { id: 'pc', memberParts: [P('Flute 1'), P('Flute 2')] };
+  const fl2 = { person: { section: 'Flute', instrument: 'Flute', seat: 2 }, seats: [], partChanges: [] };
+  const may = (calls: PartCall[], extra: { eventIds?: string[] } = {}) => partAllowed(fl2, { ...piece, ...extra }, calls, 'members/parts/pc/Flute 2.pdf');
+  check(may(on('pc', 'e1')), 'their chair, on a concert they are called to');
+  check(!may(on('other', 'e1')), 'their chair, on a piece only on a concert they are not called to: refused');
+  check(!may([]), 'called to nothing: refused');
+  check(!may([{ id: 'e1', type: 'Concert', status: 'Cancelled', pieceIds: ['pc'] }]), 'a cancelled call gives nothing');
+  check(may([{ id: 'r1', type: 'Rehearsal', pieceIds: ['pc'] }]), 'a called rehearsal of the piece (a concert\'s lead-up) gives the roster seat\'s part');
+  // A piece is on a concert when EITHER side links them, as the Program section reads it.
+  const linkedOnly = { id: 'e1', type: 'Concert', pieceIds: ['other'] };
+  check(may([linkedOnly], { eventIds: ['e1'] }) && pieceParts(fl2, { ...piece, eventIds: ['e1'] }, [linkedOnly]).length === 1,
+    'linked from the piece\'s side only (its eventIds): served and listed');
+  check(may(on('pc', 'e1'), { eventIds: [] }) && pieceParts(fl2, piece, on('pc', 'e1')).length === 1, 'linked from the program side only (pieceIds): served and listed');
+  check(!may([linkedOnly], { eventIds: ['e9'] }) && pieceParts(fl2, { ...piece, eventIds: ['e9'] }, [linkedOnly]).length === 0,
+    'linked to a concert they are not called to: refused and not listed');
+  check(may(on('other', 'e1').concat(on('pc', 'e2'))), 'one called concert with it is enough');
+  check(pieceParts(null, piece, on('pc', 'e1')).length === 0, 'no view yet: no parts');
+  check(callsUntil('2026-12-11') === '2027-06-09' && callsUntil('2027-03-01') === '2027-08-28', 'the window is today plus 180 days');
+  // One clock: the org's zone, never the device's or the server's.
+  const c1 = orgClock('America/New_York', new Date('2026-12-12T03:30:00Z'));
+  check(c1.today === '2026-12-11' && c1.now === '22:30', `10:30 pm in New York is still the 11th there (got ${JSON.stringify(c1)})`);
+  const c2 = orgClock('America/New_York', new Date('2026-12-12T05:05:00Z'));
+  check(c2.today === '2026-12-12' && c2.now === '00:05', `just past midnight reads 00:05, never 24:05 (got ${JSON.stringify(c2)})`);
+  const show = { date: '2026-12-11', startTime: '19:30', endTime: '21:00' };
+  check(!isOver(show, '2026-12-11', '20:59') && isOver(show, '2026-12-11', '21:00') && !isOver(show, '2026-12-10', '23:59'), 'a call is over from its end, on its own day');
+  check(!isOver({ date: '2026-12-11' }, '2026-12-11', '23:59') && isOver({ date: '2026-12-11', startTime: '19:30' }, '2026-12-11', '19:30'), 'no time: all day; no end: from its start');
 }
 
 if (failures) { console.error(`member view self-check: ${failures} failure(s)`); process.exit(1); }
