@@ -33,6 +33,12 @@ declare const __ORG_PERSONNEL__: boolean;
  */
 const MemberSignIn = __ORG_PERSONNEL__ ? lazy(() => import('./MemberSignIn')) : null;
 
+/** Turn a player's alerts off on this device (#player-push). Loaded only in a
+ *  personnel build, so the school's bundle does not change; never throws. */
+const offMemberAlerts = __ORG_PERSONNEL__
+  ? () => import('../member/memberPush').then(m => m.turnOffMemberAlerts()).catch(() => {})
+  : null;
+
 /**
  * Break-glass allowlist. Access is normally decided by the `directors`
  * collection in Firestore (see useDirectors + firestore.rules), so this list is
@@ -114,13 +120,14 @@ export function AuthGate({ children }: Props) {
 
   useEffect(() => {
     if (!auth) { setUser(null); return; }
-    // Personnel orgs: a signed-out device keeps no parts (#parts-reader) and
-    // no unsent message drafts (#messages), however the session ended; the
-    // Sign out button clears first, this catches the rest. Chosen at build
-    // time so the school's bundle is unchanged.
+    // Personnel orgs: a signed-out device keeps no parts (#parts-reader), no
+    // unsent message drafts (#messages) and hears no player's alerts
+    // (#player-push), however the session ended; the Sign out button clears
+    // first, this catches the rest. Chosen at build time so the school's
+    // bundle is unchanged.
     return onAuthStateChanged(auth, __ORG_PERSONNEL__ ? u => {
       setUser(u);
-      if (!u) { void clearParts(); try { clearDrafts(sessionStorage); } catch { /* no storage here */ } }
+      if (!u) { void clearParts(); try { clearDrafts(sessionStorage); } catch { /* no storage here */ } void offMemberAlerts?.(); }
     } : u => setUser(u));
   }, []);
 
@@ -467,6 +474,11 @@ export function AuthGate({ children }: Props) {
     }
     clearCurrentDirector();
     try {
+      // A player's alerts go off while the Hub can still be reached: the
+      // reload below would drop a delete still in flight (#player-push).
+      // ponytail: with no signal it gives up after 4 s; the device keeps the
+      // record's id, and the auth listener above deletes it on the next open.
+      if (offMemberAlerts) await Promise.race([offMemberAlerts(), new Promise(r => { setTimeout(r, 4000); })]);
       await signOut(auth);
       if (db) {
         await terminate(db);

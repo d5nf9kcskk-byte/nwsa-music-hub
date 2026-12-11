@@ -9,7 +9,8 @@ import { ORG } from '../org';
  *
  * Every sentence must stay TRUE of the Hub as built: what it stores
  * (src/director/types.ts Personnel / PersonnelContact, contracts, payments,
- * the roll, threads, memberRequests, loginEvents, the part store), who may
+ * the roll, threads, memberRequests, loginEvents, the part store, a phone's
+ * alerts record in pushSubscriptions), who may
  * read it (firestore.rules), and what the after-concert cleanup deletes and
  * keeps (scripts/aiso-after-concert.mjs). Change one of those and this page
  * with it. The office's own address comes from the org config.
@@ -37,6 +38,7 @@ export default function PlayerPrivacy() {
               <li>Your messages with the office, the requests you send us (such as time off or a part), and a record of the emails we send you.</li>
               <li>The time of each sign-in.</li>
               <li>The parts you open. They are saved on your own phone so they open with no signal. Signing out deletes them from the phone.</li>
+              <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a same-day change to one of your calls can buzz it. Turning alerts off, or signing out on that phone, deletes it. If the phone has no signal then, it is deleted the next time the Hub opens.</li>
             </ul>
 
             <h2 className="pub-section-title">Who sees it</h2>
@@ -57,7 +59,8 @@ export default function PlayerPrivacy() {
             <h2 className="pub-section-title">We do not sell or share it</h2>
             <p>
               The Hub does not sell your information or share it with anyone outside the office. It is stored with
-              Google, which runs the Hub's servers, and our emails go out through an email service.
+              Google, which runs the Hub's servers. Our emails go out through an email service, and phone alerts
+              through Google and your phone's own alert service.
             </p>
 
             <h2 className="pub-section-title">Questions</h2>

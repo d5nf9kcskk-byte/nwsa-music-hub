@@ -8,7 +8,7 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check } from 'lucide-react';
+import { LogOut, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -42,6 +42,7 @@ import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
 import { MemberRequests } from './MemberRequests';
 import { InstallCoach } from './InstallCoach';
+import { MemberAlerts } from './MemberAlerts';
 import { liquidArrive, liquidTap } from './liquidTap';
 import { recordActivity } from '../hooks/useActivityLog';
 import { useSystemDark } from '../../public/theme';
@@ -492,6 +493,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId },
     { id: 'm-forms', label: 'Forms', Icon: ClipboardList, on: forms.length > 0 },
     { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true },
+    // As its section: never in Musician view (#player-push).
+    { id: 'm-alerts', label: 'Alerts', Icon: Bell, on: !preview && !!view && !!personnelId },
   ].filter(s => s.on);
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => (shell.current ? liquidTap(shell.current) : undefined), []);
@@ -905,6 +908,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 </p>
               ) : null}
             </section>
+
+            {/* ── Alerts on this phone (#player-push). Never in Musician view:
+                 staff must not sign their own phone up as a player. ── */}
+            {!preview && view && personnelId && (
+              <MemberAlerts personnelId={personnelId} mutedStyle={muted} onShowSteps={showCoach} />
+            )}
 
             {/* Hidden the Home Screen steps? They come back from here. */}
             {!preview && coachHidden && coachApplies() && (

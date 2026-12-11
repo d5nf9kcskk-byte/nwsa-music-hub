@@ -108,6 +108,36 @@ const firestoreRoles = [
             'assignmentId', 'studentId', 'studentName', 'answersJson',`,
    `      allow create: if signedIn() && request.resource.data.keys().hasOnly([
             'assignmentId', 'studentId', 'studentName', 'answersJson',`, 1],
+  // 7. a player's own phone for alerts (#player-push; Grant, 2026-12-11).
+  //    AISO only: the school's push rules stay exactly as they are. Checked
+  //    FIRST in the create, keys before the entry, so a staff or family
+  //    device fails it on its keys and never reads a Directors entry here.
+  [`    match /pushSubscriptions/{subId} {
+      allow read: if false;
+      allow create: if pushStaffSub(subId) || pushFamilySub(subId);`,
+   `    // AISO only (#player-push; added by scripts/gate-rules.mjs): a signed-in
+    // player's OWN phone. At its own token's hash, tied to the roster row on
+    // the player's own entry (isMemberOf: an honoured sign-in, on the
+    // Google-tied account or with a password the server set), exactly these
+    // keys (MEMBER_SUB_KEYS, src/shared/pushAlerts.ts). No read and no
+    // update, as for every device; turning alerts off deletes the doc by id.
+    function pushMemberSub(subId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['token', 'personnelId', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['token', 'personnelId', 'createdAt', 'updatedAt'])
+        && d.token is string
+        && d.token.size() > 0
+        && d.token.size() <= 4096
+        && hashing.sha256(d.token).toHexString().lower() == subId
+        && d.createdAt is number
+        && d.updatedAt is number
+        && d.personnelId is string
+        && d.personnelId.size() > 0
+        && isMemberOf(d.personnelId);
+    }
+    match /pushSubscriptions/{subId} {
+      allow read: if false;
+      allow create: if pushMemberSub(subId) || pushStaffSub(subId) || pushFamilySub(subId);`, 1],
 ];
 function aisoRoles(s) {
   for (const [from, to, n] of firestoreRoles) {

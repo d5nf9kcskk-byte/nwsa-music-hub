@@ -49,6 +49,21 @@ export const FAMILY_SUB_KEYS = [
   'token', 'studentIds', 'ensembleIds', 'lang', 'scope', 'createdAt', 'updatedAt',
 ] as const;
 
+/** Every key a PLAYER's phone carries (#player-push, personnel orgs): its
+ *  token, whose phone it is (the roster id on the player's own member entry),
+ *  and when. No ensembles and no language: a player hears a change to a
+ *  service that calls them (functions/src/memberPush.ts). Mirrors
+ *  pushMemberSub() in firestore.aiso.rules, which scripts/gate-rules.mjs adds
+ *  for AISO only: the school's rules have no member clause. */
+export const MEMBER_SUB_KEYS = ['token', 'personnelId', 'createdAt', 'updatedAt'] as const;
+
+export interface MemberSubscriptionDoc {
+  token: string;
+  personnelId: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface PushSubscriptionDoc {
   token: string;
   studentIds: string[];
