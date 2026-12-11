@@ -31,10 +31,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
     # Don't run the cron in forks.
     if: ${{ github.repository_owner == 'd5nf9kcskk-byte' }}
+    outputs:
+      go: ${{ steps.ready.outputs.go }}
     steps:
       - name: Is AISO provisioned?
         id: ready
@@ -48,8 +50,32 @@ jobs:
             echo go=true >> "$GITHUB_OUTPUT"
           fi
 
+      # A site built with an empty Firebase setting loads and then reaches no
+      # Hub, so a missing secret stops the run here instead of publishing it.
+      # The two optional keys below (App Check, venue search) are not checked.
+      - name: AISO's Firebase settings are all set
+        if: steps.ready.outputs.go == 'true'
+        env:
+          API_KEY: ${{ secrets.AISO_FIREBASE_API_KEY }}
+          AUTH_DOMAIN: ${{ secrets.AISO_FIREBASE_AUTH_DOMAIN }}
+          PROJECT_ID: ${{ secrets.AISO_FIREBASE_PROJECT_ID }}
+          STORAGE_BUCKET: ${{ secrets.AISO_FIREBASE_STORAGE_BUCKET }}
+          MESSAGING_SENDER_ID: ${{ secrets.AISO_FIREBASE_MESSAGING_SENDER_ID }}
+          APP_ID: ${{ secrets.AISO_FIREBASE_APP_ID }}
+        run: |
+          missing=""
+          for v in API_KEY AUTH_DOMAIN PROJECT_ID STORAGE_BUCKET MESSAGING_SENDER_ID APP_ID; do
+            if [ -z "${!v}" ]; then missing="$missing AISO_FIREBASE_$v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::These secrets are empty:$missing (docs/aiso-setup.md). Nothing was published."
+            exit 1
+          fi
+
       - if: steps.ready.outputs.go == 'true'
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - if: steps.ready.outputs.go == 'true'
         uses: actions/setup-node@v7
@@ -90,9 +116,30 @@ jobs:
       # Pages is readable by anyone who guesses its name. The rules refuse the
       # generator's unauthenticated reads anyway.
 
-      - name: Publish to aiso-music-hub gh-pages
+      - name: Keep the built site for the publish job
         if: steps.ready.outputs.go == 'true'
-        uses: peaceiris/actions-gh-pages@v4
+        uses: actions/upload-artifact@v7
+        with:
+          name: aiso-dist
+          path: dist
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  # The deploy key that can write to the site's repo reaches only this job,
+  # which runs none of the npm packages the build installs.
+  publish:
+    needs: build
+    if: needs.build.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: aiso-dist
+          path: dist
+
+      - name: Publish to aiso-music-hub gh-pages
+        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:
           external_repository: d5nf9kcskk-byte/aiso-music-hub
           publish_branch: gh-pages
