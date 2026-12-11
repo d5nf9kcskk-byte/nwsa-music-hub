@@ -9,7 +9,10 @@ export interface ThreadSummary {
   personnelId: string; name: string; lastAt: number; lastFrom: 'member' | 'staff'; lastText: string;
   staffReadAt?: number; memberReadAt?: number;
 }
-export interface ThreadMessage { id: string; from: 'member' | 'staff'; text: string; at: number; byName?: string }
+/** `pending`: written on this device and not yet in the Hub (offline). */
+export interface ThreadMessage { id: string; from: 'member' | 'staff'; text: string; at: number; byName?: string; pending?: boolean }
+/** What a send button hears back: in the Hub, waiting on this device, refused by the rules, or failed. */
+export type SendResult = 'sent' | 'queued' | 'refused' | 'failed';
 export type Audience = 'all' | 'section' | 'person';
 export interface Broadcast {
   id: string; byEmail: string; subject: string; body: string; audience: Audience;
@@ -23,6 +26,13 @@ export interface BroadcastTo { personnelId: string; name: string; state: ToState
 export const SUBJECT_MAX = 150;
 export const BODY_MAX = 5000;
 export const MESSAGE_MAX = 2000;
+/** The function's daily mail cap (memberMail.ts DAILY_CAP), shown on the Write screen. */
+export const DAILY_MAIL_CAP = 300;
+
+/** A Social Security or bank-style number typed into a message: 123-45-6789,
+ *  123 45 6789 or nine digits in a row. A phone number or a ZIP+4 is not one.
+ *  Messages cannot be deleted, so the box refuses it before it is sent. */
+export const hasTaxId = (text: string) => /(?:^|\D)\d{3}([- ]?)\d{2}\1\d{4}(?!\d)/.test(text);
 
 /** The office has something unread from this player. */
 export const staffUnread = (t: ThreadSummary) => t.lastFrom === 'member' && t.lastAt > (t.staffReadAt ?? 0);
@@ -47,6 +57,8 @@ export function previewReach(
   people: { id: string; section?: string; status: string }[],
   emailOf: (id: string) => unknown,
 ): { send: number; noAddress: number } {
+  // No section picked is no request (memberMail.ts parseRequest refuses it).
+  if (req.audience === 'section' && !String(req.section ?? '').trim()) return { send: 0, noAddress: 0 };
   const chosen = people.filter(p => {
     if (req.audience === 'person') return p.id === req.personnelId && (p.status === 'Contracted' || p.status === 'SubList');
     return p.status === 'Contracted' && (req.audience === 'all' || same(p.section, req.section));

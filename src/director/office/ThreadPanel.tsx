@@ -1,19 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import { Send } from 'lucide-react';
-import { MESSAGE_MAX, type ThreadMessage } from './officeCore';
+import { MESSAGE_MAX, hasTaxId, type SendResult, type ThreadMessage } from './officeCore';
+import { fmtAt } from './useOffice';
 import { linkify } from '../components/Linkify';
 import './office.css';
+
+/** What the box says after a press. A sent message needs no words: its bubble says "Sent". */
+const ANSWER: Record<Exclude<SendResult, 'sent'> | 'taxId', string> = {
+  queued: 'Saved on this device. It will send when you are back online.',
+  refused: 'The Hub did not accept this. Sign out and sign in again, then try once more.',
+  failed: 'That did not send. Check your connection and try again.',
+  taxId: 'Never type a Social Security or bank number here.',
+};
 
 /** One conversation (#messages): bubbles, oldest first, and a box to answer.
  *  The office's view and the player's are this one component; `mine` is
  *  whose side the screen is on. Messages are append-only, so there is no
- *  edit or delete here on purpose. */
-export function ThreadPanel({ messages, mine, onSend, placeholder, empty }: {
-  messages: ThreadMessage[]; mine: 'staff' | 'member'; onSend: (text: string) => Promise<boolean>; placeholder: string; empty: string;
+ *  edit or delete here on purpose. `draftKey` keeps an unsent draft for this
+ *  tab (sessionStorage), so a reload does not lose it. */
+export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftKey }: {
+  messages: ThreadMessage[]; mine: 'staff' | 'member'; onSend: (text: string) => Promise<SendResult>; placeholder: string; empty: string; draftKey: string;
 }) {
-  const [text, setText] = useState('');
+  const [text, setTextRaw] = useState(() => { try { return sessionStorage.getItem(draftKey) ?? ''; } catch { return ''; } });
+  const setText = (v: string) => {
+    setTextRaw(v);
+    try { if (v) sessionStorage.setItem(draftKey, v); else sessionStorage.removeItem(draftKey); } catch { /* private mode: no draft kept */ }
+  };
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [answer, setAnswer] = useState<keyof typeof ANSWER | null>(null);
   // Scroll the thread box itself, never the page (scrollIntoView would drag the whole home screen down),
   // to where the NEWEST message starts: a long one is read from its top, not its last line. The box
   // stops at its end by itself, so a short newest message still lands at the bottom.
@@ -25,31 +39,39 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty }: {
   }, [messages.length]);
   async function go() {
     if (!text.trim() || busy) return;
-    setBusy(true); setFailed(false);
-    const ok = await onSend(text).catch(() => false);
+    // Messages cannot be deleted, so this one never leaves the box.
+    if (hasTaxId(text)) { setAnswer('taxId'); return; }
+    setBusy(true); setAnswer(null);
+    const result = await onSend(text).catch((): SendResult => 'failed');
     setBusy(false);
-    if (ok) setText(''); else setFailed(true);
+    if (result === 'sent' || result === 'queued') setText('');
+    setAnswer(result === 'sent' ? null : result);
   }
-  const when = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const newestMine = [...messages].reverse().find(m => m.from === mine)?.id;
   return (
     <div>
       <div className="off-thread" role="log" aria-label="Messages" ref={log}>
         {messages.length === 0 && <p className="off-hint">{empty}</p>}
         {messages.map(m => (
           <div key={m.id} className={`off-bubble ${m.from === mine ? 'mine' : ''}`}>
+            {m.from === 'member' && mine === 'member' && <span className="off-sr">You: </span>}
             {linkify(m.text)}
-            <small>{m.from === 'staff' && m.byName ? `${m.byName} · ` : ''}{when(m.at)}</small>
+            <small>
+              {m.from === 'staff' && m.byName ? `${m.byName} · ` : ''}{fmtAt(m.at)}
+              {m.pending ? ' · Not sent yet' : m.id === newestMine ? ' · Sent' : ''}
+            </small>
           </div>
         ))}
       </div>
       <div className="off-compose">
-        <textarea className="dir-input" aria-label="Your message" rows={2} maxLength={MESSAGE_MAX} value={text} placeholder={placeholder}
-          onChange={e => setText(e.target.value)} />
+        <textarea className="dir-input" aria-label="Your message" rows={Math.min(5, Math.max(2, text.split('\n').length))} maxLength={MESSAGE_MAX} value={text} placeholder={placeholder}
+          onChange={e => { setText(e.target.value); if (answer === 'taxId') setAnswer(null); }} />
         <button className="dir-tool-btn" style={{ minHeight: 44 }} disabled={!text.trim() || busy} onClick={() => { void go(); }}>
           <Send size={15} /> {busy ? 'Sending…' : 'Send'}
         </button>
       </div>
-      {failed && <p role="alert" className="off-hint off-warn">That did not send. Check your connection and try again.</p>}
+      {text.length > MESSAGE_MAX - 200 && <p className="off-hint" aria-live="polite">{text.length} / {MESSAGE_MAX}</p>}
+      {answer && <p role={answer === 'queued' ? 'status' : 'alert'} className={`off-hint${answer === 'queued' ? '' : ' off-warn'}`}>{ANSWER[answer]}</p>}
     </div>
   );
 }

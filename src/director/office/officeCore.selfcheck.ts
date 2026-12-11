@@ -2,8 +2,8 @@
  * Pins the screens' small rules (#messages). Run:
  *   node --experimental-strip-types src/director/office/officeCore.selfcheck.ts
  */
-import { memberUnread, previewReach, readStamp, sectionSlug, linkOk, staffUnread, tally, type ThreadSummary } from './officeCore.ts';
-import { planRecipients } from '../../../functions/src/memberMail.ts';
+import { DAILY_MAIL_CAP, hasTaxId, memberUnread, previewReach, readStamp, sectionSlug, linkOk, staffUnread, tally, type ThreadSummary } from './officeCore.ts';
+import { DAILY_CAP, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg); }
 
@@ -29,4 +29,16 @@ for (const req of [{ audience: 'all' as const }, { audience: 'section' as const,
   const client = previewReach(req, roster, id => mail[id]);
   assert(server.send.length === client.send && server.skipped.length === client.noAddress, `preview matches the function for ${JSON.stringify(req)}: ${JSON.stringify(client)} vs ${server.send.length}/${server.skipped.length}`);
 }
+// "One section" with none picked reaches nobody, as the function refuses the request.
+// (A Contracted player with no section would otherwise match the blank.)
+const blank = { audience: 'section' as const, section: ' ' };
+const unsectioned = [...roster, { id: 'h', section: '', status: 'Contracted' }];
+const blankReach = previewReach(blank, unsectioned, id => (id === 'h' ? 'h@x.org' : mail[id]));
+assert(blankReach.send === 0 && blankReach.noAddress === 0
+  && parseRequest({ byEmail: 'a@x.org', subject: 's', body: 'b', ...blank }) === null, 'no section picked reaches nobody, as the function says');
+assert(DAILY_MAIL_CAP === DAILY_CAP, 'the Write screen states the function\'s own daily cap');
+
+// A message box refuses a Social Security or bank-style number, and only that.
+for (const yes of ['123-45-6789', 'my ssn is 123456789.', 'acct 123 45 6789']) assert(hasTaxId(yes), `refuses "${yes}"`);
+for (const no of ['call me at 305-555-1234', '3055551234', 'Miami FL 33133-1234', '12345678', 'Dec 12, 7:30 PM', '123-456789', '1234567890']) assert(!hasTaxId(no), `lets "${no}" through`);
 console.log('officeCore self-check: all pass');

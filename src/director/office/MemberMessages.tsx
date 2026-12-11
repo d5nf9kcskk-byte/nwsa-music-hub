@@ -29,13 +29,17 @@ export function MemberMessages({ personnelId, section, mutedStyle }: {
     <>
       <section aria-labelledby="m-office">
         <h2 id="m-office">
-          <MessageCircle size={14} /> Messages from the office
-          {wasNew && <span className="off-badge" aria-label="New message">New</span>}
+          <MessageCircle size={14} /> Messages
+          {wasNew && <>{' '}<span className="off-badge">New<span className="off-sr"> message</span></span></>}
         </h2>
-        <ThreadPanel messages={messages} mine="member" onSend={send}
-          placeholder="Write to the office. Only the office sees this."
+        <ThreadPanel messages={messages} mine="member" onSend={send} draftKey={`hub.msgDraft.${personnelId}`}
+          placeholder="Write to the office."
           empty="Write to the office here: a question, a conflict, a change. Only the office sees it." />
-        <p style={{ ...mutedStyle, marginTop: 8 }}>The office gets an email when you write here. For anything about pay, use this, not email.</p>
+        <p style={{ ...mutedStyle, marginTop: 8 }}>
+          Only the office sees this, and gets an email when you write. For anything about pay, use this, not email.
+          Never type a Social Security or bank number here.
+        </p>
+        <p style={{ ...mutedStyle, marginTop: 8 }}>Can't make a rehearsal or concert? Use Requests below so the office can excuse you.</p>
       </section>
       {link && linkOk(link) && (
         <section aria-labelledby="m-chat">
