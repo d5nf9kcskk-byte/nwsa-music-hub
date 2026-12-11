@@ -4,7 +4,7 @@ import { RichTextArea } from '../components/RichTextArea';
 import { Pencil, Printer, Trash2, Send, ClipboardSignature, Ban, FileText, Wallet } from 'lucide-react';
 import type { Contract, ContractTemplate, Payment, PayMethod } from '../types';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
-import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, parseCentsInput, paidCents } from './contractMoney';
+import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, takesPayment } from './contractMoney';
 import { todayStr, formatDate } from '../utils';
 import { resolveContractTokens } from './contractTerms';
 import { displayName } from '../../shared/personName';
@@ -51,7 +51,7 @@ interface Props {
 }
 
 /** "Mark paid": one row of the ledger. Defaults to the balance still owed. */
-function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onDeletePayment }: Pick<Props, 'contract' | 'payments' | 'defaultMethod' | 'onMarkPaid' | 'onDeletePayment'>) {
+export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onDeletePayment }: Pick<Props, 'contract' | 'payments' | 'defaultMethod' | 'onMarkPaid' | 'onDeletePayment'>) {
   const total = contractTotalCents(c);
   const paid = paidCents(payments);
   const balance = total != null ? total - paid : null;
@@ -83,8 +83,8 @@ function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onD
           <button className="dir-tool-btn" aria-label="Delete this payment" onClick={() => void onDeletePayment(p.id)}><Trash2 size={13} /></button>
         </div>
       ))}
-      {c.status === 'Draft' && <p className="dir-field-hint">A Draft is not sent yet, so it takes no payment. Mark it sent first.</p>}
-      {c.status !== 'Void' && c.status !== 'Draft' && (
+      {noPaymentNote(c) && <p className="dir-field-hint">{noPaymentNote(c)}</p>}
+      {takesPayment(c) && (
         <div className="dir-pay-form">
           <div className="dir-signup-qedit-row">
             <input className="dir-input" inputMode="decimal" aria-label="Amount paid" value={amount} onChange={e => setAmount(e.target.value)}
@@ -99,7 +99,7 @@ function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPaid, onD
           </div>
           {confirming && typed != null ? (
             <div className="dir-signup-qedit-row">
-              <span className="dir-field-hint">Record {formatCents(typed)} paid to {c.personnelName} {paidOn === todayStr() ? 'today' : `on ${formatDate(paidOn, { month: 'short', day: 'numeric' })}`}?</span>
+              <span className="dir-field-hint">{markPaidQuestion(typed, displayName(c.personnelName), PAY_METHOD_LABEL[method], paidOn === todayStr() ? 'today' : `on ${formatDate(paidOn, { month: 'short', day: 'numeric' })}`)}</span>
               <button className="dir-btn dir-btn-primary" disabled={busy || bad} onClick={() => void mark()}>Record it</button>
               <button className="dir-tool-btn" disabled={busy} onClick={() => setConfirming(false)}>Cancel</button>
             </div>

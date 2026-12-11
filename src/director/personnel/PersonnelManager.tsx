@@ -26,7 +26,7 @@ import { ServiceAttendanceSheet } from './ServiceAttendanceSheet';
 import { PersonnelImport } from './PersonnelImport';
 import { PersonnelEmailBar } from './PersonnelEmailBar';
 import { PersonnelReports } from './PersonnelReports';
-import { contractTotalCents, paidCents, formatCents, parseCentsInput } from './contractMoney';
+import { contractTotalCents, paidCents, formatCents, parseCentsInput, takesPayment } from './contractMoney';
 import { needsAgreement } from './contractTerms';
 import { calledIds, contractCovers, draftBlocksInvite, isRollMark } from './personnelOrder';
 import { useServiceAttendance } from '../hooks/useServiceAttendance';
@@ -472,8 +472,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             if (doubles.some(d => d.personnelId === open.id)) void saveDoubles(concert.id, doubles.filter(d => d.personnelId !== open.id));
           }}
           onMarkPaid={() => {
-            // A Draft was never sent, and a player never sees its payments.
-            if (!openCC || openCC.status === 'Draft') return;
+            // Only an agreed contract takes a payment (takesPayment).
+            if (!openCC || !takesPayment(openCC)) return;
             const total = contractTotalCents(openCC);
             const left = total == null ? 0 : total - paidCents(paymentsByContract[openCC.id] ?? []);
             if (left > 0) void addPayment({ contractId: openCC.id, personnelId: open.id, amountCents: left, paidOn: todayStr(), method: contacts[open.id]?.payMethod || 'check' });
@@ -505,7 +505,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           onSaveNotes={n => setContractNotes(openContract.id, n)}
           payments={paymentsByContract[openContract.id] ?? []}
           defaultMethod={contacts[openContract.personnelId]?.payMethod}
-          onMarkPaid={p => addPayment({ contractId: openContract.id, personnelId: openContract.personnelId, ...p })}
+          onMarkPaid={async p => { if (takesPayment(openContract)) await addPayment({ contractId: openContract.id, personnelId: openContract.personnelId, ...p }); }}
           onDeletePayment={deletePayment}
           onClose={() => setOpenContractId(null)}
         />

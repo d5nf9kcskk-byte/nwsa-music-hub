@@ -61,26 +61,35 @@ export const isChanged = (e: CalendarEvent) => !isCancelled(e) && (!!e.changeNot
  *  office) when they accepted. A player sees only Sent, Signed, Countersigned
  *  and Void (memberView.ts). A Sent contract with its agreement attached is
  *  accepted on the page itself (#contract-accept); one without says so
- *  honestly. Nothing about being paid until it is signed: "Paid once it is
- *  signed" read as a step they were missing. */
-export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents'>[]): { pill: string; line: string; note?: string } {
+ *  honestly. A Sent contract says nothing about pay until a payment is
+ *  recorded ("Paid once it is signed" read as a step they were missing);
+ *  once one is, the words follow the payments, whatever the status. */
+export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents' | 'paidOn'>[]): { pill: string; line: string; note?: string } {
   if (c.status === 'Void') return { pill: 'Void', line: 'Replaced; nothing is owed on this one.' };
   if (c.status !== 'Signed' && c.status !== 'Countersigned') {
+    const pay = payments.length ? { note: payWords(c, payments) } : {};
     return c.termsText?.trim()
-      ? { pill: 'Sent to you', line: 'Read the agreement below, then tap “I accept” to sign it.' }
-      : { pill: 'Sent to you', line: 'The office has not attached the agreement yet. They will let you know when it is ready to sign.' };
+      ? { pill: 'Sent to you', line: 'Read the agreement below, then tap “I accept” to sign it.', ...pay }
+      : { pill: 'Sent to you', line: 'The office has not attached the agreement yet. They will let you know when it is ready to sign.', ...pay };
   }
   const pill = c.status === 'Countersigned' ? 'Signed by both' : 'Signed';
   const note = c.status === 'Signed'
     ? `You accepted it${c.signedAt ? ` on ${formatDate(toDateStr(new Date(c.signedAt)), { month: 'long', day: 'numeric', year: 'numeric' })}` : ''}. The office will sign it too.`
     : undefined;
+  return { pill, note, line: payWords(c, payments) };
+}
+
+/** Paid in full (with the day the last payment was made), part paid, or what
+ *  has been paid against an unknown total. The total test is payState's. */
+function payWords(c: Contract, payments: Pick<Payment, 'amountCents' | 'paidOn'>[]): string {
   const paid = paidCents(payments);
   const total = contractTotalCents(c);
-  // payState is null for a signed contract only when its total is unknown.
   const state = payState(c, payments);
-  if (state === 'paid') return { pill, note, line: `Paid in full: ${formatCents(paid)}` };
-  if (state === 'part' && total != null) return { pill, note, line: `Paid ${formatCents(paid)} of ${formatCents(total)}` };
-  return { pill, note, line: paid > 0 ? `Paid ${formatCents(paid)} so far` : 'Not paid yet' };
+  const last = payments.reduce((d, p) => (p.paidOn > d ? p.paidOn : d), '');
+  const on = last ? ` on ${formatDate(last, { month: 'long', day: 'numeric', year: 'numeric' })}` : '';
+  if (state === 'paid') return `Paid in full: ${formatCents(paid)}${on}`;
+  if (state === 'part' && total != null) return `Part paid: ${formatCents(paid)} of ${formatCents(total)}`;
+  return paid > 0 ? `Paid ${formatCents(paid)} so far` : 'Not paid yet';
 }
 
 /** Sign out asks first, and Cancel keeps everything: the parts are deleted

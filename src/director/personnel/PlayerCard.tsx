@@ -7,7 +7,7 @@ import { formatDate } from '../utils';
 import { displayName } from '../../shared/personName';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
-import { formatCents, basisSuffix, contractTotalCents, paidCents, parseCentsInput } from './contractMoney';
+import { formatCents, basisSuffix, contractTotalCents, markPaidQuestion, noPaymentNote, paidCents, parseCentsInput, takesPayment } from './contractMoney';
 import { refusedCell, looksLikeAccount } from './importPlan';
 import { usableEmail, invitable } from './concertRoster';
 import { emailToConfirm } from './emailFromSheet';
@@ -316,7 +316,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
   );
 }
 
-function PayTab(props: PlayerCardProps & { total: number | null; paid: number }) {
+export function PayTab(props: PlayerCardProps & { total: number | null; paid: number }) {
   const { concert, contract, total, paid } = props;
   const [fee, setFee] = useState(props.usualFeeCents != null ? (props.usualFeeCents / 100).toFixed(2) : '');
   const [confirmOff, setConfirmOff] = useState(false);
@@ -369,16 +369,16 @@ function PayTab(props: PlayerCardProps & { total: number | null; paid: number })
             {total == null ? <span className="pc-note">The total is not known until the contract has its service count.</span>
               : paid >= total && total > 0 ? <b className="pc-yes">Paid {formatCents(paid)}</b>
               : <b>{paid > 0 ? `Paid ${formatCents(paid)} of ${formatCents(total)}` : `Not paid yet · ${formatCents(total)}`}</b>}
-            {total != null && paid < total && contract.status !== 'Draft' && !confirmPaid && <button className="dir-btn dir-btn-primary" onClick={() => setConfirmPaid(true)}>Mark paid</button>}
+            {total != null && paid < total && takesPayment(contract) && !confirmPaid && <button className="dir-btn dir-btn-primary" onClick={() => setConfirmPaid(true)}>Mark paid</button>}
           </div>
-          {total != null && paid < total && contract.status !== 'Draft' && confirmPaid && (
+          {total != null && paid < total && takesPayment(contract) && confirmPaid && (
             <div className="pc-row">
-              <span className="pc-note">Record {formatCents(total - paid)} paid to {displayName(props.person.name)} today?</span>
+              <span className="pc-note">{markPaidQuestion(total - paid, displayName(props.person.name), PAY_METHOD_LABEL[props.contact?.payMethod || 'check'], 'today')}</span>
               <button className="dir-btn dir-btn-primary" onClick={() => { setConfirmPaid(false); props.onMarkPaid(); }}>Record it</button>
               <button className="dir-tool-btn" onClick={() => setConfirmPaid(false)}>Cancel</button>
             </div>
           )}
-          {contract.status === 'Draft' && <p className="pc-note">A Draft is not sent yet, so it takes no payment. Mark the contract Sent first.</p>}
+          {noPaymentNote(contract) && <p className="pc-note">{noPaymentNote(contract)}</p>}
           {mine.map(p => (
             <div key={p.id} className="pc-row pc-payment">
               <span>{formatCents(p.amountCents)} · {formatDate(p.paidOn, { month: 'short', day: 'numeric' })} · {PAY_METHOD_LABEL[p.method]}</span>

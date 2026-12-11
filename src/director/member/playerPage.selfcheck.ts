@@ -7,8 +7,9 @@
  * ended earlier today drops off; parts and requests get live calls only; a
  * moved call says what it was, and only what changed (a time or room that was
  * blank says so); a time is labelled when there is a call time; and a contract
- * says nothing about pay until it is signed. A Sent contract with its
- * agreement is accepted on the page (#contract-accept); one without says so.
+ * says nothing about pay until a payment is recorded, then follows the
+ * payments whatever its status. A Sent contract with its agreement is
+ * accepted on the page (#contract-accept); one without says so.
  */
 import { readFileSync } from 'node:fs';
 import { PART_NO_SIGNAL, PartRefused, PartUnavailable, callPlan, callTimes, canPrintContract, contractWords, isChanged, partAnswerError, partRefusal, signOutQuestion, wasLine } from './playerPage';
@@ -74,7 +75,7 @@ check(isChanged(ev('n', '2026-12-11', { changeNote: 'Bring the new Fledermaus pa
 check(!isChanged(tonightOff), 'a cancelled call is Cancelled, not Changed');
 check(!isChanged(fri), 'an untouched call is not marked');
 
-// ── Contract: nothing about pay until signed ──
+// ── Contract: nothing about pay until a payment is recorded ──
 const k = (status: Contract['status'], more: Partial<Contract> = {}) =>
   ({ id: 'c1', personnelId: 'p', status, position: 'Flute 2', baseRateCents: 40000, baseRateBasis: 'flat', ...more }) as unknown as Contract;
 const sent = contractWords(k('Sent', { termsText: 'The agreement.' }), []);
@@ -91,12 +92,25 @@ check(contractWords(k('Signed'), []).note === 'You accepted it. The office will 
 check(!contractWords(k('Countersigned', { signedAt: at }), []).note, 'signed by both: nothing left to wait for');
 check(![contractWords(k('Sent', { termsText: 'x' }), []), accepted].some(w => /countersign/i.test(`${w.line} ${w.note ?? ''}`)), 'the office word "countersign" is not shown to a player');
 check(contractWords(k('Signed'), []).line === 'Not paid yet', 'signed, nothing paid');
-check(contractWords(k('Signed'), [{ amountCents: 10000 }]).line === 'Paid $100.00 of $400.00', `signed, part paid (${contractWords(k('Signed'), [{ amountCents: 10000 }]).line})`);
-check(contractWords(k('Countersigned'), [{ amountCents: 40000 }]).line === 'Paid in full: $400.00', 'paid in full');
+check(contractWords(k('Signed'), [{ amountCents: 10000, paidOn: '2026-12-01' }]).line === 'Part paid: $100.00 of $400.00', `signed, part paid (${contractWords(k('Signed'), [{ amountCents: 10000, paidOn: '2026-12-01' }]).line})`);
+const full = contractWords(k('Countersigned'), [{ amountCents: 10000, paidOn: '2026-12-09' }, { amountCents: 30000, paidOn: '2026-11-20' }]).line;
+check(full === 'Paid in full: $400.00 on December 9, 2026', `paid in full, on the day of the last payment (${full})`);
+// The words follow the payments, whatever the status: a Sent contract the
+// office (or the sheet) recorded a payment on says so, and never "once it is signed".
+for (const [pays, want] of [
+  [[{ amountCents: 40000, paidOn: '2026-12-09' }], 'Paid in full: $400.00 on December 9, 2026'],
+  [[{ amountCents: 15000, paidOn: '2026-12-09' }], 'Part paid: $150.00 of $400.00'],
+] as const) {
+  for (const termsText of ['The agreement.', '']) {
+    const w = contractWords(k('Sent', { termsText }), [...pays]);
+    check(w.note === want && w.pill === 'Sent to you', `a Sent contract with a payment says what was paid (${w.note})`);
+    check(!/once it is signed/i.test(`${w.line} ${w.note}`), 'a paid player never reads "once it is signed"');
+  }
+}
 check(contractWords(k('Countersigned'), []).pill === 'Signed by both', 'the office word is not shown to a player');
 const noTotal = k('Signed', { baseRateCents: undefined });
 check(contractWords(noTotal, []).line === 'Not paid yet', 'a signed contract with no total never says "once it is signed"');
-check(contractWords(noTotal, [{ amountCents: 5000 }]).line === 'Paid $50.00 so far', 'a signed contract with no total still shows what was paid');
+check(contractWords(noTotal, [{ amountCents: 5000, paidOn: '2026-12-01' }]).line === 'Paid $50.00 so far', 'a signed contract with no total still shows what was paid');
 check(contractWords(k('Void'), []).line.startsWith('Replaced'), 'a void contract is unchanged');
 
 // ── The page asks the roll's own rule WITH the events, so a concert-only

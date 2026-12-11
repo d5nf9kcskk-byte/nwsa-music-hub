@@ -18,7 +18,10 @@
  * typed, in the same paragraphs, with every {{token}} resolved.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
-import { ContractPrintSheet } from './ContractSheet.tsx';
+import { readFileSync } from 'node:fs';
+import { ContractPrintSheet, PaymentsSection } from './ContractSheet.tsx';
+import { PayTab, type PlayerCardProps } from './PlayerCard.tsx';
+import { markPaidQuestion, noPaymentNote, takesPayment } from './contractMoney.ts';
 import { STARTER_TEMPLATES, dressWording, needsAgreement, resolveContractTokens } from './contractTerms.ts';
 import type { Contract, Personnel } from '../types.ts';
 import { byScoreSectionSeat, sectionIsInstrument } from './personnelOrder.ts';
@@ -202,6 +205,42 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
   const t = titleText('AISO contract, </title><form action="x"><input name="pw"></form>');
   assert(!t.includes('<') && !t.includes('>') && !t.includes('"'), `the title stays text, got: ${t}`);
   assert(titleText('Grace Chen & Co') === 'Grace Chen &#38; Co', 'an ampersand is written as text');
+}
+
+// ── "Mark paid": only an agreed contract takes a payment, and it asks first ──
+// Rendered for real, on the contract sheet's Payments and the card's Pay tab.
+{
+  const flat = (status: Contract['status']): Contract => ({ ...BASE, status, baseRateBasis: 'flat', baseRateCents: 35000, personnelName: 'Chen, Grace' });
+  const noop = async () => {};
+  const sheet = (status: Contract['status']) => textOf(renderToStaticMarkup(
+    <PaymentsSection contract={flat(status)} payments={[]} onMarkPaid={noop} onDeletePayment={noop} />));
+  const card = (status: Contract['status']) => textOf(renderToStaticMarkup(
+    <PayTab {...({ person: { id: 'p1', name: 'Chen, Grace' }, contact: null, concert: null, contract: flat(status),
+      contracts: [], payments: [], extraSeats: [], reachNote: () => null } as unknown as PlayerCardProps)} total={35000} paid={0} />));
+  for (const status of ['Draft', 'Sent', 'Void'] as const) {
+    assert(!takesPayment({ status }), `a ${status} contract takes no payment`);
+    for (const [where, text] of [['sheet', sheet(status)], ['card', card(status)]]) {
+      assert(!text.includes('Mark paid $') && !/Mark paid(?! appears)/.test(text), `${where}: no Mark paid on a ${status} contract, got: ${text}`);
+      assert(text.includes(noPaymentNote({ status })!), `${where}: a ${status} contract says why it takes no payment`);
+    }
+  }
+  for (const status of ['Signed', 'Countersigned'] as const) {
+    assert(takesPayment({ status }) && noPaymentNote({ status }) === null, `a ${status} contract takes a payment`);
+    for (const [where, text] of [['sheet', sheet(status)], ['card', card(status)]]) {
+      assert(/Mark paid/.test(text), `${where}: Mark paid is offered on a ${status} contract`);
+      assert(!/Record it/.test(text), `${where}: Mark paid asks first; nothing is recorded in one tap`);
+    }
+  }
+  assert(markPaidQuestion(35000, 'Grace Chen', 'Zelle', 'today') === 'Record $350.00 paid to Grace Chen by Zelle today?',
+    `the question names the amount, the player, how and when, got: ${markPaidQuestion(35000, 'Grace Chen', 'Zelle', 'today')}`);
+  // Both buttons open the question; only "Record it" writes.
+  const cardSrc = readFileSync(new URL('./PlayerCard.tsx', import.meta.url), 'utf8');
+  const sheetSrc = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
+  assert(/onClick=\{\(\) => setConfirmPaid\(true\)\}>Mark paid</.test(cardSrc), 'the card\'s Mark paid only opens the question');
+  assert(/onClick=\{\(\) => setConfirming\(true\)\}>\s*Mark paid/.test(sheetSrc), 'the sheet\'s Mark paid only opens the question');
+  assert(cardSrc.includes('markPaidQuestion(') && sheetSrc.includes('markPaidQuestion('), 'card and sheet ask the same question');
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  assert((mgr.match(/takesPayment\(open(CC|Contract)\)/g) ?? []).length === 2, 'the manager refuses a payment on a contract that takes none, behind both buttons');
 }
 
 console.log('contractSheet.selfcheck: ok');

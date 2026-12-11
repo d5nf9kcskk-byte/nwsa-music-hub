@@ -65,7 +65,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A player added for a concert now sees that concert’s rehearsals and dress on their page, not only the concert night.',
       'When a player writes to the office or asks for time off, the office email gets a short note, and the Menu button on a phone shows a dot.',
       'Players see a cancelled or changed call marked on their page, with your note.',
-      'Mark sent needs the agreement text first, and Mark paid asks before it records a payment.',
+      'Mark sent needs the agreement text first. Mark paid waits until the contract is signed, and asks before it records a payment. A player who has been paid sees it on their page.',
       'Sheet tabs are now linked from Personnel only, and the personnel workbook needs the new sheet script pasted in once.',
     ],
   }] : []),
