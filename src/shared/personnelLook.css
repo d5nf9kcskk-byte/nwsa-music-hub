@@ -91,6 +91,10 @@
     min-height: 100dvh;
     height: auto;
   }
+  /* While an iPhone keyboard is up (data-keyboard, keyboardViewport.ts) a
+     short card centred in the page left its button behind the keyboard
+     ("Email me a new link"), and the page had no room to scroll it up. */
+  :root[data-keyboard] #root:has(> .dir-auth) { align-items: start; }
   [data-hub2="on"] .dir-auth {
     --dir-bg: #F6F3EC;
     --dir-surface: #FFFDF8;
