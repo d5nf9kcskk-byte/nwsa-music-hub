@@ -278,7 +278,7 @@ export function nameKey(s: string): string {
 
 /** nameKey with the accents folded away, for MATCHING a typed name to a
  *  player ("Jose" finds "José"). Never for deciding a name changed. */
-const personKey = (s: string) => nameKey(s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+export const personKey = (s: string) => nameKey(s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
 
 const text = (v: Cell | undefined) => (v == null || v === false ? '' : v === true ? 'TRUE' : String(v)).trim();
 const usable = (e: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
@@ -379,6 +379,13 @@ export const UNKNOWN_ID = 'This row\'s Hub ID is not one the Hub knows, so the H
 export const SAME_NAME = 'Two players in the Hub have this name, so the Hub left this row alone. Add the right one to this concert in the Hub.';
 /** A typed name nobody in the Hub has. */
 export const NEW_PLAYER = 'New player: the Hub added them to the roster, with a Draft contract for this concert.';
+/** A typed row with no usable Payment: never a Draft at $0. */
+export const NO_FEE = 'Payment is blank, so the Hub has not added this player yet. Type the fee (0 for no fee), and the Hub adds them with a Draft contract.';
+export const NO_FEE_COLUMN = 'This tab has no Payment column, so the Hub does not add a player typed here. Add them in the Hub.';
+/** A second seat whose person is not added yet. */
+export const HELD_OWNER = 'This player\'s other row is not added yet, so the Hub left this one alone too.';
+/** A join that would move a row while the tab looks sorted across sections. */
+export const SORTED_WHY = 'Many rows here sit in another section\'s block at once, so the Hub moved none of them and left this row alone. Move it to that section, or add the player in the Hub.';
 
 /** Why an extra seat's row cannot change a person's details. */
 export const FIRST_ROW = "belongs on this player's first row, in their own section";
@@ -624,7 +631,6 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
     }
     const id = known.length === 1 ? known[0].id : opts.newId();
     typedIn.set(r, { id, join: known.length === 1 });
-    if (!known.length) problems.push({ r, why: NEW_PLAYER });
     typedSeats.push({ owner: id, name, sec: label(r) });
     paired.add(id);
   }
@@ -650,6 +656,11 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   for (const [id, r] of rowOf) {
     const b = base?.players[id];
     if (b && !firstMeeting.has(r) && !same('section', label(r), b.section) && same('section', byId.get(id)!.section, b.section)) moves++;
+  }
+  // A roster player typed into another section's block moves too.
+  for (const [r, { id, join }] of typedIn) {
+    const sec = join ? roster.get(id)?.section : undefined;
+    if (sec && !same('section', label(r), sec)) moves++;
   }
   const sorted = moves > MAX_SHEET_MOVES;
 
@@ -713,6 +724,7 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
   }
 
   // Players typed into the sheet: their row is the record, minus what the Hub refuses.
+  const held = new Set<string>();
   for (const [r, { id, join }] of typedIn) {
     const v = {} as Vals;
     // A second seat: the person's details are their first row's; the row gets those.
@@ -739,9 +751,19 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
     // sheet fills one only where the roster has none, and never changes one.
     const std = join ? roster.get(id) : undefined;
     const hv: Vals = { ...v, ...(std?.section ? { section: std.section } : {}), ...(std?.seat != null ? { seat: String(std.seat) } : {}) };
-    out.hub.push({ kind: 'new', id, join, vals: hv });
     const moved = !same('section', v.section, hv.section), reseated = hv.seat !== v.seat && col.seat != null;
     const where = `${hv.section}${hv.seat ? `, chair ${hv.seat}` : ''}`;
+    // Rows the Hub does not take yet: listed, and left as they are.
+    const why = isExtraSeat(id) ? (held.has(ownerOf(id)) ? HELD_OWNER : '')
+      : moved && sorted ? `On the roster this player is in ${where}. ${SORTED_WHY}`
+      : v.fee === '' ? (col.fee == null ? NO_FEE_COLUMN : NO_FEE) : '';
+    if (why) {
+      held.add(id); out.counts.unknown++; problems.push({ r, why });
+      if (copies.has(r)) out.cells.push({ r, c: col.id, v: '' });
+      continue;
+    }
+    if (!join && !isExtraSeat(id)) problems.push({ r, why: NEW_PLAYER });
+    out.hub.push({ kind: 'new', id, join, vals: hv });
     if (moved && !flat) {
       out.deletes.push(r);
       add({ id, v: hv, carry: grid[r], why: `On the roster this player is in ${where}, and a sheet does not change that, so the Hub moved the row there. Change a section or chair in the Hub.` });

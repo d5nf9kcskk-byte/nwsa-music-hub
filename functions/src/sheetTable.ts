@@ -38,7 +38,7 @@
  *     outside the season) is put back, and counted.
  */
 import { refusedCell } from '../../src/director/personnel/importPlan.ts';
-import { colLetter, nameKey, nearHeading, sectionKey, type Cell } from './sheetPlan.ts';
+import { colLetter, nameKey, nearHeading, personKey, sectionKey, type Cell } from './sheetPlan.ts';
 
 /** A value the Hub writes: a plain cell, or a date/time with its display pattern. */
 export type Out = Cell | { serial: number; pattern: string };
@@ -56,6 +56,8 @@ export interface Column {
   show?: (v: string) => Out;
   /** Comparable form; two values are the same field value when these match. */
   fold?: (v: string) => string;
+  /** The form a row is MATCHED by, when looser than `fold` (a name's accents). */
+  matchFold?: (v: string) => string;
   /** Why the sheet may not give the Hub this value; '' when it may. */
   refuse?: (v: string) => string;
   /** What a typed row gets when this cell is blank (written back to the sheet). */
@@ -150,7 +152,7 @@ export function planTableSync(grid: Out[][], spec: TableSpec, recs: TableRec[], 
   const shown = cols.filter(c => col[c.key] != null);
   const cell = (r: number, k: string) => (col[k] == null ? undefined : g[r]?.[col[k]]);
   const rowVals = (r: number) => Object.fromEntries(shown.map(c => [c.key, read(c, cell(r, c.key))])) as Vals;
-  const matchKey = (v: Vals) => spec.match.filter(k => col[k] != null).map(k => fold(C.get(k)!, v[k])).join('|');
+  const matchKey = (v: Vals) => spec.match.filter(k => col[k] != null).map(k => { const c = C.get(k)!; return c.matchFold ? c.matchFold(v[k] ?? '') : fold(c, v[k]); }).join('|');
 
   const byId = new Map(recs.map(x => [x.id, x]));
   const base = opts.base?.rows ?? {};
@@ -299,7 +301,7 @@ export function musiciansSpec(): TableSpec {
     anchor: 'name',
     match: ['name'],
     columns: [
-      { key: 'name', label: 'Name', heads: /^(name|full name|player|musician)$/, fold: nameKey, refuse: notBlank,
+      { key: 'name', label: 'Name', heads: /^(name|full name|player|musician)$/, fold: nameKey, matchFold: personKey, refuse: notBlank,
         show: v => (v.includes(',') ? v.split(/\s*,\s*/).reverse().join(' ') : v) },
       { key: 'instrument', label: 'Instrument', heads: /^(instrument|primary instrument)$/ },
       { key: 'section', label: 'Section', heads: /^(section|part section)$/, fold: sectionKey },

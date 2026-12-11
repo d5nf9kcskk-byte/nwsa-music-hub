@@ -9,7 +9,7 @@
  * either side.
  */
 import { readFileSync } from 'node:fs';
-import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, moneyText, nearHeading, fieldOf, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, UNSIGNED_PAID, NEW_ROW_PAID, COPIED_TAB, EMAIL_WAITS, UNKNOWN_ID, SAME_NAME, NEW_PLAYER, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
+import { planSheetSync, applyEdits, rowOps, sectionKey, nameKey, moneyText, nearHeading, fieldOf, MAX_SHEET_OFFS, PAID_YES, SEASON_PAID, UNSIGNED_PAID, NEW_ROW_PAID, COPIED_TAB, EMAIL_WAITS, UNKNOWN_ID, SAME_NAME, NEW_PLAYER, NO_FEE, SORTED_WHY, MAX_SHEET_MOVES, type Cell, type HubChange, type Layout, type RGB, type SheetBase, type SheetEdits, type SheetModel, type SheetPlayer } from './sheetPlan.ts';
 import { sheetsError, statusNote, tableNote, quietNote, QUIET_MS } from './sheetNotes.ts';
 import { sheetEmail, sheetEmailPatch, staffContactPatch, emailToConfirm, type EmailFields } from '../../src/director/personnel/emailFromSheet.ts';
 
@@ -882,6 +882,46 @@ assert(planSheetSync([['Name', 'Email', 'Section'], ['Ada Whitlock', 'ada@exampl
     && flatJoin.cells.some(c => c.r === fjRow && c.c === 2 && c.v === 'Violin I') && flatJoin.cells.some(c => c.r === fjRow && c.c === 3 && c.v === 4)
     && flatJoin.problems.some(p => p.row === fjRow + 1 && /so the Hub wrote it here/.test(p.why)), `flat: the roster's section and chair are written back: ${JSON.stringify(flatJoin.cells)}`);
 
+  // A typed row with no Payment is never a $0 Draft: it waits, listed, until a fee is typed.
+  g16 = t.grid.map(r => [...r]);
+  g16.splice(fl16(g16) + 1, 0, row(3, 'Juno Park', 'juno@example.org', '', ''));
+  r16 = pass(g16, t.model, t.base);
+  assert(!r16.e.hub.length && r16.e.problems.some(p => p.why === NO_FEE && r16.grid[p.row - 1][2] === 'Juno Park') && !r16.e.problems.some(p => p.why === NEW_PLAYER),
+    `a new row with a blank Payment adds nobody: ${JSON.stringify(r16.e.hub)}`);
+  settles(r16, 'new row, no fee');
+  // Their second seat, typed into another section with a fee, waits with them.
+  const g2 = t.grid.map(r => [...r]);
+  g2.splice(fl16(g2), 0, row(9, 'Juno Park', 'juno@example.org', '', 'Violin 1'));
+  g2.splice(fl16(g2) + 1, 0, row(3, 'Juno Park', '', 20, 'Flute'));
+  const seat2 = pass(g2, t.model, t.base);
+  assert(!seat2.e.hub.length && seat2.e.problems.some(p => /other row is not added yet/.test(p.why)), `a held player's second seat is held too: ${JSON.stringify(seat2.e.hub)}`);
+  const junoRow = r16.grid.findIndex(r => r[2] === 'Juno Park');
+  g16 = r16.grid.map(r => [...r]); g16[junoRow][6] = 0;
+  r16 = pass(g16, r16.model, r16.base);
+  assert(r16.e.hub.some(c => c.kind === 'new' && !c.join && c.vals.fee === '0'), 'a typed 0 is a fee of nothing, on purpose: the player is added');
+  // The same for a roster player joining, and for a Payment the Hub cannot read.
+  g16 = t.grid.map(r => [...r]);
+  g16.splice(fl16(g16) + 1, 0, row(3, 'Ilse Novak', 'ilse@example.org', 'twelve', ''));
+  r16 = pass(g16, t.model, t.base);
+  assert(!r16.e.hub.some(c => c.kind === 'new') && r16.e.problems.some(p => p.why === NO_FEE), 'a join with no usable Payment waits too');
+
+  // Roster players typed into the wrong block count toward the sort brake:
+  // past MAX_SHEET_MOVES nobody joins and no row moves; up to it, they join and move.
+  const many = (k: number): SheetModel => ({ ...t.model, roster: Array.from({ length: k }, (_, i) => ({ id: `hubV${i}`, name: `Viol${i}, Vera`, section: 'Violin I', seat: 5 + i })) });
+  const typedInto = (k: number) => {
+    const gg = t.grid.map(r => [...r]);
+    for (let i = 0; i < k; i++) gg.splice(fl16(gg) + 1, 0, row(3 + i, `Vera Viol${i}`, '', 200, 'Flute'));
+    return gg;
+  };
+  r16 = pass(typedInto(MAX_SHEET_MOVES + 1), many(MAX_SHEET_MOVES + 1), t.base);
+  assert(!r16.e.hub.some(c => c.kind === 'new') && !r16.e.deletes.length && !r16.e.inserts.length
+    && r16.e.problems.filter(p => p.why.endsWith(SORTED_WHY)).length === MAX_SHEET_MOVES + 1, `a sort's worth of joins moves nobody: ${JSON.stringify(r16.e.hub)}`);
+  settles(r16, 'sorted joins');
+  r16 = pass(typedInto(MAX_SHEET_MOVES), many(MAX_SHEET_MOVES), t.base);
+  assert(r16.e.hub.filter(c => c.kind === 'new' && c.join && c.vals.section === 'Violin I').length === MAX_SHEET_MOVES
+    && Array.from({ length: MAX_SHEET_MOVES }, (_, i) => rowId(r16.grid, `hubV${i}`)).every(x => x > 0 && x < fl16(r16.grid)), `${MAX_SHEET_MOVES} joins move to their section`);
+  settles(r16, 'joins that move');
+
   // A heading a few characters off one the Hub reads is listed, never silently dropped.
   assert(nearHeading('Paid?', fieldOf) === 'Paid' && nearHeading('Fee ($)', fieldOf) === 'Fee' && nearHeading('Seats', fieldOf) === 'Seat'
     && nearHeading('Paid', fieldOf) === null && nearHeading('Her notes', fieldOf) === null, 'near headings');
@@ -898,6 +938,8 @@ assert(planSheetSync([['Name', 'Email', 'Section'], ['Ada Whitlock', 'ada@exampl
   const note = statusNote(r8b.e, 1, ['Ada Whitlock']);
   assert(/voided the signed contract of Ada Whitlock\./.test(note) && /To take that many players off, do it in the Hub\./.test(note) && !/a few at a time/.test(note), `status line: ${note}`);
   assert(/Ada Whitlock and Bram Okafor\./.test(statusNote(r8b.e, 0, ['Ada Whitlock', 'Bram Okafor'])), 'two names');
+  // The name comes from the contract, else the roster (a contract may carry none).
+  assert(readFileSync(new URL('./sheetPush.ts', import.meta.url), 'utf8').includes("voided.push(displayName(c.personnelName || ctx.names.get(ch.id) || '') || 'a player');"), 'a voided contract is named from the roster when it carries no name');
   assert(/so the Hub put them back and changed nothing\. To change that many at once, do it in the Hub\./.test(tableNote({ cells: [], deletes: [], inserts: [], hub: [], base: { rows: {} }, problems: [],
     counts: { matched: 0, added: 0, removed: 0, unknown: 0, fromSheet: 0, refused: 0, clashes: 0, restored: 9, held: 0 } }, 0, { noun: ['event', 'events'], goneWhy: 'x' })), 'flat tab mass delete');
   assert(/not shared with the Hub/.test(sheetsError(403, null, 'hub@x')) && /can read the sheet but may not change it/.test(sheetsError(403, null, 'hub@x', true)), 'a Viewer share has its own words');

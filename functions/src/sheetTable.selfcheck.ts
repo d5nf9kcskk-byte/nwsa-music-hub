@@ -134,6 +134,16 @@ const rec = (id: string, vals: Record<string, string>, hubAt = 0): TableRec => (
   // A heading a few characters off is listed.
   const near = planTableSync([['Name', 'Section', 'Status?'], ['B0 Player', 'Viola', 'Contracted']], M, b8.recs, { base: b8.base });
   assert(near.problems.some(x => x.row === 1 && /Column C's heading .* rename the heading Status\./.test(x.why)), `a renamed Status column is listed: ${JSON.stringify(near.problems)}`);
+
+  // 9. A name matches here as it does on a concert's tab: accents aside. An
+  //    accent added in the sheet is still a change the Hub takes.
+  let n9 = pass(M, { grid: [['Name', 'Section', 'Status'], ['Ilse Nóvak', 'Viola', 'Contracted']], recs: [p('pIlse', 'Novak, Ilse', 'Viola', '')] });
+  assert(n9.e.hub.every(c => c.kind !== 'new') && n9.grid[1][3] === 'pIlse', `"Ilse Nóvak" is Novak, Ilse on the Musicians tab: ${JSON.stringify(n9.e.hub)}`);
+  n9 = pass(M, n9);
+  n9.grid[1][0] = 'Ilse Novák';
+  n9 = pass(M, n9);
+  assert(n9.recs[0].vals.name === 'Ilse Novák', `an accent typed in the sheet reaches the Hub: ${JSON.stringify(n9.e.hub)}`);
+  settles(M, n9, 'musicians accents');
 }
 
 // ── Schedule ──────────────────────────────────────────────────────────────

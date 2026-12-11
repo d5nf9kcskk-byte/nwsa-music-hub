@@ -682,13 +682,15 @@ for (const [label, existing] of [
     'and asks partAllowed over the services calledIds calls them to, given the events, less any the page drops as over (isOver)');
   check(/db\.getAll\(\.\.\.calls\.map\(e => db\.doc\(`concertPersonnel\/\$\{e\.id\}`\)\)\)/.test(serve) && !/collection\('concertPersonnel'\)/.test(serve),
     'and reads concertPersonnel for the called services only, never the whole collection');
-  check(/const \[meta\] = await file\.getMetadata\(\); if \(!\(Number\(meta\.size\) <= MAX_PART_BYTES\)\) return \{ status: 413/.test(serve)
+  check(/const \[meta\] = await file\.getMetadata\(\); const size = Number\(meta\.size\); if \(!Number\.isFinite\(size\) \|\| size <= 0\) return \{ status: 422, message: UNCHECKED \}; if \(size > MAX_PART_BYTES\) return \{ status: 413/.test(serve)
     && serve.indexOf('file.getMetadata()') < serve.indexOf('file.download()') && (serve.match(/\.download\(\)/g) ?? []).length === 1,
-    'servePart reads the part\'s size from its metadata and refuses one too large before it downloads anything');
+    'servePart reads the part\'s size from its metadata and refuses one with no size, or too large, before it downloads anything');
   // Every HTTPS function personnelIndex.ts defines is capped (bindGoogle and pushTestAlert are the school's, re-exported).
   check(/const capped = runWith\(\{ maxInstances: MAX_INSTANCES \}\)\.https;/.test(index) && !/= https\.onRequest\(/.test(index)
-    && (index.match(/= capped\.onRequest\(/g) ?? []).length === 5,
-    'every HTTPS function defined for a personnel org runs on at most MAX_INSTANCES instances');
+    && (index.match(/= capped\.onRequest\(/g) ?? []).length === 4
+    && /export const sheetEdited = runWith\(\{ maxInstances: DOORBELL_INSTANCES \}\)\.https\.onRequest\(/.test(index)
+    && /const MAX_INSTANCES = 20;/.test(index) && /const DOORBELL_INSTANCES = 50;/.test(index),
+    'every HTTPS function defined for a personnel org runs on at most MAX_INSTANCES instances, the sheet doorbell on DOORBELL_INSTANCES');
 
   const store = noComments(readFileSync(resolve(here, 'passwordSetupStore.ts'), 'utf8'));
   check(/return isMemberEntry\(d\) \? d : undefined;/.test(store), 'the store hands the password steps member entries only: staff keep Google');
@@ -833,7 +835,7 @@ for (const [label, existing] of [
   } as unknown as Firestore;
   let size = 8, downloads = 0;
   const bucket = { file: () => ({
-    getMetadata: async (): Promise<[{ size: string }]> => [{ size: String(size) }],
+    getMetadata: async (): Promise<[{ size?: string }]> => [Number.isNaN(size) ? {} : { size: String(size) }], // NaN: no size at all
     download: async (): Promise<[Buffer]> => { downloads++; return [Buffer.from('%PDF-1.4')]; },
   }) };
   const TODAY = '2027-01-10';
@@ -848,6 +850,12 @@ for (const [label, existing] of [
   size = 9 * 1024 * 1024 + 1; downloads = 0;
   const big = await servePart(db, bucket, 'a', 'members/parts/pc/Flute 1.pdf', { today: TODAY, now: '09:00' });
   check(big.status === 413 && downloads === 0 && /Tell the office/.test(big.message ?? ''), 'a part too large to send is refused before it is downloaded');
+  // A part whose size is missing or zero is not served, and the words say it could not be checked.
+  for (const odd of [NaN, 0]) {
+    size = odd; downloads = 0;
+    const r = await servePart(db, bucket, 'a', 'members/parts/pc/Flute 1.pdf', { today: TODAY, now: '09:00' });
+    check(r.status === 422 && downloads === 0 && /could not be checked/.test(r.message ?? '') && !/too large/.test(r.message ?? ''), `a part with size ${odd} is refused as unchecked, never downloaded`);
+  }
   size = 8;
 
   // Only the services a player is CALLED to give parts (#parts-guard).

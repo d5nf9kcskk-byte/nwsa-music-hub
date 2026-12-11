@@ -114,6 +114,8 @@ interface Ctx {
   otherConcerts: Set<string>;
   /** Every player's contact doc, for what an Email cell does (emailFromSheet.ts). */
   contacts: Map<string, PersonnelContact>;
+  /** Every roster name, for a contract that carries none. */
+  names: Map<string, string>;
 }
 
 /** The Hub's view of one concert, in the planner's shape. `cartageApart`: the
@@ -139,9 +141,9 @@ export async function concertModel(db: Firestore, eventId: string, cartageApart 
   const otherConcerts = new Set(named.length ? (await db.getAll(...named.map(e => db.doc(`events/${e}`)))).filter(d => d.data()?.type === 'Concert').map(d => d.id) : []);
   const ctx: Ctx = {
     concert, sections: link.sections ?? [], saidYes: [...saidYes], calling: new Map(), paymentsOf: new Map(), status: new Map(), payMethod: new Map(),
-    doubles: link.doubles ?? [], shownFee: new Map(), otherConcerts, contacts,
+    doubles: link.doubles ?? [], shownFee: new Map(), otherConcerts, contacts, names: new Map(),
   };
-  for (const [id, p] of people) ctx.status.set(id, p.status);
+  for (const [id, p] of people) { ctx.status.set(id, p.status); ctx.names.set(id, p.name ?? ''); }
   const players: SheetPlayer[] = [];
   ids.forEach(id => {
     const p = people.get(id);
@@ -348,7 +350,7 @@ async function writeHub(db: Firestore, ctx: Ctx, changes: HubChange[], voided: s
         if (c.status === 'Draft') deletes.push(db.doc(`contracts/${c.id}`));
         else patch(contractPatch, c.id, { status: 'Void' });
         // A signed contract voided from the sheet is named on the status line.
-        if (c.status === 'Signed' || c.status === 'Countersigned') voided.push(displayName(c.personnelName ?? ''));
+        if (c.status === 'Signed' || c.status === 'Countersigned') voided.push(displayName(c.personnelName || ctx.names.get(ch.id) || '') || 'a player');
       }
       if (saidYes.delete(ch.id)) cpTouched = true;
       // Off the concert takes every seat of theirs.

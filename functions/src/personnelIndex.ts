@@ -183,6 +183,10 @@ export const sheetPushLink = firestore.document('sheetLinks/{id}').onWrite((chan
  *  (bindGoogle and pushTestAlert are the school's own, re-exported as they are.) */
 const MAX_INSTANCES = 20;
 const capped = runWith({ maxInstances: MAX_INSTANCES }).https;
+/** The doorbell rings on every edit in the workbook, so it gets more room. A
+ *  ring refused under a flood loses nothing: the workbook's five-minute
+ *  heartbeat starts a pass that re-reads every linked tab. */
+const DOORBELL_INSTANCES = 50;
 
 /**
  * The workbook's doorbell (#aiso-personnel step 4). The Apps Script in the
@@ -196,7 +200,7 @@ const capped = runWith({ maxInstances: MAX_INSTANCES }).https;
  * The rules are in sheetDoorbell.ts. How a pass went is on the link's status
  * line and the workbook's Hub tab, never in here.
  */
-export const sheetEdited = capped.onRequest(async (req, res) => {
+export const sheetEdited = runWith({ maxInstances: DOORBELL_INSTANCES }).https.onRequest(async (req, res) => {
   if (req.method !== 'POST') { res.status(405).json({ ok: false, message: 'POST only.' }); return; }
   try {
     const answer = await doorbell(getFirestore(), req.body);
