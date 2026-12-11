@@ -2,7 +2,7 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { contractLabel, contractNotice, contractReadyLine, memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { contractLabel, contractNotice, contractReadyLine, memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -15,6 +15,12 @@ for (const keys of [MEMBER_PERSON_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_PAYMENT_KEY
     check(!keys.includes(k), `allowlist never carries "${k}"`);
   }
 }
+// The contract's projection, exactly: the player's card draws its pay
+// breakdown (CompensationTable) from these fields alone. Widening either list
+// is a decision, made here on purpose, never to feed a screen.
+check(MEMBER_CONTRACT_KEYS.join() === 'personnelId,personnelName,category,position,section,seat,ensembleIds,eventIds,startDate,endDate,season,baseRateCents,baseRateBasis,baseRateQuantity,lineItems,termsText,status,signedAt,countersignedAt',
+  `the contract allowlist is exactly as agreed (${MEMBER_CONTRACT_KEYS.join()})`);
+check(MEMBER_LINE_ITEM_KEYS.join() === 'id,type,label,amountCents,basis,quantity', `the line item allowlist is exactly as agreed (${MEMBER_LINE_ITEM_KEYS.join()})`);
 const v = memberView('p1',
   { name: 'Ana Ruiz', section: 'Violin I', seat: 3, notes: 'late twice', pronunciation: 'AH-na' },
   { payMethod: 'zelle', payHandle: 'ana@x.test', address: '1 Main', w9Status: 'on-file' },
