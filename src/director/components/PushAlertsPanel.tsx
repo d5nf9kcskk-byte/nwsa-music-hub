@@ -40,9 +40,12 @@ export function PushAlertsButton({ rail = false, onOpen }: { rail?: boolean; onO
       <button className={cls} onClick={() => (onOpen ? onOpen() : setOpen(true))}>
         <Bell size={rail ? 18 : 19} /> Phone alerts
       </button>
-      {/* Portaled to <body>: opened from inside the phone drawer, a fixed
-          overlay would otherwise resolve against the drawer (#link-picker). */}
-      {open && createPortal(<PushAlertsPanel onClose={() => setOpen(false)} />, document.body)}
+      {/* Portaled out of the rail, whose glass would otherwise be the fixed
+          overlay's containing block (#link-picker), but INTO .dir-app, not
+          <body>: every staff style, dark mode and the Hub 2.0 look are scoped
+          to .dir-app, and on <body> the panel rendered as bare browser
+          buttons on a flat grey sheet (Dec 2026). */}
+      {open && createPortal(<PushAlertsPanel onClose={() => setOpen(false)} />, document.querySelector('.dir-app') ?? document.body)}
     </>
   );
 }
@@ -232,8 +235,8 @@ export function PushAlertsPanel({ onClose }: { onClose: () => void }) {
                 </button>
                 {state && (
                   <>
-                    <button className="dir-btn" style={{ flex: '0 0 auto' }} disabled={busy} onClick={test}>Send a test alert</button>
-                    <button className="dir-btn" style={{ flex: '0 0 auto' }} disabled={busy} onClick={turnOff}>Turn off</button>
+                    <button className="dir-btn dir-btn-ghost" style={{ flex: '0 0 auto' }} disabled={busy} onClick={test}>Send a test alert</button>
+                    <button className="dir-btn dir-btn-ghost" style={{ flex: '0 0 auto' }} disabled={busy} onClick={turnOff}>Turn off</button>
                   </>
                 )}
               </div>
@@ -261,7 +264,7 @@ export function PushAlertsPanel({ onClose }: { onClose: () => void }) {
               </div>
               {familiesOpen !== null && (
                 <button
-                  className="dir-btn"
+                  className="dir-btn dir-btn-ghost"
                   style={{ flex: '0 0 auto', marginTop: 8 }}
                   disabled={busy}
                   onClick={() => flipFamilies(!familiesOpen)}

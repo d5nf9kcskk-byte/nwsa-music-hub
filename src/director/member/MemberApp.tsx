@@ -669,7 +669,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                           <button className="dir-btn dir-btn-primary" autoFocus disabled={!!preview || accepting === c.id} onClick={() => { void accept(c); }}>
                             {accepting === c.id ? 'Signing…' : 'Accept and sign'}
                           </button>
-                          <button className="dir-btn" disabled={accepting === c.id} onClick={() => setConfirming('')}>Not yet</button>
+                          <button className="dir-btn dir-btn-ghost" disabled={accepting === c.id} onClick={() => setConfirming('')}>Not yet</button>
                         </div>
                       </div>
                     ) : (

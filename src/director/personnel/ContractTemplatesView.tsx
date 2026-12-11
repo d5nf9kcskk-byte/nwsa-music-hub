@@ -135,7 +135,7 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
               const n = needing.filter(c => c.category === t.category).length;
               if (!n) return null;
               return (
-                <button key={`attach-${t.id}`} className="dir-btn" style={{ marginTop: 10 }}
+                <button key={`attach-${t.id}`} className="dir-btn dir-btn-ghost" style={{ marginTop: 10 }}
                   onClick={() => { onAttach(t); setAttached(`Attached “${t.name}” to ${n} contract${n === 1 ? '' : 's'}.`); }}>
                   Attach “{t.name}” to {n} contract{n === 1 ? '' : 's'} with no agreement
                 </button>

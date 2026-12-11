@@ -275,9 +275,10 @@ export function LinkPicker({ onPick, onClose }: Props) {
     await updateEvent(e.id, enableCheckinPatch(e));
   }
 
-  // Portaled to <body>: opened from inside the announcement form, a drawer
+  // Portaled out of the form: opened from inside the announcement form, a drawer
   // ancestor made `position: fixed` resolve against it, and on a phone the
-  // shell header covered the search row entirely.
+  // shell header covered the search row entirely. Into .dir-app rather than
+  // <body>: outside it the staff theme and the Hub 2.0 look do not reach.
   return createPortal(
     <div className="dir-search-overlay" role="dialog" aria-modal="true" aria-label="Insert link" onClick={onClose}>
       <div className="dir-linkpick" ref={panelRef} tabIndex={-1} onClick={e => e.stopPropagation()}>
@@ -433,6 +434,6 @@ export function LinkPicker({ onPick, onClose }: Props) {
         )}
       </div>
     </div>,
-    document.body,
+    document.querySelector('.dir-app') ?? document.body,
   );
 }
