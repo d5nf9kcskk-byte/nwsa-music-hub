@@ -164,6 +164,24 @@ const id = await subscriptionDocId('abc');
 check(id === 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'doc id = hex SHA-256 of the token');
 check(isSubscriptionDocId(id) && !isSubscriptionDocId('../students/x'), 'doc id shape');
 
+// ── No dead doors on a personnel build (INFO-11) ─────────────────────────
+// A personnel org deploys functions (sign-in) but no push sender, builds no
+// feed files and deploys no staffFeed. Offering Phone alerts, Subscribe,
+// Changes only, My calendar or "+ My calendar" there is a promise nothing
+// keeps: staff believe a same-day change reaches them, and it never does.
+{
+  const src = (f: string) => readFileSync(resolve(here, '..', f), 'utf8');
+  check(/if \(!__ORG_SERVER_FUNCTIONS__ \|\| __ORG_PERSONNEL__\) return null;/.test(src('director/components/PushAlertsPanel.tsx')),
+    'PushAlertsButton renders nothing on a personnel build');
+  const sched = src('director/schedule/ScheduleView.tsx');
+  check(/\{__ORG_PERSONNEL__ \? null : <FilteredCalendarSubscribe\b/.test(sched),
+    'ScheduleView: Subscribe and Changes only are hidden on a personnel build');
+  check(/\{__ORG_PERSONNEL__ \? null : <button[\s\S]{0,200}?setMyCalOpen/.test(sched),
+    'ScheduleView: My calendar is hidden on a personnel build');
+  check(/\{!__ORG_PERSONNEL__ && me\?\.email && !assistantMode/.test(sched),
+    'ScheduleView: "+ My calendar" is hidden on a personnel build');
+}
+
 if (failures > 0) {
   console.error(`push self-check FAILED (${failures})`);
   process.exit(1);

@@ -32,7 +32,13 @@ export interface CollegeClassSpec {
  */
 export const COLLEGE_TERM = 'Fall 2026';
 
-export const COLLEGE_CLASSES: CollegeClassSpec[] = [
+// A personnel build (an adult orchestra, not a school) ships none of the
+// school's people. `typeof` because scripts and self-checks load this file
+// outside Vite, where the define does not exist; in a build it folds away.
+declare const __ORG_PERSONNEL__: boolean | undefined;
+const ADULT = typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__;
+
+export const COLLEGE_CLASSES: CollegeClassSpec[] = ADULT ? [] : [
   { id: 'class-college-piano-1', title: 'Class Piano 1', courseCode: 'MVK 1111',
     room: 'Room 4214', start: '08:00', end: '08:50', days: [1, 3], order: 60, teacher: 'Ron Cowler' },
   { id: 'class-college-sightsing-3', title: 'Sight Singing & Ear Training 3', courseCode: 'MUT 2246',
@@ -67,8 +73,19 @@ export const COLLEGE_CLASSES: CollegeClassSpec[] = [
     room: 'Room 4210', start: '13:10', end: '14:25', days: [2, 4], order: 75, teacher: 'Sarah Cambage' },
 ];
 
+export interface CollegeEnsembleSpec {
+  id: string;
+  name: string;
+  order: number;
+  defaultStartTime?: string;
+  defaultEndTime?: string;
+  meetingDays?: number[];
+  defaultLocation?: string;
+  conductorName: string;
+}
+
 /** College performing ensembles that belong in the College section (not All Ensembles). */
-export const COLLEGE_ENSEMBLES = [
+export const COLLEGE_ENSEMBLES: readonly CollegeEnsembleSpec[] = ADULT ? [] : [
   {
     id: 'college-chamber-orchestra',
     name: 'College Chamber Orchestra',
@@ -86,7 +103,7 @@ export const COLLEGE_ENSEMBLES = [
     // Sings for the opera; weekly block TBD — Opera Workshop is the related class.
     conductorName: 'Sarah Cambage',
   },
-] as const;
+];
 
 export function collegeClassIdForTitle(title: string): string | undefined {
   return COLLEGE_CLASSES.find(c => c.title === title)?.id;

@@ -13,6 +13,8 @@ import { usePayments } from '../hooks/usePayments';
 import { useMemberEntries, CONFIRM_FIRST } from '../hooks/useMemberEntries';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { recordActivity } from '../hooks/useActivityLog';
+import { useCurrentDirector } from '../currentDirector';
+import { runsTheOffice } from '../scopedRoles';
 import { formatDate, todayStr } from '../utils';
 import { displayName } from '../../shared/personName';
 import { PersonnelForm } from './PersonnelForm';
@@ -32,7 +34,7 @@ import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
 import { playerSeats, withPrincipals } from '../../shared/memberView';
 import { PartsView } from './PartsView';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, type SectionCard, type SeatRow } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, concertPieces, contractReachNote, type SectionCard, type SeatRow } from './concertRoster';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, SheetLink as SheetLinkDoc } from '../types';
@@ -80,7 +82,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   initialEventId?: string;
 }) {
   const { ensembles } = useEnsembles();
-  const { events } = useEvents();
+  const { events, loading: eventsLoading } = useEvents();
   const { pieces } = useRepertoire();
   const live = { ...usePersonnel(), ...usePersonnelContacts(), ...useContracts(), ...usePayments() };
   const { loading, deletePersonnel, signContract, countersignContract, setContractNotes } = live;
@@ -94,6 +96,9 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const { templates, addTemplate, updateTemplate, deleteTemplate } = useContractTemplates();
   const { members, invite, remove: removeSignIn } = useMemberEntries();
   const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, linkSheet } = useConcertPersonnel();
+  /** Owner or Admin. The Personnel role may not invite, see sign-ins or link
+   *  the sheet (firestore.rules), so none of that is offered to it. */
+  const office = runsTheOffice(useCurrentDirector());
 
   useEffect(() => { recordActivity('personnel.view'); }, []);
 
@@ -314,11 +319,11 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           <div className="pm-tile"><b>{tiles.seated}</b><span>on this concert</span></div>
           <div className="pm-tile"><b>{tiles.yes}/{tiles.seated}</b><span>said yes</span></div>
           <div className="pm-tile"><b>{formatCents(tiles.toPay).replace(/\.00$/, '')}</b><span>still to pay</span></div>
-          <div className="pm-tile"><b>{tiles.invitable}/{tiles.seated}</b><span>can be invited to sign in</span></div>
+          {office && <div className="pm-tile"><b>{tiles.invitable}/{tiles.seated}</b><span>can be invited to sign in</span></div>}
         </div>
       )}
 
-      {concert && (
+      {concert && office && (
         <SheetLink
           key={concert.id}
           link={sheetLinks.find(l => l.id === `concertRoster__${concert.id}`)}
@@ -404,8 +409,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             if (!window.confirm(`Mark ${ready.length} draft contract${ready.length === 1 ? '' : 's'} as sent? This only records it. Send them from your own email first.`)) return;
             ready.forEach(c => void updateContract(c.id, { status: 'Sent' }));
           }}
-          inviteCount={toInvite.length}
-          toConfirm={toConfirm}
+          inviteCount={office ? toInvite.length : 0}
+          toConfirm={office ? toConfirm : 0}
           onInvite={async () => {
             let sent = 0; const failed: string[] = [];
             // One at a time: the server's mailbox cap is per hour, and a tally beats 80 parallel calls.
@@ -432,9 +437,11 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           person={open}
           contact={contacts[open.id] ?? null}
           signIns={members.filter(m => m.personnelId === open.id)}
+          office={office}
           concert={concert}
           contract={openCC}
           contracts={contractsByPerson[open.id] ?? []}
+          reachNote={c => (eventsLoading ? null : contractReachNote(c, events))}
           payments={payments.filter(p => p.personnelId === open.id)}
           saidYes={saidYes.has(open.id)}
           sections={sectionNames}

@@ -6,6 +6,9 @@ name: AISO after-concert cleanup
 # What is kept and what goes was decided 2026-12-06; the full list is at the
 # top of scripts/aiso-after-concert.mjs.
 #
+# Players' payment records and mailing addresses stay until that year's 1099s
+# are filed. Leave "1099s filed" blank until then; after filing, give the year.
+#
 # Preview by default: the run prints counts only. Tick "apply" to save the
 # copy and delete. The script refuses any project but aisymphony-hub, and this
 # log is public, so it prints counts only: no names, emails, pay or ids.
@@ -16,6 +19,10 @@ on:
       through:
         description: 'Date of the last finished concert (YYYY-MM-DD). Everything up to and including this day is cleaned.'
         required: true
+      filed_1099s:
+        description: 'Only after filing: the year the 1099s were for (YYYY); it covers every year before it too. Blank = nothing filed, so every payment, its contract and the payee''s address are kept.'
+        required: false
+        default: ''
       apply:
         description: 'Save the copy and delete (leave unticked to preview the counts)'
         type: boolean
@@ -46,5 +53,6 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
           FIREBASE_STORAGE_BUCKET: ${{ secrets.AISO_FIREBASE_STORAGE_BUCKET }}
           THROUGH: ${{ inputs.through }}
+          FILED: ${{ inputs.filed_1099s }}
           APPLY: ${{ inputs.apply && '--apply' || '' }}
-        run: node scripts/aiso-after-concert.mjs --through "$THROUGH" $APPLY
+        run: node scripts/aiso-after-concert.mjs --through "$THROUGH" ${FILED:+--1099s-filed "$FILED"} $APPLY

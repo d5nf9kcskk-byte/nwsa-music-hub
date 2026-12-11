@@ -12,6 +12,7 @@ import { whenQueued } from '../writeStatus';
 import { useEvents } from '../hooks/useEvents';
 import { addDays, todayStr, formatDate, formatTimeRange } from '../utils';
 import { backdropClose } from '../../shared/backdropClose';
+import { contractReachNote } from './concertRoster';
 
 /**
  * Draft/edit one contract (#personnel) — the working document, editable only
@@ -219,9 +220,18 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
   // The services this contract can name: called, not cancelled, a year ahead
   // and a month back. Anything already named stays listed even if it has
   // fallen out of that window, so opening an old contract never drops one.
+  // The whole calendar is read (the Personnel screen behind this form holds
+  // the same listener), so the reach note below can see every date.
   const today = todayStr();
-  const { events } = useEvents({ from: addDays(today, -30), to: addDays(today, 400) });
-  const services = events.filter(e => e.status !== 'Cancelled' && e.ensembleIds.length > 0 || form.eventIds.includes(e.id));
+  const { events, loading: eventsLoading } = useEvents();
+  const from = addDays(today, -30), to = addDays(today, 400);
+  const services = events.filter(e => e.status !== 'Cancelled' && e.ensembleIds.length > 0 && e.date >= from && e.date <= to || form.eventIds.includes(e.id));
+  // Does this draft call its player to anything (#reach)? Asked of the form as
+  // it stands, so ticking a service clears it. A warning; Save still works.
+  const reach = !eventsLoading && contractReachNote({
+    ...contract, personnelId: person.id, status: contract?.status ?? 'Draft',
+    eventIds: form.eventIds, startDate: form.startDate, endDate: form.endDate,
+  } as Contract, events);
   function toggleService(id: string) {
     setForm(f => {
       const eventIds = f.eventIds.includes(id) ? f.eventIds.filter(x => x !== id) : [...f.eventIds, id];
@@ -299,7 +309,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
 
           {services.length > 0 && (
             <div className="dir-field">
-              <label className="dir-label">Services <span className="dir-label-hint">tick the calls this contract covers; none = the whole season</span></label>
+              <label className="dir-label">Services <span className="dir-label-hint">tick the calls this contract covers{contract?.ensembleIds?.length ? '; none = every call in its dates' : ''}</span></label>
               <div className="pers-services" role="group" aria-label="Services this contract covers">
                 {services.map(e => (
                   <label key={e.id} className="pers-service">
@@ -312,6 +322,13 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
                 ))}
               </div>
             </div>
+          )}
+
+          {reach && (
+            <div role="note" style={{
+              margin: '0 0 12px', padding: '8px 10px', borderRadius: 'var(--dir-radius-sm)',
+              background: 'var(--dir-late-bg)', border: '1px solid var(--dir-late)', color: 'var(--dir-text)', fontSize: 13,
+            }}>{reach}</div>
           )}
 
           <div className="dir-field-row">

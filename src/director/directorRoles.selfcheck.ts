@@ -6,8 +6,11 @@ import {
   isStaffMember,
   primaryDirectorRole,
   directorRoleLabels,
+  type DirectorRoleFields,
 } from './directorRoles';
+import { readFileSync } from 'node:fs';
 import { ASSISTANT_CAPABILITY_LABEL, STAFF_ROLE_LABEL } from './types';
+import { runsTheOffice, scopedTabs, SCOPED_ROLE_HINT } from './scopedRoles';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -56,5 +59,45 @@ assert(
   'unknown caps dropped',
 );
 assert(ASSISTANT_CAPABILITY_LABEL.schedule === 'Rehearsals & concerts', 'schedule label');
+
+// AISO's Personnel level is honest about what it cannot do (#aiso-roles, Dec
+// 2026; Grant: the personnel manager is an Admin). The rules give Personnel
+// the paid roster and nothing that is Owner/Admin only: player sign-ins, the
+// sheet link, Messages and Requests. So no screen offers it those, no hook
+// listens for them, and the Admins screen says so. (Phone alerts are off for
+// every personnel-org user in PushAlertsButton itself.)
+assert(runsTheOffice({ roles: ['owner'] }) && runsTheOffice({ roles: ['director'] }) && runsTheOffice({}), 'Owner, Admin and a legacy entry run the office');
+assert(runsTheOffice({ roles: ['director', 'personnel'] }), 'Admin plus Personnel is an Admin');
+assert(!runsTheOffice({ roles: ['personnel'] }) && !runsTheOffice({ roles: ['librarian'] }), 'the scoped levels do not');
+assert(!runsTheOffice({ roles: ['member'] }) && !runsTheOffice(null), 'a player, or nobody yet, does not');
+assert(/messages or requests/.test(SCOPED_ROLE_HINT.personnel) && /invite/.test(SCOPED_ROLE_HINT.personnel) && /sheet/.test(SCOPED_ROLE_HINT.personnel),
+  'the Admins screen says what Personnel cannot do');
+assert(!(scopedTabs({ roles: ['personnel'] }) ?? []).some(t => t === 'messages' || t === 'requests'), 'Personnel opens no Messages or Requests');
+
+const src = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const aiso = src('../../firestore.aiso.rules');
+const block = (m: string) => aiso.slice(aiso.indexOf(m), aiso.indexOf('\n    }', aiso.indexOf(m)));
+for (const m of ['match /sheetLinks/{linkId} {', 'match /threads/{pid} {', 'match /memberRequests/{doc} {']) {
+  assert(block(m).includes('isStaff()') && !block(m).includes('isPayroll()') && !block(m).includes('isPersonnelRole()'),
+    `${m} is still Owner/Admin only; if it is ever widened to Personnel, show the screen again`);
+}
+const pm = src('./personnel/PersonnelManager.tsx');
+assert(/concert && office && \(\s*<SheetLink/.test(pm), 'Link the personnel sheet: Owner and Admin only');
+assert(pm.includes('inviteCount={office ? toInvite.length : 0}') && pm.includes('toConfirm={office ? toConfirm : 0}') && pm.includes('{office && <div className="pm-tile">'), 'Invite N, its "not invited" line, and the invite tile: Owner and Admin only');
+assert(pm.includes('office={office}') && src('./personnel/PlayerCard.tsx').includes('{!props.office ? <p className="pc-note">An Admin invites'), 'the card\'s sign-in block: Owner and Admin only');
+assert(/office = runsTheOffice\(useCurrentDirector\(\)\)[\s\S]*?gate === 'open' && office/.test(src('./hooks/useMemberEntries.ts')), 'the player sign-in list is not asked for by Personnel');
+assert(/!db \|\| gate !== 'open' \|\| !office\) return;\s*return watchCollection\(collection\(db, 'sheetLinks'\)/.test(src('./hooks/useConcertPersonnel.ts')), 'the sheet registry is not listened to by Personnel');
+
+// A personnel org's players and scoped staff have entries too, and none of
+// them may write announcements (isStaff() in firestore.rules). The urgent
+// banner's "Edit" link asks isStaffMember, never "has an entry" (INFO-13).
+for (const roles of [['member'], ['personnel'], ['librarian']]) {
+  assert(!isStaffMember({ roles: roles as unknown as DirectorRoleFields['roles'] }), `${roles} is not staff`);
+}
+{
+  const alerts = readFileSync(new URL('../public/components/GlobalAlerts.tsx', import.meta.url), 'utf8');
+  assert(/setIsStaff\(__ORG_PERSONNEL__ \? snap\.exists\(\) && isStaffMember\(snap\.data\(\)\)/.test(alerts),
+    'GlobalAlerts: a personnel build shows "Edit" only to Owner/Director, never to a player entry');
+}
 
 console.log('directorRoles.selfcheck.ts: ok');

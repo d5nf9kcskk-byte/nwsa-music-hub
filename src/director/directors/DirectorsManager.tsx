@@ -386,7 +386,7 @@ function LoginHistory() {
     return (
       <div className="dir-loc-empty">
         {__ORG_PERSONNEL__
-          ? 'Nothing recorded yet. A sign-in is logged each time anyone on this list opens the Hub from now on.'
+          ? 'Nothing recorded yet. A sign-in is logged each time anyone on this list, or a player, signs in to the Hub from now on.'
           : <>Nothing recorded yet. A sign-in is logged each time a director, teacher,
         or student assistant opens the Hub from now on.</>}
       </div>
@@ -399,7 +399,7 @@ function LoginHistory() {
           <div className="dir-loc-info">
             <div className="dir-loc-name">{ev.name || ev.email}</div>
             <div className="dir-ens-sub">
-              {ev.name ? `${ev.email} · ` : ''}{ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ev.role : ev.role)}
+              {ev.name ? `${ev.email} · ` : ''}{ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
             </div>
           </div>
           <span className="dir-ens-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtLoginTime(ev.at)}</span>
@@ -671,8 +671,9 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
               ? 'Owner already has full Hub access. Extra levels unlock their scoped tools — My Lessons for applied teaching, class roll/docs for classroom sections, etc.'
               : 'Pick every level that applies — e.g. a director who also teaches private lessons gets Director and Applied Teacher. At least one is required.'}
             {__ORG_PERSONNEL__
-              ? (hasDirector ? ' Admin: full edit access everywhere except this screen.' : '')
-                + scopedRolesOf({ roles: roles as string[] }).map(r => SCOPED_ROLE_HINT[r]).join('')
+              // Owner and Admin include both scoped levels, so their limits are not said beside them.
+              ? (hasDirector ? ' Admin: full edit access everywhere except this screen.'
+                : isOwnerRow ? '' : scopedRolesOf({ roles: roles as string[] }).map(r => SCOPED_ROLE_HINT[r]).join(''))
               : hasDirector && ' Director: full edit access everywhere except this screen.'}
             {hasTeacher && ' Applied Teacher: schedule and grade private lessons for assigned students.'}
             {hasClassroom && ' Classroom Teacher: roll, assignments, and documents for assigned class sections.'}

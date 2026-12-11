@@ -65,12 +65,16 @@ export interface PlayerCardProps {
   contact: PersonnelContact | null;
   /** Every Hub sign-in on this roster row. One is normal; Invite removes any others. */
   signIns: MemberEntry[];
+  /** Owner or Admin: the only levels the rules let invite or remove a sign-in. */
+  office: boolean;
   /** null on the whole-roster view. */
   concert: CalendarEvent | null;
   /** This concert's contract, if they are on it. */
   contract?: Contract;
   /** Every contract of theirs, any concert or season. */
   contracts: Contract[];
+  /** What to say when a contract calls them to nothing (#reach), else null. */
+  reachNote: (c: Contract) => string | null;
   payments: Payment[];
   saidYes: boolean;
   sections: string[];
@@ -277,6 +281,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
 
       <div className="pc-block">
         <div className="pc-block-title"><KeyRound size={13} /> Hub sign-in</div>
+        {!props.office ? <p className="pc-note">An Admin invites players to the Hub and sees who has signed in.</p> : <>
         <p className="pc-note">
           {!member ? 'Not invited yet. Once invited they see their calls, their parts, their contract and whether they have been paid.'
             : member.passwordSet ? `Signs in as ${member.email} with a password of their own.`
@@ -303,6 +308,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
           )}
         </div>
         {note && <p className="pc-note" role="status">{note}</p>}
+        </>}
       </div>
 
       <button className="dir-tool-btn" onClick={props.onMoreDetails}><Pencil size={13} /> More details (instrument, address, W-9, notes…)</button>
@@ -405,6 +411,7 @@ function PayTab(props: PlayerCardProps & { total: number | null; paid: number })
               <span className={`dir-contract-pill ${c.status}`}>{c.status}</span>
               <span>{c.position}{c.startDate ? ` · ${formatDate(c.startDate, { month: 'short', day: 'numeric', year: 'numeric' })}` : ''}</span>
             </div>
+            {props.reachNote(c) && <span className="pc-field-err">{props.reachNote(c)}</span>}
           </button>
         ))}
         <button className="dir-tool-btn" onClick={props.onNewContract}><ClipboardSignature size={13} /> New contract</button>

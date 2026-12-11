@@ -17,7 +17,13 @@ export interface MasterclassSectionSpec {
   end: string;
 }
 
-export const MASTERCLASS_SECTIONS: MasterclassSectionSpec[] = [
+// A personnel build (an adult orchestra, not a school) ships none of the
+// school's people. `typeof` because scripts and self-checks load this file
+// outside Vite, where the define does not exist; in a build it folds away.
+declare const __ORG_PERSONNEL__: boolean | undefined;
+const ADULT = typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__;
+
+export const MASTERCLASS_SECTIONS: MasterclassSectionSpec[] = ADULT ? [] : [
   { id: 'masterclass-violin', name: 'Violin Masterclass', instrument: 'Violin',
     room: '4210', conductorName: 'Dr. Grant Gilman', order: 10, days: [2], start: '14:30', end: '15:45' },
   { id: 'masterclass-viola', name: 'Viola Masterclass', instrument: 'Viola',

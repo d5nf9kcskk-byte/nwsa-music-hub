@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Event cards list their pieces (#event-card-pieces), in both kinds of build.
+  {
+    id: '2026-12-11-card-pieces',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Concert cards list the music',
+    audience: 'staff' as const,
+    expires: '2026-12-31',
+    bullets: [
+      'On the Calendar and Concerts, a card now lists its pieces top to bottom with the composer, instead of a row of buttons.',
+      'Tap a title to open that piece’s page. A long program shows the first four and a See more that opens the rest.',
+    ],
+  },
   // Concert equipment counts itself (#equipment-auto), in both kinds of build.
   {
     id: '2026-12-11-equipment',
@@ -101,6 +114,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'The public site matches: one Staff sign-in link, no student lookup, and its contact page reads “Message the office”.',
     ],
   }] : []),
+  // Everything below is the school's history. A personnel build shows none of
+  // it (WhatsNewBanner.tsx), and folds it out of its bundle here so the
+  // school's names and news never ship to the orchestra's site. Not
+  // re-indented, to keep the school entries' history readable in blame.
+  ...(__ORG_PERSONNEL__ ? [] : [
   {
     id: '2026-12-17-new-look',
     date: '2026-12-17',
@@ -2078,6 +2096,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Open it to read everything you haven’t seen yet, each item dated with the day it shipped. Dismissing marks the whole list as seen.',
     ],
   },
+] satisfies WhatsNewEntry[]),
   // Service attendance (#personnel, AS build-plan step 5). Same build-time
   // fold as the contracts entry below.
   ...(__ORG_PERSONNEL__ ? [{
@@ -2110,6 +2129,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Print / save PDF produces the one-page agreement with the compensation table and both signature blocks — same printing flow as sign-up forms.',
     ],
   }] : []),
+  // The school's history again (see above).
+  ...(__ORG_PERSONNEL__ ? [] : [
   // Verb-named student moves + standing rotations (#schedule-ux-redesign Phase 3).
   {
     id: '2026-08-22-student-verbs-rotations',
@@ -2465,4 +2486,5 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Calendar subscription links (Add to Calendar) are working again. They went briefly dead this morning when the same allowance stopped the feed files from being built.',
     ],
   },
+] satisfies WhatsNewEntry[]),
 ];

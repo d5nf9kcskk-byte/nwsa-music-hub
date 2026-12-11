@@ -3,7 +3,8 @@
  * aiso-after-concert.mjs — save a copy, then clear the player data the Hub no
  * longer needs, after a concert (#aiso-retention, W4).
  *
- * Decided by Grant, 2026-12-06 (W4 session, "Yes, as listed"):
+ * Decided by Grant, 2026-12-06 (W4 session, "Yes, as listed"), and changed
+ * 2026-12-11 for the 1099s ("Yes, keep them"):
  *
  *   SAVE A COPY, one JSON file written to the project's OWN Storage bucket at
  *   `exports/after-concert-<through>-<stamp>.json`. No storage rule matches
@@ -14,16 +15,45 @@
  *   status, email, phone, W-9 status, union local). Pay records are kept four
  *   years for taxes, which is the copy's job, not the Hub's.
  *
+ *   KEEP UNTIL THE YEAR'S 1099s ARE FILED. AISO pays players as contractors
+ *   and sends 1099-NEC forms by Jan 31 for the year before, which needs each
+ *   payee's mailing address and their calendar-year total. So a contract or
+ *   payment stays while any payment on it falls in a calendar year whose
+ *   1099s are not filed, and so does a contract not paid yet (its payment will
+ *   fall in a year not filed). "Filed" is never guessed from the date: it is
+ *   `--1099s-filed YYYY`, given on a run after filing, and it means that year
+ *   and every year before it. Anyone the Hub still holds a contract or a
+ *   payment for keeps their roster row, email and mailing address.
+ *
  *   DELETE, for everything up to and including `--through`:
- *     - contracts whose concerts are all finished (dates <= through), and
- *       their payments
- *     - the roll (serviceAttendance) and concertPersonnel of finished concerts
+ *     - contracts that are settled (below), and their payments
+ *     - the roll (serviceAttendance) of finished services
+ *     - a finished concert's concertPersonnel once the concert is closed
  *     - office messages, player requests, broadcast records (+ per-player
  *       rows) and finished mail records dated on or before `through`; a thread
  *       summary goes once no message is left under it
- *     - every player's home address, emergency contact, pay method and handle
- *     - players marked Inactive: roster row, contacts, Hub sign-in entry, the
- *       sign-in account, and their invitation records
+ *     - every kept player's emergency contact, pay method and handle, and the
+ *       mailing address of anyone the Hub holds no contract or payment for
+ *     - players marked Inactive: their Hub sign-in entry, the sign-in
+ *       account and invitation records; and their roster row and contacts
+ *       too, unless a kept contract or payment needs them for a 1099
+ *
+ *   SETTLED: done, every payment on it in a filed year, and either Void or
+ *   paid in full (payments reach the contract's total, the same test the
+ *   sheet's Paid column and the Personnel card use; part paid is not
+ *   settled). Done: every service it names is finished; a season
+ *   contract (names none) is done only on a real end date on or before
+ *   `through`, so one with no end date is never deleted, nor its payments.
+ *
+ *   A CONCERT'S SHEET TAB IS NEVER EMPTIED. The personnel manager's Google
+ *   Sheet syncs both ways with a linked concert tab (functions/src/
+ *   sheetPush.ts): deleting what the tab shows would take its rows off. So a
+ *   finished concert stays OPEN, its tab linked and its concertPersonnel and
+ *   every contract that calls it kept, until every one of those contracts is
+ *   settled. Then it CLOSES: its `sheetLinks` entry is deleted before anything
+ *   else, the run waits for a sync pass still running on that tab to finish,
+ *   and only then deletes. No pass writes to that tab again; its rows stay
+ *   as they were.
  *
  *   KEEP: Contracted and Sub list players (name, instrument, section, email,
  *   phone, W-9 status) and their sign-ins; music, parts, events, section chat
@@ -32,61 +62,136 @@
  * SAFETY
  *   - Preview by default: counts only. Writes only with --apply.
  *   - Refuses every project but `aisymphony-hub`, before anything is read.
+ *   - Refuses a `--through` after today (Georgia time), or more than
+ *     THROUGH_SLACK_DAYS after the last concert on or before it, so a typed
+ *     year cannot reach the season. Refuses `--1099s-filed` for this year or
+ *     later: a year's 1099s are filed after it ends.
  *   - Prints COUNTS only: no names, emails, pay, and no doc ids (personnel ids
  *     can be name slugs).
  *   - With --apply the copy is written and read back BEFORE the first delete.
  *     Every delete carries the update time the read saw, so a doc somebody
  *     changes meanwhile fails its batch instead of being deleted.
- *   - An Inactive player who still holds a contract that is kept (a concert
- *     still to come) is left alone and counted.
+ *   - An Inactive player who still holds a contract for a concert to come is
+ *     left alone, sign-in included, and counted.
  *
  * Run (the workflow "AISO after-concert cleanup" does this):
- *   FIREBASE_SERVICE_ACCOUNT_JSON=... node scripts/aiso-after-concert.mjs --through 2027-01-03 [--apply]
+ *   FIREBASE_SERVICE_ACCOUNT_JSON=... node scripts/aiso-after-concert.mjs --through 2027-01-03 [--1099s-filed 2026] [--apply]
  *   node scripts/aiso-after-concert.mjs --selfcheck
  */
 
 import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
 import { fail, projectMismatch, isDate } from './lib/hubTool.mjs';
+import { contractCovers } from '../src/director/personnel/personnelOrder.ts';
+import { claimIsLive } from '../functions/src/entryLock.ts';
+import { contractTotalCents } from '../src/director/personnel/contractMoney.ts';
 
 const PROJECT_ID = 'aisymphony-hub';
+const TZ = 'America/New_York';
 const ROSTER_KEEP = ['name', 'instrument', 'section', 'status'];
 const CONTACT_COPY = ['email', 'phone', 'w9Status', 'unionLocal'];
 const CONTACT_STRIP = ['address', 'emergencyName', 'emergencyPhone', 'payMethod', 'payHandle'];
+/** How long after the last concert `--through` may fall. */
+export const THROUGH_SLACK_DAYS = 7;
 
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
 const ms = t => (t == null ? null : typeof t === 'number' ? t : typeof t.toMillis === 'function' ? t.toMillis() : null);
+const addDays = (date, n) => { const t = new Date(`${date}T12:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+
+/** Today in Georgia, YYYY-MM-DD. */
+export const georgiaToday = (now = Date.now()) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(now);
+
+/** End of the `through` day in Georgia, in ms. */
+export function cutFor(through) {
+  const offset = new Intl.DateTimeFormat('en-US', { timeZone: TZ, timeZoneName: 'longOffset' })
+    .formatToParts(new Date(`${through}T12:00:00Z`)).find(x => x.type === 'timeZoneName').value.replace('GMT', '') || '+00:00';
+  return Date.parse(`${through}T23:59:59.999${offset}`);
+}
+
+/** Why `--through` cannot be used, or null. `events` absent: the date checks only. */
+export function throughProblem(through, today, events) {
+  if (!isDate(through)) return 'Give the last concert date: --through YYYY-MM-DD.';
+  if (through > today) return `--through ${through} is after today (${today}, Georgia time). Check the year.`;
+  if (!events) return null;
+  const last = events.filter(e => e.type === 'Concert' && e.status !== 'Cancelled' && isDate(e.date) && e.date <= through)
+    .map(e => e.date).sort().pop();
+  if (!last) return `No concert on the calendar on or before ${through}. Give the last concert's date.`;
+  if (addDays(last, THROUGH_SLACK_DAYS) < through) {
+    return `--through ${through} is more than ${THROUGH_SLACK_DAYS} days after the last concert (${last}). Give that concert's date.`;
+  }
+  return null;
+}
+
+/** Why `--1099s-filed` cannot be used, or null. undefined = not given. */
+export function filedProblem(year, today) {
+  if (year === undefined) return null;
+  if (!/^\d{4}$/.test(year)) return 'Give the year whose 1099s are filed: --1099s-filed YYYY.';
+  if (year >= today.slice(0, 4)) return `--1099s-filed ${year}: a year's 1099s are filed after it ends. Check the year.`;
+  return null;
+}
 
 /**
  * Pure: what to copy and what to delete. `d` holds arrays of `{ id, ...data }`
  * per collection (messages carry `pid`, mail-queue rows carry `qid`).
- * `cutMs` is the end of the `through` day.
+ * `cutMs` is the end of the `through` day. `filedThrough`: the last year whose
+ * 1099s are filed, or null for none.
  */
-export function planCleanup(d, through, cutMs) {
+export function planCleanup(d, through, cutMs, filedThrough = null) {
   const eventDate = new Map(d.events.map(e => [e.id, e.date]));
-  const finished = id => { const dt = eventDate.get(id); return typeof dt === 'string' && dt <= through; };
-  const contractDone = c => (c.eventIds?.length
-    ? c.eventIds.every(finished)
-    : typeof c.endDate === 'string' && c.endDate <= through);
+  const finished = id => { const dt = eventDate.get(id); return isDate(dt) && dt <= through; };
+  // A contract that names services is done when every one is finished (an id
+  // the calendar no longer holds is not). A season contract (names none) is
+  // done only on a real end date: none, or a blank one, is never done.
+  const done = c => (c.eventIds?.length ? c.eventIds.every(finished) : isDate(c.endDate) && c.endDate <= through);
   const before = t => { const m = ms(t); return m != null && m <= cutMs; };
+  // Filed only when --1099s-filed says so. A payment with no readable date never is.
+  const filed = p => filedThrough != null && isDate(p.paidOn) && p.paidOn.slice(0, 4) <= filedThrough;
+  const paysOf = new Map();
+  for (const p of d.payments) paysOf.set(p.contractId, [...(paysOf.get(p.contractId) ?? []), p]);
+  // Not paid in full (none, part, or a total the Hub cannot work out) = still
+  // owed, and the rest will be paid in a year not filed. Void owes nothing.
+  const paidUp = c => {
+    const total = contractTotalCents(c);
+    return total != null && (paysOf.get(c.id) ?? []).reduce((n, p) => n + (p.amountCents ?? 0), 0) >= total;
+  };
+  const settled = c => done(c) && (paysOf.get(c.id) ?? []).every(filed) && (c.status === 'Void' || paidUp(c));
 
-  const contracts = d.contracts.filter(contractDone);
+  // A finished concert whose tab or concertPersonnel exists closes when every
+  // contract that calls it is settled. Until then nothing it shows is deleted.
+  const shown = new Set([...d.concertPersonnel.map(c => c.id),
+    ...d.sheetLinks.filter(l => l.kind === 'concertRoster').map(l => l.concertId)]);
+  const tabbed = d.events.filter(e => shown.has(e.id));
+  const closed = new Set(tabbed.filter(e => finished(e.id) && d.contracts.every(c => settled(c) || !contractCovers(c, e))).map(e => e.id));
+  const onOpenTab = c => tabbed.some(e => !closed.has(e.id) && contractCovers(c, e));
+
+  const contracts = d.contracts.filter(c => settled(c) && !onOpenTab(c));
   const goneContract = new Set(contracts.map(c => c.id));
-  const keptHolders = new Set(d.contracts.filter(c => !goneContract.has(c.id)).map(c => c.personnelId));
+  const keptContracts = d.contracts.filter(c => !goneContract.has(c.id));
+  const payments = d.payments.filter(p => goneContract.has(p.contractId));
+  const gonePay = new Set(payments.map(p => p.id));
+  // Whoever the Hub still holds a contract or a payment for keeps what their 1099 needs.
+  const needs = new Set([...keptContracts.map(c => c.personnelId),
+    ...d.payments.filter(p => !gonePay.has(p.id)).map(p => p.personnelId)]);
+  const coming = new Set(keptContracts.filter(c => !done(c)).map(c => c.personnelId));
   const inactive = d.personnel.filter(p => p.status === 'Inactive');
-  const removePeople = inactive.filter(p => !keptHolders.has(p.id));
+  const signOff = inactive.filter(p => !coming.has(p.id));
+  const removePeople = signOff.filter(p => !needs.has(p.id));
+  const offIds = new Set(signOff.map(p => p.id));
   const gone = new Set(removePeople.map(p => p.id));
   const memberEntries = d.directors.filter(e => Array.isArray(e.roles) && e.roles.length === 1
-    && e.roles[0] === 'member' && gone.has(e.personnelId));
+    && e.roles[0] === 'member' && offIds.has(e.personnelId));
   const goneEmails = new Set(memberEntries.map(e => e.id));
+  const stripOf = c => CONTACT_STRIP.filter(k => k in c && !(k === 'address' && needs.has(c.id)));
 
   const messages = d.messages.filter(m => before(m.at));
   const leftIn = new Set(d.messages.filter(m => !before(m.at)).map(m => m.pid));
   const queue = d.memberMailQueue.filter(q => before(q.queuedAt));
   const goneQueue = new Set(queue.map(q => q.id));
-
+  const doneKept = keptContracts.filter(done);
   return {
     copy: {
       through,
+      filed1099sThrough: filedThrough,
       contracts: d.contracts,
       payments: d.payments,
       roll: d.serviceAttendance,
@@ -95,11 +200,15 @@ export function planCleanup(d, through, cutMs) {
         ...pick(d.personnelContacts.find(c => c.id === p.id) ?? {}, CONTACT_COPY),
       })),
     },
+    // Closed concerts' tabs: unlinked BEFORE any delete (applyPlan). `tabs`
+    // also names a tab an earlier, stopped run already unlinked.
+    unlink: d.sheetLinks.filter(l => l.kind === 'concertRoster' && closed.has(l.concertId)),
+    tabs: [...closed].map(id => `concertRoster__${id}`),
     del: {
       contracts,
-      payments: d.payments.filter(p => goneContract.has(p.contractId)),
+      payments,
       serviceAttendance: d.serviceAttendance.filter(a => finished(a.eventId)),
-      concertPersonnel: d.concertPersonnel.filter(c => finished(c.id)),
+      concertPersonnel: d.concertPersonnel.filter(c => closed.has(c.id)),
       messages,
       threads: d.threads.filter(t => !leftIn.has(t.id) && (messages.some(m => m.pid === t.id) || before(t.lastAt))),
       memberRequests: d.memberRequests.filter(r => before(r.submittedAt)),
@@ -111,45 +220,142 @@ export function planCleanup(d, through, cutMs) {
       directors: memberEntries,
       passwordSetup: d.passwordSetup.filter(s => goneEmails.has(s.email)),
     },
-    // Contacts that stay, with the private fields to clear.
-    strip: d.personnelContacts.filter(c => !gone.has(c.id) && CONTACT_STRIP.some(k => k in c)),
+    // Contacts that stay, each with `_strip`: the private fields to clear.
+    strip: d.personnelContacts.filter(c => !gone.has(c.id)).map(c => ({ ...c, _strip: stripOf(c) })).filter(c => c._strip.length),
     accounts: memberEntries.map(e => e.boundUid).filter(u => typeof u === 'string' && u),
-    heldBack: inactive.length - removePeople.length,
+    heldBack: inactive.length - signOff.length,
+    // Counts for the log: why contracts of finished services stay.
+    kept: {
+      notPaid: doneKept.filter(c => c.status !== 'Void' && !paidUp(c)).length,
+      heldOpen: tabbed.filter(e => finished(e.id) && !closed.has(e.id)).length,
+      unfiled: doneKept.filter(c => paysOf.get(c.id)?.some(p => !filed(p))).length,
+      noEndDate: d.contracts.filter(c => !c.eventIds?.length && !isDate(c.endDate)).length,
+      openTab: keptContracts.filter(c => settled(c)).length,
+      inactiveFor1099: signOff.length - removePeople.length,
+    },
   };
 }
 
-function selfcheck() {
-  const T = '2027-01-03';
-  const cut = Date.parse(`${T}T23:59:59.999-05:00`);
-  const d = {
-    events: [{ id: 'ny', date: '2027-01-03' }, { id: 'spring', date: '2027-04-10' }],
-    contracts: [
-      { id: 'c1', personnelId: 'p1', eventIds: ['ny'] },
-      { id: 'c2', personnelId: 'p2', eventIds: ['ny', 'spring'] },
-      { id: 'c3', personnelId: 'p3', eventIds: ['ny'] },
-      { id: 'c4', personnelId: 'p4', eventIds: ['gone-event'] },
-      { id: 'c5', personnelId: 'p1', endDate: '2026-12-31' },
+const sleep = n => new Promise(r => { setTimeout(r, n); });
+
+/**
+ * The deletes, in order: closed concerts' tabs unlinked first, then a wait
+ * until no sync pass still holds one of those tabs (its claim,
+ * `signInLocks/sheet__<linkId>`, functions/src/entryLock.ts, is live for at
+ * most a minute; a pass that starts later finds no link and writes nothing),
+ * then what the sync agreed with that tab, then the rest, children before
+ * parents. Answers how many docs went; throws with `.done` set.
+ */
+export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs = 2_000, now = Date.now } = {}) {
+  let done = 0;
+  const rows = async (list, op) => {
+    for (let i = 0; i < list.length; i += 400) {
+      const b = db.batch();
+      for (const r of list.slice(i, i + 400)) op(b, r);
+      await b.commit();
+      done += Math.min(400, list.length - i);
+    }
+  };
+  try {
+    // Unlinked with no update-time check: the sync's own status line changes the link after every pass.
+    await rows(plan.unlink, (b, l) => b.delete(l._ref));
+    for (const started = now(); ;) {
+      const locks = await Promise.all(plan.tabs.map(id => db.doc(`signInLocks/sheet__${id}`).get()));
+      if (!locks.some(s => s.exists && claimIsLive(s.get('at'), now()))) break;
+      if (now() - started > waitMs) throw new Error('A sheet sync is still running on a finished concert\'s tab. Its tab is unlinked; nothing else was deleted. Run again in a few minutes.');
+      await sleep(pollMs);
+    }
+    await rows(plan.tabs, (b, id) => b.delete(db.doc(`sheetState/${id}`)));
+    const order = ['payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
+      'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'passwordSetup', 'directors',
+      'personnelContacts', 'personnel'];
+    for (const k of order) await rows(plan.del[k], (b, r) => b.delete(r._ref, { lastUpdateTime: r._t }));
+    await rows(plan.strip, (b, c) => b.update(c._ref, Object.fromEntries(c._strip.map(k => [k, FieldValue.delete()])), { lastUpdateTime: c._t }));
+  } catch (e) {
+    throw Object.assign(e, { done });
+  }
+  return done;
+}
+
+const COLLECTIONS = ['events', 'contracts', 'payments', 'serviceAttendance', 'concertPersonnel', 'personnel',
+  'personnelContacts', 'directors', 'passwordSetup', 'threads', 'memberRequests', 'memberMailQueue', 'mail', 'sheetLinks'];
+
+/** Everything planCleanup reads, each doc with its ref and update time. */
+export async function readAll(db) {
+  const read = async c => (await db.collection(c).get()).docs.map(s => ({ id: s.id, ...s.data(), _ref: s.ref, _t: s.updateTime }));
+  const group = async (c, parentKey) => (await db.collectionGroup(c).get()).docs
+    .map(s => ({ id: s.id, [parentKey]: s.ref.parent.parent?.id, ...s.data(), _ref: s.ref, _t: s.updateTime, _top: s.ref.parent.parent?.parent?.id }));
+  const d = Object.fromEntries(await Promise.all(COLLECTIONS.map(async c => [c, await read(c)])));
+  d.messages = (await group('messages', 'pid')).filter(m => m._top === 'threads');
+  d.mailQueueRows = (await group('to', 'qid')).filter(r => r._top === 'memberMailQueue');
+  return d;
+}
+
+async function selfcheck() {
+  const T = '2027-01-03', TODAY = '2027-01-04';
+  const cut = cutFor(T);
+  assert.equal(cut, Date.parse(`${T}T23:59:59.999-05:00`));
+  const refs = (name, rows) => rows.map(r => ({ ...r, _ref: { path: `${name}/${r.id}` } }));
+  const d = Object.fromEntries(Object.entries({
+    events: [
+      { id: 'fall', type: 'Concert', date: '2026-10-01', ensembleIds: ['o'] },
+      { id: 'winter', type: 'Concert', date: '2026-12-06', ensembleIds: ['o'] },
+      { id: 'ny', type: 'Concert', date: '2027-01-03', ensembleIds: ['o'] },
+      { id: 'spring', type: 'Concert', date: '2027-04-10', ensembleIds: ['o'] },
     ],
-    payments: [{ id: 'pay1', contractId: 'c1' }, { id: 'pay2', contractId: 'c2' }],
+    contracts: [
+      { id: 'c1', personnelId: 'p1', eventIds: ['fall'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
+      { id: 'c2', personnelId: 'p2', eventIds: ['ny', 'spring'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Sent' },
+      { id: 'c3', personnelId: 'p3', eventIds: ['fall'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Void' },
+      { id: 'c4', personnelId: 'p4', eventIds: ['gone-event'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Sent' },
+      { id: 'c5', personnelId: 'p1', ensembleIds: ['o'], startDate: '2026-09-01', endDate: '2026-12-31', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
+      { id: 'c6', personnelId: 'p5', ensembleIds: ['x'], startDate: '2026-09-01', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
+      { id: 'c7', personnelId: 'p5', ensembleIds: ['x'], startDate: '2026-09-01', endDate: '', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
+      { id: 'c8', personnelId: 'p6', eventIds: ['ny'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Sent' },
+      { id: 'c9', personnelId: 'p7', eventIds: ['ny'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
+      { id: 'c10', personnelId: 'p1', eventIds: ['winter'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Sent' },
+      { id: 'c11', personnelId: 'p7', eventIds: ['winter'], baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed' },
+    ],
+    payments: [
+      { id: 'pay1', contractId: 'c1', personnelId: 'p1', paidOn: '2026-10-05', amountCents: 10000 },
+      { id: 'pay5', contractId: 'c5', personnelId: 'p1', paidOn: '2026-12-31', amountCents: 10000 },
+      { id: 'pay6', contractId: 'c6', personnelId: 'p5', paidOn: '2026-11-01', amountCents: 10000 },
+      { id: 'pay7', contractId: 'c7', personnelId: 'p5', paidOn: '2026-11-02', amountCents: 10000 },
+      { id: 'pay8', contractId: 'c8', personnelId: 'p6', paidOn: '2027-01-03', amountCents: 10000 },
+      { id: 'pay9', contractId: 'c9', personnelId: 'p7', paidOn: '2026-12-20', amountCents: 10000 },
+      { id: 'pay11', contractId: 'c11', personnelId: 'p7', paidOn: '2026-12-07', amountCents: 9999 },
+    ],
     serviceAttendance: [{ id: 'ny__p1', eventId: 'ny' }, { id: 'spring__p1', eventId: 'spring' }],
-    concertPersonnel: [{ id: 'ny' }, { id: 'spring' }],
+    concertPersonnel: [{ id: 'fall' }, { id: 'ny' }, { id: 'spring' }],
+    sheetLinks: [
+      { id: 'concertRoster__fall', kind: 'concertRoster', concertId: 'fall' },
+      { id: 'concertRoster__ny', kind: 'concertRoster', concertId: 'ny' },
+      { id: 'musicians__roster', kind: 'musicians' },
+    ],
     personnel: [
       { id: 'p1', name: 'A', status: 'Contracted', notes: 'staff only' },
       { id: 'p2', name: 'B', status: 'Inactive' },
       { id: 'p3', name: 'C', status: 'Inactive' },
       { id: 'p4', name: 'D', status: 'SubList' },
+      { id: 'p5', name: 'E', status: 'Contracted' },
+      { id: 'p6', name: 'F', status: 'Inactive' },
+      { id: 'p7', name: 'G', status: 'Contracted' },
+      { id: 'p8', name: 'H', status: 'SubList' },
     ],
     personnelContacts: [
       { id: 'p1', email: 'a@x', address: '1 St', payHandle: '@a', w9Status: 'on-file' },
       { id: 'p3', email: 'c@x' },
-      { id: 'p4', email: 'd@x' },
+      { id: 'p4', email: 'd@x', address: '4 St' },
+      { id: 'p6', email: 'f@x', address: '6 St', emergencyName: 'Kin', payMethod: 'zelle' },
+      { id: 'p8', email: 'h@x', address: '8 St' },
     ],
     directors: [
       { id: 'c@x', roles: ['member'], personnelId: 'p3', boundUid: 'u3' },
       { id: 'b@x', roles: ['member'], personnelId: 'p2', boundUid: 'u2' },
+      { id: 'f@x', roles: ['member'], personnelId: 'p6', boundUid: 'u6' },
       { id: 'boss@x', roles: ['owner'] },
     ],
-    passwordSetup: [{ id: 's1', email: 'c@x' }, { id: 's2', email: 'a@x' }],
+    passwordSetup: [{ id: 's1', email: 'c@x' }, { id: 's2', email: 'a@x' }, { id: 's3', email: 'f@x' }],
     threads: [{ id: 'p1' }, { id: 'p4' }],
     messages: [{ id: 'm1', pid: 'p1', at: cut - 1 }, { id: 'm2', pid: 'p4', at: cut - 5 }, { id: 'm3', pid: 'p4', at: cut + 1 }],
     memberRequests: [{ id: 'r1', submittedAt: cut }, { id: 'r2', submittedAt: cut + 1 }],
@@ -157,23 +363,112 @@ function selfcheck() {
     mailQueueRows: [{ id: 'p1', qid: 'q1' }, { id: 'p1', qid: 'q2' }],
     mail: [{ id: 'x1', delivery: { state: 'SUCCESS', endTime: cut - 1 } },
       { id: 'x2', delivery: { state: 'PENDING', endTime: cut - 1 } }, { id: 'x3' }],
-  };
-  const p = planCleanup(d, T, cut);
+  }).map(([k, v]) => [k, refs(k, v)]));
   const ids = a => a.map(x => x.id).sort().join(',');
-  // A contract goes only when EVERY concert on it is finished; an unknown event is not finished.
+  const p = planCleanup(d, T, cut, '2026');
+
+  // ── 1. 1099s: nothing is filed unless --1099s-filed says so. ──
+  const none = planCleanup(d, T, cut);
+  assert.equal(ids(none.del.contracts), 'c3', 'no year filed: only a Void unpaid contract goes');
+  assert.equal(ids(none.del.payments), '');
+  assert.ok(!none.strip.some(c => c._strip.includes('address') && c.id !== 'p8'), 'no year filed: every payee keeps an address');
+  // Filed 2026: the 2026-paid contracts of closed concerts go, with their payments.
   assert.equal(ids(p.del.contracts), 'c1,c3,c5');
-  assert.equal(ids(p.del.payments), 'pay1');
+  assert.equal(ids(p.del.payments), 'pay1,pay5');
+  // Paid in 2027 (c8), not paid yet (c10), part paid in a filed year (c11): kept, whatever was filed.
+  assert.ok(!p.del.contracts.some(c => ['c8', 'c10', 'c11'].includes(c.id)));
+  assert.ok(!p.del.payments.some(x => x.id === 'pay11'), 'a part payment stays with its contract');
+  assert.equal(p.kept.notPaid, 2);
+  assert.equal(p.kept.heldOpen, 1, 'ny is finished and held open');
+  // Paid in full, or a total the Hub cannot work out (no quantity on a per-service rate).
+  const paidUp = (k, amount) => planCleanup({ ...d, contracts: [{ id: 'k', personnelId: 'p8', eventIds: ['winter'], status: 'Signed', ...k }],
+    payments: amount == null ? [] : [{ id: 'pk', contractId: 'k', personnelId: 'p8', paidOn: '2026-12-07', amountCents: amount }] }, T, cut, '2026').del.contracts.length === 1;
+  assert.deepEqual([paidUp({ baseRateCents: 10000, baseRateBasis: 'flat' }, 10000), paidUp({ baseRateCents: 10000, baseRateBasis: 'flat' }, 9999),
+    paidUp({ baseRateCents: 5000, baseRateBasis: 'per-service' }, 50000), paidUp({ baseRateCents: 0, baseRateBasis: 'flat' })], [true, false, false, true]);
+  assert.equal(p.kept.unfiled, 1);
+  // An Inactive player paid in a year not filed keeps row and contacts (address
+  // too), loses emergency and pay fields, and their sign-in goes.
+  assert.ok(!p.del.personnel.some(x => x.id === 'p6') && !p.del.personnelContacts.some(x => x.id === 'p6'));
+  assert.deepEqual(p.strip.find(c => c.id === 'p6')._strip, ['emergencyName', 'payMethod']);
+  assert.equal(p.kept.inactiveFor1099, 1);
+  // Kept contracts and payments keep the address; nobody held = the address goes.
+  assert.deepEqual(p.strip.find(c => c.id === 'p1')._strip, ['payHandle']);
+  assert.ok(!p.strip.some(c => c.id === 'p4'), 'a kept contract keeps the address');
+  assert.deepEqual(p.strip.find(c => c.id === 'p8')._strip, ['address']);
+  assert.equal(filedProblem(undefined, TODAY), null);
+  assert.equal(filedProblem('2026', TODAY), null);
+  assert.ok(filedProblem('2027', TODAY), 'this year cannot be filed yet');
+  assert.ok(filedProblem('2028', TODAY));
+  assert.ok(filedProblem('26', TODAY) && filedProblem('', TODAY));
+
+  // ── 2. A typed date cannot reach the season. ──
+  assert.equal(throughProblem(T, TODAY, d.events), null);
+  assert.equal(throughProblem('2027-01-03', '2027-01-03', d.events), null, 'the concert day itself');
+  assert.ok(throughProblem('2027-12-06', '2026-12-07'), '2027 typed for 2026: after today');
+  assert.ok(throughProblem('2027-01-05', TODAY, d.events), 'after today');
+  assert.equal(throughProblem('2027-01-10', '2027-01-20', d.events), null, 'a week after the concert');
+  assert.ok(throughProblem('2027-01-11', '2027-01-20', d.events), 'more than a week after the last concert');
+  assert.ok(throughProblem('2026-09-30', TODAY, d.events), 'no concert on or before it');
+  assert.ok(throughProblem('2027-01-10', '2027-01-20', d.events.map(e => (e.id === 'ny' ? { ...e, status: 'Cancelled' } : e))), 'a cancelled concert is not one');
+  assert.ok(throughProblem('2027-1-3', TODAY) && throughProblem(undefined, TODAY));
+
+  // ── 3. A season contract with no end date (none, or blank) is never deleted, nor its payments. ──
+  for (const q of [p, planCleanup(d, '2027-04-10', cutFor('2027-04-10'), '2026')]) {
+    assert.ok(!q.del.contracts.some(c => ['c6', 'c7'].includes(c.id)));
+    assert.ok(!q.del.payments.some(x => ['pay6', 'pay7'].includes(x.id)));
+  }
+  assert.equal(p.kept.noEndDate, 2);
+
+  // ── 4. A concert's sheet tab is never emptied. ──
+  // ny is finished, but c2 and c8 on it are not settled: ny stays open, its tab
+  // linked, its concertPersonnel kept, and c9 (settled, on ny's tab) kept.
+  assert.ok(!p.del.contracts.some(c => c.id === 'c9'));
+  assert.equal(p.kept.openTab, 1);
+  assert.equal(ids(p.del.concertPersonnel), 'fall');
+  assert.equal(ids(p.unlink), 'concertRoster__fall');
+  assert.equal(ids(none.unlink), '', 'fall is open while its contracts are kept');
+  assert.deepEqual(none.tabs, []);
+  // A run after one that stopped once the tab was unlinked still clears what the sync agreed with it.
+  const again = planCleanup({ ...d, sheetLinks: d.sheetLinks.filter(l => l.concertId !== 'fall') }, T, cut, '2026');
+  assert.deepEqual([again.unlink.length, again.tabs], [0, ['concertRoster__fall']]);
+  assert.equal(ids(none.del.concertPersonnel), '');
+  // The tab is unlinked before anything is deleted, and a pass still running on it is waited for.
+  const fake = live => {
+    const log = [];
+    let at = live ? Date.now() : 0;
+    return {
+      log,
+      doc: path => ({ path, get: async () => ({ exists: !!at, get: () => at }) }),
+      batch: () => {
+        const ops = [];
+        return {
+          delete: r => ops.push(`delete ${r.path}`),
+          update: r => ops.push(`update ${r.path}`),
+          commit: async () => { log.push(...ops); if (live === 'ends') at = 0; },
+        };
+      },
+    };
+  };
+  const FV = { delete: () => null };
+  const db = fake('ends');
+  await applyPlan(db, p, FV, { pollMs: 1 });
+  const first = db.log.findIndex(x => /^delete (contracts|payments|concertPersonnel|personnel)/.test(x));
+  assert.equal(db.log[0], 'delete sheetLinks/concertRoster__fall');
+  assert.ok(db.log.indexOf('delete sheetState/concertRoster__fall') > 0 && db.log.indexOf('delete sheetState/concertRoster__fall') < first);
+  assert.ok(db.log.includes('delete contracts/c1'));
+  const stuck = fake(true);
+  await assert.rejects(applyPlan(stuck, p, FV, { waitMs: 5, pollMs: 1 }), e => e.done === 1);
+  assert.deepEqual(stuck.log, ['delete sheetLinks/concertRoster__fall'], 'a pass still running: nothing else is deleted');
+
+  // ── Unchanged rules. ──
   assert.equal(ids(p.del.serviceAttendance), 'ny__p1');
-  assert.equal(ids(p.del.concertPersonnel), 'ny');
-  // An Inactive player holding a kept contract (p2 on spring) is held back, whole.
-  assert.equal(ids(p.del.personnel), 'p3');
+  // An Inactive player on a concert to come (p2 on spring) is held back, sign-in too.
   assert.equal(p.heldBack, 1);
+  assert.equal(ids(p.del.personnel), 'p3');
   assert.equal(ids(p.del.personnelContacts), 'p3');
-  assert.equal(ids(p.del.directors), 'c@x');
-  assert.deepEqual(p.accounts, ['u3']);
-  assert.equal(ids(p.del.passwordSetup), 's1');
-  // Kept contacts lose only the private fields; ones with none are untouched.
-  assert.equal(ids(p.strip), 'p1');
+  assert.equal(ids(p.del.directors), 'c@x,f@x');
+  assert.deepEqual(p.accounts, ['u3', 'u6']);
+  assert.equal(ids(p.del.passwordSetup), 's1,s3');
   // A thread with a newer message stays; its old messages go.
   assert.equal(ids(p.del.messages), 'm1,m2');
   assert.equal(ids(p.del.threads), 'p1');
@@ -184,8 +479,9 @@ function selfcheck() {
   // Only finished mail goes; pending or never-tried is left for the extension.
   assert.equal(ids(p.del.mail), 'x1');
   // The copy has every contract and payment, and NO address, pay handle or staff note.
-  assert.equal(p.copy.contracts.length, 5);
-  assert.equal(p.copy.payments.length, 2);
+  assert.equal(p.copy.contracts.length, 11);
+  assert.equal(p.copy.payments.length, 7);
+  assert.equal(p.copy.filed1099sThrough, '2026');
   const r1 = p.copy.roster.find(r => r.id === 'p1');
   assert.deepEqual(r1, { id: 'p1', name: 'A', status: 'Contracted', email: 'a@x', w9Status: 'on-file' });
   console.log('aiso-after-concert self-check OK');
@@ -194,8 +490,12 @@ function selfcheck() {
 async function main() {
   if (process.argv.includes('--selfcheck')) return selfcheck();
   const apply = process.argv.includes('--apply');
-  const through = process.argv[process.argv.indexOf('--through') + 1];
-  if (!process.argv.includes('--through') || !isDate(through)) fail('Give the last concert date: --through YYYY-MM-DD. Nothing was read.');
+  const arg = name => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] ?? '' : undefined);
+  const through = arg('--through');
+  const filedThrough = arg('--1099s-filed');
+  const today = georgiaToday();
+  const bad = throughProblem(through, today) ?? filedProblem(filedThrough, today);
+  if (bad) fail(`${bad} Nothing was read.`);
 
   let sa;
   try { sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON ?? ''); }
@@ -209,31 +509,29 @@ async function main() {
   initializeApp({ credential: cert(sa), storageBucket: bucketName });
   const db = getFirestore();
 
-  // End of the `through` day in the orchestra's time zone (Georgia).
-  const offset = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'longOffset' })
-    .formatToParts(new Date(`${through}T12:00:00Z`)).find(x => x.type === 'timeZoneName').value.replace('GMT', '') || '+00:00';
-  const cutMs = Date.parse(`${through}T23:59:59.999${offset}`);
-
-  const read = async c => (await db.collection(c).get()).docs.map(s => ({ id: s.id, ...s.data(), _ref: s.ref, _t: s.updateTime }));
-  const group = async (c, parentKey) => (await db.collectionGroup(c).get()).docs
-    .map(s => ({ id: s.id, [parentKey]: s.ref.parent.parent?.id, ...s.data(), _ref: s.ref, _t: s.updateTime, _top: s.ref.parent.parent?.parent?.id }));
-  const names = ['events', 'contracts', 'payments', 'serviceAttendance', 'concertPersonnel', 'personnel',
-    'personnelContacts', 'directors', 'passwordSetup', 'threads', 'memberRequests', 'memberMailQueue', 'mail'];
-  const d = Object.fromEntries(await Promise.all(names.map(async c => [c, await read(c)])));
-  d.messages = (await group('messages', 'pid')).filter(m => m._top === 'threads');
-  d.mailQueueRows = (await group('to', 'qid')).filter(r => r._top === 'memberMailQueue');
-
-  const plan = planCleanup(d, through, cutMs);
+  const d = await readAll(db);
+  const late = throughProblem(through, today, d.events);
+  if (late) fail(`${late} Nothing was written.`);
+  const plan = planCleanup(d, through, cutFor(through), filedThrough ?? null);
   console.log(`AISO after-concert cleanup, through ${through} (${apply ? 'APPLY' : 'preview, nothing written'})`);
+  console.log(filedThrough ? `1099s filed: ${filedThrough} and every year before it.` : '1099s filed: none given, so every payment, its contract and the payee\'s address are kept.');
   console.log(`Copy: ${plan.copy.contracts.length} contracts, ${plan.copy.payments.length} payments, ${plan.copy.roll.length} roll marks, ${plan.copy.roster.length} roster rows`);
+  console.log(`Sheet tabs of closed concerts to unlink first: ${plan.unlink.length}`);
   for (const [k, rows] of Object.entries(plan.del)) console.log(`Delete ${k}: ${rows.length}`);
   console.log(`Delete sign-in accounts: ${plan.accounts.length}`);
   console.log(`Clear address/emergency/pay fields on kept contacts: ${plan.strip.length}`);
+  const k = plan.kept;
+  console.log(`Kept for 1099s: ${k.unfiled} contracts paid in a year not filed, ${k.noEndDate} season contracts with no end date, ${k.inactiveFor1099} Inactive players (sign-in removed)`);
+  console.log(`Kept because their concert's tab is still open: ${k.openTab} contracts`);
+  if (k.notPaid) {
+    console.log(`${k.notPaid} contracts on finished concerts are neither paid in full nor void, so they are kept and hold ${k.heldOpen} finished concerts' tabs open.`
+      + ' Nothing deletes them: pay or void them in the Hub, and their tab closes on the next run.');
+  }
   if (plan.heldBack) console.log(`Inactive players left alone (still on a concert to come): ${plan.heldBack}`);
   if (!apply) { console.log('Preview only. Tick "apply" to save the copy and delete.'); return; }
 
   // 1. The copy, read back before anything is deleted.
-  const clean = o => JSON.parse(JSON.stringify(o, (k, v) => (k.startsWith('_') ? undefined : v)));
+  const clean = o => JSON.parse(JSON.stringify(o, (key, v) => (key.startsWith('_') ? undefined : v)));
   const body = JSON.stringify({ project: PROJECT_ID, madeAt: new Date().toISOString(), ...clean(plan.copy) }, null, 1);
   const { getStorage } = await import('firebase-admin/storage');
   const file = getStorage().bucket().file(`exports/after-concert-${through}-${Date.now()}.json`);
@@ -242,38 +540,19 @@ async function main() {
   if (Number(meta.size) !== Buffer.byteLength(body)) fail('The copy did not save completely. Nothing was deleted.');
   console.log(`Copy saved: ${file.name} (${meta.size} bytes) in the project's Storage.`);
 
-  // 2. Deletes, children before parents, each with its read's update time.
-  let done = 0;
-  const batchDelete = async rows => {
-    for (let i = 0; i < rows.length; i += 400) {
-      const b = db.batch();
-      for (const r of rows.slice(i, i + 400)) b.delete(r._ref, { lastUpdateTime: r._t });
-      await b.commit();
-      done += Math.min(400, rows.length - i);
-    }
-  };
+  // 2. Closed concerts' tabs unlinked, then the deletes, each with its read's update time.
+  let done;
   try {
-    const order = ['payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
-      'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'passwordSetup', 'directors',
-      'personnelContacts', 'personnel'];
-    for (const k of order) await batchDelete(plan.del[k]);
-    for (let i = 0; i < plan.strip.length; i += 400) {
-      const b = db.batch();
-      for (const c of plan.strip.slice(i, i + 400)) {
-        b.update(c._ref, Object.fromEntries(CONTACT_STRIP.filter(k => k in c).map(k => [k, FieldValue.delete()])),
-          { lastUpdateTime: c._t });
-      }
-      await b.commit();
-    }
+    done = await applyPlan(db, plan, FieldValue);
     if (plan.accounts.length) {
       const { getAuth } = await import('firebase-admin/auth');
       const r = await getAuth().deleteUsers(plan.accounts);
       console.log(`Sign-in accounts deleted: ${r.successCount}, failed: ${r.failureCount}`);
     }
   } catch (e) {
-    fail(`Stopped after ${done} deletes: ${e.code ?? e.message}. The copy is saved; run again to finish.`);
+    fail(`Stopped after ${e.done ?? done ?? 0} deletes: ${e.code ?? e.message}. The copy is saved; run again to finish.`);
   }
-  console.log(`Done: ${done} docs deleted, ${plan.strip.length} contacts cleared.`);
+  console.log(`Done: ${done} documents deleted, unlinked or cleared.`);
 }
 
-await main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

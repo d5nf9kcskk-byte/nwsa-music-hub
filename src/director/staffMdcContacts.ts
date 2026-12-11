@@ -9,13 +9,19 @@ export interface MdcStaffContact {
   phone?: string;
 }
 
+// A personnel build (an adult orchestra, not a school) ships none of the
+// school's people. `typeof` because scripts and self-checks load this file
+// outside Vite, where the define does not exist; in a build it folds away.
+declare const __ORG_PERSONNEL__: boolean | undefined;
+const ADULT = typeof __ORG_PERSONNEL__ !== 'undefined' && __ORG_PERSONNEL__;
+
 /** By directors/{email} doc id (Google sign-in). */
-export const MDC_BY_LOGIN: Record<string, MdcStaffContact> = {
+export const MDC_BY_LOGIN: Record<string, MdcStaffContact> = ADULT ? {} : {
   'nwsaorchestras@gmail.com': { name: 'Dr. Grant Gilman', mdcEmail: 'ggilman@mdc.edu' },
 };
 
 /** By display / conductor name — case-insensitive substring rules, first match wins. */
-const MDC_BY_NAME: { pattern: RegExp; contact: MdcStaffContact }[] = [
+const MDC_BY_NAME: { pattern: RegExp; contact: MdcStaffContact }[] = ADULT ? [] : [
   { pattern: /\bgrant\b.*\bgilman\b|\bgilman\b.*\bgrant\b/i,
     contact: { name: 'Dr. Grant Gilman', mdcEmail: 'ggilman@mdc.edu' } },
   { pattern: /\bbrent\b.*\bmoung/i,

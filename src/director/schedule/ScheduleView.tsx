@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { Bell, ChevronLeft, ChevronRight, CalendarPlus, CalendarClock, MapPin, Clock, Users, Upload, Sparkles, LayoutList, Grid3x3 } from 'lucide-react';
+import { Bell, ChevronDown, ChevronLeft, ChevronRight, CalendarPlus, CalendarClock, MapPin, Clock, Users, Upload, Sparkles, LayoutList, Grid3x3 } from 'lucide-react';
 import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
 import { useStudents } from '../hooks/useStudents';
@@ -34,6 +34,7 @@ import { setEventOnMyCalendar } from '../hooks/useDirectors';
 import type { CalendarEvent, EventType } from '../types';
 import { assignmentMatchesView, eventMatchesView, normalizeView } from '../../shared/calendarView';
 import { Linkify } from '../components/Linkify';
+import { eventPieces } from '../../shared/studentRepertoire';
 import { dailyPun } from '../../shared/whimsy';
 import { ORG } from '../../org';
 import { registerOverlayClose } from '../../shared/overlayBack';
@@ -45,6 +46,9 @@ import { useDissolvedState } from '../../shared/hub2Dissolve';
 declare const __ORG_PERSONNEL__: boolean;
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+/** Pieces an event card lists before its See more. */
+const PIECES_SHOWN = 4;
 
 // Sentinel for the "school-wide events only" pick in the ensemble filter menu.
 const SCHOOL = '__school__';
@@ -125,6 +129,10 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   const [rosterEvent, setRosterEvent] = useState<CalendarEvent | null>(null);
   const [importingIcs, setImportingIcs] = useState(false);
   const [quickAdding, setQuickAdding] = useState(false);
+  // Event cards whose piece list is opened past the first few (See more).
+  // Held here, not in EventCard: EventCard is declared inside this component,
+  // so it remounts on every render and would lose state of its own.
+  const [openPieceLists, setOpenPieceLists] = useState<ReadonlySet<string>>(() => new Set());
   // "Just my things" calendar (#my-calendar) — collapsed by default; the
   // Schedule screen's job is the schedule, not a permanent settings block.
   const [myCalOpen, setMyCalOpen] = useState(false);
@@ -380,6 +388,12 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
     // like the public calendar shows them. Only timeless school markers (no
     // school today, planning days, etc.) get the minimal treatment.
     const isSchoolWide = e.ensembleIds.length === 0 && e.type !== 'Class';
+    // Program order first, then anything linked from the piece's side: the
+    // union is the truth everywhere else (see the save below), so here too.
+    const pieces = eventPieces(e, piecesById);
+    const piecesOpen = openPieceLists.has(e.id);
+    // One hidden piece is not worth a button: up to PIECES_SHOWN + 1 show whole.
+    const shownPieces = piecesOpen || pieces.length <= PIECES_SHOWN + 1 ? pieces : pieces.slice(0, PIECES_SHOWN);
 
     if (isSchoolWide) {
       return (
@@ -416,15 +430,46 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               {!__ORG_PERSONNEL__ && e.ensembleIds.length > 0 && <span><Users size={12} /> {expectedCount(e)} expected</span>}
             </div>
             {e.repertoire && <div className="dir-event-rep"><Linkify text={e.repertoire} /></div>}
-            {(e.pieceIds ?? []).length > 0 && (
-              <div className="dir-event-pieces">
-                {(e.pieceIds ?? []).map(pid => piecesById[pid]).filter(Boolean).map(p => (
-                  <span key={p!.id} className="dir-event-piece-chip">{p!.title}</span>
-                ))}
-              </div>
-            )}
           </div>
-          {e.type === 'Concert' && (e.pieceIds ?? []).length > 0 && (
+          {/* The program, one piece per line, each title opening that piece's
+              page. Outside the tap area so following a link never also opens
+              the event editor. A long program shows its first few and a
+              See more that grows the card downward. */}
+          {pieces.length > 0 && (
+            <div className="dir-event-pieces">
+              <ul className="dir-event-piece-list">
+                {shownPieces.map(p => (
+                  <li key={p.id}>
+                    <a
+                      className="dir-event-piece-link"
+                      href={`${import.meta.env.BASE_URL}piece/${p.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      {p.title}
+                    </a>
+                    {p.composer && <span className="dir-event-piece-by"> · {p.composer}</span>}
+                  </li>
+                ))}
+              </ul>
+              {pieces.length > PIECES_SHOWN + 1 && (
+                <button
+                  type="button"
+                  className="dir-event-pieces-more"
+                  aria-expanded={piecesOpen}
+                  onClick={() => setOpenPieceLists(prev => {
+                    const next = new Set(prev);
+                    if (!next.delete(e.id)) next.add(e.id);
+                    return next;
+                  })}
+                >
+                  {piecesOpen ? 'See less' : `See ${pieces.length - PIECES_SHOWN} more`}
+                  <ChevronDown size={14} className={piecesOpen ? 'open' : undefined} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
+          {e.type === 'Concert' && pieces.length > 0 && (
             <a
               className="dir-event-program-btn"
               href={`${import.meta.env.BASE_URL}program/${e.id}`}
@@ -447,7 +492,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
           {/* One-off "I'm in this one" (#my-calendar-extras): only for a
               meeting that is NOT already on your calendar through your
               assigned groups, and saved on your own staff doc, never the event. */}
-          {me?.email && !assistantMode && e.ensembleIds.length > 0
+          {!__ORG_PERSONNEL__ && me?.email && !assistantMode && e.ensembleIds.length > 0
             && !e.ensembleIds.some(id => myGroupIds.has(id)) && (() => {
             const on = me.extraEventIds.includes(e.id);
             return (
@@ -491,25 +536,29 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               ? <><LayoutList size={15} /> List view</>
               : <><Grid3x3 size={15} /> Calendar view</>}
           </button>
-          <FilteredCalendarSubscribe
+          {/* A personnel org builds no feed files and deploys no staffFeed
+              (deploy-aiso.yml, #members-gate), so Subscribe, Changes only,
+              My calendar and "+ My calendar" would each end on a calendar
+              that never arrives. */}
+          {__ORG_PERSONNEL__ ? null : <FilteredCalendarSubscribe
             events={visibleEvents}
             assignments={visibleAssignments}
             ensembles={ensembles}
             piecesById={piecesById}
             view={viewSpec}
-          />
+          />}
           {/* One calendar with only YOUR ensembles, classes and lessons
               (#my-calendar). Separate from Subscribe above, which follows the
               filters on screen: this one follows your assignments, so its
               address never changes when they do. */}
-          <button
+          {__ORG_PERSONNEL__ ? null : <button
             type="button"
             className={`dir-tool-btn${myCalOpen ? ' active' : ''}`}
             onClick={() => setMyCalOpen(v => !v)}
-            title={__ORG_PERSONNEL__ ? "A calendar with only your own ensembles" : "A calendar with only your own ensembles, classes and lessons"}
+            title="A calendar with only your own ensembles, classes and lessons"
           >
             <Bell size={15} /> My calendar
-          </button>
+          </button>}
           {/* One-time school-calendar import: hidden once school events exist.
               The whole seed family is NWSA-only (hardcoded MDCPS/MDC data) —
               other orgs never see these buttons (#org-config). Assistants never

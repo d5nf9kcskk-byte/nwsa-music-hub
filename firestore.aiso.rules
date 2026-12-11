@@ -539,7 +539,7 @@ service cloud.firestore {
     match /calendarViews/{doc} {
       allow read: if signedIn();
       allow delete: if isStaff();
-      allow create, update: if request.resource.data.keys().hasOnly(
+      allow create, update: if isStaff() && request.resource.data.keys().hasOnly(
             ['ensembleIds', 'school', 'types', 'attendance', 'label', 'updatedAt'])
         && (!('attendance' in request.resource.data)
             || request.resource.data.attendance in ['required', 'optional'])
@@ -812,7 +812,7 @@ service cloud.firestore {
     // is free (or already held by the same student re-submitting).
     match /signupSlotBookings/{bookingId} {
       allow read: if signedIn();
-      allow create: if !exists(/databases/$(database)/documents/signupSlotBookings/$(bookingId))
+      allow create: if signedIn() && !exists(/databases/$(database)/documents/signupSlotBookings/$(bookingId))
         && request.resource.data.keys().hasOnly([
               'formId', 'questionId', 'slotIndex', 'slotLabel',
               'studentId', 'studentName', 'submittedAt'])
@@ -865,7 +865,7 @@ service cloud.firestore {
       // checkbox) can NEVER become an unconditional `== true` requirement —
       // that would break both of them on their very next write. The policy
       // acknowledgment is enforced client-side only, in PublicAbsence.tsx.
-      allow create: if request.resource.data.keys().hasOnly([
+      allow create: if signedIn() && request.resource.data.keys().hasOnly([
             'studentId', 'studentName', 'date', 'reason', 'submittedAt', 'status',
             'email', 'ensembleIds', 'category', 'timeWindow', 'startTime', 'endTime',
             'photoPath', 'parentName', 'parentContact', 'signOutTime', 'acknowledged', 'notes'])
@@ -912,6 +912,7 @@ service cloud.firestore {
     }
 
     match /parentMessages/{doc} {
+      // AISO (#members-gate): signedIn() added by scripts/gate-rules.mjs.
       // Parent→staff contact form (#parent-messages): an unauthenticated
       // create (like plannedAbsences and assignmentSubmissions), so it
       // gets the same strictest-validation
@@ -924,7 +925,7 @@ service cloud.firestore {
       // limiting needs App Check or a Cloud Function (Blaze) and is
       // deferred, matching the plannedAbsences stance
       // (docs/security-recommendations.md).
-      allow create: if request.resource.data.keys().hasOnly(
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(
             ['parentName', 'email', 'studentName', 'topic', 'message', 'submittedAt', 'status'])
         && request.resource.data.parentName is string
         && request.resource.data.parentName.size() >= 2
@@ -956,7 +957,7 @@ service cloud.firestore {
     // copyRequest.selfcheck.ts. Staff-only read: a request names a student.
     // No public update, same as signupResponses.
     match /copyRequests/{doc} {
-      allow create: if request.resource.data.keys().hasOnly([
+      allow create: if signedIn() && request.resource.data.keys().hasOnly([
             'studentId', 'studentName', 'ensembleId', 'pieceId', 'pieceTitle', 'composer',
             'part', 'pages', 'reason', 'neededBy', 'notes', 'email', 'submittedAt', 'status'])
         && request.resource.data.studentId is string
@@ -1116,7 +1117,7 @@ service cloud.firestore {
     // locked real students out of the form for the life of the page (Sept
     // 2026). Nothing here changed to fix it, and nothing here should.
     match /signupResponses/{doc} {
-      allow create: if request.resource.data.keys().hasOnly([
+      allow create: if signedIn() && request.resource.data.keys().hasOnly([
             'formId', 'studentId', 'studentName', 'grade', 'instrument',
             'email', 'phone', 'answersJson', 'signature',
             'guardianName', 'guardianSignature', 'guardianEmail',
@@ -1447,7 +1448,7 @@ service cloud.firestore {
       // as plannedAbsences: must reference a real assignment that accepts
       // video, a real student from that assignment's ensembles, and
       // every field is size-bounded.
-      allow create: if request.resource.data.keys().hasOnly([
+      allow create: if signedIn() && request.resource.data.keys().hasOnly([
             'assignmentId', 'studentId', 'studentName', 'status',
             'videoUrl', 'videoDurationSeconds', 'videoThumbnailUrl',
             'fileName', 'fileSize', 'notes', 'submittedAt',
@@ -1506,7 +1507,7 @@ service cloud.firestore {
     // Volume rate-limiting is deferred with the other public writes
     // (docs/security-recommendations.md).
     match /quizSubmissions/{doc} {
-      allow create: if request.resource.data.keys().hasOnly([
+      allow create: if signedIn() && request.resource.data.keys().hasOnly([
             'assignmentId', 'studentId', 'studentName', 'answersJson', 'submittedAt', 'status'])
         && request.resource.data.assignmentId is string
         && exists(/databases/$(database)/documents/assignments/$(request.resource.data.assignmentId))
@@ -1962,8 +1963,11 @@ service cloud.firestore {
       // display-only — it is the resolved display name, which has no
       // server-side source of truth (it can fall back to the Google account
       // name), so it is never used for access decisions anywhere.
-      // Players (member entries) sign in too: the Owner sees every login.
-      allow create: if (isPersonnelRole() || isLibrarianRole() || isKnownRole() || isChaperoneRole() || isMember())
+      // A player's (member entry's) receipt is written by the member
+      // functions, never by a browser (memberLoginReceipt in
+      // functions/src/memberToken.ts): one per real sign-in, with the time
+      // the server read from the token. So no clause here lets a player in.
+      allow create: if (isPersonnelRole() || isLibrarianRole() || isKnownRole() || isChaperoneRole())
         && request.resource.data.keys().hasOnly(['email', 'name', 'role', 'at'])
         && request.resource.data.email == request.auth.token.email
         && roleClaimValid(request.resource.data.role)

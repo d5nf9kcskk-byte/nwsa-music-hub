@@ -193,6 +193,9 @@ export interface OrgConfig {
   timezone: string;
   /** Support/contact email shown in error messages and the Start guide. */
   contactEmail: string;
+  /** Personnel orgs: who players phone on the day of a call, shown on the
+   *  player page's call card as a tap-to-call link. Absent = no number. */
+  dayOfPhone?: { name: string; phone: string };
   /** Last day of the school term/year (YYYY-MM-DD) — the default end date for
    *  standing weekly rotations. Optional: when absent, the rotation form
    *  requires the director to type an end date. */
@@ -233,6 +236,13 @@ export interface OrgConfig {
    * another org's files.
    */
   assets: string[];
+  /**
+   * More of this org's files under public/, pruned from other orgs' dist
+   * exactly like `assets`, but read by the build only and left out of the
+   * injected config (vite.config.ts), so listing a file here moves no hash
+   * in this org's own build.
+   */
+  buildOnlyAssets?: string[];
   /** PWA/browser theme color (index.html meta + manifest). */
   themeColor: string;
   /**

@@ -1,7 +1,10 @@
 import { parseAnswers } from '../hooks/useSignups';
 import { lastName } from '../scoreOrder';
 import type { SignupForm, SignupResponse } from '../types';
-import { csvEscape as esc } from '../../shared/csv.ts';
+import { csvEscape, csvValueEscape } from '../../shared/csv.ts';
+
+// Build-time literal (vite.config.ts `define`).
+declare const __ORG_PERSONNEL__: boolean;
 
 /**
  * Getting a sign-up back OUT of the Hub (#signups). The whole reason this
@@ -64,7 +67,7 @@ export function responsesToCsv(form: SignupForm, responses: SignupResponse[]): s
       r.guardianEmail ?? '',
       new Date(r.submittedAt).toLocaleString(),
       r.status,
-    ].map(esc).join(',');
+    ].map(__ORG_PERSONNEL__ ? csvValueEscape : csvEscape).join(',');
   });
   return [headers.join(','), ...rows].join('\r\n');
 }

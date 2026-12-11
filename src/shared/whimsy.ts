@@ -1,4 +1,8 @@
 import { ORG } from '../org';
+
+// Build-time literal (vite.config.ts `define`).
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * Musical whimsy (#easter-eggs): small hidden delights sprinkled through the
  * app — composer birthdays, musical holidays, daily-rotating musician humor
@@ -210,8 +214,9 @@ const SEARCH_EGGS: { match: RegExp; line: Pun }[] = [
   { match: /^(encore|bravo)$/i, line: {
     en: '👏 Bravo! Take another bow.',
     es: '👏 ¡Bravo! Haz otra reverencia.' } },
-  // School-mascot egg — NWSA-only (the panther); other orgs skip it.
-  ...(ORG.orgId === 'nwsa' ? [{ match: /^(nwsa|new world)$/i, line: {
+  // School-mascot egg — NWSA-only (the panther); other orgs skip it. A
+  // personnel build drops the school's name from its bundle as well.
+  ...(__ORG_PERSONNEL__ ? [] : ORG.orgId === 'nwsa' ? [{ match: /^(nwsa|new world)$/i, line: {
     en: '🐆 New World School of the Arts — you’re already home.',
     es: '🐆 New World School of the Arts — ya estás en casa.' } }] : []),
 ];

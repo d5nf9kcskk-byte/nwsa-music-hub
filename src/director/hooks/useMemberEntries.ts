@@ -6,7 +6,8 @@ import {
 import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { trackWrite } from '../writeStatus';
-import { currentDirectorName } from '../currentDirector';
+import { currentDirectorName, useCurrentDirector } from '../currentDirector';
+import { runsTheOffice } from '../scopedRoles';
 import { directorEmailId } from './useDirectors';
 import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
@@ -37,14 +38,18 @@ const SERVER_SIGN_IN_AGAIN = 'Sign in again, then try.';
 
 export function useMemberEntries() {
   const [members, setMembers] = useState<MemberEntry[]>(FIXTURES_ON ? FIXTURE_MEMBER_ENTRIES : []);
+  // Owner and Admin only: the rules let no one else list player entries, and
+  // a Personnel entry's refused list would read as "nobody invited yet".
   const gate = usePersonnelGate();
+  const office = runsTheOffice(useCurrentDirector());
+  const open = gate === 'open' && office;
 
   useEffect(() => {
-    if (!db || gate !== 'open') return;
+    if (!db || !open) return;
     return onSnapshot(query(collection(db, 'directors'), where('roles', '==', ['member'])),
       snap => setMembers(snap.docs.map(d => ({ email: d.id, ...d.data() } as MemberEntry))),
       () => setMembers([]));
-  }, [gate]);
+  }, [open]);
 
   /**
    * Add the player and email their invitation. Answers what to tell staff.
