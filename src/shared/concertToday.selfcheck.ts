@@ -1,7 +1,7 @@
 /**
  * Runnable self-check: npx tsx src/shared/concertDayBanner.selfcheck.ts
  */
-import { concertsToday, repertoireLine, showCheckinLink } from './concertToday.ts';
+import { concertsToday, concertOver, repertoireLine, showCheckinLink } from './concertToday.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -29,5 +29,12 @@ assert(repertoireLine({ repertoire: 'bars 40–90', pieceIds: ['p1', 'p2'] }, pi
   === 'bars 40–90 · Rip Van Winkle — Nazareth · Untitled', 'joins free text and pieces');
 assert(repertoireLine({}, pieceById) === '', 'empty when nothing set');
 assert(repertoireLine({ pieceIds: ['missing'] }, pieceById) === '', 'drops unresolved piece ids');
+
+// Over: past the end time, or three hours after an end-less start; never when untimed.
+assert(!concertOver({ startTime: '19:30', endTime: '21:00' }, '20:59'), 'before the end it is on');
+assert(concertOver({ startTime: '19:30', endTime: '21:00' }, '21:00'), 'at the end it is over');
+assert(!concertOver({ startTime: '15:00' }, '17:59'), 'no end: on for three hours');
+assert(concertOver({ startTime: '15:00' }, '18:00'), 'no end: over after three hours');
+assert(!concertOver({}, '23:59'), 'untimed: up all day');
 
 console.log('concertToday.selfcheck: ok');

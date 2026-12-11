@@ -5,6 +5,7 @@ import { ORG } from './org';
 // SHA, or 'dev' for a local build. Deterministic per commit, so it never
 // perturbs the precache hash across the deploy cron's 4-hourly rebuilds.
 declare const __BUILD_ID__: string;
+declare const __ORG_PERSONNEL__: boolean;
 
 /** Short SHA of the build this tab is RUNNING (not the one on the server). */
 export const BUILD_ID: string = __BUILD_ID__;
@@ -115,6 +116,11 @@ function promptRefresh(onAccept: () => void) {
     `<span>A new version of ${ORG.appName} is ready.</span>` +
     '<button style="border:none;border-radius:8px;padding:7px 12px;background:#0d7e8e;color:#fff;' +
     'font:inherit;font-weight:700;font-size:13px;cursor:pointer;">Refresh</button>';
-  toast.querySelector('button')!.addEventListener('click', onAccept);
+  // Personnel builds ask first while a form is open: Refresh reloads the page.
+  toast.querySelector('button')!.addEventListener('click', __ORG_PERSONNEL__ ? () => {
+    if (document.querySelector('.dir-drawer-overlay, .dir-assign-form-page')
+      && !window.confirm('Refresh now? Anything on this screen you have not saved is lost.')) return;
+    onAccept();
+  } : onAccept);
   document.body.appendChild(toast);
 }

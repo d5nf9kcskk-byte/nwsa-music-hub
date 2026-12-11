@@ -579,7 +579,7 @@ export function PublicSignup() {
                     <label className="pub-absence-label" htmlFor="su-phone">{t('su.phone')} <span className="pub-signup-optional">{t('misc.optional')}</span></label>
                     <input id="su-phone" className="pub-absence-input" type="tel" inputMode="tel"
                       autoComplete="tel" maxLength={40} value={phone}
-                      onChange={e => setPhone(e.target.value)} placeholder="(305) 555-0134" />
+                      onChange={e => setPhone(e.target.value)} placeholder={__ORG_PERSONNEL__ ? '(555) 555-0134' : '(305) 555-0134'} />
                   </>
                 )}
               </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Mail, Send } from 'lucide-react';
+import { Link } from 'react-router';
 import { collection, addDoc } from 'firebase/firestore';
 import { db } from '../director/firebase';
 import { t, useLang } from '../shared/i18n';
@@ -124,8 +125,9 @@ export function PublicContact() {
         <h1><Mail size={22} /> {t(__ORG_PERSONNEL__ ? 'contact.officeTitle' : 'nav.contact')}</h1>
         {__ORG_PERSONNEL__ ? (
         <p>
-          A question, a heads-up, or something we should know — this goes
-          straight to the {ORG.orgShortName} staff.
+          A question or something the {ORG.orgShortName} office should know.
+          Players: you can also write to the office under Messages on{' '}
+          <Link to="/director">your own page</Link>, and the answer comes back there.
         </p>
         ) : (
         <p>

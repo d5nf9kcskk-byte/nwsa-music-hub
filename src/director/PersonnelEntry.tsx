@@ -60,5 +60,5 @@ function PlayerOrHandOff({ user, signOut, onStaff }: { user: User; signOut: () =
   const me = useCurrentDirector();
   const player = isPlayer(me);
   useEffect(() => { if (me && !player) onStaff(); }, [me, player, onStaff]);
-  return player ? <Suspense fallback={null}><MemberApp user={user} signOut={signOut} /></Suspense> : null;
+  return player ? <Suspense fallback={<div role="status" style={{ padding: 32, textAlign: 'center', color: 'var(--pub-muted)' }}>Loading…</div>}><MemberApp user={user} signOut={signOut} /></Suspense> : null;
 }

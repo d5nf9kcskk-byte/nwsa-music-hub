@@ -96,7 +96,9 @@ const RESOURCES = [
 // two lists are trimmed in place, and the drawer and the rail both map them,
 // so the two cannot drift (#one-nav).
 if (__ORG_PERSONNEL__) {
-  const school = ['/lookup', '/required-concerts', '/checkin', '/assignments', '/copies', '/absence'];
+  // The Contact Us form stays mounted (the office reads it under Messages), but
+  // a signed-in player writes to the office from their own page instead.
+  const school = ['/lookup', '/required-concerts', '/checkin', '/assignments', '/copies', '/absence', '/contact'];
   const kept = (i: { to: string }) => !school.includes(i.to);
   NAV_TOP.splice(0, NAV_TOP.length, ...NAV_TOP.filter(kept));
   RESOURCES.splice(0, RESOURCES.length, ...RESOURCES.filter(kept));

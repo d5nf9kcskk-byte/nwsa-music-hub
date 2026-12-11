@@ -30,7 +30,7 @@ export const SCOPED_ROLE_LABEL: Record<ScopedRole, string> = {
  *  Admin (Grant's call, Dec 2026). */
 export const SCOPED_ROLE_HINT: Record<ScopedRole, string> = {
   personnel: ' Personnel: roster, contacts, contracts, pay and roll. Cannot read players’ messages or requests, invite players to sign in, or link the sheet.',
-  librarian: ' Librarian: repertoire, concert programs and parts. No pay, no contact details.',
+  librarian: ' Librarian: the Repertoire screen only (piece cards, and the posted parts to open). No pay, no contact details.',
 };
 
 /** The screens each role opens. The first one is where they land. */
@@ -84,9 +84,12 @@ export function scopedLoginRole(d: RoleDoc): ScopedRole | null {
   return d && !isAdmin(d) ? scopedRolesOf(d)[0] ?? null : null;
 }
 
-/** "Admin · Librarian" for the Admins list. */
+/** "Personnel · Librarian" for the Admins list. `base` is the school's own
+ *  role words, which leave a blank where a scoped role sits; an Admin or the
+ *  Owner already holds both scoped levels, so only their own word shows. */
 export function scopedRoleLabels(d: RoleDoc, base: string): string {
-  return [base, ...scopedRolesOf(d).map(r => SCOPED_ROLE_LABEL[r])].filter(Boolean).join(' · ');
+  const scoped = d && isAdmin(d) ? [] : scopedRolesOf(d).map(r => SCOPED_ROLE_LABEL[r]);
+  return [...base.split(' · '), ...scoped].filter(Boolean).join(' · ');
 }
 
 /** The panel badge: "Office" for an Admin and anyone not limited to a

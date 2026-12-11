@@ -215,6 +215,15 @@ if (__ORG_PERSONNEL__) {
   const kept = (i: NavItem) => ADULT_TABS.includes(i.id);
   NAV_TOP.splice(0, NAV_TOP.length, ...NAV_TOP.filter(kept));
   for (const g of NAV_GROUPS) g.items = g.items.filter(kept);
+  // People held Personnel alone, and the office's two ways to reach players
+  // sat at the bottom of Library: Announcements and Messages join Personnel.
+  const library = NAV_GROUPS.find(g => g.head === 'Library');
+  const people = NAV_GROUPS.find(g => g.head === 'People');
+  if (library && people) {
+    const talk = library.items.filter(i => i.id === 'announcements' || i.id === 'messages');
+    library.items = library.items.filter(i => !talk.includes(i));
+    people.items.push(...talk);
+  }
 }
 
 const TAB_TITLES: Record<DirTab, string> = {
@@ -223,7 +232,7 @@ const TAB_TITLES: Record<DirTab, string> = {
   roster:          'Roster',
   lessons:         'All Lessons',
   myLessons:       'My Lessons',
-  schedule:        'Schedule',
+  schedule:        __ORG_PERSONNEL__ ? 'Calendar' : 'Schedule',
   scheduleChanges: 'Move a Student',
   scheduleSwap:    'Change a Day',
   rotations:       'Rotations',
@@ -299,18 +308,21 @@ const TAB_HINTS: Partial<Record<DirTab, string>> = {
   directors:       'Who can sign in and at what level. Tap the pencil to edit roles and assignments \u2014 ensembles, class sections, or applied-lesson students.',
   // Spread-conditional so the string ships only in personnel-org bundles.
   ...(__ORG_PERSONNEL__ ? {
-    personnel: 'Everyone the orchestra engages: players, podium and staff. Tap a person for private contact details and their contracts.',
+    personnel: 'Everyone the orchestra hires: players, conductors and staff. Open a person to see their contact details and contracts.',
     // The screens an adult orchestra keeps, in its own words (#adult-cleanup):
     // the lines above talk about students, families and a district.
-    today:         'Your day at a glance: everything happening today, and what is coming up.',
+    today:         'Today\u2019s rehearsals and concerts, and what comes next.',
+    schedule:      'Every rehearsal, concert and event. Choose a day to see or add its events.',
+    concerts:      'Every concert, soonest first. Open one to change its date, time, place or program.',
+    repertoire:    'The pieces the orchestra is playing, by concert. The concert program is built from this.',
     scheduleSwap:  'Whole-ensemble changes for a day: swap blocks, combine into one room, change time or room, or cancel. Players see a red banner automatically.',
     ensembles:     'Create ensembles and open any ensemble\u2019s hub: schedule, repertoire and documents.',
     documents:     'Handbooks, forms and files for players.',
     requests:      'What players have asked the office for: time off from a call, or a part. Approving time off marks them excused on that call\u2019s roll, and either answer is sent to the player in their Hub messages.',
-    announcements: 'Post news for players, for everyone or per ensemble. Urgent posts show as a red banner.',
-    messages:      'Everything the office says to players: answer their messages, write to everyone, a section or one player and see who each email reached, add a chat link for each section, and read the public Contact Us form.',
-    signups:       'Sign-ups and registrations: anything players fill out. On a form open to anyone with the link they type their name, answer your questions, and sign. You get a spreadsheet and the signed forms.',
-    directors:     'Who can sign in and at what level. Tap the pencil to edit roles and assigned ensembles.',
+    announcements: 'Post news for players. An urgent post shows as a red banner. Posts are not emailed: use Messages for that.',
+    messages:      'Write to players and answer their messages. Each email shows whether it reached the player. Section chat links and the Contact Us form are here too.',
+    signups:       'Forms players fill out and sign. You get a spreadsheet and the signed forms.',
+    directors:     'Who can sign in to the Office, and what each person can do.',
   } : {}),
 };
 
@@ -638,7 +650,7 @@ export default function DirectorApp() {
       ) : shell === 'chaperone' ? (
         <ChaperoneApp user={user} signOut={signOut} />
       ) : __ORG_PERSONNEL__ && MemberApp && shell === 'member' ? (
-        <Suspense fallback={null}><MemberApp user={user} signOut={signOut} /></Suspense>
+        <Suspense fallback={<div role="status" style={{ padding: 32, textAlign: 'center', color: 'var(--pub-muted)' }}>Loading…</div>}><MemberApp user={user} signOut={signOut} /></Suspense>
       ) : (
         // Only DARK is stamped. Four rules read `:not([data-dir-theme="dark"])`
         // (hub2.css, hub2Staff.css), and an explicit "light" would still match
@@ -678,7 +690,7 @@ export default function DirectorApp() {
                 <div key={g.head} style={{ display: 'contents' }}>
                   <div className="dir-rail-head">{g.head}</div>
                   {g.items.map(({ id, label, Icon }) => (
-                    <button key={id} className={`dir-rail-item ${tab === id ? 'active' : ''}`} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined} title={TAB_HINTS[id]}>
+                    <button key={id} className={`dir-rail-item ${tab === id ? 'active' : ''}`} onClick={() => go(id)} aria-current={tab === id ? 'page' : undefined} title={__ORG_PERSONNEL__ ? undefined : TAB_HINTS[id]}>
                       <Icon size={18} /> {label}
                       {navBadge(id)}
                     </button>
@@ -704,7 +716,7 @@ export default function DirectorApp() {
                 </a>
               )}
               <button className="dir-rail-item" onClick={() => setQrOpen(true)}>
-                <QrCode size={18} /> QR Kit
+                <QrCode size={18} />{__ORG_PERSONNEL__ ? " QR kit" : " QR Kit"}
               </button>
               {isOwner && (
                 <button className={`dir-rail-item${tab === 'directors' ? ' active' : ''}`} onClick={() => go('directors')}>
@@ -839,7 +851,7 @@ export default function DirectorApp() {
             )}
             {tab === 'scheduleSwap'    && <ScheduleSwapView key={intentKey} initialDate={intent.date} closing={intent.closing} onNavigate={go} />}
             {tab === 'rotations'       && <RotationsView />}
-            {tab === 'repertoire'      && <RepertoireManager key={intentKey} asTab ensembleId={intent.ensembleId} onNavigate={go} onClose={() => {}} />}
+            {tab === 'repertoire'      && <RepertoireManager key={intentKey} asTab ensembleId={intent.ensembleId} onNavigate={__ORG_PERSONNEL__ && scopedTab(me, 'concerts') !== 'concerts' ? undefined : go} onClose={() => {}} />}
             {tab === 'documents'       && <DocumentsView key={intentKey} initialEnsembleId={intent.ensembleId ?? ''} />}
             {tab === 'notes'           && <NotesView />}
             {tab === 'assignments'     && <AssignmentsView key={intentKey} initialAssignmentId={intent.assignmentId} initialEnsembleId={intent.ensembleId} />}
@@ -940,7 +952,7 @@ export default function DirectorApp() {
                 )}
 
                 <button className="dir-menu-item" onClick={() => { setQrOpen(true); setMenuOpen(false); }}>
-                  <QrCode size={19} /> QR Kit
+                  <QrCode size={19} />{__ORG_PERSONNEL__ ? " QR kit" : " QR Kit"}
                 </button>
 
                 {isOwner && (

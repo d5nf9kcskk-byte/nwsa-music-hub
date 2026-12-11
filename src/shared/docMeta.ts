@@ -5,7 +5,7 @@ import type { DocumentCategory, DocumentAudience } from '../director/types';
 declare const __ORG_PERSONNEL__: boolean;
 export const DOC_CATEGORIES: DocumentCategory[] = [
   ...(__ORG_PERSONNEL__ ? [] : ['Syllabus' as const]), 'Handbook', 'Form', 'Policy', 'Repertoire', 'Calendar', 'Newsletter',
-  'Orchestra Assistant Positions', 'Other',
+  ...(__ORG_PERSONNEL__ ? [] : ['Orchestra Assistant Positions' as const]), 'Other',
 ];
 
 export const DOC_AUDIENCES: DocumentAudience[] = ['All', 'High School', 'College'];

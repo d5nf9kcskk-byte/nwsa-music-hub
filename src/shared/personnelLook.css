@@ -294,3 +294,9 @@
     color: #111 !important;
   }
 }
+
+/* The season sheet names the orchestra on paper only (SeasonPage.tsx). */
+.pub-season-org { display: none; }
+@media print {
+  .pub-season-org { display: block; font-weight: 700; font-size: 14pt; margin-bottom: 4px; }
+}

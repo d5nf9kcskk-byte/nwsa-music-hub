@@ -303,12 +303,18 @@ export function DirectorsManager({ currentEmail, currentRole, currentRoles }: Pr
                   )}
                 </div>
               </div>
-              {confirmRemove === d.email ? (
-                <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+              {confirmRemove === d.email ? (__ORG_PERSONNEL__ ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexShrink: 1, maxWidth: 260 }}>
+                  <span className="dir-ens-sub" style={{ flexBasis: '100%', textAlign: 'right' }}>Remove {d.name || d.email}? They lose access right away.</span>
                   <button className="dir-btn dir-btn-danger" onClick={() => handleRemove(d.email)} disabled={busy}>Remove</button>
                   <button className="dir-btn dir-btn-ghost" onClick={() => setConfirmRemove(null)} disabled={busy}>Cancel</button>
                 </div>
               ) : (
+                <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                  <button className="dir-btn dir-btn-danger" onClick={() => handleRemove(d.email)} disabled={busy}>Remove</button>
+                  <button className="dir-btn dir-btn-ghost" onClick={() => setConfirmRemove(null)} disabled={busy}>Cancel</button>
+                </div>
+              )) : (
                 <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
                   <button className="dir-icon-btn" onClick={() => setMode({ edit: d.email })} aria-label={`Edit ${d.email}`}>
                     <Pencil size={15} />
@@ -462,7 +468,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
   const isOwnerRow = hasDirectorRole(director, 'owner');
   const initialRoles = director
     ? directorRoles(director).filter((r): r is Exclude<DirectorRole, 'owner'> => r !== 'owner')
-    : ['director' as const];
+    : __ORG_PERSONNEL__ ? [] : ['director' as const];
   const [roles, setRoles] = useState<Exclude<DirectorRole, 'owner'>[]>(initialRoles);
   const [instruments, setInstruments] = useState((director?.instruments ?? []).join(', '));
   const [assignedIds, setAssignedIds] = useState<string[]>(director?.assignedStudentIds ?? []);
@@ -500,7 +506,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
       if (cur.includes(r)) {
         const next = cur.filter(x => x !== r);
         // The Owner always keeps that level — additional roles may all be off.
-        if (isOwnerRow) return next;
+        if (__ORG_PERSONNEL__ || isOwnerRow) return next;
         return next.length ? next : cur;
       }
       return [...cur, r];
@@ -587,7 +593,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
       <div className="dir-sc-panel-head">
         <button className="dir-drawer-back" onClick={onClose}><ChevronLeft size={18} /> Back</button>
         <div className="dir-sc-student">
-          <div className="dir-sc-student-name">{director ? 'Edit access' : 'Add access'}</div>
+          <div className="dir-sc-student-name">{__ORG_PERSONNEL__ ? (director ? 'Edit admin' : 'Add an admin') : director ? 'Edit access' : 'Add access'}</div>
           {director && (
             <div className="dir-ens-sub">{director.name || director.email}</div>
           )}
@@ -603,12 +609,12 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
         )}
         <div className="dir-field">
           <label className="dir-label">Name</label>
-          <input className="dir-input" value={name} placeholder="First captured automatically when they sign in" onChange={e => setName(e.target.value)} />
+          <input className="dir-input" value={name} placeholder={__ORG_PERSONNEL__ ? 'Filled in the first time they sign in' : 'First captured automatically when they sign in'} onChange={e => setName(e.target.value)} />
         </div>
         <div className="dir-field">
           <label className="dir-label">{__ORG_PERSONNEL__ ? 'Work email' : 'MDC work email'}</label>
           <input className="dir-input" type="email" value={mdcEmail} placeholder={__ORG_PERSONNEL__ ? 'name@example.org' : 'name@mdc.edu'} onChange={e => setMdcEmail(e.target.value)} />
-          <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'Shown on ensemble pages — not the Gmail used to sign in.' : 'Shown on ensemble and class pages — not the Gmail used to sign in.'}</div>
+          <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'For the office. It is not the email used to sign in.' : 'Shown on ensemble and class pages — not the Gmail used to sign in.'}</div>
         </div>
         <div className="dir-field">
           <label className="dir-label">Office phone <span className="dir-label-hint">(optional)</span></label>
@@ -629,14 +635,19 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           <div className="dir-checkbox-group">
             {__ORG_PERSONNEL__ ? (
               <>
+                {/* Admin includes both smaller levels: ticking it clears them,
+                    and they stay greyed while it is ticked. */}
                 <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
-                  <input type="checkbox" checked={hasDirector} onChange={() => toggleRole('director')} />
+                  <input type="checkbox" checked={hasDirector} onChange={() => {
+                    toggleRole('director');
+                    if (!hasDirector) setRoles(cur => cur.filter(x => !(SCOPED_ROLES as readonly string[]).includes(x)));
+                  }} />
                   <UserCog size={14} /> Admin
                 </label>
                 {/* The two scoped roles (#aiso-roles): stored as plain strings. */}
                 {SCOPED_ROLES.map(r => (
-                  <label key={r} className={`dir-checkbox-tag ${(roles as string[]).includes(r) ? 'checked' : ''}`}>
-                    <input type="checkbox" checked={(roles as string[]).includes(r)} onChange={() => toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>)} />
+                  <label key={r} className={`dir-checkbox-tag ${!hasDirector && (roles as string[]).includes(r) ? 'checked' : ''}`} style={hasDirector ? { opacity: 0.5 } : undefined}>
+                    <input type="checkbox" disabled={hasDirector} checked={!hasDirector && (roles as string[]).includes(r)} onChange={() => toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>)} />
                     {r === 'personnel' ? <Users size={14} /> : <Music size={14} />} {SCOPED_ROLE_LABEL[r]}
                   </label>
                 ))}
@@ -666,7 +677,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
           </div>
           <div className="dir-field-hint">
             {__ORG_PERSONNEL__
-              ? (isOwnerRow ? 'Owner already has full Hub access.' : 'At least one level is required.')
+              ? (isOwnerRow ? 'Owner already has full Hub access.' : hasDirector ? 'Admin already includes Personnel and Librarian.' : 'At least one level is required.')
               : isOwnerRow
               ? 'Owner already has full Hub access. Extra levels unlock their scoped tools — My Lessons for applied teaching, class roll/docs for classroom sections, etc.'
               : 'Pick every level that applies — e.g. a director who also teaches private lessons gets Director and Applied Teacher. At least one is required.'}
@@ -688,7 +699,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
               {hasDirector && hasAssistant
                 ? 'Performing ensembles they conduct / take roll for'
                 : hasDirector
-                  ? 'Ensembles they conduct'
+                  ? (__ORG_PERSONNEL__ ? 'Conducts' : 'Ensembles they conduct')
                   : 'Performing ensembles they take roll for'}
             </label>
             {hasAssistant && !hasDirector ? (
@@ -715,14 +726,14 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                 emptyLabel="None chosen — tap to pick"
               />
             )}
-            {hasDirector && (
+            {!__ORG_PERSONNEL__ && hasDirector && (
               <label className={`dir-checkbox-tag ${allJazzCombos ? 'checked' : ''}`} style={{ marginTop: 8, display: 'inline-flex' }}>
                 <input type="checkbox" checked={allJazzCombos} onChange={() => setAllJazzCombos(v => !v)} />
                 All Jazz Combos (including ones added later)
               </label>
             )}
             <div className="dir-field-hint">
-              {hasDirector && 'Pick every performing group this person leads — orchestras, bands, jazz, choir, etc.'}
+              {hasDirector && (__ORG_PERSONNEL__ ? 'Pick the ensembles this person conducts.' : 'Pick every performing group this person leads — orchestras, bands, jazz, choir, etc.')}
               {hasAssistant && !hasDirector && 'Student Assistants can take roll only for the groups selected here.'}
             </div>
           </div>

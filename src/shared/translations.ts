@@ -972,5 +972,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
     'abs.send':                 { en: 'Send to the office', es: 'Enviar a la oficina' },
     // A concert can be a matinee.
     'cday.tonight':             { en: 'Concert today: {label}', es: 'Concierto hoy: {label}' },
+    'cday.callTime':            { en: 'Call time: {time}', es: 'Hora de llamada: {time}' },
+    'cday.startTime':           { en: 'Starts: {time}', es: 'Empieza: {time}' },
   } : {}),
 };

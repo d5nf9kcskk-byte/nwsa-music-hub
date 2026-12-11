@@ -10,6 +10,9 @@ import { ORG } from '../../org';
 import { richTextToPlain } from '../../shared/richTextParse';
 import { backdropClose } from '../../shared/backdropClose';
 
+// Build-time literal (vite.config.ts `define`).
+declare const __ORG_PERSONNEL__: boolean;
+
 /** Paper has no chips and nothing to tap — every address is printed in full. */
 const SITE = ORG.publicUrl.replace(/\/$/, '');
 
@@ -31,7 +34,7 @@ export function PrintableUpdates({ onClose }: { onClose: () => void }) {
   const sheetRef = useRef<HTMLDivElement>(null);
 
   const ensembleName = (id: string | null) =>
-    id === null ? 'All ensembles' : ensembles.find(e => e.id === id)?.name ?? 'Unknown';
+    id === null ? (__ORG_PERSONNEL__ ? 'Everyone' : 'All ensembles') : ensembles.find(e => e.id === id)?.name ?? 'Unknown';
 
   const shownAnnouncements = useMemo(
     () => visibleAnnouncements(announcements, today, 'all', now),

@@ -45,6 +45,7 @@ export function emailList(responses: SignupResponse[]): string {
 }
 
 export function responsesToCsv(form: SignupForm, responses: SignupResponse[]): string {
+  if (__ORG_PERSONNEL__) return playerResponsesToCsv(form, responses);
   const questions = form.questions ?? [];
   const headers = [
     'Student', 'Grade', 'Instrument', 'Email', 'Phone',
@@ -70,6 +71,34 @@ export function responsesToCsv(form: SignupForm, responses: SignupResponse[]): s
     ].map(__ORG_PERSONNEL__ ? csvValueEscape : csvEscape).join(',');
   });
   return [headers.join(','), ...rows].join('\r\n');
+}
+
+/** The same sheet in an orchestra's words: players have no grade and no
+ *  guardian, so those columns go, and a question that repeats a column's name
+ *  ("Instrument") is headed "Instrument (answer)" so the two stay apart. */
+function playerResponsesToCsv(form: SignupForm, responses: SignupResponse[]): string {
+  const questions = form.questions ?? [];
+  const fixed = ['Player', 'Instrument', 'Email', 'Phone'];
+  const taken = new Set(fixed.map(h => h.toLowerCase()));
+  const headers = [
+    ...fixed,
+    ...questions.map(q => taken.has(q.label.trim().toLowerCase()) ? `${q.label.trim()} (answer)` : q.label),
+    'Signed', 'Submitted', 'Status',
+  ];
+  const rows = [...responses].sort(byLastName).map(r => {
+    const answers = parseAnswers(r);
+    return [
+      r.studentName,
+      r.instrument ?? '',
+      r.email ?? '',
+      r.phone ?? '',
+      ...questions.map(q => answers[q.id] ?? ''),
+      r.signature ?? '',
+      new Date(r.submittedAt).toLocaleString(),
+      r.status,
+    ].map(csvValueEscape).join(',');
+  });
+  return [headers.map(csvValueEscape).join(','), ...rows].join('\r\n');
 }
 
 /** A filename-safe slug of the sign-up's title. */

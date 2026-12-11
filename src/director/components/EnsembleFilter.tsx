@@ -2,6 +2,9 @@ import type { CSSProperties } from 'react';
 import type { Ensemble } from '../types';
 import { musicEnsembles } from '../utils';
 
+// Build-time literal (vite.config.ts `define`).
+declare const __ORG_PERSONNEL__: boolean;
+
 /**
  * Compact, music-only ensemble filter — one dropdown that replaces the bulky
  * wrapping chip rows. value '' = all ensembles. Dance/Theater/Visual Arts are
@@ -18,7 +21,9 @@ export function EnsembleFilter({ ensembles, value, onChange, allLabel = 'All ens
   style?: CSSProperties;
 }) {
   const music = musicEnsembles([...ensembles].sort((a, b) => a.order - b.order));
-  if (music.length === 0 && !(extraOptions && extraOptions.length)) return null;
+  // One orchestra (personnel builds): nothing to choose between, unless a
+  // stale pick is set and needs clearing.
+  if ((__ORG_PERSONNEL__ ? music.length < 2 && !value : music.length === 0) && !(extraOptions && extraOptions.length)) return null;
   return (
     <div className="dir-ens-filter" style={style}>
       {label && <label className="dir-ens-filter-label">{label}</label>}

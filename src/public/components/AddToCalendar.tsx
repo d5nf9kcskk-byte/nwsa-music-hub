@@ -5,6 +5,9 @@ import { detectPlatform } from '../platform';
 import { t, useLang } from '../../shared/i18n';
 import './addToCalendar.css';
 import { ORG } from '../../org';
+import { CalendarPlus } from 'lucide-react';
+
+declare const __ORG_PERSONNEL__: boolean;
 
 /* ── ICS generation (single event, client-side) ─────────────────────────
    Times in Firestore are wall-clock America/New_York. We convert them to
@@ -50,7 +53,7 @@ function fold(line: string): string {
 }
 
 function buildIcs(event: CalendarEvent, ensembleName?: string): string {
-  const summary = event.title || (ensembleName ? `${ensembleName} — ${event.type}` : event.type);
+  const summary = event.title || (ensembleName ? (__ORG_PERSONNEL__ ? `${ensembleName}: ${event.type}` : `${ensembleName} — ${event.type}`) : event.type);
   const location = [event.location, event.venueAddress].filter(Boolean).join(', ');
 
   // Concerts with a call time start the calendar entry AT call time — that is
@@ -111,7 +114,7 @@ function buildIcs(event: CalendarEvent, ensembleName?: string): string {
    never find in their downloads bar. iOS keeps .ics: it opens straight into
    the Apple Calendar add sheet. */
 function googleCalendarUrl(event: CalendarEvent, ensembleName?: string): string {
-  const summary = event.title || (ensembleName ? `${ensembleName} — ${event.type}` : event.type);
+  const summary = event.title || (ensembleName ? (__ORG_PERSONNEL__ ? `${ensembleName}: ${event.type}` : `${ensembleName} — ${event.type}`) : event.type);
   const location = [event.location, event.venueAddress].filter(Boolean).join(', ');
   const arriveBy = event.type === 'Concert' && event.callTime ? event.callTime : event.startTime;
 
@@ -207,7 +210,7 @@ export function AddToCalendarButton({ event, ensembleName, variant }: { event: C
         aria-disabled={cancelled}
         title={cancelled ? t('atc.cancelledTitle') : t('misc.addToCalendar')}
       >
-        <span aria-hidden="true">📅</span> {t('misc.addToCalendar')}
+        {__ORG_PERSONNEL__ ? <CalendarPlus size={15} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> : <span aria-hidden="true">📅</span>} {t('misc.addToCalendar')}
       </button>
       {tip === 'cancelled' && (
         <span className="pub-atc-tip" role="tooltip">{t('atc.cancelledTip')}</span>

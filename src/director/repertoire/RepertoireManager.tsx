@@ -58,7 +58,7 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
   // back to showing every piece rather than a silently-stuck filter.
   const activeEns = ensembleId ?? (asTab ? filterEns : '');
   const shown = activeEns ? pieces.filter(p => pieceEnsembleIds(p).includes(activeEns)) : pieces;
-  const [groupBy, setGroupBy] = useState<'ensemble' | 'concert'>('ensemble');
+  const [groupBy, setGroupBy] = useState<'ensemble' | 'concert'>(__ORG_PERSONNEL__ ? 'concert' : 'ensemble');
 
   // Build grouped sections for the list view.
   const groups = useMemo(() => {
@@ -68,7 +68,7 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
         .sort((a, b) => a.date.localeCompare(b.date));
       const out: { key: string; label: string; color: string; eventId?: string; pieces: typeof shown }[] = [];
       for (const c of concerts) {
-        const ps = shown.filter(p => pieceOnConcert(p, c));
+        const ps = __ORG_PERSONNEL__ ? inProgramOrder(shown.filter(p => pieceOnConcert(p, c)), c) : shown.filter(p => pieceOnConcert(p, c));
         if (ps.length) out.push({ key: c.id, label: c.title || 'Concert', color: ensembleColor(ensembleMap[c.ensembleIds[0]]), eventId: c.id, pieces: ps });
       }
       const unassigned = shown.filter(p => !concerts.some(c => pieceOnConcert(p, c)));
@@ -184,10 +184,11 @@ export function RepertoireManager({ onClose, ensembleId, asTab, onNavigate }: Pr
       {!ensembleId && asTab && (
         <EnsembleFilter ensembles={ensembles} value={filterEns} onChange={pickEns} />
       )}
-      <div className="dir-mode-toggle">
+      {/* One orchestra (personnel builds): "By ensemble" would be one group. */}
+      {__ORG_PERSONNEL__ && musicEns.length < 2 ? null : <div className="dir-mode-toggle">
         <button className={`dir-segment-btn ${groupBy === 'ensemble' ? 'active' : ''}`} onClick={() => setGroupBy('ensemble')}>By ensemble</button>
         <button className={`dir-segment-btn ${groupBy === 'concert' ? 'active' : ''}`} onClick={() => setGroupBy('concert')}>By concert</button>
-      </div>
+      </div>}
       {/* Same nested-scroller trap as the Announcements tab: .dir-drawer-body
           scrolls and contains overscroll, which strands a full tab at the top
           of its own inner box. .dir-page-body is the tab equivalent. */}
@@ -565,7 +566,7 @@ function RepertoireForm({
                 onChange={setEnsembleIds}
                 label="Ensembles that play this piece"
               />
-              <div className="dir-field-hint">Pick every ensemble that plays this piece — e.g. Wind Ensemble + Symphony + Choir.</div>
+              <div className="dir-field-hint">{__ORG_PERSONNEL__ ? 'Pick every ensemble that plays this piece.' : 'Pick every ensemble that plays this piece — e.g. Wind Ensemble + Symphony + Choir.'}</div>
             </div>
           )}
 
@@ -620,7 +621,7 @@ function RepertoireForm({
           <div className="dir-form-section-label">Performance</div>
 
           <div className="dir-field">
-            <label className="dir-label">Instrumentation <span className="dir-label-hint">Daniels format</span></label>
+            <label className="dir-label">Instrumentation <span className="dir-label-hint">{__ORG_PERSONNEL__ ? 'winds, brass, percussion, strings' : 'Daniels format'}</span></label>
             <input className="dir-input" value={instrumentation} onChange={e => setInstrumentation(e.target.value)} placeholder="3[1.2.pic] 2 2 2 — 4 2 3 1 — tmp+3 — hp — str" />
           </div>
 
@@ -768,25 +769,33 @@ function RepertoireForm({
               value={programNotes}
               onChange={setProgramNotes}
               rows={3}
-              placeholder="2–3 sentences for the concert program (or leave for AI to fill)"
+              placeholder={__ORG_PERSONNEL__ ? '2 or 3 sentences for the concert program' : '2–3 sentences for the concert program (or leave for AI to fill)'}
             />
           </div>
 
           <div className="dir-form-section-label">Parts</div>
 
-          {__ORG_PERSONNEL__ && piece?.memberParts?.length ? <PostedParts parts={piece.memberParts} /> : null}
-
-          <div className="dir-field">
+          {/* Personnel builds: the posted parts, then, while any of the three
+              link fields below still holds a value, why to clear it. */}
+          {__ORG_PERSONNEL__ ? <>
+            {piece?.memberParts?.length ? <PostedParts parts={piece.memberParts} /> : null}
+            {partsSharedUrl || partsUrl || partsLinks.length ? (
+              <div className="dir-signup-warn" role="alert">
+                Every player can open these links, whatever their chair. Clear them and keep parts in Posted parts, where each player gets only their own.
+              </div>
+            ) : null}
+          </> : null}
+          {__ORG_PERSONNEL__ && !partsSharedUrl ? null : <div className="dir-field">
             <label className="dir-label">Shared folder / all-parts link</label>
             <input className="dir-input" value={partsSharedUrl} onChange={e => setPartsSharedUrl(e.target.value)} placeholder="Google Drive folder or IMSLP parts page" inputMode="url" spellCheck={false} />
-          </div>
+          </div>}
 
-          <div className="dir-field">
+          {__ORG_PERSONNEL__ && !partsUrl ? null : <div className="dir-field">
             <label className="dir-label">Legacy single parts link</label>
             <input className="dir-input" value={partsUrl} onChange={e => setPartsUrl(e.target.value)} placeholder="(optional — use per-instrument links below instead)" inputMode="url" spellCheck={false} />
-          </div>
+          </div>}
 
-          <div className="dir-field">
+          {__ORG_PERSONNEL__ && partsLinks.length === 0 ? null : <div className="dir-field">
             <div className="dir-label-row">
               <label className="dir-label">Per-instrument parts</label>
               <button className="dir-link-btn" onClick={addPartLink} type="button">+ Add</button>
@@ -818,11 +827,14 @@ function RepertoireForm({
                 ))}
               </div>
             )}
-          </div>
+          </div>}
 
           <div className="dir-field">
-            <label className="dir-label">Director notes</label>
-            <RichTextArea value={notes} onChange={setNotes} rows={2} placeholder="Edition, cuts, bowings, etc." />
+            <label className="dir-label">{__ORG_PERSONNEL__ ? 'Notes for players' : 'Director notes'}</label>
+            {__ORG_PERSONNEL__ ? <>
+              <RichTextArea value={notes} onChange={setNotes} rows={2} placeholder="Edition, cuts, bowings, etc." />
+              <div className="dir-field-hint">Every player can read these.</div>
+            </> : <RichTextArea value={notes} onChange={setNotes} rows={2} placeholder="Edition, cuts, bowings, etc." />}
           </div>
 
           <div className="dir-form-section-label">Programmed for</div>
@@ -865,13 +877,14 @@ function RepertoireForm({
               with: the work prints under the concert's own roster, which is
               chosen once on the concert. This section is only for the works
               that differ from it. */}
-          <div className="dir-form-section-label">Roster for this piece</div>
-          <div className="dir-field-hint" style={{ marginBottom: 6 }}>
+          {/* No Seating on personnel builds: each of the three children folds out. */}
+          {__ORG_PERSONNEL__ ? null : <div className="dir-form-section-label">Roster for this piece</div>}
+          {__ORG_PERSONNEL__ ? null : <div className="dir-field-hint" style={{ marginBottom: 6 }}>
             Leave every box clear and this work prints under the concert's roster,
             like everything else on the program. Tick a chart only when fewer — or
             different — players perform this one.
-          </div>
-          {linkableCharts.length === 0 ? (
+          </div>}
+          {__ORG_PERSONNEL__ ? null : linkableCharts.length === 0 ? (
             <div className="dir-empty-inline">
               No seating charts yet for {ensembleIds.length === 1 ? 'this ensemble' : 'these ensembles'}.
               Make one under the ensemble's Seating — seat just the players this work
@@ -915,8 +928,11 @@ function RepertoireForm({
 
           {piece && onDelete && (
             confirmDelete ? (
-              <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>Confirm Delete</button>
+              <div style={__ORG_PERSONNEL__ ? { display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' } : { display: 'flex', gap: 8, marginTop: 8 }}>
+                {__ORG_PERSONNEL__ ? <>
+                  <div className="dir-field-hint" role="alert" style={{ flexBasis: '100%', margin: 0 }}>{deleteWarning(piece)}</div>
+                  <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>Confirm Delete</button>
+                </> : <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>Confirm Delete</button>}
                 <button className="dir-btn dir-btn-ghost" onClick={() => setConfirmDelete(false)}>Cancel</button>
               </div>
             ) : (
@@ -953,6 +969,21 @@ function RepertoireForm({
   );
 }
 
+/** A concert's pieces in its own program order (pieceIds), any it does not
+ *  list after them in library order. */
+function inProgramOrder(ps: RepertoirePiece[], c: CalendarEvent): RepertoirePiece[] {
+  const at = (p: RepertoirePiece) => { const i = (c.pieceIds ?? []).indexOf(p.id); return i < 0 ? Infinity : i; };
+  return [...ps].sort((a, b) => at(a) - at(b));
+}
+
+/** What deleting a piece leaves behind, said before it happens. */
+function deleteWarning(piece: RepertoirePiece): string {
+  const parts = piece.memberParts?.length ?? 0;
+  return parts
+    ? `Delete this piece? Players lose its ${parts} posted parts on every concert. The part files themselves are not deleted.`
+    : 'Delete this piece? Players stop seeing it on every concert it is on.';
+}
+
 /** The parts the Bottega ingest posted (members/parts/<pieceId>/), score first.
  *  Read-only: the ingest is the only writer. Staff may read them (storage.rules). */
 function PostedParts({ parts }: { parts: NonNullable<RepertoirePiece['memberParts']> }) {
@@ -974,7 +1005,7 @@ function PostedParts({ parts }: { parts: NonNullable<RepertoirePiece['memberPart
   const sorted = [...parts].sort((a, b) => (a.role === 'score' ? 0 : 1) - (b.role === 'score' ? 0 : 1));
   return (
     <div className="dir-field">
-      <label className="dir-label">Posted parts <span className="dir-label-hint">{parts.length} files, members only</span></label>
+      <label className="dir-label">Posted parts <span className="dir-label-hint">{parts.length} files, players only</span></label>
       <ul className="dir-posted-parts">
         {sorted.map(p => (
           <li key={p.path}>
@@ -1015,7 +1046,10 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
           )}
           {piece.memberParts?.length
             ? <PostedParts parts={piece.memberParts} />
-            : <div className="dir-empty-inline">No parts posted yet. The librarian posts them here.</div>}
+            : <div className="dir-empty-inline">No parts posted yet.</div>}
+          {piece.partsLicence ? (
+            <p className="dir-piece-byline">License: {[piece.partsLicence.status, piece.partsLicence.credit].filter(Boolean).join(' · ')}</p>
+          ) : null}
         </div>
       </div>
     </div>
