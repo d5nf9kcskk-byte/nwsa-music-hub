@@ -90,7 +90,9 @@ const gate = readFileSync(new URL('../components/AuthGate.tsx', import.meta.url)
 const timer = gate.slice(gate.indexOf('const failTimer = setTimeout('), gate.indexOf('}, 8000);'));
 check(gate.split('rememberedMember(').length === 2 && timer.includes('__ORG_PERSONNEL__ && rememberedMember(user.uid)'),
   'AuthGate reads the remembered player only in its no-answer timer');
-check(/if \(!snap\.exists\(\)\) \{ if \(__ORG_PERSONNEL__\) forgetMember\(\);/.test(gate), 'AuthGate forgets the player when the Hub says there is no entry');
+check(/if \(!snap\.exists\(\)\) \{ if \(__ORG_PERSONNEL__\) \{ forgetMember\(\); void clearParts\(\); \}/.test(gate)
+  && /p\.providerId === 'password'\)\) \{\s*forgetMember\(\);\s*void clearParts\(\);/.test(gate),
+  'AuthGate forgets the player, and clears their saved parts, when the Hub says there is no entry');
 check(/includes\('member'\)\) rememberMember\(user\.uid\); else forgetMember\(\);/.test(gate), 'AuthGate remembers a player only at a real member grant');
 
 // Sign-out deletes the parts once the session has ENDED, never before the
