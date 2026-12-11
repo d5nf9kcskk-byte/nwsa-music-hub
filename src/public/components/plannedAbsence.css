@@ -7,5 +7,8 @@
 .pub-absence-btn:active { background: var(--pub-accent-soft); }
 .pub-absence-hint { font-size: 13px; color: var(--pub-muted); line-height: 1.5; margin: 8px 0 12px; }
 .pub-absence-label { display: block; font-size: 12px; font-weight: 800; color: var(--pub-muted); margin: 10px 0 4px; text-transform: uppercase; letter-spacing: 0.04em; }
-.pub-absence-input { width: 100%; padding: 11px 12px; border: 1.5px solid var(--pub-border); border-radius: 10px; font-size: 15px; font-family: inherit; }
+.pub-absence-input { width: 100%; box-sizing: border-box; min-width: 0; padding: 11px 12px; border: 1.5px solid var(--pub-border); border-radius: 10px; font-size: 15px; font-family: inherit; }
+/* iOS draws a date input at its own width, past the card's edge, unless
+   its native look is switched off. */
+.pub-absence-input[type="date"] { -webkit-appearance: none; appearance: none; background: var(--pub-surface); color: inherit; }
 .pub-absence-error { margin-top: 8px; font-size: 13px; color: #b91c1c; }

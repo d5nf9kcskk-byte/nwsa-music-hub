@@ -45,10 +45,12 @@ export function initKeyboardViewport() {
       // Safari (iOS 26+) draws page content below the visible box, behind
       // its floating address bar; overlays run this far past it to cover it.
       root.setProperty('--vv-pad', '200px');
+      document.documentElement.dataset.keyboard = 'up';
     } else if (on) {
       root.removeProperty('--vv-top');
       root.removeProperty('--vv-h');
       root.removeProperty('--vv-pad');
+      delete document.documentElement.dataset.keyboard;
     }
     const opened = shrunk && !on;
     on = shrunk;

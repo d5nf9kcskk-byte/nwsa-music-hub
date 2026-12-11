@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Typing on an iPhone (#ios-keyboard), in both kinds of build.
+  {
+    id: '2026-12-11-iphone-typing',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Typing on an iPhone is easier',
+    audience: 'both' as const,
+    expires: '2026-12-31',
+    bullets: [
+      'When the keyboard comes up, the box you are typing in stays in view, with Save and Cancel right above the keyboard.',
+      'The screen no longer zooms in when you tap a box, and the bottom menu steps aside while you type.',
+    ],
+  },
   // Event cards list their pieces (#event-card-pieces), in both kinds of build.
   {
     id: '2026-12-11-card-pieces',
