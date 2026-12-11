@@ -13,14 +13,17 @@ export interface ThreadSummary {
 export interface ThreadMessage { id: string; from: 'member' | 'staff'; text: string; at: number; byName?: string; pending?: boolean }
 /** What a send button hears back: in the Hub, waiting on this device, refused by the rules, or failed. */
 export type SendResult = 'sent' | 'queued' | 'refused' | 'failed';
-export type Audience = 'all' | 'section' | 'person';
+/** `call`: everyone one concert or rehearsal calls (`playersCalled`), subs included. */
+export type Audience = 'all' | 'section' | 'person' | 'call';
 export interface Broadcast {
   id: string; byEmail: string; subject: string; body: string; audience: Audience;
-  section?: string; personnelId?: string; queuedAt: number;
-  status?: 'queued' | 'refused'; reason?: string; counts?: { send: number; noAddress: number };
+  section?: string; personnelId?: string; eventId?: string; queuedAt: number;
+  status?: 'queued' | 'refused'; reason?: string;
+  /** The function's plan, then the mail extension's verdicts as they land. */
+  counts?: { send: number; noAddress: number; shared?: number; sent?: number; failed?: number };
 }
-export type ToState = 'queued' | 'sent' | 'failed' | 'no-address';
-export interface BroadcastTo { personnelId: string; name: string; state: ToState; error?: string }
+export type ToState = 'queued' | 'sent' | 'failed' | 'no-address' | 'shared';
+export interface BroadcastTo { personnelId: string; name: string; state: ToState; error?: string; with?: string; updatedAt?: number }
 
 /** Ceilings the rules hold (firestore.rules memberMailOk / threadMessageOk). */
 export const SUBJECT_MAX = 150;
@@ -86,32 +89,72 @@ export const linkOk = (url: string) => /^https:\/\/[^\s]+$/.test(url) && url.len
 const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 const addressOk = (e: unknown) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(e ?? '').trim());
 
-/** The same answer the function will give (memberMail.ts planRecipients), before the press. */
+/** The same answer the function will give (memberMail.ts planRecipients), before
+ *  the press. `also` is the same set the function works out from the calendar:
+ *  a call's players, or a section's extra seats on the next concert. */
 export function previewReach(
-  req: { audience: Audience; section?: string; personnelId?: string },
+  req: { audience: Audience; section?: string; personnelId?: string; eventId?: string },
   people: { id: string; section?: string; status: string }[],
   emailOf: (id: string) => unknown,
-): { send: number; noAddress: number } {
-  // No section picked is no request (memberMail.ts parseRequest refuses it).
-  if (req.audience === 'section' && !String(req.section ?? '').trim()) return { send: 0, noAddress: 0 };
+  also: ReadonlySet<string> = new Set(),
+): { send: number; noAddress: number; shared: number } {
+  // No section or call picked is no request (memberMail.ts parseRequest refuses it).
+  if (req.audience === 'section' && !String(req.section ?? '').trim()) return { send: 0, noAddress: 0, shared: 0 };
+  if (req.audience === 'call' && !req.eventId) return { send: 0, noAddress: 0, shared: 0 };
   const chosen = people.filter(p => {
-    if (req.audience === 'person') return p.id === req.personnelId && (p.status === 'Contracted' || p.status === 'SubList');
+    const playing = p.status === 'Contracted' || p.status === 'SubList';
+    if (req.audience === 'person') return p.id === req.personnelId && playing;
+    if (req.audience === 'call') return also.has(p.id) && playing;
+    if (req.audience === 'section' && also.has(p.id) && playing) return true;
     return p.status === 'Contracted' && (req.audience === 'all' || same(p.section, req.section));
   });
   const seen = new Set<string>();
-  let send = 0, noAddress = 0;
+  let send = 0, noAddress = 0, shared = 0;
   for (const p of chosen) {
     const e = String(emailOf(p.id) ?? '').trim().toLowerCase();
     if (!addressOk(e)) { noAddress++; continue; }
-    if (!seen.has(e)) { seen.add(e); send++; }
+    if (seen.has(e)) shared++; else { seen.add(e); send++; }
   }
-  return { send, noAddress };
+  return { send, noAddress, shared };
 }
 
-export const STATE_LABEL: Record<ToState, string> = { queued: 'Waiting', sent: 'Sent', failed: 'Failed', 'no-address': 'No email' };
+export const STATE_LABEL: Record<ToState, string> = { queued: 'Waiting', sent: 'Sent', failed: 'Failed', 'no-address': 'No email', shared: 'Same email' };
 
-/** "Sent 12 · Failed 1 · Waiting 3 · No email 2" for a Sent row. */
-export function tally(rows: BroadcastTo[]): string {
-  const n = (s: ToState) => rows.filter(r => r.state === s).length;
-  return (['sent', 'failed', 'queued', 'no-address'] as ToState[]).filter(s => n(s)).map(s => `${STATE_LABEL[s]} ${n(s)}`).join(' · ');
+/** A mail still waiting after a day did not go: the extension settles one in seconds. */
+export const STALE_MS = 86_400_000;
+/** What one player's row says: a row still waiting after a day reads "Not sent". */
+export const rowLabel = (r: Pick<BroadcastTo, 'state' | 'updatedAt'>, now: number) =>
+  r.state === 'queued' && now - (r.updatedAt ?? now) > STALE_MS ? 'Not sent' : STATE_LABEL[r.state];
+
+/** "Sent 12 · Failed 1 · Waiting 3 · No email 2 · Same email 1" for a Sent row. */
+export function tally(rows: BroadcastTo[], now = Date.now()): string {
+  const n = (label: string) => rows.filter(r => rowLabel(r, now) === label).length;
+  return ['Sent', 'Failed', 'Waiting', 'Not sent', 'No email', 'Same email'].filter(l => n(l)).map(l => `${l} ${n(l)}`).join(' · ');
+}
+
+/**
+ * The pill on one request in the Sent list, from its counts (the function's
+ * plan plus each verdict as it lands): what arrived, what failed, what is
+ * still waiting, and a wait past a day as not sent. `tone` picks the colour.
+ */
+export function broadcastPill(b: Pick<Broadcast, 'status' | 'counts' | 'queuedAt'>, now: number): { text: string; tone: 'failed' | 'queued' | 'sent' } {
+  if (b.status === 'refused') return { text: 'Not sent', tone: 'failed' };
+  if (!b.status || !b.counts) return { text: 'Waiting', tone: 'queued' };
+  const sent = b.counts.sent ?? 0, failed = b.counts.failed ?? 0;
+  const waiting = Math.max(0, b.counts.send - sent - failed);
+  const stale = waiting > 0 && now - b.queuedAt > STALE_MS;
+  const parts = [sent && `Sent ${sent}`, failed && `Failed ${failed}`, waiting && `${stale ? 'Not sent' : 'Waiting'} ${waiting}`].filter(Boolean);
+  return { text: parts.join(' · ') || 'Nothing to send', tone: failed || stale ? 'failed' : waiting ? 'queued' : 'sent' };
+}
+
+/** A call staff moved, changed or cancelled: what "Email the players on this call" is offered on. */
+export const isChangedCall = (e: { status?: string; changeNote?: string; changeFrom?: unknown }) =>
+  e.status === 'Cancelled' || !!e.changeFrom || !!e.changeNote?.trim();
+
+/** The subject Write to players opens with for a changed call: what happened,
+ *  to what, and when ("Cancelled: Rehearsal, Sat, Jan 9"). `when` is the date
+ *  as the screen writes it. Within the subject's ceiling. */
+export function callChangeSubject(e: { status?: string; title?: string; type?: string }, when: string): string {
+  const what = e.title?.trim() || e.type || 'Call';
+  return `${e.status === 'Cancelled' ? 'Cancelled' : 'Changed'}: ${what}, ${when}`.slice(0, SUBJECT_MAX);
 }

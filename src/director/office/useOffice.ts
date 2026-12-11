@@ -126,10 +126,10 @@ export function useBroadcasts() {
     return onSnapshot(query(collection(db, 'memberMailQueue'), orderBy('queuedAt', 'desc'), limit(30)),
       snap => setLive(snap.docs.map(d => ({ id: d.id, ...d.data() } as Broadcast))), () => setLive([]));
   }, [gate]);
-  async function send(req: { audience: Audience; section?: string; personnelId?: string; subject: string; body: string }, reach: { send: number; noAddress: number }): Promise<boolean> {
+  async function send(req: { audience: Audience; section?: string; personnelId?: string; eventId?: string; subject: string; body: string }, reach: { send: number; noAddress: number; shared?: number }): Promise<boolean> {
     const queuedAt = Date.now();
     if (fixtures) {
-      setFx(b => [{ id: `fx-b${queuedAt}`, byEmail: 'you@example.org', ...req, queuedAt, status: 'queued', counts: { send: reach.send, noAddress: reach.noAddress } }, ...b]);
+      setFx(b => [{ id: `fx-b${queuedAt}`, byEmail: 'you@example.org', ...req, queuedAt, status: 'queued', counts: { send: reach.send, noAddress: reach.noAddress, shared: reach.shared ?? 0 } }, ...b]);
       return true;
     }
     if (!db || !auth?.currentUser?.email) return false;
@@ -140,6 +140,7 @@ export function useBroadcasts() {
       byEmail: email, subject: req.subject.trim(), body: req.body, audience: req.audience, queuedAt,
       ...(req.audience === 'section' ? { section: req.section } : {}),
       ...(req.audience === 'person' ? { personnelId: req.personnelId } : {}),
+      ...(req.audience === 'call' ? { eventId: req.eventId } : {}),
     };
     return !!(await trackWrite('Broadcast', () => addDoc(collection(dbRef, 'memberMailQueue'), request).then(() => true)));
   }

@@ -845,7 +845,7 @@ export default function DirectorApp() {
             {tab === 'assignments'     && <AssignmentsView key={intentKey} initialAssignmentId={intent.assignmentId} initialEnsembleId={intent.ensembleId} />}
             {tab === 'announcements'   && <AnnouncementManager key={intentKey} asTab initialId={intent.announcementId} initialEnsembleId={intent.ensembleId} onClose={() => {}} />}
             {tab === 'messages'        && (__ORG_PERSONNEL__ && OfficeView
-              ? <Suspense fallback={<div style={{ padding: 32, textAlign: 'center', color: '#6b7686' }}>Loading messages…</div>}><OfficeView form={<MessagesView />} /></Suspense>
+              ? <Suspense fallback={<div style={{ padding: 32, textAlign: 'center', color: '#6b7686' }}>Loading messages…</div>}><OfficeView key={intentKey} eventId={intent.eventId} form={<MessagesView />} /></Suspense>
               : <MessagesView />)}
             {tab === 'approvals'       && <ApprovalsView />}
             {tab === 'readAloud'       && <ReadAloudView />}

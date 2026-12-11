@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router';
 import { Plus, Trash2 } from 'lucide-react';
 import { useStudents } from '../hooks/useStudents';
 import { useEvents } from '../hooks/useEvents';
@@ -30,6 +31,7 @@ import { useContractTemplates } from '../hooks/useContractTemplates';
 import { useContracts } from '../hooks/useContracts';
 import { usePersonnelGate } from '../hooks/personnelGate';
 import { serviceReachNote } from '../personnel/concertRoster';
+import { isChangedCall } from '../office/officeCore';
 import { dressWording } from '../personnel/contractTerms';
 import VenueAddressInput from './VenueAddressInput';
 import { percussionPlan, shownEquipment, tallyBasis } from '../../shared/equipment';
@@ -653,7 +655,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 It says instead when no player is called to this (#reach). A
                 ternary on an existing child, so the school build is unchanged. */}
             {__ORG_PERSONNEL__ ? (
-              <PlayersCalledNote service={{ id: event?.id ?? '', date: form.date, ensembleIds: form.ensembleIds, type: form.type, status: form.status }} events={liveEvents} />
+              <PlayersCalledNote service={{ id: event?.id ?? '', date: form.date, ensembleIds: form.ensembleIds, type: form.type, status: form.status }} events={liveEvents} saved={event} onClose={onClose} />
             ) : (
             <div className="dir-field-hint" style={{ marginTop: 8 }}>
               {masterClassEvent
@@ -1479,14 +1481,43 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
  * event still saves. Its own component so the contracts listener runs only
  * while the form is open, and only where the paid roster is readable.
  */
-function PlayersCalledNote({ service, events }: { service: Parameters<typeof serviceReachNote>[1]; events: CalendarEvent[] }) {
+function PlayersCalledNote({ service, events, saved, onClose }: { service: Parameters<typeof serviceReachNote>[1]; events: CalendarEvent[]; saved?: CalendarEvent | null; onClose: () => void }) {
   const { contracts, loading } = useContracts();
   const gate = usePersonnelGate();
+  const navigate = useNavigate();
   const note = gate !== 'open' || loading ? null : serviceReachNote(contracts, service, events);
-  return note ? <div role="note" style={{
-    margin: '8px 0', padding: '8px 10px', borderRadius: 'var(--dir-radius-sm)',
-    background: 'var(--dir-late-bg)', border: '1px solid var(--dir-late)', color: 'var(--dir-text)', fontSize: 13,
-  }}>{note}</div> : null;
+  // A call that was moved, changed or cancelled (as saved): one tap opens
+  // Write to players on this call's players, with what changed as the
+  // subject. It sends nothing; Send on that screen does.
+  const tell = gate === 'open' && saved?.id && isChangedCall(saved) ? saved.id : '';
+  // The drawer keeps one history entry for the phone's Back gesture
+  // (overlayBack.ts), and closing it pops that entry a moment later. Close
+  // first and move once the pop is done, or the pop undoes the move.
+  const writeToCall = () => {
+    const to = `/director/messages?event=${encodeURIComponent(tell)}`;
+    let moved = false;
+    const move = () => { if (moved) return; moved = true; window.removeEventListener('popstate', onPop); navigate(to); };
+    const onPop = () => setTimeout(move, 0);
+    window.addEventListener('popstate', onPop);
+    setTimeout(move, 600);
+    onClose();
+  };
+  return (
+    <>
+      {note && <div role="note" style={{
+        margin: '8px 0', padding: '8px 10px', borderRadius: 'var(--dir-radius-sm)',
+        background: 'var(--dir-late-bg)', border: '1px solid var(--dir-late)', color: 'var(--dir-text)', fontSize: 13,
+      }}>{note}</div>}
+      {tell && (
+        <div style={{ margin: '8px 0' }}>
+          <button type="button" className="dir-tool-btn" style={{ minHeight: 44 }} onClick={writeToCall}>
+            Email the players on this call
+          </button>
+          <div className="dir-field-hint" style={{ marginTop: 4 }}>Opens Write to players with this call’s players and the change filled in. Nothing sends until you press Send. Save any edits here first.</div>
+        </div>
+      )}
+    </>
+  );
 }
 
 /**

@@ -362,6 +362,49 @@ export function orgClock(timeZone: string, at: Date = new Date()): { today: stri
 export const isOver = (e: { date: string; startTime?: string; endTime?: string }, today: string, now: string) =>
   e.date === today && !!(e.endTime || e.startTime) && (e.endTime || e.startTime)! <= now;
 
+/**
+ * Does this contract write tell the player something (#contract-mail)? 'ready'
+ * when it becomes Sent (or is made Sent), 'updated' when a Sent contract
+ * changes in a field the player's page shows (MEMBER_CONTRACT_KEYS, so a
+ * staff note or a stamp is no change), else null. Signing, countersigning and
+ * voiding are not a notice: the player did the first, and the page shows all
+ * three. The ONE answer for the contract email.
+ */
+export function contractNotice(before: Doc | undefined, after: Doc | undefined): 'ready' | 'updated' | null {
+  if (after?.status !== 'Sent') return null;
+  if (before?.status !== 'Sent') return 'ready';
+  const moved = MEMBER_CONTRACT_KEYS.some(k => k !== 'status' && JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null));
+  return moved ? 'updated' : null;
+}
+
+const shortDay = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/**
+ * What a contract is for, in words a notice can name: its first concert ("New
+ * Year's Concert, Sun, Jan 3", "and 1 more" after it), else its first call,
+ * else the season. `events` are the calendar docs its `eventIds` name; one
+ * not found is skipped. Never an amount.
+ */
+export function contractLabel(c: Doc, events: readonly { id: string; type?: unknown; title?: unknown; date?: unknown }[]): string {
+  const ids = Array.isArray(c.eventIds) ? c.eventIds.map(String) : [];
+  const named = events.filter(e => ids.includes(e.id) && typeof e.date === 'string')
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const concerts = named.filter(e => e.type === 'Concert');
+  const list = concerts.length ? concerts : named;
+  if (list.length) {
+    const e = list[0];
+    const what = str(e.title)?.trim() || (concerts.length ? 'the concert' : str(e.type) || 'your call');
+    return `${what}, ${shortDay(String(e.date))}${list.length > 1 ? ` and ${list.length - 1} more` : ''}`;
+  }
+  if (ids.length) return 'your calls';
+  const season = str(c.season)?.trim();
+  return season ? `the ${season} season` : 'the season';
+}
+
+/** The line Mark sent posts in the player's office thread (#contract-mail). */
+export const contractReadyLine = (what: string) =>
+  `Your contract for ${what} is ready. Read it under Contract and pay on your page, and accept it there.`;
+
 /** The last day the player page looks ahead to for calls (MemberApp's events
  *  window, `today` to this), and so the last a part is served for. */
 export function callsUntil(today: string): string {

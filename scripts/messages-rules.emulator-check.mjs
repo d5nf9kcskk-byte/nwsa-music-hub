@@ -108,6 +108,9 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} queues a broadcast to everyone`, 'allow', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who)));
   await expect(`${who} queues one to a section`, 'allow', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'section', section: 'Cello' })));
   await expect(`${who} queues one to a single player`, 'allow', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'person', personnelId: 'p1' })));
+  await expect(`${who} queues one to the players on a call`, 'allow', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'call', eventId: 'gala' })));
+  await expect(`${who} cannot target a call without naming it`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'call' })));
+  await expect(`${who} cannot name a call longer than an id`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { audience: 'call', eventId: 'x'.repeat(129) })));
   await expect(`${who} cannot send as somebody else (byEmail)`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { byEmail: 'owner@orchestra.test' === `${who}@orchestra.test` ? 'director@orchestra.test' : 'owner@orchestra.test' })));
   await expect(`${who} cannot name an address in the request`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { to: ['x@example.org'] })));
   await expect(`${who} cannot send an empty subject`, 'deny', () => addDoc(collection(db, 'memberMailQueue'), broadcast(who, { subject: '' })));
@@ -143,6 +146,7 @@ const mine = c => collection(c.db, 'threads', 'p1', 'messages');
 await expect('a player writes to the office, in their own thread', 'allow', () => addDoc(mine(ana), msg()));
 await expect('a player cannot post as staff', 'deny', () => addDoc(mine(ana), msg({ from: 'staff' })));
 await expect('a player cannot add a staff-only key (byEmail)', 'deny', () => addDoc(mine(ana), msg({ byEmail: 'director@orchestra.test' })));
+await expect('a player cannot tag a message with a contract', 'deny', () => addDoc(mine(ana), msg({ contractId: 'k1' })));
 await expect('a player cannot write in someone else\'s thread', 'deny', () => addDoc(collection(ana.db, 'threads', 'p2', 'messages'), msg()));
 await expect('a player cannot write an empty message', 'deny', () => addDoc(mine(ana), msg({ text: '' })));
 await expect('a player can write a 2000-character message', 'allow', () => addDoc(mine(ana), msg({ text: 'x'.repeat(2000) })));
@@ -172,6 +176,9 @@ for (const who of ['owner', 'director']) {
   await expect(`${who} answers a player, as staff`, 'allow', () => addDoc(mine(c), staffMsg(who)));
   await expect(`${who} cannot answer under another staff member's address`, 'deny', () => addDoc(mine(c), staffMsg(who, { byEmail: 'nobody@orchestra.test' })));
   await expect(`${who} cannot answer without a name`, 'deny', () => addDoc(mine(c), { from: 'staff', text: 'hi', at: now(), byEmail: `${who}@orchestra.test` }));
+  await expect(`${who} posts Mark sent's line, tagged with its contract`, 'allow', () => addDoc(mine(c), staffMsg(who, { contractId: 'k1' })));
+  await expect(`${who} cannot tag a line with a blank contract`, 'deny', () => addDoc(mine(c), staffMsg(who, { contractId: '' })));
+  await expect(`${who} cannot tag a line with a non-string contract`, 'deny', () => addDoc(mine(c), staffMsg(who, { contractId: 7 })));
   await expect(`${who} cannot post as the player`, 'deny', () => addDoc(mine(c), msg()));
   await expect(`${who} cannot write to a thread for someone not on the roster`, 'deny', () => addDoc(collection(c.db, 'threads', 'ghost', 'messages'), staffMsg(who)));
   await expect(`${who} reads every thread`, 'allow', () => getDocs(collection(c.db, 'threads')));

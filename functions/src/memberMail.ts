@@ -14,6 +14,7 @@
  */
 import { escapeHtml } from './gradeMail.ts';
 import type { MailDoc } from './signupConfirmation.ts';
+import { parseName } from '../../src/shared/personName.ts';
 
 export const SUBJECT_MAX = 150;
 export const BODY_MAX = 5000;
@@ -58,7 +59,8 @@ const DOC_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 export const isDocId = (v: unknown): v is string => typeof v === 'string' && DOC_ID_RE.test(v);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export type Audience = 'all' | 'section' | 'person';
+/** `call`: the players one call (concert or rehearsal) calls, `playersCalled`. */
+export type Audience = 'all' | 'section' | 'person' | 'call';
 export interface BroadcastRequest {
   byEmail: string;
   subject: string;
@@ -66,22 +68,25 @@ export interface BroadcastRequest {
   audience: Audience;
   section?: string;
   personnelId?: string;
+  eventId?: string;
 }
 
 /** The request as the rules shaped it, checked again: null when anything is off. */
 export function parseRequest(raw: unknown): BroadcastRequest | null {
   const r = (raw ?? {}) as Record<string, unknown>;
-  const { byEmail, subject, body, audience, section, personnelId } = r;
+  const { byEmail, subject, body, audience, section, personnelId, eventId } = r;
   if (typeof byEmail !== 'string' || !byEmail.includes('@')) return null;
   if (typeof subject !== 'string' || !subject.trim() || subject.length > SUBJECT_MAX) return null;
   if (typeof body !== 'string' || !body.trim() || body.length > BODY_MAX) return null;
   if (audience === 'section' && (typeof section !== 'string' || !section.trim())) return null;
   if (audience === 'person' && !isDocId(personnelId)) return null;
-  if (audience !== 'all' && audience !== 'section' && audience !== 'person') return null;
+  if (audience === 'call' && !isDocId(eventId)) return null;
+  if (audience !== 'all' && audience !== 'section' && audience !== 'person' && audience !== 'call') return null;
   return {
     byEmail, subject: subject.trim(), body, audience,
     ...(audience === 'section' ? { section: String(section).trim() } : {}),
     ...(audience === 'person' ? { personnelId: String(personnelId) } : {}),
+    ...(audience === 'call' ? { eventId: String(eventId) } : {}),
   };
 }
 
@@ -93,12 +98,15 @@ export function isStaffEntry(d: Record<string, unknown> | undefined): boolean {
 }
 
 export interface Person { id: string; data: Record<string, unknown> }
-export type ToState = 'queued' | 'no-address' | 'failed' | 'sent';
+export type ToState = 'queued' | 'no-address' | 'shared' | 'failed' | 'sent';
 export interface Plan {
   /** One `mail` doc each. */
   send: { personnelId: string; name: string; to: string }[];
   /** Counted, named, and never silently dropped. */
   skipped: { personnelId: string; name: string; state: 'no-address' }[];
+  /** On an address already mailed for `with` (a family email): one mail
+   *  between them, and a Sent row for this player that says so. */
+  shared: { personnelId: string; name: string; state: 'shared'; with: string }[];
 }
 
 const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
@@ -107,40 +115,55 @@ const same = (a: unknown, b: unknown) => String(a ?? '').trim().toLowerCase() ==
  * Who a request reaches: ROSTER people only (a `personnel` row), the stored
  * address, one mail per person. `all` and `section` mean Contracted players;
  * `person` may name a SubList player too. Inactive people are never mailed.
- * A shared address is mailed once (two players on one family email).
+ * `also` is the ids the request reaches beyond that, worked out by the caller
+ * from the calendar: for `call`, the players the call calls (`playersCalled`,
+ * subs included); for `section`, the players with an extra seat in that
+ * section on the next concert (`sectionDoublers`, #doubling). Either way a
+ * SubList player counts and an Inactive one never does.
+ * A shared address is mailed once (two players on one family email), and the
+ * second player's row says so.
  */
 export function planRecipients(
   req: Pick<BroadcastRequest, 'audience' | 'section' | 'personnelId'>,
   people: Person[],
   emailOf: (personnelId: string) => unknown,
+  also: ReadonlySet<string> = new Set(),
 ): Plan {
   const chosen = people.filter(p => {
     const status = p.data.status;
+    const playing = status === 'Contracted' || status === 'SubList';
     if (!isDocId(p.id)) return false;
-    if (req.audience === 'person') return p.id === req.personnelId && (status === 'Contracted' || status === 'SubList');
+    if (req.audience === 'person') return p.id === req.personnelId && playing;
+    if (req.audience === 'call') return also.has(p.id) && playing;
+    if (req.audience === 'section' && also.has(p.id) && playing) return true;
     if (status !== 'Contracted') return false;
     return req.audience === 'all' || same(p.data.section, req.section);
   }).slice(0, MAX_RECIPIENTS);
-  const plan: Plan = { send: [], skipped: [] };
-  const seen = new Set<string>();
+  const plan: Plan = { send: [], skipped: [], shared: [] };
+  const seen = new Map<string, string>();
   for (const p of chosen) {
     const name = String(p.data.name ?? '').slice(0, 120);
     const raw = String(emailOf(p.id) ?? '').trim();
     if (!EMAIL_RE.test(raw)) { plan.skipped.push({ personnelId: p.id, name, state: 'no-address' }); continue; }
-    if (seen.has(raw.toLowerCase())) continue;
-    seen.add(raw.toLowerCase());
+    const first = seen.get(raw.toLowerCase());
+    if (first !== undefined) { plan.shared.push({ personnelId: p.id, name, state: 'shared', with: first }); continue; }
+    seen.set(raw.toLowerCase(), name);
     plan.send.push({ personnelId: p.id, name, to: raw });
   }
   return plan;
 }
 
-/** What the player is called in a greeting: "Goes by", else the first word of the name. */
+/** A title before a name, never a greeting: "Dr. Maria Lopez" is Maria. */
+const HONORIFIC = /^(dr|mr|mrs|ms|miss|mx|prof|professor|rev|fr|sir|dame|maestro|maestra)\.?$/i;
+
+/** What the player is called in a greeting: "Goes by", else the first word of
+ *  the first name (parseName: "Kowalczyk, Dominik J." is Dominik), past any
+ *  title. The surname only when there is nothing else. */
 export function greetingName(data: Record<string, unknown>): string {
   const pref = String(data.preferredName ?? '').trim();
   if (pref) return pref;
-  const name = String(data.name ?? '').trim();
-  // "Ruiz, Ana" is how some rows are typed.
-  return (name.includes(',') ? name.split(',')[1] : name.split(/\s+/)[0] ?? '').trim();
+  const { first, last } = parseName(String(data.name ?? ''));
+  return first.split(' ').find(w => w && !HONORIFIC.test(w)) ?? (HONORIFIC.test(last) ? '' : last);
 }
 
 /** `{name}` in the typed text becomes the player's name; nothing else is a template. */
@@ -162,7 +185,7 @@ export function buildBroadcastMail(args: {
 }): MemberMail {
   const { req, queueId, personnelId, to, recipientName, senderName, orgName, now } = args;
   const sender = senderName.trim().slice(0, 80) || req.byEmail;
-  const text = `${mergeName(req.body, recipientName).trim()}\n\n— ${sender}\n${orgName}\nReply to this email to reach ${sender}.`;
+  const text = `${mergeName(req.body, recipientName).trim()}\n\nFrom ${sender}\n${orgName}\nReply to this email to reach ${sender}.`;
   return {
     to: [to],
     replyTo: req.byEmail,
@@ -175,7 +198,7 @@ export function buildBroadcastMail(args: {
 /** "The office wrote to you": no message text, because it may mention pay. */
 export function buildNudgeMail(args: { to: string; recipientName: string; orgName: string; url: string; now: number }): MailDoc & { expireAt: Date } {
   const { to, recipientName, orgName, url, now } = args;
-  const text = `Hi ${recipientName},\n\nThe ${orgName} office sent you a message. Open the Hub and tap Messages to read it:\n${url}\n\nYou can answer there.`;
+  const text = `Hi ${recipientName},\n\nThe ${orgName} office sent you a message. Open the Hub and tap Messages to read it:\n${url}\n\nAnswer it there. A reply to this email does not reach the conversation.`;
   return {
     to: [to],
     message: { subject: `A message from the ${orgName} office`, text, html: `<p>${escapeHtml(text).replace(/\r?\n/g, '<br>')}</p>` },
@@ -228,3 +251,73 @@ export const nudgeDue = (lastNudgedAt: unknown, now: number) =>
 
 /** A thread's one-line preview: what the inbox shows, never the whole message. */
 export const preview = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, 140);
+
+/**
+ * Can this player open the Hub (#21): one of their `directors` entries is a
+ * member entry with a password set. The nudge and the contract email go only
+ * then; anyone else hears from their invitation first.
+ */
+export function signsInMember(entries: readonly Record<string, unknown>[]): boolean {
+  return entries.some(d => Array.isArray(d.roles) && d.roles.length === 1 && d.roles[0] === 'member' && d.passwordSet === true);
+}
+
+/**
+ * "Your contract is ready / was updated" (#contract-mail): what it is for and
+ * where to read it. Never the contract's words and never an amount: it takes
+ * neither, so it can carry neither. Replies go to the office.
+ */
+export function buildContractMail(args: {
+  to: string; recipientName: string; orgName: string; officeEmail: string;
+  what: string; kind: 'ready' | 'updated'; url: string; now: number;
+}): MailDoc & { expireAt: Date; replyTo?: string } {
+  const { to, recipientName, orgName, officeEmail, what, kind, url, now } = args;
+  const done = kind === 'ready' ? 'is ready' : 'was updated';
+  const read = kind === 'ready' ? 'Read it under Contract and pay, and accept it there' : 'Read the new version under Contract and pay';
+  const text = `Hi ${recipientName},\n\nYour ${orgName} contract for ${what} ${done}. ${read}:\n${url}\n\n`
+    + 'This email does not include the contract or any amounts. Questions? Reply to this email to reach the office.';
+  return {
+    to: [to],
+    ...(EMAIL_RE.test(officeEmail) ? { replyTo: officeEmail } : {}),
+    message: { subject: `Your contract for ${what} ${done}`.slice(0, SUBJECT_MAX), text, html: `<p>${escapeHtml(text).replace(/\r?\n/g, '<br>')}</p>` },
+    expireAt: new Date(now + MAIL_TTL_MS),
+  };
+}
+
+/**
+ * The Trigger Email extension's error, in the office's words: a player's card,
+ * the office. The school's `plainMailError` (mailStatus.ts) speaks of students
+ * and directors and is left as it is. No long dashes.
+ */
+export function memberMailError(raw: string): string {
+  const t = raw.trim();
+  if (!t) return 'The mail server refused it and gave no reason.';
+  if (/credential|invalid login|535|authenticat/i.test(t)) return 'The Hub’s email account is not signed in, so nothing could send. Check the Hub’s mail settings.';
+  if (/enotfound|econnrefused|etimedout|timed? ?out|connection/i.test(t)) return 'Could not reach the mail server. It may be a short outage. Try again later.';
+  if (/rate|too many|quota|limit/i.test(t)) return 'The mail account hit its sending limit. Wait a while and try again.';
+  if (/recipient|no such user|mailbox|address/i.test(t)) return 'The address was rejected. Check the email on the player’s card in Personnel.';
+  return t.replace(/^Error:\s*/i, '').replace(/\s*[—–]\s*/g, ', ').slice(0, 200);
+}
+
+/**
+ * When the day's count starts again, in the org's own time: the count's day
+ * is UTC (capDay), so in Atlanta it resets at 7 PM (8 PM in summer), not at
+ * midnight. "today at 7:00 PM EST" or "tomorrow at 7:00 PM EST".
+ */
+export function capResetsAt(now: number, timeZone: string): string {
+  const d = new Date(now);
+  const next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1);
+  const day = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone });
+  const when = day(next) === day(now) ? 'today' : 'tomorrow';
+  return `${when} at ${new Date(next).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone, timeZoneName: 'short' })}`;
+}
+
+/** The refusal when a message would pass the day's count. */
+export const dailyLimitWords = (now: number, timeZone: string) =>
+  `The Hub has reached its daily limit for email. Nothing was sent. The limit resets ${capResetsAt(now, timeZone)}. Send it then, or from your own email.`;
+
+/** What a log line may say about a failure: its code, never the error itself
+ *  (an error can carry a document's contents, and function logs are kept). */
+export const errCode = (err: unknown): string => {
+  const c = (err as { code?: unknown } | null)?.code;
+  return typeof c === 'string' || typeof c === 'number' ? String(c) : 'no-code';
+};

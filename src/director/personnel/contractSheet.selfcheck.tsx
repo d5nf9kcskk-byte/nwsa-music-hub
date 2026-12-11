@@ -151,7 +151,7 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
 // ── Every one-way step on the contract sheet asks first, in words ─────────
 {
   const sentQ = contractQuestion('sent', 'Kai Zhou', 0, 'O');
-  assert(sentQ.text.includes('This does not email the player') && sentQ.yes === 'Mark as sent' && !sentQ.danger, 'Mark as sent says it emails nobody');
+  assert(sentQ.text.includes('the Hub emails them that it is ready, with no terms or amounts') && sentQ.yes === 'Mark as sent' && !sentQ.danger, 'Mark as sent says what the email carries, and only to a player who signs in');
   const voidQ = contractQuestion('void', 'Kai Zhou', 0, 'O');
   assert(voidQ.text.includes('cannot be undone') && voidQ.text.includes('Kai Zhou') && voidQ.danger && !voidQ.text.includes('already paid'), `the void question says what it does, got: ${voidQ.text}`);
   assert(contractQuestion('void', 'Kai Zhou', 44000, 'O').text.endsWith('The $440.00 already paid on it stays on record.'), 'voiding a paid contract says the payment stays');

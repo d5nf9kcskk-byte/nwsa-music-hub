@@ -4,8 +4,8 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  DAILY_MAIL_CAP, clearDrafts, hasTaxId, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, sectionSlug, settleSend, linkOk, staffUnread, tally,
-  type ThreadSummary,
+  DAILY_MAIL_CAP, STALE_MS, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
+  sectionSlug, settleSend, linkOk, staffUnread, tally, type ThreadSummary,
 } from './officeCore.ts';
 import { MAIL_LINE, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
 
@@ -19,6 +19,22 @@ assert(readStamp(t({ lastAt: 9e12 }), 5) === 9e12, 'a mark never sits behind a m
 assert(sectionSlug(' Violin I ') === 'violin-i' && sectionSlug('Low Brass/Tuba') === 'low-brass-tuba', 'a section becomes a document id');
 assert(linkOk('https://chat.whatsapp.com/abc') && !linkOk('http://x.org') && !linkOk('javascript:alert(1)') && !linkOk('https://a b') && !linkOk('https://x.org/' + 'a'.repeat(290)), 'chat links are https, one word, short');
 assert(tally([{ personnelId: 'a', name: 'A', state: 'sent' }, { personnelId: 'b', name: 'B', state: 'failed' }, { personnelId: 'c', name: 'C', state: 'sent' }]) === 'Sent 2 · Failed 1', 'a Sent row says the counts');
+// The Sent list says what arrived, what failed and what waits; a wait past a day did not go.
+const NOW = 10 * STALE_MS;
+assert(tally([{ personnelId: 'a', name: 'A', state: 'queued', updatedAt: NOW - 60_000 }, { personnelId: 'b', name: 'B', state: 'queued', updatedAt: NOW - STALE_MS - 1 }, { personnelId: 'c', name: 'C', state: 'shared' }], NOW)
+  === 'Waiting 1 · Not sent 1 · Same email 1', 'a row still waiting after a day reads Not sent; a shared address reads Same email');
+assert(rowLabel({ state: 'queued', updatedAt: NOW - STALE_MS - 1 }, NOW) === 'Not sent' && rowLabel({ state: 'sent', updatedAt: 0 }, NOW) === 'Sent', 'only a waiting row goes stale');
+const pill = (counts: { send: number; noAddress: number; sent?: number; failed?: number }, queuedAt = NOW - 60_000, status: 'queued' | 'refused' = 'queued') => broadcastPill({ status, counts, queuedAt }, NOW);
+assert(pill({ send: 10, noAddress: 0, sent: 7, failed: 1 }).text === 'Sent 7 · Failed 1 · Waiting 2' && pill({ send: 10, noAddress: 0, sent: 7, failed: 1 }).tone === 'failed', 'the pill: sent, failed, waiting');
+assert(pill({ send: 3, noAddress: 0, sent: 3 }).text === 'Sent 3' && pill({ send: 3, noAddress: 0, sent: 3 }).tone === 'sent', 'all arrived');
+assert(pill({ send: 3, noAddress: 0 }).text === 'Waiting 3' && pill({ send: 3, noAddress: 0 }, NOW - STALE_MS - 1).text === 'Not sent 3' && pill({ send: 3, noAddress: 0 }, NOW - STALE_MS - 1).tone === 'failed', 'a wait older than a day reads as not sent');
+assert(broadcastPill({ status: 'refused', queuedAt: NOW }, NOW).text === 'Not sent' && broadcastPill({ queuedAt: NOW }, NOW).text === 'Waiting', 'a refused request, and one the function has not reached');
+// A changed call's button: when it shows, and what the subject says.
+assert(isChangedCall({ status: 'Cancelled' }) && isChangedCall({ status: 'Scheduled', changeNote: 'Now 7 PM' }) && isChangedCall({ changeFrom: { date: '2026-01-01' } })
+  && !isChangedCall({ status: 'Scheduled', changeNote: '  ' }) && !isChangedCall({ status: 'Scheduled' }), 'only a moved, changed or cancelled call offers the email');
+assert(callChangeSubject({ status: 'Cancelled', type: 'Rehearsal' }, 'Sat, Jan 9') === 'Cancelled: Rehearsal, Sat, Jan 9'
+  && callChangeSubject({ status: 'Scheduled', title: ' Gala ', type: 'Concert' }, 'Sun, Jan 10') === 'Changed: Gala, Sun, Jan 10'
+  && callChangeSubject({ title: 'x'.repeat(400) }, 'd').length <= 150, 'the subject names the change, the call and its day, within the ceiling');
 
 // The preview and the function agree, on every audience, on a roster with every awkward case.
 const roster = [
@@ -28,11 +44,17 @@ const roster = [
 ];
 const mail: Record<string, string> = { a: 'a@x.org', b: 'bad', c: 'c@x.org', d: 'd@x.org', e: 'v@x.org', f: 'V@x.org' };
 const people = roster.map(p => ({ id: p.id, data: { name: p.id, section: p.section, status: p.status } }));
-for (const req of [{ audience: 'all' as const }, { audience: 'section' as const, section: 'CELLO' }, { audience: 'person' as const, personnelId: 'c' }, { audience: 'person' as const, personnelId: 'd' }]) {
-  const server = planRecipients(req, people, id => mail[id]);
-  const client = previewReach(req, roster, id => mail[id]);
-  assert(server.send.length === client.send && server.skipped.length === client.noAddress, `preview matches the function for ${JSON.stringify(req)}: ${JSON.stringify(client)} vs ${server.send.length}/${server.skipped.length}`);
+const also = new Set(['c', 'd', 'e', 'g']);
+for (const req of [{ audience: 'all' as const }, { audience: 'section' as const, section: 'CELLO' }, { audience: 'person' as const, personnelId: 'c' }, { audience: 'person' as const, personnelId: 'd' },
+  { audience: 'call' as const, eventId: 'ev' }, { audience: 'section' as const, section: 'Cello' }]) {
+  for (const set of [new Set<string>(), also]) {
+    const server = planRecipients(req, people, id => mail[id], set);
+    const client = previewReach(req, roster, id => mail[id], set);
+    assert(server.send.length === client.send && server.skipped.length === client.noAddress && server.shared.length === client.shared,
+      `preview matches the function for ${JSON.stringify(req)} (${set.size}): ${JSON.stringify(client)} vs ${server.send.length}/${server.skipped.length}/${server.shared.length}`);
+  }
 }
+assert(previewReach({ audience: 'call' }, roster, id => mail[id], also).send === 0, 'no call picked reaches nobody, as the function refuses the request');
 // "One section" with none picked reaches nobody, as the function refuses the request.
 // (A Contracted player with no section would otherwise match the blank.)
 const blank = { audience: 'section' as const, section: ' ' };
@@ -84,5 +106,39 @@ assert(/if \(hasTaxId\(note\)\)/.test(src('../requests/MemberRequestsView.tsx'))
   const block = rules.slice(rules.indexOf('match /memberRequests/{doc}'), rules.indexOf('function memberRequestOk'));
   assert(/allow delete: if isStaff\(\) && resource\.data\.status == 'pending';/.test(block), 'the rules delete only a waiting request');
   assert(/async function remove\(r: MemberRequest\) \{\s*if \(r\.status !== 'pending'\) return;/.test(src('../hooks/useMemberRequests.ts')), 'the hook deletes only a waiting request');
+}
+
+// Answering a request stays ONE batch: the answer, the Excused mark and the thread line.
+{
+  const hook = src('../hooks/useMemberRequests.ts');
+  const decide = hook.slice(hook.indexOf('async function decide('), hook.indexOf('async function remove('));
+  assert((decide.match(/writeBatch\(/g) ?? []).length === 1 && /b\.update\(doc\(dbRef, 'memberRequests'/.test(decide) && /b\.set\(doc\(collection\(dbRef, 'threads', r\.personnelId, 'messages'\)\)/.test(decide)
+    && /b\.commit\(\)/.test(decide) && !/addDoc|updateDoc|setDoc/.test(decide), 'a request is answered in one batch, the thread line inside it');
+}
+
+// Mark sent (#contract-mail): the contract and its thread line in ONE batch, and the line tagged.
+{
+  const pm = src('../personnel/PersonnelManager.tsx');
+  const fn = pm.slice(pm.indexOf('async function markSent('));
+  assert((fn.match(/writeBatch\(/g) ?? []).length === 1 && fn.includes("b.update(doc(dbRef, 'contracts', c.id), { status: 'Sent'")
+    && fn.includes("b.set(doc(collection(dbRef, 'threads', c.personnelId, 'messages'))") && fn.includes('contractId: c.id') && fn.includes('b.commit()')
+    && !/addDoc|updateDoc|setDoc/.test(fn), 'Mark sent moves the contract and posts its thread line in one batch');
+  assert(fn.includes("c.status === 'Draft'") && fn.includes('contractReadyLine(contractLabel('), 'the line is posted when a draft goes out, in the one wording');
+  assert((pm.match(/void markSent\(/g) ?? []).length === 2 && !/forEach\(c => void updateContract\(c\.id, \{ status: 'Sent' \}\)\)/.test(pm), 'both Mark sent buttons go through it');
+}
+
+// Players on one call, and a section's extra seats: the Write screen asks what the function asks.
+{
+  const ov = src('./OfficeView.tsx');
+  assert(ov.includes('events.filter(e => e.date >= today && e.date <= callsUntil(today))') && ov.includes('playersCalled(contracts, call, [...ahead.filter(e => e.id !== call.id), call])')
+    && ov.includes('sectionDoublers(next ? concertDocs.find(d => d.id === next.id)?.doubles : [], section)') && ov.includes('nextConcert(ahead, today)'),
+    'the preview reaches the call\'s players and the section\'s extra seats over the players\' own window');
+  assert(ov.includes('callChangeSubject(seed, fmtShortDate(seed.date))') && !/send\(\{[^}]*\}\)\s*;?\s*\}\s*,\s*\[/.test(ov), 'a changed call opens Write prefilled; only Send sends');
+  const ef = src('../schedule/EventForm.tsx');
+  assert(ef.includes('isChangedCall(saved)') && ef.includes('`/director/messages?event=${encodeURIComponent(tell)}`'), 'a changed call offers "Email the players on this call", which only opens Write');
+  // The drawer's Back entry is popped after it closes: moving before that pop
+  // lands back on Schedule (seen in the fixtures), so it closes, then moves.
+  assert(/addEventListener\('popstate', onPop\);[\s\S]{0,60}onClose\(\);/.test(ef) && ef.includes('navigate(to)'), 'the button closes the drawer and moves once its history entry is popped');
+  assert(src('../DirectorApp.tsx').includes('<OfficeView key={intentKey} eventId={intent.eventId}'), 'Messages opens on the call the button named');
 }
 console.log('officeCore self-check: all pass');
