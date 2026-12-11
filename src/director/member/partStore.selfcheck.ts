@@ -93,5 +93,10 @@ check(gate.split('rememberedMember(').length === 2 && timer.includes('__ORG_PERS
 check(/if \(!snap\.exists\(\)\) \{ if \(__ORG_PERSONNEL__\) forgetMember\(\);/.test(gate), 'AuthGate forgets the player when the Hub says there is no entry');
 check(/includes\('member'\)\) rememberMember\(user\.uid\); else forgetMember\(\);/.test(gate), 'AuthGate remembers a player only at a real member grant');
 
+// Sign-out deletes the parts once the session has ENDED, never before the
+// question: the player page asks and deletes nothing (playerPage.selfcheck.ts),
+// and this listener is what clears, so a Cancel anywhere keeps them.
+check(/u => \{\s*setUser\(u\);\s*if \(!u\) void clearParts\(\);\s*\}/.test(gate), 'AuthGate clears the parts when the session ends');
+
 if (failures) { console.error(`partStore self-check: ${failures} failed`); process.exit(1); }
 console.log('partStore self-check OK');

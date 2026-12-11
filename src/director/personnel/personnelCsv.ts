@@ -1,4 +1,4 @@
-import { csvEscape } from '../../shared/csv.ts';
+import { csvValueEscape } from '../../shared/csv.ts';
 import { seatLabel } from './personnelOrder.ts';
 import { contractTotalCents, paidCents } from './contractMoney.ts';
 import { PAY_METHOD_LABEL } from '../types.ts';
@@ -11,7 +11,7 @@ import type { Contract, Payment, Personnel, PersonnelContact } from '../types.ts
  * no $ or commas) so a spreadsheet reads them as numbers.
  */
 
-const line = (cells: unknown[]) => cells.map(csvEscape).join(',');
+const line = (cells: unknown[]) => cells.map(csvValueEscape).join(',');
 const dollars = (cents: number | null) => (cents == null ? '' : (cents / 100).toFixed(2));
 
 export function rosterCsv(people: Personnel[], contacts: Record<string, PersonnelContact>): string {

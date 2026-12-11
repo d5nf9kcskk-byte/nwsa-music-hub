@@ -1760,7 +1760,7 @@ saves the copy first and deletes only after reading it back.
   contracts can go. Then the cleanup deletes its `sheetLinks` entry FIRST,
   waits until no pass holds `signInLocks/sheet__<linkId>`, deletes its
   `sheetState`, and only then the rest. No pass writes that tab again. Proved
-  in `sheet-push.emulator-proof.mjs` §13.
+  in `sheet-push.emulator-proof.mjs` §14.
 - **Deleted**: settled contracts and their payments; the roll of finished
   services; concertPersonnel of closed concerts; office messages, requests,
   broadcast records and finished mail up to the date; emergency contacts and

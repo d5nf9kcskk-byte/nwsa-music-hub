@@ -36,3 +36,22 @@ export function csvEscape(v: unknown): string {
   const safe = FORMULA_LEAD.test(s) ? `'${s}` : s;
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
+
+/** A plain amount ("-40.00", "12"). Minus only: a leading + is how a phone
+ *  number starts ("+15551234567"), and a phone must stay text. */
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
+/**
+ * csvEscape for files that carry money (the personnel exports, a personnel
+ * org's form export). The apostrophe there turned an overpaid balance
+ * (-40.00) into text that drops out of a column's total. A plain number
+ * cannot run anything, so it goes out bare and is read as a number.
+ * Everything else is guarded exactly as csvEscape guards it: a pay handle
+ * (@name) and a phone (+44 ...) keep the apostrophe, because Excel strips
+ * CSV quotes before it reads a cell, so quoting alone opens them as #NAME?
+ * or an error. `=HYPERLINK(...)`, `+cmd|...` and `@SUM(A1)` stay text too.
+ */
+export function csvValueEscape(v: unknown): string {
+  const s = v == null ? '' : String(v);
+  return PLAIN_NUMBER.test(s) ? s : csvEscape(s);
+}

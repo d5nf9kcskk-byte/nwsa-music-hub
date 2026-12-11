@@ -63,7 +63,9 @@
  *     lands after today is refused, never moved to another year. Anything
  *     else is refused. So is a cleared Paid cell: the sheet never deletes a
  *     payment (undo one in the Hub). A season contract's Paid is fixed
- *     (sheetPush.ts, SEASON_PAID): one concert's tab never pays it.
+ *     (sheetPush.ts, SEASON_PAID): one concert's tab never pays it. Nor
+ *     does it pay a contract naming another concert too (MULTI_PAID); its
+ *     own rehearsals do not count.
  *   • Paid is read only from a row both sides have already agreed on. On a
  *     first link, a row matched for the first time, or a row typed or pasted
  *     in, it is put back (NEW_ROW_PAID) and a typed-in player starts unpaid:
@@ -282,6 +284,8 @@ export const COPIED_TAB = 'is not read on the first link of a tab copied from an
 export const EMAIL_WAITS = 'Email is waiting for someone in the Hub to confirm it (Personnel, the player\'s card). Nothing is sent to it until then.';
 /** Why a season player's Paid cannot change from a concert's tab (sheetPush.ts sets it). */
 export const SEASON_PAID = 'is for a season contract (record its payments in the Hub)';
+/** Why Paid cannot change from one concert's tab when the contract covers others too: it would pay the whole contract. */
+export const MULTI_PAID = 'is for a contract on more than one concert (record its payments in the Hub)';
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
 /** A Paid cell as a day in the last 12 months, up to today: a Sheets date (a
@@ -338,7 +342,7 @@ function refusal(f: Synced, v: string, lock: Pick<SheetPlayer, 'feeLocked' | 'fi
   if (refusedCell(v)) return 'looks like a tax ID, which the Hub never keeps';
   if ((f === 'name' || f === 'section') && v === '') return 'cannot be blank';
   if (f === 'seat' && !(v === '' || (/^\d+$/.test(v) && Number(v) >= 1))) return 'takes a chair number';
-  if ((f === 'fee' || f === 'cartage') && lock.feeLocked) return 'is fixed by a signed, void or season contract (change it in the Hub)';
+  if ((f === 'fee' || f === 'cartage') && lock.feeLocked) return 'is fixed by a signed, void, season or several-concert contract (change it in the Hub)';
   if ((f === 'fee' || f === 'cartage') && !(v === '' || /^\d+(\.\d{1,2})?$/.test(v))) return 'takes an amount in dollars';
   if (f === 'paid' && v === '') return 'cannot be cleared from the sheet (undo a payment in the Hub)';
   if (f === 'paid' && !day) return 'takes a date in the last 12 months, or "yes" for today';
@@ -452,8 +456,10 @@ export function planSheetSync(sheet: Cell[][], model: SheetModel, opts: SyncOpts
     if (copiedTab) { // another concert's answer: the player stays on this one
       out.counts.refused++;
       problems.push({ r, why: `Declined ${COPIED_TAB}, so the Hub put the color back.` });
-      // Their own row is repainted; a row anywhere else lets go, and they get one in their section.
-      if (label(r) && sectionKey(label(r)) === sectionKey(byId.get(id)!.section)) { paired.add(id); rowOf.set(id, r); keepColor.add(r); }
+      // A roster row stays theirs, repainted (one row per player; in another
+      // section the Hub asks for it to be moved). A name on the said-no list
+      // is not a roster row: they get a row in their section.
+      if (label(r)) { paired.add(id); rowOf.set(id, r); keepColor.add(r); }
       else if (text(at(r, 'id'))) out.cells.push({ r, c: col.id!, v: '' });
       return;
     }

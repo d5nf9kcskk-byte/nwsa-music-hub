@@ -210,7 +210,11 @@ From Google's own docs (Nov 2026):
   which mean today. Any other word is refused and the Hub's value put back.
   Clearing Paid is refused too: the sheet never deletes a payment, so a
   payment is undone in the Hub. A season contract's Paid is never paid or
-  cleared from a concert's tab. Paid is read only from a row both sides have
+  cleared from a concert's tab, and neither is the Paid of a contract that
+  names another concert too (its own rehearsals do not count): one tab's
+  Paid would pay the whole contract, so those are recorded in the Hub.
+  Such a contract's Payment and Cartage are fixed on every tab too, since
+  they are the whole contract's: change them in the Hub. Paid is read only from a row both sides have
   already agreed on: on a newly linked tab (often a copy of last concert's,
   carrying last concert's payments), a row matched for the first time, or a
   row typed or pasted in, Paid is put back and a typed-in player starts
@@ -219,8 +223,10 @@ From Google's own docs (Nov 2026):
   concert's tab), the Hub reads no status from it: a yes (Confirmed, or the
   green color) and a Declined row are that concert's answers. They are put
   back, nobody is booked or taken off, and the office sets them again to
-  keep them. A copied Declined player keeps their row, repainted, or gets a
-  new row in their section if theirs was on the said-no list. A tab the
+  keep them. A copied Declined player keeps their row, repainted, even when it
+  sits in another section (the Hub then asks for it to be moved, so the tab
+  never lists them twice); only a name on the said-no list, which is not a
+  roster row, gets them a new row in their section. A tab the
   office made by hand (no Hub IDs) is read on its first link, and once a
   tab is linked every row is read.
 - **A row typed into the tab** is a player on the concert: someone on the
