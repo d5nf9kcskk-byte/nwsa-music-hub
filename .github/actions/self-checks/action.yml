@@ -93,6 +93,12 @@ runs:
       run: npx tsx --tsconfig tsconfig.app.json --import ./scripts/vite-defines-shim.mjs src/director/personnel/contractSheet.selfcheck.tsx
       shell: bash
 
+    # Every contract total and "Paid in full" comes from contractMoney.ts:
+    # typed dollars to exact cents, line items, the total, and the paid state.
+    - name: Contract money self-check (cents, totals, paid state)
+      run: npx tsx --tsconfig tsconfig.app.json src/director/personnel/contractMoney.selfcheck.ts
+      shell: bash
+
     # The roster importer is the only guard against a taxpayer or bank number
     # reaching personnelContacts.extra, which firestore.rules cannot look inside.
     - name: Personnel import self-check (refuses tax and bank ids)

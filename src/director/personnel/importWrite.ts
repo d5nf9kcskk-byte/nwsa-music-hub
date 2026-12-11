@@ -27,12 +27,15 @@ export async function writeImport(
       const ensembleIds = ensembleId ? [ensembleId] : [];
       batch.set(ref, {
         name: p.name, status: p.status, ensembleIds, ...stamp,
+        ...(p.preferredName ? { preferredName: p.preferredName } : {}),
         ...(p.instrument ? { instrument: p.instrument } : {}),
+        ...(p.doubles?.length ? { doubles: p.doubles } : {}),
         ...(section ? { section } : {}),
         ...(p.seat ? { seat: p.seat } : {}),
       });
       const contact = {
         ...(p.email ? { email: p.email } : {}), ...(p.phone ? { phone: p.phone } : {}),
+        ...(p.emergencyName ? { emergencyName: p.emergencyName } : {}), ...(p.emergencyPhone ? { emergencyPhone: p.emergencyPhone } : {}),
         ...(p.address ? { address: p.address } : {}), ...(p.payMethod ? { payMethod: p.payMethod } : {}),
         ...(p.payHandle ? { payHandle: p.payHandle } : {}), ...(p.w9Status ? { w9Status: p.w9Status } : {}),
         ...(Object.keys(p.extra).length ? { extra: p.extra } : {}),

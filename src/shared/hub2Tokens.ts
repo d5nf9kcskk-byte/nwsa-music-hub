@@ -58,6 +58,9 @@ export function hub2TokenCss(look: Hub2Look | undefined): string {
     `--hub2-spot-gold:${look.spotlight.gold};`,
     `--hub2-spot-teal-glow:${look.spotlight.tealGlow};`,
     `--hub2-spot-plum-glow:${look.spotlight.plumGlow};`,
+    // Optional: an org without them emits exactly what it did before.
+    ...(look.spotlight.muted ? [`--hub2-spot-muted:${look.spotlight.muted};`] : []),
+    ...(look.field ? [`--hub2-field-light:${look.field.light};`, `--hub2-field-dark:${look.field.dark};`] : []),
     `--hub2-font-body:${look.fonts.body};`,
     `--hub2-font-title:${look.fonts.title};`,
     `--hub2-font-spot-display:${look.fonts.spotlightDisplay};`,

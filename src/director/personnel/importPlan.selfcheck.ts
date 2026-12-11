@@ -7,11 +7,16 @@
  * a taxpayer or bank column is refused (an account under any common heading
  * too, but a Zelle/Venmo/PayPal account is a handle), an SSN-shaped cell and
  * a bank-number-shaped cell (a phone-shaped one too) outside a phone or
- * payment-handle column are refused, names
+ * payment-handle column are refused (naming the row and column), names
  * come out "Last, First", duplicates are skipped, money is whole cents, and
- * unknown columns survive as `extra`.
+ * unknown columns survive as `extra`. Also: the personnel sheet's own layout
+ * and the Hub's own Roster CSV import as they should, a second column never
+ * replaces a first, and the preview's notes (near twins, shared emails,
+ * surnames, sections taken from the instrument) are said.
  */
 import { planPersonnelImport, draftContractFor } from './importPlan.ts';
+import { rosterCsv } from './personnelCsv.ts';
+import type { Personnel } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -40,7 +45,7 @@ const dec = { id: 'k-dec', date: '2027-12-12', ensembleIds: ['orch'] };
 const d = draftContractFor(r, dec)!;
 assert(d.baseRateBasis === 'per-service' && d.baseRateQuantity === 4 && d.category === 'chair', 'fee with services is a per-service chair contract');
 assert(draftContractFor(a, dec)!.baseRateBasis === 'flat', 'fee with no services is flat');
-assert(draftContractFor(t, dec) === null && ok.notes.length === 1, 'an unreadable fee makes no draft and says so');
+assert(draftContractFor(t, dec) === null && ok.notes.some(n => /Row 6: .*“ten” is not a dollar amount/.test(n)), 'an unreadable fee makes no draft and says so');
 // The draft is for the concert picked on the screen, never every service of the ensemble forever.
 assert(JSON.stringify(d.eventIds) === '["k-dec"]' && d.startDate === '2027-12-12' && d.endDate === '2027-12-12'
   && JSON.stringify(d.ensembleIds) === '["orch"]', 'an imported fee drafts a contract for the picked concert only');
@@ -76,4 +81,124 @@ for (const v of ['4045550101', '1 404 555 0101', '404-555-0101']) {
 }
 assert(planPersonnelImport('Name,Info\nA B,4045550101', []).refused, 'under "Info" too');
 assert(!planPersonnelImport('Name,Zelle\nA B,404-555-0101', []).refused, 'a Zelle handle may be a phone number');
+
+// A refusal says where (pre-invitation review), and "Tin whistle" is an instrument.
+const ssnAt = planPersonnelImport('Name,Zip\nA B,30303\nC D,303091234', []).refused ?? '';
+assert(/row 3, column “Zip”/.test(ssnAt), `an SSN-shaped cell is refused naming its row and column, got: ${ssnAt}`);
+assert(/row 2, column “Notes”/.test(hidden.refused ?? ''), 'a bank-number cell names its row too');
+for (const header of ['TIN', 'TIN #', 'Payee TIN no.', 'TIN number', 'TIN on file', 'TIN (last 4)', 'Taxpayer TIN (required)']) {
+  assert(planPersonnelImport(`Name,${header}\nA B,x`, []).refused, `${header} column must be refused`);
+}
+assert(!planPersonnelImport('Name,Tin whistle\nA B,yes', []).refused, 'a Tin whistle column is not a taxpayer id');
+
+// Long digits: a phone column takes a phone number only, and no other cell
+// takes a bank-number-length run of digits, even inside other words.
+for (const header of ['Phone', 'Emergency phone']) {
+  const p = planPersonnelImport(`Name,${header}\nA B,004512345678`, []).refused ?? '';
+  assert(new RegExp(`row 2, column “${header}”`).test(p), `an account number under ${header} is refused, got: ${p}`);
+}
+for (const [header, v] of [['Doubles', '"Clarinet, 12345678"'], ['Seat', 'Part 12345678'], ['Notes', 'acct 0045 1234 5678']]) {
+  const p = planPersonnelImport(`Name,${header}\nA B,${v}`, []).refused ?? '';
+  assert(new RegExp(`row 2, column “${header}”`).test(p), `a digit run in ${header} (${v}) is refused, got: ${p}`);
+}
+const longOk = planPersonnelImport('Name,Paid,Address,Email,Seat\nA B,12/11/2026,"12 Main St, Atlanta GA 30303-1234",ab19871234@example.org,Part 150', []);
+assert(!longOk.refused, `a date, a ZIP+4 and digits in an email are not bank numbers: ${longOk.refused}`);
+// Dates and times are not bank numbers, written any of the usual ways; the
+// digits next to one still are.
+for (const v of ['2026-12-11', '2026-12-11T19:30', '2026-12-11 19:30:00', '12-11-2026', 'Dec 11 2026 19:30', '12/11/2026 1930']) {
+  const p = planPersonnelImport(`Name,Paid\nA B,${v}`, []);
+  assert(!p.refused, `a date or time (${v}) is not a bank number: ${p.refused}`);
+}
+for (const v of ['2026-12-11 12345678', '1234-56-78', '20261211']) {
+  const p = planPersonnelImport(`Name,Notes\nA B,${v}`, []).refused ?? '';
+  assert(/row 2, column “Notes”/.test(p), `a digit run beside or shaped like a date (${v}) is still refused, got: ${p}`);
+}
+assert(longOk.people[0].seat === undefined && longOk.people[0].extra.Seat === 'Part 150', 'a seat over 99 is kept as a note, not a seat');
+
+// A chair contract needs an Instrument, or a section (own cell or heading)
+// the ranking table reads as an instrument. A crew heading stays Staff.
+const secOnly = planPersonnelImport('Name,Section,Fee\nA B,Bass,200\nC D,Stage crew,100', []).people;
+assert(draftContractFor(secOnly[0], dec)?.category === 'chair', 'a Section naming an instrument drafts a chair contract');
+assert(draftContractFor(secOnly[1], dec)?.category === 'staff', 'a Section naming a crew drafts a staff contract');
+const heads = planPersonnelImport(',Part/Seat,Name,Payment\nFlute,2/2,,\n,1,Fay Fluter,200\nBasses,1/1,,\n,1,Bo Bassman,200\nStaff,1/1,,\n,,Lu Librarian,100\n', []).people;
+assert(heads.length === 3 && draftContractFor(heads[0], dec)?.category === 'chair' && draftContractFor(heads[0], dec)?.position === 'Section', 'a player under a "Flute" heading drafts a chair contract');
+assert(draftContractFor(heads[1], dec)?.category === 'chair', 'a player under a "Basses" heading drafts a chair contract');
+assert(draftContractFor(heads[2], dec)?.category === 'staff', 'a row under a "Staff" heading drafts a staff contract');
+const crew = planPersonnelImport(',Part/Seat,Name,Instrument,Payment\nStage crew,,,,\n,,Sam Rigger,,100\nHorn,1/1,,,\n,1,Hal Horner,Horn,250\n', []);
+assert(crew.people[0].section === 'Stage crew' && draftContractFor(crew.people[0], dec)?.category === 'staff' && draftContractFor(crew.people[0], dec)?.position === 'Staff', 'a row under a crew heading is not a chair');
+assert(draftContractFor(crew.people[1], dec)?.category === 'chair', 'a row with an Instrument is a chair');
+// An archived row with a fee drafts nothing.
+assert(draftContractFor(planPersonnelImport('Name,Instrument,Status,Fee\nA B,Flute,Archived,200', []).people[0], dec) === null, 'an archived row drafts no contract');
+
+// The personnel sheet's own headings: Part/Seat, Payment, a second Email, and
+// a row per section heading the players below it.
+const sheet = planPersonnelImport(
+  ',Part/Seat,Name,Email,Phone,Confirmed,Payment,Extra,Paid,Email 1,Category 2\n'
+  + 'Violin 1,2/3,,,,,,,,,\n'
+  + ',1,Ada Whitlock,ada@example.org,404-555-0101,Y,250,,,ada.home@example.net,Violin 1\n'
+  + ',Viola 2,Bram Okafor,,,,,,,,\n'
+  + 'Flute,1/1,,,,,,,,,\n'
+  + ',1,Celia Brandt,celia@example.org,,,300,,,,Flute\n',
+  [],
+);
+const [ada, bram, celia] = sheet.people;
+assert(sheet.people.length === 3 && sheet.skipped.length === 0, `3 players and no skipped heading rows, got ${sheet.people.length} / ${sheet.skipped.join('; ')}`);
+// A row with no name but anything else in it is a player left out, never a heading.
+const noName = planPersonnelImport(',Part/Seat,Name,Email,Payment\nViolin 1,2/3,,,\n,1,Ada Whitlock,ada@example.org,250\nCello,2,,cello@example.org,250\n,3,Bram Okafor,,\n', []);
+assert(noName.skipped.includes('Row 4 has no name'), `a nameless player row is said, got: ${noName.skipped.join('; ')}`);
+assert(noName.people[1]?.section === 'Violin 1', 'and the rows below it keep the heading above');
+assert(ada.section === 'Violin 1' && ada.seat === 1 && celia.section === 'Flute', 'a section heading row gives the rows below it their section');
+assert(bram.section === 'Viola' && bram.seat === 2, '"Viola 2" in Part/Seat is a section and a seat');
+assert(ada.feeCents === 25000 && celia.feeCents === 30000, 'Payment is the fee');
+assert(ada.email === 'ada@example.org' && ada.extra['Email 1'] === 'ada.home@example.net', 'a second Email column never replaces the first; it is kept as a note');
+assert(ada.extra.Confirmed === 'Y' && ada.extra['Category 2'] === 'Violin 1', 'Confirmed and Category 2 are kept as notes');
+assert(sheet.headings.includes('Payment: fee') && sheet.headings.includes('Part/Seat: section and seat')
+  && sheet.headings.includes('Email 1: a second email, kept as a note') && sheet.headings.includes('Paid: kept as a note'), `the preview says how each heading was read: ${sheet.headings.join(' · ')}`);
+
+// The Hub's own Roster CSV imports back.
+const back = planPersonnelImport(rosterCsv([
+  { id: 'a', name: 'Khoury, Rania', preferredName: 'Ra', instrument: 'Flute', section: 'Flute', seat: 2, doubles: ['Piccolo', 'Alto Flute'], status: 'Contracted', ensembleIds: [] },
+  { id: 'b', name: 'Okwuosa, Amara', instrument: 'Violin', section: 'Violin I', seat: 4, status: 'Inactive', ensembleIds: [] },
+] as Personnel[], {
+  a: { id: 'a', email: 'r@example.org', phone: '404-555-0101', emergencyName: 'Sami Khoury', emergencyPhone: '404-555-0199', w9Status: 'requested' },
+  b: { id: 'b', w9Status: 'not-requested' },
+}), []);
+const [kr, ao] = back.people;
+assert(!back.refused && back.people.length === 2, `the Roster CSV is not refused: ${back.refused}`);
+assert(kr.seat === 2 && ao.seat === 4, `"Part 2" and "Stand 2, inside" are seats 2 and 4, got ${kr.seat} / ${ao.seat}`);
+assert(kr.phone === '404-555-0101' && kr.emergencyPhone === '404-555-0199' && kr.emergencyName === 'Sami Khoury', 'Emergency phone never replaces Phone');
+assert(kr.preferredName === 'Ra' && JSON.stringify(kr.doubles) === '["Piccolo","Alto Flute"]', 'Goes by and Doubles are read');
+assert(Object.keys(kr.extra).length === 0, `nothing in the Hub's own CSV becomes a note: ${JSON.stringify(kr.extra)}`);
+assert(kr.w9Status === 'requested' && ao.w9Status === 'not-requested', 'W-9 "not-requested" is not "requested"');
+assert(ao.status === 'Inactive', 'an Archived status stays archived');
+assert(planPersonnelImport('Name,W-9\nA B,Not requested', []).people[0].w9Status === 'not-requested', 'W-9 "Not requested" is not "requested"');
+
+// Re-import, near twins, shared addresses, repeated headings, surnames, sections.
+const again = planPersonnelImport(
+  'Name,Instrument,Email\n'
+  + 'Rania Khoury,Flute,r@example.org\n'
+  + 'Perpetua Lindqvist Roy,Cello,p@example.org\n'
+  + 'Name,Instrument,Email\n'
+  + 'Sami Khoury,Flute,R@example.org\n'
+  + 'Wynton Okafor Jr,Horn,\n'
+  + 'Leopold van der Achterberg,Bass,\n'
+  + 'Sami Khoury,Flute,\n',
+  ['Khoury, Rania', 'Lindqvist-Roy, Perpetua'],
+);
+assert(again.skipped.includes('Row 2: Khoury, Rania is already on the roster. Nothing in this row was changed.'), 'a roster match says nothing was changed');
+assert(again.skipped.includes('Row 8: Khoury, Sami is already on row 5 of this file.'), 'a repeat in the file names the row');
+assert(again.skipped.includes('Row 4: the heading row again') && !again.people.some(p => p.name === 'Name'), 'a repeated heading row is no person');
+assert(again.notes.some(n => /^Row 3: Roy, Perpetua Lindqvist looks like Lindqvist-Roy, Perpetua, who is already on the roster/.test(n)), 'a near twin of a roster name is noted');
+const nearOnly = (csv: string, roster: string[]) => planPersonnelImport(csv, roster).notes.filter(n => n.includes(' looks like '));
+assert(nearOnly('Name\nRania M. Khoury', ['Khoury, Rania']).length === 1, 'a middle initial is a near twin');
+assert(nearOnly('Name\nMary Beth Smith\nPlayer Two Fictional', ['Smith, Mary Ann', 'Fictional, Player One']).length === 0, 'two given names that differ are two people');
+assert(planPersonnelImport('Name,Email\nA One,x@example.org\nB Two,X@Example.org', []).notes.some(n => n === 'Row 3: Two, B has the same email as One, A on row 2. One address can sign in as only one player.'), 'a shared email is noted');
+assert(again.notes.includes('Row 6: “Wynton Okafor Jr” will be stored as “Jr, Wynton Okafor”. To keep the surname whole, write “Okafor Jr, Wynton” in the file.'), 'a suffix is noted with the spelling that keeps it');
+assert(again.notes.some(n => n.includes('write “van der Achterberg, Leopold”')), 'a surname particle is noted');
+const caps = planPersonnelImport('Name\nChris Van Dyke\nAna Da Silva', []).notes;
+assert(caps.some(n => n.includes('write “Van Dyke, Chris”')) && caps.some(n => n.includes('write “Da Silva, Ana”')), `a capitalized particle is noted too: ${caps.join(' | ')}`);
+const pronouns = planPersonnelImport('Name,Preferred pronouns,Preferred name\nA B,they/them,Abe', []).people[0];
+assert(pronouns.preferredName === 'Abe' && pronouns.extra['Preferred pronouns'] === 'they/them', 'Preferred pronouns is a note, Preferred name is Goes by');
+assert(again.notes[0].startsWith('4 people have no section in the file, so their instrument is used'), `a section taken from the instrument is said: ${again.notes[0]}`);
+assert(again.people.find(p => p.name === 'Khoury, Sami')?.section === 'Flute', 'and it is the instrument');
 console.log('importPlan self-check: ok');
