@@ -1,6 +1,7 @@
 import { formatDate, formatTime, formatTimeRange, toDateStr } from '../utils';
 import { contractTotalCents, formatCents, paidCents, payState } from '../personnel/contractMoney';
 import { seatLabel } from '../personnel/personnelOrder';
+import { contractCalls } from '../personnel/concertRoster';
 import type { CalendarEvent, Contract, Payment, Personnel } from '../types';
 import { isOver, partChairs, partIsMine, type MemberPartChange, type PlayerSeat } from '../../shared/memberView';
 import { signupIsOpen } from '../../shared/signupEligibility';
@@ -37,6 +38,68 @@ export function callPlan(all: CalendarEvent[], today = '', now = ''): {
 export function callTimes(e: Pick<CalendarEvent, 'callTime' | 'startTime' | 'endTime'>): string {
   if (!e.callTime) return formatTimeRange(e.startTime, e.endTime);
   return [`Call ${formatTime(e.callTime)}`, e.startTime ? `Starts ${formatTime(e.startTime)}` : ''].filter(Boolean).join(' · ');
+}
+
+/** A call as a contract lists it (#contract-calls): its name, the day with
+ *  the year, its times (labelled when there is a call time) and its room.
+ *  A cancelled call says so. */
+export function callLine(e: Pick<CalendarEvent, 'title' | 'type' | 'date' | 'callTime' | 'startTime' | 'endTime' | 'location' | 'status'>): string {
+  const day = formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  const line = [`${e.title || e.type}, ${day}`, callTimes(e), e.location].filter(Boolean).join(' · ');
+  return e.status === 'Cancelled' ? `${line} (cancelled)` : line;
+}
+
+/** Time off on one call (#time-off-mark): 'approved' only when the office
+ *  approved the player's own request for it; 'excused' when the roll marks
+ *  them Excused from it with no approved request (memberHome's `excused`: a
+ *  director's mark, on any kind of call); 'asked' while a request for it
+ *  waits; '' otherwise, so a declined one can be asked again. */
+export function timeOffOn(
+  eventId: string, requests: readonly { kind: string; eventId?: string; status: string }[], excused: readonly string[] = [],
+): 'approved' | 'excused' | 'asked' | '' {
+  const mine = requests.filter(r => r.kind === 'timeOff' && r.eventId === eventId);
+  if (mine.some(r => r.status === 'approved')) return 'approved';
+  if (excused.includes(eventId)) return 'excused';
+  return mine.some(r => r.status === 'pending') ? 'asked' : '';
+}
+
+/** The words on a call for each answer timeOffOn gives. */
+export const TIME_OFF_WORDS = { approved: 'Time off approved', excused: 'Excused', asked: 'Asked for time off' } as const;
+
+/** A contract's calls on the player page (#contract-calls). From today on it
+ *  is the page's own answer, calledIds over `events` (the window the page and
+ *  memberPart read, so a coming rehearsal's concert is picked from the same
+ *  list); before today it reads `yearEvents`, the year back the page loads
+ *  for this list alone. A contract that began before `since` says that its
+ *  older calls are not listed: no more history is loaded for them. */
+export function pageContractCalls<E extends CalendarEvent>(
+  c: Contract, yearEvents: readonly E[], events: readonly E[], today: string, since: string,
+): { calls: E[]; note: string } {
+  const calls = [...contractCalls(c, yearEvents).filter(e => e.date < today), ...contractCalls(c, events).filter(e => e.date >= today)];
+  const note = c.startDate && c.startDate < since
+    ? `Calls before ${formatDate(since, { month: 'short', day: 'numeric', year: 'numeric' })} are not listed.`
+    : '';
+  return { calls, note };
+}
+
+/** A call offers "Ask for time off" (#time-off-ask): still on, and after
+ *  today. On the day the card's phone line is the way (ORG.dayOfPhone). */
+export const offersTimeOff = (e: Pick<CalendarEvent, 'date' | 'status'>, today: string): boolean =>
+  e.status !== 'Cancelled' && e.date > today;
+
+/** The orchestras whose office posts reach a player (#office-posts): their
+ *  roster row's, their live contracts', and their calls'. A post for
+ *  everyone (no orchestra) reaches every player through visibleAnnouncements. */
+export function playerEnsembleIds(
+  person: Pick<Personnel, 'ensembleIds'> | null | undefined,
+  contracts: readonly Pick<Contract, 'status' | 'ensembleIds'>[],
+  calls: readonly Pick<CalendarEvent, 'ensembleIds'>[],
+): string[] {
+  return [...new Set([
+    ...(person?.ensembleIds ?? []),
+    ...contracts.filter(c => c.status !== 'Void').flatMap(c => c.ensembleIds ?? []),
+    ...calls.flatMap(e => e.ensembleIds ?? []),
+  ])];
 }
 
 /** Concert night's two times for the stage card, Call then Downbeat, each as

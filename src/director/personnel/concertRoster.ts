@@ -146,6 +146,15 @@ export function contractFor(contracts: Contract[], concert: Pick<CalendarEvent, 
 
 type Service = Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'> & Partial<Pick<CalendarEvent, 'type' | 'status'>>;
 
+/** The calls one contract covers, in the order they happen (#contract-calls):
+ *  calledIds given the events, the roll's and the player page's own answer, so
+ *  a concert contract lists that concert's rehearsals and dress too. A
+ *  cancelled call is kept (its line says so); a Void contract covers none. */
+export function contractCalls<E extends Service & Partial<Pick<CalendarEvent, 'startTime'>>>(c: Contract, events: readonly E[]): E[] {
+  return events.filter(e => calledIds([c], e, events).has(c.personnelId))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? ''));
+}
+
 /**
  * Said when a call reaches nobody (#reach): a contract that calls its player
  * to no service, or a service no contract calls. Both ask `calledIds`, given
@@ -156,7 +165,7 @@ type Service = Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds'> & Partial<Pick
 export function contractReachNote(c: Contract, events: readonly Service[]): string | null {
   if (c.status === 'Void') return null;
   // A cancelled service calls nobody here, as in serviceReachNote.
-  const reached = events.filter(e => calledIds([c], e, events).has(c.personnelId));
+  const reached = contractCalls(c, events);
   if (reached.some(e => e.status !== 'Cancelled')) return null;
   if (reached.length) return 'Every call on this contract is cancelled.';
   return c.eventIds?.length || c.ensembleIds?.length

@@ -117,8 +117,9 @@ export const ADULT_EVENTS: CalendarEvent[] = __ORG_PERSONNEL__ && import.meta.en
   {
     id: 'fx-dress', type: 'Rehearsal', ensembleIds: ['orchestra'], title: 'Dress rehearsal',
     date: day(2), startTime: '19:00', endTime: '22:00', location: 'Concert Hall',
+    callTime: '18:30', dress: 'Street clothes',
     pieceIds: PROGRAM, status: 'Scheduled',
-    notes: 'A run in program order, then spots. Load in through the stage door from 5:30 PM. Cases stay in the wings, not in the house. Street clothes.',
+    notes: 'A run in program order, then spots. Load in through the stage door from 5:30 PM. Cases stay in the wings, not in the house.',
   },
   {
     id: 'fx-new-years-concert', type: 'Concert', ensembleIds: ['orchestra'], title: "New Year's Concert",
@@ -384,6 +385,9 @@ export const FIXTURE_SERVICE_ATTENDANCE: ServiceAttendance[] = __ORG_PERSONNEL__
   mark('fx-rehearsal-1', 'fx-p06', 'Late'),
   mark('fx-rehearsal-1', 'fx-p18', 'Excused'),
   mark('fx-rehearsal-2', 'fx-p09', 'Excused'),
+  // The second flute's time off tonight, approved (fx-r4): the player page
+  // shows "Time off approved" on the Next call.
+  mark('fx-rehearsal-1', 'fx-p02', 'Excused'),
 ] : [];
 
 /** What a contract is worth at issue, in cents. Mirrors contractMoney.ts,
@@ -480,4 +484,7 @@ export const FIXTURE_MEMBER_REQUESTS = __ORG_PERSONNEL__ && import.meta.env.VITE
   { id: 'fx-r3', personnelId: 'fx-p02', personnelName: 'Kowalczyk, Dominik', kind: 'part' as const, pieceId: 'fx-fledermaus',
     label: 'Overture to Die Fledermaus', note: 'The piccolo part as well; I double on it.', submittedAt: ago(1), status: 'approved' as const,
     decidedAt: Date.now() - 3 * 3_600_000, decidedBy: 'Camille', decisionNote: 'It is in your Hub now, under My parts.' },
+  { id: 'fx-r4', personnelId: 'fx-p02', personnelName: 'Kowalczyk, Dominik', kind: 'timeOff' as const, eventId: 'fx-rehearsal-1',
+    label: `Rehearsal · ${formatDate(day(0), { weekday: 'short', month: 'short', day: 'numeric' })}`, note: 'A family wedding out of town.', submittedAt: ago(3), status: 'approved' as const,
+    decidedAt: ago(2), decidedBy: 'Camille', decisionNote: 'Fine. The second flute part is covered tonight.' },
 ] : [];
