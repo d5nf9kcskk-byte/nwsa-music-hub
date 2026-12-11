@@ -101,7 +101,12 @@ export const isChanged = (e: CalendarEvent) => !isCancelled(e) && (!!e.changeNot
 export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents' | 'paidOn'>[]): { pill: string; line: string; note?: string } {
   // Void has several causes (taken off a concert, a mistake), not only a
   // replacement: say what is certain, and where to ask.
-  if (c.status === 'Void') return { pill: 'Cancelled', line: 'This contract was cancelled. Message the office if you have a question about it.' };
+  // What was paid on it stays on the card, as a plain fact above the
+  // payments: no owed or refund words.
+  if (c.status === 'Void') {
+    const paid = paidCents(payments);
+    return { pill: 'Cancelled', note: 'This contract was cancelled. Message the office if you have a question about it.', line: payments.length ? `Paid to you on this contract: ${money(paid)}` : '' };
+  }
   if (c.status !== 'Signed' && c.status !== 'Countersigned') {
     const pay = payments.length ? { note: payWords(c, payments) } : {};
     return c.termsText?.trim()
@@ -194,14 +199,15 @@ export function chairOnFile(label: string, seat: PlayerSeat | undefined, changes
   return (seat && chairs.find(ch => !changes.some(x => x.label === ch) && partIsMine({ label: ch }, seat))) || '';
 }
 
-/** "ET": the org's time zone, said once on the Next call. '' if the browser
- *  cannot name it. */
+/** "ET": the org's time zone, said once on the Next call. The generic name
+ *  only when it is an abbreviation ("ET", "MST"); a long one ("France Time")
+ *  falls back to the short name ("GMT+1"). '' if the browser cannot name it. */
 export function zoneName(timeZone: string, at = new Date()): string {
   for (const timeZoneName of ['shortGeneric', 'short'] as const) {
     try {
       const z = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName }).formatToParts(at).find(x => x.type === 'timeZoneName')?.value;
-      if (z && !/^GMT/.test(z)) return z;
-    } catch { /* an older browser without shortGeneric */ }
+      if (z && (timeZoneName === 'short' || z.length <= 4)) return z;
+    } catch { /* an older browser without shortGeneric, or no such zone */ }
   }
   return '';
 }

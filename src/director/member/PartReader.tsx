@@ -78,13 +78,15 @@ async function printOrShare(f: File) { if (!(await sharePart(f))) printPart(f); 
 const HINT_KEY = 'hub.partReader.hinted';
 const firstOpen = () => { try { return !localStorage.getItem(HINT_KEY); } catch { return false; } };
 
-export default function PartReader({ bytes, title, fileName, note, onClose }: {
+export default function PartReader({ bytes, title, fileName, note, opener, onClose }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
   fileName: string;
   /** One line under the header, e.g. "Saved copy: a newer one is up". */
   note?: string;
+  /** The button that opened it, which takes focus back on close. */
+  opener?: HTMLElement;
   onClose: () => void;
 }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
@@ -101,10 +103,14 @@ export default function PartReader({ bytes, title, fileName, note, onClose }: {
   const swiped = useRef(false);
   const pages = doc?.numPages ?? 0;
   const turn = (by: number) => setPage(p => Math.min(Math.max(1, p + by), Math.max(1, pages)));
-  // Escape and Back close, Tab stays inside, and focus goes back to the part's
-  // button on close. Then Close takes focus, once.
+  // Escape and Back close and Tab stays inside. Close takes focus, once.
   const panel = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   useEffect(() => { closeRef.current?.focus(); }, []);
+  // On close the hook returns focus to whatever had it when the reader
+  // opened, and after a tap on an iPhone that is <body> (a tap does not focus
+  // a button). The part's button takes it back instead: this cleanup runs
+  // after the hook's, and the page is no longer inert by then.
+  useEffect(() => () => { opener?.focus({ preventScroll: true }); }, [opener]);
 
   // Load. pdf.js takes the buffer to its worker, so it gets a copy.
   useEffect(() => {

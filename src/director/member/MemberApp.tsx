@@ -73,7 +73,8 @@ import { useSystemDark } from '../../public/theme';
 
 const PartReader = lazy(() => import('./PartReader'));
 
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string };
+/** `opener`: the part's button, which takes focus back when the reader closes. */
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement };
 /** Where a part was opened from: the Next call card, or My parts. */
 type Where = 'top' | 'list';
 /** A part this device could not keep (private mode, a full disk). */
@@ -264,7 +265,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     })
     .filter(b => b.parts.length), [calls, pieces, partsOn]);
 
-  async function openBook(c: CalendarEvent, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where) {
+  async function openBook(c: CalendarEvent, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener: HTMLElement) {
     setPartError(null);
     setOpening(`book:${c.id}`);
     const title = `${c.title || 'Concert'}: part book`;
@@ -292,7 +293,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
       }
       refreshSaved();
-      setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book'), note: unkept ? NOT_KEPT : undefined });
+      setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book'), note: unkept ? NOT_KEPT : undefined, opener });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
     } finally {
@@ -327,7 +328,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     throw new Error('no storage');
   }
 
-  async function openPart(part: { path: string; label: string; sha256?: string }, pieceTitle: string, at: Where) {
+  async function openPart(part: { path: string; label: string; sha256?: string }, pieceTitle: string, at: Where, opener: HTMLElement) {
     setPartError(null);
     setOpening(part.path);
     // The part's name first in the reader, so a phone never cuts it off.
@@ -336,21 +337,21 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label}`);
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
-      if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName }); return; }
+      if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName, opener }); return; }
       try {
         const bytes = await download(part.path, part.label, pieceTitle, !!kept);
         // A full or private-mode disk still lets them read it now, and says so.
         let unkept = false;
         if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => { unkept = true; });
         refreshSaved();
-        setReading({ bytes, title, fileName, note: unkept ? NOT_KEPT : undefined });
+        setReading({ bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener });
       } catch (err) {
         if (err instanceof PartRefused) setPartError({ text: err.message, at });
         else if (kept) {
           const note = err instanceof PartUnavailable
             ? 'Your saved copy. A newer one is up, but the Hub could not send it just now.'
             : 'Your saved copy. A newer one is up. Open it again with internet.';
-          setReading({ bytes: kept.bytes, title, fileName, note });
+          setReading({ bytes: kept.bytes, title, fileName, note, opener });
         } else setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
       }
     } finally {
@@ -484,8 +485,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true },
     { id: 'm-parts', label: 'My parts', Icon: Music, on: true },
     { id: 'm-program', label: 'Program', Icon: ListMusic, on: programs.length > 0 },
-    { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: true },
-    { id: 'm-requests', label: 'Requests', Icon: Inbox, on: true },
+    // As their sections: Messages shows in Musician view too (a note there).
+    { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId) },
+    { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId },
     { id: 'm-forms', label: 'Forms', Icon: ClipboardList, on: forms.length > 0 },
     { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true },
   ].filter(s => s.on);
@@ -649,7 +651,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     {stage && (stageBook || stageFacts.length > 0) && (
                       <div className="dir-member-stage-ready">
                         {stageBook && (
-                          <button className="dir-member-stage-book" onClick={() => { void openBook(stageBook.concert, stageBook.parts, 'top'); }} disabled={opening === `book:${stage.id}`}>
+                          <button className="dir-member-stage-book" onClick={e => { void openBook(stageBook.concert, stageBook.parts, 'top', e.currentTarget); }} disabled={opening === `book:${stage.id}`}>
                             <FileDown size={20} aria-hidden />
                             <span>{opening === `book:${stage.id}` ? 'Building…' : 'Part book'}</span>
                             <small>{stageParts.length === 1 ? '1 part' : `${stageParts.length} parts`}, program order</small>
@@ -665,7 +667,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     {tonightParts.length > 0 && (
                       <div className="dir-member-tonight-parts" aria-label="Your parts for today">
                         {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
-                          <button key={part.path} className="dir-tool-btn" onClick={() => { void openPart(part, piece.title, 'top'); }} disabled={opening === part.path}>
+                          <button key={part.path} className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'top', e.currentTarget); }} disabled={opening === part.path}>
                             <FileMusic size={16} aria-hidden /> {opening === part.path ? 'Opening…' : `${piece.title}: ${part.label}`}
                             {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
                             {partChips(part, false)}
@@ -719,7 +721,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         {parts.map((part, i) => (
                           <Fragment key={part.path}>
                             {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 13 }}>Also on {part.also}</div>}
-                            <button className="dir-tool-btn" onClick={() => { void openPart(part, piece.title, 'list'); }} disabled={opening === part.path}>
+                            <button className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'list', e.currentTarget); }} disabled={opening === part.path}>
                               <FileMusic size={16} aria-hidden /> {opening === part.path ? 'Opening…' : part.label}
                               {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
                               {partChips(part, changed && !part.assigned && !part.also)}
@@ -737,7 +739,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     <div className="dir-member-row-title">{concert.title || 'Concert'}</div>
                     <div style={muted}>{shortDay(concert.date)} · {bookLine(parts.filter(e => 'part' in e).length)}</div>
                   </div>
-                  <button className="dir-tool-btn" onClick={() => { void openBook(concert, parts, 'list'); }} disabled={opening === `book:${concert.id}`}>
+                  <button className="dir-tool-btn" onClick={e => { void openBook(concert, parts, 'list', e.currentTarget); }} disabled={opening === `book:${concert.id}`}>
                     <FileMusic size={16} aria-hidden /> {opening === `book:${concert.id}` ? 'Building…' : 'Part book'}
                   </button>
                 </div>
@@ -751,7 +753,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       <div key={p.key} className="dir-member-row">
                         <div className="dir-member-row-title">{p.pieceTitle}</div>
                         <div className="dir-member-parts">
-                          <button className="dir-tool-btn" onClick={() => { void openPart(p, p.pieceTitle, 'list'); }} disabled={opening === p.path}>
+                          <button className="dir-tool-btn" onClick={e => { void openPart(p, p.pieceTitle, 'list', e.currentTarget); }} disabled={opening === p.path}>
                             <FileMusic size={16} aria-hidden /> {opening === p.path ? 'Opening…' : p.label}
                             {gone && <span style={quietChip}>No longer posted</span>}
                           </button>
@@ -911,7 +913,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       </div>
       {reading && (
         <Suspense fallback={null}>
-          <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} onClose={() => setReading(null)} />
+          <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} onClose={() => setReading(null)} />
         </Suspense>
       )}
     </div>

@@ -123,7 +123,11 @@ check(contractWords(noTotal, [{ amountCents: 5000, paidOn: '2026-12-01' }]).line
 // and where to ask; never "Replaced", never the office's word "Void".
 {
   const v = contractWords(k('Void'), []);
-  check(v.pill === 'Cancelled' && /cancelled/.test(v.line) && /office/.test(v.line) && !/replaced|void/i.test(`${v.pill} ${v.line}`), `a cancelled contract says so (${v.pill}: ${v.line})`);
+  check(v.pill === 'Cancelled' && /cancelled/.test(v.note ?? '') && /office/.test(v.note ?? '') && v.line === '' && !/replaced|void/i.test(`${v.pill} ${v.note}`), `a cancelled contract says so (${v.pill}: ${v.note})`);
+  // Paid on a cancelled one: one plain total above the payment rows, no
+  // owed, refund or "in full" words.
+  const vp = contractWords(k('Void'), [{ amountCents: 15000, paidOn: '2026-12-01' }, { amountCents: 5000, paidOn: '2026-12-05' }]);
+  check(vp.line === 'Paid to you on this contract: $200.00' && /cancelled/.test(vp.note ?? ''), `a cancelled contract with payments says what was paid (${vp.line})`);
 }
 // $0 or less, and overpaid: no "Paid in full: $0.00", never "-$0.00".
 check(contractWords(k('Signed', { baseRateCents: 0 }), []).line === '', 'a $0 contract has no pay line');
@@ -171,7 +175,8 @@ check(chairOnFile('Horn 1-2-3-4', horn3, [{ label: 'Horn 1-2-3-4', mine: true }]
 
 // ── The zone, said once; the part book line; a note that repeats its tag ──
 check(zoneName('America/New_York') === 'ET', `the org's zone reads "ET" (${zoneName('America/New_York')})`);
-check(zoneName('Etc/GMT+5') === '' && zoneName('Not/AZone') === '', 'a zone the browser cannot name (only "GMT-5", or none) says nothing');
+check(zoneName('Europe/Paris', new Date('2026-12-11T12:00:00Z')) === 'GMT+1', `a zone whose generic name is long ("France Time") gives its short name (${zoneName('Europe/Paris', new Date('2026-12-11T12:00:00Z'))})`);
+check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a short generic name is kept; a zone the browser cannot name says nothing');
 check(bookLine(1) === '1 part. Opening it saves it on this device.' && bookLine(6) === 'All 6 parts, in concert order. Opening it saves them on this device.', 'the part book line counts right and says it keeps them');
 check(noteRepeatsTag('Cancelled.', 'Cancelled') && noteRepeatsTag(' cancelled ', 'Cancelled') && !noteRepeatsTag('Cancelled: the hall flooded.', 'Cancelled') && !noteRepeatsTag(undefined, 'Cancelled'), 'a note that only says "Cancelled" is not repeated');
 
@@ -236,7 +241,7 @@ check(/setPartError\(\{ text: err instanceof PartUnavailable \? err\.message : B
 check(/if \(err instanceof PartRefused\) throw new PartRefused\(`\$\{pieceTitle\}, \$\{part\.label\}: \$\{err\.message\}`\);\s*bytes = kept\?\.bytes;/.test(app), 'in the part book, only a refusal skips the kept copy');
 check(/\} else setPartError\(\{ text: err instanceof PartUnavailable \? err\.message : PART_NO_SIGNAL, at \}\);/.test(app), 'a 5xx with nothing kept shows the Hub\'s words, not the connection');
 // Shown where the player tapped: under today's buttons, or under My parts.
-check(/\{errorLine\('top'\)\}/.test(app) && /\{errorLine\('list'\)\}/.test(app) && /openPart\(part, piece\.title, 'top'\)/.test(app) && /openPart\(part, piece\.title, 'list'\)/.test(app),
+check(/\{errorLine\('top'\)\}/.test(app) && /\{errorLine\('list'\)\}/.test(app) && /openPart\(part, piece\.title, 'top', e\.currentTarget\)/.test(app) && /openPart\(part, piece\.title, 'list', e\.currentTarget\)/.test(app),
   'a part that fails says so beside the button that was tapped');
 // A kept copy to fall back on: stalled wifi gives up after 8 seconds.
 check(/download\(part\.path, part\.label, pieceTitle, !!kept\)/.test(app) && /AbortSignal\.timeout\(8000\)/.test(app), 'with a saved copy, a stalled download gives up and opens it');
@@ -260,7 +265,11 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
   check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, Home Screen steps, My parts, Program, Messages, Requests, Forms, Contract and pay (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
   check(menu === 'm-next,m-parts,m-program,m-office,m-requests,m-forms,m-pay', `the menu follows the page (${menu})`);
-  check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: true \}/.test(app) && /\{ id: 'm-requests', label: 'Requests', Icon: Inbox, on: true \}/.test(app), 'Messages and Requests are in the menu from the first render (no jump)');
+  // Each menu entry is on exactly when its section renders.
+  check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!!view && !!personnelId\) \}/.test(app)
+    && /\) : view && personnelId && \(\s*<MemberMessages /.test(app)
+    && /\{ id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId \}/.test(app)
+    && /\{view && personnelId && \(\s*<MemberRequests /.test(app), 'Messages and Requests are in the menu exactly when their sections show');
   check(/<h2 id="m-pay">[^<]*<ClipboardSignature[^>]*\/> Contract and pay<\/h2>/.test(app), 'the heading is the menu\'s word');
 }
 // A failed load offers Try again, and tries again when the signal returns.
@@ -324,7 +333,7 @@ console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${b
   check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
   check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: partsOn\(p, \[stage\]\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
     'the facts read the contracts calling tonight (calledIds), every piece on tonight\'s program, and the copies kept on this device (current ones only)');
-  check(/dir-member-stage' : ''/.test(app) && /className="dir-member-stage-book" onClick=\{\(\) => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top'\); \}\}/.test(app), 'the stage card is the Next call card, and its button opens tonight\'s part book');
+  check(/dir-member-stage' : ''/.test(app) && /className="dir-member-stage-book" onClick=\{e => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', e\.currentTarget\); \}\}/.test(app), 'the stage card is the Next call card, and its button opens tonight\'s part book');
 
   // Readability on the stage, from AISO's own Spotlight tokens: each text
   // colour on the navy and over each glow at its strongest.
