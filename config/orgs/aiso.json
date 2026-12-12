@@ -12,6 +12,7 @@
   "contactEmail": "info@aisymphonyorchestra.org",
   "dayOfPhone": { "name": "Cuong Tran", "phone": "(678) 617-2626" },
   "payMethods": ["check"],
+  "sheetShareWith": "aisymphony-hub@appspot.gserviceaccount.com",
   "logoFile": "aiso-logo.png",
   "markFile": "aiso-mark.png",
   "faviconFile": "aiso-favicon.png",

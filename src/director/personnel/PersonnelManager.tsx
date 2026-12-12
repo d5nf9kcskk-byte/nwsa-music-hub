@@ -110,7 +110,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const { templates, addTemplate, updateTemplate, deleteTemplate } = useContractTemplates();
   const { members, invite, remove: removeSignIn } = useMemberEntries();
   const { directors: staffList } = useDirectors();
-  const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, setConcertChair, copySetup, linkSheet } = useConcertPersonnel();
+  const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolder, setPrincipal, setConcertChair, copySetup, linkSheet } = useConcertPersonnel();
   /** Owner or Admin. The Personnel role may not invite, see sign-ins or link
    *  the sheet (firestore.rules), so none of that is offered to it. */
   const office = runsTheOffice(useCurrentDirector());
@@ -189,12 +189,15 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     return ['Absent', 'Late', 'Excused'].filter(st => n[st]).map(st => `${n[st]} ${st.toLowerCase()}`).join(' · ') || null;
   };
   const unpaid = (pid: string) => Boolean(concertContract(pid)) && owed(pid) !== 0;
-  const pool = personnel.filter(p => called ? called.has(p.id) : filter === 'archived' ? p.status === 'Inactive' : p.status !== 'Inactive');
+  // Memoized so the Parts view, which works out every piece from these, does not redo it on each render.
+  const pool = useMemo(() => personnel.filter(p => called ? called.has(p.id) : filter === 'archived' ? p.status === 'Inactive' : p.status !== 'Inactive'), [personnel, called, filter]);
   const rosterSections = personnel.filter(p => p.status !== 'Inactive').map(p => p.section ?? '');
   // A chair for this concert only (#concert-chair), then this concert's principals
   // take chair 1 (#section-principal): the seats every concert view shows. The
   // roster itself (`pool`, `personnel`) is never moved.
-  const led = concert ? withPrincipals(withConcertChairs(pool, cdoc?.chairs), doubles, cdoc?.principals) : { people: pool, doubles };
+  const led = useMemo(() => (concert ? withPrincipals(withConcertChairs(pool, cdoc?.chairs), doubles, cdoc?.principals) : { people: pool, doubles }), [concert, pool, cdoc, doubles]);
+  const programPieces = useMemo(() => (concert ? concertPieces(pieces, concert) : []), [pieces, concert]);
+  const partHolders = useMemo(() => cdoc?.partHolders ?? [], [cdoc]);
   // A player who doubles has a row in each section; the people count stays `pool`.
   const cards = sectionCards(concert ? seatRows(led.people, led.doubles) : pool, concert ? cdoc?.sections : undefined, concert ? rosterSections : []);
   const sectionNames = cards.map(c => c.name).filter(Boolean);
@@ -436,13 +439,13 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       {concert && partsOn && (
         <PartsView
           key={concert.id}
-          pieces={concertPieces(pieces, concert)}
+          pieces={programPieces}
           people={led.people}
           doubles={led.doubles}
-          holders={cdoc?.partHolders ?? []}
+          holders={partHolders}
           draftIds={new Set(led.people.filter(p => concertContract(p.id)?.status === 'Draft').map(p => p.id))}
           nameOf={id => personnel.find(p => p.id === id)?.name ?? 'Someone no longer on the roster'}
-          onSave={list => void savePartHolders(concert.id, list)}
+          onSave={change => savePartHolder(concert.id, change)}
         />
       )}
 
@@ -845,8 +848,10 @@ function AddRow({ concert, section, usualFeeCents, names, onAdd, onDone }: {
  *  so the address ends in #gid=…). The tab is registered by that gid, never
  *  its name, so renaming it later is harmless. The Hub and the tab then keep
  *  each other up to date (functions/src/sheetPush.ts). The sheet must be
- *  shared, as an Editor, with the Hub's service account, and carry the
- *  workbook script (docs/aiso-sheet-sync.gs) for its edits to reach the Hub. */
+ *  shared, as an Editor, with the Hub's service account (`ORG.sheetShareWith`,
+ *  shown with a Copy button), and carry the workbook script
+ *  (docs/aiso-sheet-sync.gs) for its edits to reach the Hub. The help is short
+ *  numbered steps in plain words; a wrong address is said right under the box. */
 function SheetLink({ link, onLink, folded }: {
   link?: SheetLinkDoc;
   /** On a phone the link folds under Tools, unless its sync has a problem to show. */
@@ -856,6 +861,17 @@ function SheetLink({ link, onLink, folded }: {
   const [open, setOpen] = useState(false);
   const [unlinking, setUnlinking] = useState(false);
   const [url, setUrl] = useState('');
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
+  const shareWith = ORG.sheetShareWith;
+  const copyShareWith = () => {
+    if (shareWith) void navigator.clipboard?.writeText(shareWith).then(() => {
+      setCopied(true);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 1500);
+    }, () => { /* the address is on screen to select */ });
+  };
   const spreadsheetId = /\/spreadsheets\/d\/([A-Za-z0-9_-]{20,100})/.exec(url)?.[1] ?? '';
   // The tab on screen is the one after '#'; '?gid=' can still name the tab the sheet opened on.
   const gid = (/#(?:.*&)?gid=(\d+)/.exec(url) ?? /[?&]gid=(\d+)/.exec(url))?.[1];
@@ -890,14 +906,21 @@ function SheetLink({ link, onLink, folded }: {
       <input className="dir-input" placeholder="Paste the tab's address" aria-label="The tab's address" value={url} onChange={e => setUrl(e.target.value)} autoFocus />
       <button className="dir-btn dir-btn-primary" disabled={!spreadsheetId || !gid}>Link</button>
       <button type="button" className="dir-tool-btn" onClick={() => setOpen(false)}>Cancel</button>
-      <p className="pc-note">
-        Open the tab in Google Sheets and copy the address bar: it ends in “#gid=” and a number, which is how the Hub knows the tab even if it is renamed. Share the sheet (Editor) with the Hub's service account first. For edits made in the sheet to reach the Hub, the workbook also needs the AISO Hub script (Extensions, Apps Script; then AISO Hub, Turn on sync). Tabs are linked here only; the sheet's menu opens this screen.
-      </p>
       {url && (!spreadsheetId || !gid) && (
         <p className="pc-field-err pm-sheet-err" role="alert">
           {!spreadsheetId ? 'That does not look like a Google Sheets address.' : 'That address does not say which tab: open the tab, then copy the address again.'}
         </p>
       )}
+      <ol className="pc-note pm-sheet-steps">
+        <li>
+          In Google Sheets, share the sheet as an Editor with {shareWith ? (
+            <><code className="pm-sheet-addr">{shareWith}</code> <button type="button" className="dir-tool-btn" onClick={copyShareWith}>{copied ? 'Copied' : 'Copy'}</button></>
+          ) : "the Hub's Google account"}
+        </li>
+        <li>Open the concert's tab and copy the web address from the top of the browser.</li>
+        <li>Paste it in the box above and choose Link.</li>
+        <li>For changes made in the sheet to come back to the Hub, the sheet needs the {ORG.appName} menu. Choose {ORG.appName}, then Turn on sync. No such menu? Ask the Hub's owner to add it.</li>
+      </ol>
     </form>
   );
 }

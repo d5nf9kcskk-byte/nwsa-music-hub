@@ -112,6 +112,32 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'On a phone, Personnel’s tools and totals fold behind one Tools button, so the players come first.',
     ],
   }] : []),
+  // Parts sheet, sheet link help and wider search (Dec 2026). Personnel orgs
+  // only, folded out of school builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-parts-search',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Choosing who plays a part',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Personnel → Parts: the list of players shows each one’s section and seat, and a box at the top finds a player by name, instrument or part.',
+      'Saving a part change no longer overwrites another editor’s change.',
+      'Linking the personnel sheet now shows the Hub’s address to share the sheet with, with a Copy button, in four short steps.',
+    ],
+  }, {
+    id: '2026-12-11-search-notes',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Search finds more',
+    audience: 'public' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Search (the magnifying glass) now looks inside event notes, the dress, the address and the call time, and inside announcements.',
+      'Tap an announcement in the results to go straight to it.',
+    ],
+  }] : []),
   // Writing to players (Dec 2026). Personnel orgs only, folded out of
   // school builds at build time like the entries below.
   ...(__ORG_PERSONNEL__ ? [{
