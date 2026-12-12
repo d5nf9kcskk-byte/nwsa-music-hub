@@ -174,7 +174,7 @@ export const STARTER_TEMPLATES: Pick<ContractTemplate, 'name' | 'category' | 'bo
       + 'Attendance at contracted services is required. A Musician unable to attend a '
       + 'service must arrange a substitute with the personnel manager in advance. '
       + 'Compensation is paid within fourteen days of the close of each concert cycle.\n\n'
-      + 'This is generic placeholder language for demonstration — it is not the '
+      + 'This is generic placeholder language for demonstration. It is not the '
       + 'Orchestra’s agreement text and creates no obligation.',
   },
   {
@@ -189,7 +189,7 @@ export const STARTER_TEMPLATES: Pick<ContractTemplate, 'name' | 'category' | 'bo
       + 'itemized in this agreement, for an estimated total of {{estimatedTotal}}.\n\n'
       + 'Programming, scheduling, and personnel decisions are made in consultation with '
       + 'the Orchestra’s leadership.\n\n'
-      + 'This is generic placeholder language for demonstration — it is not the '
+      + 'This is generic placeholder language for demonstration. It is not the '
       + 'Orchestra’s agreement text and creates no obligation.',
   },
   {
@@ -202,7 +202,7 @@ export const STARTER_TEMPLATES: Pick<ContractTemplate, 'name' | 'category' | 'bo
       + 'additional amounts itemized in this agreement, for an estimated total of '
       + '{{estimatedTotal}}. Duties are as agreed with the Orchestra’s leadership '
       + 'and may be adjusted by mutual consent.\n\n'
-      + 'This is generic placeholder language for demonstration — it is not the '
+      + 'This is generic placeholder language for demonstration. It is not the '
       + 'Orchestra’s agreement text and creates no obligation.',
   },
 ];

@@ -106,10 +106,39 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Adding a roster player to a section on a concert now seats them there for that concert only. Their usual chair stays as it is, and “Back to their usual chair” on their card undoes it. Their phone shows that concert’s parts.',
       'A new concert with nothing set up offers “Copy from last concert”: sections, chairs needed, principals and part assignments. Contracts, who said yes and payments are never copied.',
       'Reports has a Day-of call list to print, with every player’s phone and their calls that day, and, for Owners and Admins, a 1099 file: each player’s payments and total for a year, with their mailing address.',
-      'The roll (Personnel → Attendance) has a Finish roll button, and the call then shows who took roll and when.',
+      'The roll (Personnel → Take Roll) has a Finish roll button, and the call then shows who took roll and when.',
       'Edit Event remembers venues: type a venue and its address once, save it, then pick it next time.',
       'Owners and Admins can replace a posted part’s PDF from the piece page. Players with a saved copy see “Updated”.',
       'On a phone, Personnel’s tools and totals fold behind one Tools button, so the players come first.',
+    ],
+  }] : []),
+  // Office screens, round 3 (Dec 2026). Personnel orgs only, folded out of
+  // school builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-office-round3',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Personnel, a little tidier',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Deleting a player removes their card and contact details together, and Undo brings both back. Their sign-in is not restored.',
+      'The roster import says how many rows differ from what the Hub holds, and an instrument like “Double Bass” joins the Bass section instead of starting a new one.',
+      'A player’s part request opens that concert’s Parts tab.',
+      'The sheet link says so when the sheet’s own script has gone quiet.',
+      'On a player’s card, “Paid by” and “Pay handle” now read “Pay method” and “Pay to”, as in the exports.',
+      'The Schedule has no filter by group when there is only the orchestra. Calendar import takes a calendar file (.ics).',
+    ],
+  }, {
+    id: '2026-12-11-sign-out-public',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Sign out from any page',
+    audience: 'public' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'The menu has a Sign out row on every page.',
+      'The calendar has no filter by group when there is only the orchestra.',
     ],
   }] : []),
   // Parts sheet, sheet link help and wider search (Dec 2026). Personnel orgs

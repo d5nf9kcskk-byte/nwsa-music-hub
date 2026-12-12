@@ -9,7 +9,8 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, type BookEntry } from './concertRoster.ts';
+import { QUIET_LEAD, QUIET_MS, quietWords } from '../../shared/sheetQuiet.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
 import { nextConcert } from './personnelOrder.ts';
@@ -43,10 +44,21 @@ assert(nextSeat([p('d', 'Percussion')]) === undefined, 'percussion stays seatles
 // An empty chair up to the chairs needed is taken first: a sub replacing Oboe 1 is Oboe 1.
 assert(nextSeat([p('o2', 'Oboe', 2)], 2) === 1, `a sub replacing Oboe 1 takes chair 1: ${nextSeat([p('o2', 'Oboe', 2)], 2)}`);
 assert(nextSeat([p('a', 'V', 1), p('b', 'V', 3)], 4) === 2 && nextSeat([p('a', 'V', 1), p('b', 'V', 2)], 2) === 3, 'the lowest empty chair, else past the last');
-// Past the last also clears roster players who are not on this concert.
-assert(nextSeat([p('a', 'Bassoon', 1)], undefined, [p('off', 'Bassoon', 2)]) === 3, 'a roster seat 2 off this concert is not handed out again');
+// On a concert only its own seats count: a regular who is off it holds no
+// chair there, so the sub for the absent Oboe 2 is Oboe 2, not chair 3.
+const oboes = [p('o1', 'Oboe', 1), p('o2', 'Oboe', 2)];
+assert(nextSeat([oboes[0]], 2, oboes) === 2, `a sub for the absent Oboe 2 takes chair 2: ${nextSeat([oboes[0]], 2, oboes)}`);
+assert(nextSeat([], 2, [p('o1', 'Oboe', 1)]) === 1, `a sub for the absent Oboe 1 takes chair 1: ${nextSeat([], 2, [p('o1', 'Oboe', 1)])}`);
+assert(nextSeat([p('a', 'Bassoon', 1)], undefined, [p('a', 'Bassoon', 1), p('off', 'Bassoon', 2)]) === 2, 'past the last seat on this concert, not on the roster');
 assert(nextSeat([], undefined, [p('d', 'Percussion')]) === undefined, 'a seatless section on the roster stays seatless');
-assert(nextSeat([], 2, [p('o1', 'Oboe', 1)]) === 2, `a roster Oboe 1 off this concert keeps chair 1: ${nextSeat([], 2, [p('o1', 'Oboe', 1)])}`);
+// The roster seat of a player new to the section counts every roster seat
+// there, on-concert players' too: a newcomer who takes chair 2 on a concert
+// where the usual Flute 2 sits elsewhere does not also take roster seat 2.
+const flutes = [p('f1', 'Flute', 1), p('f2', 'Flute', 2)];
+assert(rosterSeat(flutes, 2) === 3, `roster seat 2 is held, so the newcomer's usual seat is 3: ${rosterSeat(flutes, 2)}`);
+assert(rosterSeat(oboes, 2) === 3, 'the absent Oboe 2 keeps roster seat 2');
+assert(rosterSeat([p('f1', 'Flute', 1)], 2) === 2, 'a free seat is the same on the roster and the concert');
+assert(rosterSeat([p('d', 'Percussion')], undefined) === undefined && rosterSeat([], 1) === 1, 'seatless stays seatless; an empty section starts at 1');
 
 // 4. This concert's contract: live, calling them, newest.
 const concert = { id: 'nyc', date: '2027-01-03', ensembleIds: ['orch'], pieceIds: ['w', 'm'] };
@@ -261,6 +273,76 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   'the Copied reset timer is kept in a ref and cleared when the form goes away');
   assert(!/\u2014/.test(form), 'no em dash in the sheet link form');
   assert(form.indexOf('pm-sheet-err') < form.indexOf('pm-sheet-steps'), 'a wrong address is said under the box, above the steps');
+}
+
+// Delete Person (Dec 2026): the person and their contact card go in ONE
+// batch, Undo restores both (less the sheet's waiting address, which only the
+// sheet sync may write), and the toast names them first name first, says when
+// a sign-in cannot come back, and carries no dash.
+{
+  assert(deleteLabel('Rose, William F.') === 'Deleted William F. Rose. Restore?', deleteLabel('Rose, William F.'));
+  assert(deleteLabel('Ana Ruiz', true) === 'Deleted Ana Ruiz. Undo brings them back, but not their sign-in.', deleteLabel('Ana Ruiz', true));
+  assert(!/[\u2014\u2013]/.test(deleteLabel('Rose, William F.') + deleteLabel('Rose, William F.', true)), 'no dash in the undo toast');
+  const back = undoContact({ id: 'x', email: 'a@example.com', phone: '', extra: { Notes: 'n' }, emailFromSheet: 'b@example.com', emailFromSheetAt: 1 });
+  assert(JSON.stringify(back) === JSON.stringify({ email: 'a@example.com', phone: '', extra: { Notes: 'n' } }),
+    `Undo writes back only what a client may create: ${JSON.stringify(back)}`);
+  assert(undoContact({ id: 'x', emailFromSheet: 'b@example.com' }) === null, 'a card holding only a sheet address writes nothing back');
+  const hook = readFileSync(new URL('../hooks/usePersonnel.ts', import.meta.url), 'utf8');
+  const del = hook.slice(hook.indexOf('async function deletePersonnel'), hook.indexOf('async function archivePersonnel'));
+  assert(/const batch = writeBatch\(dbRef\);/.test(del) && /batch\.delete\(doc\(dbRef, 'personnel', id\)\);/.test(del)
+    && /batch\.delete\(doc\(dbRef, 'personnelContacts', id\)\);/.test(del) && /await batch\.commit\(\);/.test(del) && !/deleteDoc/.test(hook),
+  'deletePersonnel deletes the person and the contact card in one batch');
+  assert(/offerUndo\('personnel', id, data, deleteLabel\(gone\.name, signInGone\),\s*card \? \[\{ collection: 'personnelContacts', docId: id, data: card \}\]/.test(del),
+    'Undo restores the contact card with the person');
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  assert(/await deletePersonnel\(editing\.id, contacts\[editing\.id\], signIn\);/.test(mgr) && !/emergencyPhone: '', unionLocal: ''/.test(mgr),
+    'the screen hands the card over and no longer blanks it in a separate write first');
+}
+
+// Office screens, Dec 2026: a part request opens the Parts of the next concert
+// that plays the piece; the roll's button says Take Roll; the sheet link says
+// the script went quiet between passes, in the pass's own words.
+{
+  const ev = (id: string, date: string, extra: Partial<CalendarEvent> = {}): CalendarEvent =>
+    ({ id, date, type: 'Concert', status: 'Scheduled', ensembleIds: [], ...extra } as unknown as CalendarEvent);
+  const evs = [ev('past', '2026-12-01', { pieceIds: ['tico'] }), ev('off', '2026-12-20', { pieceIds: ['tico'], status: 'Cancelled' }),
+    ev('reh', '2026-12-21', { pieceIds: ['tico'], type: 'Rehearsal' }), ev('jan', '2027-01-09', { pieceIds: ['tico'] }), ev('feb', '2027-02-06')];
+  assert(partRequestConcert(evs, 'tico', undefined, '2026-12-11')?.id === 'jan', 'the next live concert playing the piece; not a past, cancelled or rehearsal one');
+  assert(partRequestConcert(evs, 'bolero', { eventIds: ['feb'] }, '2026-12-11')?.id === 'feb', 'a piece that names the concert counts too');
+  assert(partRequestConcert(evs, 'bolero', undefined, '2026-12-11') === undefined, 'no concert plays it: no link');
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  const view = readFileSync(new URL('../requests/MemberRequestsView.tsx', import.meta.url), 'utf8');
+  assert(/navigate\(`\/director\/personnel\?event=\$\{encodeURIComponent\(partsConcert\(r\)!\.id\)\}&parts=1`\)/.test(view)
+    && /const partsAsked = Boolean\(initialEventId\) && params\.get\('parts'\) === '1';/.test(mgr)
+    && /useState<string \| null>\(partsAsked \? initialEventId \?\? null : null\)/.test(mgr) && /useState\(partsAsked\);/.test(mgr)
+    && /useState\(Boolean\(initialEventId\) && !partsAsked\)/.test(mgr),
+  'a part request lands on that concert with Parts open, and not on the roll');
+  assert(/<ClipboardList size=\{15\} \/> Take Roll<\/button>/.test(mgr) && !/\/> Attendance<\/button>/.test(mgr), 'the roll button says Take Roll');
+  const at = (ms: number) => new Date(ms).toISOString();
+  const now = Date.UTC(2026, 11, 11, 20);
+  assert(quietWords(now - 60_000, now, at) === '' && quietWords(now - QUIET_MS, now, at).startsWith(` ${QUIET_LEAD} not checked in since `)
+    && quietWords(0, now, at).includes('never checked in'), 'quiet after QUIET_MS, never before');
+  assert(/const quiet = status && !status\.note\.includes\(QUIET_LEAD\) \? quietWords\(status\.at, now, at\) : '';/.test(mgr)
+    && /\{status\.note\}\{quiet\}/.test(mgr), 'the sheet link adds the quiet words once, from the last pass\'s time, even when no pass ran since');
+  const notes = readFileSync(new URL('../../../functions/src/sheetNotes.ts', import.meta.url), 'utf8');
+  assert(/return quietWords\(heardAt, now, ms => WHEN\.format\(ms\)\);/.test(notes) && /export \{ QUIET_MS \};/.test(notes),
+    'the sheet pass and the screen share one set of words and one number');
+}
+
+// The personnel fixtures (VITE_FIXTURES=1 VITE_ORG=aiso) show no school
+// assignments, and the calls show every state a player meets: a cancelled
+// call, a changed one, one with no time yet and one with an address. Each is
+// a Rehearsal before the concert, so the fixture contracts call it.
+{
+  const adult = readFileSync(new URL('../hooks/fixturesAdult.ts', import.meta.url), 'utf8');
+  const fx = readFileSync(new URL('../hooks/fixtures.ts', import.meta.url), 'utf8');
+  const events = adult.slice(adult.indexOf('export const ADULT_EVENTS'), adult.indexOf('export const ADULT_ANNOUNCEMENTS'));
+  const block = (id: string) => events.slice(events.indexOf(`id: '${id}'`), events.indexOf('},', events.indexOf(`id: '${id}'`)));
+  assert(/type: 'Rehearsal'/.test(block('fx-sectional-cancelled')) && /status: 'Cancelled'/.test(block('fx-sectional-cancelled')) && /changeNote: '/.test(block('fx-sectional-cancelled')), 'a cancelled call');
+  assert(/status: 'Scheduled'/.test(block('fx-rehearsal-2')) && /changeNote: '/.test(block('fx-rehearsal-2')), 'a changed call');
+  assert(/type: 'Rehearsal'/.test(block('fx-photo-call')) && !/startTime/.test(block('fx-photo-call')), 'a call with no time');
+  assert(/venueAddress: '/.test(block('fx-rehearsal-1')), 'a call with an address');
+  assert(/export const FIXTURE_ASSIGNMENTS: Assignment\[\] = __ORG_PERSONNEL__ \? \[\] : \[/.test(fx), 'no school assignments in the personnel fixtures');
 }
 
 console.log('concertRoster self-check: all pass');

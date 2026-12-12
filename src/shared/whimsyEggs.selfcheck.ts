@@ -8,6 +8,7 @@ import {
   ensembleMood,
   fridayFinaleEmpty,
 } from './whimsy.ts';
+import { readFileSync } from 'node:fs';
 
 function assert(cond: unknown, msg: string) {
   if (!cond) throw new Error(msg);
@@ -33,5 +34,12 @@ assert(ensembleMood('HS Choir') === 'Cantabile', 'choir mood');
 // fridayFinaleEmpty uses wall clock — only assert shape when it happens to be Friday PM
 const fri = fridayFinaleEmpty('en');
 assert(fri === null || fri.includes('Finale'), 'friday empty shape');
+
+// The public calendar's hidden gestures say nothing on a personnel build
+// (NoteBurst draws nothing for an empty line).
+const src = readFileSync(new URL('./whimsy.ts', import.meta.url), 'utf8');
+for (const fn of ['emptyDayHoldLine(dateLabel: string, lang: Lang)', 'daCapoTodayLine(lang: Lang)', 'codaFoundLine(lang: Lang)']) {
+  assert(new RegExp(`export function ${fn.replace(/[()]/g, '\\$&')}: string \\{\\n  if \\(__ORG_PERSONNEL__\\) return '';`).test(src), `${fn} returns nothing on a personnel build`);
+}
 
 console.log('whimsyEggs.selfcheck: ok');

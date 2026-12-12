@@ -642,7 +642,8 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
       {/* Filters — multi-select: several ensembles AND several types at once. */}
       <div className="dir-multi-filter">
         <span className="dir-multi-filter-label">Show:</span>
-        <FilterMenu
+        {/* An orchestra with one ensemble has nothing to filter by ensemble. */}
+        {__ORG_PERSONNEL__ && musicEnsembles(ensembles).length < 2 ? null : <FilterMenu
           prefix="dir"
           allLabel="All ensembles"
           ariaLabel="Filter by ensemble"
@@ -656,7 +657,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
           ]}
           selected={filterEnsembleIds}
           onChange={setFilterEnsembleIds}
-        />
+        />}
         <FilterMenu
           prefix="dir"
           allLabel="All types"

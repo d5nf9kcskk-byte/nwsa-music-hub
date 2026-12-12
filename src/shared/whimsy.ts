@@ -393,7 +393,10 @@ export function allClearExtraLine(lang: Lang, today: Date = new Date()): string 
   return say(ALL_CLEAR_EXTRAS[dayOfYear(today) % ALL_CLEAR_EXTRAS.length], lang);
 }
 
+// The calendar's hidden gestures (#easter-eggs) say nothing on a personnel
+// build: an orchestra's players get no jokes from a long press or a double tap.
 export function emptyDayHoldLine(dateLabel: string, lang: Lang): string {
+  if (__ORG_PERSONNEL__) return '';
   return lang === 'es'
     ? `Tacet el ${dateLabel}. Úsalo bien.`
     : `Tacet on ${dateLabel}. Use it wisely.`;
@@ -420,6 +423,7 @@ export function ensembleMoodLine(name: string, lang: Lang): string {
 }
 
 export function daCapoTodayLine(lang: Lang): string {
+  if (__ORG_PERSONNEL__) return '';
   return say({
     en: 'Da capo al oggi. Back to today.',
     es: 'Da capo al oggi. De vuelta a hoy.',
@@ -436,6 +440,7 @@ export function fermataHoldLine(lang: Lang): string {
 }
 
 export function codaFoundLine(lang: Lang): string {
+  if (__ORG_PERSONNEL__) return '';
   return say({
     en: 'You found the coda. 🎼',
     es: 'Encontraste la coda. 🎼',

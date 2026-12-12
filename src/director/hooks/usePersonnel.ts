@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import {
-  collection, addDoc, updateDoc, deleteDoc, doc, query, orderBy,
+  collection, addDoc, updateDoc, doc, query, orderBy, writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { watchCollection } from '../../shared/watchCollection';
 import { offerUndo, trackWrite } from '../writeStatus';
 import { currentDirectorName, currentDirectorRole } from '../currentDirector';
-import type { Personnel } from '../types';
+import type { Personnel, PersonnelContact } from '../types';
+import { deleteLabel, undoContact } from '../personnel/concertRoster';
 import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
 import { FIXTURE_PERSONNEL } from './fixturesAdult';
@@ -81,15 +82,29 @@ export function usePersonnel(ensembleId?: string) {
   // Once a contract points at someone, prefer archivePersonnel: deleting the
   // roster doc orphans the contract (rules can't check for referencing
   // contracts, so they allow the delete — see the /personnel rule comment).
-  async function deletePersonnel(id: string) {
+  //
+  // The person and their contact card go in ONE batch, so a failed write never
+  // leaves a card (phone, address, pay handle, an address from the sheet)
+  // behind a deleted person. Undo puts both back, less an address from the
+  // sheet (only the sheet sync may write one; the next pass proposes it
+  // again). A removed sign-in (`signInGone`) is not undoable, and the toast says so.
+  async function deletePersonnel(id: string, contact?: PersonnelContact, signInGone = false) {
     if (!db) return;
+    const dbRef = db;
     const gone = personnel.find(x => x.id === id);
-    await deleteDoc(doc(db, 'personnel', id));
-    if (gone) {
-      const { id: _id, ...data } = gone;
-      void _id;
-      offerUndo('personnel', id, data, `Deleted ${gone.name} — restore?`);
-    }
+    const done = await trackWrite('Delete', async () => {
+      const batch = writeBatch(dbRef);
+      batch.delete(doc(dbRef, 'personnel', id));
+      batch.delete(doc(dbRef, 'personnelContacts', id));
+      await batch.commit();
+      return true;
+    });
+    if (!done || !gone) return;
+    const { id: _id, ...data } = gone;
+    void _id;
+    const card = contact ? undoContact(contact) : null;
+    offerUndo('personnel', id, data, deleteLabel(gone.name, signInGone),
+      card ? [{ collection: 'personnelContacts', docId: id, data: card }] : undefined);
   }
 
   /** Off the active roster and sub list, kept for history — contracts point here. */

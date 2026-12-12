@@ -12,6 +12,7 @@ import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { ownerOf } from '../../src/director/personnel/doubling.ts';
 import { MAX_SHEET_OFFS, type SheetEdits } from './sheetPlan.ts';
 import { MAX_SHEET_GONE, type TableEdits, type TableSpec } from './sheetTable.ts';
+import { QUIET_MS, quietWords } from '../../src/shared/sheetQuiet.ts';
 
 /** What a refusal from Google means, in words a person can act on. `write`:
  *  the request was a change, so the Hub had already read the sheet. Pinned by
@@ -68,8 +69,10 @@ export function tableNote(e: TableEdits, requests: number, spec: Pick<TableSpec,
   return note;
 }
 
-/** How long the workbook's script may stay silent (it rings every five minutes) before the status line says so. */
-export const QUIET_MS = 30 * 60_000;
+/** How long the workbook's script may stay silent before the status line
+ *  says so: the one number, in src/shared/sheetQuiet.ts with its words, so
+ *  the Personnel screen says the same thing between passes. */
+export { QUIET_MS };
 const WHEN = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: ORG.timezone });
 
 /** Added to a pass's status line when the workbook's own script has stopped
@@ -77,6 +80,5 @@ const WHEN = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', 
  *  next change, so "Up to date" alone would be wrong. `heardAt`: the last
  *  ring of any kind (ms, 0 = never). */
 export function quietNote(heardAt: number, now: number): string {
-  if (heardAt && now - heardAt < QUIET_MS) return '';
-  return ` The sheet's own script has ${heardAt ? `not checked in since ${WHEN.format(heardAt)}` : 'never checked in'}, so edits made in the sheet wait for the next change in the Hub. Ask whoever set up the Hub to check the script.`;
+  return quietWords(heardAt, now, ms => WHEN.format(ms));
 }

@@ -173,6 +173,45 @@ assert(kr.w9Status === 'requested' && ao.w9Status === 'not-requested', 'W-9 "not
 assert(ao.status === 'Inactive', 'an Archived status stays archived');
 assert(planPersonnelImport('Name,W-9\nA B,Not requested', []).people[0].w9Status === 'not-requested', 'W-9 "Not requested" is not "requested"');
 
+// The preview counts the rows that say something else than the Hub holds
+// for someone already on the roster, and an Instrument cell joins a section
+// the ranking table reads as the same instrument before a new one is made.
+import { differsFrom, sectionForInstrument } from './importPlan.ts';
+import { readFileSync } from 'node:fs';
+{
+  const held = [
+    { name: 'Khoury, Rania', section: 'Flute', seat: 1, status: 'Contracted' as const, instrument: 'Flute', email: 'r@example.org', phone: '555-010-1010' },
+    { name: 'Okafor, Wynton', section: 'Horn', seat: 2, status: 'Contracted' as const, instrument: 'Horn' },
+    { name: 'Achterberg, Leopold', section: 'Bass', status: 'Contracted' as const, instrument: 'Bass' },
+  ];
+  const plan = planPersonnelImport(
+    'Name,Instrument,Seat,Email,Phone\n'
+    + 'Rania Khoury,Flute,1,R@example.org,(555) 010-1010\n'
+    + 'Wynton Okafor,Horn,3,,\n'
+    + 'Ivo Brandt,Double Bass,,,\n'
+    + 'Mina Sato,Basses,,,\n'
+    + 'Ola Berg,Violin,,,\n',
+    held.map(h => h.name), held);
+  assert(plan.differ === 1 && plan.notes.includes('Row 3: the file\'s seat for Okafor, Wynton is not what the Hub holds. The import leaves them as they are: change them on their card.'),
+    `one row differs (a seat); letter case and phone punctuation do not: ${plan.differ} ${plan.notes.join(' | ')}`);
+  assert(plan.people.find(p => p.name === 'Brandt, Ivo')?.section === 'Bass' && plan.people.find(p => p.name === 'Sato, Mina')?.section === 'Bass',
+    'Double Bass and Basses join the section Bass');
+  assert(plan.notes.includes('Row 4: Brandt, Ivo\'s instrument “Double Bass” joins the section “Bass”.'), 'the join is said');
+  assert(plan.people.find(p => p.name === 'Berg, Ola')?.section === 'Violin', 'no section reads as Violin: a new one');
+  const none = { name: 'x', status: 'Contracted' as const, extra: {} };
+  assert(differsFrom(none, held[0], false, undefined).length === 0, 'blank cells and a missing Status column say nothing');
+  assert(differsFrom({ ...none, status: 'SubList' }, held[0], true, 'flute').join() === 'status', 'a typed status counts; a section in other letter case does not');
+  assert(sectionForInstrument('Violin', ['Violin 1', 'Violin 2']) === 'Violin', 'a plain Violin cannot tell 1 from 2: a new section');
+  assert(sectionForInstrument('Bassoon', ['Bass']) === 'Bassoon' && sectionForInstrument('Bass Clarinet', ['Clarinet']) === 'Bass Clarinet', 'another instrument never joins');
+  assert(sectionForInstrument('Librarian', ['Stage crew']) === 'Librarian' && sectionForInstrument('flute', ['Flute']) === 'Flute', 'an unread name stands alone; the same name in other case joins');
+  assert(planPersonnelImport('Name,Instrument\nA B,Flute', []).differ === undefined, 'nothing held, nothing to compare');
+  const screen = readFileSync(new URL('./PersonnelImport.tsx', import.meta.url), 'utf8');
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  assert(/planPersonnelImport\(text, existingNames, held\)/.test(screen) && /\{plan\.differ \? <> · <strong>\{plan\.differ\}<\/strong>/.test(screen)
+    && /held=\{personnel\.map\(p => \(\{ \.\.\.contacts\[p\.id\], \.\.\.p \}\)\)\}/.test(mgr),
+  'the Personnel screen hands the roster and its contact cards to the preview, which shows the count');
+}
+
 // Re-import, near twins, shared addresses, repeated headings, surnames, sections.
 const again = planPersonnelImport(
   'Name,Instrument,Email\n'

@@ -22,7 +22,7 @@ import { backdropClose } from '../../shared/backdropClose';
  * Exception-only since Dec 2026 (#aiso-roll), like the school's Take Roll:
  * unmarked is present; a mark is Late, Absent or Excused. An old explicit
  * 'Present' record reads as present. `ServiceRoll` is the roll itself, shown
- * both in this drawer (Personnel → Attendance) and as the Take Roll screen.
+ * both in this drawer (Personnel → Take Roll) and as the Take Roll screen.
  */
 
 

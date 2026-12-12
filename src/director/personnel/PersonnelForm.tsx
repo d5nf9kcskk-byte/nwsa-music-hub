@@ -353,7 +353,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
 
           <div className="dir-field-row">
             <div className="dir-field">
-              <label className="dir-label">Paid by</label>
+              <label className="dir-label">Pay method</label>
               <select className="dir-select" value={contactForm.payMethod} onChange={e => setContact('payMethod', e.target.value as PersonnelContactDraft['payMethod'])}>
                 <option value="">Not set</option>
                 {payMethodChoices(PAY_METHODS, ORG.payMethods, contactForm.payMethod).map(m => <option key={m} value={m}>{PAY_METHOD_LABEL[m]}</option>)}
@@ -361,7 +361,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
             </div>
             <div className="dir-field">
               {/* A handle only. Never a bank, routing or card number: see PersonnelContact. */}
-              <label className="dir-label">Pay handle <span className="dir-label-hint">email, phone or @name</span></label>
+              <label className="dir-label">Pay to <span className="dir-label-hint">email, phone or @name</span></label>
               <input className="dir-input" autoComplete="off" value={contactForm.payHandle} onChange={e => setContact('payHandle', e.target.value)} placeholder="never a bank or card number" />
             </div>
           </div>

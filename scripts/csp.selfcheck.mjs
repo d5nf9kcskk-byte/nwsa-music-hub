@@ -194,6 +194,19 @@ if (readerShipped) {
   fail('connect-src carries reCAPTCHA but no personnel chunk was built: a school org\'s policy must not change');
 }
 
+// The calendar import's proxy (IcsImport.tsx), both ways. The school's import
+// fetches a calendar address through corsproxy.io, so its policy keeps it. A
+// personnel site imports a calendar FILE only: its policy names no
+// third-party proxy, and no code of its calls one.
+const PROXY = 'https://corsproxy.io';
+if (readerShipped) {
+  if (directives['connect-src']?.includes(PROXY)) fail('connect-src names corsproxy.io on a personnel site: its calendar import reads a file only');
+  const proxied = readdirSync(dist('assets/')).filter(f => /\.m?js$/.test(f) && readFileSync(dist(`assets/${f}`), 'utf8').includes('corsproxy.io'));
+  if (proxied.length) fail(`${proxied.join(', ')} still calls corsproxy.io on a personnel site`);
+} else {
+  requires('connect-src', PROXY, 'The school\'s calendar import fetches a calendar address through this proxy.');
+}
+
 // Three more personnel-only lines (keyed on the same built chunk), each absent
 // from a school dist. The reader's Print frames the part as a blob: URL;
 // refused, a computer gets no print dialog. A player's part book stamps its

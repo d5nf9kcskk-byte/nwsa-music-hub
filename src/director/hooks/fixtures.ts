@@ -347,7 +347,8 @@ export const FIXTURE_SIGNUP_RESPONSES: SignupResponse[] = __ORG_PERSONNEL__ ? []
     submittedAt: 1_700_000_200_000, status: 'submitted' },
 ];
 
-export const FIXTURE_ASSIGNMENTS: Assignment[] = [
+// A personnel org has no assignments: its fixtures show none (folded at build time).
+export const FIXTURE_ASSIGNMENTS: Assignment[] = __ORG_PERSONNEL__ ? [] : [
   {
     id: 'fx-exam', title: 'Survey Music History 1 - Exam 3', type: 'Written Test',
     description: 'Listening identification, terms, and short answers.',

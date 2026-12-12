@@ -1,5 +1,6 @@
 import './personnel.css';
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router';
 import { UserPlus, Users, FileText, ClipboardList, Upload, Download, Check, DollarSign, AtSign, ChevronDown, ChevronUp } from 'lucide-react';
 import { collection, deleteField, doc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -39,13 +40,15 @@ import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
 import { contractLabel, contractReadyLine, playerSeats, withPrincipals, withConcertChairs } from '../../shared/memberView';
 import { PartsView } from './PartsView';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, type SectionCard, type SeatRow } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, type SectionCard, type SeatRow } from './concertRoster';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
 import { partChangesFor } from './partAssignment';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, SheetLink as SheetLinkDoc } from '../types';
 import { PAY_METHODS } from '../types';
 import { ORG } from '../../org';
+import { QUIET_LEAD, quietWords } from '../../shared/sheetQuiet';
+import { useMinuteTick } from '../hooks/useAnnouncements';
 
 /**
  * The paid roster (#personnel), as an app (#aiso-personnel,
@@ -88,7 +91,7 @@ const nameKey = (n: string) => toLastFirst(n).toLowerCase();
 export default function PersonnelManager({ initialPersonId, initialEventId }: {
   /** Open this person's card on arrival — a name picked in the staff search. */
   initialPersonId?: string;
-  /** Open the roll on this service on arrival — "Attendance" on a Today card. */
+  /** Open the roll on this service on arrival ("Take Roll" on a Today card). */
   initialEventId?: string;
 }) {
   const { ensembles } = useEnsembles();
@@ -122,7 +125,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     .filter(e => e.type === 'Concert' && e.status !== 'Cancelled')
     .sort((a, b) => a.date.localeCompare(b.date)), [events]);
   const defaultConcertId = (concerts.find(c => c.date >= todayStr()) ?? concerts[concerts.length - 1])?.id ?? ROSTER;
-  const [picked, setPicked] = useState<string | null>(null);
+  // A part request in Requests arrives as ?event=<concert>&parts=1: that concert, on Parts.
+  const [params] = useSearchParams();
+  const partsAsked = Boolean(initialEventId) && params.get('parts') === '1';
+  const [picked, setPicked] = useState<string | null>(partsAsked ? initialEventId ?? null : null);
   const concertId = picked ?? defaultConcertId;
   const concert: CalendarEvent | null = concerts.find(c => c.id === concertId) ?? null;
   const cdoc = concert ? concertDocs.find(d => d.id === concert.id) : undefined;
@@ -134,7 +140,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
 
   const [filter, setFilter] = useState<Filter>('all');
   /** "Players | Parts" on a concert (#part-assignment). */
-  const [partsOn, setPartsOn] = useState(false);
+  const [partsOn, setPartsOn] = useState(partsAsked);
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [consumedPersonId, setConsumedPersonId] = useState<string | null>(null);
@@ -150,7 +156,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const [reportsOpen, setReportsOpen] = useState(false);
   /** On a phone the tools and the summary fold behind one Tools button (personnel.css). */
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [attendanceOpen, setAttendanceOpen] = useState(Boolean(initialEventId));
+  const [attendanceOpen, setAttendanceOpen] = useState(Boolean(initialEventId) && !partsAsked);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const openContract = openContractId != null ? contracts.find(c => c.id === openContractId) ?? null : null;
 
@@ -255,8 +261,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       }
       if (email && !contacts[id]?.email) await savePersonnelContact(id, { email });
     } else {
-      id = await addPersonnel({ name, status: 'Contracted', section: card.name, ...(seat != null ? { seat } : {}), ensembleIds: concert?.ensembleIds ?? [] });
+      // Their usual seat is one no roster player in the section holds; on a
+      // concert they take `seat` for it, a chair for that concert only when the two differ.
+      const usual = concert ? rosterSeat(sectionRoster(card.name), seat) : seat;
+      id = await addPersonnel({ name, status: 'Contracted', section: card.name, ...(usual != null ? { seat: usual } : {}), ensembleIds: concert?.ensembleIds ?? [] });
       if (!id) return 'Not saved. Check the connection and try again.';
+      if (concert && usual !== seat) await setConcertChair(concert.id, id, { section: card.name, seat });
       if (email) await savePersonnelContact(id, { email });
     }
     if (concert && cents != null) await addContract(concertContractData({ name, section: card.name, seat }, id, cents));
@@ -265,13 +275,14 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
       : '';
   }
 
+  /** The section's active roster, on this concert or not. */
+  const sectionRoster = (section: string) => personnel.filter(p => p.section === section && p.status !== 'Inactive');
   /** The chair a newcomer to this section takes on this screen: the lowest
-   *  empty chair this concert needs, else past every seat in the section,
-   *  roster players who are not on the concert included. */
+   *  empty chair this concert needs, else past every seat in it. On a concert
+   *  only its own seats count: a regular who is off it holds no chair there. */
   function seatIn(section: string, people: Pick<Personnel, 'seat'>[]) {
     const card = cards.find(c => c.name === section);
-    const offConcert = called ? personnel.filter(p => p.section === section && p.status !== 'Inactive' && !called.has(p.id)) : [];
-    return nextSeat(people, card?.needed, offConcert);
+    return nextSeat(people, card?.needed, sectionRoster(section));
   }
 
   /** Names the add row suggests: this section's sub list first, then the rest of the roster not on this concert. */
@@ -388,7 +399,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           {toolsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />} Tools
         </button>
         <div className={`pm-tools${toolsOpen ? ' open' : ''}`}>
-          <button className="dir-tool-btn" onClick={() => setAttendanceOpen(true)}><ClipboardList size={15} /> Attendance</button>
+          <button className="dir-tool-btn" onClick={() => setAttendanceOpen(true)}><ClipboardList size={15} /> Take Roll</button>
           {personnel.length > 0 && <button className="dir-tool-btn" onClick={() => setReportsOpen(true)}><Download size={15} /> Reports</button>}
           <button className="dir-tool-btn" onClick={() => setImportOpen(true)}><Upload size={15} /> Import</button>
           <button className="dir-tool-btn" onClick={() => setTemplatesOpen(true)}><FileText size={15} /> Contract templates</button>
@@ -675,7 +686,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
         />
       )}
       {importOpen && (
-        <PersonnelImport ensembles={ensembles} concerts={concerts.filter(c => c.date >= todayStr())} existingNames={personnel.map(p => p.name)} onClose={() => setImportOpen(false)} />
+        <PersonnelImport ensembles={ensembles} concerts={concerts.filter(c => c.date >= todayStr())} existingNames={personnel.map(p => p.name)} held={personnel.map(p => ({ ...contacts[p.id], ...p }))} onClose={() => setImportOpen(false)} />
       )}
       {templatesOpen && (
         <ContractTemplatesView
@@ -719,15 +730,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             // option simply doesn't exist then.
             editing !== 'new' && (contractsByPerson[editing.id] ?? []).length === 0
               ? async () => {
-                  // Blank the private contact doc first — the roster delete
-                  // must not leave an orphaned doc of payroll-adjacent PII.
-                  await savePersonnelContact(editing.id, {
-                    email: '', phone: '', address: '', emergencyName: '',
-                    emergencyPhone: '', unionLocal: '', payMethod: '', payHandle: '', w9Status: 'not-requested',
-                  });
                   // A deleted row leaves no way in behind it.
-                  if (office && members.some(m => m.personnelId === editing.id)) await removeSignIn(editing.id);
-                  await deletePersonnel(editing.id);
+                  const signIn = office && members.some(m => m.personnelId === editing.id);
+                  if (signIn) await removeSignIn(editing.id);
+                  // The person and their private contact card go in one write
+                  // (no orphaned payroll-adjacent card); Undo restores both.
+                  await deletePersonnel(editing.id, contacts[editing.id], signIn);
                   setOpenId(null);
                 }
               : undefined
@@ -877,10 +885,15 @@ function SheetLink({ link, onLink, folded }: {
   const gid = (/#(?:.*&)?gid=(\d+)/.exec(url) ?? /[?&]gid=(\d+)/.exec(url))?.[1];
   const status = link?.sync;
   const fold = folded && status?.ok !== false ? ' pm-folded' : '';
-  const when = status ? new Date(status.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  const at = (ms: number) => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: ORG.timezone });
+  const when = status ? at(status.at) : '';
+  // The script rings every five minutes and each ring runs a pass, so no pass
+  // for QUIET_MS means it has gone quiet: said here between passes, in the pass's own words.
+  const now = useMinuteTick();
+  const quiet = status && !status.note.includes(QUIET_LEAD) ? quietWords(status.at, now, at) : '';
   if (link && !open) return (
     <div className={`pm-sheet${fold}`}>
-      <span><b>Linked to a Google Sheet</b>{status?.tab ? ` (tab “${status.tab}”)` : ''}. {status ? <span className={status.ok ? '' : 'pm-sheet-bad'}>{status.ok ? '' : 'Problem: '}{when}: {status.note}</span> : 'Waiting for the first sync.'}</span>
+      <span><b>Linked to a Google Sheet</b>{status?.tab ? ` (tab “${status.tab}”)` : ''}. {status ? <span className={status.ok ? '' : 'pm-sheet-bad'}>{status.ok ? '' : 'Problem: '}{when}: {status.note}{quiet}</span> : 'Waiting for the first sync.'}</span>
       {unlinking ? (
         <span className="pm-sheet-ask" role="alertdialog" aria-label="Unlink the sheet">
           Unlink? The tab stops syncing with the Hub. Linking it again later starts afresh, and the Hub then takes the tab as it is.

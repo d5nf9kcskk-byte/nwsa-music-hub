@@ -16,11 +16,16 @@
  *   its own;
  * - nobody signed in here: a sign-in is the staff app's.
  *
+ * `/director?signout` is the public menu's Sign out row: it asks, then signs
+ * out through AuthGate's own sign-out (writes flushed, cache and saved parts
+ * cleared), for a player or staff alike.
+ *
  * `isPlayer` is pickShell's member answer in DirectorApp.tsx, word for word;
  * playerPage.selfcheck.ts pins that the two agree. Loaded only through
  * main.tsx's personnel ternary, so the school's bundle never holds it.
  */
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import type { ComponentType } from 'react';
 import type { User } from 'firebase/auth';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -28,7 +33,7 @@ import { AuthGate } from './components/AuthGate';
 import { auth } from './firebaseAuth';
 import { useCurrentDirector, type CurrentDirector } from './currentDirector';
 import { hasDirectorRole, isStaffMember } from './directorRoles';
-import { hasMemberMark } from './member/partStore';
+import { hasMemberMark, listParts } from './member/partStore';
 
 const MemberApp = lazy(() => import('./member/MemberApp'));
 
@@ -48,6 +53,8 @@ export default function PersonnelEntry({ staffApp: StaffApp }: { staffApp: Compo
     if (staff || !auth) return;
     return onAuthStateChanged(auth, u => { if (!u) setStaff(true); });
   }, [staff]);
+  const signingOut = new URLSearchParams(useLocation().search).has('signout');
+  if (signingOut) return <AuthGate>{(user, signOut) => <SignOutNow user={user} signOut={signOut} />}</AuthGate>;
   if (staff) return <StaffApp />;
   return (
     <AuthGate>
@@ -61,4 +68,22 @@ function PlayerOrHandOff({ user, signOut, onStaff }: { user: User; signOut: () =
   const player = isPlayer(me);
   useEffect(() => { if (me && !player) onStaff(); }, [me, player, onStaff]);
   return player ? <Suspense fallback={<div role="status" style={{ padding: 32, textAlign: 'center', color: 'var(--pub-muted)' }}>Loading…</div>}><MemberApp user={user} signOut={signOut} /></Suspense> : null;
+}
+
+/** Asks once, as the player page does, then signs out. The question leaves
+ *  the address first, so the reload after sign-out lands on /director. */
+function SignOutNow({ user, signOut }: { user: User; signOut: () => void }) {
+  const navigate = useNavigate();
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    // The player page's own question, loaded as MemberApp loads it, so this light door stays light.
+    void Promise.all([listParts(user.uid).catch(() => []), import('./member/playerPage')]).then(([saved, { signOutQuestion }]) => {
+      window.history.replaceState(window.history.state, '', window.location.pathname);
+      if (window.confirm(signOutQuestion(saved.length))) signOut();
+      else navigate('/director', { replace: true });
+    });
+  }, [user, signOut, navigate]);
+  return null;
 }
