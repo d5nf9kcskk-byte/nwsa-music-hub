@@ -51,6 +51,7 @@ import { InstallCoach } from './InstallCoach';
 import { MemberAlerts } from './MemberAlerts';
 import { liquidArrive, liquidTap } from './liquidTap';
 import { recordActivity } from '../hooks/useActivityLog';
+import { Link } from 'react-router';
 import { useSystemDark } from '../../public/theme';
 
 /**
@@ -143,11 +144,14 @@ function useMemberView(preview?: MemberView) {
   }, []);
   useEffect(() => {
     if (preview) return; // Musician view: staff built it from what they already read
+    if (FIXTURES_ON && !auth) return; // fixtures: the view is built above
     const url = endpoint('memberHome');
     const user = auth?.currentUser;
-    if (!url || !user) return;
     let gone = false;
     void (async () => {
+      // Nowhere to ask, or nobody to ask as: say so, so the page (and its
+      // menu, menuReady) never waits on an answer that cannot come.
+      if (!url || !user) { if (!gone) setError('Your details did not load. Try again in a moment.'); return; }
       try {
         const res = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
         const data = await res.json().catch(() => null) as { ok?: boolean; view?: MemberView; message?: string; code?: string } | null;
@@ -556,8 +560,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
   // The menu (Grant, 2026-12-04: "a menu that shows up on the left that would
   // scroll to that area on the page"): one entry per section on the page, in
-  // the page's order. Messages and Requests are there from the first render,
-  // so the strip does not jump when the details land.
+  // the page's order, each on exactly when its section shows. Until memberHome
+  // answers, or fails (menuReady), the strip keeps its height with its entries
+  // hidden (aria-busy, member.css), so it does not grow under the thumb as the
+  // first details land. memberHome is the one gate: a listener that never
+  // answers must not hide the menu.
   const sections = [
     { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true },
     { id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts.length > 0 },
@@ -571,6 +578,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     // As its section: never in Musician view (#player-push).
     { id: 'm-alerts', label: 'Alerts', Icon: Bell, on: !preview && !!view && !!personnelId },
   ].filter(s => s.on);
+  const menuReady = !!view || !!error;
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => (shell.current ? liquidTap(shell.current) : undefined), []);
   const landed = !!view;
@@ -642,7 +650,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
       <div className="dir-content" ref={scroller} inert={!!reading} onScroll={spy} onWheel={byHand} onTouchStart={byHand} onKeyDown={byHand}>
         <div className="dir-member-layout">
-          <nav ref={navRef} className="dir-member-nav no-print" aria-label="On this page">
+          <nav ref={navRef} className="dir-member-nav no-print" aria-label="On this page" aria-busy={!menuReady}>
             {sections.map(({ id, label, Icon }) => (
               <a key={id} href={`#${id}`} aria-current={here === id ? 'location' : undefined} onClick={e => jump(e, id)}>
                 <Icon size={16} aria-hidden /> {label}
@@ -725,6 +733,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     )}
                     {next.notes && <div className="dir-member-hero-notes"><NotesText text={next.notes} /></div>}
                     <p className="dir-member-hero-timeoff">{timeOffBit(next)}</p>
+                    {/* The call's own page, in the app (#next-details). */}
+                    {!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link></p>}
                     {ORG.dayOfPhone && (
                       <p className="dir-member-hero-call">
                         <Phone size={14} aria-hidden /> Running late or can't make it on the day? Call {ORG.dayOfPhone.name}:{' '}

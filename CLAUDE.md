@@ -1741,7 +1741,13 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     leaves the last link working. The Write screen's `DAILY_MAIL_CAP` is
     `MAIL_LINE.broadcast`. Pinned in `memberMail.selfcheck.ts`,
     `passwordSetup.selfcheck.ts` (which also fails if any email is sent
-    without its place) and `officeCore.selfcheck.ts`. When asking is used up the office gets one email
+    without its place) and `officeCore.selfcheck.ts`. `memberMailCaps`,
+    `officeAlerts` and `contractMail` carry `expireAt` and are in `TTL_GROUPS`
+    (`scripts/aiso-console-settings.mjs`, item 10) with `mail`,
+    `memberMailQueue` and `to`; a new dated server-only collection joins that
+    list in the same change. (Dec 11: the AISO key was refused, 403, when
+    creating the `officeAlerts` and `contractMail` policies; they need the
+    Datastore index admin role or a hand step in the console.) When asking is used up the office gets one email
     that day (`alertOffice`), with no address in it. Every request answer
     leaves after `REQUEST_FLOOR_MS` (2.5 s, a budget of `REQUEST_WORST_OPS`
     round trips; one store transaction reads once): a new round trip on that
@@ -2072,6 +2078,10 @@ link itself is steps 3 and 4 below; step 5 is not built.
   the cap sends NOTHING, never half a roster), reply-to the real sender,
   `expireAt` 30 days on `mail`, 90 on the queue and its rows. Merge field:
   `{name}` only. `mail` stays denied to every client.
+  A broadcast's last line says who it went to (`audienceLine()` in
+  `functions/src/memberMail.ts`): all contracted players, the section by
+  name, or the call by `contractLabel()`. None on a message to one player.
+  Never merged. Pinned in `memberMail.selfcheck.ts`.
 - **Office threads.** ONE `threads/<personnelId>` per player, shared by all
   Owner/Directors (the Requests pattern: one inbox, not one per staff
   member). A player reads and writes only their own (`isMemberOf(pid)`: their
@@ -2271,7 +2281,9 @@ saves the copy first and deletes only after reading it back.
   deleted before their `passwordSetup`, `loginEvents`, `activityLog` and
   `directors` entry (`applyPlan`'s `deleteAccounts`), so a failed account
   delete keeps all of them for the next run; `auth/user-not-found` counts as
-  deleted.
+  deleted. Every Inactive player's `pushSubscriptions` records go when the
+  run removes their sign-in (read by `personnelId`, deleted after the
+  accounts and before the entries).
 - **Kept**: Contracted and Sub list players and their sign-ins, music, parts,
   events, chat links. Its `--selfcheck` pins all of it.
 

@@ -183,6 +183,7 @@ export function tempoMarking(bpm: number): string {
 
 /** "♩ = 132 · Allegro — nice steady beat!" */
 export function tempoLine(bpm: number, lang: Lang): string {
+  if (__ORG_PERSONNEL__) return ''; // a gesture's joke: NoteBurst shows nothing
   const head = `♩ = ${bpm} · ${tempoMarking(bpm)}`;
   return lang === 'es'
     ? `${head} — ¡buen pulso! 🥁`
@@ -393,10 +394,8 @@ export function allClearExtraLine(lang: Lang, today: Date = new Date()): string 
   return say(ALL_CLEAR_EXTRAS[dayOfYear(today) % ALL_CLEAR_EXTRAS.length], lang);
 }
 
-// The calendar's hidden gestures (#easter-eggs) say nothing on a personnel
-// build: an orchestra's players get no jokes from a long press or a double tap.
 export function emptyDayHoldLine(dateLabel: string, lang: Lang): string {
-  if (__ORG_PERSONNEL__) return '';
+  if (__ORG_PERSONNEL__) return ''; // a gesture's joke: NoteBurst shows nothing
   return lang === 'es'
     ? `Tacet el ${dateLabel}. Úsalo bien.`
     : `Tacet on ${dateLabel}. Use it wisely.`;
@@ -416,6 +415,7 @@ export function ensembleMood(name: string): string {
 }
 
 export function ensembleMoodLine(name: string, lang: Lang): string {
+  if (__ORG_PERSONNEL__) return ''; // a gesture's joke: NoteBurst shows nothing
   const mood = ensembleMood(name);
   return lang === 'es'
     ? `${name}: ${mood}. (La sala ya lo sabe.)`
@@ -423,7 +423,7 @@ export function ensembleMoodLine(name: string, lang: Lang): string {
 }
 
 export function daCapoTodayLine(lang: Lang): string {
-  if (__ORG_PERSONNEL__) return '';
+  if (__ORG_PERSONNEL__) return ''; // a gesture's joke: NoteBurst shows nothing
   return say({
     en: 'Da capo al oggi. Back to today.',
     es: 'Da capo al oggi. De vuelta a hoy.',
@@ -433,6 +433,7 @@ export function daCapoTodayLine(lang: Lang): string {
 export const DYNAMICS = ['p', 'mf', 'ff'] as const;
 
 export function fermataHoldLine(lang: Lang): string {
+  if (__ORG_PERSONNEL__) return ''; // a gesture's joke: NoteBurst shows nothing
   return say({
     en: 'Hold… and release. 𝄐',
     es: 'Sostén… y suelta. 𝄐',
@@ -440,7 +441,7 @@ export function fermataHoldLine(lang: Lang): string {
 }
 
 export function codaFoundLine(lang: Lang): string {
-  if (__ORG_PERSONNEL__) return '';
+  if (__ORG_PERSONNEL__) return ''; // a gesture's joke: NoteBurst shows nothing
   return say({
     en: 'You found the coda. 🎼',
     es: 'Encontraste la coda. 🎼',
@@ -466,6 +467,7 @@ export function batonInHandLine(): string {
 }
 
 export function alreadyFfLine(lang: Lang): string {
+  if (__ORG_PERSONNEL__) return ''; // a gesture's joke: NoteBurst shows nothing
   return say({
     en: 'Already at ff. The hall can hear you.',
     es: 'Ya estás en ff. La sala te oye.',

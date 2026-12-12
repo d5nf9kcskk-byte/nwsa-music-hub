@@ -286,7 +286,8 @@ export function PublicHome() {
 
       {orderedEnsembles.length > 0 && (
         <>
-          <h2 className="pub-section-title">{t('home.ourEnsembles')}</h2>
+          {/* One ensemble is not "ensembles" (a personnel org is one orchestra). */}
+          <h2 className="pub-section-title">{__ORG_PERSONNEL__ && orderedEnsembles.length === 1 ? 'Our ensemble' : t('home.ourEnsembles')}</h2>
           <div className="pub-ens-btn-grid">
             {orderedEnsembles.map(en => (
               <Link key={en.id} to={`/ensemble/${en.id}`} className="pub-ens-btn" style={{ '--ens-color': ensembleColor(en) } as React.CSSProperties}>

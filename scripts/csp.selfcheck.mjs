@@ -258,6 +258,9 @@ if (readerShipped) {
   const NOT_HERE = /pub-program-(leadership|mission|partners|wordmark)|pub-lang-btn/;
   // The school's no-school days (its three August planning days, in order).
   const MDCPS_DAYS = /2026-08-10.{1,4}2026-08-11.{1,4}2026-08-12/;
+  // The school's hidden gesture jokes (whimsy.ts), and the event page's
+  // floating bar, which repeated the day sheet's button (PublicEvent.tsx).
+  const SCHOOL_JS = /Hold… and release\.|\(The hall already knows\.\)|\. Use it wisely\.|You found the coda\.|Da capo al oggi\. Back to today\.|nice steady beat!|Already at ff\. The hall can hear you\.|pub-event-actionbar/;
   const walk = d => readdirSync(d, { withFileTypes: true })
     .flatMap(e => (e.isDirectory() ? walk(new URL(`${e.name}/`, d)) : [new URL(e.name, d)]));
   for (const f of walk(dist(''))) {
@@ -273,6 +276,8 @@ if (readerShipped) {
     if (dead) fail(`${name} carries "${dead[0]}", a panel a personnel org has no server for`);
     const gone = /\.m?js$/.test(name) && text.match(NOT_HERE);
     if (gone) fail(`${name} carries "${gone[0]}": a personnel org's program has no cover and its pages no EN|ES switch`);
+    const school = /\.m?js$/.test(name) && text.match(SCHOOL_JS);
+    if (school) fail(`${name} carries "${school[0]}": a school gesture joke or the event page's second calendar button`);
     if (MDCPS_DAYS.test(text)) fail(`${name} carries the school's no-school calendar: a personnel build follows none (academicCalendars.ts)`);
   }
 }
