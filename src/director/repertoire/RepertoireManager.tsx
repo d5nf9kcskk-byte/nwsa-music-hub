@@ -16,10 +16,19 @@ import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
+import { createPortal } from 'react-dom';
+import { callsUsingPiece } from '../schedule/formGuards';
+import { partFileName } from '../member/partStore';
 
 declare const __ORG_PERSONNEL__: boolean;
 // Replace a posted part (#part-replace): personnel builds only, loaded when shown.
 const ReplacePart = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.ReplacePart }))) : null;
+// A posted part opens in the players' own reader (#parts-reader), never a new
+// tab: a Home Screen app can lose its way back from one. Its look comes with it.
+const loadReader = __ORG_PERSONNEL__
+  ? () => Promise.all([import('../member/PartReader'), import('../member/member.css')]).then(([m]) => m)
+  : null;
+const PartReader = loadReader ? lazy(loadReader) : null;
 
 interface Props {
   onClose: () => void;
@@ -526,7 +535,14 @@ function RepertoireForm({
   async function handleDelete() {
     if (!onDelete) return;
     setSaving(true);
-    await onDelete();
+    if (__ORG_PERSONNEL__) {
+      // A refused delete (#office-guards) says why, under the form.
+      try { await onDelete(); } catch (e) {
+        setSaving(false);
+        setSaveError(e instanceof Error && e.message ? e.message : 'Could not delete the piece. Try again.');
+        return;
+      }
+    } else await onDelete();
     onBack();
   }
 
@@ -777,33 +793,30 @@ function RepertoireForm({
 
           <div className="dir-form-section-label">Parts</div>
 
-          {/* Personnel builds: the posted parts, then, while any of the three
-              link fields below still holds a value, why to clear it. A piece
-              saved with no links folds the three fields behind "Add a link"
-              (a native <details>; personnelLook.css hides the .dir-part-link
-              fields after it until it is opened). */}
+          {/* Personnel builds: parts reach a player through Posted parts only,
+              each player their own (memberParts, behind the memberPart guard).
+              No link can be added to a piece. A piece saved with a link still
+              shows the three fields, with why to clear them, so the office can
+              take it off; nothing else is done with it. */}
           {__ORG_PERSONNEL__ ? <>
-            {piece?.memberParts?.length ? <PostedParts parts={piece.memberParts} /> : null}
+            {piece?.memberParts?.length ? <PostedParts parts={piece.memberParts} title={piece.title} /> : null}
             {partsSharedUrl || partsUrl || partsLinks.length ? (
               <div className="dir-signup-warn" role="alert">
-                Every player can open these links, whatever their chair. Clear them and keep parts in Posted parts, where each player gets only their own.
+                Players can open these links. Clear them and post parts through the Hub instead.
               </div>
             ) : null}
-            {piece?.partsSharedUrl || piece?.partsUrl || piece?.partsLinks?.length ? null : (
-              <details className="dir-part-links-toggle"><summary className="dir-link-btn">Add a link</summary></details>
-            )}
           </> : null}
-          <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
+          {__ORG_PERSONNEL__ && !(piece?.partsSharedUrl || piece?.partsUrl || piece?.partsLinks?.length) ? null : <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
             <label className="dir-label">Shared folder / all-parts link</label>
             <input className="dir-input" value={partsSharedUrl} onChange={e => setPartsSharedUrl(e.target.value)} placeholder="Google Drive folder or IMSLP parts page" inputMode="url" spellCheck={false} />
-          </div>
+          </div>}
 
-          <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
+          {__ORG_PERSONNEL__ && !(piece?.partsSharedUrl || piece?.partsUrl || piece?.partsLinks?.length) ? null : <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
             <label className="dir-label">Legacy single parts link</label>
             <input className="dir-input" value={partsUrl} onChange={e => setPartsUrl(e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'Optional. Use per-instrument links below instead.' : '(optional — use per-instrument links below instead)'} inputMode="url" spellCheck={false} />
-          </div>
+          </div>}
 
-          <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
+          {__ORG_PERSONNEL__ && !(piece?.partsSharedUrl || piece?.partsUrl || piece?.partsLinks?.length) ? null : <div className={__ORG_PERSONNEL__ ? 'dir-field dir-part-link' : 'dir-field'}>
             <div className="dir-label-row">
               <label className="dir-label">Per-instrument parts</label>
               <button className="dir-link-btn" onClick={addPartLink} type="button">+ Add</button>
@@ -835,7 +848,7 @@ function RepertoireForm({
                 ))}
               </div>
             )}
-          </div>
+          </div>}
 
           <div className="dir-field">
             <label className="dir-label">{__ORG_PERSONNEL__ ? 'Notes for players' : 'Director notes'}</label>
@@ -938,8 +951,8 @@ function RepertoireForm({
             confirmDelete ? (
               <div style={__ORG_PERSONNEL__ ? { display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' } : { display: 'flex', gap: 8, marginTop: 8 }}>
                 {__ORG_PERSONNEL__ ? <>
-                  <div className="dir-field-hint" role="alert" style={{ flexBasis: '100%', margin: 0 }}>{deleteWarning(piece)}</div>
-                  <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>Confirm Delete</button>
+                  <div className="dir-field-hint" role="alert" style={{ flexBasis: '100%', margin: 0 }}>{deleteWarning(piece, callsUsingPiece(piece, events))}</div>
+                  {callsUsingPiece(piece, events).length ? null : <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>Confirm Delete</button>}
                 </> : <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>Confirm Delete</button>}
                 <button className="dir-btn dir-btn-ghost" onClick={() => setConfirmDelete(false)}>Cancel</button>
               </div>
@@ -984,30 +997,37 @@ function inProgramOrder(ps: RepertoirePiece[], c: CalendarEvent): RepertoirePiec
   return [...ps].sort((a, b) => at(a) - at(b));
 }
 
-/** What deleting a piece leaves behind, said before it happens. */
-function deleteWarning(piece: RepertoirePiece): string {
+/** Personnel builds (#office-guards): a piece on any call, past ones
+ *  included, is not deleted; the sentence says where it is. Otherwise what
+ *  deleting it leaves behind. Its posted part files stay in Storage on
+ *  purpose: only staff can read them, and the parts upload owns them. */
+function deleteWarning(piece: RepertoirePiece, calls: CalendarEvent[]): string {
+  if (calls.length) {
+    const named = calls.slice(0, 3).map(c => `${c.title || c.type}, ${parseDate(c.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`);
+    const more = calls.length > 3 ? ` and ${calls.length - 3} more` : '';
+    return `This piece is on ${named.join('; ')}${more}. Take it off ${calls.length === 1 ? 'that program' : 'those programs'} first, then delete it.`;
+  }
   const parts = piece.memberParts?.length ?? 0;
   return parts
-    ? `Delete this piece? Players lose its ${parts} posted parts on every concert. The part files themselves are not deleted.`
-    : 'Delete this piece? Players stop seeing it on every concert it is on.';
+    ? `Delete this piece? It is on no call, so no player sees it. Its ${parts} posted part files are not deleted.`
+    : 'Delete this piece? It is on no call, so no player sees it.';
 }
 
 /** Personnel builds only (rendered under __ORG_PERSONNEL__; the school's build
  *  drops it). The parts the Bottega ingest posted (members/parts/<pieceId>/), score first.
  *  Read-only: the ingest is the only writer. Staff may read them (storage.rules). */
-function PostedParts({ parts }: { parts: NonNullable<RepertoirePiece['memberParts']> }) {
+function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['memberParts']>; title: string }) {
   const [err, setErr] = useState('');
-  async function open(path: string) {
+  const [reading, setReading] = useState<{ bytes: Uint8Array; label: string; opener: HTMLElement } | null>(null);
+  async function open(path: string, label: string, opener: HTMLElement) {
     setErr('');
-    // Open the tab inside the click, or Safari blocks it after the await.
-    const win = window.open('', '_blank');
     try {
-      if (!storage) throw new Error('no storage');
-      const blob = await getBlob(storageRef(storage, path));
-      const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
-      (win ?? window).location.replace(url);
+      if (!storage || !loadReader) throw new Error('no storage');
+      // The reader's code loads with the part, so a failure says so here
+      // rather than on a crash screen.
+      const [blob] = await Promise.all([getBlob(storageRef(storage, path)), loadReader()]);
+      setReading({ bytes: new Uint8Array(await blob.arrayBuffer()), label, opener });
     } catch {
-      win?.close();
       setErr('Could not open that part. Check your connection and try again.');
     }
   }
@@ -1018,13 +1038,29 @@ function PostedParts({ parts }: { parts: NonNullable<RepertoirePiece['memberPart
       <ul className="dir-posted-parts">
         {sorted.map(p => (
           <li key={p.path}>
-            <button type="button" className="dir-link-btn" onClick={() => open(p.path)}>{p.label}</button>{' '}{__ORG_PERSONNEL__ && ReplacePart ? <Suspense fallback={null}><ReplacePart path={p.path} label={p.label} /></Suspense> : null}
+            <button type="button" className="dir-link-btn" onClick={e => { void open(p.path, p.label, e.currentTarget); }}>{p.label}</button>{' '}{__ORG_PERSONNEL__ && ReplacePart ? <Suspense fallback={null}><ReplacePart path={p.path} label={p.label} /></Suspense> : null}
           </li>
         ))}
       </ul>
       {err && <div className="dir-error" role="alert">{err}</div>}
+      {/* Over everything, from <body>: this list sits inside a drawer or the
+          piece page. The player sizes the reader's words use, set here. */}
+      {reading && PartReader ? createPortal(
+        <div style={{ '--m-13': '13px', '--m-15': '15px', '--m-22': '22px' } as React.CSSProperties}>
+          <Suspense fallback={null}>
+            <PartReader bytes={reading.bytes} title={`${title}: ${reading.label}`} fileName={partFileName(title, reading.label)} opener={reading.opener} onClose={() => setReading(null)} />
+          </Suspense>
+        </div>,
+        document.body,
+      ) : null}
     </div>
   );
+}
+
+/** Who passed the parts' proof check, in plain words (`partsProof`, written
+ *  by the parts upload). A value it does not know is shown as it is. */
+function proofWords(proof: string): string {
+  return ({ 'autopilot-sweep': 'checked by the parts sweep', 'waived-by-grant': 'waived by Grant', unrecorded: 'not recorded' } as Record<string, string>)[proof] ?? proof;
 }
 
 /** Personnel builds only (rendered under __ORG_PERSONNEL__; the school's build
@@ -1055,10 +1091,10 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
             <p className="dir-piece-byline">{concerts.map(c => `${c.title || c.type} · ${parseDate(c.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}`).join('; ')}</p>
           )}
           {piece.memberParts?.length
-            ? <PostedParts parts={piece.memberParts} />
+            ? <PostedParts parts={piece.memberParts} title={piece.title} />
             : <div className="dir-empty-inline">No parts posted yet.</div>}
-          {piece.partsLicence ? (
-            <p className="dir-piece-byline">License: {[piece.partsLicence.status, piece.partsLicence.credit].filter(Boolean).join(' · ')}</p>
+          {piece.partsLicence || piece.partsProof ? (
+            <p className="dir-piece-byline">License: {[piece.partsLicence?.status, piece.partsLicence?.credit, piece.partsProof && `proof ${proofWords(piece.partsProof)}`].filter(Boolean).join(' · ')}</p>
           ) : null}
         </div>
       </div>
