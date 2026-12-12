@@ -433,6 +433,7 @@ span.pm-fill { cursor: default; }
 .pc-block .dir-btn, .pm-addrow .dir-btn { flex: 0 0 auto; }
 .pm-sheet { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
 .pm-sheet-bad { color: var(--dir-absent); }
+.pm-sheet a.dir-tool-btn { text-decoration: none; } /* Open sheet looks like Change tab and Unlink beside it */
 .pm-sheet-form .dir-input { flex: 1 1 260px; min-width: 0; }
 .pm-sheet-form .dir-btn { flex: 0 0 auto; }
 .pm-sheet-form .pc-note, .pm-sheet-err { flex-basis: 100%; margin: 0; }

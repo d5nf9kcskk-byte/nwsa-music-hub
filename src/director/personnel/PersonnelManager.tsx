@@ -932,6 +932,8 @@ function SheetLink({ link, onLink, folded }: {
   // for QUIET_MS means it has gone quiet: said here between passes, in the pass's own words.
   const now = useMinuteTick();
   const quiet = status && !status.note.includes(QUIET_LEAD) ? quietWords(status.at, now, at) : '';
+  // Open sheet: the linked tab itself, built from the link doc (the workbook id and the tab's gid), in a new browser tab.
+  const sheetHref = link ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(link.spreadsheetId)}/edit${Number.isInteger(link.sheetId) ? `#gid=${link.sheetId}` : ''}` : '';
   if (link && !open) return (
     <div className={`pm-sheet${fold}`}>
       <span><b>Linked to a Google Sheet</b>{status?.tab ? ` (tab “${status.tab}”)` : ''}. {status ? <span className={status.ok ? '' : 'pm-sheet-bad'}>{status.ok ? '' : 'Problem: '}{when}: {status.note}{quiet}</span> : 'Waiting for the first sync.'}</span>
@@ -943,6 +945,7 @@ function SheetLink({ link, onLink, folded }: {
         </span>
       ) : (
         <>
+          <a className="dir-tool-btn" href={sheetHref} target="_blank" rel="noopener noreferrer" aria-label="Open sheet (opens in a new tab)">Open sheet</a>
           <button className="dir-tool-btn" onClick={() => setOpen(true)}>Change tab</button>
           <button className="dir-tool-btn" onClick={() => setUnlinking(true)}>Unlink</button>
         </>

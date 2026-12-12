@@ -93,6 +93,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Type a number to replace a count. Back to automatic puts the count back.',
     ],
   },
+  // Open the linked sheet (Dec 2026). Personnel orgs only, folded out of
+  // school builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-12-open-sheet',
+    personnel: true,
+    date: '2026-12-12',
+    title: 'Open the personnel sheet from the Hub',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Where Personnel says “Linked to a Google Sheet”, an Open sheet button beside Change tab and Unlink opens that sheet, on the linked tab, in a new browser tab.',
+    ],
+  }] : []),
   // Event form and piece guards (Dec 2026, #office-guards). Personnel orgs
   // only, folded out of school builds at build time.
   ...(__ORG_PERSONNEL__ ? [{

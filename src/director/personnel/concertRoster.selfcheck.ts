@@ -273,6 +273,14 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   'the Copied reset timer is kept in a ref and cleared when the form goes away');
   assert(!/\u2014/.test(form), 'no em dash in the sheet link form');
   assert(form.indexOf('pm-sheet-err') < form.indexOf('pm-sheet-steps'), 'a wrong address is said under the box, above the steps');
+  // Open sheet (Grant, 2026-12-12): beside Change tab and Unlink, the linked
+  // tab opens in a new browser tab, built from the link doc and nothing typed.
+  assert(mgr.includes("const sheetHref = link ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(link.spreadsheetId)}/edit${Number.isInteger(link.sheetId) ? `#gid=${link.sheetId}` : ''}` : '';"),
+    'Open sheet is built from the link doc: its workbook id and, when there is one, its tab gid');
+  const linked = mgr.slice(mgr.indexOf('if (link && !open) return ('), mgr.indexOf("if (!open) return <div className={`pm-sheet${fold}`}>"));
+  const opener = /<a className="dir-tool-btn" href=\{sheetHref\} target="_blank" rel="noopener noreferrer"[^>]*>Open sheet<\/a>/.exec(linked);
+  assert(opener && linked.indexOf('Change tab') > opener.index && linked.indexOf('>Unlink</button>', opener.index) > opener.index,
+    'Open sheet sits beside Change tab and Unlink and opens in a new tab with rel="noopener noreferrer"');
 }
 
 // Delete Person (Dec 2026): the office's only. Refused while any contract
