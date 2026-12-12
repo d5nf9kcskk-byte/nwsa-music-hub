@@ -88,14 +88,15 @@ for (const t of [Date.UTC(2026, 11, 11, 23, 59, 59), Date.UTC(2026, 11, 12, 0, 0
 assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 0 && mailLeft(300) === 0, 'left today is the broadcast line less the day\'s count, never below 0');
 {
   const view = src('./OfficeView.tsx'), hook = src('./useOffice.ts');
-  assert(/onSnapshot\(doc\(db, 'memberMailCaps', day\), snap => setLeft\(mailLeft\(snap\.get\('count'\)\)\)/.test(hook)
+  assert(/onSnapshot\(doc\(db, 'memberMailCaps', day\), snap => setGot\(\{ day, left: mailLeft\(snap\.get\('count'\)\) \}\)/.test(hook)
     && /if \(!db \|\| gate !== 'open'\) return;\s*return onSnapshot\(doc\(db, 'memberMailCaps'/.test(hook), 'the count is read live, for the office only');
+  assert(/const left = gate === 'open' && got\?\.day === day \? got\.left : null;/.test(hook), 'only this day\'s count is shown: yesterday\'s never gates a send');
   assert(/useState\(\(\) => mailCapDay\(Date\.now\(\)\)\)/.test(hook) && /setTimeout\(\(\) => setDay\(mailCapDay\(Date\.now\(\)\)\), DAY_MS - \(Date\.now\(\) % DAY_MS\) \+ 1000\)/.test(hook),
     'at UTC midnight the screen moves to the new day\'s count');
   assert(/\{left !== null && <><strong>\{left\} of \{DAILY_MAIL_CAP\} left today\.<\/strong> <\/>\}/.test(view), 'Write says "N of 175 left today"');
   assert(/const tooMany = picked && left !== null && reach\.send > left;/.test(view) && /reach\.send > 0 && !tooMany;/.test(view)
     && /\{tooMany && <p role="alert"/.test(view), 'Send is off, with the reason, for a message that needs more than are left');
-  // The read is AISO's alone, Owners and Admins only, and nobody writes it.
+  // The read is AISO's alone, isStaff() (owner or director) only, and nobody writes it.
   const aiso = src('../../../firestore.aiso.rules'), school = src('../../../firestore.rules');
   assert((aiso.match(/match \/memberMailCaps\//g) ?? []).length === 1
     && /match \/memberMailCaps\/\{day\} {2}\{ allow read: if isStaff\(\); allow write: if false; \}/.test(aiso) && !/memberMailCaps/.test(school),

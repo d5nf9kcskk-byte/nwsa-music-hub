@@ -140,7 +140,7 @@ for (const [who, c] of [['an assistant', staff.assistant], ['a teacher', staff.t
 }
 
 // ═══ The day's mail count (memberMailCaps): Write says how many are left ═══
-// AISO's rules only (scripts/gate-rules.mjs 9): Owners and Admins read it.
+// AISO's rules only (scripts/gate-rules.mjs 9): isStaff() (owner or director) reads it.
 // The school's rules have no such read, so there it is refused to everyone.
 const AISO_RULES = PROJECT.endsWith('-aiso');
 await adminDb.doc('memberMailCaps/2026-12-11').set({ count: 12, expireAt: new Date() });

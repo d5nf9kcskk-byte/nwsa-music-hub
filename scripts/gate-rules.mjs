@@ -167,7 +167,7 @@ const firestoreRoles = [
     match /pushSubscriptions/{subId} {
       allow read: if false;
       allow create: if pushMemberSub(subId) || pushStaffSub(subId) || pushFamilySub(subId);`, 1],
-  // 9. the day's mail count (#messages): Owners and Admins read it, so Write
+  // 9. the day's mail count (#messages): isStaff() (owner or director) reads it, so Write
   //    to players says how many emails are left today. A number and a date;
   //    only the functions write it. AISO only: the school sends no player mail.
   [`    match /mail/{doc}            { allow read, write: if false; }

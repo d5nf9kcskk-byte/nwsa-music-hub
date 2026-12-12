@@ -142,6 +142,24 @@ pins.push(
   ['Contra Bsn', [me('Contrabassoon')], [me('Bassoon', 1), me('Bass', 1)]],
   ['B. Cl.', [], [me('Clarinet', 1), me('Bass', 1), me('Bass Clarinet')]],
   ['A. Fl.', [], [me('Flute', 1), me('Alto Flute')]],
+  ['E. Hn.', [], [me('Horn', 1), me('English Horn')]],
+  ['Eng. Hn.', [me('English Horn')], [me('Horn', 1)]],
+  // A piccolo is not a flute, and a piccolo trumpet is no trumpet's or piccolo's.
+  ['Picc', [me('Piccolo'), me('Flute', 3, 'Piccolo')], [me('Flute', 1), me('Trumpet', 1)]],
+  ['Picc Fl', [me('Piccolo')], [me('Flute', 1), me('Trumpet', 1)]],
+  ['Picc. Fl.', [me('Piccolo')], [me('Flute', 1), me('Trumpet', 1)]],
+  ['Piccolo Flute', [me('Piccolo')], [me('Flute', 1), me('Trumpet', 1)]],
+  ['Picc Tpt', [me('Piccolo Trumpet')], [me('Flute', 1), me('Trumpet', 1), me('Piccolo')]],
+  ['Picc. Tpt.', [me('Piccolo Trumpet')], [me('Flute', 1), me('Trumpet', 1), me('Piccolo')]],
+  // An alto clarinet is its own instrument, as an alto flute is (PAIRED); an alto
+  // sax is an alto saxophonist's, never a tenor's.
+  ['Alto Cl', [me('Alto Clarinet'), me('Clarinet', 3, 'Alto Clarinet')], [me('Clarinet', 1), me('Bass Clarinet'), me('Alto Flute')]],
+  ['Alto Clarinet', [me('Alto Clarinet')], [me('Clarinet', 1)]],
+  ['Clarinet 1', [me('Clarinet', 1)], [me('Alto Clarinet')]],
+  ['Alto Fl', [me('Alto Flute')], [me('Flute', 1)]],
+  ['Alto Sax', [me('Saxophone', 1, 'Alto Saxophone')], [me('Tenor Saxophone', 1), me('Clarinet', 1), me('Alto Flute')]],
+  // A key is no instrument (#288): "Eb Cl" is a clarinet's, as "Clarinet in Eb" is.
+  ['Eb Cl', [me('Clarinet', 1)], [me('Bass Clarinet'), me('Alto Clarinet')]],
 );
 for (const [label, yes, no] of pins) {
   for (const who of yes) check(mine(label, who), `"${label}" is the ${who.section || who.instrument} (${who.instrument ?? '-'}, seat ${who.seat ?? '-'})'s`);

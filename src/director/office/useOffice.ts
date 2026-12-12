@@ -148,12 +148,12 @@ export function useBroadcasts() {
 }
 
 const DAY_MS = 86_400_000;
-/** Emails Write may still send today: the day's ONE count, read live (Owners
- *  and Admins only, firestore.aiso.rules). null until it answers, or if it cannot. */
+/** Emails Write may still send today: the day's ONE count, read live (isStaff(),
+ *  owner or director, firestore.aiso.rules). null until it answers, or if it cannot. */
 export function useMailLeft(): number | null {
   const gate = usePersonnelGate();
   const [day, setDay] = useState(() => mailCapDay(Date.now()));
-  const [left, setLeft] = useState<number | null>(null);
+  const [got, setGot] = useState<{ day: string; left: number } | null>(null);
   useEffect(() => {
     // The count starts again at UTC midnight (7 PM in Atlanta): read the new day's then.
     const t = window.setTimeout(() => setDay(mailCapDay(Date.now())), DAY_MS - (Date.now() % DAY_MS) + 1000);
@@ -161,8 +161,10 @@ export function useMailLeft(): number | null {
   }, [day]);
   useEffect(() => {
     if (!db || gate !== 'open') return;
-    return onSnapshot(doc(db, 'memberMailCaps', day), snap => setLeft(mailLeft(snap.get('count'))), () => setLeft(null));
+    return onSnapshot(doc(db, 'memberMailCaps', day), snap => setGot({ day, left: mailLeft(snap.get('count')) }), () => setGot(null));
   }, [gate, day]);
+  // Only this day's answer counts: yesterday's count never gates today's send.
+  const left = gate === 'open' && got?.day === day ? got.left : null;
   return fixtures ? mailLeft(12) : left;
 }
 
