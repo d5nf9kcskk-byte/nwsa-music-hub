@@ -834,7 +834,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/\{__ORG_PERSONNEL__ && orderedEnsembles\.length === 1 \? 'Our ensemble' : t\('home\.ourEnsembles'\)\}/.test(pub('PublicHome.tsx')),
     'Home says "Our ensemble" to an orchestra with one');
   const ann = pub('PublicAnnouncements.tsx');
-  check(/<PubEnsembleSelect ensembles=\{orderedEns\} value=\{filter\} onChange=\{setFilter\} allLabel=\{__ORG_PERSONNEL__ \? 'All posts' : undefined\} /.test(ann)
+  // A gated spread, not allLabel={... : undefined}: the school build would
+  // carry allLabel:void 0 and stop being byte-identical.
+  check(/<PubEnsembleSelect ensembles=\{orderedEns\} value=\{filter\} onChange=\{setFilter\} [^>]*\{\.\.\.\(__ORG_PERSONNEL__ \? \{ allLabel: 'All posts' \} : \{\}\)\} \/>/.test(ann)
     && (ann.match(/<PubEnsembleSelect /g) ?? []).length === 1
     && /onClick=\{__ORG_PERSONNEL__ \? undefined : onMegaTap\}/.test(ann),
     'the announcements filter starts with "All posts" on a personnel build, and its title has no tap joke');
