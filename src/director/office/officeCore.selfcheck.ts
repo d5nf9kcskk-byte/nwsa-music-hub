@@ -4,8 +4,8 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  DAILY_MAIL_CAP, STALE_MS, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
-  sectionSlug, settleSend, linkOk, staffUnread, tally, type ThreadSummary,
+  DAILY_MAIL_CAP, STALE_MS, askedAlready, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
+  lapsedWord, sectionSlug, settleSend, linkOk, staffUnread, tally, type ThreadSummary,
 } from './officeCore.ts';
 import { MAIL_LINE, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
 
@@ -106,11 +106,35 @@ assert(/if \(hasTaxId\(note\)\)/.test(src('../requests/MemberRequestsView.tsx'))
 }
 
 // An answered request is a record: neither the rules nor the hook delete one.
+// While it waits, the office may remove it and the player may withdraw their own.
 {
   const rules = src('../../../firestore.rules');
   const block = rules.slice(rules.indexOf('match /memberRequests/{doc}'), rules.indexOf('function memberRequestOk'));
-  assert(/allow delete: if isStaff\(\) && resource\.data\.status == 'pending';/.test(block), 'the rules delete only a waiting request');
-  assert(/async function remove\(r: MemberRequest\) \{\s*if \(r\.status !== 'pending'\) return;/.test(src('../hooks/useMemberRequests.ts')), 'the hook deletes only a waiting request');
+  assert((block.match(/allow delete/g) ?? []).length === 1
+    && /allow delete: if resource\.data\.status == 'pending' && \(isStaff\(\) \|\| isMemberOf\(resource\.data\.personnelId\)\);/.test(block),
+    'the rules delete only a waiting request: the office\'s, or the player\'s own');
+  const hook = src('../hooks/useMemberRequests.ts');
+  assert(/async function remove\(r: MemberRequest\) \{\s*if \(r\.status !== 'pending'\) return;/.test(hook), 'the hook deletes only a waiting request');
+  assert(/async function withdraw\(r: MemberRequest, [^{]*\): Promise<SendResult> \{\s*if \(r\.status !== 'pending'\) return 'refused';/.test(hook), 'a player withdraws only a waiting request');
+  const page = src('../member/MemberRequests.tsx');
+  assert(/\{r\.status === 'pending' && !preview && \(\s*<button [^>]*onClick=\{\(\) => void takeBack\(r\)\}>Withdraw<\/button>/.test(page)
+    && /if \(!window\.confirm\(`Withdraw your request/.test(page), 'Withdraw shows on a waiting request only, never in the Player view, and asks first');
+  assert(/if \(askedAlready\(requests, kind, chosen\.id\)\) \{ setSent\(kind === 'timeOff' \? 'dupCall' : 'dupPiece'\); return; \}/.test(page),
+    'a second request for what already waits is refused before it is sent');
+}
+{
+  const asks = [
+    { kind: 'timeOff', status: 'pending', eventId: 'e1' },
+    { kind: 'timeOff', status: 'declined', eventId: 'e2' },
+    { kind: 'part', status: 'pending', pieceId: 'p1' },
+  ];
+  assert(askedAlready(asks, 'timeOff', 'e1') && askedAlready(asks, 'part', 'p1'), 'a request still waiting for the same call or piece is a second ask');
+  assert(!askedAlready(asks, 'timeOff', 'e2') && !askedAlready(asks, 'timeOff', 'e3') && !askedAlready(asks, 'part', 'e1') && !askedAlready(asks, 'timeOff', 'p1'),
+    'an answered request, another call, or the other kind is not');
+  assert(lapsedWord(null, false) === 'No answer (the call was cancelled)' && lapsedWord({ status: 'Cancelled' }, false) === 'No answer (the call was cancelled)',
+    'a waiting request on a call that is gone or cancelled says so');
+  assert(lapsedWord({ status: 'Scheduled' }, true) === 'No answer (the call is over)' && lapsedWord({}, false) === '',
+    'one on a call that is over says so; one on a call still to come stays Waiting');
 }
 
 // Answering a request stays ONE batch: the answer, the Excused mark and the thread line.

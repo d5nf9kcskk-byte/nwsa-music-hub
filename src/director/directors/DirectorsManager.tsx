@@ -439,7 +439,7 @@ function ActivityHistory() {
           <div className="dir-loc-info">
             <div className="dir-loc-name">{activityLabel(ev)}</div>
             <div className="dir-ens-sub">
-              {ev.name || ev.email} · {ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ev.role : ev.role)}
+              {ev.name || ev.email} · {ROLE_LABEL[ev.role] ?? (__ORG_PERSONNEL__ ? SCOPED_ROLE_LABEL[ev.role as ScopedRole] ?? ((ev.role as string) === 'member' ? 'Player' : ev.role) : ev.role)}
             </div>
           </div>
           <span className="dir-ens-sub" style={{ whiteSpace: 'nowrap', flexShrink: 0 }}>{fmtLoginTime(ev.at)}</span>

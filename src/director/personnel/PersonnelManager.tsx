@@ -98,10 +98,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const { events, loading: eventsLoading } = useEvents();
   const { pieces } = useRepertoire();
   const live = { ...usePersonnel(), ...usePersonnelContacts(), ...useContracts(), ...usePayments() };
-  const { loading, deletePersonnel, signContract, countersignContract, setContractNotes } = live;
+  const { loading, deletePersonnel, setContractNotes } = live;
   const {
     personnel, addPersonnel, updatePersonnel, contacts, savePersonnelContact: saveRaw,
-    contracts, addContract, updateContract, voidContract, deleteContract,
+    contracts, addContract, updateContract, signContract, countersignContract, voidContract, deleteContract,
     payments, addPayment, deletePayment,
   } = useFixtureWrites(live);
   /** Every contact write here: typing an email settles one the sheet has waiting (#sheet-email).
@@ -1004,7 +1004,9 @@ async function markSent(list: Contract[], events: CalendarEvent[], office: boole
   await trackWrite(going.length === 1 ? 'Contract sent' : 'Contracts sent', () => {
     const b = writeBatch(dbRef);
     for (const c of going) {
-      b.update(doc(dbRef, 'contracts', c.id), { status: 'Sent', updatedAt: at, updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole() });
+      // The step from Draft carries when and by whom it was sent (#contract-steps).
+      b.update(doc(dbRef, 'contracts', c.id), { status: 'Sent', updatedAt: at, updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole(),
+        ...(c.status === 'Draft' ? { sentAt: at, sentBy: currentDirectorName() } : {}) });
       if (email && c.personnelId && c.status === 'Draft') {
         b.set(doc(collection(dbRef, 'threads', c.personnelId, 'messages')), {
           from: 'staff', text: contractReadyLine(contractLabel(c as unknown as Record<string, unknown>, events)).slice(0, 2000),
@@ -1013,5 +1015,5 @@ async function markSent(list: Contract[], events: CalendarEvent[], office: boole
       }
     }
     return b.commit();
-  });
+  }, true);
 }

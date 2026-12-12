@@ -5,7 +5,7 @@ import {
 import { db } from '../firebase';
 import { watchCollection } from '../../shared/watchCollection';
 import { offerUndo, trackWrite, reportWriteError } from '../writeStatus';
-import { currentDirectorName, currentDirectorRole } from '../currentDirector';
+import { currentDirectorEmail, currentDirectorName, currentDirectorRole } from '../currentDirector';
 import type { Contract } from '../types';
 import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
@@ -25,6 +25,13 @@ import { FIXTURE_CONTRACTS } from './fixturesAdult';
  *   Void                  — terminal. Only the note may change.
  *   delete                — Draft only. Everything past Draft was
  *                           communicated and is a record: void it instead.
+ *                           A Sent contract never goes back to Draft.
+ *
+ * Each step is stamped once when it is taken (#contract-steps): who drafted
+ * it, when it was sent and voided and by whom, and the sign-in address that
+ * recorded a signature, which the rules require on that step. Personnel
+ * builds only: `__ORG_PERSONNEL__` folds each to the bare stamps in the
+ * school's build, whose bundle carries this hook unchanged.
  *
  * This hook is shaped so it cannot produce a write those rules reject: the
  * free-form updateContract refuses anything past Sent, and the only doors
@@ -34,7 +41,14 @@ import { FIXTURE_CONTRACTS } from './fixturesAdult';
  * catches line-item amounts too, which rules can't reach inside a list.
  */
 
+declare const __ORG_PERSONNEL__: boolean;
+
 const EDITABLE: Contract['status'][] = ['Draft', 'Sent'];
+
+/** A contract write the rules refuse came from a copy of the Hub older than
+ *  the rules: the tray says to reload, never Retry (personnel builds; the
+ *  school has no contracts). */
+const REFUSED_RELOADS = __ORG_PERSONNEL__;
 
 /** Reject fractional cents before Firestore does (or, for line items, where it can't). */
 function wholeCents(data: Partial<Contract>): boolean {
@@ -82,8 +96,8 @@ export function useContracts() {
       return;
     }
     const dbRef = db;
-    const payload = { ...data, createdAt: Date.now(), ...stamps() };
-    const ref = await trackWrite('Contract', () => addDoc(collection(dbRef, 'contracts'), payload));
+    const payload = { ...data, createdAt: Date.now(), ...(__ORG_PERSONNEL__ ? { ...stamps(), createdBy: currentDirectorName() } : stamps()) };
+    const ref = await trackWrite('Contract', () => addDoc(collection(dbRef, 'contracts'), payload), REFUSED_RELOADS);
     return ref?.id;
   }
 
@@ -111,7 +125,13 @@ export function useContracts() {
     }
     const dbRef = db;
     const s = stamps();
-    await trackWrite('Contract update', () => updateDoc(doc(dbRef, 'contracts', id), { ...data, ...s, ...(opts.quiet ? { mailQuietAt: s.updatedAt } : {}) }));
+    await trackWrite('Contract update', () => updateDoc(doc(dbRef, 'contracts', id), {
+      ...data,
+      ...s,
+      ...(__ORG_PERSONNEL__ && data.status === 'Sent' && cur.status !== 'Sent'
+        ? { sentAt: Date.now(), sentBy: currentDirectorName() } : {}),
+      ...(opts.quiet ? { mailQuietAt: s.updatedAt } : {}),
+    }), REFUSED_RELOADS);
   }
 
   /**
@@ -129,8 +149,9 @@ export function useContracts() {
     }
     const dbRef = db;
     await trackWrite('Contract signature', () => updateDoc(doc(dbRef, 'contracts', id), {
-      signature, signedAt: Date.now(), status: 'Signed', ...stamps(),
-    }));
+      signature, signedAt: Date.now(), status: 'Signed',
+      ...(__ORG_PERSONNEL__ ? { ...stamps(), recordedBy: currentDirectorEmail() } : stamps()),
+    }), REFUSED_RELOADS);
   }
 
   /** Countersign for the organization: Signed → Countersigned. */
@@ -144,7 +165,7 @@ export function useContracts() {
     const dbRef = db;
     await trackWrite('Contract countersign', () => updateDoc(doc(dbRef, 'contracts', id), {
       status: 'Countersigned', countersignedBy: currentDirectorName(), countersignedAt: Date.now(), ...stamps(),
-    }));
+    }), REFUSED_RELOADS);
   }
 
   /** Void from any state. Terminal — the record stays; there is no un-void. */
@@ -154,15 +175,16 @@ export function useContracts() {
     if (!cur || cur.status === 'Void') return;
     const dbRef = db;
     await trackWrite('Contract void', () => updateDoc(doc(dbRef, 'contracts', id), {
-      status: 'Void', ...stamps(),
-    }));
+      status: 'Void',
+      ...(__ORG_PERSONNEL__ ? { ...stamps(), voidedAt: Date.now(), voidedBy: currentDirectorName() } : stamps()),
+    }), REFUSED_RELOADS);
   }
 
   /** The internal note — the one field editable in every state, Void included. */
   async function setContractNotes(id: string, notes: string) {
     if (!db) return;
     const dbRef = db;
-    await trackWrite('Contract note', () => updateDoc(doc(dbRef, 'contracts', id), { notes, ...stamps() }));
+    await trackWrite('Contract note', () => updateDoc(doc(dbRef, 'contracts', id), { notes, ...stamps() }), REFUSED_RELOADS);
   }
 
   /** Draft only — rules deny deleting anything that was ever communicated. */
@@ -173,7 +195,10 @@ export function useContracts() {
       reportWriteError('Only a draft can be deleted — void it instead');
       return;
     }
-    await deleteDoc(doc(db, 'contracts', id));
+    const dbRef = db;
+    let deleted = false;
+    await trackWrite('Contract delete', () => deleteDoc(doc(dbRef, 'contracts', id)).then(() => { deleted = true; }), REFUSED_RELOADS);
+    if (!deleted) return;
     const { id: _id, ...data } = gone;
     void _id;
     offerUndo('contracts', id, data, `Deleted draft contract — restore?`);

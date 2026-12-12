@@ -7,7 +7,7 @@
  *     --config firebase.emulators.aiso.json --only auth,firestore,storage \
  *     --project demo-aiso-roles "node scripts/aiso-roles.emulator-check.mjs"
  *
- * Personnel: the paid roster, contacts, contracts, pay and roll; never the
+ * Personnel: the paid roster, contacts, contracts (and their steps), pay and roll; never the
  * repertoire or the parts. Librarian: repertoire, a concert's piece links and
  * the posted parts; never pay or contact details. Neither may raise its own
  * role. An Admin (stored 'director') keeps everything, and a player still
@@ -66,6 +66,8 @@ await adminDb.doc('personnel/p2').set({ name: 'Lee Example', status: 'Contracted
 await adminDb.doc('personnelContacts/p1').set({ email: 'sam@example.test', payMethod: 'zelle', payHandle: '555-010-0100' });
 await adminDb.doc('payments/pay1').set({ contractId: 'c1', personnelId: 'p1', amountCents: 10000, paidOn: '2027-01-03', method: 'zelle' });
 await adminDb.doc('contracts/c1').set({ personnelId: 'p1', personnelName: 'Sam Example', category: 'chair', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Draft' });
+await adminDb.doc('contracts/c3').set({ personnelId: 'p1', personnelName: 'Sam Example', category: 'chair', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Signed', signature: 'Sam Example', signedAt: 1 });
+await adminDb.doc('contracts/c2').set({ personnelId: 'p2', personnelName: 'Lee Example', category: 'chair', baseRateCents: 10000, baseRateBasis: 'flat', status: 'Draft' });
 await adminDb.doc('events/e1').set({ title: 'New Year Concert', type: 'Concert', date: '2027-01-03', pieceIds: [] });
 await adminDb.doc('repertoire/r1').set({ title: 'Demo Overture' });
 await getAdminStorage(admin).bucket(BUCKET).file('members/parts/r1/Flute 1.pdf').save('%PDF-1.4');
@@ -135,14 +137,24 @@ await expect('librarian uploads a part (the ingest is the only writer)', 'deny',
 await expect('personnel reads a contact doc', 'allow', get('personnel', 'personnelContacts/p1'));
 await expect('personnel edits payHandle', 'allow', set('personnel', 'personnelContacts/p1', { payMethod: 'venmo', payHandle: '@sam-example' }));
 await expect('personnel lists payments', 'allow', list('personnel', 'payments'));
-await expect('personnel records a payment, with its record', 'allow', payWithRecord('personnel', 'pay2', { contractId: 'c1', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
+await expect('personnel cannot record a payment on a draft', 'deny', payWithRecord('personnel', 'pay4', { contractId: 'c2', personnelId: 'p2', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
+await expect('personnel records a payment, with its record', 'allow', payWithRecord('personnel', 'pay2', { contractId: 'c3', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
 await expect('personnel reads the payment records', 'allow', get('personnel', 'paymentLog/L-pay2'));
 await expect('librarian reads the payment records', 'deny', get('librarian', 'paymentLog/L-pay2'));
-await expect('librarian records a payment, with its record', 'deny', payWithRecord('librarian', 'pay3', { contractId: 'c1', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
+await expect('librarian records a payment, with its record', 'deny', payWithRecord('librarian', 'pay3', { contractId: 'c3', personnelId: 'p1', amountCents: 5000, paidOn: '2027-01-04', method: 'check' }));
 await expect('player reads the payment records', 'deny', get('player', 'paymentLog/L-pay2'));
 await expect('personnel edits the roster', 'allow', set('personnel', 'personnel/p1', { name: 'Sam Example', status: 'Contracted', seat: '2' }));
 await expect('personnel reads a contract', 'allow', get('personnel', 'contracts/c1'));
 await expect('personnel takes roll', 'allow', set('personnel', 'serviceAttendance/e1__p1', { personnelId: 'p1', eventId: 'e1', status: 'Late' }));
+// A contract's steps (#contract-steps), as the personnel manager takes them.
+await expect('personnel marks a draft sent', 'allow', set('personnel', 'contracts/c1', { status: 'Sent', sentAt: now, sentBy: 'personnel' }));
+await expect('personnel cannot take it back to Draft', 'deny', set('personnel', 'contracts/c1', { status: 'Draft' }));
+await expect('personnel cannot record a signature as someone else', 'deny', set('personnel', 'contracts/c1', { status: 'Signed', signature: 'Sam Example', signedAt: now, recordedBy: 'admin@orchestra.test' }));
+await expect('personnel records a signature under their own address', 'allow', set('personnel', 'contracts/c1', { status: 'Signed', signature: 'Sam Example', signedAt: now, recordedBy: 'personnel@orchestra.test' }));
+await expect('personnel countersigns', 'allow', set('personnel', 'contracts/c1', { status: 'Countersigned', countersignedBy: 'personnel', countersignedAt: now }));
+await expect('personnel cannot take it back to Signed', 'deny', set('personnel', 'contracts/c1', { status: 'Signed' }));
+await expect('personnel voids it', 'allow', set('personnel', 'contracts/c1', { status: 'Void', voidedAt: now, voidedBy: 'personnel' }));
+await expect('librarian cannot mark a contract sent', 'deny', set('librarian', 'contracts/c2', { status: 'Sent' }));
 // ── Personnel: not the music ──
 await expect('personnel edits a piece', 'deny', set('personnel', 'repertoire/r1', { title: 'x' }));
 await expect('personnel adds a piece', 'deny', set('personnel', 'repertoire/r3', { title: 'x' }));
