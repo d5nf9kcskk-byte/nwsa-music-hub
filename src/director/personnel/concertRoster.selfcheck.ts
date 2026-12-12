@@ -14,6 +14,7 @@ import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
 import { nextConcert } from './personnelOrder.ts';
 import type { CalendarEvent, Contract, Personnel } from '../types.ts';
+import { readFileSync } from 'node:fs';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -237,6 +238,29 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
     'names the concert it came from, with its principals and chairs unchanged: the rules take them in one write only because that concert holds them');
   assert(patch.sections[0].needed === 2 && patch.principals[0].personnelId === 'a' && patch.chairs[0].seat === 2, 'chairs needed, principals and concert chairs come across as they were');
   assert(patch.partHolders.length === 1 && patch.partHolders[0].pieceId === 'kept', 'a part change comes across only for a piece the new concert plays');
+}
+
+// "Link the personnel sheet" (#sheet-link-help): the address to share the
+// sheet with is org config, shown with a Copy button, the same address the
+// setup guide gives; the help is short numbered steps with no em dash.
+{
+  const aiso = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8'));
+  const guide = readFileSync(new URL('../../../docs/aiso-setup.md', import.meta.url), 'utf8');
+  assert(/^[a-z0-9-]+@[a-z0-9-]+\.gserviceaccount\.com$/.test(aiso.sheetShareWith ?? '') && guide.includes(`\`${aiso.sheetShareWith}\``),
+    `AISO's sheetShareWith is a service account and the one docs/aiso-setup.md gives: ${aiso.sheetShareWith}`);
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  const form = mgr.slice(mgr.indexOf('<form className="pm-sheet pm-sheet-form"'), mgr.indexOf('</form>', mgr.indexOf('<form className="pm-sheet pm-sheet-form"')));
+  const steps = form.slice(form.indexOf('<ol className="pc-note pm-sheet-steps">'), form.indexOf('</ol>'));
+  const items = (steps.match(/<li>/g) ?? []).length;
+  assert(steps.length > 0 && items >= 3 && items <= 4, `the help is 3 or 4 numbered steps, got ${items}`);
+  assert(/const shareWith = ORG\.sheetShareWith;/.test(mgr) && /<code className="pm-sheet-addr">\{shareWith\}<\/code>/.test(steps)
+    && /navigator\.clipboard\?\.writeText\(shareWith\)/.test(mgr) && /onClick=\{copyShareWith\}>\{copied \? 'Copied' : 'Copy'\}<\/button>/.test(steps),
+  'step 1 shows the address from org config with a Copy button');
+  assert(/useEffect\(\(\) => \(\) => clearTimeout\(copiedTimer\.current\), \[\]\);/.test(mgr)
+    && /copiedTimer\.current = setTimeout\(\(\) => setCopied\(false\), 1500\);/.test(mgr) && !/setTimeout\(\(\) => setCopied\(false\), 1500\); \}/.test(mgr),
+  'the Copied reset timer is kept in a ref and cleared when the form goes away');
+  assert(!/\u2014/.test(form), 'no em dash in the sheet link form');
+  assert(form.indexOf('pm-sheet-err') < form.indexOf('pm-sheet-steps'), 'a wrong address is said under the box, above the steps');
 }
 
 console.log('concertRoster self-check: all pass');
