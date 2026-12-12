@@ -263,6 +263,29 @@ for (const file of readdirSync(new URL('../../config/orgs/', import.meta.url))) 
 }
 assert.ok(hub2Checked > 0, 'no org has a Hub 2.0 look — its readability was not checked');
 
+// 5b. The "All" tag on an announcement (public.css) is the muted grey as a
+//     FILL, and in dark its ink is the page's own background. Every grey the
+//     tag can take in dark (stock, the look's, and the glass's darker mix of
+//     it) must carry every page a student can be on: the stock page, the
+//     look's, each tint and each season.
+{
+  assert.match(light, /:root\[data-pub-theme='dark'\] \.pub-announce-tag-all \{ color: var\(--pub-bg\); \}/,
+    'the dark "All" tag takes the page background as its ink');
+  const glass = read('../shared/hub2Glass.css').match(/--pub-muted: color-mix\(in srgb, var\(--hub2-muted\) (\d+)%, black\)/);
+  assert.ok(glass, 'hub2Glass.css no longer darkens --pub-muted the way this check reads it');
+  const keep = Number(glass[1]) / 100;
+  for (const file of readdirSync(new URL('../../config/orgs/', import.meta.url))) {
+    const org = JSON.parse(read(`../../config/orgs/${file}`));
+    const p = org.personalize as (LookPalette & { seasons?: { id: string; dark: string }[] }) | undefined;
+    const h = org.hub2 as Hub2Look | undefined;
+    const fills = [stock.dark.muted, ...(h ? [h.dark.muted, over('#000000', 1 - keep, h.dark.muted)] : [])];
+    const pages = [stock.dark.bg, ...(h ? [h.dark.bg] : []), ...(p?.background ?? []).map(s => s.dark), ...(p?.seasons ?? []).map(s => s.dark)];
+    for (const fill of fills) for (const page of pages) {
+      assert.ok(contrast(page, fill) >= AA, `${file} "All" tag: ${page} on ${fill} is ${contrast(page, fill).toFixed(2)}`);
+    }
+  }
+}
+
 assert.equal(inkFor({ id: 'x', color: '#000000', neon: '#3cf2ff', label: { en: 'x', es: 'x' } }), '#3cf2ff');
 assert.equal(inkOn('#ffffff'), DARK_INK);
 assert.equal(inkOn('#000000'), LIGHT_INK);

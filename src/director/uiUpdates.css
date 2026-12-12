@@ -252,17 +252,6 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
   cursor: pointer; border-radius: 4px;
 }
 .dir-open-title:focus-visible { outline: 2px solid var(--dir-blue-text); outline-offset: 2px; }
-/* "Skip to main content": the Admin Panel's first Tab stop, off screen until
-   it has focus, so a keyboard user can pass the twenty menu rows. Solid
-   colours on purpose: it can land over the glass header. */
-.dir-skip {
-  position: fixed; top: 8px; left: 8px; z-index: var(--z-toast, 400);
-  transform: translateY(calc(-100% - 16px));
-  padding: 10px 16px; border: 0; border-radius: 8px;
-  background: #1f2937; color: #fff; font: inherit; font-size: 14px; font-weight: 700;
-}
-.dir-skip:focus { transform: none; }
-.dir-content:focus { outline: none; }
 
 /* Composer-birthday greeting on Today (#easter-eggs) */
 .dir-today-birthday { font-size: 13px; margin-top: 6px; opacity: 0.92; }

@@ -22,6 +22,7 @@ import { useCurrentDirector } from '../currentDirector';
 import { assistantHasCapability } from '../directorRoles';
 import type { AssistantCapability } from '../types';
 import { ORG } from '../../org';
+import { SkipToMain } from '../../shared/SkipToMain';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 
 // A personnel build deploys no staffFeed, so it offers no "My calendar".
@@ -58,6 +59,7 @@ export function AssistantApp({ user, signOut }: { user: User; signOut: () => voi
 
   return (
     <div className="dir-app">
+      <SkipToMain />
       <div className="dir-panel-banner no-print" role="note">
         <span className="dir-panel-banner-dot" />
         <span>Student Assistant Panel</span>
@@ -118,7 +120,7 @@ export function AssistantApp({ user, signOut }: { user: User; signOut: () => voi
         )}
       </nav>
 
-      <main className="dir-content">
+      <main id="main" className="dir-content" tabIndex={-1}>
         <StatusStrips />
         {allowed.length === 0 && (tab === 'roll' || tab === 'schedule' || tab === 'readAloud') ? (
           <div className="dir-empty">

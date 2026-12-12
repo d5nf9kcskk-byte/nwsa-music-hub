@@ -155,7 +155,8 @@ export function SeatingList({ people, concert = null }: { people: Row[]; concert
               <li key={p.id}>
                 {seatLabel(p) && <span className="pers-print-seat">{seatLabel(p)}</span>}
                 {lastFirst(p.name)}
-                {p.status === 'SubList' ? ' (sub)' : ''}
+                {/* In the print window only: the paper and the PDF stay as they were. */}
+                {p.status === 'SubList' && <span className="no-print"> (sub)</span>}
                 {isPrincipal(p) ? ' (principal)' : ''}
                 {p.doubles?.length ? ` (also ${p.doubles.join(', ')})` : ''}
                 {p.instrument && !sectionIsInstrument(p) && p.section ? ` · ${p.instrument}` : ''}

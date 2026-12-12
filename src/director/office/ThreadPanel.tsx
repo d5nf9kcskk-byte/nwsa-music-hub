@@ -59,9 +59,11 @@ export function ThreadPanel({ messages, mine, onSend, placeholder, empty, draftK
     setBusy(false);
     // Send greys out while it works and again once the box is empty, which
     // drops focus to the page; put it back in the box so a keyboard writer
-    // carries on where they were.
+    // carries on where they were. Not on a touch screen: focusing the box
+    // there opens the phone's keyboard again after every send.
     const at = document.activeElement;
-    if (!at || at === document.body || box.current?.parentElement?.contains(at)) box.current?.focus({ preventScroll: true });
+    const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    if (!touch && (!at || at === document.body || box.current?.parentElement?.contains(at))) box.current?.focus({ preventScroll: true });
     if (result === 'sent' || result === 'queued') setText('');
     setAnswer(result === 'sent' ? null : result);
   }

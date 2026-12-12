@@ -19,6 +19,7 @@ import { eligibleForSignup, signupIsPublished } from '../../shared/signupEligibi
 import { chaperoneSees } from '../../shared/formKind';
 import { parseName } from '../../shared/personName';
 import { ORG } from '../../org';
+import { SkipToMain } from '../../shared/SkipToMain';
 import type { SignupForm, SignupResponse, Student } from '../types';
 
 /**
@@ -51,6 +52,7 @@ export function ChaperoneApp({ user, signOut }: { user: User; signOut: () => voi
 
   return (
     <div className="dir-app">
+      <SkipToMain />
       <div className="dir-panel-banner no-print" role="note">
         <span className="dir-panel-banner-dot" />
         <span>Chaperone</span>
@@ -72,7 +74,7 @@ export function ChaperoneApp({ user, signOut }: { user: User; signOut: () => voi
         </button>
       </header>
 
-      <main className="dir-content dir-trip-main">
+      <main id="main" className="dir-content dir-trip-main" tabIndex={-1}>
         <StatusStrips />
         {open ? (
           <TripDetail

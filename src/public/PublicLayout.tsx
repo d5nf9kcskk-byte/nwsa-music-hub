@@ -24,6 +24,7 @@ import '../shared/concertDayBanner.css';
 import { useEnsembles } from '../director/hooks/useEnsembles';
 import { ensembleColor, ensembleDisplayName, highSchoolEnsembles, highSchoolClasses, collegeEnsembles, collegeClasses } from '../director/utils';
 import { ORG } from '../org';
+import { SkipToMain } from '../shared/SkipToMain';
 import type { Ensemble } from '../director/types';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. An
@@ -262,6 +263,7 @@ export function PublicLayout() {
 
   return (
     <div className="pub-app">
+      <SkipToMain label={t('nav.skipToMain')} />
       <header className="pub-header">
         <Link to="/" className="pub-brand" onClick={onLogoTap}>
           <span className="pub-logo-chip">
@@ -582,7 +584,7 @@ export function PublicLayout() {
           </div>
         </aside>
 
-        <main className="pub-content">
+        <main id="main" className="pub-content" tabIndex={-1}>
           <StatusStrips />
           <ConcertDayBanner checkinNav={{ to: '/checkin' }} localized />
           <GlobalAlerts />

@@ -575,6 +575,10 @@ runs:
       run: npx tsx src/director/statusMarks.selfcheck.ts
       shell: bash
 
+    - name: Check one Escape closes only the top overlay
+      run: npx tsx src/shared/useModalA11y.selfcheck.ts
+      shell: bash
+
     # Seasonal looks (#seasons). Easter and Thanksgiving land on the right
     # day, each season shows on its dates and every one gets its turn every
     # year, and every season reads as well as the stock site on the public
