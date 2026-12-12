@@ -3,6 +3,8 @@ import { ensembleColor, ensembleDisplayName, CONCERT_COLOR } from '../../directo
 import { tType, useLang } from '../../shared/i18n';
 import './eventChip.css';
 
+declare const __ORG_PERSONNEL__: boolean;
+
 /** Gold is reserved exclusively for concerts, everywhere on the site (#31). */
 const CONCERT_GOLD = CONCERT_COLOR;
 
@@ -63,7 +65,9 @@ function TypeShape({ type }: { type: EventType }) {
 export function EventChip({ ensemble, type }: { ensemble?: Ensemble; type: EventType }) {
   useLang(); // the type word is translated
   const base = ensembleColor(ensemble);
-  const mono = ensembleMonogram(ensemble?.name);
+  // A personnel org is one orchestra: its chip carries no monogram (the tint
+  // and the type word stay).
+  const mono = __ORG_PERSONNEL__ ? '' : ensembleMonogram(ensemble?.name);
   const typeLabel = tType(type);
   return (
     <span

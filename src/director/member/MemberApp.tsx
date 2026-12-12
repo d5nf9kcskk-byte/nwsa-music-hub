@@ -51,6 +51,7 @@ import { InstallCoach } from './InstallCoach';
 import { MemberAlerts } from './MemberAlerts';
 import { liquidArrive, liquidTap } from './liquidTap';
 import { recordActivity } from '../hooks/useActivityLog';
+import { AddToCalendarButton } from '../../public/components/AddToCalendar';
 import { useSystemDark } from '../../public/theme';
 
 /**
@@ -226,7 +227,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // Forms a player can fill in (playerForms: "Any player with the link" and
   // still open). Before this, a form reached a player only if someone sent
   // the link.
-  const { forms: allForms } = useSignupForms();
+  const { forms: allForms, loading: formsLoading } = useSignupForms();
   const tick = useMinuteTick();
   const forms = useMemo(() => playerForms(allForms, today, tick), [allForms, today, tick]);
   // "No calls" and "No parts" are answers, so they wait for the calendar and
@@ -519,7 +520,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // player is in, as the public site shows them (visibleAnnouncements).
   // Two, then the rest one tap away. Once the calls are known, so an
   // orchestra's post does not pop in under the first two.
-  const { announcements } = useAnnouncements();
+  const { announcements, loading: postsLoading } = useAnnouncements();
   const posts = useMemo(() => (callsReady
     ? visibleAnnouncements(announcements, today, playerEnsembleIds(person, contracts, calls), tick)
     : []), [callsReady, announcements, today, person, contracts, calls, tick]);
@@ -556,8 +557,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
   // The menu (Grant, 2026-12-04: "a menu that shows up on the left that would
   // scroll to that area on the page"): one entry per section on the page, in
-  // the page's order. Messages and Requests are there from the first render,
-  // so the strip does not jump when the details land.
+  // the page's order, each on exactly when its section shows. Those sections
+  // wait on memberHome, the calendar, the library, the office's posts and the
+  // forms, so the strip shows its entries all at once when every one of them
+  // has answered (menuReady). Until then it keeps its height with its entries
+  // hidden (aria-busy, member.css), so it does not grow or shift under the
+  // thumb as the details land.
   const sections = [
     { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true },
     { id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts.length > 0 },
@@ -571,6 +576,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     // As its section: never in Musician view (#player-push).
     { id: 'm-alerts', label: 'Alerts', Icon: Bell, on: !preview && !!view && !!personnelId },
   ].filter(s => s.on);
+  const menuReady = !!error || (partsReady && !postsLoading && !formsLoading);
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => (shell.current ? liquidTap(shell.current) : undefined), []);
   const landed = !!view;
@@ -642,7 +648,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
       <div className="dir-content" ref={scroller} inert={!!reading} onScroll={spy} onWheel={byHand} onTouchStart={byHand} onKeyDown={byHand}>
         <div className="dir-member-layout">
-          <nav ref={navRef} className="dir-member-nav no-print" aria-label="On this page">
+          <nav ref={navRef} className="dir-member-nav no-print" aria-label="On this page" aria-busy={!menuReady}>
             {sections.map(({ id, label, Icon }) => (
               <a key={id} href={`#${id}`} aria-current={here === id ? 'location' : undefined} onClick={e => jump(e, id)}>
                 <Icon size={16} aria-hidden /> {label}
@@ -725,6 +731,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     )}
                     {next.notes && <div className="dir-member-hero-notes"><NotesText text={next.notes} /></div>}
                     <p className="dir-member-hero-timeoff">{timeOffBit(next)}</p>
+                    {/* The public site's own button: the .ics is made on the phone
+                        from this call, so it works with no signal too (#calendar-next). */}
+                    <p className="dir-member-hero-atc"><AddToCalendarButton event={next} ensembleName={ORG.orgShortName} /></p>
                     {ORG.dayOfPhone && (
                       <p className="dir-member-hero-call">
                         <Phone size={14} aria-hidden /> Running late or can't make it on the day? Call {ORG.dayOfPhone.name}:{' '}

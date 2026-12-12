@@ -93,6 +93,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Type a number to replace a count. Back to automatic puts the count back.',
     ],
   },
+  // The player's page (Dec 2026). Personnel orgs only, folded out of school
+  // builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-next-call-calendar',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Your next call, in your calendar',
+    audience: 'public' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'The Next call card on your page has “Add to my calendar”. It adds a copy: if the call changes later, your page shows the new time.',
+      'The menu on your page holds still while the page loads.',
+    ],
+  }] : []),
   // Office tools (Dec 2026). Personnel orgs only, folded out of school builds
   // at build time like the entries below.
   ...(__ORG_PERSONNEL__ ? [{
