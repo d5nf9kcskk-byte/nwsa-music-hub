@@ -1663,6 +1663,13 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   invitation and password steps), in rules-checks.yml. personnel-rules,
   member-sign-in and messages-rules also run on
   `firebase.emulators.aiso.json` there, and the sheet-tabs proof is wired in.
+- **The public menu has a Sign out row on personnel builds** (#331):
+  `/director?signout` in `STAFF_LOGINS`, answered by `PersonnelEntry.tsx`
+  (asks `signOutQuestion`, then AuthGate's sign-out), for players and staff.
+  A personnel build's calendar import reads a `.ics` file only and its CSP
+  names no `corsproxy.io`; the school keeps both (`csp.selfcheck.mjs` pins
+  both ways). One ensemble, no ensemble filter on the public calendar and
+  Schedule. Pinned in `adult-shell.selfcheck.mjs`.
 - **Ready to invite** (Dec 2026, the pre-invitation review; findings are kept
   off this public repo on purpose). Rules that must not regress:
   - A staff invitation link lasts 14 days; a link a player asks for, one hour.
@@ -2045,6 +2052,41 @@ link itself is steps 3 and 4 below; step 5 is not built.
   `PartReader`. Existing part links on pieces stay readable until the office
   clears them. Uploads (`FileUpload.tsx`) keep download URLs on purpose.
   Pinned in `playerPage.selfcheck.ts`.
+- **Seats on a concert are the concert's** (#331, Dec 2026).
+  `nextSeat(seated, needed, roster)` counts only the players ON the concert;
+  the roster only says whether the section uses seats. A new player's standing
+  seat is `rosterSeat()`, from the roster's own seats, and a different concert
+  chair is stored as a concert-only chair. Joining a concert keeps a player's
+  own chair while it is free (`joinSeat()`), else the section's next free
+  chair, stored as that concert's chair; the chair is saved before the
+  contract (no contract without it), and one add runs at a time per section.
+  A typed concert chair another player holds is refused (`chairTakenLine()`).
+  `setConcertChair` changes one player's entry in a transaction, is never
+  queued (refused offline) and returns whether it saved. A save with no answer
+  in 10 s never says "not saved" (`confirmedSave` in `partAssignment.ts`, for
+  chairs and part changes): it says "Could not confirm the save. Check it
+  before trying again.", since the transaction may still land. Pinned in
+  `concertRoster.selfcheck.ts` and `partAssignment.selfcheck.ts`.
+- **Delete Person is refused while any contract names the person**, asked of
+  the server at delete time (`limit(1)`), and refused when it cannot be asked.
+  Then `personnel` and `personnelContacts` go in one batch
+  (`usePersonnel.deletePersonnel`), and only then the sign-in (Retry in the
+  tray if it fails). Offered to `runsTheOffice()` only. Undo restores the card
+  and `undoContact()`'s fields; no Undo at all when the card holds
+  `emailFromSheet` (a restore without it would make the next sheet pass write
+  the Hub's old or blank email over the sheet's). Pinned in
+  `concertRoster.selfcheck.ts`.
+- **The roster import names what differs** (`differsFrom()` in
+  `importPlan.ts`, filled cells only) and leaves those players alone. An
+  Instrument cell joins a section of the same `scoreOrderRank` that
+  `namesInstrument()` agrees is the same instrument (either way round, plurals
+  read as singular) before a new one is made (`sectionForInstrument()`).
+  Pinned in `importPlan.selfcheck.ts`.
+- **The sheet's quiet words are `src/shared/sheetQuiet.ts`** (zero imports),
+  used by `functions/src/sheetNotes.ts` and the Personnel screen, which shows
+  them from `status.at` even when no pass ran. A part request opens
+  `/director/personnel?event=<id>&parts=1` (`partRequestConcert()`), that
+  concert's Parts tab.
 - **Copy from last concert** copies sections, chairs needed, principals,
   concert chairs and part assignments for pieces on the new program
   (`copiedSetup()` in `concertRoster.ts`), never contracts, said-yes or
