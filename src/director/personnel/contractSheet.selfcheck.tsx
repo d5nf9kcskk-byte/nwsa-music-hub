@@ -19,8 +19,8 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
-import { ContractPrintSheet, PaymentsSection } from './ContractSheet.tsx';
-import { PayTab, type PlayerCardProps } from './PlayerCard.tsx';
+import { CompensationTable, ContractPrintSheet, PaymentsSection } from './ContractSheet.tsx';
+import { PayTab, PlayerCard, type PlayerCardProps } from './PlayerCard.tsx';
 import { markPaidQuestion, noPaymentNote, removePaymentQuestion, takesPayment } from './contractMoney.ts';
 import { BLANK, STARTER_TEMPLATES, contractQuestion, dressWording, needsAgreement, resolveContractTokens, signedAtText, termText } from './contractTerms.ts';
 import type { CalendarEvent, Contract, Payment, Personnel } from '../types.ts';
@@ -28,7 +28,7 @@ import { byScoreSectionSeat, byWhen, defaultService, deletedServiceIds, sectionI
 // The sheet stamps the org's own name; resolve the expected text with the
 // same one rather than a literal, so this check is org-agnostic.
 import { ORG } from '../../org/index.ts';
-import { MEMBER_CONTRACT_KEYS } from '../../shared/memberView.ts';
+import { MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, memberView } from '../../shared/memberView.ts';
 import { contractCalls } from './concertRoster.ts';
 import { titleText } from '../../shared/printPopup.ts';
 
@@ -56,7 +56,7 @@ const BASE: Contract = {
 const render = (c: Contract) => renderToStaticMarkup(<ContractPrintSheet contract={c} />);
 /** Visible words only — tags out, entities back to characters. */
 const textOf = (html: string) =>
-  html.replace(/<[^>]+>/g, ' ')
+  html.replace(/<wbr\s*\/?>/g, '').replace(/<[^>]+>/g, ' ')
     .replace(/&#x27;|&apos;/g, "'").replace(/&quot;/g, '"')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/\s+/g, ' ').trim();
@@ -250,6 +250,55 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
   assert(sent.includes('Signature Date') && !sent.includes('Signed ·'), 'a Sent copy leaves the signature line and a Date blank open');
 }
 
+// ── The printed agreement's money table never changes words (it is the
+// signed document): byte for byte what the sheet printed before the player
+// card shared the table. The staff sheet renders the same table. ──
+{
+  const printed = (c: Contract) => render(c).match(/<table class="contract-comp">[\s\S]*?<\/table>/)?.[0];
+  const signed = { ...BASE, status: 'Signed' } as Contract;
+  const want: [Contract, string][] = [
+    [{ ...signed, lineItems: [{ id: 'd', type: 'Doubling', label: 'Piccolo', amountCents: 2000, basis: 'per-service', quantity: 4 }] },
+      '<table class="contract-comp"><tbody><tr><td>Base — Principal</td><td>$150.00<wbr/>/service</td><td>× 20</td><td>$3,000.00</td></tr><tr><td>Doubling — Piccolo</td><td>$20.00<wbr/>/service</td><td>× 4</td><td>$80.00</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>$3,080.00</td></tr></tfoot></table>'],
+    [{ ...signed, baseRateBasis: 'flat', baseRateCents: 250000, baseRateQuantity: undefined, lineItems: [{ id: 'c', type: 'Cartage', label: 'Harp', amountCents: 7500, basis: 'one-time' }, { id: 'x', type: 'Extra', amountCents: 1000, basis: 'hourly' }] },
+      '<table class="contract-comp"><tbody><tr><td>Base — Principal</td><td>$2,500.00<wbr/></td><td></td><td>$2,500.00</td></tr><tr><td>Cartage — Harp</td><td>$75.00<wbr/></td><td></td><td>$75.00</td></tr><tr><td>Extra</td><td>$10.00<wbr/>/hour</td><td></td><td>—</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>—</td></tr></tfoot></table>'],
+    [{ ...signed, position: undefined, baseRateQuantity: undefined } as unknown as Contract,
+      '<table class="contract-comp"><tbody><tr><td>Base — </td><td>$150.00<wbr/>/service</td><td></td><td>—</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>—</td></tr></tfoot></table>'],
+  ];
+  for (const [c, html] of want) assert(printed(c) === html, `the printed money table is unchanged, got: ${printed(c)}`);
+  const sheetSrc = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
+  assert((sheetSrc.match(/<CompensationTable contract=\{c\} \/>/g) ?? []).length === 2 && !/<CompensationTable[^>]*player/.test(sheetSrc),
+    'the printed sheet and the staff sheet both use the table without the player\'s words');
+}
+
+// ── The player's contract card shows how the money adds up (CONTRACT-11):
+// the staff sheet's own CompensationTable with `player`, drawn from what
+// memberHome sends (memberView), never from a wider read. An agreed flat sum
+// is a "Total"; anything per service an "Estimated total". No dashes. ──
+{
+  const asPlayer = (c: Contract) => memberView(c.personnelId, undefined, undefined, [{ id: c.id, data: { ...c, notes: 'INTERNAL NOTE' } as unknown as Record<string, unknown> }], [])
+    .contracts[0] as unknown as Contract;
+  const table = (c: Contract) => textOf(renderToStaticMarkup(<CompensationTable contract={asPlayer(c)} player />));
+  const per = table({ ...BASE, status: 'Signed', position: 'Section', baseRateCents: 11000, baseRateQuantity: 4,
+    lineItems: [{ id: 'd', type: 'Doubling', label: 'Piccolo', amountCents: 2000, basis: 'per-service', quantity: 4 }] });
+  assert(per.includes('Base: Section $110.00/service × 4 $440.00') && per.includes('Doubling: Piccolo $20.00/service × 4 $80.00') && per.includes('Estimated total $520.00'),
+    `rate × count and each extra, from the projected contract, got: ${per}`);
+  const flat = table({ ...BASE, status: 'Signed', position: 'Section', baseRateCents: 250000, baseRateBasis: 'flat', baseRateQuantity: undefined,
+    lineItems: [{ id: 'c', type: 'Cartage', label: 'Harp', amountCents: 7500, basis: 'one-time' }] });
+  assert(flat.includes('Cartage: Harp $75.00') && /Total \$2,575\.00$/.test(flat) && !flat.includes('Estimated'), `an agreed flat sum is a Total, got: ${flat}`);
+  const unknown = table({ ...BASE, status: 'Signed', baseRateQuantity: undefined });
+  assert(unknown.includes('Not set') && unknown.endsWith('Estimated total Not set'), `a count not set yet says so, got: ${unknown}`);
+  for (const t of [per, flat, unknown]) {
+    assert(!/[—–]/.test(t) && !t.includes('INTERNAL NOTE'), `the table has no dashes and nothing the projection drops, got: ${t}`);
+  }
+  // Every field the table reads is one the projection carries.
+  const sheetSrc = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
+  const body = sheetSrc.slice(sheetSrc.indexOf('export function CompensationTable('), sheetSrc.indexOf('\n}\n', sheetSrc.indexOf('export function CompensationTable(')));
+  const read = [...new Set([...body.matchAll(/\bc\.(\w+)/g)].map(m => m[1]))];
+  const lineRead = [...new Set([...body.matchAll(/\bli\.(\w+)/g)].map(m => m[1]))];
+  assert(read.length > 3 && read.every(k => (MEMBER_CONTRACT_KEYS as readonly string[]).includes(k)), `the table reads only projected contract fields (${read.join()})`);
+  assert(lineRead.length > 3 && lineRead.every(k => (MEMBER_LINE_ITEM_KEYS as readonly string[]).includes(k)), `the table reads only projected line fields (${lineRead.join()})`);
+}
+
 // ── The attendance sheet's order and person line (personnelOrder.ts) ─────
 {
   const p = (name: string, instrument: string, section: string, seat?: number) =>
@@ -383,6 +432,26 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
     'the staff sheet shows the same calls and prints them');
   const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
   assert(/events=\{eventsLoading \? undefined : events\}/.test(mgr), 'the staff sheet gets the calendar once it has loaded');
+}
+
+// ── A chair for this concert only (#concert-chair): with one set, the card's
+// Section and Chair show and change THAT chair, and say so; the roster's own
+// section and chair are named, not edited ──
+{
+  const noop = () => {};
+  const card = (concertChair?: { section: string; seat?: number }) => textOf(renderToStaticMarkup(
+    <PlayerCard {...({ person: { id: 'p1', name: 'Chen, Grace', section: 'Flute', seat: 1, status: 'Contracted' }, contact: null, signIns: [], office: true,
+      concert: { id: 'e1', date: '2027-01-03', title: 'Winter' }, contract: null, contracts: [], payments: [], extraSeats: [], parts: [], program: [], principalOf: [], sections: ['Flute', 'Piccolo'],
+      partChanges: 0, eventTitle: () => undefined, reachNote: () => null, concertChair, onUsualChair: noop, onConcertChair: noop, onClose: noop } as unknown as PlayerCardProps)} />));
+  const here = card({ section: 'Piccolo', seat: 2 });
+  assert(/Section on this concert/.test(here) && /Chair on this concert/.test(here) && /These two change this concert only\. Their usual chair stays Flute, chair 1 ?\./.test(here),
+    `with a concert chair the fields say they change this concert, and name the usual chair: ${here.slice(0, 300)}`);
+  const usual = card();
+  assert(!/on this concert|change this concert only/.test(usual) && /Section/.test(usual), 'without one they are the roster\'s Section and Chair');
+  const src = readFileSync(new URL('./PlayerCard.tsx', import.meta.url), 'utf8');
+  assert(/onChange=\{e => \(here \? props\.onConcertChair\(\{ section: e\.target\.value \}\) : props\.onSection\(e\.target\.value\)\)\}/.test(src)
+    && /onSave=\{v => \(here \? props\.onConcertChair\(\{ seat: v \? Number\(v\) : undefined \}\) : props\.onPerson\(\{ seat: v \? Number\(v\) : undefined \}\)\)\}/.test(src),
+    'a change to Section or Chair goes to the concert chair when one is set, and to the roster only when none is');
 }
 
 console.log('contractSheet.selfcheck: ok');

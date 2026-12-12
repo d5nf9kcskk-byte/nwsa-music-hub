@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { collection, doc, setDoc, deleteDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc, arrayUnion, arrayRemove, runTransaction } from 'firebase/firestore';
 import { db } from '../firebase';
 import { watchCollection } from '../../shared/watchCollection';
 import { trackWrite } from '../writeStatus';
@@ -10,6 +10,7 @@ import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
 import { FIXTURE_CONCERT_PERSONNEL } from './fixturesAdult';
 import { fxPatch, fxApply, useFxVersion } from '../personnel/fixtureWrites';
+import { applyPartChange, savePartChange, type PartChange } from '../personnel/partAssignment';
 
 /**
  * The concert link (#aiso-personnel, docs/aiso-personnel-screen.md): one doc
@@ -72,12 +73,27 @@ export function useConcertPersonnel() {
     await trackWrite('Second seat', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { doubles: clean, ...stamps() }, { merge: true }));
   }
 
-  /** Replace the concert's part changes (#part-assignment), whole, like the doubles. */
-  async function savePartHolders(eventId: string, holders: PartHolder[]) {
-    const clean = holders.map(h => ({ pieceId: h.pieceId, label: h.label, personnelIds: [...new Set(h.personnelIds)] }));
-    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, { partHolders: clean }); return; }
+  /** Change ONE chair's holders on one piece (#part-assignment). The list is
+   *  one field, so writing it whole from the screen let the last of two
+   *  people editing Parts drop the other's change. Instead a transaction
+   *  reads the concert's doc and replaces only that piece and label's entry.
+   *  A transaction cannot run offline: then the change goes onto the list on
+   *  screen and is queued. Online, a failure or a slow answer is refused,
+   *  never queued (savePartChange in partAssignment.ts); the caller shows it. */
+  async function savePartHolder(eventId: string, change: PartChange) {
+    const next = (cur: PartHolder[] | undefined) => applyPartChange(cur, change)
+      .map(h => ({ pieceId: h.pieceId, label: h.label, personnelIds: [...new Set(h.personnelIds)] }));
+    const onScreen = all.find(d => d.id === eventId)?.partHolders;
+    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, { partHolders: next(onScreen) }); return; }
     const dbRef = db;
-    await trackWrite('Part change', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { partHolders: clean, ...stamps() }, { merge: true }));
+    const ref = doc(dbRef, 'concertPersonnel', eventId);
+    await savePartChange({
+      queued: () => setDoc(ref, { partHolders: next(onScreen), ...stamps() }, { merge: true }),
+      transaction: () => runTransaction(dbRef, async tx => {
+        const stored = (await tx.get(ref)).data() as ConcertPersonnel | undefined;
+        tx.set(ref, { partHolders: next(stored?.partHolders), ...stamps() }, { merge: true });
+      }),
+    }, navigator.onLine !== false);
   }
 
   /** Mark (or, with null, clear) a section's principal on this concert
@@ -91,6 +107,26 @@ export function useConcertPersonnel() {
     await trackWrite('Principal', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { principals: next, ...stamps() }, { merge: true }));
   }
 
+  /** Seat a roster player for this concert only (#concert-chair), or, with
+   *  null, put them back in their usual chair. One per player, so a new chair
+   *  replaces the old. The roster row is never written. */
+  async function setConcertChair(eventId: string, personnelId: string, chair: { section: string; seat?: number } | null) {
+    const cur = all.find(d => d.id === eventId)?.chairs ?? [];
+    const next = [...cur.filter(x => x.personnelId !== personnelId),
+      ...(chair ? [{ personnelId, section: chair.section, ...(chair.seat != null ? { seat: chair.seat } : {}) }] : [])];
+    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, { chairs: next }); return; }
+    const dbRef = db;
+    await trackWrite('Concert chair', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { chairs: next, ...stamps() }, { merge: true }));
+  }
+
+  /** Set up a concert from another one (#copy-concert): the patch from
+   *  `copiedSetup`, written once. Never contracts, said-yes or payments. */
+  async function copySetup(eventId: string, patch: Pick<ConcertPersonnel, 'sections' | 'principals' | 'chairs' | 'partHolders' | 'copiedFrom'>) {
+    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, patch); return; }
+    const dbRef = db;
+    await trackWrite('Copy from last concert', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { ...patch, ...stamps() }, { merge: true }));
+  }
+
   /** Register a sheet tab as this concert's roster (bound by its gid), or,
    *  with null, unlink it. The registry: `sheetLinks/concertRoster__<id>`. */
   async function linkSheet(concertId: string, tab: { spreadsheetId: string; sheetId: number } | null) {
@@ -102,5 +138,5 @@ export function useConcertPersonnel() {
   }
 
   const sheetLinks = fixtures ? fxApply('sheetLinks', [] as SheetLink[]) : links;
-  return { concertDocs: all, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolders, setPrincipal, linkSheet };
+  return { concertDocs: all, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolder, setPrincipal, setConcertChair, copySetup, linkSheet };
 }

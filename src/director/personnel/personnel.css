@@ -312,7 +312,7 @@
    recolor it like everything else. */
 .pm { padding: 0 16px 96px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .pm-top { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; justify-content: space-between; padding-top: 8px; }
-.pm-concert { display: grid; gap: 4px; min-width: min(100%, 320px); }
+.pm-concert { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: min(100%, 320px); max-width: 100%; }
 .pm-tools { display: flex; flex-wrap: wrap; gap: 8px; }
 .pm-tools .dir-tool-btn { white-space: normal; }
 .pm-top, .pm-tiles, .pm-tools { min-width: 0; max-width: 100%; }
@@ -342,7 +342,7 @@
 .pm-grid > * { min-width: 0; }
 .pm-sec {
   background: var(--dir-surface); border: 1px solid var(--dir-border); border-radius: var(--dir-radius);
-  box-shadow: var(--dir-card-shadow); padding: 12px 12px 10px; display: grid; gap: 8px;
+  box-shadow: var(--dir-card-shadow); padding: 12px 12px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px;
 }
 .pm-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pm-sec-head h3 { margin: 0; font-size: 15px; }
@@ -356,7 +356,7 @@ span.pm-fill { cursor: default; }
 .pm-needed { width: 84px; padding: 4px 8px; }
 .pm-meter { height: 4px; border-radius: 999px; background: var(--dir-bg); overflow: hidden; }
 .pm-meter i { display: block; height: 100%; background: var(--dir-primary); }
-.pm-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.pm-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .pm-row { display: flex; align-items: center; gap: 6px; border-radius: var(--dir-radius-sm); }
 .pm-row.sel { background: var(--dir-bg); }
 .pm-row-btn {
@@ -407,7 +407,7 @@ span.pm-fill { cursor: default; }
 .pc-pill.warn { background: var(--pm-bad-bg); color: var(--pm-bad); }
 .pc-tabs { padding: 0 12px; }
 .pc-staff { font-size: 11px; font-weight: 600; color: var(--dir-text-muted); }
-.pc-body { display: grid; gap: 12px; align-content: start; }
+.pc-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
 .pc-field { display: grid; gap: 4px; position: relative; }
 .pc-field-label { font-size: 13px; font-weight: 600; color: var(--dir-text-muted); }
 .pc-field-err { font-size: 13px; color: var(--dir-absent); }
@@ -436,6 +436,10 @@ span.pm-fill { cursor: default; }
 .pm-sheet-form .dir-input { flex: 1 1 260px; min-width: 0; }
 .pm-sheet-form .dir-btn { flex: 0 0 auto; }
 .pm-sheet-form .pc-note, .pm-sheet-err { flex-basis: 100%; margin: 0; }
+.pm-sheet-steps { padding-left: 20px; display: grid; gap: 6px; }
+/* The address to share with: one tap selects all of it, and it may wrap anywhere on a phone. */
+.pm-sheet-addr { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; font-size: 13px; }
+.pm-sheet-steps .dir-tool-btn { vertical-align: middle; }
 .pm-sheet-ask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-basis: 100%; }
 .pm-sheet-problems { flex-basis: 100%; margin: 0; padding-left: 18px; font-size: 13px; color: var(--pm-bad); }
 .pm-matches { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
@@ -450,6 +454,12 @@ span.pm-fill { cursor: default; }
 .pm-parts .pm-row { min-width: 0; }
 .pm-parts .pm-name { white-space: normal; overflow: visible; }
 .pm-parts .pm-row-btn { align-items: baseline; }
+/* The sheet that picks who plays a chair: a filter box, then names that wrap
+   rather than lose their seat behind an ellipsis. */
+.pm-parts-filter { width: 100%; margin: 4px 0 8px; }
+.pm-parts-count { display: block; font-size: 13px; font-weight: 500; color: var(--dir-text-muted); }
+.pm-parts-err { margin: 0; padding: 8px 16px 0; }
+.pm-parts-sheet .pm-name { white-space: normal; overflow: visible; }
 /* Pieces first, each opens downward (#parts-accordion). A <details> is not a
    reliable grid container in every engine, so it is a block with spacing. */
 .pm-parts-list { display: grid; gap: 10px; max-width: 760px; }
@@ -487,6 +497,32 @@ details[open] > .pm-parts-sum::after { transform: translateY(-30%) rotate(-135de
 .dir-signup-sig.dir-contract-sig,
 .signup-sheet-sig.dir-contract-sig {
   font-family: 'Dancing Script', 'Segoe Script', 'Snell Roundhand', 'Brush Script MT', cursive;
+}
+.pc-only-here { margin-top: 6px; }
+.pers-roll-stamp { margin-top: 14px; }
+
+/* Phone layout (Dec 2026). The More details button wraps rather than widening
+   the card; on the narrowest phones the contract's money columns wrap rather
+   than sliding the drawer sideways. */
+.pc-more { white-space: normal; text-align: left; justify-content: flex-start; }
+@media (max-width: 359px) {
+  .contract-comp td:nth-child(2) { white-space: normal; }
+}
+/* Below 600px the tools, the summary and the sheet link fold behind one Tools
+   button and the filters scroll in one row, so the first player sits near
+   the top and the add (+) button clears the search. */
+.pm-tools-toggle { display: none; }
+@media (max-width: 599px) {
+  .pm-tools-toggle { display: inline-flex; }
+  .pm-tools:not(.open), .pm-tiles:not(.open), .pm-sheet.pm-folded { display: none; }
+  .pm-filterbar .pm-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .pm-filterbar .pm-chip { flex: 0 0 auto; }
+}
+/* A row's checkbox: the label around it is the tap area (44x44 on touch). */
+.pm-tick { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; cursor: pointer; }
+.pm-tick .pers-tick { margin: 0; }
+@media screen and (pointer: coarse) {
+  .pm-tick { min-width: 44px; min-height: 44px; }
 }
 
 /* A contract's calls on its sheet (#contract-calls), one line each. */

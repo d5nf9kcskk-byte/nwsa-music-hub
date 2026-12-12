@@ -12,8 +12,10 @@ import './office.css';
  * Director sees it. There is no player-to-player messaging here: the section
  * link points at a WhatsApp/WeChat/GroupMe group that lives elsewhere.
  */
-export function MemberMessages({ personnelId, section, mutedStyle }: {
-  personnelId: string; section: string; mutedStyle: React.CSSProperties;
+export function MemberMessages({ personnelId, sections, mutedStyle }: {
+  /** Every section the player plays in on their calls (playerSections): a
+   *  doubler gets each section's chat, labelled by section. */
+  personnelId: string; sections: string[]; mutedStyle: React.CSSProperties;
 }) {
   const { messages, send } = useThread(personnelId, 'member');
   const { thread, markRead } = useMyThread(personnelId);
@@ -23,7 +25,9 @@ export function MemberMessages({ personnelId, section, mutedStyle }: {
   const unread = memberUnread(thread);
   if (unread && !wasNew) setWasNew(true);
   useEffect(() => { if (thread && memberUnread(thread)) markRead(thread); }, [thread, markRead]);
-  const link = Object.entries(links).find(([s]) => s.trim().toLowerCase() === section.trim().toLowerCase())?.[1];
+  const chats = sections
+    .map(section => ({ section, link: Object.entries(links).find(([s]) => s.trim().toLowerCase() === section.trim().toLowerCase())?.[1] }))
+    .filter((c): c is { section: string; link: string } => !!c.link && linkOk(c.link));
 
   return (
     <>
@@ -41,11 +45,17 @@ export function MemberMessages({ personnelId, section, mutedStyle }: {
         </p>
         <p style={{ ...mutedStyle, marginTop: 8 }}>Can't make a rehearsal or concert? Use Requests below so the office can excuse you.</p>
       </section>
-      {link && linkOk(link) && (
+      {chats.length > 0 && (
         <section aria-labelledby="m-chat">
-          <h2 id="m-chat"><Link2 size={14} /> {section} chat</h2>
-          <a className="dir-tool-btn" style={{ minHeight: 44 }} href={link} target="_blank" rel="noopener noreferrer">Join your section chat</a>
-          <p style={{ ...mutedStyle, marginTop: 8 }}>A group chat run by your section, outside the Hub. The office does not read it.</p>
+          <h2 id="m-chat"><Link2 size={14} /> {chats.length === 1 ? `${chats[0].section} chat` : 'Section chats'}</h2>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {chats.map(c => (
+              <a key={c.section} className="dir-tool-btn" style={{ minHeight: 44 }} href={c.link} target="_blank" rel="noopener noreferrer">Join the {c.section} chat</a>
+            ))}
+          </div>
+          <p style={{ ...mutedStyle, marginTop: 8 }}>
+            {chats.length === 1 ? 'A group chat run by your section, outside the Hub. The office does not read it.' : 'Group chats run by each section, outside the Hub. The office does not read them.'}
+          </p>
         </section>
       )}
     </>

@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo, lazy, Suspense } from 'react';
 import { RichTextArea } from '../components/RichTextArea';
 import { Plus, Pencil, Music, FileMusic, Trash2, GripVertical, ChevronRight, ChevronLeft, ChevronDown } from 'lucide-react';
 import { useRepertoire } from '../hooks/useRepertoire';
@@ -18,6 +18,8 @@ import { ref as storageRef, getBlob } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
 
 declare const __ORG_PERSONNEL__: boolean;
+// Replace a posted part (#part-replace): personnel builds only, loaded when shown.
+const ReplacePart = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.ReplacePart }))) : null;
 
 interface Props {
   onClose: () => void;
@@ -839,7 +841,7 @@ function RepertoireForm({
             <label className="dir-label">{__ORG_PERSONNEL__ ? 'Notes for players' : 'Director notes'}</label>
             {__ORG_PERSONNEL__ ? <>
               <RichTextArea value={notes} onChange={setNotes} rows={2} placeholder="Edition, cuts, bowings, etc." />
-              <div className="dir-field-hint">Every player can read these.</div>
+              <div className="dir-field-hint">Anyone with the link can read these. Players see them under the piece in My parts.</div>
             </> : <RichTextArea value={notes} onChange={setNotes} rows={2} placeholder="Edition, cuts, bowings, etc." />}
           </div>
 
@@ -1016,7 +1018,7 @@ function PostedParts({ parts }: { parts: NonNullable<RepertoirePiece['memberPart
       <ul className="dir-posted-parts">
         {sorted.map(p => (
           <li key={p.path}>
-            <button type="button" className="dir-link-btn" onClick={() => open(p.path)}>{p.label}</button>
+            <button type="button" className="dir-link-btn" onClick={() => open(p.path)}>{p.label}</button>{' '}{__ORG_PERSONNEL__ && ReplacePart ? <Suspense fallback={null}><ReplacePart path={p.path} label={p.label} /></Suspense> : null}
           </li>
         ))}
       </ul>

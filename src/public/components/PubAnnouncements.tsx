@@ -16,6 +16,9 @@ import { announcementPictures, announcementDownloads } from '../../shared/announ
 /** A post counts as new for this long after it went up. */
 const NEW_FOR_MS = 3 * 24 * 60 * 60 * 1000;
 
+// Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
+declare const __ORG_PERSONNEL__: boolean;
+
 /** KB under a megabyte, MB above — a families-facing size, not a byte count. */
 function fileSize(bytes: number): string {
   if (!bytes) return '';
@@ -64,7 +67,8 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
         const posted = new Date(a.publishAt ?? a.createdAt);
         const isNew = now - posted.getTime() < NEW_FOR_MS;
         return (
-          <div key={a.id} className={`pub-announce ${a.pinned ? 'pinned' : ''} ${a.priority === 'important' ? 'pub-announce-important' : ''} ${a.priority === 'urgent' ? 'pub-announce-urgent' : ''}`}>
+          // A personnel org's search lands on one post by this id (#player-search).
+          <div key={a.id} {...(__ORG_PERSONNEL__ ? { id: `ann-${a.id}` } : {})} className={`pub-announce ${a.pinned ? 'pinned' : ''} ${a.priority === 'important' ? 'pub-announce-important' : ''} ${a.priority === 'urgent' ? 'pub-announce-urgent' : ''}`}>
             <div className="pub-announce-head">
               {a.pinned && <Pin size={13} className="pub-announce-pin" />}
               <span className="pub-announce-title">{showTitle}</span>

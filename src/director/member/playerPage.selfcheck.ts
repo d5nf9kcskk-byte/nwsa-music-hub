@@ -21,8 +21,10 @@ import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
+  feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections,
 } from './playerPage';
 import { calledIds } from '../personnel/personnelOrder';
+import { pieceParts, withPrincipals } from '../../shared/memberView';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
 
 let failures = 0;
@@ -149,6 +151,17 @@ check(feeWords(k('Signed', { lineItems: [{ id: 'l', type: 'cartage', amountCents
 }
 check(feeWords(k('Signed', { baseRateCents: 0 })) === null && feeWords(k('Signed', { baseRateCents: -100 })) === null, 'no fee line for a $0 or negative total');
 check(feeWords(k('Signed', { baseRateBasis: 'per-service', baseRateQuantity: undefined })) === null, 'no fee line when the total is unknown');
+// The card shows how it adds up (the staff sheet's CompensationTable) when
+// the table says more than the one line: a rate times a count, or an extra.
+check(!feeBreakdown(k('Signed')), 'a plain flat fee stays one line');
+check(feeBreakdown(k('Signed', { baseRateBasis: 'per-service', baseRateQuantity: 4 })), 'a per-service fee shows rate × count');
+check(feeBreakdown(k('Signed', { lineItems: [{ id: 'l', type: 'Cartage', amountCents: 5000, basis: 'one-time' }] } as Partial<Contract>)), 'a fee with cartage or doubling shows each line');
+{
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  check(/\{fee && \(feeBreakdown\(c\) \? <CompensationTable contract=\{c\} player \/> : <div style=\{\{ fontSize: 'var\(--m-15\)', marginTop: 6 \}\}>\{fee\.label\}<\/div>\)\}/.test(app)
+    && /\{fee\?\.note && <div style=\{muted\}>\{fee\.note\}<\/div>\}/.test(app),
+    'the contract card draws the breakdown from the projected contract it holds (memberHome), with the estimate\'s note under it');
+}
 
 // ── Contract cards: headed by their concert and date, newest first, a
 // cancelled one last ──
@@ -192,6 +205,80 @@ check(/return pieceParts\(view, p, on\)/.test(app) && /parts: partsOn\(p, calls\
   'My parts asks pieceParts (partAllowed\'s rule) over every call, and nothing of its own');
 check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, partsOn\(p, \[c\]\)\]\)\)\)/.test(app) && /const program = concertPieces\(pieces, c\);/.test(app),
   'a concert\'s part book asks pieceParts for that concert alone (a part change governs its own concert)');
+
+// ── Every program piece has a row in My parts, and says why it has no part
+// (the review: "not posted yet", "I sit this one out" and "wrong chair" all
+// looked the same). Never "tacet": only the office knows which it is. ──
+{
+  const part = (label: string, role = 'part') => ({ label, role });
+  check(pieceState({ memberParts: [part('Flute 1')] }, 1) === 'parts', 'a piece with the player\'s part offers it');
+  check(pieceState({}, 0) === 'unposted' && pieceState({ memberParts: [] }, 0) === 'unposted', 'a piece with nothing posted says parts are not posted yet');
+  check(pieceState({ memberParts: [part('Full score', 'score')] }, 0) === 'unposted', 'a score alone is no part posted');
+  check(pieceState({ memberParts: [part('Flute 1'), part('Oboe 1')] }, 0) === 'notYours', 'parts posted and none for this chair says so');
+  // Through pieceParts, as the page asks it: every way the office gives a
+  // player a part on a concert reads as 'parts', never "no part for your chair".
+  {
+    const k1 = { id: 'k1', type: 'Concert', pieceIds: ['w'] };
+    const w = (...labels: string[]) => ({ id: 'w', memberParts: labels.map(label => ({ label, role: 'part', path: `members/parts/w/${label}.pdf` })) });
+    const flute2 = { section: 'Flute', instrument: 'Flute', seat: 2 };
+    const asked = (view: Parameters<typeof pieceParts>[0], piece: ReturnType<typeof w>, calls = [k1]) => pieceState(piece, pieceParts(view, piece, calls).length);
+    check(asked({ person: flute2 }, w('Flute 1', 'Piccolo')) === 'notYours', 'control: the second flute with nothing changed holds neither Flute 1 nor Piccolo');
+    check(asked({ person: flute2, seats: [{ eventId: 'k1', section: 'Piccolo' }] }, w('Flute 1', 'Piccolo')) === 'parts', 'a doubling seat on a live call gives the Piccolo part');
+    check(asked({ person: flute2, seats: [{ eventId: 'k9', section: 'Piccolo' }] }, w('Flute 1', 'Piccolo')) === 'notYours', 'a doubling seat on another concert does not');
+    check(asked({ person: flute2 }, w('Oboe 1')) === 'notYours' && asked({ person: flute2, chairs: [{ eventId: 'k1', section: 'Oboe', seat: 1 }] }, w('Oboe 1')) === 'parts', 'a chair on this concert only gives that chair\'s part');
+    // A principal swap, seated by withPrincipals (the one answer memberHome uses).
+    const { people } = withPrincipals([{ id: 'a', section: 'Flute', seat: 1 }, { id: 'me', section: 'Flute', seat: 2 }], [], [{ section: 'Flute', personnelId: 'me' }]);
+    const seatOf = (id: string) => people.find(x => x.id === id)!;
+    const me = seatOf('me'), usual = seatOf('a');
+    check(asked({ person: flute2, chairs: [{ eventId: 'k1', seat: me.seat, ...(me.principal ? { principal: true as const } : {}) }] }, w('Flute 1')) === 'parts', 'the second flute made principal gets Flute 1');
+    check(asked({ person: { ...flute2, seat: 1 }, chairs: [{ eventId: 'k1', seat: usual.seat }] }, w('Flute 2')) === 'parts', 'the usual first flute, moved over, gets Flute 2');
+    check(asked({ person: flute2, partChanges: [{ eventId: 'k1', pieceId: 'w', label: 'Oboe 1', mine: true }] }, w('Flute 1', 'Oboe 1')) === 'parts', 'a part change handing them Oboe 1 gives it');
+    check(asked({ person: flute2, partChanges: [{ eventId: 'k1', pieceId: 'w', label: 'Flute 2', mine: false }] }, w('Flute 1', 'Flute 2')) === 'notYours', 'a part change taking their Flute 2 away leaves no part for their chair');
+  }
+  const words = [...Object.values(PIECE_WORDS), ...Object.values(PROGRAM_CHIP)].join(' ');
+  check(!/tacet|sit out|don't play|do not play/i.test(words) && !/[—–]/.test(words), `no state guesses that the player sits the piece out, and no dashes (${words})`);
+  check(/\.filter\(x => x\.parts\.length \|\| \(rank\.has\(x\.piece\.id\) && !x\.piece\.tacet\)\)/.test(app),
+    'My parts lists every piece on the coming calls\' programs (a tacet placeholder is not repertoire), not only those with a part');
+  check(/const state = pieceState\(piece, parts\.length\);/.test(app)
+    && /\{state === 'unposted' && <p className="dir-member-piece-state">\{PIECE_WORDS\.unposted\}<\/p>\}/.test(app)
+    && /\{PIECE_WORDS\.notYours\} If you play it, ask the office in <a href="#m-office" onClick=\{e => jump\(e, 'm-office'\)\}>Messages<\/a>\./.test(app),
+    'a piece with no part says why, and a wrong chair links to the office thread');
+  check(/\{parts\.length > 0 && <div className="dir-member-parts">/.test(app), 'the parts column shows only when there are parts');
+  check(/<span style=\{quietChip\}>\{PROGRAM_CHIP\[pieceState\(p, partsOn\(p, \[concert\]\)\.length\)\]\}<\/span>/.test(app), 'the Program card gives the same three answers, per concert');
+  // The staff player card lists the rest of the concert's program the same way.
+  const card = readFileSync(new URL('../personnel/PlayerCard.tsx', import.meta.url), 'utf8');
+  const mgr = readFileSync(new URL('../personnel/PersonnelManager.tsx', import.meta.url), 'utf8');
+  check(/const unheld = props\.program\.filter\(p => !props\.parts\.some\(x => x\.pieceId === p\.id\)\);/.test(card) && /pieceState\(p, 0\) === 'unposted'/.test(card)
+    && /program=\{concert \? concertPieces\(pieces, concert\)\.filter\(p => !p\.tacet\) : \[\]\}/.test(mgr),
+    'the staff card\'s Parts tab lists the program pieces that give them no part, and why');
+}
+
+// ── A piece's notes for players (bowings, cuts) under it in My parts ──
+check(/\{piece\.notes\?\.trim\(\) && \(\s*<div className="dir-member-piece-notes"><ClampedText lines=\{2\} moreLabel="More" lessLabel="Less"><NotesText text=\{piece\.notes\} \/><\/ClampedText><\/div>/.test(app)
+  && /\.dir-member-piece-notes \{ flex-basis: 100%;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
+  'a piece\'s notes show under it, the row\'s full width, two lines then More');
+{
+  const rep = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
+  check(/\{__ORG_PERSONNEL__ \? 'Notes for players' : 'Director notes'\}/.test(rep) && /Anyone with the link can read these\. Players see them under the piece in My parts\./.test(rep),
+    'the Repertoire form tells a personnel org where players read the notes; the school\'s words stay');
+}
+
+// ── A doubler gets every section's chat link (#messages) ──
+{
+  const calls = ['k1', 'r1'];
+  const person = { section: 'Flute' };
+  const view = {
+    chairs: [{ eventId: 'k1', section: 'Flute 2' }, { eventId: 'old', section: 'Oboe' }],
+    seats: [{ eventId: 'k1', section: 'Piccolo' }, { eventId: 'r1', section: 'piccolo' }, { eventId: 'gone', section: 'Alto Flute' }],
+  };
+  const got = playerSections(person, view, calls).join();
+  check(got === 'Flute,Flute 2,Piccolo', `the roster's section, a concert's own chair and a doubled seat, once each, on live calls only (got ${got})`);
+  check(playerSections(null, null, []).length === 0 && playerSections({ section: ' ' }, { chairs: [{ eventId: 'k1' }] }, ['k1']).length === 0, 'no section, no chat');
+  check(/sections=\{playerSections\(person, view, calls\.map\(e => e\.id\)\)\}/.test(app), 'the page hands Messages every section, over its live calls');
+  const msgs = readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8');
+  check(/const chats = sections\s*\.map\(section =>/.test(msgs) && /\{chats\.map\(c => \(\s*<a key=\{c\.section\}[^>]*href=\{c\.link\}[^>]*>Join the \{c\.section\} chat<\/a>/.test(msgs) && !/\bsection: string\b/.test(msgs.slice(0, msgs.indexOf('}) {'))),
+    'Messages shows one chat link per section, each named by its section');
+}
 check(/const \{ today, now: nowAt \} = orgClock\(ORG\.timezone\);/.test(app) && !/todayStr|toTimeString|new Date\(\)\.get(Hours|Minutes)/.test(app)
   && /import \{ isOver,[^}]*\} from '\.\.\/\.\.\/shared\/memberView';/.test(readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8')),
   'the page keeps the org\'s clock (orgClock) and memberPart\'s isOver, as the guard does');
@@ -689,6 +776,24 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'a rehearsal\'s form has Call time and Dress, as a ternary on the concert block');
   check(/\(next\.location \|\| next\.venueAddress\?\.trim\(\) \|\| next\.dress\)/.test(app) && /\{callTimes\(next\)\.split/.test(app),
     'the call card shows call time and dress for any call, rehearsals too');
+}
+
+// ── Search finds what a player types the night before (#player-search):
+// on a personnel org an event's notes, dress, address and call time, and an
+// announcement's body; an announcement hit lands on that post. Each a ternary
+// on an existing expression, so the school's search is unchanged ──
+{
+  const so = readFileSync(new URL('../../public/components/SearchOverlay.tsx', import.meta.url), 'utf8');
+  check(/rankMatches\(events, q, e => \(__ORG_PERSONNEL__\s*\? \[e\.title, e\.type, e\.location, e\.notes, e\.dress, e\.venueAddress, e\.callTime && `Call \$\{formatTimeRange\(e\.callTime\)\}`\]\s*: \[e\.title, e\.type, e\.location\]\)/.test(so),
+    'events: notes, dress, address and call time on a personnel org; title, type and place on the school');
+  check(/rankMatches\(publishedAnnouncements, q, a => \(__ORG_PERSONNEL__ \? \[a\.title, a\.body\] : \[a\.title\]\)\)/.test(so),
+    'announcements: the body too on a personnel org');
+  check(/to: __ORG_PERSONNEL__ \? `\/announcements#ann-\$\{a\.id\}` : '\/announcements',/.test(so)
+    && /navigate\(item\.to\);\s*if \(__ORG_PERSONNEL__\) revealAnchor\(item\.to\);\s*onClose\(\);/.test(so),
+    'an announcement hit goes to its own post, and the page is scrolled to it once drawn');
+  const list = readFileSync(new URL('../../public/components/PubAnnouncements.tsx', import.meta.url), 'utf8');
+  check(/<div key=\{a\.id\} \{\.\.\.\(__ORG_PERSONNEL__ \? \{ id: `ann-\$\{a\.id\}` \} : \{\}\)\} className=/.test(list),
+    'each post carries the id the search lands on, on a personnel org only');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }

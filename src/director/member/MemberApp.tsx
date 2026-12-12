@@ -32,7 +32,7 @@ import { displayName, firstName } from '../../shared/personName';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
 import { formatCents } from '../personnel/contractMoney';
 import { resolveContractTokens } from '../personnel/contractTerms';
-import { ContractPrintSheet } from '../personnel/ContractSheet';
+import { CompensationTable, ContractPrintSheet } from '../personnel/ContractSheet';
 import { printViaPopup } from '../../shared/printPopup';
 import { termsSeen } from '../../shared/contractAccept';
 import { NotesText } from '../../public/components/NotesText';
@@ -41,6 +41,7 @@ import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed,
   contractHeading, contractOrder, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
   readyFacts, setCoachDismissed, signOutQuestion, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
+  feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections,
 } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
 import { ORG } from '../../org';
@@ -270,27 +271,32 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // ('' = my own). A part change on that concert (#part-assignment) overrides
   // both there; `assigned` marks a part that is mine only because of one.
   const partsOn = useCallback((p: RepertoirePiece, on: CalendarEvent[]) => {
-    const own = (seat?: { section?: string; instrument?: string }) => !seat || (seat.section === person?.section && seat.instrument === person?.instrument);
+    // My own row always carries the `instrument` key (pieceParts), even where a
+    // chair for that concert puts it in another section (#concert-chair); an
+    // extra seat never does.
+    const own = (seat?: { section?: string; instrument?: string }) => !seat || 'instrument' in seat;
     // `chair`: on a file printed for several chairs, the one I play ("Horn 3").
     const changes = (view?.partChanges ?? []).filter(c => c.pieceId === p.id);
     return pieceParts(view, p, on)
       .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: own(seat) ? '' : seat?.section ?? '', chair: chairOnFile(part.label, seat, changes) }))
       .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
-  }, [person, view]);
+  }, [view]);
   // In concert order: the coming calls' programs, in date order, then any
-  // piece on no program.
+  // piece on no program. Every piece on those programs has a row, parts or
+  // not (pieceState says why there are none); a tacet placeholder is not
+  // repertoire.
   const myParts = useMemo(() => {
     const rank = new Map<string, number>();
     for (const c of calls) for (const p of concertPieces(pieces, c)) if (!rank.has(p.id)) rank.set(p.id, rank.size);
     return pieces
       .map(p => ({ piece: p, parts: partsOn(p, calls) }))
-      .filter(x => x.parts.length)
+      .filter(x => x.parts.length || (rank.has(x.piece.id) && !x.piece.tacet))
       .sort((a, b) => (rank.get(a.piece.id) ?? rank.size) - (rank.get(b.piece.id) ?? rank.size));
   }, [calls, pieces, partsOn]);
 
   // The section I lead on this concert, if any (#section-principal).
   const leadOn = (eventId: string) => view?.chairs?.some(c => c.eventId === eventId && c.principal)
-    ? person?.section || person?.instrument || 'your section'
+    ? view?.chairs?.find(c => c.eventId === eventId)?.section || person?.section || person?.instrument || 'your section'
     : view?.seats?.find(s => s.eventId === eventId && s.principal)?.section;
 
   const tonightParts = tonight ? myParts.filter(x => tonight.pieceIds?.includes(x.piece.id) || x.piece.eventIds?.includes(tonight.id)) : [];
@@ -830,13 +836,20 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 myParts.map(({ piece, parts }) => {
                   // A part change on this piece: the player's other part is the usual one.
                   const changed = parts.some(x => x.assigned);
+                  const state = pieceState(piece, parts.length);
                   return (
                     <div key={piece.id} className="dir-member-row">
                       <div>
                         <div className="dir-member-row-title">{piece.title}</div>
                         <div style={muted}>{piece.composer}</div>
+                        {state === 'unposted' && <p className="dir-member-piece-state">{PIECE_WORDS.unposted}</p>}
+                        {state === 'notYours' && (
+                          <p className="dir-member-piece-state">
+                            {PIECE_WORDS.notYours} If you play it, ask the office in <a href="#m-office" onClick={e => jump(e, 'm-office')}>Messages</a>.
+                          </p>
+                        )}
                       </div>
-                      <div className="dir-member-parts">
+                      {parts.length > 0 && <div className="dir-member-parts">
                         {parts.map((part, i) => (
                           <Fragment key={part.path}>
                             {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 'var(--m-13)' }}>Also on {part.also}</div>}
@@ -847,7 +860,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                             </button>
                           </Fragment>
                         ))}
-                      </div>
+                      </div>}
+                      {/* The piece's notes for players (bowings, cuts): world-readable, as on /repertoire.
+                          The row's full width, under the title and parts, so a long note never pushes the parts off the title's line. */}
+                      {piece.notes?.trim() && (
+                        <div className="dir-member-piece-notes"><ClampedText lines={2} moreLabel="More" lessLabel="Less"><NotesText text={piece.notes} /></ClampedText></div>
+                      )}
                     </div>
                   );
                 })
@@ -900,8 +918,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                           <div className="dir-member-row-title">{p.title}</div>
                           {p.composer && <div style={muted}>{p.composer}</div>}
                         </div>
-                        {partsOn(p, [concert]).length ? <span style={quietChip}>Your part is up</span>
-                          : !p.memberParts?.length ? <span style={quietChip}>Parts not up yet</span> : null}
+                        <span style={quietChip}>{PROGRAM_CHIP[pieceState(p, partsOn(p, [concert]).length)]}</span>
                       </div>
                     ))}
                   </div>
@@ -916,7 +933,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 <p style={muted}>Not shown in Player view, so looking here never marks a player's messages as read.</p>
               </section>
             ) : view && personnelId && (
-              <MemberMessages personnelId={personnelId} section={person?.section ?? ''} mutedStyle={muted} />
+              <MemberMessages personnelId={personnelId} sections={playerSections(person, view, calls.map(e => e.id))} mutedStyle={muted} />
             )}
 
             {/* ── Time off and part requests (#member-requests) ── */}
@@ -962,7 +979,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       <span style={{ fontWeight: 700 }}>{head.title}</span>
                     </div>
                     {head.sub && <div style={muted}>{head.sub}</div>}
-                    {fee && <div style={{ fontSize: 'var(--m-15)', marginTop: 6 }}>{fee.label}</div>}
+                    {/* How the money adds up (rate × count, doubling, cartage): the staff sheet's own table. */}
+                    {fee && (feeBreakdown(c) ? <CompensationTable contract={c} player /> : <div style={{ fontSize: 'var(--m-15)', marginTop: 6 }}>{fee.label}</div>)}
                     {fee?.note && <div style={muted}>{fee.note}</div>}
                     {words.note && <div style={{ fontSize: 'var(--m-15)', marginTop: 4 }}>{words.note}</div>}
                     {words.line && <div style={{ fontSize: 'var(--m-15)', fontWeight: 700, marginTop: 4 }}>{words.line}</div>}

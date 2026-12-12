@@ -1,7 +1,8 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ClipboardSignature, KeyRound, Mail, Pencil } from 'lucide-react';
 import type { MemberEntry } from '../hooks/useMemberEntries';
-import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, PayMethod } from '../types';
+import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, PayMethod, RepertoirePiece } from '../types';
+import { pieceState } from '../member/playerPage';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
 import { formatDate, toDateStr } from '../utils';
 import { displayName, parseName } from '../../shared/personName';
@@ -80,7 +81,10 @@ export interface PlayerCardProps {
   saidYes: boolean;
   sections: string[];
   /** `assigned`: handed to them for this concert, not matched from their seat. */
-  parts: { piece: string; label: string; assigned?: true }[];
+  parts: { pieceId: string; piece: string; label: string; assigned?: true }[];
+  /** This concert's program, tacet placeholders out: a piece they hold no
+   *  part on is listed under their parts, and why (pieceState). */
+  program: Pick<RepertoirePiece, 'id' | 'title' | 'memberParts'>[];
   /** How many of this concert's part changes name them. */
   partChanges: number;
   /** A concert or service's title, for the contract list. */
@@ -104,6 +108,11 @@ export interface PlayerCardProps {
   principalOf: string[];
   /** Their roster seat on this concert once its principals take chair 1 (`withPrincipals`). */
   concertSeat?: number;
+  /** Their chair on this concert only (#concert-chair): the roster's stays as it is. */
+  concertChair?: { section: string; seat?: number };
+  onUsualChair: () => void;
+  /** With a concert chair set, Section and Chair change that chair, never the roster. */
+  onConcertChair: (patch: { section?: string; seat?: number }) => void;
   /** Mark or clear them as a section's principal on this concert. */
   onPrincipal: (section: string, on: boolean) => void;
   onFee: (cents: number) => void;
@@ -152,6 +161,10 @@ export function PlayerCard(props: PlayerCardProps) {
   /** Only the office sees sign-ins (the rules), so only it is told who signs in. */
   const signedIn = props.office && props.signIns.some(m => m.passwordSet || m.googleSub);
   const sectionOptions = [...new Set([...props.sections, person.section ?? ''].filter(Boolean))];
+  /** A chair for this concert only (#concert-chair): Section and Chair then edit it, not the roster. */
+  const here = concert ? props.concertChair : undefined;
+  /** Program pieces that give them no part on this concert. */
+  const unheld = props.program.filter(p => !props.parts.some(x => x.pieceId === p.id));
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
@@ -165,16 +178,24 @@ export function PlayerCard(props: PlayerCardProps) {
               onSave={v => props.onPerson({ name: v })} />
             <div className="pc-where">
               <label className="pc-field">
-                <span className="pc-field-label">Section</span>
-                <select className="dir-select" value={person.section ?? ''} onChange={e => props.onSection(e.target.value)}>
-                  {!person.section && <option value="">No section</option>}
-                  {sectionOptions.map(s => <option key={s} value={s}>{s}</option>)}
+                <span className="pc-field-label">{here ? 'Section on this concert' : 'Section'}</span>
+                <select className="dir-select" value={here ? here.section : person.section ?? ''}
+                  onChange={e => (here ? props.onConcertChair({ section: e.target.value }) : props.onSection(e.target.value))}>
+                  {!here && !person.section && <option value="">No section</option>}
+                  {[...new Set([...(here ? [here.section] : []), ...sectionOptions])].map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
               </label>
-              <AutoField label="Chair" type="number" className="pc-seat" value={person.seat != null ? String(person.seat) : ''}
+              <AutoField key={here ? 'concert' : 'roster'} label={here ? 'Chair on this concert' : 'Chair'} type="number" className="pc-seat"
+                value={(here ? here.seat : person.seat) != null ? String(here ? here.seat : person.seat) : ''}
                 check={v => (v && !/^\d+$/.test(v) ? 'A chair is a whole number.' : null)}
-                onSave={v => props.onPerson({ seat: v ? Number(v) : undefined })} />
+                onSave={v => (here ? props.onConcertChair({ seat: v ? Number(v) : undefined }) : props.onPerson({ seat: v ? Number(v) : undefined }))} />
             </div>
+            {here && (
+              <p className="pc-note pc-only-here">
+                These two change this concert only. Their usual chair stays <b>{person.section || 'no section'}{person.seat != null ? `, chair ${person.seat}` : ''}</b>.
+                {' '}<button type="button" className="dir-link-btn" onClick={props.onUsualChair}>Back to their usual chair</button>
+              </p>
+            )}
             {concert && contract && <ExtraSeats {...props} sectionOptions={sectionOptions} />}
           </div>
           <button className="dir-drawer-close" onClick={onClose} aria-label="Close">×</button>
@@ -204,12 +225,19 @@ export function PlayerCard(props: PlayerCardProps) {
           {tab === 'pay' && <PayTab {...props} total={total} paid={paid} />}
           {tab === 'parts' && (
             !concert ? <p className="pc-note">Pick a concert to see the parts it gives them.</p>
-              : props.parts.length === 0 ? <p className="pc-note">No parts match {person.section ?? 'their section'}{props.concertSeat != null ? ` seat ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their seat.</p>
               : <>
-                  {contract?.status === 'Draft' && <p className="pc-field-err">Their contract for this concert is a draft: they do not see these parts yet. Mark it as sent first.</p>}
-                  {props.parts.some(p => !p.assigned) && <p className="pc-note">Matched from <b>{person.section}{props.concertSeat != null ? ` · seat ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (seat ${person.seat ?? 'none'} on the roster; a principal mark moves it on this concert)` : ''}. Change the section or seat above and this list, and their phone, change with it.</p>}
-                  <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : null}</li>)}</ul>
-                </>
+                {props.parts.length === 0 ? <p className="pc-note">No parts match {props.concertChair?.section ?? person.section ?? 'their section'}{props.concertSeat != null ? ` seat ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their seat.</p>
+                  : <>
+                    {contract?.status === 'Draft' && <p className="pc-field-err">Their contract for this concert is a draft: they do not see these parts yet. Mark it as sent first.</p>}
+                    {props.parts.some(p => !p.assigned) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · seat ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (seat ${person.seat ?? 'none'} on the roster; a chair for this concert or a principal mark moves it)` : ''}. Change the section or seat above and this list, and their phone, change with it.</p>}
+                    <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : null}</li>)}</ul>
+                  </>}
+                {/* The rest of the program, as their page shows it (pieceState): nothing posted yet, or nothing for their chair. */}
+                {unheld.length > 0 && <>
+                  <p className="pc-note">No part for them on {unheld.length === 1 ? 'this piece' : 'these pieces'} of the program. Their page says so too.</p>
+                  <ul className="pc-list">{unheld.map(p => <li key={p.id}><b>{p.title}</b> · {pieceState(p, 0) === 'unposted' ? 'no parts posted yet' : 'parts are posted, none for their chair. If they play it, give them one under Parts.'}</li>)}</ul>
+                </>}
+              </>
           )}
           {tab === 'history' && <HistoryTab {...props} />}
         </div>
@@ -375,7 +403,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         </>}
       </div>
 
-      <button className="dir-tool-btn" onClick={props.onMoreDetails}><Pencil size={13} /> More details (instrument, address, W-9, notes{contact?.extra && Object.keys(contact.extra).length ? ', other columns from the import' : ''}…)</button>
+      <button className="dir-tool-btn pc-more" onClick={props.onMoreDetails}><Pencil size={13} /> More details (instrument, address, W-9, notes{contact?.extra && Object.keys(contact.extra).length ? ', other columns from the import' : ''}…)</button>
     </>
   );
 }

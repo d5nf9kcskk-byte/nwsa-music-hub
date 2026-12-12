@@ -9,11 +9,12 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, type BookEntry } from './concertRoster.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
 import { nextConcert } from './personnelOrder.ts';
-import type { Contract, Personnel } from '../types.ts';
+import type { CalendarEvent, Contract, Personnel } from '../types.ts';
+import { readFileSync } from 'node:fs';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -199,6 +200,67 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   assert(signed === 'invited:in@example.org,google:g@example.org,moved:old@example.net', `a password or a tied Google account signs in, on any address (a new one would remove it): ${signed}`);
   assert(shared.map(x => x.id).join() === 'twin' && noEmail.map(x => x.id).join() === 'name', 'another player\'s address and a name in the Email column are named, not sent');
   assert(!invitable(contacts.onlySheet) && !invitable(contacts.both) && invitable(contacts.ok), 'invitable() says the same on the card');
+}
+
+// ── The day-of call list (#day-of-list) ──
+{
+  const ev = (id: string, date: string, extra: Partial<CalendarEvent> = {}) => ({ id, date, ensembleIds: ['orch'], type: 'Rehearsal', title: id, ...extra } as CalendarEvent);
+  const events = [
+    ev('show', '2027-02-06', { type: 'Concert', startTime: '19:30', callTime: '18:30' }),
+    ev('dress', '2027-02-06', { startTime: '14:00' }),
+    ev('gone', '2027-02-06', { startTime: '10:00', status: 'Cancelled' }),
+    ev('other', '2027-02-05', { startTime: '19:00' }),
+  ];
+  const k = (pid: string, eventIds: string[], status: Contract['status'] = 'Signed') => ({ id: `k${pid}`, personnelId: pid, personnelName: pid, category: 'chair', position: 'Section', eventIds, status } as Contract);
+  const calls = dayOfCalls(['a', 'b', 'c'], [k('a', ['show', 'dress', 'gone', 'other']), k('b', ['show']), k('c', ['show'], 'Void')], events, '2027-02-06');
+  assert(calls.get('a')!.map(x => `${x.id}@${x.time}`).join() === 'dress@14:00,show@18:30', `that day only, earliest first, the call time before the start, a cancelled call left out: ${JSON.stringify(calls.get('a'))}`);
+  assert(calls.get('b')!.map(x => x.id).join() === 'dress,show' && calls.get('c')!.length === 0, 'a contract naming only the concert calls them to its dress too; a Void one calls nobody');
+}
+
+// ── Copy from last concert (#copy-concert) ──
+{
+  const concerts = [{ id: 'fall', date: '2026-10-01' }, { id: 'winter', date: '2026-12-01' }, { id: 'bare', date: '2026-12-05' }, { id: 'spring', date: '2027-03-01' }, { id: 'later', date: '2027-05-01' }];
+  const winter = {
+    id: 'winter', sections: [{ name: 'Flute', needed: 2 }], principals: [{ section: 'Flute', personnelId: 'a' }],
+    chairs: [{ personnelId: 'b', section: 'Flute', seat: 2 }], saidYes: ['a', 'b'],
+    doubles: [{ personnelId: 'a', n: 2, section: 'Piccolo' }],
+    partHolders: [{ pieceId: 'kept', label: 'Flute 1', personnelIds: ['b'] }, { pieceId: 'gone', label: 'Flute 2', personnelIds: ['a'] }],
+  };
+  const docs = [{ id: 'fall', sections: [{ name: 'Oboe' }] }, winter, { id: 'bare', saidYes: ['a'] }, { id: 'later', sections: [{ name: 'Horn' }] }];
+  const spring = { id: 'spring', date: '2027-03-01' };
+  assert(lastSetup(docs, concerts, spring)?.concert.id === 'winter', 'the latest earlier concert with a setup; one with only said-yes is skipped, a later one never');
+  assert(lastSetup(docs, concerts, { id: 'fall', date: '2026-10-01' }) === undefined, 'the first concert has nothing to copy');
+  assert(!hasSetup(docs[2]) && hasSetup(docs[0]), 'said-yes alone is no setup');
+  const patch = copiedSetup(winter, ['kept']);
+  assert(JSON.stringify(Object.keys(patch).sort()) === JSON.stringify(['chairs', 'copiedFrom', 'partHolders', 'principals', 'sections']),
+    'copies sections, principals, concert chairs and part changes, and nothing else: never said-yes, extra seats, contracts or payments');
+  assert(patch.copiedFrom === 'winter' && JSON.stringify(patch.principals) === JSON.stringify(winter.principals) && JSON.stringify(patch.chairs) === JSON.stringify(winter.chairs),
+    'names the concert it came from, with its principals and chairs unchanged: the rules take them in one write only because that concert holds them');
+  assert(patch.sections[0].needed === 2 && patch.principals[0].personnelId === 'a' && patch.chairs[0].seat === 2, 'chairs needed, principals and concert chairs come across as they were');
+  assert(patch.partHolders.length === 1 && patch.partHolders[0].pieceId === 'kept', 'a part change comes across only for a piece the new concert plays');
+}
+
+// "Link the personnel sheet" (#sheet-link-help): the address to share the
+// sheet with is org config, shown with a Copy button, the same address the
+// setup guide gives; the help is short numbered steps with no em dash.
+{
+  const aiso = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8'));
+  const guide = readFileSync(new URL('../../../docs/aiso-setup.md', import.meta.url), 'utf8');
+  assert(/^[a-z0-9-]+@[a-z0-9-]+\.gserviceaccount\.com$/.test(aiso.sheetShareWith ?? '') && guide.includes(`\`${aiso.sheetShareWith}\``),
+    `AISO's sheetShareWith is a service account and the one docs/aiso-setup.md gives: ${aiso.sheetShareWith}`);
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  const form = mgr.slice(mgr.indexOf('<form className="pm-sheet pm-sheet-form"'), mgr.indexOf('</form>', mgr.indexOf('<form className="pm-sheet pm-sheet-form"')));
+  const steps = form.slice(form.indexOf('<ol className="pc-note pm-sheet-steps">'), form.indexOf('</ol>'));
+  const items = (steps.match(/<li>/g) ?? []).length;
+  assert(steps.length > 0 && items >= 3 && items <= 4, `the help is 3 or 4 numbered steps, got ${items}`);
+  assert(/const shareWith = ORG\.sheetShareWith;/.test(mgr) && /<code className="pm-sheet-addr">\{shareWith\}<\/code>/.test(steps)
+    && /navigator\.clipboard\?\.writeText\(shareWith\)/.test(mgr) && /onClick=\{copyShareWith\}>\{copied \? 'Copied' : 'Copy'\}<\/button>/.test(steps),
+  'step 1 shows the address from org config with a Copy button');
+  assert(/useEffect\(\(\) => \(\) => clearTimeout\(copiedTimer\.current\), \[\]\);/.test(mgr)
+    && /copiedTimer\.current = setTimeout\(\(\) => setCopied\(false\), 1500\);/.test(mgr) && !/setTimeout\(\(\) => setCopied\(false\), 1500\); \}/.test(mgr),
+  'the Copied reset timer is kept in a ref and cleared when the form goes away');
+  assert(!/\u2014/.test(form), 'no em dash in the sheet link form');
+  assert(form.indexOf('pm-sheet-err') < form.indexOf('pm-sheet-steps'), 'a wrong address is said under the box, above the steps');
 }
 
 console.log('concertRoster self-check: all pass');

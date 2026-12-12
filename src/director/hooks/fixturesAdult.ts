@@ -60,6 +60,8 @@ export const ADULT_PIECES: RepertoirePiece[] = __ORG_PERSONNEL__ && import.meta.
     composerDates: '1825–1899', catalogNumber: 'Op. 314', year: '1866', duration: 10,
     instrumentation: '2 2 2 2 — 4 2 1 1 — timp, perc — hp — str',
     programNotes: 'Composed in 1866 and first sung by the Vienna Men’s Choral Association on 15 February 1867. The orchestral version followed that year, for the World’s Fair in Paris.',
+    // Notes for players (#piece-notes): shown under the piece in My parts.
+    notes: 'Cut from waltz 4 to the coda (bars 178 to 225). Take the repeat in waltz 2 the second time only. Bowings as marked in the string parts; winds breathe with the first violins at each phrase end.',
     eventIds: ['fx-new-years-concert'],
     // Members-only parts (#member-sign-in): what the Bottega ingest writes.
     memberParts: [{ label: 'Score', role: 'score', path: 'members/parts/fx-blue-danube/Score v2.pdf', sha256: '' }, { label: 'Flute 1', role: 'part', path: 'members/parts/fx-blue-danube/Flute 1 v2.pdf', sha256: '' }, { label: 'Flute 2', role: 'part', path: 'members/parts/fx-blue-danube/Flute 2 v2.pdf', sha256: 'be2c764f20c9b2b879013b64766e0457be698b61be67b06fcc0fd29b07e32063' }, { label: 'Oboe 1', role: 'part', path: 'members/parts/fx-blue-danube/Oboe 1 v2.pdf', sha256: '' }, { label: 'Violins I', role: 'part', path: 'members/parts/fx-blue-danube/Violins I v2.pdf', sha256: '' }, { label: 'Violins II', role: 'part', path: 'members/parts/fx-blue-danube/Violins II v2.pdf', sha256: '' }, { label: 'Violas', role: 'part', path: 'members/parts/fx-blue-danube/Violas v2.pdf', sha256: '' }, { label: 'Cellos', role: 'part', path: 'members/parts/fx-blue-danube/Cellos v2.pdf', sha256: '' }, { label: 'Basses', role: 'part', path: 'members/parts/fx-blue-danube/Basses v2.pdf', sha256: '' }, { label: 'Harp', role: 'part', path: 'members/parts/fx-blue-danube/Harp v2.pdf', sha256: '' }],
@@ -95,6 +97,9 @@ export const ADULT_PIECES: RepertoirePiece[] = __ORG_PERSONNEL__ && import.meta.
     composerDates: '1804–1849', catalogNumber: 'Op. 228', year: '1848', duration: 3,
     instrumentation: '3 2 2 2 — 4 2 3 0 — perc — str',
     eventIds: ['fx-new-years-concert'],
+    // Strings only so far: the second flute's page says there is no part for that chair yet.
+    memberParts: ['Score', 'Violins I', 'Violins II', 'Violas', 'Cellos', 'Basses']
+      .map(label => ({ label, role: label === 'Score' ? 'score' as const : 'part' as const, path: `members/parts/fx-radetzky/${label}.pdf`, sha256: '' })),
   },
 ] : [];
 
@@ -467,6 +472,8 @@ export const FIXTURE_BROADCAST_TO: Record<string, ReturnType<typeof fxTo>> = __O
 } : {};
 export const FIXTURE_SECTION_LINKS: { section: string; url: string }[] = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
   { section: 'Flute', url: 'https://chat.whatsapp.com/fixture-flutes' },
+  // The second flute doubles piccolo, so their page offers both chats.
+  { section: 'Piccolo', url: 'https://chat.whatsapp.com/fixture-piccolo' },
   { section: 'Violin I', url: 'https://groupme.com/join_group/fixture-violin-1' },
 ] : [];
 

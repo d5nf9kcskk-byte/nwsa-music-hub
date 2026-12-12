@@ -1501,6 +1501,26 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   piece on no called concert, by the roster seat. No call, no part: there is
   no roster-seat fallback. `servePart` reads `concertPersonnel` for the
   called services only (`getAll`).
+  **Every program piece has a row in My parts** (#324, Dec 2026).
+  `pieceState()` in `member/playerPage.ts` is the one answer: parts (from
+  `pieceParts`), "Parts not posted yet" (no file with role `part`; a score
+  alone is not posted), or "No part for your chair" with a link to Messages.
+  Never "tacet". The Program card's chips and the staff card's Parts tab use
+  the same answer. A piece's notes for players show under it, two lines then
+  More. The contract card's pay breakdown is the staff `CompensationTable`
+  with `player`, drawn from the `memberHome` projection alone (pinned field by
+  field in `contractSheet.selfcheck.tsx`); there "Total" vs "Estimated total"
+  is `isFlatFee()`. Without `player` (the printed agreement, the staff sheet)
+  the table's words never change: it is the signed document, pinned byte for
+  byte. Messages shows a chat for every section in `playerSections()` (roster
+  section, concert-only chair, doubling seats on live calls). Pinned in
+  `playerPage.selfcheck.ts`.
+  **Search on a personnel build** also reads event notes, dress, venue
+  address, call time and announcement text; an announcement hit opens
+  `/announcements#ann-<id>` (#326). Every change in the shared
+  `SearchOverlay.tsx` / `PubAnnouncements.tsx` is an `__ORG_PERSONNEL__`
+  ternary or gated spread, so the school's dist is byte-identical. Pinned in
+  `playerPage.selfcheck.ts`.
 - **Parts open in the in-app reader, and a part a player has opened stays on
   the device until sign-out** (#parts-reader). `member/PartReader.tsx`
   (pdf.js legacy, tap thirds / swipe / arrow keys, wake lock taken while open
@@ -1558,8 +1578,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   Every connection closes on `versionchange`; a blocked open rejects (the
   caller downloads). `clearParts` resolves on success only, within
   `CLEAR_LIMIT_MS` (5 s). `readPart()` / `openingLabel()` are the one
-  progress reader and label. Pinned in `partStore.selfcheck.ts` and
-  `playerPage.selfcheck.ts`.
+  progress reader and label: a part button shows `openingLabel(progress)`
+  from `readPart()` while it downloads (#323). A failed load of the reader's
+  own file falls back to `ReaderUnavailable` in MemberApp (the reader's plain
+  message, Try again reloads), never the crash screen. Pinned in
+  `partStore.selfcheck.ts` and `playerPage.selfcheck.ts`.
 - **The player page has a menu, panels with an edge, and frost** (Grant,
   2026-12-04: "really drab... a menu that shows up on the left... some
   frostiness... a little definition so that not all of the sections blur
@@ -1803,6 +1826,9 @@ link itself is steps 3 and 4 below; step 5 is not built.
   row is never touched. Never log the sheet id or a cell (the sheet holds
   pay). `firestore.aiso.rules` is GENERATED: after any `firestore.rules`
   change run `node scripts/gate-rules.mjs`, or AISO deploys the old rules.
+  The sheet-link help names the account to share the sheet with from org
+  config `sheetShareWith` (AISO: its functions runtime account), with a Copy
+  button. Pinned in `concertRoster.selfcheck.ts`.
 - **Step 4, two-way: one document shown two ways** (Nov 2026, Grant: "all
   things, and immediately"). `planSheetSync()` is a THREE-WAY comparison per
   cell: the sheet, the Hub, and `base` (what both held after the last pass,
@@ -1918,6 +1944,16 @@ link itself is steps 3 and 4 below; step 5 is not built.
   shown with a Remove. `memberPart` reads `partAllowed()`, so deploy the
   personnel functions with the site or a player given a chair is refused the
   file the page lists.
+  **A part change saves ONE chair** (#326): `savePartHolder(eventId, {
+  pieceId, label, ids, usualIds })` in `useConcertPersonnel.ts` reads the
+  stored record in a transaction and replaces only that entry
+  (`applyPartChange` in `partAssignment.ts`), so two editors keep both
+  changes. `savePartChange` is the policy: only a device that says it is
+  offline queues a merge from the screen; online, any failure or no answer in
+  `PART_SAVE_MS` (10 s) is refused with `PART_NOT_SAVED` and never followed
+  by the whole-list write. Pinned in `partAssignment.selfcheck.ts` §8 and §8b
+  and the pay-tier emulator check (a create on a concert with no record yet
+  included).
 - **A section's principal is per concert** (#section-principal, Grant
   2026-12-08): `concertPersonnel.principals` (`{ section, personnelId }`, one
   per section), ticked on the player's card. Not the roster
@@ -1932,6 +1968,55 @@ link itself is steps 3 and 4 below; step 5 is not built.
   Pinned in `passwordSetup.selfcheck.ts` and
   `member-sign-in.emulator-proof.mjs`. Rehearsals carry no mark, so the player page reads seats from concerts
   only. The roster's own seat is never written. The sheet is not told.
+- **A chair for one concert only** (#concert-chair, #320, Dec 2026).
+  `concertPersonnel.chairs` (`{ personnelId, section, seat? }`) seats a
+  roster player in a section and chair on that concert only; the roster's own
+  section and seat are never written. `withConcertChairs()` in
+  `src/shared/memberView.ts` is the ONE reader, applied before
+  `withPrincipals()` by the Personnel screen, `memberView()` (memberHome,
+  servePart) and `sheetPush.ts`. The sheet IS told (unlike principals): its
+  tab shows the concert chair, and a Section or Seat edit on such a row moves
+  the chair, not the roster. With a concert chair set, the player card's
+  Section and Chair edit that chair, labelled "on this concert".
+  Rules: each element a write ADDS to `chairs` or `principals` is checked
+  (`seatListOk`, exact keys, bounded strings, `seat` int), one at a time or
+  copied from the concert named in `copiedFrom`, because checking every
+  element blows the 1000-expression limit. The write rule tests the role as a
+  ternary (`isStaff() ? (...) : false`), never as the first term of an `&&`:
+  after a refused role, `&&` terms still count toward the budget and a
+  player's write ended at the step limit instead of a plain refusal. Pinned in
+  `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts`,
+  `personnel-rules.emulator-check.mjs`, `member-sign-in.emulator-proof.mjs`
+  and `sheet-push.emulator-proof.mjs` 5c.
+- **Copy from last concert** copies sections, chairs needed, principals,
+  concert chairs and part assignments for pieces on the new program
+  (`copiedSetup()` in `concertRoster.ts`), never contracts, said-yes or
+  payments. It writes `copiedFrom`, which is what lets the rules accept many
+  seats in one write.
+- **Reports** (#320): the day-of call list (`dayOfCalls()`, asks
+  `calledIds()` given the events) and the 1099 file (`form1099Csv()` in
+  `personnelCsv.ts`: payments by `paidOn` year, Owners and Admins only, no tax
+  number, which the Hub never holds).
+- **Roll taken on a personnel service** is the school's `rollTaken` receipt,
+  stamped for every ensemble on the call, or `_call` (`ROLL_CALL_KEY`) for a
+  call with none (`withRollStamp()` in `personnelOrder.ts`). The stamp is
+  `at`, `by`, `byRole` only, never an absent count: players read events on
+  AISO. Finish roll is `runsTheOffice()` only, since Personnel cannot write
+  events.
+- **Saved venues** are `locations` docs with an optional `address`; no rules
+  change.
+- **Replace a part** goes through the personnel function `replacePart`
+  (`functions/src/partReplace.ts`): staff only, the path must already be a
+  part on the card, PDF only, at most `MAX_PART_BYTES`, an oversized
+  `content-length` refused before reading, a claim on the part (`entryLock`,
+  `part__<hash>`) while it saves the file and sets the card's `sha256`, on
+  `capped` instances. `ReplacePart` and `SavedVenues` are lazy and null on the
+  school build. Storage keeps no client writes under `members/parts/`.
+- **Personnel on a phone**: below 600px the tools, tiles and sheet link fold
+  behind one Tools button (a sheet with a sync problem stays shown), and the
+  filters scroll in one row. Section cards, rows, the player card body and the
+  concert picker use `minmax(0, 1fr)` columns, so nothing slides sideways at
+  320px.
 - `personnel/fixtureWrites.ts` makes the fixture build's edits stick in
   memory. It lives in the screen's chunk ON PURPOSE: the shared paid-roster
   hooks are also in the school's bundle (staff search), and putting it there
@@ -2053,7 +2138,73 @@ link itself is steps 3 and 4 below; step 5 is not built.
   load only through `__ORG_PERSONNEL__` ternaries in DirectorApp.tsx. A
   JSX child like `{__ORG_PERSONNEL__ && tab === 'x' && ...}` leaves a stray
   `!1` in the school build and moves its hash: put personnel-only content
-  inside a ternary on an EXISTING child instead.
+  inside a ternary on an EXISTING child instead. In shared screens, never
+  destructure a new prop in a shared component such as `EventChip`, and never
+  add a `useState` there: either changes the school's compiled function and
+  moves the `[sw-precache]` hash. A personnel-only UI state that needs no new
+  hook can use a native `<details>` plus a sibling rule in
+  `personnelLook.css` (Repertoire's "Add a link", #317).
+- **Contract emails** (#contract-mail, Dec 2026). `memberContractMail`
+  (`contracts/{id}` onWrite) emails the player when a contract becomes Sent
+  ("ready"), when a Sent contract changes in a field the player's page shows
+  ("was updated"), and when a Sent, Signed or Countersigned contract is
+  voided ("was withdrawn"). `contractNotice()` and `contractLabel()` in
+  `src/shared/memberView.ts` are the one answer to when it sends and what it
+  names. It names the concert, links to the Hub, and never carries terms or
+  amounts. It goes only to a player who has set a password
+  (`signsInMember()`), never to an archived one (`playerEnded()`), and only
+  at `personnelContacts.email`.
+- **Only a person's Hub change emails.** A write no person made stamps
+  `mailQuietAt` equal to its own `updatedAt` (`quietWrite()`): every
+  `sheetPush` contract update, and the Hub's automatic doubling-fee write
+  (`updateContract(..., { quiet: true })`). A new automatic contract write
+  must stamp it too, or a sheet pass could mail the whole roster. The rules
+  refuse the stamp on a void of a signed contract.
+- **One queue step for throttled mail.** `queueThrottled()` in
+  `functions/src/memberMessages.ts` is the stamp, the place on the daily
+  count and the mail doc, in one transaction with one read. The office alert
+  uses it at `MAIL_LINE.office`, the contract email at `MAIL_LINE.broadcast`
+  with `contractMail/{id}`. At most one contract email every two hours: a
+  later change, a withdrawal included, sends nothing, and the player's page
+  always shows the contract as it stands.
+- **Mark sent is one batch.** `markSent()` in `PersonnelManager.tsx` moves
+  the contract to Sent and, for an Owner or Admin, writes a thread line
+  tagged `contractId`. `officeMessageSent` sends no nudge for a tagged line.
+  The Personnel role's Mark sent writes no line (the thread rules are
+  `isStaff()`). The nudge goes only to players who have set a password
+  (`signsInMember()`), and says that replying to the email does not reach the
+  thread.
+- **Players on one call** (`audience: 'call'`, `eventId`, a string of at
+  most 128 characters on any audience). The function reads the call and asks
+  `playersCalled()` (`personnel/personnelOrder.ts`) over the contracts in
+  `MEMBER_CONTRACT_STATUSES`, with the call window's events: the same answer
+  as player alerts and the player page, never a second one. `previewReach()`
+  mirrors `planRecipients()`, and `officeCore.selfcheck.ts` compares them.
+  "Email the players on this call" is `runsTheOffice()` only.
+- **A doubler is one chair per section, and only chairs.** A section reaches
+  its doublers on the next concert (`nextConcert()`, `sectionDoublers()`),
+  subs included. The seating cards (`seatRows`) and the player's own page
+  (`memberView` seats) count one chair per section a doubler sits in. Pay (a
+  doubling fee per extra seat in `sheetPush`) and the equipment tally are
+  not this rule.
+- **A shared address sends once.** The second player gets a `shared` row
+  with `with`. Sent pills come from `broadcastPill()` and `tally()`. A
+  `queued` row older than `STALE_MS` (one day) reads "Not sent". A request
+  with neither `counts.sent` nor `counts.failed` predates the counts and reads
+  "To N players", never "Not sent"; `memberMailSend` writes both at 0 before
+  any mail.
+- **AISO words.** Failure reasons come from `memberMailError()`, never the
+  school's `plainMailError`. The cap refusal names the reset time in the
+  org's zone (`capResetsAt()`). Function logs carry `errCode(err)` only.
+- **Leaving an overlay for another screen.** A button inside a
+  `closeOnBack` drawer that moves to another screen calls `navigate(to, {
+  replace: leaveOverlays() })` (`src/shared/overlayBack.ts`): the new page
+  takes the overlays' history entry. A pushed move is undone by that entry's
+  pop, and on a phone the Schedule day page keeps the entry until Schedule
+  unmounts, so waiting for the pop never ends.
+- **On AISO the urgent-post relay** (`announcements/urgentRelay.ts`) is a
+  no-op: AISO has no family push, and players get phone alerts through their
+  own page.
 
 ## After a concert: save a copy, then clear (Dec 2026, #aiso-retention, personnel orgs)
 
@@ -3317,6 +3468,13 @@ so every section was bare text on the season's bats. Rules for every screen:
   heading and capitalizes the Spanish weekday; "hasta el Miércoles" was the bug.
 - `src/shared/dateLang.selfcheck.ts` pins both, and fails on any
   `{ date: fmtLongDate(` / `fmtDayHeader(` / `fmtFullDate(` in a `t()` call.
+- **"Is today's concert over"** (#317, Dec 2026) is `concertOver(e, nowHM)`
+  in `src/shared/concertToday.ts`: true past the end time, or three hours
+  after the start when there is no end time; an untimed concert is never
+  over. Its self-check pins this. On personnel builds the concert-day banner
+  asks it with `orgClock(ORG.timezone)`. The school's banner never drops a
+  concert early: it carries the check-in door, and check-out comes after the
+  concert ends.
 
 ## Concert equipment counts itself (Dec 2026, #equipment-auto)
 

@@ -233,10 +233,65 @@ export function partsFor(
   seats: PlayerSeat[],
   /** This concert's part changes (#part-assignment) and whose card this is. */
   changes: { holders?: PartHolder[]; personnelId: string } = { personnelId: '' },
-): { piece: string; label: string; assigned?: true }[] {
+): { pieceId: string; piece: string; label: string; assigned?: true }[] {
   return concertPieces(pieces, concert)
     .flatMap(p => partsForPlayer(p.memberParts ?? [], seats, changesFor(changes.holders, p.id, changes.personnelId))
-      .map(({ part, assigned }) => ({ piece: p.title, label: part.label, ...(assigned ? { assigned } : {}) })));
+      .map(({ part, assigned }) => ({ pieceId: p.id, piece: p.title, label: part.label, ...(assigned ? { assigned } : {}) })));
+}
+
+/**
+ * The day-of call list (#day-of-list): for each player, the calls they have on
+ * the concert's day, by the contracts (calledIds given the events, the
+ * service roll's own answer), earliest first. A cancelled call is no call.
+ * Time is the call time, else the start.
+ */
+export function dayOfCalls<E extends Pick<CalendarEvent, 'id' | 'date' | 'ensembleIds' | 'type' | 'status' | 'title' | 'startTime' | 'callTime'>>(
+  personIds: readonly string[], contracts: Contract[], events: E[], date: string,
+): Map<string, { id: string; title: string; time?: string }[]> {
+  const out = new Map<string, { id: string; title: string; time?: string }[]>(personIds.map(id => [id, []]));
+  const day = events.filter(e => e.date === date && e.status !== 'Cancelled')
+    .map(e => ({ e, time: e.callTime || e.startTime }))
+    .sort((a, b) => (a.time ?? '99').localeCompare(b.time ?? '99'));
+  for (const { e, time } of day) {
+    const called = calledIds(contracts, e, events);
+    for (const id of personIds) if (called.has(id)) out.get(id)!.push({ id: e.id, title: e.title || e.type || 'Call', ...(time ? { time } : {}) });
+  }
+  return out;
+}
+
+/** Has this concert any setup of its own yet: sections, principals, chairs for
+ *  it only, or part changes. Said-yes and extra seats are not setup. */
+export const hasSetup = (d?: Pick<ConcertPersonnel, 'sections' | 'principals' | 'chairs' | 'partHolders'>) =>
+  Boolean(d?.sections?.length || d?.principals?.length || d?.chairs?.length || d?.partHolders?.length);
+
+/** The concert to copy from (#copy-concert): the latest one before this one
+ *  that has a setup. Undefined when there is none. */
+export function lastSetup<D extends Pick<ConcertPersonnel, 'id' | 'sections' | 'principals' | 'chairs' | 'partHolders'>, C extends Pick<CalendarEvent, 'id' | 'date'>>(
+  docs: D[], concerts: C[], concert: Pick<CalendarEvent, 'id' | 'date'>,
+): { doc: D; concert: C } | undefined {
+  return concerts
+    .filter(c => c.id !== concert.id && c.date < concert.date)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map(c => ({ doc: docs.find(d => d.id === c.id), concert: c }))
+    .find((x): x is { doc: D; concert: C } => hasSetup(x.doc));
+}
+
+/**
+ * "Copy from last concert" (#copy-concert; Grant, 2026-12-11): a new concert's
+ * sections with the chairs each needs, its principals, chairs for that concert
+ * only, and part changes on the pieces this concert also plays. Never
+ * contracts, said-yes, payments, or extra seats (their pay is on a contract):
+ * who plays is still the contracts. `copiedFrom` names the concert, which is
+ * what lets the rules take its principals and chairs in one write.
+ */
+export function copiedSetup(from: Pick<ConcertPersonnel, 'id' | 'sections' | 'principals' | 'chairs' | 'partHolders'>, pieceIds: readonly string[]) {
+  return {
+    copiedFrom: from.id,
+    sections: from.sections ?? [],
+    principals: from.principals ?? [],
+    chairs: from.chairs ?? [],
+    partHolders: (from.partHolders ?? []).filter(h => pieceIds.includes(h.pieceId)),
+  };
 }
 
 /** One piece's part changes as one player sees them: `{ label, mine }`. */
