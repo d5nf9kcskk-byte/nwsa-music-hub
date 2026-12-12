@@ -127,30 +127,40 @@ export const PART_NOT_SAVED = 'Not saved: the Hub could not be reached. Try agai
 /** How long an online part change waits for its transaction before it is refused. */
 export const PART_SAVE_MS = 10_000;
 
+/** No answer within the limit. The transaction may still land after it, so
+ *  this never says "not saved". */
+export const SAVE_UNCONFIRMED = 'Could not confirm the save. Check it before trying again.';
+
+/**
+ * Run one transaction, waiting at most `ms` (a dead network leaves
+ * runTransaction waiting with no limit of its own). A failure throws
+ * `refused`; no answer in time throws SAVE_UNCONFIRMED.
+ */
+export async function confirmedSave(transaction: () => Promise<unknown>, ms = PART_SAVE_MS, refused = PART_NOT_SAVED): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Error(SAVE_UNCONFIRMED);
+  try {
+    await Promise.race([transaction(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(late), ms); })]);
+  } catch (e) {
+    throw e === late ? late : new Error(refused);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Save one part change. A device that says it is offline queues the plain
  * write (`queued`, the list on screen with this change), which Firestore
  * sends when the signal is back. Online the change goes ONLY through the
- * transaction: any failure, or no answer within `ms` (a dead network leaves
- * runTransaction waiting with no limit of its own), is refused with
- * PART_NOT_SAVED and never followed by the queued write, which would write
- * the whole list from the screen over another editor's change.
+ * transaction (confirmedSave) and is never followed by the queued write,
+ * which would write the whole list from the screen over another editor's
+ * change.
  */
 export async function savePartChange(
   steps: { queued: () => Promise<void>; transaction: () => Promise<void> }, online: boolean, ms = PART_SAVE_MS,
 ): Promise<void> {
   if (!online) return steps.queued();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([
-      steps.transaction(),
-      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(PART_NOT_SAVED)), ms); }),
-    ]);
-  } catch {
-    throw new Error(PART_NOT_SAVED);
-  } finally {
-    clearTimeout(timer);
-  }
+  return confirmedSave(steps.transaction, ms);
 }
 
 /** A player's line on the Parts sheet: section, then seat ("Horn, Part 3"),

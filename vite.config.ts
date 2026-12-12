@@ -91,7 +91,10 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
             'https://securetoken.googleapis.com', // token refresh
             'https://firebasestorage.googleapis.com', // uploads/downloads
             'https://www.googleapis.com',
-            'https://corsproxy.io', // director ICS import
+            // The school's ICS import fetches a calendar address through this
+            // proxy. A personnel build imports a calendar FILE only
+            // (IcsImport.tsx), so its policy names no third-party proxy.
+            ...(personnel ? [] : ['https://corsproxy.io']),
             // The Cloud Functions host: the concert door (#concert-checkin)
             // POSTs every check-in and check-out here, and ConcertTally reads
             // a student's count from it. Missing until 2026-08-31, three

@@ -9,7 +9,8 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry } from './concertRoster.ts';
+import { QUIET_LEAD, QUIET_MS, quietWords } from '../../shared/sheetQuiet.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
 import { nextConcert } from './personnelOrder.ts';
@@ -43,10 +44,21 @@ assert(nextSeat([p('d', 'Percussion')]) === undefined, 'percussion stays seatles
 // An empty chair up to the chairs needed is taken first: a sub replacing Oboe 1 is Oboe 1.
 assert(nextSeat([p('o2', 'Oboe', 2)], 2) === 1, `a sub replacing Oboe 1 takes chair 1: ${nextSeat([p('o2', 'Oboe', 2)], 2)}`);
 assert(nextSeat([p('a', 'V', 1), p('b', 'V', 3)], 4) === 2 && nextSeat([p('a', 'V', 1), p('b', 'V', 2)], 2) === 3, 'the lowest empty chair, else past the last');
-// Past the last also clears roster players who are not on this concert.
-assert(nextSeat([p('a', 'Bassoon', 1)], undefined, [p('off', 'Bassoon', 2)]) === 3, 'a roster seat 2 off this concert is not handed out again');
+// On a concert only its own seats count: a regular who is off it holds no
+// chair there, so the sub for the absent Oboe 2 is Oboe 2, not chair 3.
+const oboes = [p('o1', 'Oboe', 1), p('o2', 'Oboe', 2)];
+assert(nextSeat([oboes[0]], 2, oboes) === 2, `a sub for the absent Oboe 2 takes chair 2: ${nextSeat([oboes[0]], 2, oboes)}`);
+assert(nextSeat([], 2, [p('o1', 'Oboe', 1)]) === 1, `a sub for the absent Oboe 1 takes chair 1: ${nextSeat([], 2, [p('o1', 'Oboe', 1)])}`);
+assert(nextSeat([p('a', 'Bassoon', 1)], undefined, [p('a', 'Bassoon', 1), p('off', 'Bassoon', 2)]) === 2, 'past the last seat on this concert, not on the roster');
 assert(nextSeat([], undefined, [p('d', 'Percussion')]) === undefined, 'a seatless section on the roster stays seatless');
-assert(nextSeat([], 2, [p('o1', 'Oboe', 1)]) === 2, `a roster Oboe 1 off this concert keeps chair 1: ${nextSeat([], 2, [p('o1', 'Oboe', 1)])}`);
+// The roster seat of a player new to the section counts every roster seat
+// there, on-concert players' too: a newcomer who takes chair 2 on a concert
+// where the usual Flute 2 sits elsewhere does not also take roster seat 2.
+const flutes = [p('f1', 'Flute', 1), p('f2', 'Flute', 2)];
+assert(rosterSeat(flutes, 2) === 3, `roster seat 2 is held, so the newcomer's usual seat is 3: ${rosterSeat(flutes, 2)}`);
+assert(rosterSeat(oboes, 2) === 3, 'the absent Oboe 2 keeps roster seat 2');
+assert(rosterSeat([p('f1', 'Flute', 1)], 2) === 2, 'a free seat is the same on the roster and the concert');
+assert(rosterSeat([p('d', 'Percussion')], undefined) === undefined && rosterSeat([], 1) === 1, 'seatless stays seatless; an empty section starts at 1');
 
 // 4. This concert's contract: live, calling them, newest.
 const concert = { id: 'nyc', date: '2027-01-03', ensembleIds: ['orch'], pieceIds: ['w', 'm'] };
@@ -261,6 +273,145 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   'the Copied reset timer is kept in a ref and cleared when the form goes away');
   assert(!/\u2014/.test(form), 'no em dash in the sheet link form');
   assert(form.indexOf('pm-sheet-err') < form.indexOf('pm-sheet-steps'), 'a wrong address is said under the box, above the steps');
+}
+
+// Delete Person (Dec 2026): the office's only. Refused while any contract
+// names them (asked of the server at delete time, and refused when it cannot
+// be asked); then the person and their contact card in ONE batch, and only
+// after that the sign-in (Retry in the tray if it fails). Undo restores
+// both, unless the card held an email from the sheet waiting for staff: a
+// restore cannot carry it, and the sheet sync would then write the Hub's
+// email over the sheet's. The toast names them first name first, says what
+// cannot come back, and carries no dash.
+{
+  assert(deleteLabel('Rose, William F.') === 'Deleted William F. Rose. Restore?', deleteLabel('Rose, William F.'));
+  assert(deleteLabel('Ana Ruiz', true) === 'Deleted Ana Ruiz. Undo brings them back, but not their sign-in.', deleteLabel('Ana Ruiz', true));
+  assert(deleteLabel('Ana Ruiz', true, false) === 'Deleted Ana Ruiz. This cannot be undone: an email from the sheet was waiting on their card.', deleteLabel('Ana Ruiz', true, false));
+  assert(!/[\u2014\u2013]/.test(deleteLabel('Rose, William F.') + deleteLabel('Rose, William F.', true) + deleteLabel('Rose, William F.', false, false)), 'no dash in the undo toast');
+  const back = undoContact({ id: 'x', email: 'a@example.com', phone: '', extra: { Notes: 'n' }, emailFromSheet: 'b@example.com', emailFromSheetAt: 1 });
+  assert(JSON.stringify(back) === JSON.stringify({ email: 'a@example.com', phone: '', extra: { Notes: 'n' } }),
+    `Undo writes back only what a client may create: ${JSON.stringify(back)}`);
+  assert(undoContact({ id: 'x', emailFromSheet: 'b@example.com' }) === null, 'a card holding only a sheet address writes nothing back');
+  const hook = readFileSync(new URL('../hooks/usePersonnel.ts', import.meta.url), 'utf8');
+  const del = hook.slice(hook.indexOf('async function deletePersonnel'), hook.indexOf('async function archivePersonnel'));
+  assert(/const batch = writeBatch\(dbRef\);/.test(del) && /batch\.delete\(doc\(dbRef, 'personnel', id\)\);/.test(del)
+    && /batch\.delete\(doc\(dbRef, 'personnelContacts', id\)\);/.test(del) && /await batch\.commit\(\);/.test(del) && !/deleteDoc/.test(hook),
+  'deletePersonnel deletes the person and the contact card in one batch');
+  assert(/offerUndo\('personnel', id, data, deleteLabel\(gone\.name, !!removeSignIn\),\s*card \? \[\{ collection: 'personnelContacts', docId: id, data: card \}\]/.test(del),
+    'Undo restores the contact card with the person');
+  const asked = del.indexOf("getDocsFromServer(query(collection(dbRef, 'contracts'), where('personnelId', '==', id), limit(1)))");
+  assert(asked > 0 && /\.then\(snap => !snap\.empty, \(\) => null\);\s*if \(named === null\) throw new Error\(DELETE_UNCHECKED\);\s*if \(named\) throw new Error\(DELETE_HAS_CONTRACTS\);/.test(del),
+    'a contract on the server refuses the delete, and a check that cannot be made refuses too');
+  const signInAt = del.indexOf('await dropSignIn();');
+  assert(asked < del.indexOf('writeBatch(dbRef)') && del.indexOf('if (!done) return;') < signInAt && signInAt > 0
+    && !/removeSignIn\(\)[^;]*;[\s\S]*writeBatch/.test(del)
+    && /const dropSignIn = async \(\): Promise<void> => \{ if \(removeSignIn && !\(await removeSignIn\(\)\)\) reportWriteError\(SIGN_IN_LEFT, dropSignIn\); \};/.test(del),
+    'the contract check comes first, the batch next, and the sign-in only once the batch went through, with Retry on failure');
+  assert(/if \(contact\?\.emailFromSheet\) \{ noteQueued\(deleteLabel\(gone\.name, !!removeSignIn, false\)\); return; \}/.test(del)
+    && del.indexOf('contact?.emailFromSheet') < del.indexOf('offerUndo('),
+    'no Undo for a card holding an email from the sheet');
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  assert(/await deletePersonnel\(editing\.id, contacts\[editing\.id\],\s*signIn \? async \(\) => \/\^\(Sign-in removed\|They have no sign-in\)\/\.test\(await removeSignIn\(editing\.id\)\) : undefined\);/.test(mgr)
+    && !/if \(signIn\) await removeSignIn\(editing\.id\);/.test(mgr) && !/emergencyPhone: '', unionLocal: ''/.test(mgr),
+    'the screen hands the card and the sign-in over; the hook removes the sign-in only after the batch');
+  assert(/editing !== 'new' && office && \(contractsByPerson\[editing\.id\] \?\? \[\]\)\.length === 0\s*\? async/.test(mgr),
+    'Delete Person is offered to the office (Owner or Admin) only, who can also remove the sign-in');
+  const form = readFileSync(new URL('./PersonnelForm.tsx', import.meta.url), 'utf8');
+  assert(form.includes("{contact?.emailFromSheet ? 'An email from the sheet is waiting on their card, so this cannot be undone.' : 'You can restore the row for a few seconds afterwards.'}"),
+    'the delete question says when it cannot be undone');
+}
+
+// Seats on joining a concert (Dec 2026). A roster player keeps their own
+// chair while nobody on the concert sits in it; a sub in that chair sends them
+// to the next free one, for this concert only; two players never share one.
+{
+  const at = (seat?: number, id = String(seat)) => ({ id, name: `Player ${id}`, seat });
+  assert(joinSeat(2, [at(1)], 3) === 2, 'their own chair while it is free');
+  assert(joinSeat(2, [at(1), at(2, 'sub')], 3) === 3, 'a sub in their chair: the next free chair');
+  assert(joinSeat(2, [at(1), at(2, 'sub'), at(3)], 3) === 4, 'every chair taken: one past the last');
+  assert(joinSeat(undefined, [at(1)], 3) === nextSeat([at(1)], 3), 'no usual seat: nextSeat');
+  assert(joinSeat(undefined, [{ seat: undefined }], undefined, [{ seat: undefined }]) === undefined, 'a seatless section stays seatless');
+  assert(chairTakenLine([at(1), at(2, 'sub')], 'me', 'Flute', 2) === 'Player sub has chair 2 in Flute on this concert. Move them first.',
+    String(chairTakenLine([at(1), at(2, 'sub')], 'me', 'Flute', 2)));
+  assert(chairTakenLine([at(2, 'me')], 'me', 'Flute', 2) === null && chairTakenLine([at(1)], 'me', 'Flute', undefined) === null
+    && chairTakenLine([at(1)], 'me', 'Flute', 2) === null, 'their own chair, no chair, or a free chair: no refusal');
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  assert(/return joinSeat\(usual, people, card\?\.needed, sectionRoster\(section\)\);/.test(mgr), 'the screen seats through joinSeat');
+  const add = mgr.slice(mgr.indexOf('async function addToConcert('), mgr.indexOf('/** Names the add row suggests'));
+  assert(/onAddToConcert=\{cents => \{ void addToConcert\(open, cents\); \}\}/.test(mgr)
+    && /const seat = section \? seatIn\(section, seatedIn\(section\)\.filter\(x => x\.id !== p\.id\), p\.seat\) : p\.seat;/.test(add)
+    && /if \(moved && !\(await setConcertChair\(concert\.id, p\.id, \{ section, \.\.\.\(seat != null \? \{ seat \} : \{\}\) \}\)\)\) return;/.test(add)
+    && add.indexOf('setConcertChair(concert.id, p.id, { section') < add.indexOf('addContract(')
+    && /if \(!id && moved\) await setConcertChair\(concert\.id, p\.id, null\);/.test(add),
+    'Add to this concert saves the chair first, drafts the contract only once it is saved, and takes the chair back if the contract fails');
+  // Two quick adds in one section would read the same free chair: the second waits for the first.
+  assert(/const adding = useRef\(new Set<string>\(\)\);/.test(mgr)
+    && /if \(adding\.current\.has\(card\.name\)\) return stillAdding\(card\.name\);\s*adding\.current\.add\(card\.name\);\s*try \{ return await addPlayerNow\(card, rawName, email, cents\); \} finally \{ adding\.current\.delete\(card\.name\); \}/.test(mgr)
+    && /if \(section && adding\.current\.has\(section\)\) \{ noteQueued\(stillAdding\(section\)\); return; \}/.test(add)
+    && /finally \{\s*if \(section\) adding\.current\.delete\(section\);/.test(add),
+    'one add at a time per section');
+  assert(/&& !\(await setConcertChair\(concert\.id, id, \{ section: card\.name, seat \}\)\)\) return chairNotConfirmed\(p\.name\);/.test(mgr)
+    && /if \(concert && usual !== seat && !\(await setConcertChair\(concert\.id, id, \{ section: card\.name, seat \}\)\)\) return chairNotConfirmed\(name\);/.test(mgr),
+    'adding by name drafts no contract when the chair it needs did not save');
+  assert(/chairTaken=\{seat => \(concertChair \? chairTakenLine\(seatedIn\(concertChair\.section\), open\.id, concertChair\.section, seat\) : null\)\}/.test(mgr)
+    && /if \(patch\.section == null && chairTakenLine\(seatedIn\(concertChair\.section\), open\.id, concertChair\.section, patch\.seat\)\) return;/.test(mgr),
+    'a typed concert chair someone else holds is refused');
+  const card = readFileSync(new URL('./PlayerCard.tsx', import.meta.url), 'utf8');
+  assert(card.includes("here && v ? props.chairTaken?.(Number(v)) ?? null : null"), 'the card shows the refusal under Chair on this concert');
+  // One player's chair, in a transaction (confirmedSave); never queued, so
+  // offline it is refused; the answer says whether it saved.
+  const cp = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');
+  const set = cp.slice(cp.indexOf('async function setConcertChair'), cp.indexOf('async function copySetup'));
+  assert(/if \(navigator\.onLine === false\) throw new Error\(CHAIR_NOT_SAVED\);\s*await confirmedSave\(\(\) => runTransaction\(dbRef, async tx => \{\s*const stored = \(await tx\.get\(ref\)\)\.data\(\) as ConcertPersonnel \| undefined;\s*tx\.set\(ref, \{ chairs: next\(stored\?\.chairs\), \.\.\.stamps\(\) \}, \{ merge: true \}\);\s*\}\), PART_SAVE_MS, CHAIR_NOT_SAVED\);\s*return true;/.test(set)
+    && /catch \(e\) \{\s*reportWriteError\(e instanceof Error \? e\.message : CHAIR_NOT_SAVED\);\s*return false;/.test(set)
+    && !/trackWrite|savePartChange|setDoc|onScreen/.test(set),
+    'setConcertChair changes one entry of the stored list in a transaction, is refused offline, never writes from the screen, and says whether it saved');
+}
+
+// Office screens, Dec 2026: a part request opens the Parts of the next concert
+// that plays the piece; the roll's button says Take Roll; the sheet link says
+// the script went quiet between passes, in the pass's own words.
+{
+  const ev = (id: string, date: string, extra: Partial<CalendarEvent> = {}): CalendarEvent =>
+    ({ id, date, type: 'Concert', status: 'Scheduled', ensembleIds: [], ...extra } as unknown as CalendarEvent);
+  const evs = [ev('past', '2026-12-01', { pieceIds: ['tico'] }), ev('off', '2026-12-20', { pieceIds: ['tico'], status: 'Cancelled' }),
+    ev('reh', '2026-12-21', { pieceIds: ['tico'], type: 'Rehearsal' }), ev('jan', '2027-01-09', { pieceIds: ['tico'] }), ev('feb', '2027-02-06')];
+  assert(partRequestConcert(evs, 'tico', undefined, '2026-12-11')?.id === 'jan', 'the next live concert playing the piece; not a past, cancelled or rehearsal one');
+  assert(partRequestConcert(evs, 'bolero', { eventIds: ['feb'] }, '2026-12-11')?.id === 'feb', 'a piece that names the concert counts too');
+  assert(partRequestConcert(evs, 'bolero', undefined, '2026-12-11') === undefined, 'no concert plays it: no link');
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  const view = readFileSync(new URL('../requests/MemberRequestsView.tsx', import.meta.url), 'utf8');
+  assert(/navigate\(`\/director\/personnel\?event=\$\{encodeURIComponent\(partsConcert\(r\)!\.id\)\}&parts=1`\)/.test(view)
+    && /const partsAsked = Boolean\(initialEventId\) && params\.get\('parts'\) === '1';/.test(mgr)
+    && /useState<string \| null>\(partsAsked \? initialEventId \?\? null : null\)/.test(mgr) && /useState\(partsAsked\);/.test(mgr)
+    && /useState\(Boolean\(initialEventId\) && !partsAsked\)/.test(mgr),
+  'a part request lands on that concert with Parts open, and not on the roll');
+  assert(/<ClipboardList size=\{15\} \/> Take Roll<\/button>/.test(mgr) && !/\/> Attendance<\/button>/.test(mgr), 'the roll button says Take Roll');
+  const at = (ms: number) => new Date(ms).toISOString();
+  const now = Date.UTC(2026, 11, 11, 20);
+  assert(quietWords(now - 60_000, now, at) === '' && quietWords(now - QUIET_MS, now, at).startsWith(` ${QUIET_LEAD} not checked in since `)
+    && quietWords(0, now, at).includes('never checked in'), 'quiet after QUIET_MS, never before');
+  assert(/const quiet = status && !status\.note\.includes\(QUIET_LEAD\) \? quietWords\(status\.at, now, at\) : '';/.test(mgr)
+    && /\{status\.note\}\{quiet\}/.test(mgr), 'the sheet link adds the quiet words once, from the last pass\'s time, even when no pass ran since');
+  const notes = readFileSync(new URL('../../../functions/src/sheetNotes.ts', import.meta.url), 'utf8');
+  assert(/return quietWords\(heardAt, now, ms => WHEN\.format\(ms\)\);/.test(notes) && /export \{ QUIET_MS \};/.test(notes),
+    'the sheet pass and the screen share one set of words and one number');
+}
+
+// The personnel fixtures (VITE_FIXTURES=1 VITE_ORG=aiso) show no school
+// assignments, and the calls show every state a player meets: a cancelled
+// call, a changed one, one with no time yet and one with an address. Each is
+// a Rehearsal before the concert, so the fixture contracts call it.
+{
+  const adult = readFileSync(new URL('../hooks/fixturesAdult.ts', import.meta.url), 'utf8');
+  const fx = readFileSync(new URL('../hooks/fixtures.ts', import.meta.url), 'utf8');
+  const events = adult.slice(adult.indexOf('export const ADULT_EVENTS'), adult.indexOf('export const ADULT_ANNOUNCEMENTS'));
+  const block = (id: string) => events.slice(events.indexOf(`id: '${id}'`), events.indexOf('},', events.indexOf(`id: '${id}'`)));
+  assert(/type: 'Rehearsal'/.test(block('fx-sectional-cancelled')) && /status: 'Cancelled'/.test(block('fx-sectional-cancelled')) && /changeNote: '/.test(block('fx-sectional-cancelled')), 'a cancelled call');
+  assert(/status: 'Scheduled'/.test(block('fx-rehearsal-2')) && /changeNote: '/.test(block('fx-rehearsal-2')), 'a changed call');
+  assert(/type: 'Rehearsal'/.test(block('fx-photo-call')) && !/startTime/.test(block('fx-photo-call')), 'a call with no time');
+  assert(/venueAddress: '/.test(block('fx-rehearsal-1')), 'a call with an address');
+  assert(/export const FIXTURE_ASSIGNMENTS: Assignment\[\] = __ORG_PERSONNEL__ \? \[\] : \[/.test(fx), 'no school assignments in the personnel fixtures');
 }
 
 console.log('concertRoster self-check: all pass');

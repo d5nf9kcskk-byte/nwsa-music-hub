@@ -105,7 +105,7 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
       await whenQueued(current ? onUpdate(current.id, data) : onAdd(data).then(() => undefined));
       setEditing(null);
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setSaveError(e instanceof Error ? e.message : 'Could not save. Try again.');
     } finally {
       setSaving(false);
     }
@@ -142,7 +142,7 @@ export function ContractTemplatesView({ templates, needing, onAttach, onAdd, onU
               onto the contract, so editing a template never changes terms already sent or signed.
             </p>
             {templates.length === 0 && (
-              <div className="dir-empty-inline">No templates yet — start from a generic one below.</div>
+              <div className="dir-empty-inline">No templates yet. Start from a generic one below.</div>
             )}
             {templates.map(t => (
               <button key={t.id} className="dir-tmpl-row" onClick={() => openEditor(t)}>

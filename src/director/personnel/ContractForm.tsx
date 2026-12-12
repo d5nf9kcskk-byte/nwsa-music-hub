@@ -222,7 +222,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setSaveError(e instanceof Error ? e.message : 'Could not save. Try again.');
     }
   }
 
@@ -438,7 +438,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
             {form.templateId && (
               <p className="dir-field-hint">
                 From “{templates.find(t => t.id === form.templateId)?.name ?? 'a deleted template'}”
-                {form.templateVersion != null ? ` v${form.templateVersion}` : ''} — this contract keeps its own copy.
+                {form.templateVersion != null ? ` v${form.templateVersion}` : ''}. This contract keeps its own copy.
               </p>
             )}
           </div>

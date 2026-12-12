@@ -113,6 +113,8 @@ export interface PlayerCardProps {
   onUsualChair: () => void;
   /** With a concert chair set, Section and Chair change that chair, never the roster. */
   onConcertChair: (patch: { section?: string; seat?: number }) => void;
+  /** A typed concert chair another player on the concert holds: the line that refuses it. */
+  chairTaken?: (seat: number) => string | null;
   /** Mark or clear them as a section's principal on this concert. */
   onPrincipal: (section: string, on: boolean) => void;
   onFee: (cents: number) => void;
@@ -187,7 +189,7 @@ export function PlayerCard(props: PlayerCardProps) {
               </label>
               <AutoField key={here ? 'concert' : 'roster'} label={here ? 'Chair on this concert' : 'Chair'} type="number" className="pc-seat"
                 value={(here ? here.seat : person.seat) != null ? String(here ? here.seat : person.seat) : ''}
-                check={v => (v && !/^\d+$/.test(v) ? 'A chair is a whole number.' : null)}
+                check={v => (v && !/^\d+$/.test(v) ? 'A chair is a whole number.' : here && v ? props.chairTaken?.(Number(v)) ?? null : null)}
                 onSave={v => (here ? props.onConcertChair({ seat: v ? Number(v) : undefined }) : props.onPerson({ seat: v ? Number(v) : undefined }))} />
             </div>
             {here && (

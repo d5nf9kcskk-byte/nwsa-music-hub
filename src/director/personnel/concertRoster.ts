@@ -3,6 +3,7 @@ import { partsForPlayer, type PlayerSeat } from '../../shared/memberView.ts';
 import { calledIds } from './personnelOrder.ts';
 import type { DoubleSeat } from './doubling.ts';
 import { emailToConfirm } from './emailFromSheet.ts';
+import { displayName } from '../../shared/personName.ts';
 import type { CalendarEvent, ConcertPersonnel, Contract, PartHolder, Personnel, PersonnelContact, RepertoirePiece } from '../types.ts';
 
 /**
@@ -123,22 +124,54 @@ export function fillLabel(c: SectionCard): string {
 
 export const isOpen = (c: SectionCard) => c.name !== '' && c.needed != null && c.people.length < c.needed;
 
+const seatsOf = (xs: Pick<Personnel, 'seat'>[]) => xs.map(p => p.seat).filter((s): s is number => s != null);
+
 /**
- * The chair a new player in this section takes: the lowest empty chair up to
- * the chairs `needed` (a sub replacing Oboe 1 takes chair 1, so the Oboe 1
- * parts reach them), else one past the last. `alsoTaken` are seats held by
- * roster players who are not on this concert: they count as taken for both,
- * so the roster never gains a second seat 1 (which would hand both players
- * that chair's part). A section that seats nobody by number (percussion)
- * stays seatless.
+ * The chair a player added to this section takes: the lowest empty chair up
+ * to the chairs `needed` (a sub replacing Oboe 1 takes chair 1, so the Oboe 1
+ * parts reach them), else one past the last. On a concert, `seated` is who
+ * sits there on THIS concert: a regular who is off it holds no chair on it,
+ * so a sub for the absent Oboe 2 takes chair 2. `roster` (the section's
+ * active roster) only tells whether the section seats anyone by number: one
+ * that does not (percussion) stays seatless.
  */
-export function nextSeat(sectionPeople: Pick<Personnel, 'seat'>[], needed?: number, alsoTaken: Pick<Personnel, 'seat'>[] = []): number | undefined {
-  const seatsOf = (xs: Pick<Personnel, 'seat'>[]) => xs.map(p => p.seat).filter((s): s is number => s != null);
-  const all = [...sectionPeople, ...alsoTaken];
-  const taken = new Set(seatsOf(all));
-  if (all.length && !taken.size) return undefined;
+export function nextSeat(seated: Pick<Personnel, 'seat'>[], needed?: number, roster: Pick<Personnel, 'seat'>[] = []): number | undefined {
+  const taken = new Set(seatsOf(seated));
+  if ((seated.length || roster.length) && !taken.size && !seatsOf(roster).length) return undefined;
   for (let s = 1; needed != null && s <= needed; s++) if (!taken.has(s)) return s;
   return Math.max(0, ...taken) + 1;
+}
+
+/**
+ * The chair a player takes joining a concert's section: their own `usual`
+ * seat while nobody on the concert sits in it, else `nextSeat`. Without a
+ * usual seat (a newcomer to the section) it is `nextSeat` alone. A regular
+ * added back to a concert whose chair a sub holds gets a free chair for that
+ * concert, never the sub's.
+ */
+export function joinSeat(usual: number | undefined, seated: Pick<Personnel, 'seat'>[], needed?: number, roster: Pick<Personnel, 'seat'>[] = []): number | undefined {
+  return usual != null && !seated.some(p => p.seat === usual) ? usual : nextSeat(seated, needed, roster);
+}
+
+/** A typed chair on a concert that another player there already holds: the
+ *  line that refuses it, else null. `rows` are the section's rows on the
+ *  concert; the player's own are skipped. */
+export function chairTakenLine(rows: Pick<Personnel, 'id' | 'name' | 'seat'>[], selfId: string, section: string, seat: number | undefined): string | null {
+  const holder = seat == null ? undefined : rows.find(p => p.id !== selfId && p.seat === seat);
+  return holder ? `${displayName(holder.name)} has chair ${seat} in ${section} on this concert. Move them first.` : null;
+}
+
+/**
+ * The usual (roster) seat for a player new to the section, whose chair on the
+ * concert is `concertSeat`: that same seat when no active roster player in
+ * the section holds it, else one past every roster seat there, on-concert
+ * players' own included. The roster never holds two seat 2s (which would hand
+ * both players that chair's part); where the two differ, the concert chair is
+ * for that concert only.
+ */
+export function rosterSeat(sectionRoster: Pick<Personnel, 'seat'>[], concertSeat: number | undefined): number | undefined {
+  if (concertSeat == null) return undefined;
+  return seatsOf(sectionRoster).includes(concertSeat) ? nextSeat(sectionRoster) : concertSeat;
 }
 
 /** This concert's contract for a person: the newest live one that calls them
@@ -202,6 +235,18 @@ export function concertPieces<T extends Pick<RepertoirePiece, 'id' | 'eventIds'>
   return pieces
     .filter(p => order.includes(p.id) || p.eventIds?.includes(concert.id))
     .sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
+}
+
+/** The concert a player's part request is about (Requests → that concert's
+ *  Parts): the next one from `today` whose program holds the piece, by either
+ *  side's link (as concertPieces reads it). A request names a piece, not a concert. */
+export function partRequestConcert<E extends Pick<CalendarEvent, 'id' | 'type' | 'status' | 'date' | 'startTime' | 'pieceIds'>>(
+  events: E[], pieceId: string, piece: Pick<RepertoirePiece, 'eventIds'> | undefined, today: string,
+): E | undefined {
+  return events
+    .filter(e => e.type === 'Concert' && e.status !== 'Cancelled' && e.date >= today
+      && ((e.pieceIds ?? []).includes(pieceId) || !!piece?.eventIds?.includes(e.id)))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? ''))[0];
 }
 
 /** One page run of a player's part book: a part of theirs, or a TACET placeholder. */
@@ -297,4 +342,22 @@ export function copiedSetup(from: Pick<ConcertPersonnel, 'id' | 'sections' | 'pr
 /** One piece's part changes as one player sees them: `{ label, mine }`. */
 export function changesFor(holders: PartHolder[] | undefined, pieceId: string, personnelId: string) {
   return (holders ?? []).filter(h => h.pieceId === pieceId).map(h => ({ label: h.label, mine: h.personnelIds.includes(personnelId) }));
+}
+
+/** The toast after a delete: first name first, and honest about what Undo
+ *  cannot bring back. Not `undoable` when the card held an email from the
+ *  sheet waiting for staff (see deletePersonnel). */
+export function deleteLabel(name: string, signInGone = false, undoable = true): string {
+  const who = displayName(name);
+  if (!undoable) return `Deleted ${who}. This cannot be undone: an email from the sheet was waiting on their card.`;
+  return signInGone ? `Deleted ${who}. Undo brings them back, but not their sign-in.` : `Deleted ${who}. Restore?`;
+}
+
+/** What Undo writes back to a deleted person's contact card: the keys the
+ *  rules let a client create, so not the sheet's waiting address. Null for
+ *  an empty card. */
+export function undoContact(c: PersonnelContact): Record<string, unknown> | null {
+  const keys = ['email', 'phone', 'address', 'emergencyName', 'emergencyPhone', 'unionLocal', 'w9Status', 'payMethod', 'payHandle', 'extra'] as const;
+  const back = Object.fromEntries(keys.filter(k => c[k] !== undefined).map(k => [k, c[k]]));
+  return Object.keys(back).length ? back : null;
 }
