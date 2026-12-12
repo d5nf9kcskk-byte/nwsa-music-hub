@@ -778,5 +778,23 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the call card shows call time and dress for any call, rehearsals too');
 }
 
+// ── Search finds what a player types the night before (#player-search):
+// on a personnel org an event's notes, dress, address and call time, and an
+// announcement's body; an announcement hit lands on that post. Each a ternary
+// on an existing expression, so the school's search is unchanged ──
+{
+  const so = readFileSync(new URL('../../public/components/SearchOverlay.tsx', import.meta.url), 'utf8');
+  check(/rankMatches\(events, q, e => \(__ORG_PERSONNEL__\s*\? \[e\.title, e\.type, e\.location, e\.notes, e\.dress, e\.venueAddress, e\.callTime && `Call \$\{formatTimeRange\(e\.callTime\)\}`\]\s*: \[e\.title, e\.type, e\.location\]\)/.test(so),
+    'events: notes, dress, address and call time on a personnel org; title, type and place on the school');
+  check(/rankMatches\(publishedAnnouncements, q, a => \(__ORG_PERSONNEL__ \? \[a\.title, a\.body\] : \[a\.title\]\)\)/.test(so),
+    'announcements: the body too on a personnel org');
+  check(/to: __ORG_PERSONNEL__ \? `\/announcements#ann-\$\{a\.id\}` : '\/announcements',/.test(so)
+    && /navigate\(item\.to\);\s*if \(__ORG_PERSONNEL__\) revealAnchor\(item\.to\);\s*onClose\(\);/.test(so),
+    'an announcement hit goes to its own post, and the page is scrolled to it once drawn');
+  const list = readFileSync(new URL('../../public/components/PubAnnouncements.tsx', import.meta.url), 'utf8');
+  check(/<div key=\{a\.id\} \{\.\.\.\(__ORG_PERSONNEL__ \? \{ id: `ann-\$\{a\.id\}` \} : \{\}\)\} className=/.test(list),
+    'each post carries the id the search lands on, on a personnel org only');
+}
+
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');

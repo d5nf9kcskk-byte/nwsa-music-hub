@@ -206,6 +206,12 @@ export interface OrgConfig {
    *  method already stored on a player or a payment still shows as itself
    *  (payMethodChoices in src/director/personnel/contractMoney.ts). */
   payMethods?: string[];
+  /** Personnel orgs: the Google account a linked personnel sheet is shared
+   *  with as an Editor, the one the Cloud Functions run as and call the Sheets
+   *  API with (functions/src/sheetPush.ts). Shown with a Copy button in "Link
+   *  the personnel sheet". An address, not a secret. Absent = the help names
+   *  the account without its address. */
+  sheetShareWith?: string;
   /** Last day of the school term/year (YYYY-MM-DD) — the default end date for
    *  standing weekly rotations. Optional: when absent, the rotation form
    *  requires the director to type an end date. */
