@@ -2,6 +2,7 @@ import { useRouteError } from 'react-router';
 import { Music } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { ORG } from '../org';
+import { onStaffShell } from './staffShell';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -11,7 +12,7 @@ declare const __ORG_PERSONNEL__: boolean;
  * called inside an `__ORG_PERSONNEL__` branch, so the school's build drops it.
  */
 function crashLook() {
-  const dark = document.documentElement.getAttribute('data-pub-theme') === 'dark';
+  const dark = crashDark();
   const pal = ORG.hub2?.[dark ? 'dark' : 'light'];
   const bg = pal?.bg ?? (dark ? '#0f1420' : '#f6f7f9');
   const ink = pal?.ink ?? (dark ? '#f4f6fa' : '#18212f');
@@ -25,6 +26,22 @@ function crashLook() {
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   };
   return { page, muted, accent, fill };
+}
+
+/**
+ * Which theme the crashed page was in. The public site's switch is
+ * `data-pub-theme` on <html>; a staff page has its own, `data-dir-theme` on
+ * `.dir-app` (the player page's too). This card replaces the staff shell, so
+ * that element may be gone already: then the staff side's stored choice
+ * (`dir.theme` in DirectorApp.tsx), with Automatic following the device.
+ */
+function crashDark(): boolean {
+  if (!onStaffShell()) return document.documentElement.getAttribute('data-pub-theme') === 'dark';
+  const shell = document.querySelector('.dir-app');
+  if (shell) return shell.getAttribute('data-dir-theme') === 'dark';
+  let choice: string | null = null;
+  try { choice = localStorage.getItem('dir.theme'); } catch { /* private mode: Automatic */ }
+  return choice === 'dark' || (choice !== 'light' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches);
 }
 
 /**

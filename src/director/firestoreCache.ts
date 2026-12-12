@@ -25,6 +25,9 @@
  *    costs a staff member one reload rather than the session. Never twice:
  *    a second latch in memory mode is not an IndexedDB problem, and a reload
  *    loop is worse than an error.
+ *
+ * Rules 4 (a silent hang) and 5 (a saved copy sign-out could not delete) are
+ * further down, beside their code.
  */
 
 /** localStorage: set on an allowlisted sign-in, removed on sign-out. */
@@ -48,6 +51,90 @@ export function wantsPersistence(local: Store | null, session: Store | null): bo
     return local?.getItem(STAFF_DEVICE_KEY) === '1'
       && session !== null
       && session.getItem(NO_PERSIST_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Rule 5 (Dec 2026): a saved copy that sign-out could not delete is deleted at
+ * the next boot. The browser refuses the delete while another Hub tab holds
+ * the database, and after sign-out the device boots memory-only, so nothing
+ * else would ever remove that copy of grades and contacts. Sign-out sets this
+ * mark once the session is gone and BEFORE it clears (never on a sign-out
+ * that was refused: that device is still a staff device); only a delete the
+ * browser confirms, or a fresh staff sign-in, lifts it.
+ */
+export const CLEAR_PENDING_KEY = 'hub.cacheClearPending';
+
+export function markClearPending(): void {
+  try { storageArea('localStorage')?.setItem(CLEAR_PENDING_KEY, '1'); } catch { /* private mode */ }
+}
+
+/** The boot deletes the copy only on a device that is NOT a staff device: a
+ *  staff device's cache is its offline roll (#37) and is never purged at boot,
+ *  mark or no mark. Any storage error means no. */
+export function clearPendingAtBoot(local: Store | null): boolean {
+  try {
+    return local?.getItem(CLEAR_PENDING_KEY) === '1' && local.getItem(STAFF_DEVICE_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
+/** A tab that opens the saved copy holds this Web Lock for its whole life,
+ *  so a boot in another tab can see the copy is open. A lock rather than a
+ *  message over a BroadcastChannel: a frozen background tab (iPad Safari, the
+ *  #ipad-many-tabs hang) still holds its lock but cannot answer a message. */
+export const CACHE_OPEN_LOCK = 'hub.cacheOpen';
+
+type Locks = Pick<LockManager, 'request' | 'query'>;
+
+export function holdCacheOpen(locks: Locks | null | undefined): void {
+  try {
+    void locks?.request(CACHE_OPEN_LOCK, { mode: 'shared' }, () => new Promise<never>(() => {})).catch(() => {});
+  } catch { /* no Web Locks: the boot below then never deletes */ }
+}
+
+/** The SDK's own name for the default app's saved copy
+ *  (`indexedDbStoragePrefix` + "main"); the self-check reads it back out of
+ *  the installed SDK, so an upgrade that renames it fails there. */
+export const firestoreDbName = (projectId: string) => `firestore/[DEFAULT]/${projectId}/main`;
+
+/**
+ * Delete the saved copy at boot when `clearPendingAtBoot` says so. Straight
+ * through `indexedDB`, never the SDK's `clearIndexedDbPersistence`: that one
+ * runs on Firestore's own queue and does not answer while another tab blocks
+ * it, so every read on the page would wait behind it.
+ *
+ * Never while another Hub tab has the copy open (`CACHE_OPEN_LOCK` held): a
+ * delete there would wait in the browser's queue ahead of that tab's own
+ * opens, and the SDK in that tab shuts its Firestore down when it sees one.
+ * No Web Locks means no delete. A blocked delete (a tab opened it after the
+ * check) leaves the mark and nothing waits on it; a failed one keeps the mark
+ * for the next boot; only a delete the browser confirms lifts it. Never a
+ * reload. Resolves true when a delete was asked for.
+ */
+export async function retryClearAtBoot(
+  local: Store | null,
+  idb: Pick<IDBFactory, 'deleteDatabase'> | null | undefined,
+  projectId: string | undefined,
+  locks: Locks | null | undefined,
+): Promise<boolean> {
+  // ponytail: no Web Locks (Safari before 15.4, and any other browser without
+  // navigator.locks) means the copy sign-out could not delete stays on that
+  // device. Upgrade: a BroadcastChannel ping that skips the delete when any
+  // other Hub tab answers within a short wait, if such browsers matter.
+  if (!idb || !projectId || !locks || !clearPendingAtBoot(local)) return false;
+  try {
+    const { held = [] } = await locks.query();
+    if (held.some(l => l.name === CACHE_OPEN_LOCK)) return false;
+    const req = idb.deleteDatabase(firestoreDbName(projectId));
+    req.onsuccess = () => { try { local?.removeItem(CLEAR_PENDING_KEY); } catch { /* kept for the next boot */ } };
+    // ponytail: a delete cannot be withdrawn, so a tab that opened the copy
+    // between the check and here still meets it; the lock makes that window tiny.
+    req.onblocked = () => { /* the mark stays; nothing waits on this */ };
+    return true;
   } catch {
     return false;
   }
@@ -94,7 +181,11 @@ export function stuckCacheVerdict(heardFromServer: boolean, tabVisible: boolean)
 }
 
 export function markStaffDevice(): void {
-  try { storageArea('localStorage')?.setItem(STAFF_DEVICE_KEY, '1'); } catch { /* private mode */ }
+  try {
+    storageArea('localStorage')?.setItem(STAFF_DEVICE_KEY, '1');
+    // A staff device keeps its copy on purpose (rule 5 never purges one).
+    storageArea('localStorage')?.removeItem(CLEAR_PENDING_KEY);
+  } catch { /* private mode */ }
 }
 
 export function forgetStaffDevice(): void {

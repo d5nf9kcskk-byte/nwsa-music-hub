@@ -12,6 +12,7 @@ import { clearParts, forgetMember, rememberMember, rememberedMember, removalConf
 import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
 import { db, isFirebaseConfigured } from '../firebase';
+import { markClearPending } from '../firestoreCache';
 import { auth } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { directorEmailId, directorRole } from '../hooks/useDirectors';
@@ -473,6 +474,7 @@ export function AuthGate({ children }: Props) {
       try { sessionStorage.removeItem(`nwsa.loginLogged.${directorEmailId(auth.currentUser?.email ?? '')}`); } catch { /* private mode */ }
     }
     clearCurrentDirector();
+    let signedOut = false;
     try {
       // A player's alerts go off while the Hub can still be reached: the
       // reload below would drop a delete still in flight (#player-push).
@@ -480,13 +482,19 @@ export function AuthGate({ children }: Props) {
       // record's id, and the auth listener above deletes it on the next open.
       if (offMemberAlerts) await Promise.race([offMemberAlerts(), new Promise(r => { setTimeout(r, 4000); })]);
       await signOut(auth);
+      signedOut = true;
       if (db) {
+        // Rule 5 (firestoreCache.ts): set once the session is gone and before
+        // the clear; a copy the clear leaves behind goes at the next boot.
+        markClearPending();
         await terminate(db);
         await clearIndexedDbPersistence(db);
       }
     } catch { /* best-effort — the reload below recovers regardless */ }
     finally {
-      forgetStaffDevice(); // a signed-out device is a public device again
+      // A signed-out device is a public device again. A refused sign-out
+      // leaves a signed-in staff device, whose saved copy is never purged.
+      if (signedOut) forgetStaffDevice();
       window.location.reload();
     }
   }

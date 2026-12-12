@@ -44,7 +44,7 @@
  */
 import {
   APPLY, DELETE, connect, fail, isDate, isTime, loadAppModules, newId, onlyKeys,
-  readRequest, requireSchoolTimeZone, runWrites,
+  postDeleteWrites, readRequest, requireSchoolTimeZone, runWrites,
 } from './lib/hubTool.mjs';
 
 requireSchoolTimeZone();
@@ -202,7 +202,7 @@ async function planRestore() {
   const ids = new Set(banners.map(b => b.id));
   if (e.changeAnnouncementId) ids.add(e.changeAnnouncementId);
   for (const id of ids) {
-    if (await store.get('announcements', id)) writes.push({ op: 'delete', collection: 'announcements', id, label: 'its red banner' });
+    if (await store.get('announcements', id)) await dropBanner(id, 'its red banner');
   }
 }
 
@@ -215,7 +215,7 @@ async function planDelete() {
   if (e.type === 'Concert') console.log('⚠ This is a concert. Cancelling keeps its program and history; deleting removes it from every page and feed.');
   writes.push({ op: 'delete', collection: 'events', id: e.id, label: `${label(e)} · ${whenOf(e.date)}` });
   if (e.changeAnnouncementId && await store.get('announcements', e.changeAnnouncementId)) {
-    writes.push({ op: 'delete', collection: 'announcements', id: e.changeAnnouncementId, label: 'its red banner' });
+    await dropBanner(e.changeAnnouncementId, 'its red banner');
   }
   await syncPieceLinks({ ...e, pieceIds: [] }, [e.id], e.pieceIds ?? []);
 }
@@ -309,6 +309,11 @@ function describeGuard(g, dayEvents) {
   return g.kind;
 }
 
+/** A banner coming down withdraws its unsent alerts (postDeleteWrites). */
+async function dropBanner(id, why) {
+  writes.push(...await postDeleteWrites(store, app, id, why));
+}
+
 async function bannersOf(e) {
   const urgent = await store.where('announcements', 'priority', 'urgent');
   return app.bannersForEvents(urgent, [e], [label(e)], e.date);
@@ -347,10 +352,10 @@ async function withBanner(e, data, bannerText) {
   stage(e, { ...data, changeAnnouncementId: annId, updatedAt: now, updatedBy: by }, label(e));
   writes.push({
     op: 'create', collection: 'notifyQueue', id: newId(),
-    data: { kind: 'urgent-announcement', title: bannerText, ensembleIds, createdAt: now, processedAt: null },
+    data: { kind: 'urgent-announcement', title: bannerText, ensembleIds, createdAt: now, processedAt: null, announcementId: annId },
     label: 'Teams / family alert',
   });
-  for (const d of dupes) writes.push({ op: 'delete', collection: 'announcements', id: d.id, label: 'duplicate banner' });
+  for (const d of dupes) await dropBanner(d.id, 'duplicate banner');
 }
 
 /** Overlaps are reported, not refused — the Event form does not refuse them

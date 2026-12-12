@@ -1,6 +1,7 @@
 import { GraduationCap, MapPin } from 'lucide-react';
 import { AddToCalendarButton } from './AddToCalendar';
-import { formatTime, parseDate } from '../../director/utils';
+import { formatTime } from '../../director/utils';
+import { fmtShortDate } from '../../shared/dates';
 import { t, useLang } from '../../shared/i18n';
 import type { PublicLesson } from '../../shared/publicLesson';
 import type { CalendarEvent } from '../../director/types';
@@ -48,9 +49,9 @@ function lessonTitle(lesson: PublicLesson, studentName?: string): string {
 
 /** "Fri, Oct 3 · 2:00 PM – 2:45 PM" */
 function whenLabel(lesson: PublicLesson): string {
-  const day = lesson.date
-    ? parseDate(lesson.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
-    : '';
+  // The site's own short date (shared/dates.ts), in the language picked
+  // here, not the phone's own date settings.
+  const day = lesson.date ? fmtShortDate(lesson.date) : '';
   const time = lesson.startTime
     ? `${formatTime(lesson.startTime)}${lesson.endTime ? ` – ${formatTime(lesson.endTime)}` : ''}`
     : '';

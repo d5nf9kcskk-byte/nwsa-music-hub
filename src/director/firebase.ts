@@ -1,7 +1,7 @@
 import { initializeApp, onLog } from 'firebase/app';
 import type { AppCheck } from 'firebase/app-check';
 import { collection, initializeFirestore, limit, memoryLocalCache, onSnapshot, persistentLocalCache, persistentMultipleTabManager, query } from 'firebase/firestore';
-import { armNoPersistFallback, isQueueLatch, STUCK_CACHE_MS, storageArea, stuckCacheVerdict, wantsPersistence } from './firestoreCache';
+import { armNoPersistFallback, holdCacheOpen, isQueueLatch, retryClearAtBoot, STUCK_CACHE_MS, storageArea, stuckCacheVerdict, wantsPersistence } from './firestoreCache';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -115,6 +115,14 @@ export const db = app ? initializeFirestore(app, {
     ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
     : memoryLocalCache(),
 }) : null;
+
+// Rule 5: a tab that keeps the saved copy says so for its whole life, and a
+// copy sign-out could not delete goes at the next boot of a device that is no
+// longer a staff device, unless another tab has it open. Outside the SDK, so
+// this page's reads never wait on it.
+const webLocks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+if (db && persisting) holdCacheOpen(webLocks);
+if (db) void retryClearAtBoot(storageArea('localStorage'), typeof indexedDB === 'undefined' ? null : indexedDB, app?.options.projectId, webLocks);
 
 // Rule 3: a latched queue is permanent for this page, so reload once into the
 // memory cache. The SDK's own log line is the only signal it gives.

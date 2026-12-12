@@ -339,20 +339,23 @@ check(/\{piece\.notes\?\.trim\(\) && \(\s*<div className="dir-member-piece-notes
     && /\{v\.canDelete \? <button className="dir-btn dir-btn-danger"[^>]*>Confirm Delete<\/button> : null\}/.test(form)
     && /onClick=\{onCancelInstead\}>Cancel the call instead<\/button>/.test(form),
     'Delete on a call reads contracts from the server and offers Confirm only on the verdict; Cancel is offered instead');
-  const unc = form.slice(form.indexOf("if (__ORG_PERSONNEL__ && event && event.status === 'Cancelled' && form.status !== 'Cancelled') {"));
+  const unc = form.slice(form.indexOf("if (event && event.status === 'Cancelled' && form.status !== 'Cancelled') {"));
   check(unc.length > 0
-    && /^[^]{0,200}if \(\(form\.changeNote \?\? ''\) === \(event\.changeNote \?\? ''\)\) data\.changeNote = '';/.test(unc)
-    && /const kept = uncancelledReceipt\(data\.changeFrom \?\? event\.changeFrom, \{ \.\.\.event, \.\.\.data \}\);\s*if \(kept === 'clear'\) data\.changeFrom = deleteField\(\)/.test(unc)
-    && /const post = cancelPostId\(event, announcementApi\.announcements\);\s*if \(post && notifyCancel\) \{\s*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(post\)\);\s*data\.changeAnnouncementId = deleteField\(\)/.test(unc)
+    && /^[^]{0,500}if \(\(form\.changeNote \?\? ''\) === \(event\.changeNote \?\? ''\)\) data\.changeNote = '';/.test(unc)
+    && /const kept = uncancelledReceipt\(data\.changeFrom \?\? event\.changeFrom, \{ \.\.\.event, \.\.\.data \}\);\s*if \(kept === 'clear'\) data\.changeFrom = \(asked \? null : deleteField\(\)\)/.test(unc)
+    && /if \(notifyCancel\) takeDown = cancelPostId\(event, announcementApi\.announcements, liveEvents\);/.test(unc)
+    && unc.indexOf('announcementApi.deleteAnnouncement(takeDown)') > unc.indexOf('await whenQueued(onSave(data));')
+    && unc.indexOf('await whenQueued(onSave(data));') > 0
     && !/bannersForEvents\(/.test(form)
-    && /if \(__ORG_PERSONNEL__\) \{\s*void announceChange\([^;]*\.then\(annId => linkCancelPost\(event\.id, annId\)\)/.test(form)
-    && /cancellingNow \|\| \(!!event && form\.status !== 'Cancelled' && !!cancelPostId\(event, announcementApi\.announcements\)\)/.test(form)
+    && /void announceChange\([^;]*\.then\(annId => linkCancelPost\(event\.id, annId\)\)/.test(form)
+    && /cancellingNow \|\| \(!!event && form\.status !== 'Cancelled' && !!cancelPostId\(event, announcementApi\.announcements, liveEvents\)\)/.test(form)
     && /'Take down the urgent post about the cancellation'/.test(form),
     'a call put back on drops its cancel note and the cancel from its receipt, and takes down only the post its cancel made');
-  check(form.includes('useModalA11y<HTMLDivElement>(__ORG_PERSONNEL__ ? () => closeOrAsk() : onClose, true')
-    && form.split('__ORG_PERSONNEL__ ? closeOrAsk : onClose').length - 1 === 3
+  const back = readFileSync(new URL('../../shared/overlayBack.ts', import.meta.url), 'utf8');
+  check(form.includes('useModalA11y<HTMLDivElement>(() => closeOrAsk(), true')
+    && form.split('closeOrAsk}').length - 1 === 2 && form.includes('{...backdropClose(closeOrAsk)}')
     && form.includes('function closeOrAsk() { askToClose(formChanged(form, formBase(event, pieces, defaultDate, initialDraft)), onClose); }')
-    && /if \(!changed \|\| window\.confirm\('Discard changes\?'\)\) onClose\(\);\s*else registerOverlayClose\(\(\) => \{\}\)\(\);/.test(form),
+    && /if \(!changed \|\| window\.confirm\('Discard changes\?'\)\) close\(\);\s*else registerOverlayClose\(\(\) => \{\}\)\(\);/.test(back),
     'Escape, Back, × and Cancel ask "Discard changes?" on a changed form, and Back is armed again when the answer is no');
   check(!/__ORG_PERSONNEL__\s*\?\s*'[^']*—/.test(form) && !/__ORG_PERSONNEL__\s*\?\s*"[^"]*—/.test(form),
     'no long dash in the Event form\'s personnel words');
@@ -714,6 +717,10 @@ const crash = readFileSync(new URL('../../shared/AppError.tsx', import.meta.url)
 check(/\{__ORG_PERSONNEL__ \? <a href=\{`mailto:\$\{ORG\.contactEmail\}`\}[^}]*\}[^]*?: ORG\.contactEmail\}/.test(crash), 'the office address is a mailto link (personnel builds)');
 check(/__ORG_PERSONNEL__ \? \([^]*?href=\{`\$\{import\.meta\.env\.BASE_URL\}director`\}[^]*?Home[^]*?\) : \(/.test(crash), 'the crash screen offers Home, the player page (personnel builds)');
 check(!/\{__ORG_PERSONNEL__ &&/.test(crash), 'no {__ORG_PERSONNEL__ && …} child (it would move the school build)');
+check(/function crashDark\(\): boolean \{\s*if \(!onStaffShell\(\)\) return document\.documentElement\.getAttribute\('data-pub-theme'\) === 'dark';\s*const shell = document\.querySelector\('\.dir-app'\);\s*if \(shell\) return shell\.getAttribute\('data-dir-theme'\) === 'dark';/.test(crash)
+  && /localStorage\.getItem\('dir\.theme'\)/.test(crash) && /const dark = crashDark\(\);/.test(crash)
+  && /const DIR_THEME_KEY = 'dir\.theme';/.test(readFileSync(new URL('../DirectorApp.tsx', import.meta.url), 'utf8')),
+  'on a staff page the crash screen takes the staff theme (data-dir-theme, else the stored dir.theme), never only the public one');
 
 // An iPhone zooms the page when a text box under 16px is tapped.
 check(/\.dir-member-main :is\(input, select, textarea\) \{ font-size: max\(16px, var\(--m-16\)\); \}/.test(css), 'player page text boxes are never under 16px (no iPhone zoom)');
