@@ -10,7 +10,7 @@ import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
 import { FIXTURE_CONCERT_PERSONNEL } from './fixturesAdult';
 import { fxPatch, fxApply, useFxVersion } from '../personnel/fixtureWrites';
-import { applyPartChange, savePartChange, type PartChange } from '../personnel/partAssignment';
+import { applyPartChange, confirmedSave, savePartChange, PART_SAVE_MS, type PartChange } from '../personnel/partAssignment';
 
 /**
  * The concert link (#aiso-personnel, docs/aiso-personnel-screen.md): one doc
@@ -18,7 +18,7 @@ import { applyPartChange, savePartChange, type PartChange } from '../personnel/p
  * the chairs each needs, and who said yes. Owner/Director only, the same gate
  * as every paid-roster hook. Who PLAYS is the contracts, never this doc.
  */
-/** A concert chair the Hub refused online (setConcertChair). */
+/** A concert chair the Hub refused, or one tried offline (setConcertChair). */
 export const CHAIR_NOT_SAVED = 'Concert chair not saved: the Hub could not be reached. Try again.';
 
 export function useConcertPersonnel() {
@@ -114,26 +114,29 @@ export function useConcertPersonnel() {
    *  null, put them back in their usual chair. One per player, so a new chair
    *  replaces the old. The roster row is never written. The list is one
    *  field, so this changes only THIS player's entry on the list as stored,
-   *  in a transaction, with the part changes' policy (savePartChange): queued
-   *  from the screen only when the device says it is offline; online, a
-   *  failure or no answer is refused and shown, never written whole. */
-  async function setConcertChair(eventId: string, personnelId: string, chair: { section: string; seat?: number } | null) {
+   *  in a transaction (confirmedSave). Never queued: a write from the screen
+   *  could drop a chair someone else set, so offline it is refused. A
+   *  refusal or no answer is shown, and the answer says whether it saved. */
+  async function setConcertChair(eventId: string, personnelId: string, chair: { section: string; seat?: number } | null): Promise<boolean> {
     const next = (cur: ConcertPersonnel['chairs']) => [...(cur ?? []).filter(x => x.personnelId !== personnelId),
       ...(chair ? [{ personnelId, section: chair.section, ...(chair.seat != null ? { seat: chair.seat } : {}) }] : [])];
-    const onScreen = all.find(d => d.id === eventId)?.chairs;
-    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, { chairs: next(onScreen) }); return; }
+    if (!db) {
+      if (!fixtures) return false;
+      fxPatch('concertPersonnel', eventId, { chairs: next(all.find(d => d.id === eventId)?.chairs) });
+      return true;
+    }
     const dbRef = db;
     const ref = doc(dbRef, 'concertPersonnel', eventId);
     try {
-      await savePartChange({
-        queued: () => setDoc(ref, { chairs: next(onScreen), ...stamps() }, { merge: true }),
-        transaction: () => runTransaction(dbRef, async tx => {
-          const stored = (await tx.get(ref)).data() as ConcertPersonnel | undefined;
-          tx.set(ref, { chairs: next(stored?.chairs), ...stamps() }, { merge: true });
-        }),
-      }, navigator.onLine !== false);
-    } catch {
-      reportWriteError(CHAIR_NOT_SAVED);
+      if (navigator.onLine === false) throw new Error(CHAIR_NOT_SAVED);
+      await confirmedSave(() => runTransaction(dbRef, async tx => {
+        const stored = (await tx.get(ref)).data() as ConcertPersonnel | undefined;
+        tx.set(ref, { chairs: next(stored?.chairs), ...stamps() }, { merge: true });
+      }), PART_SAVE_MS, CHAIR_NOT_SAVED);
+      return true;
+    } catch (e) {
+      reportWriteError(e instanceof Error ? e.message : CHAIR_NOT_SAVED);
+      return false;
     }
   }
 

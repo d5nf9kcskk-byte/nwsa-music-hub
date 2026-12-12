@@ -92,7 +92,10 @@ export function sectionForInstrument(instrument: string, sections: string[]): st
   const rank = (s: string) => Math.min(scoreOrderRank(s), scoreOrderRank(s.replace(/e?s$/i, '')));
   const r = rank(instrument);
   const i = instrument.trim().toLowerCase();
-  const names = (s: string) => namesInstrument(i, s.trim().toLowerCase()) || namesInstrument(s.trim().toLowerCase(), i);
+  // A plural read as its singular on both sides ("Basses" is a "Double Bass"); "Bass" itself keeps its s.
+  const one = (s: string) => s.trim().toLowerCase().replace(/(?<=s)es$|(?<!s)s$/, '');
+  const names = (s: string) => namesInstrument(i, s.trim().toLowerCase()) || namesInstrument(s.trim().toLowerCase(), i)
+    || namesInstrument(one(instrument), one(s)) || namesInstrument(one(s), one(instrument));
   return sections.find(s => s.trim().toLowerCase() === i)
     ?? (r < 998 ? sections.find(s => rank(s) === r && names(s)) : undefined)
     ?? instrument;

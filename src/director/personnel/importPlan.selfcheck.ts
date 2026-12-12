@@ -14,6 +14,7 @@
  * replaces a first, and the preview's notes (near twins, shared emails,
  * surnames, sections taken from the instrument) are said.
  */
+import { scoreOrderRank } from '../scoreOrder.ts';
 import { planPersonnelImport, draftContractFor } from './importPlan.ts';
 import { rosterCsv } from './personnelCsv.ts';
 import type { Personnel } from '../types.ts';
@@ -207,7 +208,10 @@ import { readFileSync } from 'node:fs';
   assert(sectionForInstrument('Piccolo Trumpet', ['Piccolo']) === 'Piccolo Trumpet', 'a piccolo trumpet is not a piccolo');
   assert(sectionForInstrument('Double Bassoon', ['Bassoon']) === 'Double Bassoon', 'a double bassoon is not a bassoon');
   assert(sectionForInstrument('Double Bass', ['Bassoon', 'Bass']) === 'Bass' && sectionForInstrument('Basses', ['Bass']) === 'Bass'
-    && sectionForInstrument('Bass', ['Double Bass']) === 'Double Bass', 'a bass joins the bass section, whichever name it has');
+    && sectionForInstrument('Bass', ['Double Bass']) === 'Double Bass' && sectionForInstrument('Basses', ['Double Bass']) === 'Double Bass'
+    && scoreOrderRank('Bass') === scoreOrderRank('Double Bass'), 'a bass joins the bass section, whichever name it has');
+  assert(sectionForInstrument('Violins', ['Violin 2']) === 'Violins' && sectionForInstrument('Oboes', ['Oboe']) === 'Oboe'
+    && sectionForInstrument('Bassoons', ['Double Bassoon']) === 'Bassoons', 'a plural is read as its singular, and nothing more');
   assert(sectionForInstrument('Bassoon', ['Bass']) === 'Bassoon' && sectionForInstrument('Bass Clarinet', ['Clarinet']) === 'Bass Clarinet', 'another instrument never joins');
   assert(sectionForInstrument('Librarian', ['Stage crew']) === 'Librarian' && sectionForInstrument('flute', ['Flute']) === 'Flute', 'an unread name stands alone; the same name in other case joins');
   assert(planPersonnelImport('Name,Instrument\nA B,Flute', []).differ === undefined, 'nothing held, nothing to compare');

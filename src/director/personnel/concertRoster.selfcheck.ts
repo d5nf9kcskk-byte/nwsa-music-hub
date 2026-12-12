@@ -275,9 +275,10 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   assert(form.indexOf('pm-sheet-err') < form.indexOf('pm-sheet-steps'), 'a wrong address is said under the box, above the steps');
 }
 
-// Delete Person (Dec 2026): refused while any contract names them (asked of
-// the server at delete time, and refused when it cannot be asked); then the
-// sign-in, then the person and their contact card in ONE batch. Undo restores
+// Delete Person (Dec 2026): the office's only. Refused while any contract
+// names them (asked of the server at delete time, and refused when it cannot
+// be asked); then the person and their contact card in ONE batch, and only
+// after that the sign-in (Retry in the tray if it fails). Undo restores
 // both, unless the card held an email from the sheet waiting for staff: a
 // restore cannot carry it, and the sheet sync would then write the Hub's
 // email over the sheet's. The toast names them first name first, says what
@@ -301,15 +302,20 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   const asked = del.indexOf("getDocsFromServer(query(collection(dbRef, 'contracts'), where('personnelId', '==', id), limit(1)))");
   assert(asked > 0 && /\.then\(snap => !snap\.empty, \(\) => null\);\s*if \(named === null\) throw new Error\(DELETE_UNCHECKED\);\s*if \(named\) throw new Error\(DELETE_HAS_CONTRACTS\);/.test(del),
     'a contract on the server refuses the delete, and a check that cannot be made refuses too');
-  assert(asked < del.indexOf('if (removeSignIn) await removeSignIn();') && del.indexOf('if (removeSignIn) await removeSignIn();') < del.indexOf('writeBatch(dbRef)'),
-    'the contract check comes before the sign-in goes, and the sign-in before the batch');
+  const signInAt = del.indexOf('await dropSignIn();');
+  assert(asked < del.indexOf('writeBatch(dbRef)') && del.indexOf('if (!done) return;') < signInAt && signInAt > 0
+    && !/removeSignIn\(\)[^;]*;[\s\S]*writeBatch/.test(del)
+    && /const dropSignIn = async \(\): Promise<void> => \{ if \(removeSignIn && !\(await removeSignIn\(\)\)\) reportWriteError\(SIGN_IN_LEFT, dropSignIn\); \};/.test(del),
+    'the contract check comes first, the batch next, and the sign-in only once the batch went through, with Retry on failure');
   assert(/if \(contact\?\.emailFromSheet\) \{ noteQueued\(deleteLabel\(gone\.name, !!removeSignIn, false\)\); return; \}/.test(del)
     && del.indexOf('contact?.emailFromSheet') < del.indexOf('offerUndo('),
     'no Undo for a card holding an email from the sheet');
   const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
-  assert(/await deletePersonnel\(editing\.id, contacts\[editing\.id\], signIn \? \(\) => removeSignIn\(editing\.id\) : undefined\);/.test(mgr)
+  assert(/await deletePersonnel\(editing\.id, contacts\[editing\.id\],\s*signIn \? async \(\) => \/\^\(Sign-in removed\|They have no sign-in\)\/\.test\(await removeSignIn\(editing\.id\)\) : undefined\);/.test(mgr)
     && !/if \(signIn\) await removeSignIn\(editing\.id\);/.test(mgr) && !/emergencyPhone: '', unionLocal: ''/.test(mgr),
-    'the screen hands the card and the sign-in over; the hook removes the sign-in only after the contract check');
+    'the screen hands the card and the sign-in over; the hook removes the sign-in only after the batch');
+  assert(/editing !== 'new' && office && \(contractsByPerson\[editing\.id\] \?\? \[\]\)\.length === 0\s*\? async/.test(mgr),
+    'Delete Person is offered to the office (Owner or Admin) only, who can also remove the sign-in');
   const form = readFileSync(new URL('./PersonnelForm.tsx', import.meta.url), 'utf8');
   assert(form.includes("{contact?.emailFromSheet ? 'An email from the sheet is waiting on their card, so this cannot be undone.' : 'You can restore the row for a few seconds afterwards.'}"),
     'the delete question says when it cannot be undone');
@@ -331,21 +337,35 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
     && chairTakenLine([at(1)], 'me', 'Flute', 2) === null, 'their own chair, no chair, or a free chair: no refusal');
   const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
   assert(/return joinSeat\(usual, people, card\?\.needed, sectionRoster\(section\)\);/.test(mgr), 'the screen seats through joinSeat');
+  const add = mgr.slice(mgr.indexOf('async function addToConcert('), mgr.indexOf('/** Names the add row suggests'));
   assert(/onAddToConcert=\{cents => \{ void addToConcert\(open, cents\); \}\}/.test(mgr)
-    && /const seat = p\.section \? seatIn\(p\.section, seatedIn\(p\.section\)\.filter\(x => x\.id !== p\.id\), p\.seat\) : p\.seat;/.test(mgr)
-    && /if \(id && p\.section && seat !== p\.seat\) await setConcertChair\(concert\.id, p\.id, \{ section: p\.section, \.\.\.\(seat != null \? \{ seat \} : \{\}\) \}\);/.test(mgr),
-    'Add to this concert takes a free chair and stores it for this concert when it is not their own');
+    && /const seat = section \? seatIn\(section, seatedIn\(section\)\.filter\(x => x\.id !== p\.id\), p\.seat\) : p\.seat;/.test(add)
+    && /if \(moved && !\(await setConcertChair\(concert\.id, p\.id, \{ section, \.\.\.\(seat != null \? \{ seat \} : \{\}\) \}\)\)\) return;/.test(add)
+    && add.indexOf('setConcertChair(concert.id, p.id, { section') < add.indexOf('addContract(')
+    && /if \(!id && moved\) await setConcertChair\(concert\.id, p\.id, null\);/.test(add),
+    'Add to this concert saves the chair first, drafts the contract only once it is saved, and takes the chair back if the contract fails');
+  // Two quick adds in one section would read the same free chair: the second waits for the first.
+  assert(/const adding = useRef\(new Set<string>\(\)\);/.test(mgr)
+    && /if \(adding\.current\.has\(card\.name\)\) return stillAdding\(card\.name\);\s*adding\.current\.add\(card\.name\);\s*try \{ return await addPlayerNow\(card, rawName, email, cents\); \} finally \{ adding\.current\.delete\(card\.name\); \}/.test(mgr)
+    && /if \(section && adding\.current\.has\(section\)\) \{ noteQueued\(stillAdding\(section\)\); return; \}/.test(add)
+    && /finally \{\s*if \(section\) adding\.current\.delete\(section\);/.test(add),
+    'one add at a time per section');
+  assert(/&& !\(await setConcertChair\(concert\.id, id, \{ section: card\.name, seat \}\)\)\) return chairNotConfirmed\(p\.name\);/.test(mgr)
+    && /if \(concert && usual !== seat && !\(await setConcertChair\(concert\.id, id, \{ section: card\.name, seat \}\)\)\) return chairNotConfirmed\(name\);/.test(mgr),
+    'adding by name drafts no contract when the chair it needs did not save');
   assert(/chairTaken=\{seat => \(concertChair \? chairTakenLine\(seatedIn\(concertChair\.section\), open\.id, concertChair\.section, seat\) : null\)\}/.test(mgr)
     && /if \(patch\.section == null && chairTakenLine\(seatedIn\(concertChair\.section\), open\.id, concertChair\.section, patch\.seat\)\) return;/.test(mgr),
     'a typed concert chair someone else holds is refused');
   const card = readFileSync(new URL('./PlayerCard.tsx', import.meta.url), 'utf8');
   assert(card.includes("here && v ? props.chairTaken?.(Number(v)) ?? null : null"), 'the card shows the refusal under Chair on this concert');
-  // One player's chair, in a transaction (the part changes' policy, savePartChange).
+  // One player's chair, in a transaction (confirmedSave); never queued, so
+  // offline it is refused; the answer says whether it saved.
   const cp = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');
   const set = cp.slice(cp.indexOf('async function setConcertChair'), cp.indexOf('async function copySetup'));
-  assert(/await savePartChange\(\{\s*queued: \(\) => setDoc\(ref, \{ chairs: next\(onScreen\), \.\.\.stamps\(\) \}, \{ merge: true \}\),\s*transaction: \(\) => runTransaction\(dbRef, async tx => \{\s*const stored = \(await tx\.get\(ref\)\)\.data\(\) as ConcertPersonnel \| undefined;\s*tx\.set\(ref, \{ chairs: next\(stored\?\.chairs\), \.\.\.stamps\(\) \}, \{ merge: true \}\);\s*\}\),\s*\}, navigator\.onLine !== false\);/.test(set)
-    && /catch \{\s*reportWriteError\(CHAIR_NOT_SAVED\);/.test(set) && !/trackWrite/.test(set),
-    'setConcertChair changes one entry of the stored list in a transaction, queues only offline, and shows a refusal');
+  assert(/if \(navigator\.onLine === false\) throw new Error\(CHAIR_NOT_SAVED\);\s*await confirmedSave\(\(\) => runTransaction\(dbRef, async tx => \{\s*const stored = \(await tx\.get\(ref\)\)\.data\(\) as ConcertPersonnel \| undefined;\s*tx\.set\(ref, \{ chairs: next\(stored\?\.chairs\), \.\.\.stamps\(\) \}, \{ merge: true \}\);\s*\}\), PART_SAVE_MS, CHAIR_NOT_SAVED\);\s*return true;/.test(set)
+    && /catch \(e\) \{\s*reportWriteError\(e instanceof Error \? e\.message : CHAIR_NOT_SAVED\);\s*return false;/.test(set)
+    && !/trackWrite|savePartChange|setDoc|onScreen/.test(set),
+    'setConcertChair changes one entry of the stored list in a transaction, is refused offline, never writes from the screen, and says whether it saved');
 }
 
 // Office screens, Dec 2026: a part request opens the Parts of the next concert

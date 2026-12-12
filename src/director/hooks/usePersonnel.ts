@@ -4,7 +4,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { watchCollection } from '../../shared/watchCollection';
-import { noteQueued, offerUndo, trackWrite } from '../writeStatus';
+import { noteQueued, offerUndo, reportWriteError, trackWrite } from '../writeStatus';
 import { currentDirectorName, currentDirectorRole } from '../currentDirector';
 import type { Personnel, PersonnelContact } from '../types';
 import { deleteLabel, undoContact } from '../personnel/concertRoster';
@@ -26,6 +26,7 @@ import { FIXTURE_PERSONNEL } from './fixturesAdult';
 /** Why Delete Person refused (thrown to the form, which shows it). */
 export const DELETE_HAS_CONTRACTS = 'They have a contract, so they cannot be deleted. Archive them instead: their contracts and payments stay.';
 export const DELETE_UNCHECKED = 'Could not check their contracts, so nothing was deleted. Try again when the Hub can be reached.';
+export const SIGN_IN_LEFT = 'The player is deleted, but their Hub sign-in was not removed. Try again.';
 
 export function usePersonnel(ensembleId?: string) {
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
@@ -90,9 +91,9 @@ export function usePersonnel(ensembleId?: string) {
   // The person and their contact card go in ONE batch, so a failed write never
   // leaves a card (phone, address, pay handle, an address from the sheet)
   // behind a deleted person. Undo puts both back. A sign-in (`removeSignIn`,
-  // run only once the contract check passes) is not undoable, and the toast
+  // run only once the batch has gone through) is not undoable, and the toast
   // says so.
-  async function deletePersonnel(id: string, contact?: PersonnelContact, removeSignIn?: () => Promise<unknown>) {
+  async function deletePersonnel(id: string, contact?: PersonnelContact, removeSignIn?: () => Promise<boolean>) {
     if (!db) return;
     const dbRef = db;
     // Anyone a contract names stays: their contracts, payments, 1099 records
@@ -102,7 +103,6 @@ export function usePersonnel(ensembleId?: string) {
       .then(snap => !snap.empty, () => null);
     if (named === null) throw new Error(DELETE_UNCHECKED);
     if (named) throw new Error(DELETE_HAS_CONTRACTS);
-    if (removeSignIn) await removeSignIn();
     const gone = personnel.find(x => x.id === id);
     const done = await trackWrite('Delete', async () => {
       const batch = writeBatch(dbRef);
@@ -111,7 +111,13 @@ export function usePersonnel(ensembleId?: string) {
       await batch.commit();
       return true;
     });
-    if (!done || !gone) return;
+    if (!done) return;
+    // The sign-in goes only once the row is gone, so a refused delete never
+    // leaves a row its player can no longer reach. A failure stays in the tray
+    // with Retry.
+    const dropSignIn = async (): Promise<void> => { if (removeSignIn && !(await removeSignIn())) reportWriteError(SIGN_IN_LEFT, dropSignIn); };
+    await dropSignIn();
+    if (!gone) return;
     // No Undo for a card holding an email from the sheet waiting for staff: a
     // restore cannot carry it (the rules refuse it on a create), so the sync's
     // next pass would see the Hub's email move and write it, blank or old,
