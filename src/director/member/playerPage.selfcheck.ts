@@ -341,9 +341,9 @@ check(/\{piece\.notes\?\.trim\(\) && \(\s*<div className="dir-member-piece-notes
     'Delete on a call reads contracts from the server and offers Confirm only on the verdict; Cancel is offered instead');
   const unc = form.slice(form.indexOf("if (event && event.status === 'Cancelled' && form.status !== 'Cancelled') {"));
   check(unc.length > 0
-    && /^[^]{0,200}if \(\(form\.changeNote \?\? ''\) === \(event\.changeNote \?\? ''\)\) data\.changeNote = '';/.test(unc)
-    && /const kept = uncancelledReceipt\(data\.changeFrom \?\? event\.changeFrom, \{ \.\.\.event, \.\.\.data \}\);\s*if \(kept === 'clear'\) data\.changeFrom = deleteField\(\)/.test(unc)
-    && /const post = cancelPostId\(event, announcementApi\.announcements, liveEvents\);\s*if \(post && notifyCancel\) \{\s*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(post\)\);\s*data\.changeAnnouncementId = deleteField\(\)/.test(unc)
+    && /^[^]{0,500}if \(\(form\.changeNote \?\? ''\) === \(event\.changeNote \?\? ''\)\) data\.changeNote = '';/.test(unc)
+    && /const kept = uncancelledReceipt\(data\.changeFrom \?\? event\.changeFrom, \{ \.\.\.event, \.\.\.data \}\);\s*if \(kept === 'clear'\) data\.changeFrom = \(asked \? null : deleteField\(\)\)/.test(unc)
+    && /const post = cancelPostId\(event, announcementApi\.announcements, liveEvents\);\s*if \(post && notifyCancel\) \{\s*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(post\)\);\s*data\.changeAnnouncementId = \(asked \? '' : deleteField\(\)\)/.test(unc)
     && !/bannersForEvents\(/.test(form)
     && /void announceChange\([^;]*\.then\(annId => linkCancelPost\(event\.id, annId\)\)/.test(form)
     && /cancellingNow \|\| \(!!event && form\.status !== 'Cancelled' && !!cancelPostId\(event, announcementApi\.announcements, liveEvents\)\)/.test(form)

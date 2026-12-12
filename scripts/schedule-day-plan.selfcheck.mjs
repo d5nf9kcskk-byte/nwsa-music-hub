@@ -423,6 +423,20 @@ eqDeep(planDayChange(day, { kind: 'backToNormal' }).writes, [], 'an unchanged da
   for (const [k, v] of Object.entries(fields)) { if (v === undefined) delete restored[k]; else restored[k] = v; }
   eqDeep(restored, we, 'moved, cancelled, put back on, then Back to normal: the original event, Scheduled, byte for byte');
 
+  // A Student Assistant's request carries JSON, so the receipt goes as null
+  // and the link as '' (#approvals): both must read as none.
+  {
+    const { encodeProposalData, decodeProposalData } = await import('../src/director/pendingActions.ts');
+    const sent = decodeProposalData(encodeProposalData({ status: 'Scheduled', changeNote: '', changeFrom: null, changeAnnouncementId: '' }));
+    const applied = { ...cancelled, ...sent };
+    assert(sent.changeFrom === null && sent.changeAnnouncementId === '', 'an assistant\'s put-back-on request survives the trip as null and \'\'');
+    eqDeep(planDayChange([applied], { kind: 'backToNormal' }).writes, [], 'an approved put-back-on leaves nothing for Back to normal to undo');
+    assert(revertPlan(applied).fields.status === 'Scheduled', 'a null receipt never cancels the event again');
+    eqDeep(changeReceipt(applied, { startTime: '15:00' }).changeFrom, { status: 'Scheduled', startTime: '13:10', endTime: '14:25', location: 'Band Room' },
+      'a null receipt is no receipt: the next change snapshots the schedule afresh');
+    assert(cancelPostId({ ...applied, status: 'Cancelled' }, [{ id: '' }]) === undefined, 'an emptied link offers no post');
+  }
+
   // A cancel from before receipts existed must not get one now.
   assert(!('changeFrom' in uncancel({ ...we, status: 'Cancelled', changeNote: 'Cancelled' })),
     'an old cancel with no receipt is put back on with none (a snapshot of the cancelled state would cancel it again)');
@@ -443,9 +457,10 @@ eqDeep(planDayChange(day, { kind: 'backToNormal' }).writes, [], 'an unchanged da
   const unc = form.slice(form.indexOf("if (event && event.status === 'Cancelled' && form.status !== 'Cancelled') {"));
   assert(form.includes("if (event && event.status === 'Cancelled' && form.status !== 'Cancelled') {")
     && !/__ORG_PERSONNEL__ && event && event\.status === 'Cancelled'/.test(form)
-    && /^[^]{0,200}if \(\(form\.changeNote \?\? ''\) === \(event\.changeNote \?\? ''\)\) data\.changeNote = '';/.test(unc)
-    && /const kept = uncancelledReceipt\(data\.changeFrom \?\? event\.changeFrom, \{ \.\.\.event, \.\.\.data \}\);\s*if \(kept === 'clear'\) data\.changeFrom = deleteField\(\)/.test(unc)
-    && /const post = cancelPostId\(event, announcementApi\.announcements, liveEvents\);\s*if \(post && notifyCancel\) \{\s*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(post\)\);\s*data\.changeAnnouncementId = deleteField\(\)/.test(unc),
+    && /^[^]{0,500}if \(\(form\.changeNote \?\? ''\) === \(event\.changeNote \?\? ''\)\) data\.changeNote = '';/.test(unc)
+    && /const kept = uncancelledReceipt\(data\.changeFrom \?\? event\.changeFrom, \{ \.\.\.event, \.\.\.data \}\);\s*if \(kept === 'clear'\) data\.changeFrom = \(asked \? null : deleteField\(\)\)/.test(unc)
+    && /const post = cancelPostId\(event, announcementApi\.announcements, liveEvents\);\s*if \(post && notifyCancel\) \{\s*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(post\)\);\s*data\.changeAnnouncementId = \(asked \? '' : deleteField\(\)\)/.test(unc)
+    && /const asked = shouldProposeWrites\(\);/.test(unc.slice(0, 600)),
     'Edit Event puts a cancelled event back on the same way in every org');
   assert(/void announceChange\([^;]*\.then\(annId => linkCancelPost\(event\.id, annId\)\)/.test(form)
     && !/if \(__ORG_PERSONNEL__\) \{\s*void announceChange/.test(form)

@@ -13,6 +13,7 @@ import { RichTextArea } from '../components/RichTextArea';
 import { EditedByLine } from '../components/EditedByLine';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { askToClose, leaveOverlays } from '../../shared/overlayBack';
+import { shouldProposeWrites } from '../hooks/usePendingActions';
 import { useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import { recordActivity } from '../hooks/useActivityLog';
@@ -495,15 +496,19 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
       // urgent post the cancel made comes down when the box under Status is
       // left ticked, and the event's link to it goes once it is gone.
       if (event && event.status === 'Cancelled' && form.status !== 'Cancelled') {
+        // A Student Assistant's save is a request (#approvals), carried as
+        // JSON, which cannot hold a deleteField(): there the receipt goes as
+        // null and the link as '', both read as none everywhere.
+        const asked = shouldProposeWrites();
         if ((form.changeNote ?? '') === (event.changeNote ?? '')) data.changeNote = '';
         const kept = uncancelledReceipt(data.changeFrom ?? event.changeFrom, { ...event, ...data });
-        if (kept === 'clear') data.changeFrom = deleteField() as unknown as CalendarEvent['changeFrom'];
+        if (kept === 'clear') data.changeFrom = (asked ? null : deleteField()) as unknown as CalendarEvent['changeFrom'];
         else if (kept) data.changeFrom = kept;
         const post = cancelPostId(event, announcementApi.announcements, liveEvents);
         if (post && notifyCancel) {
           try {
             await whenQueued(announcementApi.deleteAnnouncement(post));
-            data.changeAnnouncementId = deleteField() as unknown as string;
+            data.changeAnnouncementId = (asked ? '' : deleteField()) as unknown as string;
           } catch { /* the post stays up, and so does the call's link to it */ }
         }
       }
