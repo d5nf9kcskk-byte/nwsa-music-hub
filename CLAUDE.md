@@ -2023,6 +2023,28 @@ link itself is steps 3 and 4 below; step 5 is not built.
   `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts`,
   `personnel-rules.emulator-check.mjs`, `member-sign-in.emulator-proof.mjs`
   and `sheet-push.emulator-proof.mjs` 5c.
+- **The office's Event form and piece form guard their records**
+  (#office-guards, #330, Dec 2026, personnel builds).
+  `src/director/schedule/formGuards.ts` holds the pure answers:
+  `formChanged`/`formBase` (blank equals absent), `contractsNaming` (Void
+  included), `callsUsingPiece` (either side of the link), `deleteCallVerdict`
+  (Confirm only after a server read that succeeded and found no contract),
+  `uncancelledReceipt` and `cancelPostId`. Escape, Back, the close button, a
+  click outside and Cancel go through `closeOrAsk` and ask "Discard
+  changes?"; a no re-arms Back with `registerOverlayClose(() => {})()`.
+  Delete on a call a contract names is refused with "Cancel the call
+  instead" (`DeleteCall` reads contracts from the server only after Delete is
+  pressed, and fails closed). The form's cancel records its post in
+  `changeAnnouncementId`; un-cancelling clears the cancel's note, drops the
+  cancel from `changeFrom` (keeping any move) and takes down that post only.
+  A piece on any call cannot be deleted; deleting one removes its
+  `partHolders` in the same batch and never its Storage files, and a role
+  that cannot write `concertPersonnel` is refused a piece with posted parts.
+  No Part books, no seating roster and no new part links on personnel builds:
+  parts reach players through Posted parts only, and staff open them in
+  `PartReader`. Existing part links on pieces stay readable until the office
+  clears them. Uploads (`FileUpload.tsx`) keep download URLs on purpose.
+  Pinned in `playerPage.selfcheck.ts`.
 - **Copy from last concert** copies sections, chairs needed, principals,
   concert chairs and part assignments for pieces on the new program
   (`copiedSetup()` in `concertRoster.ts`), never contracts, said-yes or
