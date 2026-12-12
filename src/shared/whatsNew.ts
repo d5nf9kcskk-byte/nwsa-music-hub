@@ -93,6 +93,24 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Type a number to replace a count. Back to automatic puts the count back.',
     ],
   },
+  // Event form and piece guards (Dec 2026, #office-guards). Personnel orgs
+  // only, folded out of school builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-office-guards',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Safer edits to calls and pieces',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Edit Event asks “Discard changes?” before it closes on something you typed.',
+      'A call a contract names cannot be deleted. Cancel it instead: it stays on the contract and players see it is off.',
+      'Putting a cancelled call back on clears the note the cancel left, and takes down its urgent post unless you untick the box.',
+      'Every call has a Title, and the Notes box says players read it. Part books and the seating roster are gone from the form.',
+      'A piece on any call cannot be deleted until it is taken off those programs. Pieces take no new part links: parts go in Posted parts, each player their own.',
+      'A posted part opens in the Hub’s own reader, and the License line shows who checked the parts.',
+    ],
+  }] : []),
   // Office tools (Dec 2026). Personnel orgs only, folded out of school builds
   // at build time like the entries below.
   ...(__ORG_PERSONNEL__ ? [{

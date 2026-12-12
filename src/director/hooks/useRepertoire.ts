@@ -1,12 +1,37 @@
 import { useState, useEffect } from 'react';
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, deleteField, doc } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, deleteField, doc, getDocs, type Firestore } from 'firebase/firestore';
 import { db } from '../firebase';
 import { noteLoadError, noteLoadOk } from '../../shared/appStatus';
 import { offerUndo } from '../writeStatus';
-import { currentDirectorName } from '../currentDirector';
-import type { RepertoirePiece } from '../types';
+import { currentDirectorName, currentDirectorRole } from '../currentDirector';
+import type { ConcertPersonnel, RepertoirePiece } from '../types';
 import { FIXTURES_ON, FIXTURE_PIECES } from './fixtures';
 import { proposeWrite } from './usePendingActions';
+
+declare const __ORG_PERSONNEL__: boolean;
+
+/**
+ * Personnel orgs (#office-guards): a deleted piece's part changes
+ * (`concertPersonnel.partHolders`) go with it. The piece form refuses to
+ * delete a piece any call still has on its program, so these name a piece no
+ * concert plays. Undo brings the piece back without them. A role the rules
+ * keep out of concertPersonnel (a Librarian) leaves them, which changes
+ * nothing a player sees. The part files in Storage are never touched here:
+ * only staff can read them, and the parts upload owns them.
+ */
+async function dropPartHolders(dbRef: Firestore, pieceId: string) {
+  try {
+    const snap = await getDocs(collection(dbRef, 'concertPersonnel'));
+    for (const d of snap.docs) {
+      const held = (d.data() as ConcertPersonnel).partHolders;
+      if (!held?.some(h => h.pieceId === pieceId)) continue;
+      await updateDoc(d.ref, {
+        partHolders: held.filter(h => h.pieceId !== pieceId),
+        updatedAt: Date.now(), updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole(),
+      });
+    }
+  } catch { /* refused or offline: see above */ }
+}
 
 /**
  * Real-time listener for repertoire pieces. Sorted client-side by order then
@@ -64,6 +89,7 @@ export function useRepertoire() {
       label: `Delete repertoire: “${gone?.title ?? id}”`,
     })) return;
     await deleteDoc(doc(db, 'repertoire', id));
+    if (__ORG_PERSONNEL__) void dropPartHolders(db, id);
     if (gone) {
       const { id: _id, ...data } = gone;
       offerUndo('repertoire', id, data, `Deleted \"${gone.title}\" — restore?`);
