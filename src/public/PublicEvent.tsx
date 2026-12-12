@@ -266,8 +266,11 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
         </div>
       </div>
 
-      {/* Mobile: contextual action bar stacked ABOVE the tab bar. */}
-      {!cancelled && (
+      {/* Mobile: contextual action bar stacked ABOVE the tab bar. Not on a
+          personnel build: its day sheet, at the top at every width, already
+          has the button and the labelled call time, and the bar repeated both
+          (the time with no label) over the content. */}
+      {__ORG_PERSONNEL__ ? null : !cancelled && (
         <>
           <div className="pub-event-actionbar-spacer no-print" aria-hidden="true" />
           <div className="pub-event-actionbar no-print" ref={barRef}>

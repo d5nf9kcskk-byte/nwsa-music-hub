@@ -36,12 +36,15 @@ export function PublicAnnouncementsPage() {
 
   return (
     <div className="pub-page">
-      <h1 className="pub-h1" onClick={onMegaTap} style={{ cursor: 'pointer' }}>
+      {/* The title's tap joke (#easter-eggs) is the school's only. */}
+      <h1 className="pub-h1" onClick={__ORG_PERSONNEL__ ? undefined : onMegaTap} style={__ORG_PERSONNEL__ ? undefined : { cursor: 'pointer' }}>
         <Megaphone size={20} style={{ verticalAlign: '-3px', marginRight: 6 }} />
         Announcements
         {dyn !== null && <span className="pub-announce-dyn" aria-hidden="true"> · {DYNAMICS[dyn]}</span>}
       </h1>
-      <PubEnsembleSelect ensembles={orderedEns} value={filter} onChange={setFilter} extraOptions={[{ value: 'school', label: __ORG_PERSONNEL__ ? t('search.schoolWide') : 'School-wide' }]} />
+      {/* The first choice shows every post, so a personnel build says that
+          rather than "All ensembles" to an orchestra with one. */}
+      <PubEnsembleSelect ensembles={orderedEns} value={filter} onChange={setFilter} extraOptions={[{ value: 'school', label: __ORG_PERSONNEL__ ? t('search.schoolWide') : 'School-wide' }]} {...(__ORG_PERSONNEL__ ? { allLabel: 'All posts' } : {})} />
       {loading ? (
         <div className="pub-muted">Loading…</div>
       ) : items.length === 0 ? (

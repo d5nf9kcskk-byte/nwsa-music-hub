@@ -171,10 +171,12 @@
   .dir-app :is(.dir-cal-month, .dir-fm-btn, .dir-rte-font, .pers-service) {
     min-height: 44px;
   }
-  /* The members' pages. */
-  :is(.pub-back, .pub-back-link, .pub-section-link, .pub-lang-btn, .pub-textsize) {
+  /* The members' pages. An event card's ensemble name is a link inside the
+     title's line, so it grows to the 44px as an inline box. */
+  :is(.pub-back, .pub-back-link, .pub-section-link, .pub-lang-btn, .pub-textsize, .pub-ev-ens-link) {
     min-height: 44px;
   }
+  .pub-ev-ens-link { display: inline-flex; align-items: center; }
 }
 
 @media screen {
@@ -241,12 +243,6 @@
   }
 }
 
-/* Phone widths. */
-@media screen and (max-width: 1023.98px) {
-  /* The event page's day sheet already has "Add to my calendar"; the floating
-     bar would be a second one. */
-  :root:has(.pub-daysheet .pub-atc-primary) :is(.pub-event-actionbar, .pub-event-actionbar-spacer) { display: none; }
-}
 @media screen and (max-width: 359px) {
   /* At 320 the header's second line was cut off and the title wrapped. */
   .dir-app:not(.dir-member) .dir-header-sub { display: none; }
