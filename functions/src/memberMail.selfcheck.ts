@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import {
   BODY_MAX, DAILY_CAP, INVITE_RESERVE, MAIL_LINE, MAIL_TTL_MS, OFFICE_RESERVE, MAX_RECIPIENTS, SUBJECT_MAX, buildBroadcastMail, buildContractMail, buildNudgeMail, buildOfficeAlertMail,
-  capResetsAt, dailyLimitWords, errCode, greetingName, hubLink, isStaffEntry, memberMailError, mergeName, nudgeDue, parseRequest, planRecipients, preview, signsInMember, withinCap,
+  audienceLine, capResetsAt, dailyLimitWords, errCode, greetingName, hubLink, isStaffEntry, memberMailError, mergeName, nudgeDue, parseRequest, planRecipients, preview, signsInMember, withinCap,
 } from './memberMail.ts';
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg); }
@@ -62,6 +62,15 @@ assert(m.expireAt.getTime() === 1000 + MAIL_TTL_MS, 'the mail doc carries a time
 assert(m.memberMail.queueId === 'q1' && m.memberMail.personnelId === 'a1', 'and the ids the status writeback reads');
 assert(m.to.length === 1, 'one recipient per mail: nobody sees anyone else');
 assert(m.message.text.includes('\n\nFrom Camille\nAISO\n') && !/[—–]/.test(m.message.text), 'the sign-off is "From" the sender, with no dash');
+// Every broadcast but one to a single player says, in one last line, why this player got it.
+const base = { queueId: 'q1', personnelId: 'a1', to: 'ana@x.org', recipientName: 'Ana', senderName: 'Camille', orgName: 'AISO', now: 1000 };
+const lastLine = (r: Parameters<typeof parseRequest>[0], callName?: string) => buildBroadcastMail({ ...base, req: parseRequest(r)!, callName }).message.text.split('\n').pop();
+assert(m.message.text.endsWith('\n\nYou are getting this because it went to all contracted players.'), 'everyone: the last line says it went to all contracted players');
+assert(lastLine({ ...ok, audience: 'section', section: ' Violin I ' }) === 'You are getting this because it went to the Violin I section.', 'a section: the line names the section');
+assert(lastLine({ ...ok, audience: 'call', eventId: 'ev1' }, 'Gala, Sat, Jan 9') === 'You are getting this because it went to the players on Gala, Sat, Jan 9.', 'a call: the line names the call');
+assert(!buildBroadcastMail({ ...base, req: parseRequest({ ...ok, audience: 'person', personnelId: 'a1' })! }).message.text.includes('You are getting this'), 'one player: no line');
+assert(lastLine({ ...ok, audience: 'section', section: '{name}' }) === 'You are getting this because it went to the {name} section.' && audienceLine({ audience: 'call' }) === 'You are getting this because it went to the players on one call.',
+  'the line is never merged ({name} is for typed text only), and a call with no name still reads');
 const n = buildNudgeMail({ to: 'a@x.org', recipientName: 'Ana', orgName: 'AISO', url: 'https://h/', now: 5 });
 assert(!/pay|\$/i.test(n.message.text) && n.message.text.includes('https://h/'), 'the nudge carries no message text');
 assert(n.message.text.includes('A reply to this email does not reach the conversation'), 'the nudge says a reply to it reaches nobody in the thread');
@@ -160,6 +169,7 @@ assert(status.includes('memberMailError(') && !status.includes('plainMailError')
 const reach = src.slice(src.indexOf('async function reachBeyondRoster'), src.indexOf('export const memberMailSend'));
 assert(reach.includes('playersCalled(contracts, call, [...evs, call])') && reach.includes('nextConcert(await callWindow(db)') && reach.includes('sectionDoublers('),
   'a call reaches playersCalled over the players\' own window; a section, its extra seats on the next concert');
+assert(reach.includes('callName: contractLabel({ eventIds: [call.id] }, [call])') && src.includes('callName: reach.callName,'), "a call's email names the call in the words of its contract email");
 assert(src.includes("state: 'shared', with: s.with"), 'a shared address writes its row');
 const cmT = src.slice(src.indexOf('export const memberContractMail'));
 assert(cmT.includes("'contracts/{contractId}'") && cmT.includes('.onWrite(') && cmT.includes('contractNotice(change.before.data(), change.after.data())')
