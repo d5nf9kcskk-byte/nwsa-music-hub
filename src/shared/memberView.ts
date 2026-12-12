@@ -228,9 +228,10 @@ const NOT_A_NAME = /^(?:in|[a-z]|[a-g]b|flat|sharp|and|solo|soloist)$/;
 const LETTERS: Record<string, string> = { eh: 'english horn', sd: 'snare drum', bd: 'bass drum' };
 /** A kind written after the instrument ("Cl. Bass", "Clarinet, Bass", "Fl.
  *  Alto", "Sax Alto") is read before it, so a bass clarinet book never reaches
- *  a bassist. Not across a bracket or a slash: "Flute (Alto)" and "Vc. / Cb."
- *  keep their own reading. */
-const KIND_AFTER = /\b(flute|fl|clarinet|cl|trombone|tbn|trumpet|tpt|saxophone|sax)(?:\.\s*|,\s*|\s+)(alto|tenor|ten|bass|soprano|sop|baritone|bari)\b\.?/g;
+ *  a bassist. Only when the kind ends the name (a number, a mark, "in" or the
+ *  end follows), so "Trumpet, Tenor Trombone" stays two instruments. Not across
+ *  a bracket or a slash: "Flute (Alto)" and "Vc. / Cb." keep their own reading. */
+const KIND_AFTER = /\b(flute|fl|clarinet|cl|trombone|tbn|trumpet|tpt|saxophone|sax)(?:\.\s*|,\s*|\s+)(alto|tenor|ten|bass|soprano|sop|baritone|bari)\b\.?(?=\s*(?:$|[^a-z\s]|in\b))/g;
 /** Short instrument names on parts ("Vln 1", "Fl. 2", "Hns. 3-4"), read as the
  *  instrument, here only: the school's `namesInstrument` never sees them. "Eng"
  *  is here so "Eng Hn" stays an English horn's, never a horn's, and "Picc" so
@@ -242,12 +243,12 @@ const SHORT: Record<string, string> = {
   hn: 'horn', tpt: 'trumpet', trp: 'trumpet', tbn: 'trombone', trb: 'trombone',
   perc: 'percussion', timp: 'timpani', tymp: 'timpani', glock: 'glockenspiel', xyl: 'xylophone', xylo: 'xylophone', vib: 'vibraphone', vibe: 'vibraphone',
   hp: 'harp', kbd: 'keyboard', pno: 'piano', cel: 'celesta',
-  eng: 'english', picc: 'piccolo', bari: 'baritone', bar: 'baritone', sop: 'soprano', ten: 'tenor',
+  eng: 'english', picc: 'piccolo', bari: 'baritone', sop: 'soprano', ten: 'tenor',
 };
 /** Words, as written, that say which kind of the next instrument: a full stop
  *  after one joins the two ("Picc. Tpt.", "Eng. Hn.", "Bass. Cl."). After any
  *  other word a full stop parts two names ("Tbn. Tuba" is both players'). */
-const KIND = /^(?:picc(?:olo)?|alto|ten(?:or)?|eng(?:lish)?|bass|bari(?:tone)?|bar|sop(?:rano)?)$/;
+const KIND = /^(?:picc(?:olo)?|alto|ten(?:or)?|eng(?:lish)?|bass|bari(?:tone)?|sop(?:rano)?)$/;
 /** A label or seat as the matcher reads it: its words, its numbers, its text
  *  for `namesInstrument` (a number, a key or any mark but a space becomes " / ";
  *  a double bass is a bass, as "Electric Bass" and "Basses" are; a celesta and
@@ -259,6 +260,8 @@ function readLabel(s: string): { words: string[]; nums: string[]; text: string; 
   // Accents fold away first: "Violín I" is "Violin I", never "viol" and "n".
   const text = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/\b([a-z])\.\s?([a-z])\b\.?/g, (m, a: string, b: string) => LETTERS[a + b] ?? m)
+    // "Bar" is a baritone only before a sax: "Bars 1-20" is a passage.
+    .replace(/\bbar\b\.?\s*(?=sax)/g, 'baritone ')
     .replace(KIND_AFTER, '$2 $1')
     .replace(/[a-z0-9]+|[^a-z0-9]+/g, t => {
     if (!/^[a-z0-9]/.test(t)) { mark = t; return /^\s+$/.test(t) || (/^\.\s*$/.test(t) && KIND.test(raw)) ? ' ' : ' / '; }

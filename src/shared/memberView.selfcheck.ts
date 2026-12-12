@@ -204,6 +204,13 @@ pins.push(
   ['Sax Alto', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 2, 'Tenor Saxophone')]],
   ['Tbn. Bass', [me('Trombone', 3, 'Bass Trombone')], [me('Trombone', 1), me('Bass', 1)]],
   ['Vc. Cb.', [me('Cello', 1), me('Bass', 1)], [me('Viola', 1)]],
+  ['Clarinet, Bass in Bb', [me('Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1)]],
+  // Only a kind that ends the name: these are two instruments each.
+  ['Trumpet, Tenor Trombone', [me('Trumpet', 1), me('Trombone', 1)], [me('Horn', 1)]],
+  ['Trombone, Bass Tuba', [me('Trombone', 1), me('Tuba')], [me('Bass', 1)]],
+  // "Bar" is a baritone only before a sax.
+  ['Bars 1-20', [], [me('Tuba', 1, 'Baritone'), me('Baritone'), me('Saxophone', 4, 'Baritone Saxophone')]],
+  ['Bassoon (bars 2-4)', [me('Bassoon', 1)], [me('Tuba', 1, 'Baritone'), me('Baritone')]],
   // More short names.
   ['Celli', [me('Cello', 2)], [me('Viola', 1)]],
   ['Cbsn.', [me('Contrabassoon'), me('Bassoon', 3, 'Contrabassoon')], [me('Bassoon', 1), me('Bass', 1)]],
