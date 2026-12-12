@@ -118,7 +118,7 @@ const pins: [string, ReturnType<typeof me>[], ReturnType<typeof me>[]][] = [
 ];
 // Short names on parts (round 4), AISO's reading only. A two-word instrument stays
 // its own, short or not (#288): "Bass Cl" is never a bassist's or a clarinetist's.
-// A word and a full stop before a short name ("B. Cl.") is read by nobody rather
+// A letter and a full stop before a short name ("B. Cl.") is read by nobody rather
 // than by the wrong player. A celesta and a piano are the keyboard player's.
 pins.push(
   ['Vln 1', [me('Violin I', 3)], [me('Violin II', 1), me('Viola', 1)]],
@@ -157,9 +157,31 @@ pins.push(
   ['Alto Clarinet', [me('Alto Clarinet')], [me('Clarinet', 1)]],
   ['Clarinet 1', [me('Clarinet', 1)], [me('Alto Clarinet')]],
   ['Alto Fl', [me('Alto Flute')], [me('Flute', 1)]],
-  ['Alto Sax', [me('Saxophone', 1, 'Alto Saxophone')], [me('Tenor Saxophone', 1), me('Clarinet', 1), me('Alto Flute')]],
+  ['Alto Sax', [me('Saxophone', 1, 'Alto Saxophone'), me('Alto Saxophone', 1)], [me('Saxophone', 1, 'Tenor Saxophone'), me('Tenor Saxophone', 1), me('Clarinet', 1), me('Alto Flute')]],
+  ['Alto Saxophone', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 1, 'Tenor Saxophone')]],
+  ['Tenor Sax', [me('Saxophone', 2, 'Tenor Saxophone'), me('Tenor Saxophone', 1)], [me('Saxophone', 1, 'Alto Saxophone'), me('Alto Saxophone', 1)]],
+  ['A. Sax.', [], [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 1, 'Tenor Saxophone'), me('Saxophone', 1)]],
+  // A sax part that names no kind is every saxophonist's.
+  ['Sax', [me('Saxophone', 1, 'Tenor Saxophone'), me('Saxophone', 1, 'Alto Saxophone'), me('Tenor Saxophone', 1), me('Saxophone', 2)], [me('Clarinet', 1)]],
+  ['Saxophone', [me('Saxophone', 1, 'Tenor Saxophone'), me('Baritone Saxophone', 1), me('Saxophone', 2)], [me('Clarinet', 1)]],
   // A key is no instrument (#288): "Eb Cl" is a clarinet's, as "Clarinet in Eb" is.
   ['Eb Cl', [me('Clarinet', 1)], [me('Bass Clarinet'), me('Alto Clarinet')]],
+  // A full stop parts two names, so a book for two instruments reaches both;
+  // after a word that says which kind it joins them ("Bass. Cl.").
+  ['Tbn. Tuba', [me('Trombone', 1), me('Tuba')], [me('Horn', 1)]],
+  ['Hn. Tpt.', [me('Horn', 1), me('Trumpet', 1)], [me('Trombone', 1)]],
+  ['Tpt. Hn.', [me('Trumpet', 1), me('Horn', 1)], [me('Trombone', 1)]],
+  ['Fl. Ob.', [me('Flute', 1), me('Oboe', 1)], [me('Clarinet', 1)]],
+  ['Cl. Bsn.', [me('Clarinet', 1), me('Bassoon', 1)], [me('Oboe', 1)]],
+  ['Cb. Tuba', [me('Bass', 1), me('Tuba')], [me('Bassoon', 1)]],
+  ['Bass. Cl.', [me('Bass Clarinet')], [me('Bass', 1), me('Clarinet', 1)]],
+  ['Timp.', [me('Timpani'), me('Percussion', 1, 'Timpani')], [me('Percussion', 1), me('Trumpet', 1)]],
+  ['Hp.', [me('Harp')], [me('Horn', 1)]],
+  ['Kbd.', [me('Keyboard'), me('Piano'), me('Celesta')], [me('Harp')]],
+  ['Cel.', [me('Celesta'), me('Keyboard')], [me('Cello', 1)]],
+  // A lone letter names no instrument: "S.D., B.D." is a snare and a bass drum.
+  ['Percussion (S.D., B.D.)', [me('Percussion', 1)], [me('Bass', 1), me('Double Bass', 1), me('Bass Clarinet')]],
+  ['Perc. (S.D.)', [me('Percussion', 2)], [me('Bass', 1, 'Double Bass'), me('Cello', 1)]],
 );
 for (const [label, yes, no] of pins) {
   for (const who of yes) check(mine(label, who), `"${label}" is the ${who.section || who.instrument} (${who.instrument ?? '-'}, seat ${who.seat ?? '-'})'s`);

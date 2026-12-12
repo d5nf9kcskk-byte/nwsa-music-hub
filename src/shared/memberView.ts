@@ -220,8 +220,9 @@ export function memberView(
  */
 const ROMAN: Record<string, string> = { i: '1', ii: '2', iii: '3', iv: '4' };
 /** A key ("in F", "B♭", "E-flat") names no instrument; nor do "and" ("Cello and
- *  Bass" is two) or "solo" (read apart). */
-const NOT_A_NAME = /^(?:in|[a-g]b?|flat|sharp|and|solo|soloist)$/;
+ *  Bass" is two), "solo" (read apart) or a lone letter ("S.D., B.D." in a
+ *  percussion book: an "s" would end "bass"). */
+const NOT_A_NAME = /^(?:in|[a-z]|[a-g]b|flat|sharp|and|solo|soloist)$/;
 /** Short instrument names on parts ("Vln 1", "Fl. 2", "Hns. 3-4"), read as the
  *  instrument, here only: the school's `namesInstrument` never sees them. "Eng"
  *  is here so "Eng Hn" stays an English horn's, never a horn's, and "Picc" so
@@ -230,7 +231,12 @@ const NOT_A_NAME = /^(?:in|[a-g]b?|flat|sharp|and|solo|soloist)$/;
 const SHORT: Record<string, string> = {
   vln: 'violin', vla: 'viola', vc: 'cello', cb: 'bass', fl: 'flute', ob: 'oboe', cl: 'clarinet', bsn: 'bassoon',
   hn: 'horn', tpt: 'trumpet', tbn: 'trombone', perc: 'percussion', eng: 'english', picc: 'piccolo', sax: 'saxophone',
+  timp: 'timpani', hp: 'harp', kbd: 'keyboard', cel: 'celesta',
 };
+/** Words, as written, that say which kind of the next instrument: a full stop
+ *  after one joins the two ("Picc. Tpt.", "Eng. Hn.", "Bass. Cl."). After any
+ *  other word a full stop parts two names ("Tbn. Tuba" is both players'). */
+const KIND = /^(?:picc(?:olo)?|alto|tenor|eng(?:lish)?|bass)$/;
 /** A label or seat as the matcher reads it: its words, its numbers, its text
  *  for `namesInstrument` (a number, a key or any mark but a space becomes " / ";
  *  a double bass is a bass, as "Electric Bass" and "Basses" are; a celesta and
@@ -238,10 +244,11 @@ const SHORT: Record<string, string> = {
 function readLabel(s: string): { words: string[]; nums: string[]; text: string; names: string[] } {
   const words: string[] = [];
   let mark = ''; // what stands between the last word and this one
+  let raw = ''; // the last word as written
   // Accents fold away first: "Violín I" is "Violin I", never "viol" and "n".
   const text = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[a-z0-9]+|[^a-z0-9]+/g, t => {
-    // A full stop shortens a word and parts no names: "Picc. Tpt." is one instrument.
-    if (!/^[a-z0-9]/.test(t)) { mark = t; return /^\.?\s*$/.test(t) ? ' ' : ' / '; }
+    if (!/^[a-z0-9]/.test(t)) { mark = t; return /^\s+$/.test(t) || (/^\.\s*$/.test(t) && KIND.test(raw)) ? ' ' : ' / '; }
+    raw = t;
     let w = ROMAN[t] ?? (/^[a-z]+sses$/.test(t) ? t.slice(0, -2) : /^[a-z]{3,}s$/.test(t) && !t.endsWith('ss') ? t.slice(0, -1) : t);
     const short = SHORT[w] ?? SHORT[w.replace(/s$/, '')];
     // A letter and a full stop before a short name say which kind ("B. Cl.",
@@ -254,7 +261,10 @@ function readLabel(s: string): { words: string[]; nums: string[]; text: string; 
     .replace(/\b(?:celesta|piano)\b/g, 'keyboard').replace(/\bpiccolo flute\b/g, 'piccolo')
     // An alto clarinet is its own instrument, here only (the school's PAIRED
     // lacks it): one word with no "clarinet" in it, so no clarinetist reads it.
-    .replace(/\balto clarinet\b/g, 'altoclar');
+    .replace(/\balto clarinet\b/g, 'altoclar')
+    // So is each saxophone: "Alto Sax" never reaches a tenor player in a
+    // "Saxophone" section. "saxo", never "sax": "A. Sax." would end in it.
+    .replace(/\b(alto|tenor|soprano|baritone) saxophone\b/g, '$1saxo');
   return { words, nums: words.filter(w => /^\d+$/.test(w)), text, names: text.split('/').map(x => x.trim()).filter(Boolean) };
 }
 export function partIsMine(
@@ -272,7 +282,9 @@ export function partIsMine(
   const solo = (ws: string[]) => ws.some(w => w === 'solo' || w === 'soloist');
   if (solo(whole.words) && !solo([...section.words, ...instrument.words])) return false;
   const mine = [...section.names, ...instrument.names];
-  if (!mine.some(n => namesInstrument(label.text, n) || label.names.some(l => namesInstrument(n, l)))) return false;
+  // A sax part that names no kind ("Sax", "Saxophone") is every saxophonist's.
+  const anySax = label.names.includes('saxophone') && mine.some(n => /saxo(?:phone)?$/.test(n));
+  if (!anySax && !mine.some(n => namesInstrument(label.text, n) || label.names.some(l => namesInstrument(n, l)))) return false;
   if (!label.nums.length) return true;
   // "Horn 3-4" names two seats; any one of them is enough.
   const sectionNums = me.section ? section.nums : instrument.nums;
