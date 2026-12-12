@@ -136,7 +136,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'staff' as const,
     expires: '2027-01-10',
     bullets: [
-      'Deleting a player removes their card and contact details together, and Undo brings both back. Their sign-in is not restored.',
+      'A player a contract names cannot be deleted: archive them instead. Deleting anyone else removes their card and contact details together, and Undo brings both back, but not their sign-in, and not when an email from the sheet was waiting on their card.',
+      'Adding a player to a concert seats them in their own chair, or the next free one when a sub has it there. A chair someone else holds on that concert cannot be typed in.',
       'The roster import says how many rows differ from what the Hub holds, and an instrument like “Double Bass” joins the Bass section instead of starting a new one.',
       'A player’s part request opens that concert’s Parts tab.',
       'The sheet link says so when the sheet’s own script has gone quiet.',
