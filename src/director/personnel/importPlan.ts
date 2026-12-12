@@ -2,6 +2,7 @@ import { parseDelimited } from '../roster/rosterCsv.ts';
 import { parseCentsInput } from './contractMoney.ts';
 import type { PayMethod, Personnel, PersonnelContact } from '../types.ts';
 import { scoreOrderRank } from '../scoreOrder.ts';
+import { namesInstrument } from '../../shared/instrumentName.ts';
 
 /**
  * Pure half of the personnel importer (#personnel): spreadsheet text in, a
@@ -83,12 +84,17 @@ export function differsFrom(p: ImportPerson, held: HeldPerson, statusTyped: bool
 /** The section an Instrument cell puts a player in when the row names none:
  *  a section that exists already when the ranking table reads it as the
  *  same instrument ("Double Bass" joins "Bass", "Basses" too), else the
- *  instrument itself, a new section. */
+ *  instrument itself, a new section. The ranking alone is not enough: it
+ *  reads "Piccolo Trumpet" as a piccolo and "Double Bassoon" as a bassoon,
+ *  so one name must also name the other by the part-book rule
+ *  (`namesInstrument`, #288 PAIRED), which keeps two-word instruments apart. */
 export function sectionForInstrument(instrument: string, sections: string[]): string {
   const rank = (s: string) => Math.min(scoreOrderRank(s), scoreOrderRank(s.replace(/e?s$/i, '')));
   const r = rank(instrument);
-  return sections.find(s => s.trim().toLowerCase() === instrument.trim().toLowerCase())
-    ?? (r < 998 ? sections.find(s => rank(s) === r) : undefined)
+  const i = instrument.trim().toLowerCase();
+  const names = (s: string) => namesInstrument(i, s.trim().toLowerCase()) || namesInstrument(s.trim().toLowerCase(), i);
+  return sections.find(s => s.trim().toLowerCase() === i)
+    ?? (r < 998 ? sections.find(s => rank(s) === r && names(s)) : undefined)
     ?? instrument;
 }
 

@@ -9,7 +9,7 @@
  * taxpayer-id guard refuses a typed value, and parts follow section and seat.
  * Everyone here is invented.
  */
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, type BookEntry } from './concertRoster.ts';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, partsFor, partBookEntries, contractReachNote, contractCalls, serviceReachNote, hasSetup, lastSetup, copiedSetup, dayOfCalls, deleteLabel, undoContact, partRequestConcert, joinSeat, chairTakenLine, type BookEntry } from './concertRoster.ts';
 import { QUIET_LEAD, QUIET_MS, quietWords } from '../../shared/sheetQuiet.ts';
 import { refusedCell } from './importPlan.ts';
 import { playingFeeCents, withCartage, withDoubling, cartageCents, cartageIsOneAmount, nextDoubleN, seatRowId, ownerOf, seatN, isExtraSeat, sectionDoublers } from './doubling.ts';
@@ -275,14 +275,18 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   assert(form.indexOf('pm-sheet-err') < form.indexOf('pm-sheet-steps'), 'a wrong address is said under the box, above the steps');
 }
 
-// Delete Person (Dec 2026): the person and their contact card go in ONE
-// batch, Undo restores both (less the sheet's waiting address, which only the
-// sheet sync may write), and the toast names them first name first, says when
-// a sign-in cannot come back, and carries no dash.
+// Delete Person (Dec 2026): refused while any contract names them (asked of
+// the server at delete time, and refused when it cannot be asked); then the
+// sign-in, then the person and their contact card in ONE batch. Undo restores
+// both, unless the card held an email from the sheet waiting for staff: a
+// restore cannot carry it, and the sheet sync would then write the Hub's
+// email over the sheet's. The toast names them first name first, says what
+// cannot come back, and carries no dash.
 {
   assert(deleteLabel('Rose, William F.') === 'Deleted William F. Rose. Restore?', deleteLabel('Rose, William F.'));
   assert(deleteLabel('Ana Ruiz', true) === 'Deleted Ana Ruiz. Undo brings them back, but not their sign-in.', deleteLabel('Ana Ruiz', true));
-  assert(!/[\u2014\u2013]/.test(deleteLabel('Rose, William F.') + deleteLabel('Rose, William F.', true)), 'no dash in the undo toast');
+  assert(deleteLabel('Ana Ruiz', true, false) === 'Deleted Ana Ruiz. This cannot be undone: an email from the sheet was waiting on their card.', deleteLabel('Ana Ruiz', true, false));
+  assert(!/[\u2014\u2013]/.test(deleteLabel('Rose, William F.') + deleteLabel('Rose, William F.', true) + deleteLabel('Rose, William F.', false, false)), 'no dash in the undo toast');
   const back = undoContact({ id: 'x', email: 'a@example.com', phone: '', extra: { Notes: 'n' }, emailFromSheet: 'b@example.com', emailFromSheetAt: 1 });
   assert(JSON.stringify(back) === JSON.stringify({ email: 'a@example.com', phone: '', extra: { Notes: 'n' } }),
     `Undo writes back only what a client may create: ${JSON.stringify(back)}`);
@@ -292,11 +296,56 @@ assert(shown(partBookEntries([prog[1], prog[2]], new Map([['ch', ['Flute 1']], [
   assert(/const batch = writeBatch\(dbRef\);/.test(del) && /batch\.delete\(doc\(dbRef, 'personnel', id\)\);/.test(del)
     && /batch\.delete\(doc\(dbRef, 'personnelContacts', id\)\);/.test(del) && /await batch\.commit\(\);/.test(del) && !/deleteDoc/.test(hook),
   'deletePersonnel deletes the person and the contact card in one batch');
-  assert(/offerUndo\('personnel', id, data, deleteLabel\(gone\.name, signInGone\),\s*card \? \[\{ collection: 'personnelContacts', docId: id, data: card \}\]/.test(del),
+  assert(/offerUndo\('personnel', id, data, deleteLabel\(gone\.name, !!removeSignIn\),\s*card \? \[\{ collection: 'personnelContacts', docId: id, data: card \}\]/.test(del),
     'Undo restores the contact card with the person');
+  const asked = del.indexOf("getDocsFromServer(query(collection(dbRef, 'contracts'), where('personnelId', '==', id), limit(1)))");
+  assert(asked > 0 && /\.then\(snap => !snap\.empty, \(\) => null\);\s*if \(named === null\) throw new Error\(DELETE_UNCHECKED\);\s*if \(named\) throw new Error\(DELETE_HAS_CONTRACTS\);/.test(del),
+    'a contract on the server refuses the delete, and a check that cannot be made refuses too');
+  assert(asked < del.indexOf('if (removeSignIn) await removeSignIn();') && del.indexOf('if (removeSignIn) await removeSignIn();') < del.indexOf('writeBatch(dbRef)'),
+    'the contract check comes before the sign-in goes, and the sign-in before the batch');
+  assert(/if \(contact\?\.emailFromSheet\) \{ noteQueued\(deleteLabel\(gone\.name, !!removeSignIn, false\)\); return; \}/.test(del)
+    && del.indexOf('contact?.emailFromSheet') < del.indexOf('offerUndo('),
+    'no Undo for a card holding an email from the sheet');
   const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
-  assert(/await deletePersonnel\(editing\.id, contacts\[editing\.id\], signIn\);/.test(mgr) && !/emergencyPhone: '', unionLocal: ''/.test(mgr),
-    'the screen hands the card over and no longer blanks it in a separate write first');
+  assert(/await deletePersonnel\(editing\.id, contacts\[editing\.id\], signIn \? \(\) => removeSignIn\(editing\.id\) : undefined\);/.test(mgr)
+    && !/if \(signIn\) await removeSignIn\(editing\.id\);/.test(mgr) && !/emergencyPhone: '', unionLocal: ''/.test(mgr),
+    'the screen hands the card and the sign-in over; the hook removes the sign-in only after the contract check');
+  const form = readFileSync(new URL('./PersonnelForm.tsx', import.meta.url), 'utf8');
+  assert(form.includes("{contact?.emailFromSheet ? 'An email from the sheet is waiting on their card, so this cannot be undone.' : 'You can restore the row for a few seconds afterwards.'}"),
+    'the delete question says when it cannot be undone');
+}
+
+// Seats on joining a concert (Dec 2026). A roster player keeps their own
+// chair while nobody on the concert sits in it; a sub in that chair sends them
+// to the next free one, for this concert only; two players never share one.
+{
+  const at = (seat?: number, id = String(seat)) => ({ id, name: `Player ${id}`, seat });
+  assert(joinSeat(2, [at(1)], 3) === 2, 'their own chair while it is free');
+  assert(joinSeat(2, [at(1), at(2, 'sub')], 3) === 3, 'a sub in their chair: the next free chair');
+  assert(joinSeat(2, [at(1), at(2, 'sub'), at(3)], 3) === 4, 'every chair taken: one past the last');
+  assert(joinSeat(undefined, [at(1)], 3) === nextSeat([at(1)], 3), 'no usual seat: nextSeat');
+  assert(joinSeat(undefined, [{ seat: undefined }], undefined, [{ seat: undefined }]) === undefined, 'a seatless section stays seatless');
+  assert(chairTakenLine([at(1), at(2, 'sub')], 'me', 'Flute', 2) === 'Player sub has chair 2 in Flute on this concert. Move them first.',
+    String(chairTakenLine([at(1), at(2, 'sub')], 'me', 'Flute', 2)));
+  assert(chairTakenLine([at(2, 'me')], 'me', 'Flute', 2) === null && chairTakenLine([at(1)], 'me', 'Flute', undefined) === null
+    && chairTakenLine([at(1)], 'me', 'Flute', 2) === null, 'their own chair, no chair, or a free chair: no refusal');
+  const mgr = readFileSync(new URL('./PersonnelManager.tsx', import.meta.url), 'utf8');
+  assert(/return joinSeat\(usual, people, card\?\.needed, sectionRoster\(section\)\);/.test(mgr), 'the screen seats through joinSeat');
+  assert(/onAddToConcert=\{cents => \{ void addToConcert\(open, cents\); \}\}/.test(mgr)
+    && /const seat = p\.section \? seatIn\(p\.section, seatedIn\(p\.section\)\.filter\(x => x\.id !== p\.id\), p\.seat\) : p\.seat;/.test(mgr)
+    && /if \(id && p\.section && seat !== p\.seat\) await setConcertChair\(concert\.id, p\.id, \{ section: p\.section, \.\.\.\(seat != null \? \{ seat \} : \{\}\) \}\);/.test(mgr),
+    'Add to this concert takes a free chair and stores it for this concert when it is not their own');
+  assert(/chairTaken=\{seat => \(concertChair \? chairTakenLine\(seatedIn\(concertChair\.section\), open\.id, concertChair\.section, seat\) : null\)\}/.test(mgr)
+    && /if \(patch\.section == null && chairTakenLine\(seatedIn\(concertChair\.section\), open\.id, concertChair\.section, patch\.seat\)\) return;/.test(mgr),
+    'a typed concert chair someone else holds is refused');
+  const card = readFileSync(new URL('./PlayerCard.tsx', import.meta.url), 'utf8');
+  assert(card.includes("here && v ? props.chairTaken?.(Number(v)) ?? null : null"), 'the card shows the refusal under Chair on this concert');
+  // One player's chair, in a transaction (the part changes' policy, savePartChange).
+  const cp = readFileSync(new URL('../hooks/useConcertPersonnel.ts', import.meta.url), 'utf8');
+  const set = cp.slice(cp.indexOf('async function setConcertChair'), cp.indexOf('async function copySetup'));
+  assert(/await savePartChange\(\{\s*queued: \(\) => setDoc\(ref, \{ chairs: next\(onScreen\), \.\.\.stamps\(\) \}, \{ merge: true \}\),\s*transaction: \(\) => runTransaction\(dbRef, async tx => \{\s*const stored = \(await tx\.get\(ref\)\)\.data\(\) as ConcertPersonnel \| undefined;\s*tx\.set\(ref, \{ chairs: next\(stored\?\.chairs\), \.\.\.stamps\(\) \}, \{ merge: true \}\);\s*\}\),\s*\}, navigator\.onLine !== false\);/.test(set)
+    && /catch \{\s*reportWriteError\(CHAIR_NOT_SAVED\);/.test(set) && !/trackWrite/.test(set),
+    'setConcertChair changes one entry of the stored list in a transaction, queues only offline, and shows a refusal');
 }
 
 // Office screens, Dec 2026: a part request opens the Parts of the next concert

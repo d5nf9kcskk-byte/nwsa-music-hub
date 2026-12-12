@@ -380,7 +380,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
               confirmDelete ? (
                 <div className="dir-field" role="alertdialog" aria-label={`Delete ${displayName(person.name)}`}>
                   <p className="dir-field-hint">
-                    Delete {displayName(person.name)}? Their roster row and contact details go{hasSignIn ? ', and so does their Hub sign-in' : ''}. You can restore the row for a few seconds afterwards.
+                    Delete {displayName(person.name)}? Their roster row and contact details go{hasSignIn ? ', and so does their Hub sign-in' : ''}. {contact?.emailFromSheet ? 'An email from the sheet is waiting on their card, so this cannot be undone.' : 'You can restore the row for a few seconds afterwards.'}
                   </p>
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>

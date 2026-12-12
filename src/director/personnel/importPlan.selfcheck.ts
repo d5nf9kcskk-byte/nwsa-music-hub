@@ -201,7 +201,13 @@ import { readFileSync } from 'node:fs';
   const none = { name: 'x', status: 'Contracted' as const, extra: {} };
   assert(differsFrom(none, held[0], false, undefined).length === 0, 'blank cells and a missing Status column say nothing');
   assert(differsFrom({ ...none, status: 'SubList' }, held[0], true, 'flute').join() === 'status', 'a typed status counts; a section in other letter case does not');
-  assert(sectionForInstrument('Violin', ['Violin 1', 'Violin 2']) === 'Violin', 'a plain Violin cannot tell 1 from 2: a new section');
+  assert(sectionForInstrument('Violin', ['Violin 1', 'Violin 2']) === 'Violin' && sectionForInstrument('Violin', ['Violin 2']) === 'Violin', 'a plain Violin cannot tell 1 from 2: a new section');
+  // The ranking reads these pairs as one instrument; the part-book rule
+  // (namesInstrument, #288 PAIRED) keeps them apart.
+  assert(sectionForInstrument('Piccolo Trumpet', ['Piccolo']) === 'Piccolo Trumpet', 'a piccolo trumpet is not a piccolo');
+  assert(sectionForInstrument('Double Bassoon', ['Bassoon']) === 'Double Bassoon', 'a double bassoon is not a bassoon');
+  assert(sectionForInstrument('Double Bass', ['Bassoon', 'Bass']) === 'Bass' && sectionForInstrument('Basses', ['Bass']) === 'Bass'
+    && sectionForInstrument('Bass', ['Double Bass']) === 'Double Bass', 'a bass joins the bass section, whichever name it has');
   assert(sectionForInstrument('Bassoon', ['Bass']) === 'Bassoon' && sectionForInstrument('Bass Clarinet', ['Clarinet']) === 'Bass Clarinet', 'another instrument never joins');
   assert(sectionForInstrument('Librarian', ['Stage crew']) === 'Librarian' && sectionForInstrument('flute', ['Flute']) === 'Flute', 'an unread name stands alone; the same name in other case joins');
   assert(planPersonnelImport('Name,Instrument\nA B,Flute', []).differ === undefined, 'nothing held, nothing to compare');

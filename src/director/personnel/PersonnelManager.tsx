@@ -40,7 +40,7 @@ import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
 import { contractLabel, contractReadyLine, playerSeats, withPrincipals, withConcertChairs } from '../../shared/memberView';
 import { PartsView } from './PartsView';
-import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, type SectionCard, type SeatRow } from './concertRoster';
+import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, type SectionCard, type SeatRow } from './concertRoster';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
 import { partChangesFor } from './partAssignment';
@@ -246,8 +246,9 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   /** Add-in-place. A name already on the roster exactly once is that person. */
   async function addPlayer(card: SectionCard, rawName: string, email: string, cents: number | null): Promise<string> {
     const name = toLastFirst(rawName);
-    const seat = seatIn(card.name, card.people);
     const same = personnel.filter(p => nameKey(p.name) === nameKey(name));
+    // A roster player added to their own section keeps their chair while it is free (joinSeat).
+    const seat = seatIn(card.name, card.people, same.length === 1 && same[0].section === card.name ? same[0].seat : undefined);
     let id = same.length === 1 ? same[0].id : undefined;
     if (id && called?.has(id)) return `${displayName(same[0].name)} is already on this concert. To put them in ${card.name} too, open their card and use “Also plays in”.`;
     if (id) {
@@ -280,9 +281,21 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   /** The chair a newcomer to this section takes on this screen: the lowest
    *  empty chair this concert needs, else past every seat in it. On a concert
    *  only its own seats count: a regular who is off it holds no chair there. */
-  function seatIn(section: string, people: Pick<Personnel, 'seat'>[]) {
+  function seatIn(section: string, people: Pick<Personnel, 'seat'>[], usual?: number) {
     const card = cards.find(c => c.name === section);
-    return nextSeat(people, card?.needed, sectionRoster(section));
+    return joinSeat(usual, people, card?.needed, sectionRoster(section));
+  }
+  /** A section's rows on this concert. */
+  const seatedIn = (section: string) => cards.find(c => c.name === section)?.people ?? [];
+
+  /** A roster player joins this concert in their own chair unless someone on
+   *  it already sits there (a sub): then the section's next free chair, for
+   *  this concert only, so two players never share a chair. */
+  async function addToConcert(p: Personnel, cents: number) {
+    if (!concert) return;
+    const seat = p.section ? seatIn(p.section, seatedIn(p.section).filter(x => x.id !== p.id), p.seat) : p.seat;
+    const id = await addContract(concertContractData({ ...p, seat }, p.id, cents));
+    if (id && p.section && seat !== p.seat) await setConcertChair(concert.id, p.id, { section: p.section, ...(seat != null ? { seat } : {}) });
   }
 
   /** Names the add row suggests: this section's sub list first, then the rest of the roster not on this concert. */
@@ -582,8 +595,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           concertSeat={(led.people.find(p => p.id === open.id) ?? open).seat}
           concertChair={concertChair}
           onUsualChair={() => { if (concert) void setConcertChair(concert.id, open.id, null); }}
+          chairTaken={seat => (concertChair ? chairTakenLine(seatedIn(concertChair.section), open.id, concertChair.section, seat) : null)}
           onConcertChair={patch => {
             if (!concert || !concertChair) return;
+            if (patch.section == null && chairTakenLine(seatedIn(concertChair.section), open.id, concertChair.section, patch.seat)) return;
             // A new section takes its next free chair on this concert, as on the roster.
             const section = patch.section ?? concertChair.section;
             const seat = patch.section != null
@@ -609,7 +624,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           onContact={patch => void savePersonnelContact(open.id, patch as Omit<PersonnelContact, 'id'>)}
           onSaidYes={yes => { if (concert) void setSaidYes(concert.id, open.id, yes); }}
           onFee={cents => { if (openCC) void updateContract(openCC.id, { baseRateCents: cents }); }}
-          onAddToConcert={cents => { if (concert) void addContract(concertContractData(open, open.id, cents)); }}
+          onAddToConcert={cents => { void addToConcert(open, cents); }}
           onTakeOff={() => {
             if (!concert || !openCC) return;
             void (openCC.status === 'Draft' ? deleteContract(openCC.id) : voidContract(openCC.id));
@@ -730,12 +745,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
             // option simply doesn't exist then.
             editing !== 'new' && (contractsByPerson[editing.id] ?? []).length === 0
               ? async () => {
-                  // A deleted row leaves no way in behind it.
+                  // A deleted row leaves no way in behind it: the sign-in goes
+                  // too, once the server says no contract names them.
                   const signIn = office && members.some(m => m.personnelId === editing.id);
-                  if (signIn) await removeSignIn(editing.id);
                   // The person and their private contact card go in one write
                   // (no orphaned payroll-adjacent card); Undo restores both.
-                  await deletePersonnel(editing.id, contacts[editing.id], signIn);
+                  await deletePersonnel(editing.id, contacts[editing.id], signIn ? () => removeSignIn(editing.id) : undefined);
                   setOpenId(null);
                 }
               : undefined

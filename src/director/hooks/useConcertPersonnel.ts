@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { collection, doc, setDoc, deleteDoc, arrayUnion, arrayRemove, runTransaction } from 'firebase/firestore';
 import { db } from '../firebase';
 import { watchCollection } from '../../shared/watchCollection';
-import { trackWrite } from '../writeStatus';
+import { reportWriteError, trackWrite } from '../writeStatus';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import type { ConcertPersonnel, PartHolder, SheetLink } from '../types';
@@ -18,6 +18,9 @@ import { applyPartChange, savePartChange, type PartChange } from '../personnel/p
  * the chairs each needs, and who said yes. Owner/Director only, the same gate
  * as every paid-roster hook. Who PLAYS is the contracts, never this doc.
  */
+/** A concert chair the Hub refused online (setConcertChair). */
+export const CHAIR_NOT_SAVED = 'Concert chair not saved: the Hub could not be reached. Try again.';
+
 export function useConcertPersonnel() {
   const [docs, setDocs] = useState<ConcertPersonnel[]>([]);
   const [links, setLinks] = useState<SheetLink[]>([]);
@@ -109,14 +112,29 @@ export function useConcertPersonnel() {
 
   /** Seat a roster player for this concert only (#concert-chair), or, with
    *  null, put them back in their usual chair. One per player, so a new chair
-   *  replaces the old. The roster row is never written. */
+   *  replaces the old. The roster row is never written. The list is one
+   *  field, so this changes only THIS player's entry on the list as stored,
+   *  in a transaction, with the part changes' policy (savePartChange): queued
+   *  from the screen only when the device says it is offline; online, a
+   *  failure or no answer is refused and shown, never written whole. */
   async function setConcertChair(eventId: string, personnelId: string, chair: { section: string; seat?: number } | null) {
-    const cur = all.find(d => d.id === eventId)?.chairs ?? [];
-    const next = [...cur.filter(x => x.personnelId !== personnelId),
+    const next = (cur: ConcertPersonnel['chairs']) => [...(cur ?? []).filter(x => x.personnelId !== personnelId),
       ...(chair ? [{ personnelId, section: chair.section, ...(chair.seat != null ? { seat: chair.seat } : {}) }] : [])];
-    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, { chairs: next }); return; }
+    const onScreen = all.find(d => d.id === eventId)?.chairs;
+    if (!db) { if (fixtures) fxPatch('concertPersonnel', eventId, { chairs: next(onScreen) }); return; }
     const dbRef = db;
-    await trackWrite('Concert chair', () => setDoc(doc(dbRef, 'concertPersonnel', eventId), { chairs: next, ...stamps() }, { merge: true }));
+    const ref = doc(dbRef, 'concertPersonnel', eventId);
+    try {
+      await savePartChange({
+        queued: () => setDoc(ref, { chairs: next(onScreen), ...stamps() }, { merge: true }),
+        transaction: () => runTransaction(dbRef, async tx => {
+          const stored = (await tx.get(ref)).data() as ConcertPersonnel | undefined;
+          tx.set(ref, { chairs: next(stored?.chairs), ...stamps() }, { merge: true });
+        }),
+      }, navigator.onLine !== false);
+    } catch {
+      reportWriteError(CHAIR_NOT_SAVED);
+    }
   }
 
   /** Set up a concert from another one (#copy-concert): the patch from

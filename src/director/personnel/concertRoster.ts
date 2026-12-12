@@ -143,6 +143,25 @@ export function nextSeat(seated: Pick<Personnel, 'seat'>[], needed?: number, ros
 }
 
 /**
+ * The chair a player takes joining a concert's section: their own `usual`
+ * seat while nobody on the concert sits in it, else `nextSeat`. Without a
+ * usual seat (a newcomer to the section) it is `nextSeat` alone. A regular
+ * added back to a concert whose chair a sub holds gets a free chair for that
+ * concert, never the sub's.
+ */
+export function joinSeat(usual: number | undefined, seated: Pick<Personnel, 'seat'>[], needed?: number, roster: Pick<Personnel, 'seat'>[] = []): number | undefined {
+  return usual != null && !seated.some(p => p.seat === usual) ? usual : nextSeat(seated, needed, roster);
+}
+
+/** A typed chair on a concert that another player there already holds: the
+ *  line that refuses it, else null. `rows` are the section's rows on the
+ *  concert; the player's own are skipped. */
+export function chairTakenLine(rows: Pick<Personnel, 'id' | 'name' | 'seat'>[], selfId: string, section: string, seat: number | undefined): string | null {
+  const holder = seat == null ? undefined : rows.find(p => p.id !== selfId && p.seat === seat);
+  return holder ? `${displayName(holder.name)} has chair ${seat} in ${section} on this concert. Move them first.` : null;
+}
+
+/**
  * The usual (roster) seat for a player new to the section, whose chair on the
  * concert is `concertSeat`: that same seat when no active roster player in
  * the section holds it, else one past every roster seat there, on-concert
@@ -325,9 +344,12 @@ export function changesFor(holders: PartHolder[] | undefined, pieceId: string, p
   return (holders ?? []).filter(h => h.pieceId === pieceId).map(h => ({ label: h.label, mine: h.personnelIds.includes(personnelId) }));
 }
 
-/** The undo toast after a delete: first name first, and honest about a sign-in. */
-export function deleteLabel(name: string, signInGone = false): string {
+/** The toast after a delete: first name first, and honest about what Undo
+ *  cannot bring back. Not `undoable` when the card held an email from the
+ *  sheet waiting for staff (see deletePersonnel). */
+export function deleteLabel(name: string, signInGone = false, undoable = true): string {
   const who = displayName(name);
+  if (!undoable) return `Deleted ${who}. This cannot be undone: an email from the sheet was waiting on their card.`;
   return signInGone ? `Deleted ${who}. Undo brings them back, but not their sign-in.` : `Deleted ${who}. Restore?`;
 }
 

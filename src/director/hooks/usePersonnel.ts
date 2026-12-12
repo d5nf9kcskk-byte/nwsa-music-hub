@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import {
-  collection, addDoc, updateDoc, doc, query, orderBy, writeBatch,
+  collection, addDoc, updateDoc, doc, query, orderBy, writeBatch, where, limit, getDocsFromServer,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { watchCollection } from '../../shared/watchCollection';
-import { offerUndo, trackWrite } from '../writeStatus';
+import { noteQueued, offerUndo, trackWrite } from '../writeStatus';
 import { currentDirectorName, currentDirectorRole } from '../currentDirector';
 import type { Personnel, PersonnelContact } from '../types';
 import { deleteLabel, undoContact } from '../personnel/concertRoster';
@@ -23,6 +23,10 @@ import { FIXTURE_PERSONNEL } from './fixturesAdult';
  * `Personnel` interface; adding a field to the type means adding it to
  * firestore.rules in the SAME change or every save starts failing.
  */
+/** Why Delete Person refused (thrown to the form, which shows it). */
+export const DELETE_HAS_CONTRACTS = 'They have a contract, so they cannot be deleted. Archive them instead: their contracts and payments stay.';
+export const DELETE_UNCHECKED = 'Could not check their contracts, so nothing was deleted. Try again when the Hub can be reached.';
+
 export function usePersonnel(ensembleId?: string) {
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
   // Derived, not set synchronously in the effect (react-hooks lint): loading
@@ -85,12 +89,20 @@ export function usePersonnel(ensembleId?: string) {
   //
   // The person and their contact card go in ONE batch, so a failed write never
   // leaves a card (phone, address, pay handle, an address from the sheet)
-  // behind a deleted person. Undo puts both back, less an address from the
-  // sheet (only the sheet sync may write one; the next pass proposes it
-  // again). A removed sign-in (`signInGone`) is not undoable, and the toast says so.
-  async function deletePersonnel(id: string, contact?: PersonnelContact, signInGone = false) {
+  // behind a deleted person. Undo puts both back. A sign-in (`removeSignIn`,
+  // run only once the contract check passes) is not undoable, and the toast
+  // says so.
+  async function deletePersonnel(id: string, contact?: PersonnelContact, removeSignIn?: () => Promise<unknown>) {
     if (!db) return;
     const dbRef = db;
+    // Anyone a contract names stays: their contracts, payments, 1099 records
+    // and concert seats point at the row. Asked of the server at delete time,
+    // never the screen's list; a check that cannot be made refuses.
+    const named = await getDocsFromServer(query(collection(dbRef, 'contracts'), where('personnelId', '==', id), limit(1)))
+      .then(snap => !snap.empty, () => null);
+    if (named === null) throw new Error(DELETE_UNCHECKED);
+    if (named) throw new Error(DELETE_HAS_CONTRACTS);
+    if (removeSignIn) await removeSignIn();
     const gone = personnel.find(x => x.id === id);
     const done = await trackWrite('Delete', async () => {
       const batch = writeBatch(dbRef);
@@ -100,10 +112,15 @@ export function usePersonnel(ensembleId?: string) {
       return true;
     });
     if (!done || !gone) return;
+    // No Undo for a card holding an email from the sheet waiting for staff: a
+    // restore cannot carry it (the rules refuse it on a create), so the sync's
+    // next pass would see the Hub's email move and write it, blank or old,
+    // over the address the sheet typed (planSheetSync, "only the Hub moved").
+    if (contact?.emailFromSheet) { noteQueued(deleteLabel(gone.name, !!removeSignIn, false)); return; }
     const { id: _id, ...data } = gone;
     void _id;
     const card = contact ? undoContact(contact) : null;
-    offerUndo('personnel', id, data, deleteLabel(gone.name, signInGone),
+    offerUndo('personnel', id, data, deleteLabel(gone.name, !!removeSignIn),
       card ? [{ collection: 'personnelContacts', docId: id, data: card }] : undefined);
   }
 
