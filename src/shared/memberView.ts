@@ -222,19 +222,33 @@ const ROMAN: Record<string, string> = { i: '1', ii: '2', iii: '3', iv: '4' };
 /** A key ("in F", "B♭", "E-flat") names no instrument; nor do "and" ("Cello and
  *  Bass" is two) or "solo" (read apart). */
 const NOT_A_NAME = /^(?:in|[a-g]b?|flat|sharp|and|solo|soloist)$/;
+/** Short instrument names on parts ("Vln 1", "Fl. 2", "Hns. 3-4"), read as the
+ *  instrument, here only: the school's `namesInstrument` never sees them. "Eng"
+ *  is here so "Eng Hn" stays an English horn's, never a horn's. */
+const SHORT: Record<string, string> = {
+  vln: 'violin', vla: 'viola', vc: 'cello', cb: 'bass', fl: 'flute', ob: 'oboe', cl: 'clarinet', bsn: 'bassoon',
+  hn: 'horn', tpt: 'trumpet', tbn: 'trombone', perc: 'percussion', eng: 'english',
+};
 /** A label or seat as the matcher reads it: its words, its numbers, its text
  *  for `namesInstrument` (a number, a key or any mark but a space becomes " / ";
- *  a double bass is a bass, as "Electric Bass" and "Basses" are), and the
- *  instrument names that text holds. */
+ *  a double bass is a bass, as "Electric Bass" and "Basses" are; a celesta and
+ *  a piano are the keyboard player's), and the instrument names that text holds. */
 function readLabel(s: string): { words: string[]; nums: string[]; text: string; names: string[] } {
   const words: string[] = [];
+  let mark = ''; // what stands between the last word and this one
   // Accents fold away first: "Violín I" is "Violin I", never "viol" and "n".
   const text = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[a-z0-9]+|[^a-z0-9]+/g, t => {
-    if (!/^[a-z0-9]/.test(t)) return /^\s+$/.test(t) ? ' ' : ' / ';
-    const w = ROMAN[t] ?? (/^[a-z]+sses$/.test(t) ? t.slice(0, -2) : /^[a-z]{3,}s$/.test(t) && !t.endsWith('ss') ? t.slice(0, -1) : t);
+    if (!/^[a-z0-9]/.test(t)) { mark = t; return /^\s+$/.test(t) ? ' ' : ' / '; }
+    let w = ROMAN[t] ?? (/^[a-z]+sses$/.test(t) ? t.slice(0, -2) : /^[a-z]{3,}s$/.test(t) && !t.endsWith('ss') ? t.slice(0, -1) : t);
+    const short = SHORT[w] ?? SHORT[w.replace(/s$/, '')];
+    // A word and a full stop before a short name say which kind ("B. Cl.",
+    // "A. Fl."): it is not read, so the book reaches no one rather than the
+    // wrong player. "Bass Cl" is read, as a bass clarinet (PAIRED).
+    if (short && !(/^\.\s*$/.test(mark) && /^[a-z]/.test(words[words.length - 1] ?? ''))) w = short;
     words.push(w);
     return /^\d+$/.test(w) || NOT_A_NAME.test(w) ? ' / ' : w;
-  }).replace(/\s+/g, ' ').replace(/\bdouble bass\b/g, 'bass');
+  }).replace(/\s+/g, ' ').replace(/\bdouble bass\b/g, 'bass').replace(/\bcontra bassoon\b/g, 'contrabassoon')
+    .replace(/\b(?:celesta|piano)\b/g, 'keyboard');
   return { words, nums: words.filter(w => /^\d+$/.test(w)), text, names: text.split('/').map(x => x.trim()).filter(Boolean) };
 }
 export function partIsMine(

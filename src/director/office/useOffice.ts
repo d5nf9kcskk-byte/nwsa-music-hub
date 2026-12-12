@@ -15,7 +15,7 @@ import { formatDate, formatTime } from '../utils';
 import { ORG } from '../../org';
 import { orgClock } from '../../shared/memberView';
 import {
-  readStamp, sectionSlug, settleSend, type Audience, type Broadcast, type BroadcastTo, type SendResult, type ThreadMessage, type ThreadSummary,
+  mailCapDay, mailLeft, readStamp, sectionSlug, settleSend, type Audience, type Broadcast, type BroadcastTo, type SendResult, type ThreadMessage, type ThreadSummary,
 } from './officeCore';
 
 /**
@@ -145,6 +145,25 @@ export function useBroadcasts() {
     return !!(await trackWrite('Broadcast', () => addDoc(collection(dbRef, 'memberMailQueue'), request).then(() => true)));
   }
   return { broadcasts: fixtures ? fx : live, send };
+}
+
+const DAY_MS = 86_400_000;
+/** Emails Write may still send today: the day's ONE count, read live (Owners
+ *  and Admins only, firestore.aiso.rules). null until it answers, or if it cannot. */
+export function useMailLeft(): number | null {
+  const gate = usePersonnelGate();
+  const [day, setDay] = useState(() => mailCapDay(Date.now()));
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    // The count starts again at UTC midnight (7 PM in Atlanta): read the new day's then.
+    const t = window.setTimeout(() => setDay(mailCapDay(Date.now())), DAY_MS - (Date.now() % DAY_MS) + 1000);
+    return () => clearTimeout(t);
+  }, [day]);
+  useEffect(() => {
+    if (!db || gate !== 'open') return;
+    return onSnapshot(doc(db, 'memberMailCaps', day), snap => setLeft(mailLeft(snap.get('count'))), () => setLeft(null));
+  }, [gate, day]);
+  return fixtures ? mailLeft(12) : left;
 }
 
 /** Who one broadcast reached, player by player. Subscribes only while a row is open. */

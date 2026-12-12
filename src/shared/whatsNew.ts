@@ -174,6 +174,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'The calendar has no filter by group when there is only the orchestra.',
     ],
   }] : []),
+  // Office, round 4 (Dec 2026). Personnel orgs only, folded out of school
+  // builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-13-office-round4',
+    personnel: true,
+    date: '2026-12-13',
+    title: 'Emails left today',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Messages → Write to players says how many emails are left today, out of 175. Send stays off for a message that needs more than are left.',
+      'A part named with a short instrument name, like “Vln 1”, “Fl. 2” or “Hn 3”, now reaches its players. A Celesta part goes to the keyboard player.',
+    ],
+  }] : []),
   // Parts sheet, sheet link help and wider search (Dec 2026). Personnel orgs
   // only, folded out of school builds at build time.
   ...(__ORG_PERSONNEL__ ? [{

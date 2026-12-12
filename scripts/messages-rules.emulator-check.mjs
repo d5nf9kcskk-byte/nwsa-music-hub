@@ -138,6 +138,21 @@ for (const [who, c] of [['an assistant', staff.assistant], ['a teacher', staff.t
   await expect(`${who} cannot read the Sent list`, 'deny', () => getDocs(collection(c.db, 'memberMailQueue')));
   await expect(`${who} cannot read who a broadcast reached`, 'deny', () => getDocs(collection(c.db, 'memberMailQueue', 'b1', 'to')));
 }
+
+// ═══ The day's mail count (memberMailCaps): Write says how many are left ═══
+// AISO's rules only (scripts/gate-rules.mjs 9): Owners and Admins read it.
+// The school's rules have no such read, so there it is refused to everyone.
+const AISO_RULES = PROJECT.endsWith('-aiso');
+await adminDb.doc('memberMailCaps/2026-12-11').set({ count: 12, expireAt: new Date() });
+for (const who of ['owner', 'director']) {
+  const db = staff[who].db;
+  await expect(`${who} reads the day's mail count${AISO_RULES ? '' : ' (school: no)'}`, AISO_RULES ? 'allow' : 'deny', () => getDoc(doc(db, 'memberMailCaps', '2026-12-11')));
+  await expect(`${who} cannot change the day's mail count`, 'deny', () => setDoc(doc(db, 'memberMailCaps', '2026-12-11'), { count: 0 }));
+  await expect(`${who} cannot start a day's mail count`, 'deny', () => setDoc(doc(db, 'memberMailCaps', '2026-12-12'), { count: 0 }));
+}
+for (const [who, c] of [['an assistant', staff.assistant], ['a teacher', staff.teacher], ['a player', ana], ['a Google-tied player', gana], ['a visitor', visitor], ['an unbound player', rogue]]) {
+  await expect(`${who} cannot read the day's mail count`, 'deny', () => getDoc(doc(c.db, 'memberMailCaps', '2026-12-11')));
+}
 await expect('nobody can write `mail` from a client (director)', 'deny', () => addDoc(collection(D, 'mail'), { to: ['x@example.org'], message: { subject: 's', text: 't' } }));
 await expect('nobody can write `mail` from a client (player)', 'deny', () => addDoc(collection(ana.db, 'mail'), { to: ['x@example.org'], message: { subject: 's', text: 't' } }));
 await expect('nobody can read `mail` (director)', 'deny', () => getDocs(collection(D, 'mail')));

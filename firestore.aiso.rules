@@ -2202,6 +2202,9 @@ service cloud.firestore {
     // Denied explicitly rather than left to the catch-all below, so that
     // intent is visible at the point someone would otherwise edit it.
     match /mail/{doc}            { allow read, write: if false; }
+    // AISO only (#messages; added by scripts/gate-rules.mjs): the day's ONE
+    // mail count, memberMailCaps/<UTC day> (functions/src/memberMail.ts).
+    match /memberMailCaps/{day}  { allow read: if isStaff(); allow write: if false; }
 
     // ── Messages to players (#messages, personnel orgs; W3b) ──────────────
     // Three NEW collections, nothing existing touched. A player is a Directors

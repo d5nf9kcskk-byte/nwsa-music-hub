@@ -3,6 +3,7 @@
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
 import { contractLabel, contractNotice, contractReadyLine, memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { namesInstrument } from './instrumentName.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -115,10 +116,39 @@ const pins: [string, ReturnType<typeof me>[], ReturnType<typeof me>[]][] = [
   // "(3 players)" is not chair 3.
   ['Percussion (3 players)', [me('Percussion', 1), me('Percussion', 2)], [me('Bass', 3)]],
 ];
+// Short names on parts (round 4), AISO's reading only. A two-word instrument stays
+// its own, short or not (#288): "Bass Cl" is never a bassist's or a clarinetist's.
+// A word and a full stop before a short name ("B. Cl.") is read by nobody rather
+// than by the wrong player. A celesta and a piano are the keyboard player's.
+pins.push(
+  ['Vln 1', [me('Violin I', 3)], [me('Violin II', 1), me('Viola', 1)]],
+  ['Vlns. II', [me('Violin II', 4)], [me('Violin I', 2)]],
+  ['Vla', [me('Viola', 2)], [me('Violin I', 1), me('Cello', 1)]],
+  ['Fl. 2', [me('Flute', 2)], [me('Flute', 1), me('Clarinet', 2)]],
+  ['Vc', [me('Cello', 3)], [me('Viola', 1), me('Bass', 1)]],
+  ['Cb', [me('Bass', 1), me('Double Bass', 2)], [me('Bassoon', 1), me('Cello', 1)]],
+  ['Ob. 1', [me('Oboe', 1)], [me('Oboe', 2), me('Bassoon', 1)]],
+  ['Cl. in A 2', [me('Clarinet', 2, 'Clarinet in Bb')], [me('Clarinet', 1), me('Bass Clarinet')]],
+  ['Bsn 1', [me('Bassoon', 1)], [me('Bass', 1), me('Contrabassoon')]],
+  ['Hns. 3-4', [me('Horn', 3)], [me('Horn', 2), me('English Horn')]],
+  ['Tpt 2', [me('Trumpet', 2)], [me('Trombone', 2), me('Piccolo Trumpet')]],
+  ['Tbn 1', [me('Trombone', 1)], [me('Bass Trombone'), me('Trumpet', 1)]],
+  ['Perc. 2', [me('Percussion', 2)], [me('Timpani', 2), me('Percussion', 1)]],
+  ['Celesta', [me('Piano', 1), me('Keyboard', 1), me('Celesta')], [me('Harp', 1), me('Cello', 1)]],
+  ['Piano', [me('Keyboard', 1), me('Piano', 1)], [me('Harp', 1)]],
+  ['Bass Cl', [me('Bass Clarinet')], [me('Bass', 1), me('Double Bass', 1), me('Clarinet', 1)]],
+  ['Bass Tbn', [me('Trombone', 3, 'Bass Trombone')], [me('Bass', 1), me('Trombone', 1)]],
+  ['Eng Hn', [me('English Horn')], [me('Horn', 1)]],
+  ['Contra Bsn', [me('Contrabassoon')], [me('Bassoon', 1), me('Bass', 1)]],
+  ['B. Cl.', [], [me('Clarinet', 1), me('Bass', 1), me('Bass Clarinet')]],
+  ['A. Fl.', [], [me('Flute', 1), me('Alto Flute')]],
+);
 for (const [label, yes, no] of pins) {
   for (const who of yes) check(mine(label, who), `"${label}" is the ${who.section || who.instrument} (${who.instrument ?? '-'}, seat ${who.seat ?? '-'})'s`);
   for (const who of no) check(!mine(label, who), `"${label}" is not the ${who.section || who.instrument} (${who.instrument ?? '-'}, seat ${who.seat ?? '-'})'s`);
 }
+// The school's rule reads no short names: they are AISO's alone.
+check(!namesInstrument('vln', 'violin') && !namesInstrument('fl', 'flute') && !namesInstrument('celesta', 'piano'), 'namesInstrument (the school\'s) is unchanged');
 // Per chair: a numbered "in F" book splits into horns, and no clarinet joins them.
 check(partsForPlayer([{ label: 'Horn in F 1-2' }], [me('Horn', 2, 'Horn in F')]).length === 1
   && partsForPlayer([{ label: 'Horn in F 1-2' }], [me('Clarinet', 2, 'Clarinet in Bb')]).length === 0, 'Horn in F 1-2: the second horn, never the second clarinet');

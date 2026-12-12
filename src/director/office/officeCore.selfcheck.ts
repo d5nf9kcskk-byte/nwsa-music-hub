@@ -7,7 +7,8 @@ import {
   DAILY_MAIL_CAP, STALE_MS, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
   sectionSlug, settleSend, linkOk, staffUnread, tally, type ThreadSummary,
 } from './officeCore.ts';
-import { MAIL_LINE, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
+import { MAIL_LINE, capDay, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
+import { mailCapDay, mailLeft } from './officeCore.ts';
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg); }
 
@@ -78,6 +79,28 @@ assert(/if \(hasTaxId\(text\)\)/.test(src('./ThreadPanel.tsx')), 'the message bo
 assert(/if \(hasTaxId\(`\$\{subject\}\\n\$\{body\}`\)\)/.test(src('./OfficeView.tsx')), 'Write to players refuses a tax number in the subject or body');
 assert(/if \(hasTaxId\(note\)\)/.test(src('../member/MemberRequests.tsx')), 'a player\'s request note refuses a tax number');
 assert(/if \(hasTaxId\(note\)\)/.test(src('../requests/MemberRequestsView.tsx')), 'the office\'s answer note refuses a tax number');
+
+// Write says how many emails are left today, from the function's own count
+// (memberMailCaps/<UTC day>), and Send stays off for a message that needs more.
+for (const t of [Date.UTC(2026, 11, 11, 23, 59, 59), Date.UTC(2026, 11, 12, 0, 0, 0), Date.UTC(2027, 6, 1, 4, 0, 0)]) {
+  assert(mailCapDay(t) === capDay(t), `the screen reads the day the function counts on (${capDay(t)})`);
+}
+assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 0 && mailLeft(300) === 0, 'left today is the broadcast line less the day\'s count, never below 0');
+{
+  const view = src('./OfficeView.tsx'), hook = src('./useOffice.ts');
+  assert(/onSnapshot\(doc\(db, 'memberMailCaps', day\), snap => setLeft\(mailLeft\(snap\.get\('count'\)\)\)/.test(hook)
+    && /if \(!db \|\| gate !== 'open'\) return;\s*return onSnapshot\(doc\(db, 'memberMailCaps'/.test(hook), 'the count is read live, for the office only');
+  assert(/useState\(\(\) => mailCapDay\(Date\.now\(\)\)\)/.test(hook) && /setTimeout\(\(\) => setDay\(mailCapDay\(Date\.now\(\)\)\), DAY_MS - \(Date\.now\(\) % DAY_MS\) \+ 1000\)/.test(hook),
+    'at UTC midnight the screen moves to the new day\'s count');
+  assert(/\{left !== null && <><strong>\{left\} of \{DAILY_MAIL_CAP\} left today\.<\/strong> <\/>\}/.test(view), 'Write says "N of 175 left today"');
+  assert(/const tooMany = picked && left !== null && reach\.send > left;/.test(view) && /reach\.send > 0 && !tooMany;/.test(view)
+    && /\{tooMany && <p role="alert"/.test(view), 'Send is off, with the reason, for a message that needs more than are left');
+  // The read is AISO's alone, Owners and Admins only, and nobody writes it.
+  const aiso = src('../../../firestore.aiso.rules'), school = src('../../../firestore.rules');
+  assert((aiso.match(/match \/memberMailCaps\//g) ?? []).length === 1
+    && /match \/memberMailCaps\/\{day\} {2}\{ allow read: if isStaff\(\); allow write: if false; \}/.test(aiso) && !/memberMailCaps/.test(school),
+    'the day\'s count: an isStaff() read in AISO\'s rules, none in the school\'s');
+}
 
 // A send that waited on this device and is refused later is heard, not lost.
 {
