@@ -62,9 +62,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A piece with no time in Repertoire is left out of the total, and the line says how many.',
     ],
   },
-  // Event and announcement forms (#uncancel, #office-guards), school builds
-  // only: a personnel org had these from #330.
-  ...(__ORG_PERSONNEL__ ? [] : [{
+  // Event and announcement forms (#uncancel, #office-guards). A personnel org
+  // had Edit Event's from #330, so it hears only about the announcement form.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-16-announcement-discard',
+    personnel: true,
+    date: '2026-12-16',
+    title: 'The announcement form asks before it closes',
+    audience: 'staff' as const,
+    expires: '2026-12-31',
+    bullets: [
+      'Writing an announcement, Escape, Back, × or a tap outside now asks “Discard changes?” before it closes on something you typed.',
+    ],
+  }] : [{
     id: '2026-12-16-safer-edits',
     date: '2026-12-16',
     title: 'Safer edits to events and announcements',
