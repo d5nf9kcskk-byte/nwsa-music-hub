@@ -203,6 +203,23 @@ pins.push(
   ['Fl. Alto', [me('Alto Flute')], [me('Flute', 1)]],
   ['Sax Alto', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 2, 'Tenor Saxophone')]],
   ['Tbn. Bass', [me('Trombone', 3, 'Bass Trombone')], [me('Trombone', 1), me('Bass', 1)]],
+  // Every short name of an instrument takes a kind after it.
+  ['Trb. Bass', [me('Trombone', 3, 'Bass Trombone')], [me('Trombone', 3), me('Trombone', 1, 'Tenor Trombone'), me('Bass', 1)]],
+  ['Trp Bass', [me('Bass Trumpet')], [me('Trumpet', 1), me('Bass', 1)]],
+  ['Clar. Bass', [me('Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1)]],
+  // A double bassoon is a contrabassoon; "Db" stays a key.
+  ['Dbl. Bsn.', [me('Contrabassoon'), me('Bassoon', 3, 'Contrabassoon')], [me('Bassoon', 2), me('Bass', 1)]],
+  ['Dbl. Bsn. (Cbsn.)', [me('Contrabassoon')], [me('Bassoon', 2)]],
+  ['Double Bassoon', [me('Contrabassoon')], [me('Bassoon', 1), me('Bass', 1)]],
+  ['Trumpet in Db', [me('Trumpet', 1)], [me('Bass', 1), me('Double Bass', 1)]],
+  ['Clar.', [me('Clarinet', 1)], [me('Alto Clarinet'), me('Bass Clarinet')]],
+  ['Clar. 1', [me('Clarinet', 1)], [me('Clarinet', 2)]],
+  ['Trbn. 3', [me('Trombone', 3)], [me('Trombone', 1)]],
+  ['Tromb. 3', [me('Trombone', 3)], [me('Trumpet', 3)]],
+  ['Trpt. 1', [me('Trumpet', 1)], [me('Trombone', 1)]],
+  ['Hrn. 2', [me('Horn', 2)], [me('English Horn'), me('Horn', 1)]],
+  ['Bsns. 1', [me('Bassoon', 1)], [me('Bass', 1)]],
+  ['Cbn. 3', [me('Bassoon', 3, 'Contrabassoon')], [me('Bassoon', 3)]],
   ['Vc. Cb.', [me('Cello', 1), me('Bass', 1)], [me('Viola', 1)]],
   ['Clarinet, Bass in Bb', [me('Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1)]],
   // Only a kind that ends the name: these are two instruments each.
