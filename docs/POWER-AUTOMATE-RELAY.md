@@ -7,7 +7,11 @@ A scheduled Power Automate flow reads that queue and delivers to Teams/email.
 ## What the app writes
 Every document has: `kind` (`urgent-announcement` | `cancellation` | `change`),
 `title`, optional `body`, `ensembleIds` (empty = school-wide), `createdAt` (ms),
-`processedAt` (null until your flow marks it).
+`processedAt` (null until your flow marks it). An alert about a schedule
+change also carries `announcementId`, the urgent post it announces. When that
+post is taken down before the flow has sent the alert (a cancelled event put
+back on), the Hub sets `processedAt` and `voidedAt` on the entry itself, so a
+flow that reads only `processedAt == null` never sends it.
 
 Written automatically when a director: posts an **Urgent** announcement, or uses
 **Quick change** (delay / room change / cancel) on the Today dashboard.

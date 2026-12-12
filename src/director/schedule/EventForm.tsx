@@ -23,7 +23,7 @@ import { SENIOR_GRADE, gradeExcusedFromAudience, seniorsExcused } from '../../sh
 import { enableCheckinPatch } from '../../shared/concertCheckin';
 import { studentMatchesQuery } from '../studentSearch';
 import { useAnnouncements } from '../hooks/useAnnouncements';
-import { announceChange } from './changeOps';
+import { announceChange, withdrawRelays } from './changeOps';
 import { cancelPostId, contractsNaming, deleteCallVerdict, formBase, formChanged, uncancelledReceipt, type ContractsRead } from './formGuards';
 import { collection, deleteField, doc, getDocsFromServer, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -494,23 +494,18 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
       // Spanish note with it). Its receipt loses the cancel, keeping any move
       // (uncancelledReceipt), so Back to normal never cancels it again; the
       // urgent post the cancel made comes down when the box under Status is
-      // left ticked, and the event's link to it goes once it is gone.
+      // left ticked, once the save has gone through (below).
+      let takeDown: string | undefined;
+      const asked = shouldProposeWrites();
       if (event && event.status === 'Cancelled' && form.status !== 'Cancelled') {
         // A Student Assistant's save is a request (#approvals), carried as
         // JSON, which cannot hold a deleteField(): there the receipt goes as
-        // null and the link as '', both read as none everywhere.
-        const asked = shouldProposeWrites();
+        // null, read as none everywhere.
         if ((form.changeNote ?? '') === (event.changeNote ?? '')) data.changeNote = '';
         const kept = uncancelledReceipt(data.changeFrom ?? event.changeFrom, { ...event, ...data });
         if (kept === 'clear') data.changeFrom = (asked ? null : deleteField()) as unknown as CalendarEvent['changeFrom'];
         else if (kept) data.changeFrom = kept;
-        const post = cancelPostId(event, announcementApi.announcements, liveEvents);
-        if (post && notifyCancel) {
-          try {
-            await whenQueued(announcementApi.deleteAnnouncement(post));
-            data.changeAnnouncementId = (asked ? '' : deleteField()) as unknown as string;
-          } catch { /* the post stays up, and so does the call's link to it */ }
-        }
+        if (notifyCancel) takeDown = cancelPostId(event, announcementApi.announcements, liveEvents);
       }
       if (repeatDates.length > 0) {
         // Sequential: onSave also syncs piece↔event links, and firing 40 of
@@ -518,6 +513,19 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
         for (const date of repeatDates) await whenQueued(onSave({ ...data, date }));
       } else {
         await whenQueued(onSave(data));
+      }
+      if (takeDown && event) {
+        // Only after the save: a refused save leaves the call cancelled, so
+        // its post stays up. An assistant's delete is a request of its own
+        // and the link stays: cancelPostId reads a link to a post that is
+        // gone as none, and a declined delete leaves the post still linked.
+        try {
+          await whenQueued(announcementApi.deleteAnnouncement(takeDown));
+          if (!asked) {
+            unlinkCancelPost(event.id);
+            void withdrawRelays(takeDown);
+          }
+        } catch { /* the post stays up, and so does the call's link to it */ }
       }
       if (cancellingNow && event && notifyCancel) {
         const name = form.title
@@ -1607,6 +1615,11 @@ function DeleteCallAsk({ eventId, status, savedCancelled, saving, onDelete, onCa
  *  it back on takes down that post and no other. */
 function linkCancelPost(eventId: string, annId: string | undefined) {
   if (annId && db) void updateDoc(doc(db, 'events', eventId), { changeAnnouncementId: annId }).catch(() => { /* best-effort, like the post */ });
+}
+
+/** Put back on: the post is down, so the link goes. */
+function unlinkCancelPost(eventId: string) {
+  if (db) void updateDoc(doc(db, 'events', eventId), { changeAnnouncementId: deleteField() }).catch(() => { /* a stale link is read as none (cancelPostId) */ });
 }
 
 /**

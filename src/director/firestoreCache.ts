@@ -61,7 +61,9 @@ export function wantsPersistence(local: Store | null, session: Store | null): bo
  * the next boot. The browser refuses the delete while another Hub tab holds
  * the database, and after sign-out the device boots memory-only, so nothing
  * else would ever remove that copy of grades and contacts. Sign-out sets this
- * mark BEFORE it clears; only a delete the browser confirms lifts it.
+ * mark once the session is gone and BEFORE it clears (never on a sign-out
+ * that was refused: that device is still a staff device); only a delete the
+ * browser confirms, or a fresh staff sign-in, lifts it.
  */
 export const CLEAR_PENDING_KEY = 'hub.cacheClearPending';
 
@@ -80,6 +82,20 @@ export function clearPendingAtBoot(local: Store | null): boolean {
   }
 }
 
+/** A tab that opens the saved copy holds this Web Lock for its whole life,
+ *  so a boot in another tab can see the copy is open. A lock rather than a
+ *  message over a BroadcastChannel: a frozen background tab (iPad Safari, the
+ *  #ipad-many-tabs hang) still holds its lock but cannot answer a message. */
+export const CACHE_OPEN_LOCK = 'hub.cacheOpen';
+
+type Locks = Pick<LockManager, 'request' | 'query'>;
+
+export function holdCacheOpen(locks: Locks | null | undefined): void {
+  try {
+    void locks?.request(CACHE_OPEN_LOCK, { mode: 'shared' }, () => new Promise<never>(() => {})).catch(() => {});
+  } catch { /* no Web Locks: the boot below then never deletes */ }
+}
+
 /** The SDK's own name for the default app's saved copy
  *  (`indexedDbStoragePrefix` + "main"); the self-check reads it back out of
  *  the installed SDK, so an upgrade that renames it fails there. */
@@ -89,20 +105,31 @@ export const firestoreDbName = (projectId: string) => `firestore/[DEFAULT]/${pro
  * Delete the saved copy at boot when `clearPendingAtBoot` says so. Straight
  * through `indexedDB`, never the SDK's `clearIndexedDbPersistence`: that one
  * runs on Firestore's own queue and does not answer while another tab blocks
- * it, so every read on the page would wait behind it. Here a blocked or
- * failed delete keeps the mark for the next boot, and a delete that goes
- * through (now, or once the other tab lets go) lifts it. True when a delete
- * was asked for.
+ * it, so every read on the page would wait behind it.
+ *
+ * Never while another Hub tab has the copy open (`CACHE_OPEN_LOCK` held): a
+ * delete there would wait in the browser's queue ahead of that tab's own
+ * opens, and the SDK in that tab shuts its Firestore down when it sees one.
+ * No Web Locks means no delete. A blocked delete (a tab opened it after the
+ * check) leaves the mark and nothing waits on it; a failed one keeps the mark
+ * for the next boot; only a delete the browser confirms lifts it. Never a
+ * reload. Resolves true when a delete was asked for.
  */
-export function retryClearAtBoot(
+export async function retryClearAtBoot(
   local: Store | null,
   idb: Pick<IDBFactory, 'deleteDatabase'> | null | undefined,
   projectId: string | undefined,
-): boolean {
-  if (!idb || !projectId || !clearPendingAtBoot(local)) return false;
+  locks: Locks | null | undefined,
+): Promise<boolean> {
+  if (!idb || !projectId || !locks || !clearPendingAtBoot(local)) return false;
   try {
+    const { held = [] } = await locks.query();
+    if (held.some(l => l.name === CACHE_OPEN_LOCK)) return false;
     const req = idb.deleteDatabase(firestoreDbName(projectId));
     req.onsuccess = () => { try { local?.removeItem(CLEAR_PENDING_KEY); } catch { /* kept for the next boot */ } };
+    // ponytail: a delete cannot be withdrawn, so a tab that opened the copy
+    // between the check and here still meets it; the lock makes that window tiny.
+    req.onblocked = () => { /* the mark stays; nothing waits on this */ };
     return true;
   } catch {
     return false;
@@ -150,7 +177,11 @@ export function stuckCacheVerdict(heardFromServer: boolean, tabVisible: boolean)
 }
 
 export function markStaffDevice(): void {
-  try { storageArea('localStorage')?.setItem(STAFF_DEVICE_KEY, '1'); } catch { /* private mode */ }
+  try {
+    storageArea('localStorage')?.setItem(STAFF_DEVICE_KEY, '1');
+    // A staff device keeps its copy on purpose (rule 5 never purges one).
+    storageArea('localStorage')?.removeItem(CLEAR_PENDING_KEY);
+  } catch { /* private mode */ }
 }
 
 export function forgetStaffDevice(): void {

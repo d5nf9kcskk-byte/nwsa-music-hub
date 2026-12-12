@@ -424,13 +424,18 @@ eqDeep(planDayChange(day, { kind: 'backToNormal' }).writes, [], 'an unchanged da
   eqDeep(restored, we, 'moved, cancelled, put back on, then Back to normal: the original event, Scheduled, byte for byte');
 
   // A Student Assistant's request carries JSON, so the receipt goes as null
-  // and the link as '' (#approvals): both must read as none.
+  // (#approvals) and must read as none. The link to the post is not touched:
+  // the post's delete is a request of its own, approved or declined apart.
   {
     const { encodeProposalData, decodeProposalData } = await import('../src/director/pendingActions.ts');
-    const sent = decodeProposalData(encodeProposalData({ status: 'Scheduled', changeNote: '', changeFrom: null, changeAnnouncementId: '' }));
-    const applied = { ...cancelled, ...sent };
-    assert(sent.changeFrom === null && sent.changeAnnouncementId === '', 'an assistant\'s put-back-on request survives the trip as null and \'\'');
-    eqDeep(planDayChange([applied], { kind: 'backToNormal' }).writes, [], 'an approved put-back-on leaves nothing for Back to normal to undo');
+    const sent = decodeProposalData(encodeProposalData({ status: 'Scheduled', changeNote: '', changeFrom: null }));
+    const applied = { ...cancelled, changeAnnouncementId: 'a1', ...sent };
+    assert(sent.changeFrom === null && !('changeAnnouncementId' in sent) && applied.changeAnnouncementId === 'a1',
+      'an assistant\'s put-back-on request carries the receipt as null and leaves the link alone');
+    assert(cancelPostId({ ...applied, status: 'Cancelled' }, []) === undefined, 'the post\'s delete approved: the link left behind offers nothing');
+    assert(cancelPostId({ ...applied, status: 'Cancelled' }, [{ id: 'a1' }]) === 'a1', 'the post\'s delete declined: the post is still linked to its call');
+    eqDeep(planDayChange([{ ...applied, changeAnnouncementId: undefined }], { kind: 'backToNormal' }).writes, [], 'an approved put-back-on leaves nothing else for Back to normal to undo');
+    eqDeep(planDayChange([applied], { kind: 'backToNormal' }).writes, [{ id: applied.id, op: 'revert' }], 'the link it leaves is the one thing Back to normal clears');
     assert(revertPlan(applied).fields.status === 'Scheduled', 'a null receipt never cancels the event again');
     eqDeep(changeReceipt(applied, { startTime: '15:00' }).changeFrom, { status: 'Scheduled', startTime: '13:10', endTime: '14:25', location: 'Band Room' },
       'a null receipt is no receipt: the next change snapshots the schedule afresh');
@@ -459,9 +464,28 @@ eqDeep(planDayChange(day, { kind: 'backToNormal' }).writes, [], 'an unchanged da
     && !/__ORG_PERSONNEL__ && event && event\.status === 'Cancelled'/.test(form)
     && /^[^]{0,500}if \(\(form\.changeNote \?\? ''\) === \(event\.changeNote \?\? ''\)\) data\.changeNote = '';/.test(unc)
     && /const kept = uncancelledReceipt\(data\.changeFrom \?\? event\.changeFrom, \{ \.\.\.event, \.\.\.data \}\);\s*if \(kept === 'clear'\) data\.changeFrom = \(asked \? null : deleteField\(\)\)/.test(unc)
-    && /const post = cancelPostId\(event, announcementApi\.announcements, liveEvents\);\s*if \(post && notifyCancel\) \{\s*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(post\)\);\s*data\.changeAnnouncementId = \(asked \? '' : deleteField\(\)\)/.test(unc)
-    && /const asked = shouldProposeWrites\(\);/.test(unc.slice(0, 600)),
+    && /if \(notifyCancel\) takeDown = cancelPostId\(event, announcementApi\.announcements, liveEvents\);/.test(unc)
+    && /const asked = shouldProposeWrites\(\);\s*if \(event && event\.status === 'Cancelled' && form\.status !== 'Cancelled'\) \{/.test(form),
     'Edit Event puts a cancelled event back on the same way in every org');
+  // The post comes down only after the save resolves; on a live save its link
+  // goes and its unsent alerts are withdrawn; an assistant's request writes no link.
+  const saved = unc.indexOf('await whenQueued(onSave(data));');
+  const down = unc.indexOf('announcementApi.deleteAnnouncement(takeDown)');
+  assert(saved > 0 && down > saved && unc.indexOf('.deleteAnnouncement(') === down + 'announcementApi'.length
+    && /if \(takeDown && event\) \{\s*(\/\/[^\n]*\s*)*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(takeDown\)\);\s*if \(!asked\) \{\s*unlinkCancelPost\(event\.id\);\s*void withdrawRelays\(takeDown\);\s*\}/.test(unc)
+    && /function unlinkCancelPost\(eventId: string\) \{\s*if \(db\) void updateDoc\(doc\(db, 'events', eventId\), \{ changeAnnouncementId: deleteField\(\) \}\)/.test(form)
+    && !/changeAnnouncementId = \(asked/.test(form),
+    'putting a call back on takes its post down after the save, and an assistant\'s request leaves the link alone');
+  // The relay entry names its post, and taking the post down withdraws only
+  // the entries the relay has not sent (#uncancel).
+  const ops = readFileSync(new URL('../src/director/schedule/changeOps.ts', import.meta.url), 'utf8');
+  const hubCal = readFileSync(new URL('./hub-calendar.mjs', import.meta.url), 'utf8');
+  assert(/await queueRelay\(title, ensembleIds, annId\);/.test(ops)
+    && /processedAt: null,\s*\.\.\.\(announcementId \? \{ announcementId \} : \{\}\),/.test(ops)
+    && /where\('announcementId', '==', announcementId\)/.test(ops)
+    && /if \(entry\.data\(\)\.processedAt != null\) continue;\s*await runTransaction\(fs, async t => \{\s*const now = await t\.get\(entry\.ref\);\s*if \(now\.exists\(\) && now\.data\(\)\.processedAt == null\) t\.update\(entry\.ref, \{ processedAt: Date\.now\(\), voidedAt: Date\.now\(\) \}\);/.test(ops)
+    && /collection: 'notifyQueue', id: newId\(\),\s*data: \{ kind: 'urgent-announcement', title: bannerText, ensembleIds, createdAt: now, processedAt: null, announcementId: annId \}/.test(hubCal),
+    'a change alert names its post, and taking the post down withdraws only an alert not yet sent');
   assert(/void announceChange\([^;]*\.then\(annId => linkCancelPost\(event\.id, annId\)\)/.test(form)
     && !/if \(__ORG_PERSONNEL__\) \{\s*void announceChange/.test(form)
     && /\(cancellingNow \|\| \(!!event && form\.status !== 'Cancelled' && !!cancelPostId\(event, announcementApi\.announcements, liveEvents\)\)\) &&/.test(form),

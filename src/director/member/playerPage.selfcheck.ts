@@ -343,7 +343,9 @@ check(/\{piece\.notes\?\.trim\(\) && \(\s*<div className="dir-member-piece-notes
   check(unc.length > 0
     && /^[^]{0,500}if \(\(form\.changeNote \?\? ''\) === \(event\.changeNote \?\? ''\)\) data\.changeNote = '';/.test(unc)
     && /const kept = uncancelledReceipt\(data\.changeFrom \?\? event\.changeFrom, \{ \.\.\.event, \.\.\.data \}\);\s*if \(kept === 'clear'\) data\.changeFrom = \(asked \? null : deleteField\(\)\)/.test(unc)
-    && /const post = cancelPostId\(event, announcementApi\.announcements, liveEvents\);\s*if \(post && notifyCancel\) \{\s*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(post\)\);\s*data\.changeAnnouncementId = \(asked \? '' : deleteField\(\)\)/.test(unc)
+    && /if \(notifyCancel\) takeDown = cancelPostId\(event, announcementApi\.announcements, liveEvents\);/.test(unc)
+    && unc.indexOf('announcementApi.deleteAnnouncement(takeDown)') > unc.indexOf('await whenQueued(onSave(data));')
+    && unc.indexOf('await whenQueued(onSave(data));') > 0
     && !/bannersForEvents\(/.test(form)
     && /void announceChange\([^;]*\.then\(annId => linkCancelPost\(event\.id, annId\)\)/.test(form)
     && /cancellingNow \|\| \(!!event && form\.status !== 'Cancelled' && !!cancelPostId\(event, announcementApi\.announcements, liveEvents\)\)/.test(form)

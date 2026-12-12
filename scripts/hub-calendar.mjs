@@ -347,7 +347,7 @@ async function withBanner(e, data, bannerText) {
   stage(e, { ...data, changeAnnouncementId: annId, updatedAt: now, updatedBy: by }, label(e));
   writes.push({
     op: 'create', collection: 'notifyQueue', id: newId(),
-    data: { kind: 'urgent-announcement', title: bannerText, ensembleIds, createdAt: now, processedAt: null },
+    data: { kind: 'urgent-announcement', title: bannerText, ensembleIds, createdAt: now, processedAt: null, announcementId: annId },
     label: 'Teams / family alert',
   });
   for (const d of dupes) writes.push({ op: 'delete', collection: 'announcements', id: d.id, label: 'duplicate banner' });

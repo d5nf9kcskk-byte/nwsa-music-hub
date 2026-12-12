@@ -7,7 +7,7 @@
  * These helpers are the one path both screens call, so the guarantees follow
  * the change, not the door.
  */
-import { collection, addDoc } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, runTransaction, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { addDays } from '../utils';
 import type { CalendarEvent, Announcement } from '../types';
@@ -19,14 +19,39 @@ export interface AnnouncementApi {
   deleteAnnouncement: (id: string) => Promise<void>;
 }
 
-/** Enqueue the Teams/email relay entry (best-effort — never blocks a save). */
-async function queueRelay(title: string, ensembleIds: string[]) {
+/** Enqueue the Teams/email relay entry (best-effort — never blocks a save).
+ *  The entry names the post it announces (`announcementId`), so taking the
+ *  post down can withdraw an alert that has not gone out (withdrawRelays). */
+async function queueRelay(title: string, ensembleIds: string[], announcementId: string | undefined) {
   if (!db) return;
   try {
     await addDoc(collection(db, 'notifyQueue'), {
       kind: 'urgent-announcement', title, ensembleIds, createdAt: Date.now(), processedAt: null,
+      ...(announcementId ? { announcementId } : {}),
     });
   } catch { /* relay is best-effort */ }
+}
+
+/**
+ * The post is down (#uncancel): every alert about it that the relay has not
+ * sent yet is withdrawn, so a call put back on does not still go out to
+ * families as cancelled. Withdrawn = `processedAt` and `voidedAt` set, read
+ * and written in one transaction, so an entry the relay sent in between is
+ * left exactly as the relay left it. Best-effort, like the relay itself.
+ */
+export async function withdrawRelays(announcementId: string) {
+  const fs = db;
+  if (!fs) return;
+  try {
+    const queued = await getDocs(query(collection(fs, 'notifyQueue'), where('announcementId', '==', announcementId)));
+    for (const entry of queued.docs) {
+      if (entry.data().processedAt != null) continue;
+      await runTransaction(fs, async t => {
+        const now = await t.get(entry.ref);
+        if (now.exists() && now.data().processedAt == null) t.update(entry.ref, { processedAt: Date.now(), voidedAt: Date.now() });
+      });
+    }
+  } catch { /* the alert may still go out; the post is down either way */ }
 }
 
 /**
@@ -96,7 +121,7 @@ export async function announceChange(
       eventId: evts[0].id,
     });
   }
-  await queueRelay(title, ensembleIds);
+  await queueRelay(title, ensembleIds, annId);
   for (const d of dupes) await api.deleteAnnouncement(d.id);
   return annId;
 }

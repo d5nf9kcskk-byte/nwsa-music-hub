@@ -122,11 +122,21 @@ console.log('5b. the shared public screens format dates and times through dates.
   check('a lesson that takes you out of rehearsal spaces its time range as formatTimeRange does',
     /` \$\{formatTime\(o\.startTime\)\} – \$\{formatTime\(o\.endTime\)\}`/.test(pub('public/PublicSchedule.tsx'))
     && !/formatTime\(o\.startTime\)\}–/.test(pub('public/PublicSchedule.tsx')));
-  // The device's own locale (undefined / []) is never the page's language.
+  // The device's own locale (undefined / []) is never the page's language,
+  // for a date or a time. A number's toLocaleString(undefined, ...) is fine:
+  // plain toLocaleString counts only on a Date or with date or time options.
+  const deviceDate = (line: string) => /toLocale(Date|Time)String\((undefined|\[\])/.test(line)
+    || (/toLocaleString\((undefined|\[\])/.test(line)
+      && /new Date\(|Date\.now\(\)|\b(weekday|era|year|month|day|hour|minute|second|dateStyle|timeStyle|timeZoneName)\s*:/.test(line));
+  check('the date pattern tells a date from a number',
+    deviceDate("d.toLocaleDateString(undefined, { month: 'short' })") && deviceDate('t.toLocaleTimeString([])')
+    && deviceDate("new Date(at).toLocaleString(undefined)") && deviceDate("when.toLocaleString(undefined, { hour: 'numeric' })")
+    && !deviceDate('mb.toLocaleString(undefined, { maximumFractionDigits: 1 })') && !deviceDate('count.toLocaleString([])')
+    && !deviceDate("d.toLocaleDateString('en-US')"));
   const raw: string[] = [];
   for (const f of [...walk(join(root, 'public')), ...walk(join(root, 'shared'))].filter(f => !f.endsWith('.selfcheck.ts'))) {
     readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
-      if (/toLocale(Date|Time)?String\((undefined|\[\])/.test(line)) raw.push(`${f.slice(root.length)}:${i + 1}`);
+      if (deviceDate(line)) raw.push(`${f.slice(root.length)}:${i + 1}`);
     });
   }
   check('no date or time in the device\'s own locale', raw.length === 0, raw.join(', '));
