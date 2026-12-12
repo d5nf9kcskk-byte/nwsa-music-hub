@@ -49,6 +49,19 @@ body {
 /* ── Accessibility ── */
 :focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; }
 
+/* "Skip to main content" (SkipToMain.tsx): every shell's first Tab stop, off
+   screen until it has focus. Solid colours on purpose: it can land over the
+   glass header. Its target, the shell's main, takes focus without a ring. */
+a.skip-main {
+  position: fixed; top: 8px; left: 8px; z-index: var(--z-toast);
+  transform: translateY(calc(-100% - 16px));
+  padding: 10px 16px; border-radius: 8px;
+  background: #1f2937; color: #fff; text-decoration: none;
+  font-size: 14px; font-weight: 700;
+}
+a.skip-main:focus { transform: none; }
+#main:focus { outline: none; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

@@ -79,6 +79,7 @@ import type { DirTab, DirNavOpts } from './types-nav';
 import { DirNavGroup, type DirNavGroupSpec } from './DirNavGroup';
 import { panelName, scopedTab, scopedTabs } from './scopedRoles';
 import { ORG } from '../org';
+import { SkipToMain } from '../shared/SkipToMain';
 
 // ORG.features.personnel as a bare build-time boolean (vite.config.ts
 // `define`; scripts/vite-defines-shim.mjs supplies it outside Vite). The
@@ -668,6 +669,9 @@ export default function DirectorApp() {
                 : '· editing area — the student side shows what you set here'}
             </span>
           </div>
+          {/* The first Tab stop, so a keyboard user can pass the menu. Focus
+              goes to the screen itself, the one scroller. */}
+          <SkipToMain />
           {/* Desktop/iPad-landscape rail (≥1024px): the phone drawer's list in
               the phone drawer's order, just always on screen. */}
           <aside className="dir-rail no-print">
@@ -802,7 +806,7 @@ export default function DirectorApp() {
             </div>
           </header>
 
-          <main className="dir-content">
+          <main id="main" className="dir-content" tabIndex={-1}>
             <StatusStrips />
             <ConcertDayBanner checkinNav={{ onClick: () => go('concertCheckin') }} />
             {TAB_HINTS[tab] && <div className="dir-page-hint no-print">{TAB_HINTS[tab]}</div>}

@@ -127,8 +127,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   const [importingIcs, setImportingIcs] = useState(false);
   const [quickAdding, setQuickAdding] = useState(false);
   // Event cards whose piece list is opened past the first few (See more).
-  // Held here, not in EventCard: EventCard is declared inside this component,
-  // so it remounts on every render and would lose state of its own.
+  // Held here: eventCard() is a plain function with no state of its own.
   const [openPieceLists, setOpenPieceLists] = useState<ReadonlySet<string>>(() => new Set());
   // "Just my things" calendar (#my-calendar) — collapsed by default; the
   // Schedule screen's job is the schedule, not a permanent settings block.
@@ -141,16 +140,15 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
   const [classesMsg, setClassesMsg] = useState('');
   const [collegeState, setCollegeState] = useState<'idle' | 'seeding' | 'done' | 'error'>('idle');
   const [collegeMsg, setCollegeMsg] = useState('');
-  const focusConsumed = useRef(false);
+  // Opened on one event (a link to it): open its form once, as soon as it has
+  // loaded. Adjusted during render, React's pattern for state that follows a prop.
+  const [focusConsumed, setFocusConsumed] = useState(false);
+  if (initialEventId && !focusConsumed && events.length > 0) {
+    const ev = events.find(e => e.id === initialEventId);
+    if (ev) { setFocusConsumed(true); setEditing(ev); }
+  }
 
   useEffect(() => { recordActivity('schedule.view'); }, []);
-
-  useEffect(() => {
-    if (initialEventId && !focusConsumed.current && events.length > 0) {
-      const ev = events.find(e => e.id === initialEventId);
-      if (ev) { setEditing(ev); focusConsumed.current = true; }
-    }
-  }, [initialEventId, events]);
 
   async function handleSeed() {
     // The seeds are the school's own data: a personnel build ships none of it.
@@ -376,13 +374,17 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               {e.date === today && <span className="dir-today-badge">Today</span>}
             </div>
           )}
-          <EventCard e={e} />
+          {eventCard(e)}
         </div>
       );
     });
   }
 
-  function EventCard({ e }: { e: CalendarEvent }) {
+  /** One event's card. Called as a function, not mounted as a component: a
+   *  component declared in here would be a new type on every render, so React
+   *  would rebuild every card each time and a keyboard user's focus on one
+   *  would vanish (and the form's Escape could not return to it). */
+  function eventCard(e: CalendarEvent) {
     const summary = overrideSummary(overrides, e.id);
     // School-wide items collapse to a minimal note UNLESS they're a Class —
     // classes are always school-wide (no ensemble) but still meet at a real
@@ -398,21 +400,25 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
 
     if (isSchoolWide) {
       return (
-        <div className="dir-school-note" onClick={() => setEditing(e)}>
+        <div key={e.id} className="dir-school-note" onClick={() => setEditing(e)}>
           <span className="dir-school-note-icon">{__ORG_PERSONNEL__ ? '📌' : '🏫'}</span>
-          <span className="dir-school-note-title">{eventLabel(e)}</span>
+          {/* The title is the keyboard's way in: Enter or Space clicks it and
+              the click bubbles to the note's own handler. */}
+          <span className="dir-school-note-title"><button type="button" className="dir-open-title">{eventLabel(e)}</button></span>
         </div>
       );
     }
 
     return (
-      <div className={`dir-event-card ${e.status === 'Cancelled' ? 'cancelled' : ''}`} data-event-type={e.type}>
+      <div key={e.id} className={`dir-event-card ${e.status === 'Cancelled' ? 'cancelled' : ''}`} data-event-type={e.type}>
         <span className="dir-event-bar" style={{ background: eventColor(e) }} />
         <div className="dir-event-body">
           <div className="dir-event-tap" onClick={() => setEditing(e)}>
             <div className="dir-event-title">
               <span className="dir-event-type">{eventIcon(e.type, e.ensembleIds.map(id => ensembleMap[id]))}</span>
-              {eventLabel(e)}
+              {/* The keyboard's way into the event: Enter or Space clicks the
+                  title, and the click bubbles to the tap area's handler. */}
+              <button type="button" className="dir-open-title">{eventLabel(e)}</button>
               {e.status !== 'Scheduled' && <span className={`dir-event-status ${e.status}`}>{e.status}</span>}
               {e.status === 'Scheduled' && e.changeNote && <span className="dir-today-tag changed">Changed</span>}
             </div>
@@ -804,7 +810,7 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
               <div className="dir-day-empty">No events scheduled. Tap + to add one. {dailyPun('dir-sched').en}</div>
             ) : (
               <>
-                {dayEvents.map(e => <EventCard key={e.id} e={e} />)}
+                {dayEvents.map(e => eventCard(e))}
                 {(apptByDate[selectedDate] ?? []).map(a => (
                   <div key={a.id} className="dir-sc-ov dir-sc-ov-appt" style={{ borderLeftColor: APPT_COLOR }}>
                     <div className="dir-sc-ov-body">
@@ -837,11 +843,11 @@ export function ScheduleView({ initialDate, initialEventId, initialEnsembleId = 
            happened, so a program can still be corrected after the fact. */
         <div className="dir-list-view">
           {upcomingEvents.length === 0 && pastEvents.length === 0 ? (
-            <div className="dir-day-empty">No upcoming events.</div>
+            <div className="dir-empty-inline">No upcoming events.</div>
           ) : (
             <>
               {upcomingEvents.length === 0 && (
-                <div className="dir-day-empty">Nothing coming up.</div>
+                <div className="dir-empty-inline">Nothing coming up.</div>
               )}
               {dayGroupedList(upcomingEvents)}
               {pastEvents.length > 0 && (
