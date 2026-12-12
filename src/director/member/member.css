@@ -229,22 +229,6 @@
    Empty on the day, when the phone line above is the way. */
 .dir-member-hero-timeoff { margin: 12px 0 0; }
 .dir-member-hero-timeoff:empty { display: none; }
-/* "Add to my calendar" on the Next call card (#calendar-next) is the public
-   site's own button. Its colours follow this page's tokens, so it reads in
-   both themes and on the concert-night stage, and its words are on the
-   page's scale. */
-.dir-member-hero-atc { margin: 12px 0 0; }
-.dir-member .pub-atc {
-  --pub-surface: var(--dir-surface);
-  --pub-border: var(--dir-border);
-  --pub-accent: var(--dir-text);
-  --pub-accent-soft: color-mix(in srgb, var(--dir-text) 10%, var(--dir-surface));
-  --pub-ink: var(--dir-text);
-  --pub-bg: var(--dir-bg);
-  --pub-muted: var(--dir-text-muted);
-}
-.dir-member .pub-atc-btn { font-size: var(--m-15); }
-.dir-member .pub-atc-tip { font-size: var(--m-13); }
 .dir-member-timeoff-btn { flex: 0 0 auto; }
 /* A contract's calls (#contract-calls), one line each. */
 .dir-member-calls { margin: 0 0 6px; padding-left: 20px; font-size: var(--m-15); line-height: 1.5; }

@@ -96,15 +96,15 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   // The player's page (Dec 2026). Personnel orgs only, folded out of school
   // builds at build time.
   ...(__ORG_PERSONNEL__ ? [{
-    id: '2026-12-11-next-call-calendar',
+    id: '2026-12-11-next-call-details',
     personnel: true,
     date: '2026-12-11',
-    title: 'Your next call, in your calendar',
+    title: 'Your next call, in full',
     audience: 'public' as const,
     expires: '2027-01-10',
     bullets: [
-      'The Next call card on your page has “Add to my calendar”. It adds a copy: if the call changes later, your page shows the new time.',
-      'The menu on your page holds still while the page loads.',
+      'The Next call card on your page has a Details link to the call’s own page: the times, the venue and the program.',
+      'The menu on your page waits for your details, then shows in one go.',
     ],
   }] : []),
   // Office tools (Dec 2026). Personnel orgs only, folded out of school builds

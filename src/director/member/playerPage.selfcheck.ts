@@ -796,29 +796,26 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'each post carries the id the search lands on, on a personnel org only');
 }
 
-// ── The menu holds still while the page loads; the Next call card adds the
-// call to the phone's calendar; Alerts reads the same in the menu and on its
-// heading; the staff Player view's bar leaves the tab order under the reader ──
+// ── The menu waits for memberHome, never for a listener; the Next call card
+// links to the call's own page in the app; the staff Player view's bar leaves
+// the tab order under the reader ──
 {
   const sheet = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
-  check(/const menuReady = !!error \|\| \(partsReady && !postsLoading && !formsLoading\);/.test(app)
-    && /const \{ announcements, loading: postsLoading \} = useAnnouncements\(\);/.test(app)
-    && /const \{ forms: allForms, loading: formsLoading \} = useSignupForms\(\);/.test(app)
+  check(/const menuReady = !!view \|\| !!error;/.test(app)
+    && /if \(!url \|\| !user\) \{ if \(!gone\) setError\('Your details did not load\. Try again in a moment\.'\); return; \}/.test(app)
+    && !/if \(!url \|\| !user\) return;/.test(app)
     && /<nav ref=\{navRef\} className="dir-member-nav no-print" aria-label="On this page" aria-busy=\{!menuReady\}>/.test(app)
     && /\.dir-member-nav\[aria-busy="true"\] > \* \{ visibility: hidden; \}/.test(sheet)
     && !/from the first render,\s*\/\/ so the strip does not jump/.test(app),
-    'the menu strip keeps its height and shows its entries together once every section it lists is known, so it never grows or shifts as the page loads');
-  check(/import \{ AddToCalendarButton \} from '\.\.\/\.\.\/public\/components\/AddToCalendar';/.test(app)
-    && /<p className="dir-member-hero-atc"><AddToCalendarButton event=\{next\} ensembleName=\{ORG\.orgShortName\} \/><\/p>/.test(app)
-    && app.indexOf('dir-member-hero-atc') > app.indexOf('<p className="dir-member-hero-title">')
-    && app.indexOf('dir-member-hero-atc') < app.indexOf('aria-label="After that"'),
-    'the Next call card has Add to my calendar (the .ics is made on the phone from the call)');
-  check(/\.dir-member \.pub-atc \{[^}]*--pub-surface: var\(--dir-surface\);[^}]*--pub-accent: var\(--dir-text\);[^}]*--pub-ink: var\(--dir-text\);/.test(sheet)
-    && /\.dir-member \.pub-atc-btn \{ font-size: var\(--m-15\); \}/.test(sheet),
-    'the calendar button takes the page\'s own colours (both themes, the stage) and the page\'s type scale');
-  const alertsSrc = readFileSync(new URL('./MemberAlerts.tsx', import.meta.url), 'utf8');
-  check(/<h2 id="m-alerts"><Bell size=\{16\} aria-hidden \/> Alerts<\/h2>/.test(alertsSrc) && /\{ id: 'm-alerts', label: 'Alerts', /.test(app),
-    'Alerts: the heading is the menu\'s word');
+    'the menu strip keeps its height with its entries hidden until memberHome answers or fails, and memberHome with nowhere to ask fails rather than waits');
+  const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link></p>}');
+  check(/import \{ Link \} from 'react-router';/.test(app)
+    && details > app.indexOf('<p className="dir-member-hero-title">')
+    && details < app.indexOf('aria-label="After that"')
+    // No calendar download on the player page: a blob download is what a
+    // Home Screen app on iPhone cannot hand back (#parts-reader).
+    && !/AddToCalendar/.test(app) && !/pub-atc/.test(sheet),
+    'the Next call card links to the call\'s own page through the router, and the player page offers no calendar download');
   const musician = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
   check(/<div className="no-print dir-musician-bar" /.test(musician) && /:root:has\(\.dir-part-reader\) \.dir-musician-bar \{ visibility: hidden; \}/.test(sheet),
     'the Player view\'s bar leaves the tab order while a part is open');
@@ -837,12 +834,13 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/\{__ORG_PERSONNEL__ && orderedEnsembles\.length === 1 \? 'Our ensemble' : t\('home\.ourEnsembles'\)\}/.test(pub('PublicHome.tsx')),
     'Home says "Our ensemble" to an orchestra with one');
   const ann = pub('PublicAnnouncements.tsx');
-  check(/\{__ORG_PERSONNEL__\s*\? <PubEnsembleSelect [^>]*allLabel="All posts"[^>]*\/>\s*: <PubEnsembleSelect ensembles=\{orderedEns\} value=\{filter\} onChange=\{setFilter\} extraOptions=\{\[\{ value: 'school', label: 'School-wide' \}\]\} \/>\}/.test(ann)
+  check(/<PubEnsembleSelect ensembles=\{orderedEns\} value=\{filter\} onChange=\{setFilter\} allLabel=\{__ORG_PERSONNEL__ \? 'All posts' : undefined\} /.test(ann)
+    && (ann.match(/<PubEnsembleSelect /g) ?? []).length === 1
     && /onClick=\{__ORG_PERSONNEL__ \? undefined : onMegaTap\}/.test(ann),
     'the announcements filter starts with "All posts" on a personnel build, and its title has no tap joke');
   check(/const mono = __ORG_PERSONNEL__ \? '' : ensembleMonogram\(ensemble\?\.name\);/.test(pub('components/EventChip.tsx')),
     'a personnel build\'s event chip carries no ensemble monogram');
-  check(/\{__ORG_PERSONNEL__ \? null : \(\s*<div className="dir-sc-intro">/.test(readFileSync(new URL('../ensembles/EnsemblesView.tsx', import.meta.url), 'utf8')),
+  check(/\{__ORG_PERSONNEL__ \? null : <div className="dir-sc-intro">/.test(readFileSync(new URL('../ensembles/EnsemblesView.tsx', import.meta.url), 'utf8')),
     'Ensembles on a personnel build has one intro (the page\'s own description), not two');
   check(/:is\([^)]*\.pub-ev-ens-link\) \{\s*min-height: 44px;\s*\}\s*\.pub-ev-ens-link \{ display: inline-flex; align-items: center; \}/.test(look)
     && look.indexOf('.pub-ev-ens-link') > look.indexOf('@media screen and (pointer: coarse)'),

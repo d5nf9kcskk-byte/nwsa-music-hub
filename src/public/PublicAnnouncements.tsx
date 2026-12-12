@@ -44,9 +44,7 @@ export function PublicAnnouncementsPage() {
       </h1>
       {/* The first choice shows every post, so a personnel build says that
           rather than "All ensembles" to an orchestra with one. */}
-      {__ORG_PERSONNEL__
-        ? <PubEnsembleSelect ensembles={orderedEns} value={filter} onChange={setFilter} allLabel="All posts" extraOptions={[{ value: 'school', label: t('search.schoolWide') }]} />
-        : <PubEnsembleSelect ensembles={orderedEns} value={filter} onChange={setFilter} extraOptions={[{ value: 'school', label: 'School-wide' }]} />}
+      <PubEnsembleSelect ensembles={orderedEns} value={filter} onChange={setFilter} allLabel={__ORG_PERSONNEL__ ? 'All posts' : undefined} extraOptions={[{ value: 'school', label: __ORG_PERSONNEL__ ? t('search.schoolWide') : 'School-wide' }]} />
       {loading ? (
         <div className="pub-muted">Loading…</div>
       ) : items.length === 0 ? (

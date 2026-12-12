@@ -247,7 +247,7 @@ if (readerShipped) {
   const MDCPS_DAYS = /2026-08-10.{1,4}2026-08-11.{1,4}2026-08-12/;
   // The school's hidden gesture jokes (whimsy.ts), and the event page's
   // floating bar, which repeated the day sheet's button (PublicEvent.tsx).
-  const SCHOOL_JS = /and release|The hall already knows|Use it wisely|You found the coda|Da capo al oggi|nice steady beat|Already at ff|pub-event-actionbar/;
+  const SCHOOL_JS = /Hold… and release\.|\(The hall already knows\.\)|\. Use it wisely\.|You found the coda\.|Da capo al oggi\. Back to today\.|nice steady beat!|Already at ff\. The hall can hear you\.|pub-event-actionbar/;
   const walk = d => readdirSync(d, { withFileTypes: true })
     .flatMap(e => (e.isDirectory() ? walk(new URL(`${e.name}/`, d)) : [new URL(e.name, d)]));
   for (const f of walk(dist(''))) {
