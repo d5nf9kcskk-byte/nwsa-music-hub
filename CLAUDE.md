@@ -1276,6 +1276,19 @@ hits the rules evaluation limit and an error reads as deny.
   deploy (rules 13.35.1 on Node 20, functions 15.39.0 on Node 22, emulator
   checks 15.28.1). `deploy-aiso.yml` publishes from a separate job and fails
   on an empty Firebase setting.
+- **The rules are compiled on the real service before every deploy**
+  (#rules-compile, Dec 2026). The `rules-compile` job in `rules-checks.yml`
+  runs `firebase deploy --dry-run --only firestore:rules` for
+  `firestore.rules` on `nwsa-hub` and `firestore.aiso.rules` on
+  `aisymphony-hub`, on rules pull requests, by hand, and as part of the rules
+  deploy's first job (`secrets: inherit`). The emulators do not apply the
+  service's compile limits, so passing them does not prove a ruleset deploys.
+  "Ruleset is too complex to compile" has come from the service itself: on
+  Dec 11 it refused the school's unchanged file twice, then compiled it every
+  time 15 minutes later. Re-run before shrinking the rules. A file refused on
+  every run is over the limit; the error's own advice is to move helpers into
+  the match blocks that use them. AISO's file is the bigger one (about 3.1 s
+  to compile, against the school's 2.3 s).
 - Sign-out must keep purging the Firestore IndexedDB cache
   (`AuthGate.handleSignOut`: flush-with-consent → `signOut` → `terminate` →
   `clearIndexedDbPersistence`) — staff caches hold grades, contacts,
