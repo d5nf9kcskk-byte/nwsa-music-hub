@@ -2,12 +2,10 @@ import { https, firestore, runWith } from 'firebase-functions/v1';
 import Anthropic from '@anthropic-ai/sdk';
 import { initializeApp } from 'firebase-admin/app';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
-import { ALLOWED_ORIGIN, buildLessonsIcs, tokenMatches, TOKEN_RE } from './lessonsFeed.ts';
-import {
-  buildAppointmentsIcs, parseFeedPath, tokenDocId,
-  tokenMatches as apptTokenMatches,
-} from './appointmentsFeed.ts';
+import { ALLOWED_ORIGIN, buildLessonsIcs, TOKEN_RE } from './lessonsFeed.ts';
+import { buildAppointmentsIcs, parseFeedPath, tokenDocId } from './appointmentsFeed.ts';
 import { buildStaffIcs, staffTokenDocId } from './staffFeed.ts';
+import { FEED_CACHE_CONTROL, serveFeed, type FeedCache, type FeedResult } from './feedCache.ts';
 import { getStorage } from 'firebase-admin/storage';
 import {
   buildRecord, checkinDocId, decodePhoto, fail, loadSiteSettings, photoPath,
@@ -50,6 +48,37 @@ import type {
 } from '../../src/director/types.ts';
 
 initializeApp();
+
+/**
+ * One instance's built calendars, per feed (#feed-cache, `feedCache.ts`).
+ * Per-person feeds are keyed by email; the token is checked before every
+ * lookup, so the key never stands in for the token.
+ */
+const lessonsCache: FeedCache = new Map();
+const appointmentsCache: FeedCache = new Map();
+const staffCache: FeedCache = new Map();
+
+/** The response for a feed result. A refusal stays no-store and generic. */
+function sendFeed(
+  res: Parameters<Parameters<typeof https.onRequest>[0]>[1],
+  result: FeedResult,
+  filename: string,
+  deny: () => void,
+): void {
+  if (result.status === 404) { deny(); return; }
+  if (result.status === 503) {
+    // A read failure must not look like a bad token to the caller, but it
+    // also must not hand out the calendar. 503 so a calendar app retries.
+    res.set('Cache-Control', 'no-store');
+    res.status(503).type('text/plain').send('Temporarily unavailable');
+    return;
+  }
+  res.set('Cache-Control', FEED_CACHE_CONTROL);
+  res.set('Content-Type', 'text/calendar; charset=utf-8');
+  // A filename makes desktop clients name the calendar sensibly on save.
+  res.set('Content-Disposition', `inline; filename="${filename}"`);
+  res.status(200).send(result.body);
+}
 
 /**
  * The private lessons calendar, served live (#lessons-feed).
@@ -97,25 +126,15 @@ export const lessonsFeed = https.onRequest(async (req, res) => {
   if (!TOKEN_RE.test(token)) { deny(); return; }
 
   const db = getFirestore();
-  let expected: string | undefined;
-  try {
-    const snap = await db.doc('feedSecrets/lessons').get();
-    expected = snap.exists ? (snap.get('token') as string | undefined) : undefined;
-  } catch {
-    // A read failure must not look like a bad token to the caller, but it
-    // also must not hand out the calendar. 503 so a calendar app retries.
-    res.set('Cache-Control', 'no-store');
-    res.status(503).type('text/plain').send('Temporarily unavailable');
-    return;
-  }
-  if (!expected || !tokenMatches(token, expected)) { deny(); return; }
-
-  const body = await buildLessonsIcs(db);
-  res.set('Cache-Control', 'private, no-store');
-  res.set('Content-Type', 'text/calendar; charset=utf-8');
-  // A filename makes desktop clients name the calendar sensibly on save.
-  res.set('Content-Disposition', 'inline; filename="lessons.ics"');
-  res.status(200).send(body);
+  const result = await serveFeed(
+    lessonsCache, 'lessons', token,
+    async () => {
+      const snap = await db.doc('feedSecrets/lessons').get();
+      return snap.exists ? (snap.get('token') as string | undefined) : undefined;
+    },
+    () => buildLessonsIcs(db),
+  );
+  sendFeed(res, result, 'lessons.ics', deny);
 });
 
 
@@ -163,24 +182,15 @@ export const appointmentsFeed = https.onRequest(async (req, res) => {
   if (!parsed) { deny(); return; }
 
   const db = getFirestore();
-  let expected: string | undefined;
-  try {
-    const snap = await db.doc(`feedSecrets/${tokenDocId(parsed.email)}`).get();
-    expected = snap.exists ? (snap.get('token') as string | undefined) : undefined;
-  } catch {
-    // A read failure must not look like a bad token, but it also must not
-    // hand out the calendar. 503 so a calendar app retries.
-    res.set('Cache-Control', 'no-store');
-    res.status(503).type('text/plain').send('Temporarily unavailable');
-    return;
-  }
-  if (!expected || !apptTokenMatches(parsed.token, expected)) { deny(); return; }
-
-  const body = await buildAppointmentsIcs(db, parsed.email);
-  res.set('Cache-Control', 'private, no-store');
-  res.set('Content-Type', 'text/calendar; charset=utf-8');
-  res.set('Content-Disposition', 'inline; filename="appointments.ics"');
-  res.status(200).send(body);
+  const result = await serveFeed(
+    appointmentsCache, parsed.email, parsed.token,
+    async () => {
+      const snap = await db.doc(`feedSecrets/${tokenDocId(parsed.email)}`).get();
+      return snap.exists ? (snap.get('token') as string | undefined) : undefined;
+    },
+    () => buildAppointmentsIcs(db, parsed.email),
+  );
+  sendFeed(res, result, 'appointments.ics', deny);
 });
 
 
@@ -236,24 +246,15 @@ export const staffFeed = https.onRequest(async (req, res) => {
   if (!parsed) { deny(); return; }
 
   const db = getFirestore();
-  let expected: string | undefined;
-  try {
-    const snap = await db.doc(`feedSecrets/${staffTokenDocId(parsed.email)}`).get();
-    expected = snap.exists ? (snap.get('token') as string | undefined) : undefined;
-  } catch {
-    // A read failure must not look like a bad token, but it also must not
-    // hand out the calendar. 503 so a calendar app retries.
-    res.set('Cache-Control', 'no-store');
-    res.status(503).type('text/plain').send('Temporarily unavailable');
-    return;
-  }
-  if (!expected || !apptTokenMatches(parsed.token, expected)) { deny(); return; }
-
-  const body = await buildStaffIcs(db, parsed.email);
-  res.set('Cache-Control', 'private, no-store');
-  res.set('Content-Type', 'text/calendar; charset=utf-8');
-  res.set('Content-Disposition', 'inline; filename="my-schedule.ics"');
-  res.status(200).send(body);
+  const result = await serveFeed(
+    staffCache, parsed.email, parsed.token,
+    async () => {
+      const snap = await db.doc(`feedSecrets/${staffTokenDocId(parsed.email)}`).get();
+      return snap.exists ? (snap.get('token') as string | undefined) : undefined;
+    },
+    () => buildStaffIcs(db, parsed.email),
+  );
+  sendFeed(res, result, 'my-schedule.ics', deny);
 });
 
 
