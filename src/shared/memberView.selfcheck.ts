@@ -182,6 +182,42 @@ pins.push(
   // A lone letter names no instrument: "S.D., B.D." is a snare and a bass drum.
   ['Percussion (S.D., B.D.)', [me('Percussion', 1)], [me('Bass', 1), me('Double Bass', 1), me('Bass Clarinet')]],
   ['Perc. (S.D.)', [me('Percussion', 2)], [me('Bass', 1, 'Double Bass'), me('Cello', 1)]],
+  // Three letter pairs name an instrument; no other does.
+  ['E.H.', [me('English Horn'), me('Oboe', 2, 'English Horn')], [me('Horn', 1), me('Oboe', 1)]],
+  ['E.H. 2', [me('Oboe', 2, 'English Horn')], [me('Oboe', 1, 'English Horn'), me('Horn', 2)]],
+  ['S.D.', [me('Percussion', 1, 'Snare Drum')], [me('Bass', 1), me('Double Bass', 1)]],
+  ['B.D.', [me('Percussion', 2, 'Bass Drum')], [me('Bass', 1), me('Double Bass', 1), me('Bass Clarinet')]],
+  // Every kind of saxophone is its own: a "Saxophone" section is read by its instrument.
+  ['Bari Sax', [me('Saxophone', 4, 'Baritone Saxophone'), me('Baritone Saxophone')], [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone'), me('Saxophone', 1)]],
+  ['Bari. Sax.', [me('Saxophone', 4, 'Baritone Saxophone')], [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone')]],
+  ['Bar. Sax', [me('Saxophone', 4, 'Bari Sax')], [me('Saxophone', 2, 'Tenor Saxophone')]],
+  ['Sop. Sax', [me('Saxophone', 1, 'Soprano Saxophone')], [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone')]],
+  ['Bass Sax', [me('Saxophone', 5, 'Bass Saxophone')], [me('Saxophone', 1, 'Alto Saxophone'), me('Bass', 1), me('Double Bass', 1)]],
+  ['C Melody Sax', [], [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone'), me('Saxophone', 1)]],
+  ['Alto Sax 1', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 1), me('Saxophone', 1, 'Tenor Saxophone')]],
+  ['Saxes', [me('Saxophone', 1, 'Alto Saxophone'), me('Tenor Saxophone', 1)], [me('Clarinet', 1)]],
+  ['Alto Saxes', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 2, 'Tenor Saxophone')]],
+  // A kind after the instrument is read before it.
+  ['Cl. Bass', [me('Bass Clarinet'), me('Clarinet', 3, 'Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1), me('Double Bass', 1)]],
+  ['Clarinet, Bass', [me('Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1)]],
+  ['Fl. Alto', [me('Alto Flute')], [me('Flute', 1)]],
+  ['Sax Alto', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 2, 'Tenor Saxophone')]],
+  ['Tbn. Bass', [me('Trombone', 3, 'Bass Trombone')], [me('Trombone', 1), me('Bass', 1)]],
+  ['Vc. Cb.', [me('Cello', 1), me('Bass', 1)], [me('Viola', 1)]],
+  // More short names.
+  ['Celli', [me('Cello', 2)], [me('Viola', 1)]],
+  ['Cbsn.', [me('Contrabassoon'), me('Bassoon', 3, 'Contrabassoon')], [me('Bassoon', 1), me('Bass', 1)]],
+  ['Pno.', [me('Keyboard', 1, 'Piano'), me('Piano')], [me('Harp')]],
+  ['Tymp.', [me('Percussion', 1, 'Timpani'), me('Timpani')], [me('Trumpet', 1)]],
+  ['Trp. 1', [me('Trumpet', 1)], [me('Trumpet', 2), me('Trombone', 1)]],
+  ['Trb. 2', [me('Trombone', 2)], [me('Trumpet', 2)]],
+  ['Vcl.', [me('Cello', 1)], [me('Violin I', 1)]],
+  ['Vlc.', [me('Cello', 1)], [me('Violin I', 1)]],
+  ['Vl. 1', [me('Violin I', 2)], [me('Violin II', 2), me('Viola', 1)]],
+  ['Vn. 2', [me('Violin II', 3)], [me('Violin I', 3)]],
+  ['Glock.', [me('Percussion', 1, 'Glockenspiel')], [me('Violin I', 1)]],
+  ['Xylo.', [me('Percussion', 2, 'Xylophone')], [me('Percussion', 1, 'Glockenspiel')]],
+  ['Vibes', [me('Percussion', 3, 'Vibraphone')], [me('Violin I', 1)]],
 );
 for (const [label, yes, no] of pins) {
   for (const who of yes) check(mine(label, who), `"${label}" is the ${who.section || who.instrument} (${who.instrument ?? '-'}, seat ${who.seat ?? '-'})'s`);

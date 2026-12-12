@@ -223,20 +223,31 @@ const ROMAN: Record<string, string> = { i: '1', ii: '2', iii: '3', iv: '4' };
  *  Bass" is two), "solo" (read apart) or a lone letter ("S.D., B.D." in a
  *  percussion book: an "s" would end "bass"). */
 const NOT_A_NAME = /^(?:in|[a-z]|[a-g]b|flat|sharp|and|solo|soloist)$/;
+/** Two letters that name an instrument ("Ob./E.H.", "S.D., B.D."). Any other
+ *  pair is two lone letters, and names nothing. */
+const LETTERS: Record<string, string> = { eh: 'english horn', sd: 'snare drum', bd: 'bass drum' };
+/** A kind written after the instrument ("Cl. Bass", "Clarinet, Bass", "Fl.
+ *  Alto", "Sax Alto") is read before it, so a bass clarinet book never reaches
+ *  a bassist. Not across a bracket or a slash: "Flute (Alto)" and "Vc. / Cb."
+ *  keep their own reading. */
+const KIND_AFTER = /\b(flute|fl|clarinet|cl|trombone|tbn|trumpet|tpt|saxophone|sax)(?:\.\s*|,\s*|\s+)(alto|tenor|ten|bass|soprano|sop|baritone|bari)\b\.?/g;
 /** Short instrument names on parts ("Vln 1", "Fl. 2", "Hns. 3-4"), read as the
  *  instrument, here only: the school's `namesInstrument` never sees them. "Eng"
  *  is here so "Eng Hn" stays an English horn's, never a horn's, and "Picc" so
  *  "Picc Tpt" is a piccolo trumpet's and "Picc Fl" a piccolo's. "Eb Cl" is a
  *  clarinet's, as "Clarinet in Eb" is: a key is no instrument (#288). */
 const SHORT: Record<string, string> = {
-  vln: 'violin', vla: 'viola', vc: 'cello', cb: 'bass', fl: 'flute', ob: 'oboe', cl: 'clarinet', bsn: 'bassoon',
-  hn: 'horn', tpt: 'trumpet', tbn: 'trombone', perc: 'percussion', eng: 'english', picc: 'piccolo', sax: 'saxophone',
-  timp: 'timpani', hp: 'harp', kbd: 'keyboard', cel: 'celesta',
+  vln: 'violin', vl: 'violin', vn: 'violin', vla: 'viola', vc: 'cello', vcl: 'cello', vlc: 'cello', celli: 'cello', cb: 'bass',
+  fl: 'flute', ob: 'oboe', cl: 'clarinet', bsn: 'bassoon', cbsn: 'contrabassoon', sax: 'saxophone',
+  hn: 'horn', tpt: 'trumpet', trp: 'trumpet', tbn: 'trombone', trb: 'trombone',
+  perc: 'percussion', timp: 'timpani', tymp: 'timpani', glock: 'glockenspiel', xyl: 'xylophone', xylo: 'xylophone', vib: 'vibraphone', vibe: 'vibraphone',
+  hp: 'harp', kbd: 'keyboard', pno: 'piano', cel: 'celesta',
+  eng: 'english', picc: 'piccolo', bari: 'baritone', bar: 'baritone', sop: 'soprano', ten: 'tenor',
 };
 /** Words, as written, that say which kind of the next instrument: a full stop
  *  after one joins the two ("Picc. Tpt.", "Eng. Hn.", "Bass. Cl."). After any
  *  other word a full stop parts two names ("Tbn. Tuba" is both players'). */
-const KIND = /^(?:picc(?:olo)?|alto|tenor|eng(?:lish)?|bass)$/;
+const KIND = /^(?:picc(?:olo)?|alto|ten(?:or)?|eng(?:lish)?|bass|bari(?:tone)?|bar|sop(?:rano)?)$/;
 /** A label or seat as the matcher reads it: its words, its numbers, its text
  *  for `namesInstrument` (a number, a key or any mark but a space becomes " / ";
  *  a double bass is a bass, as "Electric Bass" and "Basses" are; a celesta and
@@ -246,11 +257,14 @@ function readLabel(s: string): { words: string[]; nums: string[]; text: string; 
   let mark = ''; // what stands between the last word and this one
   let raw = ''; // the last word as written
   // Accents fold away first: "Violín I" is "Violin I", never "viol" and "n".
-  const text = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[a-z0-9]+|[^a-z0-9]+/g, t => {
+  const text = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/\b([a-z])\.\s?([a-z])\b\.?/g, (m, a: string, b: string) => LETTERS[a + b] ?? m)
+    .replace(KIND_AFTER, '$2 $1')
+    .replace(/[a-z0-9]+|[^a-z0-9]+/g, t => {
     if (!/^[a-z0-9]/.test(t)) { mark = t; return /^\s+$/.test(t) || (/^\.\s*$/.test(t) && KIND.test(raw)) ? ' ' : ' / '; }
     raw = t;
     let w = ROMAN[t] ?? (/^[a-z]+sses$/.test(t) ? t.slice(0, -2) : /^[a-z]{3,}s$/.test(t) && !t.endsWith('ss') ? t.slice(0, -1) : t);
-    const short = SHORT[w] ?? SHORT[w.replace(/s$/, '')];
+    const short = SHORT[w] ?? SHORT[w.replace(/s$/, '')] ?? SHORT[t.replace(/es$/, '')]; // "Saxes"
     // A letter and a full stop before a short name say which kind ("B. Cl.",
     // "A. Fl.", "E. Hn."): it is not read, so the book reaches no one rather
     // than the wrong player. "Bass Cl" and "Picc. Tpt." are read (PAIRED).
@@ -262,9 +276,10 @@ function readLabel(s: string): { words: string[]; nums: string[]; text: string; 
     // An alto clarinet is its own instrument, here only (the school's PAIRED
     // lacks it): one word with no "clarinet" in it, so no clarinetist reads it.
     .replace(/\balto clarinet\b/g, 'altoclar')
-    // So is each saxophone: "Alto Sax" never reaches a tenor player in a
-    // "Saxophone" section. "saxo", never "sax": "A. Sax." would end in it.
-    .replace(/\b(alto|tenor|soprano|baritone) saxophone\b/g, '$1saxo');
+    // So is each saxophone, whatever its kind ("Alto", "Bari", "C Melody"): it
+    // never reaches a tenor player in a "Saxophone" section. "saxo", never
+    // "sax": "A. Sax." would end in it.
+    .replace(/\b([a-z]+) saxophone\b/g, '$1saxo');
   return { words, nums: words.filter(w => /^\d+$/.test(w)), text, names: text.split('/').map(x => x.trim()).filter(Boolean) };
 }
 export function partIsMine(
