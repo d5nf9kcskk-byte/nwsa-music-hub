@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
-import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, deleteField, doc, getDocs, type Firestore } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, deleteField, doc, getDocsFromServer, writeBatch, type Firestore } from 'firebase/firestore';
 import { db } from '../firebase';
 import { noteLoadError, noteLoadOk } from '../../shared/appStatus';
 import { offerUndo } from '../writeStatus';
-import { currentDirectorName, currentDirectorRole } from '../currentDirector';
+import { currentDirectorName, currentDirectorRole, currentDirectorRoles } from '../currentDirector';
+import { runsTheOffice } from '../scopedRoles';
 import type { ConcertPersonnel, RepertoirePiece } from '../types';
 import { FIXTURES_ON, FIXTURE_PIECES } from './fixtures';
 import { proposeWrite } from './usePendingActions';
@@ -11,26 +12,44 @@ import { proposeWrite } from './usePendingActions';
 declare const __ORG_PERSONNEL__: boolean;
 
 /**
- * Personnel orgs (#office-guards): a deleted piece's part changes
- * (`concertPersonnel.partHolders`) go with it. The piece form refuses to
- * delete a piece any call still has on its program, so these name a piece no
- * concert plays. Undo brings the piece back without them. A role the rules
- * keep out of concertPersonnel (a Librarian) leaves them, which changes
- * nothing a player sees. The part files in Storage are never touched here:
- * only staff can read them, and the parts upload owns them.
+ * Personnel orgs (#office-guards): a piece and its part changes
+ * (`concertPersonnel.partHolders`) are deleted in ONE batch, so no concert is
+ * left assigning a part of a piece that is gone. The piece form already
+ * refuses a piece any call has on its program. Only an Owner or Admin can
+ * write concertPersonnel; anyone else (a Librarian) cannot even read it, so
+ * they are refused a piece with posted parts, the only kind a part can be
+ * assigned from. A failed read refuses too. Returns true when part changes
+ * went with the piece: Undo would bring the piece back without them, so the
+ * caller offers none. The part files in Storage are never touched here: only
+ * staff can read them, and the parts upload owns them.
  */
-async function dropPartHolders(dbRef: Firestore, pieceId: string) {
+async function deletePieceAndHolders(dbRef: Firestore, pieceId: string, piece: RepertoirePiece | undefined): Promise<boolean> {
+  const ref = doc(dbRef, 'repertoire', pieceId);
+  if (!runsTheOffice({ roles: currentDirectorRoles() })) {
+    if (piece?.memberParts?.length) throw new Error('This piece has posted parts, and their assignments on concerts go with it. Only an Owner or Admin can delete it.');
+    await deleteDoc(ref);
+    return false;
+  }
+  let snap;
   try {
-    const snap = await getDocs(collection(dbRef, 'concertPersonnel'));
-    for (const d of snap.docs) {
-      const held = (d.data() as ConcertPersonnel).partHolders;
-      if (!held?.some(h => h.pieceId === pieceId)) continue;
-      await updateDoc(d.ref, {
-        partHolders: held.filter(h => h.pieceId !== pieceId),
-        updatedAt: Date.now(), updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole(),
-      });
-    }
-  } catch { /* refused or offline: see above */ }
+    snap = await getDocsFromServer(collection(dbRef, 'concertPersonnel'));
+  } catch {
+    throw new Error('Could not check the part assignments for this piece. Try again.');
+  }
+  const batch = writeBatch(dbRef);
+  batch.delete(ref);
+  let held = 0;
+  for (const d of snap.docs) {
+    const holders = (d.data() as ConcertPersonnel).partHolders;
+    if (!holders?.some(h => h.pieceId === pieceId)) continue;
+    held++;
+    batch.update(d.ref, {
+      partHolders: holders.filter(h => h.pieceId !== pieceId),
+      updatedAt: Date.now(), updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole(),
+    });
+  }
+  await batch.commit();
+  return held > 0;
 }
 
 /**
@@ -88,8 +107,9 @@ export function useRepertoire() {
       collection: 'repertoire', op: 'delete', docId: id,
       label: `Delete repertoire: “${gone?.title ?? id}”`,
     })) return;
-    await deleteDoc(doc(db, 'repertoire', id));
-    if (__ORG_PERSONNEL__) void dropPartHolders(db, id);
+    if (__ORG_PERSONNEL__) {
+      if (await deletePieceAndHolders(db, id, gone)) return;
+    } else await deleteDoc(doc(db, 'repertoire', id));
     if (gone) {
       const { id: _id, ...data } = gone;
       offerUndo('repertoire', id, data, `Deleted \"${gone.title}\" — restore?`);

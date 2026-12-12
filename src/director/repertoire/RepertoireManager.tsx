@@ -535,7 +535,14 @@ function RepertoireForm({
   async function handleDelete() {
     if (!onDelete) return;
     setSaving(true);
-    await onDelete();
+    if (__ORG_PERSONNEL__) {
+      // A refused delete (#office-guards) says why, under the form.
+      try { await onDelete(); } catch (e) {
+        setSaving(false);
+        setSaveError(e instanceof Error && e.message ? e.message : 'Could not delete the piece. Try again.');
+        return;
+      }
+    } else await onDelete();
     onBack();
   }
 
@@ -795,7 +802,7 @@ function RepertoireForm({
             {piece?.memberParts?.length ? <PostedParts parts={piece.memberParts} title={piece.title} /> : null}
             {partsSharedUrl || partsUrl || partsLinks.length ? (
               <div className="dir-signup-warn" role="alert">
-                Every player can open these links, whatever their chair. Clear them and keep parts in Posted parts, where each player gets only their own.
+                Players can open these links. Clear them and post parts through the Hub instead.
               </div>
             ) : null}
           </> : null}

@@ -46,3 +46,55 @@ export const contractsNaming = (contracts: Pick<Contract, 'eventIds'>[], eventId
  *  `pieceIds` or the piece's own `eventIds`), past calls included. */
 export const callsUsingPiece = (piece: Pick<RepertoirePiece, 'id' | 'eventIds'>, events: CalendarEvent[]) =>
   events.filter(e => (e.pieceIds ?? []).includes(piece.id) || (piece.eventIds ?? []).includes(e.id));
+
+/** What the contracts read behind Delete came back with: still reading, a
+ *  count of the contracts that name the call, or a failed read. */
+export type ContractsRead = null | 'failed' | { named: number };
+
+/** Whether Delete may go ahead on a call, and what the form says. Only a read
+ *  that succeeded and found no contract allows it: a failed read, a role that
+ *  cannot read contracts, or a read still running never offers Confirm. */
+export function deleteCallVerdict(gate: 'blocked' | 'wait' | 'open', read: ContractsRead): {
+  say: string; canDelete: boolean; waiting: boolean; failed: boolean;
+} {
+  const cancelInstead = 'Cancel it instead: a cancelled call stays on the contract, and players see that it is off.';
+  if (gate === 'wait' || (gate === 'open' && read === null)) return { say: 'Checking contracts…', canDelete: false, waiting: true, failed: false };
+  if (gate === 'blocked') return { say: `Only someone who can see contracts can delete a call. ${cancelInstead}`, canDelete: false, waiting: false, failed: false };
+  if (read === 'failed' || read === null) return { say: 'Could not check the contracts. Try again.', canDelete: false, waiting: false, failed: true };
+  if (read.named > 0) {
+    return { say: `${read.named} contract${read.named === 1 ? ' names' : 's name'} this call, so it cannot be deleted. ${cancelInstead}`, canDelete: false, waiting: false, failed: false };
+  }
+  return { say: 'No contract names this call.', canDelete: true, waiting: false, failed: false };
+}
+
+type Receipt = NonNullable<CalendarEvent['changeFrom']>;
+
+/** What a call put back on (Cancelled to live) keeps of its receipt
+ *  (`changeFrom`). The cancel is no longer a change to undo, so its `status`
+ *  goes, and Back to normal can never cancel the call again. A date, time or
+ *  room the call was moved from stays, so Back to normal still puts the move
+ *  back. 'clear' when nothing else is left; undefined when there is no
+ *  receipt to touch. */
+export function uncancelledReceipt(
+  cf: Receipt | undefined,
+  live: Pick<CalendarEvent, 'startTime' | 'endTime' | 'location'>,
+): Receipt | 'clear' | undefined {
+  if (!cf) return undefined;
+  const rest: Receipt = { ...cf };
+  delete rest.status;
+  const differs = (k: 'startTime' | 'endTime' | 'location') => k in rest && (rest[k] ?? '') !== (live[k] ?? '');
+  const moved = !!rest.date || !!rest.ensembleIds || !!rest.absorbed?.length
+    || differs('startTime') || differs('endTime') || differs('location');
+  return moved ? rest : 'clear';
+}
+
+/** The urgent post this cancellation made, when the call records it
+ *  (`changeAnnouncementId`) and the post is still up. Nothing else: another
+ *  post about the same call is not this cancellation's to take down. */
+export function cancelPostId(
+  event: Pick<CalendarEvent, 'status' | 'changeAnnouncementId'> | null,
+  posts: { id: string }[],
+): string | undefined {
+  const id = event?.status === 'Cancelled' ? event.changeAnnouncementId : undefined;
+  return id && posts.some(p => p.id === id) ? id : undefined;
+}

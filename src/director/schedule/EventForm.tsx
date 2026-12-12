@@ -22,11 +22,13 @@ import { SENIOR_GRADE, gradeExcusedFromAudience, seniorsExcused } from '../../sh
 import { enableCheckinPatch } from '../../shared/concertCheckin';
 import { studentMatchesQuery } from '../studentSearch';
 import { useAnnouncements } from '../hooks/useAnnouncements';
-import { announceChange, bannersForEvents } from './changeOps';
-import { contractsNaming, formBase, formChanged } from './formGuards';
+import { announceChange } from './changeOps';
+import { cancelPostId, contractsNaming, deleteCallVerdict, formBase, formChanged, uncancelledReceipt, type ContractsRead } from './formGuards';
+import { collection, deleteField, doc, getDocsFromServer, updateDoc } from 'firebase/firestore';
+import { db } from '../firebase';
 import { changeReceipt } from './changePlan';
 import { concertChartFor, chartPieceIds, isPieceChart } from '../../shared/concertRosters';
-import type { CalendarEvent, Ensemble, EventType, EventStatus, SeatingChart, EventEquipment } from '../types';
+import type { CalendarEvent, Contract, Ensemble, EventType, EventStatus, SeatingChart, EventEquipment } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
 import { ChangeNoteEsField } from './ChangeNoteEsField';
@@ -487,8 +489,22 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
       }
       // Personnel orgs (#uncancel): a call put back on drops the note its
       // cancel left (the note it was saved with); a note typed here stays.
-      if (__ORG_PERSONNEL__ && event && event.status === 'Cancelled' && form.status !== 'Cancelled'
-        && (form.changeNote ?? '') === (event.changeNote ?? '')) data.changeNote = '';
+      // Its receipt loses the cancel, keeping any move (uncancelledReceipt),
+      // and the urgent post the cancel made comes down when the box under
+      // Status is left ticked; the call's link to it goes once it is gone.
+      if (__ORG_PERSONNEL__ && event && event.status === 'Cancelled' && form.status !== 'Cancelled') {
+        if ((form.changeNote ?? '') === (event.changeNote ?? '')) data.changeNote = '';
+        const kept = uncancelledReceipt(data.changeFrom ?? event.changeFrom, { ...event, ...data });
+        if (kept === 'clear') data.changeFrom = deleteField() as unknown as CalendarEvent['changeFrom'];
+        else if (kept) data.changeFrom = kept;
+        const post = cancelPostId(event, announcementApi.announcements);
+        if (post && notifyCancel) {
+          try {
+            await whenQueued(announcementApi.deleteAnnouncement(post));
+            data.changeAnnouncementId = deleteField() as unknown as string;
+          } catch { /* the post stays up, and so does the call's link to it */ }
+        }
+      }
       if (repeatDates.length > 0) {
         // Sequential: onSave also syncs piece↔event links, and firing 40 of
         // those at once is how the offline queue ends up interleaving them.
@@ -505,15 +521,14 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
         // form open (basement-latency rule, audit rec #4). bannersForEvents
         // matches by the announcement's own eventId stamp, so later changes
         // and reverts find this banner without a changeAnnouncementId link.
-        void announceChange(announcementApi, form.date, `🚫 ${name}: CANCELLED ${when}`, [event], [name])
+        // Personnel orgs (#uncancel): the call records the post, so putting it
+        // back on takes down this post and no other.
+        if (__ORG_PERSONNEL__) {
+          void announceChange(announcementApi, form.date, `🚫 ${name}: CANCELLED ${when}`, [event], [name])
+            .then(annId => linkCancelPost(event.id, annId))
+            .catch(() => { /* best-effort */ });
+        } else void announceChange(announcementApi, form.date, `🚫 ${name}: CANCELLED ${when}`, [event], [name])
           .catch(() => { /* best-effort */ });
-      }
-      // Personnel orgs (#uncancel): and its urgent post comes down, when the
-      // box under Status is left ticked. Best-effort, like the post itself.
-      if (__ORG_PERSONNEL__ && event && event.status === 'Cancelled' && form.status !== 'Cancelled' && notifyCancel) {
-        for (const a of bannersForEvents(announcementApi.announcements, [event], [], event.date)) {
-          void announcementApi.deleteAnnouncement(a.id).catch(() => { /* best-effort */ });
-        }
       }
       recordActivity(event ? 'schedule.edit' : 'schedule.create', form.title || form.type);
       onClose();
@@ -1466,8 +1481,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               <option value="Cancelled">Cancelled</option>
             </select>
             {(__ORG_PERSONNEL__
-              ? cancellingNow || (!!event && event.status === 'Cancelled' && form.status !== 'Cancelled'
-                && bannersForEvents(announcementApi.announcements, [event], [], event.date).length > 0)
+              ? cancellingNow || (!!event && form.status !== 'Cancelled' && !!cancelPostId(event, announcementApi.announcements))
               : cancellingNow) && (
               <label className="pub-parent-toggle" style={{ marginTop: 8 }}>
                 <input type="checkbox" checked={notifyCancel} onChange={e => setNotifyCancel(e.target.checked)} />
@@ -1541,8 +1555,8 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
  * refused, and Cancel offered instead. A contract is a record and prints its
  * calls; a deleted call would leave it naming nothing, while a cancelled one
  * stays on it and players see that it is off. Own component so the contracts
- * listener runs only once Delete is pressed, and only for a role that reads
- * the paid roster; anyone else is told to cancel if a contract may name it.
+ * are read only once Delete is pressed, and only by a role that reads the
+ * paid roster; anyone else, and any read that fails, gets no Confirm.
  */
 function DeleteCall({ eventId, status, savedCancelled, saving, onDelete, onCancelInstead }: {
   eventId: string; status: string; savedCancelled: boolean; saving: boolean;
@@ -1557,24 +1571,39 @@ function DeleteCallAsk({ eventId, status, savedCancelled, saving, onDelete, onCa
   eventId: string; status: string; savedCancelled: boolean; saving: boolean;
   onDelete: () => void; onCancelInstead: () => void; onKeep: () => void;
 }) {
-  const { contracts, loading } = useContracts();
   const gate = usePersonnelGate();
-  const waiting = gate === 'wait' || (gate === 'open' && loading);
-  const named = gate === 'open' && !loading ? contractsNaming(contracts, eventId).length : 0;
-  const say = waiting ? 'Checking contracts…'
-    : named ? `${named} contract${named === 1 ? ' names' : 's name'} this call, so it cannot be deleted. Cancel it instead: a cancelled call stays on the contract, and players see that it is off.`
-    : gate !== 'open' ? 'If a contract names this call, cancel it instead: a cancelled call stays on the contract, and players see that it is off.'
-    : 'No contract names this call.';
+  // Read here, from the server, rather than through a listener: Delete is
+  // offered only after a read that SUCCEEDED found no contract. A refused or
+  // offline read says so and offers Try again, never Confirm.
+  const [read, setRead] = useState<ContractsRead>(null);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (gate !== 'open' || !db) return;
+    let live = true;
+    getDocsFromServer(collection(db, 'contracts')).then(
+      snap => { if (live) setRead({ named: contractsNaming(snap.docs.map(d => d.data() as Contract), eventId).length }); },
+      () => { if (live) setRead('failed'); },
+    );
+    return () => { live = false; };
+  }, [gate, eventId, tries]);
+  const v = deleteCallVerdict(gate, gate === 'open' && !db ? 'failed' : read);
   return (
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-      <div className="dir-field-hint" role="alert" style={{ flexBasis: '100%', margin: 0 }}>{say}</div>
-      {waiting || named ? null : <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={onDelete} disabled={saving}>Confirm Delete</button>}
+      <div className="dir-field-hint" role="alert" style={{ flexBasis: '100%', margin: 0 }}>{v.say}</div>
+      {v.canDelete ? <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={onDelete} disabled={saving}>Confirm Delete</button> : null}
+      {v.failed ? <button className="dir-btn dir-btn-ghost" onClick={() => { setRead(null); setTries(n => n + 1); }}>Try again</button> : null}
       {status === 'Cancelled'
         ? (savedCancelled ? null : <div className="dir-field-hint" style={{ flexBasis: '100%', margin: 0 }}>Status is now Cancelled. Press Save to keep it.</div>)
-        : waiting ? null : <button className="dir-btn dir-btn-ghost" onClick={onCancelInstead}>Cancel the call instead</button>}
+        : v.waiting ? null : <button className="dir-btn dir-btn-ghost" onClick={onCancelInstead}>Cancel the call instead</button>}
       <button className="dir-btn dir-btn-ghost" onClick={onKeep}>Keep it</button>
     </div>
   );
+}
+
+/** Personnel orgs (#uncancel): the call records the urgent post its cancel
+ *  made, so putting it back on takes down that post and no other. */
+function linkCancelPost(eventId: string, annId: string | undefined) {
+  if (annId && db) void updateDoc(doc(db, 'events', eventId), { changeAnnouncementId: annId }).catch(() => { /* best-effort, like the post */ });
 }
 
 /**
