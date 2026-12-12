@@ -60,7 +60,9 @@ export function MessagesView() {
     const body = encodeURIComponent(
       `Hi ${m.parentName.split(' ')[0]},\n\n\n\n—\nReplying to your ${TOPIC_LABELS[m.topic]} message sent ${fmtWhen(m.submittedAt)}:\n> ${m.message.replace(/\n/g, '\n> ')}`,
     );
-    return `mailto:${m.email}?subject=${subject}&body=${body}`;
+    // The address is the sender's own typing: encoded like the rest, so a
+    // ? or & in it cannot add anything to the reply.
+    return `mailto:${encodeURIComponent(m.email)}?subject=${subject}&body=${body}`;
   }
 
   return (

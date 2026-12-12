@@ -251,7 +251,7 @@ export function PublicSchedule() {
         <div key={o.id} className="pub-conflict-chip">
           <GraduationCap size={14} style={{ verticalAlign: '-2px' }} />{' '}
           {t('sched.lessonOverride', {
-            time: o.startTime && o.endTime ? ` ${formatTime(o.startTime)}–${formatTime(o.endTime)}` : '',
+            time: o.startTime && o.endTime ? ` ${formatTime(o.startTime)} – ${formatTime(o.endTime)}` : '', // formatTimeRange's spacing
             ensemble: ensembleMap[o.ensembleId]?.name ?? t('type.Rehearsal').toLowerCase(),
           })}
         </div>

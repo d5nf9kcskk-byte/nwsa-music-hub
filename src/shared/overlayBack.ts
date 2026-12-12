@@ -80,3 +80,15 @@ export function registerOverlayClose(close: Close): () => void {
     scheduleSync();
   };
 }
+
+/**
+ * Close an editing form, unless it holds changes and the answer to "Discard
+ * changes?" is no (the Event form and the announcement form, both orgs). Back
+ * has already used the form's history entry by then, so keeping the form open
+ * puts one back: a no-op overlay registered and dropped makes `sync` push the
+ * entry again for the form still open (and does nothing when it is still there).
+ */
+export function askToClose(changed: boolean, close: () => void): void {
+  if (!changed || window.confirm('Discard changes?')) close();
+  else registerOverlayClose(() => {})();
+}

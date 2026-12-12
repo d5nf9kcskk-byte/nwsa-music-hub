@@ -386,6 +386,75 @@ const labels = { 'evt-we': 'Wind Ensemble', 'evt-so': 'Symphony Orchestra' };
 // ── back to normal with nothing changed does nothing ──────────────────
 eqDeep(planDayChange(day, { kind: 'backToNormal' }).writes, [], 'an unchanged day has nothing to revert');
 
+// ── putting a cancelled event back on in Edit Event (#uncancel) ───────
+// Both orgs since Dec 2026 (the school's form used to keep "Cancelled" and
+// the cancel's urgent post on an event that was back on). The note the
+// cancel left is cleared with '' (never undefined, which an update drops),
+// the receipt loses only the cancel, and only the post that cancel made, and
+// no other event records, is offered to come down.
+{
+  const { uncancelledReceipt, cancelPostId } = await import('../src/director/schedule/formGuards.ts');
+  const { reconcileChangeNoteEs } = await import('../src/shared/changeNoteEs.ts');
+  /** What the form's Save writes when the status goes back from Cancelled. */
+  const uncancel = (cancelled, edits = {}) => {
+    const form = { ...cancelled, ...edits, status: 'Scheduled' };
+    const data = { ...form, ...changeReceipt(cancelled, form) };
+    if ((form.changeNote ?? '') === (cancelled.changeNote ?? '')) data.changeNote = '';
+    const kept = uncancelledReceipt(data.changeFrom ?? cancelled.changeFrom, { ...cancelled, ...data });
+    if (kept === 'clear') delete data.changeFrom;
+    else if (kept) data.changeFrom = kept;
+    return data;
+  };
+  const cancelled = { ...we, status: 'Cancelled', changeNote: 'Cancelled', ...changeReceipt(we, { status: 'Cancelled' }) };
+  const back = uncancel(cancelled);
+  assert(back.changeNote === '' && !('changeFrom' in back), 'cancel then put back on: the note is cleared with \'\' and the receipt goes');
+  eqDeep(planDayChange([back], { kind: 'backToNormal' }).writes, [], 'nothing is left for Back to normal to undo');
+  assert(uncancel(cancelled, { changeNote: 'Back on: same room' }).changeNote === 'Back on: same room', 'a note typed while putting it back on stays');
+
+  // A move before the cancel survives the un-cancel, and Back to normal
+  // puts the room back without cancelling again.
+  const moved = { ...we, location: 'Recital Hall', changeNote: 'Moved', changeFrom: { status: 'Scheduled', startTime: '13:10', endTime: '14:25', location: 'Band Room' } };
+  const movedCancelled = { ...moved, status: 'Cancelled', changeNote: 'Cancelled', ...changeReceipt(moved, { status: 'Cancelled' }) };
+  const movedBack = uncancel(movedCancelled);
+  assert(movedBack.changeFrom && !('status' in movedBack.changeFrom) && movedBack.changeFrom.location === 'Band Room',
+    'the receipt keeps the room it was moved from and drops only the cancel');
+  const { fields } = revertPlan({ ...movedBack, id: we.id });
+  const restored = { ...movedBack, id: we.id };
+  for (const [k, v] of Object.entries(fields)) { if (v === undefined) delete restored[k]; else restored[k] = v; }
+  eqDeep(restored, we, 'moved, cancelled, put back on, then Back to normal: the original event, Scheduled, byte for byte');
+
+  // A cancel from before receipts existed must not get one now.
+  assert(!('changeFrom' in uncancel({ ...we, status: 'Cancelled', changeNote: 'Cancelled' })),
+    'an old cancel with no receipt is put back on with none (a snapshot of the cancelled state would cancel it again)');
+
+  // The Spanish note goes with the English one (useEvents runs this on every update).
+  const es = reconcileChangeNoteEs({ changeNote: '', changeNoteEs: 'Cancelado' }, { changeNote: 'Cancelled', changeNoteEs: 'Cancelado' });
+  assert('changeNoteEs' in es && es.changeNoteEs === undefined, 'clearing the cancel note clears its Spanish note too');
+
+  const e1 = { id: 'e1', status: 'Cancelled', changeAnnouncementId: 'a1' };
+  const posts = [{ id: 'a1' }];
+  assert(cancelPostId(e1, posts, [e1]) === 'a1' && cancelPostId(e1, posts) === 'a1', 'the post this cancel made is offered');
+  assert(cancelPostId(e1, posts, [e1, { id: 'e2', changeAnnouncementId: 'a1' }]) === undefined,
+    'a post another event also records (a closed day, a swap) is not this event\'s to take down');
+  assert(cancelPostId(e1, [], [e1]) === undefined && cancelPostId({ ...e1, status: 'Scheduled' }, posts) === undefined
+    && cancelPostId({ id: 'e1', status: 'Cancelled' }, posts) === undefined, 'no post up, not cancelled, or none recorded: nothing offered');
+
+  const form = readFileSync(new URL('../src/director/schedule/EventForm.tsx', import.meta.url), 'utf8');
+  const unc = form.slice(form.indexOf("if (event && event.status === 'Cancelled' && form.status !== 'Cancelled') {"));
+  assert(form.includes("if (event && event.status === 'Cancelled' && form.status !== 'Cancelled') {")
+    && !/__ORG_PERSONNEL__ && event && event\.status === 'Cancelled'/.test(form)
+    && /^[^]{0,200}if \(\(form\.changeNote \?\? ''\) === \(event\.changeNote \?\? ''\)\) data\.changeNote = '';/.test(unc)
+    && /const kept = uncancelledReceipt\(data\.changeFrom \?\? event\.changeFrom, \{ \.\.\.event, \.\.\.data \}\);\s*if \(kept === 'clear'\) data\.changeFrom = deleteField\(\)/.test(unc)
+    && /const post = cancelPostId\(event, announcementApi\.announcements, liveEvents\);\s*if \(post && notifyCancel\) \{\s*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(post\)\);\s*data\.changeAnnouncementId = deleteField\(\)/.test(unc),
+    'Edit Event puts a cancelled event back on the same way in every org');
+  assert(/void announceChange\([^;]*\.then\(annId => linkCancelPost\(event\.id, annId\)\)/.test(form)
+    && !/if \(__ORG_PERSONNEL__\) \{\s*void announceChange/.test(form)
+    && /\(cancellingNow \|\| \(!!event && form\.status !== 'Cancelled' && !!cancelPostId\(event, announcementApi\.announcements, liveEvents\)\)\) &&/.test(form),
+    'every org\'s cancel records its post, and putting the event back on offers to take that post down');
+  const useEv = readFileSync(new URL('../src/director/hooks/useEvents.ts', import.meta.url), 'utf8');
+  assert(/data = reconcileChangeNoteEs\(data, events\.find\(x => x\.id === id\)\);/.test(useEv), 'every event update goes through reconcileChangeNoteEs');
+}
+
 // ──────────────────────────────────────────────────────────────────────
 if (failures > 0) {
   console.error(`\nschedule-day-plan selfcheck: ${failures} failure(s)`);

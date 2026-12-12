@@ -12,6 +12,7 @@ import { clearParts, forgetMember, rememberMember, rememberedMember, removalConf
 import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
 import { db, isFirebaseConfigured } from '../firebase';
+import { markClearPending } from '../firestoreCache';
 import { auth } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { directorEmailId, directorRole } from '../hooks/useDirectors';
@@ -466,6 +467,10 @@ export function AuthGate({ children }: Props) {
       )) {
         return; // keep the session; queued writes sync when back online
       }
+      // Set before the clear below, lifted only by a delete the browser
+      // confirms: a copy the clear leaves behind goes at this device's next
+      // boot (rule 5 in firestoreCache.ts).
+      markClearPending();
     }
     // A borrowed device keeps no trace of who signed in here: the once-per-tab
     // sign-in receipt key (recordLogin in useLoginEvents.ts) names the address.

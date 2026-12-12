@@ -49,6 +49,42 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'The screen no longer zooms in when you tap a box, and the bottom menu steps aside while you type.',
     ],
   },
+  // Running time while picking a program (#program-time), in both kinds of build.
+  {
+    id: '2026-12-16-program-time',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-16',
+    title: 'Running time while you pick the music',
+    audience: 'staff' as const,
+    expires: '2026-12-31',
+    bullets: [
+      'Picking pieces in Edit Event now shows the running time of what you picked, counting only the movements you chose.',
+      'A piece with no time in Repertoire is left out of the total, and the line says how many.',
+    ],
+  },
+  // Event and announcement forms (#uncancel, #office-guards), school builds
+  // only: a personnel org had these from #330.
+  ...(__ORG_PERSONNEL__ ? [] : [{
+    id: '2026-12-16-safer-edits',
+    date: '2026-12-16',
+    title: 'Safer edits to events and announcements',
+    audience: 'staff' as const,
+    expires: '2026-12-31',
+    bullets: [
+      'Edit Event and the announcement form ask “Discard changes?” before they close on something you typed: Escape, Back, ×, Cancel or a tap outside.',
+      'Putting a cancelled event back on clears the note the cancel left, and offers to take down the urgent announcement that cancel posted.',
+      'Back to normal still puts back a time, room or date change made before the cancel, and never cancels the event again.',
+    ],
+  }, {
+    id: '2026-12-16-same-dates',
+    date: '2026-12-16',
+    title: 'Lesson dates and times read like the rest of the site',
+    audience: 'public' as const,
+    expires: '2026-12-31',
+    bullets: [
+      'Your lesson dates, the time a test was sent, and a lesson that takes you out of rehearsal now show dates and times the same way as everything else, in English or Spanish.',
+    ],
+  }]),
   // Event cards list their pieces (#event-card-pieces), in both kinds of build.
   {
     id: '2026-12-11-card-pieces-2',

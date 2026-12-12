@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from 'react';
 import { Search, Plus, Check, ChevronUp, ChevronDown, X, ListMusic, GripVertical } from 'lucide-react';
 import { useRepertoire } from '../hooks/useRepertoire';
-import { pieceEnsembleIds } from '../utils';
+import { pieceEnsembleIds, programTimeLine } from '../utils';
 import { MovementOrder, OrderNumber } from './MovementOrder';
 import type { Ensemble } from '../types';
 
@@ -82,6 +82,7 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
   // Selected pieces resolved in program order — with any live drag applied —
   // (skip any that were deleted).
   const selected = pendingOrder().map(id => piecesById[id]).filter(Boolean);
+  const timeLine = programTimeLine({ pieceMovements: movementSel }, selected);
 
   function toggle(id: string) {
     const removing = value.includes(id);
@@ -335,6 +336,11 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
               </div>
             );
           })}
+          {timeLine && (
+            <div className="dir-field-hint" role="status" style={{ margin: 0, padding: '6px 10px 8px', borderTop: '1px solid var(--dir-piece-line)' }}>
+              {timeLine}
+            </div>
+          )}
         </div>
       )}
 

@@ -1,7 +1,7 @@
 import { initializeApp, onLog } from 'firebase/app';
 import type { AppCheck } from 'firebase/app-check';
 import { collection, initializeFirestore, limit, memoryLocalCache, onSnapshot, persistentLocalCache, persistentMultipleTabManager, query } from 'firebase/firestore';
-import { armNoPersistFallback, isQueueLatch, STUCK_CACHE_MS, storageArea, stuckCacheVerdict, wantsPersistence } from './firestoreCache';
+import { armNoPersistFallback, isQueueLatch, retryClearAtBoot, STUCK_CACHE_MS, storageArea, stuckCacheVerdict, wantsPersistence } from './firestoreCache';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -115,6 +115,11 @@ export const db = app ? initializeFirestore(app, {
     ? persistentLocalCache({ tabManager: persistentMultipleTabManager() })
     : memoryLocalCache(),
 }) : null;
+
+// Rule 5: a saved copy sign-out could not delete goes at the next boot of a
+// device that is no longer a staff device. Outside the SDK, so a tab still
+// holding the database cannot hold up this page's reads.
+if (db) retryClearAtBoot(storageArea('localStorage'), typeof indexedDB === 'undefined' ? null : indexedDB, app?.options.projectId);
 
 // Rule 3: a latched queue is permanent for this page, so reload once into the
 // memory cache. The SDK's own log line is the only signal it gives.

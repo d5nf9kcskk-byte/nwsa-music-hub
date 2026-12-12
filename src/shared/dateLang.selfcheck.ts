@@ -113,6 +113,25 @@ for (const f of [...walk(join(root, 'public')), ...walk(join(root, 'shared'))].f
 }
 check('every { date: … } param uses an inline helper', offenders.length === 0, offenders.join(', '));
 
+console.log('5b. the shared public screens format dates and times through dates.ts (#one-style)');
+{
+  const pub = (f: string) => readFileSync(join(root, f), 'utf8');
+  const lessons = pub('public/components/LessonTimes.tsx');
+  check('lesson dates are the site\'s short date', /const day = lesson\.date \? fmtShortDate\(lesson\.date\) : '';/.test(lessons));
+  check('a sent test\'s time is the site\'s time', /formatTime\(new Date\(doneAt\)\.toTimeString\(\)\.slice\(0, 5\)\)/.test(pub('public/components/QuizForm.tsx')));
+  check('a lesson that takes you out of rehearsal spaces its time range as formatTimeRange does',
+    /` \$\{formatTime\(o\.startTime\)\} – \$\{formatTime\(o\.endTime\)\}`/.test(pub('public/PublicSchedule.tsx'))
+    && !/formatTime\(o\.startTime\)\}–/.test(pub('public/PublicSchedule.tsx')));
+  // The device's own locale (undefined / []) is never the page's language.
+  const raw: string[] = [];
+  for (const f of [...walk(join(root, 'public')), ...walk(join(root, 'shared'))].filter(f => !f.endsWith('.selfcheck.ts'))) {
+    readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+      if (/toLocale(Date|Time)?String\((undefined|\[\])/.test(line)) raw.push(`${f.slice(root.length)}:${i + 1}`);
+    });
+  }
+  check('no date or time in the device\'s own locale', raw.length === 0, raw.join(', '));
+}
+
 console.log('6. a personnel org is English only: no switch, and a stored ES is ignored');
 {
   const g = globalThis as Record<string, unknown>;

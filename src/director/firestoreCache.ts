@@ -25,6 +25,9 @@
  *    costs a staff member one reload rather than the session. Never twice:
  *    a second latch in memory mode is not an IndexedDB problem, and a reload
  *    loop is worse than an error.
+ *
+ * Rules 4 (a silent hang) and 5 (a saved copy sign-out could not delete) are
+ * further down, beside their code.
  */
 
 /** localStorage: set on an allowlisted sign-in, removed on sign-out. */
@@ -48,6 +51,59 @@ export function wantsPersistence(local: Store | null, session: Store | null): bo
     return local?.getItem(STAFF_DEVICE_KEY) === '1'
       && session !== null
       && session.getItem(NO_PERSIST_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Rule 5 (Dec 2026): a saved copy that sign-out could not delete is deleted at
+ * the next boot. The browser refuses the delete while another Hub tab holds
+ * the database, and after sign-out the device boots memory-only, so nothing
+ * else would ever remove that copy of grades and contacts. Sign-out sets this
+ * mark BEFORE it clears; only a delete the browser confirms lifts it.
+ */
+export const CLEAR_PENDING_KEY = 'hub.cacheClearPending';
+
+export function markClearPending(): void {
+  try { storageArea('localStorage')?.setItem(CLEAR_PENDING_KEY, '1'); } catch { /* private mode */ }
+}
+
+/** The boot deletes the copy only on a device that is NOT a staff device: a
+ *  staff device's cache is its offline roll (#37) and is never purged at boot,
+ *  mark or no mark. Any storage error means no. */
+export function clearPendingAtBoot(local: Store | null): boolean {
+  try {
+    return local?.getItem(CLEAR_PENDING_KEY) === '1' && local.getItem(STAFF_DEVICE_KEY) !== '1';
+  } catch {
+    return false;
+  }
+}
+
+/** The SDK's own name for the default app's saved copy
+ *  (`indexedDbStoragePrefix` + "main"); the self-check reads it back out of
+ *  the installed SDK, so an upgrade that renames it fails there. */
+export const firestoreDbName = (projectId: string) => `firestore/[DEFAULT]/${projectId}/main`;
+
+/**
+ * Delete the saved copy at boot when `clearPendingAtBoot` says so. Straight
+ * through `indexedDB`, never the SDK's `clearIndexedDbPersistence`: that one
+ * runs on Firestore's own queue and does not answer while another tab blocks
+ * it, so every read on the page would wait behind it. Here a blocked or
+ * failed delete keeps the mark for the next boot, and a delete that goes
+ * through (now, or once the other tab lets go) lifts it. True when a delete
+ * was asked for.
+ */
+export function retryClearAtBoot(
+  local: Store | null,
+  idb: Pick<IDBFactory, 'deleteDatabase'> | null | undefined,
+  projectId: string | undefined,
+): boolean {
+  if (!idb || !projectId || !clearPendingAtBoot(local)) return false;
+  try {
+    const req = idb.deleteDatabase(firestoreDbName(projectId));
+    req.onsuccess = () => { try { local?.removeItem(CLEAR_PENDING_KEY); } catch { /* kept for the next boot */ } };
+    return true;
   } catch {
     return false;
   }

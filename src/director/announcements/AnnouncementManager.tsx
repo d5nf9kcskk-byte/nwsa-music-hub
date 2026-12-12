@@ -20,6 +20,8 @@ import { whenQueued } from '../writeStatus';
 import { useCurrentDirector } from '../currentDirector';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
 import { backdropClose } from '../../shared/backdropClose';
+import { askToClose } from '../../shared/overlayBack';
+import { formChanged } from '../schedule/formGuards';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -289,7 +291,7 @@ interface FormProps {
 function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive, onRestore, onBack, onClose, asTab }: FormProps) {
   // Drawer mode only — asTab renders as ordinary page content, not an
   // overlay, so there's no back-gesture-closes-overlay behavior to wire up.
-  const panelRef = useModalA11y<HTMLDivElement>(onBack, !asTab, { closeOnBack: true });
+  // (Set up below, once `leave` exists: every way out asks first.)
   const [title, setTitle] = useState(announcement?.title ?? '');
   const [body, setBody] = useState(announcement?.body ?? '');
   const [ensembleId, setEnsembleId] = useState<string | null>(announcement?.ensembleId ?? null);
@@ -345,6 +347,14 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
   const scheduledPreview = publishAtValue();
   const nowTick = useMinuteTick();
   const isScheduling = !!scheduledPreview && scheduledPreview > nowTick;
+
+  // What the form holds now, against what it opened with. Escape, Back, ×, a
+  // tap outside and the footer's Back go through `leave`; Post, Delete and
+  // Archive close without asking.
+  const fields = { title, body, ensembleId, pinned, links, images, files, priority, expiresOn, publishAt: scheduledPreview };
+  const [opened] = useState(fields);
+  const leave = (go: () => void) => askToClose(formChanged(fields, opened), go);
+  const panelRef = useModalA11y<HTMLDivElement>(() => leave(onBack), !asTab, { closeOnBack: true });
 
   async function handleSave() {
     if (!title.trim()) return;
@@ -605,7 +615,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onBack}>Back</button>
+          <button className="dir-btn dir-btn-ghost" onClick={() => leave(onBack)}>Back</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !title.trim()}>
             {saving ? 'Saving…' : isScheduling ? 'Schedule' : 'Post'}
           </button>
@@ -617,7 +627,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
     return (
       <div className="dir-tab-page">
         <div className="dir-sc-panel-head">
-          <button className="dir-drawer-back" onClick={onBack}><ChevronLeft size={18} /> Back</button>
+          <button className="dir-drawer-back" onClick={() => leave(onBack)}><ChevronLeft size={18} /> Back</button>
           <div className="dir-sc-student">
             <div className="dir-sc-student-name">{announcement ? 'Edit Announcement' : 'New Announcement'}</div>
           </div>
@@ -628,13 +638,13 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
   }
 
   return (
-    <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay" {...backdropClose(() => leave(onClose))}>
       <div className="dir-drawer" role="dialog" aria-modal="true" aria-label={announcement ? 'Edit Announcement' : 'New Announcement'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
-          <button className="dir-drawer-back" onClick={onBack}><ChevronLeft size={18} /> Back</button>
+          <button className="dir-drawer-back" onClick={() => leave(onBack)}><ChevronLeft size={18} /> Back</button>
           <span className="dir-drawer-title">{announcement ? 'Edit Announcement' : 'New Announcement'}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         {formInner}
       </div>
