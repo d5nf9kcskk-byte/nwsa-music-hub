@@ -220,6 +220,27 @@ pins.push(
   ['Hrn. 2', [me('Horn', 2)], [me('English Horn'), me('Horn', 1)]],
   ['Bsns. 1', [me('Bassoon', 1)], [me('Bass', 1)]],
   ['Cbn. 3', [me('Bassoon', 3, 'Contrabassoon')], [me('Bassoon', 3)]],
+  // A short kind word joins too: no kind left bare to hand the book to the plain instrument.
+  ['Pic. Fl.', [me('Piccolo'), me('Flute', 3, 'Piccolo')], [me('Flute', 1), me('Flute', 2)]],
+  ['Pic. Tpt.', [me('Piccolo Trumpet')], [me('Trumpet', 1)]],
+  ['Bs. Cl.', [me('Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1)]],
+  ['Alt. Sax', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 2, 'Tenor Saxophone'), me('Saxophone', 1)]],
+  ['Alt. Fl.', [me('Alto Flute')], [me('Flute', 1)]],
+  ['Alt Fl.', [me('Alto Flute')], [me('Flute', 1)]],
+  ['Alt. Cl.', [me('Alto Clarinet')], [me('Clarinet', 1)]],
+  ['Bass Dr.', [me('Percussion', 2, 'Bass Drum')], [me('Bass', 1), me('Double Bass', 1), me('Bass', 1, 'Bass')]],
+  ['Sn. Dr.', [me('Percussion', 1, 'Snare Drum')], [me('Bass', 1)]],
+  ['Cym.', [me('Percussion', 3, 'Cymbals')], [me('Violin I', 1)]],
+  ['Tba.', [me('Tuba')], [me('Trombone', 1)]],
+  // Kinds listed beside a saxophone are saxophones too.
+  ['Alto/Tenor Sax', [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone')], [me('Saxophone', 4, 'Baritone Saxophone'), me('Alto Flute')]],
+  ['Alto & Tenor Sax', [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone')], [me('Saxophone', 4, 'Baritone Saxophone')]],
+  ['Sax Alto & Tenor', [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone')], [me('Saxophone', 4, 'Baritone Saxophone')]],
+  ['Alto/Tenor/Bari Sax', [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone'), me('Saxophone', 4, 'Baritone Saxophone')], [me('Clarinet', 1)]],
+  // An unnumbered book's bracket keeps its own number: only that chair plays the bracket.
+  ['Tuba (Tbn. 3)', [me('Tuba'), me('Trombone', 3)], [me('Trombone', 1), me('Trombone', 2)]],
+  ['Cbsn. (Bsn. 3)', [me('Contrabassoon'), me('Bassoon', 3)], [me('Bassoon', 2), me('Bassoon', 1)]],
+  ['Timpani (Perc. 2)', [me('Timpani'), me('Percussion', 2)], [me('Percussion', 1)]],
   ['Vc. Cb.', [me('Cello', 1), me('Bass', 1)], [me('Viola', 1)]],
   ['Clarinet, Bass in Bb', [me('Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1)]],
   // Only a kind that ends the name: these are two instruments each.

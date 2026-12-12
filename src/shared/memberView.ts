@@ -237,8 +237,8 @@ const SHORT: Record<string, string> = {
   fl: 'flute', ob: 'oboe', cl: 'clarinet', clar: 'clarinet', bsn: 'bassoon', cbsn: 'contrabassoon', cbn: 'contrabassoon', sax: 'saxophone',
   hn: 'horn', hrn: 'horn', tpt: 'trumpet', trp: 'trumpet', trpt: 'trumpet', tbn: 'trombone', trb: 'trombone', trbn: 'trombone', tromb: 'trombone',
   perc: 'percussion', timp: 'timpani', tymp: 'timpani', glock: 'glockenspiel', xyl: 'xylophone', xylo: 'xylophone', vib: 'vibraphone', vibe: 'vibraphone',
-  hp: 'harp', kbd: 'keyboard', pno: 'piano', cel: 'celesta',
-  eng: 'english', picc: 'piccolo', bari: 'baritone', sop: 'soprano', ten: 'tenor',
+  cym: 'cymbal', dr: 'drum', sn: 'snare', tba: 'tuba', hp: 'harp', kbd: 'keyboard', pno: 'piano', cel: 'celesta',
+  eng: 'english', picc: 'piccolo', pic: 'piccolo', alt: 'alto', bs: 'bass', bari: 'baritone', sop: 'soprano', ten: 'tenor',
 };
 /** A kind written after the instrument ("Cl. Bass", "Clarinet, Bass", "Fl.
  *  Alto", "Sax Alto") is read before it, so a bass clarinet book never reaches
@@ -256,7 +256,7 @@ function kindAfterRe(): RegExp {
 /** Words, as written, that say which kind of the next instrument: a full stop
  *  after one joins the two ("Picc. Tpt.", "Eng. Hn.", "Bass. Cl."). After any
  *  other word a full stop parts two names ("Tbn. Tuba" is both players'). */
-const KIND = /^(?:picc(?:olo)?|alto|ten(?:or)?|eng(?:lish)?|bass|bari(?:tone)?|sop(?:rano)?)$/;
+const KIND = /^(?:pic|picc(?:olo)?|alt|alto|ten(?:or)?|eng(?:lish)?|bs|bass|bari(?:tone)?|sop(?:rano)?|sn|snare)$/;
 /** A label or seat as the matcher reads it: its words, its numbers, its text
  *  for `namesInstrument` (a number, a key or any mark but a space becomes " / ";
  *  a double bass is a bass, as "Electric Bass" and "Basses" are; a celesta and
@@ -292,18 +292,21 @@ function readLabel(s: string): { words: string[]; nums: string[]; text: string; 
     // So is each saxophone, whatever its kind ("Alto", "Bari", "C Melody"): it
     // never reaches a tenor player in a "Saxophone" section. "saxo", never
     // "sax": "A. Sax." would end in it.
-    .replace(/\b([a-z]+) saxophone\b/g, '$1saxo');
+    .replace(/\b([a-z]+) saxophone\b/g, '$1saxo')
+    // A kind listed beside a saxophone is one too: "Alto/Tenor Sax", "Sax Alto & Tenor".
+    .replace(/\b(alto|tenor|soprano|baritone)(?=(?:(?:\s*\/\s*)+(?:alto|tenor|soprano|baritone))*(?:\s*\/\s*)+[a-z]+saxo\b)/g, '$1saxo')
+    .replace(/saxo(?:(?:\s*\/\s*)+(?:alto|tenor|soprano|baritone)\b)+/g, m => m.replace(/\b(alto|tenor|soprano|baritone)\b/g, '$1saxo'));
   return { words, nums: words.filter(w => /^\d+$/.test(w)), text, names: text.split('/').map(x => x.trim()).filter(Boolean) };
 }
+type Label = ReturnType<typeof readLabel>;
 export function partIsMine(
   part: { label: string; role?: string },
   me: { section?: string; instrument?: string; seat?: number },
 ): boolean {
   if (part.role === 'score') return false;
+  const brackets = /\([^)]*\)|\[[^\]]*\]/g;
   const whole = readLabel(part.label);
-  const outside = readLabel(part.label.replace(/\([^)]*\)|\[[^\]]*\]/g, ' / '));
-  // Numbered: the chair, its brackets only what it doubles. Unnumbered: all of it.
-  const label = outside.nums.length ? outside : { ...whole, nums: [] };
+  const outside = readLabel(part.label.replace(brackets, ' / '));
   const section = readLabel(me.section || ''), instrument = readLabel(me.instrument || '');
   // A soloist's book is not the section's: "Solo Violin" goes only to a
   // player whose section or instrument says solo (or soloist).
@@ -311,13 +314,19 @@ export function partIsMine(
   if (solo(whole.words) && !solo([...section.words, ...instrument.words])) return false;
   const mine = [...section.names, ...instrument.names];
   // A sax part that names no kind ("Sax", "Saxophone") is every saxophonist's.
-  const anySax = label.names.includes('saxophone') && mine.some(n => /saxo(?:phone)?$/.test(n));
-  if (!anySax && !mine.some(n => namesInstrument(label.text, n) || label.names.some(l => namesInstrument(n, l)))) return false;
-  if (!label.nums.length) return true;
+  const named = (l: Label) => (l.names.includes('saxophone') && mine.some(n => /saxo(?:phone)?$/.test(n)))
+    || mine.some(n => namesInstrument(l.text, n) || l.names.some(x => namesInstrument(n, x)));
   // "Horn 3-4" names two seats; any one of them is enough.
   const sectionNums = me.section ? section.nums : instrument.nums;
-  if (sectionNums.length) return sectionNums.some(n => label.nums.includes(n));
-  return me.seat != null && label.nums.includes(String(me.seat));
+  const seated = (nums: string[]) => !nums.length
+    || (sectionNums.length ? sectionNums.some(n => nums.includes(n)) : me.seat != null && nums.includes(String(me.seat)));
+  // Numbered: the chair, its brackets only what it doubles.
+  if (outside.nums.length) return named(outside) && seated(outside.nums);
+  // Unnumbered: all of it, a bracket's number held to the names beside it
+  // ("Tuba (Tbn. 3)" is the tuba's and the third trombone's).
+  if (named(outside)) return true;
+  const inside = readLabel((part.label.match(brackets) ?? []).join(' / '));
+  return named(inside) && seated(inside.nums);
 }
 
 /** A player's chair on one concert only (#concert-chair; Grant, 2026-12-11):
