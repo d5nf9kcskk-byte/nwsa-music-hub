@@ -1501,6 +1501,26 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   piece on no called concert, by the roster seat. No call, no part: there is
   no roster-seat fallback. `servePart` reads `concertPersonnel` for the
   called services only (`getAll`).
+  **Every program piece has a row in My parts** (#324, Dec 2026).
+  `pieceState()` in `member/playerPage.ts` is the one answer: parts (from
+  `pieceParts`), "Parts not posted yet" (no file with role `part`; a score
+  alone is not posted), or "No part for your chair" with a link to Messages.
+  Never "tacet". The Program card's chips and the staff card's Parts tab use
+  the same answer. A piece's notes for players show under it, two lines then
+  More. The contract card's pay breakdown is the staff `CompensationTable`
+  with `player`, drawn from the `memberHome` projection alone (pinned field by
+  field in `contractSheet.selfcheck.tsx`); there "Total" vs "Estimated total"
+  is `isFlatFee()`. Without `player` (the printed agreement, the staff sheet)
+  the table's words never change: it is the signed document, pinned byte for
+  byte. Messages shows a chat for every section in `playerSections()` (roster
+  section, concert-only chair, doubling seats on live calls). Pinned in
+  `playerPage.selfcheck.ts`.
+  **Search on a personnel build** also reads event notes, dress, venue
+  address, call time and announcement text; an announcement hit opens
+  `/announcements#ann-<id>` (#326). Every change in the shared
+  `SearchOverlay.tsx` / `PubAnnouncements.tsx` is an `__ORG_PERSONNEL__`
+  ternary or gated spread, so the school's dist is byte-identical. Pinned in
+  `playerPage.selfcheck.ts`.
 - **Parts open in the in-app reader, and a part a player has opened stays on
   the device until sign-out** (#parts-reader). `member/PartReader.tsx`
   (pdf.js legacy, tap thirds / swipe / arrow keys, wake lock taken while open
@@ -1806,6 +1826,9 @@ link itself is steps 3 and 4 below; step 5 is not built.
   row is never touched. Never log the sheet id or a cell (the sheet holds
   pay). `firestore.aiso.rules` is GENERATED: after any `firestore.rules`
   change run `node scripts/gate-rules.mjs`, or AISO deploys the old rules.
+  The sheet-link help names the account to share the sheet with from org
+  config `sheetShareWith` (AISO: its functions runtime account), with a Copy
+  button. Pinned in `concertRoster.selfcheck.ts`.
 - **Step 4, two-way: one document shown two ways** (Nov 2026, Grant: "all
   things, and immediately"). `planSheetSync()` is a THREE-WAY comparison per
   cell: the sheet, the Hub, and `base` (what both held after the last pass,
@@ -1921,6 +1944,16 @@ link itself is steps 3 and 4 below; step 5 is not built.
   shown with a Remove. `memberPart` reads `partAllowed()`, so deploy the
   personnel functions with the site or a player given a chair is refused the
   file the page lists.
+  **A part change saves ONE chair** (#326): `savePartHolder(eventId, {
+  pieceId, label, ids, usualIds })` in `useConcertPersonnel.ts` reads the
+  stored record in a transaction and replaces only that entry
+  (`applyPartChange` in `partAssignment.ts`), so two editors keep both
+  changes. `savePartChange` is the policy: only a device that says it is
+  offline queues a merge from the screen; online, any failure or no answer in
+  `PART_SAVE_MS` (10 s) is refused with `PART_NOT_SAVED` and never followed
+  by the whole-list write. Pinned in `partAssignment.selfcheck.ts` §8 and §8b
+  and the pay-tier emulator check (a create on a concert with no record yet
+  included).
 - **A section's principal is per concert** (#section-principal, Grant
   2026-12-08): `concertPersonnel.principals` (`{ section, personnelId }`, one
   per section), ticked on the player's card. Not the roster
@@ -1935,6 +1968,55 @@ link itself is steps 3 and 4 below; step 5 is not built.
   Pinned in `passwordSetup.selfcheck.ts` and
   `member-sign-in.emulator-proof.mjs`. Rehearsals carry no mark, so the player page reads seats from concerts
   only. The roster's own seat is never written. The sheet is not told.
+- **A chair for one concert only** (#concert-chair, #320, Dec 2026).
+  `concertPersonnel.chairs` (`{ personnelId, section, seat? }`) seats a
+  roster player in a section and chair on that concert only; the roster's own
+  section and seat are never written. `withConcertChairs()` in
+  `src/shared/memberView.ts` is the ONE reader, applied before
+  `withPrincipals()` by the Personnel screen, `memberView()` (memberHome,
+  servePart) and `sheetPush.ts`. The sheet IS told (unlike principals): its
+  tab shows the concert chair, and a Section or Seat edit on such a row moves
+  the chair, not the roster. With a concert chair set, the player card's
+  Section and Chair edit that chair, labelled "on this concert".
+  Rules: each element a write ADDS to `chairs` or `principals` is checked
+  (`seatListOk`, exact keys, bounded strings, `seat` int), one at a time or
+  copied from the concert named in `copiedFrom`, because checking every
+  element blows the 1000-expression limit. The write rule tests the role as a
+  ternary (`isStaff() ? (...) : false`), never as the first term of an `&&`:
+  after a refused role, `&&` terms still count toward the budget and a
+  player's write ended at the step limit instead of a plain refusal. Pinned in
+  `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts`,
+  `personnel-rules.emulator-check.mjs`, `member-sign-in.emulator-proof.mjs`
+  and `sheet-push.emulator-proof.mjs` 5c.
+- **Copy from last concert** copies sections, chairs needed, principals,
+  concert chairs and part assignments for pieces on the new program
+  (`copiedSetup()` in `concertRoster.ts`), never contracts, said-yes or
+  payments. It writes `copiedFrom`, which is what lets the rules accept many
+  seats in one write.
+- **Reports** (#320): the day-of call list (`dayOfCalls()`, asks
+  `calledIds()` given the events) and the 1099 file (`form1099Csv()` in
+  `personnelCsv.ts`: payments by `paidOn` year, Owners and Admins only, no tax
+  number, which the Hub never holds).
+- **Roll taken on a personnel service** is the school's `rollTaken` receipt,
+  stamped for every ensemble on the call, or `_call` (`ROLL_CALL_KEY`) for a
+  call with none (`withRollStamp()` in `personnelOrder.ts`). The stamp is
+  `at`, `by`, `byRole` only, never an absent count: players read events on
+  AISO. Finish roll is `runsTheOffice()` only, since Personnel cannot write
+  events.
+- **Saved venues** are `locations` docs with an optional `address`; no rules
+  change.
+- **Replace a part** goes through the personnel function `replacePart`
+  (`functions/src/partReplace.ts`): staff only, the path must already be a
+  part on the card, PDF only, at most `MAX_PART_BYTES`, an oversized
+  `content-length` refused before reading, a claim on the part (`entryLock`,
+  `part__<hash>`) while it saves the file and sets the card's `sha256`, on
+  `capped` instances. `ReplacePart` and `SavedVenues` are lazy and null on the
+  school build. Storage keeps no client writes under `members/parts/`.
+- **Personnel on a phone**: below 600px the tools, tiles and sheet link fold
+  behind one Tools button (a sheet with a sync problem stays shown), and the
+  filters scroll in one row. Section cards, rows, the player card body and the
+  concert picker use `minmax(0, 1fr)` columns, so nothing slides sideways at
+  320px.
 - `personnel/fixtureWrites.ts` makes the fixture build's edits stick in
   memory. It lives in the screen's chunk ON PURPOSE: the shared paid-roster
   hooks are also in the school's bundle (staff search), and putting it there
