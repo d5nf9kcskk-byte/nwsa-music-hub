@@ -105,10 +105,24 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'Edit Event asks “Discard changes?” before it closes on something you typed.',
       'A call a contract names cannot be deleted. Cancel it instead: it stays on the contract and players see it is off.',
-      'Putting a cancelled call back on clears the note the cancel left, and takes down its urgent post unless you untick the box.',
+      'Putting a cancelled call back on clears the note the cancel left, and takes down the urgent post that cancel made unless you untick the box.',
       'Every call has a Title, and the Notes box says players read it. Part books and the seating roster are gone from the form.',
       'A piece on any call cannot be deleted until it is taken off those programs. Pieces take no new part links: parts go in Posted parts, each player their own.',
       'A posted part opens in the Hub’s own reader, and the License line shows who checked the parts.',
+    ],
+  }] : []),
+  // The player's page (Dec 2026). Personnel orgs only, folded out of school
+  // builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-next-call-details',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Your next call, in full',
+    audience: 'public' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'The Next call card on your page has a Details link to the call’s own page: the times, the venue and the program.',
+      'The menu on your page waits for your details, then shows in one go.',
     ],
   }] : []),
   // Office tools (Dec 2026). Personnel orgs only, folded out of school builds

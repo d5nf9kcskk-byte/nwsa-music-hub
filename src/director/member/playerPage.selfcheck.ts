@@ -915,5 +915,62 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'each post carries the id the search lands on, on a personnel org only');
 }
 
+// ── The menu waits for memberHome, never for a listener; the Next call card
+// links to the call's own page in the app; the staff Player view's bar leaves
+// the tab order under the reader ──
+{
+  const sheet = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+  check(/const menuReady = !!view \|\| !!error;/.test(app)
+    && /if \(!url \|\| !user\) \{ if \(!gone\) setError\('Your details did not load\. Try again in a moment\.'\); return; \}/.test(app)
+    && !/if \(!url \|\| !user\) return;/.test(app)
+    && /<nav ref=\{navRef\} className="dir-member-nav no-print" aria-label="On this page" aria-busy=\{!menuReady\}>/.test(app)
+    && /\.dir-member-nav\[aria-busy="true"\] > \* \{ visibility: hidden; \}/.test(sheet)
+    && !/from the first render,\s*\/\/ so the strip does not jump/.test(app),
+    'the menu strip keeps its height with its entries hidden until memberHome answers or fails, and memberHome with nowhere to ask fails rather than waits');
+  const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link></p>}');
+  check(/import \{ Link \} from 'react-router';/.test(app)
+    && details > app.indexOf('<p className="dir-member-hero-title">')
+    && details < app.indexOf('aria-label="After that"')
+    // No calendar download on the player page: a blob download is what a
+    // Home Screen app on iPhone cannot hand back (#parts-reader).
+    && !/AddToCalendar/.test(app) && !/pub-atc/.test(sheet),
+    'the Next call card links to the call\'s own page through the router, and the player page offers no calendar download');
+  const musician = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
+  check(/<div className="no-print dir-musician-bar" /.test(musician) && /:root:has\(\.dir-part-reader\) \.dir-musician-bar \{ visibility: hidden; \}/.test(sheet),
+    'the Player view\'s bar leaves the tab order while a part is open');
+}
+
+// ── The members' pages on a personnel build: one orchestra's words, no
+// school gesture jokes, one Add to my calendar on an event page. Each is a
+// ternary on an existing child or expression, so the school's build is
+// unchanged ──
+{
+  const pub = (f: string) => readFileSync(new URL(`../../public/${f}`, import.meta.url), 'utf8');
+  const look = readFileSync(new URL('../../shared/personnelLook.css', import.meta.url), 'utf8');
+  check(/\{__ORG_PERSONNEL__ \? null : !cancelled && \(\s*<>\s*<div className="pub-event-actionbar-spacer/.test(pub('PublicEvent.tsx'))
+    && !/pub-event-actionbar/.test(look),
+    'a personnel event page has no floating bar: the day sheet holds the one Add to my calendar and the labelled call time');
+  check(/\{__ORG_PERSONNEL__ && orderedEnsembles\.length === 1 \? 'Our ensemble' : t\('home\.ourEnsembles'\)\}/.test(pub('PublicHome.tsx')),
+    'Home says "Our ensemble" to an orchestra with one');
+  const ann = pub('PublicAnnouncements.tsx');
+  // A gated spread, not allLabel={... : undefined}: the school build would
+  // carry allLabel:void 0 and stop being byte-identical.
+  check(/<PubEnsembleSelect ensembles=\{orderedEns\} value=\{filter\} onChange=\{setFilter\} [^>]*\{\.\.\.\(__ORG_PERSONNEL__ \? \{ allLabel: 'All posts' \} : \{\}\)\} \/>/.test(ann)
+    && (ann.match(/<PubEnsembleSelect /g) ?? []).length === 1
+    && /onClick=\{__ORG_PERSONNEL__ \? undefined : onMegaTap\}/.test(ann),
+    'the announcements filter starts with "All posts" on a personnel build, and its title has no tap joke');
+  check(/const mono = __ORG_PERSONNEL__ \? '' : ensembleMonogram\(ensemble\?\.name\);/.test(pub('components/EventChip.tsx')),
+    'a personnel build\'s event chip carries no ensemble monogram');
+  check(/\{__ORG_PERSONNEL__ \? null : <div className="dir-sc-intro">/.test(readFileSync(new URL('../ensembles/EnsemblesView.tsx', import.meta.url), 'utf8')),
+    'Ensembles on a personnel build has one intro (the page\'s own description), not two');
+  check(/:is\([^)]*\.pub-ev-ens-link\) \{\s*min-height: 44px;\s*\}\s*\.pub-ev-ens-link \{ display: inline-flex; align-items: center; \}/.test(look)
+    && look.indexOf('.pub-ev-ens-link') > look.indexOf('@media screen and (pointer: coarse)'),
+    'an event card\'s ensemble link is 44px tall on a touch screen');
+  const whimsy = readFileSync(new URL('../../shared/whimsy.ts', import.meta.url), 'utf8');
+  const gags = ['tempoLine', 'emptyDayHoldLine', 'ensembleMoodLine', 'daCapoTodayLine', 'fermataHoldLine', 'codaFoundLine', 'alreadyFfLine']
+    .filter(n => !new RegExp(`export function ${n}\\([^)]*\\): string \\{\\n  if \\(__ORG_PERSONNEL__\\) return '';`).test(whimsy));
+  check(gags.length === 0, `the hidden gesture jokes return nothing on a personnel build (still joking: ${gags.join(', ')})`);
+}
+
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');
