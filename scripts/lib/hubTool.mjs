@@ -96,6 +96,7 @@ export async function loadAppModules() {
               'export const db = null;',
               'const no = () => { throw new Error("client Firestore is not available in a Hub tool"); };',
               'export const collection = no, addDoc = no, doc = no, getDoc = no, setDoc = no, updateDoc = no;',
+              'export const getDocs = no, query = no, runTransaction = no, where = no;',
             ].join('\n'),
             shortCircuit: true,
           };
@@ -203,7 +204,8 @@ function adminStore(db, FieldValue) {
       const ref = db.collection(w.collection).doc(w.id);
       if (w.op === 'create') return ref.create(w.data); // fails if the id exists
       if (w.op === 'set') return ref.set(w.data);
-      if (w.op === 'update') return ref.update(encode(w.data));
+      // An update that names `updateTime` applies only if the doc is unchanged since that read.
+      if (w.op === 'update') return w.updateTime ? ref.update(encode(w.data), { lastUpdateTime: w.updateTime }) : ref.update(encode(w.data));
       if (w.op === 'delete') return ref.delete();
       throw new Error(`unknown write ${w.op}`);
     },
@@ -262,6 +264,28 @@ function restStore(projectId) {
 }
 
 // ── Plans ────────────────────────────────────────────────────────────────
+
+/**
+ * Every post a Hub tool deletes comes down through here, as every post the
+ * app deletes goes through deleteAnnouncement (#uncancel): the delete, then
+ * each alert about it the relay has not sent is withdrawn (`relayWithdrawal`,
+ * the app's own rule). The update carries the time the read saw, so an alert
+ * the relay sent in between fails the run instead of being marked withdrawn.
+ * The alert queue is staff-only, so a preview without the service account
+ * cannot list them and says so.
+ */
+export async function postDeleteWrites(store, app, id, label) {
+  const out = [{ op: 'delete', collection: 'announcements', id, label }];
+  if (store.mode !== 'service account') {
+    console.log(`Note: alerts about ${id} that have not gone out are withdrawn when this runs with the service account.`);
+    return out;
+  }
+  for (const q of await store.where('notifyQueue', 'announcementId', id)) {
+    const data = app.relayWithdrawal(q, Date.now());
+    if (data) out.push({ op: 'update', collection: 'notifyQueue', id: q.id, data, updateTime: q[UPDATE_TIME], label: 'withdraw its unsent alert' });
+  }
+  return out;
+}
 
 const show = v => (v === DELETE ? '(cleared)' : JSON.stringify(v));
 

@@ -43,7 +43,9 @@
  * Run: node scripts/schedule-day-plan.selfcheck.mjs
  */
 import { registerHooks } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Same extensionless-import shim as schedule-combine.selfcheck.mjs.
 registerHooks({
@@ -468,30 +470,82 @@ eqDeep(planDayChange(day, { kind: 'backToNormal' }).writes, [], 'an unchanged da
     && /const asked = shouldProposeWrites\(\);\s*if \(event && event\.status === 'Cancelled' && form\.status !== 'Cancelled'\) \{/.test(form),
     'Edit Event puts a cancelled event back on the same way in every org');
   // The post comes down only after the save resolves; on a live save its link
-  // goes and its unsent alerts are withdrawn; an assistant's request writes no link.
+  // goes; an assistant's request writes no link. (The delete withdraws the
+  // post's unsent alerts: see the relay pins below.)
   const saved = unc.indexOf('await whenQueued(onSave(data));');
   const down = unc.indexOf('announcementApi.deleteAnnouncement(takeDown)');
   assert(saved > 0 && down > saved && unc.indexOf('.deleteAnnouncement(') === down + 'announcementApi'.length
-    && /if \(takeDown && event\) \{\s*(\/\/[^\n]*\s*)*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(takeDown\)\);\s*if \(!asked\) \{\s*unlinkCancelPost\(event\.id\);\s*void withdrawRelays\(takeDown\);\s*\}/.test(unc)
+    && /if \(takeDown && event\) \{\s*(\/\/[^\n]*\s*)*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(takeDown\)\);\s*if \(!asked\) unlinkCancelPost\(event\.id\);\s*\}/.test(unc)
     && /function unlinkCancelPost\(eventId: string\) \{\s*if \(db\) void updateDoc\(doc\(db, 'events', eventId\), \{ changeAnnouncementId: deleteField\(\) \}\)/.test(form)
     && !/changeAnnouncementId = \(asked/.test(form),
     'putting a call back on takes its post down after the save, and an assistant\'s request leaves the link alone');
-  // The relay entry names its post, and taking the post down withdraws only
-  // the entries the relay has not sent (#uncancel).
+  // The relay entry names its post, and EVERY post that comes down (put back
+  // on, Back to normal, a folded duplicate, an approved request, the
+  // Announcements screen, a Hub tool) withdraws only the alerts about it the
+  // relay has not sent, through one rule, relayWithdrawal (#uncancel).
+  const { relayWithdrawal } = await import('../src/director/schedule/changePlan.ts');
+  eqDeep(relayWithdrawal({ processedAt: null }, 7), { processedAt: 7, voidedAt: 7 }, 'an alert not yet sent is withdrawn');
+  eqDeep(relayWithdrawal({}, 7), { processedAt: 7, voidedAt: 7 }, 'an alert with no processedAt at all is not sent yet');
+  assert(relayWithdrawal({ processedAt: 5 }, 7) === null && relayWithdrawal(undefined, 7) === null && relayWithdrawal(null, 7) === null,
+    'an alert the relay sent, or one that is gone, is left alone');
   const ops = readFileSync(new URL('../src/director/schedule/changeOps.ts', import.meta.url), 'utf8');
   const hubCal = readFileSync(new URL('./hub-calendar.mjs', import.meta.url), 'utf8');
+  const hubAnn = readFileSync(new URL('./hub-announcement.mjs', import.meta.url), 'utf8');
+  const hubLib = readFileSync(new URL('./lib/hubTool.mjs', import.meta.url), 'utf8');
+  const annHook = readFileSync(new URL('../src/director/hooks/useAnnouncements.ts', import.meta.url), 'utf8');
   assert(/await queueRelay\(title, ensembleIds, annId\);/.test(ops)
     && /processedAt: null,\s*\.\.\.\(announcementId \? \{ announcementId \} : \{\}\),/.test(ops)
     && /where\('announcementId', '==', announcementId\)/.test(ops)
-    && /if \(entry\.data\(\)\.processedAt != null\) continue;\s*await runTransaction\(fs, async t => \{\s*const now = await t\.get\(entry\.ref\);\s*if \(now\.exists\(\) && now\.data\(\)\.processedAt == null\) t\.update\(entry\.ref, \{ processedAt: Date\.now\(\), voidedAt: Date\.now\(\) \}\);/.test(ops)
+    && /if \(!relayWithdrawal\(entry\.data\(\), Date\.now\(\)\)\) continue;\s*await runTransaction\(fs, async t => \{\s*const patch = relayWithdrawal\(\(await t\.get\(entry\.ref\)\)\.data\(\), Date\.now\(\)\);\s*if \(patch\) t\.update\(entry\.ref, patch\);/.test(ops)
     && /collection: 'notifyQueue', id: newId\(\),\s*data: \{ kind: 'urgent-announcement', title: bannerText, ensembleIds, createdAt: now, processedAt: null, announcementId: annId \}/.test(hubCal),
-    'a change alert names its post, and taking the post down withdraws only an alert not yet sent');
+    'a change alert names its post, and the app withdraws only an alert not yet sent, inside a transaction');
+  assert(/if \(await proposeWrite\(\{[^]*?\}\)\) return;\s*await deleteDoc\(doc\(db, 'announcements', id\)\);\s*(\/\/[^\n]*\s*)*void withdrawRelays\(id\);/.test(annHook),
+    'every post the app deletes withdraws its unsent alerts, after the delete and never for a request');
+  const srcFiles = [];
+  const walkSrc = d => { for (const n of readdirSync(d, { withFileTypes: true })) { const f = join(d, n.name); if (n.isDirectory()) walkSrc(f); else if (/\.tsx?$/.test(n.name) && !/selfcheck/.test(n.name)) srcFiles.push(f); } };
+  walkSrc(fileURLToPath(new URL('../src', import.meta.url)));
+  const directDeletes = srcFiles.filter(f => /deleteDoc\(doc\([^)]*'announcements'/.test(readFileSync(f, 'utf8')));
+  assert(directDeletes.length === 1 && directDeletes[0].endsWith(join('hooks', 'useAnnouncements.ts')),
+    `no post is deleted in the app except through deleteAnnouncement (${directDeletes.join(', ')})`);
+  assert(/if \(await store\.get\('announcements', id\)\) await dropBanner\(id, 'its red banner'\);/.test(hubCal)
+    && /await dropBanner\(e\.changeAnnouncementId, 'its red banner'\);/.test(hubCal)
+    && /for \(const d of dupes\) await dropBanner\(d\.id, 'duplicate banner'\);/.test(hubCal)
+    && /async function dropBanner\(id, why\) \{\s*writes\.push\(\.\.\.await postDeleteWrites\(store, app, id, why\)\);/.test(hubCal)
+    && /writes\.push\(\.\.\.await postDeleteWrites\(store, app, a\.id, describe\(a\)\)\);/.test(hubAnn)
+    && !/op: 'delete', collection: 'announcements'/.test(hubCal + hubAnn)
+    && /if \(w\.op === 'update'\) return w\.updateTime \? ref\.update\(encode\(w\.data\), \{ lastUpdateTime: w\.updateTime \}\)/.test(hubLib),
+    'every post a Hub tool deletes goes through postDeleteWrites, and a withdrawal applies only to the alert as it was read');
   assert(/void announceChange\([^;]*\.then\(annId => linkCancelPost\(event\.id, annId\)\)/.test(form)
     && !/if \(__ORG_PERSONNEL__\) \{\s*void announceChange/.test(form)
     && /\(cancellingNow \|\| \(!!event && form\.status !== 'Cancelled' && !!cancelPostId\(event, announcementApi\.announcements, liveEvents\)\)\) &&/.test(form),
     'every org\'s cancel records its post, and putting the event back on offers to take that post down');
   const useEv = readFileSync(new URL('../src/director/hooks/useEvents.ts', import.meta.url), 'utf8');
   assert(/data = reconcileChangeNoteEs\(data, events\.find\(x => x\.id === id\)\);/.test(useEv), 'every event update goes through reconcileChangeNoteEs');
+}
+
+// ── the Hub tools load the app's modules, and withdraw through them ──
+// Last, because loadAppModules stubs the client Firebase SDK for every later
+// src import in this process.
+{
+  const lib = await import('./lib/hubTool.mjs');
+  let app = null;
+  try { app = await lib.loadAppModules(); } catch (e) { assert(false, `the Hub tools load the app's modules (${e.message})`); }
+  if (app) {
+    assert(typeof app.announceChange === 'function' && typeof app.revertPlan === 'function' && typeof app.relayWithdrawal === 'function',
+      'the Hub tools load changeOps.ts and changePlan.ts through the client SDK stub');
+    const sent = { id: 'q2', processedAt: 5 };
+    const queued = Object.defineProperty({ id: 'q1', processedAt: null }, lib.UPDATE_TIME, { value: 't1' });
+    const asked = [];
+    const admin = { mode: 'service account', where: async (c, f, v) => { asked.push([c, f, v]); return [queued, sent]; } };
+    const w = await lib.postDeleteWrites(admin, app, 'p1', 'its red banner');
+    eqDeep(asked, [['notifyQueue', 'announcementId', 'p1']], 'a tool reads the alerts about the post it deletes');
+    assert(w.length === 2 && w[0].op === 'delete' && w[0].collection === 'announcements' && w[0].id === 'p1'
+      && w[1].op === 'update' && w[1].collection === 'notifyQueue' && w[1].id === 'q1' && w[1].updateTime === 't1'
+      && w[1].data.processedAt === w[1].data.voidedAt && typeof w[1].data.voidedAt === 'number',
+      'a tool deletes the post, then withdraws only the unsent alert, as it was read');
+    const preview = await lib.postDeleteWrites({ mode: 'public read-only (preview)', where: async () => { throw new Error('staff-only'); } }, app, 'p1', 'x');
+    assert(preview.length === 1 && preview[0].op === 'delete', 'a preview without the service account still plans the delete');
+  }
 }
 
 // ──────────────────────────────────────────────────────────────────────

@@ -23,7 +23,7 @@ import { SENIOR_GRADE, gradeExcusedFromAudience, seniorsExcused } from '../../sh
 import { enableCheckinPatch } from '../../shared/concertCheckin';
 import { studentMatchesQuery } from '../studentSearch';
 import { useAnnouncements } from '../hooks/useAnnouncements';
-import { announceChange, withdrawRelays } from './changeOps';
+import { announceChange } from './changeOps';
 import { cancelPostId, contractsNaming, deleteCallVerdict, formBase, formChanged, uncancelledReceipt, type ContractsRead } from './formGuards';
 import { collection, deleteField, doc, getDocsFromServer, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
@@ -516,15 +516,13 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
       }
       if (takeDown && event) {
         // Only after the save: a refused save leaves the call cancelled, so
-        // its post stays up. An assistant's delete is a request of its own
+        // its post stays up. The delete withdraws the post's unsent alerts
+        // (useAnnouncements). An assistant's delete is a request of its own
         // and the link stays: cancelPostId reads a link to a post that is
         // gone as none, and a declined delete leaves the post still linked.
         try {
           await whenQueued(announcementApi.deleteAnnouncement(takeDown));
-          if (!asked) {
-            unlinkCancelPost(event.id);
-            void withdrawRelays(takeDown);
-          }
+          if (!asked) unlinkCancelPost(event.id);
         } catch { /* the post stays up, and so does the call's link to it */ }
       }
       if (cancellingNow && event && notifyCancel) {

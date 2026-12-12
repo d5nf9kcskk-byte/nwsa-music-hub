@@ -121,6 +121,10 @@ export async function retryClearAtBoot(
   projectId: string | undefined,
   locks: Locks | null | undefined,
 ): Promise<boolean> {
+  // ponytail: no Web Locks (Safari before 15.4, and any other browser without
+  // navigator.locks) means the copy sign-out could not delete stays on that
+  // device. Upgrade: a BroadcastChannel ping that skips the delete when any
+  // other Hub tab answers within a short wait, if such browsers matter.
   if (!idb || !projectId || !locks || !clearPendingAtBoot(local)) return false;
   try {
     const { held = [] } = await locks.query();

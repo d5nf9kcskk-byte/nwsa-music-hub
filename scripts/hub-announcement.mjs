@@ -39,7 +39,7 @@
  * upload); use links, or the Hub.
  */
 import {
-  APPLY, DELETE, connect, fail, isDate, loadAppModules, newId, onlyKeys,
+  APPLY, DELETE, connect, fail, isDate, loadAppModules, newId, onlyKeys, postDeleteWrites,
   readRequest, requireSchoolTimeZone, runWrites,
 } from './lib/hubTool.mjs';
 
@@ -137,7 +137,7 @@ async function planDelete() {
     fail('That post has pictures or files in Storage. Delete it in the Hub, which removes those too, or archive it here.');
   }
   if (a.eventId) console.log('Note: this is a schedule-change banner. Restoring the event with the Hub Calendar tool pulls it down too.');
-  writes.push({ op: 'delete', collection: 'announcements', id: a.id, label: describe(a) });
+  writes.push(...await postDeleteWrites(store, app, a.id, describe(a)));
 }
 
 // ── helpers ──────────────────────────────────────────────────────────────

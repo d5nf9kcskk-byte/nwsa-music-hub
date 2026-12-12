@@ -3,6 +3,7 @@ import { collection, onSnapshot, addDoc, updateDoc, deleteDoc, deleteField, doc 
 import { db } from '../firebase';
 import { noteLoadError, noteLoadOk } from '../../shared/appStatus';
 import { offerUndo } from '../writeStatus';
+import { withdrawRelays } from '../schedule/changeOps';
 import { currentDirectorEmail, currentDirectorName } from '../currentDirector';
 import { deleteStoredFile } from '../storageCleanup';
 import type { Announcement, Attachment } from '../types';
@@ -98,6 +99,11 @@ export function useAnnouncements() {
       label: `Delete announcement: “${gone?.title ?? id}”`,
     })) return;
     await deleteDoc(doc(db, 'announcements', id));
+    // Every way a post comes down (put back on, Back to normal, a folded
+    // duplicate, an approved request, this screen) withdraws the alerts about
+    // it the relay has not sent (#uncancel). An undo brings the post back,
+    // not its alert.
+    void withdrawRelays(id);
     if (gone) {
       const { id: _id, ...data } = gone;
       // Once the undo window lapses the delete is final, so the uploaded

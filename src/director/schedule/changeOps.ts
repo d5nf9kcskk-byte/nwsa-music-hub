@@ -10,6 +10,7 @@
 import { collection, addDoc, getDocs, query, runTransaction, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { addDays } from '../utils';
+import { relayWithdrawal } from './changePlan';
 import type { CalendarEvent, Announcement } from '../types';
 
 export interface AnnouncementApi {
@@ -34,10 +35,12 @@ async function queueRelay(title: string, ensembleIds: string[], announcementId: 
 
 /**
  * The post is down (#uncancel): every alert about it that the relay has not
- * sent yet is withdrawn, so a call put back on does not still go out to
- * families as cancelled. Withdrawn = `processedAt` and `voidedAt` set, read
- * and written in one transaction, so an entry the relay sent in between is
- * left exactly as the relay left it. Best-effort, like the relay itself.
+ * sent yet is withdrawn, so a call put back on (or Back to normal) does not
+ * still go out to families as cancelled. `relayWithdrawal` decides, read and
+ * written in one transaction, so an entry the relay sent in between is left
+ * exactly as the relay left it. Called by `deleteAnnouncement` after every
+ * delete, so every way a post comes down goes through here. Best-effort,
+ * like the relay itself.
  */
 export async function withdrawRelays(announcementId: string) {
   const fs = db;
@@ -45,10 +48,10 @@ export async function withdrawRelays(announcementId: string) {
   try {
     const queued = await getDocs(query(collection(fs, 'notifyQueue'), where('announcementId', '==', announcementId)));
     for (const entry of queued.docs) {
-      if (entry.data().processedAt != null) continue;
+      if (!relayWithdrawal(entry.data(), Date.now())) continue;
       await runTransaction(fs, async t => {
-        const now = await t.get(entry.ref);
-        if (now.exists() && now.data().processedAt == null) t.update(entry.ref, { processedAt: Date.now(), voidedAt: Date.now() });
+        const patch = relayWithdrawal((await t.get(entry.ref)).data(), Date.now());
+        if (patch) t.update(entry.ref, patch);
       });
     }
   } catch { /* the alert may still go out; the post is down either way */ }
