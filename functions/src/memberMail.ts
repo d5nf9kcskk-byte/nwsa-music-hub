@@ -181,14 +181,28 @@ export interface MemberMail extends MailDoc {
   memberMail: { queueId: string; personnelId: string };
 }
 
+/**
+ * Why this player got the email, one line at its foot: everyone, a section
+ * by name, or one call by name (`callName`, contractLabel's words). A message
+ * to one player needs no line. Never merged: `{name}` is for typed text only.
+ */
+export function audienceLine(req: Pick<BroadcastRequest, 'audience' | 'section'>, callName = ''): string {
+  const to = req.audience === 'all' ? 'all contracted players'
+    : req.audience === 'section' ? `the ${String(req.section ?? '').trim()} section`
+    : req.audience === 'call' ? `the players on ${callName.trim() || 'one call'}`
+    : '';
+  return to ? `You are getting this because it went to ${to}.` : '';
+}
+
 /** The mail doc for one player. Subject, body, sender: typed by staff, escaped here. */
 export function buildBroadcastMail(args: {
   req: BroadcastRequest; queueId: string; personnelId: string; to: string; recipientName: string;
-  senderName: string; orgName: string; now: number;
+  senderName: string; orgName: string; now: number; callName?: string;
 }): MemberMail {
   const { req, queueId, personnelId, to, recipientName, senderName, orgName, now } = args;
   const sender = senderName.trim().slice(0, 80) || req.byEmail;
-  const text = `${mergeName(req.body, recipientName).trim()}\n\nFrom ${sender}\n${orgName}\nReply to this email to reach ${sender}.`;
+  const why = audienceLine(req, args.callName);
+  const text = `${mergeName(req.body, recipientName).trim()}\n\nFrom ${sender}\n${orgName}\nReply to this email to reach ${sender}.${why ? `\n\n${why}` : ''}`;
   return {
     to: [to],
     replyTo: req.byEmail,
