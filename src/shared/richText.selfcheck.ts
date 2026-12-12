@@ -4,7 +4,10 @@
  * Pins the cases that actually went wrong on students' screens, above all
  * the multi-line bold that used to render as raw asterisks.
  */
-import { parseRichText, richTextToPlain, safeHref, type RichBlock } from './richTextParse.ts';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { linkAttrs, opensInNewTab, parseRichText, richTextToPlain, safeHref, type RichBlock } from './richTextParse.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
   if (!cond) throw new Error(msg);
@@ -173,6 +176,21 @@ for (const bad of [
   'vbscript:x',
   'file:///etc/passwd',
   'x',                           // bare word, not an address
+  '/\\evil.example.com',          // a browser reads /\ as // too
+  './/evil.example.com',
+  '.\\evil.example.com',
+  'DATA:text/html,x',
+  'VBScript:x',
+  'webcal:',                     // a calendar with no address
+  'webcal:///x',
+  'tel:',                        // no number
+  'tel:12',
+  'tel:javascript:alert(1)',
+  'sms:',
+  'sms:javascript:alert(1)',
+  'mailto:',
+  'mailto:nobody',
+  'mailto:?subject=x',
 ]) {
   assert(safeHref(bad) === undefined, `safeHref rejects ${bad}`);
   const out = parseRichText(`[click](${bad})`)[0];
@@ -182,10 +200,31 @@ for (const bad of [
   assert(flat(out) === `[click](${bad})`, `rejected target stays literal, got ${flat(out)}`);
 }
 
-for (const good of ['https://x.test/a', 'http://x.test', 'mailto:a@b.test', '/event/x', '/calendar?ensemble=a,b']) {
+for (const good of [
+  'https://x.test/a', 'http://x.test', 'mailto:a@b.test', '/event/x', '/calendar?ensemble=a,b',
+  'mailto:office@x.test?subject=Absence&body=Hello%20there',
+  'tel:+13055551234', 'tel:305-555-1234', 'tel:(305)555-1234',
+  'sms:+13055551234', 'sms:3055551234?body=Running%20late', 'sms:?body=Hi',
+  'webcal://hub.test/feeds/x.ics', 'WEBCAL://hub.test/x.ics',
+  './handbook.pdf', '#part-books', '#',
+]) {
   assert(safeHref(good) === good, `safeHref allows ${good}`);
 }
+// A stored link with a space or a tab inside an in-app address is refused:
+// a browser drops the tab and "/\t/evil" would become "//evil".
+for (const bad of ['/\t/evil.example.com', '/a b', '#a\nb']) assert(safeHref(bad) === undefined, `safeHref rejects ${JSON.stringify(bad)}`);
+assert(safeHref('  https://x.test  ') === 'https://x.test', 'surrounding spaces are trimmed');
+// Only a web address opens a new tab.
+for (const [h, tab] of [['https://x.test', true], ['HTTP://x.test', true], ['tel:+13055551234', false], ['sms:+1305', false],
+  ['mailto:a@b.test', false], ['webcal://x.test/a.ics', false], ['#a', false], ['./a', false]] as const) {
+  assert(opensInNewTab(h) === tab, `${h} ${tab ? 'opens' : 'does not open'} a new tab`);
+  const a = linkAttrs(h);
+  assert(a.href === safeHref(h) && (a.target === '_blank') === tab && (a.rel === 'noopener noreferrer') === tab,
+    `linkAttrs(${h}) ${tab ? 'opens a new tab' : 'opens in place'}`);
+}
 assert(safeHref('www.x.test/a') === 'https://www.x.test/a', 'bare www is upgraded to https');
+assert(JSON.stringify(linkAttrs('javascript:alert(1)')) === '{}' && linkAttrs('www.x.test').target === '_blank',
+  'linkAttrs drops a refused address and opens an upgraded www link in a new tab');
 
 // ── Brackets that were never markup stay exactly as typed ────────────────
 assert(flat(parseRichText('[see] (below)')[0]) === '[see] (below)', 'spaced brackets are prose');
@@ -208,5 +247,39 @@ assert(
   `origin absolutizes app paths, got ${JSON.stringify(richTextToPlain('[Concert](/event/x)', 'https://hub.test/'))}`,
 );
 assert(richTextToPlain('[Big](font:georgia) news') === 'Big news', 'font markup drops out of plain text');
+
+// ── A STORED address renders through safeHref() on the public site too, not
+// only through the link picker on the way in: a part, a document, a related
+// link. The scan reads every public .tsx: an href is safeHref(...) or one of
+// the addresses the page builds itself. A new kind goes on this list on
+// purpose, never by default.
+{
+  const BUILT = ['`mailto:', '`https://maps.google.com/', '`#', 'webcal}', 'smsHref(', 'myCopy}', 'l.href}', 'googleAdd}', 'MAPSINDOORS_URL}', 'HUB_URL}',
+    // Subscribe links built from the site's own feed addresses (webcalUrl).
+    "platform === 'ios'"];
+  const pub = fileURLToPath(new URL('../public', import.meta.url));
+  const walk = (d: string): string[] => readdirSync(d).flatMap(n => {
+    const p = join(d, n);
+    return statSync(p).isDirectory() ? walk(p) : p.endsWith('.tsx') ? [p] : [];
+  });
+  const raw: string[] = [];
+  const tabbed: string[] = [];
+  let wrapped = 0;
+  for (const f of walk(pub)) {
+    readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+      for (const m of line.matchAll(/href=\{(.*)/g)) {
+        if (!m[1].startsWith('safeHref(') && !BUILT.some(b => m[1].startsWith(b))) raw.push(`${f.slice(pub.length + 1)}:${i + 1}`);
+      }
+      wrapped += (line.match(/href=\{safeHref\(|\{\.\.\.linkAttrs\(/g) ?? []).length;
+      // A stored address opens a new tab only through linkAttrs (web links only).
+      if (/safeHref\(/.test(line) && /target="_blank"/.test(line)) tabbed.push(`${f.slice(pub.length + 1)}:${i + 1}`);
+    });
+  }
+  assert(tabbed.length === 0, `stored addresses forced into a new tab (use linkAttrs): ${tabbed.join(', ')}`);
+  assert(raw.length === 0, `stored addresses rendered without safeHref(): ${raw.join(', ')}`);
+  assert(wrapped >= 20, `only ${wrapped} safeHref() hrefs found on the public site: the scan is broken`);
+  const chips = readFileSync(join(pub, 'components/LinkChips.tsx'), 'utf8');
+  assert(/const href = safeHref\(l\.url\);\s*return href \?/.test(chips), 'related links drop an address safeHref() refuses');
+}
 
 console.log('richText self-check passed');

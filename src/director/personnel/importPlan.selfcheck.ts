@@ -17,6 +17,7 @@
 import { scoreOrderRank } from '../scoreOrder.ts';
 import { planPersonnelImport, draftContractFor } from './importPlan.ts';
 import { rosterCsv } from './personnelCsv.ts';
+import { delimiterOf, parseDelimited } from '../roster/rosterCsv.ts';
 import type { Personnel } from '../types.ts';
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -250,4 +251,27 @@ const pronouns = planPersonnelImport('Name,Preferred pronouns,Preferred name\nA 
 assert(pronouns.preferredName === 'Abe' && pronouns.extra['Preferred pronouns'] === 'they/them', 'Preferred pronouns is a note, Preferred name is Goes by');
 assert(again.notes[0].startsWith('4 people have no section in the file, so their instrument is used'), `a section taken from the instrument is said: ${again.notes[0]}`);
 assert(again.people.find(p => p.name === 'Khoury, Sami')?.section === 'Flute', 'and it is the instrument');
+// A row is named by its row in the spreadsheet: blank rows count, and a
+// quoted cell over two lines is still one row.
+const gaps = planPersonnelImport('Name,Notes\r\n\r\nRania Khoury,"two\nlines"\n\n\nSami Khoury,\n,,\nRania Khoury,\n', []);
+assert(gaps.skipped.includes('Row 8: Khoury, Rania is already on row 3 of this file.'), `blank rows are counted, got: ${gaps.skipped.join('; ')}`);
+assert(planPersonnelImport('Name,Notes\n\nA B,1234567890123\n', []).refused?.includes('row 3, column “Notes”'), 'a refusal names the row past a blank one');
+// A semicolon file (how Excel saves CSV in much of Europe) reads like a comma one.
+const semi = planPersonnelImport('Name;Instrument;Email\nAda Whitlock;Violin;ada@example.org\n', []);
+assert(!semi.refused && semi.people[0]?.name === 'Whitlock, Ada' && semi.people[0].instrument === 'Violin', `a semicolon file is read, got: ${semi.refused ?? JSON.stringify(semi.people)}`);
+assert(planPersonnelImport('Name,"Notes; misc"\n"Whitlock, Ada","a; b"\n', []).people[0]?.name === 'Whitlock, Ada', 'a comma file with a semicolon in one cell stays a comma file');
+// Delimiters are counted outside quoted cells only: two semicolons inside a
+// quoted heading do not outvote the one comma that separates the columns.
+{
+  const rows = parseDelimited('Name,"a; b; c"\nAda,x\n');
+  assert(rows[0].length === 2 && rows[0][1] === 'a; b; c' && rows[1].join('|') === 'Ada|x', `Name,"a; b; c" is a comma file, got: ${JSON.stringify(rows)}`);
+  // One stray quote on the heading row cannot hide its separators: the
+  // count stops at the first line, and an odd quote count counts them all.
+  assert(delimiterOf('Name;Instru"ment;Email\nAda;Flute;a@x.test\n') === ';', 'a semicolon heading with a stray quote is still a semicolon file');
+  assert(delimiterOf('"Name;Instrument;Email\nAda;Flute;a@x.test\n') === ';', 'a stray quote at the start of the heading does not zero the count');
+  assert(delimiterOf('Name;Email\nAda, B, C, D;x\nEd, F, G;y\n') === ';', 'the count reads the first line only');
+  assert(delimiterOf('Name,"a; b; c"') === ',', 'a one-line file with a quoted cell');
+  const tabs = parseDelimited('Name\t"x, y, z"\nAda\tq\n');
+  assert(tabs[0].length === 2 && tabs[0][1] === 'x, y, z', 'a tab file with commas inside a quoted heading stays a tab file');
+}
 console.log('importPlan self-check: ok');

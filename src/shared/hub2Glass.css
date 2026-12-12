@@ -1110,8 +1110,11 @@
    update toast floats over the tab bar instead of above it. Both values
    are the stock ones plus the lift; the event page's own override is
    re-stated at a higher specificity because hub2Glass.css is the last
-   sheet in and would otherwise win over it at equal weight. */
-:root[data-hub2="on"] { --nwsa-bottom-chrome: 88px; }
+   sheet in and would otherwise win over it at equal weight. Only while a
+   tab bar is on screen: with none, the toast sits near the bottom edge. */
+@media (max-width: 1023.98px) {
+  :root[data-hub2="on"]:has(.pub-tabbar) { --nwsa-bottom-chrome: 88px; }
+}
 @media (max-width: 1023.98px) and (min-height: 561px) {
   :root[data-hub2="on"]:has(.pub-event-actionbar) { --nwsa-bottom-chrome: 154px; }
 }

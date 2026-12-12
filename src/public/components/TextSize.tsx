@@ -23,6 +23,7 @@ export function TextSizeControl() {
   });
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const el = document.querySelector('.pub-app') as HTMLElement | null;
@@ -30,19 +31,30 @@ export function TextSizeControl() {
     try { localStorage.setItem(KEY, String(size)); } catch { /* ignore */ }
   }, [size]);
 
-  // Tap anywhere else to dismiss the menu.
+  // Tap anywhere else to dismiss the menu; Escape closes it and hands focus
+  // back to the button that opened it.
   useEffect(() => {
     if (!open) return;
     function onDown(ev: PointerEvent) {
       if (!wrapRef.current?.contains(ev.target as Node)) setOpen(false);
     }
+    function onKey(ev: KeyboardEvent) {
+      if (ev.key !== 'Escape') return;
+      setOpen(false);
+      btnRef.current?.focus();
+    }
     window.addEventListener('pointerdown', onDown);
-    return () => window.removeEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   return (
     <div className="pub-textsize-wrap" ref={wrapRef}>
       <button
+        ref={btnRef}
         className={`pub-textsize ${size !== 1 ? 'adjusted' : ''}`}
         onClick={() => setOpen(o => !o)}
         aria-haspopup="menu"

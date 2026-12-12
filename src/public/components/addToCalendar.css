@@ -81,6 +81,30 @@
   cursor: pointer;
   white-space: nowrap;
 }
+/* The two choices on Android and a computer: Google Calendar, or a .ics file
+   for Apple Calendar and Outlook. Full-width rows a thumb can hit. */
+.pub-atc-choose {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+}
+.pub-atc-pick {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.pub-atc-pick:hover,
+.pub-atc-pick:focus-visible { background: color-mix(in srgb, currentColor 14%, transparent); }
+
 /* Inside the fixed mobile action bar the tip anchors to the right edge so it
    never overflows the viewport. */
 .pub-event-actionbar .pub-atc-tip { left: auto; right: 0; }

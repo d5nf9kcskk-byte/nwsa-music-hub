@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { MapPin, Music, ExternalLink, ScrollText, ChevronDown, ChevronRight, StickyNote, BookOpen, Armchair, Link2 as LinkIcon } from 'lucide-react';
+import { MapPin, Music, ExternalLink, ScrollText, ChevronDown, ChevronRight, StickyNote, BookOpen, Armchair } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import type { CalendarEvent, Ensemble, RepertoirePiece } from '../../director/types';
 import { formatTime, ensembleColor, ensembleDisplayName, findPartForInstrument, CONCERT_COLOR, eventPieceMovements } from '../../director/utils';
 import { t, tType, useLang } from '../../shared/i18n';
 import { fmtShortDate, formatLang } from '../../shared/dates';
-import { changeNoteFor } from '../../shared/changeNoteEs';
+import { changeNoteBesideStatus } from '../../shared/changeNoteEs';
 import { EnsembleLink, EnsembleLinks } from './EnsembleLink';
 import { Linkify } from '../../director/components/Linkify';
 import { NotesText } from './NotesText';
@@ -17,6 +17,8 @@ import { hasPartBooks, myPartBook } from '../../shared/partBooks';
 import { audienceEnsembleIds } from '../../shared/requiredAudience';
 import { seniorsExcused } from '../../shared/audienceExcusal';
 import './pubEventCard.css';
+import { linkAttrs } from '../../shared/richTextParse';
+import { LinkChips } from './LinkChips';
 
 // A rehearsal never runs all day either (personnel builds; build-time literal).
 declare const __ORG_PERSONNEL__: boolean;
@@ -158,7 +160,7 @@ export function PubEventCard({
             two places that can drift. */}
         {e.slot && <div className="pub-event-slot">{e.slot}</div>}
 
-        {e.changeNote && <div className="pub-event-change">⚠ {changeNoteFor(e, formatLang())}</div>}
+        {changeNoteBesideStatus(e, formatLang()) && <div className="pub-event-change">⚠ {changeNoteBesideStatus(e, formatLang())}</div>}
 
         {e.title && ensembleObjs.length > 0 && (
           <div className="pub-tag-row pub-tag-row-sm">
@@ -227,7 +229,7 @@ export function PubEventCard({
                       <Music size={11} /> <span>{p.title}{p.composer ? <span className="pub-event-piece-by"> · {p.composer}</span> : ''}</span>
                     </Link>
                     {myPart && (
-                      <a className="pub-event-mypart" href={myPart.url} target="_blank" rel="noreferrer">
+                      <a className="pub-event-mypart" {...linkAttrs(myPart.url)}>
                         {t('card.myPart')} <ExternalLink size={10} />
                       </a>
                     )}
@@ -254,7 +256,7 @@ export function PubEventCard({
               </button>
             )}
             {myBook ? (
-              <a className="pub-event-program-link" href={myBook.url} target="_blank" rel="noreferrer">
+              <a className="pub-event-program-link" {...linkAttrs(myBook.url)}>
                 <BookOpen size={12} /> {t('card.myBook')} <ExternalLink size={10} />
               </a>
             ) : books && (
@@ -273,15 +275,7 @@ export function PubEventCard({
         {/* Related links (#linking): the same chips an announcement renders,
             at the bottom of the card. In-app targets stay in the shell;
             external ones open in a new tab. */}
-        {e.links?.length ? (
-          <div className="pub-announce-links">
-            {e.links.map((l, i) => (
-              l.url.startsWith('/')
-                ? <Link key={`${l.url}-${i}`} to={l.url} className="pub-announce-link"><LinkIcon size={12} />{l.label}</Link>
-                : <a key={`${l.url}-${i}`} href={l.url} target="_blank" rel="noopener noreferrer" className="pub-announce-link"><LinkIcon size={12} />{l.label}</a>
-            ))}
-          </div>
-        ) : null}
+        <LinkChips links={e.links} />
 
         {(showAddToCal || detailLink) && (
           <div className="pub-ev2-foot">

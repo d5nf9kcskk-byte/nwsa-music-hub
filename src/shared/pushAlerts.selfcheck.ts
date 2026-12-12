@@ -132,7 +132,7 @@ check(/allow read: if false;/.test(aisoSubs) && !/allow update:[^;]*pushMemberSu
   const src = (f: string) => readFileSync(resolve(here, '..', f), 'utf8');
   check(/\{!preview && view && personnelId && \(\s*<MemberAlerts\b/.test(src('director/member/MemberApp.tsx')),
     'the player page offers alerts, never in Player view (staff must not sign their phone up as a player)');
-  check(/if \(offMemberAlerts\) await Promise\.race\(\[offMemberAlerts\(\)[\s\S]{0,120}\]\);\s*await signOut\(auth\);/.test(src('director/components/AuthGate.tsx')),
+  check(/if \(offMemberAlerts\) await Promise\.race\(\[offMemberAlerts\(\)[\s\S]{0,120}\]\);\s*const fs = db, a = auth;\s*problem = signOutMessage\(await signOutSteps\(\{\s*signOut: \(\) => signOut\(a\),/.test(src('director/components/AuthGate.tsx')),
     'Sign out turns a player\'s alerts off before the session ends');
   check(/if \(!u\) \{[^\n]*offMemberAlerts\?\.\(\)/.test(src('director/components/AuthGate.tsx')),
     'a session that ends any other way turns the player\'s alerts off too (the auth listener)');

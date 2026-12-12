@@ -42,9 +42,19 @@ body {
 
   /* Height of the fixed chrome currently docked at the viewport bottom.
      The shell keeps this current so independent bottom-anchored elements
-     (SW update toast, WriteTray) can stack above whatever is there. */
-  --nwsa-bottom-chrome: 76px;
+     (SW update toast, WriteTray) can stack above whatever is there. Nothing
+     docked is the default: the toast sits at the foot of the screen. */
+  --nwsa-bottom-chrome: 12px;
 }
+/* The public tab bar shows below 1024px; the toast clears it. */
+@media (max-width: 1023.98px) {
+  :root:has(.pub-tabbar) { --nwsa-bottom-chrome: 76px; }
+}
+/* A staff shell keeps the foot for its save tray (WriteTray, 14px up) and
+   its + button (20px up), at every width, so the update notice sits above
+   both, where it always sat. The player page has neither and keeps the
+   foot (member.css). */
+:root:has(.dir-app:not(.dir-member)) { --nwsa-bottom-chrome: 76px; }
 
 /* ── Accessibility ── */
 :focus-visible { outline: 2px solid #a78bfa; outline-offset: 2px; }

@@ -707,6 +707,9 @@ html:has(.dir-app[data-dir-theme="dark"]),
   color: #f5e7c8;
   border-bottom: 2px solid #d9a441;
   font-size: 12px;
+  /* Fixed, so the bar is always 31px plus the notch: a drawer pane at
+     1024px and up starts exactly under it (dirShell.css --dir-bar-h). */
+  line-height: 15px;
   font-weight: 700;
   letter-spacing: 0.22em;
   text-transform: uppercase;

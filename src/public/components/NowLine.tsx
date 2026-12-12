@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react';
-import { todayStr, formatTime } from '../../director/utils';
+import { formatTime } from '../../director/utils';
 import { t, useLang } from '../../shared/i18n';
+import { orgClock } from '../../shared/memberView';
+import { ORG } from '../../org';
 import './nowLine.css';
-
-function nowHMStr(d: Date): string {
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
 
 /**
  * Live clock for schedule lists: re-renders every `intervalMs` and hands back
  * today's date, the current "HH:MM", and an isPast() test so callers can dim
- * items that have already ended (wrap them in `.pub-past-dim`).
+ * items that have already ended (wrap them in `.pub-past-dim`). Both come
+ * from the org's clock (`orgClock(ORG.timezone)`), the zone every event time
+ * is written in, so a phone set to another zone still puts the NOW line
+ * between the right two events.
  */
 export function usePastDimming(intervalMs = 30_000): {
   today: string;
@@ -23,8 +24,7 @@ export function usePastDimming(intervalMs = 30_000): {
     return () => clearInterval(t);
   }, [intervalMs]);
 
-  const today = todayStr();
-  const nowHM = nowHMStr(new Date());
+  const { today, now: nowHM } = orgClock(ORG.timezone);
   const isPast = (e: { date: string; startTime?: string; endTime?: string }) =>
     e.date < today || (e.date === today && (e.endTime ?? e.startTime ?? '23:59') < nowHM);
   return { today, nowHM, isPast };
