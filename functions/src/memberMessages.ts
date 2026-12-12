@@ -122,24 +122,25 @@ async function callWindow(db: Firestore): Promise<CalendarEvent[]> {
 /**
  * Who a request reaches past the roster's own fields: a call's players
  * (`playersCalled`, the player page's answer, subs included), or a section's
- * extra seats on the next concert (#doubling). null when the call is gone.
+ * extra seats on the next concert (#doubling), and the call's name for the
+ * email's audience line. null when the call is gone.
  */
-async function reachBeyondRoster(db: Firestore, req: BroadcastRequest): Promise<Set<string> | null> {
+async function reachBeyondRoster(db: Firestore, req: BroadcastRequest): Promise<{ also: Set<string>; callName?: string } | null> {
   if (req.audience === 'call') {
     const ev = await db.doc(`events/${req.eventId}`).get();
     if (!ev.exists) return null;
     const call = { id: ev.id, ...ev.data() } as CalendarEvent;
     const evs = (await callWindow(db)).filter(e => e.id !== call.id);
     const contracts = (await db.collection('contracts').where('status', 'in', [...MEMBER_CONTRACT_STATUSES]).get()).docs.map(d => d.data());
-    return playersCalled(contracts, call, [...evs, call]);
+    return { also: playersCalled(contracts, call, [...evs, call]), callName: contractLabel({ eventIds: [call.id] }, [call]) };
   }
   if (req.audience === 'section') {
     const next = nextConcert(await callWindow(db), orgClock(ORG.timezone).today);
-    if (!next) return new Set();
+    if (!next) return { also: new Set() };
     const doubles = (await db.doc(`concertPersonnel/${next.id}`).get()).get('doubles');
-    return sectionDoublers(Array.isArray(doubles) ? doubles : [], req.section ?? '');
+    return { also: sectionDoublers(Array.isArray(doubles) ? doubles : [], req.section ?? '') };
   }
-  return new Set();
+  return { also: new Set() };
 }
 
 export const memberMailSend = firestore
@@ -155,8 +156,8 @@ export const memberMailSend = firestore
       const sender = (await db.doc(`directors/${req.byEmail}`).get()).data();
       if (!isStaffEntry(sender)) { await refuse(snap.ref, 'Only an Owner or Admin can send to players.'); return; }
 
-      const also = await reachBeyondRoster(db, req);
-      if (!also) { await refuse(snap.ref, 'That call is no longer on the calendar. Nothing was sent.'); return; }
+      const reach = await reachBeyondRoster(db, req);
+      if (!reach) { await refuse(snap.ref, 'That call is no longer on the calendar. Nothing was sent.'); return; }
       const people = (await db.collection('personnel').get()).docs.map(d => ({ id: d.id, data: d.data() }));
       // One read of every contact in the audience. A person request reads one.
       const contacts = new Map<string, unknown>();
@@ -164,7 +165,7 @@ export const memberMailSend = firestore
       if (wanted.length) {
         for (const c of await db.getAll(...wanted.map(p => db.doc(`personnelContacts/${p.id}`)))) contacts.set(c.id, c.get('email'));
       }
-      const plan = planRecipients(req, people, id => contacts.get(id), also);
+      const plan = planRecipients(req, people, id => contacts.get(id), reach.also);
       if (plan.send.length === 0 && plan.skipped.length === 0) { await refuse(snap.ref, 'Nobody on the roster matched.'); return; }
       if (plan.send.length && !(await takeCap(db, plan.send.length))) {
         await refuse(snap.ref, dailyLimitWords(Date.now(), ORG.timezone));
@@ -190,7 +191,7 @@ export const memberMailSend = firestore
       }
       for (const s of plan.send) {
         const mail = buildBroadcastMail({
-          req, queueId, personnelId: s.personnelId, to: s.to, now, senderName,
+          req, queueId, personnelId: s.personnelId, to: s.to, now, senderName, callName: reach.callName,
           recipientName: greetingName(byId.get(s.personnelId) ?? {}) || s.name, orgName: ORG.orgFullName,
         });
         await snap.ref.collection('to').doc(s.personnelId).set({ name: s.name, state: 'queued', updatedAt: now, expireAt });
