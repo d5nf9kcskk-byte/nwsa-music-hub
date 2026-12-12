@@ -69,6 +69,14 @@ via `src/org/index.ts` (`ORG`). Rules:
   player's own Alerts on this phone card is the one door (#player-push). Personnel
   forms are open-only (players have no roster record). The urgent banner's
   Edit is `isStaffMember()` there, since players have `directors` entries.
+  On a personnel build the hidden gesture jokes in `whimsy.ts` return ''
+  (NoteBurst draws nothing), the event page draws no floating action bar (the
+  day sheet holds the one Add to my calendar), and an event chip has no
+  ensemble monogram. `csp.selfcheck.mjs` fails a personnel dist that carries
+  a joke sentence or `pub-event-actionbar`. A personnel-only prop on a shared
+  element goes in a gated spread, `{...(__ORG_PERSONNEL__ ? { prop: value } :
+  {})}`, never `prop={__ORG_PERSONNEL__ ? value : undefined}`: the second
+  leaves `prop:void 0` in the school build and moves its hash.
 - **On AISO every create the school takes without a sign-in needs one**
   (#290): `parentMessages`, `signupResponses`, `signupSlotBookings`,
   `plannedAbsences`, `copyRequests`, `assignmentSubmissions` and
@@ -1611,6 +1619,14 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   Text boxes on the player page and the player sign-in are 16px or larger
   (an iPhone zooms the page on a smaller one); the staff `.dir-input` is
   shared with the school and stays 15px. Pinned in `playerPage.selfcheck.ts`.
+  The menu strip keeps its height with its entries hidden (`aria-busy`) until
+  memberHome answers or fails (`menuReady` in MemberApp). Never gate it on a
+  Firestore listener: one that never answers would hide the menu. memberHome
+  with no endpoint or no account reports an error rather than waiting. The
+  Next call card links to `/event/<id>` through the router ("Details",
+  #next-details). The player page offers no calendar download: a blob
+  download does not come back in a Home Screen app on iPhone (WebKit 290847).
+  Pinned in `playerPage.selfcheck.ts`.
 - **Concert night is a stage card, the rehearsal day is not** (Grant,
   2026-12-11, with AISO's wine field and a 900 ms dissolve, picked from a
   tappable sample; the sample's other moves were not picked). A concert today

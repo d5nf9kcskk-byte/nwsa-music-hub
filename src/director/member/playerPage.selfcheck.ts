@@ -263,6 +263,125 @@ check(/\{piece\.notes\?\.trim\(\) && \(\s*<div className="dir-member-piece-notes
     'the Repertoire form tells a personnel org where players read the notes; the school\'s words stay');
 }
 
+// ── The office's Event form and piece form (#office-guards), personnel orgs
+// only: every change a ternary on an existing child, so the school's form is
+// unchanged. Parts reach a player through Posted parts alone; a call a
+// contract names is cancelled, not deleted; a piece on a call is not deleted;
+// a changed form asks before it closes; a call put back on drops its cancel
+// note and offers to take its urgent post down. ──
+{
+  const g = await import('../schedule/formGuards');
+  const base = { id: 'e1', type: 'Rehearsal', date: '2026-12-10', status: 'Scheduled', ensembleIds: ['o'], pieceIds: ['p1'], title: '' } as unknown as CalendarEvent;
+  const asOpened = { ...base, notes: '', changeNote: '', studentIds: [], sharedBlock: false, pieceIds: ['p1', 'p2'] };
+  const pieces = [{ id: 'p2', eventIds: ['e1'] }, { id: 'p3', eventIds: ['other'] }];
+  check(!g.formChanged(asOpened, g.formBase(base, pieces, '2026-12-01')),
+    'an untouched form is unchanged: blanks match absent fields, and a piece that names the call is part of what it opened with');
+  check(g.formChanged({ ...asOpened, title: 'Dress' }, g.formBase(base, pieces, '2026-12-01'))
+    && g.formChanged({ ...asOpened, pieceIds: ['p1'] }, g.formBase(base, pieces, '2026-12-01')),
+    'a typed title, or a piece taken off, is a change');
+  const fresh = { type: 'Rehearsal', ensembleIds: [], date: '2026-12-01', title: '', status: 'Scheduled', equipment: { chairs: undefined } };
+  check(!g.formChanged(fresh, g.formBase(null, [], '2026-12-01')) && g.formChanged({ ...fresh, location: 'Hall' }, g.formBase(null, [], '2026-12-01')),
+    'a new form is unchanged until something is typed into it');
+  const contracts = [{ eventIds: ['e1'], status: 'Void' }, { eventIds: ['e2'] }, {}] as unknown as Contract[];
+  check(g.contractsNaming(contracts, 'e1').length === 1 && g.contractsNaming(contracts, 'e3').length === 0,
+    'a contract naming the call counts, a voided one too (it is a record); a season contract names none');
+  const calls = [base, ev('e2', '2026-12-11', { pieceIds: [] }), ev('e3', '2026-12-12')];
+  check(g.callsUsingPiece({ id: 'p1' }, calls).map(e => e.id).join() === 'e1'
+    && g.callsUsingPiece({ id: 'p9', eventIds: ['e3'] }, calls).map(e => e.id).join() === 'e3'
+    && g.callsUsingPiece({ id: 'p9' }, calls).length === 0,
+    'a piece is on a call from either side of the link');
+
+  // Delete on a call fails closed: Confirm only after a read that succeeded
+  // and found no contract.
+  const allowed = [
+    g.deleteCallVerdict('open', { named: 0 }), g.deleteCallVerdict('open', { named: 2 }), g.deleteCallVerdict('open', 'failed'),
+    g.deleteCallVerdict('open', null), g.deleteCallVerdict('wait', null), g.deleteCallVerdict('blocked', null), g.deleteCallVerdict('blocked', { named: 0 }),
+  ].map(v => v.canDelete);
+  check(allowed.join() === 'true,false,false,false,false,false,false',
+    `Delete is offered only after a contracts read that succeeded and found none (got ${allowed.join()})`);
+  const failedRead = g.deleteCallVerdict('open', 'failed');
+  check(failedRead.say === 'Could not check the contracts. Try again.' && failedRead.failed && !failedRead.waiting,
+    'a failed contracts read says so and offers Try again');
+  check(/^2 contracts name this call, so it cannot be deleted\. Cancel it instead/.test(g.deleteCallVerdict('open', { named: 2 }).say),
+    'a refused delete counts the contracts and offers Cancel');
+
+  // Putting a cancelled call back on: the receipt loses the cancel only.
+  const was = { status: 'Scheduled', startTime: '19:00', endTime: '21:30', location: 'Hall' } as const;
+  const live = { startTime: '19:00', endTime: '21:30', location: 'Hall' };
+  check(g.uncancelledReceipt({ ...was }, live) === 'clear' && g.uncancelledReceipt(undefined, live) === undefined,
+    'a receipt holding only the cancel is cleared; no receipt, nothing to write');
+  const movedRoom = g.uncancelledReceipt({ ...was }, { ...live, location: 'Choir room' });
+  const movedDay = g.uncancelledReceipt({ ...was, date: '2026-12-09' }, live);
+  check(typeof movedRoom === 'object' && !('status' in movedRoom) && movedRoom.location === 'Hall' && movedRoom.startTime === '19:00'
+    && typeof movedDay === 'object' && !('status' in movedDay) && movedDay.date === '2026-12-09',
+    'a receipt that also holds a move keeps the move and drops only the status, so Back to normal never cancels again');
+
+  // Only the cancel's own post comes down.
+  const posts = [{ id: 'a1' }, { id: 'a2' }];
+  check(g.cancelPostId({ status: 'Cancelled', changeAnnouncementId: 'a2' }, posts) === 'a2'
+    && g.cancelPostId({ status: 'Cancelled' }, posts) === undefined
+    && g.cancelPostId({ status: 'Cancelled', changeAnnouncementId: 'gone' }, posts) === undefined
+    && g.cancelPostId({ status: 'Scheduled', changeAnnouncementId: 'a2' }, posts) === undefined,
+    'the post to take down is the one the call records, only while it is up; none when the call names none');
+
+  const form = readFileSync(new URL('../schedule/EventForm.tsx', import.meta.url), 'utf8');
+  check(/\{__ORG_PERSONNEL__ \? null : <div className="dir-field">\s*<div className="dir-label-row">\s*<label className="dir-label">Part books<\/label>/.test(form),
+    'no Part books (nor My book) on a personnel org\'s Event form');
+  check(/\{!__ORG_PERSONNEL__ && form\.type === 'Concert' && \(\s*<div className="dir-field">\s*<label className="dir-label">Roster for this concert<\/label>/.test(form),
+    'no seating-chart roster on a personnel org\'s Event form');
+  check(/\{\(__ORG_PERSONNEL__ \|\| form\.type === 'Concert' \|\| form\.type === 'Event' \|\| form\.type === 'Class'\) && \(/.test(form),
+    'every call has a Title on a personnel org');
+  check(/\{__ORG_PERSONNEL__ \? 'Notes for players' : 'Notes'\}/.test(form) && /placeholder=\{__ORG_PERSONNEL__ \? 'Players read these notes with the call\./.test(form),
+    'the Notes box says players read it');
+  check(/__ORG_PERSONNEL__ \? \(\s*<DeleteCall /.test(form)
+    && /getDocsFromServer\(collection\(db, 'contracts'\)\)\.then\(\s*snap => \{ if \(live\) setRead\(\{ named: contractsNaming\(/.test(form)
+    && /\(\) => \{ if \(live\) setRead\('failed'\); \}/.test(form)
+    && /\{v\.canDelete \? <button className="dir-btn dir-btn-danger"[^>]*>Confirm Delete<\/button> : null\}/.test(form)
+    && /onClick=\{onCancelInstead\}>Cancel the call instead<\/button>/.test(form),
+    'Delete on a call reads contracts from the server and offers Confirm only on the verdict; Cancel is offered instead');
+  const unc = form.slice(form.indexOf("if (__ORG_PERSONNEL__ && event && event.status === 'Cancelled' && form.status !== 'Cancelled') {"));
+  check(unc.length > 0
+    && /^[^]{0,200}if \(\(form\.changeNote \?\? ''\) === \(event\.changeNote \?\? ''\)\) data\.changeNote = '';/.test(unc)
+    && /const kept = uncancelledReceipt\(data\.changeFrom \?\? event\.changeFrom, \{ \.\.\.event, \.\.\.data \}\);\s*if \(kept === 'clear'\) data\.changeFrom = deleteField\(\)/.test(unc)
+    && /const post = cancelPostId\(event, announcementApi\.announcements\);\s*if \(post && notifyCancel\) \{\s*try \{\s*await whenQueued\(announcementApi\.deleteAnnouncement\(post\)\);\s*data\.changeAnnouncementId = deleteField\(\)/.test(unc)
+    && !/bannersForEvents\(/.test(form)
+    && /if \(__ORG_PERSONNEL__\) \{\s*void announceChange\([^;]*\.then\(annId => linkCancelPost\(event\.id, annId\)\)/.test(form)
+    && /cancellingNow \|\| \(!!event && form\.status !== 'Cancelled' && !!cancelPostId\(event, announcementApi\.announcements\)\)/.test(form)
+    && /'Take down the urgent post about the cancellation'/.test(form),
+    'a call put back on drops its cancel note and the cancel from its receipt, and takes down only the post its cancel made');
+  check(form.includes('useModalA11y<HTMLDivElement>(__ORG_PERSONNEL__ ? () => closeOrAsk() : onClose, true')
+    && form.split('__ORG_PERSONNEL__ ? closeOrAsk : onClose').length - 1 === 3
+    && form.includes('function closeOrAsk() { askToClose(formChanged(form, formBase(event, pieces, defaultDate, initialDraft)), onClose); }')
+    && /if \(!changed \|\| window\.confirm\('Discard changes\?'\)\) onClose\(\);\s*else registerOverlayClose\(\(\) => \{\}\)\(\);/.test(form),
+    'Escape, Back, × and Cancel ask "Discard changes?" on a changed form, and Back is armed again when the answer is no');
+  check(!/__ORG_PERSONNEL__\s*\?\s*'[^']*—/.test(form) && !/__ORG_PERSONNEL__\s*\?\s*"[^"]*—/.test(form),
+    'no long dash in the Event form\'s personnel words');
+
+  const rep = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
+  const noLinks = '{__ORG_PERSONNEL__ && !(piece?.partsSharedUrl || piece?.partsUrl || piece?.partsLinks?.length) ? null : <div className={__ORG_PERSONNEL__ ? \'dir-field dir-part-link\' : \'dir-field\'}>';
+  check(rep.split(noLinks).length - 1 === 3 && !rep.includes('Add a link'),
+    'a piece takes no new part link on a personnel org; one saved with a link shows the fields so it can be cleared');
+  const posted = rep.slice(rep.indexOf('function PostedParts('), rep.indexOf('function proofWords('));
+  check(!/window\.open/.test(posted) && /createPortal\(/.test(posted) && /<PartReader bytes=\{reading\.bytes\}/.test(posted),
+    'staff open a posted part in the in-app reader, never a new tab');
+  check(/piece\.partsProof && `proof \$\{proofWords\(piece\.partsProof\)\}`/.test(rep), 'the License line carries the proof');
+  check(/\{callsUsingPiece\(piece, events\)\.length \? null : <button className="dir-btn dir-btn-danger"/.test(rep),
+    'a piece any call has on its program cannot be deleted');
+  const hook = readFileSync(new URL('../hooks/useRepertoire.ts', import.meta.url), 'utf8');
+  const del = hook.slice(hook.indexOf('async function deletePieceAndHolders('), hook.indexOf('export function useRepertoire'));
+  check(/if \(__ORG_PERSONNEL__\) \{\s*if \(await deletePieceAndHolders\(db, id, gone\)\) return;\s*\} else await deleteDoc/.test(hook)
+    && /if \(piece\?\.memberParts\?\.length\) throw new Error\(/.test(del)
+    && /catch \{\s*throw new Error\('Could not check the part assignments/.test(del)
+    && /const batch = writeBatch\(dbRef\);\s*batch\.delete\(ref\);/.test(del) && /batch\.update\(d\.ref, \{\s*partHolders: holders\.filter\(h => h\.pieceId !== pieceId\)/.test(del)
+    && /await batch\.commit\(\);\s*return held > 0;/.test(del) && !/void |\.catch\(/.test(del)
+    && !/firebase\/storage|deleteObject/.test(hook),
+    'a piece and its part changes go in one batch, a role that cannot write them is refused a piece with posted parts, there is no Undo when part changes went, and part files are never deleted');
+  check(/try \{ await onDelete\(\); \} catch \(e\) \{\s*setSaving\(false\);\s*setSaveError\(/.test(rep),
+    'a refused piece delete says why under the form');
+  check(rep.includes('Players can open these links. Clear them and post parts through the Hub instead.'),
+    'a piece with an old part link tells the office to clear it');
+}
+
 // ── A doubler gets every section's chat link (#messages) ──
 {
   const calls = ['k1', 'r1'];
