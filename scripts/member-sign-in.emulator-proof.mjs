@@ -32,7 +32,11 @@
  *   • a player's sign-in leaves one receipt in the Owner's Sign-in history,
  *     written by the member functions (memberLoginReceipt, with create() as
  *     signedInMember does), never by the player's browser;
- *   • staff remove a player, and the player is out.
+ *   • staff remove a player, and the player is out;
+ *   • the app's own Invite (inviteMember, src/director/hooks/memberInvite.ts)
+ *     on a staff browser: a corrected address keeps the old sign-in until its
+ *     link is sent, then removes it; an address another player or a staff
+ *     member signs in with is refused and nothing is sent.
  *
  * Project ids must start with demo-. Everyone here is made up. Run from the
  * repo root (Java is Homebrew's keg-only openjdk on this Mac):
@@ -62,6 +66,7 @@ import { memberFromToken, memberLoginReceipt } from '../functions/src/memberToke
 import { servePart } from '../functions/src/memberPart.ts';
 import { staffFromToken } from '../functions/src/staffToken.ts';
 import { readSetupLink } from '../src/shared/passwordSetupLink.ts';
+import { CONFIRM_FIRST, inviteMember } from '../src/director/hooks/memberInvite.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-member-sign-in';
 if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must start with demo-.'); process.exit(2); }
@@ -357,6 +362,36 @@ await expect('a director cannot remove another director', 'deny', () => deleteDo
 await expect('a director removes a player', 'allow', () => deleteDoc(doc(d, 'directors', ANA)));
 await expect('and the player is out', 'deny', () => getDoc(doc(a, 'directors', ANA)));
 await expect('and opens no part', 'deny', () => getBytes(ref(ana.st, 'members/parts/demo-piece/Violins I v2.pdf')));
+
+// ── Staff's Invite: the app's own code (inviteMember) on a staff browser ──
+// One player is invited, then at a corrected address (first refused, then
+// sent); another is offered that address and a staff one. `send` is the real
+// staffSendLink, as the passwordSetup function runs it.
+await adminDb.doc('personnel/p8').set({ name: 'Cy Lam', instrument: 'Viola', section: 'Viola', status: 'Contracted' });
+await adminDb.doc('personnel/p9').set({ name: 'Di Moss', instrument: 'Cello', section: 'Cello', status: 'Contracted' });
+const realSend = async to => { const r = await staffSendLink(deps, to); return r === 'sent' ? { ok: true } : { ok: false, message: `not sent (${r})` }; };
+const inviter = (c, who, send = realSend) => ({ db: c.db, user: c.auth.currentUser, self: `${who}@orchestra.test`, name: who, send, track: (_l, w) => w().catch(() => undefined) });
+const entryOf = async email => (await adminDb.doc(`directors/${email}`).get()).data();
+const mailsTo = async to => (await adminDb.collection('mail').get()).docs.filter(m => m.data().to?.[0] === to).length;
+const CY = 'cy@orchestra.test', CY2 = 'cy.lam@orchestra.test';
+let said = await inviteMember(inviter(staff.director, 'director'), 'p8', 'Cy Lam', CY);
+say(said.startsWith(`Invitation sent to ${CY}.`) && (await entryOf(CY))?.personnelId === 'p8' && await mailsTo(CY) === 1, 'Invite: a first invitation makes the entry and sends the link', said);
+said = await inviteMember(inviter(staff.director, 'director', async () => ({ ok: false, message: 'Not sent today.' })), 'p8', 'Cy Lam', CY2);
+say(said === 'Not sent today.' && (await entryOf(CY))?.personnelId === 'p8' && (await entryOf(CY2))?.personnelId === 'p8' && await mailsTo(CY2) === 0,
+  'Invite: a corrected address whose send is refused leaves the old sign-in working', said);
+said = await inviteMember(inviter(staff.director, 'director'), 'p8', 'Cy Lam', CY2);
+say(said === `Invitation sent to ${CY2}. The link works for 14 days.` && !(await entryOf(CY)) && (await entryOf(CY2))?.personnelId === 'p8' && await mailsTo(CY2) === 1,
+  'Invite again: the corrected address is sent and the old sign-in is removed', said);
+said = await inviteMember(inviter(staff.director, 'director'), 'p9', 'Di Moss', CY2);
+say(said === 'That address is already another player\'s sign-in. Give each player their own email.' && (await entryOf(CY2))?.personnelId === 'p8' && await mailsTo(CY2) === 1,
+  'Invite: an address another player signs in with is refused, and nothing is written or sent', said);
+said = await inviteMember(inviter(staff.director, 'director'), 'p9', 'Di Moss', 'assistant@orchestra.test');
+say(said === 'Could not save the invitation. Try again.' && JSON.stringify((await entryOf('assistant@orchestra.test'))?.roles) === '["assistant"]' && await mailsTo('assistant@orchestra.test') === 0,
+  'Invite by a director on a staff address: the staff entry reads as none, and the rules refuse the write over it', said);
+said = await inviteMember(inviter(staff.owner, 'owner'), 'p9', 'Di Moss', 'assistant@orchestra.test');
+say(said.startsWith('That address signs in as staff') && await mailsTo('assistant@orchestra.test') === 0, 'Invite by the owner on a staff address: refused before any write', said);
+said = await inviteMember({ ...inviter(staff.director, 'director'), self: 'owner@orchestra.test' }, 'p9', 'Di Moss', 'di@orchestra.test');
+say(said === CONFIRM_FIRST && !(await entryOf('di@orchestra.test')), 'Invite: a sign-in its own entry does not name invites nobody', said);
 
 for (const c of [ana, staffPw, rogue, stranger, visitor, ...Object.values(staff)]) { await signOut(c.auth).catch(() => {}); await terminate(c.db); }
 for (const x of apps) await deleteApp(x);

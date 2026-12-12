@@ -165,3 +165,15 @@ export function callChangeSubject(e: { status?: string; title?: string; type?: s
   const what = e.title?.trim() || e.type || 'Call';
   return `${e.status === 'Cancelled' ? 'Cancelled' : 'Changed'}: ${what}, ${when}`.slice(0, SUBJECT_MAX);
 }
+
+/** A player's request still waiting for the same call (time off) or the same
+ *  piece (a part): the page refuses a second one. The first can be withdrawn. */
+export const askedAlready = (
+  requests: readonly { kind: string; status: string; eventId?: string; pieceId?: string }[], kind: string, id: string,
+): boolean => requests.some(r => r.status === 'pending' && r.kind === kind && (kind === 'timeOff' ? r.eventId : r.pieceId) === id);
+
+/** What a waiting time-off request says once its call is gone, cancelled or
+ *  over (`over`: isOver, or a day already past), so it no longer reads
+ *  "Waiting". '' while the call still stands. */
+export const lapsedWord = (call: { status?: string } | null, over: boolean): string =>
+  !call || call.status === 'Cancelled' ? 'No answer (the call was cancelled)' : over ? 'No answer (the call is over)' : '';

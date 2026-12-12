@@ -326,6 +326,10 @@ for (const who of ['owner', 'director']) {
   // staff write may set, change or remove it, and the office's own steps
   // (sign, countersign, void, note) still save on a contract that holds it.
   await expect(`${who} issues a contract`, 'allow', call(who, 'PATCH', `/contracts/${who}-sent`, contract));
+  // A fee is owed to the player, never by them.
+  await expect(`${who} cannot issue a contract with a base rate below zero`, 'deny', call(who, 'PATCH', `/contracts/${who}-minus`, { ...contract, baseRateCents: -100 }));
+  await expect(`${who} cannot lower a contract's base rate below zero`, 'deny', call(who, 'PATCH', `/contracts/${who}-sent${mask('baseRateCents')}`, { baseRateCents: -1 }));
+  await expect(`${who} may write a base rate of zero`, 'allow', call(who, 'PATCH', `/contracts/${who}-zero`, { ...contract, baseRateCents: 0 }));
   await expect(`${who} cannot issue a contract carrying acceptedBy`, 'deny', call(who, 'PATCH', `/contracts/${who}-forged`, { ...contract, acceptedBy: 'p1@orchestra.test' }));
   await expect(`${who} cannot add acceptedBy to a Sent contract`, 'deny', call(who, 'PATCH', `/contracts/${who}-sent${mask('acceptedBy')}`, { acceptedBy: 'p1@orchestra.test' }));
   await expect(`${who} cannot mark it accepted while signing it`, 'deny', call(who, 'PATCH', `/contracts/${who}-sent${mask('status', 'signature', 'signedAt', 'acceptedBy')}`, { status: 'Signed', signature: 'Lovelace, Ada', signedAt: 1, acceptedBy: 'p1@orchestra.test' }));

@@ -181,4 +181,13 @@ for (const no of ['2027-02-30', '2027-02-29', '2027-04-31', '2027-06-31', '2027-
   assert(/return b\.commit\(\);\n {2}\}, true\);/.test(markSent), 'Mark sent asks for the reload words');
 }
 
+// ── A contract's fee is never below zero: the rules and the form both say so ──
+{
+  const rules = readFileSync(new URL('../../../firestore.rules', import.meta.url), 'utf8');
+  const shape = rules.slice(rules.indexOf('function contractShapeOk() {'), rules.indexOf('match /contracts/{doc}'));
+  assert(shape.includes('request.resource.data.baseRateCents is int && request.resource.data.baseRateCents >= 0'), 'the rules refuse a base rate below zero');
+  const form = readFileSync(new URL('./ContractForm.tsx', import.meta.url), 'utf8');
+  assert(form.includes("if (form.baseRate.trim().startsWith('-')) return 'Base rate cannot be below zero."), 'the contract form refuses a minus sign in the base rate');
+}
+
 console.log('contractMoney.selfcheck: ok');

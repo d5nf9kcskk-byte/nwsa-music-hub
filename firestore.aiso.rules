@@ -1709,7 +1709,8 @@ service cloud.firestore {
     // Shape guard for /contracts — create and update both run it.
     // `is int`, not `is number`, on baseRateCents: money is INTEGER CENTS
     // everywhere in this module (types.ts), and the rule makes a
-    // floating-point dollar amount physically unwritable. Line-item amounts
+    // floating-point dollar amount physically unwritable. Never below zero: a
+    // fee is owed to the player, never by them. Line-item amounts
     // live inside a list, which rules cannot reach into — the same
     // limitation as `answersJson`, accepted for the same reason.
     function contractShapeOk() {
@@ -1730,7 +1731,7 @@ service cloud.firestore {
         && request.resource.data.personnelId is string
         && request.resource.data.personnelName is string
         && request.resource.data.category in ['chair', 'podium', 'staff']
-        && request.resource.data.baseRateCents is int
+        && request.resource.data.baseRateCents is int && request.resource.data.baseRateCents >= 0
         && request.resource.data.baseRateBasis in ['per-service', 'per-week', 'hourly', 'flat']
         && request.resource.data.status in ['Draft', 'Sent', 'Signed', 'Countersigned', 'Void'];
     }
@@ -2348,6 +2349,7 @@ service cloud.firestore {
     // read all and answer once: pending to approved/declined, the decision
     // keys only. The player is told through their thread (above), and an
     // approved time off is marked Excused in serviceAttendance by the client.
+    // A player may withdraw their own request while it still waits.
     match /memberRequests/{doc} {
       allow read: if isStaff() || isMemberOf(resource.data.personnelId);
       allow create: if isMemberOf(request.resource.data.personnelId) && memberRequestOk(request.resource.data);
@@ -2359,8 +2361,9 @@ service cloud.firestore {
         && request.resource.data.decidedBy is string && request.resource.data.decidedBy.size() <= 120
         && (!('decisionNote' in request.resource.data) || (request.resource.data.decisionNote is string && request.resource.data.decisionNote.size() <= 1000));
       // Only one still waiting: an answer was told to the player, and an
-      // approved time off's Excused mark is on the roll.
-      allow delete: if isStaff() && resource.data.status == 'pending';
+      // approved time off's Excused mark is on the roll. The player may
+      // withdraw their own while it waits; the office may remove any.
+      allow delete: if resource.data.status == 'pending' && (isStaff() || isMemberOf(resource.data.personnelId));
     }
     function memberRequestOk(d) {
       return d.keys().hasOnly(['personnelId', 'personnelName', 'kind', 'eventId', 'pieceId', 'label', 'note', 'submittedAt', 'status'])
