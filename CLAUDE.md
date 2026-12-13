@@ -310,7 +310,7 @@ Upgrading the SDK does not remove the need: no Firestore release through
   about 1.1 million Firestore reads a day. `serveFeed()` in
   `functions/src/feedCache.ts` reads the token doc and compares it on EVERY
   request, and only then serves a body built on this instance in the last
-  `FEED_TTL_MS`, keyed per feed and per email. So a wrong token never gets a
+  `FEED_TTL_MS` (20 minutes; staffFeed `STAFF_FEED_TTL_MS`, 60), keyed per feed and per email. So a wrong token never gets a
   cached body, a reset token revokes the old one on the next request, and a
   refusal is never cached (still `no-store`; success is
   `private, max-age=900`). The builds read only the `studentsPublic` and

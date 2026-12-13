@@ -5,7 +5,7 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 import { ALLOWED_ORIGIN, buildLessonsIcs, TOKEN_RE } from './lessonsFeed.ts';
 import { buildAppointmentsIcs, parseFeedPath, tokenDocId } from './appointmentsFeed.ts';
 import { buildStaffIcs, staffTokenDocId } from './staffFeed.ts';
-import { FEED_CACHE_CONTROL, serveFeed, type FeedCache, type FeedResult } from './feedCache.ts';
+import { FEED_CACHE_CONTROL, STAFF_FEED_TTL_MS, serveFeed, type FeedCache, type FeedResult } from './feedCache.ts';
 import { getStorage } from 'firebase-admin/storage';
 import {
   buildRecord, checkinDocId, decodePhoto, fail, loadSiteSettings, photoPath,
@@ -253,6 +253,8 @@ export const staffFeed = https.onRequest(async (req, res) => {
       return snap.exists ? (snap.get('token') as string | undefined) : undefined;
     },
     () => buildStaffIcs(db, parsed.email),
+    Date.now(),
+    STAFF_FEED_TTL_MS,
   );
   sendFeed(res, result, 'my-schedule.ics', deny);
 });

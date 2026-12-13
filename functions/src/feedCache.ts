@@ -22,6 +22,10 @@ import { tokenMatches } from './appointmentsFeed.ts';
  */
 export const FEED_TTL_MS = 20 * 60 * 1000;
 
+/** staffFeed's own TTL (Grant, 2026-12-13). Each build reads the whole
+ *  events window (about 2,200 docs), so it waits an hour between builds. */
+export const STAFF_FEED_TTL_MS = 60 * 60 * 1000;
+
 /** What a successful feed response tells the client. `private`: no shared
  *  cache may keep it. The in-memory cache above is the real saving; this only
  *  spares a client that honours it from asking again within 15 minutes. */
@@ -43,6 +47,7 @@ export async function serveFeed(
   readExpected: () => Promise<string | undefined>,
   build: () => Promise<string>,
   now: number = Date.now(),
+  ttlMs: number = FEED_TTL_MS,
 ): Promise<FeedResult> {
   let expected: string | undefined;
   try {
@@ -53,7 +58,7 @@ export async function serveFeed(
   if (!expected || !tokenMatches(given, expected)) return { status: 404 };
 
   const hit = cache.get(key);
-  if (hit && now - hit.at < FEED_TTL_MS) return { status: 200, body: hit.body };
+  if (hit && now - hit.at < ttlMs) return { status: 200, body: hit.body };
 
   const body = await build();
   cache.set(key, { body, at: now });

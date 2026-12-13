@@ -10,7 +10,7 @@
  * cached or cacheable.
  */
 import { readFileSync } from 'node:fs';
-import { FEED_CACHE_CONTROL, FEED_TTL_MS, serveFeed, type FeedCache } from './feedCache.ts';
+import { FEED_CACHE_CONTROL, FEED_TTL_MS, STAFF_FEED_TTL_MS, serveFeed, type FeedCache } from './feedCache.ts';
 import { buildLessonsIcs } from './lessonsFeed.ts';
 
 function assert(cond: unknown, msg: string): void {
@@ -97,6 +97,19 @@ const n = buildReads;
 await serveFeed(perPerson, 'x@nwsa.edu', stored, readExpected, build, T0);
 await serveFeed(perPerson, 'y@nwsa.edu', stored, readExpected, build, T0);
 assert(buildReads === n + 4 && perPerson.size === 2, 'two people never share one cached body');
+
+// ── staffFeed waits an hour: a body 59 minutes old is served, 60 rebuilds.
+const staff: FeedCache = new Map();
+await serveFeed(staff, 's@nwsa.edu', stored, readExpected, build, T0, STAFF_FEED_TTL_MS);
+const m = buildReads;
+await serveFeed(staff, 's@nwsa.edu', stored, readExpected, build, T0 + STAFF_FEED_TTL_MS - 1, STAFF_FEED_TTL_MS);
+assert(buildReads === m, 'staffFeed serves its cached body for the whole hour');
+await serveFeed(staff, 's@nwsa.edu', stored, readExpected, build, T0 + STAFF_FEED_TTL_MS, STAFF_FEED_TTL_MS);
+assert(buildReads > m, 'and rebuilds after it');
+assert(STAFF_FEED_TTL_MS === 60 * 60 * 1000, 'staffFeed caches for 60 minutes');
+const indexSrc = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
+const staffHandler = indexSrc.slice(indexSrc.indexOf('export const staffFeed = '));
+assert(staffHandler.slice(0, staffHandler.indexOf('\n});')).includes('STAFF_FEED_TTL_MS'), 'the staffFeed handler uses the hour');
 
 // ── The TTL and the header are what was asked for.
 assert(FEED_TTL_MS === 20 * 60 * 1000, 'the cache lives 20 minutes');
