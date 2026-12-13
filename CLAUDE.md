@@ -1635,10 +1635,14 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   **A player's own marks on a part** (#reader-markings, Dec 2026; spec in
   `docs/reader-markings.md`). The reader takes `marks` (`ReaderMarks`: owner
   id + which part each reader page is); without it the reader is view-only,
-  as before. Mark / Done in the header; the tools sit in the FOOTER so draw
-  mode moves nothing. An Apple Pencil always writes and a finger turns; a
-  finger writes only in draw mode on a device that has never seen a Pencil
-  (`hub.partReader.pencil`), or with "Write with a finger" on. Strokes are
+  as before. There is NO marking mode to leave and nothing to save: the
+  tools (one row in the FOOTER, so showing them moves nothing: pen,
+  highlighter, eraser, undo, redo, three colours, page arrows the Pencil can
+  tap) put themselves away `DRAW_IDLE_MS` after the last mark or tool press.
+  An Apple Pencil always writes and a finger turns; a finger writes only
+  with the tools up (the pencil button) on a device that has never seen a
+  Pencil (`hub.partReader.pencil`), or with "Write with a finger" on; a
+  second finger then drops the stroke and moves the page. Strokes are
   vectors in PDF points of the page as shown at scale 1, top-left origin,
   0.1pt, thinned: `member/markings.ts` (pure, imports nothing, and RUNS
   NOTHING at import, because the shared `RepertoireManager.tsx` imports it
@@ -1652,16 +1656,20 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   the `personnelId`, or `staff:<uid>` for staff marking a posted part in
   Repertoire. Rules are AISO ONLY, added by `scripts/gate-rules.mjs`
   substitution 10 (nothing in `firestore.rules`): owner-only read and write,
-  no delete, key allowlist, 3,000 strokes; staff cannot read a player's
-  marks. Proven by `scripts/markings.emulator-check.mjs` (rules-checks.yml).
+  no delete, key allowlist, 3,000 strokes; the staff space is for Owner,
+  Admin, Personnel and Librarian, and a roster id starting `staff:` owns
+  nothing. `markOwner` reads the roles ONCE: a chain of `hasRole()` calls
+  ran past the 1000-expression limit of one request. Proven by `scripts/markings.emulator-check.mjs` (rules-checks.yml).
   A concert book maps each page back to (part, page) with `bookSpans` /
   `pageRef`; a TACET page takes no marks. A replaced part (card sha256 is
   not the marks' sha256) keeps its marks by page number and says "made on
   an older copy", with Keep and Clear this page. The half-page turn (the ½
   button, `hub.partReader.half`) shows the top of the next page over the
   bottom of this one. Marks are KEPT after a concert; only the cleanup run
-  that removes a roster row deletes that player's (`aiso-after-concert.mjs`).
-  Not built: marks in Save / Print, shared layers, text, redo. Pinned in
+  that removes a roster row (or finds it already deleted) deletes that
+  player's (`aiso-after-concert.mjs`). An Owner or Admin who gives
+  themselves a player's sign-in sees that player's marks; no staff session
+  does. Not built: marks in Save / Print, shared layers, text, white-out. Pinned in
   `markings.selfcheck.ts` and `playerPage.selfcheck.ts`.
 - **The player page has a menu, panels with an edge, and frost** (Grant,
   2026-12-04: "really drab... a menu that shows up on the left... some
@@ -2464,7 +2472,7 @@ saves the copy first and deletes only after reading it back.
 
 - **A player's own marks on parts are kept** (#reader-markings). The run
   deletes `markings/<player>/...` only together with that player's roster
-  row; staff marks (`staff:<uid>`) are never deleted here.
+  row, or once the row is already gone (deleted in the app); staff marks (`staff:<uid>`) are never deleted here.
 - **The copy lives in the project's own Storage** (`exports/`, which no rule
   matches, so only the console opens it): every contract and payment (kept
   four years for taxes), the roll, and the roster with email, phone, W-9
