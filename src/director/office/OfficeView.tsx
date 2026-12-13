@@ -120,7 +120,9 @@ function Conversation({ id, name, thread, signedIn, onBack, markRead }: {
   useEffect(() => { if (thread && staffUnread(thread)) markRead(thread); }, [thread, markRead]);
   return (
     <div className="off-card">
-      <button className="dir-tool-btn" onClick={onBack}>‹ Conversations</button>
+      {/* Opening a thread replaces the list, so focus starts here rather
+          than falling to the page. */}
+      <button className="dir-tool-btn" onClick={onBack} autoFocus>‹ Conversations</button>
       <h2 style={{ fontSize: 18, margin: '10px 0 0' }}>{displayName(name)}</h2>
       {!signedIn && <p className="off-hint off-warn">{displayName(name)} has not set up sign-in yet, so will not see this. Invite them from Personnel, or email them.</p>}
       <ThreadPanel messages={messages} mine="staff" onSend={send} draftKey={officeDraftKey(id)}

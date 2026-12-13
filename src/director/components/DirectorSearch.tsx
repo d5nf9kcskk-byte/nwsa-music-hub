@@ -16,6 +16,7 @@ import { useAssignments } from '../hooks/useAssignments';
 import { usePersonnel } from '../hooks/usePersonnel';
 import { formatDate, formatTimeRange, todayStr, pieceEnsembleIds } from '../utils';
 import { rankMatches } from '../../shared/fuzzy';
+import { useModalA11y } from '../../shared/useModalA11y';
 import type { CalendarEvent, Ensemble, Personnel, RosterOverride, Student } from '../types';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. In a
@@ -200,17 +201,19 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Escape closes; lock body scroll while open.
+  // Escape closes, Tab stays inside, and focus goes back to whatever opened
+  // search (the header button, or the place Cmd+K was pressed).
+  const panelRef = useModalA11y<HTMLDivElement>(onClose);
+  // Then the box takes focus. Not `autoFocus`: that runs before the hook
+  // above, which would then remember the box as the opener.
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { inputRef.current?.focus({ preventScroll: true }); }, []);
+  // Lock body scroll while open.
   useEffect(() => {
-    function onKey(e: KeyboardEvent) { if (e.key === 'Escape') onClose(); }
-    document.addEventListener('keydown', onKey);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [onClose]);
+    return () => { document.body.style.overflow = prevOverflow; };
+  }, []);
 
   const ensembleMap = useMemo(() => {
     const m: Record<string, Ensemble> = {};
@@ -386,7 +389,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
   let idx = -1;
   return (
     <div className="dir-search-overlay" role="dialog" aria-modal="true" aria-label="Search" onClick={onClose}>
-      <div className="dir-search-panel" onClick={e => e.stopPropagation()}>
+      <div className="dir-search-panel" ref={panelRef} tabIndex={-1} onClick={e => e.stopPropagation()}>
         <div className="dir-search-inputrow">
           <Search size={17} className="dir-search-glyph" />
           <input
@@ -396,7 +399,7 @@ function DirectorSearchInner({ onClose, onOpenStudent, onNavigate }: Omit<Direct
             value={query}
             onChange={e => setQuery(e.target.value)}
             onKeyDown={onInputKeyDown}
-            autoFocus
+            ref={inputRef}
             autoComplete="off" enterKeyHint="search"
             autoCorrect="off"
             spellCheck={false}

@@ -14,6 +14,7 @@ import { SignupsView } from '../signups/SignupsView';
 import { AttendanceView } from '../attendance/AttendanceView';
 import { useCurrentDirector } from '../currentDirector';
 import { ORG } from '../../org';
+import { SkipToMain } from '../../shared/SkipToMain';
 import { useDissolvedState } from '../../shared/hub2Dissolve';
 
 // A personnel build deploys no staffFeed, so it offers no "My calendar".
@@ -55,6 +56,7 @@ export function TeacherApp({
 
   return (
     <div className="dir-app">
+      <SkipToMain />
       <div className="dir-panel-banner no-print" role="note">
         <span className="dir-panel-banner-dot" />
         <span>Applied Teacher</span>
@@ -108,7 +110,7 @@ export function TeacherApp({
         </button>
       </nav>
 
-      <main className="dir-content">
+      <main id="main" className="dir-content" tabIndex={-1}>
         <StatusStrips />
         {tab === 'signups' && <SignupsView />}
         {tab === 'lessons' && <MyLessonsView />}

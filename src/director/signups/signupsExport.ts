@@ -1,4 +1,6 @@
-import { parseAnswers } from '../hooks/useSignups';
+// The shared module, not the hook file, so the self-check loads this under
+// plain tsx without the Firebase SDK.
+import { parseAnswers } from '../../shared/signupAppointments.ts';
 import { lastName } from '../scoreOrder';
 import type { SignupForm, SignupResponse } from '../types';
 import { csvEscape, csvValueEscape } from '../../shared/csv.ts';
@@ -70,7 +72,10 @@ export function responsesToCsv(form: SignupForm, responses: SignupResponse[]): s
       r.status,
     ].map(__ORG_PERSONNEL__ ? csvValueEscape : csvEscape).join(',');
   });
-  return [headers.join(','), ...rows].join('\r\n');
+  // Headings take the same escape as the cells: a question worded with a
+  // comma ("bass, harp, percussion") would otherwise split into two columns
+  // and push every heading after it over the wrong answers.
+  return [headers.map(csvEscape).join(','), ...rows].join('\r\n');
 }
 
 /** The same sheet in an orchestra's words: players have no grade and no

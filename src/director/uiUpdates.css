@@ -242,6 +242,16 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 .dir-expected { display: inline-flex; align-items: center; gap: 5px; }
 .dir-expected-count { font-weight: 800; }
 .dir-event-tap { cursor: pointer; }
+/* The title inside a card or row that opens on a tap (a calendar event, a
+   calendar note, an announcement on Today): the keyboard's way in. It looks
+   exactly like the words it replaced; the ring uses the readable purple so it
+   shows in dark too. */
+.dir-open-title {
+  font: inherit; color: inherit; letter-spacing: inherit; text-align: inherit;
+  background: none; border: 0; padding: 0; margin: 0;
+  cursor: pointer; border-radius: 4px;
+}
+.dir-open-title:focus-visible { outline: 2px solid var(--dir-blue-text); outline-offset: 2px; }
 
 /* Composer-birthday greeting on Today (#easter-eggs) */
 .dir-today-birthday { font-size: 13px; margin-top: 6px; opacity: 0.92; }
@@ -679,8 +689,13 @@ html:has(.dir-app[data-dir-theme="dark"]),
   background: var(--dir-surface-2);
 }
 .dir-app[data-dir-theme="dark"] .dir-event-status.Cancelled {
-  background: var(--dir-absent-bg);
+  background: var(--dir-absent-bg); color: #fca5a5;
 }
+.dir-app[data-dir-theme="dark"] .dir-event-status.Completed { color: #86efac; }
+/* The concert's Program link: amber text on a dark amber pane, not the light
+   pane the stock rule paints. */
+.dir-app[data-dir-theme="dark"] .dir-event-program-btn { color: #fcd34d; background: #2a2310; border-color: #5c4a14; }
+.dir-app[data-dir-theme="dark"] .dir-event-program-btn:active { background: #38301a; }
 .dir-app[data-dir-theme="dark"] .dir-assign-row-fail {
   background: var(--dir-absent-bg);
 }

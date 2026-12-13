@@ -43,6 +43,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'nav.more':             { en: 'More',                es: 'Más' },
   'nav.menu':             { en: 'Menu',                es: 'Menú' },
   'nav.closeMenu':        { en: 'Close menu',          es: 'Cerrar menú' },
+  'nav.skipToMain':       { en: 'Skip to main content', es: 'Saltar al contenido principal' },
   'nav.search':           { en: 'Search',              es: 'Buscar' },
   'nav.notYouSwitch':     { en: 'Not you? Switch',     es: '¿No eres tú? Cambiar' },
   'nav.campusMap':        { en: 'Campus Map',          es: 'Mapa del campus' },

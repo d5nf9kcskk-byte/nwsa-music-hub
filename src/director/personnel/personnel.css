@@ -234,16 +234,16 @@
 .dir-att-btn.svc-late.active {
   background: var(--dir-late);
   border-color: var(--dir-late);
-  color: #1f1300;
+  color: var(--dir-mark-ink);
 }
 .dir-att-btn.svc-absent.active {
-  background: var(--dir-absent);
-  border-color: var(--dir-absent);
+  background: var(--dir-absent-fill);
+  border-color: var(--dir-absent-fill);
   color: #fff;
 }
 .dir-att-btn.svc-excused.active {
-  background: var(--dir-lesson);
-  border-color: var(--dir-lesson);
+  background: var(--dir-lesson-fill);
+  border-color: var(--dir-lesson-fill);
   color: #fff;
 }
 .dir-att-btn.svc-late:not(.active):hover    { border-color: var(--dir-late);    color: var(--dir-late); }
