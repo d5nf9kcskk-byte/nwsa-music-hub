@@ -1,0 +1,102 @@
+# Markings on parts (#reader-markings, personnel orgs)
+
+Phase 1 of the reader plan: a player writes on their own part in the Hub's
+reader and finds the same marks on every device and every later visit, with or
+without signal. AISO only. The school's build and rules do not change.
+
+## What a mark is
+
+A stroke: the tool, a colour, a width, and its points. Points are **PDF points
+on the page as the reader shows it at scale 1** (pdf.js's viewport: the page's
+own crop and rotation applied, origin at the top-left). Never screen pixels.
+Zoom, the sideways fit and the device's size never move a mark. This is the
+rule `PdfSigner.tsx` and `pdfStamp.ts` already use.
+
+Points are thinned (Ramer-Douglas-Peucker) and stored to a tenth of a point,
+six characters each, in one string per stroke.
+
+## Where marks live
+
+```
+markings/{ownerId}/parts/{partKey}/pages/{pageId}
+  { sha256, strokes: { [strokeId]: { tool, color, w, pts, t, x? } } }
+```
+
+- `ownerId`: a player's `personnelId`; for staff, `staff:<account uid>`.
+- `partKey`: the first 40 hex characters of the sha256 of the part's Storage
+  path (the idea of `partLockKey` in `functions/src/partReplace.ts`). The path
+  names the part; a replaced file keeps its path, so it keeps its marks.
+- `pageId`: the page number in the part, from 1. A page whose doc is full
+  spills into a second doc, `<page>b`.
+- `sha256`: the copy of the part the page's marks were last made or kept on.
+- A stroke: `tool` (`pen`, `hi`), `color` (`k`, `r`, `b`), `w` (width in
+  points), `pts` (the points), `t` (made at, ms). `x` (erased at, ms) is the
+  tombstone.
+
+## Merge rule
+
+Every write is a merge at a field path: `strokes.<id>` for a new stroke,
+`strokes.<id>.x` to erase one or bring it back. Two devices that add different
+strokes never touch the same field, so both strokes stay, in any order, online
+or not. The only shared field is one stroke's `x`: there the last write wins.
+
+Erasing never deletes a stroke. It sets `x`, so Undo can clear it and nothing
+merges destructively. Erased strokes older than a week are dropped only when a
+page's doc needs the room.
+
+Firestore's own offline queue carries the writes. A player's phone keeps
+Firestore on the device from the second visit after a sign-in (CLAUDE.md,
+"Firestore local cache"), so marks made with no signal upload when it comes
+back. In the first session after a sign-in the queue is memory only: marks made
+offline there are lost if the app is closed before the signal returns.
+
+## Size
+
+A page doc takes at most 600,000 bytes of strokes and 2,500 strokes (Firestore
+allows 1 MiB a doc; the rules allow 3,000 strokes). Past either, new strokes go
+to the page's second doc. With both full, the reader says the page is full.
+
+## Rules
+
+Added to AISO's generated rules only, by `scripts/gate-rules.mjs`
+(`firestore.aiso.rules`); the school's `firestore.rules` is untouched and
+refuses the path through its catch-all.
+
+- Read, create and update: the owner only. A player is the owner of
+  `markings/<their personnelId>` (`isMemberOf`: an honoured sign-in whose roster
+  row is active); a staff member of `markings/staff:<their uid>`. Staff cannot
+  read a player's marks.
+- A page doc holds exactly `sha256` (a string of at most 64 characters) and
+  `strokes` (a map of at most 3,000 entries). `partKey` is 40 hex characters;
+  `pageId` is a number from 1 to 9999, with an optional `b`.
+- No client delete.
+- The rules do not check each stroke's shape (rules cannot loop a map). Only
+  the owner reads the doc, and the reader ignores any stroke it cannot parse.
+
+Proved in `scripts/markings.emulator-check.mjs`.
+
+## Concert books
+
+A concert book is several parts joined into one PDF, with a TACET page for a
+piece the orchestra does not play. The reader is given, for each part in the
+book, its path, sha256, first book page and page count (`bookSpans`), and maps
+a book page back to (part, page) (`pageRef`). Marks made in a book and in the
+single part are the same docs. A TACET page maps to nothing and takes no marks.
+
+## A replaced part
+
+Marks are kept by page number. When the page's `sha256` is not the open copy's,
+the reader shows the marks and says they were made on an older copy, with
+**Keep** (sets `sha256` to the open copy) and **Clear this page** (erases every
+mark on it; Undo brings them back). Drawing on the page also keeps them.
+
+## Retention
+
+Marks are private to their owner and stay after the concert.
+`scripts/aiso-after-concert.mjs` deletes a player's marks only in the run that
+removes the player's roster row. Signing out does not touch them.
+
+## Not in Phase 1
+
+Shared layers, stamps and text, marks in Save and Print, pressure-sensitive
+width, redo. Ink feel with a real Apple Pencil is Grant's test on his iPad.
