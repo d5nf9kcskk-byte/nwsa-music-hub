@@ -15,7 +15,7 @@ import { sectionDoublers } from '../personnel/doubling';
 import { ORG } from '../../org';
 import type { CalendarEvent } from '../types';
 import { ThreadPanel } from './ThreadPanel';
-import { fmtAt as when, useBroadcastTo, useBroadcasts, useSectionLinks, useThread, useThreads } from './useOffice';
+import { fmtAt as when, useBroadcastTo, useBroadcasts, useMailLeft, useSectionLinks, useThread, useThreads } from './useOffice';
 import {
   BODY_MAX, DAILY_MAIL_CAP, SUBJECT_MAX, TAX_ID_WORDS, broadcastPill, callChangeSubject, hasTaxId, linkOk, officeDraftKey, previewReach, rowLabel,
   staffUnread, tally, type Audience, type Broadcast, type ThreadSummary,
@@ -178,7 +178,10 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
   const target = audience === 'all' ? 'all contracted players' : audience === 'section' ? (section || 'a section')
     : audience === 'call' ? (call ? `players on ${callName(call)}` : 'one call') : (personnel.find(p => p.id === personnelId)?.name ?? 'one player');
   const picked = audience === 'all' || !!(audience === 'section' ? section : audience === 'call' ? call : personnelId);
-  const ready = subject.trim() && body.trim() && picked && reach.send > 0;
+  // The function sends all of a message or none of it: one over what is left goes nowhere.
+  const left = useMailLeft();
+  const tooMany = picked && left !== null && reach.send > left;
+  const ready = subject.trim() && body.trim() && picked && reach.send > 0 && !tooMany;
 
   async function go() {
     // An email cannot be unsent; a tax number never goes out in one.
@@ -233,8 +236,10 @@ function Write({ onSent, events, callId }: { onSent: () => void; events: Calenda
         {picked && <><strong>Reaches {reach.send} player{reach.send === 1 ? '' : 's'}</strong>{reach.noAddress ? `; ${reach.noAddress} with no email on file will be listed as not reached` : ''}{reach.shared ? `; ${reach.shared} on an address another player shares get that one email` : ''}. </>}
         {audience === 'section' && section && also.size > 0 && <>This includes {also.size} with an extra seat in {section} on the next concert. </>}
         {audience === 'call' && call && <>Everyone the call’s contracts call, subs included. A draft contract calls nobody. </>}
+        {left !== null && <><strong>{left} of {DAILY_MAIL_CAP} left today.</strong> </>}
         Messages from here can send up to {DAILY_MAIL_CAP} emails a day; the rest of the day is kept for invitations. A message that would go over is not sent at all.
       </p>
+      {tooMany && <p role="alert" className="off-hint off-warn">This message needs {reach.send} emails and {left} {left === 1 ? 'is' : 'are'} left today, so it cannot be sent today. Write to fewer players, or send it from your own email.</p>}
       <button className="dir-tool-btn" style={{ minHeight: 44, marginTop: 8 }} disabled={!ready || busy} onClick={() => { void go(); }}>
         <SendIcon size={15} /> {busy ? 'Sending…' : 'Send'}
       </button>

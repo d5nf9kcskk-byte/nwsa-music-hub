@@ -222,14 +222,15 @@ export function PublicCalendar() {
       {/* Filters — multi-select menus: pick several ensembles AND several
           types at once (e.g. Symphony + Camerata → Rehearsals + Concerts). */}
       <div className="pub-filter-selects">
-        <FilterMenu
+        {/* An orchestra with one ensemble has nothing to filter by ensemble. */}
+        {__ORG_PERSONNEL__ && musicEnsembles(ensembles).length < 2 ? null : <FilterMenu
           prefix="pub"
           allLabel={t('nav.allEnsembles')}
           ariaLabel={t('nav.ensembles')}
           options={musicEnsembles([...ensembles].sort((a, b) => a.order - b.order)).map(e => ({ value: e.id, label: ensembleDisplayName(e), color: ensembleColor(e) }))}
           selected={filterEnsembleIds}
           onChange={next => { setFilterEnsembleIds(next); noteFilter('ens'); }}
-        />
+        />}
         <FilterMenu
           prefix="pub"
           allLabel={t('cal.allTypes')}

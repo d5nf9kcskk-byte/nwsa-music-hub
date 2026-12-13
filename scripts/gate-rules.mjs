@@ -167,6 +167,15 @@ const firestoreRoles = [
     match /pushSubscriptions/{subId} {
       allow read: if false;
       allow create: if pushMemberSub(subId) || pushStaffSub(subId) || pushFamilySub(subId);`, 1],
+  // 9. the day's mail count (#messages): the owner or a director (Admin on AISO) reads it, so Write
+  //    to players says how many emails are left today. A number and a date;
+  //    only the functions write it. AISO only: the school sends no player mail.
+  [`    match /mail/{doc}            { allow read, write: if false; }
+`, `    match /mail/{doc}            { allow read, write: if false; }
+    // AISO only (#messages; added by scripts/gate-rules.mjs): the day's ONE
+    // mail count, memberMailCaps/<UTC day> (functions/src/memberMail.ts).
+    match /memberMailCaps/{day}  { allow read: if isStaff(); allow write: if false; }
+`, 1],
 ];
 function aisoRoles(s) {
   for (const [from, to, n] of firestoreRoles) {

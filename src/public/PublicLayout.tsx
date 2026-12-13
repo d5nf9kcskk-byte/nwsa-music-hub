@@ -40,6 +40,9 @@ const STAFF_LOGINS: readonly { to: string; label: string }[] = __ORG_PERSONNEL__
   // links' React keys apart (#musician-signin).
   { to: '/director?musician', label: 'nav.musicianLogin' },
   { to: '/director', label: 'nav.staffLogin' },
+  // Everyone reading these pages is signed in (MembersGate), so a way out
+  // (PersonnelEntry.tsx asks first, then AuthGate's own sign-out).
+  { to: '/director?signout', label: 'nav.signOut' },
 ] : [
   // ONE door for every staff role (#backstage-login): /assistant, /teacher
   // and /classroom render the same DirectorApp, and pickShell() picks the

@@ -159,7 +159,7 @@ export function CompensationTable({ contract: c, player = false }: { contract: C
     <table className="contract-comp">
       <tbody>
         <tr>
-          <td>{player ? `Base${c.position ? `: ${c.position}` : ''}` : <>Base — {c.position}</>}</td>
+          <td>{`Base${c.position ? `: ${c.position}` : ''}`}</td>
           <td>{formatCents(c.baseRateCents)}<wbr />{basisSuffix(c.baseRateBasis)}</td>
           <td>{c.baseRateQuantity != null ? `× ${c.baseRateQuantity}` : ''}</td>
           <td>{baseTotal != null ? formatCents(baseTotal) : none}</td>
@@ -168,7 +168,7 @@ export function CompensationTable({ contract: c, player = false }: { contract: C
           const t = lineItemTotalCents(li);
           return (
             <tr key={li.id}>
-              <td>{li.type}{li.label ? `${player ? ': ' : ' — '}${li.label}` : ''}</td>
+              <td>{li.type}{li.label ? `: ${li.label}` : ''}</td>
               <td>{formatCents(li.amountCents)}<wbr />{basisSuffix(li.basis)}</td>
               <td>{li.quantity != null ? `× ${li.quantity}` : ''}</td>
               <td>{t != null ? formatCents(t) : none}</td>
@@ -264,7 +264,7 @@ export function ContractPrintSheet({ contract: c, calls = [], callsNote = '' }: 
         <dt>Position</dt>
         <dd>
           {c.position}
-          {c.section ? ` — ${c.section}` : ''}
+          {c.section ? `, ${c.section}` : ''}
           {c.seat != null ? `, seat ${c.seat}` : ''}
         </dd>
         {c.season && <><dt>Season</dt><dd>{c.season}</dd></>}

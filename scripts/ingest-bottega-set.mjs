@@ -29,7 +29,7 @@
  *   - a card that already has parts (partsLinks or memberParts): replacing
  *     parts players already hold is Grant's call, not a re-run's;
  *   - a part no player on the roster gets (its label names no instrument a
- *     player has, like "Vln 1" or "Celesta" for a Keyboard player), unless
+ *     player has, like "Glockenspiel" or "B. Cl."), unless
  *     --unmatched: relabel it in the manifest, or post it anyway and give it
  *     out on Personnel, a concert, Parts. It prints how many players each
  *     part reaches, never who.
@@ -294,9 +294,10 @@ function selfcheck() {
     { section: 'Oboe', instrument: 'Oboe', seat: 1, status: 'Inactive' },
   ];
   const part = label => ({ label, role: 'part', file: `${label}.pdf` });
-  const counts = reach([part('Violin I'), part('Vln 1'), part('Viola'), part('Vla'), part('Celesta'), part('Piccolo'), part('Flute 2'), part('Oboe 1'), { ...m.files[0] }], roster)
+  // Short names reach their players (round 4); "B. Cl." still reaches nobody, never a clarinetist.
+  const counts = reach([part('Violin I'), part('Vln 1'), part('Viola'), part('Vla'), part('Celesta'), part('B. Cl.'), part('Piccolo'), part('Flute 2'), part('Oboe 1'), { ...m.files[0] }], roster)
     .map(r => `${r.label}=${r.players}`).join(' ');
-  assert(counts === 'Violin I=1 Vln 1=0 Viola=1 Vla=0 Celesta=0 Piccolo=0 Flute 2=1 Oboe 1=0', `reach: ${counts}`);
+  assert(counts === 'Violin I=1 Vln 1=1 Viola=1 Vla=1 Celesta=1 B. Cl.=0 Piccolo=0 Flute 2=1 Oboe 1=0', `reach: ${counts}`);
   // Tenant pins the project.
   assert(has(refusals({ manifest: { ...m, tenant: 'nwsa' }, hashes: ok }), 'no Hub project'), 'unknown tenant refuses');
   assert(PROJECTS.aiso === 'aisymphony-hub', 'aiso ingests into aisymphony-hub only');

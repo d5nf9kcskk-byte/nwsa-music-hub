@@ -92,7 +92,8 @@ export function IcsImport({ onClose }: Props) {
 
   const [url, setUrl] = useState('');
   const [text, setText] = useState('');
-  const [mode, setMode] = useState<'url' | 'paste'>('url');
+  // A personnel build reads a calendar file only (no fetch, so its CSP has no proxy): 'paste' then holds the file's text.
+  const [mode, setMode] = useState<'url' | 'paste'>(__ORG_PERSONNEL__ ? 'paste' : 'url');
   const [ensembleId, setEnsembleId] = useState('');
   const [eventType, setEventType] = useState<CalendarEvent['type']>('Event');
 
@@ -108,7 +109,7 @@ export function IcsImport({ onClose }: Props) {
   const [error, setError] = useState('');
 
   async function handleFetch() {
-    if (!url.trim()) return;
+    if (__ORG_PERSONNEL__ || !url.trim()) return;
     setStatus('fetching');
     setError('');
     try {
@@ -164,10 +165,10 @@ export function IcsImport({ onClose }: Props) {
             </div>
           ) : (
             <>
-              <div className="dir-segment" style={{ marginBottom: 14 }}>
+              {__ORG_PERSONNEL__ ? null : <div className="dir-segment" style={{ marginBottom: 14 }}>
                 <button className={`dir-segment-btn ${mode === 'url' ? 'active' : ''}`} onClick={() => { setMode('url'); setParsed(null); }}>Fetch URL</button>
                 <button className={`dir-segment-btn ${mode === 'paste' ? 'active' : ''}`} onClick={() => { setMode('paste'); setParsed(null); }}>Paste ICS</button>
-              </div>
+              </div>}
 
               {mode === 'url' ? (
                 <div className="dir-field">
@@ -184,8 +185,10 @@ export function IcsImport({ onClose }: Props) {
                 </div>
               ) : (
                 <div className="dir-field">
-                  <label className="dir-label">ICS text</label>
-                  <textarea className="dir-input dir-textarea" spellCheck={false} value={text} onChange={e => { setText(e.target.value); setParsed(null); }} rows={6} placeholder="Paste the raw ICS content here…" />
+                  <label className="dir-label">{__ORG_PERSONNEL__ ? 'Calendar file (.ics)' : 'ICS text'}</label>
+                  {__ORG_PERSONNEL__
+                    ? <input className="dir-input" type="file" accept=".ics,text/calendar" onChange={e => { const f = e.target.files?.[0]; setParsed(null); setText(''); if (f) void f.text().then(setText); }} />
+                    : <textarea className="dir-input dir-textarea" spellCheck={false} value={text} onChange={e => { setText(e.target.value); setParsed(null); }} rows={6} placeholder="Paste the raw ICS content here…" />}
                 </div>
               )}
 

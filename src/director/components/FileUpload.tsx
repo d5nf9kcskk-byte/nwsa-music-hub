@@ -42,6 +42,13 @@ export function FileUpload({ attachments, onChange, folder, assignmentId, single
           resolve,
         );
       });
+      // A download URL on personnel builds too (#office-guards, Dec 2026):
+      // every reader of these files (the documents list, a group's page, an
+      // announcement's pictures and links) opens the stored `url` as a plain
+      // link or <img>, so getBlob would mean changing each of them and adding
+      // a Storage CORS policy for that project. These folders hold what the
+      // office posts for every player; a player's own parts never come
+      // through here (memberParts, behind the memberPart guard).
       const url = await getDownloadURL(task.snapshot.ref);
       const next = { name: file.name, url, size: file.size };
       onChange(single ? [next] : [...attachments, next]);

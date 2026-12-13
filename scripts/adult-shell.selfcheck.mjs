@@ -92,6 +92,31 @@ assert(open.length === 0,
 assert(main.includes("__ORG_PERSONNEL__ ? [{ path: 'absence', element: HOME }]"),
   'main.tsx must send /absence Home in a personnel org whatever its feature flag says.');
 
+// ── What an orchestra gets instead (Dec 2026) ──────────────────────────────
+// A Sign out row in the public menus, in the ONE list both navs map; it asks
+// first, then signs out through AuthGate's own sign-out, player or staff.
+const logins = layout.slice(layout.indexOf('const STAFF_LOGINS'), layout.indexOf('] : [', layout.indexOf('const STAFF_LOGINS')));
+assert(logins.includes("{ to: '/director?signout', label: 'nav.signOut' },"),
+  'PublicLayout must list Sign out in STAFF_LOGINS on a personnel build: the public half has no other way out.');
+const words = read('../src/shared/translations.ts');
+const fold = words.slice(words.indexOf('...(typeof __ORG_PERSONNEL__'));
+assert(/'nav\.signOut':\s+\{ en: 'Sign out'/.test(fold), 'translations.ts must carry nav.signOut in the personnel fold.');
+const entry = read('../src/director/PersonnelEntry.tsx');
+assert(entry.includes("const signingOut = new URLSearchParams(useLocation().search).has('signout');")
+  && entry.includes('if (signingOut) return <AuthGate>{(user, signOut) => <SignOutNow user={user} signOut={signOut} />}</AuthGate>;')
+  && entry.indexOf('if (signingOut)') < entry.indexOf('if (staff) return <StaffApp />;')
+  && /window\.history\.replaceState\(window\.history\.state, '', window\.location\.pathname\);\s+if \(window\.confirm\(signOutQuestion\(saved\.length\)\)\) signOut\(\);/.test(entry),
+  'PersonnelEntry must answer /director?signout for player and staff alike: ask, drop the query, then AuthGate\'s sign-out.');
+
+// One ensemble, nothing to filter: no ensemble menu on either calendar.
+const ONE_ENSEMBLE = '{__ORG_PERSONNEL__ && musicEnsembles(ensembles).length < 2 ? null : <FilterMenu';
+for (const [file, label] of [['../src/public/PublicCalendar.tsx', "allLabel={t('nav.allEnsembles')}"], ['../src/director/schedule/ScheduleView.tsx', 'allLabel="All ensembles"']]) {
+  const src = read(file);
+  const at = src.indexOf(label);
+  assert(at > 0 && src.lastIndexOf(ONE_ENSEMBLE, at) > src.lastIndexOf('/>', at),
+    `${file.split('/').pop()} must drop its ensemble filter when a personnel org has one ensemble.`);
+}
+
 console.log(
   `adult-shell self-check OK — ${adultTabs.length} staff tabs kept, none of ${SCHOOL_TABS.length} school ones;`
   + ` ${MENU_ROWS.length} menu rows and ${SCHOOL_ROUTES.length + 1} addresses closed`,

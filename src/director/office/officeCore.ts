@@ -33,6 +33,12 @@ export const MESSAGE_MAX = 2000;
  *  MAIL_LINE.broadcast), shown on the Write screen. The rest of the day is kept
  *  for invitations and the office's alerts. */
 export const DAILY_MAIL_CAP = 175;
+/** The day's ONE mail count is filed under the UTC day (memberMail.ts capDay):
+ *  `memberMailCaps/<this>`. */
+export const mailCapDay = (now: number) => new Date(now).toISOString().slice(0, 10);
+/** How many emails Write may still send today: the line less the day's count,
+ *  which invitations, alerts and nudges take places on too. */
+export const mailLeft = (count: unknown) => Math.max(0, DAILY_MAIL_CAP - (Number(count) || 0));
 
 /** A Social Security or bank-style number typed into a message: 123-45-6789,
  *  123 45 6789 or nine digits in a row. A phone number or a ZIP+4 is not one.

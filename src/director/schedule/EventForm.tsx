@@ -12,7 +12,7 @@ import { PiecePicker } from '../repertoire/PiecePicker';
 import { RichTextArea } from '../components/RichTextArea';
 import { EditedByLine } from '../components/EditedByLine';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { leaveOverlays } from '../../shared/overlayBack';
+import { leaveOverlays, registerOverlayClose } from '../../shared/overlayBack';
 import { useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import { recordActivity } from '../hooks/useActivityLog';
@@ -23,9 +23,12 @@ import { enableCheckinPatch } from '../../shared/concertCheckin';
 import { studentMatchesQuery } from '../studentSearch';
 import { useAnnouncements } from '../hooks/useAnnouncements';
 import { announceChange } from './changeOps';
+import { cancelPostId, contractsNaming, deleteCallVerdict, formBase, formChanged, uncancelledReceipt, type ContractsRead } from './formGuards';
+import { collection, deleteField, doc, getDocsFromServer, updateDoc } from 'firebase/firestore';
+import { db } from '../firebase';
 import { changeReceipt } from './changePlan';
 import { concertChartFor, chartPieceIds, isPieceChart } from '../../shared/concertRosters';
-import type { CalendarEvent, Ensemble, EventType, EventStatus, SeatingChart, EventEquipment } from '../types';
+import type { CalendarEvent, Contract, Ensemble, EventType, EventStatus, SeatingChart, EventEquipment } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
 import { ChangeNoteEsField } from './ChangeNoteEsField';
@@ -185,7 +188,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
   const announcementApi = useAnnouncements();
   const cancellingNow = !!event && event.status !== 'Cancelled' && form.status === 'Cancelled';
   const [notifyCancel, setNotifyCancel] = useState(true);
-  const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  // Personnel orgs (#office-guards): Escape, Back, × and Cancel ask first
+  // when the form holds changes. The school's form closes as it always has.
+  const panelRef = useModalA11y<HTMLDivElement>(__ORG_PERSONNEL__ ? () => closeOrAsk() : onClose, true, { closeOnBack: true });
 
   // Roster preview ("who should be there") — resolved through overrides so it
   // matches the count on the schedule cards behind this form.
@@ -260,6 +265,8 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
   // render unchecked here, and saving ANY edit would destroy that link
   // through the reverse sync. Merge is add-only and runs once per event.
   const { pieces } = useRepertoire();
+  // Hoisted, so the dialog hook above can ask it (#office-guards).
+  function closeOrAsk() { askToClose(formChanged(form, formBase(event, pieces, defaultDate, initialDraft)), onClose); }
   // Equipment counts itself (#equipment-auto): a school counts the live
   // roster here; a personnel org shows the count the server last wrote.
   const equipmentTally = useMemo(
@@ -480,6 +487,24 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
         // red-banner day), and optionally the urgent announcement.
         if (!data.changeNote?.trim()) data.changeNote = 'Cancelled';
       }
+      // Personnel orgs (#uncancel): a call put back on drops the note its
+      // cancel left (the note it was saved with); a note typed here stays.
+      // Its receipt loses the cancel, keeping any move (uncancelledReceipt),
+      // and the urgent post the cancel made comes down when the box under
+      // Status is left ticked; the call's link to it goes once it is gone.
+      if (__ORG_PERSONNEL__ && event && event.status === 'Cancelled' && form.status !== 'Cancelled') {
+        if ((form.changeNote ?? '') === (event.changeNote ?? '')) data.changeNote = '';
+        const kept = uncancelledReceipt(data.changeFrom ?? event.changeFrom, { ...event, ...data });
+        if (kept === 'clear') data.changeFrom = deleteField() as unknown as CalendarEvent['changeFrom'];
+        else if (kept) data.changeFrom = kept;
+        const post = cancelPostId(event, announcementApi.announcements);
+        if (post && notifyCancel) {
+          try {
+            await whenQueued(announcementApi.deleteAnnouncement(post));
+            data.changeAnnouncementId = deleteField() as unknown as string;
+          } catch { /* the post stays up, and so does the call's link to it */ }
+        }
+      }
       if (repeatDates.length > 0) {
         // Sequential: onSave also syncs piece↔event links, and firing 40 of
         // those at once is how the offline queue ends up interleaving them.
@@ -496,7 +521,13 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
         // form open (basement-latency rule, audit rec #4). bannersForEvents
         // matches by the announcement's own eventId stamp, so later changes
         // and reverts find this banner without a changeAnnouncementId link.
-        void announceChange(announcementApi, form.date, `🚫 ${name}: CANCELLED ${when}`, [event], [name])
+        // Personnel orgs (#uncancel): the call records the post, so putting it
+        // back on takes down this post and no other.
+        if (__ORG_PERSONNEL__) {
+          void announceChange(announcementApi, form.date, `🚫 ${name}: CANCELLED ${when}`, [event], [name])
+            .then(annId => linkCancelPost(event.id, annId))
+            .catch(() => { /* best-effort */ });
+        } else void announceChange(announcementApi, form.date, `🚫 ${name}: CANCELLED ${when}`, [event], [name])
           .catch(() => { /* best-effort */ });
       }
       recordActivity(event ? 'schedule.edit' : 'schedule.create', form.title || form.type);
@@ -522,19 +553,19 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
     // Full screen at every width (Grant, 2026-12-11: "should open into a full
     // page, not a slide-over"): a concert's form runs past twenty fields and a
     // program list, too much for a sheet or a 540px side pane.
-    <div className="dir-drawer-overlay dir-drawer-full" {...backdropClose(onClose)}>
+    <div className="dir-drawer-overlay dir-drawer-full" {...backdropClose(__ORG_PERSONNEL__ ? closeOrAsk : onClose)}>
       <div className="dir-drawer" data-event-type={form.type} role="dialog" aria-modal="true" aria-label={event ? 'Edit event' : 'New event'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{event ? 'Edit Event' : 'New Event'}</span>
-          <button className="dir-drawer-close" onClick={onClose}>×</button>
+          <button className="dir-drawer-close" onClick={__ORG_PERSONNEL__ ? closeOrAsk : onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
           {event && <EditedByLine updatedAt={event.updatedAt} updatedBy={event.updatedBy} />}
           {/* Concurrent-edit guard (#40) */}
           {editedElsewhere && !overrideTheirs && (
             <div className="dir-conflict-banner">
-              ⚠ <strong>{liveVersion?.updatedBy || 'Another director'}</strong> edited this event
+              ⚠ <strong>{liveVersion?.updatedBy || (__ORG_PERSONNEL__ ? 'Someone in the office' : 'Another director')}</strong> edited this event
               {liveVersion?.updatedAt ? ` ${Math.max(1, Math.round((Date.now() - liveVersion.updatedAt) / 60000))} min ago` : ''}
               {liveVersion?.changeLog ? ` — "${liveVersion.changeLog}"` : ''}.
               Saving now would overwrite their change.
@@ -628,14 +659,14 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               value={form.ensembleIds}
               onChange={setEnsembleIds}
               label={__ORG_PERSONNEL__ ? "Ensembles this is for" : "Ensembles and classes this is for"}
-              emptyLabel={__ORG_PERSONNEL__ ? 'None — for everyone' : 'None — a school-wide item'}
+              emptyLabel={__ORG_PERSONNEL__ ? 'None, for everyone' : 'None — a school-wide item'}
               tools={musicIds.length > 0 ? (
                 <button
                   type="button"
                   className={`dir-tool-btn dir-division-btn${allMusicSelected ? ' active' : ''}`}
                   onClick={toggleWholeMusicDivision}
                 >
-                  {allMusicSelected ? '✓ Whole Music Division' : 'Whole Music Division'}
+                  {allMusicSelected ? (__ORG_PERSONNEL__ ? '✓ All ensembles' : '✓ Whole Music Division') : (__ORG_PERSONNEL__ ? 'All ensembles' : 'Whole Music Division')}
                 </button>
               ) : undefined}
             />
@@ -990,14 +1021,15 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             </div>
           )}
 
-          {(form.type === 'Concert' || form.type === 'Event' || form.type === 'Class') && (
+          {/* Personnel orgs name every call: a dress, a sectional, a run-out. */}
+          {(__ORG_PERSONNEL__ || form.type === 'Concert' || form.type === 'Event' || form.type === 'Class') && (
             <div className="dir-field">
               <label className="dir-label">Title</label>
               <input
                 className="dir-input dir-hall-title"
                 value={form.title ?? ''}
                 onChange={e => set('title', e.target.value)}
-                placeholder={form.type === 'Concert' ? 'e.g. Winter Concert' : form.type === 'Class' ? 'e.g. Music Theory I' : 'Event name'}
+                placeholder={form.type === 'Concert' ? 'e.g. Winter Concert' : form.type === 'Class' ? 'e.g. Music Theory I' : __ORG_PERSONNEL__ && form.type !== 'Event' ? 'e.g. Dress rehearsal, or Strings sectional' : 'Event name'}
               />
             </div>
           )}
@@ -1038,14 +1070,14 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 </Suspense>
               </>
             ) : <label className="dir-label">Location</label>}
-            <input className="dir-input" value={form.location ?? ''} onChange={e => set('location', e.target.value)} placeholder="e.g. Band Room / Auditorium" />
+            <input className="dir-input" value={form.location ?? ''} onChange={e => set('location', e.target.value)} placeholder={__ORG_PERSONNEL__ ? 'e.g. Rehearsal hall, or Main stage' : 'e.g. Band Room / Auditorium'} />
           </div>
           <div className="dir-field">
             <label className="dir-label">Venue address</label>
             <VenueAddressInput
               value={form.venueAddress ?? ''}
               onChange={v => set('venueAddress', v)}
-              placeholder="Full street address only (shows Get directions on the public page)"
+              placeholder={__ORG_PERSONNEL__ ? 'Full street address only (players get directions from it)' : 'Full street address only (shows Get directions on the public page)'}
             />
             <div className="dir-field-hint" style={{ marginTop: 4 }}>
               {__ORG_PERSONNEL__ ? 'Leave blank for rooms in your usual hall. Room numbers are not sent to Maps.' : 'Leave blank for campus rooms. Room numbers are not sent to Maps.'}
@@ -1077,7 +1109,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               <div className="dir-section-title" style={{ margin: '6px 0 2px' }}>Concert day sheet</div>
               <div className="dir-field-hint" style={{ marginBottom: 10 }}>
                 {__ORG_PERSONNEL__
-                  ? 'Shown on the public event page — call time, dress, venue.'
+                  ? 'Shown to players with the concert: call time, dress, venue.'
                   : 'Shown to families on the public event page — call time, dress, venue, pickup.'}
               </div>
               <div className="dir-field-row">
@@ -1114,9 +1146,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               </div>
               <div className="dir-section-title" style={{ margin: '6px 0 2px' }}>Equipment</div>
               <div className="dir-field-hint" style={{ marginBottom: 10 }}>
-                Shown to everyone on the public event page. Chairs, stands and
-                percussion count themselves from the roster and the program;
-                type a number to replace one.
+                {__ORG_PERSONNEL__
+                  ? 'Shown on the concert\'s page in the Hub. Chairs, stands and percussion count themselves from the roster and the program; type a number to replace one.'
+                  : 'Shown to everyone on the public event page. Chairs, stands and percussion count themselves from the roster and the program; type a number to replace one.'}
               </div>
               <div className="dir-field-row">
                 {(['chairs', 'stands'] as const).map(key => {
@@ -1206,8 +1238,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                         margin: '6px 0', padding: '8px 10px', borderRadius: 'var(--dir-radius-sm)',
                         background: 'var(--dir-late-bg)', border: '1px solid var(--dir-late)', color: 'var(--dir-text)', fontSize: 13,
                       }}>
-                        Percussion not listed yet for {equipmentPlan.unlisted.join(', ')}. Add it on the piece in
-                        Repertoire; the public page says it is missing until then.
+                        Percussion not listed yet for {equipmentPlan.unlisted.join(', ')}{__ORG_PERSONNEL__
+                          ? '. Add it on the piece in Repertoire; the concert\'s page says it is missing until then.'
+                          : '. Add it on the piece in Repertoire; the public page says it is missing until then.'}
                       </div>
                     )}
                     <div className="dir-field-hint" style={{ marginTop: 4 }}>
@@ -1234,7 +1267,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   subscribed calendars. Leave blank for our own concerts.
                 </div>
               </div>
-              <div className="dir-field">
+              {/* Personnel orgs: parts reach a player through Posted parts
+                  only, each player their own. No book links here. */}
+              {__ORG_PERSONNEL__ ? null : <div className="dir-field">
                 <div className="dir-label-row">
                   <label className="dir-label">Part books</label>
                   <button className="dir-link-btn" onClick={addBook} type="button">+ Add</button>
@@ -1278,7 +1313,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   inputMode="url"
                   spellCheck={false}
                 />
-              </div>
+              </div>}
             </>
           )}
 
@@ -1335,7 +1370,8 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   nothing keeps the old behaviour exactly — each ensemble's
                   most recent chart. `concertChartFor` owns that decision for
                   both this form's preview line and the program itself. */}
-              {form.type === 'Concert' && (
+              {/* No Seating on personnel builds, so no seating-chart roster. */}
+              {!__ORG_PERSONNEL__ && form.type === 'Concert' && (
                 <div className="dir-field">
                   <label className="dir-label">Roster for this concert</label>
                   <div className="dir-field-hint" style={{ marginBottom: 6 }}>
@@ -1441,13 +1477,15 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             <label className="dir-label">Status</label>
             <select className="dir-select" value={form.status} onChange={e => set('status', e.target.value as EventStatus)}>
               <option value="Scheduled">Scheduled</option>
-              <option value="Completed">Completed</option>
+              <option value="Completed">{__ORG_PERSONNEL__ ? 'Done' : 'Completed'}</option>
               <option value="Cancelled">Cancelled</option>
             </select>
-            {cancellingNow && (
+            {(__ORG_PERSONNEL__
+              ? cancellingNow || (!!event && form.status !== 'Cancelled' && !!cancelPostId(event, announcementApi.announcements))
+              : cancellingNow) && (
               <label className="pub-parent-toggle" style={{ marginTop: 8 }}>
                 <input type="checkbox" checked={notifyCancel} onChange={e => setNotifyCancel(e.target.checked)} />
-                Post an urgent announcement (shows a banner on the calendar)
+                {__ORG_PERSONNEL__ && !cancellingNow ? 'Take down the urgent post about the cancellation' : 'Post an urgent announcement (shows a banner on the calendar)'}
               </label>
             )}
           </div>
@@ -1458,9 +1496,11 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               className="dir-input"
               value={form.changeNote ?? ''}
               onChange={e => setChangeNote(e.target.value)}
-              placeholder="e.g. Double block — Ensemble both blocks; moved to Auditorium"
+              placeholder={__ORG_PERSONNEL__ ? 'e.g. Starts at 7:30; moved to the choir room' : 'e.g. Double block — Ensemble both blocks; moved to Auditorium'}
             />
-            <div className="dir-field-hint">If set, this event shows a CHANGED tag and the public site shows a red schedule-change banner that day.</div>
+            <div className="dir-field-hint">{__ORG_PERSONNEL__
+              ? 'If set, players see this note on the call. On the day of the call it also goes to phones with alerts on.'
+              : 'If set, this event shows a CHANGED tag and the public site shows a red schedule-change banner that day.'}</div>
           </div>
           <ChangeNoteEsField
             english={form.changeNote ?? ''}
@@ -1469,11 +1509,11 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           />
 
           <div className="dir-field">
-            <label className="dir-label">Notes</label>
+            <label className="dir-label">{__ORG_PERSONNEL__ ? 'Notes for players' : 'Notes'}</label>
             <RichTextArea
               value={form.notes ?? ''}
               onChange={v => set('notes', v)}
-              placeholder="Planning notes, cancellation reason, etc."
+              placeholder={__ORG_PERSONNEL__ ? 'Players read these notes with the call. Keep office notes out of here.' : 'Planning notes, cancellation reason, etc.'}
             />
           </div>
 
@@ -1484,7 +1524,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           )}
 
           {event && onDelete && (
-            confirmDelete ? (
+            __ORG_PERSONNEL__ ? (
+              <DeleteCall eventId={event.id} status={form.status} savedCancelled={event.status === 'Cancelled'} saving={saving} onDelete={handleDelete} onCancelInstead={() => set('status', 'Cancelled')} />
+            ) : confirmDelete ? (
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={handleDelete} disabled={saving}>Confirm Delete</button>
                 <button className="dir-btn dir-btn-ghost" onClick={() => setConfirmDelete(false)}>Cancel</button>
@@ -1498,7 +1540,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={__ORG_PERSONNEL__ ? closeOrAsk : onClose}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !canSave || (editedElsewhere && !overrideTheirs)}>
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -1506,6 +1548,74 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
       </div>
     </div>
   );
+}
+
+/**
+ * Personnel orgs (#office-guards): Delete on a call that a contract names is
+ * refused, and Cancel offered instead. A contract is a record and prints its
+ * calls; a deleted call would leave it naming nothing, while a cancelled one
+ * stays on it and players see that it is off. Own component so the contracts
+ * are read only once Delete is pressed, and only by a role that reads the
+ * paid roster; anyone else, and any read that fails, gets no Confirm.
+ */
+function DeleteCall({ eventId, status, savedCancelled, saving, onDelete, onCancelInstead }: {
+  eventId: string; status: string; savedCancelled: boolean; saving: boolean;
+  onDelete: () => void; onCancelInstead: () => void;
+}) {
+  const [asked, setAsked] = useState(false);
+  if (!asked) return <button className="dir-btn dir-btn-danger" onClick={() => setAsked(true)}>Delete</button>;
+  return <DeleteCallAsk eventId={eventId} status={status} savedCancelled={savedCancelled} saving={saving} onDelete={onDelete} onCancelInstead={onCancelInstead} onKeep={() => setAsked(false)} />;
+}
+
+function DeleteCallAsk({ eventId, status, savedCancelled, saving, onDelete, onCancelInstead, onKeep }: {
+  eventId: string; status: string; savedCancelled: boolean; saving: boolean;
+  onDelete: () => void; onCancelInstead: () => void; onKeep: () => void;
+}) {
+  const gate = usePersonnelGate();
+  // Read here, from the server, rather than through a listener: Delete is
+  // offered only after a read that SUCCEEDED found no contract. A refused or
+  // offline read says so and offers Try again, never Confirm.
+  const [read, setRead] = useState<ContractsRead>(null);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (gate !== 'open' || !db) return;
+    let live = true;
+    getDocsFromServer(collection(db, 'contracts')).then(
+      snap => { if (live) setRead({ named: contractsNaming(snap.docs.map(d => d.data() as Contract), eventId).length }); },
+      () => { if (live) setRead('failed'); },
+    );
+    return () => { live = false; };
+  }, [gate, eventId, tries]);
+  const v = deleteCallVerdict(gate, gate === 'open' && !db ? 'failed' : read);
+  return (
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <div className="dir-field-hint" role="alert" style={{ flexBasis: '100%', margin: 0 }}>{v.say}</div>
+      {v.canDelete ? <button className="dir-btn dir-btn-danger" style={{ flex: 1 }} onClick={onDelete} disabled={saving}>Confirm Delete</button> : null}
+      {v.failed ? <button className="dir-btn dir-btn-ghost" onClick={() => { setRead(null); setTries(n => n + 1); }}>Try again</button> : null}
+      {status === 'Cancelled'
+        ? (savedCancelled ? null : <div className="dir-field-hint" style={{ flexBasis: '100%', margin: 0 }}>Status is now Cancelled. Press Save to keep it.</div>)
+        : v.waiting ? null : <button className="dir-btn dir-btn-ghost" onClick={onCancelInstead}>Cancel the call instead</button>}
+      <button className="dir-btn dir-btn-ghost" onClick={onKeep}>Keep it</button>
+    </div>
+  );
+}
+
+/** Personnel orgs (#uncancel): the call records the urgent post its cancel
+ *  made, so putting it back on takes down that post and no other. */
+function linkCancelPost(eventId: string, annId: string | undefined) {
+  if (annId && db) void updateDoc(doc(db, 'events', eventId), { changeAnnouncementId: annId }).catch(() => { /* best-effort, like the post */ });
+}
+
+/**
+ * Personnel orgs (#office-guards): close, unless the form holds changes and
+ * the answer to "Discard changes?" is no. Back has already used the form's
+ * history entry by then, so keeping the form open puts one back: a no-op
+ * overlay registered and dropped makes overlayBack push the entry again for
+ * the form still open (and does nothing when the entry is still there).
+ */
+function askToClose(changed: boolean, onClose: () => void) {
+  if (!changed || window.confirm('Discard changes?')) onClose();
+  else registerOverlayClose(() => {})();
 }
 
 /**

@@ -1,7 +1,8 @@
 import { parseDelimited } from '../roster/rosterCsv.ts';
 import { parseCentsInput } from './contractMoney.ts';
-import type { PayMethod, PersonnelContact } from '../types.ts';
+import type { PayMethod, Personnel, PersonnelContact } from '../types.ts';
 import { scoreOrderRank } from '../scoreOrder.ts';
+import { namesInstrument } from '../../shared/instrumentName.ts';
 
 /**
  * Pure half of the personnel importer (#personnel): spreadsheet text in, a
@@ -52,6 +53,52 @@ export interface ImportPlan {
   headings: string[];
   /** Set when the whole file is refused; `people` is then empty. */
   refused?: string;
+  /** Rows naming someone already on the roster whose cells say something
+   *  else than the Hub holds (the import changes nothing for them). */
+  differ?: number;
+}
+
+/** What the Hub already holds about a person on the roster: the preview
+ *  counts the rows that say otherwise, and an Instrument cell joins one of
+ *  their sections. */
+export type HeldPerson = Pick<Personnel, 'name' | 'section' | 'seat' | 'status' | 'instrument' | 'preferredName'>
+  & Partial<Pick<PersonnelContact, 'email' | 'phone' | 'address'>>;
+
+/** Which of a row's own cells say something else than the Hub holds for
+ *  that person. A blank cell says nothing; a missing Status column says nothing. */
+export function differsFrom(p: ImportPerson, held: HeldPerson, statusTyped: boolean, section: string | undefined): string[] {
+  const same = (a?: string, b?: string) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+  const digits = (v?: string) => (v ?? '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
+  return [
+    section && !same(section, held.section) && 'section',
+    p.seat != null && p.seat !== held.seat && 'seat',
+    statusTyped && p.status !== held.status && 'status',
+    p.instrument && !same(p.instrument, held.instrument) && 'instrument',
+    p.preferredName && !same(p.preferredName, held.preferredName) && 'preferred name',
+    p.email && !same(p.email, held.email) && 'email',
+    p.phone && digits(p.phone) !== digits(held.phone) && 'phone',
+    p.address && !same(p.address, held.address) && 'address',
+  ].filter((x): x is string => !!x);
+}
+
+/** The section an Instrument cell puts a player in when the row names none:
+ *  a section that exists already when the ranking table reads it as the
+ *  same instrument ("Double Bass" joins "Bass", "Basses" too), else the
+ *  instrument itself, a new section. The ranking alone is not enough: it
+ *  reads "Piccolo Trumpet" as a piccolo and "Double Bassoon" as a bassoon,
+ *  so one name must also name the other by the part-book rule
+ *  (`namesInstrument`, #288 PAIRED), which keeps two-word instruments apart. */
+export function sectionForInstrument(instrument: string, sections: string[]): string {
+  const rank = (s: string) => Math.min(scoreOrderRank(s), scoreOrderRank(s.replace(/e?s$/i, '')));
+  const r = rank(instrument);
+  const i = instrument.trim().toLowerCase();
+  // A plural read as its singular on both sides ("Basses" is a "Double Bass"); "Bass" itself keeps its s.
+  const one = (s: string) => s.trim().toLowerCase().replace(/(?<=s)es$|(?<!s)s$/, '');
+  const names = (s: string) => namesInstrument(i, s.trim().toLowerCase()) || namesInstrument(s.trim().toLowerCase(), i)
+    || namesInstrument(one(instrument), one(s)) || namesInstrument(one(s), one(instrument));
+  return sections.find(s => s.trim().toLowerCase() === i)
+    ?? (r < 998 ? sections.find(s => rank(s) === r && names(s)) : undefined)
+    ?? instrument;
 }
 
 const REFUSED_HEADER = /\b(ssn|social\s*sec\w*|ein|tax\s*(payer)?\s*(id|no|num)\w*|routing|aba|ach|swift|iban|transit|wire|beneficiary|sort\s*code|bank\w*|dir(ect)?\.?\s*dep\w*|account\s*(no|num)\w*|card\s*(no|num)\w*|credit\s*card|debit)\b/i;
@@ -186,7 +233,7 @@ function methodOf(v: string): PayMethod | undefined {
   return (['zelle', 'venmo', 'paypal', 'check'] as const).find(m => t.includes(m)) ?? (t.includes('cheque') ? 'check' : undefined);
 }
 
-export function planPersonnelImport(text: string, existingNames: string[]): ImportPlan {
+export function planPersonnelImport(text: string, existingNames: string[], held: HeldPerson[] = []): ImportPlan {
   const out: ImportPlan = { people: [], skipped: [], notes: [], headings: [] };
   const rows = parseDelimited(text);
   if (rows.length < 2) { out.refused = 'Nothing to import: the first row should be the column headings, then one person per row.'; return out; }
@@ -250,6 +297,7 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
   const sectionRows = headers[0] === '' && !fields.includes('section');
   let heading = '';
   const roster = new Set(existingNames.map(nameKey));
+  const heldBy = new Map(held.map(h => [nameKey(h.name), h]));
   const inFile = new Map<string, number>();
   const known: [name: string, said: string][] = existingNames.map(n => [n, `${n}, who is already on the roster`]);
   const emails = new Map<string, string>();
@@ -307,6 +355,12 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
       else out.skipped.push(`${at} has no name`);
       return;
     }
+    const was = heldBy.get(nameKey(p.name));
+    const differs = was ? differsFrom(p, was, use.some((f, i) => f === 'status' && !!(cells[i] ?? '').trim()), p.section ?? (heading || undefined)) : [];
+    if (differs.length) {
+      out.differ = (out.differ ?? 0) + 1;
+      out.notes.push(`${at}: the file's ${differs.join(', ')} for ${p.name} ${differs.length === 1 ? 'is' : 'are'} not what the Hub holds. The import leaves them as they are: change them on their card.`);
+    }
     const key = nameKey(p.name);
     if (roster.has(key)) { out.skipped.push(`${at}: ${p.name} is already on the roster. Nothing in this row was changed.`); return; }
     if (inFile.has(key)) { out.skipped.push(`${at}: ${p.name} is already on row ${inFile.get(key)} of this file.`); return; }
@@ -322,7 +376,11 @@ export function planPersonnelImport(text: string, existingNames: string[]): Impo
       else emails.set(p.email.toLowerCase(), `${p.name} on row ${r + 2}`);
     }
     if (!p.section && heading) p.section = heading;
-    if (!p.section && p.instrument) { p.section = p.instrument; fromInstrument++; }
+    if (!p.section && p.instrument) {
+      p.section = sectionForInstrument(p.instrument, [...held.flatMap(h => h.section ?? []), ...out.people.flatMap(x => x.section ?? [])]);
+      if (p.section !== p.instrument) out.notes.push(`${at}: ${p.name}'s instrument “${p.instrument}” joins the section “${p.section}”.`);
+      fromInstrument++;
+    }
     if (!p.payMethod && impliedMethod) p.payMethod = impliedMethod;
     if (feeText) {
       const cents = parseCentsInput(feeText);

@@ -15,7 +15,7 @@ import { formatDate, formatTime } from '../utils';
 import { ORG } from '../../org';
 import { orgClock } from '../../shared/memberView';
 import {
-  readStamp, sectionSlug, settleSend, type Audience, type Broadcast, type BroadcastTo, type SendResult, type ThreadMessage, type ThreadSummary,
+  mailCapDay, mailLeft, readStamp, sectionSlug, settleSend, type Audience, type Broadcast, type BroadcastTo, type SendResult, type ThreadMessage, type ThreadSummary,
 } from './officeCore';
 
 /**
@@ -145,6 +145,31 @@ export function useBroadcasts() {
     return !!(await trackWrite('Broadcast', () => addDoc(collection(dbRef, 'memberMailQueue'), request).then(() => true)));
   }
   return { broadcasts: fixtures ? fx : live, send };
+}
+
+const DAY_MS = 86_400_000;
+/** Emails Write may still send today: the day's ONE count, read live (owner or
+ *  director, Admin on AISO; firestore.aiso.rules). null until it answers, or if it cannot. */
+export function useMailLeft(): number | null {
+  const gate = usePersonnelGate();
+  const [day, setDay] = useState(() => mailCapDay(Date.now()));
+  const [got, setGot] = useState<{ day: string; left: number } | null>(null);
+  useEffect(() => {
+    // The count starts again at UTC midnight (7 PM in Atlanta), the server's day
+    // key: read the new day's then, and when the tab comes back (a frozen iPad
+    // tab's timer proves nothing).
+    const toToday = () => setDay(mailCapDay(Date.now()));
+    const t = window.setTimeout(toToday, DAY_MS - (Date.now() % DAY_MS) + 1000);
+    document.addEventListener('visibilitychange', toToday);
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', toToday); };
+  }, [day]);
+  useEffect(() => {
+    if (!db || gate !== 'open') return;
+    return onSnapshot(doc(db, 'memberMailCaps', day), snap => setGot({ day, left: mailLeft(snap.get('count')) }), () => setGot(null));
+  }, [gate, day]);
+  // Only this day's answer counts: yesterday's count never gates today's send.
+  const left = gate === 'open' && got?.day === day ? got.left : null;
+  return fixtures ? mailLeft(12) : left;
 }
 
 /** Who one broadcast reached, player by player. Subscribes only while a row is open. */
