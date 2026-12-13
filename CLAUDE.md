@@ -304,6 +304,20 @@ Upgrading the SDK does not remove the need: no Firestore release through
   reader both feeds use, same UIDs. The director had subscribed to My calendar
   in Fantastical and the bookings lived only in the separate appointments
   calendar nobody knew to add. Pinned in `staffFeed.selfcheck.ts`.
+- **The token feeds cache their body for 20 minutes** (#feed-cache, Dec
+  2026). Calendar apps poll `lessonsFeed`, `staffFeed` and
+  `appointmentsFeed` around the clock, and rebuilding on every poll cost
+  about 1.1 million Firestore reads a day. `serveFeed()` in
+  `functions/src/feedCache.ts` reads the token doc and compares it on EVERY
+  request, and only then serves a body built on this instance in the last
+  `FEED_TTL_MS` (20 minutes; staffFeed `STAFF_FEED_TTL_MS`, 60), keyed per feed and per email. So a wrong token never gets a
+  cached body, a reset token revokes the old one on the next request, and a
+  refusal is never cached (still `no-store`; success is
+  `private, max-age=900`). The builds read only the `studentsPublic` and
+  `repertoire` docs they name (`docsById`), never the whole collections.
+  `feedCache.selfcheck.ts` pins it. The events window is still read whole per
+  build; narrowing it by ensemble cannot be exact, since a school-wide event
+  may have no `ensembleIds` field at all.
 - **One-off meetings ride on `extraEventIds`** (#my-calendar-extras, Oct
   2026): the Schedule card's "+ My calendar" adds ONE event id to the
   person's OWN `directors` doc (self-update `hasOnly` list), and `staffFeed`
