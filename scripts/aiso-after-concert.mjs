@@ -43,8 +43,9 @@
  *       to them: a contract of theirs that is not Void and not paid in full
  *       (the same paid-in-full test as below)
  *     - players marked Inactive: their Hub sign-in entry, the sign-in
- *       account and invitation records; and their roster row and contacts
- *       too, unless a kept contract or payment needs them for a 1099
+ *       account, invitation records and phone alert records
+ *       (pushSubscriptions, read by personnelId); and their roster row and
+ *       contacts too, unless a kept contract or payment needs them for a 1099
  *     - the sign-in history (loginEvents, activityLog) of every player whose
  *       sign-in is gone: a player record (role member) whose email is on no
  *       player entry the run keeps
@@ -52,9 +53,9 @@
  *       request lets go of its own claim, so only a stopped one leaves one
  *
  *   A removed player's sign-in ACCOUNT is deleted before their invitation
- *   links, sign-in history and sign-in entry: if deleting an account fails,
- *   all of those stay, and the next run finds the entry and tries again. An
- *   account already gone counts as deleted.
+ *   links, sign-in history, phone alert records and sign-in entry: if
+ *   deleting an account fails, all of those stay, and the next run finds the
+ *   entry and tries again. An account already gone counts as deleted.
  *
  *   SETTLED: done, every payment on it in a filed year, and either Void or
  *   paid in full (payments reach the contract's total, the same test the
@@ -133,6 +134,7 @@ export const DELETE_LABELS = {
   passwordSetup: 'Invitation and password links of removed players',
   loginEvents: 'Sign-in history of removed players',
   activityLog: 'Activity history of removed players',
+  pushSubscriptions: 'Phone alert records of Inactive players',
   directors: 'Sign-ins of Inactive players',
   personnelContacts: 'Contact details of Inactive players removed from the roster',
   personnel: 'Inactive players removed from the roster',
@@ -286,6 +288,8 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
       passwordSetup: d.passwordSetup.filter(s => goneEmails.has(s.email)),
       loginEvents: d.loginEvents.filter(pastSignIn),
       activityLog: d.activityLog.filter(pastSignIn),
+      // A phone's alerts go with the player's sign-in (#player-push).
+      pushSubscriptions: d.pushSubscriptions.filter(s => offIds.has(s.personnelId)),
       signInLocks: d.signInLocks.filter(leftover),
     },
     // Contacts that stay, each with `_strip`: the private fields to clear.
@@ -317,10 +321,10 @@ const sleep = n => new Promise(r => { setTimeout(r, n); });
  *
  * The removed players' sign-in accounts go through `deleteAccounts(uids)`
  * (the Admin SDK's deleteUsers) BEFORE their invitation links, sign-in
- * history and sign-in entries: if an account could not be deleted, all of
- * those are kept, so the next run finds the entry and tries again. An account
- * already gone counts as deleted. With accounts to delete and no
- * `deleteAccounts`, it stops there.
+ * history, phone alert records and sign-in entries: if an account could not
+ * be deleted, all of those are kept, so the next run finds the entry and
+ * tries again. An account already gone counts as deleted. With accounts to
+ * delete and no `deleteAccounts`, it stops there.
  */
 export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs = 2_000, now = Date.now, deleteAccounts } = {}) {
   let done = 0;
@@ -345,9 +349,9 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
     // The records first: a run that stops later still finds the payments and contracts they went with.
     const order = ['paymentLog', 'payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
       'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'loginEvents', 'activityLog',
-      'directors', 'personnelContacts', 'personnel'];
+      'pushSubscriptions', 'directors', 'personnelContacts', 'personnel'];
     for (const k of order) {
-      // Before anything about the removed players' sign-ins goes: their links, history and entries.
+      // Before anything about the removed players' sign-ins goes: their links, history, alerts and entries.
       if (k === 'passwordSetup' && plan.accounts.length) {
         if (!deleteAccounts) throw new Error('No way to delete sign-in accounts was given. Their sign-in records are kept.');
         const left = accountsLeft(await deleteAccounts(plan.accounts));
@@ -379,6 +383,13 @@ export async function readAll(db) {
   const d = Object.fromEntries(await Promise.all(COLLECTIONS.map(async c => [c, await read(c)])));
   d.messages = (await group('messages', 'pid')).filter(m => m._top === 'threads');
   d.mailQueueRows = (await group('to', 'qid')).filter(r => r._top === 'memberMailQueue');
+  // Phone alert records are keyed by a token's hash: only Inactive players' are read, by personnelId.
+  const inactive = d.personnel.filter(p => p.status === 'Inactive').map(p => p.id);
+  d.pushSubscriptions = [];
+  for (let i = 0; i < inactive.length; i += 10) {
+    const snap = await db.collection('pushSubscriptions').where('personnelId', 'in', inactive.slice(i, i + 10)).get();
+    d.pushSubscriptions.push(...snap.docs.map(s => ({ id: s.id, personnelId: s.get('personnelId'), _ref: s.ref, _t: s.updateTime })));
+  }
   return d;
 }
 
@@ -457,6 +468,7 @@ async function selfcheck() {
     loginEvents: [{ id: 'l1', email: 'c@x', role: 'member' }, { id: 'l2', email: 'b@x', role: 'member' },
       { id: 'l3', email: 'old@x', role: 'member' }, { id: 'l4', email: 'boss@x', role: 'owner' }, { id: 'l5', email: 'f@x', role: 'member' }],
     activityLog: [{ id: 'a1', email: 'f@x', role: 'member' }, { id: 'a2', email: 'boss@x', role: 'owner' }, { id: 'a3', email: 'b@x', role: 'member' }],
+    pushSubscriptions: [{ id: 'h3', personnelId: 'p3' }, { id: 'h6', personnelId: 'p6' }, { id: 'h2', personnelId: 'p2' }, { id: 'h1', personnelId: 'p1' }],
     threads: [{ id: 'p1' }, { id: 'p4' }],
     messages: [{ id: 'm1', pid: 'p1', at: cut - 1 }, { id: 'm2', pid: 'p4', at: cut - 5 }, { id: 'm3', pid: 'p4', at: cut + 1 }],
     memberRequests: [{ id: 'r1', submittedAt: cut, status: 'approved' }, { id: 'r2', submittedAt: cut + 1, status: 'approved' },
@@ -581,7 +593,7 @@ async function selfcheck() {
   assert.deepEqual(stuck.log, ['delete sheetLinks/concertRoster__fall'], 'a pass still running: nothing else is deleted');
   // Sign-in accounts go before every record of the removed players' sign-ins;
   // an account that could not go keeps all of them, for the next run.
-  const signInRecord = /^delete (passwordSetup|loginEvents|activityLog|directors|personnel)/;
+  const signInRecord = /^delete (passwordSetup|loginEvents|activityLog|pushSubscriptions|directors|personnel)/;
   const firstRecord = db.log.findIndex(x => signInRecord.test(x));
   assert.ok(firstRecord > 0 && db.log.indexOf('accounts u3,u6') >= 0 && db.log.indexOf('accounts u3,u6') < firstRecord, 'accounts before links, history and entries');
   for (const how of [{ deleteAccounts: accounts([], ['auth/internal-error']) }, {}]) {
@@ -607,6 +619,11 @@ async function selfcheck() {
   // already gone (old@x); a held-back player's (b@x) and staff records stay.
   assert.equal(ids(p.del.loginEvents), 'l1,l3,l5');
   assert.equal(ids(p.del.activityLog), 'a1');
+  // A phone's alert records go with its player's sign-in: removed whole (p3) or
+  // kept for a 1099 (p6). A held-back (p2) or playing (p1) player's stay.
+  assert.equal(ids(p.del.pushSubscriptions), 'h3,h6');
+  assert.ok(db.log.indexOf('accounts u3,u6') < db.log.indexOf('delete pushSubscriptions/h3')
+    && db.log.indexOf('delete pushSubscriptions/h6') < db.log.indexOf('delete directors/c@x'), 'alert records go after the accounts, before the entries');
   // A payment's records go with its contract: pay1's, and a deleted payment's on c1; c11's stays.
   // A record whose contract is already gone (cGone) goes on any run, unless a
   // payment on that contract is still here.

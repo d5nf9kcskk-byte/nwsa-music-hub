@@ -128,6 +128,7 @@ function stateFrom(contract: Contract | null, person: Personnel): FormState {
 
 export type ContractDraftData = Omit<Contract,
   'id' | 'status' | 'signature' | 'signedAt' | 'countersignedBy' | 'countersignedAt'
+  | 'recordedBy' | 'createdBy' | 'sentAt' | 'sentBy' | 'voidedAt' | 'voidedBy'
   | 'createdAt' | 'updatedAt' | 'updatedBy' | 'updatedByRole'>;
 
 /** Collapse the draft to the stored shape, or an error string. */
@@ -135,6 +136,8 @@ function normalize(form: FormState, person: Personnel): ContractDraftData | stri
   if (!form.position.trim()) return 'A contract needs a position.';
   const baseRateCents = parseCentsInput(form.baseRate);
   if (baseRateCents == null) return 'Base rate must be a dollar amount in whole cents, e.g. 150 or 82.50.';
+  // The rules refuse a fee below zero too (contractShapeOk).
+  if (form.baseRate.trim().startsWith('-')) return 'Base rate cannot be below zero. Type the amount without a minus sign.';
   const quantity = form.baseRateQuantity.trim();
   if (quantity && !/^\d+$/.test(quantity)) return 'Expected calls / weeks / hours must be a whole number.';
   const lineItems: ContractLineItem[] = [];
@@ -222,7 +225,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
       onClose();
     } catch (e) {
       setSaving(false);
-      setSaveError(e instanceof Error ? e.message : 'Could not save — try again.');
+      setSaveError(e instanceof Error ? e.message : 'Could not save. Try again.');
     }
   }
 
@@ -438,7 +441,7 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
             {form.templateId && (
               <p className="dir-field-hint">
                 From “{templates.find(t => t.id === form.templateId)?.name ?? 'a deleted template'}”
-                {form.templateVersion != null ? ` v${form.templateVersion}` : ''} — this contract keeps its own copy.
+                {form.templateVersion != null ? ` v${form.templateVersion}` : ''}. This contract keeps its own copy.
               </p>
             )}
           </div>

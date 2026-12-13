@@ -3,6 +3,8 @@ import { useEnsembles } from '../hooks/useEnsembles';
 import { useEvents } from '../hooks/useEvents';
 import type { CalendarEvent } from '../types';
 import { backdropClose } from '../../shared/backdropClose';
+import { useModalA11y } from '../../shared/useModalA11y';
+import { ORG } from '../../org';
 
 declare const __ORG_PERSONNEL__: boolean;
 
@@ -89,10 +91,13 @@ function veventToEvent(v: Record<string, string>): Partial<Omit<CalendarEvent, '
 export function IcsImport({ onClose }: Props) {
   const { ensembles } = useEnsembles();
   const { events: existingEvents, addEvent } = useEvents();
+  // Escape closes, and focus goes back to the button that opened it.
+  const panelRef = useModalA11y<HTMLDivElement>(onClose);
 
   const [url, setUrl] = useState('');
   const [text, setText] = useState('');
-  const [mode, setMode] = useState<'url' | 'paste'>('url');
+  // A personnel build reads a calendar file only (no fetch, so its CSP has no proxy): 'paste' then holds the file's text.
+  const [mode, setMode] = useState<'url' | 'paste'>(__ORG_PERSONNEL__ ? 'paste' : 'url');
   const [ensembleId, setEnsembleId] = useState('');
   const [eventType, setEventType] = useState<CalendarEvent['type']>('Event');
 
@@ -108,7 +113,7 @@ export function IcsImport({ onClose }: Props) {
   const [error, setError] = useState('');
 
   async function handleFetch() {
-    if (!url.trim()) return;
+    if (__ORG_PERSONNEL__ || !url.trim()) return;
     setStatus('fetching');
     setError('');
     try {
@@ -149,7 +154,7 @@ export function IcsImport({ onClose }: Props) {
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>
-      <div className="dir-drawer">
+      <div className="dir-drawer" ref={panelRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Import Calendar">
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">Import Calendar (ICS)</span>
@@ -164,10 +169,10 @@ export function IcsImport({ onClose }: Props) {
             </div>
           ) : (
             <>
-              <div className="dir-segment" style={{ marginBottom: 14 }}>
+              {__ORG_PERSONNEL__ ? null : <div className="dir-segment" style={{ marginBottom: 14 }}>
                 <button className={`dir-segment-btn ${mode === 'url' ? 'active' : ''}`} onClick={() => { setMode('url'); setParsed(null); }}>Fetch URL</button>
                 <button className={`dir-segment-btn ${mode === 'paste' ? 'active' : ''}`} onClick={() => { setMode('paste'); setParsed(null); }}>Paste ICS</button>
-              </div>
+              </div>}
 
               {mode === 'url' ? (
                 <div className="dir-field">
@@ -180,12 +185,14 @@ export function IcsImport({ onClose }: Props) {
                     inputMode="url"
                     spellCheck={false}
                   />
-                  <div className="dir-contact-note">{__ORG_PERSONNEL__ ? 'A Google calendar: go to calendar.google.com → ⋮ beside the calendar → Settings → copy "Public address in iCal format"' : 'MDC/MDCPS calendars: go to calendar.google.com → Other Calendars → ⋮ → Settings → copy "Public address in iCal format"'}</div>
+                  <div className="dir-contact-note">{`${ORG.icsImportSource ?? 'A Google calendar'}: go to calendar.google.com → ⋮ beside the calendar → Settings → copy "Public address in iCal format"`}</div>
                 </div>
               ) : (
                 <div className="dir-field">
-                  <label className="dir-label">ICS text</label>
-                  <textarea className="dir-input dir-textarea" spellCheck={false} value={text} onChange={e => { setText(e.target.value); setParsed(null); }} rows={6} placeholder="Paste the raw ICS content here…" />
+                  <label className="dir-label">{__ORG_PERSONNEL__ ? 'Calendar file (.ics)' : 'ICS text'}</label>
+                  {__ORG_PERSONNEL__
+                    ? <input className="dir-input" type="file" accept=".ics,text/calendar" onChange={e => { const f = e.target.files?.[0]; setParsed(null); setText(''); if (f) void f.text().then(setText); }} />
+                    : <textarea className="dir-input dir-textarea" spellCheck={false} value={text} onChange={e => { setText(e.target.value); setParsed(null); }} rows={6} placeholder="Paste the raw ICS content here…" />}
                 </div>
               )}
 

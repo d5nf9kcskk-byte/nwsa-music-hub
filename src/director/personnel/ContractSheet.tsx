@@ -4,7 +4,7 @@ import { RichTextArea } from '../components/RichTextArea';
 import { Pencil, Printer, Trash2, Send, ClipboardSignature, Ban, FileText, Wallet, CalendarDays } from 'lucide-react';
 import type { CalendarEvent, Contract, ContractTemplate, Payment, PayMethod } from '../types';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
-import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, isFlatFee, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, payableCents, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
+import { formatCents, basisSuffix, lineItemTotalCents, contractTotalCents, isFlatFee, markPaidQuestion, noPaymentNote, parseCentsInput, paidCents, paidOnOk, payableCents, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
 import { todayStr, formatDate } from '../utils';
 import { contractQuestion, longDate, resolveContractTokens, signedAtText, termText } from './contractTerms';
 import { contractCalls, contractReachNote } from './concertRoster';
@@ -73,7 +73,7 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
   /** The payment whose trash icon was tapped: it asks before it removes. */
   const [removing, setRemoving] = useState<string | null>(null);
   const typed = amount.trim() ? parseCentsInput(amount) : balance;
-  const bad = !payableCents(typed) || !/^\d{4}-\d{2}-\d{2}$/.test(paidOn);
+  const bad = !payableCents(typed) || !paidOnOk(paidOn);
   async function mark() {
     if (bad || !payableCents(typed)) return;
     setBusy(true);
@@ -119,6 +119,7 @@ export function PaymentsSection({ contract: c, payments, defaultMethod, onMarkPa
           </div>
           <p className="dir-field-hint">The player sees the check number or confirmation with the payment.</p>
           {typed != null && !payableCents(typed) && <p className="dir-field-hint">A payment is more than $0. To take one back, remove it above.</p>}
+          {!paidOnOk(paidOn) && <p className="dir-field-hint">{paidOn ? 'That date is not on the calendar. Pick the day it was paid.' : 'Pick the day it was paid.'}</p>}
           {confirming && typed != null ? (
             <div className="dir-signup-qedit-row">
               <span className="dir-field-hint">{markPaidQuestion(typed, displayName(c.personnelName), PAY_METHOD_LABEL[method], paidOn === todayStr() ? 'today' : `on ${formatDate(paidOn, { month: 'short', day: 'numeric' })}`)}</span>
@@ -158,7 +159,7 @@ export function CompensationTable({ contract: c, player = false }: { contract: C
     <table className="contract-comp">
       <tbody>
         <tr>
-          <td>{player ? `Base${c.position ? `: ${c.position}` : ''}` : <>Base — {c.position}</>}</td>
+          <td>{`Base${c.position ? `: ${c.position}` : ''}`}</td>
           <td>{formatCents(c.baseRateCents)}<wbr />{basisSuffix(c.baseRateBasis)}</td>
           <td>{c.baseRateQuantity != null ? `× ${c.baseRateQuantity}` : ''}</td>
           <td>{baseTotal != null ? formatCents(baseTotal) : none}</td>
@@ -167,7 +168,7 @@ export function CompensationTable({ contract: c, player = false }: { contract: C
           const t = lineItemTotalCents(li);
           return (
             <tr key={li.id}>
-              <td>{li.type}{li.label ? `${player ? ': ' : ' — '}${li.label}` : ''}</td>
+              <td>{li.type}{li.label ? `: ${li.label}` : ''}</td>
               <td>{formatCents(li.amountCents)}<wbr />{basisSuffix(li.basis)}</td>
               <td>{li.quantity != null ? `× ${li.quantity}` : ''}</td>
               <td>{t != null ? formatCents(t) : none}</td>
@@ -263,7 +264,7 @@ export function ContractPrintSheet({ contract: c, calls = [], callsNote = '' }: 
         <dt>Position</dt>
         <dd>
           {c.position}
-          {c.section ? ` — ${c.section}` : ''}
+          {c.section ? `, ${c.section}` : ''}
           {c.seat != null ? `, seat ${c.seat}` : ''}
         </dd>
         {c.season && <><dt>Season</dt><dd>{c.season}</dd></>}
@@ -424,7 +425,7 @@ export function ContractSheet({
             {c.signature ? (
               <div className="dir-signup-answer">
                 <div className="dir-signup-sig dir-contract-sig">{c.signature}</div>
-                <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : RECORDED_BY_OFFICE} · {signedTime(c.signedAt)}</div>
+                <div className="dir-field-hint">{c.acceptedBy ? ACCEPTED_IN_HUB : c.recordedBy ? `Signature recorded by ${c.recordedBy}` : RECORDED_BY_OFFICE} · {signedTime(c.signedAt)}</div>
               </div>
             ) : c.status === 'Sent' ? (
               <>

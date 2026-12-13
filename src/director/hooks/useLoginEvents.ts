@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { addDoc, collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '../firebase';
 import type { DirectorRole } from './useDirectors';
+import { clipLogText, LOG_NAME_MAX } from '../logText';
 
 /**
  * Sign-in log (#login-history): one receipt per staff sign-in, so the Owner
@@ -37,7 +38,7 @@ export function recordLogin(entry: { email: string; name?: string; role: Directo
   } catch { /* private mode — log every load rather than never */ }
   addDoc(collection(db, 'loginEvents'), {
     email: entry.email,
-    ...(entry.name ? { name: entry.name } : {}),
+    ...(entry.name ? { name: clipLogText(entry.name, LOG_NAME_MAX) } : {}),
     role: entry.role,
     at: Date.now(),
   }).catch(() => { /* audit trail is best-effort */ });

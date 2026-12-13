@@ -69,6 +69,14 @@ via `src/org/index.ts` (`ORG`). Rules:
   player's own Alerts on this phone card is the one door (#player-push). Personnel
   forms are open-only (players have no roster record). The urgent banner's
   Edit is `isStaffMember()` there, since players have `directors` entries.
+  On a personnel build the hidden gesture jokes in `whimsy.ts` return ''
+  (NoteBurst draws nothing), the event page draws no floating action bar (the
+  day sheet holds the one Add to my calendar), and an event chip has no
+  ensemble monogram. `csp.selfcheck.mjs` fails a personnel dist that carries
+  a joke sentence or `pub-event-actionbar`. A personnel-only prop on a shared
+  element goes in a gated spread, `{...(__ORG_PERSONNEL__ ? { prop: value } :
+  {})}`, never `prop={__ORG_PERSONNEL__ ? value : undefined}`: the second
+  leaves `prop:void 0` in the school build and moves its hash.
 - **On AISO every create the school takes without a sign-in needs one**
   (#290): `parentMessages`, `signupResponses`, `signupSlotBookings`,
   `plannedAbsences`, `copyRequests`, `assignmentSubmissions` and
@@ -296,6 +304,20 @@ Upgrading the SDK does not remove the need: no Firestore release through
   reader both feeds use, same UIDs. The director had subscribed to My calendar
   in Fantastical and the bookings lived only in the separate appointments
   calendar nobody knew to add. Pinned in `staffFeed.selfcheck.ts`.
+- **The token feeds cache their body for 20 minutes** (#feed-cache, Dec
+  2026). Calendar apps poll `lessonsFeed`, `staffFeed` and
+  `appointmentsFeed` around the clock, and rebuilding on every poll cost
+  about 1.1 million Firestore reads a day. `serveFeed()` in
+  `functions/src/feedCache.ts` reads the token doc and compares it on EVERY
+  request, and only then serves a body built on this instance in the last
+  `FEED_TTL_MS` (20 minutes; staffFeed `STAFF_FEED_TTL_MS`, 60), keyed per feed and per email. So a wrong token never gets a
+  cached body, a reset token revokes the old one on the next request, and a
+  refusal is never cached (still `no-store`; success is
+  `private, max-age=900`). The builds read only the `studentsPublic` and
+  `repertoire` docs they name (`docsById`), never the whole collections.
+  `feedCache.selfcheck.ts` pins it. The events window is still read whole per
+  build; narrowing it by ensemble cannot be exact, since a school-wide event
+  may have no `ensembleIds` field at all.
 - **One-off meetings ride on `extraEventIds`** (#my-calendar-extras, Oct
   2026): the Schedule card's "+ My calendar" adds ONE event id to the
   person's OWN `directors` doc (self-update `hasOnly` list), and `staffFeed`
@@ -773,6 +795,20 @@ reader, pinned by `partBooks.selfcheck.ts` in the self-checks.
   book is that chair's doubling ("Flute 2 (Clarinet)" is the 2nd flute's), on
   an unnumbered one what else plays it. Pinned both ways in
   `memberView.selfcheck.ts` and `partForInstrument.selfcheck.ts`.
+- **AISO also reads short names** (#332, Dec 2026). `SHORT` in
+  `src/shared/memberView.ts`. A full stop parts two names except after a kind
+  word (`KIND`: piccolo, alto, tenor, english, bass, baritone, soprano, snare
+  and their short forms), where it joins, so "Tbn. Tuba" reaches both players
+  and "Picc. Tpt." only the piccolo trumpet. `LETTERS` reads E.H., S.D. and
+  B.D.; any other single letter and full stop ("B. Cl.") names nothing.
+  `kindAfterRe()` reads "Cl. Bass" as a bass clarinet when the kind ends the
+  name; it is built from `SHORT` on first use, never at module load, because a
+  module-level `new RegExp` stays in the school's bundle and moves its hash.
+  No lookbehind in `readLabel` (iOS before 16.4 cannot parse it). Every
+  `<kind> saxophone` is its own instrument (`<kind>saxo`); "Sax" alone reaches
+  every saxophonist; "Bar" is a baritone only before a sax. Never add any of
+  this to `namesInstrument`. Pinned in `memberView.selfcheck.ts` and
+  `ingest-bottega-set.mjs --selfcheck`.
 - **Only a performer is offered their own book.** The concert card on a
   student's schedule already lists only what they play (#student-repertoire),
   so an audience-only concert shows no book link at all; the event page offers
@@ -1276,6 +1312,19 @@ hits the rules evaluation limit and an error reads as deny.
   deploy (rules 13.35.1 on Node 20, functions 15.39.0 on Node 22, emulator
   checks 15.28.1). `deploy-aiso.yml` publishes from a separate job and fails
   on an empty Firebase setting.
+- **The rules are compiled on the real service before every deploy**
+  (#rules-compile, Dec 2026). The `rules-compile` job in `rules-checks.yml`
+  runs `firebase deploy --dry-run --only firestore:rules` for
+  `firestore.rules` on `nwsa-hub` and `firestore.aiso.rules` on
+  `aisymphony-hub`, on rules pull requests, by hand, and as part of the rules
+  deploy's first job (`secrets: inherit`). The emulators do not apply the
+  service's compile limits, so passing them does not prove a ruleset deploys.
+  "Ruleset is too complex to compile" has come from the service itself: on
+  Dec 11 it refused the school's unchanged file twice, then compiled it every
+  time 15 minutes later. Re-run before shrinking the rules. A file refused on
+  every run is over the limit; the error's own advice is to move helpers into
+  the match blocks that use them. AISO's file is the bigger one (about 3.1 s
+  to compile, against the school's 2.3 s).
 - Sign-out must keep purging the Firestore IndexedDB cache
   (`AuthGate.handleSignOut`: flush-with-consent → `signOut` → `terminate` →
   `clearIndexedDbPersistence`) — staff caches hold grades, contacts,
@@ -1598,6 +1647,14 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   Text boxes on the player page and the player sign-in are 16px or larger
   (an iPhone zooms the page on a smaller one); the staff `.dir-input` is
   shared with the school and stays 15px. Pinned in `playerPage.selfcheck.ts`.
+  The menu strip keeps its height with its entries hidden (`aria-busy`) until
+  memberHome answers or fails (`menuReady` in MemberApp). Never gate it on a
+  Firestore listener: one that never answers would hide the menu. memberHome
+  with no endpoint or no account reports an error rather than waiting. The
+  Next call card links to `/event/<id>` through the router ("Details",
+  #next-details). The player page offers no calendar download: a blob
+  download does not come back in a Home Screen app on iPhone (WebKit 290847).
+  Pinned in `playerPage.selfcheck.ts`.
 - **Concert night is a stage card, the rehearsal day is not** (Grant,
   2026-12-11, with AISO's wine field and a 900 ms dissolve, picked from a
   tappable sample; the sample's other moves were not picked). A concert today
@@ -1634,6 +1691,13 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   invitation and password steps), in rules-checks.yml. personnel-rules,
   member-sign-in and messages-rules also run on
   `firebase.emulators.aiso.json` there, and the sheet-tabs proof is wired in.
+- **The public menu has a Sign out row on personnel builds** (#331):
+  `/director?signout` in `STAFF_LOGINS`, answered by `PersonnelEntry.tsx`
+  (asks `signOutQuestion`, then AuthGate's sign-out), for players and staff.
+  A personnel build's calendar import reads a `.ics` file only and its CSP
+  names no `corsproxy.io`; the school keeps both (`csp.selfcheck.mjs` pins
+  both ways). One ensemble, no ensemble filter on the public calendar and
+  Schedule. Pinned in `adult-shell.selfcheck.mjs`.
 - **Ready to invite** (Dec 2026, the pre-invitation review; findings are kept
   off this public repo on purpose). Rules that must not regress:
   - A staff invitation link lasts 14 days; a link a player asks for, one hour.
@@ -1728,7 +1792,13 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     leaves the last link working. The Write screen's `DAILY_MAIL_CAP` is
     `MAIL_LINE.broadcast`. Pinned in `memberMail.selfcheck.ts`,
     `passwordSetup.selfcheck.ts` (which also fails if any email is sent
-    without its place) and `officeCore.selfcheck.ts`. When asking is used up the office gets one email
+    without its place) and `officeCore.selfcheck.ts`. `memberMailCaps`,
+    `officeAlerts` and `contractMail` carry `expireAt` and are in `TTL_GROUPS`
+    (`scripts/aiso-console-settings.mjs`, item 10) with `mail`,
+    `memberMailQueue` and `to`; a new dated server-only collection joins that
+    list in the same change. (Dec 11: the AISO key was refused, 403, when
+    creating the `officeAlerts` and `contractMail` policies; they need the
+    Datastore index admin role or a hand step in the console.) When asking is used up the office gets one email
     that day (`alertOffice`), with no address in it. Every request answer
     leaves after `REQUEST_FLOOR_MS` (2.5 s, a budget of `REQUEST_WORST_OPS`
     round trips; one store transaction reads once): a new round trip on that
@@ -1828,7 +1898,11 @@ link itself is steps 3 and 4 below; step 5 is not built.
   change run `node scripts/gate-rules.mjs`, or AISO deploys the old rules.
   The sheet-link help names the account to share the sheet with from org
   config `sheetShareWith` (AISO: its functions runtime account), with a Copy
-  button. Pinned in `concertRoster.selfcheck.ts`.
+  button. Pinned in `concertRoster.selfcheck.ts`. The sheet link's Open sheet
+  button (#334) opens
+  `docs.google.com/spreadsheets/d/<spreadsheetId>/edit#gid=<sheetId>` from the
+  `sheetLinks` doc, in a new tab with `rel="noopener noreferrer"`, beside
+  Change tab and Unlink (office only). Pinned in `concertRoster.selfcheck.ts`.
 - **Step 4, two-way: one document shown two ways** (Nov 2026, Grant: "all
   things, and immediately"). `planSheetSync()` is a THREE-WAY comparison per
   cell: the sheet, the Hub, and `base` (what both held after the last pass,
@@ -1988,6 +2062,63 @@ link itself is steps 3 and 4 below; step 5 is not built.
   `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts`,
   `personnel-rules.emulator-check.mjs`, `member-sign-in.emulator-proof.mjs`
   and `sheet-push.emulator-proof.mjs` 5c.
+- **The office's Event form and piece form guard their records**
+  (#office-guards, #330, Dec 2026, personnel builds).
+  `src/director/schedule/formGuards.ts` holds the pure answers:
+  `formChanged`/`formBase` (blank equals absent), `contractsNaming` (Void
+  included), `callsUsingPiece` (either side of the link), `deleteCallVerdict`
+  (Confirm only after a server read that succeeded and found no contract),
+  `uncancelledReceipt` and `cancelPostId`. Escape, Back, the close button, a
+  click outside and Cancel go through `closeOrAsk` and ask "Discard
+  changes?"; a no re-arms Back with `registerOverlayClose(() => {})()`.
+  Delete on a call a contract names is refused with "Cancel the call
+  instead" (`DeleteCall` reads contracts from the server only after Delete is
+  pressed, and fails closed). The form's cancel records its post in
+  `changeAnnouncementId`; un-cancelling clears the cancel's note, drops the
+  cancel from `changeFrom` (keeping any move) and takes down that post only.
+  A piece on any call cannot be deleted; deleting one removes its
+  `partHolders` in the same batch and never its Storage files, and a role
+  that cannot write `concertPersonnel` is refused a piece with posted parts.
+  No Part books, no seating roster and no new part links on personnel builds:
+  parts reach players through Posted parts only, and staff open them in
+  `PartReader`. Existing part links on pieces stay readable until the office
+  clears them. Uploads (`FileUpload.tsx`) keep download URLs on purpose.
+  Pinned in `playerPage.selfcheck.ts`.
+- **Seats on a concert are the concert's** (#331, Dec 2026).
+  `nextSeat(seated, needed, roster)` counts only the players ON the concert;
+  the roster only says whether the section uses seats. A new player's standing
+  seat is `rosterSeat()`, from the roster's own seats, and a different concert
+  chair is stored as a concert-only chair. Joining a concert keeps a player's
+  own chair while it is free (`joinSeat()`), else the section's next free
+  chair, stored as that concert's chair; the chair is saved before the
+  contract (no contract without it), and one add runs at a time per section.
+  A typed concert chair another player holds is refused (`chairTakenLine()`).
+  `setConcertChair` changes one player's entry in a transaction, is never
+  queued (refused offline) and returns whether it saved. A save with no answer
+  in 10 s never says "not saved" (`confirmedSave` in `partAssignment.ts`, for
+  chairs and part changes): it says "Could not confirm the save. Check it
+  before trying again.", since the transaction may still land. Pinned in
+  `concertRoster.selfcheck.ts` and `partAssignment.selfcheck.ts`.
+- **Delete Person is refused while any contract names the person**, asked of
+  the server at delete time (`limit(1)`), and refused when it cannot be asked.
+  Then `personnel` and `personnelContacts` go in one batch
+  (`usePersonnel.deletePersonnel`), and only then the sign-in (Retry in the
+  tray if it fails). Offered to `runsTheOffice()` only. Undo restores the card
+  and `undoContact()`'s fields; no Undo at all when the card holds
+  `emailFromSheet` (a restore without it would make the next sheet pass write
+  the Hub's old or blank email over the sheet's). Pinned in
+  `concertRoster.selfcheck.ts`.
+- **The roster import names what differs** (`differsFrom()` in
+  `importPlan.ts`, filled cells only) and leaves those players alone. An
+  Instrument cell joins a section of the same `scoreOrderRank` that
+  `namesInstrument()` agrees is the same instrument (either way round, plurals
+  read as singular) before a new one is made (`sectionForInstrument()`).
+  Pinned in `importPlan.selfcheck.ts`.
+- **The sheet's quiet words are `src/shared/sheetQuiet.ts`** (zero imports),
+  used by `functions/src/sheetNotes.ts` and the Personnel screen, which shows
+  them from `status.at` even when no pass ran. A part request opens
+  `/director/personnel?event=<id>&parts=1` (`partRequestConcert()`), that
+  concert's Parts tab.
 - **Copy from last concert** copies sections, chairs needed, principals,
   concert chairs and part assignments for pieces on the new program
   (`copiedSetup()` in `concertRoster.ts`), never contracts, said-yes or
@@ -2059,6 +2190,21 @@ link itself is steps 3 and 4 below; step 5 is not built.
   the cap sends NOTHING, never half a roster), reply-to the real sender,
   `expireAt` 30 days on `mail`, 90 on the queue and its rows. Merge field:
   `{name}` only. `mail` stays denied to every client.
+  A broadcast's last line says who it went to (`audienceLine()` in
+  `functions/src/memberMail.ts`): all contracted players, the section by
+  name, or the call by `contractLabel()`. None on a message to one player.
+  Never merged. Pinned in `memberMail.selfcheck.ts`.
+- **The mail count** (#332). Write to players shows "N of 175 left today".
+  `useMailLeft()` in `src/director/office/useOffice.ts` reads
+  `memberMailCaps/<UTC day>` live and moves to the new day at UTC midnight and
+  when the tab comes back into view; `mailCapDay()` (equal to the function's
+  `capDay`) and `mailLeft()` are in `officeCore.ts`. Send stays off when a
+  message needs more emails than are left, and stays allowed while the count
+  is unknown (the function refuses over the cap). The read is AISO only
+  (`scripts/gate-rules.mjs` substitution 9), owner or director (Admin on
+  AISO), with no client write; the school's rules have no `memberMailCaps`
+  clause. Pinned in `officeCore.selfcheck.ts` and
+  `messages-rules.emulator-check.mjs`.
 - **Office threads.** ONE `threads/<personnelId>` per player, shared by all
   Owner/Directors (the Requests pattern: one inbox, not one per staff
   member). A player reads and writes only their own (`isMemberOf(pid)`: their
@@ -2143,7 +2289,7 @@ link itself is steps 3 and 4 below; step 5 is not built.
   add a `useState` there: either changes the school's compiled function and
   moves the `[sw-precache]` hash. A personnel-only UI state that needs no new
   hook can use a native `<details>` plus a sibling rule in
-  `personnelLook.css` (Repertoire's "Add a link", #317).
+  `personnelLook.css`.
 - **Contract emails** (#contract-mail, Dec 2026). `memberContractMail`
   (`contracts/{id}` onWrite) emails the player when a contract becomes Sent
   ("ready"), when a Sent contract changes in a field the player's page shows
@@ -2258,7 +2404,9 @@ saves the copy first and deletes only after reading it back.
   deleted before their `passwordSetup`, `loginEvents`, `activityLog` and
   `directors` entry (`applyPlan`'s `deleteAccounts`), so a failed account
   delete keeps all of them for the next run; `auth/user-not-found` counts as
-  deleted.
+  deleted. Every Inactive player's `pushSubscriptions` records go when the
+  run removes their sign-in (read by `personnelId`, deleted after the
+  accounts and before the entries).
 - **Kept**: Contracted and Sub list players and their sign-ins, music, parts,
   events, chat links. Its `--selfcheck` pins all of it.
 

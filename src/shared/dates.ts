@@ -79,6 +79,11 @@ export const fmtMonthDay = (d: Date | string) =>
 export const fmtMonthDayYear = (d: Date | string) =>
   fmtDate(d, { month: 'short', day: 'numeric', year: 'numeric' });
 
+/** A post's date: "Sep 28" in the current year, "Sep 28, 2025" in any other,
+ *  so a post from last December never reads as this December's. */
+export const fmtPostedDate = (d: Date | string, now: Date = new Date()) =>
+  asDate(d).getFullYear() === now.getFullYear() ? fmtMonthDay(d) : fmtMonthDayYear(d);
+
 /** "September 2026" · "Septiembre de 2026" — month calendar headers. */
 export const fmtMonthYear = (d: Date | string) =>
   capFirst(fmtDate(d, { month: 'long', year: 'numeric' }));

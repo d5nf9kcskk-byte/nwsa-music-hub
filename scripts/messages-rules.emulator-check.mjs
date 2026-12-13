@@ -138,6 +138,21 @@ for (const [who, c] of [['an assistant', staff.assistant], ['a teacher', staff.t
   await expect(`${who} cannot read the Sent list`, 'deny', () => getDocs(collection(c.db, 'memberMailQueue')));
   await expect(`${who} cannot read who a broadcast reached`, 'deny', () => getDocs(collection(c.db, 'memberMailQueue', 'b1', 'to')));
 }
+
+// ═══ The day's mail count (memberMailCaps): Write says how many are left ═══
+// AISO's rules only (scripts/gate-rules.mjs 9): the owner or a director (Admin on AISO) reads it.
+// The school's rules have no such read, so there it is refused to everyone.
+const AISO_RULES = PROJECT.endsWith('-aiso');
+await adminDb.doc('memberMailCaps/2026-12-11').set({ count: 12, expireAt: new Date() });
+for (const who of ['owner', 'director']) {
+  const db = staff[who].db;
+  await expect(`${who} reads the day's mail count${AISO_RULES ? '' : ' (school: no)'}`, AISO_RULES ? 'allow' : 'deny', () => getDoc(doc(db, 'memberMailCaps', '2026-12-11')));
+  await expect(`${who} cannot change the day's mail count`, 'deny', () => setDoc(doc(db, 'memberMailCaps', '2026-12-11'), { count: 0 }));
+  await expect(`${who} cannot start a day's mail count`, 'deny', () => setDoc(doc(db, 'memberMailCaps', '2026-12-12'), { count: 0 }));
+}
+for (const [who, c] of [['an assistant', staff.assistant], ['a teacher', staff.teacher], ['a player', ana], ['a Google-tied player', gana], ['a visitor', visitor], ['an unbound player', rogue]]) {
+  await expect(`${who} cannot read the day's mail count`, 'deny', () => getDoc(doc(c.db, 'memberMailCaps', '2026-12-11')));
+}
 await expect('nobody can write `mail` from a client (director)', 'deny', () => addDoc(collection(D, 'mail'), { to: ['x@example.org'], message: { subject: 's', text: 't' } }));
 await expect('nobody can write `mail` from a client (player)', 'deny', () => addDoc(collection(ana.db, 'mail'), { to: ['x@example.org'], message: { subject: 's', text: 't' } }));
 await expect('nobody can read `mail` (director)', 'deny', () => getDocs(collection(D, 'mail')));
@@ -256,17 +271,22 @@ await expect('a player reads their own requests', 'allow', () => getDocs(mineQ(a
 await expect('a player cannot read another player\'s requests', 'deny', () => getDocs(mineQ(ben, 'p1')));
 await expect('a player cannot list every request', 'deny', () => getDocs(reqs(ana)));
 await expect('a player cannot answer their own request', 'deny', () => updateDoc(doc(ana.db, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Ana' }));
-await expect('a player cannot delete a request', 'deny', () => deleteDoc(doc(ana.db, 'memberRequests', r1)));
+await expect('a player cannot withdraw another player\'s request', 'deny', () => deleteDoc(doc(ben.db, 'memberRequests', r1)));
+await expect('an unbound Google sign-in on a player\'s entry cannot withdraw the player\'s request', 'deny', () => deleteDoc(doc(ghost.db, 'memberRequests', r1)));
+await expect('a visitor cannot withdraw a request', 'deny', () => deleteDoc(doc(visitor.db, 'memberRequests', r1)));
 await expect('an assistant cannot read requests', 'deny', () => getDocs(reqs(staff.assistant)));
 await expect('a director reads every request', 'allow', () => getDocs(reqs(staff.director)));
 await expect('a director cannot rewrite what was asked', 'deny', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Camille', note: 'x' }));
 await expect('a director approves', 'allow', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'approved', decidedAt: now(), decidedBy: 'Camille', decisionNote: 'Fine.' }));
 await expect('an answer is not changed twice', 'deny', () => updateDoc(doc(D, 'memberRequests', r1), { status: 'declined', decidedAt: now(), decidedBy: 'Camille' }));
+await expect('a player cannot withdraw a request once it is answered', 'deny', () => deleteDoc(doc(ana.db, 'memberRequests', r1)));
 await expect('an answered request is not deleted, even by the owner', 'deny', () => deleteDoc(doc(staff.owner.db, 'memberRequests', r1)));
-let r2;
+let r2, r3;
 await expect('a player asks again', 'allow', async () => { r2 = (await addDoc(reqs(ana), timeOff())).id; });
-await expect('a player cannot delete a waiting request', 'deny', () => deleteDoc(doc(ana.db, 'memberRequests', r2)));
-await expect('the owner deletes a request still waiting', 'allow', () => deleteDoc(doc(staff.owner.db, 'memberRequests', r2)));
+await expect('a player withdraws their own request while it waits', 'allow', () => deleteDoc(doc(ana.db, 'memberRequests', r2)));
+await expect('a player asks once more', 'allow', async () => { r3 = (await addDoc(reqs(ana), timeOff())).id; });
+await expect('an assistant cannot delete a waiting request', 'deny', () => deleteDoc(doc(staff.assistant.db, 'memberRequests', r3)));
+await expect('the owner deletes a request still waiting', 'allow', () => deleteDoc(doc(staff.owner.db, 'memberRequests', r3)));
 
 for (const c of [...Object.values(staff), ana, ben, rogue, visitor]) await terminate(c.db);
 for (const x of apps) await deleteApp(x);

@@ -7,6 +7,7 @@ import {
   resolveAssignedEnsembleIds, type DirectorAssignmentFields,
 } from '../../src/director/directorAssignments.ts';
 import { appointmentVevents } from './appointmentsFeed.ts';
+import { docsById } from './feedCache.ts';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 
 /** The doc holding one staff member's "my calendar" token. Also the shape
@@ -102,7 +103,7 @@ export async function buildStaffIcs(db: Firestore, email: string): Promise<strin
   const from = isoOffset(-DAYS_BACK);
   const to = isoOffset(DAYS_AHEAD);
 
-  const [directorSnap, ensembleSnap, eventSnap, assignmentSnap, lessonSnap, studentSnap, pieceSnap, bookedSlots] =
+  const [directorSnap, ensembleSnap, eventSnap, assignmentSnap, lessonSnap, bookedSlots] =
     await Promise.all([
       db.doc(`directors/${email}`).get(),
       db.collection('ensembles').get(),
@@ -113,8 +114,6 @@ export async function buildStaffIcs(db: Firestore, email: string): Promise<strin
       // missing index fails the whole calendar rather than one event. One
       // teacher's studio is a few hundred docs a year.
       db.collection('lessons').where('teacherEmail', '==', email).get(),
-      db.collection('studentsPublic').get(),
-      db.collection('repertoire').get(),
       // Time slots people booked on the forms this person owns
       // (#my-calendar-slots). The same VEVENTs, same UIDs, as the separate
       // appointments calendar, so this is the one subscription that has a
@@ -132,19 +131,38 @@ export async function buildStaffIcs(db: Firestore, email: string): Promise<strin
   const extraRaw = directorSnap.exists ? directorSnap.get('extraEventIds') : undefined;
   const extraEventIds: string[] = Array.isArray(extraRaw) ? extraRaw.filter(x => typeof x === 'string') : [];
 
+  const myEvents = eventSnap.docs
+    .map(d => ({ id: d.id, ...(d.data() as object) }) as Parameters<typeof icsEvent>[0])
+    .filter(event => onMyCalendar(event, view, extraEventIds));
+
+  // The lessons this calendar shows, decided before any student is read.
+  const myLessons = lessonSnap.docs
+    .map(d => ({ id: d.id, l: d.data() as Record<string, unknown> }))
+    // Omit rather than rely on STATUS:CANCELLED: icsSummary's own comment
+    // already documents that several phone calendar apps ignore it on a
+    // subscribed feed (#30) — this app's established deletion story for
+    // every other feed is "absent from the next build", not a status flag,
+    // and METHOD:PUBLISH (icsCalendar) is exactly the full-reconcile
+    // subscription semantics that makes omission the reliable signal here.
+    .filter(({ l }) => l.status !== 'Cancelled' && withinWindow(String(l.date ?? ''), from, to));
+
+  // Only the pieces and students this calendar names, not the whole
+  // `repertoire` and `studentsPublic` collections (#feed-cache). A missing
+  // doc reads as absent, exactly as it did in the full read.
+  const [pieceDocs, studentDocs] = await Promise.all([
+    docsById(db, 'repertoire', myEvents.flatMap(e => e.pieceIds ?? [])),
+    docsById(db, 'studentsPublic', myLessons.map(({ l }) => l.studentId)),
+  ]);
+
   const nameById = new Map(ensembles.map(e => [e.id, e.name]));
-  const pieceById = new Map(pieceSnap.docs.map(d => [d.id, d.data() as { title?: string; composer?: string }]));
+  const pieceById = new Map(pieceDocs.filter(d => d.exists)
+    .map(d => [d.id, d.data() as { title?: string; composer?: string }]));
   const lookups = {
     ensembleName: (id: string) => nameById.get(id),
     piece: (id: string) => pieceById.get(id),
   };
 
-  const vevents: string[] = [];
-
-  for (const d of eventSnap.docs) {
-    const event = { id: d.id, ...(d.data() as object) } as Parameters<typeof icsEvent>[0];
-    if (onMyCalendar(event, view, extraEventIds)) vevents.push(icsEvent(event, lookups, BRANDING));
-  }
+  const vevents: string[] = myEvents.map(event => icsEvent(event, lookups, BRANDING));
 
   // Due dates for the classes this person teaches. Deliberately NOT gated on
   // `publishAt` the way the public feeds are: this is the author's own
@@ -156,25 +174,15 @@ export async function buildStaffIcs(db: Firestore, email: string): Promise<strin
   }
 
   const studentName = new Map<string, string>();
-  studentSnap.forEach(d => {
-    const n = d.get('name');
+  studentDocs.forEach(d => {
+    const n = d.exists ? d.get('name') : undefined;
     if (typeof n === 'string') studentName.set(d.id, n);
   });
 
-  for (const d of lessonSnap.docs) {
-    const l = d.data() as Record<string, unknown>;
-    // Omit rather than rely on STATUS:CANCELLED: icsSummary's own comment
-    // already documents that several phone calendar apps ignore it on a
-    // subscribed feed (#30) — this app's established deletion story for
-    // every other feed is "absent from the next build", not a status flag,
-    // and METHOD:PUBLISH (icsCalendar) is exactly the full-reconcile
-    // subscription semantics that makes omission the reliable signal here.
-    if (l.status === 'Cancelled') continue;
-    const date = String(l.date ?? '');
-    if (!withinWindow(date, from, to)) continue;
+  for (const { id, l } of myLessons) {
     vevents.push(icsLesson({
-      id: d.id,
-      date,
+      id,
+      date: String(l.date ?? ''),
       startTime: l.startTime as string | undefined,
       endTime: l.endTime as string | undefined,
       studentName: studentName.get(String(l.studentId)),

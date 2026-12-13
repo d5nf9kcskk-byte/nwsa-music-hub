@@ -8,7 +8,7 @@ import { backdropClose } from '../../shared/backdropClose';
 import { looksBinary } from '../roster/rosterCsv';
 import { formatDate, musicEnsembles } from '../utils';
 import type { CalendarEvent, Ensemble } from '../types';
-import { draftContractFor, planPersonnelImport } from './importPlan';
+import { draftContractFor, planPersonnelImport, type HeldPerson } from './importPlan';
 import { writeImport } from './importWrite';
 import { formatCents } from './contractMoney';
 import { usableEmail } from './concertRoster';
@@ -29,10 +29,13 @@ interface Props {
   /** Coming concerts, soonest first: a fee drafts a contract for the one picked. */
   concerts: CalendarEvent[];
   existingNames: string[];
+  /** What the Hub holds about the roster: rows that say otherwise are counted,
+   *  and an Instrument cell joins one of these sections. */
+  held?: HeldPerson[];
   onClose: () => void;
 }
 
-export function PersonnelImport({ ensembles, concerts, existingNames, onClose }: Props) {
+export function PersonnelImport({ ensembles, concerts, existingNames, held, onClose }: Props) {
   const panelRef = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
   const choices = musicEnsembles(ensembles);
   const [text, setText] = useState('');
@@ -46,7 +49,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, onClose }:
   const statusRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (done || error) statusRef.current?.scrollIntoView({ block: 'nearest' }); }, [done, error]);
 
-  const plan = useMemo(() => (text.trim() && !looksBinary(text) ? planPersonnelImport(text, existingNames) : null), [text, existingNames]);
+  const plan = useMemo(() => (text.trim() && !looksBinary(text) ? planPersonnelImport(text, existingNames, held) : null), [text, existingNames, held]);
   const fees = plan?.people.filter(p => p.feeCents != null).length ?? 0;
   const drafts = plan?.people.filter(p => draftContractFor(p, concert)).length ?? 0;
 
@@ -129,7 +132,7 @@ export function PersonnelImport({ ensembles, concerts, existingNames, onClose }:
           {plan?.refused && <p className="pers-import-refused" role="alert">{plan.refused}</p>}
           {plan && !plan.refused && (
             <div className="pers-import-preview">
-              <p><strong>{plan.people.length}</strong> to add{drafts > 0 && <> · <strong>{drafts}</strong> draft contracts</>}{plan.skipped.length > 0 && <> · <strong>{plan.skipped.length}</strong> left out</>}</p>
+              <p><strong>{plan.people.length}</strong> to add{drafts > 0 && <> · <strong>{drafts}</strong> draft contracts</>}{plan.skipped.length > 0 && <> · <strong>{plan.skipped.length}</strong> left out</>}{plan.differ ? <> · <strong>{plan.differ}</strong> {plan.differ === 1 ? 'roster row differs' : 'roster rows differ'} from the Hub</> : null}</p>
               {plan.headings.length > 0 && <p className="dir-field-hint">Headings: {plan.headings.join(' · ')}</p>}
               <ul style={{ maxHeight: 280, overflowY: 'auto' }} aria-label="Everyone to add, as they will be stored">
                 {plan.people.map(p => (

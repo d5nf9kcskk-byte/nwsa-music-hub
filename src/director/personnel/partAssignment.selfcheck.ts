@@ -15,7 +15,7 @@
  * Everyone here is invented.
  */
 import { readFileSync } from 'node:fs';
-import { applyPartChange, bySeat, partChangesFor, pieceParts, savePartChange, sheetMatches, sheetSeat, withPartHolders, PART_NOT_SAVED, PART_SAVE_MS } from './partAssignment.ts';
+import { applyPartChange, bySeat, partChangesFor, pieceParts, savePartChange, sheetMatches, sheetSeat, withPartHolders, confirmedSave, PART_NOT_SAVED, PART_SAVE_MS, SAVE_UNCONFIRMED } from './partAssignment.ts';
 import { partsFor } from './concertRoster.ts';
 import { playerSeats } from '../../shared/memberView.ts';
 import type { PartHolder, Personnel } from '../types.ts';
@@ -167,7 +167,8 @@ assert(ids([...people].reverse().sort(bySeat)) === 'f2,ca,cb,t1,t3,v1', `picker 
     } catch (e) { thrown = e; }
     const took = Date.now() - started;
     if (tx === 'slow') await new Promise(r => setTimeout(r, ms + 250)); // let the late transaction finish
-    return { writes: writes.join(), refused: thrown instanceof Error && thrown.message === PART_NOT_SAVED, took };
+    return { writes: writes.join(), refused: thrown instanceof Error && thrown.message === PART_NOT_SAVED,
+      unconfirmed: thrown instanceof Error && thrown.message === SAVE_UNCONFIRMED, took };
   };
   let r = await run(true, 'ok');
   assert(r.writes === 'transaction' && !r.refused, 'online, the change is saved in the transaction');
@@ -178,7 +179,12 @@ assert(ids([...people].reverse().sort(bySeat)) === 'f2,ca,cb,t1,t3,v1', `picker 
   r = await run(true, 'denied');
   assert(r.writes === '' && r.refused, 'online, any other failure is refused the same way');
   r = await run(true, 'slow');
-  assert(r.refused && r.took < 150 + 120 && !r.writes.includes('queued'), `online, no answer in time is refused at the limit (took ${r.took} ms), never queued`);
+  assert(r.unconfirmed && !r.refused && r.took < 150 + 120 && !r.writes.includes('queued'),
+    `online, no answer in time stops at the limit (took ${r.took} ms) saying it could not confirm, never "not saved", never queued`);
+  assert(SAVE_UNCONFIRMED === 'Could not confirm the save. Check it before trying again.', 'a late save may still land: check before trying again');
+  let other: unknown;
+  try { await confirmedSave(async () => { throw new Error('no'); }, 150, 'Chair not saved.'); } catch (e) { other = e; }
+  assert(other instanceof Error && other.message === 'Chair not saved.', 'confirmedSave refuses with the caller\'s own words');
   assert(PART_SAVE_MS >= 8000 && PART_SAVE_MS <= 10_000, 'the limit is 8 to 10 seconds, so Saving always clears');
   assert(PART_NOT_SAVED === 'Not saved: the Hub could not be reached. Try again.', 'the refusal says what happened and what to do');
 }

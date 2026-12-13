@@ -16,7 +16,9 @@ import {
 import { FileUpload } from '../components/FileUpload';
 import { RichTextArea } from '../components/RichTextArea';
 import { LazyLinkPicker } from '../components/LinkPickerLazy';
-import { whenQueued } from '../writeStatus';
+import { reportWriteError, whenQueued } from '../writeStatus';
+import { CHECK_MS, STALE_ANNOUNCEMENT, checksWithServer, deviceOnline } from '../hooks/announcementSave';
+import { shouldProposeWrites } from '../hooks/usePendingActions';
 import { useCurrentDirector } from '../currentDirector';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
 import { backdropClose } from '../../shared/backdropClose';
@@ -86,14 +88,20 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
     id === null ? (__ORG_PERSONNEL__ ? 'Everyone' : 'All ensembles') : ensembles.find(e => e.id === id)?.name ?? 'Unknown';
 
   if (editing) {
+    // Two people editing one post: the form loaded `editing`; a newer
+    // updatedAt on the live copy means someone else saved since, and saving
+    // now would silently replace their change.
+    const live = editing === 'new' ? undefined : announcements.find(a => a.id === editing.id);
+    const editedElsewhere = editing !== 'new' && (live?.updatedAt ?? 0) > (editing.updatedAt ?? 0);
     return (
       <AnnouncementForm
         announcement={editing === 'new' ? null : editing}
+        editedElsewhere={editedElsewhere}
         ensembles={musicEns}
         onSave={async data => {
           let id: string | undefined;
           if (editing === 'new') id = await addAnnouncement(data);
-          else { await updateAnnouncement(editing.id, data); id = editing.id; }
+          else { await updateAnnouncement(editing.id, data, editing.updatedAt ?? null); id = editing.id; }
           // Urgent announcements enter the notification relay queue (#21).
           // Queue now unless the post is scheduled for later (the sweep in
           // urgentRelay.ts handles those when they go live). Guards:
@@ -274,10 +282,13 @@ export function AnnouncementManager({ onClose, asTab, initialId, initialEnsemble
   );
 }
 
+
 interface FormProps {
   announcement: Announcement | null;
   ensembles: { id: string; name: string }[];
   onSave: (data: Omit<Announcement, 'id'>) => Promise<void>;
+  /** Someone else saved this post after this form opened. */
+  editedElsewhere?: boolean;
   onDelete?: () => Promise<void>;
   onArchive?: () => Promise<void>;
   onRestore?: () => Promise<void>;
@@ -286,7 +297,7 @@ interface FormProps {
   asTab?: boolean;
 }
 
-function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive, onRestore, onBack, onClose, asTab }: FormProps) {
+function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, onDelete, onArchive, onRestore, onBack, onClose, asTab }: FormProps) {
   // Drawer mode only — asTab renders as ordinary page content, not an
   // overlay, so there's no back-gesture-closes-overlay behavior to wire up.
   const panelRef = useModalA11y<HTMLDivElement>(onBack, !asTab, { closeOnBack: true });
@@ -348,6 +359,10 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
 
   async function handleSave() {
     if (!title.trim()) return;
+    if (editedElsewhere) {
+      setSaveError(STALE_ANNOUNCEMENT);
+      return;
+    }
     // A post scheduled to publish after its own "Hide after" date would never
     // show anywhere — catch the crossed dates instead of saving a ghost.
     if (isScheduling && expiresOn && publishDate > expiresOn) {
@@ -357,7 +372,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
     setSaving(true);
     setSaveError('');
     try {
-      await whenQueued(onSave({
+      const save = onSave({
         title: title.trim(),
         body: body.trim() || undefined,
         ensembleId,
@@ -371,7 +386,17 @@ function AnnouncementForm({ announcement, ensembles, onSave, onDelete, onArchive
         expiresOn: expiresOn || undefined,
         publishAt: publishAtValue(),
         createdAt: announcement?.createdAt ?? Date.now(),
-      }));
+      });
+      // An edit checked against the server waits for its answer (the check
+      // gives up after CHECK_MS) and is never reported as queued, so the form
+      // stays open on a refusal. A new post, a request for approval and an
+      // offline edit may queue. A save still out when the form closes (a slow
+      // line) can be refused later: it goes to the save tray, not nowhere.
+      const checked = !!announcement && !shouldProposeWrites()
+        && checksWithServer(announcement.updatedAt ?? null, deviceOnline());
+      if (await whenQueued(save, checked ? CHECK_MS + 2500 : undefined) === 'queued') {
+        void save.catch(e => reportWriteError(e instanceof Error ? e.message : 'An announcement did not save.'));
+      }
       onBack();
     } catch (e) {
       setSaving(false);

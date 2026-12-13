@@ -3,6 +3,7 @@
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
 import { contractLabel, contractNotice, contractReadyLine, memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { namesInstrument } from './instrumentName.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -115,10 +116,160 @@ const pins: [string, ReturnType<typeof me>[], ReturnType<typeof me>[]][] = [
   // "(3 players)" is not chair 3.
   ['Percussion (3 players)', [me('Percussion', 1), me('Percussion', 2)], [me('Bass', 3)]],
 ];
+// Short names on parts (round 4), AISO's reading only. A two-word instrument stays
+// its own, short or not (#288): "Bass Cl" is never a bassist's or a clarinetist's.
+// A letter and a full stop before a short name ("B. Cl.") is read by nobody rather
+// than by the wrong player. A celesta and a piano are the keyboard player's.
+pins.push(
+  ['Vln 1', [me('Violin I', 3)], [me('Violin II', 1), me('Viola', 1)]],
+  ['Vlns. II', [me('Violin II', 4)], [me('Violin I', 2)]],
+  ['Vla', [me('Viola', 2)], [me('Violin I', 1), me('Cello', 1)]],
+  ['Fl. 2', [me('Flute', 2)], [me('Flute', 1), me('Clarinet', 2)]],
+  ['Vc', [me('Cello', 3)], [me('Viola', 1), me('Bass', 1)]],
+  ['Cb', [me('Bass', 1), me('Double Bass', 2)], [me('Bassoon', 1), me('Cello', 1)]],
+  ['Ob. 1', [me('Oboe', 1)], [me('Oboe', 2), me('Bassoon', 1)]],
+  ['Cl. in A 2', [me('Clarinet', 2, 'Clarinet in Bb')], [me('Clarinet', 1), me('Bass Clarinet')]],
+  ['Bsn 1', [me('Bassoon', 1)], [me('Bass', 1), me('Contrabassoon')]],
+  ['Hns. 3-4', [me('Horn', 3)], [me('Horn', 2), me('English Horn')]],
+  ['Tpt 2', [me('Trumpet', 2)], [me('Trombone', 2), me('Piccolo Trumpet')]],
+  ['Tbn 1', [me('Trombone', 1)], [me('Bass Trombone'), me('Trumpet', 1)]],
+  ['Perc. 2', [me('Percussion', 2)], [me('Timpani', 2), me('Percussion', 1)]],
+  ['Celesta', [me('Piano', 1), me('Keyboard', 1), me('Celesta')], [me('Harp', 1), me('Cello', 1)]],
+  ['Piano', [me('Keyboard', 1), me('Piano', 1)], [me('Harp', 1)]],
+  ['Bass Cl', [me('Bass Clarinet')], [me('Bass', 1), me('Double Bass', 1), me('Clarinet', 1)]],
+  ['Bass Tbn', [me('Trombone', 3, 'Bass Trombone')], [me('Bass', 1), me('Trombone', 1)]],
+  ['Eng Hn', [me('English Horn')], [me('Horn', 1)]],
+  ['Contra Bsn', [me('Contrabassoon')], [me('Bassoon', 1), me('Bass', 1)]],
+  ['B. Cl.', [], [me('Clarinet', 1), me('Bass', 1), me('Bass Clarinet')]],
+  ['A. Fl.', [], [me('Flute', 1), me('Alto Flute')]],
+  ['E. Hn.', [], [me('Horn', 1), me('English Horn')]],
+  ['Eng. Hn.', [me('English Horn')], [me('Horn', 1)]],
+  // A piccolo is not a flute, and a piccolo trumpet is no trumpet's or piccolo's.
+  ['Picc', [me('Piccolo'), me('Flute', 3, 'Piccolo')], [me('Flute', 1), me('Trumpet', 1)]],
+  ['Picc Fl', [me('Piccolo')], [me('Flute', 1), me('Trumpet', 1)]],
+  ['Picc. Fl.', [me('Piccolo')], [me('Flute', 1), me('Trumpet', 1)]],
+  ['Piccolo Flute', [me('Piccolo')], [me('Flute', 1), me('Trumpet', 1)]],
+  ['Picc Tpt', [me('Piccolo Trumpet')], [me('Flute', 1), me('Trumpet', 1), me('Piccolo')]],
+  ['Picc. Tpt.', [me('Piccolo Trumpet')], [me('Flute', 1), me('Trumpet', 1), me('Piccolo')]],
+  // An alto clarinet is its own instrument, as an alto flute is (PAIRED); an alto
+  // sax is an alto saxophonist's, never a tenor's.
+  ['Alto Cl', [me('Alto Clarinet'), me('Clarinet', 3, 'Alto Clarinet')], [me('Clarinet', 1), me('Bass Clarinet'), me('Alto Flute')]],
+  ['Alto Clarinet', [me('Alto Clarinet')], [me('Clarinet', 1)]],
+  ['Clarinet 1', [me('Clarinet', 1)], [me('Alto Clarinet')]],
+  ['Alto Fl', [me('Alto Flute')], [me('Flute', 1)]],
+  ['Alto Sax', [me('Saxophone', 1, 'Alto Saxophone'), me('Alto Saxophone', 1)], [me('Saxophone', 1, 'Tenor Saxophone'), me('Tenor Saxophone', 1), me('Clarinet', 1), me('Alto Flute')]],
+  ['Alto Saxophone', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 1, 'Tenor Saxophone')]],
+  ['Tenor Sax', [me('Saxophone', 2, 'Tenor Saxophone'), me('Tenor Saxophone', 1)], [me('Saxophone', 1, 'Alto Saxophone'), me('Alto Saxophone', 1)]],
+  ['A. Sax.', [], [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 1, 'Tenor Saxophone'), me('Saxophone', 1)]],
+  // A sax part that names no kind is every saxophonist's.
+  ['Sax', [me('Saxophone', 1, 'Tenor Saxophone'), me('Saxophone', 1, 'Alto Saxophone'), me('Tenor Saxophone', 1), me('Saxophone', 2)], [me('Clarinet', 1)]],
+  ['Saxophone', [me('Saxophone', 1, 'Tenor Saxophone'), me('Baritone Saxophone', 1), me('Saxophone', 2)], [me('Clarinet', 1)]],
+  // A key is no instrument (#288): "Eb Cl" is a clarinet's, as "Clarinet in Eb" is.
+  ['Eb Cl', [me('Clarinet', 1)], [me('Bass Clarinet'), me('Alto Clarinet')]],
+  // A full stop parts two names, so a book for two instruments reaches both;
+  // after a word that says which kind it joins them ("Bass. Cl.").
+  ['Tbn. Tuba', [me('Trombone', 1), me('Tuba')], [me('Horn', 1)]],
+  ['Hn. Tpt.', [me('Horn', 1), me('Trumpet', 1)], [me('Trombone', 1)]],
+  ['Tpt. Hn.', [me('Trumpet', 1), me('Horn', 1)], [me('Trombone', 1)]],
+  ['Fl. Ob.', [me('Flute', 1), me('Oboe', 1)], [me('Clarinet', 1)]],
+  ['Cl. Bsn.', [me('Clarinet', 1), me('Bassoon', 1)], [me('Oboe', 1)]],
+  ['Cb. Tuba', [me('Bass', 1), me('Tuba')], [me('Bassoon', 1)]],
+  ['Bass. Cl.', [me('Bass Clarinet')], [me('Bass', 1), me('Clarinet', 1)]],
+  ['Timp.', [me('Timpani'), me('Percussion', 1, 'Timpani')], [me('Percussion', 1), me('Trumpet', 1)]],
+  ['Hp.', [me('Harp')], [me('Horn', 1)]],
+  ['Kbd.', [me('Keyboard'), me('Piano'), me('Celesta')], [me('Harp')]],
+  ['Cel.', [me('Celesta'), me('Keyboard')], [me('Cello', 1)]],
+  // A lone letter names no instrument: "S.D., B.D." is a snare and a bass drum.
+  ['Percussion (S.D., B.D.)', [me('Percussion', 1)], [me('Bass', 1), me('Double Bass', 1), me('Bass Clarinet')]],
+  ['Perc. (S.D.)', [me('Percussion', 2)], [me('Bass', 1, 'Double Bass'), me('Cello', 1)]],
+  // Three letter pairs name an instrument; no other does.
+  ['E.H.', [me('English Horn'), me('Oboe', 2, 'English Horn')], [me('Horn', 1), me('Oboe', 1)]],
+  ['E.H. 2', [me('Oboe', 2, 'English Horn')], [me('Oboe', 1, 'English Horn'), me('Horn', 2)]],
+  ['S.D.', [me('Percussion', 1, 'Snare Drum')], [me('Bass', 1), me('Double Bass', 1)]],
+  ['B.D.', [me('Percussion', 2, 'Bass Drum')], [me('Bass', 1), me('Double Bass', 1), me('Bass Clarinet')]],
+  // Every kind of saxophone is its own: a "Saxophone" section is read by its instrument.
+  ['Bari Sax', [me('Saxophone', 4, 'Baritone Saxophone'), me('Baritone Saxophone')], [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone'), me('Saxophone', 1)]],
+  ['Bari. Sax.', [me('Saxophone', 4, 'Baritone Saxophone')], [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone')]],
+  ['Bar. Sax', [me('Saxophone', 4, 'Bari Sax')], [me('Saxophone', 2, 'Tenor Saxophone')]],
+  ['Sop. Sax', [me('Saxophone', 1, 'Soprano Saxophone')], [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone')]],
+  ['Bass Sax', [me('Saxophone', 5, 'Bass Saxophone')], [me('Saxophone', 1, 'Alto Saxophone'), me('Bass', 1), me('Double Bass', 1)]],
+  ['C Melody Sax', [], [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone'), me('Saxophone', 1)]],
+  ['Alto Sax 1', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 1), me('Saxophone', 1, 'Tenor Saxophone')]],
+  ['Saxes', [me('Saxophone', 1, 'Alto Saxophone'), me('Tenor Saxophone', 1)], [me('Clarinet', 1)]],
+  ['Alto Saxes', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 2, 'Tenor Saxophone')]],
+  // A kind after the instrument is read before it.
+  ['Cl. Bass', [me('Bass Clarinet'), me('Clarinet', 3, 'Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1), me('Double Bass', 1)]],
+  ['Clarinet, Bass', [me('Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1)]],
+  ['Fl. Alto', [me('Alto Flute')], [me('Flute', 1)]],
+  ['Sax Alto', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 2, 'Tenor Saxophone')]],
+  ['Tbn. Bass', [me('Trombone', 3, 'Bass Trombone')], [me('Trombone', 1), me('Bass', 1)]],
+  // Every short name of an instrument takes a kind after it.
+  ['Trb. Bass', [me('Trombone', 3, 'Bass Trombone')], [me('Trombone', 3), me('Trombone', 1, 'Tenor Trombone'), me('Bass', 1)]],
+  ['Trp Bass', [me('Bass Trumpet')], [me('Trumpet', 1), me('Bass', 1)]],
+  ['Clar. Bass', [me('Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1)]],
+  // A double bassoon is a contrabassoon; "Db" stays a key.
+  ['Dbl. Bsn.', [me('Contrabassoon'), me('Bassoon', 3, 'Contrabassoon')], [me('Bassoon', 2), me('Bass', 1)]],
+  ['Dbl. Bsn. (Cbsn.)', [me('Contrabassoon')], [me('Bassoon', 2)]],
+  ['Double Bassoon', [me('Contrabassoon')], [me('Bassoon', 1), me('Bass', 1)]],
+  ['Trumpet in Db', [me('Trumpet', 1)], [me('Bass', 1), me('Double Bass', 1)]],
+  ['Clar.', [me('Clarinet', 1)], [me('Alto Clarinet'), me('Bass Clarinet')]],
+  ['Clar. 1', [me('Clarinet', 1)], [me('Clarinet', 2)]],
+  ['Trbn. 3', [me('Trombone', 3)], [me('Trombone', 1)]],
+  ['Tromb. 3', [me('Trombone', 3)], [me('Trumpet', 3)]],
+  ['Trpt. 1', [me('Trumpet', 1)], [me('Trombone', 1)]],
+  ['Hrn. 2', [me('Horn', 2)], [me('English Horn'), me('Horn', 1)]],
+  ['Bsns. 1', [me('Bassoon', 1)], [me('Bass', 1)]],
+  ['Cbn. 3', [me('Bassoon', 3, 'Contrabassoon')], [me('Bassoon', 3)]],
+  // A short kind word joins too: no kind left bare to hand the book to the plain instrument.
+  ['Pic. Fl.', [me('Piccolo'), me('Flute', 3, 'Piccolo')], [me('Flute', 1), me('Flute', 2)]],
+  ['Pic. Tpt.', [me('Piccolo Trumpet')], [me('Trumpet', 1)]],
+  ['Bs. Cl.', [me('Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1)]],
+  ['Alt. Sax', [me('Saxophone', 1, 'Alto Saxophone')], [me('Saxophone', 2, 'Tenor Saxophone'), me('Saxophone', 1)]],
+  ['Alt. Fl.', [me('Alto Flute')], [me('Flute', 1)]],
+  ['Alt Fl.', [me('Alto Flute')], [me('Flute', 1)]],
+  ['Alt. Cl.', [me('Alto Clarinet')], [me('Clarinet', 1)]],
+  ['Bass Dr.', [me('Percussion', 2, 'Bass Drum')], [me('Bass', 1), me('Double Bass', 1), me('Bass', 1, 'Bass')]],
+  ['Sn. Dr.', [me('Percussion', 1, 'Snare Drum')], [me('Bass', 1)]],
+  ['Cym.', [me('Percussion', 3, 'Cymbals')], [me('Violin I', 1)]],
+  ['Tba.', [me('Tuba')], [me('Trombone', 1)]],
+  // Kinds listed beside a saxophone are saxophones too.
+  ['Alto/Tenor Sax', [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone')], [me('Saxophone', 4, 'Baritone Saxophone'), me('Alto Flute')]],
+  ['Alto & Tenor Sax', [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone')], [me('Saxophone', 4, 'Baritone Saxophone')]],
+  ['Sax Alto & Tenor', [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone')], [me('Saxophone', 4, 'Baritone Saxophone')]],
+  ['Alto/Tenor/Bari Sax', [me('Saxophone', 1, 'Alto Saxophone'), me('Saxophone', 2, 'Tenor Saxophone'), me('Saxophone', 4, 'Baritone Saxophone')], [me('Clarinet', 1)]],
+  // An unnumbered book's bracket keeps its own number: only that chair plays the bracket.
+  ['Tuba (Tbn. 3)', [me('Tuba'), me('Trombone', 3)], [me('Trombone', 1), me('Trombone', 2)]],
+  ['Cbsn. (Bsn. 3)', [me('Contrabassoon'), me('Bassoon', 3)], [me('Bassoon', 2), me('Bassoon', 1)]],
+  ['Timpani (Perc. 2)', [me('Timpani'), me('Percussion', 2)], [me('Percussion', 1)]],
+  ['Vc. Cb.', [me('Cello', 1), me('Bass', 1)], [me('Viola', 1)]],
+  ['Clarinet, Bass in Bb', [me('Bass Clarinet')], [me('Clarinet', 1), me('Bass', 1)]],
+  // Only a kind that ends the name: these are two instruments each.
+  ['Trumpet, Tenor Trombone', [me('Trumpet', 1), me('Trombone', 1)], [me('Horn', 1)]],
+  ['Trombone, Bass Tuba', [me('Trombone', 1), me('Tuba')], [me('Bass', 1)]],
+  // "Bar" is a baritone only before a sax.
+  ['Bars 1-20', [], [me('Tuba', 1, 'Baritone'), me('Baritone'), me('Saxophone', 4, 'Baritone Saxophone')]],
+  ['Bassoon (bars 2-4)', [me('Bassoon', 1)], [me('Tuba', 1, 'Baritone'), me('Baritone')]],
+  // More short names.
+  ['Celli', [me('Cello', 2)], [me('Viola', 1)]],
+  ['Cbsn.', [me('Contrabassoon'), me('Bassoon', 3, 'Contrabassoon')], [me('Bassoon', 1), me('Bass', 1)]],
+  ['Pno.', [me('Keyboard', 1, 'Piano'), me('Piano')], [me('Harp')]],
+  ['Tymp.', [me('Percussion', 1, 'Timpani'), me('Timpani')], [me('Trumpet', 1)]],
+  ['Trp. 1', [me('Trumpet', 1)], [me('Trumpet', 2), me('Trombone', 1)]],
+  ['Trb. 2', [me('Trombone', 2)], [me('Trumpet', 2)]],
+  ['Vcl.', [me('Cello', 1)], [me('Violin I', 1)]],
+  ['Vlc.', [me('Cello', 1)], [me('Violin I', 1)]],
+  ['Vl. 1', [me('Violin I', 2)], [me('Violin II', 2), me('Viola', 1)]],
+  ['Vn. 2', [me('Violin II', 3)], [me('Violin I', 3)]],
+  ['Glock.', [me('Percussion', 1, 'Glockenspiel')], [me('Violin I', 1)]],
+  ['Xylo.', [me('Percussion', 2, 'Xylophone')], [me('Percussion', 1, 'Glockenspiel')]],
+  ['Vibes', [me('Percussion', 3, 'Vibraphone')], [me('Violin I', 1)]],
+);
 for (const [label, yes, no] of pins) {
   for (const who of yes) check(mine(label, who), `"${label}" is the ${who.section || who.instrument} (${who.instrument ?? '-'}, seat ${who.seat ?? '-'})'s`);
   for (const who of no) check(!mine(label, who), `"${label}" is not the ${who.section || who.instrument} (${who.instrument ?? '-'}, seat ${who.seat ?? '-'})'s`);
 }
+// The school's rule reads no short names: they are AISO's alone.
+check(!namesInstrument('vln', 'violin') && !namesInstrument('fl', 'flute') && !namesInstrument('celesta', 'piano'), 'namesInstrument (the school\'s) is unchanged');
 // Per chair: a numbered "in F" book splits into horns, and no clarinet joins them.
 check(partsForPlayer([{ label: 'Horn in F 1-2' }], [me('Horn', 2, 'Horn in F')]).length === 1
   && partsForPlayer([{ label: 'Horn in F 1-2' }], [me('Clarinet', 2, 'Clarinet in Bb')]).length === 0, 'Horn in F 1-2: the second horn, never the second clarinet');

@@ -40,14 +40,16 @@ export function EnsemblesView({ onNavigate }: { onNavigate: DirNavigate }) {
 
   return (
     <div className="dir-tab-page">
-      <div className="dir-sc-intro">
+      {/* A personnel build has the page's own description under its title,
+          which says the same thing: one intro, not two. */}
+      {__ORG_PERSONNEL__ ? null : <div className="dir-sc-intro">
         <Music size={18} />
         <span>
           {__ORG_PERSONNEL__
             ? 'Every ensemble in one place — create one, or open its hub. Tap a name to see its schedule, repertoire, and documents.'
             : 'Every performing ensemble in one place — create one, add students to its roster, or open its hub. Tap a name to see its schedule, roll, repertoire, and documents.'}
         </span>
-      </div>
+      </div>}
 
       <div className="dir-page-body">
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

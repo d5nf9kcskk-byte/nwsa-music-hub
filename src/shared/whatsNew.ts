@@ -52,6 +52,38 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'The form responses spreadsheet keeps every question in its own column, even one with a comma in it.',
     ],
   },
+  // Small fixes on both sites: add to calendar, announcement dates, the
+  // update notice (#shared-fixes), in both kinds of build.
+  {
+    id: '2026-12-11-calendar-choice',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Add to my calendar asks which calendar',
+    audience: 'both' as const,
+    expires: '2026-12-25',
+    bullets: [
+      'On an Android phone or a computer, Add to my calendar now offers Google Calendar or a calendar file for Apple Calendar and Outlook. On an iPhone it works as before.',
+      'Google Calendar now gets the same notes as the file, including any change to the event.',
+      'An announcement from the last three days says New, and one from another year shows the year.',
+      'The notice about a new version of the Hub has a Later button.',
+      'A cancelled event says Cancelled once, not twice.',
+    ],
+  },
+  {
+    id: '2026-12-11-announcement-edits',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Two people editing one announcement',
+    audience: 'staff' as const,
+    expires: '2026-12-25',
+    bullets: [
+      'If someone else saves an announcement while you have it open, your save stops and asks you to reload, instead of replacing their change.',
+      'A link in an announcement can now call a number (tel:), start a text (sms:), add a calendar subscription (webcal:) or open an email with the subject filled in. Only web links open a new tab.',
+      'If your browser blocks a print window, the Hub says so instead of printing the screen behind it.',
+      'Escape now closes Import Calendar, and the Text size and Appearance menus at the top of the public pages.',
+      'A form that slides in stops below the header on a phone, and below the black bar on a computer.',
+    ],
+  },
   // Typing on an iPhone (#ios-keyboard), in both kinds of build.
   {
     id: '2026-12-11-iphone-typing',
@@ -109,6 +141,51 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Type a number to replace a count. Back to automatic puts the count back.',
     ],
   },
+  // Open the linked sheet (Dec 2026). Personnel orgs only, folded out of
+  // school builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-12-open-sheet',
+    personnel: true,
+    date: '2026-12-12',
+    title: 'Open the personnel sheet from the Hub',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Where Personnel says “Linked to a Google Sheet”, an Open sheet button beside Change tab and Unlink opens that sheet, on the linked tab, in a new browser tab.',
+    ],
+  }] : []),
+  // Event form and piece guards (Dec 2026, #office-guards). Personnel orgs
+  // only, folded out of school builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-office-guards',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Safer edits to calls and pieces',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Edit Event asks “Discard changes?” before it closes on something you typed.',
+      'A call a contract names cannot be deleted. Cancel it instead: it stays on the contract and players see it is off.',
+      'Putting a cancelled call back on clears the note the cancel left, and takes down the urgent post that cancel made unless you untick the box.',
+      'Every call has a Title, and the Notes box says players read it. Part books and the seating roster are gone from the form.',
+      'A piece on any call cannot be deleted until it is taken off those programs. Pieces take no new part links: parts go in Posted parts, each player their own.',
+      'A posted part opens in the Hub’s own reader, and the License line shows who checked the parts.',
+    ],
+  }] : []),
+  // The player's page (Dec 2026). Personnel orgs only, folded out of school
+  // builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-next-call-details',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Your next call, in full',
+    audience: 'public' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'The Next call card on your page has a Details link to the call’s own page: the times, the venue and the program.',
+      'The menu on your page waits for your details, then shows in one go.',
+    ],
+  }] : []),
   // Office tools (Dec 2026). Personnel orgs only, folded out of school builds
   // at build time like the entries below.
   ...(__ORG_PERSONNEL__ ? [{
@@ -122,10 +199,54 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Adding a roster player to a section on a concert now seats them there for that concert only. Their usual chair stays as it is, and “Back to their usual chair” on their card undoes it. Their phone shows that concert’s parts.',
       'A new concert with nothing set up offers “Copy from last concert”: sections, chairs needed, principals and part assignments. Contracts, who said yes and payments are never copied.',
       'Reports has a Day-of call list to print, with every player’s phone and their calls that day, and, for Owners and Admins, a 1099 file: each player’s payments and total for a year, with their mailing address.',
-      'The roll (Personnel → Attendance) has a Finish roll button, and the call then shows who took roll and when.',
+      'The roll (Personnel → Take Roll) has a Finish roll button, and the call then shows who took roll and when.',
       'Edit Event remembers venues: type a venue and its address once, save it, then pick it next time.',
       'Owners and Admins can replace a posted part’s PDF from the piece page. Players with a saved copy see “Updated”.',
       'On a phone, Personnel’s tools and totals fold behind one Tools button, so the players come first.',
+    ],
+  }] : []),
+  // Office screens, round 3 (Dec 2026). Personnel orgs only, folded out of
+  // school builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-11-office-round3',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Personnel, a little tidier',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'A player a contract names cannot be deleted: archive them instead. Deleting anyone else removes their card and contact details together, and Undo brings both back, but not their sign-in, and not when an email from the sheet was waiting on their card.',
+      'Adding a player to a concert seats them in their own chair, or the next free one when a sub has it there. A chair someone else holds on that concert cannot be typed in.',
+      'The roster import says how many rows differ from what the Hub holds, and an instrument like “Double Bass” joins the Bass section instead of starting a new one.',
+      'A player’s part request opens that concert’s Parts tab.',
+      'The sheet link says so when the sheet’s own script has gone quiet.',
+      'On a player’s card, “Paid by” and “Pay handle” now read “Pay method” and “Pay to”, as in the exports.',
+      'The Schedule has no filter by group when there is only the orchestra. Calendar import takes a calendar file (.ics).',
+    ],
+  }, {
+    id: '2026-12-11-sign-out-public',
+    personnel: true,
+    date: '2026-12-11',
+    title: 'Sign out from any page',
+    audience: 'public' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'The menu has a Sign out row on every page.',
+      'The calendar has no filter by group when there is only the orchestra.',
+    ],
+  }] : []),
+  // Office, round 4 (Dec 2026). Personnel orgs only, folded out of school
+  // builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-13-office-round4',
+    personnel: true,
+    date: '2026-12-13',
+    title: 'Emails left today',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Messages → Write to players says how many emails are left today, out of 175. Send stays off for a message that needs more than are left.',
+      'A part named with a short instrument name, like “Vln 1”, “Fl. 2” or “Hn 3”, now reaches its players. A Celesta part goes to the keyboard player.',
     ],
   }] : []),
   // Parts sheet, sheet link help and wider search (Dec 2026). Personnel orgs

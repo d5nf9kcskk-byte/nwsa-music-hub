@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import {
-  collection, addDoc, updateDoc, deleteDoc, doc, query, orderBy,
+  collection, addDoc, updateDoc, doc, query, orderBy, writeBatch, where, limit, getDocsFromServer,
 } from 'firebase/firestore';
 import { db } from '../firebase';
 import { watchCollection } from '../../shared/watchCollection';
-import { offerUndo, trackWrite } from '../writeStatus';
+import { noteQueued, offerUndo, reportWriteError, trackWrite } from '../writeStatus';
 import { currentDirectorName, currentDirectorRole } from '../currentDirector';
-import type { Personnel } from '../types';
+import type { Personnel, PersonnelContact } from '../types';
+import { deleteLabel, undoContact } from '../personnel/concertRoster';
 import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
 import { FIXTURE_PERSONNEL } from './fixturesAdult';
@@ -22,6 +23,11 @@ import { FIXTURE_PERSONNEL } from './fixturesAdult';
  * `Personnel` interface; adding a field to the type means adding it to
  * firestore.rules in the SAME change or every save starts failing.
  */
+/** Why Delete Person refused (thrown to the form, which shows it). */
+export const DELETE_HAS_CONTRACTS = 'They have a contract, so they cannot be deleted. Archive them instead: their contracts and payments stay.';
+export const DELETE_UNCHECKED = 'Could not check their contracts, so nothing was deleted. Try again when the Hub can be reached.';
+export const SIGN_IN_LEFT = 'The player is deleted, but their Hub sign-in was not removed. Try again.';
+
 export function usePersonnel(ensembleId?: string) {
   const [personnel, setPersonnel] = useState<Personnel[]>([]);
   // Derived, not set synchronously in the effect (react-hooks lint): loading
@@ -81,15 +87,47 @@ export function usePersonnel(ensembleId?: string) {
   // Once a contract points at someone, prefer archivePersonnel: deleting the
   // roster doc orphans the contract (rules can't check for referencing
   // contracts, so they allow the delete — see the /personnel rule comment).
-  async function deletePersonnel(id: string) {
+  //
+  // The person and their contact card go in ONE batch, so a failed write never
+  // leaves a card (phone, address, pay handle, an address from the sheet)
+  // behind a deleted person. Undo puts both back. A sign-in (`removeSignIn`,
+  // run only once the batch has gone through) is not undoable, and the toast
+  // says so.
+  async function deletePersonnel(id: string, contact?: PersonnelContact, removeSignIn?: () => Promise<boolean>) {
     if (!db) return;
+    const dbRef = db;
+    // Anyone a contract names stays: their contracts, payments, 1099 records
+    // and concert seats point at the row. Asked of the server at delete time,
+    // never the screen's list; a check that cannot be made refuses.
+    const named = await getDocsFromServer(query(collection(dbRef, 'contracts'), where('personnelId', '==', id), limit(1)))
+      .then(snap => !snap.empty, () => null);
+    if (named === null) throw new Error(DELETE_UNCHECKED);
+    if (named) throw new Error(DELETE_HAS_CONTRACTS);
     const gone = personnel.find(x => x.id === id);
-    await deleteDoc(doc(db, 'personnel', id));
-    if (gone) {
-      const { id: _id, ...data } = gone;
-      void _id;
-      offerUndo('personnel', id, data, `Deleted ${gone.name} — restore?`);
-    }
+    const done = await trackWrite('Delete', async () => {
+      const batch = writeBatch(dbRef);
+      batch.delete(doc(dbRef, 'personnel', id));
+      batch.delete(doc(dbRef, 'personnelContacts', id));
+      await batch.commit();
+      return true;
+    });
+    if (!done) return;
+    // The sign-in goes only once the row is gone, so a refused delete never
+    // leaves a row its player can no longer reach. A failure stays in the tray
+    // with Retry.
+    const dropSignIn = async (): Promise<void> => { if (removeSignIn && !(await removeSignIn())) reportWriteError(SIGN_IN_LEFT, dropSignIn); };
+    await dropSignIn();
+    if (!gone) return;
+    // No Undo for a card holding an email from the sheet waiting for staff: a
+    // restore cannot carry it (the rules refuse it on a create), so the sync's
+    // next pass would see the Hub's email move and write it, blank or old,
+    // over the address the sheet typed (planSheetSync, "only the Hub moved").
+    if (contact?.emailFromSheet) { noteQueued(deleteLabel(gone.name, !!removeSignIn, false)); return; }
+    const { id: _id, ...data } = gone;
+    void _id;
+    const card = contact ? undoContact(contact) : null;
+    offerUndo('personnel', id, data, deleteLabel(gone.name, !!removeSignIn),
+      card ? [{ collection: 'personnelContacts', docId: id, data: card }] : undefined);
   }
 
   /** Off the active roster and sub list, kept for history — contracts point here. */

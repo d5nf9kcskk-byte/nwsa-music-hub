@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { addDoc, collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '../firebase';
-import { currentDirectorEmail, currentDirectorName, currentDirectorRole } from '../currentDirector';
+import { currentDirectorEmail, currentDirectorName, currentDirectorRole, currentDirectorRoles } from '../currentDirector';
 import type { DirectorRole } from './useDirectors';
+import { clipLogText, LOG_DETAIL_MAX, LOG_NAME_MAX } from '../logText';
 
 /**
  * Activity log (#activity-log): one entry per notable action a signed-in
@@ -26,6 +27,8 @@ export interface ActivityEvent {
   detail?: string;
   at: number; // epoch ms
 }
+
+declare const __ORG_PERSONNEL__: boolean;
 
 /** How many recent entries the Owner's activity panel loads. */
 export const ACTIVITY_LOG_LIMIT = 300;
@@ -53,10 +56,12 @@ export function recordActivity(action: string, detail?: string) {
   const name = currentDirectorName();
   addDoc(collection(db, 'activityLog'), {
     email,
-    ...(name ? { name } : {}),
-    role: currentDirectorRole(),
+    ...(name ? { name: clipLogText(name, LOG_NAME_MAX) } : {}),
+    // A player's entry claims 'member', the role the rules check it against
+    // (personnel builds only; folds away in the school's build).
+    role: __ORG_PERSONNEL__ && (currentDirectorRoles() as string[]).includes('member') ? 'member' : currentDirectorRole(),
     action,
-    ...(detail ? { detail } : {}),
+    ...(detail ? { detail: clipLogText(detail, LOG_DETAIL_MAX) } : {}),
     at: now,
   }).catch(() => { /* audit trail is best-effort */ });
 }

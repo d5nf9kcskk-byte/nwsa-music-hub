@@ -771,21 +771,30 @@ for (const [label, existing] of [
     'the account is made through freshAccount and no other way');
   check(/randomBytes\(32\)/.test(core), 'a token is 32 random bytes');
 
-  // Staff's Invite (useMemberEntries): a player's other sign-in is removed
-  // only once the invitation is sent. A refused send ('full', the hourly cap)
-  // or a failed one must leave the old sign-in working, and Invite again must
-  // find the new entry on the same row and send again, creating nothing twice.
+  // Staff's Invite (inviteMember, run by useMemberEntries): a player's other
+  // sign-in is removed only once the invitation is sent. A refused send
+  // ('full', the hourly cap) or a failed one must leave the old sign-in
+  // working, and Invite again must find the new entry on the same row and
+  // send again, creating nothing twice. scripts/member-sign-in.emulator-proof.mjs
+  // runs it both ways against the real rules.
   {
-    const hook = squash(noComments(readFileSync(resolve(repo, 'src/director/hooks/useMemberEntries.ts'), 'utf8')));
-    const inv = hook.slice(hook.indexOf('async function invite('), hook.indexOf('async function remove('));
-    const send = inv.indexOf('await staffSendPasswordLink(');
+    const core = readFileSync(resolve(repo, 'src/director/hooks/memberInvite.ts'), 'utf8');
+    const inv = squash(noComments(core.slice(core.indexOf('export async function inviteMember('), core.indexOf('export async function entriesFor('))));
+    const send = inv.indexOf('await io.send(');
     const stop = inv.indexOf('if (!answer.ok) return ');
     check(send > 0 && stop > send && inv.indexOf('entriesFor(') > stop && inv.indexOf('deleteDoc(') > stop
       && (inv.match(/deleteDoc\(/g) ?? []).length === 1,
       'Invite sends first, stops on a refusal, and only then removes the player\'s other sign-ins');
-    check(/if \(!there\) \{ const saved = await trackWrite\('Invitation', \(\) => setDoc\(/.test(inv) && (inv.match(/setDoc\(/g) ?? []).length === 1
+    check(/if \(!there\) \{ const saved = await io\.track\('Invitation', \(\) => setDoc\(/.test(inv) && (inv.match(/setDoc\(/g) ?? []).length === 1
       && /if \(there && there\.personnelId !== personnelId\) \{/.test(inv),
       'Invite again after a refusal finds its own entry on the same row: no second entry, no "already another player\'s"');
+    // Plain Node loads it for the proof, and nothing that sends reads an address waiting from the sheet.
+    check([...core.matchAll(/^import [\s\S]*? from '([^']+)';/gm)].every(m => m[1] === 'firebase/firestore') && !/emailFromSheet|sheetEmail\b/.test(core),
+      'memberInvite.ts imports only firebase/firestore and never reads an address from the sheet');
+    const hook = squash(noComments(readFileSync(resolve(repo, 'src/director/hooks/useMemberEntries.ts'), 'utf8')));
+    check(/return inviteMember\(\{ db, user, self: directorEmailId\(user\.email \?\? ''\), name: currentDirectorName\(\), send: async email => staffSendPasswordLink\(await user\.getIdToken\(\), email\), track: \(label, write\) => trackWrite\(label, write\), \}, personnelId, name, directorEmailId\(rawEmail\)\);/.test(hook)
+      && !/setDoc\(/.test(hook),
+      'the app\'s Invite is inviteMember with the signed-in user, the real send and the save tray; the hook writes no entry itself');
   }
 
   // The app's side of the same promise.

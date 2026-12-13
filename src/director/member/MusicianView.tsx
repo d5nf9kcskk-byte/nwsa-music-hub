@@ -72,7 +72,8 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
   return (
     <div ref={ref} role="dialog" aria-modal="true" aria-label="Player view"
       style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', flexDirection: 'column' }}>
-      <div className="no-print" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 16px', background: '#1f2937', color: '#fff', fontSize: 14 }}>
+      {/* dir-musician-bar: out of the tab order while a part is open (member.css). */}
+      <div className="no-print dir-musician-bar" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 16px', background: '#1f2937', color: '#fff', fontSize: 14 }}>
         <Eye size={16} />
         <strong>Player view</strong>
         <span style={{ opacity: 0.8 }}>read-only, as</span>

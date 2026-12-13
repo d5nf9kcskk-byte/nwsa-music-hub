@@ -109,6 +109,13 @@
 .dir-member-nav a:hover { background: color-mix(in srgb, var(--dir-text) 7%, var(--dir-surface)); }
 .dir-member-nav a[aria-current] { background: var(--dir-text); border-color: var(--dir-text); color: var(--dir-bg); }
 .dir-member-nav a:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
+/* Until every section it lists is known (MemberApp's menuReady), the strip
+   keeps its height with its entries hidden, so it never grows or shifts under
+   the thumb as the page's details land. */
+.dir-member-nav[aria-busy="true"] > * { visibility: hidden; }
+/* The staff Player view: while a part is open, the view's own bar leaves the
+   tab order. The reader covers it, and the page under the reader is inert. */
+:root:has(.dir-part-reader) .dir-musician-bar { visibility: hidden; }
 
 /* ── Sections: a panel with an edge, a heading that names it ── */
 .dir-member-main > section {

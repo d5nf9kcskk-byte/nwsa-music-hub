@@ -109,15 +109,29 @@ export const ADULT_PIECES: RepertoirePiece[] = __ORG_PERSONNEL__ && import.meta.
 export const ADULT_EVENTS: CalendarEvent[] = __ORG_PERSONNEL__ && import.meta.env.VITE_FIXTURES ? [
   {
     id: 'fx-rehearsal-1', type: 'Rehearsal', ensembleIds: ['orchestra'],
-    date: day(0), startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall',
+    date: day(0), startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall', venueAddress: '100 Example Avenue, Springfield',
     pieceIds: ['fx-fledermaus', 'fx-blue-danube', 'fx-voices-of-spring'], status: 'Scheduled',
     notes: 'Fledermaus first, then both waltzes; the harp is not needed before 8:00. Park in the lot behind the building. The side door is open from 6:15 for basses, harp and percussion.',
   },
+  // A cancelled call and a changed one, so the player page and the calendar
+  // show both states (each is a Rehearsal before the concert, so it calls).
+  {
+    id: 'fx-sectional-cancelled', type: 'Rehearsal', ensembleIds: ['orchestra'], title: 'Strings sectional',
+    date: day(1), startTime: '16:30', endTime: '18:00', location: 'Rehearsal Hall', status: 'Cancelled',
+    changeNote: 'Cancelled: the strings read with everyone at 7:30 instead.',
+  },
   {
     id: 'fx-rehearsal-2', type: 'Rehearsal', ensembleIds: ['orchestra'],
-    date: day(1), startTime: '19:00', endTime: '21:30', location: 'Rehearsal Hall',
+    date: day(1), startTime: '19:30', endTime: '21:30', location: 'Rehearsal Hall',
     pieceIds: ['fx-thunder-lightning', 'fx-feuerfest', 'fx-radetzky', 'fx-fledermaus'], status: 'Scheduled',
+    changeNote: 'Starts at 7:30, not 7:00.',
     notes: 'The polkas and the march first, then Fledermaus again. Same lot, same side door.',
+  },
+  // A call with no time yet.
+  {
+    id: 'fx-photo-call', type: 'Rehearsal', ensembleIds: ['orchestra'], title: 'Orchestra photo',
+    date: day(2), location: 'Concert Hall', status: 'Scheduled',
+    notes: 'The time is set once the photographer confirms.',
   },
   {
     id: 'fx-dress', type: 'Rehearsal', ensembleIds: ['orchestra'], title: 'Dress rehearsal',

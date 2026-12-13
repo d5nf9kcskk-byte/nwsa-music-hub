@@ -194,6 +194,19 @@ if (readerShipped) {
   fail('connect-src carries reCAPTCHA but no personnel chunk was built: a school org\'s policy must not change');
 }
 
+// The calendar import's proxy (IcsImport.tsx), both ways. The school's import
+// fetches a calendar address through corsproxy.io, so its policy keeps it. A
+// personnel site imports a calendar FILE only: its policy names no
+// third-party proxy, and no code of its calls one.
+const PROXY = 'https://corsproxy.io';
+if (readerShipped) {
+  if (directives['connect-src']?.includes(PROXY)) fail('connect-src names corsproxy.io on a personnel site: its calendar import reads a file only');
+  const proxied = readdirSync(dist('assets/')).filter(f => /\.m?js$/.test(f) && readFileSync(dist(`assets/${f}`), 'utf8').includes('corsproxy.io'));
+  if (proxied.length) fail(`${proxied.join(', ')} still calls corsproxy.io on a personnel site`);
+} else {
+  requires('connect-src', PROXY, 'The school\'s calendar import fetches a calendar address through this proxy.');
+}
+
 // Three more personnel-only lines (keyed on the same built chunk), each absent
 // from a school dist. The reader's Print frames the part as a blob: URL;
 // refused, a computer gets no print dialog. A player's part book stamps its
@@ -240,11 +253,18 @@ if (readerShipped) {
   // (storage keys, cache names, campus ids), not words anyone reads.
   const SCHOOL_WORDS = /MDCPS|Miami Dade|NWSA/;
   const NO_SERVER = /Phone alerts|Create my private link/;
+  // The public assignment page and its video upload (SubmissionForm,
+  // chunkedUpload.ts): main.tsx sends /assignments home on a personnel org,
+  // and its storage rules take no coursework upload.
+  const NO_UPLOAD = /submissions-parts\//;
   // An orchestra prints its own program, so its program page has no cover
   // (PublicProgram.tsx), and it is English only, so no EN|ES switch (i18n.ts).
   const NOT_HERE = /pub-program-(leadership|mission|partners|wordmark)|pub-lang-btn/;
   // The school's no-school days (its three August planning days, in order).
   const MDCPS_DAYS = /2026-08-10.{1,4}2026-08-11.{1,4}2026-08-12/;
+  // The school's hidden gesture jokes (whimsy.ts), and the event page's
+  // floating bar, which repeated the day sheet's button (PublicEvent.tsx).
+  const SCHOOL_JS = /Hold… and release\.|\(The hall already knows\.\)|\. Use it wisely\.|You found the coda\.|Da capo al oggi\. Back to today\.|nice steady beat!|Already at ff\. The hall can hear you\.|pub-event-actionbar/;
   const walk = d => readdirSync(d, { withFileTypes: true })
     .flatMap(e => (e.isDirectory() ? walk(new URL(`${e.name}/`, d)) : [new URL(e.name, d)]));
   for (const f of walk(dist(''))) {
@@ -258,8 +278,11 @@ if (readerShipped) {
     if (word) fail(`${name} carries the school's name or calendar ("${word[0]}") on a personnel site`);
     const dead = text.match(NO_SERVER);
     if (dead) fail(`${name} carries "${dead[0]}", a panel a personnel org has no server for`);
+    if (NO_UPLOAD.test(text)) fail(`${name} carries the assignment video upload, which a personnel site never offers`);
     const gone = /\.m?js$/.test(name) && text.match(NOT_HERE);
     if (gone) fail(`${name} carries "${gone[0]}": a personnel org's program has no cover and its pages no EN|ES switch`);
+    const school = /\.m?js$/.test(name) && text.match(SCHOOL_JS);
+    if (school) fail(`${name} carries "${school[0]}": a school gesture joke or the event page's second calendar button`);
     if (MDCPS_DAYS.test(text)) fail(`${name} carries the school's no-school calendar: a personnel build follows none (academicCalendars.ts)`);
   }
 }

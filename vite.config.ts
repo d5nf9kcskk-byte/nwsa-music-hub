@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
@@ -91,7 +91,10 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
             'https://securetoken.googleapis.com', // token refresh
             'https://firebasestorage.googleapis.com', // uploads/downloads
             'https://www.googleapis.com',
-            'https://corsproxy.io', // director ICS import
+            // The school's ICS import fetches a calendar address through this
+            // proxy. A personnel build imports a calendar FILE only
+            // (IcsImport.tsx), so its policy names no third-party proxy.
+            ...(personnel ? [] : ['https://corsproxy.io']),
             // The Cloud Functions host: the concert door (#concert-checkin)
             // POSTs every check-in and check-out here, and ConcertTally reads
             // a student's count from it. Missing until 2026-08-31, three
@@ -344,6 +347,16 @@ function orgStatics(): Plugin {
           .replaceAll('NWSA Music Hub', ORG.appName);
         writeFileSync(notFoundPath, html);
       }
+      // `/director` is a real page, not a GitHub Pages 404 that happens to
+      // load the app: Pages serves dist/director/index.html (after its own
+      // redirect to /director/) with a 200. Same bytes as index.html, so the
+      // CSP hashes hold; kept out of the precache (globIgnores), where the
+      // SW's navigateFallback already answers /director.
+      const indexPath = resolve(ROOT, 'dist', 'index.html');
+      if (existsSync(indexPath)) {
+        mkdirSync(resolve(ROOT, 'dist', 'director'), { recursive: true });
+        copyFileSync(indexPath, resolve(ROOT, 'dist', 'director', 'index.html'));
+      }
       // Prune OTHER orgs' assets (logos, org-specific collateral) from dist
       // so they neither ship nor enter the SW precache — runs before
       // VitePWA's closeBundle computes the precache manifest.
@@ -465,6 +478,12 @@ export default defineConfig(({ mode }) => {
           // could miss it. Only the no-WebAssembly fallbacks stay out.
           ...(ORG.features.personnel ? [`${PDFJS_WASM_DIR}/*.js`] : ['assets/pdf.worker.min-*']),
           ...(ORG.hub2?.forEveryone === true ? [] : ['assets/*.woff2']),
+          // The look's latin-ext letters (ř, ł, ş, ő) load only on a page
+          // that holds one, and are runtime-cached then: precaching them
+          // would make every visitor download what a few names need.
+          'assets/*-latin-ext-*.woff2',
+          // A copy of index.html for the /director address (org-statics).
+          'director/index.html',
         ],
         // Legacy-cache migration runs inside the SW's own activate (see
         // public/sw-cleanup.js) — never from the page, where it would race

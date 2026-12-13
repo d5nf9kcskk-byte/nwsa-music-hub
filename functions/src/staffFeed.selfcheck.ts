@@ -163,8 +163,8 @@ assert(staffTokenDocId('dir@nwsa.edu') !== 'appointments__dir@nwsa.edu',
       'masterclass-violin': { name: 'Violin Masterclass', kind: 'masterclass' },
     },
     events: {
-      'ev-mine': { type: 'Rehearsal', date: today, startTime: '09:00', endTime: '10:00', title: 'Symphony Rehearsal', ensembleIds: ['symphony'] },
-      'ev-theirs': { type: 'Rehearsal', date: today, startTime: '09:00', endTime: '10:00', title: 'Phil Rehearsal', ensembleIds: ['phil'] },
+      'ev-mine': { type: 'Rehearsal', date: today, startTime: '09:00', endTime: '10:00', title: 'Symphony Rehearsal', ensembleIds: ['symphony'], pieceIds: ['p-mine', 'p-gone'] },
+      'ev-theirs': { type: 'Rehearsal', date: today, startTime: '09:00', endTime: '10:00', title: 'Phil Rehearsal', ensembleIds: ['phil'], pieceIds: ['p-theirs'] },
       'ev-college': { type: 'Class', date: today, startTime: '11:00', endTime: '12:15', title: 'Music Theory 1', ensembleIds: ['class-college-theory-1'] },
       'ev-master': { type: 'Class', date: today, startTime: '13:00', endTime: '14:00', title: 'Violin Masterclass', ensembleIds: ['masterclass-violin'] },
       'ev-otherclass': { type: 'Class', date: today, startTime: '11:00', endTime: '12:15', title: 'AP Theory', ensembleIds: ['class-ap-theory'] },
@@ -179,7 +179,10 @@ assert(staffTokenDocId('dir@nwsa.edu') !== 'appointments__dir@nwsa.edu',
       'les-cancelled': { teacherEmail: 'teach@nwsa.edu', studentId: 'stu-1', date: today, startTime: '17:00', endTime: '17:30', status: 'Cancelled' },
     },
     studentsPublic: { 'stu-1': { name: 'Ana Reyes' }, 'stu-2': { name: 'Ben Ortiz' } },
-    repertoire: {},
+    repertoire: {
+      'p-mine': { title: 'Firebird Suite', composer: 'Stravinsky' },
+      'p-theirs': { title: 'Bolero', composer: 'Ravel' },
+    },
     // #my-calendar-slots: a time-slot form the director owns, and one owned by
     // somebody else. Booked times on the first belong on this calendar; the
     // second's never do.
@@ -220,6 +223,14 @@ assert(staffTokenDocId('dir@nwsa.edu') !== 'appointments__dir@nwsa.edu',
       const v = DATA[coll]?.[id];
       return { get: async () => ({ exists: Boolean(v), data: () => v, get: (f: string) => v?.[f] }) };
     },
+    // Doc-by-doc reads (#feed-cache): only the pieces and students named.
+    getAll: async (...refs: { coll: string; id: string }[]) => {
+      getAllReads.push(...refs.map(r => `${r.coll}/${r.id}`));
+      return refs.map(r => {
+        const v = DATA[r.coll]?.[r.id];
+        return { id: r.id, exists: Boolean(v), data: () => v, get: (f: string) => v?.[f] };
+      });
+    },
     collection: (name: string) => {
       // Only equality on teacherEmail changes the result set here; the date
       // range is applied by the real query and re-applied in JS by
@@ -229,6 +240,7 @@ assert(staffTokenDocId('dir@nwsa.edu') !== 'appointments__dir@nwsa.edu',
       let eq: { field: string; value: unknown } | null = null;
       let inList: { field: string; values: unknown[] } | null = null;
       const q = {
+        doc: (id: string) => ({ coll: name, id }),
         where(field: string, op: string, value: unknown) {
           if (op === '==') eq = { field, value };
           if (op === 'in') inList = { field, values: value as unknown[] };
@@ -252,6 +264,7 @@ assert(staffTokenDocId('dir@nwsa.edu') !== 'appointments__dir@nwsa.edu',
     },
   } as unknown as Firestore;
 
+  const getAllReads: string[] = [];
   const forDirector = await buildStaffIcs(db, 'dir@nwsa.edu');
   assert(forDirector.includes('Symphony Rehearsal'), 'the director gets their own rehearsal');
   assert(!forDirector.includes('Phil Rehearsal'), "and NOT the other director's — the whole request");
@@ -276,7 +289,17 @@ assert(staffTokenDocId('dir@nwsa.edu') !== 'appointments__dir@nwsa.edu',
   assert(!forDirector.includes('Dev Patel') && !forDirector.includes('Jazz audition'),
     "someone else's form's bookings stay off it");
 
+  // #feed-cache: pieces are read doc by doc, only those on MY events. A piece
+  // id with no doc reads as absent, as it did in the whole-collection read.
+  assert(forDirector.includes('Firebird Suite'), 'a linked piece on my rehearsal is named');
+  assert(!forDirector.includes('Bolero'), "and a piece on someone else's never is");
+  assert(getAllReads.sort().join() === 'repertoire/p-gone,repertoire/p-mine',
+    `the director's build reads only the pieces it names, got ${getAllReads}`);
+
+  getAllReads.length = 0;
   const forTeacher = await buildStaffIcs(db, 'teach@nwsa.edu');
+  assert(getAllReads.join() === 'studentsPublic/stu-1',
+    `the teacher's build reads only their own live lesson's student, got ${getAllReads}`);
   assert(forTeacher.includes('Ana Reyes'), 'the applied teacher gets their own student’s lesson');
   assert(!forTeacher.includes('Ben Ortiz'), "and NEVER another teacher's studio");
   // A cancelled lesson gets NO VEVENT at all — omitted, not merely labeled.

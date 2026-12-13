@@ -27,7 +27,7 @@ import { useStudentLessons } from './hooks/usePublicLessons';
 import { LessonTimes } from './components/LessonTimes';
 import { resolveBookedSlots, upcomingBookedSlots, slotCalendarEvent } from '../shared/signupBooking';
 import { AddToCalendarButton } from './components/AddToCalendar';
-import { todayStr, toDateStr, parseDate, formatTime, ensembleColor, ensembleDisplayName, findPartForInstrument, assignmentEmoji, CONCERT_COLOR, ASSIGN_COLOR } from '../director/utils';
+import { toDateStr, parseDate, formatTime, ensembleColor, ensembleDisplayName, findPartForInstrument, assignmentEmoji, CONCERT_COLOR, ASSIGN_COLOR } from '../director/utils';
 import { PubEventCard } from './components/PubEventCard';
 import { PubSelect } from './components/PubSelect';
 import { PubAnnouncements } from './components/PubAnnouncements';
@@ -42,6 +42,7 @@ import { NoteBurst } from '../shared/NoteBurst';
 import { fmtDayHeader, fmtMonthYear, weekdayInitials } from '../shared/dates';
 import type { CalendarEvent } from '../director/types';
 import { PUBLIC_STUDENT_INFO } from './publicStudentInfo';
+import { linkAttrs } from '../shared/richTextParse';
 
 type TypeFilter = 'all' | 'rehearsals' | 'classes' | 'concerts' | 'events';
 
@@ -86,7 +87,9 @@ export function PublicSchedule() {
   const onNameTap = useTapN(4, 2000, () => show(yesThatsYouLine(getLang())));
 
   const student = students.find(s => s.id === id);
-  const today = todayStr();
+  // Today and now from the org's clock (usePastDimming), everywhere on this
+  // page, so the NOW line, Today and the lists agree on a phone in any zone.
+  const { today, nowHM, isPast } = usePastDimming();
   const ensembleMap = useMemo(() => Object.fromEntries(ensembles.map(e => [e.id, e])), [ensembles]);
   const piecesById = useMemo(() => Object.fromEntries(pieces.map(p => [p.id, p])), [pieces]);
 
@@ -107,7 +110,6 @@ export function PublicSchedule() {
   const mySchedule = day.events;
 
   const todayItems = mySchedule.filter(x => x.event.date === today);
-  const { nowHM, isPast } = usePastDimming();
   const todayNowIdx = nowLineIndex(todayItems.map(x => x.event), today, nowHM);
   const upcomingItems = mySchedule.filter(x => x.event.date > today && matchesFilter(x.event, filter));
 
@@ -399,7 +401,7 @@ export function PublicSchedule() {
                     <div className="pub-mypart-events">{eventTitles.join(', ')}</div>
                   )}
                 </div>
-                <a className="pub-mypart-btn" href={partUrl} target="_blank" rel="noreferrer">
+                <a className="pub-mypart-btn" {...linkAttrs(partUrl)}>
                   {t('sched.part')} <ExternalLink size={12} />
                 </a>
               </div>
@@ -424,7 +426,7 @@ function StudentMonth({ items, assignments, ensembleMap, piecesById, studentInst
   onMonth: (cursor: Date) => void;
 }) {
   useLang(); // month/weekday names follow the EN/ES toggle
-  const today = todayStr();
+  const { today } = usePastDimming();
   const [cursor, setCursor] = useState(() => {
     const d = parseDate(today);
     d.setDate(1);

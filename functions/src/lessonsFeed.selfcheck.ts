@@ -51,19 +51,18 @@ const db = {
       return chain;
     }
     if (name === 'studentsPublic') {
-      return {
-        async get() {
-          const rows = [
-            { id: 's1', get: (k: string) => (k === 'name' ? 'Ana Gómez' : undefined) },
-            { id: 's2', get: (k: string) => (k === 'name' ? 'Luis Pérez' : undefined) },
-          ];
-          return { forEach: (fn: (d: unknown) => void) => rows.forEach(fn) };
-        },
-      };
+      // Only ever read doc by doc now (#feed-cache), never as a whole.
+      return { doc: (id: string) => ({ id }) };
     }
     throw new Error(`unexpected collection read: ${name}`);
   },
+  async getAll(...refs: { id: string }[]) {
+    studentReads.push(...refs.map(r => r.id));
+    const names: Record<string, string> = { s1: 'Ana Gómez', s2: 'Luis Pérez' };
+    return refs.map(r => ({ id: r.id, exists: r.id in names, get: (k: string) => (k === 'name' ? names[r.id] : undefined) }));
+  },
 } as never;
+const studentReads: string[] = [];
 
 const ics = await buildLessonsIcs(db);
 
@@ -84,5 +83,8 @@ assert(queried.from && queried.to, 'the lessons query is bounded at both ends');
 assert(queried.from! < queried.to!, 'window runs forwards');
 const span = (Date.parse(queried.to!) - Date.parse(queried.from!)) / 86400000;
 assert(span > 300 && span < 600, `window is a sane size, got ${span} days`);
+
+// ── Only the students the lessons name are read (#feed-cache), each once.
+assert(studentReads.slice().sort().join() === 's1,s2', `reads only the named students, got ${studentReads}`);
 
 console.log('lessonsFeed self-check passed');
