@@ -64,8 +64,16 @@ refuses the path through its catch-all.
 
 - Read, create and update: the owner only. A player is the owner of
   `markings/<their personnelId>` (`isMemberOf`: an honoured sign-in whose roster
-  row is active); a staff member of `markings/staff:<their uid>`. Staff cannot
-  read a player's marks.
+  row is active); an Owner, Admin, Personnel or Librarian account of
+  `markings/staff:<its uid>`. No staff session reads a player's marks. A roster
+  id that starts with `staff:` owns nothing.
+- What the rules do not stop: an Owner or Admin decides who signs in as a
+  player, so one who invites a second address onto a player's roster row
+  signs in as that player and sees that player's marks, as with every other
+  player record. Marks are private from colleagues, not from whoever runs
+  the orchestra's Hub.
+- An owner can write as many pages as they like in their own space (each at
+  most 1 MiB, Firestore's own limit). The rules do not count pages.
 - A page doc holds exactly `sha256` (a string of at most 64 characters) and
   `strokes` (a map of at most 3,000 entries). `partKey` is 40 hex characters;
   `pageId` is a number from 1 to 9999, with an optional `b`.

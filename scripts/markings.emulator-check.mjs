@@ -9,8 +9,9 @@
  *     --project demo-markings "node scripts/markings.emulator-check.mjs"
  *
  * Who: a player reads and writes only their own marks; another player, a
- * visitor and staff get nothing of theirs; staff keep their own under
- * staff:<uid>; an archived player gets nothing. What: a page doc is exactly
+ * visitor, a stranger and every staff role get nothing of theirs; Owner,
+ * Admin, Personnel and Librarian keep their own under staff:<uid>; an
+ * archived or removed player gets nothing. What: a page doc is exactly
  * { sha256, strokes }, at most 3000 strokes, under a 40-hex part key and a
  * page number. Sync: two devices of one player each add a stroke and both
  * stay; an erase is a tombstone; a stroke made offline lands when the signal
@@ -21,7 +22,7 @@ import {
   getAuth, connectAuthEmulator, signInWithCredential, createUserWithEmailAndPassword, signInWithEmailAndPassword, GoogleAuthProvider,
 } from 'firebase/auth';
 import {
-  getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, deleteDoc, deleteField, collection, terminate,
+  getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, deleteDoc, deleteField, collection, collectionGroup, terminate,
   disableNetwork, enableNetwork, onSnapshot,
 } from 'firebase/firestore';
 import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
@@ -87,7 +88,17 @@ const ana2 = client('ana2');
 await signInWithEmailAndPassword(ana2.auth, 'ana@orchestra.test', PASSWORD);
 const owner = await staffer('owner', ['owner']);
 const librarian = await staffer('librarian', ['librarian']);
+const director = await staffer('director', ['director']);
+const payroll = await staffer('payroll', ['personnel']);
+// On the list, with a role that opens no staff screen.
+const chaperone = await staffer('chaperone', ['chaperone']);
 const visitor = client('visitor');
+// Signed in with Google, on no list at all.
+const stranger = client('stranger');
+{
+  const { user } = await signInWithCredential(stranger.auth, GoogleAuthProvider.credential(JSON.stringify({ sub: 'google-stranger', email: 'stranger@elsewhere.test', email_verified: true })));
+  stranger.uid = user.uid;
+}
 
 const KEY = await markKey('members/parts/pc/Flute 1.pdf');
 const SHA = 'a'.repeat(64);
@@ -137,7 +148,8 @@ await expect('the offline stroke uploads when the signal returns', 'allow', () =
 say(liveStrokes(await strokesOf(ana, 'p1')).map(([id]) => id).join() === 's1,s3', 'after sync: the offline stroke landed and the erase held');
 
 // ═══ Nobody else ═══
-for (const [who, c] of [['another player', ben], ['a visitor', visitor], ['the owner (staff)', owner], ['a librarian', librarian]]) {
+for (const [who, c] of [['another player', ben], ['a visitor', visitor], ['a signed-in stranger', stranger], ['the owner (staff)', owner],
+  ['an admin', director], ['the personnel role', payroll], ['a librarian', librarian], ['a chaperone', chaperone]]) {
   await expect(`${who} cannot read a player's page`, 'deny', () => getDoc(pageOf(c, 'p1')));
   await expect(`${who} cannot list a player's pages`, 'deny', () => getDocs(collection(c.db, pagesPath('p1', KEY))));
   await expect(`${who} cannot draw on a player's page`, 'deny', () => write(c, 'p1', { z1: stroke(1) }));
@@ -154,6 +166,31 @@ await expect('staff cannot write under another staff account', 'deny', () => wri
 await expect('a player cannot read staff marks', 'deny', () => getDoc(pageOf(ana, staffOwnerId(owner.uid))));
 await expect('a player has no staff space, even under their own uid', 'deny', () => write(ana, staffOwnerId(ana.uid), { z: stroke(1) }));
 await expect('staff have no space under a bare uid', 'deny', () => write(owner, owner.uid, { z: stroke(1) }));
+await expect('a player cannot read a staff space under their own uid', 'deny', () => getDoc(pageOf(ana, staffOwnerId(ana.uid))));
+await expect('an admin marks under their own account', 'allow', () => write(director, staffOwnerId(director.uid), { s1: stroke(1) }));
+await expect('the personnel role marks under its own account', 'allow', () => write(payroll, staffOwnerId(payroll.uid), { s1: stroke(1) }));
+await expect('a role with no staff screen has no space', 'deny', () => write(chaperone, staffOwnerId(chaperone.uid), { z: stroke(1) }));
+await expect('a signed-in stranger has no space', 'deny', () => write(stranger, staffOwnerId(stranger.uid), { z: stroke(1) }));
+await expect('staff cannot delete their own page', 'deny', () => deleteDoc(pageOf(owner, staffOwnerId(owner.uid))));
+await expect('staff cannot delete a player\'s page', 'deny', () => deleteDoc(pageOf(owner, 'p1')));
+// A roster id made to look like a staff space opens nothing (the rows are written here as the server would).
+{
+  const fakeId = staffOwnerId(librarian.uid);
+  await adminDb.doc(`personnel/${fakeId}`).set({ name: 'Not A Player', section: 'Flute', status: 'Contracted' });
+  const dan = await player('dan', fakeId);
+  await expect('a roster id "staff:<uid>" cannot read that staff member\'s marks', 'deny', () => getDoc(pageOf(dan, fakeId)));
+  await expect('...nor write there', 'deny', () => write(dan, fakeId, { z: stroke(1) }));
+  await terminate(dan.db);
+}
+
+// ═══ Only the pages are there to read ═══
+for (const [who, c] of [['the player', ana], ['the owner (staff)', owner]]) {
+  await expect(`${who} reads nothing at markings/<owner>`, 'deny', () => getDoc(doc(c.db, 'markings', 'p1')));
+  await expect(`${who} cannot list the owners`, 'deny', () => getDocs(collection(c.db, 'markings')));
+  await expect(`${who} cannot list a player's parts`, 'deny', () => getDocs(collection(c.db, 'markings/p1/parts')));
+  await expect(`${who} cannot read every page at once`, 'deny', () => getDocs(collectionGroup(c.db, 'pages')));
+  await expect(`${who} cannot read every part at once`, 'deny', () => getDocs(collectionGroup(c.db, 'parts')));
+}
 
 // ═══ Shape ═══
 await expect('no key beyond sha256 and strokes', 'deny', () => setDoc(pageOf(ana, 'p1', 2), { sha256: SHA, strokes: {}, note: 'x' }));
@@ -186,7 +223,15 @@ await expect('back on the roster, the marks are still there', 'allow', async () 
   if (!(await strokesOf(cy, 'p3')).s1) throw new Error('marks gone');
 });
 
-for (const c of [ana, ana2, ben, cy, owner, librarian, visitor]) await terminate(c.db);
+// ═══ A player taken off the roster, or whose sign-in is removed ═══
+await expect('a player on the roster draws (2)', 'allow', () => write(ben, 'p2', { s1: stroke(1) }));
+await adminDb.doc('personnel/p2').delete();
+await expect('with the roster row gone, the marks cannot be read', 'deny', () => getDoc(pageOf(ben, 'p2')));
+await expect('...or added to', 'deny', () => write(ben, 'p2', { s2: stroke(2) }));
+await adminDb.doc('directors/cy@orchestra.test').delete();
+await expect('with the sign-in entry gone, the marks cannot be read', 'deny', () => getDoc(pageOf(cy, 'p3')));
+
+for (const c of [ana, ana2, ben, cy, owner, librarian, director, payroll, chaperone, visitor, stranger]) await terminate(c.db);
 for (const x of apps) await deleteApp(x);
 console.log(failed ? `${failed} FAILED` : 'all pass');
 process.exit(failed ? 1 : 0);

@@ -183,16 +183,22 @@ const firestoreRoles = [
 `, `    // AISO only (#reader-markings; added by scripts/gate-rules.mjs): marks a
     // player draws on their own parts, one doc a page, private to the owner.
     // A player owns markings/<their personnelId> (isMemberOf: an honoured
-    // sign-in on an active roster row); a staff member owns
-    // markings/staff:<their own uid>. Nobody reads another person's marks,
-    // staff included. A page doc is { sha256, strokes } and nothing else,
+    // sign-in on an active roster row); an Owner, Admin, Personnel or
+    // Librarian account owns markings/staff:<its own uid>, and no other role
+    // has a space. No staff session reads a player's marks. A roster id that
+    // starts with "staff:" owns nothing, so no roster row can be made to open
+    // a staff member's space. A page doc is { sha256, strokes } and nothing else,
     // with at most 3000 strokes; the reader skips a stroke it cannot parse
     // (rules cannot loop a map). Erasing is a tombstone on the stroke, so no
     // client deletes a doc: scripts/aiso-after-concert.mjs does, when the
     // player's roster row goes.
     function markOwner(owner) {
-      return isMemberOf(owner)
-        || (signedIn() && owner == 'staff:' + request.auth.uid && !isMemberEntry(myDirectorDoc()));
+      // The cheap tests first, and the roles read once: a chain of hasRole()
+      // calls here ran past the 1000-expression limit of one request.
+      let d = myDirectorDoc();
+      return (!owner.matches('^staff:.*') && isMemberOf(owner))
+        || (request.auth != null && owner == 'staff:' + request.auth.uid && signedIn()
+          && d.get('roles', [d.get('role', 'director')]).hasAny(['owner', 'director', 'personnel', 'librarian']));
     }
     function markPageOk() {
       let d = request.resource.data;
