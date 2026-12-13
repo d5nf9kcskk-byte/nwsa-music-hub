@@ -195,11 +195,13 @@ export function TodayView({ onNavigate, requestCount = 0 }: { onNavigate: DirNav
             <span><Megaphone size={14} /> Announcements</span>
             <button className="dir-link-btn" onClick={() => onNavigate('announcements')}>Manage</button>
           </div>
+          {/* A row opens its preview on a tap anywhere; its title is a button,
+              so Enter or Space opens it too (the click bubbles to the row). */}
           {homeAnnouncements.map(a => (
             <div key={a.id} className="dir-ens-row dir-announce-full" onClick={() => setPreviewingAnn(a)}>
               <span className="dir-ens-swatch" style={{ background: a.ensembleId ? ensembleColor(ensembleMap[a.ensembleId]) : '#64748b' }} />
               <div className="dir-ens-info">
-                <div className="dir-ens-name">{a.pinned ? (__ORG_PERSONNEL__ ? <><Pin size={13} aria-label="Pinned" style={{ verticalAlign: '-2px' }} /> </> : '📌 ') : ''}{a.title}</div>
+                <div className="dir-ens-name"><button type="button" className="dir-open-title">{a.pinned ? (__ORG_PERSONNEL__ ? <><Pin size={13} aria-label="Pinned" style={{ verticalAlign: '-2px' }} /> </> : '📌 ') : ''}{a.title}</button></div>
                 {a.body && <ClampedText className="dir-announce-body"><NotesText text={a.body} /></ClampedText>}
                 <div className="dir-ens-sub">
                   {a.ensembleId ? ensembleMap[a.ensembleId]?.name : __ORG_PERSONNEL__ ? 'Everyone' : 'School-wide'}
