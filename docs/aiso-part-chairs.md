@@ -28,7 +28,7 @@ Daniels shorthand: winds — brass — percussion — keyboards/harp — strings
 | 10 | Gospel Choir with Piano | 0 | tacet, no chairs | — | card `tacet: true` |
 | 11 | Granada, arr. Tacca (`ny27-granada`) | 18 | Flute 1-2 → Fl 1, Fl 2 · Trombone 1-2 → Tb 1, Tb 2. "Oboe" one chair | 2 1 2 0 — 3 3 2 0 — tmp, perc — str; solo accordion | **inferred**: no score exists in any file; from the parts |
 | 12 | Csárdás, arr. Corozine (`ny27-czardas`) | 21 | Oboe 1-2 → Ob 1, Ob 2 · Clarinet 1-3 → Cl 1, Cl 3 · Bassoon 1-3 → Bn 1, Bn 3 · Horn 1-3 → Hn 1, Hn 3 · Horn 2-4 → Hn 2, Hn 4 · Trumpet 1-2 → Tp 1, Tp 2 · Trombone 1-2 → Tb 1, Tb 2. "Cello" is the section (printed "Cello 1&2") | 2 2 3 3 — 4 2 3 0 — tmp+3 — str; solo accordion | **inferred**: no score; from the parts (printed "1&3") |
-| 13 | Torna a Surriento (`ny27-torna-a-surriento`) | 19 | Flute 1-2 → Fl 1, Fl 2 · Oboe 1-2 → Ob 1, Ob 2 · Clarinet 1-2 → Cl 1, Cl 2 · **override: "Bassoon" → Bn 1, Bn 2** (two-note chords, bars 6-8, 30-34) · Horn 1-2-3 → Hn 1, Hn 2, Hn 3 · Trumpet 1-2-3 → Tp 1, Tp 2, Tp 3 · Trombone 1-2-3 → Tb 1, Tb 2, Tb 3. Voice one chair | 2 2 2 2 — 3 3 3 1 — tmp+3 — hp — str; voice | score (card corrected 2026-12-02) |
+| 13 | Torna a Surriento (`ny27-torna-a-surriento`) | 19 | Flute 1-2 → Fl 1, Fl 2 · Oboe 1-2 → Ob 1, Ob 2 · Clarinet 1-2 → Cl 1, Cl 2 · Bassoon 1-2 → Bn 1, Bn 2 (relabelled from "Bassoon" 2026-12-08; two-note chords, bars 6-8, 30-34) · Horn 1-2-3 → Hn 1, Hn 2, Hn 3 · Trumpet 1-2-3 → Tp 1, Tp 2, Tp 3 · Trombone 1-2-3 → Tb 1, Tb 2, Tb 3. Voice one chair | 2 2 2 2 — 3 3 3 1 — tmp+3 — hp — str; voice | score (card corrected 2026-12-02) |
 | 14 | Romanian Spring (`ny27-romanian-spring`) | 19 | Flute 1-2 → Fl 1, Fl 2 · Oboe 1-2 → Ob 1, Ob 2 · Clarinet 1-2 → Cl 1, Cl 2 · Horn 1-2 → Hn 1, Hn 2 · Horn 3-4 → Hn 3, Hn 4 · Trumpet 1-2 → Tp 1, Tp 2 · Trombone 1-2 → Tb 1, Tb 2. "Bassoon" one chair | 2+pic 2 2 1 — 4 2 2+btbn 0 — tmp+3 — str | score (19 staves; a single "Bassoon" staff where every pair says "1.2"; the book checked by eye 2026-12-08: single notes throughout, no chord, no a2 or divisi, so one player) |
 | 15 | Song from a Secret Garden (`ny27-secret-garden`) | 9 | none | 1 1 0 0 — 1 0 0 0 — pf — str | score (no solo cello part exists in the set) |
 | 16 | The Butterfly Lovers | 0 | not posted yet (`final/` empty, cut held for Dr. Song); when it is: 24 books, all one chair each, the book printed 小提琴 1 is the solo violin | 2 1 1 1 — 2 1 2 0 — tmp+3 — hp, pf — str; solo vn | score |
@@ -43,10 +43,14 @@ Daniels shorthand: winds — brass — percussion — keyboards/harp — strings
   means Horn 1 + Horn 3; "Horn 1-2-3" means three. Read every number as a chair and the 16 multi-chair labels on the
   posted cards give exactly the chairs above (checked by script against every manifest, 2026-12-08). Reading
   "1-3" as a range would hand Horn 2 and Horn 3 twice in Yao and Csárdás.
-- **One book in the whole concert hides a chair:** Torna a Surriento's "Bassoon" carries Bassoon 1 and Bassoon 2.
-  Copista's own rule (Fifth of Beethoven V1) labels such a book "Bassoon 1-2"; the fix is that relabel in the
-  manifest and a re-post, in Bottega's lane, not a new Hub field. Until then the Hub shows it as one chair, and a
-  second bassoonist can be added to it by hand.
+- **The one book that hid a chair is fixed:** Torna a Surriento's "Bassoon" carries Bassoon 1 and Bassoon 2. On
+  Grant's word (2026-12-08) it was rebuilt with the header "BASSOON 1-2", renamed "Bassoon 1-2" in `final/` and the
+  manifest, and the set cleared and re-posted on the Hub (20 files, `member-parts check` CONFIRMED, temporary key
+  deleted and checked). Newzik synced the same day: "Bassoon 1-2" uploaded and read back; the old "Bassoon" book was then deleted in Newzik Web on Grant's word; Newzik lists 20 parts, the Hub's 20.
+- **Granada's Flute 1-2 in Newzik is the whole book** (2026-12-08, on Grant's word): the old 2-page book was deleted in
+  Newzik Web and the sync uploaded the Hub's 3-page book; read-back 18/18. Newzik and the Hub now hold the same Flute 1-2.
+- **Csárdás in Newzik is Corozine's 21 only** (2026-12-08, on Grant's word): the withdrawn Abdelsalam six were deleted
+  in Newzik Web and the sync uploaded the Hub's Violin 1, Violin 2 and Viola; read-back 21/21.
 - **Inferred, no score:** Granada and Csárdás. Their chairs follow the printed book titles; recheck when Dr. Song
   sends a score.
 - **Checked:** Romanian Spring's single "Bassoon" is one player (all 3 pages, bars 1-236: single notes only, no
