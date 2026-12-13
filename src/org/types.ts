@@ -198,6 +198,10 @@ export interface OrgConfig {
   timezone: string;
   /** Support/contact email shown in error messages and the Start guide. */
   contactEmail: string;
+  /** Staff Import Calendar (ICS) screen: which calendars a director usually
+   *  imports, leading the line on where to find a calendar's address
+   *  ("School calendars"). Absent = "A Google calendar". */
+  icsImportSource?: string;
   /** Personnel orgs: who players phone on the day of a call, shown on the
    *  player page's call card as a tap-to-call link. Absent = no number. */
   dayOfPhone?: { name: string; phone: string };

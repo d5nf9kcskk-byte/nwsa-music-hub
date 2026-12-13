@@ -296,11 +296,3 @@
 @media print {
   .pub-season-org { display: block; font-weight: 700; font-size: 14pt; margin-bottom: 4px; }
 }
-
-/* A piece saved with no part links folds its three link fields behind "Add a
-   link" (RepertoireManager.tsx); opening it shows them and hides itself. */
-.dir-part-links-toggle { margin: 4px 0 12px; }
-.dir-part-links-toggle > summary { list-style: none; cursor: pointer; display: inline-block; }
-.dir-part-links-toggle > summary::-webkit-details-marker { display: none; }
-.dir-part-links-toggle[open] { display: none; }
-.dir-part-links-toggle:not([open]) ~ .dir-part-link { display: none; }

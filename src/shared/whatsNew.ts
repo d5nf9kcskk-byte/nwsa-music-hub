@@ -36,19 +36,6 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
-  // Typing on an iPhone (#ios-keyboard), in both kinds of build.
-  {
-    id: '2026-12-11-iphone-typing',
-    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
-    date: '2026-12-11',
-    title: 'Typing on an iPhone is easier',
-    audience: 'both' as const,
-    expires: '2026-12-31',
-    bullets: [
-      'When the keyboard comes up, the box you are typing in stays in view, with Save and Cancel right above the keyboard.',
-      'The screen no longer zooms in when you tap a box, and the bottom menu steps aside while you type.',
-    ],
-  },
   // Running time while picking a program (#program-time), in both kinds of build.
   {
     id: '2026-12-16-program-time',
@@ -95,6 +82,51 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Your lesson dates, the time a test was sent, and a lesson that takes you out of rehearsal now show dates and times the same way as everything else, in English or Spanish.',
     ],
   }]),
+  // Small fixes on both sites: add to calendar, announcement dates, the
+  // update notice (#shared-fixes), in both kinds of build.
+  {
+    id: '2026-12-11-calendar-choice',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Add to my calendar asks which calendar',
+    audience: 'both' as const,
+    expires: '2026-12-25',
+    bullets: [
+      'On an Android phone or a computer, Add to my calendar now offers Google Calendar or a calendar file for Apple Calendar and Outlook. On an iPhone it works as before.',
+      'Google Calendar now gets the same notes as the file, including any change to the event.',
+      'An announcement from the last three days says New, and one from another year shows the year.',
+      'The notice about a new version of the Hub has a Later button.',
+      'A cancelled event says Cancelled once, not twice.',
+    ],
+  },
+  {
+    id: '2026-12-11-announcement-edits',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Two people editing one announcement',
+    audience: 'staff' as const,
+    expires: '2026-12-25',
+    bullets: [
+      'If someone else saves an announcement while you have it open, your save stops and asks you to reload, instead of replacing their change.',
+      'A link in an announcement can now call a number (tel:), start a text (sms:), add a calendar subscription (webcal:) or open an email with the subject filled in. Only web links open a new tab.',
+      'If your browser blocks a print window, the Hub says so instead of printing the screen behind it.',
+      'Escape now closes Import Calendar, and the Text size and Appearance menus at the top of the public pages.',
+      'A form that slides in stops below the header on a phone, and below the black bar on a computer.',
+    ],
+  },
+  // Typing on an iPhone (#ios-keyboard), in both kinds of build.
+  {
+    id: '2026-12-11-iphone-typing',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Typing on an iPhone is easier',
+    audience: 'both' as const,
+    expires: '2026-12-31',
+    bullets: [
+      'When the keyboard comes up, the box you are typing in stays in view, with Save and Cancel right above the keyboard.',
+      'The screen no longer zooms in when you tap a box, and the bottom menu steps aside while you type.',
+    ],
+  },
   // Event cards list their pieces (#event-card-pieces), in both kinds of build.
   {
     id: '2026-12-11-card-pieces-2',
@@ -139,6 +171,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Type a number to replace a count. Back to automatic puts the count back.',
     ],
   },
+  // Open the linked sheet (Dec 2026). Personnel orgs only, folded out of
+  // school builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-12-open-sheet',
+    personnel: true,
+    date: '2026-12-12',
+    title: 'Open the personnel sheet from the Hub',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Where Personnel says “Linked to a Google Sheet”, an Open sheet button beside Change tab and Unlink opens that sheet, on the linked tab, in a new browser tab.',
+    ],
+  }] : []),
   // Event form and piece guards (Dec 2026, #office-guards). Personnel orgs
   // only, folded out of school builds at build time.
   ...(__ORG_PERSONNEL__ ? [{
@@ -218,6 +263,20 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'The menu has a Sign out row on every page.',
       'The calendar has no filter by group when there is only the orchestra.',
+    ],
+  }] : []),
+  // Office, round 4 (Dec 2026). Personnel orgs only, folded out of school
+  // builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-13-office-round4',
+    personnel: true,
+    date: '2026-12-13',
+    title: 'Emails left today',
+    audience: 'staff' as const,
+    expires: '2027-01-10',
+    bullets: [
+      'Messages → Write to players says how many emails are left today, out of 175. Send stays off for a message that needs more than are left.',
+      'A part named with a short instrument name, like “Vln 1”, “Fl. 2” or “Hn 3”, now reaches its players. A Celesta part goes to the keyboard player.',
     ],
   }] : []),
   // Parts sheet, sheet link help and wider search (Dec 2026). Personnel orgs

@@ -4,10 +4,11 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  DAILY_MAIL_CAP, STALE_MS, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
-  sectionSlug, settleSend, linkOk, staffUnread, tally, type ThreadSummary,
+  DAILY_MAIL_CAP, STALE_MS, askedAlready, broadcastPill, callChangeSubject, clearDrafts, hasTaxId, isChangedCall, memberUnread, msgDraftKey, officeDraftKey, previewReach, readStamp, rowLabel,
+  lapsedWord, sectionSlug, settleSend, linkOk, staffUnread, tally, type ThreadSummary,
 } from './officeCore.ts';
-import { MAIL_LINE, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
+import { MAIL_LINE, capDay, parseRequest, planRecipients } from '../../../functions/src/memberMail.ts';
+import { mailCapDay, mailLeft } from './officeCore.ts';
 
 function assert(cond: unknown, msg: string): void { if (!cond) throw new Error(msg); }
 
@@ -79,6 +80,32 @@ assert(/if \(hasTaxId\(`\$\{subject\}\\n\$\{body\}`\)\)/.test(src('./OfficeView.
 assert(/if \(hasTaxId\(note\)\)/.test(src('../member/MemberRequests.tsx')), 'a player\'s request note refuses a tax number');
 assert(/if \(hasTaxId\(note\)\)/.test(src('../requests/MemberRequestsView.tsx')), 'the office\'s answer note refuses a tax number');
 
+// Write says how many emails are left today, from the function's own count
+// (memberMailCaps/<UTC day>), and Send stays off for a message that needs more.
+for (const t of [Date.UTC(2026, 11, 11, 23, 59, 59), Date.UTC(2026, 11, 12, 0, 0, 0), Date.UTC(2027, 6, 1, 4, 0, 0)]) {
+  assert(mailCapDay(t) === capDay(t), `the screen reads the day the function counts on (${capDay(t)})`);
+}
+assert(mailLeft(undefined) === 175 && mailLeft(12) === 163 && mailLeft(175) === 0 && mailLeft(300) === 0, 'left today is the broadcast line less the day\'s count, never below 0');
+{
+  const view = src('./OfficeView.tsx'), hook = src('./useOffice.ts');
+  assert(/onSnapshot\(doc\(db, 'memberMailCaps', day\), snap => setGot\(\{ day, left: mailLeft\(snap\.get\('count'\)\) \}\)/.test(hook)
+    && /if \(!db \|\| gate !== 'open'\) return;\s*return onSnapshot\(doc\(db, 'memberMailCaps'/.test(hook), 'the count is read live, for the office only');
+  assert(/const left = gate === 'open' && got\?\.day === day \? got\.left : null;/.test(hook), 'only this day\'s count is shown: yesterday\'s never gates a send');
+  assert(/useState\(\(\) => mailCapDay\(Date\.now\(\)\)\)/.test(hook) && /const toToday = \(\) => setDay\(mailCapDay\(Date\.now\(\)\)\);/.test(hook)
+    && /setTimeout\(toToday, DAY_MS - \(Date\.now\(\) % DAY_MS\) \+ 1000\)/.test(hook),
+    'at UTC midnight the screen moves to the new day\'s count');
+  assert(/document\.addEventListener\('visibilitychange', toToday\)/.test(hook) && /document\.removeEventListener\('visibilitychange', toToday\)/.test(hook),
+    'a tab that comes back reads today\'s count, not the day its timer froze on');
+  assert(/\{left !== null && <><strong>\{left\} of \{DAILY_MAIL_CAP\} left today\.<\/strong> <\/>\}/.test(view), 'Write says "N of 175 left today"');
+  assert(/const tooMany = picked && left !== null && reach\.send > left;/.test(view) && /reach\.send > 0 && !tooMany;/.test(view)
+    && /\{tooMany && <p role="alert"/.test(view), 'Send is off, with the reason, for a message that needs more than are left');
+  // The read is AISO's alone, owner or director (Admin on AISO) only, and nobody writes it.
+  const aiso = src('../../../firestore.aiso.rules'), school = src('../../../firestore.rules');
+  assert((aiso.match(/match \/memberMailCaps\//g) ?? []).length === 1
+    && /match \/memberMailCaps\/\{day\} {2}\{ allow read: if isStaff\(\); allow write: if false; \}/.test(aiso) && !/memberMailCaps/.test(school),
+    'the day\'s count: an owner or director (Admin on AISO) read in AISO\'s rules, none in the school\'s');
+}
+
 // A send that waited on this device and is refused later is heard, not lost.
 {
   const late: string[] = [];
@@ -106,11 +133,35 @@ assert(/if \(hasTaxId\(note\)\)/.test(src('../requests/MemberRequestsView.tsx'))
 }
 
 // An answered request is a record: neither the rules nor the hook delete one.
+// While it waits, the office may remove it and the player may withdraw their own.
 {
   const rules = src('../../../firestore.rules');
   const block = rules.slice(rules.indexOf('match /memberRequests/{doc}'), rules.indexOf('function memberRequestOk'));
-  assert(/allow delete: if isStaff\(\) && resource\.data\.status == 'pending';/.test(block), 'the rules delete only a waiting request');
-  assert(/async function remove\(r: MemberRequest\) \{\s*if \(r\.status !== 'pending'\) return;/.test(src('../hooks/useMemberRequests.ts')), 'the hook deletes only a waiting request');
+  assert((block.match(/allow delete/g) ?? []).length === 1
+    && /allow delete: if resource\.data\.status == 'pending' && \(isStaff\(\) \|\| isMemberOf\(resource\.data\.personnelId\)\);/.test(block),
+    'the rules delete only a waiting request: the office\'s, or the player\'s own');
+  const hook = src('../hooks/useMemberRequests.ts');
+  assert(/async function remove\(r: MemberRequest\) \{\s*if \(r\.status !== 'pending'\) return;/.test(hook), 'the hook deletes only a waiting request');
+  assert(/async function withdraw\(r: MemberRequest, [^{]*\): Promise<SendResult> \{\s*if \(r\.status !== 'pending'\) return 'refused';/.test(hook), 'a player withdraws only a waiting request');
+  const page = src('../member/MemberRequests.tsx');
+  assert(/\{r\.status === 'pending' && !preview && \(\s*<button [^>]*onClick=\{\(\) => void takeBack\(r\)\}>Withdraw<\/button>/.test(page)
+    && /if \(!window\.confirm\(`Withdraw your request/.test(page), 'Withdraw shows on a waiting request only, never in the Player view, and asks first');
+  assert(/if \(askedAlready\(requests, kind, chosen\.id\)\) \{ setSent\(kind === 'timeOff' \? 'dupCall' : 'dupPiece'\); return; \}/.test(page),
+    'a second request for what already waits is refused before it is sent');
+}
+{
+  const asks = [
+    { kind: 'timeOff', status: 'pending', eventId: 'e1' },
+    { kind: 'timeOff', status: 'declined', eventId: 'e2' },
+    { kind: 'part', status: 'pending', pieceId: 'p1' },
+  ];
+  assert(askedAlready(asks, 'timeOff', 'e1') && askedAlready(asks, 'part', 'p1'), 'a request still waiting for the same call or piece is a second ask');
+  assert(!askedAlready(asks, 'timeOff', 'e2') && !askedAlready(asks, 'timeOff', 'e3') && !askedAlready(asks, 'part', 'e1') && !askedAlready(asks, 'timeOff', 'p1'),
+    'an answered request, another call, or the other kind is not');
+  assert(lapsedWord(null, false) === 'No answer (the call was cancelled)' && lapsedWord({ status: 'Cancelled' }, false) === 'No answer (the call was cancelled)',
+    'a waiting request on a call that is gone or cancelled says so');
+  assert(lapsedWord({ status: 'Scheduled' }, true) === 'No answer (the call is over)' && lapsedWord({}, false) === '',
+    'one on a call that is over says so; one on a call still to come stays Waiting');
 }
 
 // Answering a request stays ONE batch: the answer, the Excused mark and the thread line.

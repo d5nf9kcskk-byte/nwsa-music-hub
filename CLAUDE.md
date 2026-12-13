@@ -304,6 +304,20 @@ Upgrading the SDK does not remove the need: no Firestore release through
   reader both feeds use, same UIDs. The director had subscribed to My calendar
   in Fantastical and the bookings lived only in the separate appointments
   calendar nobody knew to add. Pinned in `staffFeed.selfcheck.ts`.
+- **The token feeds cache their body for 20 minutes** (#feed-cache, Dec
+  2026). Calendar apps poll `lessonsFeed`, `staffFeed` and
+  `appointmentsFeed` around the clock, and rebuilding on every poll cost
+  about 1.1 million Firestore reads a day. `serveFeed()` in
+  `functions/src/feedCache.ts` reads the token doc and compares it on EVERY
+  request, and only then serves a body built on this instance in the last
+  `FEED_TTL_MS` (20 minutes; staffFeed `STAFF_FEED_TTL_MS`, 60), keyed per feed and per email. So a wrong token never gets a
+  cached body, a reset token revokes the old one on the next request, and a
+  refusal is never cached (still `no-store`; success is
+  `private, max-age=900`). The builds read only the `studentsPublic` and
+  `repertoire` docs they name (`docsById`), never the whole collections.
+  `feedCache.selfcheck.ts` pins it. The events window is still read whole per
+  build; narrowing it by ensemble cannot be exact, since a school-wide event
+  may have no `ensembleIds` field at all.
 - **One-off meetings ride on `extraEventIds`** (#my-calendar-extras, Oct
   2026): the Schedule card's "+ My calendar" adds ONE event id to the
   person's OWN `directors` doc (self-update `hasOnly` list), and `staffFeed`
@@ -781,6 +795,20 @@ reader, pinned by `partBooks.selfcheck.ts` in the self-checks.
   book is that chair's doubling ("Flute 2 (Clarinet)" is the 2nd flute's), on
   an unnumbered one what else plays it. Pinned both ways in
   `memberView.selfcheck.ts` and `partForInstrument.selfcheck.ts`.
+- **AISO also reads short names** (#332, Dec 2026). `SHORT` in
+  `src/shared/memberView.ts`. A full stop parts two names except after a kind
+  word (`KIND`: piccolo, alto, tenor, english, bass, baritone, soprano, snare
+  and their short forms), where it joins, so "Tbn. Tuba" reaches both players
+  and "Picc. Tpt." only the piccolo trumpet. `LETTERS` reads E.H., S.D. and
+  B.D.; any other single letter and full stop ("B. Cl.") names nothing.
+  `kindAfterRe()` reads "Cl. Bass" as a bass clarinet when the kind ends the
+  name; it is built from `SHORT` on first use, never at module load, because a
+  module-level `new RegExp` stays in the school's bundle and moves its hash.
+  No lookbehind in `readLabel` (iOS before 16.4 cannot parse it). Every
+  `<kind> saxophone` is its own instrument (`<kind>saxo`); "Sax" alone reaches
+  every saxophonist; "Bar" is a baritone only before a sax. Never add any of
+  this to `namesInstrument`. Pinned in `memberView.selfcheck.ts` and
+  `ingest-bottega-set.mjs --selfcheck`.
 - **Only a performer is offered their own book.** The concert card on a
   student's schedule already lists only what they play (#student-repertoire),
   so an audience-only concert shows no book link at all; the event page offers
@@ -1870,7 +1898,11 @@ link itself is steps 3 and 4 below; step 5 is not built.
   change run `node scripts/gate-rules.mjs`, or AISO deploys the old rules.
   The sheet-link help names the account to share the sheet with from org
   config `sheetShareWith` (AISO: its functions runtime account), with a Copy
-  button. Pinned in `concertRoster.selfcheck.ts`.
+  button. Pinned in `concertRoster.selfcheck.ts`. The sheet link's Open sheet
+  button (#334) opens
+  `docs.google.com/spreadsheets/d/<spreadsheetId>/edit#gid=<sheetId>` from the
+  `sheetLinks` doc, in a new tab with `rel="noopener noreferrer"`, beside
+  Change tab and Unlink (office only). Pinned in `concertRoster.selfcheck.ts`.
 - **Step 4, two-way: one document shown two ways** (Nov 2026, Grant: "all
   things, and immediately"). `planSheetSync()` is a THREE-WAY comparison per
   cell: the sheet, the Hub, and `base` (what both held after the last pass,
@@ -2162,6 +2194,17 @@ link itself is steps 3 and 4 below; step 5 is not built.
   `functions/src/memberMail.ts`): all contracted players, the section by
   name, or the call by `contractLabel()`. None on a message to one player.
   Never merged. Pinned in `memberMail.selfcheck.ts`.
+- **The mail count** (#332). Write to players shows "N of 175 left today".
+  `useMailLeft()` in `src/director/office/useOffice.ts` reads
+  `memberMailCaps/<UTC day>` live and moves to the new day at UTC midnight and
+  when the tab comes back into view; `mailCapDay()` (equal to the function's
+  `capDay`) and `mailLeft()` are in `officeCore.ts`. Send stays off when a
+  message needs more emails than are left, and stays allowed while the count
+  is unknown (the function refuses over the cap). The read is AISO only
+  (`scripts/gate-rules.mjs` substitution 9), owner or director (Admin on
+  AISO), with no client write; the school's rules have no `memberMailCaps`
+  clause. Pinned in `officeCore.selfcheck.ts` and
+  `messages-rules.emulator-check.mjs`.
 - **Office threads.** ONE `threads/<personnelId>` per player, shared by all
   Owner/Directors (the Requests pattern: one inbox, not one per staff
   member). A player reads and writes only their own (`isMemberOf(pid)`: their
@@ -2246,7 +2289,7 @@ link itself is steps 3 and 4 below; step 5 is not built.
   add a `useState` there: either changes the school's compiled function and
   moves the `[sw-precache]` hash. A personnel-only UI state that needs no new
   hook can use a native `<details>` plus a sibling rule in
-  `personnelLook.css` (Repertoire's "Add a link", #317).
+  `personnelLook.css`.
 - **Contract emails** (#contract-mail, Dec 2026). `memberContractMail`
   (`contracts/{id}` onWrite) emails the player when a contract becomes Sent
   ("ready"), when a Sent contract changes in a field the player's page shows

@@ -150,5 +150,14 @@ export function useMyRequests(personnelId: string, personnelName: string) {
     if (!db) return 'failed';
     return sendOutcome(addDoc(collection(db, 'memberRequests'), row), 'Request', onLate);
   }
-  return { requests, send };
+
+  /** Withdraw my own request while nobody has answered it. An answered one
+   *  stays: the rules refuse its delete, as they refuse the office's. */
+  async function withdraw(r: MemberRequest, onLate?: (r: 'refused' | 'failed') => void): Promise<SendResult> {
+    if (r.status !== 'pending') return 'refused';
+    if (fixtures) { fxSet(list => list.filter(x => x.id !== r.id)); return 'sent'; }
+    if (!db) return 'failed';
+    return sendOutcome(deleteDoc(doc(db, 'memberRequests', r.id)), 'Request withdrawal', onLate);
+  }
+  return { requests, send, withdraw };
 }

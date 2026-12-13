@@ -11,7 +11,8 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Hub2Look } from '../org/types';
-import { HUB2_ATTR, HUB2_SCOPE, hub2TokenCss } from './hub2Tokens';
+import { HUB2_ATTR, HUB2_SCOPE, hub2TokenCss, solidFloats } from './hub2Tokens';
+import { focusAfterForming } from './hub2Dissolve';
 
 const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
 let glassClasses = 0;
@@ -173,15 +174,28 @@ for (const f of stock.filter(f => /\/src\/(public|shared)\//.test(f))) {
 }
 assert.ok(fills >= 32, `only ${fills} white-on-accent fills found — the scan is broken`);
 
-// 4. Fonts: latin subsets only, the first family of every configured stack is
-//    one hub2Fonts.ts loads, and the files stay out of the precache.
+// 4. Fonts: latin subsets only, each with its latin-ext twin (a Czech or
+//    Polish letter set in the same font), the first family of every
+//    configured stack is one hub2Fonts.ts loads, and the files stay out of
+//    the precache.
 const fontImports = [...read('./hub2Fonts.ts').matchAll(/^import '@fontsource\/([a-z-]+)\/([a-z0-9-]+)\.css';$/gm)];
 assert.ok(fontImports.length > 0, 'hub2Fonts.ts imports no fonts');
-for (const [, , file] of fontImports) assert.match(file, /^latin-\d{3}$/, `font file ${file}: latin subset, normal style only`);
+for (const [, , file] of fontImports) assert.match(file, /^latin-(ext-)?\d{3}$/, `font file ${file}: latin or latin-ext subset, normal style only`);
+const fontFiles = new Set(fontImports.map(m => `${m[1]}/${m[2]}`));
+for (const f of fontFiles) {
+  if (f.includes('/latin-ext-')) assert.ok(fontFiles.has(f.replace('/latin-ext-', '/latin-')), `${f} has no latin file beside it`);
+  else assert.ok(fontFiles.has(f.replace('/latin-', '/latin-ext-')), `${f} has no latin-ext twin, so a name like Dvořák borrows a letter from another font`);
+}
 const loaded = new Set(fontImports.map(m => m[1]));
 const vite = read('../../vite.config.ts');
 assert.ok(vite.includes("...(ORG.hub2?.forEveryone === true ? [] : ['assets/*.woff2'])"),
   'vite.config.ts must keep the preview fonts out of the precache, and precache them once the look is on for everyone');
+assert.ok(vite.includes("'assets/*-latin-ext-*.woff2',"), 'vite.config.ts must keep the latin-ext fonts out of the precache for every org');
+// `/director` (AISO's Home Screen address, and staff bookmarks at the school)
+// is a real page: the build copies index.html there, byte for byte, and keeps
+// the copy out of the precache so the SW manifest does not grow a duplicate.
+assert.ok(/copyFileSync\(indexPath, resolve\(ROOT, 'dist', 'director', 'index\.html'\)\)/.test(vite)
+  && vite.includes("'director/index.html',"), 'vite.config.ts must copy index.html to director/index.html and keep that copy out of the precache');
 assert.match(vite, /runtimeCaching:[\s\S]*sameOrigin && [^\n]*woff2/, 'the preview fonts must be runtime-cached, same-origin only');
 assert.ok(!strip(read('../main.tsx')).includes('hub2Fonts'), 'main.tsx must not load the fonts eagerly');
 assert.ok(previewSrc.includes("import('./hub2Fonts')"), 'the fonts load by dynamic import only');
@@ -192,7 +206,12 @@ let checked = 0;
 for (const file of readdirSync(new URL('../../config/orgs/', import.meta.url))) {
   const look: Hub2Look | undefined = JSON.parse(read(`../../config/orgs/${file}`)).hub2;
   if (!look) continue;
-  const out = hub2TokenCss(look);
+  // The tokens, then (only for an org whose panels do not blur) the solid
+  // floating panels. The token checks read the tokens alone.
+  const all = hub2TokenCss(look);
+  const floats = solidFloats(look);
+  assert.ok(all.endsWith(floats), `${file}: the solid floating panels come after the tokens`);
+  const out = all.slice(0, all.length - floats.length);
   for (const sel of Object.values(HUB2_SCOPE)) assert.ok(out.includes(sel), `${file}: tokens miss ${sel}`);
   for (const v of [...Object.values(look.light), ...Object.values(look.dark)]) assert.ok(out.includes(`:${v};`), `${file}: ${v} not emitted`);
   for (const [, body] of out.matchAll(/\{([^}]*)\}/g)) {
@@ -200,6 +219,18 @@ for (const file of readdirSync(new URL('../../config/orgs/', import.meta.url))) 
       assert.ok(decl.startsWith('--hub2-'), `${file}: tokens emitted ${decl}, which is not a --hub2-* property`);
     }
   }
+  // A panel that floats over text gets a solid surface exactly when panels
+  // do not blur (panelBlur 0px), and never under a look whose panels blur.
+  // The rules do not exist at all where panels blur (the school), so nothing
+  // of its glass can change; hub2Glass.css carries no copy of them.
+  const solid = !!look.glass && parseFloat(look.glass.panelBlur) === 0;
+  assert.equal(floats, solid
+    ? '@media screen{'
+      + ':root[data-hub2="on"] :is(.pub-fm-panel,.pub-xfer-panel,.pub-confirm-card){background-color:var(--hub2-surface);}'
+      + ':root[data-hub2="on"] .dir-app :is(.dir-fm-panel,.dir-page-actions){background-color:var(--hub2-surface);}'
+      + '}'
+    : '', `${file}: filter menus, sheets and the sticky form footer are solid when, and only when, panelBlur is 0 (it is ${look.glass?.panelBlur})`);
+  assert.ok(!/fm-panel|page-actions|xfer-panel/.test(out), `${file}: the token block names no panel`);
   for (const [name, stack] of Object.entries(look.fonts)) {
     const first = stack.split(',')[0].trim().replace(/^'|'$/g, '');
     const slug = first.toLowerCase().replace(/\s+/g, '-');
@@ -486,7 +517,45 @@ let ambientLoops = 0;
     `${MOVER}: taps on the page wait while a drawer forms (a capture listener on window)`);
   assert.ok(/hiding\.add\(live\)/.test(mover) && /hiding\.delete\(live\)/.test(mover) && /hiding\.delete\(gone\)/.test(mover),
     `${MOVER}: a drawer blocks the page only while it forms`);
-  assert.match(mover, /querySelector<HTMLElement>\('\[data-autofocus\]'\)\?\.focus\(/, `${MOVER}: once a drawer shows, its data-autofocus control takes the focus that could not land while it was hidden`);
+  assert.match(mover, /\(focusAfterForming\(live, document\.activeElement, document\.body\) as HTMLElement \| null\)\?\.focus\(\{ preventScroll: true \}\)/,
+    `${MOVER}: once a drawer shows, focusAfterForming decides where the focus that could not land goes`);
+  {
+    // Fake elements: just enough of matches / querySelector / isConnected.
+    type Fake = { name: string; sel: string[]; kids: Fake[]; isConnected: boolean };
+    const el = (name: string, sel: string[], kids: Fake[] = []): Fake => ({ name, sel, kids, isConnected: true });
+    const find = (f: Fake, q: string): Fake | null => {
+      for (const k of f.kids) { if (k.sel.includes(q)) return k; const d = find(k, q); if (d) return d; }
+      return null;
+    };
+    const root = (f: Fake) => ({ name: f.name, isConnected: f.isConnected, matches: (q: string) => f.sel.includes(q), querySelector: (q: string) => find(f, q) }) as unknown as Element;
+    const at = (f: Fake | null) => f as unknown as Element | null;
+    const body = el('body', []);
+    const input = el('input', ['[data-autofocus]']);
+    const panel = el('panel', ['[tabindex="-1"]'], [el('title', [])]);
+    const withAuto = el('overlay', [], [el('panel2', ['[tabindex="-1"]'], [input])]);
+    const outerPanel = el('drawer', ['[tabindex="-1"]'], [el('x', [])]);
+    const onlyPanel = el('overlay', [], [panel]);
+    const pick = (f: Fake, active: Fake | null) => (focusAfterForming(root(f), at(active), at(body)) as unknown as Fake | null)?.name ?? null;
+    assert.equal(pick(withAuto, body), 'input', 'focus on the page: the data-autofocus control takes it');
+    assert.equal(pick(onlyPanel, body), 'panel', 'no data-autofocus: the focusable panel inside the drawer takes it');
+    assert.equal(pick(outerPanel, null), 'drawer', 'focus nowhere: a drawer that is itself the panel takes it');
+    assert.equal(pick(withAuto, el('field', [])), null, 'a control the person is in keeps the focus');
+    assert.equal(pick(onlyPanel, input), null, 'focus already inside the drawer stays where it is');
+    assert.equal(pick({ ...onlyPanel, isConnected: false }, body), null, 'a drawer already closed takes nothing');
+    assert.equal(pick(el('overlay', [], [el('plain', [])]), body), null, 'nothing focusable: focus is left alone');
+    // A dialog panel is preferred over any other tabindex="-1" element, so
+    // focus never lands on a wrapper; only a drawer with no dialog falls back.
+    const D = ['[role="dialog"]', '[tabindex="-1"]', '[role="dialog"][tabindex="-1"]'];
+    const wrapperFirst = el('overlay', [], [el('wrapper', ['[tabindex="-1"]']), el('dialog', D, [el('inner', ['[tabindex="-1"]'])])]);
+    assert.equal(pick(wrapperFirst, body), 'dialog', 'a wrapper ahead of the dialog does not take the focus');
+    assert.equal(pick(el('dialog', D, [el('inner', ['[tabindex="-1"]'])]), body), 'dialog', 'a drawer that is itself the dialog takes it, not its inner wrapper');
+    assert.equal(pick(el('overlay', [], [el('dialog', ['[role="dialog"]'], [el('inner', ['[tabindex="-1"]'])])]), body), null,
+      'a dialog that cannot take focus leaves it alone rather than send it to an inner wrapper');
+    assert.equal(pick(el('overlay', [], [el('dialog', D, [input])]), body), 'input', 'data-autofocus still comes first');
+  }
+  // Import Calendar's drawer is a dialog like every other one.
+  assert.match(read('../director/schedule/IcsImport.tsx'), /<div className="dir-drawer" ref=\{panelRef\} tabIndex=\{-1\} role="dialog"/,
+    'IcsImport.tsx: the Import Calendar drawer is a focusable dialog');
   assert.match(mover, /export function useDissolvedState</, `${MOVER}: in-place page swaps change through useDissolvedState`);
   const glassSrc = strip(read('./hub2Glass.css'));
   assert.match(glassSrc, /\[data-hub2-dissolve\] :is\(\.pub-content, \.dir-content\):not\(\.hub2-ghost\) \{\s*visibility: hidden;\s*\}/,
@@ -659,6 +728,25 @@ let glassRules = 0;
   // this and an update toast lands on top of the tab bar.
   assert.match(glassCss, /--nwsa-bottom-chrome: \d+px/,
     'hub2Glass.css: a floating tab bar has to re-state --nwsa-bottom-chrome');
+  // The notice sits at the foot only where nothing is docked there: a tab
+  // bar lifts it (stock and floating), and so does every staff shell, whose
+  // save tray and + button live at the foot at every width. The player page
+  // has neither.
+  {
+    const baseCss = read('../base.css');
+    assert.match(baseCss, /--nwsa-bottom-chrome: 12px;/, 'base.css: with nothing docked, the notice sits at the foot');
+    assert.match(baseCss, /@media \(max-width: 1023\.98px\) \{\s*:root:has\(\.pub-tabbar\) \{ --nwsa-bottom-chrome: 76px; \}/,
+      'base.css: the public tab bar lifts the notice');
+    assert.match(baseCss, /\n:root:has\(\.dir-app:not\(\.dir-member\)\) \{ --nwsa-bottom-chrome: 76px; \}/,
+      'base.css: every staff shell lifts the notice above its save tray and + button, at every width');
+    assert.match(glassCss, /:root\[data-hub2="on"\]:has\(\.pub-tabbar\) \{ --nwsa-bottom-chrome: 88px; \}/,
+      'hub2Glass.css: the floating tab bar lifts the notice only while it shows');
+    assert.ok(!/:root\[data-hub2="on"\] \{ --nwsa-bottom-chrome/.test(glassCss),
+      'hub2Glass.css: the look does not lift the notice where no tab bar shows');
+    const tray = read('../director/components/writeTray.css');
+    assert.match(tray, /\.dir-tray \{\s*position: fixed;[^}]*bottom: calc\(14px \+ env\(safe-area-inset-bottom\)\)/,
+      'writeTray.css: the save tray sits under the 76px the staff shells reserve');
+  }
   // And a pane never takes `position` off a bar. This file is the last sheet
   // in, so one blanket `position: relative` on the pane hosts dropped the
   // event action bar out of fixed positioning and into the middle of the
@@ -826,6 +914,23 @@ let glassRules = 0;
   assert.deepEqual([...stripeSet].sort(), [...dissolved].sort(),
     'hub2Glass.css: the --glass-stripe classes and the border-left-color:transparent '
     + 'classes must be the same set, or a stripe stays hard or a block loses its shadow');
+}
+
+// 8. A staff drawer never starts under the chrome (every org, look on or off).
+// On a phone the sheet is capped below the 96px header; from 1024px the
+// right-hand pane starts below the black Director Panel bar, whose height is
+// pinned by its line-height so --dir-bar-h can name it.
+{
+  const dirCss = read('../director/director.css');
+  const shellCss = read('../director/dirShell.css');
+  const dirUi = read('../director/uiUpdates.css');
+  assert.match(dirCss, /@media \(max-width: 1023\.98px\) and \(min-height: 501px\) \{\s*\.dir-drawer \{\s*max-height: calc\(min\([^;]*100dvh - 104px - env\(safe-area-inset-top\)\)/,
+    'director.css: a phone drawer must stop below the staff header (100dvh - 104px)');
+  assert.match(shellCss, /\.dir-app:has\(> \.dir-panel-banner\) \{ --dir-bar-h: calc\(31px \+ env\(safe-area-inset-top\)\); \}/,
+    'dirShell.css: the black bar must set --dir-bar-h');
+  assert.match(shellCss, /\.dir-drawer-overlay:not\(\.dir-drawer-full\) \{\s*top: calc\(var\(--vv-top, 0px\) \+ var\(--dir-bar-h, 0px\)\)/,
+    'dirShell.css: the wide drawer pane must start below the black bar');
+  assert.match(dirUi, /\.dir-panel-banner \{[^}]*line-height: 15px/, 'uiUpdates.css: the black bar keeps a 15px line-height, so it is 31px tall');
 }
 
 console.log(`hub2 self-check OK (${checked} org${checked === 1 ? '' : 's'}, ${fontImports.length} font files, ${pubSelectors.length} public rules, ${fills} accent fills covered, ${ambientLoops} ambient loops and no other motion, ${partsChecked} parts themed, ${glassRules} glass rules, ${glassClasses} glass classes rendered)`);

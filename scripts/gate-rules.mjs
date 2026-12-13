@@ -167,6 +167,15 @@ const firestoreRoles = [
     match /pushSubscriptions/{subId} {
       allow read: if false;
       allow create: if pushMemberSub(subId) || pushStaffSub(subId) || pushFamilySub(subId);`, 1],
+  // 9. the day's mail count (#messages): the owner or a director (Admin on AISO) reads it, so Write
+  //    to players says how many emails are left today. A number and a date;
+  //    only the functions write it. AISO only: the school sends no player mail.
+  [`    match /mail/{doc}            { allow read, write: if false; }
+`, `    match /mail/{doc}            { allow read, write: if false; }
+    // AISO only (#messages; added by scripts/gate-rules.mjs): the day's ONE
+    // mail count, memberMailCaps/<UTC day> (functions/src/memberMail.ts).
+    match /memberMailCaps/{day}  { allow read: if isStaff(); allow write: if false; }
+`, 1],
 ];
 function aisoRoles(s) {
   for (const [from, to, n] of firestoreRoles) {
@@ -224,6 +233,14 @@ const storageRoles = [
         && firestore.get(/databases/(default)/documents/personnel/$(pid)).data.get('status', '') != 'Inactive';
     }
 `, 1],
+  // (#members-gate) The school takes exam videos, and the pieces of a large
+  // one, with no sign-in. The orchestra has no coursework: nobody uploads to
+  // either path here. A sign-in test cannot be added instead: these rules
+  // already read the two Firestore documents a Storage rule may read.
+  [`      allow create: if firestore.exists(/databases/(default)/documents/assignments/$(assignmentId))`,
+   `      // AISO (#members-gate; added by scripts/gate-rules.mjs): no uploads here.
+      allow create: if false
+        && firestore.exists(/databases/(default)/documents/assignments/$(assignmentId))`, 2],
 ];
 function aisoStorageRoles(s) {
   for (const [from, to, n] of storageRoles) {

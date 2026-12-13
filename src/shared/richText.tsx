@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { linkify } from '../director/components/Linkify';
-import { parseRichText, type RichSegment } from './richTextParse';
+import { opensInNewTab, parseRichText, type RichSegment } from './richTextParse';
 import './richText.css';
 
 /**
@@ -19,11 +19,9 @@ import './richText.css';
  */
 function linkTo(href: string, body: ReactNode): ReactNode {
   if (href.startsWith('/')) return <Link to={href} className="auto-link rt-link">{body}</Link>;
-  return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="auto-link rt-link">
-      {body}
-    </a>
-  );
+  return opensInNewTab(href)
+    ? <a href={href} target="_blank" rel="noopener noreferrer" className="auto-link rt-link">{body}</a>
+    : <a href={href} className="auto-link rt-link">{body}</a>;
 }
 
 function markUp(seg: RichSegment, key: number): ReactNode {

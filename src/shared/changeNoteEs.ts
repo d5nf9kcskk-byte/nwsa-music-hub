@@ -53,6 +53,18 @@ export function changeNoteFor(e: HasChangeNote, lang: string): string | undefine
 }
 
 /**
+ * The note to print BESIDE a status that is already on screen. A cancel
+ * writes the bare word "Cancelled" as its note (a phone alert needs a
+ * non-blank one), so a row that already says Cancelled would say it twice:
+ * that note prints nothing. Any other note, the reason for a cancel
+ * included, prints as `changeNoteFor` gives it. The stored note is untouched.
+ */
+export function changeNoteBesideStatus(e: HasChangeNote & { status?: string }, lang: string): string | undefined {
+  if (e.status === 'Cancelled' && /^cancell?ed\.?$/i.test(clean(e.changeNote))) return undefined;
+  return changeNoteFor(e, lang);
+}
+
+/**
  * Make an event write safe for the Spanish note. `before` is the event as it
  * stands (undefined when the caller cannot see it; then any English change
  * clears the Spanish, since there is no way to tell whether one exists).
