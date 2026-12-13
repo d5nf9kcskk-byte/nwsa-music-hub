@@ -1995,6 +1995,76 @@ link itself is steps 3 and 4 below; step 5 is not built.
   status, through `payState()`, the one total test. Pinned by
   `contractSheet.selfcheck.tsx`, `playerPage.selfcheck.ts`,
   `sheetPlan.selfcheck.ts` §7b and the sheet-push emulator proof 6b.
+- **A contract moves one way** (#contract-steps, Dec 2026). `contractStepOk()`,
+  declared inside `match /contracts`, is the one answer, in two parts:
+  `contractStampsOk()` (Draft to Sent carries `sentAt` number and `sentBy`
+  text up to 254; a void carries `voidedAt`/`voidedBy` the same; no other step
+  writes either pair) and `contractMoveOk()` (born Draft or Sent with no step
+  records; Sent never back to Draft, so never deletable; Signed only with
+  `signature`, `signedAt` and `recordedBy` equal to the signer-in's own
+  address; Countersigned never back, `countersignedBy`/`At` written once; Void
+  from any state, then note only). The hooks stamp `createdBy`,
+  `sentAt`/`sentBy`, `recordedBy`, `voidedAt`/`voidedBy` (personnel builds
+  only, in ternaries); History and the contract sheet read them. A new
+  contract key goes in `contractShapeOk()` AND, if a step writes it,
+  `contractStepOk()`. `mailQuietAt` is free on Draft and Sent (a quiet void
+  carries its stamp) and refused on Signed, Countersigned and Void, because
+  their `changed.hasOnly` lists leave it out. Mark sent's batch in
+  `PersonnelManager.tsx` stamps a Draft it sends. A contract write the rules
+  refuse says "reload", never Retry (`trackWrite(..., REFUSED_RELOADS)` in
+  `useContracts.ts`, and Mark sent's `trackWrite(..., true)`, pinned in
+  `contractMoney.selfcheck.ts`). Pinned in `personnel-rules.emulator-check.mjs`
+  and `aiso-roles.emulator-check.mjs`.
+- **A payment needs a signed contract, in the rules too.** Payment create and
+  update `get` the contract and require Signed or Countersigned; delete does
+  not, so taking a payment back always works. $0.01 to $100,000, and `paidOn`
+  passes `calendarDate()` (declared inside `match /payments`) and `paidOnOk()`
+  (screen); `contractMoney.selfcheck.ts` checks the two agree on every day of
+  two years.
+- **Log entries are bounded, and the writers clip** (the bounds are written
+  out in each rule; `clipLogText()` in `src/director/logText.ts`):
+  `loginEvents.name` and `activityLog.name` 300, `activityLog.action` 1 to
+  100, `activityLog.detail` 500. The activity rule picks ONE test by the
+  claimed role (`member` asks `isMember()`; anything else must be one of
+  `isKnownRole()`'s five roles and asks `hasRole(<that label>)`): asking
+  several role helpers runs a player's write past the per-request expression
+  budget, and a refusal at the step limit fails
+  `member-sign-in.emulator-proof.mjs`. `staffToken.selfcheck.ts` keeps the
+  rule's five labels equal to `isKnownRole()`'s. Pinned in
+  `directorRoles.selfcheck.ts`, `members-gate.emulator-check.mjs` and
+  `staffToken.selfcheck.ts`.
+- **A new rules helper goes inside the match block that uses it.** The
+  database scope of `firestore.rules` is at the compiler's per-scope function
+  limit (the ASYO demo project refused it once), and the emulator does not
+  check that limit. `contractMoney.selfcheck.ts` keeps the contract and
+  payment helpers inside their blocks.
+- **A player may withdraw their own request while it waits** (#member-requests,
+  Dec 2026). `memberRequests` delete: `resource.data.status == 'pending' &&
+  (isStaff() || isMemberOf(resource.data.personnelId))`; an answered request
+  is still deleted by nobody. The page (`MemberRequests.tsx`) offers Withdraw
+  on a waiting request only, never in the Player view, and asks first;
+  `withdraw()` in `useMyRequests` refuses an answered one. A second request
+  for a call or piece with one waiting is refused on the page (`askedAlready()`
+  in `office/officeCore.ts`); there is no rules guard for it, on purpose (a
+  call-derived doc id would stop a re-ask after a No). A waiting time-off
+  request whose call is over or cancelled reads `lapsedWord()`, decided by
+  reading that one call. Pinned in `officeCore.selfcheck.ts` and
+  `messages-rules.emulator-check.mjs`.
+- **A contract's `baseRateCents` is never below zero**, in `contractShapeOk()`
+  and in the contract form. Pinned in `contractMoney.selfcheck.ts` and
+  `personnel-rules.emulator-check.mjs`.
+- **Invite is `inviteMember()` in `src/director/hooks/memberInvite.ts`**, which
+  imports only `firebase/firestore` so `member-sign-in.emulator-proof.mjs` runs
+  it against the real rules. Change Invite there, not in `useMemberEntries`. A
+  non-Owner's one-address lookup (`where(documentId(), '==', email)` over
+  member entries) is REFUSED, not empty, when the address holds no member
+  entry, so `entryAt()` reads that refusal as "no entry"; the rules still
+  judge the write. Pinned in `passwordSetup.selfcheck.ts` and the proof.
+- **AISO takes no coursework uploads** (`submissions/`, `submissions-parts/`):
+  gate-rules storage substitution makes both creates `if false`. A Storage
+  rule cannot add a sign-in test there (two-document limit). The upload code
+  never ships on a personnel site (`csp.selfcheck.mjs`). Pinned in
+  `members-gate.emulator-check.mjs`.
 - **A call that reaches no player says so** (#reach, Dec 2026).
   `contractReachNote()` / `serviceReachNote()` in `personnel/concertRoster.ts`
   ask `calledIds()` given the events, never a second answer, and both read a
@@ -3648,6 +3718,90 @@ reader, for the Edit Event form and the public event page alike; pinned by
   (`functions/src/equipmentTally.ts`, personnel builds only) write
   `equipment.tally` onto the event on every contract, player or event write.
   Counts only, never a name or a fee.
+
+## Fixes on both sites (Dec 2026, #shared-fixes)
+
+These change the school site and AISO alike, on purpose.
+
+- **Stored links render through `safeHref()`** on the public site, not only
+  on the way in. It allows web, `mailto:` (with a query), `tel:`, `sms:`,
+  `webcal://`, `/x`, `./x` and `#x`, and refuses `//`, `/\` and whitespace in
+  an in-app path. A stored link takes `href`, `target` and `rel` from
+  `linkAttrs()`, which opens only a web link in a new tab
+  (`opensInNewTab()`). `richText.selfcheck.ts` reads every `href={...}` under
+  `src/public`, allows `safeHref(...)`, `linkAttrs(...)` or a short list of
+  addresses the page builds itself, and fails a stored address forced into a
+  new tab.
+- **A drawer's focus under the look**: `focusAfterForming()` moves focus only
+  when it is on the body or nowhere: to the drawer's `data-autofocus`
+  control, else its `[role="dialog"][tabindex="-1"]` panel; only a drawer
+  with no dialog falls back to a `[tabindex="-1"]` element. Pinned in
+  `hub2.selfcheck.ts` §7.
+- **Drawers never start under the chrome**: a phone sheet is capped at
+  `100dvh - 104px`; at 1024px and up the pane starts at `--dir-bar-h` (the
+  black bar, a fixed 31px plus the notch). Pinned in `hub2.selfcheck.ts` §8.
+- **Solid floating panels** (`solidFloats()` in `hub2Tokens.ts`) are written
+  with the tokens only for an org whose `hub2.glass.panelBlur` is 0.
+  `hub2Glass.css` carries no copy, so an org whose panels blur cannot change.
+  Pinned in `hub2.selfcheck.ts` §5.
+- **`/director` is `dist/director/index.html`**, a byte copy of `index.html`
+  written by `org-statics`, in `globIgnores`. Pinned in `hub2.selfcheck.ts` §4.
+- **`changeNoteBesideStatus()`** is the reader where a note sits beside the
+  status; everywhere else stays `changeNoteFor()`. Google Calendar's notes use
+  `changeNoteFor(e, formatLang())` and are cut without splitting an emoji; the
+  .ics stays English (`calendarText.ts`).
+- **The update notice** has Later and Refresh, takes `ORG.hub2.dark` colours,
+  sits at `--nwsa-bottom-chrome` and at `--z-toast`, below the parts reader.
+  On personnel builds Refresh asks first while a dialog, drawer, editor page
+  or typed-in field is on screen. `--nwsa-bottom-chrome` is 12px where nothing
+  is docked, 76px under `:has(.pub-tabbar)` below 1024px (88px under the
+  look), 76px in every staff shell at every width
+  (`:has(.dir-app:not(.dir-member))`), and 12px on the player page.
+- **Imports**: `parseDelimited()` picks tab, `;` or `,` with `delimiterOf()`,
+  which reads the heading line only, counts outside quoted cells, and counts
+  every separator when that line has an odd number of quote marks. Every row
+  is numbered by its file line; messages use `cells.line`.
+- **Announcement edits online are checked or refused, never queued**
+  (`saveAnnouncementEdit()` in `hooks/announcementSave.ts`): the transaction
+  compares `updatedAt` with the copy the form opened on; a failure or no
+  answer within `CHECK_MS` (10 s) refuses with `CHECK_FAILED`, never followed
+  by a plain update. Only `navigator.onLine === false` saves the plain, queued
+  update. The form waits `CHECK_MS + 2500` for a checked edit, so it stays
+  open on a refusal.
+- **Sign-out** goes through `signOutSteps()` and reports each failed step by
+  cause (`signOutMessage()`); a kept copy only when removing it was tried and
+  failed.
+- **Today and now on the public calendar and a student's schedule** come from
+  `orgClock(ORG.timezone)` (`usePastDimming()` in `NowLine.tsx`) everywhere on
+  those pages, never the device clock.
+- **A print window that is blocked says so** (`print.blocked`) on every build,
+  and never prints the screen behind it.
+
+## Keyboard access and readable marks (Dec 2026, #keyboard-marks)
+
+- **Status marks are measured** (#status-marks):
+  `src/director/statusMarks.selfcheck.ts` reads `director.css`,
+  `uiUpdates.css` and `personnel/personnel.css` and requires every
+  `.dir-status-badge`, `.dir-event-status` and active roll button to clear
+  4.5:1 in light and dark. Amber and green fills take `--dir-mark-ink`; red,
+  teal and violet use the deeper `--dir-*-fill` tokens with white. A new mark
+  gets a pair there, or the check fails.
+- **A clickable row needs a keyboard way in** (#keyboard-rows): a `div` with
+  `onClick` gets a real `<button className="dir-open-title">` on its title,
+  whose click bubbles to the row. Never a component declared inside another
+  component (Schedule's `eventCard()` is a function for this reason): it
+  remounts on every render and drops focus.
+- **One Escape closes one overlay** (#overlay-stack): `useModalA11y` keeps a
+  module-level stack of open overlays; only the top one answers Escape and
+  traps Tab, and a key press one overlay answered is never taken by the one
+  under it. Pinned by `src/shared/useModalA11y.selfcheck.ts`. Open order
+  decides the top, so an overlay that mounts already holding an open child
+  would land under it; nothing opens that way today.
+- **Skip link** (#skip-link): `SkipToMain` (`src/shared/SkipToMain.tsx`,
+  styled in `base.css`) is the first child of every shell, outside its nav
+  (#one-nav), and points at that shell's `<main id="main" tabIndex={-1}>`.
+  One `id="main"` per page: the AISO player page has none because the Player
+  view nests it in the Admin Panel. A new shell gets both.
 
 ## What's New banner (auto)
 
