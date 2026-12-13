@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pin, Megaphone, ChevronDown, ChevronUp, Link2 as LinkIcon, Paperclip } from 'lucide-react';
+import { Pin, Megaphone, ChevronDown, ChevronUp, Paperclip } from 'lucide-react';
 import { Link } from 'react-router';
 import { ensembleColor, ensembleDisplayName } from '../../director/utils';
 import type { Announcement, Ensemble } from '../../director/types';
@@ -7,8 +7,14 @@ import { NotesText } from './NotesText';
 import { ClampedText } from '../../shared/ClampedText';
 import { tIn, useLang } from '../../shared/i18n';
 import { onStaffShell } from '../../shared/staffShell';
-import { fmtMonthDay } from '../../shared/dates';
+import { fmtPostedDate } from '../../shared/dates';
+import { linkAttrs } from '../../shared/richTextParse';
+import { LinkChips } from './LinkChips';
+import { useMinuteTick } from '../../director/hooks/useAnnouncements';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
+
+/** A post counts as new for this long after it went up. */
+const NEW_FOR_MS = 3 * 24 * 60 * 60 * 1000;
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx.
 declare const __ORG_PERSONNEL__: boolean;
@@ -41,6 +47,7 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
   const lang = onStaffShell() ? 'en' : deviceLang;
   const t = (key: string, params?: Record<string, string | number>) => tIn(lang, key, params);
   const [expanded, setExpanded] = useState(false);
+  const now = useMinuteTick();
   if (items.length === 0) return null;
   const hidden = collapseAfter != null && !expanded ? Math.max(0, items.length - collapseAfter) : 0;
   const shown = hidden ? items.slice(0, collapseAfter) : items;
@@ -56,6 +63,9 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
         // genuine non-image file gets the download row.
         const pictures = announcementPictures(a);
         const downloads = announcementDownloads(a);
+        // A scheduled post is "posted" when it published, not when drafted.
+        const posted = new Date(a.publishAt ?? a.createdAt);
+        const isNew = now - posted.getTime() < NEW_FOR_MS;
         return (
           // A personnel org's search lands on one post by this id (#player-search).
           <div key={a.id} {...(__ORG_PERSONNEL__ ? { id: `ann-${a.id}` } : {})} className={`pub-announce ${a.pinned ? 'pinned' : ''} ${a.priority === 'important' ? 'pub-announce-important' : ''} ${a.priority === 'urgent' ? 'pub-announce-urgent' : ''}`}>
@@ -64,6 +74,7 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
               <span className="pub-announce-title">{showTitle}</span>
               {a.priority === 'urgent' && <span className="pub-announce-priority urgent">🚨 {t('announce.urgent')}</span>}
               {a.priority === 'important' && <span className="pub-announce-priority important">{t('announce.important')}</span>}
+              {isNew && <span className="pub-announce-priority new">{t('announce.new')}</span>}
               {showEnsembleTag && ens && (
                 <Link to={`/ensemble/${ens.id}`} className="pub-announce-tag" style={{ background: ensembleColor(ens) }}>
                   {ensembleDisplayName(ens)}
@@ -82,7 +93,7 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
                   // Full size on the page, and the original a tap away — a
                   // flyer or a screenshot of audition times has to be
                   // readable on a phone without downloading anything.
-                  <a key={`${img.url}-${i}`} href={img.url} target="_blank" rel="noopener noreferrer" className="pub-announce-image-link">
+                  <a key={`${img.url}-${i}`} {...linkAttrs(img.url)} className="pub-announce-image-link">
                     <img src={img.url} alt={img.name} className="pub-announce-image" loading="lazy" />
                   </a>
                 ))}
@@ -91,7 +102,7 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
             {downloads.length ? (
               <div className="pub-announce-files">
                 {downloads.map((f, i) => (
-                  <a key={`${f.url}-${i}`} href={f.url} target="_blank" rel="noopener noreferrer" className="pub-announce-file">
+                  <a key={`${f.url}-${i}`} {...linkAttrs(f.url)} className="pub-announce-file">
                     <Paperclip size={12} />
                     <span className="pub-announce-file-name">{f.name}</span>
                     <span className="pub-announce-file-size">{fileSize(f.size)}</span>
@@ -99,22 +110,8 @@ export function PubAnnouncements({ items, ensembleMap, showEnsembleTag = true, t
                 ))}
               </div>
             ) : null}
-            {a.links?.length ? (
-              <div className="pub-announce-links">
-                {a.links.map((l, i) => (
-                  // In-app targets stay in the shell; anything external opens
-                  // in its own tab. Both were vetted by safeHref() on the way
-                  // in — see the link picker.
-                  l.url.startsWith('/')
-                    ? <Link key={`${l.url}-${i}`} to={l.url} className="pub-announce-link"><LinkIcon size={12} />{l.label}</Link>
-                    : <a key={`${l.url}-${i}`} href={l.url} target="_blank" rel="noopener noreferrer" className="pub-announce-link"><LinkIcon size={12} />{l.label}</a>
-                ))}
-              </div>
-            ) : null}
-            <div className="pub-announce-date">
-              {/* A scheduled post is "posted" when it published, not when drafted. */}
-              {fmtMonthDay(new Date(a.publishAt ?? a.createdAt))}
-            </div>
+            <LinkChips links={a.links} />
+            <div className="pub-announce-date">{fmtPostedDate(posted, new Date(now))}</div>
           </div>
         );
       })}

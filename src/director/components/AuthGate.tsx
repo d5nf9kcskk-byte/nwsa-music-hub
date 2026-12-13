@@ -7,7 +7,7 @@ import {
 } from 'firebase/auth';
 import type { User, UserCredential } from 'firebase/auth';
 import { doc, getDocFromServer, onSnapshot, updateDoc, waitForPendingWrites, terminate, clearIndexedDbPersistence } from 'firebase/firestore';
-import { forgetStaffDevice, markStaffDevice } from '../firestoreCache';
+import { forgetStaffDevice, markStaffDevice, signOutMessage, signOutSteps } from '../firestoreCache';
 import { clearParts, forgetMember, rememberMember, rememberedMember, removalConfirmed } from '../member/partStore';
 import { clearDrafts } from '../office/officeCore';
 import { Link } from 'react-router';
@@ -446,10 +446,12 @@ export function AuthGate({ children }: Props) {
   // must not survive a sign-out on a shared or lost device. Order matters:
   // wait (bounded) for queued writes like dead-zone roll marks to flush,
   // and if they can't (still offline), ASK before destroying them — the
-  // purge deletes the mutation queue along with the cache. The clear itself
-  // is best-effort (with the app open in another tab it throws
-  // failed-precondition), so the finally still hard-reloads: the db handle
-  // is dead after terminate(), and a fresh boot lands on the sign-in gate.
+  // purge deletes the mutation queue along with the cache. The browser can
+  // refuse the clear while another Hub tab holds the database, so it is
+  // tried once more and, if it still fails, the person is told: after
+  // sign-out this device boots memory-only, so nothing else would ever clear
+  // that copy. The finally still hard-reloads: the db handle is dead after
+  // terminate(), and a fresh boot lands on the sign-in gate.
   async function handleSignOut() {
     if (!auth) return;
     if (db) {
@@ -473,20 +475,21 @@ export function AuthGate({ children }: Props) {
       try { sessionStorage.removeItem(`nwsa.loginLogged.${directorEmailId(auth.currentUser?.email ?? '')}`); } catch { /* private mode */ }
     }
     clearCurrentDirector();
+    let problem: string | null = null;
     try {
       // A player's alerts go off while the Hub can still be reached: the
       // reload below would drop a delete still in flight (#player-push).
       // ponytail: with no signal it gives up after 4 s; the device keeps the
       // record's id, and the auth listener above deletes it on the next open.
-      if (offMemberAlerts) await Promise.race([offMemberAlerts(), new Promise(r => { setTimeout(r, 4000); })]);
-      await signOut(auth);
-      if (db) {
-        await terminate(db);
-        await clearIndexedDbPersistence(db);
-      }
-    } catch { /* best-effort — the reload below recovers regardless */ }
-    finally {
+      if (offMemberAlerts) await Promise.race([offMemberAlerts().catch(() => {}), new Promise(r => { setTimeout(r, 4000); })]);
+      const fs = db, a = auth;
+      problem = signOutMessage(await signOutSteps({
+        signOut: () => signOut(a),
+        fs: fs ? { terminate: () => terminate(fs), clear: () => clearIndexedDbPersistence(fs) } : undefined,
+      }));
+    } finally {
       forgetStaffDevice(); // a signed-out device is a public device again
+      if (problem) window.alert(problem);
       window.location.reload();
     }
   }

@@ -132,6 +132,39 @@ console.log('6. a personnel org is English only: no switch, and a stored ES is i
     /__ORG_PERSONNEL__ \? null : <LangToggle \/>/.test(layout) && (layout.match(/<LangToggle\b/g) ?? []).length === 1);
 }
 
+console.log('7. a post dated in another year says the year');
+{
+  const { fmtPostedDate } = await import('./dates');
+  loc.pathname = '/announcements';
+  const now = new Date(2026, 11, 11, 9);
+  check(`this year: "${fmtPostedDate(new Date(2026, 11, 6), now)}"`, fmtPostedDate(new Date(2026, 11, 6), now) === 'Dec 6');
+  check(`last year: "${fmtPostedDate(new Date(2025, 11, 6), now)}"`, fmtPostedDate(new Date(2025, 11, 6), now) === 'Dec 6, 2025');
+  check('a date string works the same', fmtPostedDate('2025-12-06', now) === 'Dec 6, 2025');
+}
+
+console.log('8. the NOW line reads the org clock, today and now alike');
+{
+  const { orgClock } = await import('./memberView');
+  // 10:39 PM on Dec 11 in Miami is 03:39 UTC on Dec 12: a phone set to UTC
+  // must still put the line among Dec 11's events, not under Dec 12's.
+  const at = new Date(Date.UTC(2026, 11, 12, 3, 39));
+  const c = orgClock('America/New_York', at);
+  check(`org clock at 03:39 UTC Dec 12 is "${c.today} ${c.now}" in New York`, c.today === '2026-12-11' && c.now === '22:39');
+  const line = readFileSync(new URL('../public/components/NowLine.tsx', import.meta.url), 'utf8');
+  check('usePastDimming takes today and now from orgClock(ORG.timezone)',
+    /const \{ today, now: nowHM \} = orgClock\(ORG\.timezone\);/.test(line) && !/todayStr\(|getHours\(/.test(line));
+  const cal = readFileSync(new URL('../public/PublicCalendar.tsx', import.meta.url), 'utf8');
+  check('the calendar list takes today from the same clock as the NOW line',
+    /const \{ today, nowHM, isPast \} = usePastDimming\(\);/.test(cal) && !/todayStr/.test(cal));
+  check('the NOW line sits above a heading that is not today, never under it',
+    /const nowAboveHead = i === nowIdx && showHeader && item\.date !== today;/.test(cal)
+    && /\{nowAboveHead && <NowLine \/>\}/.test(cal) && /\{i === nowIdx && !nowAboveHead && <NowLine \/>\}/.test(cal));
+  const sched = readFileSync(new URL('../public/PublicSchedule.tsx', import.meta.url), 'utf8');
+  check('a student\'s schedule reads today from the same clock everywhere, the NOW line included',
+    /const \{ today, nowHM, isPast \} = usePastDimming\(\);/.test(sched) && /const \{ today \} = usePastDimming\(\);/.test(sched)
+    && /nowLineIndex\(todayItems\.map\(x => x\.event\), today, nowHM\)/.test(sched) && !/todayStr\(/.test(sched));
+}
+
 if (failures) {
   console.error(`\n${failures} check(s) failed.`);
   process.exit(1);

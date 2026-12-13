@@ -83,5 +83,22 @@ export function hub2TokenCss(look: Hub2Look | undefined): string {
   const light = [...palette(look.light), ...shared].join('');
   const dark = palette(look.dark).join('');
   return `${HUB2_SCOPE.pub},${HUB2_SCOPE.dir}{${light}}`
-    + `${HUB2_SCOPE.pubDark},${HUB2_SCOPE.dirDark}{${dark}}`;
+    + `${HUB2_SCOPE.pubDark},${HUB2_SCOPE.dirDark}{${dark}}`
+    + solidFloats(look);
+}
+
+/**
+ * With no panel blur (AISO's panelBlur is 0px), a panel that floats over
+ * other text (a filter menu, a confirm sheet, the sticky form footer) is a
+ * thin tint the words underneath read straight through, so it takes the
+ * solid surface. Emitted only for such an org: where panels blur (the
+ * school) these rules do not exist, so nothing there can change. Screen
+ * only, like every rule of the look.
+ */
+export function solidFloats(look: Hub2Look): string {
+  if (!look.glass || parseFloat(look.glass.panelBlur) !== 0) return '';
+  return '@media screen{'
+    + ':root[data-hub2="on"] :is(.pub-fm-panel,.pub-xfer-panel,.pub-confirm-card){background-color:var(--hub2-surface);}'
+    + ':root[data-hub2="on"] .dir-app :is(.dir-fm-panel,.dir-page-actions){background-color:var(--hub2-surface);}'
+    + '}';
 }

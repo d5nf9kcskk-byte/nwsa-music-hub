@@ -36,6 +36,38 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Small fixes on both sites: add to calendar, announcement dates, the
+  // update notice (#shared-fixes), in both kinds of build.
+  {
+    id: '2026-12-11-calendar-choice',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Add to my calendar asks which calendar',
+    audience: 'both' as const,
+    expires: '2026-12-25',
+    bullets: [
+      'On an Android phone or a computer, Add to my calendar now offers Google Calendar or a calendar file for Apple Calendar and Outlook. On an iPhone it works as before.',
+      'Google Calendar now gets the same notes as the file, including any change to the event.',
+      'An announcement from the last three days says New, and one from another year shows the year.',
+      'The notice about a new version of the Hub has a Later button.',
+      'A cancelled event says Cancelled once, not twice.',
+    ],
+  },
+  {
+    id: '2026-12-11-announcement-edits',
+    ...(__ORG_PERSONNEL__ ? { personnel: true } : {}),
+    date: '2026-12-11',
+    title: 'Two people editing one announcement',
+    audience: 'staff' as const,
+    expires: '2026-12-25',
+    bullets: [
+      'If someone else saves an announcement while you have it open, your save stops and asks you to reload, instead of replacing their change.',
+      'A link in an announcement can now call a number (tel:), start a text (sms:), add a calendar subscription (webcal:) or open an email with the subject filled in. Only web links open a new tab.',
+      'If your browser blocks a print window, the Hub says so instead of printing the screen behind it.',
+      'Escape now closes Import Calendar, and the Text size and Appearance menus at the top of the public pages.',
+      'A form that slides in stops below the header on a phone, and below the black bar on a computer.',
+    ],
+  },
   // Typing on an iPhone (#ios-keyboard), in both kinds of build.
   {
     id: '2026-12-11-iphone-typing',

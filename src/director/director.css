@@ -1068,6 +1068,15 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   animation: dir-sheet-up 0.2s ease-out;
 }
 
+/* A phone's sheet stops below the staff header, never through it: 90dvh
+   reached into the bar and header (about 96px tall). With a keyboard up the
+   visible box is shorter than this anyway; a phone held sideways keeps 90%. */
+@media (max-width: 1023.98px) and (min-height: 501px) {
+  .dir-drawer {
+    max-height: calc(min(90dvh, calc(var(--vv-h, 100dvh) * 0.9), calc(100dvh - 104px - env(safe-area-inset-top))) + var(--vv-pad, 0px));
+  }
+}
+
 /* Both fade a BACKGROUND, never an opacity (#glass). `dir-fade-in` runs on
    .dir-drawer-overlay — the ancestor of a glass .dir-drawer — and on the
    full-screen drawer itself; `dir-sheet-up` runs on the glass drawer. An
