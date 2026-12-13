@@ -654,7 +654,7 @@ check(/const scale = fitScale\(base, box\) \* zoom;/.test(reader) && /\}, \[doc,
   && /const top = half && page < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(page \+ 1\);/.test(reader)
   && (reader.match(/getPage\(/g) ?? []).length === 2,
   'the page on screen, and only it (with the next one in a half turn), is drawn again at the zoomed size (sharp notes)');
-check(/pointers\.current\.size === 2\) \{[^}]*kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
+check(/pointers\.current\.size === 2\) \{[\s\S]{0,260}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
   && /aria-label="Zoom out"/.test(reader) && /aria-label="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in buttons');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
 check(/\{doc && !zoomed && !draw && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
@@ -681,13 +681,28 @@ check(/if \(marks && ready && \(pen \|\| \(draw && !pencil\)\) && !\(e\.pointerT
   'an Apple Pencil always writes and turns draw mode on; a finger writes only in draw mode on a device with no Pencil; a palm beside the Pencil does nothing');
 check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
   'every sample between events is drawn where the browser gives them, and the event itself where it does not');
-check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader) && /if \(was\?\.kind === 'ink'\) wiped\(liveRef\.current\);/.test(reader),
+check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader) && /if \(was\?\.kind === 'ink'\) \{ wiped\(liveRef\.current\); awake\(\); \}/.test(reader),
   'a stroke is kept when the pointer lifts; a finger the system takes back, or joined by a second finger, draws nothing');
 check(/x: Math\.min\(Math\.max\(fx, 0\), 1\) \* g\.size\.width, y: Math\.min\(Math\.max\(fy, 0\), 1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
   'a stroke\'s points are shares of the page times its size in PDF points: zoom and the fit are not in them');
 check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.drop\.map\(d => \[d, null\]\)\) \}, ref\.sha256\);/.test(reader)
   && /send\(g\.on\.ref, spill, \{ \[id\]: \{ x: stamp\(\) \} \}\);/.test(reader) && !/deleteDoc|updateDoc/.test(reader),
   'a new stroke is one merged field, an erase is a tombstone on it, and the reader never deletes a doc');
+// No marking mode to leave (2026-12-13): the tools put themselves away after
+// a pause, never during a stroke, and never with the eraser left picked.
+check(/const DRAW_IDLE_MS = \d+;/.test(reader)
+  && /if \(!hold\) idle\.current = window\.setTimeout\(\(\) => \{ setDraw\(false\); setTool\(t => \(t === 'erase' \? 'pen' : t\)\); \}, DRAW_IDLE_MS\);/.test(reader)
+  && /awake\(true\);\s*pointers\.current\.clear\(\);/.test(reader) && /wiped\(liveRef\.current\);\s*awake\(\);\s*if \(ink\.erased\.length\)/.test(reader)
+  && /useEffect\(\(\) => \(\) => window\.clearTimeout\(idle\.current\), \[\]\);/.test(reader),
+  'the marking tools put themselves away after a pause that starts when the stroke ends, and the eraser never stays picked unseen');
+// Undo and Redo: a stroke, an erase and a cleared page all go back and forth; a new mark ends Redo.
+check(/const undoLast = \(\) => stepBack\(undo\.current, redo\.current\);\s*const redoLast = \(\) => stepBack\(redo\.current, undo\.current\);/.test(reader)
+  && /to\.push\(turnedRound\(back\)\);/.test(reader) && /redo\.current = \[\];/.test(reader)
+  && /x: v && v\.x === null \? stamp\(\) : null/.test(reader) && /remember\(unerase\(ref, list\)\);/.test(reader)
+  && /aria-label="Undo"[\s\S]{0,160}aria-label="Redo"/.test(reader),
+  'Undo takes back a stroke, an erase or a cleared page, Redo does it again, and both sit on the strip');
+check(/onClick=\{\(\) => \{ turn\(1\); awake\(\); \}\}/.test(reader),
+  'the strip has a next-page arrow, so the Pencil never needs a finger to turn');
 check(/const ref = p\?\.g\.ref;\s*if \(!p \|\| !ref\) return false;/.test(reader) && /const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
   'a page of no part (a TACET page in a book) takes no marks');
 check(/marks here were made on an older copy of this part/.test(reader) && /onClick=\{\(\) => keepPage\(ref\)\}>Keep</.test(reader) && /onClick=\{\(\) => clearPage\(ref\)\}>Clear this page</.test(reader)

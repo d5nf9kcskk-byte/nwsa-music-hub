@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, ChevronLeft, ChevronRight, Hand } from 'lucide-react';
+import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand } from 'lucide-react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -157,6 +157,12 @@ const keep = (k: string, on: boolean) => { try { if (on) localStorage.setItem(k,
 
 /** The time a stroke is made or erased. Only pointer and click handlers ask. */
 const stamp = () => Date.now();
+/** Marking has no mode to leave: the tools put themselves away this long after the last mark or tool press. */
+const DRAW_IDLE_MS = 7000;
+/** A step back, turned round: what Undo erased comes back, what it brought back goes. */
+const turnedRound = (step: UndoStep): UndoStep => step.map(w => ({
+  ...w, patch: Object.fromEntries(Object.entries(w.patch).map(([id, v]) => [id, { x: v && v.x === null ? stamp() : null }])),
+}));
 const TOOLS: [Tool | 'erase', string, typeof Pencil][] = [['pen', 'Pen', Pencil], ['hi', 'Highlighter', Highlighter], ['erase', 'Eraser', Eraser]];
 const NOT_SAVING = 'Your marks are not saving. Check that you are still signed in, then close the part and open it again.';
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
@@ -198,6 +204,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [pencil, setPencil] = useState(() => kept(PENCIL_KEY));
   const [inkNote, setInkNote] = useState('');
   const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
   /** The pages on screen whose marks were made on an older copy of the part. */
   const [older, setOlder] = useState<PageRef[]>([]);
   const inkRef = useRef<HTMLCanvasElement>(null);
@@ -205,6 +212,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const keys = useRef(new Map<string, string>());
   const store = useRef(new Map<string, PartMarks>());
   const undo = useRef<UndoStep[]>([]);
+  const redo = useRef<UndoStep[]>([]);
+  const idle = useRef(0);
   const lastPen = useRef(-Infinity);
   /** What the page canvas shows right now (a turn in progress has not landed yet). */
   const shown = useRef<Region[]>([]);
@@ -357,16 +366,34 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const key = keys.current.get(ref.path);
     if (marks && key) writeMarks(marks.ownerId, key, ref.page, spill, patch, sha256).catch(() => setInkNote(NOT_SAVING));
   };
+  /** The tools are in use: they stay, and put themselves away after a pause.
+   *  `hold`: a stroke is being drawn, so the pause has not started. */
+  const awake = (hold = false) => {
+    window.clearTimeout(idle.current);
+    // Put away with the eraser picked, the next Pencil stroke would erase unseen: back to the pen.
+    if (!hold) idle.current = window.setTimeout(() => { setDraw(false); setTool(t => (t === 'erase' ? 'pen' : t)); }, DRAW_IDLE_MS);
+  };
+  useEffect(() => () => window.clearTimeout(idle.current), []);
   const remember = (back: UndoStep) => {
     undo.current.push(back);
     if (undo.current.length > UNDO_STEPS) undo.current.shift();
+    redo.current = [];
     setCanUndo(true);
+    setCanRedo(false);
   };
-  const undoLast = () => {
-    const back = undo.current.pop();
+  /** Undo takes the last step back (a stroke, an erase, a cleared page); Redo does it again. */
+  const stepBack = (from: UndoStep[], to: UndoStep[]) => {
+    const back = from.pop();
+    if (back) {
+      for (const w of back) send(w, w.spill, w.patch);
+      to.push(turnedRound(back));
+    }
     setCanUndo(undo.current.length > 0);
-    for (const w of back ?? []) send(w, w.spill, w.patch);
+    setCanRedo(redo.current.length > 0);
+    awake();
   };
+  const undoLast = () => stepBack(undo.current, redo.current);
+  const redoLast = () => stepBack(redo.current, undo.current);
   /** Erasing is a tombstone on each stroke; this is the Undo that lifts them. */
   const unerase = (ref: PageRef, list: { id: string; spill: Spill }[]): UndoStep => SPILLS
     .map(spill => ({ path: ref.path, page: ref.page, spill, patch: Object.fromEntries(list.filter(e => e.spill === spill).map(e => [e.id, { x: null }])) }))
@@ -386,12 +413,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     remember(unerase(ref, list));
   };
-  const toggleDraw = () => { setDraw(d => !d); setTool('pen'); setInkNote(''); };
+  const toggleDraw = () => {
+    if (draw) window.clearTimeout(idle.current); else awake();
+    setDraw(!draw);
+    setTool('pen');
+    setInkNote('');
+  };
+  const pick = (t: Tool | 'erase', c?: Color) => { setTool(t); if (c) setColor(c); awake(); };
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Cmd/Ctrl+P prints the part itself, not the screen.
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void printOrShare(asFile(bytes, fileName)); return; }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && draw) { e.preventDefault(); undoLast(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && marks) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
     if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
@@ -568,9 +601,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (marks && ready && (pen || (draw && !pencil)) && !(e.pointerType === 'touch' && !e.isPrimary)) {
       if (pen && !pencil) { setPencil(true); keep(PENCIL_KEY, true); }
       if (pen && !draw) setDraw(true);
+      awake(true);
       pointers.current.clear();
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
-      if (!startInk(e)) gesture.current = null;
+      if (!startInk(e)) { gesture.current = null; awake(); }
       else if (e.pointerType === 'touch') pointers.current.set(e.pointerId, local(e));
       return;
     }
@@ -587,7 +621,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       gesture.current = { kind: 'one', at: p, ...scroll, moved: false };
     } else if (pointers.current.size === 2) {
       // A second finger while one draws: the stroke is dropped and the two pinch.
-      if (was?.kind === 'ink') wiped(liveRef.current);
+      if (was?.kind === 'ink') { wiped(liveRef.current); awake(); }
       const [m, n] = [...pointers.current.values()];
       gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), ...scroll };
       lastTap.current = null;
@@ -639,6 +673,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       lastUp.current = e.timeStamp;
       if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
       wiped(liveRef.current);
+      awake();
       if (ink.erased.length) remember(unerase(ink.on.ref, ink.erased));
       // A finger the system took back was a palm; a Pencil keeps what it drew.
       if (e.type === 'pointerup' || !ink.touch) commit(ink);
@@ -724,7 +759,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <button type="button" onClick={() => clearPage(ref)}>Clear this page</button>
         </p>
       ))}
-      {hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.{marks ? ' The pencil button lets you write on it.' : ''}</p>}
+      {hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.{marks ? ' Write on it with your Pencil, or tap the pencil and write with a finger.' : ''}</p>}
       <div className="dir-part-reader-stage" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area">
           {failed ? (
@@ -761,22 +796,24 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <span className="dir-sr" aria-live="polite">{pages ? `Page ${page} of ${pages}${half ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
         {pages ? (<>
           {draw ? (<>
-            {/* A finger that writes cannot tap the sides, so the arrows turn the page. */}
-            <button type="button" className="dir-part-reader-zoom" onClick={() => turn(-1)} disabled={page <= 1 && !half} aria-label="Previous page" title="Previous page">
+            {/* A finger that writes cannot tap the sides, and a finger tap straight
+                after the Pencil can be lost: these arrows turn, and the Pencil can tap them. */}
+            <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(-1); awake(); }} disabled={page <= 1 && !half} aria-label="Previous page" title="Previous page">
               <ChevronLeft size={22} aria-hidden />
             </button>
             <span className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools">
               {TOOLS.map(([id, label, Icon]) => (
-                <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={label} onClick={() => setTool(id)}><Icon size={20} aria-hidden /></button>
+                <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={label} onClick={() => pick(id)}><Icon size={20} aria-hidden /></button>
               ))}
+              <button type="button" onClick={undoLast} disabled={!canUndo} aria-label="Undo" title="Undo"><Undo2 size={20} aria-hidden /></button>
+              <button type="button" onClick={redoLast} disabled={!canRedo} aria-label="Redo" title="Redo"><Redo2 size={20} aria-hidden /></button>
               {(Object.keys(INK) as Color[]).map(c => (
-                <button key={c} type="button" aria-pressed={color === c && tool !== 'erase'} aria-label={COLOR_NAME[c]} title={COLOR_NAME[c]} onClick={() => { setColor(c); if (tool === 'erase') setTool('pen'); }}>
+                <button key={c} type="button" aria-pressed={color === c && tool !== 'erase'} aria-label={COLOR_NAME[c]} title={COLOR_NAME[c]} onClick={() => pick(tool === 'erase' ? 'pen' : tool, c)}>
                   <span className="dir-part-reader-swatch" style={{ background: INK[c] }} />
                 </button>
               ))}
-              <button type="button" onClick={undoLast} disabled={!canUndo} aria-label="Undo" title="Undo"><Undo2 size={20} aria-hidden /></button>
               {/* Once a Pencil has written here, a finger turns pages; this hands the writing back to the finger. */}
-              {pencil && <button type="button" onClick={() => { setPencil(false); keep(PENCIL_KEY, false); }} aria-label="Write with a finger" title="No Pencil with you? Write with a finger"><Hand size={20} aria-hidden /></button>}
+              {pencil && <button type="button" onClick={() => { setPencil(false); keep(PENCIL_KEY, false); awake(); }} aria-label="Write with a finger" title="No Pencil with you? Write with a finger"><Hand size={20} aria-hidden /></button>}
             </span>
           </>) : (
             <button type="button" className="dir-part-reader-zoom" onClick={() => zoomAt(zoom / ZOOM_STEP)} disabled={!zoomed} aria-label="Zoom out" title="Zoom out">
@@ -787,7 +824,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {page}{half ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
           </button>
           {draw ? (
-            <button type="button" className="dir-part-reader-zoom" onClick={() => turn(1)} disabled={page >= pages} aria-label="Next page" title="Next page">
+            <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(1); awake(); }} disabled={page >= pages} aria-label="Next page" title="Next page">
               <ChevronRight size={22} aria-hidden />
             </button>
           ) : (<>

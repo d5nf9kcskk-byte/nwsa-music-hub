@@ -15,6 +15,30 @@ rule `PdfSigner.tsx` and `pdfStamp.ts` already use.
 Points are thinned (Ramer-Douglas-Peucker) and stored to a tenth of a point,
 six characters each, in one string per stroke.
 
+## How a player marks (changed 2026-12-13, from the competitor research)
+
+There is no marking mode to leave, and nothing to save or cancel: every
+stroke is saved as it is made.
+
+- **With an Apple Pencil.** The Pencil draws the moment it touches the page.
+  A finger turns, zooms and presses buttons, and never draws while this
+  device uses a Pencil, so a resting palm leaves no mark. Nothing needs a
+  finger while the Pencil is down: the tool strip has page arrows the Pencil
+  can tap.
+- **Without one.** One tap on the pencil button, then one finger draws and
+  two fingers move or zoom the page. Drawing ends by itself 7 seconds after
+  the last mark or tool press (`DRAW_IDLE_MS`), or on Done.
+- **The tool strip** is one row with every control in view: pen, highlighter,
+  eraser, undo, redo, three colour dots. It shows while marking and puts
+  itself away with the pause above. Undo and redo cover a stroke, an erase
+  and a cleared page.
+- **Strokes** are a fixed width, lightly smoothed. Nothing reads pressure,
+  which can be zero in a Home Screen web app.
+
+Kept from the first design: the Mark / Done button in the header (it is the
+pencil button, and for a Pencil user it only shows the strip), and "Write with
+a finger" for a device that has seen a Pencil whose owner left it at home.
+
 ## Where marks live
 
 ```
@@ -102,9 +126,11 @@ mark on it; Undo brings them back). Drawing on the page also keeps them.
 
 Marks are private to their owner and stay after the concert.
 `scripts/aiso-after-concert.mjs` deletes a player's marks only in the run that
-removes the player's roster row. Signing out does not touch them.
+removes the player's roster row, or in the first run after the row was
+deleted in the app. Signing out does not touch them. Staff marks are never
+deleted by the script.
 
 ## Not in Phase 1
 
 Shared layers, stamps and text, marks in Save and Print, pressure-sensitive
-width, redo. Ink feel with a real Apple Pencil is Grant's test on his iPad.
+width, a white-out pen, a strip the player can drag. Ink feel with a real Apple Pencil is Grant's test on his iPad.
