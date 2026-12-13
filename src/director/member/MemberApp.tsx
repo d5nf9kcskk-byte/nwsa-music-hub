@@ -26,7 +26,8 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
-import { clearParts, deletePart, getPart, isUpdated, openingLabel, partFileName, listParts, putPart, readPart, type StoredPart } from './partStore';
+import { clearParts, deletePart, getPart, isUpdated, openingLabel, partFileName, listParts, putPart, readPart, sha256Hex, type StoredPart } from './partStore';
+import { bookSpans, wholePart, type ReaderMarks } from './markings';
 import { calledIds } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
@@ -105,8 +106,10 @@ function ReaderUnavailable({ title, onClose }: { title: string; onClose: () => v
 
 const PartReader = lazy(() => import('./PartReader').catch(() => ({ default: ReaderUnavailable })));
 
-/** `opener`: the part's button, which takes focus back when the reader closes. */
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement };
+/** `opener`: the part's button, which takes focus back when the reader closes.
+ *  `marks`: whose marks the reader keeps, and each part's path and the sha256
+ *  of the copy that is open (#reader-markings). Absent in the Musician view. */
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks };
 /** Where a part was opened from: the Next call card, or My parts. */
 type Where = 'top' | 'list';
 /** A part this device could not keep (private mode, a full disk). */
@@ -321,6 +324,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     })
     .filter(b => b.parts.length), [calls, pieces, partsOn]);
 
+  // A player's marks are theirs alone (#reader-markings): kept under their
+  // roster row's id. The Musician view writes nothing, so it keeps none.
+  const marksOwner = preview ? '' : personnelId;
+
   async function openBook(c: CalendarEvent, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener: HTMLElement) {
     setPartError(null);
     setOpening(`book:${c.id}`);
@@ -330,8 +337,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     try {
       const [{ PDFDocument }, { addTacetPage }] = await Promise.all([import('pdf-lib'), import('./tacetPage')]);
       const book = await PDFDocument.create();
+      // Which part each page of the book is, so marks made here and in the
+      // single part are the same marks. A TACET page is one page of no part.
+      const inBook: { path?: string; sha256?: string; pages: number }[] = [];
       for (const entry of parts) {
-        if ('tacet' in entry) { await addTacetPage(book, entry.pieceTitle, entry.composer); continue; }
+        if ('tacet' in entry) { await addTacetPage(book, entry.pieceTitle, entry.composer); inBook.push({ pages: 1 }); continue; }
         const { part, pieceTitle } = entry;
         const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
         let bytes = kept && !isUpdated(kept, part.sha256) ? kept.bytes : undefined;
@@ -347,9 +357,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         }
         const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
         (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
+        inBook.push({ path: part.path, sha256: bytes === kept?.bytes ? kept.sha256 : await sha256Hex(bytes), pages: src.getPageCount() });
       }
       refreshSaved();
-      setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book'), note: unkept ? NOT_KEPT : undefined, opener });
+      const marks = marksOwner ? { ownerId: marksOwner, parts: bookSpans(inBook) } : undefined;
+      setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book'), note: unkept ? NOT_KEPT : undefined, opener, marks });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
     } finally {
@@ -392,23 +404,25 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     const title = `${part.label}, ${pieceTitle}`;
     const fileName = partFileName(pieceTitle, part.label);
     if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label}`);
+    // The sha256 is the open copy's own, so marks made on a replaced copy are told apart.
+    const marksOn = (sha256: string): ReaderMarks | undefined => (marksOwner ? { ownerId: marksOwner, parts: wholePart(part.path, sha256) } : undefined);
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
-      if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName, opener }); return; }
+      if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName, opener, marks: marksOn(kept.sha256) }); return; }
       try {
         const bytes = await download(part.path, part.label, pieceTitle, !!kept);
         // A full or private-mode disk still lets them read it now, and says so.
         let unkept = false;
         if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => { unkept = true; });
         refreshSaved();
-        setReading({ bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener });
+        setReading({ bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, marks: marksOn(await sha256Hex(bytes)) });
       } catch (err) {
         if (err instanceof PartRefused) setPartError({ text: err.message, at });
         else if (kept) {
           const note = err instanceof PartUnavailable
             ? 'Your saved copy. A newer one is up, but the Hub could not send it just now.'
             : 'Your saved copy. A newer one is up. Open it again with internet.';
-          setReading({ bytes: kept.bytes, title, fileName, note, opener });
+          setReading({ bytes: kept.bytes, title, fileName, note, opener, marks: marksOn(kept.sha256) });
         } else setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
       }
     } finally {
@@ -1073,7 +1087,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       </div>
       {reading && (
         <Suspense fallback={null}>
-          <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} onClose={() => setReading(null)} />
+          <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)} />
         </Suspense>
       )}
     </div>
