@@ -122,8 +122,8 @@ check(/db\.runTransaction\(/.test(accept) && /tx\.get\(ref\)/.test(accept) && /t
 // ── The rules: acceptedBy is the server's ──
 const rules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
 const contracts = squash(rules.slice(rules.indexOf('match /contracts/{doc}'), rules.indexOf('allow delete', rules.indexOf('match /contracts/{doc}'))));
-check(/'acceptedBy',? ?\]\)/.test(squash(rules.slice(rules.indexOf('function contractShapeOk()'), rules.indexOf('match /contracts/{doc}')))), 'contractShapeOk lists acceptedBy, so a staff countersign on an accepted contract still saves');
-check(contracts.includes("allow create: if isStaff() && contractShapeOk() && !('acceptedBy' in request.resource.data);"), 'no client creates a contract carrying acceptedBy');
+check(/'acceptedBy',[^\]]*\]\)/.test(squash(rules.slice(rules.indexOf('function contractShapeOk()'), rules.indexOf('match /contracts/{doc}')))), 'contractShapeOk lists acceptedBy, so a staff countersign on an accepted contract still saves');
+check(contracts.includes("allow create: if isStaff() && contractShapeOk() && request.resource.data.status in ['Draft', 'Sent'] && !request.resource.data.keys().hasAny(['acceptedBy',"), 'no client creates a contract carrying acceptedBy');
 check(contracts.includes("allow update: if isStaff() && contractShapeOk() && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['acceptedBy'])"), 'no client sets, changes or removes acceptedBy');
 
 if (failures) { console.error(`memberContractAccept self-check: ${failures} failed`); process.exit(1); }

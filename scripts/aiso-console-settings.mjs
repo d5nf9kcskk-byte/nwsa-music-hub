@@ -33,7 +33,9 @@
  *   5  `localhost` taken off the authorized sign-in domains (the rest kept,
  *      in order). Emulators ignore the list.
  *  10  Firestore TTL on `expireAt` for `mail` (30 days), `memberMailQueue`
- *      and its `to` rows (90 days). The functions write those dates as
+ *      and its `to` rows (90 days), the day's mail count `memberMailCaps`
+ *      (3 days), and the two-hour stamps `officeAlerts` and `contractMail`
+ *      (a day). The functions write those dates as
  *      Timestamps; TTL deletes nothing that has no date. TTL on the group
  *      `to` reaches EVERY subcollection named `to`; the only one in this
  *      project is `memberMailQueue/{id}/to` (written by memberMessages.ts,
@@ -90,7 +92,7 @@ import { MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH } from '../src/shared/password
 
 export const PROJECT = 'aisymphony-hub';
 export const SETTABLE = [1, 2, 3, 5, 10, 11];
-export const TTL_GROUPS = ['mail', 'memberMailQueue', 'to'];
+export const TTL_GROUPS = ['mail', 'memberMailQueue', 'to', 'memberMailCaps', 'officeAlerts', 'contractMail'];
 export const EXPORTS_AGE_DAYS = 1461; // 4 years, one leap day included
 export const APP_CHECK_DAYS = 7;
 const CLOUD = 'https://www.googleapis.com/auth/cloud-platform';
@@ -405,6 +407,12 @@ if (process.argv.includes('--selfcheck')) {
     .flatMap(d => walkAll(d)).filter(f => !/selfcheck|emulator|aiso-console-settings/.test(f));
   const toUsers = code.filter(f => /collection\(\s*'to'\s*\)|collection\([^)]*,\s*'to'\s*\)|\/to\/\$\{/.test(readFileSync(f, 'utf8'))).map(f => f.split('/').pop()).sort();
   check(eq(toUsers, ['memberMessages.ts', 'useOffice.ts']), `10: the only \`to\` subcollection is memberMailQueue's (${toUsers.join(', ')})`);
+  // 10: the day's mail count and the two-hour stamps are dated too, so TTL takes them as well.
+  const store = readFileSync(new URL('../functions/src/passwordSetupStore.ts', import.meta.url), 'utf8');
+  check(['memberMailCaps', 'officeAlerts', 'contractMail'].every(g => TTL_GROUPS.includes(g))
+    && /tx\.set\(ref, \{ count: next, expireAt: expireIn\(/.test(msgs) && /tx\.set\(a\.stampRef, \{ at: a\.now, expireAt: expireIn\(/.test(msgs)
+    && msgs.includes('stampRef: db.doc(`officeAlerts/${personnelId}`)') && msgs.includes('stampRef: db.doc(`contractMail/${contractId}`)')
+    && /tx\.set\(capRef, \{ count: next, expireAt: new Date\(/.test(store), '10: TTL covers the day\'s mail count and the office and contract email stamps, which carry expireAt as a date');
   check(/const expireIn = \(ms: number\) => new Date\(/.test(msgs) && /collection\('to'\)\.doc\([^)]*\)\.set\(\{[^}]*expireAt \}/.test(msgs) && /expireAt: new Date\(now \+ MAIL_TTL_MS\)/.test(mail), '10: expireAt is written as a date on mail, queue and to rows');
 
   // The workflow: main only, AISO's key only, the input never in a shell line.

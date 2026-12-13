@@ -113,6 +113,8 @@ export interface PlayerCardProps {
   onUsualChair: () => void;
   /** With a concert chair set, Section and Chair change that chair, never the roster. */
   onConcertChair: (patch: { section?: string; seat?: number }) => void;
+  /** A typed concert chair another player on the concert holds: the line that refuses it. */
+  chairTaken?: (seat: number) => string | null;
   /** Mark or clear them as a section's principal on this concert. */
   onPrincipal: (section: string, on: boolean) => void;
   onFee: (cents: number) => void;
@@ -187,7 +189,7 @@ export function PlayerCard(props: PlayerCardProps) {
               </label>
               <AutoField key={here ? 'concert' : 'roster'} label={here ? 'Chair on this concert' : 'Chair'} type="number" className="pc-seat"
                 value={(here ? here.seat : person.seat) != null ? String(here ? here.seat : person.seat) : ''}
-                check={v => (v && !/^\d+$/.test(v) ? 'A chair is a whole number.' : null)}
+                check={v => (v && !/^\d+$/.test(v) ? 'A chair is a whole number.' : here && v ? props.chairTaken?.(Number(v)) ?? null : null)}
                 onSave={v => (here ? props.onConcertChair({ seat: v ? Number(v) : undefined }) : props.onPerson({ seat: v ? Number(v) : undefined }))} />
             </div>
             {here && (
@@ -529,10 +531,13 @@ function HistoryTab({ person, contracts, payments, signIns }: PlayerCardProps) {
   const rows: { at: number; what: string; who?: string }[] = [];
   if (person.updatedAt) rows.push({ at: person.updatedAt, what: 'Roster record changed', who: person.updatedBy });
   for (const c of contracts) {
-    if (c.createdAt) rows.push({ at: c.createdAt, what: `Contract drafted: ${c.position}`, who: undefined });
-    if (c.signedAt) rows.push({ at: c.signedAt, what: 'Signed the contract' });
+    if (c.createdAt) rows.push({ at: c.createdAt, what: `Contract drafted: ${c.position}`, who: c.createdBy });
+    if (c.sentAt) rows.push({ at: c.sentAt, what: 'Contract sent', who: c.sentBy });
+    if (c.signedAt) rows.push({ at: c.signedAt, what: 'Signed the contract', who: c.recordedBy && `recorded by ${c.recordedBy}` });
     if (c.countersignedAt) rows.push({ at: c.countersignedAt, what: 'Contract countersigned', who: c.countersignedBy });
-    if (c.status === 'Void' && c.updatedAt) rows.push({ at: c.updatedAt, what: 'Contract voided', who: c.updatedBy });
+    // A contract voided before the step was stamped has only its last save.
+    const voidedAt = c.voidedAt ?? c.updatedAt;
+    if (c.status === 'Void' && voidedAt) rows.push({ at: voidedAt, what: 'Contract voided', who: c.voidedAt ? c.voidedBy : c.updatedBy });
   }
   for (const p of payments) rows.push({ at: Date.parse(`${p.paidOn}T12:00:00`), what: `Paid ${formatCents(p.amountCents)} by ${PAY_METHOD_LABEL[p.method]}`, who: p.updatedBy });
   for (const m of signIns) if (m.invitedAt) rows.push({ at: m.invitedAt, what: `Invited to sign in to the Hub as ${m.email}` });

@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { Firestore } from 'firebase-admin/firestore';
 import { icsCalendar, icsLesson } from '../../src/shared/ics.ts';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
+import { docsById } from './feedCache.ts';
 
 /** 128 bits of hex, exactly as useLessonsFeed.newToken() issues it. */
 export const TOKEN_RE = /^[0-9a-f]{32}$/;
@@ -60,13 +61,14 @@ export async function buildLessonsIcs(db: Firestore): Promise<string> {
   const from = isoOffset(-DAYS_BACK);
   const to = isoOffset(DAYS_AHEAD);
 
-  const [lessonSnap, studentSnap] = await Promise.all([
-    db.collection('lessons').where('date', '>=', from).where('date', '<=', to).get(),
-    db.collection('studentsPublic').get(),
-  ]);
+  const lessonSnap = await db.collection('lessons')
+    .where('date', '>=', from).where('date', '<=', to).get();
+  // Only the students these lessons name, not the whole projection (#feed-cache).
+  const studentDocs = await docsById(db, 'studentsPublic', lessonSnap.docs.map(d => d.data().studentId));
 
   const nameById = new Map<string, string>();
-  studentSnap.forEach(d => {
+  studentDocs.forEach(d => {
+    if (!d.exists) return;
     const n = d.get('name');
     if (typeof n === 'string') nameById.set(d.id, n);
   });

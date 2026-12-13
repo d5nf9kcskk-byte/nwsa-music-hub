@@ -251,20 +251,26 @@ assert(textOf(render({ ...BASE, termsText: plain })).includes(plain), 'plain pro
 }
 
 // ── The printed agreement's money table never changes words (it is the
-// signed document): byte for byte what the sheet printed before the player
-// card shared the table. The staff sheet renders the same table. ──
+// signed document): byte for byte what the sheet prints. The staff sheet
+// renders the same table. Its punctuation changed ONCE, on purpose, before
+// any player had signed (Dec 2026): "Base — Principal" became "Base:
+// Principal" and "Doubling — Piccolo" "Doubling: Piccolo", the player
+// card's own words; a blank position prints "Base". The "—" in an empty
+// total is a blank cell, not punctuation, and stays. ──
 {
   const printed = (c: Contract) => render(c).match(/<table class="contract-comp">[\s\S]*?<\/table>/)?.[0];
   const signed = { ...BASE, status: 'Signed' } as Contract;
   const want: [Contract, string][] = [
     [{ ...signed, lineItems: [{ id: 'd', type: 'Doubling', label: 'Piccolo', amountCents: 2000, basis: 'per-service', quantity: 4 }] },
-      '<table class="contract-comp"><tbody><tr><td>Base — Principal</td><td>$150.00<wbr/>/service</td><td>× 20</td><td>$3,000.00</td></tr><tr><td>Doubling — Piccolo</td><td>$20.00<wbr/>/service</td><td>× 4</td><td>$80.00</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>$3,080.00</td></tr></tfoot></table>'],
+      '<table class="contract-comp"><tbody><tr><td>Base: Principal</td><td>$150.00<wbr/>/service</td><td>× 20</td><td>$3,000.00</td></tr><tr><td>Doubling: Piccolo</td><td>$20.00<wbr/>/service</td><td>× 4</td><td>$80.00</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>$3,080.00</td></tr></tfoot></table>'],
     [{ ...signed, baseRateBasis: 'flat', baseRateCents: 250000, baseRateQuantity: undefined, lineItems: [{ id: 'c', type: 'Cartage', label: 'Harp', amountCents: 7500, basis: 'one-time' }, { id: 'x', type: 'Extra', amountCents: 1000, basis: 'hourly' }] },
-      '<table class="contract-comp"><tbody><tr><td>Base — Principal</td><td>$2,500.00<wbr/></td><td></td><td>$2,500.00</td></tr><tr><td>Cartage — Harp</td><td>$75.00<wbr/></td><td></td><td>$75.00</td></tr><tr><td>Extra</td><td>$10.00<wbr/>/hour</td><td></td><td>—</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>—</td></tr></tfoot></table>'],
+      '<table class="contract-comp"><tbody><tr><td>Base: Principal</td><td>$2,500.00<wbr/></td><td></td><td>$2,500.00</td></tr><tr><td>Cartage: Harp</td><td>$75.00<wbr/></td><td></td><td>$75.00</td></tr><tr><td>Extra</td><td>$10.00<wbr/>/hour</td><td></td><td>—</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>—</td></tr></tfoot></table>'],
     [{ ...signed, position: undefined, baseRateQuantity: undefined } as unknown as Contract,
-      '<table class="contract-comp"><tbody><tr><td>Base — </td><td>$150.00<wbr/>/service</td><td></td><td>—</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>—</td></tr></tfoot></table>'],
+      '<table class="contract-comp"><tbody><tr><td>Base</td><td>$150.00<wbr/>/service</td><td></td><td>—</td></tr></tbody><tfoot><tr><td colSpan="3">Estimated total</td><td>—</td></tr></tfoot></table>'],
   ];
   for (const [c, html] of want) assert(printed(c) === html, `the printed money table is unchanged, got: ${printed(c)}`);
+  const words = textOf(render({ ...signed, section: 'Violin 1' } as Contract));
+  assert(words.includes('Principal, Violin 1') && !/[\u2014\u2013]/.test(words), `the printed agreement carries no long dash: ${words}`);
   const sheetSrc = readFileSync(new URL('./ContractSheet.tsx', import.meta.url), 'utf8');
   assert((sheetSrc.match(/<CompensationTable contract=\{c\} \/>/g) ?? []).length === 2 && !/<CompensationTable[^>]*player/.test(sheetSrc),
     'the printed sheet and the staff sheet both use the table without the player\'s words');

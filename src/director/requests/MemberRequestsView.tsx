@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { CalendarX, CheckCircle2, FileMusic, Send, Trash2, Users, X } from 'lucide-react';
 import { serviceLabel, useMemberRequests, type MemberRequest } from '../hooks/useMemberRequests';
 import { useEvents } from '../hooks/useEvents';
@@ -10,6 +11,7 @@ import { orgClock } from '../../shared/memberView';
 import { ORG } from '../../org';
 import type { DirNavigate } from '../types-nav';
 import { lastFirst } from '../../shared/personName';
+import { partRequestConcert } from '../personnel/concertRoster';
 import '../messages/messages.css';
 
 /**
@@ -39,6 +41,9 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
   const ownWords = (r: MemberRequest) => { const a = about(r); return r.label === a || a.startsWith(`${r.label} · `) ? '' : r.label; };
   const who = (r: MemberRequest) => personnel.find(p => p.id === r.personnelId)?.name ?? r.personnelName;
   const isToday = (r: MemberRequest) => eventOf(r)?.date === today;
+  const navigate = useNavigate();
+  /** A part request opens the Parts of the next concert that plays the piece. */
+  const partsConcert = (r: MemberRequest) => (r.pieceId ? partRequestConcert(events, r.pieceId, pieces.find(p => p.id === r.pieceId), today) : undefined);
   const [show, setShow] = useState<'waiting' | 'answered'>('waiting');
   const [openId, setOpenId] = useState<string | null>(null);
   const [answering, setAnswering] = useState<{ id: string; status: 'approved' | 'declined' } | null>(null);
@@ -122,11 +127,15 @@ export default function MemberRequestsView({ onNavigate }: { onNavigate?: DirNav
                   <button className="dir-tool-btn" onClick={() => setAnswering(null)}>Cancel</button>
                 </>
               )}
-              {r.kind === 'part' && onNavigate && (
+              {r.kind === 'part' && (partsConcert(r) ? (
+                <button className="dir-tool-btn" onClick={() => navigate(`/director/personnel?event=${encodeURIComponent(partsConcert(r)!.id)}&parts=1`)}>
+                  <Users size={15} /> Assign parts for {partsConcert(r)!.title || 'the concert'}
+                </button>
+              ) : onNavigate && (
                 <button className="dir-tool-btn" onClick={() => onNavigate('personnel')}>
                   <Users size={15} /> Open Personnel to assign parts
                 </button>
-              )}
+              ))}
               {/* An answered request stays: the player was told, and an approval's Excused mark is on the roll. */}
               {r.status === 'pending' && (
                 <button className="dir-tool-btn dir-msg-delete"

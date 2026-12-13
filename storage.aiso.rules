@@ -232,7 +232,9 @@ service firebase.storage {
     match /submissions/{assignmentId}/{studentId}/{allPaths=**} {
       allow get: if isMember() || isStaff();
       allow list: if isStaff();
-      allow create: if firestore.exists(/databases/(default)/documents/assignments/$(assignmentId))
+      // AISO (#members-gate; added by scripts/gate-rules.mjs): no uploads here.
+      allow create: if false
+        && firestore.exists(/databases/(default)/documents/assignments/$(assignmentId))
         && firestore.exists(/databases/(default)/documents/students/$(studentId))
         && request.resource.size < firestore.get(
              /databases/(default)/documents/assignments/$(assignmentId)
@@ -267,7 +269,9 @@ service firebase.storage {
     // SDK) deletes anything left behind by an upload nobody ever finished.
     match /submissions-parts/{assignmentId}/{studentId}/{sessionId}/{index} {
       allow read, update, delete: if false;
-      allow create: if firestore.exists(/databases/(default)/documents/assignments/$(assignmentId))
+      // AISO (#members-gate; added by scripts/gate-rules.mjs): no uploads here.
+      allow create: if false
+        && firestore.exists(/databases/(default)/documents/assignments/$(assignmentId))
         && firestore.exists(/databases/(default)/documents/students/$(studentId))
         && request.resource.size < 20 * 1024 * 1024;
     }
