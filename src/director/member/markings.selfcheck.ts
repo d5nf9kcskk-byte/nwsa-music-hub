@@ -1,0 +1,140 @@
+/**
+ * Players' marks on parts (#reader-markings): the stroke merge, the
+ * book-page map and the doc-size cap. Run:
+ *   node --experimental-strip-types src/director/member/markings.selfcheck.ts
+ */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import {
+  MAX_DOC_BYTES, MAX_DOC_STROKES, MAX_STROKE_POINTS, TOMBSTONE_KEEP_MS, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStroke, markKey, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
+  placeStroke, staffOwnerId, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
+} from './markings.ts';
+
+let failures = 0;
+const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+// ── Points ──
+{
+  const xy = [0, 0, 72.04, 144.06, 611.95, 791.99, 26214.3, 1];
+  const back = decodePts(encodePts(xy));
+  check(back.length === xy.length && back.every((v, i) => Math.abs(v - xy[i]) <= 0.05 + 1e-9), 'points come back within a twentieth of a point');
+  check(encodePts([1.23, 4.56]).length === 6 && /^[A-Za-z0-9_-]+$/.test(encodePts(xy)), 'six characters a point, safe in a document');
+  check(same(decodePts(encodePts([-5, 1e9])), [0, 26214.3]), 'a point off the page is held to its edge, never wrapped');
+  // A straight line of 200 samples is its two ends; a corner keeps its corner.
+  const line = Array.from({ length: 200 }, (_, i) => [i, i * 2]).flat();
+  check(same(thin(line, 0.1), [0, 0, 199, 398]), 'a straight stroke thins to its ends');
+  check(same(thin([0, 0, 5, 0.01, 10, 0, 10, 5, 10, 10], 0.1), [0, 0, 10, 0, 10, 10]), 'a corner survives thinning');
+  check(same(thin([3, 4], 1), [3, 4]) && same(thin([], 1), []), 'a dot stays a dot');
+  // A long scribble is thinned harder until it fits.
+  const scribble = Array.from({ length: 30000 }, (_, i) => [300 + 200 * Math.sin(i / 7), 400 + 300 * Math.cos(i / 11) + (i % 2)]).flat();
+  const s = makeStroke('pen', 'k', scribble, 1);
+  check(isStroke(s) && s.pts.length / 6 <= MAX_STROKE_POINTS, 'one stroke never stores more than its cap of points');
+  check(makeStroke('hi', 'r', [1, 1, 9, 9], 5).w > makeStroke('pen', 'r', [1, 1, 9, 9], 5).w, 'the highlighter is wider than the pen');
+}
+
+// ── What counts as a stroke ──
+const pen = (t: number, xy = [10, 10, 20, 20]): Stroke => makeStroke('pen', 'k', xy, t);
+{
+  check(isStroke(pen(1)) && isStroke({ ...pen(1), x: 5 }), 'a stroke, and an erased one, are strokes');
+  for (const bad of [null, 7, 'x', {}, { ...pen(1), tool: 'brush' }, { ...pen(1), color: '#000' }, { ...pen(1), w: 0 }, { ...pen(1), w: 999 },
+    { ...pen(1), pts: '' }, { ...pen(1), pts: 'AAAAA' }, { ...pen(1), pts: 'AA AAA' }, { ...pen(1), t: '1' }, { ...pen(1), x: 'yes' }, { x: 3 }]) {
+    check(!isStroke(bad), `not a stroke: ${JSON.stringify(bad)}`);
+  }
+  check(/^[a-z0-9]{10,}$/.test(newStrokeId()) && newStrokeId() !== newStrokeId(), 'a stroke id is letters and digits (a field name), and new each time');
+  check(hitsStroke(pen(1, [10, 10, 50, 10]), 30, 12, 3) && !hitsStroke(pen(1, [10, 10, 50, 10]), 30, 20, 3) && hitsStroke(pen(1, [10, 10]), 11, 11, 3),
+    'the eraser takes a stroke it touches, a dot too, and leaves one it misses');
+}
+
+// ── Stroke merge: what Firestore's merge leaves, in any order ──
+{
+  const a: StrokePatch = { s1: pen(1) }, b: StrokePatch = { s2: pen(2) };
+  const ab = applyPatch(applyPatch(undefined, a), b), ba = applyPatch(applyPatch(undefined, b), a);
+  check(same(Object.keys(ab).sort(), ['s1', 's2']) && same(ab.s1, ba.s1) && same(ab.s2, ba.s2), 'two devices add a stroke each: both stay, in either order');
+  // Device A erases s1 while device B, offline, adds s3.
+  const erased = applyPatch(ab, { s1: { x: 99 } });
+  const both = applyPatch(erased, { s3: pen(3) });
+  check(same(liveStrokes(both).map(([id]) => id), ['s2', 's3']), 'an erase on one device and a new stroke on another both land');
+  check(isStroke(both.s1) && (both.s1 as Stroke).x === 99 && (both.s1 as Stroke).pts === pen(1).pts, 'erasing leaves the stroke in the doc with a tombstone');
+  check(same(liveStrokes(applyPatch(both, { s1: { x: null } })).map(([id]) => id), ['s1', 's2', 's3']), 'undo clears the tombstone and the stroke is back, in its old place');
+  check(!('s1' in applyPatch(both, { s1: null })) && 's2' in applyPatch(both, { s1: null }), 'dropping an entry removes only that entry');
+  // A bring-back that lands after the entry was dropped leaves an empty entry, which is skipped.
+  const odd = applyPatch(applyPatch(both, { s1: null }), { s1: { x: null } });
+  check(same(odd.s1, {}) && same(liveStrokes(odd).map(([id]) => id), ['s2', 's3']), 'a leftover empty entry draws nothing and breaks nothing');
+  check(same(liveStrokes({ z: pen(5), a: pen(5), m: pen(1) }, { q: pen(3) }, undefined).map(([id]) => id), ['m', 'q', 'a', 'z']),
+    'a page draws both its docs, oldest stroke first');
+  const DEL = Symbol('delete');
+  const sent = pageWrite({ s1: pen(1), s2: { x: 4 }, s3: { x: null }, s4: null }, DEL).strokes as Record<string, unknown>;
+  check(same(sent.s1, pen(1)) && same(sent.s2, { x: 4 }) && (sent.s3 as { x: unknown }).x === DEL && sent.s4 === DEL, 'a write names only the fields it changes');
+  check(same(pageWrite({}, DEL, 'aa'), { sha256: 'aa' }) && !('strokes' in pageWrite({}, DEL)) && !('sha256' in pageWrite({ s1: { x: 1 } }, DEL)),
+    'a write never carries an empty strokes map (a merge would wipe the page), and sha256 only when asked');
+}
+
+// ── Doc-size cap ──
+{
+  const big = (n: number, at = 1) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`s${i}`, { ...pen(at + i), pts: 'AAAAAA'.repeat(10) }]));
+  const one = pen(1);
+  const bytes = strokeBytes('id', one);
+  check(MAX_DOC_BYTES < 1_048_576 * 0.6 && MAX_DOC_STROKES < 3000, 'a page doc is capped well under 1 MiB and under the rules\' stroke count');
+  check(same(placeStroke([undefined, undefined], bytes, 0), { spill: '', drop: [] }), 'a new page takes the stroke in its first doc');
+  const fullCount = big(MAX_DOC_STROKES);
+  check(same(placeStroke([fullCount, {}], bytes, 0), { spill: 'b', drop: [] }), 'a doc at its stroke count spills to the second doc');
+  const fat = { s: { ...one, pts: 'AAAAAA'.repeat(MAX_DOC_BYTES / 6) } };
+  check(docBytes(fat) > MAX_DOC_BYTES && same(placeStroke([fat, undefined], bytes, 0), { spill: 'b', drop: [] }), 'a doc at its byte cap spills too');
+  check(placeStroke([fullCount, fullCount], bytes, 0) === null, 'both docs full: the page is full');
+  // A full doc lets go of old tombstones first, never fresh ones.
+  const NOW = 10 * TOMBSTONE_KEEP_MS;
+  const withOld = { ...fullCount, s0: { ...(fullCount.s0 as Stroke), x: 1 }, s1: { ...(fullCount.s1 as Stroke), x: NOW - 1000 } };
+  check(same(placeStroke([withOld, {}], bytes, NOW), { spill: '', drop: ['s0'] }), 'a full doc drops strokes erased over a week ago and takes the new one');
+  const withFresh = { ...fullCount, s0: { ...(fullCount.s0 as Stroke), x: NOW - 1000 } };
+  check(same(placeStroke([withFresh, {}], bytes, NOW), { spill: 'b', drop: [] }), 'a stroke erased this week is never dropped for room');
+  check(docBytes({ junk: { a: 'x'.repeat(5000) } }) > 5000, 'an entry the reader cannot draw still counts toward the cap');
+}
+
+// ── Book-page map ──
+{
+  // Flute 1 (3 pages), a TACET page, Flute 1 of the next piece (2 pages).
+  const spans = bookSpans([{ path: 'members/parts/a/Flute 1.pdf', sha256: 'aa', pages: 3 }, { pages: 1 }, { path: 'members/parts/b/Flute 1.pdf', sha256: 'bb', pages: 2 }]);
+  check(same(pageRef(spans, 1), { path: 'members/parts/a/Flute 1.pdf', sha256: 'aa', page: 1 })
+    && same(pageRef(spans, 3), { path: 'members/parts/a/Flute 1.pdf', sha256: 'aa', page: 3 }), 'a book page is its part\'s own page');
+  check(pageRef(spans, 4) === null, 'a TACET page takes no marks');
+  check(same(pageRef(spans, 5), { path: 'members/parts/b/Flute 1.pdf', sha256: 'bb', page: 1 })
+    && same(pageRef(spans, 6), { path: 'members/parts/b/Flute 1.pdf', sha256: 'bb', page: 2 }), 'the part after a TACET page starts at its own page 1');
+  check(pageRef(spans, 7) === null && pageRef(spans, 0) === null, 'no page outside the book');
+  const single = wholePart('members/parts/a/Flute 1.pdf', 'aa');
+  check(same(pageRef(single, 3), pageRef(spans, 3)), 'the single part and the book name the same page, so the marks are the same marks');
+  check(same(pageRef(single, 400), { path: 'members/parts/a/Flute 1.pdf', sha256: 'aa', page: 400 }), 'a single part maps every page');
+}
+
+// ── Replaced part, and where marks live ──
+check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlderCopy('', 'bb') && !madeOnOlderCopy('aa', '') && !madeOnOlderCopy(undefined, 'bb'),
+  '"made on an older copy" only when both hashes are known and differ');
+{
+  const path = 'members/parts/pc/Flute 1.pdf';
+  const key = await markKey(path);
+  check(key === createHash('sha256').update(path).digest('hex').slice(0, 40) && /^[0-9a-f]{40}$/.test(key), 'the part key is 40 hex of the sha256 of its path');
+  check(key !== await markKey('members/parts/pc/Oboe.pdf'), 'another part, another key');
+  check(pagesPath('p1', key) === `markings/p1/parts/${key}/pages` && pageDocId(12) === '12' && pageDocId(12, 'b') === '12b', 'markings/{owner}/parts/{key}/pages/{page}, and the spill doc');
+  check(staffOwnerId('u1') === 'staff:u1', 'staff marks live under their own account');
+}
+
+// ── Drawing: one path a stroke, a dot for a tap ──
+{
+  const calls: string[] = [];
+  const ctx = new Proxy({} as Record<string, unknown>, {
+    get: (o, k: string) => (k in o ? o[k] : (...a: unknown[]) => { calls.push(`${k}(${a.length})`); }),
+    set: (o, k: string, v) => { o[k] = v; return true; },
+  }) as unknown as Parameters<typeof drawStroke>[0];
+  drawStroke(ctx, 'pen', 'r', 2, [0, 0, 5, 5, 10, 0, 15, 5]);
+  check(calls.join() === 'beginPath(0),moveTo(2),quadraticCurveTo(4),quadraticCurveTo(4),lineTo(2),stroke(0)' && ctx.globalAlpha === 1 && ctx.lineWidth === 2, 'a pen stroke is one smooth path at full strength');
+  calls.length = 0;
+  drawStroke(ctx, 'hi', 'k', 11, [3, 3]);
+  check(calls.join() === 'beginPath(0),arc(5),fill(0)' && ctx.globalAlpha < 1, 'a tap is a dot, and the highlighter is see-through');
+}
+
+// ── The file loads in plain Node: no imports ──
+check(!/^\s*import /m.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8')), 'markings.ts imports nothing');
+
+console.log(failures ? `markings selfcheck: ${failures} failed` : 'markings selfcheck: ok');
+process.exit(failures ? 1 : 0);

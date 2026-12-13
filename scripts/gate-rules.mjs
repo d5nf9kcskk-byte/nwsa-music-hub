@@ -176,6 +176,41 @@ const firestoreRoles = [
     // mail count, memberMailCaps/<UTC day> (functions/src/memberMail.ts).
     match /memberMailCaps/{day}  { allow read: if isStaff(); allow write: if false; }
 `, 1],
+  // 10. a player's own marks on their parts (#reader-markings;
+  //     docs/reader-markings.md). AISO only: the school's rules refuse the
+  //     path through the catch-all. Proved in markings.emulator-check.mjs.
+  [`    match /{document=**}         { allow read, write: if false; }
+`, `    // AISO only (#reader-markings; added by scripts/gate-rules.mjs): marks a
+    // player draws on their own parts, one doc a page, private to the owner.
+    // A player owns markings/<their personnelId> (isMemberOf: an honoured
+    // sign-in on an active roster row); a staff member owns
+    // markings/staff:<their own uid>. Nobody reads another person's marks,
+    // staff included. A page doc is { sha256, strokes } and nothing else,
+    // with at most 3000 strokes; the reader skips a stroke it cannot parse
+    // (rules cannot loop a map). Erasing is a tombstone on the stroke, so no
+    // client deletes a doc: scripts/aiso-after-concert.mjs does, when the
+    // player's roster row goes.
+    function markOwner(owner) {
+      return isMemberOf(owner)
+        || (signedIn() && owner == 'staff:' + request.auth.uid && !isMemberEntry(myDirectorDoc()));
+    }
+    function markPageOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['sha256', 'strokes'])
+        && d.sha256 is string && d.sha256.size() <= 64
+        && d.strokes is map && d.strokes.size() <= 3000;
+    }
+    match /markings/{owner}/parts/{part}/pages/{page} {
+      allow read: if markOwner(owner);
+      allow create, update: if markOwner(owner)
+        && part.matches('^[0-9a-f]{40}$')
+        && page.matches('^[1-9][0-9]{0,3}b?$')
+        && markPageOk();
+      allow delete: if false;
+    }
+
+    match /{document=**}         { allow read, write: if false; }
+`, 1],
 ];
 function aisoRoles(s) {
   for (const [from, to, n] of firestoreRoles) {

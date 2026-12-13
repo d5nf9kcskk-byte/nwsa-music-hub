@@ -1,0 +1,261 @@
+/**
+ * A player's own marks on a part (#reader-markings, personnel orgs only): the
+ * half with no Firestore and no screen in it. The whole design is one page,
+ * docs/reader-markings.md.
+ *
+ * A mark is a stroke. Its points are PDF points on the page as the reader
+ * shows it at scale 1 (pdf.js's viewport), from the top-left, so zoom and the
+ * sideways fit never move a mark. A page's strokes live in one Firestore doc,
+ * in a map keyed by stroke id, and every write is a merge at `strokes.<id>`:
+ * two devices adding marks never write the same field. Erasing sets `x` on the
+ * stroke (a tombstone); nothing is deleted while the doc has room.
+ *
+ * No imports, on purpose: the selfcheck and the emulator check load this file
+ * in plain Node. Pinned by markings.selfcheck.ts.
+ */
+
+export type Tool = 'pen' | 'hi';
+export type Color = 'k' | 'r' | 'b';
+export interface Stroke {
+  tool: Tool;
+  color: Color;
+  /** Width in PDF points. */
+  w: number;
+  /** The points (encodePts). */
+  pts: string;
+  /** Made at, ms. Strokes draw in this order. */
+  t: number;
+  /** Erased at, ms: the tombstone. Absent on a live stroke. */
+  x?: number;
+}
+
+/** Tunable by feel (Grant's Pencil test): widths in PDF points, ink colours. */
+export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11 };
+export const INK: Record<Color, string> = { k: '#111111', r: '#d11a2a', b: '#1d4ed8' };
+/** The highlighter's three: the ink canvas multiplies over the page, so notes show through. */
+export const HILITE: Record<Color, string> = { k: '#facc15', r: '#fb7185', b: '#38bdf8' };
+export const COLOR_NAME: Record<Color, string> = { k: 'Black', r: 'Red', b: 'Blue' };
+const HILITE_ALPHA = 0.45;
+
+// ── Points: a tenth of a PDF point, three base64url characters a number ──
+const Q = 10;
+const MAX_N = 64 ** 3 - 1;
+const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const VAL = new Int16Array(128).fill(-1);
+for (let i = 0; i < 64; i++) VAL[ABC.charCodeAt(i)] = i;
+
+/** Flat `[x0, y0, x1, y1, ...]` in PDF points to the stored string. */
+export function encodePts(xy: readonly number[]): string {
+  let s = '';
+  for (const v of xy) {
+    const n = Math.min(MAX_N, Math.max(0, Math.round(v * Q)));
+    s += ABC[n >> 12] + ABC[(n >> 6) & 63] + ABC[n & 63];
+  }
+  return s;
+}
+export function decodePts(s: string): number[] {
+  const out = new Array<number>(Math.floor(s.length / 3));
+  for (let i = 0; i < out.length; i++) {
+    out[i] = ((VAL[s.charCodeAt(i * 3)] << 12) | (VAL[s.charCodeAt(i * 3 + 1)] << 6) | VAL[s.charCodeAt(i * 3 + 2)]) / Q;
+  }
+  return out;
+}
+
+/** How far (px, py) is from the segment a to b. */
+function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+
+/** Fewer points, same line within `tol` points (Ramer-Douglas-Peucker). Ends are kept. */
+export function thin(xy: readonly number[], tol: number): number[] {
+  const n = xy.length >> 1;
+  if (n <= 2) return xy.slice(0, n * 2);
+  const keep = new Uint8Array(n);
+  keep[0] = keep[n - 1] = 1;
+  const stack = [0, n - 1];
+  while (stack.length) {
+    const b = stack.pop()!, a = stack.pop()!;
+    let worst = 0, at = -1;
+    for (let i = a + 1; i < b; i++) {
+      const d = segDist(xy[i * 2], xy[i * 2 + 1], xy[a * 2], xy[a * 2 + 1], xy[b * 2], xy[b * 2 + 1]);
+      if (d > worst) { worst = d; at = i; }
+    }
+    if (worst > tol) { keep[at] = 1; stack.push(a, at, at, b); }
+  }
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) if (keep[i]) out.push(xy[i * 2], xy[i * 2 + 1]);
+  return out;
+}
+
+/** One stroke never takes more than this many points: thinned harder until it fits. */
+export const MAX_STROKE_POINTS = 2000;
+/** A finished stroke, ready to store. `xy` is what the pointer drew, in PDF points. */
+export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: number): Stroke {
+  let tol = tool === 'hi' ? 0.5 : 0.12;
+  let out = thin(xy, tol);
+  while (out.length / 2 > MAX_STROKE_POINTS) out = thin(xy, tol *= 2);
+  return { tool, color, w: WIDTH[tool], pts: encodePts(out), t };
+}
+
+/** Letters and digits only: it is a Firestore field name. */
+export const newStrokeId = (now = Date.now()) => now.toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+
+/** A stroke the reader can draw. Anything else in the map is skipped, never thrown on. */
+export function isStroke(v: unknown): v is Stroke {
+  const s = v as Stroke | null;
+  return !!s && typeof s === 'object'
+    && (s.tool === 'pen' || s.tool === 'hi')
+    && (s.color === 'k' || s.color === 'r' || s.color === 'b')
+    && typeof s.w === 'number' && s.w > 0 && s.w <= 40
+    && typeof s.pts === 'string' && s.pts.length >= 6 && s.pts.length % 6 === 0 && /^[A-Za-z0-9_-]+$/.test(s.pts)
+    && typeof s.t === 'number'
+    && (s.x === undefined || typeof s.x === 'number');
+}
+
+type StrokeMap = Record<string, unknown>;
+
+/** The strokes to draw from a page's docs: well-formed, not erased, oldest first. */
+export function liveStrokes(...maps: (StrokeMap | undefined)[]): [string, Stroke][] {
+  const out: [string, Stroke][] = [];
+  for (const m of maps) for (const [id, s] of Object.entries(m ?? {})) if (isStroke(s) && s.x === undefined) out.push([id, s]);
+  return out.sort((a, b) => a[1].t - b[1].t || (a[0] < b[0] ? -1 : 1));
+}
+
+/** Does a touch at (x, y), `r` points wide, land on this stroke? */
+export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean {
+  const xy = decodePts(s.pts);
+  const reach = r + s.w / 2;
+  if (xy.length === 2) return Math.hypot(x - xy[0], y - xy[1]) <= reach;
+  for (let i = 2; i < xy.length; i += 2) if (segDist(x, y, xy[i - 2], xy[i - 1], xy[i], xy[i + 1]) <= reach) return true;
+  return false;
+}
+
+// ── Writes ──
+/**
+ * What one write changes in a page doc's `strokes`: a whole stroke (new),
+ * `{ x: <ms> }` (erase), `{ x: null }` (bring back), or `null` (drop the entry).
+ */
+export type StrokePatch = Record<string, Stroke | { x: number | null } | null>;
+
+/**
+ * The ONE shape a write takes, sent with `{ merge: true }`: `del` is
+ * deleteField(). `sha256` only when the write keeps the marks on the open
+ * copy (a new stroke, Keep). No `strokes` key at all when nothing in it
+ * changes: an EMPTY map in a merge replaces the whole map, every stroke gone.
+ */
+export function pageWrite(patch: StrokePatch, del: unknown, sha256?: string): Record<string, unknown> {
+  const strokes = Object.fromEntries(Object.entries(patch).map(([id, v]) => [id,
+    v === null ? del : Object.fromEntries(Object.entries(v).map(([k, f]) => [k, f === null ? del : f]))]));
+  return { ...(sha256 === undefined ? {} : { sha256 }), ...(Object.keys(strokes).length ? { strokes } : {}) };
+}
+
+/** What Firestore's merge leaves: each named field set or removed, every other stroke untouched. */
+export function applyPatch(strokes: StrokeMap | undefined, patch: StrokePatch): StrokeMap {
+  const out: StrokeMap = { ...strokes };
+  for (const [id, v] of Object.entries(patch)) {
+    if (v === null) { delete out[id]; continue; }
+    const was = out[id];
+    const next: Record<string, unknown> = was && typeof was === 'object' ? { ...was } : {};
+    for (const [k, f] of Object.entries(v)) { if (f === null) delete next[k]; else next[k] = f; }
+    out[id] = next;
+  }
+  return out;
+}
+
+// ── Size: a page doc stays well under Firestore's 1 MiB ──
+export const MAX_DOC_BYTES = 600_000;
+export const MAX_DOC_STROKES = 2500;
+/** An erased stroke stays at least this long before a full doc may drop it. */
+export const TOMBSTONE_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+/** A page's docs, in the order they fill: `<page>`, then `<page>b`. */
+export const SPILLS = ['', 'b'] as const;
+export type Spill = typeof SPILLS[number];
+
+const entryBytes = (id: string, s: unknown) => id.length + 64 + (isStroke(s) ? s.pts.length : JSON.stringify(s ?? null).length);
+export const strokeBytes = (id: string, s: Stroke) => entryBytes(id, s);
+export const docBytes = (strokes: StrokeMap | undefined) => Object.entries(strokes ?? {}).reduce((n, [id, s]) => n + entryBytes(id, s), 0);
+
+/**
+ * Which of a page's docs takes a new stroke of `bytes`: the first with room.
+ * A full doc first lets go of strokes erased more than a week ago (`drop`).
+ * `null`: the page is full.
+ */
+export function placeStroke(docs: readonly (StrokeMap | undefined)[], bytes: number, now: number): { spill: Spill; drop: string[] } | null {
+  for (let i = 0; i < SPILLS.length; i++) {
+    const m = docs[i] ?? {};
+    const fits = (map: StrokeMap) => Object.keys(map).length < MAX_DOC_STROKES && docBytes(map) + bytes <= MAX_DOC_BYTES;
+    if (fits(m)) return { spill: SPILLS[i], drop: [] };
+    const drop = Object.entries(m).filter(([, s]) => isStroke(s) && s.x !== undefined && now - s.x > TOMBSTONE_KEEP_MS).map(([id]) => id);
+    if (drop.length && fits(Object.fromEntries(Object.entries(m).filter(([id]) => !drop.includes(id))))) return { spill: SPILLS[i], drop };
+  }
+  return null;
+}
+
+// ── Which part and page a reader page is ──
+/** One part inside what the reader shows: its Storage path, the sha256 of the
+ *  copy that is open, the reader page it starts on (from 1) and its pages. */
+export interface PartSpan { path: string; sha256: string; start: number; count: number }
+export interface PageRef { path: string; sha256: string; page: number }
+
+/** A single part: every reader page is that part's page. */
+export const wholePart = (path: string, sha256: string): PartSpan[] => [{ path, sha256, start: 1, count: Infinity }];
+
+/** A concert book's parts, in order, with their page counts. A TACET page has no path: it takes no marks. */
+export function bookSpans(entries: readonly { path?: string; sha256?: string; pages: number }[]): PartSpan[] {
+  const out: PartSpan[] = [];
+  let start = 1;
+  for (const e of entries) {
+    if (e.path) out.push({ path: e.path, sha256: e.sha256 ?? '', start, count: e.pages });
+    start += e.pages;
+  }
+  return out;
+}
+
+/** The part and its own page number behind reader page `n`, or null (a TACET page). */
+export function pageRef(spans: readonly PartSpan[], n: number): PageRef | null {
+  const s = spans.find(p => n >= p.start && n < p.start + p.count);
+  return s ? { path: s.path, sha256: s.sha256, page: n - s.start + 1 } : null;
+}
+
+/** The marks were made on another copy of this part (it was replaced since). Unknown hashes never say so. */
+export const madeOnOlderCopy = (marksSha: unknown, openSha: string): boolean =>
+  typeof marksSha === 'string' && !!marksSha && !!openSha && marksSha !== openSha;
+
+// ── Where a page's marks live ──
+/** The part's key: 40 hex of the sha256 of its Storage path (as partLockKey, functions/src/partReplace.ts). */
+export async function markKey(path: string): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(path)));
+  return Array.from(d, b => b.toString(16).padStart(2, '0')).join('').slice(0, 40);
+}
+export const staffOwnerId = (uid: string) => `staff:${uid}`;
+export const pagesPath = (ownerId: string, key: string) => `markings/${ownerId}/parts/${key}/pages`;
+export const pageDocId = (page: number, spill: Spill = '') => `${page}${spill}`;
+
+// ── Drawing ──
+/** The slice of a canvas context a stroke needs (a real one, or the selfcheck's). */
+type Pen = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'stroke' | 'arc' | 'fill'
+  | 'lineWidth' | 'lineCap' | 'lineJoin' | 'strokeStyle' | 'fillStyle' | 'globalAlpha'>;
+
+/** Draw one stroke. The context is already scaled so one unit is one PDF point. */
+export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: readonly number[]): void {
+  const paint = tool === 'hi' ? HILITE[color] : INK[color];
+  ctx.globalAlpha = tool === 'hi' ? HILITE_ALPHA : 1;
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.lineWidth = w;
+  ctx.strokeStyle = ctx.fillStyle = paint;
+  ctx.beginPath();
+  if (xy.length <= 2) { // a dot
+    ctx.arc(xy[0], xy[1], w / 2, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  ctx.moveTo(xy[0], xy[1]);
+  // Through the middle of each pair, so corners between samples are round.
+  for (let i = 2; i < xy.length - 2; i += 2) {
+    ctx.quadraticCurveTo(xy[i], xy[i + 1], (xy[i] + xy[i + 2]) / 2, (xy[i + 1] + xy[i + 3]) / 2);
+  }
+  ctx.lineTo(xy[xy.length - 2], xy[xy.length - 1]);
+  ctx.stroke();
+}

@@ -71,6 +71,8 @@ on:
       - 'firestore.aiso.rules'
       - 'storage.aiso.rules'
       - 'scripts/member-messages.emulator-proof.mjs'
+      - 'scripts/markings.emulator-check.mjs'
+      - 'src/director/member/markings.ts'
       - 'functions/src/memberMail*.ts'
       - 'functions/src/memberMessages.ts'
       - 'functions/src/memberToken*.ts'
@@ -245,6 +247,16 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore
           --project demo-messages-rules-aiso
           "node scripts/messages-rules.emulator-check.mjs"
+
+      # Players' marks on parts (#reader-markings), on AISO's GENERATED rules
+      # with the app's own writes: owner only, the doc's shape and stroke
+      # cap, two devices merging, and a stroke made offline.
+      - name: Prove the marks rules and the two-device merge
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore
+          --project demo-markings
+          "node scripts/markings.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

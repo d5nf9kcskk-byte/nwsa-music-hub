@@ -830,6 +830,13 @@ runs:
       run: node --experimental-strip-types src/director/member/partStore.selfcheck.ts
       shell: bash
 
+    # Players' marks on parts (#reader-markings): two devices' strokes merge
+    # and an erase is a tombstone, a concert book's page is its part's own
+    # page (a TACET page takes no marks), and a page doc stays under its cap.
+    - name: Check players' marks on parts
+      run: node --experimental-strip-types src/director/member/markings.selfcheck.ts
+      shell: bash
+
     # The player page's calls and contract words: a cancelled call stays on
     # the page and is never "Next call", a call over earlier today drops off,
     # a changed call says what it was, and nothing about pay until signed.
