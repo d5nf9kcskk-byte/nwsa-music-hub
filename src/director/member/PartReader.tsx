@@ -548,7 +548,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
     const g = on ?? (fx >= 0 && fx <= 1 ? shown.current.find(q => fy >= q.y0 && fy < q.y1) : undefined);
     if (!g) return null;
-    return { g, x: Math.min(Math.max(fx, 0), 1) * g.size.width, y: Math.min(Math.max(fy, 0), 1) * g.size.height, pxPerPt: r.width / g.size.width };
+    // A stroke stays in the part of the page it started on: in a half turn the
+    // rest of that page is under the other one, where ink would land unseen.
+    return { g, x: Math.min(Math.max(fx, 0), 1) * g.size.width, y: Math.min(Math.max(fy, g.y0), g.y1) * g.size.height, pxPerPt: r.width / g.size.width };
   };
   /** The stroke being drawn, on its own canvas: only it is drawn again as it grows. */
   const paintLive = (g: Ink) => {
@@ -601,12 +603,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (marks && ready && (pen || (draw && !pencil)) && !(e.pointerType === 'touch' && !e.isPrimary)) {
       if (pen && !pencil) { setPencil(true); keep(PENCIL_KEY, true); }
       if (pen && !draw) setDraw(true);
+      // What this pointer takes over keeps its due: an erase its Undo, a pinch its zoom.
+      if (was?.kind === 'ink' && was.erased.length) remember(unerase(was.on.ref, was.erased));
+      if (was?.kind === 'pinch') zoomAt(live.current);
       awake(true);
       pointers.current.clear();
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
-      if (!startInk(e)) { gesture.current = null; awake(); }
-      else if (e.pointerType === 'touch') pointers.current.set(e.pointerId, local(e));
-      return;
+      if (startInk(e)) {
+        if (e.pointerType === 'touch') pointers.current.set(e.pointerId, local(e));
+        return;
+      }
+      gesture.current = null;
+      awake();
+      // Off the page or on a TACET page nothing is written: the Pencil does
+      // nothing there, and a finger moves, pinches and turns as it always does.
+      if (pen) return;
     }
     // The hand that holds the Pencil is not a tap, a swipe or a pinch.
     if (e.pointerType === 'touch' && ((was?.kind === 'ink' && !was.touch) || e.timeStamp - lastPen.current < PALM_MS)) return;
@@ -621,7 +632,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       gesture.current = { kind: 'one', at: p, ...scroll, moved: false };
     } else if (pointers.current.size === 2) {
       // A second finger while one draws: the stroke is dropped and the two pinch.
-      if (was?.kind === 'ink') { wiped(liveRef.current); awake(); }
+      if (was?.kind === 'ink') { wiped(liveRef.current); awake(); if (was.erased.length) remember(unerase(was.on.ref, was.erased)); }
       const [m, n] = [...pointers.current.values()];
       gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), ...scroll };
       lastTap.current = null;
