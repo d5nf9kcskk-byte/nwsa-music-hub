@@ -871,6 +871,12 @@ runs:
       run: node --experimental-strip-types src/shared/library.selfcheck.ts
       shell: bash
 
+    # Audio with a piece (#reader-longtail): a file is known by its own
+    # first bytes, and the Storage rule names the same kinds and path.
+    - name: Check audio with a piece
+      run: node --experimental-strip-types src/shared/libraryAudio.selfcheck.ts
+      shell: bash
+
     # The player page's calls and contract words: a cancelled call stays on
     # the page and is never "Next call", a call over earlier today drops off,
     # a changed call says what it was, and nothing about pay until signed.

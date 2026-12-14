@@ -344,7 +344,8 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
     strip: d.personnelContacts.filter(c => !gone.has(c.id)).map(c => ({ ...c, _strip: stripOf(c) })).filter(c => c._strip.length),
     accounts: memberEntries.map(e => e.boundUid).filter(u => typeof u === 'string' && u),
     // The Storage files of the library pieces that go: deleted before their records.
-    files: library.filter(f => f.kind === 'files').map(f => `members/library/${f.pid}/${f.id}`),
+    // With each, the audio attached to it, if any (#reader-longtail; audioPath in src/shared/libraryAudio.ts).
+    files: library.filter(f => f.kind === 'files').flatMap(f => [`members/library/${f.pid}/${f.id}`, `members/library-audio/${f.pid}/${f.id}`]),
     heldBack: inactive.length - signOff.length,
     // Counts for the log: why contracts of finished services stay.
     kept: {
@@ -755,9 +756,10 @@ async function selfcheck() {
   // in Storage goes first, then its record, before the roster row.
   assert.equal(ids(p.del.library), 'f0,f3,p3,s3');
   assert.equal(ids(none.del.library), 'f0,f3,p3,s3');
-  assert.deepEqual([...p.files].sort(), ['members/library/deleted-in-the-app/f0', 'members/library/p3/f3']);
-  assert.ok(db.log.indexOf('files members/library/p3/f3,members/library/deleted-in-the-app/f0') > 0
-    && db.log.indexOf('files members/library/p3/f3,members/library/deleted-in-the-app/f0') < db.log.indexOf('delete library/f3')
+  // Each piece's file, and the audio that may be attached to it (#reader-longtail).
+  assert.deepEqual([...p.files].sort(), ['members/library-audio/deleted-in-the-app/f0', 'members/library-audio/p3/f3', 'members/library/deleted-in-the-app/f0', 'members/library/p3/f3']);
+  assert.ok(db.log.indexOf('files members/library/p3/f3,members/library-audio/p3/f3,members/library/deleted-in-the-app/f0,members/library-audio/deleted-in-the-app/f0') > 0
+    && db.log.indexOf('files members/library/p3/f3,members/library-audio/p3/f3,members/library/deleted-in-the-app/f0,members/library-audio/deleted-in-the-app/f0') < db.log.indexOf('delete library/f3')
     && db.log.indexOf('delete library/f3') < db.log.indexOf('delete personnel/p3'), 'a library file goes before its record, and both before the roster row');
   await assert.rejects(applyPlan(fake('ends'), p, FV, { pollMs: 1, deleteAccounts: accounts([]) }), /library files/, 'with no way to delete the files, their records are kept');
   assert.ok(readFileSync(new URL('../src/public/PlayerPrivacy.tsx', import.meta.url), 'utf8').includes(`what is left of your library is kept for up to ${KEEP_MARKS_DAYS} days`), 'the privacy page says the same for a library');
@@ -879,9 +881,10 @@ async function main() {
     for (const path of paths) await getStorage().bucket().file(path).delete({ ignoreNotFound: true });
     // A library goes whole (planCleanup), so whatever else sits under its folder goes too: bytes that lost their record.
     for (const prefix of new Set(paths.map(p => p.slice(0, p.lastIndexOf('/') + 1)))) {
-      if (/^members\/library\/[^/]+\/$/.test(prefix)) await getStorage().bucket().deleteFiles({ prefix });
+      if (/^members\/library(-audio)?\/[^/]+\/$/.test(prefix)) await getStorage().bucket().deleteFiles({ prefix });
     }
-    console.log(`Library files deleted from storage: ${paths.length}`);
+    // Each piece is two paths: its file, and the audio that may be attached to it.
+    console.log(`Library files deleted from storage: ${paths.length / 2} (each with any audio attached to it)`);
   };
   let done;
   try {

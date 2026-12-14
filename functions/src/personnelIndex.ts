@@ -70,6 +70,7 @@ import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared
 import { MAX_PART_BYTES, grantSectionWriter, principalRows, servePart } from './memberPart.ts';
 import {
   accept as libraryAccept, begin as libraryBegin, commit as libraryCommit, decline as libraryDecline, remove as libraryRemove, send as librarySend,
+  audioBegin, audioCommit, audioRemove,
   libraryStaff, rosterName, type LibraryBucket, type LibraryCaller,
 } from './memberLibrary.ts';
 import { SEND_FLOOR_MS, libraryOp } from '../../src/shared/library.ts';
@@ -490,6 +491,9 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *   send    { fileId, email, marks }                 offer it to a colleague -> { message }
  *   accept  { offerId }                              take a piece sent to me -> { fileId }
  *   decline { offerId }
+ *   audioBegin  { fileId, size, type }               may I attach this audio to my piece? -> { path, ticket }
+ *   audioCommit { fileId, ticket }                   it is uploaded: check it -> { size }
+ *   audioDelete { fileId }                           take the audio off the piece (read-only too, as a delete is)
  *
  * The bytes never pass through here: the app uploads to Storage on the
  * ticket `begin` wrote, and reads its own files back under the rules.
@@ -518,6 +522,9 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
       : body.op === 'send' ? await librarySend(db, caller, body)
       : body.op === 'accept' ? await libraryAccept(db, bucket, caller, body.offerId)
       : body.op === 'decline' ? await libraryDecline(db, caller, body.offerId)
+      : body.op === 'audioBegin' ? await audioBegin(db, bucket, caller, body)
+      : body.op === 'audioCommit' ? await audioCommit(db, bucket, caller, body.fileId, body.ticket)
+      : body.op === 'audioDelete' ? await audioRemove(db, bucket, caller, body.fileId)
       : { status: 400 as const, message: 'That did not reach the Hub correctly.' };
     // A send answers no sooner than SEND_FLOOR_MS, whoever the address is: how long it took says nothing about the roster.
     if (body.op === 'send') await new Promise(done => setTimeout(done, Math.max(0, SEND_FLOOR_MS - (Date.now() - began))));

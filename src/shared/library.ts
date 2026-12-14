@@ -45,6 +45,8 @@ export interface LibraryFile extends LibraryMeta {
   id: string;
   state: 'pending' | 'copying' | 'ready';
   size: number;
+  /** The bytes of the audio attached to it, if any (#reader-longtail): they count toward the same quota. */
+  audio?: number;
   sha256?: string;
   /** It arrived by a send: who from. Such a file is never sent on. */
   from?: { name: string };
@@ -132,7 +134,8 @@ export function freeSetlistId(taken: readonly string[], pick = Math.random()): s
 export function libraryOp(reader: unknown, op: unknown): 'ok' | 'off' | 'locked' {
   if (reader === 'on') return 'ok';
   if (reader !== 'read-only') return 'off';
-  return op === 'delete' || op === 'decline' ? 'ok' : 'locked';
+  // audioDelete (#reader-longtail): taking one's audio off a piece is a delete too.
+  return op === 'delete' || op === 'decline' || op === 'audioDelete' ? 'ok' : 'locked';
 }
 
 /** A picture's size drawn down so its long side is at most `edge`; never drawn up. */

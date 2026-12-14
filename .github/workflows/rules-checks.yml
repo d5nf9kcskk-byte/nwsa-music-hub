@@ -90,6 +90,8 @@ on:
       - 'functions/src/personnelIndex.ts'
       - 'src/shared/library.ts'
       - 'scripts/library.emulator-check.mjs'
+      - 'src/shared/libraryAudio.ts'
+      - 'scripts/library-audio.emulator-check.mjs'
       - 'src/shared/memberView.ts'
       - 'functions/src/passwordSetup*.ts'
       - '.github/workflows/rules-checks.yml'
@@ -315,6 +317,16 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore
           --project demo-turns
           "node scripts/turns.emulator-check.mjs"
+      # Audio with a piece (#reader-longtail): the same proof for the one
+      # audio file a piece may carry. Only its owner reaches it; it goes in
+      # only on the server's ticket, inside the same quota; it goes with its
+      # piece and never along with a piece that is sent.
+      - name: Prove a piece's audio is its owner's alone, and inside the quota
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore,storage
+          --project demo-library-audio
+          "node scripts/library-audio.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

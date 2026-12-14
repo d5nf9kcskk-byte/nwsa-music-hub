@@ -1754,6 +1754,27 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   differ", recording a rehearsal, interactive scores, publisher rental
   delivery and a native wrapper are NOT built; the spec says why, so read
   it before proposing one again.
+  **Turn together** (synced page turns, `ReaderTurns.tsx`, `turns.ts`):
+  opt-in, one tap to leave. A leader writes ONE small doc (page, time,
+  name) at `turns/{partKey}/leads/{leader}`, or `library/{owner}/turns/
+  {file}` for a piece of one's own library; it goes when they stop or
+  close, is offered to nobody after `LEAD_FRESH_MS` (two hours), and
+  `aiso-after-concert.mjs` deletes what is left. Only those the server
+  handed that part read it; nobody writes another's lead; who follows is
+  written nowhere: do not add a followers list. It is the one tool that
+  goes on in concert mode, unseen. Proof:
+  `scripts/turns.emulator-check.mjs`.
+  **A recording with a piece** (`ReaderAudio.tsx`, `audioStore.ts`,
+  `src/shared/libraryAudio.ts`): one MP3, M4A or WAV beside a piece of
+  the player's OWN library, at Storage `members/library-audio/{owner}/
+  {fileId}`, inside the same quota, through `memberLibrary`'s
+  `audioBegin` (a named ticket on the piece's record) → upload →
+  `audioCommit` (must name that ticket; real size, own first bytes, label
+  agrees). Only the owner reads it; the office's screens do not show it;
+  a sent piece NEVER carries it (the privacy page says so). It goes with
+  its piece (`remove()`, not `gone()`, which `library.selfcheck.ts`
+  pins). Recording a rehearsal is NOT built: it would hold every other
+  musician's playing. Proof: `scripts/library-audio.emulator-check.mjs`.
   **Shared layers on a part** (#reader-layers, Dec 2026; spec
   `docs/reader-layers.md`, AISO's generated rules only): a part's
   Orchestra layer (Owner, Admin or Librarian write, as `staff:<uid>`) and

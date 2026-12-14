@@ -21,6 +21,7 @@ import type { Firestore, DocumentData, QueryDocumentSnapshot } from 'firebase-ad
 import {
   FILE_ID, MAX_FILES, MAX_FILE_BYTES, MAX_WAITING, OFFER_MS, PENDING_MS, QUOTA_BYTES, SENDS_A_DAY, cleanMeta, libraryPath, mb, sendable,
 } from '../../src/shared/library.ts';
+import { NOT_AUDIO, audioKind, audioPath, isAudioType } from '../../src/shared/libraryAudio.ts';
 import { isStroke } from '../../src/director/member/markings.ts';
 import { partKey } from './memberPart.ts';
 import { isMemberEntry, playerEnded } from './memberToken.ts';
@@ -31,13 +32,13 @@ export interface LibraryCaller { owner: string; uid: string; name: string }
 
 type LibFile = {
   exists(): Promise<[boolean]>;
-  getMetadata(): Promise<[{ size?: string | number; metadata?: Record<string, unknown> | null }, ...unknown[]]>;
+  getMetadata(): Promise<[{ size?: string | number; contentType?: string; metadata?: Record<string, unknown> | null }, ...unknown[]]>;
   download(opts?: { decompress?: boolean }): Promise<[Buffer]>;
-  delete(opts?: { ignoreNotFound?: boolean }): Promise<unknown>;
+  delete(opts?: { ignoreNotFound?: boolean; ifGenerationMatch?: number | string }): Promise<unknown>;
   copy(dest: string): Promise<unknown>;
   setMetadata(meta: Record<string, unknown>): Promise<unknown>;
 };
-export type LibraryBucket = { file(path: string): LibFile; getFiles(query: { prefix: string }): Promise<[{ name: string }[], ...unknown[]]> };
+export type LibraryBucket = { file(path: string): LibFile; getFiles(query: { prefix: string }): Promise<[{ name: string; metadata?: { timeCreated?: string; generation?: string | number } }[], ...unknown[]]> };
 
 export type Refusal = { status: 400 | 403 | 404 | 409 | 410 | 413 | 415 | 429; message: string };
 type Ok<T> = { status: 200 } & T;
@@ -62,6 +63,9 @@ async function plain(f: LibFile): Promise<void> {
   await f.setMetadata({ contentDisposition: null, contentEncoding: null, cacheControl: null, contentLanguage: null, metadata: { ...custom, firebaseStorageDownloadTokens: null } });
 }
 
+/** The bytes one record holds room for: the piece, and the audio attached to it (#reader-longtail), ready or still arriving. */
+const held = (d: QueryDocumentSnapshot) => (Number(d.get('size')) || 0) + (Number(d.get('audio.size')) || 0);
+
 /**
  * A place in the member's library, taken inside one transaction: every file
  * doc of theirs is read (ready, pending and copying all count), and the new
@@ -76,7 +80,7 @@ async function reserve(db: Firestore, caller: LibraryCaller, size: number, doc: 
     const [own, files] = await Promise.all([tx.get(ownerRef), tx.get(filesOf(db, caller.owner))]);
     const raised = own.get('quota') as unknown;
     const quota = typeof raised === 'number' && raised > 0 ? raised : QUOTA_BYTES;
-    const used = files.docs.reduce((n, d) => n + (Number(d.get('size')) || 0), 0);
+    const used = files.docs.reduce((n, d) => n + held(d), 0);
     if (files.size >= MAX_FILES) return no(409, `Your library holds ${MAX_FILES} pieces, which is all it can. Delete one first.`);
     if (used + size > quota) return no(413, `Your library is full: ${mb(used)} of ${mb(quota)} used, and this piece is ${mb(size)}. Delete something first.`);
     tx.set(ownerRef, { at: now }, { merge: true });
@@ -110,12 +114,151 @@ async function gone(db: Firestore, bucket: LibraryBucket, owner: string, fileId:
  * written before its bytes, so one listed here with no record has lost it.
  */
 async function sweep(db: Firestore, bucket: LibraryBucket, owner: string, now: number): Promise<void> {
+  await sweepAudio(db, bucket, owner, now);
   const stale = await filesOf(db, owner).where('exp', '<', now).get();
   for (const d of stale.docs) if (d.get('state') !== 'ready') await gone(db, bucket, owner, d.id);
   const [objects] = await bucket.getFiles({ prefix: libraryPath(owner, '') });
   if (!objects.length) return;
   const known = new Set((await filesOf(db, owner).select().get()).docs.map(d => d.id));
   for (const o of objects) if (!known.has(o.name.slice(o.name.lastIndexOf('/') + 1))) await bucket.file(o.name).delete({ ignoreNotFound: true });
+}
+
+/**
+ * A piece's audio gone (#reader-longtail): the record first, because while it
+ * says `pending` it is an upload's ticket; then the bytes. `only`: leave a
+ * record that no longer says this (a ticket used, or written again, since it
+ * was read).
+ */
+async function dropAudio(db: Firestore, bucket: LibraryBucket, owner: string, fileId: string, only?: (audio: DocumentData) => boolean): Promise<void> {
+  const ref = filesOf(db, owner).doc(fileId);
+  const went = await db.runTransaction(async tx => {
+    const cur = await tx.get(ref);
+    const audio = cur.get('audio') as DocumentData | null | undefined;
+    if (!cur.exists) return true;
+    if (!audio) return true;
+    if (only && !only(audio)) return false;
+    tx.update(ref, { audio: null });
+    return true;
+  });
+  if (went) await bucket.file(audioPath(owner, fileId)).delete({ ignoreNotFound: true });
+}
+
+/**
+ * The audio's own sweep: tickets let in and never used, then bytes no record
+ * names. A piece's audio is always at the same path, so "listed before the
+ * records are read" does not protect it as it protects a piece (security
+ * review, 2026-12-14): between the listing and the delete the member can take
+ * the audio off and attach another. So only an object older than any ticket
+ * can be goes, and only the very object that was listed (its generation).
+ */
+async function sweepAudio(db: Firestore, bucket: LibraryBucket, owner: string, now: number): Promise<void> {
+  const late = await filesOf(db, owner).where('audio.exp', '<', now).get();
+  for (const d of late.docs) await dropAudio(db, bucket, owner, d.id, a => a.state === 'pending' && Number(a.exp) < now);
+  const [objects] = await bucket.getFiles({ prefix: audioPath(owner, '') });
+  if (!objects.length) return;
+  const named = new Set((await filesOf(db, owner).select('audio').get()).docs.filter(d => d.get('audio')).map(d => d.id));
+  for (const o of objects) {
+    const born = Date.parse(o.metadata?.timeCreated ?? ''), generation = o.metadata?.generation;
+    if (named.has(o.name.slice(o.name.lastIndexOf('/') + 1)) || !(born < now - PENDING_MS) || generation === undefined) continue;
+    // Not the listed object any more: it is someone's new upload, and stays.
+    await bucket.file(o.name).delete({ ignoreNotFound: true, ifGenerationMatch: generation }).catch(() => {});
+  }
+}
+
+const LATE_AUDIO = 'That upload ran out of time. Add the recording again.';
+const NO_PIECE = 'That piece is not in your library.';
+
+/**
+ * Audio with a piece, step 1 (#reader-longtail; docs/reader-longtail.md):
+ * may this member attach an audio file of this size to this piece of theirs?
+ * The same quota as the pieces, summed in one transaction; one audio a
+ * piece, so one already there gives its room back and is deleted. Yes: the
+ * piece's record carries a pending `audio`, the ticket the Storage rule
+ * reads. `ticket` names this ticket and no other: the commit must say it, so
+ * a commit from a tab whose ticket was replaced checks in nothing (security
+ * review, 2026-12-14).
+ */
+export async function audioBegin(
+  db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, body: { fileId?: unknown; size?: unknown; type?: unknown }, now = Date.now(),
+): Promise<Refusal | Ok<{ path: string; ticket: string }>> {
+  const { fileId, size, type } = body;
+  const ticket = newId();
+  if (typeof fileId !== 'string' || !FILE_ID.test(fileId)) return no(400, WHICH);
+  if (!isAudioType(type)) return no(415, NOT_AUDIO);
+  if (typeof size !== 'number' || !Number.isInteger(size) || size <= 0) return no(400, 'That file is empty.');
+  if (size > MAX_FILE_BYTES) return no(413, `That file is ${mb(size)}. A recording can be ${mb(MAX_FILE_BYTES)} at most.`);
+  await sweep(db, bucket, caller.owner, now);
+  const ownerRef = db.doc(`library/${caller.owner}`);
+  const refused = await db.runTransaction(async tx => {
+    const [own, files] = await Promise.all([tx.get(ownerRef), tx.get(filesOf(db, caller.owner))]);
+    const piece = files.docs.find(d => d.id === fileId);
+    if (!piece || piece.get('state') !== 'ready') return no(404, NO_PIECE);
+    const raised = own.get('quota') as unknown;
+    const quota = typeof raised === 'number' && raised > 0 ? raised : QUOTA_BYTES;
+    // Without the audio this piece has now: it goes when this one is let in.
+    const used = files.docs.reduce((n, d) => n + held(d), 0) - (Number(piece.get('audio.size')) || 0);
+    if (used + size > quota) return no(413, `Your library is full: ${mb(used)} of ${mb(quota)} used, and this recording is ${mb(size)}. Delete something first.`);
+    tx.set(ownerRef, { at: now }, { merge: true });
+    tx.update(piece.ref, { audio: { state: 'pending', uid: caller.uid, size, type, exp: now + PENDING_MS, n: ticket } });
+    return null;
+  });
+  if (refused) return refused;
+  // The one before it: its record is already this ticket, and an upload is refused over an object that is there.
+  await bucket.file(audioPath(caller.owner, fileId)).delete({ ignoreNotFound: true });
+  return { status: 200, path: audioPath(caller.owner, fileId), ticket };
+}
+
+/**
+ * Step 3: the bytes are up; look at them, as `commit` looks at a PDF. The
+ * real size against the ticket and the limit, and an MP3's, MP4's or WAV's
+ * own first bytes. Anything wrong and the object and the ticket go; the
+ * piece stays.
+ */
+export async function audioCommit(
+  db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, fileId: unknown, ticket: unknown, now = Date.now(),
+): Promise<Refusal | Ok<{ size: number }>> {
+  if (typeof fileId !== 'string' || !FILE_ID.test(fileId) || typeof ticket !== 'string' || !FILE_ID.test(ticket)) return no(400, WHICH);
+  const ref = filesOf(db, caller.owner).doc(fileId);
+  const a = (await ref.get()).get('audio') as DocumentData | null | undefined;
+  if (!a) return no(404, LATE_AUDIO);
+  if (a.state === 'ready') return { status: 200, size: Number(a.size) || 0 };
+  // The ticket this caller was given, and no later one: a second tab may have asked again since, and its bytes are not these.
+  const pending = (x: DocumentData) => x.state === 'pending' && x.n === ticket;
+  if (!pending(a)) return no(409, 'Another upload of a recording to this piece took this one\'s place.');
+  if (Number(a.exp) < now) { await dropAudio(db, bucket, caller.owner, fileId, pending); return no(404, LATE_AUDIO); }
+  const file = bucket.file(audioPath(caller.owner, fileId));
+  if (!(await file.exists())[0]) return no(409, 'The upload did not finish. Try again.');
+  const [meta] = await file.getMetadata();
+  const size = Number(meta.size);
+  if (!Number.isFinite(size) || size <= 0 || size > MAX_FILE_BYTES || size > Number(a.size)) {
+    await dropAudio(db, bucket, caller.owner, fileId, pending);
+    return no(413, `That file is larger than it said. A recording can be ${mb(MAX_FILE_BYTES)} at most.`);
+  }
+  const [bytes] = await file.download({ decompress: false });
+  const type = audioKind(bytes);
+  // What the bytes are, and what the object says it is, agree: nothing is stored as one kind and labelled another.
+  if (bytes.length !== size || !type || meta.contentType !== type) {
+    await dropAudio(db, bucket, caller.owner, fileId, pending);
+    return no(415, NOT_AUDIO);
+  }
+  await plain(file);
+  const done = await db.runTransaction(async tx => {
+    const cur = (await tx.get(ref)).get('audio') as DocumentData | null | undefined;
+    if (!cur) return false;
+    if (cur.state === 'ready') return true;
+    if (!pending(cur) || Number(cur.exp) < Date.now()) return false;
+    tx.update(ref, { audio: { state: 'ready', size, type, at: now } });
+    return true;
+  });
+  if (!done) { await dropAudio(db, bucket, caller.owner, fileId, pending); return no(404, LATE_AUDIO); }
+  return { status: 200, size };
+}
+
+/** Take the audio off a piece: its bytes and its record. The piece stays. */
+export async function audioRemove(db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, fileId: unknown): Promise<Refusal | Ok<object>> {
+  if (typeof fileId !== 'string' || !FILE_ID.test(fileId)) return no(400, WHICH);
+  await dropAudio(db, bucket, caller.owner, fileId);
+  return { status: 200 };
 }
 
 /** Step 1 of an import: may this member add a PDF of this size? Yes: a ticket the Storage rule will read. */
@@ -185,6 +328,9 @@ export async function commit(
 export async function remove(db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, fileId: unknown): Promise<Refusal | Ok<object>> {
   if (typeof fileId !== 'string' || !FILE_ID.test(fileId)) return no(400, WHICH);
   await gone(db, bucket, caller.owner, fileId);
+  // Its audio goes with it (#reader-longtail), after the record, which was also the audio's ticket. Only a piece
+  // deleted here can have any: every other `gone` is of a piece that never became ready. One that lands late is the sweep's.
+  await bucket.file(audioPath(caller.owner, fileId)).delete({ ignoreNotFound: true });
   return { status: 200 };
 }
 

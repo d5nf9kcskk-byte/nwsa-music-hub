@@ -16,6 +16,7 @@ import { clampPace } from './practice';
 import type { TurnSync } from './ReaderTurns';
 import type { ReaderTool } from './ReaderTools';
 import type { ErasedMark } from './ReaderErased';
+import { isLibraryPath } from '../../shared/library';
 
 /**
  * A player's part on screen (#parts-reader, personnel orgs only). One page at
@@ -247,7 +248,7 @@ function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose:
     </div>
   );
 }
-const TOOL_LIST: [ReaderTool, string][] = [['metro', 'Metronome'], ['tuner', 'Tuner'], ['auto', 'Automatic turns'], ['erased', 'Erased marks'], ['turns', 'Turn together']];
+const TOOL_LIST: [ReaderTool, string][] = [['metro', 'Metronome'], ['tuner', 'Tuner'], ['auto', 'Automatic turns'], ['erased', 'Erased marks'], ['turns', 'Turn together'], ['audio', 'Recording']];
 /** Automatic turns: seconds a page, kept on this device (the key is ReaderTools' PACE_KEY). */
 const PACE_KEY = 'hub.partReader.pace';
 const keptPace = () => { try { return clampPace(JSON.parse(localStorage.getItem(PACE_KEY) ?? 'null')); } catch { return clampPace(null); } };
@@ -1315,6 +1316,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
 
   // Bookmarks (#reader-bookmarks): each open part's own, at their pages of what is open (a concert book runs its parts on).
   const here = marks ? pageRef(marks.parts, page) : null;
+  /** The piece of the player's own library on this page, by its id: it may carry a recording (#reader-longtail). */
+  const ownPiece = here && isLibraryPath(here.path) ? here.path.slice(here.path.lastIndexOf('/') + 1) : '';
   const bookmarks = useMemo(() => {
     if (!marks) return [];
     const at = new Map<string, number>();
@@ -1423,6 +1426,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <Suspense fallback={null}>
           <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} erased={erased} onBring={bringBack} concert={concert}
             turns={marks ? { owner: marks.ownerId, parts: marks.parts, path: here?.path, page: here?.page, sync, setSync, goTo: turnTo, canLead: WRITES } : undefined}
+            audio={marks && ownPiece ? { owner: marks.ownerId, fileId: ownPiece, title, canAdd: WRITES } : undefined}
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
@@ -1537,7 +1541,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             </button>
             {toolTray && (
               <span className="dir-part-reader-tray dir-part-reader-view" role="toolbar" aria-label="Tools">
-                {TOOL_LIST.filter(([id]) => (id !== 'erased' || (WRITES && onPart)) && (id !== 'turns' || marks)).map(([id, name]) => <button key={id} type="button" aria-pressed={id === 'metro' ? metroOn : id === 'auto' ? auto : id === 'turns' ? !!sync : undefined} onClick={() => openTool(id)}>{name}</button>)}
+                {TOOL_LIST.filter(([id]) => (id !== 'erased' || (WRITES && onPart)) && (id !== 'turns' || marks) && (id !== 'audio' || ownPiece)).map(([id, name]) => <button key={id} type="button" aria-pressed={id === 'metro' ? metroOn : id === 'auto' ? auto : id === 'turns' ? !!sync : undefined} onClick={() => openTool(id)}>{name}</button>)}
               </span>
             )}
             {onPart && bmTray && (

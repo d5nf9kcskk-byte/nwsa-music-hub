@@ -3,6 +3,7 @@ import { Minus, Pause, Play, Plus, X } from 'lucide-react';
 import { A4_MAX, A4_MIN, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampBeats, clampBpm, clampPace, detectPitch, noteOf, tapTempo } from './practice';
 import ReaderErased, { type ErasedMark } from './ReaderErased';
 import ReaderTurns, { type TurnsWith } from './ReaderTurns';
+import ReaderAudio, { type AudioWith } from './ReaderAudio';
 import './readerTools.css';
 
 /**
@@ -15,8 +16,8 @@ import './readerTools.css';
  * The metronome keeps going with its box shut (the player reads while it
  * clicks); the tuner holds the microphone only while its box is open.
  */
-export type ReaderTool = 'metro' | 'tuner' | 'auto' | 'erased' | 'turns';
-const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tuner', auto: 'Automatic turns', erased: 'Erased marks', turns: 'Turn together' };
+export type ReaderTool = 'metro' | 'tuner' | 'auto' | 'erased' | 'turns' | 'audio';
+const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tuner', auto: 'Automatic turns', erased: 'Erased marks', turns: 'Turn together', audio: 'Recording' };
 
 const METRO_KEY = 'hub.partReader.metro';
 const A4_KEY = 'hub.partReader.a4';
@@ -266,7 +267,7 @@ function Auto({ auto }: { auto: AutoTurns }) {
   );
 }
 
-export default function ReaderTools({ tool, auto, erased, onBring, concert, turns, onRunning, onClose }: {
+export default function ReaderTools({ tool, auto, erased, onBring, concert, turns, audio, onRunning, onClose }: {
   /** The box that is open; none, and the metronome still runs. */
   tool: ReaderTool | null;
   auto: AutoTurns;
@@ -277,6 +278,8 @@ export default function ReaderTools({ tool, auto, erased, onBring, concert, turn
   concert: boolean;
   /** Synced page turns, on a part that keeps marks (the reader then knows whose it is). */
   turns?: TurnsWith;
+  /** The piece of the player's own library on screen, if it is one: its recording. */
+  audio?: AudioWith;
   /** The metronome started or stopped. */
   onRunning: (on: boolean) => void;
   onClose: () => void;
@@ -297,6 +300,7 @@ export default function ReaderTools({ tool, auto, erased, onBring, concert, turn
         {tool === 'auto' && <Auto auto={auto} />}
         {!concert && tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}
         {turns && <ReaderTurns shown={tool === 'turns'} w={turns} />}
+        {!concert && audio && <ReaderAudio key={audio.fileId} shown={tool === 'audio'} w={audio} />}
       </div>
     </div>
   );
