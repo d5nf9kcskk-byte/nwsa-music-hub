@@ -829,7 +829,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {!concert && marks && ready && <>
           <button className="dir-tool-btn" style={fingerMode ? { ...action, minHeight: 48, padding: '0 20px', fontSize: 'var(--m-16)', background: 'var(--dir-primary)', color: 'var(--dir-on-primary, #fff)' } : action}
             onClick={toggleDraw} aria-pressed={draw} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>
-            <ToolIcon size={18} aria-hidden style={draw || tool === 'erase' ? undefined : { color: INK[color] }} /> <span className={fingerMode ? undefined : 'dir-part-reader-word'}>{draw ? 'Done' : 'Mark'}</span>
+            <ToolIcon size={18} aria-hidden /> <span className={fingerMode ? undefined : 'dir-part-reader-word'}>{draw ? 'Done' : 'Mark'}</span>
           </button>
           <button className="dir-tool-btn" style={action} onClick={undoLast} disabled={!canUndo} aria-label="Undo" title="Undo"><Undo2 size={18} aria-hidden /></button>
         </>}

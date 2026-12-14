@@ -35,8 +35,8 @@ Nothing to save or cancel: every stroke is saved as it is made.
   Done, a pedal press, a page arrow, or closing the part. There is no
   timer. A stroke is kept only when the finger lifts, so a second finger
   landing leaves no dot.
-- **Always in the header, in one place:** the tool in hand (its icon, in
-  the ink's colour; a tap opens the tools) and Undo.
+- **Always in the header, in one place:** the tool in hand (its icon; a
+  tap opens the tools) and Undo.
 - **The tool strip** is one row in the footer: pen, highlighter, eraser,
   redo, three colour dots, and page arrows the Pencil can tap. It stays
   until Done; it does not fade, move or put itself away.
