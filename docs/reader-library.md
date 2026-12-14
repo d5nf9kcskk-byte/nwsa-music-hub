@@ -227,7 +227,10 @@ delete and finished after it, on the live project, settles it.
 - **A setlist** opens as one book through the concert book's own join and
   page map, so marks made in a setlist and in the single file are the same
   marks. A Hub part in a setlist is served by `memberPart` as ever: once
-  its call is over it opens only from the copy kept on the device.
+  its call is over it opens only from the copy kept on the device. Hire
+  material with no publisher permission in date (#reader-addon,
+  `partRights`) is held back here as in the part book: not offered, not
+  fetched, and not read from a kept copy.
 - **Score view**: two pages side by side when the reader is wider than
   tall (a switch, remembered per file). The half-page turn stays for
   portrait.

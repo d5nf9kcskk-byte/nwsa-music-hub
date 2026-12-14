@@ -282,6 +282,12 @@
 .dir-library-tick input { width: 20px; height: 20px; flex: none; }
 .dir-library-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dir-library-delete { margin-left: auto; color: var(--member-error, #b91c1c); }
+/* Setlists: under the pieces. A list's pieces in order, each with its own up, down and out buttons. */
+.dir-library-lists { margin-top: 14px; }
+.dir-library-items { list-style: decimal inside; margin: 4px 0 8px; padding: 0; }
+.dir-library-items li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--dir-border); font-size: var(--m-15); }
+.dir-library-item-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.dir-library-items .dir-tool-btn { min-width: 44px; justify-content: center; }
 /* The office's library: a sheet of the office's shell over the Admin Panel (LibrarySheet). */
 /* `.dir-app` is here for the shell's colours only: its own layout (a sidebar grid, and a see-through
    ground in the glass look) is undone, and the bar and body paint the ground themselves. */
