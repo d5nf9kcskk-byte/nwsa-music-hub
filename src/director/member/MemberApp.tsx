@@ -25,7 +25,7 @@ import { FIXTURES_ON } from '../hooks/fixtures';
 import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
-import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
+import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
 import { clearParts, deletePart, forgetOpen, getPart, isUpdated, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
 import { bookSpans, markKey, partWords, wholePart, type ReaderMarks } from './markings';
 import { calledIds } from '../personnel/personnelOrder';
@@ -128,6 +128,22 @@ const WELCOMED_KEY = 'hub.member.welcomed';
 function endpoint(name: 'memberHome' | 'memberPart' | 'memberContractAccept'): string {
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
   return projectId ? `https://us-central1-${projectId}.cloudfunctions.net/${name}` : '';
+}
+
+/** Before a Send to the section (#reader-layers): the Hub checks the seat and lets this player
+ *  write that part's Section layer for a day. False: it refused. A throw: no answer. */
+async function grantSection(path: string): Promise<boolean> {
+  const url = endpoint('memberPart');
+  const user = auth?.currentUser;
+  // A fixture build has no Hub to ask.
+  if (!url || !user) return !!import.meta.env.VITE_FIXTURES;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, grant: true }),
+    signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15000) : undefined,
+  });
+  return res.ok && (await res.json().catch(() => null) as { writer?: boolean } | null)?.writer === true;
 }
 
 function fixtureView(): MemberView {
@@ -688,6 +704,18 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const muted: React.CSSProperties = { fontSize: 'var(--m-15)', color: 'var(--dir-text-muted)' };
   const systemDark = useSystemDark();
   const name = person?.preferredName || (person?.name ? firstLast(person.name) : preview ? '' : user.displayName ?? '');
+  // Shared layers (#reader-layers): a section's principal on a called concert, or the
+  // concertmaster on a string book, writes the Section layer of the parts that are open.
+  // The page only offers it; the Hub checks the seat again at every Send (grantSection).
+  const openMarks = reading?.marks;
+  const readerMarks = useMemo((): ReaderMarks | undefined => {
+    if (!openMarks || !view || !personnelId || openMarks.ownerId !== personnelId) return openMarks;
+    const leads = openMarks.parts.every(s => {
+      const piece = pieces.find(p => p.memberParts?.some(m => m.path === s.path));
+      return !!piece && sectionWriterUntil(view, piece, calls, s.path) !== null;
+    });
+    return leads ? { ...openMarks, layer: { kind: 's', by: personnelId, name: person?.name ? firstLast(person.name) : name, grant: grantSection } } : openMarks;
+  }, [openMarks, view, personnelId, pieces, calls, person?.name, name]);
   // The player's requests (#member-requests): the Requests section lists them,
   // and each call shows its own time off (#time-off-mark).
   const mine = useMyRequests(personnelId, person?.name ?? name);
@@ -1312,7 +1340,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       </div>
       {reading && (
         <Suspense fallback={null}>
-          <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={reading.marks}
+          <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks}
             startPage={reading.startPage} onTurned={page => { if (uid) rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page }); }}
             onClose={() => { if (uid) forgetOpen(); setReading(null); }} />
         </Suspense>

@@ -80,6 +80,12 @@ export function runsTheOffice(d: RoleDoc): boolean {
   return !!d && isAdmin(d);
 }
 
+/** Owner, Admin or Librarian: who writes a part's Orchestra layer
+ *  (#reader-layers; the rules' layerWriter decides, this only offers it). */
+export function writesOrchestraLayer(d: RoleDoc): boolean {
+  return !!d && (isAdmin(d) || scopedRolesOf(d).includes('librarian'));
+}
+
 /** The role a sign-in receipt claims: firestore rules check it against the
  *  entry, so a Personnel-only entry must not claim 'director'. */
 export function scopedLoginRole(d: RoleDoc): ScopedRole | null {

@@ -242,8 +242,12 @@ export interface PartSpan { path: string; sha256: string; start: number; count: 
 export interface PageRef { path: string; sha256: string; page: number }
 
 /** What the reader is told so it can keep marks: whose they are (a player's
- *  personnelId, or staffOwnerId) and which part each of its pages is. */
-export interface ReaderMarks { ownerId: string; parts: PartSpan[] }
+ *  personnelId, or staffOwnerId) and which part each of its pages is.
+ *  `layer`: the shared layer this person writes on every part here
+ *  (#reader-layers, layers.ts): which one, the id and name they publish
+ *  under, and `grant`, which asks the Hub to let a Send through (a Section
+ *  writer; false is a refusal, a throw is no answer). */
+export interface ReaderMarks { ownerId: string; parts: PartSpan[]; layer?: { kind: 'o' | 's'; by: string; name: string; grant?: (path: string) => Promise<boolean> } }
 
 /** A single part: every reader page is that part's page. */
 export const wholePart = (path: string, sha256: string, part?: string): PartSpan[] => [{ path, sha256, start: 1, count: Infinity, ...(part ? { part } : {}) }];
@@ -340,13 +344,14 @@ export function drawGlyph(ctx: Pen, g: Glyph, x: number, y: number, size: number
   }
 }
 
-/** Draw one stroke, or one stamp (`g`). The context is already scaled so one unit is one PDF point. */
-export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: readonly number[], g?: Glyph): void {
+/** Draw one stroke, or one stamp (`g`). The context is already scaled so one unit is one PDF point.
+ *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). */
+export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: readonly number[], g?: Glyph, ink?: string): void {
   if (tool === 'st') {
-    if (g) drawGlyph(ctx, g, xy[0], xy[1], w, INK[color]);
+    if (g) drawGlyph(ctx, g, xy[0], xy[1], w, ink ?? INK[color]);
     return;
   }
-  const paint = tool === 'hi' ? HILITE[color] : INK[color];
+  const paint = ink ?? (tool === 'hi' ? HILITE[color] : INK[color]);
   ctx.globalAlpha = tool === 'hi' ? HILITE_ALPHA : 1;
   ctx.lineCap = ctx.lineJoin = 'round';
   ctx.lineWidth = w;

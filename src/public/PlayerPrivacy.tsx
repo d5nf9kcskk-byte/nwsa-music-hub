@@ -50,6 +50,7 @@ export default function PlayerPrivacy() {
               <li>You, when you sign in: your own calls, parts, contracts, payments and messages. Other players do not see your record.</li>
               <li>Only the Hub's owner sees the list of sign-in times and the record of parts opened.</li>
               <li>Your marks on your parts are shown only to you. The office's screens do not show them.</li>
+              <li>If you lead a section and send marks to it, those marks are shown, with your name and when you sent them, to everyone who can open that part. The office can remove them.</li>
             </ul>
 
             <h2 className="pub-section-title">How long we keep it</h2>
