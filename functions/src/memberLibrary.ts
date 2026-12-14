@@ -262,7 +262,7 @@ export async function audioRemove(db: Firestore, bucket: LibraryBucket, caller: 
 }
 
 /**
- * Every library, on a clock (librarySweep, personnelIndex.ts): an upload its
+ * Every library, on a clock (scripts/aiso-library-sweep.mjs, every hour): an upload its
  * owner never checks in does not wait for that owner's next import. The
  * owners are those with a record, and those with only bytes.
  */

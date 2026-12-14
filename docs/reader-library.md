@@ -173,13 +173,15 @@ overwrite or delete another's files. What it found, and what was done:
 - A reviewer of #377 noted that an upload never checked in stays, readable
   by its owner alone but with that link token, until the same player's
   next import or accept sweeps it. It can be 25 MB of anything typed as a
-  PDF, inside that player's own 500 MB. Now a function on a clock
-  (`librarySweep`, every hour, `sweepAll`) removes it, bytes and record,
+  PDF, inside that player's own 500 MB. Now a job on a clock
+  (`.github/workflows/aiso-library-sweep.yml`, every hour, running the
+  function's own `sweepAll`) removes it, bytes and record,
   once its ten-minute ticket has been out for a minute: at most about
   seventy minutes after the upload, whether or not its owner ever comes
-  back. The same run
-  removes bytes that have no record. It is the project's first scheduled
-  function, so it needs Cloud Scheduler on the project.
+  back. The same run removes bytes that have no record. It is a workflow
+  and not a scheduled function because a scheduled function needs Cloud
+  Scheduler switched on in the project, and the deploying account may not
+  do that (the functions deploy of 2026-12-14 was refused there).
 - One offer accepted on two devices at once left two copies (both
   counted). The finishing transaction now reads the offer, and the second
   copy is removed.

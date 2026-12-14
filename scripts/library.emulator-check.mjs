@@ -326,7 +326,7 @@ const sendIt = (from, fileId, email, marks) => send(adminDb, from.me, { fileId, 
   await bucket.file(orphan).save(Buffer.from(pdf()), { contentType: 'application/pdf' });
   await begin(adminDb, bucket, ana.me, { size: 1, title: 'Sweeper' }).then(t => remove(adminDb, bucket, ana.me, t.fileId));
   say(!(await exists(orphan)) && await exists(t1.path), 'bytes with no record go at the next import, and a real piece stays');
-  // On a clock (librarySweep): an upload never checked in goes without its owner coming back, and so do bytes under an id with no record at all.
+  // On a clock (aiso-library-sweep.mjs): an upload never checked in goes without its owner coming back, and so do bytes under an id with no record at all.
   const idle = await begin(adminDb, bucket, ana.me, { size: 600, title: 'Never checked in' });
   await uploadBytes(at(ana, idle.path), pdf(), PDF);
   const ghost = libraryPath('nobody', 'G'.repeat(20));
