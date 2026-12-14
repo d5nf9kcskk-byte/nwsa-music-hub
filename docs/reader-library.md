@@ -123,8 +123,8 @@ overwrite or delete a file. It found these, each shut and proved in
   with no size. `accept` now finishes in a transaction and removes the copy
   when the record is gone.
 - An upload could carry its own download filename or a gzip marking. The
-  server never unpacks what it reads, and `commit` clears both (see the
-  live test below; the rule that refused them refused every upload).
+  Storage rule refuses both, and the server never unpacks what it reads
+  (see the live test below for what the rule takes as unset).
 - Setlists were bounded in items but not in size or number. See Limits.
 - Offers past their time filled a recipient's thirty for good. They are
   deleted at the next send and never counted.
@@ -160,9 +160,21 @@ overwrite or delete another's files. What it found, and what was done:
   words, the language and every custom key on the object itself (`plain`),
   as `accept` does on a copy. **The first real import on the live project
   (2026-12-14, a staff account) was refused with 403 at this rule**, while
-  `begin` answered 200 and wrote the ticket. The two header lines are out
-  of the rule. The object is still a PDF by type, on a ticket, within its
-  size, and only its owner can get it; `commit` clears the headers.
+  `begin` answered 200 and wrote the ticket. With the two header lines out
+  (#377) the same import went through: upload, check-in, the list, the
+  bytes fetched back after the device's copy was removed, the reader, and
+  a delete. The live store's answer showed why: it fills unset in before
+  the rule reads it, the encoding as `identity` and the filename as
+  `inline; filename*=utf-8''<the object's id>`, and it hands the uploader
+  a link token. The rule now takes unset (the emulator's `null`) or
+  exactly those two values, and refuses anything else, so no filename or
+  gzip marking of the uploader's choosing is ever on an object, checked in
+  or not. Not seen on the live bucket: that `commit` cleared the token.
+- A reviewer of #377 noted that an upload never checked in stays, readable
+  by its owner alone but with that link token, until the same player's
+  next import or accept sweeps it. Nothing sweeps on a clock. It can be
+  25 MB of anything typed as a PDF, inside that player's own 500 MB. A
+  sweep on a schedule would close it; none is built.
 - One offer accepted on two devices at once left two copies (both
   counted). The finishing transaction now reads the offer, and the second
   copy is removed.
