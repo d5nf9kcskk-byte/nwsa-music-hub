@@ -238,7 +238,7 @@ export function placeStroke(docs: readonly (StrokeMap | undefined)[], bytes: num
 // ── Which part and page a reader page is ──
 /** One part inside what the reader shows: its Storage path, the sha256 of the
  *  copy that is open, the reader page it starts on (from 1) and its pages. */
-export interface PartSpan { path: string; sha256: string; start: number; count: number }
+export interface PartSpan { path: string; sha256: string; start: number; count: number; part?: string }
 export interface PageRef { path: string; sha256: string; page: number }
 
 /** What the reader is told so it can keep marks: whose they are (a player's
@@ -246,14 +246,17 @@ export interface PageRef { path: string; sha256: string; page: number }
 export interface ReaderMarks { ownerId: string; parts: PartSpan[] }
 
 /** A single part: every reader page is that part's page. */
-export const wholePart = (path: string, sha256: string): PartSpan[] => [{ path, sha256, start: 1, count: Infinity }];
+export const wholePart = (path: string, sha256: string, part?: string): PartSpan[] => [{ path, sha256, start: 1, count: Infinity, ...(part ? { part } : {}) }];
+
+/** A part's name in words, written with its marks (`part`): the piece, then the part. A Storage path names a file; this names the music. */
+export const partWords = (pieceTitle: string, label: string): string => `${pieceTitle}: ${label}`;
 
 /** A concert book's parts, in order, with their page counts. A TACET page has no path: it takes no marks. */
-export function bookSpans(entries: readonly { path?: string; sha256?: string; pages: number }[]): PartSpan[] {
+export function bookSpans(entries: readonly { path?: string; sha256?: string; pages: number; part?: string }[]): PartSpan[] {
   const out: PartSpan[] = [];
   let start = 1;
   for (const e of entries) {
-    if (e.path) out.push({ path: e.path, sha256: e.sha256 ?? '', start, count: e.pages });
+    if (e.path) out.push({ path: e.path, sha256: e.sha256 ?? '', start, count: e.pages, ...(e.part ? { part: e.part } : {}) });
     start += e.pages;
   }
   return out;

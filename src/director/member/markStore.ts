@@ -51,14 +51,16 @@ export async function primeMarks(ownerId: string, key: string): Promise<void> {
 }
 
 /** Merge one change into a page's doc. Rejects only when the Hub refuses it; with no signal it waits. */
-export function writeMarks(ownerId: string, key: string, page: number, spill: Spill, patch: StrokePatch, sha256?: string, partPath?: string): Promise<void> {
+export function writeMarks(ownerId: string, key: string, page: number, spill: Spill, patch: StrokePatch, sha256?: string, partPath?: string, partName?: string): Promise<void> {
   const path = pagesPath(ownerId, key);
-  // `partPath`: which piece and file these marks are on, in the clear (the key is only its hash).
-  if (db) return setDoc(doc(db, path, pageDocId(page, spill)), pageWrite(patch, deleteField(), sha256, partPath ? { path: partPath } : undefined), { merge: true });
+  // `partPath`, `partName`: which file these marks are on and which music, in the clear (the key is only a hash).
+  // The name is what brings them back when the piece is programmed again under a new file.
+  const on = partPath ? { path: partPath, part: partName } : undefined;
+  if (db) return setDoc(doc(db, path, pageDocId(page, spill)), pageWrite(patch, deleteField(), sha256, on), { merge: true });
   if (!FIXTURES_ON) return Promise.reject(new Error('no database'));
   const all = fxRead();
   const was = all[path]?.[pageDocId(page, spill)] ?? {};
-  all[path] = { ...all[path], [pageDocId(page, spill)]: { sha256: sha256 ?? was.sha256, strokes: applyPatch(was.strokes, patch) } };
+  all[path] = { ...all[path], [pageDocId(page, spill)]: { ...was, ...pageWrite({}, null, sha256, on), strokes: applyPatch(was.strokes, patch) } };
   try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch { return Promise.reject(new Error('not saved')); }
   fxSubs.get(path)?.forEach(f => f());
   return Promise.resolve();
