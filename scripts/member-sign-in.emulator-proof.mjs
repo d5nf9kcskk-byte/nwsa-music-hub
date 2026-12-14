@@ -64,6 +64,7 @@ import { DAILY_CAP, MAIL_LINE } from '../functions/src/memberMail.ts';
 import { passwordSetupStore } from '../functions/src/passwordSetupStore.ts';
 import { memberFromToken, memberLoginReceipt } from '../functions/src/memberToken.ts';
 import { servePart } from '../functions/src/memberPart.ts';
+import { addPart } from '../functions/src/partAdd.ts';
 import { staffFromToken } from '../functions/src/staffToken.ts';
 import { readSetupLink } from '../src/shared/passwordSetupLink.ts';
 import { CONFIRM_FIRST, inviteMember } from '../src/director/hooks/memberInvite.ts';
@@ -289,6 +290,27 @@ for (const [label, path, want] of [
     say(r.status === want && (want === 200) === ('bytes' in r), `memberPart ${want === 200 ? 'serves' : 'refuses'} ${label}`, `got ${r.status}`);
   }
   await card.update({ memberParts: parts });
+}
+// A librarian adds a part (#reader-addon): the REAL addPart (functions/src/
+// partAdd.ts, the replacePart function's X-Part-Add branch minus its HTTP
+// wrapper) writes the file and the card, and the player opens it through
+// the real servePart. Hire material with no permission is refused, nothing stored.
+{
+  await adminDb.doc('repertoire/added-piece').set({ title: 'Added', eventIds: ['e1'] });
+  const pdf = Buffer.from('%PDF-1.4 added by the librarian');
+  const added = await addPart(adminDb, bucket, { pieceId: 'added-piece', label: 'Violins I', rights: { c: 'pd' } }, pdf, 'Lee Librarian', TODAY.today);
+  const card = (await adminDb.doc('repertoire/added-piece').get()).data();
+  say(added.status === 200 && card.memberParts?.length === 1 && card.memberParts[0].rights?.c === 'pd' && card.updatedBy === 'Lee Librarian',
+    'a librarian adds a public-domain part: file stored, part on the card with its rights', `got ${added.status}`);
+  const opened = await servePart(adminDb, bucket, 'p1', 'members/parts/added-piece/Violins I.pdf', TODAY);
+  say(opened.status === 200 && opened.bytes.toString() === pdf.toString(), 'and the player whose chair it is opens it', `got ${opened.status}`);
+  const hire = await addPart(adminDb, bucket, { pieceId: 'added-piece', label: 'Violins II', rights: { c: 'hire', holder: 'Boosey & Hawkes' } }, pdf, 'Lee Librarian', TODAY.today);
+  const [there] = await bucket.file('members/parts/added-piece/Violins II.pdf').exists();
+  say(hire.status === 400 && !there && (await adminDb.doc('repertoire/added-piece').get()).data().memberParts.length === 1,
+    'a hire part with no publisher permission is refused, and nothing is stored', `got ${hire.status}`);
+  const again = await addPart(adminDb, bucket, { pieceId: 'added-piece', label: 'Violins I', rights: { c: 'pd' } }, Buffer.from('%PDF-1.4 other'), 'Lee Librarian', TODAY.today);
+  const [kept] = await bucket.file('members/parts/added-piece/Violins I.pdf').download();
+  say(again.status === 409 && kept.toString() === pdf.toString(), 'a part already posted is never written over by an add', `got ${again.status}`);
 }
 await adminDb.doc('concertPersonnel/e1').set({ partHolders: [{ pieceId: 'demo-piece', label: 'Violins II', personnelIds: ['p1'] }, { pieceId: 'demo-piece', label: 'Violins I', personnelIds: ['p9'] }] });
 say((await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins II v2.pdf', TODAY)).status === 200, 'memberPart follows a part change: Violins II given to the player on the concert');

@@ -34,6 +34,7 @@ import type { AccountRecord } from './freshAccount.ts';
 import type { Firestore } from 'firebase-admin/firestore';
 import { servePart, MAX_PART_BYTES } from './memberPart.ts';
 import { partLockKey, replacePart, sha256Hex } from './partReplace.ts';
+import { addPart } from './partAdd.ts';
 import type { EntryLock } from './entryLock.ts';
 import { DAILY_CAP, MAIL_LINE } from './memberMail.ts';
 import { MIN_PASSWORD_LENGTH, PRIVACY_PATH, inAppBrowser, privacyLink, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
@@ -645,7 +646,7 @@ for (const [label, existing] of [
   check(squash(handler).includes("const caller = callerAddress(req.get('X-Forwarded-For'), req.socket?.remoteAddress);") && !/req\.ip\b/.test(handler),
     'callers are counted by callerAddress, never by req.ip');
   const logged = [...index.matchAll(/console\.\w+\(([^;]*)\);/g)].map(m => m[1]);
-  check(logged.length === 7 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberPart|replacePart|memberContractAccept) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
+  check(logged.length === 8 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberPart|replacePart|addPart|memberContractAccept) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
     'it logs an error code and nothing else: no address, token, password or raw error');
   const send = squash(handler.slice(handler.indexOf("action === 'staff-send'"), handler.indexOf("action === 'request'")));
   check(/const staff = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => staffFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(send)
@@ -1041,6 +1042,92 @@ for (const [label, existing] of [
     && handler.indexOf("req.get('content-length')") < handler.indexOf('rawBody'),
     'replacePart runs on the capped instances (MAX_INSTANCES) and refuses a body over 9 MB by its header before looking at it');
   check(/'hub\/busy'\) \{ refuse\(409/.test(handler), 'a replacement that waited too long for the claim says so (409)');
+}
+
+// ── A librarian adds a part (#reader-addon, partAdd.ts) ──
+{
+  let piece: Record<string, unknown> | null = { memberParts: [{ label: 'Flute 1', role: 'part', path: 'members/parts/pc/Flute 1.pdf', sha256: 'f1' }] };
+  const stored = new Set<string>(['members/parts/pc/Stray.pdf']);
+  const saved: string[] = [];
+  const steps: string[] = [];
+  const ref = { get: async () => ({ exists: piece !== null, get: (k: string) => piece?.[k] }) };
+  const db = {
+    doc: (p: string) => { if (p !== 'repertoire/pc' && p !== 'repertoire/gone') throw new Error(`wrote ${p}`); return p === 'repertoire/gone' ? { get: async () => ({ exists: false, get: () => undefined }) } : ref; },
+    runTransaction: async <T,>(fn: (tx: unknown) => Promise<T>) => fn({ get: async (r: { get(): Promise<unknown> }) => r.get(), update: (_: unknown, data: Record<string, unknown>) => { piece = { ...piece, ...data }; } }),
+  } as unknown as Firestore;
+  const deleted: string[] = [];
+  const gens = new Map<string, number>();
+  const bucket = { file: (p: string) => {
+    const f = {
+      metadata: {} as { generation?: number },
+      exists: async () => [stored.has(p)] as [boolean],
+      delete: async (o: { ifGenerationMatch?: string | number }) => { if (o?.ifGenerationMatch !== gens.get(p)) throw Object.assign(new Error('generation'), { code: 412 }); deleted.push(p); stored.delete(p); },
+      save: async (_: Buffer, o: { preconditionOpts?: { ifGenerationMatch?: number } }) => {
+        if (o.preconditionOpts?.ifGenerationMatch !== 0) throw new Error('save without ifGenerationMatch 0');
+        if (stored.has(p)) throw Object.assign(new Error('exists'), { code: 412 });
+        saved.push(p); stored.add(p); steps.push('save'); gens.set(p, gens.size + 100); f.metadata = { generation: gens.get(p) };
+      },
+    };
+    return f;
+  } };
+  const lock = (async (key: string, fn: () => Promise<unknown>) => { steps.push(`claim ${key}`); try { return await fn(); } finally { steps.push('let go'); } }) as EntryLock;
+  const pdf = Buffer.from('%PDF-1.7 oboe part');
+  const T = '2027-01-10';
+  const pd = { c: 'pd' };
+  const ok = await addPart(db, bucket, { pieceId: 'pc', label: ' Oboe ', rights: pd }, pdf, 'Lee', T, lock);
+  const parts = piece!.memberParts as { label: string; path: string; sha256: string; role: string; rights: unknown }[];
+  check(ok.status === 200 && saved.join() === 'members/parts/pc/Oboe.pdf' && parts.length === 2 && parts[0].sha256 === 'f1'
+    && JSON.stringify(parts[1]) === JSON.stringify({ label: 'Oboe', role: 'part', path: 'members/parts/pc/Oboe.pdf', sha256: sha256Hex(pdf), rights: { c: 'pd', holder: 'Public domain' } })
+    && piece!.updatedBy === 'Lee' && steps.join() === `claim ${partLockKey('members/parts/pc/oboe.pdf')},save,let go`,
+    'adding a part writes its file under the part\'s claim, then appends it with its rights and sha256, leaving the others as they were');
+  saved.length = 0;
+  const hire = { c: 'hire', holder: 'B&H', permit: 'letter 2 Dec', until: '2027-02-01' };
+  const refused = await Promise.all([
+    addPart(db, bucket, { pieceId: 'pc', label: 'Horn', rights: { c: 'hire', holder: 'B&H' } }, pdf, 'Lee', T, lock),
+    addPart(db, bucket, { pieceId: 'pc', label: 'Horn', rights: { ...hire, until: '2027-01-09' } }, pdf, 'Lee', T, lock),
+    addPart(db, bucket, { pieceId: 'pc', label: 'Horn', rights: { c: 'owned' } }, pdf, 'Lee', T, lock),
+    addPart(db, bucket, { pieceId: 'pc', label: 'Horn' }, pdf, 'Lee', T, lock),
+    addPart(db, bucket, { pieceId: 'pc', label: 'oboe', rights: pd }, pdf, 'Lee', T, lock),
+    addPart(db, bucket, { pieceId: 'pc', label: 'Stray', rights: pd }, pdf, 'Lee', T, lock),
+    addPart(db, bucket, { pieceId: 'pc', label: '../x', rights: pd }, pdf, 'Lee', T, lock),
+    addPart(db, bucket, { pieceId: '..', label: 'Horn', rights: pd }, pdf, 'Lee', T, lock),
+    addPart(db, bucket, { pieceId: 'gone', label: 'Horn', rights: pd }, pdf, 'Lee', T, lock),
+    addPart(db, bucket, { pieceId: 'pc', label: 'Horn', rights: pd }, Buffer.from('<html>'), 'Lee', T, lock),
+    addPart(db, bucket, { pieceId: 'pc', label: 'Horn', rights: pd }, Buffer.alloc(MAX_PART_BYTES + 1, 0x25), 'Lee', T, lock),
+    addPart(db, bucket, null, pdf, 'Lee', T, lock),
+  ]);
+  check(refused.map(r => r.status).join() === '400,400,400,400,409,409,400,400,404,400,413,400' && saved.length === 0 && (piece!.memberParts as unknown[]).length === 2,
+    `hire with no permission or an ended one, owned with no holder, no rights, a name already posted or already stored, a slash, a bad piece, a missing piece, not a PDF, over 9 MB: refused, nothing written (${refused.map(r => r.status)})`);
+  const withHire = await addPart(db, bucket, { pieceId: 'pc', label: 'Horn', rights: hire }, pdf, 'Lee', T, lock);
+  check(withHire.status === 200 && JSON.stringify((piece!.memberParts as { rights: unknown }[])[2].rights) === JSON.stringify({ c: 'hire', holder: 'B&H', until: '2027-02-01', permit: 'letter 2 Dec' }),
+    'hire material with a publisher\'s permission and an end date is added, with both recorded');
+  // The card took the name meanwhile: the file this add stored is removed, so the name is not blocked for good.
+  const late = { ...db, runTransaction: async <T,>(fn: (tx: unknown) => Promise<T>) => fn({ get: async () => ({ exists: true, get: () => [{ label: 'Tuba', path: 'members/parts/pc/Tuba.pdf' }] }), update: () => { throw new Error('updated'); } }) } as unknown as Firestore;
+  deleted.length = 0;
+  const meanwhile = await addPart(late, bucket, { pieceId: 'pc', label: 'Tuba', rights: pd }, pdf, 'Lee', T, lock);
+  check(meanwhile.status === 409 && deleted.join() === 'members/parts/pc/Tuba.pdf' && !stored.has('members/parts/pc/Tuba.pdf'),
+    'a part the card took meanwhile leaves no file behind; every save asks Storage not to write over a file (ifGenerationMatch 0)');
+  // A commit that throws after it went through: the card lists the part, so its file stays.
+  const committed = { ...db, runTransaction: async () => { piece = { ...piece, memberParts: [...(piece!.memberParts as unknown[]), { label: 'Harp', path: 'members/parts/pc/Harp.pdf' }] }; throw Object.assign(new Error('deadline'), { code: 'deadline-exceeded' }); } } as unknown as Firestore;
+  deleted.length = 0;
+  const threw = await addPart(committed, bucket, { pieceId: 'pc', label: 'Harp', rights: pd }, pdf, 'Lee', T, lock).then(() => 'answered', () => 'threw');
+  check(threw === 'threw' && deleted.length === 0 && stored.has('members/parts/pc/Harp.pdf'),
+    'a commit that throws but went through keeps the file the card lists');
+  // Storage refusing an overwrite (412) is said as 409, and nothing is deleted.
+  const sneaky = { file: (p: string) => ({ ...bucket.file(p), exists: async () => [false] as [boolean] }) };
+  stored.add('members/parts/pc/Celesta.pdf'); gens.set('members/parts/pc/Celesta.pdf', 1);
+  deleted.length = 0;
+  const raced = await addPart(db, sneaky, { pieceId: 'pc', label: 'Celesta', rights: pd }, pdf, 'Lee', T, lock);
+  check(raced.status === 409 && deleted.length === 0 && stored.has('members/parts/pc/Celesta.pdf'),
+    `a file that appears between the check and the save is refused by Storage (409) and kept (${raced.status})`);
+  const index = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'personnelIndex.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/\s+/g, ' ');
+  const handler = index.slice(index.indexOf('export const replacePart'), index.indexOf('export const memberContractAccept'));
+  const add = handler.slice(handler.indexOf("const adding = req.get('X-Part-Add');"), handler.indexOf("if (!isStaffDoc(staff.director)) { refuse(403, 'Only an Owner or Admin can replace"));
+  const at = (t: string) => add.indexOf(t);
+  check(at("reader !== 'on') { refuse(404") > 0 && at("roles.includes('librarian'))) { refuse(403") > at("reader !== 'on')") && at('addPart(') > at("roles.includes('librarian')"),
+    'Add a part is off unless the reader add-on is on, and writes nothing unless the caller is an Owner, Admin or Librarian');
+  check(handler.indexOf("const adding = req.get('X-Part-Add');") > handler.indexOf('staffFromToken(') && handler.indexOf("const adding") > handler.indexOf("req.get('content-length')"),
+    'and only after the staff sign-in and the 9 MB header check');
 }
 
 check(unclaimedSends === 0, `every email these steps sent took its place on the day's mail count first (${unclaimedSends} did not)`);
