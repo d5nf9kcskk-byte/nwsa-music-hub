@@ -17,6 +17,7 @@ Not full OPAS parity. A credible core that NWSA already runs in production, gene
 - Multi-ensemble schedule + roster + attendance (shipped for NWSA)
 - Repertoire library with parts links (Bottega/Editore channel)
 - Public + director surfaces
+- A reader for the parts an orchestra hands out, and beside it each member's own capped library of PDFs and setlists (`docs/reader-library.md`; added 2026-12-14)
 - Clear path to multi-tenant / second org without painting into single-school corners when cheap to stay general
 
 ## Relationship to personal ops
