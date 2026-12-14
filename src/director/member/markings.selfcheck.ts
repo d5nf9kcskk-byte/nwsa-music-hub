@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  GLYPHS, GLYPH_NAME, MAX_DOC_BYTES, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  GLYPHS, GLYPH_NAME, MAX_DOC_BYTES, SIZES, widthOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
 } from './markings.ts';
@@ -300,6 +300,17 @@ check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts run
   check(same(got.map(([id]) => id), ['ahead', 'today', 'week']), 'the erased marks of the last 30 days, the newest erase first, from both of a page\'s docs; a live one, an older one and a broken one are left out');
   check(same(liveStrokes(applyPatch(main, { week: { x: null } })).map(([id]) => id), ['live', 'week']), 'bringing one back is the lifted tombstone: it draws again in its old place');
   check(erasedStrokes(NOW, undefined).length === 0, 'a page with no marks has none');
+}
+
+// ── Line size (#reader-width): kept on the stroke, so every reader and every copy draws it from the stroke alone ──
+{
+  check(same([...SIZES], [0.5, 1, 2]), 'three sizes: Thin is half, Medium is as before, Thick is double');
+  check(widthOf('pen') === WIDTH.pen && widthOf('pen', 0.5) === 0.7 && widthOf('pen', 2) === 2.8 && widthOf('hi', 2) === 22 && widthOf('wo', 0.5) === 4.5,
+    'pen, highlighter and white-out take the picked size; Medium is the width they always had');
+  check(widthOf('st', 2) === WIDTH.st && widthOf('tx', 0.5) === WIDTH.tx, 'stamps and text keep their one size');
+  check(SIZES.every(z => (['pen', 'hi', 'wo'] as const).every(t => isStroke(makeStroke(t, 'k', [1, 1, 9, 9], 1, z)) && makeStroke(t, 'k', [1, 1, 9, 9], 1, z).w === widthOf(t, z))),
+    'a stroke at every size is a stroke the reader reads, at that width');
+  check(makeStroke('pen', 'k', [1, 1, 9, 9], 1).w === WIDTH.pen, 'with no size, a stroke is as it always was');
 }
 
 console.log(failures ? `markings selfcheck: ${failures} failed` : 'markings selfcheck: ok');

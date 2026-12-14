@@ -758,11 +758,24 @@ check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.poi
   && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader)
   && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) keepMark\(p\.on, makeStamp\(g, color, p\.x, p\.y, now\), now\);/.test(reader),
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
-check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,400}: tool !== 'erase' && tool !== 'st' \? makeStroke\(tool, color, g\.xy, now\) : null;\s*if \(s\) keepMark\(g\.on, s, now\);\s*return;\s*\}/.test(reader)
+check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,400}: tool !== 'erase' && tool !== 'st' \? makeStroke\(tool, color, g\.xy, now, size\) : null;\s*if \(s\) keepMark\(g\.on, s, now\);\s*return;\s*\}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); return; \}/.test(reader)
   && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
   'a tool picked mid-gesture changes nothing in hand; a touch that barely moves a stamp leaves it; a moved stamp stays on its part of the page; a second pointer drops a stamp carried out of the tray');
+// Line size (#reader-width): the live line and the kept stroke are one width, and the pick is remembered on this device.
+check(/drawStroke\(ctx, tool, color, widthOf\(tool, size\), g\.xy, undefined, layerInk\)/.test(reader) && /drawStroke\(ctx, 'wo', color, widthOf\('wo', size\), g\.xy\)/.test(reader)
+  && /\(SIZED as readonly string\[\]\)\.includes\(tool\) && SIZES\.map\(z =>/.test(reader) && /localStorage\.setItem\(SIZE_KEY, String\(z\)\)/.test(reader),
+  'the pen, highlighter and white-out draw at the picked size as they are drawn and as they are kept, and the size buttons show only for them');
+// Score books (#score-book): the conductor's book is every score of a coming concert, in program order, built as a setlist is.
+{
+  const scores = readFileSync(new URL('./ScoreBooks.tsx', import.meta.url), 'utf8');
+  const library = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
+  check(/concertPieces\(pieces, c\)\.flatMap\(p => \(p\.memberParts \?\? \[\]\)\.filter\(m => m\.role === 'score'\)/.test(scores)
+    && /e\.status !== 'Cancelled' && e\.date >= today/.test(scores) && /await buildBook\(\{/.test(scores) && !/pdf-lib|getDocument|<canvas/.test(scores)
+    && /\{shelf\.length > 0 && <ScoreBooks /.test(library),
+    'a score book is the scores of a coming concert in program order, built by the setlist\'s own buildBook, in the office\'s library only');
+}
 check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > \.dir-part-reader-foot, \.dir-part-reader button \{ display: none; \}/.test(css), 'the foot (and the tray in it) never prints');
 check(/setTool\(t => \(t === 'hi' \? 'hi' : 'pen'\)\);/.test(reader), 'concert mode puts the stamps and the eraser away: the Pencil writes with the pen or the highlighter');
 check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /const commit = \(g: Ink\) => \{\s*if \(g\.rub\) return;/.test(reader),

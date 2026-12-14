@@ -1,0 +1,85 @@
+import { useMemo, useState, type CSSProperties } from 'react';
+import { BookOpen } from 'lucide-react';
+import { useEvents } from '../hooks/useEvents';
+import { useRepertoire } from '../hooks/useRepertoire';
+import { concertPieces } from '../personnel/concertRoster';
+import { orgClock } from '../../shared/memberView';
+import { ORG } from '../../org';
+import { fmtShortDate } from '../../shared/dates';
+import { formatTime } from '../utils';
+import { PartRefused } from './playerPage';
+import { partFileName } from './partStore';
+import { buildBook, type Book, type HubPart } from './Setlists';
+
+/**
+ * Score books (#score-book): the conductor's part book. Every score posted
+ * for a coming concert's pieces, in program order (`concertPieces`, the same
+ * order a player's part book follows), read as ONE book in the Hub's reader.
+ * Built by the setlist's own `buildBook`, so each page is its score's own
+ * page and a mark made here is the same mark as on the score alone.
+ *
+ * The office's library only (Library's `shelf`): those levels may read every
+ * posted file. Nothing is stored: the book is made again each time it opens.
+ */
+export function ScoreBooks({ owner, uid, muted, fetchHubPart, onRead, onError }: {
+  owner: string; uid: string; muted: CSSProperties;
+  fetchHubPart?: (part: HubPart) => Promise<Uint8Array>;
+  onRead: (book: Book) => void; onError: (text: string) => void;
+}) {
+  const { events } = useEvents({ types: ['Concert'] });
+  const { pieces } = useRepertoire();
+  const [building, setBuilding] = useState('');
+  const { today } = orgClock(ORG.timezone);
+
+  const books = useMemo(() => events
+    .filter(e => e.status !== 'Cancelled' && e.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? ''))
+    .map(c => ({
+      concert: c,
+      scores: concertPieces(pieces, c).flatMap(p => (p.memberParts ?? []).filter(m => m.role === 'score')
+        .map((m): HubPart => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 }))),
+    }))
+    .filter(b => b.scores.length > 0), [events, pieces, today]);
+
+  if (!books.length) return null;
+
+  async function open(b: typeof books[number], opener: HTMLElement) {
+    const name = `${b.concert.title || 'Concert'}: score book`;
+    onError('');
+    setBuilding(b.concert.id);
+    try {
+      const book = await buildBook({
+        owner, uid, key: `scores:${b.concert.id}`, name, fileName: partFileName(b.concert.title || 'Concert', 'Score book'), opener, hubParts: b.scores, fetchHubPart,
+        items: b.scores.map(s => ({ k: 'part' as const, path: s.path, label: s.label, piece: s.piece })),
+      });
+      if (book) onRead(book);
+      else onError(`${name}: there is nothing in it to open.`);
+    } catch (err) {
+      if (err instanceof PartRefused) { onError(`${name}: ${err.message}`); return; }
+      const which = err instanceof Error && err.cause ? `${err.message}: ` : '';
+      onError(`${name}: ${which}this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
+    } finally {
+      setBuilding('');
+    }
+  }
+
+  return (
+    <div className="dir-library-lists">
+      <div className="dir-member-sub">Score books</div>
+      <p style={muted}>Every score posted for a coming concert, in program order, as one book. Your marks are the same marks as on each score alone.</p>
+      {books.map(b => (
+        <div key={b.concert.id} className="dir-member-row">
+          <div>
+            <div className="dir-member-row-title">{b.concert.title || 'Concert'}</div>
+            <div style={muted}>{fmtShortDate(b.concert.date)}{b.concert.startTime ? `, ${formatTime(b.concert.startTime)}` : ''} · {b.scores.length} {b.scores.length === 1 ? 'score' : 'scores'}</div>
+          </div>
+          <div className="dir-member-parts">
+            <button type="button" className="dir-tool-btn" disabled={building === b.concert.id} aria-label={`Open the score book for ${b.concert.title || 'the concert'}`} onClick={e => { void open(b, e.currentTarget); }}>
+              <BookOpen size={16} aria-hidden /> {building === b.concert.id ? 'Building…' : 'Open score book'}
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
