@@ -288,6 +288,12 @@
 .dir-library-send { display: flex; flex-direction: column; gap: 4px; }
 .dir-library-send .dir-input { min-height: 44px; }
 .dir-library-offers { margin: 8px 0 14px; }
+/* A scan in the making: its pages as small pictures, in order, under the bar. */
+.dir-library-scan { flex-basis: 100%; }
+.dir-library-scan ol { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; padding: 0; }
+.dir-library-scan li { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.dir-library-scan img { display: block; height: 120px; width: auto; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: #fff; }
+.dir-library-scan li .dir-tool-btn { min-width: 44px; min-height: 44px; justify-content: center; }
 /* Setlists: under the pieces. A list's pieces in order, each with its own up, down and out buttons. */
 .dir-library-lists { margin-top: 14px; }
 .dir-library-items { list-style: decimal inside; margin: 4px 0 8px; padding: 0; }

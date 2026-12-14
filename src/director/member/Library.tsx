@@ -8,6 +8,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { LibraryRefused, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
 import { Setlists, type Book, type HubPart } from './Setlists';
 import { Offers, SendForm } from './LibrarySend';
+import { Scan } from './LibraryScan';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { getBlob, ref as storageRef } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
@@ -174,6 +175,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         {!LOCKED && <button type="button" className="dir-tool-btn" disabled={busy} onClick={() => picker.current?.click()}><Plus size={16} aria-hidden /> Add PDFs</button>}
         <input ref={picker} type="file" accept="application/pdf,.pdf" multiple hidden
           onChange={e => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; if (picked.length) void add(picked); }} />
+        {/* Paper into the library: the scan becomes a PDF here, and goes in by the same door as any other. */}
+        {!LOCKED && <Scan disabled={busy} muted={muted} onPdf={pdf => { void add([pdf]); }} />}
       </div>
       {LOCKED && <p style={muted}>The reader is read-only for this orchestra. You can open and delete your pieces, not add or change them.</p>}
       <p style={muted}>

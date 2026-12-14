@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  FILE_ID, MAX_FILE_BYTES, MAX_SETLIST_ITEMS, MAX_TAGS, QUOTA_BYTES, cleanItems, cleanMeta, isLibraryPath, libraryPath, mb, moveItem, parseTags, searchLibrary,
+  FILE_ID, MAX_FILE_BYTES, MAX_SCAN_PAGES, MAX_SETLIST_ITEMS, MAX_TAGS, QUOTA_BYTES, SCAN_EDGE_PX, cleanItems, cleanMeta, fitWithin, isLibraryPath, libraryPath, mb, moveItem, parseTags, searchLibrary,
   MAX_SETLISTS, MAX_SETLIST_TEXT, SETLIST_ID, freeSetlistId, itemsFrom, itemsText, libraryOp, sendable, titleFromFileName,
 } from './library.ts';
 
@@ -182,6 +182,16 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     && !/setDoc\([^)]*offers|deleteDoc\([^)]*offers/.test(store), 'sending, accepting and declining all go to the Hub; the screen writes no offer');
   check(/const \{ message \} = await sendFile\(file\.id, email\.trim\(\), marks\);\s*setNote\(\{ text: message, bad: false \}\);/.test(sendScreen) && /useState\(false\);\s*const \[busy/.test(sendScreen),
     'the screen shows the Hub\'s one answer for any address, and marks travel only when ticked (off to begin with)');
+
+  // ── Scan: the browser's camera and pdf-lib, then the same import ──
+  const scan = read('../director/member/LibraryScan.tsx');
+  check(fitWithin(4032, 3024, SCAN_EDGE_PX).w === 1650 && fitWithin(4032, 3024, SCAN_EDGE_PX).h === 1238, 'a camera photo is drawn down to the scan size');
+  check(fitWithin(800, 600, SCAN_EDGE_PX).w === 800 && fitWithin(800, 600, SCAN_EDGE_PX).h === 600, 'a small picture is never drawn up');
+  check(fitWithin(0, 0, SCAN_EDGE_PX).w === 1 && fitWithin(0, 0, SCAN_EDGE_PX).h === 1, 'an empty picture does not divide by nothing');
+  check(MAX_SCAN_PAGES * 600_000 < MAX_FILE_BYTES, 'a full scan at a usual page size fits the per-file limit');
+  check(/type="file" accept="image\/\*" capture="environment"/.test(scan) && /import\('pdf-lib'\)/.test(scan) && !/getUserMedia|tesseract|opencv/i.test(scan),
+    'a scan uses the browser\'s own camera input and pdf-lib, and recognises nothing');
+  check(/<Scan disabled=\{busy\} muted=\{muted\} onPdf=\{pdf => \{ void add\(\[pdf\]\); \}\} \/>/.test(screen), 'a scan goes into the library by the same import as any PDF, under the same limits');
 
   // ── The players' privacy page says so (#player-privacy) ──
   const privacy = read('../public/PlayerPrivacy.tsx');
