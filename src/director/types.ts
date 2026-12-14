@@ -906,7 +906,8 @@ export interface RepertoirePiece {
    * `members/parts/<pieceId>/`, read through the SDK under rules (Wave 2),
    * never a tokenized URL. ABSENT = no ingested parts.
    */
-  memberParts?: { label: string; role: 'score' | 'part'; path: string; sha256: string }[];
+  /** `rights`: the part's rights class (#reader-addon, src/shared/partRights.ts). */
+  memberParts?: { label: string; role: 'score' | 'part'; path: string; sha256: string; rights?: import('../shared/partRights').PartRights }[];
   partsLicence?: { status: string; credit: string };
   /** Who passed Bottega's PROOF gate: autopilot-sweep, waived-by-grant, unrecorded. */
   partsProof?: string;

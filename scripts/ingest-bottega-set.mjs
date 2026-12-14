@@ -53,6 +53,7 @@ import { pathToFileURL } from 'node:url';
 import { MAX_PART_BYTES } from '../functions/src/memberPart.ts';
 import { heavyLine, measurePart } from '../src/director/personnel/partBudget.ts';
 import { partsForPlayer, playerSeats } from '../src/shared/memberView.ts';
+import { partRights } from '../src/shared/partRights.ts';
 
 /** Tenant → its one Hub project. A tenant not listed has no ingest. */
 export const PROJECTS = { aiso: 'aisymphony-hub' };
@@ -124,10 +125,15 @@ export function reach(files, roster) {
 /** The fields this script owns, and the Storage path of each file. */
 export function plan(m) {
   const path = f => `members/parts/${m.pieceId}/${f.file}`;
+  // Each part's rights class (#reader-addon), read from the licence the
+  // refusals already admitted: public-domain is pd, own or purchased is owned.
+  // Any other licence --licensed lets through gets none, so it is served as before.
+  const r = partRights(undefined, m.licence);
+  const rights = r && { ...r, holder: r.c === 'pd' ? r.holder : (m.licence.credit ?? '') };
   return {
     uploads: m.files.map(f => ({ file: f.file, path: path(f), sha256: f.sha256 })),
     fields: {
-      memberParts: m.files.map(f => ({ label: f.label, role: f.role, path: path(f), sha256: f.sha256 })),
+      memberParts: m.files.map(f => ({ label: f.label, role: f.role, path: path(f), sha256: f.sha256, ...(rights ? { rights } : {}) })),
       partsLicence: { status: m.licence.status, credit: m.licence.credit ?? '' },
       partsProof: m.proof ?? 'unrecorded',
       updatedBy: 'Bottega ingest',
@@ -310,6 +316,12 @@ function selfcheck() {
   const p = plan(m);
   assert(JSON.stringify(Object.keys(p.fields)) === JSON.stringify(['memberParts', 'partsLicence', 'partsProof', 'updatedBy']), 'owned fields only');
   assert(p.uploads[0].path === 'members/parts/ny27-radetzky/Strauss - Radetzky March - Score.pdf', 'members-only path');
+  // Rights class on each part (#reader-addon); never hire, since rental never uploads.
+  assert(p.fields.memberParts.every(f => JSON.stringify(f.rights) === '{"c":"pd","holder":"Public domain"}'), 'public-domain parts carry pd');
+  const own = plan({ ...m, licence: { status: 'own', credit: 'AISO edition' } }).fields.memberParts;
+  assert(own.every(f => f.rights?.c === 'owned' && f.rights.holder === 'AISO edition'), 'own parts carry owned and the credit');
+  assert(plan({ ...m, licence: { status: 'purchased', credit: 'Kalmus' } }).fields.memberParts.every(f => f.rights?.c === 'owned'), 'purchased parts carry owned');
+  assert(plan({ ...m, licence: { status: 'licensed-other', credit: '' } }).fields.memberParts.every(f => !('rights' in f)), 'another --licensed licence carries none (served as before)');
   console.log('ingest-bottega-set self-check OK');
 }
 

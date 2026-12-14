@@ -883,6 +883,13 @@ check(/recordActivity\('part\.open', `\$\{pieceTitle\}: \$\{part\.label\} · \$\
   check(/<li>Your marks on your parts are shown only to you\. The office's screens do not show them\.<\/li>\s*<li>If you lead a section and send marks to it, those marks are shown, with your name and when you sent them, to everyone who can open that part\./.test(privacy),
     'and that marks a principal sends are shown to everyone who can open the part (#reader-layers)');
 }
+// Rights class (#reader-addon): a blocked hire part is never opened, fetched ahead or kept.
+check(/\.filter\(m => rightsBlock\(partRights\(m, p\.partsLicence\), today\)\)\.map\(m => m\.path\)/.test(app)
+  && /const gone = uid \? saved\.filter\(k => blockedParts\.has\(k\.path\)\) : \[\];\s*if \(gone\.length\) void Promise\.all\(gone\.map\(k => deletePart\(uid!, k\.path\)/.test(app)
+  && /if \(blockedParts\.has\(part\.path\)\) \{ setPartError\(\{ text: HIRE_BLOCKED, at \}\); return; \}\s*setPartError\(null\);/.test(app)
+  && /if \(blockedParts\.has\(part\.path\)\) throw new PartRefused\(/.test(app)
+  && app.indexOf('if (blockedParts.has(part.path)) throw') < app.indexOf('const kept = uid ? await getPart(uid, part.path)'),
+  'a hire part with no permission in date is not opened (before any kept copy is read), not fetched ahead, and a kept copy is deleted');
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
 check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
   && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget, 'next'\)/.test(app)
@@ -894,7 +901,7 @@ check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, 
   && /listCheckedParts\(uid\)\.then\(p => \{ setSaved\(p\); setListed\(true\); \}\)/.test(app)
   && /if \(kept\?\.bytes && await sha256Hex\(kept\.bytes\) === p\.sha256\) out\.push\(p\);/.test(readFileSync(new URL('./partStore.ts', import.meta.url), 'utf8'))
   && /if \(!uid \|\| preview \|\| !listed \|\| !wantedKey \|\| [^\n]*saveData\) return;/.test(app) && /return \(\) => \{ on = false; setStoring\(null\); \};/.test(app)
-  && /return !k \|\| isUpdated\(k, part\.sha256\);/.test(app) && /On this device<\/span>/.test(app)
+  && /return !blockedParts\.has\(part\.path\) && \(!k \|\| isUpdated\(k, part\.sha256\)\);/.test(app) && /On this device<\/span>/.test(app)
   && !/caches\.open|cache\.put/.test(app),
   'parts the device lacks are fetched ahead, one at a time, into IndexedDB only, with the count on the page, never in the Musician view or with data saving on; a part says "On this device" only once its stored bytes hash to its sha256');
 const staffParts = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');

@@ -36,6 +36,7 @@ import { resolveContractTokens } from '../personnel/contractTerms';
 import { CompensationTable, ContractPrintSheet } from '../personnel/ContractSheet';
 import { printViaPopup } from '../../shared/printPopup';
 import { termsSeen } from '../../shared/contractAccept';
+import { partRights, rightsBlock } from '../../shared/partRights';
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
@@ -126,6 +127,7 @@ type Where = 'top' | 'list';
 type Back = { page: number; owner: string };
 /** A part this device could not keep (private mode, a full disk). */
 const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
+const HIRE_BLOCKED = 'This part is hire material with no publisher permission in date. Ask the librarian.';
 const WELCOMED_KEY = 'hub.member.welcomed';
 
 function endpoint(name: 'memberHome' | 'memberPart' | 'memberContractAccept'): string {
@@ -260,6 +262,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const { events: yearEvents, loading: eventsLoading } = useEvents({ from: since, to: until });
   const events = useMemo(() => yearEvents.filter(e => e.date >= today), [yearEvents, today]);
   const { pieces, loading: piecesLoading } = useRepertoire();
+  // Hire parts with no publisher permission in date (#reader-addon, partRights):
+  // never opened, fetched ahead or kept on this device. memberPart refuses them too.
+  const blockedParts = useMemo(() => new Set(pieces.flatMap(p => (p.memberParts ?? [])
+    .filter(m => rightsBlock(partRights(m, p.partsLicence), today)).map(m => m.path))), [pieces, today]);
   // Forms a player can fill in (playerForms: "Any player with the link" and
   // still open). Before this, a form reached a player only if someone sent
   // the link.
@@ -283,6 +289,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const [listed, setListed] = useState(false);
   const refreshSaved = useCallback(() => { if (uid) listCheckedParts(uid).then(p => { setSaved(p); setListed(true); }).catch(() => {}); }, [uid]);
   useEffect(refreshSaved, [refreshSaved]);
+  // A kept copy of a blocked part is deleted the next time the page sees the card.
+  useEffect(() => {
+    const gone = uid ? saved.filter(k => blockedParts.has(k.path)) : [];
+    if (gone.length) void Promise.all(gone.map(k => deletePart(uid!, k.path).catch(() => {}))).then(refreshSaved);
+  }, [uid, saved, blockedParts, refreshSaved]);
 
   const person = (view?.person ?? null) as Partial<Personnel> | null;
   const contracts = useMemo(() => (view?.contracts ?? []) as unknown as Contract[], [view]);
@@ -397,6 +408,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       for (const entry of parts) {
         if ('tacet' in entry) { await addTacetPage(book, entry.pieceTitle, entry.composer); inBook.push({ pages: 1 }); continue; }
         const { part, pieceTitle } = entry;
+        if (blockedParts.has(part.path)) throw new PartRefused(`${pieceTitle}, ${part.label}: ${HIRE_BLOCKED}`);
         const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
         let bytes = kept && !isUpdated(kept, part.sha256) ? kept.bytes : undefined;
         if (!bytes) {
@@ -459,6 +471,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     const owner = marksOwner || (preview ? '' : back?.owner ?? '');
     const place = { kind: 'part' as const, path: part.path, label: part.label, pieceTitle };
     const startPage = back?.page;
+    if (blockedParts.has(part.path)) { setPartError({ text: HIRE_BLOCKED, at }); return; }
     setPartError(null);
     setOpening(part.path);
     // The part's name first in the reader, so a phone never cuts it off.
@@ -594,7 +607,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // where an opened part's go: IndexedDB only (partStore). A failure stops
   // the run without a word; the next visit, or opening the part, tries again.
   const wanted = myParts.flatMap(x => x.parts.map(part => ({ path: part.path, label: part.label, sha256: part.sha256, pieceTitle: x.piece.title })))
-    .filter(part => { const k = keptByPath.get(part.path); return !k || isUpdated(k, part.sha256); });
+    .filter(part => { const k = keptByPath.get(part.path); return !blockedParts.has(part.path) && (!k || isUpdated(k, part.sha256)); });
   const wantedKey = wanted.map(part => `${part.path}|${part.sha256 ?? ''}`).join('\n');
   // It runs only while this page is open and in front (a phone stops it
   // otherwise), so the page says how far it has got.

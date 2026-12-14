@@ -469,7 +469,7 @@ export const replacePart = capped.onRequest(async (req, res) => {
   if (!isStaffDoc(staff.director)) { refuse(403, 'Only an Owner or Admin can replace a part.'); return; }
   try {
     const by = typeof staff.director?.name === 'string' && staff.director.name ? staff.director.name : 'Office';
-    const answer = await swapPart(getFirestore(), getStorage().bucket(), req.get('X-Part-Path'), (req as { rawBody?: Buffer }).rawBody, by);
+    const answer = await swapPart(getFirestore(), getStorage().bucket(), req.get('X-Part-Path'), (req as { rawBody?: Buffer }).rawBody, by, orgClock(ORG.timezone).today);
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
     res.status(200).json({ ok: true, sha256: answer.sha256 });
   } catch (err) {
