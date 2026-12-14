@@ -176,6 +176,8 @@ const stamp = () => Date.now();
 const PEDAL_MS = 150;
 /** ...and "Unlock" stays up this long after the lock is tapped. */
 const UNLOCK_MS = 4000;
+/** Read out, not shown. Set here and not only by the player page's `.dir-sr`: staff open the reader outside that page, where the words would draw on screen. */
+const SR: React.CSSProperties = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' };
 /** ...and a tap left of this share of the page goes back; anywhere else goes on. */
 const BACK_ZONE = 0.35;
 /** On a device that has used a Pencil, a finger turns the page only on a
@@ -366,6 +368,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Up while automatic turns make their own turn: every other turn stops them. */
   const autoTurn = useRef(false);
   const toolsBtn = useRef<HTMLButtonElement>(null);
+  /** The Changes button and its list: focus goes into the list when it opens, and back to the button when it shuts. */
+  const changesBtn = useRef<HTMLButtonElement>(null);
+  const changesBox = useRef<HTMLDivElement>(null);
+  /** Said to a screen reader only: a send that went. */
+  const [said, setSaid] = useState('');
   /** Each page's trimmed box, found once (null: nothing to trim). */
   const boxes = useRef(new Map<number, Crop | null>());
   /** The parts whose remembered zoom has been put on (once each, as its settings arrive). */
@@ -713,6 +720,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (note === null) return;
     setSending(true);
     setInkNote('');
+    setSaid('');
     try {
       // The Hub checks the seat first (a Section writer), for every part before any is written; no answer is no send.
       if (seat.grant) for (const { path, draft, key } of todo) if (draft && key && !(await seat.grant(path))) { setInkNote(SEND_REFUSED); return; }
@@ -727,12 +735,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         // Not waited for: with no signal it goes when there is one, and the page shows it as sent meanwhile.
         sendLayers(key, out.map((o, i) => [layerDocId(seat.kind, pages[i], seat.by), o.doc] as const), [layerDocId(seat.kind, 0, seat.by), log]).catch(() => setInkNote(NOT_SENT));
       }
+      // The Send button goes once nothing is unsent, and focus with it: say so, and put focus back on the reader.
+      setSaid(`Sent to ${SENT_TO[seat.kind]}.`);
+      panel.current?.focus({ preventScroll: true });
       if (left) setInkNote(`${left} ${left === 1 ? 'mark' : 'marks'} did not fit and ${left === 1 ? 'was' : 'were'} not sent. Erase some on that page, then send again.`);
     } catch { setInkNote(NOT_SENT); } finally { setSending(false); }
   };
   /** Open the Changes list (or shut it). Opening it is looking: the count goes. */
+  const changesOpen = !!changes;
+  useEffect(() => { if (changesOpen) changesBox.current?.querySelector('button')?.focus({ preventScroll: true }); }, [changesOpen]);
+  const closeChanges = () => { setChanges(null); changesBtn.current?.focus({ preventScroll: true }); };
   const toggleChanges = () => {
-    if (changes) { setChanges(null); return; }
+    if (changes) { closeChanges(); return; }
     setChanges(new Map(paths.map(path => [path, prefs.get(path)?.seen ?? 0])));
     for (const path of paths) {
       // Not capped by this device's clock (only by the log's own time): a send stamped a few minutes ahead must not come back as new.
@@ -1348,7 +1362,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Its box is a class (member.css), not an inline style: opening and
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-finger={fingerMode || undefined} data-layer={draw && target !== 'mine' ? target : undefined}>
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-finger={fingerMode || undefined} data-layer={draw && target !== 'mine' ? target : undefined}
+      onKeyDown={e => {
+        // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
+        if (e.key !== 'Escape' || concert || !(changes || toolBox || toolTray || viewTray || bmTray || tray)) return;
+        e.stopPropagation();
+        const opener = e.currentTarget.querySelector<HTMLElement>('[aria-expanded="true"]');
+        setToolTray(false); setViewTray(false); setBmTray(false); setTray(false);
+        if (changes) closeChanges(); else if (toolBox) closeTool(); else opener?.focus({ preventScroll: true });
+      }}>
       <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
         {/* data-autofocus: the reader opens hidden under its melt, where the
             focus below cannot land; the dissolve focuses this once it shows. */}
@@ -1381,7 +1403,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           aria-label={`Send to ${SENT_TO[seat.kind]}: ${unsent} ${unsent === 1 ? 'page' : 'pages'} changed`} title={`Send your ${LAYER_NAME[seat.kind]} marks to everyone with this part`}>
           <SendIcon size={18} aria-hidden /> <span className="dir-part-reader-word">Send to {SENT_TO[seat.kind]}</span>
         </button>}
-        {!concert && anySends && <button className="dir-tool-btn" style={action} onClick={toggleChanges} aria-expanded={!!changes} aria-label={news ? `Changes: ${news} new` : 'Changes'} title="What has been sent on this part">
+        {!concert && anySends && <button className="dir-tool-btn" style={action} ref={changesBtn} onClick={toggleChanges} aria-expanded={!!changes} aria-label={news ? `Changes: ${news} new` : 'Changes'} title="What has been sent on this part">
           <History size={18} aria-hidden /> <span className="dir-part-reader-word">Changes</span>{news > 0 && <b className="dir-part-reader-count">{news}</b>}
         </button>}
         {!concert && saves && <button className="dir-tool-btn" style={action} onClick={() => { void hand(savePart); }} aria-label="Save" title="Save to this device, Files or forScore">
@@ -1395,16 +1417,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
       {!concert && inkNote && <p className="dir-part-reader-note" role="alert">{inkNote}</p>}
       {!concert && older.map(ref => (
-        <p key={`${ref.path}|${ref.page}`} className="dir-part-reader-note">
+        <p key={`${ref.path}|${ref.page}`} className="dir-part-reader-note" role="status">
           {older.length > 1 ? `Page ${ref.page}: your` : 'Your'} marks here were made on an older copy of this part.{' '}
-          {WRITES && <><button type="button" onClick={() => keepPage(ref)}>Keep</button>{' '}
-            <button type="button" onClick={() => clearPage(ref)}>Clear this page</button></>}
+          {WRITES && <><button type="button" aria-label={`Keep the marks on page ${ref.page}`} onClick={() => keepPage(ref)}>Keep</button>{' '}
+            <button type="button" aria-label={`Clear the marks on page ${ref.page}`} onClick={() => clearPage(ref)}>Clear this page</button></>}
         </p>
       ))}
       {/* Who sent what, when, on which pages. It floats over the top of the page, so opening it moves nothing. */}
       {!concert && changes && (
         <div className="dir-part-reader-changes-at">
-          <div className="dir-part-reader-changes" role="region" aria-label="Changes sent on this part">
+          <div ref={changesBox} className="dir-part-reader-changes" role="region" aria-label="Changes sent on this part">
             <ul>
               {sendLines.map(s => (
                 <li key={`${s.span.path}|${s.kind}|${s.by}|${s.at}`} data-fresh={s.fresh || undefined}>
@@ -1412,12 +1434,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   {(marks?.parts.length ?? 0) > 1 && s.span.part && <span>{s.span.part}</span>}
                   {s.note && <span>“{s.note}”</span>}
                   <span>{s.pages.length ? `Page${s.pages.length === 1 ? '' : 's'} ` : 'No pages'}{s.pages.filter(n => n <= s.span.count).map(n => (
-                    <button key={n} type="button" onClick={() => { turnTo(s.span.start + n - 1); setChanges(null); }} aria-label={`Go to page ${s.span.start + n - 1}`}>{s.span.start + n - 1}</button>
+                    <button key={n} type="button" onClick={() => { turnTo(s.span.start + n - 1); closeChanges(); }} aria-label={`Go to page ${s.span.start + n - 1}`}>{s.span.start + n - 1}</button>
                   ))}</span>
                 </li>
               ))}
             </ul>
-            <button type="button" className="dir-tool-btn" style={action} onClick={() => setChanges(null)}>Close</button>
+            <button type="button" className="dir-tool-btn" style={action} onClick={closeChanges}>Close</button>
           </div>
         </div>
       )}
@@ -1465,7 +1487,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </>}
       </div>
       <div className="dir-part-reader-foot">
-        <span className="dir-sr" aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
+        <span className="dir-sr" style={SR} role="status">{said}</span>
+        <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
         {!pages ? ' ' : concert ? (
           <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
             {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pages}</span>
@@ -1528,7 +1551,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {onPart && <button type="button" className="dir-part-reader-zoom" aria-expanded={viewTray} onClick={() => { setViewTray(!viewTray); setBmTray(false); setToolTray(false); }} aria-label="View settings for this part" title="Trim margins, fit the width, two pages, more contrast">
               <SlidersHorizontal size={20} aria-hidden />
             </button>}
-            {onPart && <button type="button" className="dir-part-reader-zoom" aria-expanded={bmTray} onClick={() => { setBmTray(!bmTray); setViewTray(false); setToolTray(false); }}
+            {onPart && (WRITES || bookmarks.length > 0) && <button type="button" className="dir-part-reader-zoom" aria-expanded={bmTray} onClick={() => { setBmTray(!bmTray); setViewTray(false); setToolTray(false); }}
               aria-label={`Bookmarks${bookmarks.length ? `: ${bookmarks.length}` : ''}`} title="Bookmarks: name a page and jump back to it">
               <BookmarkIcon size={20} aria-hidden fill={marked ? 'currentColor' : 'none'} />
             </button>}

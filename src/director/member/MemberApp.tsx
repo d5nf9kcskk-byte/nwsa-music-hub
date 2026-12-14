@@ -386,6 +386,16 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     return books[0] ? { call: books[0].concert, parts: books[0].parts } : null;
   }, [next, pieces, myParts, books]);
 
+  // Rehearsal order (reader plan, Phase 6): a coming rehearsal that carries
+  // its own program (events/{id}.pieceIds) is a setlist nobody has to make:
+  // my parts in that order, as one book. Nothing is stored; the call's
+  // program is the list, so a change to it is a change here. The next call's
+  // is on its card already (openNext), so this is for the ones after it, and
+  // only where there are two parts or more to put in order.
+  const orders = useMemo(() => calls.filter(c => c.type !== 'Concert' && c.id !== next?.id && Array.isArray(c.pieceIds) && c.pieceIds.length > 0)
+    .map(c => ({ call: c, parts: partBookEntries(concertPieces(pieces, c), new Map(myParts.map(x => [x.piece.id, playing(x.parts)]))) }))
+    .filter(o => o.parts.filter(e => 'part' in e).length > 1), [calls, next, pieces, myParts]);
+
   // A player's marks are theirs alone (#reader-markings): kept under their
   // roster row's id. The Musician view writes nothing, so it keeps none.
   const marksOwner = preview || !READS ? '' : personnelId;
@@ -1192,6 +1202,18 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     <FileMusic size={16} aria-hidden /> {opening === `book:${concert.id}` ? 'Building…' : 'Part book'}
                   </button>
                   {concertDownload(concert, parts, true)}
+                </div>
+              ))}
+              {orders.map(({ call, parts }) => (
+                <div key={call.id} className="dir-member-row">
+                  <div>
+                    <div className="dir-member-row-title">{call.title || call.type || 'Rehearsal'}</div>
+                    <div style={muted}>{shortDay(call.date)} · Rehearsal order: {parts.filter(e => 'part' in e).length} parts, in the order of this call. Opening it saves them on this device.</div>
+                  </div>
+                  <button className="dir-tool-btn" onClick={e => { void openBook(call, parts, 'list', e.currentTarget, 'next'); }} disabled={opening === `book:${call.id}`}>
+                    <ListMusic size={16} aria-hidden /> {opening === `book:${call.id}` ? 'Building…' : 'Open in order'}
+                  </button>
+                  {concertDownload(call, parts, true)}
                 </div>
               ))}
               {savedOnly.length > 0 && (

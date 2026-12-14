@@ -1,12 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, FileMusic, Library as LibraryIcon, Pencil, Plus, X } from 'lucide-react';
+import { Check, FileMusic, Library as LibraryIcon, Pencil, Plus, Printer, X } from 'lucide-react';
 import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, searchShelf, titleFromFileName, type LibraryFile } from '../../shared/library';
+import { partRights } from '../../shared/partRights';
 import { LIBRARY, deletePart, getPart, isUpdated, listParts, partFileName, putPart, sha256Hex } from './partStore';
 import { partWords, staffOwnerId, wholePart } from './markings';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { audioPath } from '../../shared/libraryAudio';
-import { LibraryRefused, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
+import { LibraryRefused, callPdf, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
 import { Setlists, type Book, type HubPart } from './Setlists';
 import { Offers, SendForm } from './LibrarySend';
 import { Scan } from './LibraryScan';
@@ -39,7 +40,7 @@ const PartReader = lazy(loadReader);
 
 const NO_PARTS: readonly HubPart[] = [];
 /** One piece and the parts the Hub hands out for it, as the office's library lists them. */
-interface ShelfPiece { id: string; title: string; composer?: string; parts: readonly HubPart[] }
+interface ShelfPiece { id: string; title: string; composer?: string; parts: readonly HubPart[]; /** Any part of it is hire material: no batch is printed (sectionPrint.ts refuses it too). */ hire?: boolean }
 const NO_SHELF: readonly ShelfPiece[] = [];
 const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
 const NO_ANSWER = 'The Hub did not answer. Check your internet and try again.';
@@ -68,7 +69,9 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   const [job, setJob] = useState<{ name: string; done: number } | null>(null);
   const [editing, setEditing] = useState('');
   const [opening, setOpening] = useState('');
-  const [reading, setReading] = useState<Book | null>(null);
+  const [reading, setReading] = useState<(Omit<Book, 'marks'> & { marks?: Book['marks'] }) | null>(null);
+  /** The office's batch of marked parts (reader plan, Phase 6): the piece whose parts are being ticked, and the ticks. */
+  const [batch, setBatch] = useState<{ id: string; paths: readonly string[] } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
   const ready = useMemo(() => (lists?.files ?? []).filter(f => f.state === 'ready'), [lists]);
@@ -127,6 +130,27 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       });
     } catch {
       setError(`${f.title}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
+    } finally {
+      setOpening('');
+    }
+  }
+
+  /**
+   * A section's marked parts, for paper players and subs: the Hub makes ONE
+   * PDF of the ticked parts with what was sent on their Orchestra and Section
+   * layers drawn on (functions/src/sectionPrint.ts), and it opens in the
+   * reader as a plain file. Printing or saving it is the reader's own button,
+   * so nothing here opens a print dialog by itself. Nobody's own marks are in it.
+   */
+  async function openBatch(p: ShelfPiece, paths: readonly string[], opener: HTMLElement) {
+    setError('');
+    setOpening(`batch:${p.id}`);
+    try {
+      const [bytes] = await Promise.all([callPdf('print', { pieceId: p.id, paths }), loadReader()]);
+      setReading({ key: `batch:${p.id}:${paths.join('|')}`, bytes, opener, title: `${p.title}: marked parts`, fileName: partFileName(p.title, 'Marked parts') });
+      setBatch(null);
+    } catch (err) {
+      setError(`${p.title}: ${said(err)}`);
     } finally {
       setOpening('');
     }
@@ -279,6 +303,30 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
                   </button>
                 ))}
               </div>
+              {/* The office's batch print. Never offered for hire material, and the Hub refuses it as well. */}
+              {p.hire ? <p style={muted}>Hire material: its parts are not printed in a batch.</p>
+                : batch?.id !== p.id ? (
+                  <button type="button" className="dir-tool-btn dir-library-batch-open" onClick={() => setBatch({ id: p.id, paths: [] })}>
+                    <Printer size={16} aria-hidden /> Print a section’s marked parts
+                  </button>
+                ) : (
+                  <fieldset className="dir-library-batch">
+                    <legend>Print a section’s marked parts</legend>
+                    <p style={muted}>Tick the parts. The Hub makes one PDF of them with the marks sent on their Orchestra and Section layers, for paper players and subs. Nobody’s own marks are in it.</p>
+                    {p.parts.map(x => (
+                      <label key={x.path}>
+                        <input type="checkbox" checked={batch.paths.includes(x.path)}
+                          onChange={e => setBatch({ id: p.id, paths: e.target.checked ? [...batch.paths, x.path] : batch.paths.filter(q => q !== x.path) })} /> {x.label}
+                      </label>
+                    ))}
+                    <div className="dir-member-parts">
+                      <button type="button" className="dir-tool-btn" disabled={!batch.paths.length || opening === `batch:${p.id}`} onClick={e => { void openBatch(p, batch.paths, e.currentTarget); }}>
+                        <Printer size={16} aria-hidden /> {opening === `batch:${p.id}` ? 'Making the PDF…' : batch.paths.length ? `Open ${batch.paths.length} to print` : 'Open to print'}
+                      </button>
+                      <button type="button" className="dir-tool-btn" onClick={() => setBatch(null)}>Cancel</button>
+                    </div>
+                  </fieldset>
+                )}
             </details>
           ))}
         </div>
@@ -351,13 +399,14 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
   const { pieces } = useRepertoire();
   // The same parts by piece, each in the order the piece posts them (score order), for the shelf.
   const shelf = useMemo(() => pieces.filter(p => p.memberParts?.length)
-    .map(p => ({ id: p.id, title: p.title, composer: p.composer, parts: (p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })) }))
+    .map(p => ({ id: p.id, title: p.title, composer: p.composer, hire: (p.memberParts ?? []).some(m => partRights(m, p.partsLicence)?.c === 'hire'),
+      parts: (p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })) }))
     .sort((a, b) => a.title.localeCompare(b.title)), [pieces]);
   const hubParts = useMemo(() => shelf.flatMap(p => p.parts).sort((a, b) => a.piece.localeCompare(b.piece) || a.label.localeCompare(b.label)), [shelf]);
   const dark = document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark';
   return (
     <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
-      style={{ '--m-13': '13px', '--m-15': '15px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties}>
+      style={{ '--m-13': '13px', '--m-15': '15px', '--m-16': '16px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties}>
       <div className="dir-library-sheet-bar">
         <h2 id="lib-sheet-title"><LibraryIcon size={18} aria-hidden /> My library</h2>
         <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>

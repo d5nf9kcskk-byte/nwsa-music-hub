@@ -1699,8 +1699,24 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   part with no marks, or `bare`, goes as posted. Personnel, Parts shows the
   OWNER who has their part (#reader-fetch-table) from `partFetches`, which
   the rules open to the Owner alone because the privacy page says so:
-  change the two together or not at all. Not built: batch printing, a
+  change the two together or not at all. Not built: a
   block on hire parts, a desk layer, live notices, a history screen.
+  **A batch of marked parts for the office** (#reader-batch-print, Dec
+  2026; `functions/src/sectionPrint.ts`, `memberLibrary` op `print`,
+  staff only): one PDF of a piece's ticked parts with what was SENT on
+  their Orchestra and Section layers, drawn by `drawStroke` and
+  `drawLayerTag` through `pdfPen`; do not give it its own drawing code.
+  It refuses a piece with ANY hire part: keep that. It opens in the
+  reader, so it raises no print dialog. Proof:
+  `scripts/section-print.emulator-check.mjs`.
+  **Before the first concert** (#reader-pilot, `docs/reader-pilot.md`):
+  how the pilot runs, the fallback, what to watch, and the test before
+  `scripts/newzik-sync.mjs` is retired (do not retire it before that
+  test is signed off by Grant). One bound sign-in a roster row
+  (`passwordSetupStore.ts` `bind`, in a transaction, with a
+  `loginEvents` receipt): do not loosen it. A coming rehearsal with its
+  own program is offered as a book in its order (`orders` in
+  `MemberApp.tsx`); it is not a stored setlist.
   **My library** (#reader-library, Dec 2026; spec `docs/reader-library.md`,
   AISO's generated rules only): each player, and each Owner, Admin,
   Personnel Manager or Librarian, has their own PDFs at Storage

@@ -928,7 +928,8 @@ check(/if \(\(e as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\
   && (reader.match(/=> \{ changed\.current\+\+; /g) ?? []).length === 4 && !/copy\.current = null;/.test(reader),
   'when making the copy outlasts the tap, the copy is kept and the next tap hands it over; any change to marks, layers or settings (and nothing else: not a repaint) makes a new one, and a copy that a change overtook is not kept');
 const copyMaker = readFileSync(new URL('./markedPdf.ts', import.meta.url), 'utf8');
-check(/await img\.embed\(\);/.test(copyMaker) && /if \(!\(width > 0 && height > 0\)\) throw new Error\('page box'\);/.test(copyMaker)
+check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.getCropBox\(\), page\.getMediaBox\(\)\);\s*\/\/[^\n]*\n\s*if \(!box\) throw new Error\('page box'\);/.test(copyMaker)
+  && /return width > 0 && height > 0 \? \{ x, y, width, height \} : null;/.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8'))
   && !/continue;\s+(page\.drawImage|const img)/.test(copyMaker),
   'the marked copy lets go of each page\'s picture as it goes, takes the page box as a reader shows it, and fails aloud rather than leave a page\'s marks out');
 // ── Bookmarks (#reader-bookmarks) ──

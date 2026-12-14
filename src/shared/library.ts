@@ -110,7 +110,9 @@ export function searchShelf<P extends { title: string; composer?: string; parts:
 }
 
 /** "12.3 MB". */
-export const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} MB`;
+// Under a twentieth of a megabyte in KB: a one-page scan read "0.0 MB", as if nothing were there.
+export const mb = (bytes: number) => (bytes > 0 && bytes < 0.05 * 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+  : `${(bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} MB`);
 
 /** May this file be sent to a colleague? Only one the member imported, and not hire or rental music. */
 export const sendable = (f: { state: string; from?: unknown; hire?: boolean }) => f.state === 'ready' && !f.from && f.hire !== true;
@@ -151,7 +153,8 @@ export function libraryOp(reader: unknown, op: unknown): 'ok' | 'off' | 'locked'
   if (reader === 'on') return 'ok';
   if (reader !== 'read-only') return 'off';
   // audioDelete (#reader-longtail): taking one's audio off a piece is a delete too.
-  return op === 'delete' || op === 'decline' || op === 'audioDelete' ? 'ok' : 'locked';
+  // print (sectionPrint.ts): the office's batch of marked parts changes nothing, so it stays while people may still open parts.
+  return op === 'delete' || op === 'decline' || op === 'audioDelete' || op === 'print' ? 'ok' : 'locked';
 }
 
 /** A picture's size drawn down so its long side is at most `edge`; never drawn up. */

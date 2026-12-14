@@ -223,8 +223,40 @@ posted file is never changed, and nothing is uploaded. The file is named
   page. A page turned in the file (a scan stored sideways) is placed by
   `overlayPlace`, whose corners the self-check holds; no turned scan has
   been seen through it on a real device yet.
-- Not built: batch printing for the librarian, and any block on hire parts
-  (no hire part is posted: the ingest refuses them).
+- Not built: any block on hire parts in a player's own Save or Print (no
+  hire part is posted: the ingest refuses them).
+
+### A batch of marked parts, for the office (#reader-batch-print)
+
+For paper players and subs. On the shelf of posted parts in "My library"
+(Owner, Admin, Personnel Manager, Librarian), a piece has "Print a section's
+marked parts": tick the parts, "Open N to print". `memberLibrary`'s `print`
+op (`functions/src/sectionPrint.ts`) answers with ONE PDF: the ticked parts
+in the piece's own order, each page with what was SENT on its Orchestra and
+Section layers drawn on, then the layer's tag. It opens in the reader as a
+plain file, and Print or Save there hands it over, so no print dialog opens
+by itself.
+
+- It draws with the reader's own code: `drawStroke` and `drawLayerTag`
+  through a small adapter (`pdfPen`) that writes PDF operators, placed by
+  `overlayPlace` on the box `shownBox` gives (the crop box inside the media
+  box, as pdf.js shows it; `markedPdf.ts` uses the same). Do not give it
+  drawing code of its own. The marks stay vectors: nothing is rasterised.
+  White-out is laid first, as it is; ink is multiplied over the notes.
+- Typed words and letter stamps are set in the PDF's standard fonts. A sign
+  those fonts lack prints as "?".
+- Nobody's own marks are in it, and no draft: it reads `partLayers` only.
+- **Never for a hire-flagged work.** If any part of the piece is hire
+  (`partRights(m, partsLicence)?.c === 'hire'`, permission on file or not, or
+  rights that cannot be read), the whole piece is refused (403) and the
+  shelf says "Hire material: its parts are not printed in a batch."
+- Staff only (403 for a player). 9 MB of parts a batch (413): a 1st-gen HTTP
+  function answers with 10 MB at most. Allowed with the reader on or
+  read-only (`libraryOp`), not when it is off.
+- Proof: `scripts/section-print.emulator-check.mjs` (in `rules-checks.yml`):
+  every tool and every stamp, a page turned a quarter and cropped, the hire
+  refusals, the size and input refusals. Not seen on the live site yet: a
+  fixture office account cannot call a function.
 
 ## Who has their part (#reader-fetch-table)
 
@@ -271,5 +303,8 @@ file, not by a list of readers.
 
 A desk layer; live notices or pulsing marks; a history screen; automatic
 page-difference detection on a replaced part; any promise that a conductor's
-marks on a score appear on parts; batch printing for a section; anything for
-hire-flagged works.
+marks on a score appear on parts; anything for hire-flagged works.
+
+Guest access for subs is not built because it is not needed: a sub is an
+ordinary roster row (status `SubList`) and signs in as every player does (see
+above, and `docs/reader-pilot.md` section 6).

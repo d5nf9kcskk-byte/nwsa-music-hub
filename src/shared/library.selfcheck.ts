@@ -28,11 +28,11 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 // ── The library is the reader's (#reader-addon): on, read-only, off ──
 {
-  const ops = ['begin', 'commit', 'delete', 'send', 'accept', 'decline', 'audioBegin', 'audioCommit', 'audioDelete'];
+  const ops = ['begin', 'commit', 'delete', 'send', 'accept', 'decline', 'audioBegin', 'audioCommit', 'audioDelete', 'print'];
   check(ops.every(op => libraryOp('on', op) === 'ok'), 'reader on: every library op');
   check(ops.every(op => libraryOp('off', op) === 'off') && libraryOp(undefined, 'begin') === 'off' && libraryOp('ON', 'begin') === 'off', 'no reader (or an unknown state): no library');
-  check(ops.filter(op => libraryOp('read-only', op) === 'ok').join() === 'delete,decline,audioDelete' && libraryOp('read-only', 'begin') === 'locked' && libraryOp('read-only', undefined) === 'locked',
-    'reader read-only: a person may delete a piece, take its audio off and decline an offer, nothing else');
+  check(ops.filter(op => libraryOp('read-only', op) === 'ok').join() === 'delete,decline,audioDelete,print' && libraryOp('read-only', 'begin') === 'locked' && libraryOp('read-only', undefined) === 'locked',
+    'reader read-only: a person may delete a piece, take its audio off and decline an offer, and the office may print a batch; nothing else');
   const index = read('../../functions/src/personnelIndex.ts');
   check(/const may = libraryOp\(\(ORG\.features as \{ reader\?: string \}\)\.reader, req\.body\?\.op\);\s*if \(may === 'off'\) \{ refuse\(404[^\n]*\n\s*if \(may === 'locked'\) \{ refuse\(403/.test(index), 'the memberLibrary function asks it before anything else');
   const gate = read('../../scripts/gate-rules.mjs');
@@ -79,6 +79,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(moveItem(['a', 'b', 'c'], 0, 1).join('') === 'bac' && moveItem(['a', 'b', 'c'], 2, 0).join('') === 'cab' && moveItem(['a', 'b'], 1, 9).join('') === 'ab' && moveItem(['a'], 5, 0).join('') === 'a',
     'an item moves up or down, and never off the list');
   check(mb(MAX_FILE_BYTES) === '25 MB' && mb(QUOTA_BYTES) === '500 MB' && mb(1.5 * 1024 * 1024) === '1.5 MB', 'sizes read in MB');
+  check(mb(600) === '1 KB' && mb(30 * 1024) === '30 KB' && mb(0) === '0.0 MB' && mb(60 * 1024) === '0.1 MB', 'a small piece reads in KB, never "0.0 MB"');
 }
 
 // ── The rules, the server and the spec say the same numbers ──
@@ -103,8 +104,8 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(/const meta = cleanMeta\(f\);[\s\S]*title: meta\.title, composer: meta\.composer,/.test(server) && /const meta = cleanMeta\(\{ title: offer\.title, composer: offer\.composer \}\);[\s\S]*title: meta\.title, composer: meta\.composer,/.test(server),
     'a title and composer are cleaned again before another person is shown them, and an accepted piece is named as it was offered');
   // ── What the security review of 2026-12-14 shut ──
-  check(/async function gone\([^)]*\): Promise<void> \{\s*const path = libraryPath\(owner, fileId\);\s*await filesOf\(db, owner\)\.doc\(fileId\)\.delete\(\);\s*await bucket\.file\(path\)\.delete\(\{ ignoreNotFound: true \}\);\s*await db\.recursiveDelete\(marksRef\(db, owner, path\)\);\s*await bucket\.file\(path\)\.delete\(\{ ignoreNotFound: true \}\);/.test(server)
-    && !/async function discard/.test(server), 'a file goes record first (the record is the upload\'s ticket), then bytes, marks, and bytes again');
+  check(/async function gone\([^)]*\): Promise<void> \{\s*const path = libraryPath\(owner, fileId\);\s*const ref = filesOf\(db, owner\)\.doc\(fileId\);\s*await ref\.set\(\{ state: 'gone', exp: 0 \}\);\s*await bucket\.file\(path\)\.delete\(\{ ignoreNotFound: true \}\);\s*await db\.recursiveDelete\(marksRef\(db, owner, path\)\);\s*await bucket\.file\(path\)\.delete\(\{ ignoreNotFound: true \}\);\s*await ref\.delete\(\);/.test(server)
+    && !/async function discard/.test(server), 'a file\'s record stops being a ticket first (`gone`), then bytes, marks, and bytes again, and the record goes last: a delete that dies half way is finished by the next sweep');
   check(/const \[objects\] = await bucket\.getFiles\(\{ prefix: libraryPath\(owner, ''\) \}\);[\s\S]{0,200}const known = new Set\(/.test(server), 'bytes with no record are swept, the objects listed before the records are read');
   check(/const libraries = await sweepAll\(getFirestore\(\), getStorage\(\)\.bucket\(\), Date\.now\(\) - GRACE_MS\);/.test(read('../../scripts/aiso-library-sweep.mjs'))
     && /projectMismatch\(sa, PROJECT_ID\)/.test(read('../../scripts/aiso-library-sweep.mjs'))
@@ -120,7 +121,12 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     'an upload carries no filename or encoding of its own (unset, or what the live store fills in for unset: the object\'s own id, and identity), the server never unpacks one, and a checked-in or copied piece is made plain: no link, no headers, no custom keys');
   check(/if \(Number\(snap\.get\('exp'\)\) < now\) \{ await gone\(db, bucket, caller\.owner, fileId\); return no\(404, LATE\); \}/.test(server) && /if \(cur\.get\('state'\) === 'ready'\) return true;\s*if \(Number\(cur\.get\('exp'\)\) < Date\.now\(\)\) return false;/.test(server),
     'a ticket past its time is never checked in, and a second commit of a checked-in piece leaves it standing');
-  check(/offers\.where\('exp', '>', now\)\.count\(\)/.test(server) && /offers\.where\('exp', '<=', now\)/.test(server), 'offers past their time neither count nor stay');
+  check(/offers\.where\('exp', '>', now\)\.select\('from'\)\.get\(\)/.test(server) && /offers\.where\('exp', '<=', now\)/.test(server), 'offers past their time neither count nor stay');
+  // ── What the security review of 2026-12-14 (Phase 6) shut; each proved in scripts/library.emulator-check.mjs ──
+  check(/waiting\.length >= MAX_WAITING \|\| waiting\.filter\(d => d\.get\('from'\) === caller\.owner\)\.length >= MAX_FROM_ONE\) return answer;/.test(server), 'one sender holds only a few of a colleague\'s waiting places');
+  check(server.indexOf('if (count >= SENDS_A_DAY) return false;') < server.indexOf('await isHubPart(db, f.sha256)') && server.indexOf('if (count >= SENDS_A_DAY) return false;') > 0, 'the day\'s count is asked before every piece is read');
+  check(/const left = !!from && !from\.includes\('\/'\) && !from\.startsWith\('staff:'\) && playerEnded\(/.test(server), 'an offer from a player who has left the roster is not taken');
+  check(/if \(known\.has\(o\.name\.slice\(o\.name\.lastIndexOf\('\/'\) \+ 1\)\)\) await unlink\(bucket, o\);/.test(server) && /if \(named\.has\([^\n]*\) \{ await unlink\(bucket, o\); continue; \}/.test(server), 'every sweep takes a download link off a piece and off a recording');
   check(/\.limit\(SENT_MARKS_PAGES\)\.stream\(\)/.test(server) && /room -= JSON\.stringify\(raw \?\? \{\}\)\.length;\s*if \(room < 0\) break;\s*const strokes = ownStrokes\(raw\);/.test(server) && /const SENT_MARKS_PAGES = 300,/.test(server), 'the marks that travel are read a page at a time, charged as read (erased ink too), up to a held size');
   check(/if \(body\.op === 'send'\) await new Promise\(done => setTimeout\(done, Math\.max\(0, SEND_FLOOR_MS - \(Date\.now\(\) - began\)\)\)\);/.test(read('../../functions/src/personnelIndex.ts')), 'every send takes the same least time, whoever the address is');
   check(/directorDoc\(\)\.get\('roles', \[\]\) == \['member'\] && !owner\.matches\('\^staff:\.\*'\)/.test(gate), 'the Storage rule\'s player is exactly a player\'s entry');

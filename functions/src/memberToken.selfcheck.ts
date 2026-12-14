@@ -85,7 +85,7 @@ for (const p of ['anonymous', 'custom', 'phone', 'emailLink', '', undefined]) ch
     'the functions ask playerEnded of the entry\'s own roster row');
   const fn = (name: string) => index.slice(index.indexOf(`export const ${name} = `), index.indexOf('\n});', index.indexOf(`export const ${name} = `)));
   for (const name of ['memberHome', 'memberPart', 'memberContractAccept']) {
-    check(/personnelId\.includes\('\/'\)\) \{ refuse\(404, [^}]*\}\s*try \{\s*if \(await ended\(personnelId\)\) \{ res\.status\(403\)\.json\(\{ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED \}\); return; \}/.test(fn(name)),
+    check(/personnelId\.includes\('\/'\)(?: \|\| personnelId\.startsWith\('staff:'\))?\) \{ refuse\(404, [^}]*\}\s*try \{\s*if \(await ended\(personnelId\)\) \{ res\.status\(403\)\.json\(\{ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED \}\); return; \}/.test(fn(name)),
       `${name} refuses an archived player (403) before it reads or writes anything else`);
   }
   check(PLAYER_ENDED.length > 0 && !/[\u2014]/.test(PLAYER_ENDED), 'the page says why, in plain words');

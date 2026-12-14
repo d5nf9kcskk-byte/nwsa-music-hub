@@ -25,8 +25,6 @@ import { MAIL_LINE, MAIL_TTL_MS, capDay, withinCap } from './memberMail.ts';
 // address, a number). If that ever matters, put a Firestore TTL policy on
 // `passwordSetup.expiresAt` rather than writing a sweeper.
 
-const NOT_FOUND = 5; // gRPC status: the document does not exist
-
 export function passwordSetupStore(
   db: Firestore, auth: SetupAuth, org: { publicUrl: string; appName: string },
 ): SetupDeps {
@@ -42,13 +40,28 @@ export function passwordSetupStore(
     },
     async bind(email, uid, now) {
       // update(), never set(): this must not be able to put anyone ON the list.
-      try {
-        await db.doc(`directors/${email}`).update({ boundUid: uid, boundAt: now, passwordSet: true });
+      // One sign-in a roster row (security review, 2026-12-14): an Admin may
+      // write a second member entry for any row, at an address of their own,
+      // and this step would then hand them that player's page, marks and
+      // library. So a row that already has a bound sign-in takes no second
+      // one: the office removes the old entry first (inviteMember does), which
+      // the player notices. And the new sign-in leaves its receipt in the
+      // Owner's Sign-in history here, not only when a member function is first
+      // called: a sign-in used on Firestore and Storage alone left none.
+      const ref = db.doc(`directors/${email}`);
+      return db.runTransaction(async tx => {
+        const me = await tx.get(ref);
+        if (!me.exists) return false;
+        const pid: unknown = me.get('personnelId');
+        if (typeof pid === 'string' && pid) {
+          const row = await tx.get(db.collection('directors').where('personnelId', '==', pid));
+          if (row.docs.some(d => d.id !== email && isMemberEntry(d.data()) && typeof d.get('boundUid') === 'string' && d.get('boundUid'))) return false;
+        }
+        tx.update(ref, { boundUid: uid, boundAt: now, passwordSet: true });
+        const name: unknown = me.get('name');
+        tx.set(db.doc(`loginEvents/member_${uid}_set_${now}`), { email, ...(typeof name === 'string' && name.trim() ? { name: name.trim().slice(0, 120) } : {}), role: 'member', at: now });
         return true;
-      } catch (e) {
-        if ((e as { code?: unknown } | null)?.code === NOT_FOUND) return false;
-        throw e;
-      }
+      });
     },
     async saveToken(id, record) {
       await db.doc(`passwordSetup/${id}`).set(record);

@@ -1,6 +1,6 @@
 name: AISO library sweep
 
-# Every hour: removes uploads to a player's own library that were never
+# On a clock, and after every merge to main: removes uploads to a player's own library that were never
 # checked in, and bytes that have no record (scripts/aiso-library-sweep.mjs;
 # docs/reader-library.md). Without it such an upload waits for its owner's
 # next import, which may never come.
@@ -10,8 +10,15 @@ name: AISO library sweep
 # piece is never touched. The script refuses any project but aisymphony-hub,
 # and this log is public, so it prints one count: no names, emails or ids.
 
+# GitHub does not keep an hourly cron in this repository: the hourly AISO
+# deploy ran about twice a day in December 2026, and this workflow's first
+# scheduled run had not come two hours after it merged. So the cron is the
+# floor (about twice a day), and a merge to main sweeps too; in a working
+# week that is many times a day. Do not read "hourly" as a promise.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
   schedule:
     # Offset from the NWSA (:00), ASYO (:15), AS (:30) and AISO (:50) deploys
     # and from the :45 submissions repair.

@@ -236,6 +236,8 @@
 .dir-member-post-body { margin-top: 4px; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
 /* A piece's notes for players under it in My parts, and why it has no part. */
 .dir-member-piece-notes { flex-basis: 100%; max-width: 62ch; font-size: var(--m-15); line-height: 1.5; }
+/* "More" under a long note: a finger's width, not the word's. */
+.dir-member-piece-notes > .clamped-text-toggle { min-width: 44px; min-height: 44px; }
 .dir-member-piece-state { margin: 4px 0 0; font-size: var(--m-15); }
 .dir-member-piece-state a { color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 /* "More" under a clamped note or post: the page's size, and a target a finger can hit. */
@@ -246,6 +248,8 @@
 .dir-member-post-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 /* 16px or larger, or an iPhone zooms the page when a box is tapped. */
 .dir-member-main :is(input, select, textarea) { font-size: max(16px, var(--m-16)); }
+/* The office's library sheet is outside the player page: the same floor, so an iPhone does not zoom there either. */
+.dir-library-sheet :is(input, select, textarea) { font-size: max(16px, var(--m-16)); }
 /* A box's edge that can be seen (the page's hairline is too faint for a
    field), and a hint in the page's own muted ink. */
 .dir-member-main .dir-input:not(:focus) { border-color: color-mix(in srgb, var(--dir-text) 45%, transparent); }
@@ -299,6 +303,13 @@
 .dir-library-shelf { border-bottom: 1px solid var(--dir-border); }
 .dir-library-shelf summary { min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--m-15); font-weight: 600; }
 .dir-library-shelf .dir-member-parts { padding: 4px 0 10px; }
+/* The office's batch of marked parts: one tick a part, each row a finger high. */
+.dir-library-batch-open { margin: 0 0 10px; }
+.dir-library-batch { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); }
+.dir-library-batch > legend { padding: 0 6px; font-size: var(--m-15); font-weight: 600; }
+.dir-library-batch > p { margin: 0 0 4px; }
+.dir-library-batch > label { min-height: 44px; display: flex; align-items: center; gap: 10px; font-size: var(--m-15); cursor: pointer; }
+.dir-library-batch > label > input { width: 20px; height: 20px; flex: none; }
 .dir-library-items { list-style: decimal inside; margin: 4px 0 8px; padding: 0; }
 .dir-library-items li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--dir-border); font-size: var(--m-15); }
 .dir-library-item-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -617,7 +628,7 @@
 .dir-part-reader-page > .dir-part-reader-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: multiply; }
 /* White-out (#reader-tools): paper white over the print, under the ink, so it is NOT multiplied. */
 .dir-part-reader-page > .dir-part-reader-wo { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.dir-part-reader-note > button { min-height: 32px; margin: 2px 0 2px 4px; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.dir-part-reader-note > button { min-height: 44px; margin: 2px 0 2px 4px; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .dir-part-reader-failed { margin: auto; padding: 16px; max-width: 420px; text-align: center; }
 .dir-part-reader-failed > p { margin: 0 0 16px; line-height: 1.4; }
 .dir-part-reader-failed > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
@@ -645,7 +656,7 @@
 .dir-part-reader[data-layer="o"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #15803d; }
 .dir-part-reader[data-layer="s"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #7e22ce; }
 .dir-part-reader-tools > .dir-part-reader-layer { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font: inherit; font-size: var(--m-13); font-weight: 700; }
-.dir-part-reader-count { margin-left: 2px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--member-warn); color: #fff; font-size: var(--m-13); line-height: 20px; text-align: center; }
+.dir-part-reader-count { margin-left: 2px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--member-warn, #b45309); color: var(--member-warn-ink, #fff); font-size: var(--m-13); line-height: 20px; text-align: center; }
 .dir-part-reader-changes-at { position: relative; height: 0; z-index: 2; }
 .dir-part-reader-changes { position: absolute; top: 6px; right: 8px; width: min(380px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow: auto; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: var(--m-13); line-height: 1.4; }
 .dir-part-reader-changes > ul { list-style: none; margin: 0 0 8px; padding: 0; }
@@ -655,10 +666,10 @@
 .dir-part-reader-changes li button { min-width: 44px; min-height: 44px; margin: 2px 4px 2px 0; padding: 0 10px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 /* View settings (#reader-view): the tray's word buttons, and darker ink for a faint scan (the page only, never the marks). */
 .dir-part-reader-view > button { padding: 0 14px; white-space: nowrap; font: inherit; font-size: var(--m-13); font-weight: 700; cursor: pointer; touch-action: auto; }
-.dir-part-reader-view > button > small { margin-left: 6px; font-weight: 600; opacity: 0.7; }
+.dir-part-reader-view > button > small { margin-left: 6px; font-size: var(--m-13); font-weight: 600; opacity: 0.7; }
 .dir-part-reader-view > button[aria-current] { box-shadow: inset 0 0 0 2px currentColor; }
 .dir-part-reader-page[data-boost] > canvas:first-child { filter: brightness(0.72) contrast(2.4); }
-.dir-part-reader-swatch { display: block; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--dir-bg, #fff), 0 0 0 3px var(--dir-border); }
+.dir-part-reader-swatch { display: block; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--dir-bg, #fff), 0 0 0 3px var(--dir-text-muted, #6b7280); }
 .dir-part-reader-foot > button {
   min-height: 44px;
   padding: 0 16px;
