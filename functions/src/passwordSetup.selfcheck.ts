@@ -703,7 +703,8 @@ for (const [label, existing] of [
   check(/lock: entryLock\(db\),/.test(store), 'the store takes the same per-person claim the Google step takes');
   check(/tx\.update\(ref, \{ boundUid: uid, boundAt: now, passwordSet: true \}\)/.test(store) && /if \(!me\.exists\) return false;/.test(store) && !/directors\/\$\{email\}`\)\.set\(/.test(store), 'the record is written with update(), so it can never put anyone on the list');
   // One sign-in a roster row (security review, 2026-12-14; proved in scripts/member-sign-in.emulator-proof.mjs).
-  check(/where\('personnelId', '==', pid\)\);\s*if \(row\.docs\.some\(d => d\.id !== email && isMemberEntry\(d\.data\(\)\) && typeof d\.get\('boundUid'\) === 'string' && d\.get\('boundUid'\)\)\) return false;/.test(store)
+  check(/where\('personnelId', '==', personnelId\)\);\s*return row\.docs\.some\(d => d\.id !== email && isMemberEntry\(d\.data\(\)\) && typeof d\.get\('boundUid'\) === 'string' && !!d\.get\('boundUid'\)\);/.test(store)
+    && /if \(await rowTaken\(db, tx, email, me\.get\('personnelId'\)\)\) return false;\s*tx\.update\(ref, \{ boundUid: uid/.test(store)
     && /tx\.set\(db\.doc\(`loginEvents\/member_\$\{uid\}_set_\$\{now\}`\)/.test(store),
     'a roster row that has a bound sign-in takes no second one, and a password set leaves its receipt');
   const take = squash(store.slice(store.indexOf('async takeToken('), store.indexOf('async sendMail(')));
@@ -787,9 +788,13 @@ for (const [label, existing] of [
     const inv = squash(noComments(core.slice(core.indexOf('export async function inviteMember('), core.indexOf('export async function entriesFor('))));
     const send = inv.indexOf('await io.send(');
     const stop = inv.indexOf('if (!answer.ok) return ');
-    check(send > 0 && stop > send && inv.indexOf('entriesFor(') > stop && inv.indexOf('deleteDoc(') > stop
+    check(send > 0 && stop > send && inv.lastIndexOf('entriesFor(') > stop && inv.indexOf('deleteDoc(') > stop
       && (inv.match(/deleteDoc\(/g) ?? []).length === 1,
       'Invite sends first, stops on a refusal, and only then removes the player\'s other sign-ins');
+    // A sign-in in use is the Owner's to replace (Grant, 2026-12-14): anyone else is refused before an entry is written or a link sent.
+    const early = inv.indexOf("if (!there && !roles.includes('owner'))");
+    check(early > 0 && early < inv.indexOf('setDoc(') && early < send && /Only the Owner can replace a sign-in that is in use\. Nothing was changed\./.test(inv),
+      'someone who is not the Owner is stopped before the invitation when the row has a sign-in in use');
     check(/if \(!there\) \{ const saved = await io\.track\('Invitation', \(\) => setDoc\(/.test(inv) && (inv.match(/setDoc\(/g) ?? []).length === 1
       && /if \(there && there\.personnelId !== personnelId\) \{/.test(inv),
       'Invite again after a refusal finds its own entry on the same row: no second entry, no "already another player\'s"');
@@ -887,8 +892,9 @@ for (const [label, existing] of [
     'memberPart hands the usual chair 1, moved by a principal, the part their page lists (Flute 2) and refuses Flute 1');
   check(Object.keys(fetched).join() === 'partFetches/a' && Object.values(fetched['partFetches/a'].parts as Record<string, { path: string }>).map(x => x.path).join() === 'members/parts/pc/Flute 2.pdf',
     'and records, under their own id, the part it handed over and not the one it refused');
-  check(await status('b', 'Flute 1') === 200 && await status('b', 'Flute 2') === 403,
-    'and hands the principal Flute 1, not their usual Flute 2');
+  // #reader-layers (Grant, 2026-12-14): a principal has every part of the section they lead.
+  check(await status('b', 'Flute 1') === 200 && await status('b', 'Flute 2') === 200,
+    'and hands the principal Flute 1, and Flute 2 as the section\'s other part');
   delete store['concertPersonnel/e1'];
   check(await status('a', 'Flute 1') === 200 && await status('a', 'Flute 2') === 403, 'with no principal ticked, chair 1 gets Flute 1 as usual');
   // A chair for this concert only (#concert-chair): the guard seats them as their page does.

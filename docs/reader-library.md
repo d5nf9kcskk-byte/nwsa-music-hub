@@ -148,6 +148,11 @@ and so read that player's page, library included, which leaves an invite
 and a sign-in receipt (true of the player page before this, and worth its
 own decision).
 
+Update, 2026-12-14: on AISO's rules a player's sign-in entry that is in use
+(it has `googleSub` or `boundUid`) is deleted by the Owner alone, so an Admin
+can no longer delete it first. An Admin can still invite their own address to
+a roster row with no sign-in in use yet (`docs/reader-layers.md`, 2026-12-14).
+
 ### The second pass, on the fixes (2026-12-14)
 
 A second reviewer read only the fix commit. Nothing lets one player read,
@@ -309,7 +314,10 @@ Each is proved in `scripts/library.emulator-check.mjs` and pinned in
   player's library by inviting their own address to that row. Each password
   set leaves a receipt in Sign-in history. Still open: an Admin can delete
   the player's entry first; that is visible and receipted
-  (`docs/reader-pilot.md`, section 6).
+  (`docs/reader-pilot.md`, section 6). Update, 2026-12-14: closed on AISO's
+  rules for a sign-in in use; only the Owner deletes it
+  (`scripts/gate-rules.mjs`, proved in
+  `scripts/member-sign-in.emulator-proof.mjs`).
 - `memberPart` refuses an id that starts `staff:`.
 - Known and left: an office account's own reader space is keyed
   `staff:<uid>`, so an Owner reset of that sign-in orphans it.

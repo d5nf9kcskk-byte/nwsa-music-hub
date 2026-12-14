@@ -90,14 +90,18 @@ async function partAccess(db: Firestore, personnelId: string, path: unknown, clo
   return { path, piece: p, view, calls };
 }
 
+const postedPart = (a: Access) => (Array.isArray(a.piece.memberParts) ? a.piece.memberParts as { path?: unknown; sha256?: unknown; rights?: unknown }[] : []).find(m => m?.path === a.path);
+/** The words that refuse a hire part with no publisher's permission in date, or '' (servePart and noteHanded ask alike). */
+const rightsRefusal = (a: Access, today: string) => rightsBlock(partRights(postedPart(a), a.piece.partsLicence as { status?: unknown } | undefined), today);
+
 export async function servePart(
   db: Firestore, bucket: Bucket, personnelId: string, path: unknown, clock: { today: string; now: string },
 ): Promise<PartAnswer> {
   const a = await partAccess(db, personnelId, path, clock);
   if ('status' in a) return a;
   // Hire material without a publisher's permission in date never goes out (#reader-addon).
-  const posted = (Array.isArray(a.piece.memberParts) ? a.piece.memberParts as { path?: unknown; sha256?: unknown; rights?: unknown }[] : []).find(m => m?.path === a.path);
-  const blocked = rightsBlock(partRights(posted, a.piece.partsLicence as { status?: unknown } | undefined), clock.today);
+  const posted = postedPart(a);
+  const blocked = rightsRefusal(a, clock.today);
   if (blocked) return { status: 403, message: blocked };
   // The size from the object's metadata first: a file too large is never downloaded.
   const file = bucket.file(a.path);
@@ -116,6 +120,34 @@ export async function servePart(
   return { status: 200, bytes };
 }
 
+/**
+ * Note that this part is this player's to open, with no bytes sent
+ * (#reader-layers; `{ path, handed: true }`). The rules let a player read a
+ * part's shared layers only when `partFetches` says the Hub handed them the
+ * part, and a copy a device kept from before that record existed (or whose
+ * record could not be written) has none. The reader asks this once when the
+ * layers are refused. The same test as servePart (partAccess), so it notes
+ * nothing for a part the Hub would not serve. An entry already there is left
+ * as it is; a new one carries no sha256, because the Hub handed over no copy
+ * now and cannot say which one the device holds (the Parts view then reads
+ * it as an older copy, never as the posted one).
+ */
+export async function noteHanded(
+  db: Firestore, personnelId: string, path: unknown, clock: { today: string; now: string },
+): Promise<{ status: 200 } | Refusal> {
+  const a = await partAccess(db, personnelId, path, clock);
+  if ('status' in a) return a;
+  const blocked = rightsRefusal(a, clock.today);
+  if (blocked) return { status: 403, message: blocked };
+  const ref = db.doc(`partFetches/${personnelId}`), key = partKey(a.path);
+  await db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if ((snap.get('parts') as Record<string, unknown> | undefined)?.[key]) return;
+    tx.set(ref, { parts: { [key]: { path: a.path, at: Date.now() } } }, { merge: true });
+  });
+  return { status: 200 };
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 export type GrantAnswer = { status: 200; writer: boolean } | Refusal;
 
@@ -125,8 +157,9 @@ export type GrantAnswer = { status: 200; writer: boolean } | Refusal;
  * `partLayers/{partKey}.writers` is this function's alone (the rules let no
  * client read or write it): `{ [personnelId]: <until> }`, which the rules
  * compare with the time of the write. sectionWriterUntil decides, on the
- * same reading servePart serves the part by: the concert's principal for a
- * part they hold, or the concertmaster for a string book.
+ * same reading servePart serves the part by: a concert's principal for the
+ * books of the section they lead, or the concertmaster for a string book
+ * (Grant, 2026-12-14).
  *
  * A grant lasts a day, and never past two days after the last call that
  * gives it: a principal who is unmarked, or archived, stops within a day

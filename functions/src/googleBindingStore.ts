@@ -17,6 +17,8 @@ import type { Firestore } from 'firebase-admin/firestore';
 import type { BindDeps, BindUser } from './googleBinding.ts';
 import { freshAccount, type AccountAuth } from './freshAccount.ts';
 import { entryLock } from './entryLock.ts';
+import { isMemberEntry } from './memberToken.ts';
+import { rowTaken } from './passwordSetupStore.ts';
 import { verifyGoogleIdToken, type GoogleIdentity, type GoogleJwk } from './googleIdToken.ts';
 
 export interface BindAuth extends AccountAuth {
@@ -52,6 +54,10 @@ export function googleBindingStore(
         if (!snap.exists) return 'not-listed' as const;
         const existing = snap.get('googleSub');
         if (typeof existing === 'string' && existing && existing !== googleSub) return 'other-account' as const;
+        // One sign-in a roster row, here as for a password (security review, 2026-12-14): an Admin may write a
+        // second member entry for a player's row at a Google address of their own, and tying it would hand them
+        // that player's page, marks and library with the player's own sign-in untouched. A staff entry has no row.
+        if (isMemberEntry(snap.data()) && await rowTaken(db, tx, email, snap.get('personnelId'))) return 'other-account' as const;
         // update(), never set(): this must not be able to put anyone ON the list.
         tx.update(ref, { googleSub, boundUid, boundAt: now, passwordSet: false });
         return 'tied' as const;

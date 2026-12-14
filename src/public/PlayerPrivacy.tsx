@@ -55,7 +55,8 @@ export default function PlayerPrivacy() {
               <li>You, when you sign in: your own calls, parts, contracts, payments and messages. Other players do not see your record.</li>
               <li>Only the Hub's owner sees the list of sign-in times and the record of parts opened.</li>
               <li>Your marks on your parts are shown only to you. The office's screens do not show them.</li>
-              <li>If you lead a section and send marks to it, those marks are shown, with your name and when you sent them, to everyone who can open that part. The office can remove them.</li>
+              <li>Only these people can send marks to a part for others to see: the office staff who can open the parts, the conductor among them, to any part; a section's principal, to the parts of their own section; and the concertmaster, to every string part.</li>
+              <li>If you lead a section and send marks to one of its parts, those marks are shown, with your name and when you sent them, to everyone in the section who has that part and to the office staff who can open it. On a string part the concertmaster sees them too. Other players do not see them. The office can remove them.</li>
               <li>If you lead page turns on a part, the other players who have been given that part, and the office staff who can open it, can see your name, the page you are on and when you turned to it. Nobody sees who follows. On a piece of your own library, only you see it.</li>
               <li>Your library is shown only to you. The office's screens do not show it. If you send a piece to another player, they get a copy with your name on it, and your marks only if you choose to send them.</li>
               <li>A recording you attach to a piece can be played only by you. The office's screens do not show it, and it is never sent along when you send the piece to another player.</li>

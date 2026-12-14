@@ -31,7 +31,7 @@ import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore, Timestamp } from 'firebase-admin/firestore';
 import { makeStamp, makeStroke, markKey, pageDocId, pagesPath, pageWrite, staffOwnerId } from '../src/director/member/markings.ts';
-import { grantSectionWriter, partKey, servePart } from '../functions/src/memberPart.ts';
+import { grantSectionWriter, noteHanded, partKey, servePart } from '../functions/src/memberPart.ts';
 import {
   changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, publishedPage,
 } from '../src/director/member/layers.ts';
@@ -106,6 +106,12 @@ await adminDb.doc(`partLayers/${KEY}`).set({ path: PATH, writers: {
   p1: Timestamp.fromMillis(Date.now() + 2 * DAY), p3: Timestamp.fromMillis(Date.now() + 2 * DAY), p4: Timestamp.fromMillis(Date.now() - DAY),
 } });
 
+// Whom the server has handed this part (memberPart writes it when it serves a part): the section's four players.
+for (const id of ['p1', 'p2', 'p3', 'p4']) await adminDb.doc(`partFetches/${id}`).set({ parts: { [KEY]: { path: PATH, at: 1, sha256: SHA } } });
+// A player of another section: on the roster, signed in, never handed this part.
+await adminDb.doc('personnel/p5').set({ name: 'Eve Park', section: 'Oboe', status: 'Contracted' });
+const uma = await player('uma', 'p5');
+
 const stroke = (t, xy = [72, 72, 144, 100, 200, 90]) => makeStroke('pen', 'k', xy, t);
 const live = n => Array.from({ length: n }, (_, i) => [`s${i}`, stroke(i + 1)]);
 const pageDoc = (c, kind, page, by = c.pid, key = KEY) => doc(c.db, layerPagesPath(key), layerDocId(kind, page, by));
@@ -114,7 +120,9 @@ const publish = (c, kind, page, marks = live(2), o = {}) =>
   setDoc(pageDoc(c, kind, page, o.by, o.key), { ...publishedPage(kind, o.by ?? c.pid, page, SHA, marks, Date.now(), PATH).doc, ...o.extra });
 const readAll = async (c, key = KEY) => new Map((await getDocs(collection(c.db, layerPagesPath(key)))).docs.map(d => [d.id, d.data()]));
 
-// ═══ The Orchestra layer: Owner, Admin, Librarian ═══
+// ═══ The Orchestra layer: Owner, Admin, Librarian, on any part ═══
+// Grant, 2026-12-14: "Librarian and other admin roles should absolutely be able to edit public layers."
+// The Hub's data has no conductor mark on a sign-in: the conductor writes from one of these accounts.
 await expect('a librarian publishes an Orchestra page', 'allow', () => publish(librarian, 'o', 1));
 await expect('the owner publishes an Orchestra page', 'allow', () => publish(owner, 'o', 1));
 await expect('an admin publishes an Orchestra page', 'allow', () => publish(director, 'o', 2));
@@ -127,7 +135,7 @@ await expect('staff have no Section layer', 'deny', () => publish(owner, 's', 1)
 await expect('...not under a player\'s id either', 'deny', () => publish(owner, 's', 1, live(1), { by: 'p1' }));
 await expect('a visitor publishes nothing', 'deny', () => publish(visitor, 'o', 1, live(1), { by: 'staff:x' }));
 await expect('a signed-in stranger publishes nothing', 'deny', () => publish(stranger, 'o', 1, live(1), { by: staffOwnerId(stranger.auth.currentUser.uid) }));
-await expect('the Orchestra layer needs no writers list (a part with none)', 'allow', () => publish(librarian, 'o', 1, live(1), { key: KEY2 }));
+await expect('the Orchestra layer needs no writers list: the office writes on any part', 'allow', () => publish(librarian, 'o', 1, live(1), { key: KEY2 }));
 
 // ═══ The Section layer: only whom the server's list names, only while it does ═══
 await expect('the principal publishes a Section page', 'allow', () => publish(ana, 's', 1));
@@ -155,7 +163,7 @@ await expect('named on the list, the second player publishes too', 'allow', () =
   say(layerStrokes(docs, 's', 1).map(([id]) => id).join() === 's0,b0', 'a reader gets both writers\' Section marks, oldest first');
   say(layerStrokes(docs, 's', 1, 'p1').map(([id]) => id).join() === 'b0', '...and a writer can leave their own out while drafting');
   say(layerStrokes(docs, 'o', 1).length === 4 && layerStrokes(docs, 'o', 2).length === 2, 'the Orchestra marks of two staff are both there, page by page');
-  say(layerHas(docs, 'o') && layerHas(docs, 's') && !layerHas(await readAll(cy, await markKey('members/parts/pc/none.pdf')), 's'), 'a layer shows only where it has marks');
+  say(layerHas(docs, 'o') && layerHas(docs, 's') && !layerHas(await readAll(owner, await markKey('members/parts/pc/none.pdf')), 's'), 'a layer shows only where it has marks');
 }
 // The whole Send as the reader does it: the pages that differ, and one log line, in one batch.
 {
@@ -186,10 +194,18 @@ await expect('named on the list, the second player publishes too', 'allow', () =
 }
 
 // ═══ Who reads ═══
-for (const [who, c] of [['a section player', ben], ['a librarian', librarian], ['the personnel role', payroll], ['the owner', owner]]) {
+// Grant, 2026-12-14: "everyone in that section should be able to access the shared layers", and nobody else.
+// The rules read it as: whom the server handed the part, and the office accounts that open every posted part.
+for (const [who, c] of [['a section player', ben], ['the section\'s writer', ana], ['a librarian', librarian], ['an admin', director], ['the owner', owner]]) {
   await expect(`${who} reads a shared page`, 'allow', () => getDoc(pageDoc(c, 's', 1, 'p1')));
   await expect(`${who} lists a part's shared pages`, 'allow', () => getDocs(collection(c.db, layerPagesPath(KEY))));
 }
+for (const [who, c] of [['a player of another section, never handed the part', uma], ['the personnel role, which opens no part', payroll]]) {
+  await expect(`${who} cannot read a shared page`, 'deny', () => getDoc(pageDoc(c, 's', 1, 'p1')));
+  await expect(`${who} cannot list a part's shared pages`, 'deny', () => getDocs(collection(c.db, layerPagesPath(KEY))));
+}
+await expect('a section player reads no layer of a part they were not handed', 'deny', () => getDocs(collection(ben.db, layerPagesPath(KEY2))));
+await expect('a part key that is not 40 hex is read by nobody', 'deny', () => getDocs(collection(owner.db, layerPagesPath('violin-2'))));
 // A player reached through Google counts only on the account the server tied (as every other member path).
 const loose = client('loose');
 await signInWithCredential(loose.auth, GoogleAuthProvider.credential(JSON.stringify({ sub: 'google-loose', email: 'loose@orchestra.test', email_verified: true })));
@@ -297,6 +313,8 @@ await adminDb.doc('personnel/p3').update({ status: 'Contracted' });
   await adminDb.doc('concertPersonnel/show').set({ principals: [{ section: 'Violin II', personnelId: 'pf' }] });
   const fay = await player('fay', 'pf');
   const gil = await player('gil', 'pg');
+  // Both were handed their part (servePart writes this; it is proved below).
+  for (const id of ['pf', 'pg']) await adminDb.doc(`partFetches/${id}`).set({ parts: { [K2]: { path: P2, at: 1, sha256: SHA } } });
   const grant = (pid, path = P2, nowMs) => grantSectionWriter(adminDb, pid, path, CLOCK, nowMs);
   const pub = (c, o = {}) => publish(c, 's', 1, live(1), { key: K2, ...o });
 
@@ -358,7 +376,7 @@ await adminDb.doc('personnel/p3').update({ status: 'Contracted' });
     say((await servePart(adminDb, bucket, 'pg', P2, CLOCK)).status === 200, 'the part is served');
     const rec = (await adminDb.doc('partFetches/pg').get()).data()?.parts?.[K2];
     say(rec?.path === P2 && rec.sha256 === SHA && typeof rec.at === 'number', 'the server records which copy this player fetched');
-    say((await servePart(adminDb, bucket, 'p2', P2, CLOCK)).status === 403 && !(await adminDb.doc('partFetches/p2').get()).exists, 'a refused part records nothing');
+    say((await servePart(adminDb, bucket, 'p2', P2, CLOCK)).status === 403 && !(await adminDb.doc('partFetches/p2').get()).data()?.parts?.[K2], 'a refused part records nothing');
     for (const [who, c] of [['the player', gil], ['a librarian', librarian]]) {
       await expect(`${who} cannot read the fetch record the function wrote`, 'deny', () => getDoc(doc(c.db, 'partFetches', 'pg')));
       await expect(`${who} cannot write one`, 'deny', () => setDoc(doc(c.db, 'partFetches', 'pg'), { parts: {} }));
@@ -366,6 +384,74 @@ await adminDb.doc('personnel/p3').update({ status: 'Contracted' });
     await expect('the owner reads it, for the Parts view', 'allow', () => getDoc(doc(owner.db, 'partFetches', 'pg')));
   }
   for (const c of [fay, gil]) await terminate(c.db);
+}
+
+// ═══ A principal leads a SECTION, not one part (Grant, 2026-12-14) ═══
+// "The principal of each section should only have access to the parts of that section alone."
+// A flute section of two with a piccolo and an oboe on the same piece. Ida is the concert's principal flute.
+{
+  const F1 = 'members/parts/ov/Flute 1.pdf', F2 = 'members/parts/ov/Flute 2.pdf', PIC = 'members/parts/ov/Piccolo.pdf', OB = 'members/parts/ov/Oboe 1.pdf', SC = 'members/parts/ov/Score.pdf';
+  const [KF1, KF2, KPIC] = [await markKey(F1), await markKey(F2), await markKey(PIC)];
+  const CLOCK = { today: new Date().toISOString().slice(0, 10), now: '09:00' };
+  const soon = new Date(Date.now() + 20 * DAY).toISOString().slice(0, 10);
+  await adminDb.doc('events/gala').set({ type: 'Concert', title: 'Gala', date: soon, pieceIds: ['ov'] });
+  await adminDb.doc('repertoire/ov').set({ title: 'Overture', eventIds: ['gala'], memberParts: [
+    { label: 'Score', role: 'score', path: SC, sha256: SHA }, { label: 'Flute 1', role: 'part', path: F1, sha256: SHA }, { label: 'Flute 2', role: 'part', path: F2, sha256: SHA },
+    { label: 'Piccolo', role: 'part', path: PIC, sha256: SHA }, { label: 'Oboe 1', role: 'part', path: OB, sha256: SHA }] });
+  for (const [id, name, section, seat] of [['pi', 'Ida Voss', 'Flute', 1], ['pj', 'Jon Hale', 'Flute', 2], ['pk', 'Kit Dunn', 'Piccolo', 1]]) {
+    await adminDb.doc(`personnel/${id}`).set({ name, section, instrument: section, seat, status: 'Contracted' });
+    await adminDb.doc(`contracts/c-${id}`).set({ personnelId: id, category: 'chair', status: 'Signed', eventIds: ['gala'] });
+  }
+  await adminDb.doc('concertPersonnel/gala').set({ principals: [{ section: 'Flute', personnelId: 'pi' }] });
+  const ida = await player('ida', 'pi'), jon = await player('jon', 'pj'), kit = await player('kit', 'pk');
+  const bucket = { file: () => ({ getMetadata: async () => [{ size: 4 }], download: async () => [Buffer.from('%PDF')] }) };
+  const grant = (pid, path) => grantSectionWriter(adminDb, pid, path, CLOCK);
+  const serve = (pid, path) => servePart(adminDb, bucket, pid, path, CLOCK);
+
+  say((await grant('pi', F1)).writer === true, 'the principal flute is named on Flute 1, the part they play');
+  say((await grant('pi', F2)).writer === true, '...and on Flute 2, the other part of the section they lead');
+  say((await grant('pi', PIC)).writer === false && (await grant('pi', OB)).writer === false && (await grant('pi', SC)).writer === false,
+    '...not on the piccolo, the oboe or the score: those are not the flute section\'s');
+  say((await grant('pj', F2)).writer === false && (await grant('pj', F1)).writer === false, 'the second flute, who leads nothing, is named on neither');
+  say((await grant('pk', PIC)).writer === false, 'a piccolo with no principal mark is not named on its own part');
+  // To write Flute 2 the principal must be able to open it: the server hands it to them, and to nobody else outside its chair.
+  say((await serve('pi', F2)).status === 200, 'the server hands the principal the section\'s other part');
+  say((await serve('pi', PIC)).status === 403 && (await serve('pi', OB)).status === 403, '...and no part of another section');
+  say((await serve('pj', F1)).status === 403, 'a section player is not handed the first part by this');
+  await expect('the principal publishes on Flute 2', 'allow', () => publish(ida, 's', 1, live(1), { key: KF2 }));
+  await expect('...and not on the piccolo part', 'deny', () => publish(ida, 's', 1, live(1), { key: KPIC }));
+  await expect('the second flute cannot publish on their own part', 'deny', () => publish(jon, 's', 1, live(1), { key: KF2 }));
+  // Who reads Flute 2's Section layer: the second flute once the server has handed them the part, not before; the piccolo never.
+  await expect('before the Hub has handed them the part, the second flute reads no layer of it', 'deny', () => getDocs(collection(jon.db, layerPagesPath(KF2))));
+  say((await serve('pj', F2)).status === 200, 'the second flute is handed their part');
+  await expect('...and now reads what the principal sent', 'allow', () => getDocs(collection(jon.db, layerPagesPath(KF2))));
+  await expect('the piccolo, of another section, reads none of it', 'deny', () => getDocs(collection(kit.db, layerPagesPath(KF2))));
+  await expect('the principal reads the layer they wrote', 'allow', () => getDocs(collection(ida.db, layerPagesPath(KF2))));
+  // A copy a device kept from before the Hub noted hand-overs: the reader asks once (noteHanded), no bytes sent.
+  await adminDb.doc('partFetches/pk').delete().catch(() => {});
+  await expect('a kept copy with no hand-over on record reads no layer', 'deny', () => getDocs(collection(kit.db, layerPagesPath(KPIC))));
+  say((await noteHanded(adminDb, 'pk', PIC, CLOCK)).status === 200, 'asked, the Hub checks the part is theirs and notes it');
+  {
+    const rec = (await adminDb.doc('partFetches/pk').get()).data()?.parts?.[KPIC];
+    say(rec?.path === PIC && typeof rec.at === 'number' && !('sha256' in rec), '...with no copy named: the Hub sent none');
+  }
+  await expect('...and the rules then let them read its layers', 'allow', () => getDocs(collection(kit.db, layerPagesPath(KPIC))));
+  say((await noteHanded(adminDb, 'pk', F1, CLOCK)).status === 403 && !(await adminDb.doc('partFetches/pk').get()).data().parts[KF1], 'a part that is not theirs is not noted');
+  await expect('...so it opens no layer', 'deny', () => getDocs(collection(kit.db, layerPagesPath(KF1))));
+  say((await noteHanded(adminDb, 'pj', F2, CLOCK)).status === 200 && (await adminDb.doc('partFetches/pj').get()).data().parts[KF2].sha256 === SHA, 'a hand-over already on record is left as it is');
+  say((await noteHanded(adminDb, 'pk', 'elsewhere/x.pdf', CLOCK)).status === 400, 'a path that is no part is refused');
+  // Hire material with no publisher's permission on file is never sent, so it is never noted as handed either (security review, 2026-12-14).
+  {
+    const HP = 'members/parts/hr/Piccolo.pdf', KHP = await markKey(HP);
+    await adminDb.doc('repertoire/hr').set({ title: 'Hired', eventIds: ['gala'], memberParts: [{ label: 'Piccolo', role: 'part', path: HP, sha256: SHA, rights: { c: 'hire', holder: 'A publisher' } }] });
+    say((await serve('pk', HP)).status === 403 && (await noteHanded(adminDb, 'pk', HP, CLOCK)).status === 403 && !(await adminDb.doc('partFetches/pk').get()).data().parts[KHP],
+      'a hire part the Hub will not send is not noted as handed');
+    await expect('...so its layers stay shut to that player', 'deny', () => getDocs(collection(kit.db, layerPagesPath(KHP))));
+  }
+  // The mark moves: the old principal stops being handed the section's other part.
+  await adminDb.doc('concertPersonnel/gala').set({ principals: [{ section: 'Flute', personnelId: 'pj' }] });
+  say((await grant('pi', F2)).writer === false && (await grant('pj', F1)).writer === true && (await grant('pj', F2)).writer === true, 'the mark moved: the new principal leads both flute parts, the old one neither');
+  for (const c of [ida, jon, kit]) await terminate(c.db);
 }
 
 // ═══ A draft is private marks: Phase 1's rules, another key ═══

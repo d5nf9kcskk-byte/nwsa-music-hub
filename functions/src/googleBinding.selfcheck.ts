@@ -447,6 +447,9 @@ check(googleSubOf(claims()) === 'g-pat' && googleSubOf(claims({ firebase: { sign
   check(/runTransaction/.test(store) && /tx\.update\(ref, \{ googleSub, boundUid, boundAt: now, passwordSet: false \}\)/.test(store) && !/\.set\(/.test(store),
     'the record is written with update() inside one transaction, so it can never put anyone on the list, and it marks the fresh account as having no password');
   check(/if \(typeof existing === 'string' && existing && existing !== googleSub\) return 'other-account'/.test(store), 'and never over a record of a different Google account');
+  check(/if \(isMemberEntry\(snap\.data\(\)\) && await rowTaken\(db, tx, email, snap\.get\('personnelId'\)\)\) return 'other-account' as const;/.test(store)
+    && store.indexOf('rowTaken(db, tx') < store.indexOf('tx.update(ref, { googleSub'),
+  'nor for a player whose roster row already has a sign-in in use on another entry (one sign-in a row, as for a password)');
   check(/replaceAccount\(spec\) \{ return freshAccount\(auth, spec\); \}/.test(squash(store)) && /lock: entryLock\(db\)/.test(store), 'the store makes the account through freshAccount and takes its claim through entryLock');
   const storeRaw = readFileSync(resolve(here, 'googleBindingStore.ts'), 'utf8');
   check(/verifyGoogleIdToken\(token, \{ keys: await googleKeys\(false\), projectNumber: number, now: Date\.now\(\) \}\)/.test(storeRaw)

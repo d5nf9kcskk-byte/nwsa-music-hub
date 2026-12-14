@@ -4,7 +4,7 @@ import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { trackWrite } from '../writeStatus';
 import { currentDirectorName, useCurrentDirector } from '../currentDirector';
-import { runsTheOffice } from '../scopedRoles';
+import { isHubOwner, runsTheOffice } from '../scopedRoles';
 import { directorEmailId } from './useDirectors';
 import { usePersonnelGate } from './personnelGate';
 import { FIXTURES_ON } from './fixtures';
@@ -26,7 +26,9 @@ export function useMemberEntries() {
   // Owner and Admin only: the rules let no one else list player entries, and
   // a Personnel entry's refused list would read as "nobody invited yet".
   const gate = usePersonnelGate();
-  const office = runsTheOffice(useCurrentDirector());
+  const me = useCurrentDirector();
+  const office = runsTheOffice(me);
+  const owner = isHubOwner(me);
   const open = gate === 'open' && office;
 
   useEffect(() => {
@@ -55,6 +57,9 @@ export function useMemberEntries() {
     const theirs = await entriesFor(dbRef, personnelId);
     if (theirs === null) return 'Could not read their sign-ins. Nothing was removed. Try again.';
     if (!theirs.length) return 'They have no sign-in to remove.';
+    // A sign-in in use is the Owner's alone to remove (the rules refuse anyone else).
+    const kept = owner ? [] : theirs.filter(m => m.passwordSet || m.googleSub);
+    if (kept.length) return `${kept.map(m => m.email).join(' and ')} is in use. Only the Owner can remove a sign-in that is in use. Nothing was removed.`;
     let removed = 0;
     for (const m of theirs) {
       if (await trackWrite('Sign-in removed', () => deleteDoc(doc(dbRef, 'directors', m.email)).then(() => true))) removed++;

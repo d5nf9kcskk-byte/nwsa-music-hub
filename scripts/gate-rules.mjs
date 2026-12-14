@@ -192,6 +192,20 @@ const firestoreRoles = [
     // mail count, memberMailCaps/<UTC day> (functions/src/memberMail.ts).
     match /memberMailCaps/{day}  { allow read: if isStaff(); allow write: if false; }
 `, 1],
+  // 9b. a player's sign-in that is IN USE is the Owner's alone to remove
+  //     (Grant, 2026-12-14, after the reader's security review). The server
+  //     ties one account to an entry (googleSub, boundUid) and gives a roster
+  //     row one bound sign-in (passwordSetupStore.ts bind). Were an Admin free
+  //     to delete that entry, they could then invite their own address to the
+  //     row and open the player's page, marks and library. An invitation
+  //     nobody has used is still any staff member's to take back. AISO only:
+  //     the school has no players. Proved in member-sign-in.emulator-proof.mjs.
+  [`      allow delete: if (isOwner() && request.auth.token.email != email)
+        || (isStaff() && isMemberEntry(resource.data));
+`, `      allow delete: if (isOwner() && request.auth.token.email != email)
+        || (isStaff() && isMemberEntry(resource.data)
+          && !resource.data.keys().hasAny(['googleSub', 'boundUid']));
+`, 1],
   // 10. a player's own marks on their parts (#reader-markings;
   //     docs/reader-markings.md). AISO only: the school's rules refuse the
   //     path through the catch-all. Proved in markings.emulator-check.mjs.
@@ -257,16 +271,26 @@ const firestoreRoles = [
     }
 
     // AISO only (#reader-layers; added by scripts/gate-rules.mjs): the two
-    // SHARED layers of a part file, published page by page. Any honoured
-    // sign-in reads them (they are bowings and corrections, not private); a
-    // player through Google only on the account the server tied, as every
-    // other member path.
-    // A doc's id is built from its own kind, page and writer, so a writer
-    // only ever writes docs that carry their own id:
-    //   o (Orchestra): staff:<own uid> of an Owner, Admin or Librarian;
+    // SHARED layers of a part file, published page by page.
+    // Who reads (Grant, 2026-12-14: "everyone in that section should be able
+    // to access the shared layers", and nobody else): those who may already
+    // open the file, turnHanded() below. A player the server has handed the
+    // part (so a section's players, and its writers, who are handed every
+    // part they write), and the office accounts that open every posted part.
+    // A player through Google only on the account the server tied.
+    // Who writes (Grant, the same day: "only editable by the principals, the
+    // concert master, and the conductor", and "Librarian and other admin
+    // roles should absolutely be able to edit public layers. We are a small
+    // operation, this could all be the same person doing this job."). A
+    // doc's id is built from its own kind, page and writer, so a writer only
+    // ever writes docs that carry their own id:
+    //   o (Orchestra): staff:<own uid> of an Owner, Admin or Librarian, on
+    //     any part (layerStaff). The Hub's data has no conductor mark on a
+    //     sign-in: the conductor writes from one of those office accounts.
     //   s (Section): the caller's own personnelId, while the part's writers
     //     list names them. Only the memberPart function fills that list
-    //     (the concert's principals, the concertmaster), each with the
+    //     (a concert's principal, for the parts of the section they lead;
+    //     the concertmaster, for every string part), each with the
     //     time it runs out, so no client decides who leads a section.
     // strokes and sends are JSON TEXT, never maps: a map key another
     // account chose (constructor, toString) latches the reader's Firestore
@@ -313,7 +337,7 @@ const firestoreRoles = [
       // The writers list itself: the server's. Rules read it; no client does.
       allow read, write: if false;
       match /pages/{id} {
-        allow read: if signedIn() && (!isMemberEntry(myDirectorDoc()) || memberGoogleTied(myDirectorDoc()));
+        allow read: if part.matches('^[0-9a-f]{40}$') && turnHanded(part);
         allow create, update: if readerOpen() && part.matches('^[0-9a-f]{40}$')
           && layerPageOk(id)
           && layerWriter(part, request.resource.data);

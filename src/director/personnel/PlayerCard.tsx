@@ -8,6 +8,7 @@ import { formatDate, toDateStr } from '../utils';
 import { displayName, parseName } from '../../shared/personName';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
+import { isStringBook } from '../../shared/memberView';
 import { formatCents, basisSuffix, contractTotalCents, markPaidQuestion, noPaymentNote, paidCents, parseCentsInput, payMethodChoices, removePaymentQuestion, startingPayMethod, takesPayment } from './contractMoney';
 import { ORG } from '../../org';
 import { refusedCell, looksLikeAccount } from './importPlan';
@@ -67,6 +68,8 @@ export interface PlayerCardProps {
   contact: PersonnelContact | null;
   /** Every Hub sign-in on this roster row. One is normal; Invite removes any others. */
   signIns: MemberEntry[];
+  /** The Hub's Owner: the only one the rules let remove or replace a sign-in that is in use. */
+  owner?: boolean;
   /** Owner or Admin: the only levels the rules let invite or remove a sign-in. */
   office: boolean;
   /** null on the whole-roster view. */
@@ -236,7 +239,7 @@ export function PlayerCard(props: PlayerCardProps) {
                   : <>
                     {contract?.status === 'Draft' && <p className="pc-field-err">Their contract for this concert is a draft: they do not see these parts yet. Mark it as sent first.</p>}
                     {props.parts.some(p => !p.assigned && !p.bowing) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · seat ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (seat ${person.seat ?? 'none'} on the roster; a chair for this concert or a principal mark moves it)` : ''}. Change the section or seat above and this list, and their phone, change with it.</p>}
-                    <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : p.bowing ? <small> (for bowing, as concertmaster)</small> : null}</li>)}</ul>
+                    <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : p.bowing ? <small> ({person.concertmaster === true && isStringBook(p) ? 'for bowing, as concertmaster' : 'to mark for the section, as principal'})</small> : null}</li>)}</ul>
                   </>}
                 {/* The rest of the program, as their page shows it (pieceState): nothing posted yet, or nothing for their chair. */}
                 {unheld.length > 0 && <>
@@ -297,6 +300,9 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
   const [busy, setBusy] = useState(false);
   /** Inviting a new address removes every other sign-in: asked first when one is in use. */
   const replaced = signIns.filter(m => m.email !== typed);
+  /** A sign-in in use is the Owner's alone to remove or replace (the rules; Grant, 2026-12-14). */
+  const inUse = signIns.filter(m => m.passwordSet || m.googleSub);
+  const ownerOnly = !props.owner && inUse.length > 0;
   const [replaceAsk, setReplaceAsk] = useState(false);
   const sendInvite = async () => { setReplaceAsk(false); setBusy(true); setNote(await props.onInvite()); setBusy(false); };
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -390,11 +396,12 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         )}
         <div className="pc-row">
           {invitable(contact) && (
-            <button className="dir-tool-btn" disabled={busy || replaceAsk} onClick={() => (replaced.some(m => m.passwordSet || m.googleSub) ? setReplaceAsk(true) : void sendInvite())}>
+            <button className="dir-tool-btn" disabled={busy || replaceAsk} onClick={() => (!replaced.some(m => m.passwordSet || m.googleSub) ? void sendInvite()
+              : props.owner ? setReplaceAsk(true) : setNote(`${displayName(person.name)} signs in as ${replaced.filter(m => m.passwordSet || m.googleSub).map(m => m.email).join(' and ')}. Only the Owner can replace a sign-in that is in use.`))}>
               <Mail size={13} /> {busy ? 'Sending…' : !member ? 'Invite to the Hub' : member.email !== typed ? 'Invite this address instead' : member.passwordSet || member.googleSub ? 'Email a new password link' : 'Send the invitation again'}
             </button>
           )}
-          {member && !confirmRemove && <button className="dir-tool-btn" onClick={() => setConfirmRemove(true)}>Remove sign-in</button>}
+          {member && !confirmRemove && !ownerOnly && <button className="dir-tool-btn" onClick={() => setConfirmRemove(true)}>Remove sign-in</button>}
           {member && confirmRemove && (
             <>
               <span className="pc-note">Remove the sign-in for {signIns.map(m => m.email).join(' and ')}? Their roster row and contracts stay.</span>
@@ -403,6 +410,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
             </>
           )}
         </div>
+        {ownerOnly && <p className="pc-note">Only the Owner can remove or replace a sign-in that is in use.</p>}
         {replaceAsk && (
           <div className="pc-block pc-confirm" role="alertdialog" aria-label="Replace their sign-in">
             <p className="pc-confirm-ask">Invite {typed} instead? {displayName(person.name)} signs in as {replaced.map(m => m.email).join(' and ')}, and that sign-in is removed once the invitation is sent.</p>

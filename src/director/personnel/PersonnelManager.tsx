@@ -19,7 +19,7 @@ import { useDirectors } from '../hooks/useDirectors';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { recordActivity } from '../hooks/useActivityLog';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
-import { runsTheOffice, readsPartFetches } from '../scopedRoles';
+import { isHubOwner, runsTheOffice, readsPartFetches } from '../scopedRoles';
 import { formatDate, todayStr } from '../utils';
 import { displayName, lastFirst } from '../../shared/personName';
 import { normalizeText } from '../../shared/fuzzy';
@@ -625,6 +625,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           contact={contacts[open.id] ?? null}
           signIns={members.filter(m => m.personnelId === open.id)}
           office={office}
+          owner={isHubOwner(me)}
           active={!openContract && contractEdit === null && editing === null}
           partChanges={concert ? partChangesFor(concertPieces(pieces, concert), led.people, led.doubles, cdoc?.partHolders, open.id) : 0}
           eventTitle={id => { const e = eventsById.get(id); return e ? e.title || e.date : undefined; }}
@@ -635,7 +636,12 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           payments={payments.filter(p => p.personnelId === open.id)}
           saidYes={saidYes.has(open.id)}
           sections={sectionNames}
-          parts={concert ? partsFor(pieces, concert, playerSeats(led.people.find(p => p.id === open.id) ?? open, led.doubles.filter(d => d.personnelId === open.id)), { holders: cdoc?.partHolders, personnelId: open.id, concertmaster: open.concertmaster === true }) : []}
+          parts={concert ? (() => {
+            const seats = playerSeats(led.people.find(p => p.id === open.id) ?? open, led.doubles.filter(d => d.personnelId === open.id));
+            // The seats they lead: those in a section this concert names them principal of (#reader-layers).
+            const sections = (cdoc?.principals ?? []).filter(x => x.personnelId === open.id).map(x => x.section);
+            return partsFor(pieces, concert, seats, { holders: cdoc?.partHolders, personnelId: open.id, concertmaster: open.concertmaster === true, led: seats.filter(x => !!x.section && sections.includes(x.section)) });
+          })() : []}
           program={concert ? concertPieces(pieces, concert).filter(p => !p.tacet) : []}
           concertSeat={(led.people.find(p => p.id === open.id) ?? open).seat}
           concertChair={concertChair}

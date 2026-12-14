@@ -4,7 +4,7 @@ import { Check, FileMusic, Library as LibraryIcon, Pencil, Plus, Printer, X } fr
 import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, searchShelf, titleFromFileName, type LibraryFile } from '../../shared/library';
 import { partRights } from '../../shared/partRights';
 import { LIBRARY, deletePart, getPart, isUpdated, listParts, partFileName, putPart, sha256Hex } from './partStore';
-import { partWords, staffOwnerId, wholePart } from './markings';
+import { partWords, staffOwnerId, wholePart, type ReaderMarks } from './markings';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { audioPath } from '../../shared/libraryAudio';
 import { LibraryRefused, callPdf, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
@@ -12,6 +12,8 @@ import { Setlists, type Book, type HubPart } from './Setlists';
 import { Offers, SendForm } from './LibrarySend';
 import { Scan } from './LibraryScan';
 import { useRepertoire } from '../hooks/useRepertoire';
+import { useCurrentDirector } from '../currentDirector';
+import { writesOrchestraLayer } from '../scopedRoles';
 import { getBlob, ref as storageRef } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
 import './member.css';
@@ -47,8 +49,14 @@ const NO_ANSWER = 'The Hub did not answer. Check your internet and try again.';
 const said = (err: unknown) => (err instanceof LibraryRefused ? err.message : NO_ANSWER);
 
 
-export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, fetchHubPart, today, shelf = NO_SHELF }: {
+export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, fetchHubPart, today, shelf = NO_SHELF, layerFor, handed }: {
   owner: string; uid: string; mutedStyle?: CSSProperties;
+  /** The shared layer this person may write on one of the Hub's parts, if any (#reader-layers): the office's
+   *  Orchestra layer, a principal's or the concertmaster's Section layer. So the reader offers it here as it
+   *  does everywhere else that part opens. The rules and the Hub decide at the Send; this only offers. */
+  layerFor?: (path: string) => ReaderMarks['layer'];
+  /** A player's reader asks this once when a part's shared layers are refused (PartReader's `marks.handed`). */
+  handed?: (path: string) => Promise<boolean>;
   /** The office's library only: every part the Hub hands out, by piece, to open and mark as their own. */
   shelf?: readonly ShelfPiece[];
   /** The Hub's parts this person may open, for a setlist, and how their bytes are fetched (the host's own guarded way). */
@@ -70,6 +78,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   const [editing, setEditing] = useState('');
   const [opening, setOpening] = useState('');
   const [reading, setReading] = useState<(Omit<Book, 'marks'> & { marks?: Book['marks'] }) | null>(null);
+  // One object per open book: a new marks object makes the reader listen afresh.
+  const readerMarks = useMemo(() => (reading?.marks && handed ? { ...reading.marks, handed } : reading?.marks), [reading, handed]);
   /** The office's batch of marked parts (reader plan, Phase 6): the piece whose parts are being ticked, and the ticks. */
   const [batch, setBatch] = useState<{ id: string; paths: readonly string[] } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -179,7 +189,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         key: p.path, bytes, opener, note: unkept ? NOT_KEPT : undefined,
         title: partWords(p.piece, p.label), fileName: partFileName(p.piece, p.label),
         // Keyed by the part's own path: the same marks as in a setlist and in Repertoire.
-        marks: { ownerId: owner, parts: wholePart(p.path, await sha256Hex(bytes), partWords(p.piece, p.label)) },
+        marks: { ownerId: owner, parts: wholePart(p.path, await sha256Hex(bytes), partWords(p.piece, p.label)), layer: layerFor?.(p.path) },
       });
     } catch {
       setError(`${partWords(p.piece, p.label)}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
@@ -335,7 +345,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       {reading && createPortal(
         <div style={{ '--m-13': '13px', '--m-15': '15px', '--m-22': '22px' } as CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)} />
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} onClose={() => setReading(null)} />
           </Suspense>
         </div>,
         document.body,
@@ -404,6 +414,10 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
     .sort((a, b) => a.title.localeCompare(b.title)), [pieces]);
   const hubParts = useMemo(() => shelf.flatMap(p => p.parts).sort((a, b) => a.piece.localeCompare(b.piece) || a.label.localeCompare(b.label)), [shelf]);
   const dark = document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark';
+  // The Orchestra layer, offered on every posted part as it is in Repertoire (Owner, Admin, Librarian).
+  const me = useCurrentDirector();
+  const may = writesOrchestraLayer(me), by = staffOwnerId(uid), name = me?.name && !me.name.includes('@') ? me.name : ''; // never an email: every player reads this name
+  const layerFor = useMemo(() => (may ? () => ({ kind: 'o' as const, by, name }) : undefined), [may, by, name]);
   return (
     <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
       style={{ '--m-13': '13px', '--m-15': '15px', '--m-16': '16px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties}>
@@ -412,7 +426,7 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
         <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>
       </div>
       <div className="dir-library-sheet-body">
-        <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} shelf={shelf} />
+        <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} shelf={shelf} layerFor={layerFor} />
       </div>
     </div>
   );

@@ -344,6 +344,23 @@ export function isStringBook(part: { label: string; role?: string }): boolean {
   return STRINGS.some(instrument => seats.some(seat => partIsMine(part, { instrument, seat })));
 }
 
+/**
+ * A book of one section (#reader-layers; Grant, 2026-12-14: a principal has
+ * "the parts of that section alone"): a part SOME chair of that section reads
+ * as its own by `partIsMine`, whatever chair number it names. `led` is a seat
+ * the principal leads (its section, or its instrument on a row with no
+ * section); the seat number on it is ignored. So Flute 1 and Flute 2 are the
+ * flute section's, Piccolo is not, and Violins II is never Violin I's. Never
+ * a score or a soloist's book.
+ */
+export function isSectionBook(part: { label: string; role?: string }, led: { section?: string; instrument?: string }): boolean {
+  if (!led.section?.trim() && !led.instrument?.trim()) return false;
+  const seats = [undefined, ...readLabel(part.label).nums.map(Number)];
+  // The section alone where there is one: a violinist who leads the violas for a concert leads no violin book (security review, 2026-12-14).
+  const by = led.section?.trim() ? { section: led.section } : { instrument: led.instrument };
+  return seats.some(seat => partIsMine(part, { ...by, seat }));
+}
+
 /** A player's chair on one concert only (#concert-chair; Grant, 2026-12-11):
  *  `concertPersonnel/{eventId}.chairs`, at most one per player. Staff seat a
  *  roster player in a section for one concert and their standing seat stays. */
@@ -437,17 +454,38 @@ export function playerSeats(person: PlayerSeat | null | undefined, doubles: { se
  * other string book of the piece comes too, marked `bowing`, because the
  * concertmaster bows every string part. A part change never takes one away:
  * it says who PLAYS a part, and bowing is not playing.
+ *
+ * `led` (#reader-layers; Grant, 2026-12-14): the seats this player LEADS as a
+ * section's principal on this concert. Every other book of such a section
+ * comes too, marked `bowing` as well: a book to mark for the section, not to
+ * play (`isSectionBook`). The page names it by what it is for.
  */
 export function partsForPlayer<P extends { label: string; role?: string }>(
   parts: P[], seats: PlayerSeat[], changes: { label: string; mine: boolean }[] = [], concertmaster = false,
+  led: readonly PlayerSeat[] = [],
 ): { part: P; seat?: PlayerSeat; assigned?: true; bowing?: true }[] {
   return parts.flatMap((part): { part: P; seat?: PlayerSeat; assigned?: true; bowing?: true }[] => {
     if (part.role === 'score') return [];
     const held = partChairs(part.label).map(chair => chairHeld(part.label, chair, seats, changes)).filter(x => x != null);
     const bySeat = held.find(x => x.seat);
     return bySeat ? [{ part, seat: bySeat.seat }] : held.length ? [{ part, assigned: true as const }]
-      : concertmaster && isStringBook(part) ? [{ part, bowing: true as const }] : [];
+      : (concertmaster && isStringBook(part)) || led.some(s => isSectionBook(part, s)) ? [{ part, bowing: true as const }] : [];
   });
+}
+
+/**
+ * The seats a player LEADS on one concert (#section-principal): the roster
+ * seat when the principal mark is on it, and each extra seat marked
+ * principal. A second seat they only fill (a principal oboe who also covers
+ * English horn) leads nothing.
+ */
+export function ledSeats(
+  me: PlayerSeat | null, view: Pick<MemberView, 'seats' | 'chairs'>, eventId: string,
+): PlayerSeat[] {
+  return [
+    ...((view.chairs ?? []).some(c => c.eventId === eventId && c.principal === true) ? concertSeats(me, { chairs: view.chairs, seats: [] }, eventId) : []),
+    ...concertSeats(null, { seats: (view.seats ?? []).filter(s => s.principal === true) }, eventId),
+  ];
 }
 
 /**
@@ -591,6 +629,10 @@ export function callsUntil(today: string): string {
  * string book of a piece on their calls, marked `bowing` (partsForPlayer).
  * The page lists those for bowing and leaves them out of the concert's part
  * book, which is what they play from; the guard serves them all.
+ *
+ * A section's principal on a called concert (#reader-layers; Grant,
+ * 2026-12-14) gets every book of the section they lead the same way, to mark
+ * its Section layer: the principal flute also opens Flute 2.
  */
 export function pieceParts<P extends { label: string; role?: string }>(
   view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'> | null | undefined,
@@ -607,7 +649,8 @@ export function pieceParts<P extends { label: string; role?: string }>(
   const parts = piece.memberParts ?? [];
   const each = (shows.length ? shows : onCalls.map(e => e.id)).map(id => partsForPlayer(parts,
     shows.length ? concertSeats(me, view, id) : playerSeats(me, []),
-    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id), p?.concertmaster === true));
+    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id), p?.concertmaster === true,
+    shows.length ? ledSeats(me, view, id) : []));
   // Each part once: by a seat where one gives it, else by a change, else for bowing.
   return parts.flatMap(part => {
     const got = each.map(r => r.find(x => x.part === part)).filter(x => x != null);
@@ -645,12 +688,17 @@ export function partAllowed(
  * before it names them on the part's writers list, and the reader's before
  * it offers "Write on: Section", so the two cannot disagree.
  *
- * The part must be theirs to open at all (partAllowed's own answer). Then:
+ * Who writes a Section layer (Grant, 2026-12-14): "the principal of each
+ * section should only have access to the parts of that section alone, with
+ * the exception of the concertmaster, who should have access to all of the
+ * string parts." The part must be theirs to open at all (partAllowed's own
+ * answer). Then:
  * a concertmaster writes every string book on their calls (#concertmaster:
  * they bow every string part); a principal (#section-principal, a mark on
- * one concert) writes a part they hold on that concert by the seat they
- * lead, or by a part change; not a part that comes from a second seat they
- * only fill. A rehearsal carries no principal mark; it counts through
+ * one concert) writes every book of the section they lead on that concert
+ * (`isSectionBook`) and no other: not a part that comes from a second seat
+ * they only fill, and not another section's part a part change gives them
+ * to play. A rehearsal carries no principal mark; it counts through
  * its concert, as in pieceParts.
  */
 export function sectionWriterUntil(
@@ -666,15 +714,9 @@ export function sectionWriterUntil(
     && ((Array.isArray(e.pieceIds) && e.pieceIds.includes(piece.id)) || linked.includes(e.id)));
   const p = view.person;
   const me = p ? { section: str(p.section), instrument: str(p.instrument), seat: typeof p.seat === 'number' ? p.seat : undefined } : null;
-  // The seats they LEAD on a concert: the roster seat when the mark is on it, and each extra seat marked
-  // principal. A second seat they only fill (a principal oboe who also covers English horn) leads nothing.
-  const ledSeats = (id: string) => [
-    ...((view.chairs ?? []).some(c => c.eventId === id && c.principal === true) ? concertSeats(me, { chairs: view.chairs, seats: [] }, id) : []),
-    ...concertSeats(null, { seats: (view.seats ?? []).filter(s => s.principal === true) }, id),
-  ];
   const led = p?.concertmaster === true && isStringBook(part) ? onCalls : onCalls.filter(e => {
-    const seats = e.type === 'Concert' ? ledSeats(e.id) : [];
-    return seats.length > 0 && partsForPlayer([part], seats, (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === e.id)).length > 0;
+    const seats = e.type === 'Concert' ? ledSeats(me, view, e.id) : [];
+    return seats.some(s => isSectionBook(part, s));
   });
   const dates = led.map(e => e.date).filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   return dates.at(-1) ?? null;

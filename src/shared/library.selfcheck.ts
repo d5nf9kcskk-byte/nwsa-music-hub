@@ -173,8 +173,8 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     check(got('dvorak') === 'Slavonic Dance:Violin 1', 'a composer finds the whole piece, accents aside');
     check(got('violin') === 'Festive Overture:Violin 1|Slavonic Dance:Violin 1', 'a part\'s name leaves only that part of each piece');
     check(got('festive flute') === 'Festive Overture:Flute 2' && got('tuba') === '', 'words may be split between the piece and the part; no match is nothing');
-    check(/shelf=\{shelf\} \/>/.test(screen) && !/shelf=/.test(app), 'only the office\'s library has the shelf: a player\'s parts are on their own page');
-    check(/marks: \{ ownerId: owner, parts: wholePart\(p\.path, await sha256Hex\(bytes\), partWords\(p\.piece, p\.label\)\) \}/.test(screen)
+    check(/shelf=\{shelf\} layerFor=\{layerFor\} \/>/.test(screen) && !/shelf=/.test(app), 'only the office\'s library has the shelf: a player\'s parts are on their own page');
+    check(/marks: \{ ownerId: owner, parts: wholePart\(p\.path, await sha256Hex\(bytes\), partWords\(p\.piece, p\.label\)\), layer: layerFor\?\.\(p\.path\) \}/.test(screen)
       && /if \(!copy \|\| isUpdated\(copy, p\.sha256\)\) \{/.test(screen) && /if \(!bytes\) throw err; \/\/ no signal: the copy it has/.test(screen),
       'a part off the shelf opens with the office\'s own marks keyed by the part\'s path, from this device\'s copy unless a newer one is posted');
   }
@@ -192,7 +192,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     && /const setlistParts = useMemo\(\(\) => myParts\.flatMap\(/.test(app), 'a player\'s setlist offers only their own parts, fetched through memberPart');
   {
     const lists = readFileSync(new URL('../director/member/Setlists.tsx', import.meta.url), 'utf8');
-    check(/rights: rightsByPath\.get\(p\.path\) \}\)\)\), \[myParts, rightsByPath\]\)/.test(app) && /fetchHubPart=\{fetchSetlistPart\} today=\{today\} \/>/.test(app)
+    check(/rights: rightsByPath\.get\(p\.path\) \}\)\)\), \[myParts, rightsByPath\]\)/.test(app) && /fetchHubPart=\{fetchSetlistPart\} today=\{today\} layerFor=\{sectionLayer\} handed=\{libraryOwner === personnelId \? handedPart : undefined\} \/>/.test(app)
       && /const held = today \? rightsBlock\(now\?\.rights, today\) \?\? rightsBlock\(kept\?\.rights, today\) : null;\s*if \(held\) throw new PartRefused\(/.test(lists)
       && /if \(err instanceof PartRefused\) throw new PartRefused\(/.test(lists) && /bytes, rights: now\?\.rights \}\)/.test(lists),
       'a setlist holds back hire material with no permission in date, from the Hub or a kept copy, and a refusal from the Hub is not papered over with a kept copy (#reader-addon)');

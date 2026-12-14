@@ -267,7 +267,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The button that opened it, which takes focus back on close. */
   opener?: HTMLElement;
   /** Whose marks, and which part each reader page is. Absent: a part nobody may write on (the Musician view). */
-  marks?: ReaderMarks;
+  /** `handed`: asked once when a part's shared layers are refused (a copy this device kept from before the Hub
+   *  noted who it hands a part to). The Hub checks the part is this player's and notes it; true: listen again. */
+  marks?: ReaderMarks & { handed?: (path: string) => Promise<boolean> };
   /** The page to open on, and a word each time the page shown changes (#reader-resume). */
   startPage?: number;
   onTurned?: (page: number) => void;
@@ -668,7 +670,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       keys.current.set(path, key);
       offs.push(watchMarks(marks.ownerId, key, pages => { changed.current++; store.current.set(path, pages); onMarks(); }, () => setInkNote(NOT_LOADED)));
       // The shared layers: a reader who cannot have them still has the part and their own marks.
-      offs.push(watchLayers(key, docs => { changed.current++; newest.current = new Map(newest.current).set(path, docs); setLayers(newest.current); onLayers(path); }, () => {}));
+      // The rules give them to those the Hub has handed the part. Refused on a copy this device
+      // kept: ask the Hub once to check and note it (marks.handed), then listen again.
+      const listen = (again: boolean): (() => void) => watchLayers(key, docs => { changed.current++; newest.current = new Map(newest.current).set(path, docs); setLayers(newest.current); onLayers(path); }, () => {
+        if (again || dead || !marks.handed) return;
+        void marks.handed(path).then(ok => { if (ok && !dead) offs.push(listen(true)); }, () => {});
+      });
+      offs.push(listen(false));
       offs.push(watchPrefs(marks.ownerId, key, d => { changed.current++; setPrefs(m => new Map(m).set(path, readPrefs(d))); }));
       if (!draft) return;
       keys.current.set(draft, draftKey);
@@ -1452,7 +1460,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
-      {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.{WRITES && marks ? ' Write on it with your Pencil, or tap the pencil and write with a finger.' : ''}</p>}
+      {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.{WRITES && marks ? ' Write on it with your Pencil, or tap the pencil and write with a finger.' : ''}{seat ? ` To write for everyone with this part, tap the pencil, then ${LAYER_NAME[seat.kind]}.` : ''}</p>}
       <div className="dir-part-reader-stage" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area">
           {failed ? (
