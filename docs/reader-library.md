@@ -263,8 +263,11 @@ delete and finished after it, on the live project, settles it.
   a copy once a part is opened, and uses it unless a newer one is posted or
   there is no signal. Search takes a piece's title or composer, or a part's
   name. A player's library has no such list: their parts are on their page.
-  Not built: grouping by concert, the orchestra layer from here (Repertoire
-  has it), a hire-material block for the office (Repertoire has none).
+  An Owner, Admin or Librarian also writes the part's Orchestra layer from
+  here, as in Repertoire's reader (`layerFor` on `LibrarySheet`, 14 Dec
+  2026; who writes which layer is in `docs/reader-layers.md`). A PDF of one's own never has shared layers: nobody else has it.
+  Not built: grouping by concert, a hire-material block for the office
+  (Repertoire has none).
 
 ## How long it is kept, and what the privacy page will say
 

@@ -692,10 +692,10 @@ check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\)
   && /const halfOn = half && !spread;/.test(reader)
   && /const whole = !zoomed && !!a && a\.scrollHeight <= a\.clientHeight \+ 1;/.test(reader)
   && /const to = Math\.min\(Math\.max\(1, n\), Math\.max\(1, pages\)\);\s*setHalf\(false\);/.test(reader)
-  && /turn\(dx < 0 \? 1 : -1, 'top'\);/.test(reader) && /aria-pressed=\{halfTurns\}/.test(reader),
+  && /turn\(dx < 0 \? 1 : -1, 'top'\);/.test(reader) && /<MenuRow name="Half-page turns"[^\n]*on=\{halfTurns\} off=\{spread\}/.test(reader),
   'a half turn shows the top of the next page first, then the page; a turn back, a swipe, Home, End or a page number never leaves a half behind; never while two pages show');
 // Score view (#reader-score-view): a switch with the view settings, kept for the part; two pages only on a wide area, each region with its own columns.
-check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /aria-pressed=\{view\.two\} aria-label="Two pages" onClick=\{\(\) => savePrefs\(onPart, \{ two: !view\.two \}\)\}/.test(reader)
+check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /<MenuRow name="Two pages"[^\n]*on=\{view\.two\} onClick=\{\(\) => savePrefs\(onPart, \{ two: !view\.two \}\)\} \/>/.test(reader)
   && /const g = on \?\? regionAt\(shown\.current, fx, fy\);/.test(reader) && /ctx\.translate\(x0, 0\);\s*ctx\.scale\(w \/ g\.size\.width, c\.height \/ g\.size\.height\);/.test(reader),
   'score view is the player\'s switch for the part, only on a wide area; a pointer marks the page it is on, and each page\'s marks are drawn in its own columns');
 // Marks (#reader-markings): the Pencil writes and a finger turns; with no
@@ -738,7 +738,7 @@ check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.pa
   'a page of marks carries the part\'s Storage path (piece id and file) in the clear, not only its hash');
 // Stamps (#reader-stamps): one button on the strip, a tray of all eleven, a
 // tap or a drag puts one down, a drag on one moves it. Stored as strokes are.
-check(/\['st', 'Stamps', StampIcon\]/.test(reader)
+check(/\['st', 'Stamps', StampIcon, 'Stamps'\]/.test(reader)
   && /\{tool === 'st' && tray && \(\s*<span className="dir-part-reader-tray" role="toolbar"[^>]*>\s*\{GLYPHS\.map\(g => \(\s*<button key=\{g\} type="button" aria-pressed=\{glyph === g\} aria-label=\{GLYPH_NAME\[g\]\}/.test(reader)
   && /onClick=\{\(\) => \{ if \(id === 'st'\) setTray\(tool !== 'st' \|\| !tray\); pick\(id\); \}\}/.test(reader)
   && /\.dir-part-reader-tray \{ position: absolute; bottom: calc\(100% \+ 6px\);/.test(css)
@@ -926,7 +926,7 @@ check(/const marksOwner = preview \|\| !READS \? '' : personnelId;/.test(app) &&
 // The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
 check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /const seat = WRITES \? marks\?\.layer : undefined;/.test(reader)
   && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
-  && /\{!concert && WRITES && marks && ready && <>/.test(reader) && /\{WRITES && <button type="button" onClick=\{bookmarkHere\}>/.test(reader)
+  && /\{!concert && WRITES && marks && ready && <>/.test(reader) && /\{WRITES && <MenuRow name=\{marked \? 'Remove this bookmark' : 'Bookmark this page'\}[^\n]*onClick=\{bookmarkHere\} \/>\}/.test(reader)
   && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
   'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
 // ── A marked copy (#reader-marked-pdf) ──
@@ -945,10 +945,21 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   && /return width > 0 && height > 0 \? \{ x, y, width, height \} : null;/.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8'))
   && !/continue;\s+(page\.drawImage|const img)/.test(copyMaker),
   'the marked copy lets go of each page\'s picture as it goes, takes the page box as a reader shows it, and fails aloud rather than leave a page\'s marks out');
+// ── The Menu, and a word on every button (#reader-menu) ──
+check(/<MenuIcon size=\{20\} aria-hidden \/> Menu\s*<\/button>/.test(reader) && (reader.match(/aria-expanded=\{menu\}/g) ?? []).length === 1
+  && /<b>\{name\}<\/b>\{on !== undefined && <i>\{on \? 'On' : 'Off'\}<\/i>\}<small>\{why\}<\/small>/.test(reader)
+  && !/SlidersHorizontal|BookmarkIcon|ToolsIcon/.test(reader),
+  'while reading the foot has ONE Menu, named in a word; each of its lines says what it does, and a switch says On or Off');
+check(!/\.dir-part-reader-word \{ display: none; \}/.test(css) && /<Lock size=\{18\} aria-hidden \/> <span>Concert mode<\/span>/.test(reader)
+  && /<Undo2 size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Undo<\/span>/.test(reader)
+  && /\.dir-part-reader-head:not\(\[data-concert\]\) > \.dir-part-reader-title \{ flex: 1 1 calc\(100% - 60px\); \}/.test(css),
+  'no top button is a bare icon, on a phone either: the title takes its own row there, and the lock says Concert mode');
+check(/<Icon size=\{20\} aria-hidden \/><small>\{word\}<\/small>/.test(reader) && /Write on: \{target === 'mine' \? 'Mine' : LAYER_NAME\[seat\.kind\]\}/.test(reader),
+  'each marking tool has its word under it, and the layer button says which layer the pen writes on');
 // ── Bookmarks (#reader-bookmarks) ──
 check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);/.test(reader)
   && /if \(name !== undefined && had\.length >= MAX_BOOKMARKS\) \{ setInkNote\(/.test(reader)
-  && /if \(r\) at\.set\(`\$\{r\.path\}\|\$\{r\.page\}`, n\);/.test(reader) && /onClick=\{\(\) => \{ setBmTray\(false\); turnTo\(b\.at\); \}\}/.test(reader),
+  && /if \(r\) at\.set\(`\$\{r\.path\}\|\$\{r\.page\}`, n\);/.test(reader) && /onClick=\{\(\) => \{ setMenu\(false\); turnTo\(b\.at\); \}\}/.test(reader),
   'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list says so and drops none');
 // ── Text and white-out (#reader-tools) ──
 check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\)/.test(reader)
@@ -989,7 +1000,7 @@ check(/const leads = useMemo\(\(\) => !!openMarks && !!view && !!personnelId && 
   const lib = read('./Library.tsx');
   check(/export function isHubOwner\(d: RoleDoc\): boolean/.test(roles) && /const may = writesOrchestraLayer\(me\), by = staffOwnerId\(uid\)/.test(lib)
     && /layer: layerFor\?\.\(p\.path\) \},/.test(lib) && /layerFor=\{sectionLayer\} handed=\{libraryOwner === personnelId \? handedPart : undefined\}/.test(app)
-    && /\{seat \? ` To write for everyone with this part, tap the pencil, then \$\{LAYER_NAME\[seat\.kind\]\}\.` : ''\}/.test(reader),
+    && /\{seat \? ' To write for everyone with this part, tap Mark, then “Write on”\.' : ''\}/.test(reader),
     'a writer is offered their layer wherever the part opens (Repertoire, My library, My parts), and the reader says where the button is');
   const gate = read('../../../scripts/gate-rules.mjs');
   check(/d\.kind == 'o' && request\.auth != null && d\.by == 'staff:' \+ request\.auth\.uid && layerStaff\(\)\)/.test(gate) && /allow read: if part\.matches\('\^\[0-9a-f\]\{40\}\$'\) && turnHanded\(part\);/.test(gate)

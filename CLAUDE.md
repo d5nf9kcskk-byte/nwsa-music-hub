@@ -1756,9 +1756,13 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   pins: `src/shared/library.selfcheck.ts`. The privacy page and
   `aiso-after-concert.mjs` (400 days, as marks) say and do the same.
   **The reader's Tools** (#reader-longtail, Dec 2026; spec
-  `docs/reader-longtail.md`, personnel orgs only): a Tools button at the
-  foot of the reader opens a metronome, a tuner, automatic page turns and
-  the erased marks of the page in view. All of it is ONE lazy chunk
+  `docs/reader-longtail.md`, personnel orgs only): the reader's Menu opens a
+  metronome, a tuner, automatic page turns and the erased marks of the page
+  in view. (The Menu, #reader-menu, 14 Dec 2026, `docs/reader-markings.md`:
+  while reading, the foot has ONE button that says Menu, a list in words
+  with a line on what each thing does; no top button is a bare icon, on a
+  phone either; each marking tool has its word. Do not add an icon-only
+  control to the reader or hide `.dir-part-reader-word`.) All of it is ONE lazy chunk
   (`ReaderTools.tsx`, with `practice.ts` its pure code and self-check):
   do not import it statically, or the school's bundle changes. Nothing in
   it shows in concert mode, and entering concert mode stops the metronome,
