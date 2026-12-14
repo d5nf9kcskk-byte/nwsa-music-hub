@@ -24,7 +24,7 @@ export interface LibraryLists { files: LibraryFile[]; setlists: Setlist[]; offer
 // A fixture build has no Firestore or Storage: its library sits in this
 // page's memory, so the preview adds, opens, renames and deletes like the
 // real thing. Gone on reload. It enforces nothing: the limits are the Hub's.
-const fx = { lists: { files: [], setlists: [], offers: [] } as LibraryLists, bytes: new Map<string, Uint8Array>(), subs: new Set<() => void>() };
+const fx = { lists: { files: [], setlists: [], offers: [{ id: 'fxoffer0000000000001', fromName: 'Ana Flores', title: 'Syrinx', composer: 'Claude Debussy', size: 1_300_000, marks: true, at: Date.now(), exp: Date.now() + 864e5 }] } as LibraryLists, bytes: new Map<string, Uint8Array>(), subs: new Set<() => void>() };
 const fxOn = FIXTURES_ON && !db;
 const fxSet = (lists: Partial<LibraryLists>) => { fx.lists = { ...fx.lists, ...lists }; fx.subs.forEach(tell => tell()); };
 const fxId = () => Array.from(crypto.getRandomValues(new Uint8Array(20)), b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
@@ -170,6 +170,24 @@ export function removeSetlist(owner: string, id: string): Promise<void> {
 }
 
 /** Offer one of my own files to a colleague by their Hub email. The answer is the same whoever that is. */
-export const sendFile = (fileId: string, email: string, marks: boolean) => call<{ message: string }>('send', { fileId, email, marks });
-export const acceptOffer = (offerId: string) => call<{ fileId: string }>('accept', { offerId });
-export const declineOffer = (offerId: string) => call('decline', { offerId });
+export async function sendFile(fileId: string, email: string, marks: boolean): Promise<{ message: string }> {
+  if (fxOn) return { message: 'If that address is on the roster, they will see it in their library.' };
+  return call<{ message: string }>('send', { fileId, email, marks });
+}
+export async function acceptOffer(offerId: string): Promise<void> {
+  if (fxOn) {
+    const o = fx.lists.offers.find(x => x.id === offerId);
+    if (!o) return;
+    const { fixturePartPdf } = await import('../hooks/fixturePartPdf');
+    const bytes = await fixturePartPdf('Flute', o.title);
+    const fileId = fxId();
+    fx.bytes.set(fileId, bytes);
+    fxSet({ offers: fx.lists.offers.filter(x => x.id !== offerId), files: [...fx.lists.files, { id: fileId, state: 'ready', title: o.title, composer: o.composer, tags: [], hire: false, size: bytes.length, from: { name: o.fromName }, at: Date.now() }] });
+    return;
+  }
+  await call('accept', { offerId });
+}
+export async function declineOffer(offerId: string): Promise<void> {
+  if (fxOn) { fxSet({ offers: fx.lists.offers.filter(x => x.id !== offerId) }); return; }
+  await call('decline', { offerId });
+}

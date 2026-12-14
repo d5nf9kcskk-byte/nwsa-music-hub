@@ -174,6 +174,15 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(/window\.confirm\(`Delete the setlist “\$\{l\.name\}”\? The pieces in it stay in your library\.`\)/.test(lists) && /lists\.length < MAX_SETLISTS/.test(lists) && /l\.items\.length >= MAX_SETLIST_ITEMS/.test(lists),
     'deleting a setlist asks first and says the pieces stay; the screen stops at the limits');
 
+  // ── Sending: the Hub decides; the screen asks and shows its answer ──
+  const sendScreen = read('../director/member/LibrarySend.tsx');
+  check(/const why = notSendable\(file\);\s*if \(why\) return <p style=\{muted\}>\{why\}<\/p>;/.test(sendScreen) && /sendable\(f\) \? '' : f\.from \?/.test(sendScreen),
+    'a piece that cannot be sent (received, or hire) shows why and no Send');
+  check(/call<\{ message: string \}>\('send', \{ fileId, email, marks \}\)/.test(store) && /await call\('accept', \{ offerId \}\)/.test(store) && /await call\('decline', \{ offerId \}\)/.test(store)
+    && !/setDoc\([^)]*offers|deleteDoc\([^)]*offers/.test(store), 'sending, accepting and declining all go to the Hub; the screen writes no offer');
+  check(/const \{ message \} = await sendFile\(file\.id, email\.trim\(\), marks\);\s*setNote\(\{ text: message, bad: false \}\);/.test(sendScreen) && /useState\(false\);\s*const \[busy/.test(sendScreen),
+    'the screen shows the Hub\'s one answer for any address, and marks travel only when ticked (off to begin with)');
+
   // ── The players' privacy page says so (#player-privacy) ──
   const privacy = read('../public/PlayerPrivacy.tsx');
   check(/<li>The music you add to your own library, with the title, composer and tags you give it, and the setlists you make\. Add only music you may keep a copy of\.[^<]*signing out deletes it from the phone\.<\/li>/.test(privacy)

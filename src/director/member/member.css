@@ -282,6 +282,12 @@
 .dir-library-tick input { width: 20px; height: 20px; flex: none; }
 .dir-library-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dir-library-delete { margin-left: auto; color: var(--member-error, #b91c1c); }
+/* Sending, under a piece's details, and the pieces sent to me, above the list. */
+.dir-library-sendbox { flex-basis: 100%; padding-top: 8px; border-top: 1px solid var(--dir-border); }
+.dir-library-sendbox p { margin: 4px 0; }
+.dir-library-send { display: flex; flex-direction: column; gap: 4px; }
+.dir-library-send .dir-input { min-height: 44px; }
+.dir-library-offers { margin: 8px 0 14px; }
 /* Setlists: under the pieces. A list's pieces in order, each with its own up, down and out buttons. */
 .dir-library-lists { margin-top: 14px; }
 .dir-library-items { list-style: decimal inside; margin: 4px 0 8px; padding: 0; }
