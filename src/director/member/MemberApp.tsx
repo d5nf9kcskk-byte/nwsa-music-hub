@@ -26,8 +26,8 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
-import { clearParts, deletePart, getPart, isUpdated, openingLabel, partFileName, listCheckedParts, putPart, readPart, sha256Hex, type StoredPart } from './partStore';
-import { bookSpans, wholePart, type ReaderMarks } from './markings';
+import { clearParts, deletePart, forgetOpen, getPart, isUpdated, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, sha256Hex, type OpenPlace, type StoredPart } from './partStore';
+import { bookSpans, markKey, wholePart, type ReaderMarks } from './markings';
 import { calledIds } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
@@ -39,7 +39,7 @@ import { termsSeen } from '../../shared/contractAccept';
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
-  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed,
+  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst,
   contractHeading, contractOrder, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
   readyFacts, setCoachDismissed, signOutQuestion, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections,
@@ -116,7 +116,7 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
 /** `opener`: the part's button, which takes focus back when the reader closes.
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks };
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks; place: Pick<OpenPlace, 'kind' | 'id'>; startPage?: number };
 /** Where a part was opened from: the Next call card, or My parts. */
 type Where = 'top' | 'list';
 /** A part this device could not keep (private mode, a full disk). */
@@ -352,7 +352,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // roster row's id. The Musician view writes nothing, so it keeps none.
   const marksOwner = preview ? '' : personnelId;
 
-  async function openBook(c: CalendarEvent, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener: HTMLElement) {
+  /** `kind`: a concert's own book, or the Next call card's. `startPage`: back where the player was (#reader-resume). */
+  async function openBook(c: CalendarEvent, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener?: HTMLElement, kind: 'book' | 'next' = 'book', startPage?: number) {
     setPartError(null);
     setOpening(`book:${c.id}`);
     const title = `${c.title || (c.type === 'Concert' ? 'Concert' : c.type || 'Concert')}: part book`;
@@ -385,7 +386,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       }
       refreshSaved();
       const marks = marksOwner ? { ownerId: marksOwner, parts: bookSpans(inBook) } : undefined;
-      setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book'), note: unkept ? NOT_KEPT : undefined, opener, marks });
+      setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book'), note: unkept ? NOT_KEPT : undefined, opener, marks, place: { kind, id: c.id }, startPage });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
     } finally {
@@ -421,7 +422,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     throw new Error('no storage');
   }
 
-  async function openPart(part: { path: string; label: string; sha256?: string }, pieceTitle: string, at: Where, opener: HTMLElement) {
+  async function openPart(part: { path: string; label: string; sha256?: string }, pieceTitle: string, at: Where, opener?: HTMLElement, startPage?: number) {
+    const place = { kind: 'part' as const, id: part.path };
     setPartError(null);
     setOpening(part.path);
     // The part's name first in the reader, so a phone never cuts it off.
@@ -432,21 +434,21 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     const marksOn = (sha256: string): ReaderMarks | undefined => (marksOwner ? { ownerId: marksOwner, parts: wholePart(part.path, sha256) } : undefined);
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
-      if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName, opener, marks: marksOn(kept.sha256) }); return; }
+      if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName, opener, marks: marksOn(kept.sha256), place, startPage }); return; }
       try {
         const bytes = await download(part.path, part.label, pieceTitle, !!kept);
         // A full or private-mode disk still lets them read it now, and says so.
         let unkept = false;
         if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => { unkept = true; });
         refreshSaved();
-        setReading({ bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, marks: marksOn(await sha256Hex(bytes)) });
+        setReading({ bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, marks: marksOn(await sha256Hex(bytes)), place, startPage });
       } catch (err) {
         if (err instanceof PartRefused) setPartError({ text: err.message, at });
         else if (kept) {
           const note = err instanceof PartUnavailable
             ? 'Your saved copy. A newer one is up, but the Hub could not send it just now.'
             : 'Your saved copy. A newer one is up. Open it again with internet.';
-          setReading({ bytes: kept.bytes, title, fileName, note, opener, marks: marksOn(kept.sha256) });
+          setReading({ bytes: kept.bytes, title, fileName, note, opener, marks: marksOn(kept.sha256), place, startPage });
         } else setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
       }
     } finally {
@@ -454,6 +456,27 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       setProgress(undefined);
     }
   }
+
+  // Back where the player was (#reader-resume): the system closed the Hub
+  // with the reader open (partStore's note is still there), so once the page
+  // knows my parts it opens the same part or book at the same page. Once a
+  // launch. A part no longer mine, or a call that is over, drops the note.
+  const resumed = useRef(false);
+  const resume = useEffectEvent(() => {
+    const was = openPlace(uid);
+    if (!was) return;
+    const mine = myParts.flatMap(x => x.parts.map(part => ({ part, title: x.piece.title }))).find(x => x.part.path === was.id);
+    const book = books.find(b => b.concert.id === was.id);
+    if (was.kind === 'part' && mine) void openPart(mine.part, mine.title, 'top', undefined, was.page);
+    else if (was.kind === 'book' && book) void openBook(book.concert, book.parts, 'top', undefined, 'book', was.page);
+    else if (was.kind === 'next' && openNext?.call.id === was.id) void openBook(openNext.call, openNext.parts, 'top', undefined, 'next', was.page);
+    else forgetOpen();
+  });
+  useEffect(() => {
+    if (!partsReady || !uid || preview || resumed.current) return;
+    resumed.current = true;
+    resume();
+  }, [partsReady, uid, preview]);
 
   // "I accept" (#contract-accept): one tap opens the confirm step, the second
   // signs. The page sends the terms it showed (termsSeen); the function
@@ -539,7 +562,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const fetchAhead = useEffectEvent(async (on: () => boolean, say: (at: { done: number; total: number } | null) => void) => {
     try {
       for (const [i, part] of wanted.entries()) {
-        if (!on() || !navigator.onLine) return;
+        // A download the player asked for is running: this quiet one stands down.
+        if (!on() || !navigator.onLine || asked.current) return;
         say({ done: i, total: wanted.length });
         const bytes = await download(part.path, part.label, part.pieceTitle, false, () => {});
         await putPart(uid, { path: part.path, label: part.label, pieceTitle: part.pieceTitle, bytes });
@@ -556,6 +580,51 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     // A run that is cut short says so too, or its count would stay on the page.
     return () => { on = false; setStoring(null); };
   }, [uid, preview, listed, wantedKey]);
+  // "Download for this concert" (#concert-download): the player asks, and the
+  // page fetches that concert's parts one at a time while they watch, then
+  // reads their marks on them once. It says what stopped it; tapping again
+  // carries on. The tick is never this run's word: it is the checked list's
+  // (listCheckedParts reads the stored bytes back against their sha256).
+  type ConcertPart = { path: string; label: string; sha256?: string; pieceTitle: string };
+  const [fetching, setFetching] = useState<{ id: string; done: number; total: number } | null>(null);
+  const [fetchNote, setFetchNote] = useState<{ id: string; text: string } | null>(null);
+  const asked = useRef(false);
+  const missingOf = (parts: ConcertPart[], kept: Map<string, StoredPart>) => parts.filter(p => { const k = kept.get(p.path); return !k || isUpdated(k, p.sha256); });
+  async function downloadConcert(id: string, parts: ConcertPart[]) {
+    const todo = missingOf(parts, keptByPath);
+    setFetchNote(null);
+    asked.current = true;
+    let done = 0;
+    try {
+      for (const p of todo) {
+        setFetching({ id, done, total: todo.length });
+        let bytes: Uint8Array;
+        try { bytes = await download(p.path, p.label, p.pieceTitle, false, () => {}); } catch (err) {
+          throw err instanceof PartUnavailable ? new Error(`${p.pieceTitle}, ${p.label}: ${err.message}`) : new Error(downloadStopped(todo.length - done));
+        }
+        await putPart(uid, { path: p.path, label: p.label, pieceTitle: p.pieceTitle, bytes }).catch(() => { throw new Error(DOWNLOAD_NOT_KEPT); });
+        done++;
+      }
+      const kept = await listCheckedParts(uid);
+      setSaved(kept);
+      setListed(true);
+      const unchecked = missingOf(todo, new Map(kept.map(k => [k.path, k]))).length;
+      if (unchecked) setFetchNote({ id, text: downloadUnchecked(unchecked) });
+      // The marks too, where this browser keeps the Hub's offline copy. Best effort: the parts are what the tick is about.
+      if (marksOwner) {
+        const { primeMarks } = await import('./markStore');
+        await Promise.all(parts.map(async p => primeMarks(marksOwner, await markKey(p.path)))).catch(() => {});
+      }
+    } catch (err) {
+      setFetchNote({ id, text: (err as Error).message });
+      refreshSaved();
+    } finally {
+      asked.current = false;
+      setFetching(null);
+    }
+  }
+  const [homeFirst] = useState(homeScreenFirst);
+
   // Concert night (Grant, 2026-12-11): the Next call card turns to the stage,
   // with tonight's part book and two quiet facts, each shown only when true.
   const stage = tonight?.type === 'Concert' ? tonight : undefined;
@@ -648,6 +717,33 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Updated</span>
           : kept ? <span style={quietChip} title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span> : null}
       </>
+    );
+  };
+  /** The button, its count while it runs, what stopped it, and (`tick`) the fact once every part is stored and checked. */
+  const concertDownload = (c: CalendarEvent, entries: BookEntry<{ path: string; label: string; sha256?: string }>[], tick: boolean) => {
+    if (!uid || preview || !listed) return null;
+    const parts = entries.flatMap(e => ('part' in e ? [{ ...e.part, pieceTitle: e.pieceTitle }] : []));
+    if (!parts.length) return null;
+    const missing = missingOf(parts, keptByPath).length;
+    const run = fetching?.id === c.id ? fetching : null;
+    const note = fetchNote?.id === c.id ? fetchNote.text : '';
+    if (!missing && !run && !note && !tick) return null;
+    return (
+      <div className="dir-member-concert-dl">
+        {run ? <p role="status" style={muted}>Downloading part {run.done + 1} of {run.total}. Keep the Hub open and in front.</p>
+          : missing ? (
+            <button type="button" className="dir-tool-btn" disabled={!!fetching} onClick={() => { void downloadConcert(c.id, parts); }}>
+              <FileDown size={16} aria-hidden /> {c.type === 'Concert' ? 'Download for this concert' : 'Download these parts'}
+            </button>
+          ) : tick ? <span style={{ ...quietChip, marginLeft: 0 }} title="Stored and checked on this device: they open with no internet"><Check size={11} aria-hidden /> {parts.length === 1 ? 'Your part is' : `All ${parts.length} parts are`} on this device</span> : null}
+        {note && <p role="alert" className="dir-member-error" style={{ marginTop: 8 }}>{note}</p>}
+        {missing > 0 && !run && homeFirst && (
+          <p style={{ ...muted, marginTop: 6 }}>
+            On an iPhone or iPad, put the Hub on your Home Screen first and download there: parts stored in a Safari tab do not come along.{' '}
+            {!coachHidden && <button type="button" className="dir-link-btn" onClick={showCoach}>Show me how</button>}
+          </p>
+        )}
+      </div>
     );
   };
   const errorLine = (at: Where) => partError?.at === at
@@ -853,6 +949,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                               : <li>The screen may dim or lock here: set Auto-Lock to Never</li>)}
                           </ul>
                         )}
+                        {stageBook && concertDownload(stageBook.concert, stageBook.parts, false)}
                         {staged && !guided && (
                           <p className="dir-member-stage-guide">
                             Before you go on: turn on Do Not Disturb, set Auto-Lock to Never, and have the battery above half. The Hub cannot check these for you.{' '}
@@ -868,14 +965,15 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       const busy = opening === (only ? only.part.path : `book:${openNext.call.id}`);
                       return (
                         <button className="dir-member-stage-book dir-member-open-next" disabled={busy}
-                          onClick={e => { void (only ? openPart(only.part, only.pieceTitle, 'top', e.currentTarget) : openBook(openNext.call, openNext.parts, 'top', e.currentTarget)); }}>
+                          onClick={e => { void (only ? openPart(only.part, only.pieceTitle, 'top', e.currentTarget) : openBook(openNext.call, openNext.parts, 'top', e.currentTarget, 'next')); }}>
                           <FileMusic size={20} aria-hidden />
                           <span>{busy ? (only ? openingLabel(progress) : 'Building…') : count === 1 ? 'Open my part' : 'Open my parts'}</span>
                           <small>{only ? `${only.pieceTitle}: ${only.part.label}` : `${count} parts, program order`}{openNext.call.id !== next.id ? `, ${openNext.call.title || 'the concert'}` : ''}</small>
                         </button>
                       );
                     })()}
-                    {storing && <p role="status" style={muted}>Storing your parts on this device: {storing.done} of {storing.total}. Keep the Hub open.</p>}
+                    {!stage && openNext && concertDownload(openNext.call, openNext.parts, false)}
+                    {storing && !fetching && <p role="status" style={muted}>Storing your parts on this device: {storing.done} of {storing.total}. Keep the Hub open.</p>}
                     {tonightParts.length > 0 && (
                       <div className="dir-member-tonight-parts" aria-label="Your parts for today">
                         {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
@@ -1009,6 +1107,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                   <button className="dir-tool-btn" onClick={e => { void openBook(concert, parts, 'list', e.currentTarget); }} disabled={opening === `book:${concert.id}`}>
                     <FileMusic size={16} aria-hidden /> {opening === `book:${concert.id}` ? 'Building…' : 'Part book'}
                   </button>
+                  {concertDownload(concert, parts, true)}
                 </div>
               ))}
               {savedOnly.length > 0 && (
@@ -1193,7 +1292,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       </div>
       {reading && (
         <Suspense fallback={null}>
-          <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)} />
+          <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={reading.marks}
+            startPage={reading.startPage} onTurned={page => { if (uid) rememberOpen({ uid, ...reading.place, page }); }} onClose={() => { forgetOpen(); setReading(null); }} />
         </Suspense>
       )}
     </div>

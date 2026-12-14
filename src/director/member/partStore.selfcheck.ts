@@ -7,7 +7,7 @@
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS } from './partStore.ts';
+import { PARTS_DB, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -238,6 +238,29 @@ check(!rememberedMember('uidA'), 'a refusal forgets the player');
 rememberMember('uidA');
 await clearParts();
 check(!rememberedMember('uidA'), 'sign-out forgets the player with the parts');
+// ── Where the player was reading (#reader-resume) ──
+{
+  const T = 1_800_000_000_000;
+  check(openPlace('uidA', T) === null, 'no note on a fresh device');
+  rememberOpen({ uid: 'uidA', kind: 'book', id: 'concert-1', page: 7 }, T);
+  const was = openPlace('uidA', T + 60_000);
+  check(was?.kind === 'book' && was.id === 'concert-1' && was.page === 7, 'the open book and its page come back');
+  check(openPlace('uidB', T) === null && openPlace('', T) === null, 'one player\'s note never opens for another');
+  check(openPlace('uidA', T + RESUME_MS) !== null && openPlace('uidA', T + RESUME_MS + 1) === null && openPlace('uidA', T - 1) === null,
+    'a note older than the limit, or from a clock set back, opens nothing');
+  check(RESUME_MS >= 3 * 3600_000 && RESUME_MS <= 12 * 3600_000, 'the limit covers a rehearsal or a concert, not the next day');
+  forgetOpen();
+  check(openPlace('uidA', T) === null, 'closing the reader drops the note');
+  for (const bad of ['{', 'null', '[]', JSON.stringify({ uid: 'uidA', kind: 'score', id: 'x', page: 1, at: T }), JSON.stringify({ uid: 'uidA', kind: 'part', id: '', page: 1, at: T }),
+    JSON.stringify({ uid: 'uidA', kind: 'part', id: 'p', page: 0, at: T }), JSON.stringify({ uid: 'uidA', kind: 'part', id: 'p', page: 1.5, at: T }), JSON.stringify({ uid: 'uidA', kind: 'part', id: 'p', page: '2', at: T })]) {
+    ls.set('hub.partReader.open', bad);
+    check(openPlace('uidA', T) === null, `a note that is not one opens nothing: ${bad}`);
+  }
+  rememberOpen({ uid: 'uidA', kind: 'part', id: 'members/parts/x/Flute 1.pdf', page: 2 }, T);
+  await clearParts();
+  check(openPlace('uidA', T) === null, 'sign-out drops the note with the parts');
+}
+
 // AuthGate: the mark is read in ONE place, the 8-second "no answer" timer
 // (never in place of a refusal), set at a real grant, dropped when the Hub
 // says there is no entry. All behind the personnel build switch.

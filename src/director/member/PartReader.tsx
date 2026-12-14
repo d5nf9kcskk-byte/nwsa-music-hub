@@ -195,7 +195,7 @@ const NOT_SAVING = 'Your marks are not saving. Check that you are still signed i
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
 const PAGE_FULL = 'This page is full of marks. Erase some to add more.';
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, onClose }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks, startPage = 1, onTurned, onClose }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -206,10 +206,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   opener?: HTMLElement;
   /** Whose marks, and which part each reader page is. Absent: a part nobody may write on (the Musician view). */
   marks?: ReaderMarks;
+  /** The page to open on, and a word each time the page shown changes (#reader-resume). */
+  startPage?: number;
+  onTurned?: (page: number) => void;
   onClose: () => void;
 }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(startPage);
+  const sayPage = useEffectEvent((n: number) => onTurned?.(n));
+  useEffect(() => { sayPage(page); }, [page]);
   /** 'app': pdf.js itself did not load. 'part': pdf.js could not open this part. */
   const [failed, setFailed] = useState<null | 'app' | 'part'>(null);
   const [attempt, setAttempt] = useState(0);
@@ -297,7 +302,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         GlobalWorkerOptions.workerSrc = workerUrl;
         const loading = getDocument({ data: bytes.slice(), wasmUrl: WASM_URL });
         task = loading;
-        return loading.promise.then(d => { if (!dead) setDoc(d); }, () => { if (!dead) setFailed('part'); });
+        // A part replaced by a shorter one since the page was noted opens on its last page.
+        return loading.promise.then(d => { if (!dead) { setDoc(d); setPage(p => Math.min(p, d.numPages)); } }, () => { if (!dead) setFailed('part'); });
       }, () => { if (!dead) setFailed('app'); })
       .catch(() => { if (!dead) setFailed('part'); });
     return () => { dead = true; void task?.destroy(); };

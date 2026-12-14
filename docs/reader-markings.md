@@ -238,6 +238,38 @@ writes anything to the Hub.
   each time the Hub comes back to the front. Do Not Disturb, Auto-Lock and
   the battery cannot be read by a web app, so the card says them once, with
   "Got it".
+- **Back where you were** (#reader-resume, added 2026-12-13). An iPhone or
+  iPad closes a web app when it wants the memory, mid-concert too, and
+  starts it again at its front page. While the reader is open, the device
+  notes what is open (one part, a concert's book, or the Next call card's
+  book) and the page; every page turn renews the note. Closing the reader
+  drops it. A launch that finds a note no older than six hours
+  (`RESUME_MS`) opens the same thing at the same page, once the page knows
+  the player's parts, and only from the parts it lists as theirs. A part
+  replaced by a shorter one opens on its last page. Zoom, the half-page
+  turn and concert mode are not brought back: the reader opens unlocked.
+  The note is in `localStorage`, holds no music, never opens for another
+  sign-in, and goes at sign-out.
+- **Download for this concert** (#concert-download, added 2026-12-13). A
+  button on the Next call card, the concert-day card and each coming
+  concert's row in My parts, shown while any of that concert's parts is
+  missing from the device or older than the posted copy. It fetches them
+  one at a time while the player watches ("Downloading part 2 of 5"), and
+  says what stopped it: the part the Hub refused, how many are left when
+  the internet drops, or that the device could not store it. Tapping again
+  carries on from there. The tick ("All 5 parts are on this device") is
+  never the run's own word: it comes from the checked list, which reads
+  each stored part back and hashes it against the posted `sha256`. A part
+  that does not come back whole is said so. After the parts, the player's
+  marks on them are read once, so the Hub's own offline copy has them
+  where the browser keeps one; that step is best effort and no tick stands
+  on it. Storing a part already asks the browser to keep the Hub's storage
+  (`navigator.storage.persist()`, in `putPart`). A web app cannot download
+  in the background: the run stops when the Hub leaves the front, and the
+  page says to keep it open. On an iPhone or iPad in a browser tab the
+  card asks for the Home Screen first, because parts stored in a Safari
+  tab are not in the Home Screen app. The quiet fetch-ahead above stands
+  down while a download the player asked for runs.
 
 Not covered: a notification from another app can still show over the Hub;
 only Do Not Disturb stops that. A new version of the Hub is never applied

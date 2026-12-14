@@ -255,6 +255,9 @@
    in light and dark (playerPage.selfcheck.ts measures them). ── */
 .dir-member { --member-error: #b91c1c; --member-warn: #b45309; --member-warn-ink: #ffffff; }
 .dir-member[data-dir-theme="dark"] { --member-error: #fca5a5; --member-warn: #fcd34d; --member-warn-ink: #422006; }
+/* "Download for this concert" (#concert-download): its own line under the row or the card's button. */
+.dir-member-concert-dl { flex-basis: 100%; margin-top: 8px; }
+.dir-member-concert-dl > p { margin: 0; }
 .dir-member-error { margin: 0; font-size: var(--m-15); font-weight: 600; color: var(--member-error); }
 .dir-member-error a { color: inherit; text-decoration: underline; }
 .dir-member-error-box { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 14px; }
