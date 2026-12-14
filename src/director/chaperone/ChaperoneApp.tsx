@@ -34,7 +34,7 @@ import type { SignupForm, SignupResponse, Student } from '../types';
  * carries them for: storage.rules lets the role READ them, and they open
  * through the signed-in session (getBlob), never a download URL.
  */
-export function ChaperoneApp({ user, signOut }: { user: User; signOut: () => void }) {
+export function ChaperoneApp({ user, signOut, onExit }: { user: User; signOut: () => void; onExit?: () => void }) {
   const me = useCurrentDirector();
   const { forms, loading } = useSignupForms();
   const { responses } = useSignupResponses();
@@ -56,7 +56,7 @@ export function ChaperoneApp({ user, signOut }: { user: User; signOut: () => voi
       <div className="dir-panel-banner no-print" role="note">
         <span className="dir-panel-banner-dot" />
         <span>Chaperone</span>
-        <span className="dir-panel-banner-sub">· field trip forms and arrivals</span>
+        <span className="dir-panel-banner-sub">{onExit ? '· Owner viewing as a chaperone. Arrived ticks are real.' : '· field trip forms and arrivals'}</span>
       </div>
 
       <header className="dir-header">
@@ -69,9 +69,13 @@ export function ChaperoneApp({ user, signOut }: { user: User; signOut: () => voi
             </div>
           </div>
         </div>
-        <button className="dir-header-icon-btn dir-trip-signout" onClick={signOut} aria-label="Sign out" title="Sign out">
-          <LogOut size={18} />
-        </button>
+        {onExit ? (
+          <button className="dir-btn" style={{ flex: "0 0 auto" }} onClick={onExit}>Back to Director Panel</button>
+        ) : (
+          <button className="dir-header-icon-btn dir-trip-signout" onClick={signOut} aria-label="Sign out" title="Sign out">
+            <LogOut size={18} />
+          </button>
+        )}
       </header>
 
       <main id="main" className="dir-content dir-trip-main" tabIndex={-1}>

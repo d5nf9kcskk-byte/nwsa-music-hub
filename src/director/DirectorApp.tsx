@@ -5,7 +5,7 @@ import './dirShell.css';
 import './hub2Staff.css';
 import { useEffect, useLayoutEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router';
-import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, ExternalLink, Music, CalendarClock, Menu, X, LogOut, Search, HelpCircle, UserX, UserCog, QrCode, Moon, Sun, SunMoon, UserCircle, FolderOpen, ShieldCheck, GraduationCap, MessageSquarePlus, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic } from 'lucide-react';
+import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, ExternalLink, Music, CalendarClock, Menu, X, LogOut, Search, HelpCircle, UserX, UserCog, QrCode, Moon, Sun, SunMoon, UserCircle, FolderOpen, ShieldCheck, GraduationCap, MessageSquarePlus, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic, Bus } from 'lucide-react';
 import { QrKitView } from './qr/QrKitView';
 import { DirectorsManager } from './directors/DirectorsManager';
 import { AuthGate } from './components/AuthGate';
@@ -513,6 +513,9 @@ export default function DirectorApp() {
   const { cheer: panelCheer, show: showPanel } = useEggCheer();
   const onPanelTap = useTapN(5, 2500, () => showPanel(batonInHandLine()));
   const shell = pickShell(me);
+  // Owner only (#chaperone-view): see the Chaperone app as a chaperone would.
+  // Same data, same rules; an Arrived tick here is a real tick.
+  const [asChaperone, setAsChaperone] = useState(false);
 
   // Tab + intent live in the URL (/director/<tab>?ensemble=…&date=…), so the
   // browser Back button steps through tabs and a reload keeps your place.
@@ -653,6 +656,8 @@ export default function DirectorApp() {
         <AssistantApp user={user} signOut={signOut} />
       ) : shell === 'chaperone' ? (
         <ChaperoneApp user={user} signOut={signOut} />
+      ) : isOwner && asChaperone ? (
+        <ChaperoneApp user={user} signOut={signOut} onExit={() => setAsChaperone(false)} />
       ) : __ORG_PERSONNEL__ && MemberApp && shell === 'member' ? (
         <Suspense fallback={<div role="status" style={{ padding: 32, textAlign: 'center', color: 'var(--pub-muted)' }}>Loading…</div>}><MemberApp user={user} signOut={signOut} /></Suspense>
       ) : (
@@ -749,6 +754,11 @@ export default function DirectorApp() {
               <InstallAppButton rail />
               <PushAlertsButton rail />
               <AppVersionRow rail />
+              {isOwner && !__ORG_PERSONNEL__ && (
+                <button className="dir-rail-item" onClick={() => setAsChaperone(true)}>
+                  <Bus size={18} /> Chaperone view
+                </button>
+              )}
               {isOwner && <Hub2PreviewToggle rail />}
               <div className="dir-rail-whats-new">
                 <WhatsNewBanner audience="staff" />
@@ -987,6 +997,11 @@ export default function DirectorApp() {
                 <InstallAppButton />
                 <PushAlertsButton onOpen={() => { setPushOpen(true); setMenuOpen(false); }} />
                 <AppVersionRow />
+                {isOwner && !__ORG_PERSONNEL__ && (
+                  <button className="dir-menu-item" onClick={() => { setAsChaperone(true); setMenuOpen(false); }}>
+                    <Bus size={19} /> Chaperone view
+                  </button>
+                )}
                 {isOwner && <Hub2PreviewToggle />}
 
                 <div className="dir-menu-divider" />
