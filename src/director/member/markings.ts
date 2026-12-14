@@ -151,8 +151,11 @@ export function liveStrokes(...maps: (StrokeMap | undefined)[]): [string, Stroke
 /** Does a touch at (x, y), `r` points wide, land on this stroke? */
 export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean {
   const xy = decodePts(s.pts);
-  // A stamp: the box its glyph sits in, wider than tall.
-  if (s.tool === 'st') return Math.abs(x - xy[0]) <= r + s.w * 0.6 && Math.abs(y - xy[1]) <= r + s.w * 0.45;
+  // A stamp: the box its glyph sits in. A dynamic (the first six) is wider than tall; a sign is small.
+  if (s.tool === 'st') {
+    const sign = (GLYPHS as readonly unknown[]).indexOf(s.g) >= 6;
+    return Math.abs(x - xy[0]) <= r + s.w * (sign ? 0.35 : 0.6) && Math.abs(y - xy[1]) <= r + s.w * (sign ? 0.35 : 0.45);
+  }
   const reach = r + s.w / 2;
   if (xy.length === 2) return Math.hypot(x - xy[0], y - xy[1]) <= reach;
   for (let i = 2; i < xy.length; i += 2) if (segDist(x, y, xy[i - 2], xy[i - 1], xy[i], xy[i + 1]) <= reach) return true;

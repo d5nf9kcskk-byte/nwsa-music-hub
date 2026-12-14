@@ -630,13 +630,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** The stroke being drawn, on its own canvas: only it is drawn again as it grows. */
   /** Where the stamp in a gesture sits now: under the pointer, less where it was taken hold of. */
-  const putAt = (g: Ink) => [g.xy[g.xy.length - 2] - (g.put?.grab?.dx ?? 0), g.xy[g.xy.length - 1] - (g.put?.grab?.dy ?? 0)];
+  /** ...held to the part of the page it is on: a stamp taken by its edge cannot be left off the page, or under the other half of a half turn. */
+  const putAt = (g: Ink) => {
+    const d = g.put?.grab, n = g.xy.length, { width, height } = g.on.size;
+    return [Math.min(Math.max(g.xy[n - 2] - (d?.dx ?? 0), 0), width), Math.min(Math.max(g.xy[n - 1] - (d?.dy ?? 0), g.on.y0 * height), g.on.y1 * height)];
+  };
+  /** What the gesture is doing was settled when it began (`put`, `rub`): a tool picked with another pointer meanwhile changes nothing. */
   const paintLive = (g: Ink) => {
     const c = wiped(liveRef.current);
-    if (!c || g.rub || tool === 'erase') return;
+    if (!c || g.rub) return;
     const was = g.put?.grab?.s;
     if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, 'st', was?.color ?? color, was?.w ?? WIDTH.st, putAt(g), was?.g ?? glyph));
-    else inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, WIDTH[tool], g.xy));
+    else if (tool !== 'erase' && tool !== 'st') inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, WIDTH[tool], g.xy));
   };
   /** A stamp that was being moved is let go without a move: it shows where it was. */
   const dropLift = (g: Gesture | null) => {
@@ -664,7 +669,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g.rub) eraseAt(g, p.x, p.y);
     else if (tool === 'st') {
       // On a stamp already there: take hold of it and move it. Anywhere else: a new one.
-      const hit = strokesOn(ref).reverse().find(h => h.s.tool === 'st' && hitsStroke(h.s, p.x, p.y, ERASER_PX / p.pxPerPt));
+      // A finger gets a little reach; a Pencil must be on it, so one can be put down right beside another.
+      const hit = strokesOn(ref).reverse().find(h => h.s.tool === 'st' && hitsStroke(h.s, p.x, p.y, e.pointerType === 'touch' ? ERASER_PX / p.pxPerPt : 0));
       const c = hit && decodePts(hit.s.pts);
       g.put = hit && c ? { grab: { ...hit, dx: p.x - c[0], dy: p.y - c[1] } } : {};
       if (hit) { lifted.current = hit.id; paintInk(); }
@@ -686,15 +692,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** The stroke is done: thinned and kept. A stamp is put down: a new one kept, or a moved one's place written. */
   const commit = (g: Ink) => {
-    if (g.rub || tool === 'erase') return;
+    if (g.rub) return;
     const ref = g.on.ref;
     const now = stamp();
-    if (!g.put) { keepMark(g.on, makeStroke(tool, color, g.xy, now), now); return; }
+    if (!g.put) { if (tool !== 'erase' && tool !== 'st') keepMark(g.on, makeStroke(tool, color, g.xy, now), now); return; }
     const [x, y] = putAt(g);
     const d = g.put.grab;
     if (!d) { keepMark(g.on, makeStamp(glyph, color, x, y, now), now); return; }
-    const pts = encodePts([x, y]);
-    if (pts === d.s.pts) { paintInk(); return; }
+    const pts = encodePts([x, y]), was = decodePts(d.s.pts);
+    // A touch on a stamp that barely moved it is not a move: it stays put, and Undo keeps its step.
+    if (pts === d.s.pts || Math.hypot(x - was[0], y - was[1]) < MOVED_PX / 2 / g.pxPerPt) { paintInk(); return; }
     // Where it now is, at once (the kept ink was drawn without it while it was held).
     if (inkRef.current) inRegion(inkRef.current, g.on, ctx => drawStroke(ctx, 'st', d.s.color, d.s.w, [x, y], d.s.g));
     send(ref, d.spill, { [d.id]: { pts } });
@@ -712,11 +719,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Where a Pencil is used a finger does not write, from the tray either: its tap still picks the stamp.
     if (e.pointerType === 'touch' && pencil) return;
     trayDrag.current = g;
+    if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
   };
   const trayMove = (e: ReactPointerEvent) => {
     const g = trayDrag.current;
     if (!g) return;
+    // The hand that holds the Pencil is still a palm while the Pencil carries a stamp.
+    if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     const p = trayPoint(e), c = wiped(liveRef.current);
     if (p && c) inRegion(c, p.on, ctx => drawStroke(ctx, 'st', color, WIDTH.st, [p.x, p.y], g));
   };
@@ -724,6 +734,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const g = trayDrag.current;
     if (!g) return;
     trayDrag.current = null;
+    if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     wiped(liveRef.current);
     const p = e.type === 'pointerup' ? trayPoint(e) : null;
     const now = stamp();
@@ -734,6 +745,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const pen = e.pointerType === 'pen';
     // Button 5 is a pen's eraser end.
     if ((e.button !== 0 && !(pen && e.button === 5)) || !doc) return;
+    // A second pointer on the page while a stamp is carried out of the tray: the stamp is dropped, and this touch does nothing.
+    if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); return; }
     if (pen) lastPen.current = e.timeStamp;
     const was = gesture.current;
     // Concert mode: one finger at a time, and a finger only ever turns. The Pencil still writes.

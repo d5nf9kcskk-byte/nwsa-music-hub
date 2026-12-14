@@ -611,7 +611,7 @@
   .dir-app.dir-member, .dir-member .dir-content { height: auto; overflow: visible; }
   .dir-member:has(> .dir-part-reader) > :not(.dir-part-reader) { display: none; }
   .dir-part-reader { position: static; }
-  .dir-part-reader > :not(:has(canvas)), .dir-part-reader button { display: none; }
+  .dir-part-reader > :not(:has(canvas)), .dir-part-reader > .dir-part-reader-foot, .dir-part-reader button { display: none; }
 }
 
 /* Spring tokens (W3c, Grant's yes 2026-12-08). Values only: nothing reads

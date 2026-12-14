@@ -153,6 +153,8 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   }
   check(hitsStroke(mf, 105, 203, 0) && hitsStroke(mf, 100 + WIDTH.st, 200, WIDTH.st) && !hitsStroke(mf, 100 + WIDTH.st, 200, 0) && !hitsStroke(mf, 100, 200 + WIDTH.st, 0),
     'a touch on a stamp finds it (to move or erase it), and one beside it does not');
+  const dot = makeStamp('stac', 'k', 100, 200, 1);
+  check(hitsStroke(dot, 104, 203, 0) && !hitsStroke(dot, 109, 200, 0) && hitsStroke(mf, 109, 200, 0), 'a sign takes less room than a dynamic, so one can sit close beside another');
   // Place, move, erase, on one device.
   const placed = applyPatch(undefined, { s1: mf });
   const moved = applyPatch(placed, { s1: { pts: encodePts([300, 50]) } });

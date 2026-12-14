@@ -719,7 +719,7 @@ check(/\['st', 'Stamps', StampIcon\]/.test(reader)
   && /\.dir-part-reader-tray \{ position: absolute; bottom: calc\(100% \+ 6px\);/.test(css)
   && /\.dir-part-reader-tray > button \{ min-width: 44px; min-height: 44px;[^}]*touch-action: none; \}/.test(css),
   'one Stamps button opens a tray of all eleven, floating over the foot of the page so the page does not move');
-check(/const hit = strokesOn\(ref\)\.reverse\(\)\.find\(h => h\.s\.tool === 'st' && hitsStroke\(h\.s, p\.x, p\.y, ERASER_PX \/ p\.pxPerPt\)\);/.test(reader)
+check(/const hit = strokesOn\(ref\)\.reverse\(\)\.find\(h => h\.s\.tool === 'st' && hitsStroke\(h\.s, p\.x, p\.y, e\.pointerType === 'touch' \? ERASER_PX \/ p\.pxPerPt : 0\)\);/.test(reader)
   && /g\.put = hit && c \? \{ grab: \{ \.\.\.hit, dx: p\.x - c\[0\], dy: p\.y - c\[1\] \} \} : \{\};/.test(reader)
   && /if \(!d\) \{ keepMark\(g\.on, makeStamp\(glyph, color, x, y, now\), now\); return; \}/.test(reader)
   && /send\(ref, d\.spill, \{ \[d\.id\]: \{ pts \} \}\);\s*remember\(\[\{ path: ref\.path, page: ref\.page, spill: d\.spill, patch: \{ \[d\.id\]: \{ pts: d\.s\.pts \} \}, redo: \{ \[d\.id\]: \{ pts \} \} \}\]\);/.test(reader)
@@ -733,8 +733,14 @@ check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.poi
   && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader)
   && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) keepMark\(p\.on, makeStamp\(g, color, p\.x, p\.y, now\), now\);/.test(reader),
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
+check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{ if \(tool !== 'erase' && tool !== 'st'\) keepMark\(g\.on, makeStroke\(tool, color, g\.xy, now\), now\); return; \}/.test(reader)
+  && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); return; \}/.test(reader)
+  && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), g\.on\.y0 \* height\), g\.on\.y1 \* height\)/.test(reader)
+  && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
+  'a tool picked mid-gesture changes nothing in hand; a touch that barely moves a stamp leaves it; a moved stamp stays on its part of the page; a second pointer drops a stamp carried out of the tray');
+check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > \.dir-part-reader-foot, \.dir-part-reader button \{ display: none; \}/.test(css), 'the foot (and the tray in it) never prints');
 check(/setTool\(t => \(t === 'hi' \? 'hi' : 'pen'\)\);/.test(reader), 'concert mode puts the stamps and the eraser away: the Pencil writes with the pen or the highlighter');
-check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /if \(g\.rub \|\| tool === 'erase'\) return;/.test(reader),
+check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /const commit = \(g: Ink\) => \{\s*if \(g\.rub\) return;/.test(reader),
   'the eraser end or eraser button of an Android or Windows pen rubs out, whatever tool is picked');
 check(/const k = Math\.min\(1, Math\.sqrt\(\(window\.innerWidth \* window\.innerHeight \* dpr \* dpr\) \/ Math\.max\(1, base\.width \* base\.height\)\)\);/.test(reader),
   'each ink canvas holds at most about a screenful of pixels, however far the page is zoomed');
