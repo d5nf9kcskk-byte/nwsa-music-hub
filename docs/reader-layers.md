@@ -1,0 +1,137 @@
+# Shared layers on parts (#reader-layers, personnel orgs)
+
+Phase 2 of the reader plan. Phase 1 (`docs/reader-markings.md`) gave each
+player private marks on their own parts. This adds two layers that other
+people see, and a per-part settings doc. AISO only. The school's build and
+rules do not change. Nothing in Phase 1's data is moved or rewritten.
+
+## The three layers
+
+| Layer | Who writes | Who sees | Colour and second cue |
+|---|---|---|---|
+| **Orchestra** | Owner, Admin, Librarian | everyone who opens that part | green, a small square by each mark |
+| **Section** | the section's principal on a called concert, for a part they hold; the concertmaster, for every string book on their calls | everyone who opens that part | purple, a small triangle by each mark |
+| **Mine** | the player (Phase 1, unchanged) | only the player | the three pen colours |
+
+- A layer belongs to **one part file** (its Storage path), not to a piece or a
+  concert. A conductor's marks on a score never appear on the parts: the
+  files differ and a PDF holds no bar data. A correction or a cut is drawn on
+  each part's Orchestra layer.
+- **Draw order**, bottom to top: white-out of every layer, Orchestra,
+  Section, Mine. A player's own marks are never hidden by a shared one.
+- Each layer has a **visible switch** in the reader's foot (its shape, 44
+  points, shown only when that layer has marks on this part). Off hides it on
+  this part for this player; it is remembered (the settings doc below).
+- A shared mark is drawn in its layer's colour whatever pen made it, with the
+  layer's shape beside it, so colour is never the only cue.
+- A player's eraser, Undo and "Clear this page" touch only the layer they are
+  writing on. Nobody erases another writer's marks.
+
+## Published, not live
+
+A writer picks **Write on: Section** (or Orchestra) in the tool strip and
+draws. That is a **draft**: it is stored in the writer's own private marks
+space and nobody else sees it. **Send to section** (or **Send to
+orchestra**) publishes: every page that differs is replaced in the shared
+layer, and one line is added to the layer's log (who, when, which pages, an
+optional typed note). Until the next Send, later edits stay a draft.
+
+Readers get a **Changes** button with a count of sends they have not looked
+at. It lists who, when, which pages (tap one to go there) and the note. A
+published change is read when the part opens and when it arrives; **in
+concert mode the page on screen is never repainted** by one (it shows from
+the next page turn). No notices, no pulsing marks, nothing over the music.
+
+Two writers on one layer (two librarians; the concertmaster and a section
+principal) each publish their own docs. Neither overwrites the other, and
+both draw.
+
+## Where it lives
+
+```
+partLayers/{partKey}                          written only by the server
+  { path, writers: { [personnelId]: <until, a timestamp> } }
+partLayers/{partKey}/pages/{kind}{page}_{writer}
+  { kind: 'o'|'s', by, page, sha256, strokes, name?, path?, at }   a published page
+  { kind, by, page: 0, name, sends: [{ at, pages, note }] }        that writer's log
+markings/{ownerId}/parts/{draftKey}/pages/{page}                   a draft (Phase 1's shape and rules)
+markings/{ownerId}/parts/{partKey}                                 the player's settings for one part
+  { path, prefs: { ... } }
+```
+
+- `partKey` is Phase 1's: 40 hex of the sha256 of the part's Storage path. A
+  replaced file keeps its path, so **every layer is carried forward by page**.
+- `draftKey` is the same hash over `<path>#o` or `<path>#s`. A draft is an
+  ordinary private marks space, so it needs no new rule, syncs and works with
+  no signal exactly as private marks do, and is never readable by anyone else.
+- `writer` (`by`) is a player's `personnelId`, or `staff:<uid>` for staff.
+  The doc id is built from the doc's own `kind`, `page` and `by`, and the
+  rules check that, so a writer can only ever write docs that carry their id.
+- A published page holds only live strokes (no tombstones), at most 1,500 and
+  under Firestore's 1 MiB; a Send replaces the doc whole.
+- The log keeps the last 30 sends.
+
+## Rules (AISO's generated file only, by `scripts/gate-rules.mjs`)
+
+- **Read** `partLayers/**`: any honoured sign-in (an active player, or
+  staff). Shared layers are not private: a player can read the shared layers
+  of a part they do not hold, if they know its path. They hold bowings and
+  corrections, nothing personal.
+- **Write an Orchestra page**: `by` is `staff:<own uid>` and the entry's
+  roles include owner, director (Admin) or librarian. Not Personnel.
+- **Write a Section page**: `by` is the caller's own `personnelId`
+  (`isMemberOf`) and `partLayers/{partKey}.writers[by]` is later than now.
+- **The writers list** is filled by the `memberPart` function, never by a
+  client: asked for a grant on a part, it checks with the same code that
+  serves the part (`partAllowed`) that the caller holds it on a called
+  concert and is that concert's principal for their section, or is the
+  concertmaster, and writes `writers[personnelId] = <the last such call, plus
+  two days>`. So write permission follows the seat, ends by itself after the
+  concert, and the rules stay one `get()`.
+- No client delete. No client writes `partLayers/{partKey}` itself.
+- **Settings doc** `markings/{owner}/parts/{partKey}`: the owner only
+  (Phase 1's `markOwner`), keys `path` and `prefs` (a map of at most 20
+  entries).
+- What the rules do not check: the inside of `strokes`, `sends` and `prefs`
+  (rules cannot loop). The reader skips what it cannot parse and prints
+  names and notes as text, cut to length.
+
+Proved in `scripts/layers.emulator-check.mjs`; the rules change gets the
+dry-run compile against `aisymphony-hub` (the `rules-compile` job) and an
+independent security review before it merges.
+
+## Privacy wording
+
+"The Hub never shows your own marks to another player." Never "hidden from
+admins": the orchestra owns its database, and whoever runs the Hub decides
+who signs in as whom (`docs/reader-markings.md`, Rules).
+
+## Settings per player per part
+
+`prefs` in the settings doc, the same on every device: which shared layers
+are hidden, the last send looked at, margin trim, landscape fit, remembered
+zoom, the contrast boost, bookmarks. Written with a merge; read through a
+parser that ignores anything it does not know.
+
+## What the Hub already holds (checked 2026-12-13), and what that changes
+
+| Asked | Found | Effect |
+|---|---|---|
+| Principal flag | `concertPersonnel/{eventId}.principals` (per concert, #section-principal); `personnel.concertmaster` (standing, #concertmaster, PR 350, already serves every string book "for bowing") | Section writers come from both. `personnel.sectionLeader` is not used: nothing shows it to a player. |
+| Paper-player flag | none | No paper list. Any player prints their own marked part. Batch printing waits, as planned. |
+| How subs sign in | as every player (status `SubList`) | No guest link needed. Subs get the layers like anyone. |
+| Rehearsal order | `events/{id}.pieceIds`, in order | "Open my part" already opens a rehearsal's parts in that order (Phase 1). Nothing to build. |
+| Record of part downloads | none on the server; `activityLog` `part.open` is Owner-only and names no path | `memberPart` will record a fetch itself (Admin SDK). No player write is widened. |
+| Work and part identity | `repertoire/{pieceId}.memberParts[]` `{ label, role, path, sha256 }`; marks carry `path` | Enough. Layers key on the path. |
+| Rights flag | `repertoire/{pieceId}.partsLicence.status`; the ingest refuses rental and non-commercial sets | No hire part is ever posted, so there is nothing to block yet. |
+
+A player's client cannot see who else holds a part (by design, #parts-guard),
+so "everyone holding that part" is reached by keying the layer to the part
+file, not by a list of readers.
+
+## Not built
+
+A desk layer; live notices or pulsing marks; a history screen; automatic
+page-difference detection on a replaced part; any promise that a conductor's
+marks on a score appear on parts; batch printing for a section; anything for
+hire-flagged works.
