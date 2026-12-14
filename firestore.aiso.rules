@@ -496,6 +496,11 @@ service cloud.firestore {
     // Public projection of the roster: name, preferredName, instrument,
     // section, ensembleIds, status, grade — nothing else. Written in the same
     // batch as the source doc by staff clients.
+    // Old (name / school-ID) student doc id → its new random id (#student-ids),
+    // written only by scripts/migrate-student-doc-ids.mjs. Public so the feed
+    // generator can serve "this calendar moved" at the old feed name; it says
+    // nothing studentsPublic did not already (name and id were both public).
+    match /studentIdMoves/{doc} { allow read: if signedIn(); allow write: if false; }
     match /studentsPublic/{doc} {
       allow read: if signedIn();
       allow create, update: if isStaff()

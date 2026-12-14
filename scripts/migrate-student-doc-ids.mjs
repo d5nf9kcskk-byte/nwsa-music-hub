@@ -1,200 +1,222 @@
 #!/usr/bin/env node
 /**
- * migrate-student-doc-ids.mjs (#privacy)
+ * migrate-student-doc-ids.mjs (#privacy, #student-ids)
  *
- * One-time repair for the 2026–27 roster import, which created student docs
- * whose doc ID was the school-issued 7-digit Student ID. Doc IDs are
- * effectively public — the world-readable `studentsPublic` mirror shares IDs
- * with `students`, and they appear in public URLs (/student/<id>) and static
- * feed filenames (feeds/student-<id>.ics) — and the school ID was never on
- * the approved public field list. This script re-keys every such student to
- * a random Firestore ID and keeps the school ID as a staff-only `schoolId`
- * field on the `students` doc.
+ * Re-keys every student whose doc ID is NOT a random Firestore auto-ID to a
+ * fresh random ID. Doc IDs are effectively public (studentsPublic, the
+ * /student/<id> URL, feeds/student-<id>.ics), so an ID must say nothing about
+ * the student. Two generations of bad IDs exist:
+ *   - Aug 2026: the school-issued 7-digit Student ID (kept as `schoolId`);
+ *   - June 2026: name slugs `surname-firstname-initial` from the first loader,
+ *     which made a student's feed URL guessable from their name.
+ * Both are "not an auto-ID", which is the one test (`isAutoStudentId`).
  *
- * Per student whose doc ID is 7 digits:
+ * Per student to move:
  *   1. stamp `migratedTo: <newId>` on the old students doc (resume marker);
- *   2. create students/<newId> (+ `schoolId`), studentsPublic/<newId>
- *      (public projection), and copy contacts/<oldId> → contacts/<newId>;
- *   3. rewrite every reference to the old ID:
- *        `studentId` field   — rosterOverrides (and its rosterOverridesPublic
- *                              mirror), attendance, progressNotes,
- *                              assignmentResults, assignmentSubmissions,
- *                              plannedAbsences, lessons
- *        `studentIds` array  — events, assignments
- *        nested seat refs    — seatingCharts sections[].seats[].studentId
+ *   2. create students/<newId>, studentsPublic/<newId>, contacts/<newId>, and
+ *      studentIdMoves/<oldId> = { newId, movedAt } (world-readable: the feed
+ *      generator serves a "this calendar moved" notice at the old feed name
+ *      for MOVE_GRACE_DAYS, so no family's subscription dies silently);
+ *   3. rewrite EVERY reference, in every top-level collection, generically:
+ *        - any string value equal to an old ID (fields, arrays, nested maps);
+ *        - any map key or doc ID holding an old ID as a `_` or `|` segment
+ *          (gradeMarks, submissionReceiptsPublic, schoolDayTardies,
+ *          concertCheckins, tripArrivals, lessonLogSheets keys, ...);
+ *          a doc ID move is create-new then delete-old.
+ *      Generic on purpose: the Aug repair listed 11 collections by hand and
+ *      nine more appeared after it. A list rots; a scan does not.
  *   4. delete the old students / studentsPublic / contacts docs (last).
  *
- * DRY RUN by default — prints the full plan and touches nothing. Pass
- * `--live` to write. Idempotent: a re-run resumes from the `migratedTo`
- * markers and finished students no longer match.
+ * concertExcusals has no client update rule ("kept as filed"); the Admin SDK
+ * rewrites only its student id and nothing else, which keeps the record as
+ * filed in every way a person can read.
  *
- * Run scripts/backfill-public-projections.mjs (or its workflow) afterwards to
- * converge the mirrors, and the deploy workflow to regenerate ICS feeds under
- * the new IDs. Saved schedules and personal-feed subscriptions made under the
- * old IDs stop resolving — that is the point — and families re-pick once.
+ * DRY RUN by default: prints counts only, never an ID or a name. `--apply`
+ * (or the old `--live`) writes. Idempotent: resumes from `migratedTo`, and a
+ * finished run finds nothing left to move.
+ * `--selfcheck` runs the pure rewrite logic offline.
  *
- * Env: FIREBASE_SERVICE_ACCOUNT_JSON — the service-account key JSON.
- * Usage: node scripts/migrate-student-doc-ids.mjs [--live]
+ * Env: FIREBASE_SERVICE_ACCOUNT_JSON. A dry run without it reads nothing.
+ * Usage: node scripts/migrate-student-doc-ids.mjs [--apply|--selfcheck]
  */
 
-import { initializeApp, cert, getApps } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
+/** A Firestore auto-ID: 20 alphanumerics. Anything else may mean something. */
+export const AUTO_ID_RE = /^[A-Za-z0-9]{20}$/;
+export const isAutoStudentId = (id) => AUTO_ID_RE.test(id);
 
+/** Collections handled by hand (the student docs themselves) or never touched. */
+const SKIP = new Set(['students', 'studentsPublic', 'contacts', 'studentIdMoves']);
+
+/** Replace old IDs appearing as a `_`/`|`-separated segment of a key. */
+export function rewriteKey(key, idMap) {
+  if (idMap.has(key)) return idMap.get(key);
+  if (!/[_|]/.test(key)) return key;
+  return key.split(/([_|])/).map(p => idMap.get(p) ?? p).join('');
+}
+
+/** Deep rewrite. Returns the same object when nothing changed. */
+export function rewriteValue(v, idMap) {
+  if (typeof v === 'string') return idMap.get(v) ?? v;
+  if (Array.isArray(v)) {
+    const out = v.map(x => rewriteValue(x, idMap));
+    return out.some((x, i) => x !== v[i]) ? out : v;
+  }
+  // Only plain maps; Timestamps, refs, GeoPoints pass through untouched.
+  if (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) {
+    let changed = false;
+    const out = {};
+    for (const [k, x] of Object.entries(v)) {
+      const nk = rewriteKey(k, idMap);
+      const nx = rewriteValue(x, idMap);
+      if (nk !== k || nx !== x) changed = true;
+      out[nk] = nx;
+    }
+    return changed ? out : v;
+  }
+  return v;
+}
+
+function selfcheck() {
+  const assert = (c, m) => { if (!c) { console.error('FAIL', m); process.exit(1); } };
+  const auto = 'aB3dE5fG7hI9jK1lM3nO';
+  assert(isAutoStudentId(auto), 'auto id accepted');
+  assert(!isAutoStudentId('doe-jane-q'), 'name slug refused');
+  assert(!isAutoStudentId('1234567'), 'school id refused');
+  const m = new Map([['doe-jane-q', auto]]);
+  assert(rewriteKey('doe-jane-q', m) === auto, 'bare key');
+  assert(rewriteKey('ev1_doe-jane-q_in', m) === `ev1_${auto}_in`, 'composite _ key');
+  assert(rewriteKey('doe-jane-q|2026-27|Fall', m) === `${auto}|2026-27|Fall`, 'sheetKey');
+  assert(rewriteKey('xdoe-jane-q_1', m) === 'xdoe-jane-q_1', 'no partial-segment match');
+  const src = { a: 'doe-jane-q', b: ['x', 'doe-jane-q'], c: { s: [{ studentId: 'doe-jane-q' }] }, d: 'doe-jane-qq', n: 3 };
+  const out = rewriteValue(src, m);
+  assert(out.a === auto && out.b[1] === auto && out.c.s[0].studentId === auto, 'deep rewrite');
+  assert(out.d === 'doe-jane-qq' && out.n === 3, 'leaves others');
+  const same = { x: 'y', z: [1] };
+  assert(rewriteValue(same, m) === same, 'unchanged returns same object');
+  console.log('migrate-student-doc-ids selfcheck OK');
+}
+
+if (process.argv.includes('--selfcheck')) {
+  selfcheck();
+  process.exit(0);
+}
+
+const APPLY = process.argv.includes('--apply') || process.argv.includes('--live');
 const rawSa = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
 if (!rawSa) {
   console.error('FIREBASE_SERVICE_ACCOUNT_JSON is not set — aborting.');
   process.exit(1);
 }
-const LIVE = process.argv.includes('--live');
-
+const { initializeApp, cert, getApps } = await import('firebase-admin/app');
+const { getFirestore } = await import('firebase-admin/firestore');
 const sa = JSON.parse(rawSa);
 if (getApps().length === 0) initializeApp({ credential: cert(sa) });
 const db = getFirestore();
-console.log(`Project: ${sa.project_id} — ${LIVE ? 'LIVE RUN' : 'dry run (pass --live to write)'}`);
-
-const SCHOOL_ID_RE = /^\d{7}$/;
+console.log(`Project: ${sa.project_id} — ${APPLY ? 'APPLY' : 'dry run (pass --apply to write)'}`);
 
 // Keep in sync with src/director/publicMirror.ts.
 const PUBLIC_STUDENT_KEYS = ['name', 'preferredName', 'instrument', 'section', 'ensembleIds', 'status', 'grade'];
-function projectStudent(data) {
-  const out = {};
-  for (const k of PUBLIC_STUDENT_KEYS) if (data[k] !== undefined) out[k] = data[k];
-  return out;
-}
-
-const STUDENT_ID_FIELD = ['rosterOverrides', 'attendance', 'progressNotes', 'assignmentResults', 'assignmentSubmissions', 'plannedAbsences', 'lessons'];
-const STUDENT_IDS_ARRAY = ['events', 'assignments'];
+const projectStudent = (data) => Object.fromEntries(PUBLIC_STUDENT_KEYS.filter(k => data[k] !== undefined).map(k => [k, data[k]]));
 
 const studentsSnap = await db.collection('students').get();
-const toMigrate = studentsSnap.docs.filter(d => SCHOOL_ID_RE.test(d.id));
-
-if (toMigrate.length === 0) {
-  console.log(`No students with school-ID doc IDs (${studentsSnap.size} total) — nothing to do.`);
-  process.exit(0);
-}
-
-// The import padded an empty school ID to '0000000', so several students
-// missing an ID could have collapsed into one doc. Surface it for review.
-if (toMigrate.some(d => d.id === '0000000')) {
-  console.warn('WARNING: students/0000000 exists — rows without a school ID may have overwritten each other during import. Review that doc by hand after migrating.');
-}
-
-// oldId → newId, reusing resume markers from an interrupted run.
+const toMove = studentsSnap.docs.filter(d => !isAutoStudentId(d.id));
+// An interrupted run already wrote the new docs; its markers still map old → new.
 const idMap = new Map();
-for (const d of toMigrate) {
+for (const d of toMove) {
   const prior = d.get('migratedTo');
-  idMap.set(d.id, typeof prior === 'string' && prior ? prior : db.collection('students').doc().id);
+  idMap.set(d.id, typeof prior === 'string' && isAutoStudentId(prior) ? prior : db.collection('students').doc().id);
 }
+// Mirrors and contacts can outlive their students doc after a crash in step 4.
+const pubSnap = await db.collection('studentsPublic').get();
+const strayPublic = pubSnap.docs.filter(d => !isAutoStudentId(d.id) && !idMap.has(d.id)).length;
 
-const counts = {};
-const bump = (name, n = 1) => { counts[name] = (counts[name] ?? 0) + n; };
+const counts = { students: toMove.length, statusActive: 0, statusOther: 0 };
+const bump = (n) => { counts[n] = (counts[n] ?? 0) + 1; };
+for (const d of toMove) (d.get('status') === 'Graduated' || d.get('status') === 'Inactive') ? counts.statusOther++ : counts.statusActive++;
 
 const writer = db.bulkWriter();
 writer.onWriteError(err => {
   if (err.failedAttempts < 5) return true;
-  console.error('write failed', err.documentRef?.path, err.message);
+  console.error('write failed', err.code ?? err.message); // no path: it holds an id
   return false;
 });
 
-// 1. Resume markers first, so a crash mid-run keeps the ID mapping.
-if (LIVE) {
-  for (const d of toMigrate) writer.set(d.ref, { migratedTo: idMap.get(d.id) }, { merge: true });
+// 1. Resume markers first.
+if (APPLY) {
+  for (const d of toMove) writer.set(d.ref, { migratedTo: idMap.get(d.id) }, { merge: true });
   await writer.flush();
 }
 
-// 2. New docs under random IDs.
+// 2. New docs and the public move notice.
 const now = Date.now();
-for (const d of toMigrate) {
+for (const d of toMove) {
   const oldId = d.id;
   const newId = idMap.get(oldId);
   const { migratedTo, ...data } = d.data();
   void migratedTo;
-  const next = { ...data, schoolId: oldId, updatedAt: now, updatedBy: 'migrate-student-doc-ids' };
-  bump('students');
-  if (LIVE) {
+  const next = { ...data, updatedAt: now, updatedBy: 'migrate-student-doc-ids' };
+  if (/^\d{7}$/.test(oldId) && !next.schoolId) next.schoolId = oldId;
+  if (APPLY) {
     writer.set(db.collection('students').doc(newId), next);
     writer.set(db.collection('studentsPublic').doc(newId), projectStudent(next));
+    writer.set(db.collection('studentIdMoves').doc(oldId), { newId, movedAt: now });
   }
 }
-const contactRefs = toMigrate.map(d => db.collection('contacts').doc(d.id));
-const contactSnaps = await db.getAll(...contactRefs);
-for (const c of contactSnaps) {
-  if (!c.exists) continue;
-  bump('contacts');
-  if (LIVE) writer.set(db.collection('contacts').doc(idMap.get(c.id)), c.data());
+if (toMove.length) {
+  const contactSnaps = await db.getAll(...toMove.map(d => db.collection('contacts').doc(d.id)));
+  for (const c of contactSnaps) {
+    if (!c.exists) continue;
+    bump('contacts');
+    if (APPLY) writer.set(db.collection('contacts').doc(idMap.get(c.id)), rewriteValue(c.data(), idMap));
+  }
 }
-if (LIVE) await writer.flush();
+if (APPLY) await writer.flush();
 
-// 3. Rewrite references. Full-collection scans beat per-student queries here:
-// nine reads of small collections instead of hundreds of indexed queries.
-for (const name of STUDENT_ID_FIELD) {
-  const snap = await db.collection(name).get();
-  for (const d of snap.docs) {
-    const newId = idMap.get(d.get('studentId'));
-    if (!newId) continue;
-    bump(name);
-    if (LIVE) {
-      writer.update(d.ref, { studentId: newId });
-      // The overrides mirror shares doc IDs with its source; patch it in the
-      // same pass so public schedules never show a stale student link. The
-      // backfill converges it fully afterwards either way.
-      if (name === 'rosterOverrides') {
-        writer.set(db.collection('rosterOverridesPublic').doc(d.id), { studentId: newId }, { merge: true });
+// 3. Every other reference, in every top-level collection.
+// ponytail: top-level collections only; NWSA keeps no student id in a
+// subcollection today. Add listCollections() per doc if one ever does.
+const moves = []; // [oldRef, newRef, data]
+if (idMap.size) {
+  for (const col of await db.listCollections()) {
+    if (SKIP.has(col.id)) continue;
+    const snap = await col.get();
+    for (const d of snap.docs) {
+      const data = d.data();
+      const nd = rewriteValue(data, idMap);
+      const nid = rewriteKey(d.id, idMap);
+      if (nid !== d.id) {
+        bump(`${col.id} (re-keyed)`);
+        moves.push([d.ref, col.doc(nid), nd]);
+      } else if (nd !== data) {
+        bump(col.id);
+        if (APPLY) writer.set(d.ref, nd);
       }
     }
   }
 }
-
-for (const name of STUDENT_IDS_ARRAY) {
-  const snap = await db.collection(name).get();
-  for (const d of snap.docs) {
-    const ids = d.get('studentIds');
-    if (!Array.isArray(ids) || !ids.some(id => idMap.has(id))) continue;
-    bump(name);
-    if (LIVE) writer.update(d.ref, { studentIds: ids.map(id => idMap.get(id) ?? id) });
-  }
+if (APPLY) {
+  for (const [, ref, data] of moves) writer.set(ref, data);
+  await writer.flush();
+  for (const [ref] of moves) writer.delete(ref);
+  await writer.flush();
 }
 
-{
-  const snap = await db.collection('seatingCharts').get();
-  for (const d of snap.docs) {
-    let changed = false;
-    const sections = (d.get('sections') ?? []).map(sec => ({
-      ...sec,
-      seats: (sec.seats ?? []).map(seat => {
-        const newId = idMap.get(seat.studentId);
-        if (!newId) return seat;
-        changed = true;
-        return { ...seat, studentId: newId };
-      }),
-    }));
-    if (!changed) continue;
-    bump('seatingCharts');
-    if (LIVE) writer.update(d.ref, { sections });
+// 4. Old student docs go last.
+if (APPLY) {
+  for (const d of toMove) {
+    writer.delete(d.ref);
+    writer.delete(db.collection('studentsPublic').doc(d.id));
+    writer.delete(db.collection('contacts').doc(d.id));
   }
-}
-if (LIVE) await writer.flush();
-
-// 4. Old docs go last, once every replacement is in place.
-for (const d of toMigrate) {
-  if (!LIVE) continue;
-  writer.delete(d.ref);
-  writer.delete(db.collection('studentsPublic').doc(d.id));
-  writer.delete(db.collection('contacts').doc(d.id));
 }
 await writer.close();
 
-if (LIVE) {
+// Counts only. An id (old or new) in a public Actions log would map to a name.
+if (APPLY) {
   const after = await db.collection('students').get();
-  const remaining = after.docs.filter(d => SCHOOL_ID_RE.test(d.id)).length;
-  console.log(JSON.stringify({ ok: remaining === 0, migrated: toMigrate.length, remainingSchoolIdDocs: remaining, rewrites: counts }, null, 2));
+  const remaining = after.docs.filter(d => !isAutoStudentId(d.id)).length;
+  console.log(JSON.stringify({ ok: remaining === 0, moved: toMove.length, remainingNonAutoIds: remaining, rewrites: counts }, null, 2));
   if (remaining > 0) process.exit(1);
 } else {
-  // No IDs in the log on purpose — the old-to-new mapping is the secret.
-  console.log(JSON.stringify({
-    dryRun: true,
-    wouldMigrate: toMigrate.length,
-    totalStudents: studentsSnap.size,
-    rewrites: counts,
-  }, null, 2));
+  console.log(JSON.stringify({ dryRun: true, totalStudents: studentsSnap.size, wouldMove: toMove.length, strayPublicDocs: strayPublic, rewrites: counts }, null, 2));
 }
