@@ -257,7 +257,8 @@ jobs:
             --config firebase.aiso.json \
             --only firestore:indexes \
             --project aisymphony-hub \
-            --non-interactive
+            --non-interactive \
+            || echo "::warning title=AISO index exemption NOT deployed::The deploy account may read AISO's indexes but not change them (403 on 13 Dec 2026). It needs the Cloud Datastore Index Admin role on aisymphony-hub. Marks still save without it: the stroke caps (1,000 in the app, 1,500 in the rules) keep a page inside Firestore's index limits. This is a warning, not a failure, so it does not hide a real rules failure above."
 
       - name: Clean up credentials
         if: always()
