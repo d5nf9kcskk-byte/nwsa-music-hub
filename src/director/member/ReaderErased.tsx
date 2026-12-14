@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { GLYPH_NAME, decodePts, drawStroke, type Spill, type Stroke } from './markings';
+import { memo, useEffect, useRef } from 'react';
+import { COLOR_NAME, GLYPH_NAME, decodePts, drawStroke, type Spill, type Stroke } from './markings';
 
 /**
  * Erased marks (#reader-longtail, docs/reader-longtail.md): the player's own
@@ -8,18 +8,22 @@ import { GLYPH_NAME, decodePts, drawStroke, type Spill, type Stroke } from './ma
  * these are the tombstones the marks already keep, and bringing one back is
  * the lifted tombstone, as Undo does it.
  */
-export interface ErasedMark { id: string; s: Stroke; spill: Spill }
+export interface ErasedMark { id: string; s: Stroke; spill: Spill; /** The page it was read from, so it goes back there whatever is in view by then. */ path: string; page: number }
 
 const W = 72, H = 48;
 /** A dot is not blown up to fill the box: at most this many pixels a PDF point. */
 const MAX_SCALE = 3;
+/** The most shown at once: a cleared page can hold two thousand, and each is a canvas (an iPad's canvas memory is small). */
+const SHOWN = 50;
 const TOOL_WORD: Record<Stroke['tool'], string> = { pen: 'Pen', hi: 'Highlighter', st: 'Stamp', tx: 'Text', wo: 'White-out' };
 
-const words = (s: Stroke) => (s.tool === 'tx' ? `Text: ${s.s ?? ''}` : s.tool === 'st' && s.g ? `Stamp: ${GLYPH_NAME[s.g]}` : TOOL_WORD[s.tool]);
+const words = (s: Stroke) => (s.tool === 'tx' ? `Text: ${s.s ?? ''}` : s.tool === 'st' && s.g ? `Stamp: ${GLYPH_NAME[s.g]}` : s.tool === 'wo' ? TOOL_WORD.wo : `${COLOR_NAME[s.color]} ${TOOL_WORD[s.tool].toLowerCase()}`);
+/** What a thumbnail draws: every snapshot of the marks makes new objects, and the same mark is not drawn again. */
+const drawn = (s: Stroke) => [s.tool, s.color, s.w, s.g, s.s, s.pts].join('|');
 const when = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** The mark by itself, fitted to a small box. */
-function Thumb({ s }: { s: Stroke }) {
+const Thumb = memo(function Thumb({ s }: { s: Stroke }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current, ctx = c?.getContext('2d');
@@ -40,20 +44,26 @@ function Thumb({ s }: { s: Stroke }) {
     drawStroke(ctx, s.tool, s.color, s.w, xy, s.g, undefined, s.s);
   }, [s]);
   return <canvas ref={ref} className="dir-reader-erased-thumb" style={{ width: W, height: H }} aria-hidden />;
-}
+}, (a, b) => drawn(a.s) === drawn(b.s));
 
 export default function ReaderErased({ list, onBring }: { list: readonly ErasedMark[]; onBring: (m: ErasedMark) => void }) {
+  const said = useRef<HTMLParagraphElement>(null);
+  // The row goes when its mark comes back: the next row's button takes the focus first, or the line above when none is left.
+  const bring = (m: ErasedMark, li: Element | null) => {
+    ((li?.nextElementSibling ?? li?.previousElementSibling)?.querySelector('button') ?? said.current)?.focus();
+    onBring(m);
+  };
   return (
     <div className="dir-reader-tool">
-      {list.length === 0
-        ? <p>Nothing was erased on this page in the last 30 days.</p>
-        : <p>Marks you erased on this page in the last 30 days, the newest first. Undo takes one away again.</p>}
+      <p ref={said} tabIndex={-1} aria-live="polite">{list.length === 0
+        ? 'Nothing was erased on this page in the last 30 days.'
+        : `Marks you erased on this page in the last 30 days, the newest first${list.length > SHOWN ? ` (the newest ${SHOWN} of ${list.length})` : ''}. Undo takes one away again.`}</p>
       {list.length > 0 && <ul className="dir-reader-erased">
-        {list.map(m => (
+        {list.slice(0, SHOWN).map(m => (
           <li key={m.id}>
             <Thumb s={m.s} />
             <span>{words(m.s)}<small>Erased {when(m.s.x ?? 0)}</small></span>
-            <button type="button" onClick={() => onBring(m)} aria-label={`Bring back: ${words(m.s)}, erased ${when(m.s.x ?? 0)}`}>Bring back</button>
+            <button type="button" onClick={e => bring(m, e.currentTarget.closest('li'))} aria-label={`Bring back: ${words(m.s)}, erased ${when(m.s.x ?? 0)}`}>Bring back</button>
           </li>
         ))}
       </ul>}

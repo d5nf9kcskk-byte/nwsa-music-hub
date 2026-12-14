@@ -456,7 +456,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const pages = ref && store.current.get(ref.path);
     if (!ref || !pages) return [];
     const b = pages.get(pageDocId(ref.page, 'b'))?.strokes;
-    return erasedStrokes(stamp(), pages.get(pageDocId(ref.page))?.strokes, b).map(([id, s]) => ({ id, s, spill: b && id in b ? 'b' : '' }));
+    return erasedStrokes(stamp(), pages.get(pageDocId(ref.page))?.strokes, b).map(([id, s]) => ({ id, s, spill: b && id in b ? 'b' : '', path: ref.path, page: ref.page }));
   };
 
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
@@ -769,8 +769,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     .filter(w => Object.keys(w.patch).length);
   /** An erased mark comes back: its tombstone lifted, as Undo lifts one, and Undo puts it away again. */
   const bringBack = (m: ErasedMark) => {
-    const ref = marks ? pageRef(marks.parts, page) : null;
-    if (!ref) return;
+    // To the page it was listed from, and only while it is still an erased mark there (another device may have brought it back).
+    const span = marks?.parts.find(p => p.path === m.path);
+    const ref: PageRef | null = span ? { path: span.path, sha256: span.sha256, page: m.page } : null;
+    if (!ref || (store.current.get(m.path)?.get(pageDocId(m.page, m.spill))?.strokes?.[m.id] as Stroke | undefined)?.x === undefined) return;
+    // The player's own marks, so their own Undo: not the stack of a layer the pen was last on.
+    if (target !== 'mine') aim('mine');
     send(ref, m.spill, { [m.id]: { x: null } });
     remember([{ path: ref.path, page: ref.page, spill: m.spill, patch: { [m.id]: { x: stamp() } } }]);
   };
