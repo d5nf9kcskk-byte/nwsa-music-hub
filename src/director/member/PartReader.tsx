@@ -3,6 +3,7 @@ import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eras
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { registerOverlayClose } from '../../shared/overlayBack';
 import { detectPlatform } from '../../public/platform';
 import {
   COLOR_NAME, INK, SPILLS, WIDTH, drawStroke, decodePts, hitsStroke, liveStrokes, madeOnOlderCopy, makeStroke, markKey, newStrokeId, pageDocId, pageRef,
@@ -158,9 +159,13 @@ const keep = (k: string, on: boolean) => { try { if (on) localStorage.setItem(k,
 /** The time a stroke is made or erased. Only pointer and click handlers ask. */
 const stamp = () => Date.now();
 /** Concert mode (#concert-mode): a pedal's second press inside this long is the same press. */
-const PEDAL_MS = 400;
+const PEDAL_MS = 250;
 /** ...and leaving takes a press held this long, so nothing on stage does it by accident. */
 const LEAVE_HOLD_MS = 1000;
+/** ...and a key with no key-up for this long is no longer taken as still held (a lost key-up must not kill the pedal). */
+const KEY_HELD_MS = 1000;
+/** ...and the header's buttons come back this long after the hold is let go, so the lift's own click presses none of them. */
+const LEAVE_SWAP_MS = 350;
 /** ...and a tap left of this share of the page goes back; anywhere else goes on. */
 const BACK_ZONE = 0.35;
 /** Marking has no mode to leave: the tools put themselves away this long after the last mark or tool press. */
@@ -227,7 +232,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Concert mode: only page turns work. No marks, no zoom, no buttons but the way out.
   const [concert, setConcert] = useState(false);
   const lastPedal = useRef(-Infinity);
+  /** Each pedal key that is down, and when it last said so. */
+  const keysDown = useRef(new Map<string, number>());
+  /** When the hold on "Hold to leave" began; 0 while nothing holds it. */
   const leaving = useRef(0);
+  const leaveTimer = useRef(0);
   const [halfTurns, setHalfTurns] = useState(() => kept(HALF_KEY));
   const [half, setHalf] = useState(false);
   /** The page's size at scale 1 once drawn, the zoom shown this moment
@@ -242,7 +251,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const lastUp = useRef(-Infinity);
   const pages = doc?.numPages ?? 0;
   // Escape and Back close and Tab stays inside. Close takes focus, once.
-  const panel = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  // In concert mode neither Escape nor the browser's Back (an edge swipe on an
+  // iPad) closes the part. Back has by then used up the history entry that
+  // catches it; a register-and-unregister makes overlayBack push it again.
+  const panel = useModalA11y<HTMLDivElement>(concert ? () => { registerOverlayClose(() => {})(); } : onClose, true, { closeOnBack: true });
   useEffect(() => { closeRef.current?.focus(); }, []);
   // On close the hook returns focus to whatever had it when the reader
   // opened, and after a tap on an iPhone that is <body> (a tap does not focus
@@ -439,17 +451,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Off every button: a pedal that sends Space or Enter must press nothing.
     panel.current?.focus();
   };
-  useEffect(() => () => window.clearTimeout(leaving.current), []);
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (concert) {
-      // Every key a pedal sends turns, and nothing else does anything (Escape
-      // still closes the part). One press is one page: a held pedal repeats
-      // the key, and a bounce sends it twice.
+      // Every key a pedal sends turns, and nothing else does anything. One
+      // press is one page: a held pedal repeats the key (flagged as a repeat
+      // or not: the key is still down), and a bounce sends it twice.
       const by = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key) ? -1 : 0;
       if (!by) return;
       e.preventDefault();
-      if (e.repeat || e.timeStamp - lastPedal.current < PEDAL_MS) return;
+      const held = e.timeStamp - (keysDown.current.get(e.key) ?? -Infinity) < KEY_HELD_MS;
+      keysDown.current.set(e.key, e.timeStamp);
+      if (e.repeat || held || e.timeStamp - lastPedal.current < PEDAL_MS) return;
       lastPedal.current = e.timeStamp;
       step(by);
       return;
@@ -460,15 +474,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
     if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
-    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); step(1); }
-    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); step(-1); }
+    // Up and Down too: some pedals send those (the stage check counts them).
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); step(1); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); step(-1); }
     else if (e.key === 'Home') { e.preventDefault(); turnTo(1); }
     else if (e.key === 'End') { e.preventDefault(); turnTo(pages); }
   });
   useEffect(() => {
     const listen = (e: KeyboardEvent) => onKey(e);
+    const lifted = (e: KeyboardEvent) => { keysDown.current.delete(e.key); };
     window.addEventListener('keydown', listen);
-    return () => window.removeEventListener('keydown', listen);
+    window.addEventListener('keyup', lifted);
+    return () => { window.removeEventListener('keydown', listen); window.removeEventListener('keyup', lifted); };
   }, []);
 
   // Draw the page on screen at the current zoom, off screen first, so a turn
@@ -742,7 +759,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       turn(dx < 0 ? 1 : -1, 'top');
       return;
     }
-    if (g.moved) return;
+    // In concert mode a tap that slid a little is still a tap.
+    if (g.moved && !concert) return;
     // A tap on the left or right third turns, while not zoomed. Read here, by
     // where it lands: under the page's hold the click may not reach the side
     // buttons, which stay for the keyboard and screen readers (`press`).
@@ -788,9 +806,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {/* Under 480px these keep their icons and names only for screen readers. */}
         {/* Concert mode leaves only this: held down, never tapped (a click does
             nothing, so no pedal key and no stray touch leaves the page). */}
-        {concert && <button className="dir-tool-btn" style={action} aria-label="Concert mode is on. Hold to leave it. Escape closes the part."
-          onPointerDown={() => { leaving.current = window.setTimeout(() => setConcert(false), LEAVE_HOLD_MS); }}
-          onPointerUp={() => window.clearTimeout(leaving.current)} onPointerLeave={() => window.clearTimeout(leaving.current)} onPointerCancel={() => window.clearTimeout(leaving.current)}>
+        {concert && <button className="dir-tool-btn" style={{ ...action, touchAction: 'none' }} aria-label="Concert mode is on. Hold for a second, then let go, to leave it."
+          onPointerDown={e => { leaving.current = e.timeStamp; }}
+          onPointerUp={e => {
+            const held = leaving.current > 0 && e.timeStamp - leaving.current >= LEAVE_HOLD_MS;
+            leaving.current = 0;
+            if (held) leaveTimer.current = window.setTimeout(() => setConcert(false), LEAVE_SWAP_MS);
+          }}
+          onPointerLeave={() => { leaving.current = 0; }} onPointerCancel={() => { leaving.current = 0; }}>
           <Lock size={18} aria-hidden /> Hold to leave
         </button>}
         {!concert && doc && <button className="dir-tool-btn" style={action} onClick={enterConcert} aria-label="Concert mode: only page turns work" title="Concert mode: only page turns work">

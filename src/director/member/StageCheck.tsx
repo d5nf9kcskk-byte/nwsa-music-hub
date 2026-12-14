@@ -11,7 +11,8 @@ import { useModalA11y } from '../../shared/useModalA11y';
  *
  * It writes nothing and asks the Hub nothing: it works with no signal.
  */
-const FORWARD = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'];
+// The keys the reader turns on, in and out of concert mode.
+const FORWARD = ['ArrowRight', 'ArrowDown', 'PageDown', ' '];
 const BACK = ['ArrowLeft', 'ArrowUp', 'PageUp'];
 
 type Battery = { level: number; charging: boolean };
@@ -52,8 +53,8 @@ export default function StageCheck({ stored, total, onClose }: {
     const listen = (e: KeyboardEvent) => {
       const forward = FORWARD.includes(e.key), back = BACK.includes(e.key);
       if (!forward && !back) return;
-      // Space or Enter on the Close button is that button, not the pedal.
-      if (forward && e.target instanceof Element && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
+      // Space on the Close button is that button, not the pedal.
+      if (e.key === ' ' && e.target instanceof Element && e.target.closest('button')) return;
       e.preventDefault();
       setPedal(p => ({ forward: p.forward || forward, back: p.back || back }));
     };

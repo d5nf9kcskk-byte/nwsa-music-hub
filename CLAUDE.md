@@ -1676,9 +1676,10 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   at a time, never in the Musician view or with data saving on, and a kept
   part's chip reads "On this device". **Concert mode** (#concert-mode, the
   reader's Concert button): only page turns work, nothing writes, zooms or
-  asks; one pedal press is one page (`e.repeat` and `PEDAL_MS`); leaving is
-  a press HELD for `LEAVE_HOLD_MS`, never a click, so no pedal key leaves
-  it. Do not add a banner, prompt or button to the reader that shows in
+  asks; one pedal press is one page (`e.repeat`, the key still being down,
+  and `PEDAL_MS`); leaving is a press HELD for `LEAVE_HOLD_MS`, never a
+  click, so no pedal key leaves it, and neither Escape nor Back closes the
+  part while it is on. Do not add a banner, prompt or button to the reader that shows in
   concert mode. **Stage check** (#stage-check, `member/StageCheck.tsx`,
   lazy, from the concert-day card): parts on this device, screen lock,
   pedal both ways, battery where the browser tells, Do Not Disturb as a

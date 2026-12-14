@@ -104,9 +104,15 @@ function ReaderUnavailable({ title, onClose }: { title: string; onClose: () => v
   );
 }
 
+function StageCheckGone({ onClose }: { stored: number; total: number; onClose: () => void }) {
+  useEffect(onClose, [onClose]);
+  return <></>;
+}
+
 const PartReader = lazy(() => import('./PartReader').catch(() => ({ default: ReaderUnavailable })));
 // Opened only on a concert day, from the stage card (#stage-check).
-const StageCheck = lazy(() => import('./StageCheck'));
+// If its file will not load (no signal, an update mid-way) it closes itself: never the crash screen.
+const StageCheck = lazy(() => import('./StageCheck').catch(() => ({ default: StageCheckGone })));
 
 /** `opener`: the part's button, which takes focus back when the reader closes.
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256

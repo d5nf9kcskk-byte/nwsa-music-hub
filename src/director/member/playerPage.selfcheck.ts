@@ -600,7 +600,7 @@ check(/<button ref=\{closeRef\} data-autofocus /.test(reader),
   'the reader\'s close button carries data-autofocus (focus lands once the reader shows)');
 // A dialog: Back and Escape close it, Tab stays in it, focus returns; Close
 // takes focus ONCE (not on every page turn); the page behind is inert.
-check(/useModalA11y<HTMLDivElement>\(onClose, true, \{ closeOnBack: true \}\)/.test(reader) && /<div ref=\{panel\} tabIndex=\{-1\} role="dialog"/.test(reader),
+check(/useModalA11y<HTMLDivElement>\(concert \? [^\n]* : onClose, true, \{ closeOnBack: true \}\)/.test(reader) && /<div ref=\{panel\} tabIndex=\{-1\} role="dialog"/.test(reader),
   'the reader is a dialog through useModalA11y, with Back');
 check(/useEffect\(\(\) => \{ closeRef\.current\?\.focus\(\); \}, \[\]\);/.test(reader) && (reader.match(/closeRef\.current\?\.focus\(\)/g) ?? []).length === 1,
   'Close takes focus once, not on every render');
@@ -658,7 +658,7 @@ check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader
   && /aria-label="Zoom out"/.test(reader) && /aria-label="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in buttons');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
 check(/\{doc && !zoomed && !draw && !concert && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
-check(/if \(\['ArrowRight', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
+check(/if \(\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
 check(/box\.w > box\.h && box\.h < SHORT_AREA \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
@@ -714,17 +714,20 @@ check(/\.dir-part-reader-page > \.dir-part-reader-ink \{[^}]*pointer-events: non
   'the marks are canvases over the page that take no pointer, and only when the reader is told whose marks to keep');
 // Concert mode (#concert-mode): only page turns work, a pedal press is one
 // page held or not, and nothing but a held press leaves it.
-check(/if \(e\.repeat \|\| e\.timeStamp - lastPedal\.current < PEDAL_MS\) return;\s*lastPedal\.current = e\.timeStamp;\s*step\(by\);/.test(reader)
+check(/const held = e\.timeStamp - \(keysDown\.current\.get\(e\.key\) \?\? -Infinity\) < KEY_HELD_MS;\s*keysDown\.current\.set\(e\.key, e\.timeStamp\);\s*if \(e\.repeat \|\| held \|\| e\.timeStamp - lastPedal\.current < PEDAL_MS\) return;\s*lastPedal\.current = e\.timeStamp;\s*step\(by\);/.test(reader)
+  && /const lifted = \(e: KeyboardEvent\) => \{ keysDown\.current\.delete\(e\.key\); \};/.test(reader)
   && /\['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'\]\.includes\(e\.key\) \? 1 : \['ArrowLeft', 'ArrowUp', 'PageUp'\]\.includes\(e\.key\) \? -1 : 0;/.test(reader),
-  'in concert mode one pedal press is one page: a held key and a second press inside the window do nothing');
+  'in concert mode one pedal press is one page: a key still down (flagged as a repeat or not) and a second press inside the window do nothing');
 check(/if \(concert && !e\.isPrimary\) return;/.test(reader) && /if \(marks && ready && !concert && \(pen \|\| /.test(reader)
-  && /concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\)/.test(reader) && /\{doc && !zoomed && !draw && !concert && <>/.test(reader),
+  && /concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\)/.test(reader) && /\{doc && !zoomed && !draw && !concert && <>/.test(reader)
+  && /if \(g\.moved && !concert\) return;/.test(reader),
   'in concert mode nothing writes or pinches, and a tap anywhere turns: a wide strip on the left goes back, the rest goes on');
-check(/onPointerDown=\{\(\) => \{ leaving\.current = window\.setTimeout\(\(\) => setConcert\(false\), LEAVE_HOLD_MS\); \}\}/.test(reader)
+check(/const held = leaving\.current > 0 && e\.timeStamp - leaving\.current >= LEAVE_HOLD_MS;\s*leaving\.current = 0;\s*if \(held\) leaveTimer\.current = window\.setTimeout\(\(\) => setConcert\(false\), LEAVE_SWAP_MS\);/.test(reader)
+  && /useModalA11y<HTMLDivElement>\(concert \? \(\) => \{ registerOverlayClose\(\(\) => \{\}\)\(\); \} : onClose, true, \{ closeOnBack: true \}\)/.test(reader)
   && !/\{concert && <button[^>]*onClick/.test(reader) && /panel\.current\?\.focus\(\);/.test(reader)
   && /\{!concert && <button ref=\{closeRef\}/.test(reader) && /\{!concert && note && /.test(reader) && /\{!concert && inkNote && /.test(reader)
   && /\{!concert && older\.map/.test(reader) && /\{!concert && hint && /.test(reader),
-  'concert mode shows no button but its way out, which only a held press takes, and no note, hint or question');
+  'concert mode shows no button but its way out, which only a held press takes (not Escape, not Back), and no note, hint or question');
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
 check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
   && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget\)/.test(app)
@@ -749,13 +752,14 @@ check(/<header className="dir-header" inert=\{!!reading \|\| checking\}>/.test(a
 // Stage check (#stage-check): from the concert-day card; it tests what it can and only reminds of the rest.
 {
   const sc = readFileSync(new URL('./StageCheck.tsx', import.meta.url), 'utf8');
-  check(/const StageCheck = lazy\(\(\) => import\('\.\/StageCheck'\)\);/.test(app) && /onClick=\{\(\) => setChecking\(true\)\}>Stage check<\/button>/.test(app)
+  check(/const StageCheck = lazy\(\(\) => import\('\.\/StageCheck'\)\.catch\(\(\) => \(\{ default: StageCheckGone \}\)\)\);/.test(app) && /onClick=\{\(\) => setChecking\(true\)\}>Stage check<\/button>/.test(app)
     && /<StageCheck stored=\{stageStored\} total=\{stageParts\.length\} onClose=/.test(app),
     'the concert-day card opens the stage check, loaded only then, with how many of tonight\'s parts this device holds');
   check(/navigator\.wakeLock\.request\('screen'\)\s*\.then\(l => \{ void l\.release\(\)/.test(sc) && /nav\.getBattery\?\.\(\)/.test(sc)
     && /setPedal\(p => \(\{ forward: p\.forward \|\| forward, back: p\.back \|\| back \}\)\)/.test(sc) && /Do Not Disturb/.test(sc) && /Auto-Lock/.test(sc)
-    && !/fetch\(|firebase|setDoc|localStorage/.test(sc) && !/<button data-autofocus/.test(sc),
-    'the stage check tests the screen lock, reads the battery where it can, hears the pedal both ways, reminds of Do Not Disturb and Auto-Lock, and writes nothing');
+    && !/fetch\(|firebase|setDoc|localStorage/.test(sc) && !/<button data-autofocus/.test(sc)
+    && /const FORWARD = \['ArrowRight', 'ArrowDown', 'PageDown', ' '\];/.test(sc) && /\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); step\(1\); \}/.test(reader),
+    'the stage check tests the screen lock, reads the battery where it can, hears the pedal both ways on the keys the reader turns on, reminds of Do Not Disturb and Auto-Lock, and writes nothing');
 }
 // A part coming in says how far it has got ("Opening… 40%"), and the count
 // goes away with the button's "Opening…" when it ends, either way.
