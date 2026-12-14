@@ -629,7 +629,7 @@ check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>
 check(/async function savePart\(f: File\) \{ if \(!\(await sharePart\(f\)\) && !isTouch\(\)\) downloadPart\(f\); \}/.test(reader)
   && (reader.match(/downloadPart\(/g) ?? []).length === 2
   && /const canSave = \(\) => !isTouch\(\) \|\| !!navigator\.canShare\?\.\(\{ files: \[new File\(/.test(reader)
-  && /\{saves && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void savePart/.test(reader),
+  && /\{!concert && saves && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void savePart/.test(reader),
   'a touch screen never downloads a part; with no share sheet it shows no Save at all');
 // pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
 check(/\} finally \{ p\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
@@ -643,7 +643,7 @@ check(/if \(e\.button !== 0 \|\| !doc\) return;/.test(reader)
   'the page holds each pointer, lets it go on lift, cancel or lost hold, and a fresh touch starts afresh');
 // Under that hold a tap's click may not reach the side buttons, so a tap is
 // read by where it lands, and the buttons answer only a key or a screen reader.
-check(/const by = zoomed \? 0 : p\.x < w \/ 3 \? -1 : p\.x > \(w \* 2\) \/ 3 \? 1 : 0;\s*if \(by\) \{ lastTap\.current = null; step\(by\); return; \}/.test(reader)
+check(/const by = zoomed \? 0 : concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\) : p\.x < w \/ 3 \? -1 : p\.x > \(w \* 2\) \/ 3 \? 1 : 0;\s*if \(by\) \{ lastTap\.current = null; step\(by\); return; \}/.test(reader)
   && /const press = \(e: React\.MouseEvent, by: 1 \| -1\) => \{ if \(e\.timeStamp - lastUp\.current > CLICK_AFTER_UP_MS\) step\(by\); \};/.test(reader)
   && /onClick=\{e => press\(e, -1\)\} aria-label="Previous page"/.test(reader) && /onClick=\{e => press\(e, 1\)\} aria-label="Next page"/.test(reader),
   'a tap on a side turns once, read where it lands; the side buttons still turn from a key or a screen reader');
@@ -657,7 +657,7 @@ check(/const scale = fitScale\(base, box\) \* zoom;/.test(reader) && /\}, \[doc,
 check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
   && /aria-label="Zoom out"/.test(reader) && /aria-label="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in buttons');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
-check(/\{doc && !zoomed && !draw && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
+check(/\{doc && !zoomed && !draw && !concert && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
 check(/if \(\['ArrowRight', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
@@ -675,7 +675,7 @@ check(/if \(half\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); 
   'a half turn shows the top of the next page first, then the page; a turn back, a swipe, Home, End or a page number never leaves a half behind');
 // Marks (#reader-markings): the Pencil writes and a finger turns; with no
 // Pencil a finger writes in draw mode; the hand holding the Pencil is ignored.
-check(/if \(marks && ready && \(pen \|\| \(draw && !pencil\)\) && !\(e\.pointerType === 'touch' && !e\.isPrimary\)\) \{/.test(reader)
+check(/if \(marks && ready && !concert && \(pen \|\| \(draw && !pencil\)\) && !\(e\.pointerType === 'touch' && !e\.isPrimary\)\) \{/.test(reader)
   && /if \(pen && !draw\) setDraw\(true\);/.test(reader)
   && /if \(e\.pointerType === 'touch' && \(\(was\?\.kind === 'ink' && !was\.touch\) \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader),
   'an Apple Pencil always writes and turns draw mode on; a finger writes only in draw mode on a device with no Pencil; a palm beside the Pencil does nothing');
@@ -712,6 +712,19 @@ check(/marks here were made on an older copy of this part/.test(reader) && /onCl
   'marks from a replaced copy stay on their page and say so, with Keep and Clear this page');
 check(/\.dir-part-reader-page > \.dir-part-reader-ink \{[^}]*pointer-events: none;[^}]*mix-blend-mode: multiply;/.test(css) && /\{marks && <>\s*<canvas ref=\{inkRef\}/.test(reader),
   'the marks are canvases over the page that take no pointer, and only when the reader is told whose marks to keep');
+// Concert mode (#concert-mode): only page turns work, a pedal press is one
+// page held or not, and nothing but a held press leaves it.
+check(/if \(e\.repeat \|\| e\.timeStamp - lastPedal\.current < PEDAL_MS\) return;\s*lastPedal\.current = e\.timeStamp;\s*step\(by\);/.test(reader)
+  && /\['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'\]\.includes\(e\.key\) \? 1 : \['ArrowLeft', 'ArrowUp', 'PageUp'\]\.includes\(e\.key\) \? -1 : 0;/.test(reader),
+  'in concert mode one pedal press is one page: a held key and a second press inside the window do nothing');
+check(/if \(concert && !e\.isPrimary\) return;/.test(reader) && /if \(marks && ready && !concert && \(pen \|\| /.test(reader)
+  && /concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\)/.test(reader) && /\{doc && !zoomed && !draw && !concert && <>/.test(reader),
+  'in concert mode nothing writes or pinches, and a tap anywhere turns: a wide strip on the left goes back, the rest goes on');
+check(/onPointerDown=\{\(\) => \{ leaving\.current = window\.setTimeout\(\(\) => setConcert\(false\), LEAVE_HOLD_MS\); \}\}/.test(reader)
+  && !/\{concert && <button[^>]*onClick/.test(reader) && /panel\.current\?\.focus\(\);/.test(reader)
+  && /\{!concert && <button ref=\{closeRef\}/.test(reader) && /\{!concert && note && /.test(reader) && /\{!concert && inkNote && /.test(reader)
+  && /\{!concert && older\.map/.test(reader) && /\{!concert && hint && /.test(reader),
+  'concert mode shows no button but its way out, which only a held press takes, and no note, hint or question');
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
 check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
   && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget\)/.test(app)
