@@ -646,7 +646,7 @@ for (const [label, existing] of [
   check(squash(handler).includes("const caller = callerAddress(req.get('X-Forwarded-For'), req.socket?.remoteAddress);") && !/req\.ip\b/.test(handler),
     'callers are counted by callerAddress, never by req.ip');
   const logged = [...index.matchAll(/console\.\w+\(([^;]*)\);/g)].map(m => m[1]);
-  check(logged.length === 8 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberPart|replacePart|addPart|memberContractAccept) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
+  check(logged.length === 9 && logged.every(l => /^'(passwordSetup (staff-send|request|complete)|memberHome|memberPart|memberLibrary|replacePart|addPart|memberContractAccept) failed:', \(err as \{ code\?: unknown \} \| null\)\?\.code \?\? 'unknown'$/.test(l)),
     'it logs an error code and nothing else: no address, token, password or raw error');
   const send = squash(handler.slice(handler.indexOf("action === 'staff-send'"), handler.indexOf("action === 'request'")));
   check(/const staff = await getAuth\(\)\.verifyIdToken\(idToken\)\.then\(d => staffFromToken\(d, loadDirector\)\)\.catch\(\(\) => null\);/.test(send)
@@ -693,7 +693,7 @@ for (const [label, existing] of [
     'servePart reads the part\'s size from its metadata and refuses one with no size, or too large, before it downloads anything');
   // Every HTTPS function personnelIndex.ts defines is capped (bindGoogle and pushTestAlert are the school's, re-exported).
   check(/const capped = runWith\(\{ maxInstances: MAX_INSTANCES \}\)\.https;/.test(index) && !/= https\.onRequest\(/.test(index)
-    && (index.match(/= capped\.onRequest\(/g) ?? []).length === 5
+    && (index.match(/= capped\.onRequest\(/g) ?? []).length === 6
     && /export const sheetEdited = runWith\(\{ maxInstances: DOORBELL_INSTANCES \}\)\.https\.onRequest\(/.test(index)
     && /const MAX_INSTANCES = 20;/.test(index) && /const DOORBELL_INSTANCES = 50;/.test(index),
     'every HTTPS function defined for a personnel org runs on at most MAX_INSTANCES instances, the sheet doorbell on DOORBELL_INSTANCES');

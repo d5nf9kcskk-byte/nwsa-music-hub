@@ -1701,6 +1701,34 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   the rules open to the Owner alone because the privacy page says so:
   change the two together or not at all. Not built: batch printing, a
   block on hire parts, a desk layer, live notices, a history screen.
+  **My library** (#reader-library, Dec 2026; spec `docs/reader-library.md`,
+  AISO's generated rules only): each player, and each Owner, Admin,
+  Personnel Manager or Librarian, has their own PDFs at Storage
+  `members/library/{owner}/{fileId}` and lists at Firestore
+  `library/{owner}/{files,setlists,offers}`; `owner` is the marks' owner id.
+  The limits (25 MB a file, 500 MB and 500 files a person,
+  `src/shared/library.ts`) are enforced ONLY by the `memberLibrary` function
+  and the rules: begin (quota counted in a transaction, a `pending` ticket)
+  → upload straight to Storage (the rule reads that one ticket; a Storage
+  rule may read two Firestore docs and `isMember()` uses both, so it cannot
+  count) → commit (real size, `%PDF-`, sha256). Keep `resource == null` on
+  the create rule: an upload over an existing object is a `create`. No
+  client makes, replaces or deletes a file or its record. It opens in
+  `PartReader` with the owner's own marks keyed by the file's path, and is
+  kept on the device in the parts' store under `members/library/` (never in
+  the player page's own lists: `listParts(uid, LIBRARY)`). Sending is by
+  Hub email with one answer for every address, copied only on accept under
+  the recipient's quota; never a received file, a hire-ticked file, or bytes
+  equal to a part the Hub hands out. A file is deleted RECORD FIRST (`gone`
+  in `memberLibrary.ts`: the record is the upload's ticket), and the library
+  follows the reader add-on's state in all three places: rules
+  (`readerOpen()`), Storage block and function (`libraryOp`). A setlist's id
+  is a slot `00`-`49` and its items are JSON text, so the rules hold count
+  and size. The office's library is a header button
+  (`LibraryButton`, a ternary on an existing child), not a tab: a tab would
+  change the school's bundle. Proof: `scripts/library.emulator-check.mjs`;
+  pins: `src/shared/library.selfcheck.ts`. The privacy page and
+  `aiso-after-concert.mjs` (400 days, as marks) say and do the same.
   **Shared layers on a part** (#reader-layers, Dec 2026; spec
   `docs/reader-layers.md`, AISO's generated rules only): a part's
   Orchestra layer (Owner, Admin or Librarian write, as `staff:<uid>`) and

@@ -41,10 +41,14 @@ export interface KeptPart extends StoredPart {
 const metaOf = ({ key, uid, path, label, pieceTitle, sha256, savedAt, rights }: StoredPart): StoredPart =>
   ({ key, uid, path, label, pieceTitle, sha256, savedAt, ...(rights ? { rights } : {}) });
 
-/** The ONE key a stored part lives under. Refuses anything that is not a members-only part. */
+/** Where the Hub's parts live, and a member's own library files (#reader-library). */
+const PARTS = 'members/parts/';
+export const LIBRARY = 'members/library/';
+
+/** The ONE key a stored part lives under. Refuses anything that is not a members-only part or the member's own file. */
 export function partKey(uid: string, path: string): string {
   if (!uid) throw new Error('no signed-in account');
-  if (!path.startsWith('members/parts/') || path.includes('..')) throw new Error(`not a members-only part: ${path}`);
+  if (!(path.startsWith(PARTS) || path.startsWith(LIBRARY)) || path.includes('..')) throw new Error(`not a members-only part: ${path}`);
   return `${uid}|${path}`;
 }
 
@@ -114,10 +118,10 @@ async function run<T>(mode: IDBTransactionMode, fn: (t: IDBTransaction) => IDBRe
 export const getPart = (uid: string, path: string) =>
   run<KeptPart | undefined>('readonly', t => t.objectStore(STORE).get(partKey(uid, path)));
 
-/** The list: the small records only, never the bytes. */
-export async function listParts(uid: string): Promise<StoredPart[]> {
+/** The list: the small records only, never the bytes. The Hub's parts, or (`under` LIBRARY) the member's own files: never both, so the player page's lists stay the Hub's. */
+export async function listParts(uid: string, under: string = PARTS): Promise<StoredPart[]> {
   const all = await run<StoredPart[]>('readonly', t => t.objectStore(META).getAll());
-  return all.filter(p => p.uid === uid);
+  return all.filter(p => p.uid === uid && p.path.startsWith(under));
 }
 
 /**
@@ -197,6 +201,12 @@ const local = (): Storage | null => { try { return globalThis.localStorage ?? nu
 export function rememberMember(uid: string): void { try { local()?.setItem(MEMBER_KEY, uid); } catch { /* private mode */ } }
 export function forgetMember(): void { try { local()?.removeItem(MEMBER_KEY); } catch { /* private mode */ } }
 export const rememberedMember = (uid: string): boolean => { try { return !!uid && local()?.getItem(MEMBER_KEY) === uid; } catch { return false; } };
+/** Whose library this account's is (#reader-library), so it lists and opens with no signal, before the Hub has said who is signed in. */
+const OWNER_KEY = 'hub.libraryOwner';
+export function rememberOwner(uid: string, owner: string): void { try { local()?.setItem(OWNER_KEY, `${uid}|${owner}`); } catch { /* private mode */ } }
+export const rememberedOwner = (uid: string): string => {
+  try { const v = local()?.getItem(OWNER_KEY) ?? ''; return uid && v.startsWith(`${uid}|`) ? v.slice(uid.length + 1) : ''; } catch { return ''; }
+};
 /** Any player's mark on this device: /director opens the light player door
  *  (PersonnelEntry.tsx) instead of downloading the staff app first. */
 export const hasMemberMark = (): boolean => { try { return !!local()?.getItem(MEMBER_KEY); } catch { return false; } };
@@ -283,6 +293,7 @@ export const CLEAR_LIMIT_MS = 5000;
 export function clearParts(limitMs = CLEAR_LIMIT_MS): Promise<void> {
   forgetMember();
   forgetOpen();
+  try { local()?.removeItem(OWNER_KEY); } catch { /* private mode */ }
   return new Promise(resolve => {
     const timer = setTimeout(resolve, limitMs);
     const done = () => { clearTimeout(timer); resolve(); };

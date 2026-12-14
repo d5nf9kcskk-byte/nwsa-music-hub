@@ -1,0 +1,277 @@
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, FileMusic, Library as LibraryIcon, Pencil, Plus, X } from 'lucide-react';
+import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, titleFromFileName, type LibraryFile } from '../../shared/library';
+import { LIBRARY, deletePart, getPart, listParts, partFileName, putPart, sha256Hex } from './partStore';
+import { staffOwnerId, wholePart, type ReaderMarks } from './markings';
+import { useModalA11y } from '../../shared/useModalA11y';
+import { LibraryRefused, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
+import './member.css';
+
+/**
+ * My library (#reader-library, personnel orgs only; docs/reader-library.md):
+ * a signed-in person's own PDFs, beside the parts the orchestra hands out.
+ * `owner` is whose it is, the same id their marks are kept under (a player's
+ * roster id, or `staff:<uid>`); `uid` is the account the copies on this
+ * device are kept for.
+ *
+ * It opens a file in the Hub's one reader (PartReader), with that person's
+ * own marks, keyed by the file's Storage path so they are there on every
+ * device. A file opened once is kept on the device (partStore), so it opens
+ * again with no signal; sign-out deletes the copies with the Hub's parts.
+ * The limits are the Hub's (`memberLibrary`, the rules): this screen only
+ * says them.
+ */
+
+declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+/** The reader is read-only for this orchestra (#reader-addon): pieces open and can be deleted; nothing is added or changed. The Hub refuses it too. */
+const LOCKED = __ORG_READER__ === 'read-only';
+
+const loadReader = () => import('./PartReader');
+const PartReader = lazy(loadReader);
+
+const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
+const NO_ANSWER = 'The Hub did not answer. Check your internet and try again.';
+const said = (err: unknown) => (err instanceof LibraryRefused ? err.message : NO_ANSWER);
+
+type Reading = { key: string; bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks: ReaderMarks };
+
+export default function Library({ owner, uid, mutedStyle }: { owner: string; uid: string; mutedStyle?: CSSProperties }) {
+  const muted: CSSProperties = mutedStyle ?? { fontSize: 'var(--m-15)', color: 'var(--dir-text-muted)' };
+  const [lists, setLists] = useState<LibraryLists | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => watchLibrary(owner, l => { setLists(l); setFailed(false); }, () => setFailed(true)), [owner]);
+
+  // Which files this device holds a copy of: the small records only, never the bytes.
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const refreshKept = useCallback(() => { void listParts(uid, LIBRARY).then(p => setKept(new Set(p.map(x => x.path)))).catch(() => {}); }, [uid]);
+  useEffect(refreshKept, [refreshKept]);
+
+  const [query, setQuery] = useState('');
+  const [error, setError] = useState('');
+  const [job, setJob] = useState<{ name: string; done: number } | null>(null);
+  const [editing, setEditing] = useState('');
+  const [opening, setOpening] = useState('');
+  const [reading, setReading] = useState<Reading | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+
+  const ready = useMemo(() => (lists?.files ?? []).filter(f => f.state === 'ready'), [lists]);
+  const shown = useMemo(() => searchLibrary(ready, query), [ready, query]);
+  const used = ready.reduce((n, f) => n + f.size, 0);
+  const pathOf = (f: LibraryFile) => libraryPath(owner, f.id);
+
+  async function add(picked: File[]) {
+    setError('');
+    let last = '';
+    for (const file of picked) {
+      try {
+        // Said before the file is read: a wrong pick may be far bigger than a score.
+        if (file.size > MAX_FILE_BYTES) throw new LibraryRefused(tooBig(file.size));
+        setJob({ name: file.name, done: 0 });
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const title = titleFromFileName(file.name);
+        const { fileId } = await importPdf(owner, bytes, { title, composer: '', tags: [], hire: false }, done => setJob({ name: file.name, done }));
+        // The bytes are in hand, so this device keeps its copy now.
+        await putPart(uid, { path: libraryPath(owner, fileId), label: title, pieceTitle: '', bytes }).catch(() => {});
+        last = fileId;
+      } catch (err) {
+        setError(`${file.name}: ${said(err)}`);
+        break;
+      }
+    }
+    setJob(null);
+    refreshKept();
+    // One piece added: its details open, so the composer and tags go in while it is in mind.
+    if (picked.length === 1 && last) setEditing(last);
+  }
+
+  /** The file's bytes: this device's copy when it is the same file, else from the Hub (and then kept). */
+  async function bytesOf(f: LibraryFile): Promise<{ bytes: Uint8Array; unkept: boolean }> {
+    const path = pathOf(f);
+    const copy = await getPart(uid, path).catch(() => undefined);
+    if (copy && (!f.sha256 || copy.sha256 === f.sha256)) return { bytes: copy.bytes, unkept: false };
+    const bytes = await fetchFile(owner, f.id);
+    let unkept = false;
+    await putPart(uid, { path, label: f.title, pieceTitle: f.composer, bytes }).catch(() => { unkept = true; });
+    return { bytes, unkept };
+  }
+
+  async function open(f: LibraryFile, opener: HTMLElement) {
+    setError('');
+    setOpening(f.id);
+    try {
+      const [{ bytes, unkept }] = await Promise.all([bytesOf(f), loadReader()]);
+      refreshKept();
+      setReading({
+        key: f.id, bytes, opener, note: unkept ? NOT_KEPT : undefined,
+        title: f.composer ? `${f.title}, ${f.composer}` : f.title,
+        fileName: partFileName(f.composer, f.title),
+        // The sha256 is the open copy's own, so marks made on another copy are told apart.
+        marks: { ownerId: owner, parts: wholePart(pathOf(f), f.sha256 || await sha256Hex(bytes), f.title) },
+      });
+    } catch {
+      setError(`${f.title}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
+    } finally {
+      setOpening('');
+    }
+  }
+
+  // Every piece this device does not hold, fetched one at a time, for a hall with no signal.
+  const missing = ready.filter(f => !kept.has(pathOf(f)));
+  const [keeping, setKeeping] = useState<{ done: number; total: number } | null>(null);
+  async function keepAll() {
+    setError('');
+    const todo = missing;
+    try {
+      for (let i = 0; i < todo.length; i++) {
+        setKeeping({ done: i, total: todo.length });
+        if ((await bytesOf(todo[i])).unkept) throw new Error('full');
+      }
+    } catch (err) {
+      setError(err instanceof Error && err.message === 'full' ? 'This device could not store more (private browsing, or it is full).' : NO_ANSWER);
+    }
+    setKeeping(null);
+    refreshKept();
+  }
+
+  async function remove(f: LibraryFile) {
+    if (!window.confirm(`Delete “${f.title}”? The file and your marks on it are deleted from every device. This cannot be undone.`)) return;
+    setError('');
+    try {
+      await removeFile(f.id);
+      await deletePart(uid, pathOf(f)).catch(() => {});
+      setEditing('');
+      refreshKept();
+    } catch (err) {
+      setError(`${f.title}: ${said(err)}`);
+    }
+  }
+
+  async function forget(f: LibraryFile) {
+    await deletePart(uid, pathOf(f)).catch(() => {});
+    refreshKept();
+  }
+
+  if (failed && !lists) return <p style={muted}>Your library could not be read just now. Check your internet and open the Hub again.</p>;
+  if (!lists) return null;
+  const busy = !!job || !!keeping;
+
+  return (
+    <div className="dir-library">
+      <div className="dir-library-bar">
+        {ready.length > 0 && (
+          <input type="search" className="dir-input" aria-label="Search my library" placeholder="Search title, composer or tag" value={query} onChange={e => setQuery(e.target.value)} />
+        )}
+        {!LOCKED && <button type="button" className="dir-tool-btn" disabled={busy} onClick={() => picker.current?.click()}><Plus size={16} aria-hidden /> Add PDFs</button>}
+        <input ref={picker} type="file" accept="application/pdf,.pdf" multiple hidden
+          onChange={e => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; if (picked.length) void add(picked); }} />
+      </div>
+      {LOCKED && <p style={muted}>The reader is read-only for this orchestra. You can open and delete your pieces, not add or change them.</p>}
+      <p style={muted}>
+        {ready.length === 0
+          ? LOCKED ? 'Nothing here.' : 'Nothing here yet. Add your own PDFs: they are yours alone, and they are on every device you sign in on.'
+          : `${ready.length} ${ready.length === 1 ? 'piece' : 'pieces'} · ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}`}
+      </p>
+      {job && <p role="status" style={muted}>Adding {job.name}… {Math.round(job.done * 100)}%</p>}
+      {keeping && <p role="status" style={muted}>Storing {keeping.done + 1} of {keeping.total} on this device…</p>}
+      {error && <p role="alert" className="dir-member-error">{error}</p>}
+      {ready.length > 0 && shown.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
+      {shown.map(f => (
+        <div key={f.id} className="dir-member-row">
+          <div>
+            <div className="dir-member-row-title">{f.title}</div>
+            <div style={muted}>
+              {[f.composer, f.tags.join(' · '), f.from ? `From ${f.from.name || 'a colleague'}` : '', mb(f.size)].filter(Boolean).join(' · ')}
+              {kept.has(pathOf(f)) && <span className="dir-library-kept"> <Check size={13} aria-hidden /> On this device</span>}
+            </div>
+          </div>
+          <div className="dir-member-parts">
+            <button type="button" className="dir-tool-btn" disabled={opening === f.id} aria-label={`Open ${f.title}`} onClick={e => { void open(f, e.currentTarget); }}>
+              <FileMusic size={16} aria-hidden /> {opening === f.id ? 'Opening…' : 'Open'}
+            </button>
+            <button type="button" className="dir-tool-btn" aria-expanded={editing === f.id} aria-label={`Details of ${f.title}`} onClick={() => setEditing(editing === f.id ? '' : f.id)}>
+              <Pencil size={16} aria-hidden /> Details
+            </button>
+          </div>
+          {editing === f.id && (
+            <Details file={f} muted={muted} kept={kept.has(pathOf(f))}
+              onSave={meta => { setEditing(''); saveMeta(owner, f.id, meta).catch(() => setError(`${meta.title}: the Hub would not take that change.`)); }}
+              onCancel={() => setEditing('')} onForget={() => { void forget(f); }} onDelete={() => { void remove(f); }} />
+          )}
+        </div>
+      ))}
+      {missing.length > 0 && ready.length > 1 && (
+        <p><button type="button" className="dir-tool-btn" disabled={busy} onClick={() => { void keepAll(); }}>Store all {ready.length} on this device</button></p>
+      )}
+      {/* Over everything, from <body>. The player sizes the reader's words use, set here for the office's shell. */}
+      {reading && createPortal(
+        <div style={{ '--m-13': '13px', '--m-15': '15px', '--m-22': '22px' } as CSSProperties}>
+          <Suspense fallback={null}>
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)} />
+          </Suspense>
+        </div>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+/** One piece's details: rename, retag, the hire tick, and the two ways to let go of it. */
+function Details({ file, muted, kept, onSave, onCancel, onForget, onDelete }: {
+  file: LibraryFile; muted: CSSProperties; kept: boolean;
+  onSave: (meta: NonNullable<ReturnType<typeof cleanMeta>>) => void; onCancel: () => void; onForget: () => void; onDelete: () => void;
+}) {
+  const [title, setTitle] = useState(file.title);
+  const [composer, setComposer] = useState(file.composer);
+  const [tags, setTags] = useState(file.tags.join(', '));
+  const [hire, setHire] = useState(file.hire);
+  const [bad, setBad] = useState(false);
+  const id = `lib-${file.id}`;
+  function save(e: FormEvent) {
+    e.preventDefault();
+    const meta = cleanMeta({ title, composer, tags: tags.split(','), hire });
+    if (!meta) { setBad(true); return; }
+    onSave(meta);
+  }
+  return (
+    <form className="dir-library-details" onSubmit={save}>
+      <label htmlFor={`${id}-t`} style={muted}>Title</label>
+      <input id={`${id}-t`} className="dir-input" disabled={LOCKED} value={title} maxLength={MAX_TITLE} required aria-invalid={bad} onChange={e => { setTitle(e.target.value); setBad(false); }} />
+      <label htmlFor={`${id}-c`} style={muted}>Composer</label>
+      <input id={`${id}-c`} className="dir-input" disabled={LOCKED} value={composer} maxLength={MAX_COMPOSER} onChange={e => setComposer(e.target.value)} />
+      <label htmlFor={`${id}-g`} style={muted}>Tags, with commas between (up to {MAX_TAGS})</label>
+      <input id={`${id}-g`} className="dir-input" disabled={LOCKED} value={tags} maxLength={(MAX_TAG + 2) * MAX_TAGS} placeholder="solo, wedding, etudes" onChange={e => setTags(e.target.value)} />
+      <label className="dir-library-tick"><input type="checkbox" disabled={LOCKED} checked={hire} onChange={e => setHire(e.target.checked)} /> Hire or rental music. It is never sent to anyone.</label>
+      {bad && <p role="alert" className="dir-member-error">Give the piece a title.</p>}
+      <div className="dir-library-actions">
+        {!LOCKED && <button type="submit" className="dir-tool-btn">Save</button>}
+        <button type="button" className="dir-tool-btn" onClick={onCancel}>Cancel</button>
+        {kept && <button type="button" className="dir-tool-btn" onClick={onForget}>Remove from this device</button>}
+        <button type="button" className="dir-tool-btn dir-library-delete" onClick={onDelete}>Delete…</button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * The office's own library, over the Admin Panel (LibraryButton). Theirs
+ * under their own account (`staff:<uid>`), as their marks are. A full-screen
+ * sheet of the office's shell, so it takes the shell's colours and its dark
+ * theme; the player sizes the library's words use are set here.
+ */
+export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void }) {
+  const ref = useModalA11y<HTMLDivElement>(onExit);
+  const dark = document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark';
+  return (
+    <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
+      style={{ '--m-13': '13px', '--m-15': '15px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties}>
+      <div className="dir-library-sheet-bar">
+        <h2 id="lib-sheet-title"><LibraryIcon size={18} aria-hidden /> My library</h2>
+        <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>
+      </div>
+      <div className="dir-library-sheet-body">
+        <Library owner={staffOwnerId(uid)} uid={uid} />
+      </div>
+    </div>
+  );
+}

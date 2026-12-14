@@ -2559,6 +2559,50 @@ service cloud.firestore {
       }
     }
 
+    // AISO only (#reader-library; added by scripts/gate-rules.mjs): a member's
+    // own PDFs, setlists, and pieces a colleague has offered them. The owner
+    // is the marks' own (markOwner): a player's roster id, or staff:<uid>.
+    // Only the memberLibrary function makes or removes a file's record (it
+    // holds the quota, and the Storage rule reads this record as the ticket
+    // for an upload), so a client may change only what a member types: the
+    // title, composer, tags and the hire tick of a file that is ready.
+    // Setlists are the owner's own to write: fifty at most (the id is one of
+    // fifty slots), their items as JSON text of a held size (rules cannot
+    // look inside a list). Offers are written by the
+    // server (a piece sent by another member) and only read here. The library
+    // is the reader's (#reader-addon): every write starts with readerOpen(),
+    // and an org with no reader has none of this block.
+    match /library/{owner} {
+      allow read: if markOwner(owner);
+      allow write: if false;
+      match /files/{file} {
+        allow read: if markOwner(owner);
+        allow update: if readerOpen() && markOwner(owner)
+          && resource.data.state == 'ready'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'composer', 'tags', 'hire'])
+          && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
+          && request.resource.data.composer is string && request.resource.data.composer.size() <= 120
+          && request.resource.data.tags is list && request.resource.data.tags.size() <= 10
+          && request.resource.data.tags.join('').size() <= 300
+          && request.resource.data.hire is bool;
+        allow create, delete: if false;
+      }
+      match /setlists/{id} {
+        allow read: if markOwner(owner);
+        allow delete: if readerOpen() && markOwner(owner);
+        allow create, update: if readerOpen() && markOwner(owner)
+          && id.matches('^[0-4][0-9]$')
+          && request.resource.data.keys().hasOnly(['name', 'items', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+          && request.resource.data.items is string && request.resource.data.items.size() <= 100000
+          && request.resource.data.at is number;
+      }
+      match /offers/{id} {
+        allow read: if markOwner(owner);
+        allow write: if false;
+      }
+    }
+
     match /{document=**}         { allow read, write: if false; }
   }
 }

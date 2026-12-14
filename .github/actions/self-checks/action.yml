@@ -850,6 +850,13 @@ runs:
       run: node --experimental-strip-types src/director/member/layers.selfcheck.ts
       shell: bash
 
+    # A member's own library (#reader-library): what is stored of a title
+    # and its tags, search on the device, what may be sent, and that the
+    # rules, the server and the spec name the same limits.
+    - name: Check a member's own library
+      run: node --experimental-strip-types src/shared/library.selfcheck.ts
+      shell: bash
+
     # The player page's calls and contract words: a cancelled call stays on
     # the page and is never "Next call", a call over earlier today drops off,
     # a changed call says what it was, and nothing about pay until signed.

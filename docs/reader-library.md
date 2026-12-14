@@ -20,9 +20,9 @@ An archived player (#roster-ended) has none, as with everything else.
 Storage    members/library/{owner}/{fileId}             the PDF, nothing else
 Firestore  library/{owner}                              { sentDay, sentCount, quota? }  server only
            library/{owner}/files/{fileId}               one per file
-             { state: 'pending'|'ready', uid, size, sha256, title, composer,
+             { state: 'pending'|'copying'|'ready', uid, size, sha256, title, composer,
                tags: [..], hire, from?: { name }, at, exp? }
-           library/{owner}/setlists/{id}                { name, items: [..], at }
+           library/{owner}/setlists/{id}                { name, items: '<JSON text>', at }   id "00" to "49"
            library/{owner}/offers/{id}                  a piece someone sent, waiting
              { from, fromName, fileId, title, composer, size, marks, at, exp }
 ```
@@ -45,7 +45,7 @@ Firestore  library/{owner}                              { sentDay, sentCount, qu
 | One file | 25 MB, `application/pdf`, starts with `%PDF-` | Storage rule (size, type), then the server at commit (real size, first bytes) |
 | One member's library | 500 MB and 500 files | the server, in a transaction, before an upload is let in and again when a sent piece is accepted |
 | Title, composer, tag | 200, 120, 30 characters; 10 tags | Firestore rules and the server |
-| Setlists | 100 items each (rules); 50 lists (the screen) | Firestore rules |
+| Setlists | 50 lists (the id is one of fifty slots); 100 items each, stored as JSON text of at most 100,000 characters | Firestore rules (count and size); the app (100 items, known shapes, on write and on read) |
 | Sending | 20 a day a sender; an offer waits 30 days | the server |
 
 `library/{owner}.quota` (bytes) raises one member's total; only the console
@@ -82,14 +82,105 @@ and doc) by the member's next begin once it has expired.
   `files`: the owner reads; the owner may change only `title`, `composer`,
   `tags` and `hire` on a `ready` doc; no client create or delete.
   `setlists`: the owner reads, writes and deletes, keys and sizes held.
+  The id is a slot, `00` to `49`, so the rules hold the count; `items` is
+  JSON text of a held length, because rules cannot look inside a list.
   `offers`: the recipient reads; nobody writes.
-- Delete goes through the function: object, file doc, and that file's marks
-  and settings, after the app's confirmation. Renaming and retagging are
+- Delete goes through the function, after the app's confirmation: the file
+  doc first (it is the upload's ticket, so nothing can land behind it),
+  then the object, that file's marks and settings, and the object again. Renaming and retagging are
   the client's own writes.
 - Proved in `scripts/library.emulator-check.mjs` (another member cannot
   get, list or overwrite; over-size, over-quota and a non-PDF fail; an
   archived player is out), dry-run compiled against `aisymphony-hub`, and
   reviewed independently before merge.
+
+## The reader add-on (#reader-addon)
+
+The library is the reader's. Its Firestore rules sit in the reader's block
+and every write there starts with `readerOpen()`; its Storage block and the
+`memberLibrary` function follow the same state (`libraryOp`).
+
+- **on**: everything here.
+- **read-only**: pieces and setlists list, open and keep on the device. A
+  person may still delete a piece and decline an offer (both through the
+  function), so what they uploaded is always theirs to take away. Nothing
+  is added, renamed, retagged, sent or accepted; setlists do not change;
+  the Storage rule takes no upload.
+- **off**: no rules for `library/**` or `members/library/**` (the
+  catch-alls refuse), the function answers 404, and neither page loads the
+  library's code.
+
+## What the security review found (2026-12-14), and what was done
+
+An independent review found no way for anyone but the owner to read,
+overwrite or delete a file. It found these, each shut and proved in
+`scripts/library.emulator-check.mjs`:
+
+- An upload could land as its record was deleted, leaving bytes nothing
+  counted. Now the record goes first, the object is deleted twice, and
+  every `begin` and `accept` removes bytes with no record.
+- Deleting a piece while it was still arriving from a send left a record
+  with no size. `accept` now finishes in a transaction and removes the copy
+  when the record is gone.
+- An upload could carry its own download filename or a gzip marking. The
+  Storage rule refuses both, and the server never unpacks what it reads.
+- Setlists were bounded in items but not in size or number. See Limits.
+- Offers past their time filled a recipient's thirty for good. They are
+  deleted at the next send and never counted.
+- A send to a roster address took a little longer than one to a stranger.
+  Every send now takes at least 1.5 seconds.
+- An accepted piece took the sender's current title; it takes the offer's.
+- The marks that travel with a piece were read all at once; they are read
+  a page at a time, up to 300 pages and 8 MB.
+- The Storage rule's player was any entry that says `member`; it is now
+  exactly a player's entry, as Firestore's rule and the function ask.
+- The after-concert cleanup could reach a staff library through a roster
+  row named `staff:...`; it never reads one now.
+
+Known and left as they are: bytes uploaded on a ticket and never checked
+in are readable by their uploader, counted, until that person's next
+import or the ticket's sweep; the sending guards (no received piece, no
+hire piece, no Hub part) stop honest mistakes, not someone who downloads a
+file and imports it again; an Admin can give a roster row a second sign-in
+and so read that player's page, library included, which leaves an invite
+and a sign-in receipt (true of the player page before this, and worth its
+own decision).
+
+### The second pass, on the fixes (2026-12-14)
+
+A second reviewer read only the fix commit. Nothing lets one player read,
+overwrite or delete another's files. What it found, and what was done:
+
+- The upload rule asked for no download filename and no encoding by
+  testing each against `null`. The emulator reports an unset one as
+  `null`; nothing published says the live store does. If it reports `''`,
+  `inline` or `identity`, every real import would be refused. The rule now
+  takes any of those as unset, and `commit` clears the headers, the cache
+  words, the language and every custom key on the object itself (`plain`),
+  as `accept` does on a copy. **The first real import on the live project
+  is the test of this; until then it is not confirmed.**
+- One offer accepted on two devices at once left two copies (both
+  counted). The finishing transaction now reads the offer, and the second
+  copy is removed.
+- A sender's marks could still stop an accept: a page that no longer fits
+  once rebuilt under the new ids, erased ink that was read but not
+  charged, or thousands of pages written one at a time. Ink is charged as
+  it is read, erased or not; a page that will not store is left behind;
+  300 pages at most travel.
+- A commit right at the ten-minute edge could return a piece that the
+  sweep then deleted. A ticket past its time is never checked in.
+- The cleanup's marks loop could still reach a `staff:` id through a
+  roster row named that way. It never reads one now.
+- The cleanup deleted only files that have records. It now also empties
+  the folder of each library it removes.
+
+Not shown anywhere but the live store: whether the create rule runs when
+the last chunk of a resumable upload lands (the emulator checks then). If
+the live store checks only when the upload starts, bytes could land behind
+a delete, or a second upload on one ticket could replace bytes already
+checked in. Bytes with no record are removed at that person's next import
+or accept, and when their library is cleaned up. One upload begun before a
+delete and finished after it, on the live project, settles it.
 
 ## Sending a piece to another member
 
@@ -103,11 +194,15 @@ and doc) by the member's next begin once it has expired.
   they will see it").
 - The recipient sees the offer (title, sender's name from the roster,
   size) and **accepts** or declines. Only on accept does the server copy
-  the bytes into the recipient's library, under the recipient's quota.
+  the bytes into the recipient's library, under the recipient's quota. The
+  recipient's new file is `copying`, and counted, until the bytes land.
 - The sender's marks do not travel unless they tick "Send my marks too":
   then the server copies them into the recipient's own private marks,
   where the recipient can erase them.
-- No public link exists anywhere. A staff account that is not on the
+- The Hub never makes or shows a link to a file, and takes the upload's
+  own link token off the file when it checks it in. (Someone with
+  developer tools can still mint a link to a file they may read, as with
+  any file in Storage; it shares only what is theirs.) A staff account that is not on the
   roster can send but cannot be sent to.
 
 ## Reading

@@ -53,6 +53,11 @@
  *       within that time can have them again (#reader-retention). Every
  *       other player's marks, and staff marks, are KEPT: no concert ending
  *       deletes a mark (#reader-markings, docs/reader-markings.md)
+ *     - a player's own library (library/<player>/...: their pieces, setlists
+ *       and offers waiting, and each piece's file in Storage), by the same
+ *       rule as their marks: only once they have no roster row AND their
+ *       library last changed more than KEEP_MARKS_DAYS ago. Staff libraries
+ *       are never touched (#reader-library, docs/reader-library.md)
  *     - the record of which parts a player's device fetched
  *       (partFetches/<player>), with the roster row
  *     - the sign-in history (loginEvents, activityLog) of every player whose
@@ -151,6 +156,7 @@ export const DELETE_LABELS = {
   pushSubscriptions: 'Phone alert records of Inactive players',
   directors: 'Sign-ins of Inactive players',
   markings: 'Marks on parts, and settings for them, of players off the roster who last wrote one over 400 days ago',
+  library: 'Library pieces, setlists and offers of players off the roster whose library last changed over 400 days ago',
   partFetches: 'Records of parts fetched, of players no longer on the roster',
   personnelContacts: 'Contact details of Inactive players removed from the roster',
   personnel: 'Inactive players removed from the roster',
@@ -273,6 +279,11 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
   const lastMark = new Map();
   for (const m of d.markings) lastMark.set(m.pid, Math.max(lastMark.get(m.pid) ?? 0, ms(m._t) ?? Infinity));
   const marksOld = pid => now - lastMark.get(pid) > KEEP_MARKS_DAYS * 24 * 60 * 60 * 1000;
+  // The same for each player's own library (#reader-library): when anything in it last changed.
+  const lastLibrary = new Map();
+  for (const f of d.library) lastLibrary.set(f.pid, Math.max(lastLibrary.get(f.pid) ?? 0, ms(f._t) ?? Infinity));
+  const libraryOld = pid => now - lastLibrary.get(pid) > KEEP_MARKS_DAYS * 24 * 60 * 60 * 1000;
+  const library = d.library.filter(f => (gone.has(f.pid) || !onRoster.has(f.pid)) && libraryOld(f.pid));
   return {
     copy: {
       through,
@@ -316,6 +327,8 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
       // by this run, or deleted in the app) and the newest of them is older
       // than KEEP_MARKS_DAYS (#reader-retention). Staff marks are never touched.
       markings: d.markings.filter(m => (gone.has(m.pid) || !onRoster.has(m.pid)) && marksOld(m.pid)),
+      // A player's own library, by the marks' rule (#reader-library).
+      library,
       // Which parts their device fetched: nothing to keep once the row goes.
       partFetches: d.partFetches.filter(f => gone.has(f.id) || !onRoster.has(f.id)),
       signInLocks: d.signInLocks.filter(leftover),
@@ -323,6 +336,8 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
     // Contacts that stay, each with `_strip`: the private fields to clear.
     strip: d.personnelContacts.filter(c => !gone.has(c.id)).map(c => ({ ...c, _strip: stripOf(c) })).filter(c => c._strip.length),
     accounts: memberEntries.map(e => e.boundUid).filter(u => typeof u === 'string' && u),
+    // The Storage files of the library pieces that go: deleted before their records.
+    files: library.filter(f => f.kind === 'files').map(f => `members/library/${f.pid}/${f.id}`),
     heldBack: inactive.length - signOff.length,
     // Counts for the log: why contracts of finished services stay.
     kept: {
@@ -353,8 +368,12 @@ const sleep = n => new Promise(r => { setTimeout(r, n); });
  * be deleted, all of those are kept, so the next run finds the entry and
  * tries again. An account already gone counts as deleted. With accounts to
  * delete and no `deleteAccounts`, it stops there.
+ *
+ * A library piece's file goes through `deleteFiles(paths)` BEFORE its
+ * record: a file that could not be deleted keeps its record, so the next run
+ * finds it. With files to delete and no `deleteFiles`, it stops there.
  */
-export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs = 2_000, now = Date.now, deleteAccounts } = {}) {
+export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs = 2_000, now = Date.now, deleteAccounts, deleteFiles } = {}) {
   let done = 0;
   const rows = async (list, op) => {
     for (let i = 0; i < list.length; i += 400) {
@@ -377,13 +396,17 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
     // The records first: a run that stops later still finds the payments and contracts they went with.
     const order = ['paymentLog', 'payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
       'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'loginEvents', 'activityLog',
-      'pushSubscriptions', 'directors', 'markings', 'partFetches', 'personnelContacts', 'personnel'];
+      'pushSubscriptions', 'directors', 'markings', 'library', 'partFetches', 'personnelContacts', 'personnel'];
     for (const k of order) {
       // Before anything about the removed players' sign-ins goes: their links, history, alerts and entries.
       if (k === 'passwordSetup' && plan.accounts.length) {
         if (!deleteAccounts) throw new Error('No way to delete sign-in accounts was given. Their sign-in records are kept.');
         const left = accountsLeft(await deleteAccounts(plan.accounts));
         if (left) throw new Error(`${left} sign-in accounts could not be deleted, so every sign-in record is kept. Run again.`);
+      }
+      if (k === 'library' && plan.files.length) {
+        if (!deleteFiles) throw new Error('No way to delete library files was given. Their records are kept.');
+        await deleteFiles(plan.files);
       }
       await rows(plan.del[k], (b, r) => b.delete(r._ref, { lastUpdateTime: r._t }));
     }
@@ -427,13 +450,28 @@ export async function readAll(db) {
   const rows = new Set(d.personnel.map(p => p.id));
   const strays = (await db.collection('markings').listDocuments()).map(r => r.id).filter(id => !id.startsWith('staff:') && !rows.has(id));
   d.markings = [];
-  for (const pid of [...inactive, ...strays]) {
+  // Never a staff member's marks, whatever a roster row is named (security review, 2026-12-14).
+  for (const pid of [...inactive, ...strays].filter(id => !id.startsWith('staff:'))) {
     for (const part of await db.collection(`markings/${pid}/parts`).listDocuments()) {
       const snap = await part.collection('pages').select().get();
       d.markings.push(...snap.docs.map(s => ({ id: s.id, pid, _ref: s.ref, _t: s.updateTime })));
     }
     const settings = await db.collection(`markings/${pid}/parts`).select().get();
     d.markings.push(...settings.docs.map(s => ({ id: s.id, pid, _ref: s.ref, _t: s.updateTime })));
+  }
+  // A player's own library (#reader-library): library/<player> and its
+  // files, setlists and offers. Read like the marks: only Inactive players'
+  // and ids with no roster row, names only, never a staff library.
+  const libraries = (await db.collection('library').listDocuments()).map(r => r.id).filter(id => !id.startsWith('staff:') && !rows.has(id));
+  d.library = [];
+  // Never a staff library, whatever a roster row is named (security review, 2026-12-14).
+  for (const pid of new Set([...inactive, ...libraries].filter(id => !id.startsWith('staff:')))) {
+    for (const kind of ['files', 'setlists', 'offers']) {
+      const snap = await db.collection(`library/${pid}/${kind}`).select().get();
+      d.library.push(...snap.docs.map(s => ({ id: s.id, pid, kind, _ref: s.ref, _t: s.updateTime })));
+    }
+    const own = await db.doc(`library/${pid}`).get();
+    if (own.exists) d.library.push({ id: pid, pid, kind: 'owner', _ref: own.ref, _t: own.updateTime });
   }
   // Which parts a player's device fetched (#reader-layers): one doc a player, names only.
   d.partFetches = (await db.collection('partFetches').select().get()).docs.map(s => ({ id: s.id, _ref: s.ref, _t: s.updateTime }));
@@ -521,6 +559,11 @@ async function selfcheck() {
       { id: 'k2', pid: 'p2' }, { id: 'k1', pid: 'p1' }, { id: 'k0', pid: 'deleted-in-the-app', _t: NOW - 800 * DAY },
       { id: 'k7a', pid: 'left-in-spring', _t: NOW - 800 * DAY }, { id: 'k7b', pid: 'left-in-spring', _t: NOW - 5 }, { id: 'k8', pid: 'no-time' }],
     partFetches: [{ id: 'p3' }, { id: 'p6' }, { id: 'p1' }, { id: 'deleted-in-the-app' }],
+    // A player's own library: pieces (their files in Storage), a setlist, the owner's doc.
+    library: [{ id: 'f3', pid: 'p3', kind: 'files', _t: NOW - 800 * DAY }, { id: 's3', pid: 'p3', kind: 'setlists', _t: NOW - 900 * DAY }, { id: 'p3', pid: 'p3', kind: 'owner', _t: NOW - 800 * DAY },
+      { id: 'f6', pid: 'p6', kind: 'files', _t: NOW - 800 * DAY }, { id: 'f1', pid: 'p1', kind: 'files', _t: NOW - 800 * DAY },
+      { id: 'f0', pid: 'deleted-in-the-app', kind: 'files', _t: NOW - 800 * DAY },
+      { id: 'f7a', pid: 'left-in-spring', kind: 'files', _t: NOW - 800 * DAY }, { id: 'f7b', pid: 'left-in-spring', kind: 'setlists', _t: NOW - 5 }],
     threads: [{ id: 'p1' }, { id: 'p4' }],
     messages: [{ id: 'm1', pid: 'p1', at: cut - 1 }, { id: 'm2', pid: 'p4', at: cut - 5 }, { id: 'm3', pid: 'p4', at: cut + 1 }],
     memberRequests: [{ id: 'r1', submittedAt: cut, status: 'approved' }, { id: 'r2', submittedAt: cut + 1, status: 'approved' },
@@ -635,7 +678,7 @@ async function selfcheck() {
     log.push(`accounts ${uids.join(',')}`);
     return { successCount: uids.length - codes.length, failureCount: codes.length, errors: codes.map((code, index) => ({ index, error: { code } })) };
   };
-  await applyPlan(db, p, FV, { pollMs: 1, deleteAccounts: accounts(db.log) });
+  await applyPlan(db, p, FV, { pollMs: 1, deleteAccounts: accounts(db.log), deleteFiles: async paths => { db.log.push(`files ${paths.join(',')}`); } });
   const first = db.log.findIndex(x => /^delete (contracts|payments|concertPersonnel|personnel)/.test(x));
   assert.equal(db.log[0], 'delete sheetLinks/concertRoster__fall');
   assert.ok(db.log.indexOf('delete sheetState/concertRoster__fall') > 0 && db.log.indexOf('delete sheetState/concertRoster__fall') < first);
@@ -655,7 +698,7 @@ async function selfcheck() {
   }
   // An account an earlier run already deleted is done, so a partial run never blocks the next.
   const goneAlready = fake('ends');
-  await applyPlan(goneAlready, p, FV, { pollMs: 1, deleteAccounts: accounts([], ['auth/user-not-found']) });
+  await applyPlan(goneAlready, p, FV, { pollMs: 1, deleteAccounts: accounts([], ['auth/user-not-found']), deleteFiles: async () => {} });
   assert.ok(goneAlready.log.includes('delete directors/c@x'), 'an account already gone counts as deleted');
 
   // ── Unchanged rules. ──
@@ -689,6 +732,19 @@ async function selfcheck() {
   assert.equal(edge(NOW - KEEP_MARKS_DAYS * DAY - 1), 'k3');
   // The players' privacy page gives the same number of days.
   assert.ok(readFileSync(new URL('../src/public/PlayerPrivacy.tsx', import.meta.url), 'utf8').includes(`they are kept for up to ${KEEP_MARKS_DAYS} days from the last one you wrote`), 'the privacy page and KEEP_MARKS_DAYS agree');
+  // A player's own library goes by the same rule (#reader-library): off the
+  // roster (p3, or deleted in the app) and nothing in it changed for
+  // KEEP_MARKS_DAYS. One recent change keeps it all (left-in-spring); kept
+  // for a 1099 (p6) or playing (p1), it stays however old. Each piece's file
+  // in Storage goes first, then its record, before the roster row.
+  assert.equal(ids(p.del.library), 'f0,f3,p3,s3');
+  assert.equal(ids(none.del.library), 'f0,f3,p3,s3');
+  assert.deepEqual([...p.files].sort(), ['members/library/deleted-in-the-app/f0', 'members/library/p3/f3']);
+  assert.ok(db.log.indexOf('files members/library/p3/f3,members/library/deleted-in-the-app/f0') > 0
+    && db.log.indexOf('files members/library/p3/f3,members/library/deleted-in-the-app/f0') < db.log.indexOf('delete library/f3')
+    && db.log.indexOf('delete library/f3') < db.log.indexOf('delete personnel/p3'), 'a library file goes before its record, and both before the roster row');
+  await assert.rejects(applyPlan(fake('ends'), p, FV, { pollMs: 1, deleteAccounts: accounts([]) }), /library files/, 'with no way to delete the files, their records are kept');
+  assert.ok(readFileSync(new URL('../src/public/PlayerPrivacy.tsx', import.meta.url), 'utf8').includes(`what is left of your library is kept for up to ${KEEP_MARKS_DAYS} days`), 'the privacy page says the same for a library');
   // The record of parts fetched goes with the roster row, at once.
   assert.equal(ids(p.del.partFetches), 'deleted-in-the-app,p3');
   assert.ok(db.log.indexOf('delete partFetches/p3') > 0 && db.log.indexOf('delete partFetches/p3') < db.log.indexOf('delete personnel/p3'));
@@ -800,9 +856,18 @@ async function main() {
     console.log(`Sign-in accounts deleted or already gone: ${plan.accounts.length - accountsLeft(r)}, not deleted: ${accountsLeft(r)}`);
     return r;
   };
+  // A library piece's file, gone before its record. One already gone counts as deleted.
+  const deleteFiles = async paths => {
+    for (const path of paths) await getStorage().bucket().file(path).delete({ ignoreNotFound: true });
+    // A library goes whole (planCleanup), so whatever else sits under its folder goes too: bytes that lost their record.
+    for (const prefix of new Set(paths.map(p => p.slice(0, p.lastIndexOf('/') + 1)))) {
+      if (/^members\/library\/[^/]+\/$/.test(prefix)) await getStorage().bucket().deleteFiles({ prefix });
+    }
+    console.log(`Library files deleted from storage: ${paths.length}`);
+  };
   let done;
   try {
-    done = await applyPlan(db, plan, FieldValue, { deleteAccounts });
+    done = await applyPlan(db, plan, FieldValue, { deleteAccounts, deleteFiles });
   } catch (e) {
     fail(`Stopped after ${e.done ?? done ?? 0} deletes: ${e.code ?? e.message}. The copy is saved; run again to finish.`);
   }
