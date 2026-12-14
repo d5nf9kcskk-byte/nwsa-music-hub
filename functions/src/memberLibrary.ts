@@ -38,7 +38,7 @@ type LibFile = {
   copy(dest: string): Promise<unknown>;
   setMetadata(meta: Record<string, unknown>): Promise<unknown>;
 };
-export type LibraryBucket = { file(path: string): LibFile; getFiles(query: { prefix: string }): Promise<[{ name: string; metadata?: { timeCreated?: string; generation?: string | number } }[], ...unknown[]]> };
+export type LibraryBucket = { file(path: string): LibFile; getFiles(query: { prefix: string }): Promise<[{ name: string; metadata?: { timeCreated?: string; generation?: string | number; metadata?: Record<string, unknown> } }[], ...unknown[]]> };
 
 export type Refusal = { status: 400 | 403 | 404 | 409 | 410 | 413 | 415 | 429; message: string };
 type Ok<T> = { status: 200 } & T;
@@ -61,6 +61,18 @@ async function plain(f: LibFile): Promise<void> {
   const [meta] = await f.getMetadata();
   const custom = Object.fromEntries(Object.keys(meta.metadata ?? {}).map(k => [k, null]));
   await f.setMetadata({ contentDisposition: null, contentEncoding: null, cacheControl: null, contentLanguage: null, metadata: { ...custom, firebaseStorageDownloadTokens: null } });
+}
+
+/**
+ * A download link is taken off (security review, 2026-12-14). The owner of an
+ * object the rules let them read can ask Storage for a link to it, and that
+ * link needs no sign-in: it would go on opening the piece after they left the
+ * roster. Checking a piece in takes any link off; this takes off one made
+ * since, on every sweep (each import, and the hourly clock). The app never
+ * asks for one, so nothing of the app's stops working.
+ */
+async function unlink(bucket: LibraryBucket, o: { name: string; metadata?: { metadata?: Record<string, unknown> } }): Promise<void> {
+  if (o.metadata?.metadata?.firebaseStorageDownloadTokens) await plain(bucket.file(o.name)).catch(() => {});
 }
 
 /** The bytes one record holds room for: the piece, and the audio attached to it (#reader-longtail), ready or still arriving. */
@@ -97,14 +109,24 @@ const marksRef = (db: Firestore, owner: string, path: string) => db.doc(`marking
  * 2026-12-14): the record first, because it is the upload's ticket and
  * while it stands bytes can still land; then the bytes, the member's marks
  * on them, and the bytes once more for an upload already on its way.
+ * The record is not deleted first but made a `gone` one, and deleted last
+ * (2026-12-14, Phase 6): a `gone` record is no ticket, no client shows it,
+ * and it holds no room, yet if this function dies half way the record is
+ * still there to say so, and the next sweep (`exp: 0`) finishes the job.
+ * Deleted first, a death here left the marks behind with nothing to name them.
  */
 async function gone(db: Firestore, bucket: LibraryBucket, owner: string, fileId: string): Promise<void> {
   const path = libraryPath(owner, fileId);
-  await filesOf(db, owner).doc(fileId).delete();
+  const ref = filesOf(db, owner).doc(fileId);
+  await ref.set({ state: 'gone', exp: 0 });
   await bucket.file(path).delete({ ignoreNotFound: true });
   await db.recursiveDelete(marksRef(db, owner, path));
   await bucket.file(path).delete({ ignoreNotFound: true });
+  await ref.delete();
 }
+
+/** How many stale tickets one sweep clears at a time. One after another, 500 of them held their owner's next import for minutes. */
+const SWEEP_AT_ONCE = 25;
 
 /**
  * Uploads let in and never finished, and copies that failed: past their time
@@ -116,11 +138,15 @@ async function gone(db: Firestore, bucket: LibraryBucket, owner: string, fileId:
 async function sweep(db: Firestore, bucket: LibraryBucket, owner: string, now: number): Promise<void> {
   await sweepAudio(db, bucket, owner, now);
   const stale = await filesOf(db, owner).where('exp', '<', now).get();
-  for (const d of stale.docs) if (d.get('state') !== 'ready') await gone(db, bucket, owner, d.id);
+  const dead = stale.docs.filter(d => d.get('state') !== 'ready');
+  for (let i = 0; i < dead.length; i += SWEEP_AT_ONCE) await Promise.all(dead.slice(i, i + SWEEP_AT_ONCE).map(d => gone(db, bucket, owner, d.id)));
   const [objects] = await bucket.getFiles({ prefix: libraryPath(owner, '') });
   if (!objects.length) return;
   const known = new Set((await filesOf(db, owner).select().get()).docs.map(d => d.id));
-  for (const o of objects) if (!known.has(o.name.slice(o.name.lastIndexOf('/') + 1))) await bucket.file(o.name).delete({ ignoreNotFound: true });
+  for (const o of objects) {
+    if (known.has(o.name.slice(o.name.lastIndexOf('/') + 1))) await unlink(bucket, o);
+    else await bucket.file(o.name).delete({ ignoreNotFound: true });
+  }
 }
 
 /**
@@ -159,7 +185,8 @@ async function sweepAudio(db: Firestore, bucket: LibraryBucket, owner: string, n
   const named = new Set((await filesOf(db, owner).select('audio').get()).docs.filter(d => d.get('audio')).map(d => d.id));
   for (const o of objects) {
     const born = Date.parse(o.metadata?.timeCreated ?? ''), generation = o.metadata?.generation;
-    if (named.has(o.name.slice(o.name.lastIndexOf('/') + 1)) || !(born < now - PENDING_MS) || generation === undefined) continue;
+    if (named.has(o.name.slice(o.name.lastIndexOf('/') + 1))) { await unlink(bucket, o); continue; }
+    if (!(born < now - PENDING_MS) || generation === undefined) continue;
     // Not the listed object any more: it is someone's new upload, and stays.
     await bucket.file(o.name).delete({ ignoreNotFound: true, ifGenerationMatch: generation }).catch(() => {});
   }
@@ -386,8 +413,8 @@ export async function send(
   if (f.from) return no(403, 'A piece someone sent you cannot be sent on. Ask them to send it.');
   if (f.hire === true) return no(403, 'This piece is marked as hire or rental music, so it cannot be sent.');
   if (!sendable(f as { state: string })) return no(403, 'That piece cannot be sent.');
-  if (typeof f.sha256 === 'string' && await isHubPart(db, f.sha256)) return no(403, 'That is a part the Hub hands out, so it cannot be sent this way.');
-  // The day's count first, so a guess at an address costs a send whether or not it lands.
+  // The day's count first, so a guess at an address costs a send whether or not it lands, and so the read of every
+  // piece below (isHubPart) is asked for at most SENDS_A_DAY times a day by one sender (security review, 2026-12-14).
   const day = new Date(now).toISOString().slice(0, 10);
   const ownerRef = db.doc(`library/${caller.owner}`);
   const within = await db.runTransaction(async tx => {
@@ -398,6 +425,7 @@ export async function send(
     return true;
   });
   if (!within) return no(429, `You have sent ${SENDS_A_DAY} pieces today, which is the most in a day. Try again tomorrow.`);
+  if (typeof f.sha256 === 'string' && await isHubPart(db, f.sha256)) return no(403, 'That is a part the Hub hands out, so it cannot be sent this way.');
   const answer = { status: 200 as const, message: SENT_WORDS };
   const entry = (await db.doc(`directors/${email.trim().toLowerCase()}`).get()).data();
   const to = isMemberEntry(entry) && typeof entry.personnelId === 'string' ? entry.personnelId : '';
@@ -407,13 +435,27 @@ export async function send(
   // Offers past their time go here: the screen does not show them, so nobody could clear them, and they must not fill the 30.
   const old = await offers.where('exp', '<=', now).limit(MAX_WAITING * 2).get();
   await Promise.all(old.docs.map(d => d.ref.delete()));
-  if ((await offers.where('exp', '>', now).count().get()).data().count >= MAX_WAITING) return answer;
+  // One sender holds at most MAX_FROM_ONE of a colleague's waiting places (security review, 2026-12-14): thirty
+  // sends from one person would otherwise shut everyone else out of that library until the offers ran out.
+  const waiting = (await offers.where('exp', '>', now).select('from').get()).docs;
+  if (waiting.length >= MAX_WAITING || waiting.filter(d => d.get('from') === caller.owner).length >= MAX_FROM_ONE) return answer;
   await offers.doc(newId()).set({
     from: caller.owner, fromName: caller.name.slice(0, 100), fileId, title: meta.title, composer: meta.composer,
     size: Number(f.size) || 0, marks: body.marks === true, at: now, exp: now + OFFER_MS,
   });
   return answer;
 }
+
+/**
+ * The name a staff account's offers carry. A staff name is whatever the Owner
+ * typed on the Directors list, so "(office)" says where the piece came from
+ * and no offer from the office reads as one from a player (security review,
+ * 2026-12-14).
+ */
+export const officeName = (name: unknown): string => typeof name === 'string' && name.trim() ? `${name.trim().slice(0, 90)} (office)` : 'The office';
+
+/** How many of one colleague's MAX_WAITING places a single sender may hold. */
+const MAX_FROM_ONE = 5;
 
 const GONE = 'That piece is no longer there to take.';
 /** The most of a sender's marks one accept copies: pages, and the size of their strokes together. */
@@ -452,7 +494,9 @@ export async function accept(
   const offer = (await offerRef.get()).data();
   if (!offer) return no(404, GONE);
   const from = String(offer.from ?? ''), srcId = String(offer.fileId ?? '');
-  const src = FILE_ID.test(srcId) && from && !from.includes('/') ? (await filesOf(db, from).doc(srcId).get()).data() : undefined;
+  // A sender who has left the roster since (security review, 2026-12-14): their library is theirs no longer to hand on.
+  const left = !!from && !from.includes('/') && !from.startsWith('staff:') && playerEnded((await db.doc(`personnel/${from}`).get()).data());
+  const src = FILE_ID.test(srcId) && from && !from.includes('/') && !left ? (await filesOf(db, from).doc(srcId).get()).data() : undefined;
   // The words the recipient was shown when it was offered, not what the sender has called it since.
   const meta = cleanMeta({ title: offer.title, composer: offer.composer });
   if (Number(offer.exp) < now || !src || !meta || !sendable(src as { state: string })) { await offerRef.delete(); return no(410, GONE); }

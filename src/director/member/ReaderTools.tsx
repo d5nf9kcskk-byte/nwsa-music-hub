@@ -57,7 +57,8 @@ function Stepper({ label, value, min, max, step = 1, big, onChange }: { label: s
     <div className="dir-reader-tool-row" role="group" aria-label={label}>
       {big && <button type="button" onClick={() => onChange(value - big)} disabled={value <= min} aria-label={`${label}: ${big} less`}>−{big}</button>}
       <button type="button" onClick={() => onChange(value - step)} disabled={value <= min} aria-label={`${label}: less`}><Minus size={20} aria-hidden /></button>
-      <output className="dir-reader-tool-big" aria-live="off">{value}</output>
+      {/* Read out: it changes only on a press, and the buttons beside it say "more" and "less", not the number. */}
+      <output className="dir-reader-tool-big" aria-live="polite">{value}</output>
       <button type="button" onClick={() => onChange(value + step)} disabled={value >= max} aria-label={`${label}: more`}><Plus size={20} aria-hidden /></button>
       {big && <button type="button" onClick={() => onChange(value + big)} disabled={value >= max} aria-label={`${label}: ${big} more`}>+{big}</button>}
     </div>
@@ -230,7 +231,8 @@ function Tuner() {
   const ok = !!n && Math.abs(n.cents) <= IN_TUNE;
   return (
     <div className="dir-reader-tool">
-      {/* Not a live region: it changes many times a second while someone plays. */}
+      {/* Not a live region: it changes many times a second while someone plays. The line read out is the note's name and "in tune", which change far less often. */}
+      <span className="dir-reader-sr" aria-live="polite">{n ? `${n.name}${ok ? ', in tune' : ''}` : ''}</span>
       <div className="dir-reader-tool-row">
         <span className="dir-reader-tool-big">{n ? <>{n.name}<small>{n.octave}</small></> : '–'}</span>
       </div>

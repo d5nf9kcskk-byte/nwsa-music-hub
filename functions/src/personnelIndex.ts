@@ -71,9 +71,10 @@ import { MAX_PART_BYTES, grantSectionWriter, principalRows, servePart } from './
 import {
   accept as libraryAccept, begin as libraryBegin, commit as libraryCommit, decline as libraryDecline, remove as libraryRemove, send as librarySend,
   audioBegin, audioCommit, audioRemove,
-  libraryStaff, rosterName, type LibraryBucket, type LibraryCaller,
+  libraryStaff, rosterName, type LibraryBucket, type LibraryCaller, officeName,
 } from './memberLibrary.ts';
 import { SEND_FLOOR_MS, libraryOp } from '../../src/shared/library.ts';
+import { sectionPrint } from './sectionPrint.ts';
 import { acceptContract } from './memberContractAccept.ts';
 import { replacePart as swapPart } from './partReplace.ts';
 import { addPart } from './partAdd.ts';
@@ -435,7 +436,7 @@ export const memberPart = capped.onRequest(async (req, res) => {
   const member = await signedInMember(idToken);
   if (!member) { refuse(401, SIGNED_OUT); return; }
   const personnelId = member.director.personnelId;
-  if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
+  if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/') || personnelId.startsWith('staff:')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
     if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
     // { path, grant: true }: no bytes. May this player write the part's Section
@@ -477,8 +478,7 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
   const claims = await getAuth().verifyIdToken(idToken).catch(() => null);
   const staff = claims ? await staffFromToken(claims, loadDirector).catch(() => null) : null;
   if (!claims || !staff || !libraryStaff(staff.director)) return null;
-  const name = staff.director?.name;
-  return { owner: `staff:${claims.uid}`, uid: claims.uid, name: typeof name === 'string' && name ? name.slice(0, 100) : 'The office' };
+  return { owner: `staff:${claims.uid}`, uid: claims.uid, name: officeName(staff.director?.name) };
 }
 
 /**
@@ -494,6 +494,8 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *   audioBegin  { fileId, size, type }               may I attach this audio to my piece? -> { path, ticket }
  *   audioCommit { fileId, ticket }                   it is uploaded: check it -> { size }
  *   audioDelete { fileId }                           take the audio off the piece (read-only too, as a delete is)
+ *   print   { pieceId, paths }                       the office only: those parts of one piece as one PDF, with the marks sent on
+ *                                                    their shared layers (sectionPrint.ts). Answers the PDF's bytes, not JSON.
  *
  * The bytes never pass through here: the app uploads to Storage on the
  * ticket `begin` wrote, and reads its own files back under the rules.
@@ -515,6 +517,14 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
     if (!caller) { refuse(401, SIGNED_OUT); return; }
     const db = getFirestore(), bucket = getStorage().bucket() as unknown as LibraryBucket;
     const body = (req.body ?? {}) as Record<string, unknown>;
+    // The one op that answers a PDF, and the one only the office may ask (reader plan, Phase 6).
+    if (body.op === 'print') {
+      if (!caller.owner.startsWith('staff:')) { refuse(403, 'Only the office prints a batch of parts.'); return; }
+      const batch = await sectionPrint(db, getStorage().bucket(), body.pieceId, body.paths);
+      if (batch.status !== 200) { refuse(batch.status, batch.message); return; }
+      res.status(200).type('application/pdf').send(Buffer.from(batch.pdf));
+      return;
+    }
     const began = Date.now();
     const answer = body.op === 'begin' ? await libraryBegin(db, bucket, caller, body)
       : body.op === 'commit' ? await libraryCommit(db, bucket, caller, body.fileId)

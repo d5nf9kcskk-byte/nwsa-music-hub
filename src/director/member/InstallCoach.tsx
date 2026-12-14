@@ -53,6 +53,11 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
           <li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
         </ol>
       )}
+      {/* The rest of the one-time set-up (reader plan, Phase 6): said here, when the device is being set up, and
+          again on the concert-day card. A web app cannot read or set any of the three. */}
+      <p style={{ fontSize: 'var(--m-15)', lineHeight: 1.45, margin: '10px 0 0' }}>
+        Before your first concert on this device, once: learn where <strong>Do Not Disturb</strong> is, set <strong>Auto-Lock</strong> to Never for the concert, and have the battery above half. The Hub cannot check these for you. It reminds you on the day.
+      </p>
     </section>
   );
 }

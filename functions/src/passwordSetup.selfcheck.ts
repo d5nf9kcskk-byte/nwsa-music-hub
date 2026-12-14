@@ -701,7 +701,11 @@ for (const [label, existing] of [
   const store = noComments(readFileSync(resolve(here, 'passwordSetupStore.ts'), 'utf8'));
   check(/return isMemberEntry\(d\) \? d : undefined;/.test(store), 'the store hands the password steps member entries only: staff keep Google');
   check(/lock: entryLock\(db\),/.test(store), 'the store takes the same per-person claim the Google step takes');
-  check(/\.update\(\{ boundUid: uid, boundAt: now, passwordSet: true \}\)/.test(store) && !/directors\/\$\{email\}`\)\.set\(/.test(store), 'the record is written with update(), so it can never put anyone on the list');
+  check(/tx\.update\(ref, \{ boundUid: uid, boundAt: now, passwordSet: true \}\)/.test(store) && /if \(!me\.exists\) return false;/.test(store) && !/directors\/\$\{email\}`\)\.set\(/.test(store), 'the record is written with update(), so it can never put anyone on the list');
+  // One sign-in a roster row (security review, 2026-12-14; proved in scripts/member-sign-in.emulator-proof.mjs).
+  check(/where\('personnelId', '==', pid\)\);\s*if \(row\.docs\.some\(d => d\.id !== email && isMemberEntry\(d\.data\(\)\) && typeof d\.get\('boundUid'\) === 'string' && d\.get\('boundUid'\)\)\) return false;/.test(store)
+    && /tx\.set\(db\.doc\(`loginEvents\/member_\$\{uid\}_set_\$\{now\}`\)/.test(store),
+    'a roster row that has a bound sign-in takes no second one, and a password set leaves its receipt');
   const take = squash(store.slice(store.indexOf('async takeToken('), store.indexOf('async sendMail(')));
   check(take.startsWith('async takeToken(id, now) { return db.runTransaction(async tx => {') && /tx\.delete\(ref\);/.test(take),
     'a link is read and used up inside ONE transaction');

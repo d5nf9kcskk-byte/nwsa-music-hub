@@ -9,7 +9,7 @@
 .dir-reader-erased { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 40vh; overflow-y: auto; }
 .dir-reader-erased > li { display: flex; align-items: center; gap: 8px; }
 .dir-reader-erased > li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.dir-reader-erased > li small { display: block; color: var(--dir-text-muted); }
+.dir-reader-erased > li small { display: block; font-size: var(--m-13, 13px); color: var(--dir-text-muted); }
 /* Paper grey, so white-out shows and ink reads as it does on the page. */
 .dir-reader-erased-thumb { flex: none; border-radius: 6px; background: #e5e7eb; }
 .dir-reader-erased > li > button { min-height: 44px; padding: 0 12px; border: 1px solid var(--dir-border); border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
@@ -19,7 +19,9 @@
 .dir-reader-tool-row > button:disabled { opacity: 0.35; cursor: default; }
 .dir-reader-tool-row > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
 .dir-reader-tool-row > .dir-reader-tool-go { min-width: 132px; min-height: 48px; font-size: var(--m-16); }
-.dir-reader-tool-row select { min-height: 44px; font: inherit; }
+.dir-reader-tool-row select { min-height: 44px; min-width: 44px; font: inherit; }
+/* Read out, not shown. Its own class: the reader also opens outside the player page, where .dir-sr is not set. */
+.dir-reader-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .dir-reader-tool-big { min-width: 3ch; font-size: 44px; font-weight: 800; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
 .dir-reader-tool-big > small { font-size: 0.5em; font-weight: 700; }
 /* The beat: the first of the bar is a square, the one sounding now is filled. Shape and fill, not colour. */

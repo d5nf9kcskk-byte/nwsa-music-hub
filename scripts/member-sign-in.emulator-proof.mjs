@@ -207,9 +207,41 @@ catch (e) { say(/auth\/(user-not-found|invalid-credential|wrong-password)/.test(
 // The player chooses their password.
 const out = await completeSetup(deps, link.token, 'correct horse battery', '2.2.2.2');
 say(out.status === 'done', 'the player sets their own password from the link', out.status);
-const rec = (await adminDb.doc(`directors/${ANA}`).get()).data();
+let rec = (await adminDb.doc(`directors/${ANA}`).get()).data();
 say(rec.passwordSet === true && typeof rec.boundUid === 'string', 'the entry records the account the server made');
 say((await completeSetup(deps, link.token, 'another password 1', '2.2.2.2')).status === 'expired', 'the link works once');
+
+// One sign-in a roster row (security review, 2026-12-14). An Admin can write a
+// second member entry for Ana's row at an address of their own; the password
+// step must not hand that address her page. And a password set leaves its own
+// line in the Owner's Sign-in history.
+const setReceipts = async uid => (await adminDb.collection('loginEvents').get()).docs.filter(x => x.id.startsWith(`member_${uid}_set_`));
+const anaSet = await setReceipts(rec.boundUid);
+say(anaSet.length === 1 && anaSet[0].get('email') === ANA && anaSet[0].get('role') === 'member' && typeof anaSet[0].get('at') === 'number',
+  'setting a password leaves a receipt in Sign-in history', JSON.stringify(anaSet.map(x => x.data())));
+const TWIN = 'not.ana@orchestra.test';
+await adminDb.doc(`directors/${TWIN}`).set({ roles: ['member'], personnelId: rec.personnelId, name: 'Ana Ruiz' });
+say(await staffSendLink(deps, TWIN) === 'sent', 'a second entry for the same roster row can be sent a link');
+const twinLink = await lastLink(TWIN);
+const twinOut = await completeSetup(deps, twinLink.token, 'correct horse battery 2', '2.2.2.3');
+const twinRec = (await adminDb.doc(`directors/${TWIN}`).get()).data();
+say(twinOut.status === 'expired' && !twinRec.boundUid && !twinRec.passwordSet, 'but it cannot set a password while the row has a bound sign-in', `${twinOut.status} ${JSON.stringify(twinRec)}`);
+const twinClient = client('twin');
+const twinIn = await signInWithEmailAndPassword(twinClient.auth, TWIN, 'correct horse battery 2').then(async c => { await c.user.getIdToken(true); return 'in'; }, e => code(e));
+if (twinIn === 'in') await expect('and whatever account the step left opens nothing of the row', 'deny', () => getDoc(doc(twinClient.db, 'personnel', rec.personnelId)));
+else say(true, 'and it left no account to sign in with', twinIn);
+await signOut(twinClient.auth).catch(() => {}); await terminate(twinClient.db);
+await adminDb.doc(`directors/${TWIN}`).delete();
+// The real player still resets their own password: their own entry is not "another".
+say(await staffSendLink(deps, ANA) === 'sent', 'the bound player is sent a new link');
+// (Mail documents come back in id order, not by time: the new link is the one that is not the used one.)
+const newLink = (await adminDb.collection('mail').get()).docs.map(m => m.data()).filter(m => m.to?.[0] === ANA)
+  .map(m => m.message.text.match(/https:\S+/)?.[0]).filter(Boolean).map(m => readSetupLink(m.slice(m.indexOf('#')))).find(l => l && l.token !== link.token);
+const again = await completeSetup(deps, newLink?.token, 'correct horse battery', '2.2.2.2');
+// (A new password is a new account, freshAccount.ts, so the receipts are counted by address.)
+const anaSets = (await adminDb.collection('loginEvents').get()).docs.filter(x => /^member_.+_set_\d+$/.test(x.id) && x.get('email') === ANA).length;
+say(again.status === 'done' && anaSets === 2, 'and sets a password again, with a second receipt', `${again.status} ${anaSets}`);
+rec = (await adminDb.doc(`directors/${ANA}`).get()).data();
 
 // ── The player, signed in ──
 const { user } = await signInWithEmailAndPassword(ana.auth, ANA, 'correct horse battery');
@@ -258,6 +290,7 @@ say(await staffFromToken(claims, load) === null, 'and no staff function honours 
 // memberPart: the real servePart, for the personnelId memberFromToken found.
 const bucket = getAdminStorage(admin).bucket(BUCKET);
 const own = await servePart(adminDb, bucket, m.director.personnelId, 'members/parts/demo-piece/Violins I v2.pdf', TODAY);
+say((await servePart(adminDb, bucket, 'staff:someone', 'members/parts/demo-piece/Violins I v2.pdf', TODAY)).status !== 200, 'a roster id that starts with "staff:" opens no part');
 say(own.status === 200 && own.bytes.toString() === '%PDF-1.4 demo', 'memberPart hands the player their own chair\'s part (Violins I)', `got ${own.status}`);
 for (const [label, path, want] of [
   ['another chair\'s part (Violins II)', 'members/parts/demo-piece/Violins II v2.pdf', 403],

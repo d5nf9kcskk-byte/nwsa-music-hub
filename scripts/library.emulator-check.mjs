@@ -28,7 +28,7 @@ import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { createHash } from 'node:crypto';
-import { SENT_WORDS, accept, begin, commit, decline, libraryStaff, remove, send, sweepAll } from '../functions/src/memberLibrary.ts';
+import { SENT_WORDS, accept, begin, commit, decline, libraryStaff, officeName, remove, send, sweepAll } from '../functions/src/memberLibrary.ts';
 import { MAX_FILES, MAX_FILE_BYTES, MAX_SETLIST_TEXT, PENDING_MS, QUOTA_BYTES, SENDS_A_DAY, itemsText, libraryPath } from '../src/shared/library.ts';
 import { makeStroke, markKey, pagesPath, pageWrite } from '../src/director/member/markings.ts';
 
@@ -467,6 +467,51 @@ const sendIt = (from, fileId, email, marks) => send(adminDb, from.me, { fileId, 
   status('...and tomorrow they send again', await send(adminDb, ana.me, { fileId: t1.fileId, email: 'nobody@elsewhere.test' }, Date.now() + 24 * 60 * 60 * 1000), 200);
 }
 
+// ═══ What the security review of 2026-12-14 (Phase 6) found, each shut ═══
+{
+  const today = new Date().toISOString().slice(0, 10);
+  const freshDay = () => adminDb.doc('library/p1').update({ sentDay: FieldValue.delete(), sentCount: FieldValue.delete() });
+  await freshDay();
+  for (const d of await offersOf('p2')) await d.ref.delete();
+  // One sender cannot fill a colleague's waiting places.
+  for (let i = 0; i < 7; i++) await sendIt(ana, t1.fileId, 'ben@orchestra.test');
+  say((await offersOf('p2')).length === 5, 'one sender holds at most five of a colleague\'s waiting places', String((await offersOf('p2')).length));
+  const fromCy = await add(cy, 'From Cy');
+  await sendIt(cy, fromCy.fileId, 'ben@orchestra.test');
+  const cyOffer = (await offersOf('p2')).find(d => d.get('from') === 'p3');
+  say(!!cyOffer, '...and another colleague\'s offer still lands');
+  // A sender who has left the roster since: their library is not theirs to hand on.
+  await adminDb.doc('personnel/p3').update({ status: 'Inactive' });
+  status('an offer from a player who has since left the roster cannot be taken', await accept(adminDb, bucket, ben.me, cyOffer.id), 410);
+  await adminDb.doc('personnel/p3').update({ status: 'Contracted' });
+  // The day's count is asked before every piece is read, and a refused Hub part costs a send.
+  await adminDb.doc('repertoire/pc').set({ title: 'Overture', memberParts: [{ path: 'members/parts/pc/Flute 1.pdf', sha256: c1.sha256, role: 'part' }] });
+  await freshDay();
+  status('a part the Hub hands out is still refused', await sendIt(ana, t1.fileId, 'ben@orchestra.test'), 403);
+  say((await adminDb.doc('library/p1').get()).get('sentCount') === 1, '...and the refusal counted as one of the day\'s sends');
+  await adminDb.doc('library/p1').set({ sentDay: today, sentCount: SENDS_A_DAY }, { merge: true });
+  status('past the day\'s count the answer is the count, before any piece is read', await sendIt(ana, t1.fileId, 'ben@orchestra.test'), 429);
+  await adminDb.doc('repertoire/pc').delete();
+  // A staff offer says it is the office's, whatever name the entry carries.
+  say(officeName('Ana Ruiz') === 'Ana Ruiz (office)' && officeName('') === 'The office' && officeName(undefined) === 'The office' && officeName('x'.repeat(200)).length === 99,
+    'a staff account\'s offers carry "(office)" after its name');
+  // A download link made after the piece was checked in does not outlive the next sweep. The emulator keeps tokens
+  // apart from the metadata and never drops one (see "Dressed" above), so what is shown here is the sweep asking
+  // for the link to go, on that piece, and leaving the piece; only the live bucket can show it gone.
+  const linkedPath = libraryPath('p1', t1.fileId);
+  await bucket.file(linkedPath).setMetadata({ metadata: { firebaseStorageDownloadTokens: 'a-link-the-owner-made' } });
+  say(String((await bucket.file(linkedPath).getMetadata())[0].metadata?.firebaseStorageDownloadTokens).includes('a-link-the-owner-made'), '(a download link is on the piece)');
+  const asked = [];
+  const watched = { file: path => { const f = bucket.file(path); return { getMetadata: () => f.getMetadata(), setMetadata: m => { asked.push([path, m]); return f.setMetadata(m); }, delete: o => f.delete(o), exists: () => f.exists(), download: o => f.download(o), copy: d => f.copy(d) }; }, getFiles: q => bucket.getFiles(q) };
+  await sweepAll(adminDb, watched);
+  say(asked.some(([path, m]) => path === linkedPath && m.metadata?.firebaseStorageDownloadTokens === null) && (await bucket.file(linkedPath).exists())[0],
+    'the sweep takes a download link off a piece and leaves the piece', JSON.stringify(asked));
+  // As it was, for what follows.
+  for (const d of await offersOf('p2')) await d.ref.delete();
+  await remove(adminDb, bucket, cy.me, fromCy.fileId);
+  await freshDay();
+}
+
 // ═══ Delete ═══
 {
   const key = await markKey(t1.path);
@@ -477,6 +522,39 @@ const sendIt = (from, fileId, email, marks) => send(adminDb, from.me, { fileId, 
   say(!(await exists(t1.path)) && !(await adminDb.doc(`library/p1/files/${t1.fileId}`).get()).exists, 'the bytes and the record are gone');
   say((await adminDb.collection(pagesPath('p1', key)).get()).empty && !(await adminDb.doc(`markings/p1/parts/${key}`).get()).exists, '...and so are the marks and settings on it');
   say(await getBytes(at(ana, t1.path)).then(() => false, e => /object-not-found/.test(code(e))), 'nothing is left to read');
+}
+
+// ═══ A delete that dies half way, and five hundred stale tickets (2026-12-14) ═══
+{
+  const f = await add(ana, 'Dies half way');
+  const key = await markKey(f.path);
+  await setDoc(doc(ana.db, pagesPath('p1', key), '1'), pageWrite({ s1: makeStroke('pen', 'k', [72, 72, 144, 100], 1) }, null, f.sha256, { path: f.path }), { merge: true });
+  // The function dies at its first touch of the bytes: the record must already say so.
+  const dying = { file: p => ({ ...bucket.file(p), delete: () => Promise.reject(new Error('the function died here')) }), getFiles: q => bucket.getFiles(q) };
+  await remove(adminDb, dying, ana.me, f.fileId).then(() => say(false, 'the broken delete should have thrown'), () => {});
+  const left = await adminDb.doc(`library/p1/files/${f.fileId}`).get();
+  say(left.get('state') === 'gone' && left.get('exp') === 0, 'a delete that dies half way leaves a record that says so');
+  say(await exists(f.path) && !(await adminDb.collection(pagesPath('p1', key)).get()).empty, '...with the bytes and the marks still there');
+  await expect('a record that is going takes no upload', 'deny', () => uploadBytes(at(ana, libraryPath('p1', f.fileId)), pdf(), PDF));
+  await expect('...and its owner cannot bring it back by editing it', 'deny', () => updateDoc(fileDoc(ana, 'p1', f.fileId), { title: 'Back' }));
+  await begin(adminDb, bucket, ana.me, { size: 1, title: 'Sweeper' }).then(t => remove(adminDb, bucket, ana.me, t.fileId));
+  say(!(await adminDb.doc(`library/p1/files/${f.fileId}`).get()).exists && !(await exists(f.path)), 'the next import finishes it: record and bytes');
+  say((await adminDb.collection(pagesPath('p1', key)).get()).empty, '...and the marks, which nothing else would have found');
+
+  const N = 500, past = Date.now() - PENDING_MS - 1000;
+  for (let i = 0; i < N; i += 250) {
+    const batch = adminDb.batch();
+    for (let j = i; j < i + 250; j++) batch.set(adminDb.doc(`library/p1/files/${'S'.repeat(17)}${String(j).padStart(3, '0')}`), { state: 'pending', uid: ana.uid, size: 1, exp: past, title: 'x', composer: '', tags: [], hire: false, at: past });
+    await batch.commit();
+  }
+  const t0 = Date.now();
+  const after = await begin(adminDb, bucket, ana.me, { size: 600, title: 'After five hundred' });
+  const took = Date.now() - t0;
+  console.log(`     (five hundred stale tickets swept in ${took} ms)`);
+  status('five hundred stale tickets: the next import is still let in', after, 200);
+  say((await adminDb.collection('library/p1/files').get()).size === 1, '...and every stale ticket is gone');
+  say(took < 60_000, '...inside a minute, not one ticket after another', `${took} ms`);
+  await remove(adminDb, bucket, ana.me, after.fileId);
 }
 
 // ═══ An archived player (#roster-ended), and one taken off the roster ═══

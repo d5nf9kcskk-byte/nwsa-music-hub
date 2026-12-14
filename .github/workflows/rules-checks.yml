@@ -90,6 +90,8 @@ on:
       - 'functions/src/personnelIndex.ts'
       - 'src/shared/library.ts'
       - 'scripts/library.emulator-check.mjs'
+      - 'functions/src/sectionPrint.ts'
+      - 'scripts/section-print.emulator-check.mjs'
       - 'src/shared/libraryAudio.ts'
       - 'scripts/library-audio.emulator-check.mjs'
       - 'src/shared/memberView.ts'
@@ -305,6 +307,17 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore,storage
           --project demo-library
           "node scripts/library.emulator-check.mjs"
+
+      # The office's batch of marked parts (reader plan, Phase 6): the real
+      # function on the emulators. What was sent on the shared layers is
+      # drawn by the reader's own drawing code, on a turned and cropped page
+      # too; a hire-flagged work is refused whole.
+      - name: Prove the batch of marked parts
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only firestore,storage
+          --project demo-section-print
+          "node scripts/section-print.emulator-check.mjs"
 
       # Synced page turns (#reader-longtail), on AISO's GENERATED rules: a
       # player leads and follows only on a part the server handed them; one

@@ -1,4 +1,4 @@
-import { overlayPlace } from './markings';
+import { overlayPlace, shownBox } from './markings';
 
 /**
  * A part with its marks on it (#reader-marked-pdf): the copy Save and Print
@@ -32,14 +32,10 @@ export async function markedPdf(bytes: Uint8Array, overlays: readonly PageOverla
   for (const o of overlays) {
     const page = pdf.getPage(o.index);
     // The page as a reader shows it: the crop box inside the media box, the right way round.
-    const crop = page.getCropBox(), media = page.getMediaBox();
-    const lo = (b: typeof crop, d: 'x' | 'y') => Math.min(b[d], b[d] + (d === 'x' ? b.width : b.height));
-    const hi = (b: typeof crop, d: 'x' | 'y') => Math.max(b[d], b[d] + (d === 'x' ? b.width : b.height));
-    const x = Math.max(lo(crop, 'x'), lo(media, 'x')), y = Math.max(lo(crop, 'y'), lo(media, 'y'));
-    const width = Math.min(hi(crop, 'x'), hi(media, 'x')) - x, height = Math.min(hi(crop, 'y'), hi(media, 'y')) - y;
+    const box = shownBox(page.getCropBox(), page.getMediaBox());
     // Thrown, never skipped: a copy that silently lacks a page's marks is worse than the plain part with a word about it.
-    if (!(width > 0 && height > 0)) throw new Error('page box');
-    const at = overlayPlace(page.getRotation().angle, { x, y, width, height });
+    if (!box) throw new Error('page box');
+    const at = overlayPlace(page.getRotation().angle, box);
     const k = Math.min(DOTS, Math.sqrt(MAX_PIXELS / (at.width * at.height)));
     for (const wo of [true, false]) {
       if (!(wo ? o.wo : o.ink)) continue;

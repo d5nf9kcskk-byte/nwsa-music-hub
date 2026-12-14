@@ -47,6 +47,7 @@ Firestore  library/{owner}                              { sentDay, sentCount, qu
 | Title, composer, tag | 200, 120, 30 characters; 10 tags | Firestore rules and the server |
 | Setlists | 50 lists (the id is one of fifty slots); 100 items each, stored as JSON text of at most 100,000 characters | Firestore rules (count and size); the app (100 items, known shapes, on write and on read) |
 | Sending | 20 a day a sender; an offer waits 30 days | the server |
+| Waiting offers | 30 a player, 5 of them from one sender | the server |
 
 `library/{owner}.quota` (bytes) raises one member's total; only the console
 writes it. Nothing is enforced only in the app.
@@ -280,6 +281,34 @@ rule #player-privacy; **Grant approves the words before that merge**):
 
 As with marks, the app shows a library to nobody else, but the orchestra
 owns its database: do not promise "hidden from the Hub's owner".
+
+## What the review of 2026-12-14 (Phase 6) changed
+
+Each is proved in `scripts/library.emulator-check.mjs` and pinned in
+`src/shared/library.selfcheck.ts`.
+
+- A send is counted against the day's 20 before anything else is read, and a
+  send refused because the piece is one of the Hub's parts costs a send.
+- One sender holds 5 of a colleague's 30 waiting places at most.
+- An offer from a player who has since left the roster cannot be accepted
+  (410). An offer from the office carries "(office)" after the name, or
+  "The office" when the account has no name (`officeName`).
+- Every sweep takes a download link off a piece or a recording
+  (`unlink`). The live store mints no link by itself; this is for one made
+  by hand in the console.
+- A delete marks the record `gone` first and removes it last, so a delete
+  that dies half way is finished by the next sweep, and no marks page is
+  left without its piece. A sweep works 25 tickets at once: 500 stale
+  tickets go in under a second on the emulator.
+- A second sign-in entry for a roster row cannot set a password while the
+  first is bound (`passwordSetupStore.ts` `bind`), so an Admin cannot open a
+  player's library by inviting their own address to that row. Each password
+  set leaves a receipt in Sign-in history. Still open: an Admin can delete
+  the player's entry first; that is visible and receipted
+  (`docs/reader-pilot.md`, section 6).
+- `memberPart` refuses an id that starts `staff:`.
+- Known and left: an office account's own reader space is keyed
+  `staff:<uid>`, so an Owner reset of that sign-in orphans it.
 
 ## Not built
 

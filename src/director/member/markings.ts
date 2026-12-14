@@ -427,6 +427,21 @@ export function overlayPlace(rotation: number, box: { x: number; y: number; widt
   };
 }
 
+/**
+ * The page as a reader shows it, before its turn: the crop box inside the
+ * media box, whichever way round each was written. Null when nothing is left.
+ * One answer for the marked copy a device makes (markedPdf.ts) and the batch
+ * the Hub prints (functions/src/sectionPrint.ts).
+ */
+export function shownBox(crop: PdfBox, media: PdfBox): PdfBox | null {
+  const lo = (b: PdfBox, d: 'x' | 'y') => Math.min(b[d], b[d] + (d === 'x' ? b.width : b.height));
+  const hi = (b: PdfBox, d: 'x' | 'y') => Math.max(b[d], b[d] + (d === 'x' ? b.width : b.height));
+  const x = Math.max(lo(crop, 'x'), lo(media, 'x')), y = Math.max(lo(crop, 'y'), lo(media, 'y'));
+  const width = Math.min(hi(crop, 'x'), hi(media, 'x')) - x, height = Math.min(hi(crop, 'y'), hi(media, 'y')) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+interface PdfBox { x: number; y: number; width: number; height: number }
+
 /** Draw one stroke, one stamp (`g`) or one line of text (`text`). The context is already scaled so one unit is one PDF point.
  *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out is always paper white. */
 export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: readonly number[], g?: Glyph, ink?: string, text?: string): void {
