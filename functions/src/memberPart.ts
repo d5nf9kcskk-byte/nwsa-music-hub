@@ -171,7 +171,8 @@ export async function grantSectionWriter(
   const a = await partAccess(db, personnelId, path, clock);
   // A part that is gone (404) or not theirs (403) takes them off its list; a path that is no part (400) has no list.
   if ('status' in a && a.status === 400) return a;
-  const until = 'status' in a ? null : sectionWriterUntil(a.view, a.piece, a.calls, a.path);
+  // A hire part the Hub will not send has no writer either (security review, 2026-12-14).
+  const until = 'status' in a || rightsRefusal(a, clock.today) ? null : sectionWriterUntil(a.view, a.piece, a.calls, a.path);
   const ref = db.doc(`partLayers/${partKey(path as string)}`);
   // One name on the list, set or cleared. Plain values in a transaction (no FieldValue, FieldPath or Timestamp
   // class): it must not matter which copy of the Admin SDK `db` came from, and a roster id may hold any character.

@@ -236,9 +236,10 @@ whose contract covers the call is served the part for their chair.
    is in use, and a roster row takes one sign-in, by password or by Google
    (2026-12-14). An Admin can still invite their own address to a roster row
    that has no sign-in in use: one never set up, or one whose sign-in the
-   Owner has just removed, until the player opens the new link. That leaves an
-   invitation and a line in Sign-in history (Owner only). Check that history
-   for a row you did not expect.
+   Owner has removed, until the player opens a new link. Through Google that
+   needs no invitation email. It leaves an extra entry on the player's card
+   and a line in Sign-in history (Owner only). Check both for a row you did
+   not expect.
 5. One drawn mark cannot go on every part at once: each part is a different
    PDF. The conductor writes each part's Orchestra layer in turn, and the
    typed note on a Send is what reaches readers of that part.

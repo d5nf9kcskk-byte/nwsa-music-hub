@@ -696,7 +696,8 @@ export function partAllowed(
  * a concertmaster writes every string book on their calls (#concertmaster:
  * they bow every string part); a principal (#section-principal, a mark on
  * one concert) writes every book of the section they lead on that concert
- * (`isSectionBook`) and no other: not a part that comes from a second seat
+ * (`isSectionBook`), their own part by the roster seat they lead, and no
+ * other: not a part that comes from a second seat
  * they only fill, and not another section's part a part change gives them
  * to play. A rehearsal carries no principal mark; it counts through
  * its concert, as in pieceParts.
@@ -716,7 +717,10 @@ export function sectionWriterUntil(
   const me = p ? { section: str(p.section), instrument: str(p.instrument), seat: typeof p.seat === 'number' ? p.seat : undefined } : null;
   const led = p?.concertmaster === true && isStringBook(part) ? onCalls : onCalls.filter(e => {
     const seats = e.type === 'Concert' ? ledSeats(me, view, e.id) : [];
-    return seats.some(s => isSectionBook(part, s));
+    // Their own book too, where the roster names it by instrument and the section by another word (Percussion and
+    // Timpani, Flute and Piccolo): the part of the seat they lead, when that seat is their roster seat. A chair
+    // into another section, or a part change, adds nothing (security review, 2026-12-14).
+    return seats.some(s => isSectionBook(part, s) || (s.section === me?.section && partsForPlayer([part], [s]).length > 0));
   });
   const dates = led.map(e => e.date).filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
   return dates.at(-1) ?? null;

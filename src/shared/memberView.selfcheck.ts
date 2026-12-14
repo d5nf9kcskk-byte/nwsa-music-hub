@@ -663,6 +663,15 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(until(lead, 'Violins I') === null && until(lead, 'Viola') === null && until(lead, 'Score') === null, '...and no part they do not hold');
   check(until({ ...vln2, chairs: [{ eventId: 'e1', principal: true }, { eventId: 'e2', principal: true }] }, 'Violins II') === '2027-03-14', 'principal on two concerts: until the later one');
   check(until(lead, 'Violins II', [reh]) === null, 'a rehearsal alone carries no principal mark');
+  {
+    // Their own book, where the roster names it by instrument and the section by another word (security review, 2026-12-14).
+    const perc = { id: 'nyc', memberParts: [P('Timpani'), P('Percussion 1'), P('Percussion 2'), P('Violins I')] };
+    const u = (v: View, label: string) => sectionWriterUntil(v, perc, calls, `members/parts/nyc/${label}.pdf`);
+    const timp: View = { person: { section: 'Percussion', instrument: 'Timpani', seat: 1 }, seats: [], partChanges: [], chairs: [{ eventId: 'e1', principal: true }] };
+    check(u(timp, 'Timpani') === '2027-01-03' && u(timp, 'Percussion 1') === '2027-01-03' && u(timp, 'Percussion 2') === '2027-01-03' && u(timp, 'Violins I') === null,
+      'a principal percussion on the timpani chair writes the timpani book and the percussion books');
+    check(u({ ...timp, chairs: [] }, 'Timpani') === null, '...and nothing without the principal mark');
+  }
   check(until(lead, 'Violins II', [show('e1', '2027-01-03', { status: 'Cancelled' })]) === null, 'a cancelled concert leads to nothing');
   check(until({ ...vln2, chairs: [{ eventId: 'e9', principal: true }] }, 'Violins II') === null, 'principal on a concert that does not play the piece: nothing');
   // A part change on that concert: the principal who was given the Viola book leads it there; one whose book went to someone else does not.

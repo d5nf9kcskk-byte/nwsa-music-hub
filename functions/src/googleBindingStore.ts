@@ -57,7 +57,9 @@ export function googleBindingStore(
         // One sign-in a roster row, here as for a password (security review, 2026-12-14): an Admin may write a
         // second member entry for a player's row at a Google address of their own, and tying it would hand them
         // that player's page, marks and library with the player's own sign-in untouched. A staff entry has no row.
-        if (isMemberEntry(snap.data()) && await rowTaken(db, tx, email, snap.get('personnelId'))) return 'other-account' as const;
+        // An entry already in use adds no second sign-in by confirming again, and by now its old account is deleted:
+        // refusing it here would leave it dead.
+        if (isMemberEntry(snap.data()) && !snap.get('boundUid') && await rowTaken(db, tx, email, snap.get('personnelId'))) return 'other-account' as const;
         // update(), never set(): this must not be able to put anyone ON the list.
         tx.update(ref, { googleSub, boundUid, boundAt: now, passwordSet: false });
         return 'tied' as const;

@@ -250,6 +250,10 @@ await adminDb.doc(`directors/${TWIN}`).delete();
   await adminDb.doc('directors/gus2@orchestra.test').set({ roles: ['member'], personnelId: 'pg1', name: 'Gus Hart' });
   say(await google.tie('gus2@orchestra.test', 'google-gus2', 'u-gus2', Date.now()) === 'other-account', '...and then a second entry for that row is not');
   say(await google.tie('gus@orchestra.test', 'google-gus', 'u-gus-new', Date.now()) === 'tied', 'the tied player confirms again on a fresh account: their own entry is not "another"');
+  // A row doubled before this rule (two entries in use): either one still confirms again, or the step would leave it dead.
+  await adminDb.doc('directors/gus2@orchestra.test').update({ googleSub: 'google-gus2', boundUid: 'u-gus2-old' });
+  say(await google.tie('gus2@orchestra.test', 'google-gus2', 'u-gus2-new', Date.now()) === 'tied' && await google.tie('gus@orchestra.test', 'google-gus', 'u-gus-3', Date.now()) === 'tied',
+    'on a row that already has two sign-ins in use, each still confirms again');
   await adminDb.doc('directors/staff.tie@orchestra.test').set({ email: 'staff.tie@orchestra.test', roles: ['librarian'], personnelId: rec.personnelId });
   say(await google.tie('staff.tie@orchestra.test', 'google-staff', 'u-staff', Date.now()) === 'tied', 'a staff entry is tied as before, whatever it carries');
   for (const e of ['gus@orchestra.test', 'gus2@orchestra.test', 'staff.tie@orchestra.test']) await adminDb.doc(`directors/${e}`).delete();

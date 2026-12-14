@@ -447,6 +447,11 @@ await adminDb.doc('personnel/p3').update({ status: 'Contracted' });
     say((await serve('pk', HP)).status === 403 && (await noteHanded(adminDb, 'pk', HP, CLOCK)).status === 403 && !(await adminDb.doc('partFetches/pk').get()).data().parts[KHP],
       'a hire part the Hub will not send is not noted as handed');
     await expect('...so its layers stay shut to that player', 'deny', () => getDocs(collection(kit.db, layerPagesPath(KHP))));
+    // ...and nobody is named its writer, the principal of its section included.
+    const HF = 'members/parts/hr/Flute 1.pdf';
+    await adminDb.doc('repertoire/hr').update({ memberParts: [{ label: 'Piccolo', role: 'part', path: HP, sha256: SHA, rights: { c: 'hire', holder: 'A publisher' } }, { label: 'Flute 1', role: 'part', path: HF, sha256: SHA, rights: { c: 'hire', holder: 'A publisher' } }] });
+    const hg = await grant('pi', HF);
+    say(hg.writer === false && !(await adminDb.doc(`partLayers/${await markKey(HF)}`).get()).data()?.writers?.pi, 'a hire part the Hub will not send has no Section writer', JSON.stringify(hg));
   }
   // The mark moves: the old principal stops being handed the section's other part.
   await adminDb.doc('concertPersonnel/gala').set({ principals: [{ section: 'Flute', personnelId: 'pj' }] });

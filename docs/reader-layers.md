@@ -290,16 +290,34 @@ against the real functions. What it found, and what was done:
   in use wrote the new entry and sent a link that could not work. The hook now
   stops first: "<name> signs in as <address>. Only the Owner can replace a
   sign-in that is in use. Nothing was changed."
-- **Left, named.** The guard is on a sign-in in use. A roster row whose
-  sign-in the Owner has just removed or replaced has none until the player
-  opens the new link (up to 14 days), and its marks and library are still
-  stored. In that window an Admin could add an entry of their own for the row
-  and set its password first. It leaves an invitation and a line in Sign-in
-  history, and the real player's link then fails, which they would report. To
-  shut it, the server would mark a row that has ever had a sign-in and the
-  rules would let only the Owner add another entry for it. Not built: it makes
-  every later re-invitation of that player an Owner-only job, and that is
-  Grant's call.
+- **Shut, from the reviewer's second pass.** A principal whose roster row
+  names their book by instrument and the section by another word (Percussion
+  and Timpani) had lost the Section layer of their own book. `sectionWriterUntil`
+  gives it back: the part of the seat they lead, when that seat is their
+  roster seat. `grantSectionWriter` now runs the hire-rights test too. And an
+  entry already in use confirms its Google account again even on a row that
+  had two sign-ins before this change; refusing it would have left it dead.
+- **Left, named.** The guard is on a sign-in in use. A roster row with no
+  sign-in in use (a player never invited, a link not yet opened, a sign-in
+  the Owner removed) can still be taken: an Admin adds an entry of their own
+  for the row and sets it up first, by a password link or, with no email sent
+  at all, by signing in with a Google account at that address. The row's marks
+  and library are still stored. It lasts as long as the row has no sign-in in
+  use. The real player is then refused on both routes, and on the Google route
+  the screen tells them a different Google account is on file. The Owner sees
+  the extra entry on the player's card and a line in Sign-in history. To shut
+  it, the server would mark a row that has ever had a sign-in and the rules
+  would let only the Owner add another entry for it. Not built: it makes every
+  later re-invitation of that player an Owner-only job, and that is Grant's
+  call.
+- **Left, named.** A principal's section is matched by the words in a part's
+  label. A piccolo book is not a "Flute" book, so a principal flute does not
+  write it unless it is their own; a section named for a family ("Low Brass")
+  matches no book but the principal's own.
+- **Left, named, older than this change.** A player chaired into another
+  section for one concert keeps their roster instrument, so they are still
+  served that instrument's book and now read its shared layers. They do not
+  write it.
 - **Left, named.** The Personnel Manager role can make a batch print of a
   piece's parts with the sent layers drawn on (Phase 6), though it cannot open
   a part in the reader and reads no layer page through the rules.
