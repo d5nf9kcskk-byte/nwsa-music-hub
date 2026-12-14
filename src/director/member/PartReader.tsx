@@ -356,6 +356,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const autoAt = useRef({ key: '', k: 0 });
   /** The touch that stopped automatic turns: its other fingers do nothing either. */
   const autoHush = useRef(false);
+  /** Up while automatic turns make their own turn: every other turn stops them. */
+  const autoTurn = useRef(false);
   const toolsBtn = useRef<HTMLButtonElement>(null);
   /** Each page's trimmed box, found once (null: nothing to trim). */
   const boxes = useRef(new Map<number, Crop | null>());
@@ -445,6 +447,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   }, []);
 
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
+    if (!autoTurn.current) setAuto(false);
     const to = Math.min(Math.max(1, n), Math.max(1, pages));
     setHalf(false);
     if (to === page) return;
@@ -457,12 +460,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const turn = (by: 1 | -1, land: 'top' | 'bottom' = by > 0 ? 'top' : 'bottom') => {
     const a = areaRef.current;
     const whole = !zoomed && !!a && a.scrollHeight <= a.clientHeight + 1;
+    if (!autoTurn.current) setAuto(false);
     if (halfOn) { if (by > 0) turnTo(page + 1); else setHalf(false); }
     else if (by > 0 && halfTurns && whole && page < pages && !spread) setHalf(true);
     else turnTo(turnLands(page, pages, by, spread), land);
   };
   /** Forward or back by a screen: down (up) the page while more of it is there, then the next (previous) page. */
   const step = (by: 1 | -1) => {
+    setAuto(false);
     const a = areaRef.current;
     const room = !a ? 0 : by > 0 ? a.scrollHeight - a.clientHeight - a.scrollTop : a.scrollTop;
     if (a && room > 1) a.scrollTop += by * Math.min(room, Math.round(a.clientHeight * 0.85));
@@ -473,8 +478,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // The page's time runs from when it has landed on screen. A page that
   // scrolls moves down evenly and turns at the end; one that fits waits, then
   // turns (with half-page turns on, the half comes at the midpoint). Anything
-  // the player does to the page stops it (`down`, the keys, the side buttons).
-  const autoNext = useEffectEvent(() => { if (lastOn >= pages) setAuto(false); else turn(1); });
+  // the player does to the page stops it: `down`, and every turn that is not
+  // its own (`turnTo`, `turn` and `step` stop it unless `autoTurn` is up).
+  const autoNext = useEffectEvent(() => {
+    if (lastOn >= pages) { setAuto(false); return; }
+    autoTurn.current = true;
+    turn(1);
+    autoTurn.current = false;
+  });
   useEffect(() => {
     if (!auto) return;
     const key = `${page}|${halfOn}|${spread}`;
@@ -758,13 +769,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const toggleDraw = () => {
     // Done marking: back to one's own marks. The Pencil writes with the tools shut, and must not write on a shared layer unseen.
     if (draw) aim('mine');
+    setDraw(!draw);
+    setTool('pen');
+    setInkNote('');
     // Marking: no page turns by itself under the pen, and no box over the page.
     setAuto(false);
     setToolBox(null);
     setToolTray(false);
-    setDraw(!draw);
-    setTool('pen');
-    setInkNote('');
   };
   const pick = (t: Tool | 'erase', c?: Color) => { setTool(t); if (c) setColor(c); };
   const enterConcert = () => {
@@ -822,10 +833,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (e.target instanceof Element && e.target.closest('select, input, textarea')) return;
     // Up and Down too: some pedals send those (the stage check counts them).
     // A pedal press also ends finger drawing: the player has moved on.
-    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); if (fingerMode) setDraw(false); setAuto(false); step(1); }
-    else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); if (fingerMode) setDraw(false); setAuto(false); step(-1); }
-    else if (e.key === 'Home') { e.preventDefault(); setAuto(false); turnTo(1); }
-    else if (e.key === 'End') { e.preventDefault(); setAuto(false); turnTo(pages); }
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); if (fingerMode) setDraw(false); step(1); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); if (fingerMode) setDraw(false); step(-1); }
+    else if (e.key === 'Home') { e.preventDefault(); turnTo(1); }
+    else if (e.key === 'End') { e.preventDefault(); turnTo(pages); }
   });
   useEffect(() => {
     const listen = (e: KeyboardEvent) => onKey(e);
@@ -1269,7 +1280,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   // The side buttons, pressed by a key or a screen reader. A click that
   // follows a finger or the mouse lifting is that tap, which `end` has read.
-  const press = (e: React.MouseEvent, by: 1 | -1) => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS) { setAuto(false); step(by); } };
+  const press = (e: React.MouseEvent, by: 1 | -1) => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS) step(by); };
 
   // Bookmarks (#reader-bookmarks): each open part's own, at their pages of what is open (a concert book runs its parts on).
   const here = marks ? pageRef(marks.parts, page) : null;
@@ -1291,7 +1302,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   const goTo = () => {
     const n = Number(window.prompt(`Go to page (1 to ${pages})`, String(page)));
-    if (Number.isInteger(n) && n >= 1 && n <= pages) { setAuto(false); turnTo(n); }
+    if (Number.isInteger(n) && n >= 1 && n <= pages) turnTo(n);
   };
   // pdf.js that did not load stays failed for the life of the page: reload the app.
   const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
@@ -1497,7 +1508,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             )}
             {onPart && bmTray && (
               <span className="dir-part-reader-tray dir-part-reader-view" role="toolbar" aria-label="Bookmarks">
-                {bookmarks.map(b => <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { setBmTray(false); setAuto(false); turnTo(b.at); }}>{b.n} <small>p. {b.at}</small></button>)}
+                {bookmarks.map(b => <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { setBmTray(false); turnTo(b.at); }}>{b.n} <small>p. {b.at}</small></button>)}
                 {WRITES && <button type="button" onClick={bookmarkHere}>{marked ? 'Remove this bookmark' : 'Bookmark this page'}</button>}
               </span>
             )}
