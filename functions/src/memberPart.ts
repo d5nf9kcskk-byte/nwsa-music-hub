@@ -13,9 +13,11 @@
  * gen function answers at most 10 MB) is refused with words; hand out a
  * 5-minute signed URL instead if a real part ever gets that big.
  */
+import { createHash } from 'node:crypto';
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
-import { callsUntil, isOver, memberView, partAllowed } from '../../src/shared/memberView.ts';
+import { callsUntil, isOver, memberView, partAllowed, sectionWriterUntil, type MemberView } from '../../src/shared/memberView.ts';
 import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
+import { displayName } from '../../src/shared/personName.ts';
 import type { CalendarEvent, Contract } from '../../src/director/types.ts';
 
 export const MAX_PART_BYTES = 9 * 1024 * 1024;
@@ -41,18 +43,25 @@ export async function principalRows(
 type Bucket = { file(path: string): { getMetadata(): Promise<[{ size?: string | number }, ...unknown[]]>; download(): Promise<[Buffer]> } };
 export type PartAnswer = { status: 200; bytes: Buffer } | { status: 400 | 403 | 404 | 413 | 422; message: string };
 
+/** A part's key in the reader's collections: 40 hex of the sha256 of its Storage path (markKey, src/director/member/markings.ts). */
+export const partKey = (path: string) => createHash('sha256').update(path).digest('hex').slice(0, 40);
+
+type Refusal = { status: 400 | 403 | 404; message: string };
+type Access = { path: string; piece: { id: string; eventIds: unknown; memberParts: unknown }; view: MemberView; calls: CalendarEvent[] };
+
 /**
- * `clock` is the org's date and time (orgClock), the player page's own clock:
- * the page reads its calls from today to callsUntil(today) and drops one that
- * is over (isOver), and so does this, so a part is served only for a piece on
- * a service the player is called to and the page still lists.
+ * Is this part this player's, and on which calls? The one reading behind
+ * servePart and grantSectionWriter. `clock` is the org's date and time
+ * (orgClock), the player page's own clock: the page reads its calls from
+ * today to callsUntil(today) and drops one that is over (isOver), and so does
+ * this, so a part is served only for a piece on a service the player is
+ * called to and the page still lists.
  */
-export async function servePart(
-  db: Firestore, bucket: Bucket, personnelId: string, path: unknown, clock: { today: string; now: string },
-): Promise<PartAnswer> {
+async function partAccess(db: Firestore, personnelId: string, path: unknown, clock: { today: string; now: string }): Promise<Refusal | Access> {
   if (typeof path !== 'string' || path.length > 500 || !path.startsWith('members/parts/')) return { status: 400, message: 'Which part?' };
   const pieceId = path.split('/')[2] ?? '';
-  if (!pieceId) return { status: 400, message: 'Which part?' };
+  // Not a document id at all (Firestore would throw on these): no part.
+  if (!pieceId || pieceId === '.' || pieceId === '..' || /^__.*__$/.test(pieceId) || /\p{Cs}/u.test(pieceId)) return { status: 400, message: 'Which part?' };
   const { today, now } = clock;
   const docs = (list: { id: string; data(): DocumentData | undefined }[]) => list.map(d => ({ id: d.id, data: d.data() ?? {} }));
   const [piece, person, contracts, events] = await Promise.all([
@@ -75,16 +84,78 @@ export async function servePart(
   const concerts = calls.length ? (await db.getAll(...calls.map(e => db.doc(`concertPersonnel/${e.id}`)))).filter(d => d.exists) : [];
   const view = memberView(personnelId, person.data(), undefined, docs(contracts.docs), [], docs(concerts),
     await principalRows(db, concerts, personnelId));
-  if (!partAllowed(view, { id: piece.id, eventIds: piece.get('eventIds'), memberParts: piece.get('memberParts') }, calls, path)) {
-    return { status: 403, message: 'That part is not yours. Ask the office if it should be.' };
-  }
+  const p = { id: piece.id, eventIds: piece.get('eventIds') as unknown, memberParts: piece.get('memberParts') as unknown };
+  if (!partAllowed(view, p, calls, path)) return { status: 403, message: 'That part is not yours. Ask the office if it should be.' };
+  return { path, piece: p, view, calls };
+}
+
+export async function servePart(
+  db: Firestore, bucket: Bucket, personnelId: string, path: unknown, clock: { today: string; now: string },
+): Promise<PartAnswer> {
+  const a = await partAccess(db, personnelId, path, clock);
+  if ('status' in a) return a;
   // The size from the object's metadata first: a file too large is never downloaded.
-  const file = bucket.file(path);
+  const file = bucket.file(a.path);
   const [meta] = await file.getMetadata();
   const size = Number(meta.size);
   if (!Number.isFinite(size) || size <= 0) return { status: 422, message: UNCHECKED };
   if (size > MAX_PART_BYTES) return { status: 413, message: TOO_LARGE };
   const [bytes] = await file.download();
   if (bytes.length > MAX_PART_BYTES) return { status: 413, message: TOO_LARGE };
+  // That this player's device fetched this copy (#reader-layers, the
+  // librarian's table): written here, by the server, so no player writes it.
+  // Best effort: a part is never held back for it.
+  const posted = (Array.isArray(a.piece.memberParts) ? a.piece.memberParts as { path?: unknown; sha256?: unknown }[] : []).find(m => m?.path === a.path);
+  await db.doc(`partFetches/${personnelId}`).set({ parts: { [partKey(a.path)]: {
+    path: a.path, at: Date.now(), ...(typeof posted?.sha256 === 'string' ? { sha256: posted.sha256 } : {}),
+  } } }, { merge: true }).catch(() => { /* the part still goes out */ });
   return { status: 200, bytes };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+export type GrantAnswer = { status: 200; writer: boolean } | Refusal;
+
+/**
+ * Name this player a writer of this part's Section layer, or take them off
+ * (#reader-layers, docs/reader-layers.md). The reader asks before each Send.
+ * `partLayers/{partKey}.writers` is this function's alone (the rules let no
+ * client read or write it): `{ [personnelId]: <until> }`, which the rules
+ * compare with the time of the write. sectionWriterUntil decides, on the
+ * same reading servePart serves the part by: the concert's principal for a
+ * part they hold, or the concertmaster for a string book.
+ *
+ * A grant lasts a day, and never past two days after the last call that
+ * gives it: a principal who is unmarked, or archived, stops within a day
+ * without anyone remembering to take them off.
+ */
+export async function grantSectionWriter(
+  db: Firestore, personnelId: string, path: unknown, clock: { today: string; now: string }, nowMs: number = Date.now(),
+): Promise<GrantAnswer> {
+  const a = await partAccess(db, personnelId, path, clock);
+  // A part that is gone (404) or not theirs (403) takes them off its list; a path that is no part (400) has no list.
+  if ('status' in a && a.status === 400) return a;
+  const until = 'status' in a ? null : sectionWriterUntil(a.view, a.piece, a.calls, a.path);
+  const ref = db.doc(`partLayers/${partKey(path as string)}`);
+  // One name on the list, set or cleared. Plain values in a transaction (no FieldValue, FieldPath or Timestamp
+  // class): it must not matter which copy of the Admin SDK `db` came from, and a roster id may hold any character.
+  const list = (end: Date | null) => db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if (!end && !snap.exists) return; // no list for this part
+    const rest = { ...(snap.get('writers') as Record<string, unknown> | undefined) };
+    delete rest[personnelId];
+    tx.set(ref, end ? { path, writers: { ...rest, [personnelId]: end } } : { writers: rest }, { mergeFields: end ? ['path', 'writers'] : ['writers'] });
+  });
+  if (!until) {
+    // Not (or no longer) its writer: off the list, if the list is there.
+    await list(null);
+    return 'status' in a && a.status === 404 ? a : { status: 200, writer: false };
+  }
+  const end = Math.min(nowMs + DAY_MS, Date.parse(`${until}T00:00:00Z`) + 3 * DAY_MS);
+  // Their name on their log, from the roster: the Hub's word for who sent, which the rules let no player change.
+  const name = displayName(typeof a.view.person?.name === 'string' ? a.view.person.name : '').slice(0, 100);
+  await Promise.all([
+    list(new Date(end)),
+    ref.collection('pages').doc(`s0_${personnelId}`).set({ kind: 's', by: personnelId, page: 0, name }, { merge: true }),
+  ]);
+  return { status: 200, writer: true };
 }

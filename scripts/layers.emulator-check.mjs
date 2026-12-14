@@ -1,0 +1,390 @@
+#!/usr/bin/env node
+/**
+ * Shared layers on parts (#reader-layers; docs/reader-layers.md), asked on
+ * the emulators against AISO's GENERATED rules, with the app's own model
+ * (layers.ts, markings.ts):
+ *
+ *   node scripts/gate-rules.mjs --check && \
+ *   PATH="/opt/homebrew/opt/openjdk/bin:$PATH" firebase emulators:exec \
+ *     --config firebase.emulators.aiso.json --only auth,firestore \
+ *     --project demo-layers "node scripts/layers.emulator-check.mjs"
+ *
+ * Who writes: an Owner, Admin or Librarian the Orchestra layer, under
+ * staff:<own uid>; a player the Section layer, under their own roster id,
+ * only while the part's writers list (the server's) names them. Nobody
+ * writes under another id, adds themself to the list, or deletes (staff who
+ * write the Orchestra layer may delete a page of marks, never a log). Who
+ * reads: every honoured sign-in; no visitor, stranger or archived player.
+ * A draft is private marks. A Send replaces a page whole; two writers'
+ * pages both stand. The settings doc is its owner's alone. A published
+ * page's strokes and a log's sends are JSON text, never maps (a map key
+ * another account chose breaks the Firestore SDK of everyone listening;
+ * security review, 2026-12-13). A Section writer's name is the server's.
+ * Project ids must start with demo-. Everything here is made up.
+ */
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth, connectAuthEmulator, signInWithCredential, createUserWithEmailAndPassword, GoogleAuthProvider } from 'firebase/auth';
+import {
+  getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, deleteDoc, deleteField, collection, terminate, writeBatch,
+} from 'firebase/firestore';
+import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
+import { getAuth as getAdminAuth } from 'firebase-admin/auth';
+import { getFirestore as getAdminFirestore, Timestamp } from 'firebase-admin/firestore';
+import { makeStamp, makeStroke, markKey, pageDocId, pagesPath, pageWrite, staffOwnerId } from '../src/director/member/markings.ts';
+import { grantSectionWriter, partKey, servePart } from '../functions/src/memberPart.ts';
+import {
+  changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, publishedPage,
+} from '../src/director/member/layers.ts';
+
+const PROJECT = process.env.GCLOUD_PROJECT || 'demo-layers';
+if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must start with demo-.'); process.exit(2); }
+const AUTH_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST || '127.0.0.1:9099';
+const FS_HOST = process.env.FIRESTORE_EMULATOR_HOST || '127.0.0.1:8080';
+process.env.FIRESTORE_EMULATOR_HOST = FS_HOST;
+process.env.FIREBASE_AUTH_EMULATOR_HOST = AUTH_HOST;
+const admin = initializeAdminApp({ projectId: PROJECT });
+const adminDb = getAdminFirestore(admin);
+const adminAuth = getAdminAuth(admin);
+
+let failed = 0;
+const say = (ok, label, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${detail ? ` (${detail})` : ''}`); };
+const code = e => e?.code ?? String(e);
+async function expect(label, want, fn) {
+  try { await fn(); say(want === 'allow', label, `wanted ${want}, got allow`); }
+  catch (e) { say(want === 'deny' && /permission-denied|PERMISSION_DENIED/i.test(code(e)), label, `wanted ${want}, got ${code(e)}`); }
+}
+
+const apps = [];
+function client(name) {
+  const app = initializeApp({ apiKey: 'demo-key', projectId: PROJECT }, name);
+  apps.push(app);
+  const auth = getAuth(app);
+  connectAuthEmulator(auth, `http://${AUTH_HOST}`, { disableWarnings: true });
+  const db = getFirestore(app);
+  connectFirestoreEmulator(db, ...FS_HOST.split(':').map((v, i) => (i ? Number(v) : v)));
+  return { auth, db };
+}
+const PASSWORD = 'correct horse battery';
+async function player(who, personnelId) {
+  const c = client(who);
+  const email = `${who}@orchestra.test`;
+  const { user } = await createUserWithEmailAndPassword(c.auth, email, PASSWORD);
+  await adminAuth.updateUser(user.uid, { emailVerified: true });
+  await adminDb.doc(`directors/${email}`).set({ roles: ['member'], personnelId, name: who, boundUid: user.uid, boundAt: 1, passwordSet: true });
+  await user.getIdToken(true);
+  return Object.assign(c, { uid: user.uid, pid: personnelId });
+}
+async function staffer(who, roles) {
+  const c = client(who);
+  const { user } = await signInWithCredential(c.auth, GoogleAuthProvider.credential(JSON.stringify({ sub: `google-${who}`, email: `${who}@orchestra.test`, email_verified: true })));
+  await adminDb.doc(`directors/${who}@orchestra.test`).set({ email: `${who}@orchestra.test`, roles, googleSub: `google-${who}`, boundUid: user.uid, boundAt: 1 });
+  return Object.assign(c, { uid: user.uid, pid: staffOwnerId(user.uid) });
+}
+
+for (const [id, name] of [['p1', 'Ana Ruiz'], ['p2', 'Ben Okoye'], ['p3', 'Cy Lund'], ['p4', 'Dee Marsh']]) {
+  await adminDb.doc(`personnel/${id}`).set({ name, section: 'Violin 2', status: 'Contracted' });
+}
+const ana = await player('ana', 'p1'); // the principal: on the writers list
+const ben = await player('ben', 'p2'); // the same section, not a writer
+const cy = await player('cy', 'p3');   // a writer who is archived below
+const dee = await player('dee', 'p4'); // a writer whose time ran out
+const owner = await staffer('owner', ['owner']);
+const librarian = await staffer('librarian', ['librarian']);
+const director = await staffer('director', ['director']);
+const payroll = await staffer('payroll', ['personnel']);
+const visitor = client('visitor');
+const stranger = client('stranger');
+await signInWithCredential(stranger.auth, GoogleAuthProvider.credential(JSON.stringify({ sub: 'google-stranger', email: 'stranger@elsewhere.test', email_verified: true })));
+
+const PATH = 'members/parts/pc/Violin 2.pdf';
+const KEY = await markKey(PATH);
+const KEY2 = await markKey('members/parts/pc/Viola.pdf'); // a part with no writers list at all
+const SHA = 'a'.repeat(64);
+const DAY = 24 * 60 * 60 * 1000;
+// The server's list (the memberPart function writes it; here, the Admin SDK as it would).
+await adminDb.doc(`partLayers/${KEY}`).set({ path: PATH, writers: {
+  p1: Timestamp.fromMillis(Date.now() + 2 * DAY), p3: Timestamp.fromMillis(Date.now() + 2 * DAY), p4: Timestamp.fromMillis(Date.now() - DAY),
+} });
+
+const stroke = (t, xy = [72, 72, 144, 100, 200, 90]) => makeStroke('pen', 'k', xy, t);
+const live = n => Array.from({ length: n }, (_, i) => [`s${i}`, stroke(i + 1)]);
+const pageDoc = (c, kind, page, by = c.pid, key = KEY) => doc(c.db, layerPagesPath(key), layerDocId(kind, page, by));
+/** One page of a Send, as the reader writes it: the whole doc, no merge. */
+const publish = (c, kind, page, marks = live(2), o = {}) =>
+  setDoc(pageDoc(c, kind, page, o.by, o.key), { ...publishedPage(kind, o.by ?? c.pid, page, SHA, marks, Date.now(), PATH).doc, ...o.extra });
+const readAll = async (c, key = KEY) => new Map((await getDocs(collection(c.db, layerPagesPath(key)))).docs.map(d => [d.id, d.data()]));
+
+// ═══ The Orchestra layer: Owner, Admin, Librarian ═══
+await expect('a librarian publishes an Orchestra page', 'allow', () => publish(librarian, 'o', 1));
+await expect('the owner publishes an Orchestra page', 'allow', () => publish(owner, 'o', 1));
+await expect('an admin publishes an Orchestra page', 'allow', () => publish(director, 'o', 2));
+await expect('the personnel role does not', 'deny', () => publish(payroll, 'o', 1));
+await expect('a player does not, under a staff id made from their own uid', 'deny', () => publish(ana, 'o', 1, live(1), { by: staffOwnerId(ana.uid) }));
+await expect('a player does not, under their roster id', 'deny', () => publish(ana, 'o', 1));
+await expect('a librarian cannot publish under the owner\'s id', 'deny', () => publish(librarian, 'o', 3, live(1), { by: owner.pid }));
+await expect('...or overwrite the owner\'s page', 'deny', () => setDoc(pageDoc(librarian, 'o', 1, owner.pid), publishedPage('o', librarian.pid, 1, SHA, live(1), 1).doc));
+await expect('staff have no Section layer', 'deny', () => publish(owner, 's', 1));
+await expect('...not under a player\'s id either', 'deny', () => publish(owner, 's', 1, live(1), { by: 'p1' }));
+await expect('a visitor publishes nothing', 'deny', () => publish(visitor, 'o', 1, live(1), { by: 'staff:x' }));
+await expect('a signed-in stranger publishes nothing', 'deny', () => publish(stranger, 'o', 1, live(1), { by: staffOwnerId(stranger.auth.currentUser.uid) }));
+await expect('the Orchestra layer needs no writers list (a part with none)', 'allow', () => publish(librarian, 'o', 1, live(1), { key: KEY2 }));
+
+// ═══ The Section layer: only whom the server's list names, only while it does ═══
+await expect('the principal publishes a Section page', 'allow', () => publish(ana, 's', 1));
+await expect('a section player not on the list does not', 'deny', () => publish(ben, 's', 1));
+await expect('...nor under the principal\'s id', 'deny', () => publish(ben, 's', 1, live(1), { by: 'p1' }));
+await expect('...nor by overwriting the principal\'s page', 'deny', () => setDoc(pageDoc(ben, 's', 1, 'p1'), publishedPage('s', 'p2', 1, SHA, live(1), 1).doc));
+await expect('the principal cannot publish under another player\'s id', 'deny', () => publish(ana, 's', 1, live(1), { by: 'p2' }));
+await expect('a writer whose time ran out does not', 'deny', () => publish(dee, 's', 1));
+await expect('the principal of one part is no writer on another', 'deny', () => publish(ana, 's', 1, live(1), { key: KEY2 }));
+// Nobody but the server touches the list.
+for (const [who, c] of [['the principal', ana], ['a section player', ben], ['a librarian', librarian], ['the owner', owner]]) {
+  await expect(`${who} cannot read the writers list`, 'deny', () => getDoc(doc(c.db, 'partLayers', KEY)));
+  await expect(`${who} cannot add to the writers list`, 'deny', () => setDoc(doc(c.db, 'partLayers', KEY), { writers: { p2: new Date(Date.now() + DAY) } }, { merge: true }));
+  await expect(`${who} cannot start a writers list on another part`, 'deny', () => setDoc(doc(c.db, 'partLayers', KEY2), { writers: { p2: new Date(Date.now() + DAY) } }));
+}
+await expect('nobody lists the parts that have layers', 'deny', () => getDocs(collection(owner.db, 'partLayers')));
+
+// ═══ A Send replaces the page whole; two writers both stand ═══
+await expect('the principal sends the page again with one mark fewer', 'allow', () => publish(ana, 's', 1, live(1)));
+say(Object.keys(JSON.parse((await getDoc(pageDoc(ana, 's', 1))).get('strokes'))).join() === 's0', 'the page now holds exactly what was sent, as text');
+await adminDb.doc(`partLayers/${KEY}`).set({ writers: { p2: Timestamp.fromMillis(Date.now() + DAY) } }, { merge: true });
+await expect('named on the list, the second player publishes too', 'allow', () => publish(ben, 's', 1, [['b0', makeStamp('down', 'k', 300, 80, 50)]]));
+{
+  const docs = await readAll(cy);
+  say(layerStrokes(docs, 's', 1).map(([id]) => id).join() === 's0,b0', 'a reader gets both writers\' Section marks, oldest first');
+  say(layerStrokes(docs, 's', 1, 'p1').map(([id]) => id).join() === 'b0', '...and a writer can leave their own out while drafting');
+  say(layerStrokes(docs, 'o', 1).length === 4 && layerStrokes(docs, 'o', 2).length === 2, 'the Orchestra marks of two staff are both there, page by page');
+  say(layerHas(docs, 'o') && layerHas(docs, 's') && !layerHas(await readAll(cy, await markKey('members/parts/pc/none.pdf')), 's'), 'a layer shows only where it has marks');
+}
+// The whole Send as the reader does it: the pages that differ, and one log line, in one batch.
+{
+  const draft = new Map([['1', { strokes: Object.fromEntries(live(1)) }], ['3', { strokes: { n1: stroke(9), gone: { ...stroke(8), x: 5 } } }]]);
+  const pages = changedPages(draft, await readAll(ana), 's', 'p1');
+  say(pages.join() === '3', 'only the page that differs from what was sent is sent', `got ${pages.join()}`);
+  // Her name on her log is the server's: the grant writes it (here, the Admin SDK as it would).
+  await adminDb.doc(`${layerPagesPath(KEY)}/s0_p1`).set({ kind: 's', by: 'p1', page: 0, name: 'Ana Ruiz' }, { merge: true });
+  const log = logDoc('s', 'p1', 'Maestro', undefined, { at: Date.now(), pages, note: 'Bowings, movement 2' });
+  say(!('name' in log), 'a Section writer\'s log carries no name of their own choosing');
+  const b = writeBatch(ana.db);
+  for (const p of pages) b.set(pageDoc(ana, 's', p), publishedPage('s', 'p1', p, SHA, draftLive(draft, p), Date.now(), PATH).doc);
+  b.set(pageDoc(ana, 's', 0), log, { merge: true });
+  await expect('a Send lands as one batch, the log merged', 'allow', () => b.commit());
+  await expect('a writer cannot sign their log as someone else', 'deny', () => setDoc(pageDoc(ana, 's', 0), { ...log, name: 'Maestro (Conductor)' }, { merge: true }));
+  await expect('...or wipe the name the server wrote', 'deny', () => setDoc(pageDoc(ana, 's', 0), log));
+  await expect('...or put a name on a page', 'deny', () => setDoc(pageDoc(ana, 's', 3), { ...publishedPage('s', 'p1', 3, SHA, draftLive(draft, 3), Date.now(), PATH).doc, name: 'Maestro' }));
+  await expect('a writer with no log yet cannot start one with a name', 'deny', () => setDoc(pageDoc(ben, 's', 0), { ...logDoc('s', 'p2', '', undefined, { at: Date.now(), pages: [1] }), name: 'Maestro' }));
+  await expect('...only one without', 'allow', () => setDoc(pageDoc(ben, 's', 0), logDoc('s', 'p2', '', undefined, { at: Date.now(), pages: [1] }), { merge: true }));
+  await expect('staff sign the Orchestra log themselves', 'allow', () => setDoc(pageDoc(librarian, 'o', 0), logDoc('o', librarian.pid, 'Lena', undefined, { at: Date.now(), pages: [1] }), { merge: true }));
+  const docs = await readAll(ben);
+  say(layerStrokes(docs, 's', 3).map(([id]) => id).join() === 'n1', 'an erased stroke is not sent');
+  const sends = layerSends(docs);
+  const hers = sends.filter(x => x.by === 'p1');
+  say(hers.length === 1 && hers[0].name === 'Ana Ruiz' && hers[0].pages.join() === '3' && hers[0].note === 'Bowings, movement 2' && hers[0].kind === 's',
+    'the section reads who sent (the server\'s name for her), when, which pages and the note');
+  say(changedPages(draft, docs, 's', 'p1').length === 0, 'after the Send nothing differs');
+}
+
+// ═══ Who reads ═══
+for (const [who, c] of [['a section player', ben], ['a librarian', librarian], ['the personnel role', payroll], ['the owner', owner]]) {
+  await expect(`${who} reads a shared page`, 'allow', () => getDoc(pageDoc(c, 's', 1, 'p1')));
+  await expect(`${who} lists a part's shared pages`, 'allow', () => getDocs(collection(c.db, layerPagesPath(KEY))));
+}
+// A player reached through Google counts only on the account the server tied (as every other member path).
+const loose = client('loose');
+await signInWithCredential(loose.auth, GoogleAuthProvider.credential(JSON.stringify({ sub: 'google-loose', email: 'loose@orchestra.test', email_verified: true })));
+await adminDb.doc('directors/loose@orchestra.test').set({ roles: ['member'], personnelId: 'p2' });
+for (const [who, c] of [['a visitor', visitor], ['a signed-in stranger', stranger], ['a Google session on a player\'s address that the server never tied', loose]]) {
+  await expect(`${who} cannot read a shared page`, 'deny', () => getDoc(pageDoc(c, 's', 1, 'p1')));
+  await expect(`${who} cannot list a part's shared pages`, 'deny', () => getDocs(collection(c.db, layerPagesPath(KEY))));
+}
+
+// ═══ Shape ═══
+const raw = (c, id, data, key = KEY) => setDoc(doc(c.db, layerPagesPath(key), id), data);
+const good = (page = 5) => publishedPage('s', 'p1', page, SHA, live(1), 1, PATH).doc;
+await expect('the id must be the doc\'s own kind, page and writer', 'deny', () => raw(ana, layerDocId('s', 6, 'p1'), good(5)));
+await expect('...not another kind', 'deny', () => raw(ana, layerDocId('o', 5, 'p1'), good(5)));
+await expect('no key beyond the nine', 'deny', () => raw(ana, layerDocId('s', 5, 'p1'), { ...good(), extra: 1 }));
+await expect('no kind but o and s', 'deny', () => raw(ana, 'x5_p1', { ...good(), kind: 'x' }));
+await expect('the page is a whole number', 'deny', () => raw(ana, 's5_p1', { ...good(), page: '5' }));
+await expect('...from 0', 'deny', () => raw(ana, 's-1_p1', { ...good(), page: -1 }));
+await expect('...to 200', 'deny', () => raw(ana, 's201_p1', { ...good(), page: 201 }));
+await expect('page 200 is the last', 'allow', () => raw(ana, 's200_p1', good(200)));
+// Strokes and sends are text: no map, whose keys another account would choose, and a real size.
+await expect('strokes is never a map', 'deny', () => raw(ana, 's5_p1', { ...good(), strokes: { constructor: stroke(1), ok: stroke(2) } }));
+await expect('...nor a list', 'deny', () => raw(ana, 's5_p1', { ...good(), strokes: [1] }));
+await expect('250,000 characters of strokes fit', 'allow', () => raw(ana, 's5_p1', { ...good(), strokes: 'x'.repeat(250000) }));
+await expect('one more does not', 'deny', () => raw(ana, 's5_p1', { ...good(), strokes: 'x'.repeat(250001) }));
+const olog = (o = {}) => ({ kind: 'o', by: librarian.pid, page: 0, name: 'Lena', sends: '[]', at: Date.now(), ...o });
+await expect('a log says when it was written', 'deny', () => raw(librarian, layerDocId('o', 0, librarian.pid), { kind: 'o', by: librarian.pid, page: 0, name: 'Lena', sends: '[]' }));
+await expect('...and not a time to come', 'deny', () => raw(librarian, layerDocId('o', 0, librarian.pid), olog({ at: Date.now() + 60 * 60 * 1000 })));
+await expect('sends is never a list', 'deny', () => raw(librarian, layerDocId('o', 0, librarian.pid), olog({ sends: [{ at: 1, pages: [1], hasOwnProperty: 1 }] })));
+await expect('40,000 characters of sends fit', 'allow', () => raw(librarian, layerDocId('o', 0, librarian.pid), olog({ sends: 'x'.repeat(40000) })));
+await expect('one more does not', 'deny', () => raw(librarian, layerDocId('o', 0, librarian.pid), olog({ sends: 'x'.repeat(40001) })));
+await expect('a name is short', 'deny', () => raw(librarian, layerDocId('o', 0, librarian.pid), olog({ name: 'x'.repeat(101) })));
+{
+  // What the reader makes of text it cannot trust: junk is no marks and no sends, never a crash.
+  const docs = await readAll(ben);
+  say(layerStrokes(docs, 's', 5).length === 0 && layerSends(docs).every(x => x.by !== librarian.pid), 'text that is no JSON draws nothing and lists nothing');
+}
+await expect('sha256 is a short string', 'deny', () => raw(ana, 's5_p1', { ...good(), sha256: 'a'.repeat(65) }));
+await expect('the path is a short string', 'deny', () => raw(ana, 's5_p1', { ...good(), path: 'x'.repeat(501) }));
+await expect('at is a whole number', 'deny', () => raw(ana, 's5_p1', { ...good(), at: 'now' }));
+await expect('...not a fraction', 'deny', () => raw(ana, 's5_p1', { ...good(), at: 1.5 }));
+await expect('...and not in the future', 'deny', () => raw(ana, 's5_p1', { ...good(), at: Date.now() + 10 * 60 * 1000 }));
+await expect('now is fine', 'allow', () => raw(ana, 's5_p1', { ...good(), at: Date.now() }));
+await expect('the part key is 40 hex', 'deny', () => raw(librarian, layerDocId('o', 1, librarian.pid), publishedPage('o', librarian.pid, 1, SHA, live(1), 1).doc, 'violin-2'));
+await expect('a writer cannot delete a published page', 'deny', () => deleteDoc(pageDoc(ana, 's', 1)));
+await expect('...nor another player', 'deny', () => deleteDoc(pageDoc(ben, 's', 5, 'p1')));
+await expect('...nor the personnel role', 'deny', () => deleteDoc(pageDoc(payroll, 's', 5, 'p1')));
+await expect('...nor a visitor', 'deny', () => deleteDoc(pageDoc(visitor, 's', 5, 'p1')));
+await expect('a librarian removes a page a writer filled with junk', 'allow', () => deleteDoc(pageDoc(librarian, 's', 5, 'p1')));
+say(!(await getDoc(pageDoc(ben, 's', 5, 'p1'))).exists(), '...and it is gone for every reader');
+await expect('the owner can too', 'allow', () => deleteDoc(pageDoc(owner, 's', 200, 'p1')));
+await expect('nobody deletes the writers list', 'deny', () => deleteDoc(doc(owner.db, 'partLayers', KEY)));
+await expect('a log is never deleted: not a player\'s, whose name the server wrote', 'deny', () => deleteDoc(pageDoc(owner, 's', 0, 'p1')));
+await expect('...nor staff\'s own', 'deny', () => deleteDoc(pageDoc(librarian, 'o', 0, librarian.pid)));
+say((await getDoc(pageDoc(ben, 's', 0, 'p1'))).exists(), '...so the list of sends stays');
+
+// ═══ A roster id made to look like staff opens nothing ═══
+{
+  const fakeId = librarian.pid;
+  await adminDb.doc(`personnel/${fakeId}`).set({ name: 'Not A Player', section: 'Flute', status: 'Contracted' });
+  await adminDb.doc(`partLayers/${KEY}`).set({ writers: { [fakeId]: Timestamp.fromMillis(Date.now() + DAY) } }, { merge: true });
+  const eve = await player('eve', fakeId);
+  await expect('a roster id "staff:<uid>" publishes no Orchestra page', 'deny', () => publish(eve, 'o', 7));
+  await expect('...and no Section page, even named on the list', 'deny', () => publish(eve, 's', 7));
+  await terminate(eve.db);
+}
+
+// ═══ An archived writer (#roster-ended) ═══
+await expect('a writer on the roster publishes', 'allow', () => publish(cy, 's', 2));
+await adminDb.doc('personnel/p3').update({ status: 'Inactive' });
+await expect('archived, they publish nothing', 'deny', () => publish(cy, 's', 2, live(1)));
+await expect('...and read no shared page', 'deny', () => getDoc(pageDoc(cy, 's', 1, 'p1')));
+say((await getDoc(pageDoc(ben, 's', 2, 'p3'))).exists(), 'what they sent stays with the part');
+await adminDb.doc('personnel/p3').update({ status: 'Contracted' });
+
+// ═══ The server's grant (functions/src/memberPart.ts), end to end ═══
+// A concert, its program, a posted part, two called violinists; Fay is the
+// concert's principal, Gil is not. The function decides; the rules obey it.
+{
+  const P2 = 'members/parts/sym/Violins II.pdf', P1 = 'members/parts/sym/Violins I.pdf';
+  const K2 = await markKey(P2), K1 = await markKey(P1);
+  say(partKey(P2) === K2, 'the function and the reader key a part the same way');
+  const CLOCK = { today: new Date().toISOString().slice(0, 10), now: '09:00' };
+  const soon = new Date(Date.now() + 20 * DAY).toISOString().slice(0, 10);
+  await adminDb.doc('events/show').set({ type: 'Concert', title: 'Winter', date: soon, pieceIds: ['sym'] });
+  await adminDb.doc('repertoire/sym').set({ title: 'Symphony', eventIds: ['show'], memberParts: [
+    { label: 'Violins II', role: 'part', path: P2, sha256: SHA }, { label: 'Violins I', role: 'part', path: P1, sha256: SHA }] });
+  for (const [id, name, seat] of [['pf', 'Fay Lin', 3], ['pg', 'Gil Roy', 2]]) {
+    await adminDb.doc(`personnel/${id}`).set({ name, section: 'Violin II', instrument: 'Violin', seat, status: 'Contracted' });
+    await adminDb.doc(`contracts/c-${id}`).set({ personnelId: id, category: 'chair', status: 'Signed', eventIds: ['show'] });
+  }
+  await adminDb.doc('concertPersonnel/show').set({ principals: [{ section: 'Violin II', personnelId: 'pf' }] });
+  const fay = await player('fay', 'pf');
+  const gil = await player('gil', 'pg');
+  const grant = (pid, path = P2, nowMs) => grantSectionWriter(adminDb, pid, path, CLOCK, nowMs);
+  const pub = (c, o = {}) => publish(c, 's', 1, live(1), { key: K2, ...o });
+
+  await expect('before any grant, the principal cannot publish', 'deny', () => pub(fay));
+  say(JSON.stringify(await grant('pf')) === JSON.stringify({ status: 200, writer: true }), 'the function names the concert\'s principal a writer of their part');
+  await expect('...and now the rules let them publish', 'allow', () => pub(fay));
+  say((await adminDb.doc(`${layerPagesPath(K2)}/s0_pf`).get()).get('name') === 'Fay Lin', 'the grant writes their roster name on their log');
+  await expect('their Send\'s log line merges under it', 'allow', () => setDoc(pageDoc(fay, 's', 0, 'pf', K2), logDoc('s', 'pf', 'whoever', undefined, { at: Date.now(), pages: [1], note: 'Up-bows' }), { merge: true }));
+  {
+    const mine = layerSends(await readAll(gil, K2)).filter(x => x.by === 'pf');
+    say(mine.length === 1 && mine[0].name === 'Fay Lin' && mine[0].note === 'Up-bows', 'a reader sees the Hub\'s name for the writer, and the note');
+  }
+  say(JSON.stringify(await grant('pg')) === JSON.stringify({ status: 200, writer: false }), 'a section player who is not principal is not named');
+  await expect('...and still cannot publish', 'deny', () => pub(gil));
+  say((await grant('pf', P1)).writer === false, 'the principal of the seconds is not named on the firsts\' part');
+  say((await grant('pf', 'members/parts/none/x.pdf')).status === 404 && (await grant('pf', 'elsewhere/x.pdf')).status === 400 && (await grant('pf', 7)).status === 400,
+    'no grant for a part that is not posted, or a path that is no part');
+  say((await grant('pf', 'members/parts/../x.pdf')).status === 400 && (await grant('pf', 'members/parts/__x__/y.pdf')).status === 400 && (await grant('pf', 'members/parts/./y.pdf')).status === 400,
+    'a piece id that is no document id is refused, not thrown on');
+  say((await grant('pf', 'members/parts/\ud800/x.pdf')).status === 400, '...nor one that is not text Firestore takes (half a surrogate pair)');
+  {
+    const list = (await adminDb.doc(`partLayers/${K2}`).get()).data();
+    const ms = list.writers.pf.toMillis() - Date.now();
+    say(Object.keys(list.writers).join() === 'pf' && list.path === P2 && ms > 23 * 60 * 60 * 1000 && ms <= DAY, 'the list holds only the principal, for one day');
+  }
+  // The mark comes off: the next ask takes them off the list.
+  await adminDb.doc('concertPersonnel/show').set({ principals: [{ section: 'Violin II', personnelId: 'pg' }] });
+  say((await grant('pf')).writer === false && !('pf' in (await adminDb.doc(`partLayers/${K2}`).get()).data().writers), 'unmarked, the next ask takes them off the list');
+  await expect('...and the rules stop them', 'deny', () => pub(fay));
+  say((await grant('pg')).writer === true, 'the new principal is named');
+  await expect('...and publishes', 'allow', () => pub(gil));
+  // A grant that has run out (asked two days ago, never renewed).
+  await grant('pg', P2, Date.now() - 2 * DAY);
+  await expect('a grant that ran out publishes nothing', 'deny', () => pub(gil));
+  // Never past the concert: one asked today for a concert long gone would end with it (the function reads only calls still to come, so this is the cap alone).
+  await adminDb.doc('events/show').update({ date: CLOCK.today });
+  {
+    await grant('pg');
+    const ms = (await adminDb.doc(`partLayers/${K2}`).get()).data().writers.pg.toMillis() - Date.now();
+    say(ms > 0 && ms <= DAY, 'a grant never outlasts a day');
+  }
+  // The piece is taken down while its principal is on the list: the next ask takes them off (the rules would honour the list for a day).
+  {
+    const GONE = 'members/parts/gone/Violins II.pdf', KG = await markKey(GONE);
+    await adminDb.doc('repertoire/gone').set({ title: 'Withdrawn', eventIds: ['show'], memberParts: [{ label: 'Violins II', role: 'part', path: GONE, sha256: SHA }] });
+    say((await grant('pg', GONE)).writer === true, 'named on a second piece');
+    await adminDb.doc('repertoire/gone').delete();
+    say((await grant('pg', GONE)).status === 404 && !('pg' in (await adminDb.doc(`partLayers/${KG}`).get()).data().writers), 'the piece gone, the ask answers 404 and takes them off its list');
+  }
+  // The concertmaster: every string book on their calls.
+  await adminDb.doc('personnel/pf').update({ concertmaster: true });
+  say((await grant('pf', P1)).writer === true && (await grant('pf', P2)).writer === true, 'the concertmaster is named on every string book of the concert');
+  await expect('...and publishes on a book they only bow', 'allow', () => publish(fay, 's', 1, live(1), { key: K1 }));
+  // An uncalled player: no contract, no grant, no list entry.
+  say((await grant('p2', P2)).writer === false, 'a player not called to the concert is never named');
+  // The fetch record: written by the server when it serves a part, readable by no client.
+  {
+    const bucket = { file: () => ({ getMetadata: async () => [{ size: 4 }], download: async () => [Buffer.from('%PDF')] }) };
+    say((await servePart(adminDb, bucket, 'pg', P2, CLOCK)).status === 200, 'the part is served');
+    const rec = (await adminDb.doc('partFetches/pg').get()).data()?.parts?.[K2];
+    say(rec?.path === P2 && rec.sha256 === SHA && typeof rec.at === 'number', 'the server records which copy this player fetched');
+    say((await servePart(adminDb, bucket, 'p2', P2, CLOCK)).status === 403 && !(await adminDb.doc('partFetches/p2').get()).exists, 'a refused part records nothing');
+    for (const [who, c] of [['the player', gil], ['the owner', owner], ['a librarian', librarian]]) {
+      await expect(`${who} cannot read a fetch record (no rule opens it yet)`, 'deny', () => getDoc(doc(c.db, 'partFetches', 'pg')));
+      await expect(`${who} cannot write one`, 'deny', () => setDoc(doc(c.db, 'partFetches', 'pg'), { parts: {} }));
+    }
+  }
+  for (const c of [fay, gil]) await terminate(c.db);
+}
+
+// ═══ A draft is private marks: Phase 1's rules, another key ═══
+{
+  const DKEY = await markKey(draftPath(PATH, 's'));
+  const draftPage = c => doc(c.db, pagesPath('p1', DKEY), pageDocId(1));
+  await expect('the principal drafts in their own marks', 'allow', () => setDoc(draftPage(ana), pageWrite({ d1: stroke(1) }, deleteField(), SHA, { path: draftPath(PATH, 's') }), { merge: true }));
+  for (const [who, c] of [['a section player', ben], ['a librarian', librarian], ['the owner', owner]]) {
+    await expect(`${who} cannot read the draft`, 'deny', () => getDoc(draftPage(c)));
+  }
+}
+
+// ═══ The settings doc: its owner's alone ═══
+const prefsDoc = (c, ownerId = c.pid, key = KEY) => doc(c.db, `markings/${ownerId}/parts/${key}`);
+await expect('a player saves their settings for a part', 'allow', () => setDoc(prefsDoc(ana), { path: PATH, prefs: { hide: ['s'], zoom: 1.5 } }, { merge: true }));
+await expect('...and changes one of them with a merge', 'allow', () => setDoc(prefsDoc(ana), { prefs: { zoom: 2 } }, { merge: true }));
+say(JSON.stringify((await getDoc(prefsDoc(ana))).get('prefs')) === JSON.stringify({ hide: ['s'], zoom: 2 }), 'a merge keeps the other settings');
+await expect('a player lists their own parts\' settings', 'allow', () => getDocs(collection(ana.db, 'markings/p1/parts')));
+await expect('staff keep settings under their own account', 'allow', () => setDoc(prefsDoc(librarian), { prefs: {} }));
+for (const [who, c] of [['another player', ben], ['a librarian', librarian], ['the owner', owner], ['a visitor', visitor]]) {
+  await expect(`${who} cannot read a player's settings`, 'deny', () => getDoc(prefsDoc(c, 'p1')));
+  await expect(`${who} cannot list a player's parts`, 'deny', () => getDocs(collection(c.db, 'markings/p1/parts')));
+  await expect(`${who} cannot write a player's settings`, 'deny', () => setDoc(prefsDoc(c, 'p1'), { prefs: { zoom: 3 } }, { merge: true }));
+}
+await expect('no key beyond path and prefs', 'deny', () => setDoc(prefsDoc(ana), { prefs: {}, strokes: {} }));
+await expect('prefs must be there', 'deny', () => setDoc(prefsDoc(ana, 'p1', KEY2), { path: PATH }));
+await expect('prefs is a map', 'deny', () => setDoc(prefsDoc(ana), { prefs: 'big' }));
+await expect('...of at most 20 settings', 'deny', () => setDoc(prefsDoc(ana), { prefs: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`k${i}`, i])) }));
+await expect('the path is a short string', 'deny', () => setDoc(prefsDoc(ana), { path: 'x'.repeat(501), prefs: {} }));
+await expect('the part key is 40 hex', 'deny', () => setDoc(prefsDoc(ana, 'p1', 'violin-2'), { prefs: {} }));
+await expect('nobody deletes a settings doc', 'deny', () => deleteDoc(prefsDoc(ana)));
+
+for (const c of [ana, ben, cy, dee, owner, librarian, director, payroll, visitor, stranger, loose]) await terminate(c.db);
+for (const x of apps) await deleteApp(x);
+console.log(failed ? `${failed} FAILED` : 'all pass');
+process.exit(failed ? 1 : 0);

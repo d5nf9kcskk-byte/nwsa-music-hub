@@ -187,7 +187,8 @@ await expect('staff cannot delete a player\'s page', 'deny', () => deleteDoc(pag
 for (const [who, c] of [['the player', ana], ['the owner (staff)', owner]]) {
   await expect(`${who} reads nothing at markings/<owner>`, 'deny', () => getDoc(doc(c.db, 'markings', 'p1')));
   await expect(`${who} cannot list the owners`, 'deny', () => getDocs(collection(c.db, 'markings')));
-  await expect(`${who} cannot list a player's parts`, 'deny', () => getDocs(collection(c.db, 'markings/p1/parts')));
+  // The player's own settings docs live there since #reader-layers (layers.emulator-check.mjs); staff still get nothing.
+  await expect(`${who} ${c === ana ? 'lists their own parts (their settings)' : 'cannot list a player\'s parts'}`, c === ana ? 'allow' : 'deny', () => getDocs(collection(c.db, 'markings/p1/parts')));
   await expect(`${who} cannot read every page at once`, 'deny', () => getDocs(collectionGroup(c.db, 'pages')));
   await expect(`${who} cannot read every part at once`, 'deny', () => getDocs(collectionGroup(c.db, 'parts')));
 }
