@@ -130,6 +130,36 @@ removes the player's roster row, or in the first run after the row was
 deleted in the app. Signing out does not touch them. Staff marks are never
 deleted by the script.
 
+## Around the reader (added 2026-12-13, from the competitor research)
+
+Four small things on the player's page and in the reader. None of them
+writes anything to the Hub.
+
+- **Open my part.** The Next call card has one button that opens that call's
+  parts in program order: one part alone, or several as a book. A rehearsal
+  with no program of its own opens the next concert's book. Concert day
+  keeps its own Part book button.
+- **Parts come ahead.** Once the page knows a player's parts, each one this
+  device does not hold (or holds an older copy of) is fetched quietly, one
+  at a time, into IndexedDB only. Not in the Musician view, and not when the
+  browser asks to save data. A part's chip reads "On this device" when it
+  will open with no internet.
+- **Concert mode.** One button in the reader. Only page turns work: no
+  marking, no zoom, no Save or Print, no note, hint or question. A tap on
+  the left 35% of the page goes back; anywhere else goes on. One pedal press
+  is one page whether the pedal is held or bounces (`PEDAL_MS`, 400 ms).
+  Leaving takes a press held for a second (`LEAVE_HOLD_MS`); Escape still
+  closes the part.
+- **Stage check.** On the concert-day card. Five lines: tonight's parts are
+  on this device; the screen stays awake; the pedal turns both ways; the
+  battery; Do Not Disturb. The Hub tests the first three. It reads the
+  battery only where the browser tells it (not on an iPhone or iPad), and
+  it cannot read or change Do Not Disturb or Auto-Lock, so those are
+  reminders.
+
+Not covered: a notification from another app can still show over the Hub;
+only Do Not Disturb stops that, which is why the stage check says so.
+
 ## Not in Phase 1
 
 Shared layers, stamps and text, marks in Save and Print, pressure-sensitive

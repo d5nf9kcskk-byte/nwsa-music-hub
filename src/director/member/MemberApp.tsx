@@ -105,6 +105,8 @@ function ReaderUnavailable({ title, onClose }: { title: string; onClose: () => v
 }
 
 const PartReader = lazy(() => import('./PartReader').catch(() => ({ default: ReaderUnavailable })));
+// Opened only on a concert day, from the stage card (#stage-check).
+const StageCheck = lazy(() => import('./StageCheck'));
 
 /** `opener`: the part's button, which takes focus back when the reader closes.
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
@@ -543,6 +545,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const stage = tonight?.type === 'Concert' ? tonight : undefined;
   const stageBook = stage ? books.find(b => b.concert.id === stage.id) : undefined;
   const stageParts = stageBook ? stageBook.parts.flatMap(e => ('part' in e ? [e.part] : [])) : [];
+  const stageStored = stageParts.filter(part => { const k = keptByPath.get(part.path); return !!k && !isUpdated(k, part.sha256); }).length;
+  const [checking, setChecking] = useState(false);
   const stageFacts = stage ? readyFacts(
     contracts.filter(c => calledIds([c], stage, events).has(personnelId)),
     concertPieces(pieces, stage).map(p => ({
@@ -684,7 +688,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     // went dark and the header took the dark gold over a light page.
     <div ref={shell} className="dir-app dir-member" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'flex' }}>
       {/* inert while a part is open: Tab and a screen reader stay in the reader. */}
-      <header className="dir-header" inert={!!reading}>
+      <header className="dir-header" inert={!!reading || checking}>
         <div className="dir-header-brand">
           <img src={`${base}${ORG.markFile}`} alt={ORG.orgShortName} className="dir-header-mark" />
           <div>
@@ -699,7 +703,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         </button>
       </header>
 
-      <div className="dir-content" ref={scroller} inert={!!reading} onScroll={spy} onWheel={byHand} onTouchStart={byHand} onKeyDown={byHand}>
+      <div className="dir-content" ref={scroller} inert={!!reading || checking} onScroll={spy} onWheel={byHand} onTouchStart={byHand} onKeyDown={byHand}>
         <div className="dir-member-layout">
           <nav ref={navRef} className="dir-member-nav no-print" aria-label="On this page" aria-busy={!menuReady}>
             {sections.map(({ id, label, Icon }) => (
@@ -806,6 +810,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                             {stageFacts.map(f => <li key={f}><Check size={14} aria-hidden /> {f}</li>)}
                           </ul>
                         )}
+                        {/* Parts stored, screen awake, pedal, battery, Do Not Disturb: one screen (#stage-check). */}
+                        {!preview && <button type="button" className="dir-tool-btn dir-member-stage-check" onClick={() => setChecking(true)}>Stage check</button>}
                       </div>
                     )}
                     {/* One tap to the music (#open-my-part). The stage card above has its own Part book. */}
@@ -1136,6 +1142,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
           </main>
         </div>
       </div>
+      {checking && (
+        <Suspense fallback={null}>
+          <StageCheck stored={stageStored} total={stageParts.length} onClose={() => setChecking(false)} />
+        </Suspense>
+      )}
       {reading && (
         <Suspense fallback={null}>
           <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)} />

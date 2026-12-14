@@ -745,7 +745,18 @@ check(/const marksOwner = preview \? '' : personnelId;/.test(app) && /marks=\{re
 check(/\.dir-part-reader-stage \{[^}]*touch-action: none;/.test(css) && /\.dir-part-reader-area \{[^}]*overflow: auto;[^}]*touch-action: none;/.test(css),
   'the page area scrolls, and takes no browser gestures (a pinch zooms the part)');
 check(!/tap Save and open it in Files or forScore/.test(reader), 'the first-time hint no longer sends a player elsewhere to zoom');
-check(/<header className="dir-header" inert=\{!!reading\}>/.test(app) && /className="dir-content" ref=\{scroller\} inert=\{!!reading\}/.test(app), 'the page behind an open part is inert');
+check(/<header className="dir-header" inert=\{!!reading \|\| checking\}>/.test(app) && /className="dir-content" ref=\{scroller\} inert=\{!!reading \|\| checking\}/.test(app), 'the page behind an open part, or the stage check, is inert');
+// Stage check (#stage-check): from the concert-day card; it tests what it can and only reminds of the rest.
+{
+  const sc = readFileSync(new URL('./StageCheck.tsx', import.meta.url), 'utf8');
+  check(/const StageCheck = lazy\(\(\) => import\('\.\/StageCheck'\)\);/.test(app) && /onClick=\{\(\) => setChecking\(true\)\}>Stage check<\/button>/.test(app)
+    && /<StageCheck stored=\{stageStored\} total=\{stageParts\.length\} onClose=/.test(app),
+    'the concert-day card opens the stage check, loaded only then, with how many of tonight\'s parts this device holds');
+  check(/navigator\.wakeLock\.request\('screen'\)\s*\.then\(l => \{ void l\.release\(\)/.test(sc) && /nav\.getBattery\?\.\(\)/.test(sc)
+    && /setPedal\(p => \(\{ forward: p\.forward \|\| forward, back: p\.back \|\| back \}\)\)/.test(sc) && /Do Not Disturb/.test(sc) && /Auto-Lock/.test(sc)
+    && !/fetch\(|firebase|setDoc|localStorage/.test(sc) && !/<button data-autofocus/.test(sc),
+    'the stage check tests the screen lock, reads the battery where it can, hears the pedal both ways, reminds of Do Not Disturb and Auto-Lock, and writes nothing');
+}
 // A part coming in says how far it has got ("Opening… 40%"), and the count
 // goes away with the button's "Opening…" when it ends, either way.
 check(/if \(!res\.ok\) throw partAnswerError[^\n]*\n\s*return readPart\(res, onProgress\);/.test(app) && /onProgress: \(done\?: number\) => void = setProgress\)/.test(app),
