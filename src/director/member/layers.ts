@@ -231,3 +231,18 @@ export function readPrefs(v: unknown): PartPrefs {
 }
 /** The sends on a part this player has not looked at; their own are never news. */
 export const unseenSends = (docs: Docs, prefs: PartPrefs, me?: string): SendLine[] => layerSends(docs).filter(s => s.at > prefs.seen && s.by !== me);
+
+/** What the Parts view says beside a player (#reader-fetch-table). */
+export type FetchState = 'has' | 'old' | null;
+
+/**
+ * Was this player's device handed the copy of a part that is posted now? From
+ * their fetch record (`partFetches/{personnelId}`, written only by the
+ * memberPart function): 'has' that copy, 'old' an earlier one, null no
+ * record. Found by path: the record's keys are hashes of it.
+ */
+export function fetchState(record: unknown, part: { path: string; sha256?: string }): FetchState {
+  const hit = Object.values(obj(obj(record)?.parts) ?? {}).map(obj).find(f => f?.path === part.path);
+  if (!hit) return null;
+  return !part.sha256 || hit.sha256 === part.sha256 ? 'has' : 'old';
+}
