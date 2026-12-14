@@ -1699,6 +1699,17 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   no screen; the concert-day card says whether the page's own screen lock
   is held right now (asked again on every return to the front) and says
   ONCE what a web app cannot check (Do Not Disturb, Auto-Lock, battery).
+  **Back where you were** (#reader-resume): the open part or book and its
+  page are noted in `localStorage` while the reader is open
+  (`rememberOpen`), dropped on close and at sign-out, and opened again by
+  the next launch within `RESUME_MS`; iOS closes web apps mid-concert, so
+  do not make the reader's close path skip `forgetOpen` or its page turns
+  skip `onTurned`. The note names everything needed to open it again
+  (`OpenWhat`) and the launch waits for nothing from the Hub: do not make
+  the reopen wait on `memberHome` or look the part up in the page's lists
+  (no internet in a hall; a call past its listed end lists no parts). **Download for this concert** (#concert-download): a
+  foreground run with a count; its tick is `listCheckedParts`' answer,
+  never the run's own.
   Pinned in
   `markings.selfcheck.ts` and `playerPage.selfcheck.ts`.
 - **The player page has a menu, panels with an edge, and frost** (Grant,

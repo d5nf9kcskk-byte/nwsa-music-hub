@@ -1,4 +1,4 @@
-import { collection, deleteField, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteField, doc, getDocs, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { applyPatch, pageDocId, pagesPath, pageWrite, type Spill, type StrokePatch } from './markings';
@@ -43,6 +43,11 @@ export function watchMarks(ownerId: string, key: string, onChange: (pages: PartM
   subs.add(emit);
   emit();
   return () => { subs.delete(emit); };
+}
+
+/** Read a part's marks once, so the app's own offline copy (firestoreCache.ts) has them before the hall. */
+export async function primeMarks(ownerId: string, key: string): Promise<void> {
+  if (db) await getDocs(collection(db, pagesPath(ownerId, key)));
 }
 
 /** Merge one change into a page's doc. Rejects only when the Hub refuses it; with no signal it waits. */

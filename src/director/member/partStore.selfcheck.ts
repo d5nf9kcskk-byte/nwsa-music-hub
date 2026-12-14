@@ -7,7 +7,7 @@
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS } from './partStore.ts';
+import { PARTS_DB, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -238,6 +238,38 @@ check(!rememberedMember('uidA'), 'a refusal forgets the player');
 rememberMember('uidA');
 await clearParts();
 check(!rememberedMember('uidA'), 'sign-out forgets the player with the parts');
+// ── Where the player was reading (#reader-resume) ──
+{
+  const T = 1_800_000_000_000;
+  check(openPlace('uidA', T) === null, 'no note on a fresh device');
+  const book = { kind: 'book' as const, call: { id: 'concert-1', title: 'Gala', type: 'Concert' },
+    entries: [{ part: { path: 'members/parts/a/Flute 1.pdf', label: 'Flute 1' }, pieceTitle: 'Overture' }, { tacet: true as const, pieceTitle: 'Adagio', composer: 'Barber' }] };
+  rememberOpen({ uid: 'uidA', what: book, owner: 'p1', page: 7 }, T);
+  const was = openPlace('uidA', T + 60_000);
+  check(was?.page === 7 && was.owner === 'p1' && JSON.stringify(was.what) === JSON.stringify(book),
+    'the open book comes back whole: its call, every part and TACET page in order, whose marks, and the page, with nothing asked of the Hub');
+  check(openPlace('uidB', T) === null && openPlace('', T) === null, 'one player\'s note never opens for another');
+  check(openPlace('uidA', T + RESUME_MS) !== null && openPlace('uidA', T + RESUME_MS + 1) === null && openPlace('uidA', T - 1) === null,
+    'a note older than the limit, or from a clock set back, opens nothing');
+  check(RESUME_MS >= 3 * 3600_000 && RESUME_MS <= 12 * 3600_000, 'the limit covers a rehearsal or a concert, not the next day');
+  forgetOpen();
+  check(openPlace('uidA', T) === null, 'closing the reader drops the note');
+  const part = { kind: 'part', path: 'members/parts/x/Flute 1.pdf', label: 'Flute 1', pieceTitle: 'Overture' };
+  const note = (over: Record<string, unknown>) => JSON.stringify({ uid: 'uidA', what: part, owner: 'p1', page: 1, at: T, ...over });
+  ls.set('hub.partReader.open', note({}));
+  check(openPlace('uidA', T)?.what.kind === 'part', 'a part\'s note opens');
+  for (const bad of ['{', 'null', '[]', note({ what: { ...part, kind: 'score' } }), note({ what: { ...part, path: '' } }), note({ what: { ...part, label: 7 } }), note({ what: undefined }), note({ owner: undefined }),
+    note({ what: { kind: 'book', call: { id: 'c' }, entries: [] } }), note({ what: { kind: 'book', call: {}, entries: book.entries } }), note({ what: { kind: 'next', call: { id: 'c' }, entries: [{ pieceTitle: 'x' }] } }),
+    note({ what: { kind: 'book', call: { id: 'c' }, entries: [null] } }), note({ page: 0 }), note({ page: 1.5 }), note({ page: '2' })]) {
+    ls.set('hub.partReader.open', bad);
+    check(openPlace('uidA', T) === null, `a note that is not one opens nothing: ${bad}`);
+  }
+  rememberOpen({ uid: 'uidA', what: { kind: 'part', path: 'members/parts/x/Flute 1.pdf', label: 'Flute 1', pieceTitle: 'Overture' }, owner: '', page: 2 }, T);
+  check(openPlace('uidA', T)?.owner === '', 'a note with no marks owner (a part nobody may write on) still opens');
+  await clearParts();
+  check(openPlace('uidA', T) === null, 'sign-out drops the note with the parts');
+}
+
 // AuthGate: the mark is read in ONE place, the 8-second "no answer" timer
 // (never in place of a refusal), set at a real grant, dropped when the Hub
 // says there is no entry. All behind the personnel build switch.

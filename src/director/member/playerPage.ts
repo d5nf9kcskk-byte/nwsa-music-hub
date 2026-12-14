@@ -383,6 +383,16 @@ export function setCoachDismissed(on: boolean): void {
   try { if (on) localStorage.setItem(DISMISSED_KEY, '1'); else localStorage.removeItem(DISMISSED_KEY); } catch { /* private mode */ }
 }
 
+/** An iPhone or iPad in a browser tab: a tab and the Home Screen app each keep their own stored parts, so the download belongs in the app. */
+export const homeScreenFirst = (): boolean => coachApplies() && detectPlatform() === 'ios';
+
+/** What stopped "Download for this concert", in the player's words. `left`: parts still to come. */
+export const DOWNLOAD_NOT_KEPT = 'This device could not store the part (private browsing, or it is full).';
+export const downloadStopped = (left: number): string =>
+  `The download stopped with ${left === 1 ? '1 part' : `${left} parts`} to go. Check your internet and tap it again: it carries on from here.`;
+export const downloadUnchecked = (n: number): string =>
+  `${n === 1 ? '1 part' : `${n} parts`} on this device ${n === 1 ? 'does' : 'do'} not match the posted copy. Tap it again; if it says this again, tell the office.`;
+
 /** The steps apply only to a phone in a browser tab, not the Home Screen app or a computer. */
 export function coachApplies(): boolean {
   const installed = window.matchMedia('(display-mode: standalone)').matches

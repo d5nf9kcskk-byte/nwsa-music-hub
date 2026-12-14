@@ -197,6 +197,49 @@ export const rememberedMember = (uid: string): boolean => { try { return !!uid &
  *  (PersonnelEntry.tsx) instead of downloading the staff app first. */
 export const hasMemberMark = (): boolean => { try { return !!local()?.getItem(MEMBER_KEY); } catch { return false; } };
 
+/**
+ * Where the player was reading (#reader-resume). An iPhone or iPad closes a
+ * web app when it wants the memory, mid-concert too, and starts it again at
+ * its front page. So while the reader is open, what is open and its page are
+ * noted here (localStorage); closing the reader drops the note. A start that
+ * finds a note no older than RESUME_MS opens the same thing at the same
+ * page. One player's note never opens for another, and sign-out drops it
+ * (clearParts).
+ * The note says WHAT was open in full (`what`: the part, or the book's
+ * parts and TACET pages in order) and whose marks were on it (`owner`), so
+ * the start needs nothing from the Hub: in a hall with no internet, or after
+ * the call's listed end, the page knows no parts, and the stored copies
+ * still open. It holds names and paths, never music.
+ */
+const OPEN_KEY = 'hub.partReader.open';
+export const RESUME_MS = 6 * 60 * 60 * 1000;
+export type OpenEntry = { part: { path: string; label: string }; pieceTitle: string } | { tacet: true; pieceTitle: string; composer?: string };
+export type OpenWhat =
+  | { kind: 'part'; path: string; label: string; pieceTitle: string }
+  | { kind: 'book' | 'next'; call: { id: string; title?: string; type?: string }; entries: OpenEntry[] };
+export interface OpenPlace { uid: string; what: OpenWhat; owner: string; page: number; at: number }
+const str = (v: unknown): v is string => typeof v === 'string' && v !== '';
+const isWhat = (w: unknown): w is OpenWhat => {
+  const o = w as { kind?: unknown; path?: unknown; label?: unknown; pieceTitle?: unknown; call?: { id?: unknown }; entries?: unknown } | null;
+  if (!o || typeof o !== 'object') return false;
+  if (o.kind === 'part') return str(o.path) && str(o.label) && typeof o.pieceTitle === 'string';
+  return (o.kind === 'book' || o.kind === 'next') && str(o.call?.id) && Array.isArray(o.entries) && o.entries.length > 0
+    && o.entries.every((e: { tacet?: unknown; pieceTitle?: unknown; part?: { path?: unknown; label?: unknown } } | null) => !!e && typeof e === 'object'
+      && typeof e.pieceTitle === 'string' && (e.tacet === true || (str(e.part?.path) && str(e.part?.label))));
+};
+export function rememberOpen(place: Omit<OpenPlace, 'at'>, now = Date.now()): void {
+  try { local()?.setItem(OPEN_KEY, JSON.stringify({ ...place, at: now })); } catch { /* private mode: it opens at the front page */ }
+}
+export function forgetOpen(): void { try { local()?.removeItem(OPEN_KEY); } catch { /* private mode */ } }
+export function openPlace(uid: string, now = Date.now()): OpenPlace | null {
+  try {
+    const p = JSON.parse(local()?.getItem(OPEN_KEY) ?? 'null') as Partial<OpenPlace> | null;
+    return p && uid && p.uid === uid && isWhat(p.what) && typeof p.owner === 'string'
+      && typeof p.page === 'number' && Number.isInteger(p.page) && p.page >= 1
+      && typeof p.at === 'number' && now >= p.at && now - p.at <= RESUME_MS ? p as OpenPlace : null;
+  } catch { return null; }
+}
+
 /** How far apart the two refused reads must be before they count as a removal. */
 export const REFUSAL_GAP_MS = 3000;
 
@@ -235,6 +278,7 @@ export const CLEAR_LIMIT_MS = 5000;
  */
 export function clearParts(limitMs = CLEAR_LIMIT_MS): Promise<void> {
   forgetMember();
+  forgetOpen();
   return new Promise(resolve => {
     const timer = setTimeout(resolve, limitMs);
     const done = () => { clearTimeout(timer); resolve(); };

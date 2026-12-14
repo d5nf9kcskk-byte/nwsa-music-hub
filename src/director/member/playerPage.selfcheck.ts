@@ -623,7 +623,7 @@ check(/aria-live="polite">\{pages \? `Page \$\{page\} of \$\{pages\}/.test(reade
 // (iOS before 16.4) gets the reader's own message, never the crash screen.
 check(!/^import \{[^}]*\} from 'pdfjs-dist\/legacy\/build\/pdf\.mjs'/m.test(reader) && /import\('pdfjs-dist\/legacy\/build\/pdf\.mjs'\)/.test(reader)
   && /\}, \(\) => \{ if \(!dead\) setFailed\('app'\); \}\)\s*\.catch\(\(\) => \{ if \(!dead\) setFailed\('part'\); \}\);\s*return \(\) => \{ dead = true;/.test(reader)
-  && /loading\.promise\.then\(d => \{ if \(!dead\) setDoc\(d\); \}, \(\) => \{ if \(!dead\) setFailed\('part'\); \}\)/.test(reader),
+  && /loading\.promise\.then\(d => \{ if \(!dead\) \{ setDoc\(d\); setPage\(p => Math\.min\(p, d\.numPages\)\); \} \}, \(\) => \{ if \(!dead\) setFailed\('part'\); \}\)/.test(reader),
   'pdf.js is loaded by the open reader; failing to load it, or to open the part, is caught there, and told apart');
 // A failed import() stays failed for the life of the page, so Try again
 // reloads the app there (and says so); a part pdf.js could not open loads again.
@@ -789,14 +789,55 @@ check(/\{concert && unlocking && <button className="dir-tool-btn" style=\{action
   && /\{!concert && <button ref=\{closeRef\}/.test(reader) && /\{!concert && note && /.test(reader) && /\{!concert && inkNote && /.test(reader)
   && /\{!concert && older\.map/.test(reader) && /\{!concert && hint && /.test(reader),
   'concert mode shows a lock and, after a tap on it, Unlock (no hidden hold); Escape and Back do not close the part; no note, hint or question');
+// Back where the player was (#reader-resume): an iPhone or iPad closes a web
+// app for its memory, mid-concert too. What is open and its page are noted
+// while the reader is open; closing it drops the note; a launch opens it again.
+check(/const \[page, setPage\] = useState\(startPage\);\s*const sayPage = useEffectEvent\(\(n: number\) => onTurned\?\.\(n\)\);\s*useEffect\(\(\) => \{ sayPage\(page\); \}, \[page\]\);/.test(reader)
+  && /onTurned=\{page => \{ if \(uid\) rememberOpen\(\{ uid, what: reading\.place, owner: reading\.marks\?\.ownerId \?\? '', page \}\); \}\}\s*onClose=\{\(\) => \{ if \(uid\) forgetOpen\(\); setReading\(null\); \}\}/.test(app)
+  && /<PartReader key=\{reading\.place\.kind === 'part' \? reading\.place\.path : `\$\{reading\.place\.kind\}:\$\{reading\.place\.call\.id\}`\}/.test(app),
+  'what is open, whose marks, and each page turned to are noted on the device; closing the reader drops the note (the Musician view touches none)');
+check(/const was = openPlace\(uid\);\s*if \(!was\) return;\s*forgetOpen\(\);\s*const back = \{ page: was\.page, owner: was\.owner \};/.test(app)
+  && /if \(was\.what\.kind === 'part'\) void openPart\(\{ path: was\.what\.path, label: was\.what\.label \}, was\.what\.pieceTitle, 'top', undefined, back\);\s*else void openBook\(was\.what\.call, was\.what\.entries, 'top', undefined, was\.what\.kind, back\);/.test(app)
+  && /if \(!uid \|\| preview \|\| resumed\.current\) return;\s*resumed\.current = true;\s*resume\(\);\s*\}, \[uid, preview\]\);/.test(app)
+  && app.split('openPlace(').length === 2,
+  'a launch that finds the note opens the same part or book at the same page, once, at once: it waits for nothing from the Hub (no internet in the hall; a call past its listed end), and a part that will not open is not tried again');
+check(/const owner = marksOwner \|\| \(preview \? '' : back\?\.owner \?\? ''\);/.test(app) && app.split("const owner = marksOwner || (preview ? '' : back?.owner ?? '');").length === 3
+  && /const marks = owner \? \{ ownerId: owner, parts: bookSpans\(inBook\) \} : undefined;/.test(app) && /\(owner \? \{ ownerId: owner, parts: wholePart\(part\.path, sha256/.test(app),
+  'a part opened again before the Hub has answered still shows the player\'s marks: the note says whose they are');
+check(/const show = \(gen: number, r: Reading\) => \{ if \(gen === openGen\.current\) setReading\(r\); \};/.test(app)
+  && app.split('const gen = ++openGen.current;').length === 3 && !/[^.\w]setReading\(\{/.test(app),
+  'the last part asked for is the one shown: an open that finishes late, after another began, shows nothing');
+// "Download for this concert" (#concert-download).
+check(/const todo = missingOf\(parts, new Map\(\(await listCheckedParts\(uid\)\)\.map\(k => \[k\.path, k\]\)\)\);/.test(app)
+  && /try \{ bytes = await download\(p\.path, p\.label, p\.pieceTitle, false, \(\) => \{\}\); \} catch \(err\) \{\s*throw new Error\(err instanceof PartUnavailable \? `\$\{p\.pieceTitle\}, \$\{p\.label\}: \$\{err\.message\}` : downloadStopped\(todo\.length - done\), \{ cause: err \}\);/.test(app)
+  && /await putPart\(uid, \{ path: p\.path, label: p\.label, pieceTitle: p\.pieceTitle, bytes \}\)\.catch\(\(\) => \{ throw new Error\(DOWNLOAD_NOT_KEPT\); \}\);/.test(app)
+  && /const kept = await listCheckedParts\(uid\);\s*setSaved\(kept\);\s*setListed\(true\);\s*const unchecked = missingOf\(todo, new Map\(kept\.map\(k => \[k\.path, k\]\)\)\)\.length;\s*if \(unchecked\) setFetchNote\(\{ id, text: downloadUnchecked\(unchecked\) \}\);/.test(app)
+  && /if \(marksOwner\) void import\('\.\/markStore'\)\.then\(\(\{ primeMarks \}\) => Promise\.all\(parts\.map\(async p => primeMarks\(marksOwner, await markKey\(p\.path\)\)\)\)\)\.catch\(\(\) => \{\}\);/.test(app)
+  && /finally \{\s*asked\.current = false;\s*setFetching\(null\);[^}]*setAheadRound\(n => n \+ 1\);/.test(app)
+  && /\}, \[uid, preview, listed, wantedKey, aheadRound\]\);/.test(app),
+  'the download fetches what is missing now (the stored parts read again first), one at a time, says which part was refused or how many are left, and ends on the checked list; the marks are read without holding it up; the quiet run then takes up the rest');
+check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
+  && /\{run \? <p role="status" style=\{muted\}>Downloading part \{run\.done \+ 1\} of \{run\.total\}\. Keep the Hub open and in front\.<\/p>/.test(app)
+  && /disabled=\{!!fetching\} onClick=\{\(\) => \{ void downloadConcert\(c\.id, parts\); \}\}/.test(app)
+  && /\{c\.type === 'Concert' \? 'Download for this concert' : 'Download these parts'\}/.test(app)
+  && /\{note && <p role="alert" className="dir-member-error"/.test(app)
+  && /\{missing > 0 && !run && homeFirst && \(/.test(app) && /put the Hub on your Home Screen first and download there/.test(app)
+  && /\{stageBook && concertDownload\(stageBook\.concert, stageBook\.parts, false\)\}/.test(app)
+  && /\{!stage && openNext && concertDownload\(openNext\.call, openNext\.parts, false\)\}/.test(app)
+  && /\{concertDownload\(concert, parts, true\)\}/.test(app),
+  'the button sits on the Next call card, the stage card and each concert\'s row, counts while it runs, says what stopped it, and on an iPhone or iPad in a browser tab asks for the Home Screen first');
+{
+  const page = readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8');
+  check(/export const homeScreenFirst = \(\): boolean => coachApplies\(\) && detectPlatform\(\) === 'ios';/.test(page), 'the Home Screen line is for an iPhone or iPad in a browser tab only');
+}
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
 check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
-  && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget\)/.test(app)
+  && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget, 'next'\)/.test(app)
   && /return books\[0\] \? \{ call: books\[0\]\.concert, parts: books\[0\]\.parts \} : null;/.test(app),
   'the Next call card opens that call\'s parts in one tap: one part alone, several as a book, and a rehearsal with no program opens the next concert\'s');
 check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, false, \(\) => \{\}\);\s*await putPart\(uid, /.test(app)
-  && /say\(\{ done: i, total: wanted\.length \}\);/.test(app) && /if \(on\(\)\) \{ say\(null\); refreshSaved\(\); \}/.test(app) && /if \(!on\(\) \|\| !navigator\.onLine\) return;/.test(app)
-  && /\{storing && <p role="status" style=\{muted\}>Storing your parts on this device: \{storing\.done\} of \{storing\.total\}\. Keep the Hub open\.<\/p>\}/.test(app)
+  && /say\(\{ done: i, total: wanted\.length \}\);/.test(app) && /if \(on\(\)\) \{ say\(null\); refreshSaved\(\); \}/.test(app) && /if \(!on\(\) \|\| !navigator\.onLine \|\| asked\.current\) return;/.test(app)
+  && /\{storing && !fetching && <p role="status" style=\{muted\}>Storing your parts on this device: \{storing\.done\} of \{storing\.total\}\. Keep the Hub open\.<\/p>\}/.test(app)
   && /listCheckedParts\(uid\)\.then\(p => \{ setSaved\(p\); setListed\(true\); \}\)/.test(app)
   && /if \(kept\?\.bytes && await sha256Hex\(kept\.bytes\) === p\.sha256\) out\.push\(p\);/.test(readFileSync(new URL('./partStore.ts', import.meta.url), 'utf8'))
   && /if \(!uid \|\| preview \|\| !listed \|\| !wantedKey \|\| [^\n]*saveData\) return;/.test(app) && /return \(\) => \{ on = false; setStoring\(null\); \};/.test(app)
