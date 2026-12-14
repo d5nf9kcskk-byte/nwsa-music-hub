@@ -113,6 +113,7 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   check(layerSends(ahead(500), 777)[0].at === 500 && layerSends(ahead(500), 999)[0].at === 500 && unseenSends(ahead(500), { ...readPrefs(null), seen: 500 }).length === 0,
     '...and never later than its log was written (the rules hold that to the server\'s clock), so once looked at it is not new again');
   check(layerSends(ahead(500))[0].pages.join() === '1,2', 'a page is listed once');
+  check(changedPages(new Map([['1', { strokes: { a: pen(1) } }], ['201', { strokes: { b: pen(2) } }]]), new Map(), 's', 'p1').join() === '1', 'marks past the last page the rules take stay in the draft; the rest is sent');
   check(layerSends(new Map([[layerDocId('o', 0, 'staff:u'), { kind: 'o', by: 'staff:u', page: 0, at: 9e12, sends: JSON.stringify(Array.from({ length: 500 }, (_, i) => ({ at: i + 1, pages: [1] }))) }]])).length === MAX_SENDS,
     'a log longer than a Send ever writes lists only its last sends');
   // Settings: read through a parser that drops what it does not know.

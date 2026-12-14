@@ -285,9 +285,10 @@ const firestoreRoles = [
           && layerPageOk(id)
           && layerWriter(part, request.resource.data);
         // No writer takes a page back (a Send of an empty page clears it). Staff
-        // who write the Orchestra layer may remove any page: the way out when a
-        // writer has filled a part with junk.
-        allow delete: if layerStaff();
+        // who write the Orchestra layer may remove any page of marks: the way
+        // out when a writer has filled a part with junk. Never a log (page 0):
+        // it carries the name the server wrote, and its size is held above.
+        allow delete: if layerStaff() && resource.data.page > 0;
       }
     }
 

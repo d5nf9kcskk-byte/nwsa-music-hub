@@ -101,8 +101,12 @@ markings/{ownerId}/parts/{partKey}                                 the player's 
   reads no send as later than its log's `at`, so a send dated in the future
   cannot stay "new" for ever.
 - **Delete a page**: no writer takes a page back (a Send of an empty page
-  clears it). An Owner, Admin or Librarian may delete any shared page: the
-  way out if a writer fills a part with junk. Nobody else deletes.
+  clears it). An Owner, Admin or Librarian may delete any shared page of
+  marks, another staff member's included: the way out if a writer fills a
+  part with junk. It is permanent and leaves no record, and the reader has
+  no button for it (the Firebase console does it). A log (page 0) is never
+  deleted. Nobody else deletes. Marks past page 200 of a part stay in the
+  writer's draft: a Send leaves them out.
 - **The writers list** is filled by the `memberPart` function, never by a
   client: asked with `{ path, grant: true }` (the reader asks before every
   Send), it checks with the same code that serves the part (`partAllowed`,
@@ -115,7 +119,7 @@ markings/{ownerId}/parts/{partKey}                                 the player's 
   that is no longer posted answers 404 and takes them off too. So write
   permission follows the seat, ends by itself within a day of the mark
   coming off, and the rules stay one `get()`.
-- No client delete. No client writes `partLayers/{partKey}` itself.
+- No client writes or deletes `partLayers/{partKey}` itself.
 - **Settings doc** `markings/{owner}/parts/{partKey}`: the owner only
   (Phase 1's `markOwner`), keys `path` and `prefs` (a map of at most 20
   entries).

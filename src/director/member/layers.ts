@@ -98,8 +98,9 @@ const sameStroke = (a: Stroke, b: Stroke) => a.tool === b.tool && a.color === b.
 /** The pages where this writer's draft is not what they last sent, in order. */
 export function changedPages(draft: ReadonlyMap<string, { strokes?: StrokeMap }>, docs: Docs, kind: LayerKind, by: string): number[] {
   const pages = new Set<number>();
-  for (const id of draft.keys()) { const n = parseInt(id, 10); if (n > 0) pages.add(n); }
-  for (const [id, v] of docs) { const r = read(id, v); if (r && r.kind === kind && r.by === by && r.page > 0) pages.add(r.page); }
+  // Past MAX_LAYER_PAGE the rules take no shared page: marks there stay in the draft, and the rest still goes.
+  for (const id of draft.keys()) { const n = parseInt(id, 10); if (n > 0 && n <= MAX_LAYER_PAGE) pages.add(n); }
+  for (const [id, v] of docs) { const r = read(id, v); if (r && r.kind === kind && r.by === by && r.page > 0 && r.page <= MAX_LAYER_PAGE) pages.add(r.page); }
   return [...pages].sort((a, b) => a - b).filter(page => {
     const mine = draftLive(draft, page);
     const sent = sentLive(obj(docs.get(layerDocId(kind, page, by))));

@@ -12,7 +12,8 @@
  * Who writes: an Owner, Admin or Librarian the Orchestra layer, under
  * staff:<own uid>; a player the Section layer, under their own roster id,
  * only while the part's writers list (the server's) names them. Nobody
- * writes under another id, adds themself to the list, or deletes. Who
+ * writes under another id, adds themself to the list, or deletes (staff who
+ * write the Orchestra layer may delete a page of marks, never a log). Who
  * reads: every honoured sign-in; no visitor, stranger or archived player.
  * A draft is private marks. A Send replaces a page whole; two writers'
  * pages both stand. The settings doc is its owner's alone. A published
@@ -241,6 +242,9 @@ await expect('a librarian removes a page a writer filled with junk', 'allow', ()
 say(!(await getDoc(pageDoc(ben, 's', 5, 'p1'))).exists(), '...and it is gone for every reader');
 await expect('the owner can too', 'allow', () => deleteDoc(pageDoc(owner, 's', 200, 'p1')));
 await expect('nobody deletes the writers list', 'deny', () => deleteDoc(doc(owner.db, 'partLayers', KEY)));
+await expect('a log is never deleted: not a player\'s, whose name the server wrote', 'deny', () => deleteDoc(pageDoc(owner, 's', 0, 'p1')));
+await expect('...nor staff\'s own', 'deny', () => deleteDoc(pageDoc(librarian, 'o', 0, librarian.pid)));
+say((await getDoc(pageDoc(ben, 's', 0, 'p1'))).exists(), '...so the list of sends stays');
 
 // ═══ A roster id made to look like staff opens nothing ═══
 {
@@ -299,6 +303,7 @@ await adminDb.doc('personnel/p3').update({ status: 'Contracted' });
     'no grant for a part that is not posted, or a path that is no part');
   say((await grant('pf', 'members/parts/../x.pdf')).status === 400 && (await grant('pf', 'members/parts/__x__/y.pdf')).status === 400 && (await grant('pf', 'members/parts/./y.pdf')).status === 400,
     'a piece id that is no document id is refused, not thrown on');
+  say((await grant('pf', 'members/parts/\ud800/x.pdf')).status === 400, '...nor one that is not text Firestore takes (half a surrogate pair)');
   {
     const list = (await adminDb.doc(`partLayers/${K2}`).get()).data();
     const ms = list.writers.pf.toMillis() - Date.now();

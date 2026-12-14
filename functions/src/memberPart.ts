@@ -61,7 +61,7 @@ async function partAccess(db: Firestore, personnelId: string, path: unknown, clo
   if (typeof path !== 'string' || path.length > 500 || !path.startsWith('members/parts/')) return { status: 400, message: 'Which part?' };
   const pieceId = path.split('/')[2] ?? '';
   // Not a document id at all (Firestore would throw on these): no part.
-  if (!pieceId || pieceId === '.' || pieceId === '..' || /^__.*__$/.test(pieceId)) return { status: 400, message: 'Which part?' };
+  if (!pieceId || pieceId === '.' || pieceId === '..' || /^__.*__$/.test(pieceId) || /\p{Cs}/u.test(pieceId)) return { status: 400, message: 'Which part?' };
   const { today, now } = clock;
   const docs = (list: { id: string; data(): DocumentData | undefined }[]) => list.map(d => ({ id: d.id, data: d.data() ?? {} }));
   const [piece, person, contracts, events] = await Promise.all([
