@@ -1,12 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock, Stamp as StampIcon, Send as SendIcon, History, SlidersHorizontal } from 'lucide-react';
+import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock, Stamp as StampIcon, Send as SendIcon, History, SlidersHorizontal, Type, PaintRoller } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { detectPlatform } from '../../public/platform';
 import {
-  COLOR_NAME, GLYPHS, GLYPH_NAME, INK, SPILLS, WIDTH, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, markKey, newStrokeId, pageDocId, pageRef,
+  COLOR_NAME, GLYPHS, GLYPH_NAME, INK, SPILLS, WIDTH, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   placeStroke, strokeBytes, type Color, type Glyph, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs } from './layers';
@@ -221,7 +221,8 @@ const SWIPE_MS = 600;
 const turnedRound = (step: UndoStep): UndoStep => step.map(w => (w.redo ? { ...w, patch: w.redo, redo: w.patch } : {
   ...w, patch: Object.fromEntries(Object.entries(w.patch).map(([id, v]) => [id, { x: v && 'x' in v && v.x === null ? stamp() : null }])),
 }));
-const TOOLS: [Tool | 'erase', string, typeof Pencil][] = [['pen', 'Pen', Pencil], ['hi', 'Highlighter', Highlighter], ['st', 'Stamps', StampIcon], ['erase', 'Eraser', Eraser]];
+const TOOLS: [Tool | 'erase', string, typeof Pencil][] = [['pen', 'Pen', Pencil], ['hi', 'Highlighter', Highlighter], ['st', 'Stamps', StampIcon], ['tx', 'Text: tap the page, then type', Type],
+  ['wo', 'White-out: covers what is printed, under your marks', PaintRoller], ['erase', 'Eraser', Eraser]];
 /** A stamp as its tray button shows it: drawn by the same code that draws it on the page. */
 function GlyphIcon({ g }: { g: Glyph }) {
   return (
@@ -303,6 +304,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [older, setOlder] = useState<PageRef[]>([]);
   const inkRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
+  /** White-out (#reader-tools): its own canvas under the ink, not multiplied over the page, so it covers what is printed. */
+  const woRef = useRef<HTMLCanvasElement>(null);
+  /** White-out being drawn is on that canvas already (white would not show on the multiplied one). */
+  const woLive = useRef(false);
   const keys = useRef(new Map<string, string>());
   const store = useRef(new Map<string, PartMarks>());
   const undo = useRef<UndoStep[]>([]);
@@ -475,8 +480,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** The kept marks of what is on screen, and which of those pages carry marks from an older copy. */
   const paintInk = () => {
-    const c = wiped(inkRef.current);
+    const c = wiped(inkRef.current), paper = wiped(woRef.current);
     if (!c) return;
+    woLive.current = false;
     const stale: PageRef[] = [];
     for (const g of shown.current) {
       const ref = g.ref;
@@ -485,21 +491,24 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // Under the player's own: what was sent, the Orchestra's then the Section's. A writer sees their draft in place of what they sent.
       const sent = painted.current.get(ref.path) ?? NO_DOCS;
       const hide = prefs.get(ref.path)?.hide ?? [];
-      for (const kind of LAYER_KINDS) {
-        if (hide.includes(kind)) continue;
+      const shared = LAYER_KINDS.filter(kind => !hide.includes(kind)).map(kind => {
         const draft = seat?.kind === kind ? store.current.get(draftPath(ref.path, kind)) : undefined;
-        const under = [...layerStrokes(sent, kind, ref.page, draft ? seat?.by : undefined), ...(draft ? draftLive(draft, ref.page) : [])];
-        inRegion(c, g, ctx => {
-          for (const [id, s] of under) {
-            if (id === lifted.current) continue;
+        return [kind, [...layerStrokes(sent, kind, ref.page, draft ? seat?.by : undefined), ...(draft ? draftLive(draft, ref.page) : [])]] as const;
+      });
+      // White-out first, on its own canvas under the ink: everyone's, then every other mark over it.
+      for (const [cv, wo] of [[paper, true], [c, false]] as const) {
+        if (!cv) continue;
+        inRegion(cv, g, ctx => {
+          for (const [kind, under] of shared) for (const [id, s] of under) {
+            if (id === lifted.current || (s.tool === 'wo') !== wo) continue;
             const xy = decodePts(s.pts);
             if (xy.length < 2) continue;
-            drawStroke(ctx, s.tool, s.color, s.w, xy, s.g, LAYER_INK[kind]);
+            drawStroke(ctx, s.tool, s.color, s.w, xy, s.g, LAYER_INK[kind], s.s);
             drawLayerTag(ctx, kind, ...tagAt(s, xy));
           }
+          for (const { id, s } of list) if (id !== lifted.current && (s.tool === 'wo') === wo) drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g, undefined, s.s);
         });
       }
-      inRegion(c, g, ctx => { for (const { id, s } of list) if (id !== lifted.current) drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g); });
       const pages = store.current.get(ref.path);
       if (SPILLS.some(sp => { const d = pages?.get(pageDocId(ref.page, sp)); return !!d && madeOnOlderCopy(d.sha256, ref.sha256) && liveStrokes(d.strokes).length > 0; })) stale.push(ref);
     }
@@ -871,8 +880,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!c || g.rub) return;
     const was = g.put?.grab?.s;
     if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, 'st', was?.color ?? color, was?.w ?? WIDTH.st, putAt(g), was?.g ?? glyph, layerInk));
-    else if (tool !== 'erase' && tool !== 'st') inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, WIDTH[tool], g.xy, undefined, layerInk));
+    // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
+    else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, 'wo', color, WIDTH.wo, g.xy)); } }
+    else if (tool !== 'erase' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, WIDTH[tool], g.xy, undefined, layerInk));
   };
+  /** The stroke in hand is gone from the screen (kept, or dropped). */
+  const clearLive = () => { wiped(liveRef.current); if (woLive.current) paintInk(); };
   /** A stamp that was being moved is let go without a move: it shows where it was. */
   const dropLift = (g: Gesture | null) => {
     if (g?.kind !== 'ink' || !g.put?.grab) return;
@@ -917,7 +930,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const place = placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), strokeBytes(id, s), now);
     if (!place) { setInkNote(PAGE_FULL); return; }
     // On the page at once; the listener draws it again with the rest.
-    if (inkRef.current) inRegion(inkRef.current, on, ctx => drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g, layerInk));
+    const cv = s.tool === 'wo' ? woRef.current : inkRef.current;
+    if (cv) inRegion(cv, on, ctx => drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g, layerInk, s.s));
     send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256);
     remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
   };
@@ -926,7 +940,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (g.rub) return;
     const ref = g.on.ref;
     const now = stamp();
-    if (!g.put) { if (tool !== 'erase' && tool !== 'st') keepMark(g.on, makeStroke(tool, color, g.xy, now), now); return; }
+    if (!g.put) {
+      // Text: where the pointer went down, the device's own box asks for the words.
+      // ponytail: window.prompt, one line; an editor on the page itself if players want to see the words land as they type.
+      const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', color, g.xy[0], g.xy[1], now) : tool !== 'erase' && tool !== 'st' ? makeStroke(tool, color, g.xy, now) : null;
+      if (s) keepMark(g.on, s, now);
+      return;
+    }
     const [x, y] = putAt(g);
     const d = g.put.grab;
     if (!d) { keepMark(g.on, makeStamp(glyph, color, x, y, now), now); return; }
@@ -1015,7 +1035,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       gesture.current = { kind: 'one', at: p, t: e.timeStamp, ...scroll, moved: false };
     } else if (pointers.current.size === 2) {
       // A second finger while one draws: the stroke is dropped and the two pinch.
-      if (was?.kind === 'ink') { wiped(liveRef.current); dropLift(was); if (was.erased.length) remember(unerase(was.on.ref, was.erased)); }
+      if (was?.kind === 'ink') { clearLive(); dropLift(was); if (was.erased.length) remember(unerase(was.on.ref, was.erased)); }
       const [m, n] = [...pointers.current.values()];
       gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), ...scroll };
       lastTap.current = null;
@@ -1066,7 +1086,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       gesture.current = null;
       lastUp.current = e.timeStamp;
       if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
-      wiped(liveRef.current);
+      clearLive();
       if (ink.erased.length) remember(unerase(ink.on.ref, ink.erased));
       lifted.current = null;
       // A finger the system took back was a palm; a Pencil keeps what it drew.
@@ -1227,6 +1247,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, page ${page} of ${pages}`} />
                 {/* The kept marks, and over them the stroke being drawn. */}
                 {marks && <>
+                  <canvas ref={woRef} className="dir-part-reader-wo" width={0} height={0} aria-hidden />
                   <canvas ref={inkRef} className="dir-part-reader-ink" width={0} height={0} aria-hidden />
                   <canvas ref={liveRef} className="dir-part-reader-ink" width={0} height={0} aria-hidden />
                 </>}
@@ -1251,7 +1272,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(-1); if (fingerMode) setDraw(false); }} disabled={page <= 1 && !half} aria-label="Previous page" title="Previous page">
               <ChevronLeft size={22} aria-hidden />
             </button>
-            {/* All eleven stamps at once. It floats over the foot of the page, so opening it moves nothing;
+            {/* Every stamp at once. It floats over the foot of the page, so opening it moves nothing;
                 the Stamps button shuts it to reach the page under it, with the stamp still in hand. */}
             {tool === 'st' && tray && (
               <span className="dir-part-reader-tray" role="toolbar" aria-label="Stamps: tap one, then tap the page, or drag it onto the page">

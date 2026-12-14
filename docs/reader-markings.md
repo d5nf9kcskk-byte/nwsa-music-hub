@@ -53,11 +53,12 @@ a Pencil whose owner left it at home.
 
 ## Stamps (added 2026-12-13, Grant's request)
 
-Eleven, fixed: **pp, p, mp, mf, f, ff**; **accent, staccato, tenuto**;
-**down-bow, up-bow**. No custom stamps, no instrument sets, no text, hairpins
-or fingerings: those are Phase 2.
+Seventeen, fixed: **pp, p, mp, mf, f, ff**; **accent, staccato, tenuto**;
+**down-bow, up-bow**; and, from Phase 2 (#reader-tools), a **breath mark**
+and the **fingerings 0 to 4** (0 is the open string). No custom stamps, no
+instrument sets, no hairpins.
 
-- **One Stamps button** on the tool strip opens a tray showing all eleven at
+- **One Stamps button** on the tool strip opens a tray showing all of them at
   once. The tray floats over the foot of the page, so opening it moves
   nothing. The Stamps button shuts it again, with the stamp still in hand, to
   reach the page under it.
@@ -88,11 +89,32 @@ Two moves of one stamp: the later write stands. A build that does not know a
 glyph id skips the entry; it never draws it wrong. The ids are stored, so
 they are never renamed.
 
-**The drawings.** The five signs are drawn in `drawGlyph` (`markings.ts`).
-The dynamics are the device's own bold italic serif (Times New Roman, then
-Times, Georgia). No font is bundled and nothing is copied from another app.
+**The drawings.** The five signs and the breath mark are drawn in
+`drawGlyph` (`markings.ts`). The dynamics are the device's own bold italic
+serif (Times New Roman, then Times, Georgia); the fingerings its bold
+sans-serif figures. No font is bundled and nothing is copied from another app.
 Their shape therefore varies a little by device; an engraved look would need
 a bundled SMuFL font (Bravura is under the SIL Open Font License).
+
+## Text and white-out (Phase 2, #reader-tools)
+
+Two more tools on the strip, each one entry in the page's `strokes` map like
+every other mark, so the merge, the eraser, Undo, Redo, the size cap and the
+shared layers treat them as they treat a stroke.
+
+- **Text** (`{ tool: 'tx', s, color, w, pts, t }`): pick it, tap the page,
+  and the device's own box asks for the words. One line, 80 characters at
+  most, upright, drawn from the point tapped. It is not moved or edited:
+  erase it and type it again.
+- **White-out** (`{ tool: 'wo', color, w, pts, t }`): a broad stroke of
+  paper white that covers what is printed. It is drawn on its own canvas
+  UNDER all ink, the player's and every shared layer's, and that canvas is
+  not multiplied over the page (the ink canvases are, which is why a
+  highlighter never hides a note; white multiplied over a page is nothing).
+  It is white whatever colour is picked, and on a shared layer too. The
+  eraser takes it off and the print is back: the file is never changed.
+
+A build that does not know `tx` or `wo` skips the entry (`isStroke`).
 
 ## Where marks live
 
@@ -295,5 +317,6 @@ open part.
 
 ## Not in Phase 1
 
-Shared layers, custom or instrument stamps, text, hairpins and fingerings, marks in Save and Print, pressure-sensitive
-width, a white-out pen, a strip the player can drag. Ink feel with a real Apple Pencil is Grant's test on his iPad.
+Custom or instrument stamps, hairpins, pressure-sensitive width, a strip the
+player can drag. (Phase 2 added shared layers, `docs/reader-layers.md`, and
+text, fingerings, a breath mark and white-out, above.) Ink feel with a real Apple Pencil is Grant's test on his iPad.
