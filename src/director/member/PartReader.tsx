@@ -1391,7 +1391,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         setMenu(false); setTray(false);
         if (changes) closeChanges(); else if (toolBox) closeTool(); else opener?.focus({ preventScroll: true });
       }}>
-      <header className="dir-part-reader-head" data-concert={concert || undefined} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
+      <header className="dir-part-reader-head" data-concert={concert || undefined} style={{ display: 'flex', alignItems: 'center', gap: '4px 8px', padding: '2px 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
         {/* data-autofocus: the reader opens hidden under its melt, where the
             focus below cannot land; the dissolve focuses this once it shows. */}
         {!concert && <button ref={closeRef} data-autofocus onClick={onClose} aria-label="Close the part" title="Close"
@@ -1400,7 +1400,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </button>}
         {/* Two lines, so the part's name is never cut off */}
         <div className="dir-part-reader-title">{title}</div>
-        {/* Every button says what it is, in a word (#reader-menu): under 480px the word sits under the icon, on a row of its own below the title. */}
+        {/* Every button says what it is, in a word (#reader-menu): under 1100px the word sits under the icon. The buttons are one
+            group, so when they do not fit beside the title they all go to a row below it (always, under 480px). Their room is in
+            member.css (#reader-top-room), which also draws these icons at 16px whatever `size` says here. */}
+        <div className="dir-part-reader-acts">
         {/* Concert mode leaves only the lock, in plain sight: tap it, then Unlock. */}
         {concert && unlocking && <button className="dir-tool-btn" style={action} onClick={unlock}>Unlock</button>}
         {concert && <button className="dir-tool-btn" style={action} onClick={askUnlock} aria-label="Concert mode is on. Tap, then Unlock, to leave it." title="Locked">
@@ -1432,6 +1435,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {!concert && <button className="dir-tool-btn" style={action} onClick={() => { void hand(printOrShare); }} aria-label={printWord} title={printWord}>
           {printWord === 'Share' ? <Share size={18} aria-hidden /> : <Printer size={18} aria-hidden />} <span className="dir-part-reader-word">{printWord}</span>
         </button>}
+        </div>
       </header>
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}

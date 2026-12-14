@@ -363,9 +363,24 @@ was concert mode, least of all on a phone.
   the foot: they were the three trays this list replaces.
 - **No top button is a bare icon.** Concert, Mark, Undo, Send, Changes, Save
   and Print each show their word. Under 480 px the title takes the first row
-  beside the close button and the buttons a row of their own, the word under
-  the icon. In concert mode the lock says "Concert mode" and the bar stays
-  one row.
+  beside the close button and the buttons a row of their own. In concert
+  mode the lock says "Concert mode" and the bar stays one row.
+- **Room in each top button** (#reader-top-room, 14 Dec 2026, Grant: "the
+  text and icons in the bubbles at the top ... don't have enough margin
+  around them"). The icon is 16 px (was 18). From 1100 px up the word is
+  beside the icon at 13 px (was 15), 8 px from it (was 6), with 16 px
+  either side (was 12). Under 1100 px, a phone and most iPads either way
+  up, the word is under the icon at 11 px, 3 px from it (was 1 on a phone),
+  with 10 px either side (8 under 480 px; was 6) and 7 px above and below.
+  That is narrow enough for all seven buttons to stay on the title's row
+  from 744 px up, so the page does not move when Send appears at the first
+  mark. The buttons are one group (`.dir-part-reader-acts`): when they do
+  not fit beside the title they all go to a row below it, and the title is
+  never squeezed away (at 768 px with seven buttons it used to be, and the
+  icons with it). At 375 px six fit on one row and a seventh starts
+  another. The count of new changes sits in its button's corner. The large
+  Done while a finger draws is as it was, and the bar is the same height
+  with it as without. Every button is still at least 44 by 44.
 - **Each marking tool has its word under it** (Pen, Highlight, Stamps, Text,
   White-out, Erase, Redo, Finger). The layer button says which layer the pen
   writes on: "Write on: Mine" or "Write on: Orchestra".

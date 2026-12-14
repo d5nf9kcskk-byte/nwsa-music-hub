@@ -967,6 +967,9 @@ check(!/\.dir-part-reader-word \{ display: none; \}/.test(css) && /<Lock size=\{
   && /<Undo2 size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Undo<\/span>/.test(reader)
   && /\.dir-part-reader-head:not\(\[data-concert\]\) > \.dir-part-reader-title \{ flex: 1 1 calc\(100% - 60px\); \}/.test(css),
   'no top button is a bare icon, on a phone either: the title takes its own row there, and the lock says Concert mode');
+check(/<div className="dir-part-reader-acts">/.test(reader) && /\.dir-part-reader-head:not\(\[data-concert\]\) \{ flex-wrap: wrap; justify-content: flex-end; \}/.test(css)
+  && /\.dir-part-reader-acts > \.dir-tool-btn > svg \{ flex: none; \}/.test(css) && /\.dir-part-reader-acts \{[^}]*min-height: 48px; \}/.test(css),
+  'the top buttons are one group that goes below the title when it does not fit beside it; no icon is squeezed, and the bar is as tall with the large Done as without (#reader-top-room)');
 check(/<Icon size=\{20\} aria-hidden \/><small>\{word\}<\/small>/.test(reader) && /Write on: \{target === 'mine' \? 'Mine' : LAYER_NAME\[seat\.kind\]\}/.test(reader),
   'each marking tool has its word under it, and the layer button says which layer the pen writes on');
 // ── Bookmarks (#reader-bookmarks) ──

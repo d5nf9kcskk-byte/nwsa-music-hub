@@ -602,15 +602,33 @@
   font-weight: 700;
   line-height: 1.25;
 }
-/* Every top button says what it is (#reader-menu). Under 480px the title takes the first row beside
-   the close button, and the buttons a row of their own, each a small word under its icon. Concert
-   mode keeps its one row. */
+/* Every top button says what it is (#reader-menu), with room around its icon and word
+   (#reader-top-room): a smaller icon and word, and more space inside the button. The buttons are one
+   group: when they do not fit beside the title they go to a row below it, all together, and the
+   title keeps its width. The large Done while a finger draws stays as PartReader.tsx sets it. */
+.dir-part-reader-head:not([data-concert]) { flex-wrap: wrap; justify-content: flex-end; }
+.dir-part-reader-head:not([data-concert]) > .dir-part-reader-title { flex: 1 1 10em; }
+/* 48px: the height of the large Done, so the page does not move when a finger starts to draw. */
+.dir-part-reader-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; min-height: 48px; }
+.dir-part-reader-acts > .dir-tool-btn:not([data-finger] [aria-pressed="true"]) { gap: 8px !important; padding: 0 16px !important; }
+.dir-part-reader-acts > .dir-tool-btn:not([data-finger] [aria-pressed="true"]) > svg { width: 16px; height: 16px; }
+.dir-part-reader-acts > .dir-tool-btn > svg { flex: none; }
+.dir-part-reader-acts .dir-part-reader-word { font-size: var(--m-13); }
+/* Under 1100px (a phone, and most iPads either way up) the word sits under its icon, the size of
+   the marking tools' words, so all seven buttons fit beside the title from 744px up: the page does
+   not move when Send appears at the first mark. Concert mode keeps its one row. */
+@media (max-width: 1099px) {
+  .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts > .dir-tool-btn:not([data-finger] [aria-pressed="true"]) { position: relative; flex-direction: column; gap: 3px !important; padding: 6px 10px !important; line-height: 1.1; }
+  .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts .dir-part-reader-word { font-size: var(--m-11); }
+  /* The count of new changes sits in the button's corner, so the button is no taller than the rest. */
+  .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts .dir-part-reader-count { position: absolute; top: 2px; right: 2px; margin: 0; }
+}
+/* Under 480px the title takes the first row beside the close button, and the buttons the next;
+   six fit on it at 375px, and a seventh starts another row. */
 @media (max-width: 479px) {
-  .dir-part-reader-head:not([data-concert]) { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
   .dir-part-reader-head:not([data-concert]) > .dir-part-reader-title { flex: 1 1 calc(100% - 60px); }
-  /* Not the large Done while a finger draws: that one stays as it is. */
-  .dir-part-reader-head:not([data-concert]) > .dir-tool-btn:not([aria-pressed="true"]) { flex-direction: column; gap: 1px !important; padding: 2px 6px !important; line-height: 1.1; }
-  .dir-part-reader-head:not([data-concert]) .dir-part-reader-word { font-size: var(--m-11); }
+  .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts { gap: 6px; }
+  .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts > .dir-tool-btn:not([data-finger] [aria-pressed="true"]) { padding: 6px 8px !important; }
 }
 .dir-part-reader-note,
 .dir-part-reader-hint { margin: 0; padding: 6px 12px; font-size: var(--m-13); line-height: 1.4; border-bottom: 1px solid var(--dir-border); }
