@@ -391,7 +391,7 @@ export const DOWNLOAD_NOT_KEPT = 'This device could not store the part (private 
 export const downloadStopped = (left: number): string =>
   `The download stopped with ${left === 1 ? '1 part' : `${left} parts`} to go. Check your internet and tap it again: it carries on from here.`;
 export const downloadUnchecked = (n: number): string =>
-  `${n === 1 ? '1 part' : `${n} parts`} did not store whole on this device. Tap it again.`;
+  `${n === 1 ? '1 part' : `${n} parts`} on this device ${n === 1 ? 'does' : 'do'} not match the posted copy. Tap it again; if it says this again, tell the office.`;
 
 /** The steps apply only to a phone in a browser tab, not the Home Screen app or a computer. */
 export function coachApplies(): boolean {

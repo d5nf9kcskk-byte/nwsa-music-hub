@@ -242,14 +242,21 @@ writes anything to the Hub.
   iPad closes a web app when it wants the memory, mid-concert too, and
   starts it again at its front page. While the reader is open, the device
   notes what is open (one part, a concert's book, or the Next call card's
-  book) and the page; every page turn renews the note. Closing the reader
-  drops it. A launch that finds a note no older than six hours
-  (`RESUME_MS`) opens the same thing at the same page, once the page knows
-  the player's parts, and only from the parts it lists as theirs. A part
-  replaced by a shorter one opens on its last page. Zoom, the half-page
-  turn and concert mode are not brought back: the reader opens unlocked.
-  The note is in `localStorage`, holds no music, never opens for another
-  sign-in, and goes at sign-out.
+  book), whose marks are on it, and the page; every page turn renews the
+  note. Closing the reader drops it. A launch that finds a note no older
+  than six hours (`RESUME_MS`) opens the same thing at the same page, at
+  once. It waits for nothing from the Hub: the note names the part, or
+  every part and TACET page of the book in order, so the copies stored on
+  the device open with no internet, and after the call's listed end (the
+  page then lists no parts for it, and a concert runs past its end). A
+  part the device does not hold is asked for as usual, and the Hub still
+  decides whose it is. The launch drops the note before it opens and the
+  reader writes it again, so a part that will not open is not tried at
+  every launch. A part replaced by a shorter one opens on its last page.
+  Zoom, the half-page turn and concert mode are not brought back: the
+  reader opens unlocked. The note is in `localStorage`, holds names and
+  paths and no music, never opens for another sign-in, and goes at
+  sign-out.
 - **Download for this concert** (#concert-download, added 2026-12-13). A
   button on the Next call card, the concert-day card and each coming
   concert's row in My parts, shown while any of that concert's parts is
@@ -257,7 +264,8 @@ writes anything to the Hub.
   one at a time while the player watches ("Downloading part 2 of 5"), and
   says what stopped it: the part the Hub refused, how many are left when
   the internet drops, or that the device could not store it. Tapping again
-  carries on from there. The tick ("All 5 parts are on this device") is
+  carries on from there. The quiet fetch-ahead stands down while it runs
+  and takes up whatever is left when it ends. The tick ("All 5 parts are on this device") is
   never the run's own word: it comes from the checked list, which reads
   each stored part back and hashes it against the posted `sha256`. A part
   that does not come back whole is said so. After the parts, the player's

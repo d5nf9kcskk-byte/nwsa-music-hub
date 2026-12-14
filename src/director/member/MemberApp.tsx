@@ -26,7 +26,7 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
-import { clearParts, deletePart, forgetOpen, getPart, isUpdated, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, sha256Hex, type OpenPlace, type StoredPart } from './partStore';
+import { clearParts, deletePart, forgetOpen, getPart, isUpdated, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
 import { bookSpans, markKey, wholePart, type ReaderMarks } from './markings';
 import { calledIds } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
@@ -116,9 +116,11 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
 /** `opener`: the part's button, which takes focus back when the reader closes.
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks; place: Pick<OpenPlace, 'kind' | 'id'>; startPage?: number };
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks; place: OpenWhat; startPage?: number };
 /** Where a part was opened from: the Next call card, or My parts. */
 type Where = 'top' | 'list';
+/** Back where the player was (#reader-resume): the page, and whose marks were on it (the page may not know yet). */
+type Back = { page: number; owner: string };
 /** A part this device could not keep (private mode, a full disk). */
 const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
 const WELCOMED_KEY = 'hub.member.welcomed';
@@ -352,8 +354,14 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // roster row's id. The Musician view writes nothing, so it keeps none.
   const marksOwner = preview ? '' : personnelId;
 
-  /** `kind`: a concert's own book, or the Next call card's. `startPage`: back where the player was (#reader-resume). */
-  async function openBook(c: CalendarEvent, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener?: HTMLElement, kind: 'book' | 'next' = 'book', startPage?: number) {
+  // The last thing asked for is the thing shown: an open that finishes after a later one began shows nothing.
+  const openGen = useRef(0);
+  const show = (gen: number, r: Reading) => { if (gen === openGen.current) setReading(r); };
+
+  /** `kind`: a concert's own book, or the Next call card's. `back`: where the player was, and whose marks (#reader-resume). */
+  async function openBook(c: { id: string; title?: string; type?: string }, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener?: HTMLElement, kind: 'book' | 'next' = 'book', back?: Back) {
+    const gen = ++openGen.current;
+    const owner = marksOwner || (preview ? '' : back?.owner ?? '');
     setPartError(null);
     setOpening(`book:${c.id}`);
     const title = `${c.title || (c.type === 'Concert' ? 'Concert' : c.type || 'Concert')}: part book`;
@@ -385,8 +393,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         inBook.push({ path: part.path, sha256: bytes === kept?.bytes ? kept.sha256 : await sha256Hex(bytes), pages: src.getPageCount() });
       }
       refreshSaved();
-      const marks = marksOwner ? { ownerId: marksOwner, parts: bookSpans(inBook) } : undefined;
-      setReading({ bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book'), note: unkept ? NOT_KEPT : undefined, opener, marks, place: { kind, id: c.id }, startPage });
+      const marks = owner ? { ownerId: owner, parts: bookSpans(inBook) } : undefined;
+      // The note names every page of the book, so it can be built again from this device alone.
+      const entries = parts.map(e => ('part' in e ? { part: { path: e.part.path, label: e.part.label }, pieceTitle: e.pieceTitle } : { tacet: true as const, pieceTitle: e.pieceTitle, composer: e.composer }));
+      show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book'), note: unkept ? NOT_KEPT : undefined, opener, marks,
+        place: { kind, call: { id: c.id, title: c.title, type: c.type }, entries }, startPage: back?.page });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
     } finally {
@@ -422,8 +433,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     throw new Error('no storage');
   }
 
-  async function openPart(part: { path: string; label: string; sha256?: string }, pieceTitle: string, at: Where, opener?: HTMLElement, startPage?: number) {
-    const place = { kind: 'part' as const, id: part.path };
+  async function openPart(part: { path: string; label: string; sha256?: string }, pieceTitle: string, at: Where, opener?: HTMLElement, back?: Back) {
+    const gen = ++openGen.current;
+    const owner = marksOwner || (preview ? '' : back?.owner ?? '');
+    const place = { kind: 'part' as const, path: part.path, label: part.label, pieceTitle };
+    const startPage = back?.page;
     setPartError(null);
     setOpening(part.path);
     // The part's name first in the reader, so a phone never cuts it off.
@@ -431,24 +445,24 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     const fileName = partFileName(pieceTitle, part.label);
     if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label}`);
     // The sha256 is the open copy's own, so marks made on a replaced copy are told apart.
-    const marksOn = (sha256: string): ReaderMarks | undefined => (marksOwner ? { ownerId: marksOwner, parts: wholePart(part.path, sha256) } : undefined);
+    const marksOn = (sha256: string): ReaderMarks | undefined => (owner ? { ownerId: owner, parts: wholePart(part.path, sha256) } : undefined);
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
-      if (kept && !isUpdated(kept, part.sha256)) { setReading({ bytes: kept.bytes, title, fileName, opener, marks: marksOn(kept.sha256), place, startPage }); return; }
+      if (kept && !isUpdated(kept, part.sha256)) { show(gen, { bytes: kept.bytes, title, fileName, opener, marks: marksOn(kept.sha256), place, startPage }); return; }
       try {
         const bytes = await download(part.path, part.label, pieceTitle, !!kept);
         // A full or private-mode disk still lets them read it now, and says so.
         let unkept = false;
         if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => { unkept = true; });
         refreshSaved();
-        setReading({ bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, marks: marksOn(await sha256Hex(bytes)), place, startPage });
+        show(gen, { bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, marks: marksOn(await sha256Hex(bytes)), place, startPage });
       } catch (err) {
         if (err instanceof PartRefused) setPartError({ text: err.message, at });
         else if (kept) {
           const note = err instanceof PartUnavailable
             ? 'Your saved copy. A newer one is up, but the Hub could not send it just now.'
             : 'Your saved copy. A newer one is up. Open it again with internet.';
-          setReading({ bytes: kept.bytes, title, fileName, note, opener, marks: marksOn(kept.sha256), place, startPage });
+          show(gen, { bytes: kept.bytes, title, fileName, note, opener, marks: marksOn(kept.sha256), place, startPage });
         } else setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
       }
     } finally {
@@ -458,25 +472,28 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   }
 
   // Back where the player was (#reader-resume): the system closed the Hub
-  // with the reader open (partStore's note is still there), so once the page
-  // knows my parts it opens the same part or book at the same page. Once a
-  // launch. A part no longer mine, or a call that is over, drops the note.
+  // with the reader open (partStore's note is still there), so the launch
+  // opens the same part or book at the same page. Once a launch, and at
+  // once: it waits for nothing from the Hub, because a hall may have no
+  // internet and a concert runs past its listed end (the page then lists no
+  // parts). The stored copies open as they are; a part this device does not
+  // hold is asked for as usual, and the Hub still decides whose it is.
+  // The note is dropped first and written again by the reader as it opens,
+  // so a part that will not open is not tried again at every launch.
   const resumed = useRef(false);
   const resume = useEffectEvent(() => {
     const was = openPlace(uid);
     if (!was) return;
-    const mine = myParts.flatMap(x => x.parts.map(part => ({ part, title: x.piece.title }))).find(x => x.part.path === was.id);
-    const book = books.find(b => b.concert.id === was.id);
-    if (was.kind === 'part' && mine) void openPart(mine.part, mine.title, 'top', undefined, was.page);
-    else if (was.kind === 'book' && book) void openBook(book.concert, book.parts, 'top', undefined, 'book', was.page);
-    else if (was.kind === 'next' && openNext?.call.id === was.id) void openBook(openNext.call, openNext.parts, 'top', undefined, 'next', was.page);
-    else forgetOpen();
+    forgetOpen();
+    const back = { page: was.page, owner: was.owner };
+    if (was.what.kind === 'part') void openPart({ path: was.what.path, label: was.what.label }, was.what.pieceTitle, 'top', undefined, back);
+    else void openBook(was.what.call, was.what.entries, 'top', undefined, was.what.kind, back);
   });
   useEffect(() => {
-    if (!partsReady || !uid || preview || resumed.current) return;
+    if (!uid || preview || resumed.current) return;
     resumed.current = true;
     resume();
-  }, [partsReady, uid, preview]);
+  }, [uid, preview]);
 
   // "I accept" (#contract-accept): one tap opens the confirm step, the second
   // signs. The page sends the terms it showed (termsSeen); the function
@@ -559,6 +576,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // It runs only while this page is open and in front (a phone stops it
   // otherwise), so the page says how far it has got.
   const [storing, setStoring] = useState<{ done: number; total: number } | null>(null);
+  const [aheadRound, setAheadRound] = useState(0);
   const fetchAhead = useEffectEvent(async (on: () => boolean, say: (at: { done: number; total: number } | null) => void) => {
     try {
       for (const [i, part] of wanted.entries()) {
@@ -579,7 +597,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     void fetchAhead(() => on, setStoring);
     // A run that is cut short says so too, or its count would stay on the page.
     return () => { on = false; setStoring(null); };
-  }, [uid, preview, listed, wantedKey]);
+  }, [uid, preview, listed, wantedKey, aheadRound]);
   // "Download for this concert" (#concert-download): the player asks, and the
   // page fetches that concert's parts one at a time while they watch, then
   // reads their marks on them once. It says what stopped it; tapping again
@@ -591,16 +609,18 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const asked = useRef(false);
   const missingOf = (parts: ConcertPart[], kept: Map<string, StoredPart>) => parts.filter(p => { const k = kept.get(p.path); return !k || isUpdated(k, p.sha256); });
   async function downloadConcert(id: string, parts: ConcertPart[]) {
-    const todo = missingOf(parts, keptByPath);
     setFetchNote(null);
     asked.current = true;
+    setFetching({ id, done: 0, total: missingOf(parts, keptByPath).length });
     let done = 0;
     try {
+      // What is missing NOW: the quiet run may have stored some since the page last listed them.
+      const todo = missingOf(parts, new Map((await listCheckedParts(uid)).map(k => [k.path, k])));
       for (const p of todo) {
         setFetching({ id, done, total: todo.length });
         let bytes: Uint8Array;
         try { bytes = await download(p.path, p.label, p.pieceTitle, false, () => {}); } catch (err) {
-          throw err instanceof PartUnavailable ? new Error(`${p.pieceTitle}, ${p.label}: ${err.message}`) : new Error(downloadStopped(todo.length - done));
+          throw new Error(err instanceof PartUnavailable ? `${p.pieceTitle}, ${p.label}: ${err.message}` : downloadStopped(todo.length - done), { cause: err });
         }
         await putPart(uid, { path: p.path, label: p.label, pieceTitle: p.pieceTitle, bytes }).catch(() => { throw new Error(DOWNLOAD_NOT_KEPT); });
         done++;
@@ -610,17 +630,16 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       setListed(true);
       const unchecked = missingOf(todo, new Map(kept.map(k => [k.path, k]))).length;
       if (unchecked) setFetchNote({ id, text: downloadUnchecked(unchecked) });
-      // The marks too, where this browser keeps the Hub's offline copy. Best effort: the parts are what the tick is about.
-      if (marksOwner) {
-        const { primeMarks } = await import('./markStore');
-        await Promise.all(parts.map(async p => primeMarks(marksOwner, await markKey(p.path)))).catch(() => {});
-      }
+      // The marks too, where this browser keeps the Hub's offline copy. Best effort and not waited for: the parts are what the tick is about.
+      if (marksOwner) void import('./markStore').then(({ primeMarks }) => Promise.all(parts.map(async p => primeMarks(marksOwner, await markKey(p.path))))).catch(() => {});
     } catch (err) {
       setFetchNote({ id, text: (err as Error).message });
       refreshSaved();
     } finally {
       asked.current = false;
       setFetching(null);
+      // The quiet run stood down for this one: it takes up whatever is still missing.
+      setAheadRound(n => n + 1);
     }
   }
   const [homeFirst] = useState(homeScreenFirst);
@@ -1292,8 +1311,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       </div>
       {reading && (
         <Suspense fallback={null}>
-          <PartReader bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={reading.marks}
-            startPage={reading.startPage} onTurned={page => { if (uid) rememberOpen({ uid, ...reading.place, page }); }} onClose={() => { forgetOpen(); setReading(null); }} />
+          <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={reading.marks}
+            startPage={reading.startPage} onTurned={page => { if (uid) rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page }); }}
+            onClose={() => { if (uid) forgetOpen(); setReading(null); }} />
         </Suspense>
       )}
     </div>
