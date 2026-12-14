@@ -14,7 +14,7 @@
  * 5-minute signed URL instead if a real part ever gets that big.
  */
 import { createHash } from 'node:crypto';
-import { FieldPath, FieldValue, Timestamp, type DocumentData, type Firestore } from 'firebase-admin/firestore';
+import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { callsUntil, isOver, memberView, partAllowed, sectionWriterUntil, type MemberView } from '../../src/shared/memberView.ts';
 import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
 import { displayName } from '../../src/shared/personName.ts';
@@ -136,16 +136,25 @@ export async function grantSectionWriter(
   if ('status' in a && a.status === 400) return a;
   const until = 'status' in a ? null : sectionWriterUntil(a.view, a.piece, a.calls, a.path);
   const ref = db.doc(`partLayers/${partKey(path as string)}`);
+  // One name on the list, set or cleared. Plain values in a transaction (no FieldValue, FieldPath or Timestamp
+  // class): it must not matter which copy of the Admin SDK `db` came from, and a roster id may hold any character.
+  const list = (end: Date | null) => db.runTransaction(async tx => {
+    const snap = await tx.get(ref);
+    if (!end && !snap.exists) return; // no list for this part
+    const rest = { ...(snap.get('writers') as Record<string, unknown> | undefined) };
+    delete rest[personnelId];
+    tx.set(ref, end ? { path, writers: { ...rest, [personnelId]: end } } : { writers: rest }, { mergeFields: end ? ['path', 'writers'] : ['writers'] });
+  });
   if (!until) {
     // Not (or no longer) its writer: off the list, if the list is there.
-    await ref.update(new FieldPath('writers', personnelId), FieldValue.delete()).catch(() => { /* no list for this part */ });
+    await list(null);
     return 'status' in a && a.status === 404 ? a : { status: 200, writer: false };
   }
   const end = Math.min(nowMs + DAY_MS, Date.parse(`${until}T00:00:00Z`) + 3 * DAY_MS);
   // Their name on their log, from the roster: the Hub's word for who sent, which the rules let no player change.
   const name = displayName(typeof a.view.person?.name === 'string' ? a.view.person.name : '').slice(0, 100);
   await Promise.all([
-    ref.set({ path, writers: { [personnelId]: Timestamp.fromMillis(end) } }, { merge: true }),
+    list(new Date(end)),
     ref.collection('pages').doc(`s0_${personnelId}`).set({ kind: 's', by: personnelId, page: 0, name }, { merge: true }),
   ]);
   return { status: 200, writer: true };
