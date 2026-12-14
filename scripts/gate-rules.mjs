@@ -218,6 +218,62 @@ const firestoreRoles = [
         && markPageOk();
       allow delete: if false;
     }
+    // AISO only (#reader-layers; docs/reader-layers.md): the owner's settings
+    // for one part (hidden layers, trim, zoom, bookmarks). The owner only;
+    // the reader parses what it finds (rules cannot loop a map).
+    match /markings/{owner}/parts/{part} {
+      allow read: if markOwner(owner);
+      allow create, update: if markOwner(owner)
+        && part.matches('^[0-9a-f]{40}$')
+        && request.resource.data.keys().hasOnly(['path', 'prefs'])
+        && request.resource.data.prefs is map && request.resource.data.prefs.size() <= 20
+        && (!('path' in request.resource.data)
+          || (request.resource.data.path is string && request.resource.data.path.size() <= 500));
+      allow delete: if false;
+    }
+
+    // AISO only (#reader-layers; added by scripts/gate-rules.mjs): the two
+    // SHARED layers of a part file, published page by page. Any honoured
+    // sign-in reads them (they are bowings and corrections, not private).
+    // A doc's id is built from its own kind, page and writer, so a writer
+    // only ever writes docs that carry their own id:
+    //   o (Orchestra): staff:<own uid> of an Owner, Admin or Librarian;
+    //   s (Section): the caller's own personnelId, while the part's writers
+    //     list names them. Only the memberPart function fills that list
+    //     (the concert's principals, the concertmaster), each with the
+    //     time it runs out, so no client decides who leads a section.
+    // The reader skips a stroke or a log line it cannot parse. Proved in
+    // layers.emulator-check.mjs.
+    function layerWriter(part, d) {
+      let me = myDirectorDoc();
+      return (d.kind == 'o' && request.auth != null && d.by == 'staff:' + request.auth.uid && signedIn()
+          && me.get('roles', [me.get('role', 'director')]).hasAny(['owner', 'director', 'librarian']))
+        || (d.kind == 's' && !d.by.matches('^staff:.*') && isMemberOf(d.by)
+          && get(/databases/$(database)/documents/partLayers/$(part)).data.writers[d.by] > request.time);
+    }
+    function layerPageOk(id) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['kind', 'by', 'page', 'sha256', 'strokes', 'name', 'path', 'sends', 'at'])
+        && d.by is string && d.page is int && d.page >= 0 && d.page <= 9999
+        && id == d.kind + string(d.page) + '_' + d.by
+        && (!('strokes' in d) || (d.strokes is map && d.strokes.size() <= 1500))
+        && (!('sends' in d) || (d.sends is list && d.sends.size() <= 30))
+        && (!('name' in d) || (d.name is string && d.name.size() <= 100))
+        && (!('sha256' in d) || (d.sha256 is string && d.sha256.size() <= 64))
+        && (!('path' in d) || (d.path is string && d.path.size() <= 500))
+        && (!('at' in d) || d.at is number);
+    }
+    match /partLayers/{part} {
+      // The writers list itself: the server's. Rules read it; no client does.
+      allow read, write: if false;
+      match /pages/{id} {
+        allow read: if signedIn();
+        allow create, update: if part.matches('^[0-9a-f]{40}$')
+          && layerPageOk(id)
+          && layerWriter(part, request.resource.data);
+        allow delete: if false;
+      }
+    }
 
     match /{document=**}         { allow read, write: if false; }
 `, 1],

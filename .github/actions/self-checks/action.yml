@@ -837,6 +837,13 @@ runs:
       run: node --experimental-strip-types src/director/member/markings.selfcheck.ts
       shell: bash
 
+    # Shared layers on parts (#reader-layers): a Send sends only the pages
+    # that differ and never a tombstone, a reader draws every writer's marks
+    # and trusts no doc whose id does not match it, and the log keeps thirty.
+    - name: Check shared layers on parts
+      run: node --experimental-strip-types src/director/member/layers.selfcheck.ts
+      shell: bash
+
     # The player page's calls and contract words: a cancelled call stays on
     # the page and is never "Next call", a call over earlier today drops off,
     # a changed call says what it was, and nothing about pay until signed.
