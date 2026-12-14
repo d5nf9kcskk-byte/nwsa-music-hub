@@ -41,8 +41,16 @@ const HILITE_ALPHA = 0.45;
 const Q = 10;
 const MAX_N = 64 ** 3 - 1;
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-const VAL = new Int16Array(128).fill(-1);
-for (let i = 0; i < 64; i++) VAL[ABC.charCodeAt(i)] = i;
+// Built on first use, not at import: a top-level loop is a side effect the
+// bundler keeps, and it would land in the school build (which has no marks).
+let VALS: Int16Array | undefined;
+function vals(): Int16Array {
+  if (!VALS) {
+    VALS = new Int16Array(128).fill(-1);
+    for (let i = 0; i < 64; i++) VALS[ABC.charCodeAt(i)] = i;
+  }
+  return VALS;
+}
 
 /** Flat `[x0, y0, x1, y1, ...]` in PDF points to the stored string. */
 export function encodePts(xy: readonly number[]): string {
@@ -55,6 +63,7 @@ export function encodePts(xy: readonly number[]): string {
 }
 export function decodePts(s: string): number[] {
   const out = new Array<number>(Math.floor(s.length / 3));
+  const VAL = vals();
   for (let i = 0; i < out.length; i++) {
     out[i] = ((VAL[s.charCodeAt(i * 3)] << 12) | (VAL[s.charCodeAt(i * 3 + 1)] << 6) | VAL[s.charCodeAt(i * 3 + 2)]) / Q;
   }
@@ -198,6 +207,10 @@ export function placeStroke(docs: readonly (StrokeMap | undefined)[], bytes: num
  *  copy that is open, the reader page it starts on (from 1) and its pages. */
 export interface PartSpan { path: string; sha256: string; start: number; count: number }
 export interface PageRef { path: string; sha256: string; page: number }
+
+/** What the reader is told so it can keep marks: whose they are (a player's
+ *  personnelId, or staffOwnerId) and which part each of its pages is. */
+export interface ReaderMarks { ownerId: string; parts: PartSpan[] }
 
 /** A single part: every reader page is that part's page. */
 export const wholePart = (path: string, sha256: string): PartSpan[] => [{ path, sha256, start: 1, count: Infinity }];

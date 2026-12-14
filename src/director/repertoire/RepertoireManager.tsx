@@ -15,10 +15,11 @@ import type { RepertoirePiece, CalendarEvent, Ensemble, PieceMovement, PiecePart
 import { backdropClose } from '../../shared/backdropClose';
 import { GroupPicker } from '../components/GroupPicker';
 import { ref as storageRef, getBlob } from 'firebase/storage';
-import { storage } from '../firebaseAuth';
+import { auth, storage } from '../firebaseAuth';
 import { createPortal } from 'react-dom';
 import { callsUsingPiece } from '../schedule/formGuards';
-import { partFileName } from '../member/partStore';
+import { partFileName, sha256Hex } from '../member/partStore';
+import { staffOwnerId, wholePart, type ReaderMarks } from '../member/markings';
 
 declare const __ORG_PERSONNEL__: boolean;
 // Replace a posted part (#part-replace): personnel builds only, loaded when shown.
@@ -1018,7 +1019,9 @@ function deleteWarning(piece: RepertoirePiece, calls: CalendarEvent[]): string {
  *  Read-only: the ingest is the only writer. Staff may read them (storage.rules). */
 function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['memberParts']>; title: string }) {
   const [err, setErr] = useState('');
-  const [reading, setReading] = useState<{ bytes: Uint8Array; label: string; opener: HTMLElement } | null>(null);
+  // `marks`: staff write on a part too, and their marks are their own, kept
+  // under their own account (#reader-markings), never a player's.
+  const [reading, setReading] = useState<{ bytes: Uint8Array; label: string; opener: HTMLElement; marks?: ReaderMarks } | null>(null);
   async function open(path: string, label: string, opener: HTMLElement) {
     setErr('');
     try {
@@ -1026,7 +1029,9 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
       // The reader's code loads with the part, so a failure says so here
       // rather than on a crash screen.
       const [blob] = await Promise.all([getBlob(storageRef(storage, path)), loadReader()]);
-      setReading({ bytes: new Uint8Array(await blob.arrayBuffer()), label, opener });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const uid = auth?.currentUser?.uid;
+      setReading({ bytes, label, opener, marks: uid ? { ownerId: staffOwnerId(uid), parts: wholePart(path, await sha256Hex(bytes)) } : undefined });
     } catch {
       setErr('Could not open that part. Check your connection and try again.');
     }
@@ -1048,7 +1053,7 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
       {reading && PartReader ? createPortal(
         <div style={{ '--m-13': '13px', '--m-15': '15px', '--m-22': '22px' } as React.CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader bytes={reading.bytes} title={`${title}: ${reading.label}`} fileName={partFileName(title, reading.label)} opener={reading.opener} onClose={() => setReading(null)} />
+            <PartReader bytes={reading.bytes} title={`${title}: ${reading.label}`} fileName={partFileName(title, reading.label)} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)} />
           </Suspense>
         </div>,
         document.body,

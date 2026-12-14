@@ -608,7 +608,7 @@ check(/e\.target !== closeRef\.current && e\.target\.closest\('button, a, input,
   'Space presses a focused Save or Print, and still turns the page from Close (a pedal never shuts the part)');
 check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /onClick=\{goTo\}/.test(reader), 'Home, End, and a page number from the counter');
 check(/\(e\.metaKey \|\| e\.ctrlKey\) && e\.key\.toLowerCase\(\) === 'p'/.test(reader), 'Cmd/Ctrl+P prints the part, not the screen');
-check(/aria-live="polite">\{pages \? `Page \$\{page\} of \$\{pages\}`/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3", and the page has a name');
+check(/aria-live="polite">\{pages \? `Page \$\{page\} of \$\{pages\}/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3", and the page has a name');
 // pdf.js loads inside the reader, so a phone that cannot load or run it
 // (iOS before 16.4) gets the reader's own message, never the crash screen.
 check(!/^import \{[^}]*\} from 'pdfjs-dist\/legacy\/build\/pdf\.mjs'/m.test(reader) && /import\('pdfjs-dist\/legacy\/build\/pdf\.mjs'\)/.test(reader)
@@ -632,11 +632,12 @@ check(/async function savePart\(f: File\) \{ if \(!\(await sharePart\(f\)\) && !
   && /\{saves && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void savePart/.test(reader),
   'a touch screen never downloads a part; with no share sheet it shows no Save at all');
 // pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
-check(/if \(dead\) \{ p\.cleanup\(\); return; \}/.test(reader) && /\}\)\.finally\(\(\) => \{ p\.cleanup\(\); \}\);/.test(reader),
-  'each page is cleaned up once its drawing settles');
+check(/\} finally \{ p\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
+  'each page is cleaned up once its drawing settles, the half-turned next page too');
 // The page holds each pointer until it lifts, so a finger lifted over the
 // header cannot leave a stale pointer that turns the next touch into a pinch.
-check(/if \(e\.button !== 0 \|\| !doc\) return;\s*\/\/[^\n]*\n\s*if \(e\.isPrimary\) pointers\.current\.clear\(\);\s*try \{ e\.currentTarget\.setPointerCapture\(e\.pointerId\); \}/.test(reader)
+check(/if \(e\.button !== 0 \|\| !doc\) return;/.test(reader)
+  && /\/\/ The first finger of a new touch \(or the mouse\) starts afresh\.\n\s*if \(e\.isPrimary\) pointers\.current\.clear\(\);\s*try \{ e\.currentTarget\.setPointerCapture\(e\.pointerId\); \}/.test(reader)
   && /onPointerUp=\{end\} onPointerCancel=\{end\} onLostPointerCapture=\{end\}/.test(reader)
   && /if \(g\?\.kind !== 'one' \|\| e\.type !== 'pointerup'\) return;/.test(reader),
   'the page holds each pointer, lets it go on lift, cancel or lost hold, and a fresh touch starts afresh');
@@ -649,19 +650,73 @@ check(/const by = zoomed \? 0 : p\.x < w \/ 3 \? -1 : p\.x > \(w \* 2\) \/ 3 \? 
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
 check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
   && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
-check(/const scale = fitScale\(base, box\) \* zoom;/.test(reader) && /\}, \[doc, page, box, zoom\]\);/.test(reader) && /doc\.getPage\(page\)/.test(reader) && (reader.match(/getPage\(/g) ?? []).length === 1,
-  'the page on screen, and only it, is drawn again at the zoomed size (sharp notes)');
-check(/pointers\.current\.size === 2\) \{[^}]*kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
+check(/const scale = fitScale\(base, box\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, half, box, zoom, marks\]\);/.test(reader) && /doc\.getPage\(page\)/.test(reader)
+  && /const top = half && page < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(page \+ 1\);/.test(reader)
+  && (reader.match(/getPage\(/g) ?? []).length === 2,
+  'the page on screen, and only it (with the next one in a half turn), is drawn again at the zoomed size (sharp notes)');
+check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
   && /aria-label="Zoom out"/.test(reader) && /aria-label="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in buttons');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
-check(/\{doc && !zoomed && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
+check(/\{doc && !zoomed && !draw && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
 check(/if \(\['ArrowRight', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
 check(/box\.w > box\.h && box\.h < SHORT_AREA \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
   'a short, wide area (a phone turned sideways) fits the page\'s width; anything else, the whole page');
-check(/if \(a && room > 1\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turnTo\(page \+ by, by > 0 \? 'top' : 'bottom'\);/.test(reader),
+check(/if \(a && room > 1\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turn\(by\);/.test(reader)
+  && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(page \+ by, land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
+// Half-page turns (#reader-markings): only forward, only with the whole page
+// on screen, and every other way of turning clears the half.
+check(/if \(half\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); \}\s*else if \(by > 0 && halfTurns && whole && page < pages\) setHalf\(true\);/.test(reader)
+  && /const whole = !zoomed && !!a && a\.scrollHeight <= a\.clientHeight \+ 1;/.test(reader)
+  && /const to = Math\.min\(Math\.max\(1, n\), Math\.max\(1, pages\)\);\s*setHalf\(false\);/.test(reader)
+  && /turn\(dx < 0 \? 1 : -1, 'top'\);/.test(reader) && /aria-pressed=\{halfTurns\}/.test(reader),
+  'a half turn shows the top of the next page first, then the page; a turn back, a swipe, Home, End or a page number never leaves a half behind');
+// Marks (#reader-markings): the Pencil writes and a finger turns; with no
+// Pencil a finger writes in draw mode; the hand holding the Pencil is ignored.
+check(/if \(marks && ready && \(pen \|\| \(draw && !pencil\)\) && !\(e\.pointerType === 'touch' && !e\.isPrimary\)\) \{/.test(reader)
+  && /if \(pen && !draw\) setDraw\(true\);/.test(reader)
+  && /if \(e\.pointerType === 'touch' && \(\(was\?\.kind === 'ink' && !was\.touch\) \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader),
+  'an Apple Pencil always writes and turns draw mode on; a finger writes only in draw mode on a device with no Pencil; a palm beside the Pencil does nothing');
+check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
+  'every sample between events is drawn where the browser gives them, and the event itself where it does not');
+check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader) && /if \(was\?\.kind === 'ink'\) \{ wiped\(liveRef\.current\); awake\(\); if \(was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\); \}/.test(reader)
+  && /if \(was\?\.kind === 'ink' && was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\);\s*if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
+  && /gesture\.current = null;\s*awake\(\);[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
+  'a stroke is kept when the pointer lifts; a finger the system takes back, or joined by a second finger, draws nothing');
+check(/x: Math\.min\(Math\.max\(fx, 0\), 1\) \* g\.size\.width, y: Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
+  'a stroke\'s points are shares of the page times its size in PDF points: zoom and the fit are not in them');
+check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.drop\.map\(d => \[d, null\]\)\) \}, ref\.sha256\);/.test(reader)
+  && /send\(g\.on\.ref, spill, \{ \[id\]: \{ x: stamp\(\) \} \}\);/.test(reader) && !/deleteDoc|updateDoc/.test(reader),
+  'a new stroke is one merged field, an erase is a tombstone on it, and the reader never deletes a doc');
+// No marking mode to leave (2026-12-13): the tools put themselves away after
+// a pause, never during a stroke, and never with the eraser left picked.
+check(/const DRAW_IDLE_MS = \d+;/.test(reader)
+  && /if \(!hold\) idle\.current = window\.setTimeout\(\(\) => \{ setDraw\(false\); setTool\(t => \(t === 'erase' \? 'pen' : t\)\); \}, DRAW_IDLE_MS\);/.test(reader)
+  && /awake\(true\);\s*pointers\.current\.clear\(\);/.test(reader) && /wiped\(liveRef\.current\);\s*awake\(\);\s*if \(ink\.erased\.length\)/.test(reader)
+  && /useEffect\(\(\) => \(\) => window\.clearTimeout\(idle\.current\), \[\]\);/.test(reader),
+  'the marking tools put themselves away after a pause that starts when the stroke ends, and the eraser never stays picked unseen');
+// Undo and Redo: a stroke, an erase and a cleared page all go back and forth; a new mark ends Redo.
+check(/const undoLast = \(\) => stepBack\(undo\.current, redo\.current\);\s*const redoLast = \(\) => stepBack\(redo\.current, undo\.current\);/.test(reader)
+  && /to\.push\(turnedRound\(back\)\);/.test(reader) && /redo\.current = \[\];/.test(reader)
+  && /x: v && v\.x === null \? stamp\(\) : null/.test(reader) && /remember\(unerase\(ref, list\)\);/.test(reader)
+  && /aria-label="Undo"[\s\S]{0,160}aria-label="Redo"/.test(reader),
+  'Undo takes back a stroke, an erase or a cleared page, Redo does it again, and both sit on the strip');
+check(/onClick=\{\(\) => \{ turn\(1\); awake\(\); \}\}/.test(reader),
+  'the strip has a next-page arrow, so the Pencil never needs a finger to turn');
+check(/const ref = p\?\.g\.ref;\s*if \(!p \|\| !ref\) return false;/.test(reader) && /const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
+  'a page of no part (a TACET page in a book) takes no marks');
+check(/marks here were made on an older copy of this part/.test(reader) && /onClick=\{\(\) => keepPage\(ref\)\}>Keep</.test(reader) && /onClick=\{\(\) => clearPage\(ref\)\}>Clear this page</.test(reader)
+  && /for \(const sp of SPILLS\) if \(pages\?\.has\(pageDocId\(ref\.page, sp\)\)\) send\(ref, sp, \{\}, ref\.sha256\);/.test(reader),
+  'marks from a replaced copy stay on their page and say so, with Keep and Clear this page');
+check(/\.dir-part-reader-page > \.dir-part-reader-ink \{[^}]*pointer-events: none;[^}]*mix-blend-mode: multiply;/.test(css) && /\{marks && <>\s*<canvas ref=\{inkRef\}/.test(reader),
+  'the marks are canvases over the page that take no pointer, and only when the reader is told whose marks to keep');
+const staffParts = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
+check(/const marksOwner = preview \? '' : personnelId;/.test(app) && /marks=\{reading\.marks\}/.test(app)
+  && /parts: wholePart\(part\.path, sha256\)/.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1 \}\)/.test(app)
+  && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
+  'a player\'s marks are kept under their own roster row, staff\'s under their own account, the Musician view keeps none, and a book names each page\'s part');
 // The reader's own gestures: a pinch must zoom the part, not the screen.
 check(/\.dir-part-reader-stage \{[^}]*touch-action: none;/.test(css) && /\.dir-part-reader-area \{[^}]*overflow: auto;[^}]*touch-action: none;/.test(css),
   'the page area scrolls, and takes no browser gestures (a pinch zooms the part)');

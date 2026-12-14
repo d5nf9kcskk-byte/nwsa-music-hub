@@ -1,9 +1,14 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { X, Download, Printer, Share, ZoomIn, ZoomOut } from 'lucide-react';
+import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand } from 'lucide-react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { detectPlatform } from '../../public/platform';
+import {
+  COLOR_NAME, INK, SPILLS, WIDTH, drawStroke, decodePts, hitsStroke, liveStrokes, madeOnOlderCopy, makeStroke, markKey, newStrokeId, pageDocId, pageRef,
+  placeStroke, strokeBytes, type Color, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+} from './markings';
+import { watchMarks, writeMarks, type PartMarks } from './markStore';
 
 /**
  * A player's part on screen (#parts-reader, personnel orgs only). One page at
@@ -29,6 +34,21 @@ import { detectPlatform } from '../../public/platform';
  * End go to the first and last page, and the page count takes a page number.
  * Back, Escape and Close all close it; Tab stays inside while it is open.
  * The legacy pdf.js build, as PdfSigner: older Safari on players' phones.
+ *
+ * Marks (#reader-markings, docs/reader-markings.md): given `marks`, the
+ * pencil button turns on draw mode: pen, highlighter, an eraser that takes a
+ * whole stroke, three colours, Undo. An Apple Pencil always writes (it turns
+ * draw mode on by itself) and a finger keeps turning and zooming; with no
+ * Pencil seen on this device a finger or the mouse writes, two fingers pinch
+ * and move, and the arrows at the foot turn the page. Strokes are drawn on
+ * two canvases over the page (the kept marks, and the one being drawn) and
+ * stored in PDF points, so zoom never moves them. A page of a concert book is
+ * its part's own page (`pageRef`); a TACET page takes no marks.
+ *
+ * Half-page turns (the ½ at the foot, kept on this device): a turn forward
+ * first lays the top half of the next page over this one, so the bottom of
+ * this page is still there to finish reading; the next turn shows that page
+ * whole. Only while the whole page is on screen.
  */
 
 /**
@@ -51,12 +71,28 @@ const CLICK_AFTER_UP_MS = 500;
 /** A page area this short and wider than tall (a phone turned sideways) fits the page's width. */
 const SHORT_AREA = 400;
 
+/** A finger down this soon after the Pencil is the hand that holds it: not a tap or a swipe. Tune by feel. */
+const PALM_MS = 700;
+/** The eraser's reach around the pointer, in screen pixels. */
+const ERASER_PX = 10;
+const UNDO_STEPS = 50;
+const HALF_LINE = '#2563eb';
+
 type Size = { width: number; height: number };
 type Box = { w: number; h: number };
 type Pt = { x: number; y: number };
+/** A part of the page canvas that shows one reader page: all of it, or, in a
+ *  half turn, the top half (the next page) and the bottom half (this one).
+ *  `y0`/`y1` are shares of the canvas's height; `size` is that page at scale 1. */
+type Region = { ref: PageRef | null; size: Size; y0: number; y1: number };
 type Gesture =
   | { kind: 'one'; at: Pt; left: number; top: number; moved: boolean }
-  | { kind: 'pinch'; d0: number; z0: number; m0: Pt; left: number; top: number };
+  | { kind: 'pinch'; d0: number; z0: number; m0: Pt; left: number; top: number }
+  /** Drawing or erasing with pointer `id`. `xy`: PDF points on `on`'s page. `touch`: a finger, not a Pencil or mouse. */
+  | { kind: 'ink'; id: number; on: Region & { ref: PageRef }; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean };
+type Ink = Extract<Gesture, { kind: 'ink' }>;
+/** One Undo: the writes that take a step back. */
+type UndoStep = { path: string; page: number; spill: Spill; patch: StrokePatch }[];
 
 /** The scale at zoom 1: the whole page, or, in a short wide area, the page's width. */
 const fitScale = (pg: Size, box: Box) =>
@@ -113,8 +149,26 @@ async function printOrShare(f: File) { if (!(await sharePart(f))) printPart(f); 
 /** "Tap the right side to turn", the first time on a device. */
 const HINT_KEY = 'hub.partReader.hinted';
 const firstOpen = () => { try { return !localStorage.getItem(HINT_KEY); } catch { return false; } };
+/** This device has had an Apple Pencil on a part; half-page turns are on. */
+const PENCIL_KEY = 'hub.partReader.pencil';
+const HALF_KEY = 'hub.partReader.half';
+const kept = (k: string) => { try { return !!localStorage.getItem(k); } catch { return false; } };
+const keep = (k: string, on: boolean) => { try { if (on) localStorage.setItem(k, '1'); else localStorage.removeItem(k); } catch { /* private mode */ } };
 
-export default function PartReader({ bytes, title, fileName, note, opener, onClose }: {
+/** The time a stroke is made or erased. Only pointer and click handlers ask. */
+const stamp = () => Date.now();
+/** Marking has no mode to leave: the tools put themselves away this long after the last mark or tool press. */
+const DRAW_IDLE_MS = 7000;
+/** A step back, turned round: what Undo erased comes back, what it brought back goes. */
+const turnedRound = (step: UndoStep): UndoStep => step.map(w => ({
+  ...w, patch: Object.fromEntries(Object.entries(w.patch).map(([id, v]) => [id, { x: v && v.x === null ? stamp() : null }])),
+}));
+const TOOLS: [Tool | 'erase', string, typeof Pencil][] = [['pen', 'Pen', Pencil], ['hi', 'Highlighter', Highlighter], ['erase', 'Eraser', Eraser]];
+const NOT_SAVING = 'Your marks are not saving. Check that you are still signed in, then close the part and open it again.';
+const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
+const PAGE_FULL = 'This page is full of marks. Erase some to add more.';
+
+export default function PartReader({ bytes, title, fileName, note, opener, marks, onClose }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -123,6 +177,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
   note?: string;
   /** The button that opened it, which takes focus back on close. */
   opener?: HTMLElement;
+  /** Whose marks, and which part each reader page is. Absent: a part nobody may write on (the Musician view). */
+  marks?: ReaderMarks;
   onClose: () => void;
 }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
@@ -140,6 +196,30 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
   const areaRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  // Marks. `ready`: every part's key is worked out, so a stroke has somewhere to go.
+  const [ready, setReady] = useState(false);
+  const [draw, setDraw] = useState(false);
+  const [tool, setTool] = useState<Tool | 'erase'>('pen');
+  const [color, setColor] = useState<Color>('k');
+  const [pencil, setPencil] = useState(() => kept(PENCIL_KEY));
+  const [inkNote, setInkNote] = useState('');
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  /** The pages on screen whose marks were made on an older copy of the part. */
+  const [older, setOlder] = useState<PageRef[]>([]);
+  const inkRef = useRef<HTMLCanvasElement>(null);
+  const liveRef = useRef<HTMLCanvasElement>(null);
+  const keys = useRef(new Map<string, string>());
+  const store = useRef(new Map<string, PartMarks>());
+  const undo = useRef<UndoStep[]>([]);
+  const redo = useRef<UndoStep[]>([]);
+  const idle = useRef(0);
+  const lastPen = useRef(-Infinity);
+  /** What the page canvas shows right now (a turn in progress has not landed yet). */
+  const shown = useRef<Region[]>([]);
+  // Half-page turns: the setting, and whether the top of the next page is laid over this one.
+  const [halfTurns, setHalfTurns] = useState(() => kept(HALF_KEY));
+  const [half, setHalf] = useState(false);
   /** The page's size at scale 1 once drawn, the zoom shown this moment
    *  (ahead of `zoom` during a pinch), and where a turn lands. */
   const pageSize = useRef<Size | null>(null);
@@ -203,21 +283,148 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
 
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
     const to = Math.min(Math.max(1, n), Math.max(1, pages));
+    setHalf(false);
     if (to === page) return;
     landAt.current = land;
     setPage(to);
+  };
+  /** One turn. With half-page turns on and the whole page on screen, a turn
+   *  forward first lays the top half of the next page over this one; the next
+   *  turn shows that page whole, and a turn back takes the half away. */
+  const turn = (by: 1 | -1, land: 'top' | 'bottom' = by > 0 ? 'top' : 'bottom') => {
+    const a = areaRef.current;
+    const whole = !zoomed && !!a && a.scrollHeight <= a.clientHeight + 1;
+    if (half) { if (by > 0) turnTo(page + 1); else setHalf(false); }
+    else if (by > 0 && halfTurns && whole && page < pages) setHalf(true);
+    else turnTo(page + by, land);
   };
   /** Forward or back by a screen: down (up) the page while more of it is there, then the next (previous) page. */
   const step = (by: 1 | -1) => {
     const a = areaRef.current;
     const room = !a ? 0 : by > 0 ? a.scrollHeight - a.clientHeight - a.scrollTop : a.scrollTop;
     if (a && room > 1) a.scrollTop += by * Math.min(room, Math.round(a.clientHeight * 0.85));
-    else turnTo(page + by, by > 0 ? 'top' : 'bottom');
+    else turn(by);
   };
+
+  // ── Marks ──
+  /** A page's strokes that draw, oldest first, each with the doc it lives in. */
+  const strokesOn = (ref: PageRef): { id: string; s: Stroke; spill: Spill }[] => {
+    const pages = store.current.get(ref.path);
+    const b = pages?.get(pageDocId(ref.page, 'b'))?.strokes;
+    return liveStrokes(pages?.get(pageDocId(ref.page))?.strokes, b).map(([id, s]) => ({ id, s, spill: b && id in b ? 'b' : '' }));
+  };
+  /** Draw inside one region of an overlay canvas, in that page's PDF points. */
+  const inRegion = (c: HTMLCanvasElement, g: Region, fn: (ctx: CanvasRenderingContext2D) => void) => {
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, g.y0 * c.height, c.width, (g.y1 - g.y0) * c.height);
+    ctx.clip();
+    ctx.scale(c.width / g.size.width, c.height / g.size.height);
+    fn(ctx);
+    ctx.restore();
+  };
+  /** An overlay canvas, the page canvas's size, wiped. */
+  const wiped = (c: HTMLCanvasElement | null) => {
+    const base = canvasRef.current;
+    if (!c || !base) return null;
+    if (c.width !== base.width || c.height !== base.height) { c.width = base.width; c.height = base.height; }
+    else c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
+    return c;
+  };
+  /** The kept marks of what is on screen, and which of those pages carry marks from an older copy. */
+  const paintInk = () => {
+    const c = wiped(inkRef.current);
+    if (!c) return;
+    const stale: PageRef[] = [];
+    for (const g of shown.current) {
+      const ref = g.ref;
+      if (!ref) continue;
+      const list = strokesOn(ref);
+      inRegion(c, g, ctx => { for (const { s } of list) drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts)); });
+      const pages = store.current.get(ref.path);
+      if (SPILLS.some(sp => { const d = pages?.get(pageDocId(ref.page, sp)); return !!d && madeOnOlderCopy(d.sha256, ref.sha256) && liveStrokes(d.strokes).length > 0; })) stale.push(ref);
+    }
+    setOlder(was => (was.length === stale.length && was.every((r, i) => r.path === stale[i].path && r.page === stale[i].page) ? was : stale));
+  };
+  const onInk = useEffectEvent(paintInk);
+  useEffect(() => {
+    if (!marks) return;
+    let dead = false;
+    const offs: (() => void)[] = [];
+    void Promise.all([...new Set(marks.parts.map(p => p.path))].map(async path => {
+      const key = await markKey(path);
+      if (dead) return;
+      keys.current.set(path, key);
+      offs.push(watchMarks(marks.ownerId, key, pages => { store.current.set(path, pages); onInk(); }, () => setInkNote(NOT_LOADED)));
+    })).then(() => { if (!dead) setReady(true); }, () => { if (!dead) setInkNote(NOT_LOADED); });
+    return () => { dead = true; for (const off of offs) off(); };
+  }, [marks]);
+
+  const send = (ref: { path: string; page: number }, spill: Spill, patch: StrokePatch, sha256?: string) => {
+    const key = keys.current.get(ref.path);
+    if (marks && key) writeMarks(marks.ownerId, key, ref.page, spill, patch, sha256).catch(() => setInkNote(NOT_SAVING));
+  };
+  /** The tools are in use: they stay, and put themselves away after a pause.
+   *  `hold`: a stroke is being drawn, so the pause has not started. */
+  const awake = (hold = false) => {
+    window.clearTimeout(idle.current);
+    // Put away with the eraser picked, the next Pencil stroke would erase unseen: back to the pen.
+    if (!hold) idle.current = window.setTimeout(() => { setDraw(false); setTool(t => (t === 'erase' ? 'pen' : t)); }, DRAW_IDLE_MS);
+  };
+  useEffect(() => () => window.clearTimeout(idle.current), []);
+  const remember = (back: UndoStep) => {
+    undo.current.push(back);
+    if (undo.current.length > UNDO_STEPS) undo.current.shift();
+    redo.current = [];
+    setCanUndo(true);
+    setCanRedo(false);
+  };
+  /** Undo takes the last step back (a stroke, an erase, a cleared page); Redo does it again. */
+  const stepBack = (from: UndoStep[], to: UndoStep[]) => {
+    const back = from.pop();
+    if (back) {
+      for (const w of back) send(w, w.spill, w.patch);
+      to.push(turnedRound(back));
+    }
+    setCanUndo(undo.current.length > 0);
+    setCanRedo(redo.current.length > 0);
+    awake();
+  };
+  const undoLast = () => stepBack(undo.current, redo.current);
+  const redoLast = () => stepBack(redo.current, undo.current);
+  /** Erasing is a tombstone on each stroke; this is the Undo that lifts them. */
+  const unerase = (ref: PageRef, list: { id: string; spill: Spill }[]): UndoStep => SPILLS
+    .map(spill => ({ path: ref.path, page: ref.page, spill, patch: Object.fromEntries(list.filter(e => e.spill === spill).map(e => [e.id, { x: null }])) }))
+    .filter(w => Object.keys(w.patch).length);
+  /** Marks from an older copy of the part: keep them on this one, or clear the page. */
+  const keepPage = (ref: PageRef) => {
+    const pages = store.current.get(ref.path);
+    for (const sp of SPILLS) if (pages?.has(pageDocId(ref.page, sp))) send(ref, sp, {}, ref.sha256);
+  };
+  const clearPage = (ref: PageRef) => {
+    const list = strokesOn(ref);
+    if (!list.length || !window.confirm('Clear your marks on this page? Undo brings them back.')) return;
+    const now = stamp();
+    for (const sp of SPILLS) {
+      const patch = Object.fromEntries(list.filter(e => e.spill === sp).map(e => [e.id, { x: now }]));
+      if (Object.keys(patch).length) send(ref, sp, patch, ref.sha256);
+    }
+    remember(unerase(ref, list));
+  };
+  const toggleDraw = () => {
+    if (draw) window.clearTimeout(idle.current); else awake();
+    setDraw(!draw);
+    setTool('pen');
+    setInkNote('');
+  };
+  const pick = (t: Tool | 'erase', c?: Color) => { setTool(t); if (c) setColor(c); awake(); };
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     // Cmd/Ctrl+P prints the part itself, not the screen.
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void printOrShare(asFile(bytes, fileName)); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && marks) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
     if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
@@ -234,29 +441,57 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
 
   // Draw the page on screen at the current zoom, off screen first, so a turn
   // or a zoom never flashes white. Sharp at any zoom, within what an iPhone
-  // will draw; one page only. Each page lets go of what pdf.js kept for it
-  // once its drawing settles, so turning and zooming do not pile it up.
+  // will draw; one page only (in a half turn, the top half of the next page
+  // over it). Each page lets go of what pdf.js kept for it once its drawing
+  // settles, so turning and zooming do not pile it up.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!doc || !canvas || !box.w || !box.h) return;
-    let task: RenderTask | null = null;
+    const tasks: RenderTask[] = [];
     let dead = false;
     const off = document.createElement('canvas');
-    void doc.getPage(page).then(p => {
-      if (dead) { p.cleanup(); return; }
-      const base = p.getViewport({ scale: 1 });
-      pageSize.current = { width: base.width, height: base.height };
-      const scale = fitScale(base, box) * zoom;
-      const px = Math.min(scale * (window.devicePixelRatio || 1), MAX_CANVAS_EDGE / Math.max(base.width, base.height));
-      const vp = p.getViewport({ scale: px });
-      off.width = Math.floor(vp.width);
-      off.height = Math.floor(vp.height);
-      task = p.render({ canvas: off, viewport: vp });
-      return task.promise.then(() => {
+    const top = half && page < pages ? document.createElement('canvas') : null;
+    const refOf = (n: number) => (marks ? pageRef(marks.parts, n) : null);
+    void doc.getPage(page).then(async p => {
+      try {
+        if (dead) return;
+        const base = p.getViewport({ scale: 1 });
+        const size = { width: base.width, height: base.height };
+        pageSize.current = size;
+        const scale = fitScale(base, box) * zoom;
+        const px = Math.min(scale * (window.devicePixelRatio || 1), MAX_CANVAS_EDGE / Math.max(base.width, base.height));
+        const vp = p.getViewport({ scale: px });
+        off.width = Math.floor(vp.width);
+        off.height = Math.floor(vp.height);
+        tasks.push(p.render({ canvas: off, viewport: vp }));
+        await tasks[0].promise;
+        let regions: Region[] = [{ ref: refOf(page), size, y0: 0, y1: 1 }];
+        if (top && !dead) {
+          const q = await doc.getPage(page + 1);
+          try {
+            // The next page at this page's width; its top half over this page's top half.
+            const next = q.getViewport({ scale: 1 });
+            const nv = q.getViewport({ scale: off.width / next.width });
+            top.width = Math.floor(nv.width);
+            top.height = Math.floor(nv.height);
+            tasks.push(q.render({ canvas: top, viewport: nv }));
+            await tasks[1].promise;
+            const ctx = off.getContext('2d');
+            const mid = Math.floor(off.height / 2);
+            if (ctx) {
+              ctx.drawImage(top, 0, 0, top.width, Math.floor(top.height / 2), 0, 0, off.width, mid);
+              ctx.fillStyle = HALF_LINE;
+              ctx.fillRect(0, mid - 1, off.width, Math.max(2, Math.round(px * 1.5)));
+            }
+            regions = [{ ref: refOf(page + 1), size: { width: next.width, height: next.height }, y0: 0, y1: 0.5 }, { ref: refOf(page), size, y0: 0.5, y1: 1 }];
+          } finally { q.cleanup(); }
+        }
         if (dead) return;
         canvas.width = off.width;
         canvas.height = off.height;
         canvas.getContext('2d')?.drawImage(off, 0, 0);
+        shown.current = regions;
+        onInk();
         if (gesture.current?.kind === 'pinch') return; // the pinch lays the page out until it ends
         canvas.style.width = `${Math.floor(base.width * scale)}px`;
         canvas.style.height = `${Math.floor(base.height * scale)}px`;
@@ -265,10 +500,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
         const at = landAt.current;
         landAt.current = null;
         if (a && at) { a.scrollLeft = 0; a.scrollTop = at === 'bottom' ? a.scrollHeight : 0; }
-      }).finally(() => { p.cleanup(); });
-    }).catch(() => { /* cancelled by a newer turn or zoom */ }).finally(() => { off.width = off.height = 0; });
-    return () => { dead = true; task?.cancel(); };
-  }, [doc, page, box, zoom]);
+      } finally { p.cleanup(); }
+    }).catch(() => { /* cancelled by a newer turn or zoom */ }).finally(() => { off.width = off.height = 0; if (top) top.width = top.height = 0; });
+    return () => { dead = true; for (const t of tasks) t.cancel(); };
+  }, [doc, page, pages, half, box, zoom, marks]);
 
   /** Lay the page out at zoom `z` at once (the drawn page stretches until the
    *  sharp one lands), with the point that was under `from` at zoom `was`,
@@ -305,8 +540,87 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
     const r = areaRef.current?.getBoundingClientRect();
     return { x: e.clientX - (r?.left ?? 0), y: e.clientY - (r?.top ?? 0) };
   };
+  /** Where a pointer is on the page canvas: the region under it (or `on`, once a
+   *  stroke has started there) and the point in that page's PDF points. */
+  const onPage = (e: { clientX: number; clientY: number }, on?: Region) => {
+    const r = canvasRef.current?.getBoundingClientRect();
+    if (!r?.width || !r.height) return null;
+    const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+    const g = on ?? (fx >= 0 && fx <= 1 ? shown.current.find(q => fy >= q.y0 && fy < q.y1) : undefined);
+    if (!g) return null;
+    // A stroke stays in the part of the page it started on: in a half turn the
+    // rest of that page is under the other one, where ink would land unseen.
+    return { g, x: Math.min(Math.max(fx, 0), 1) * g.size.width, y: Math.min(Math.max(fy, g.y0), g.y1) * g.size.height, pxPerPt: r.width / g.size.width };
+  };
+  /** The stroke being drawn, on its own canvas: only it is drawn again as it grows. */
+  const paintLive = (g: Ink) => {
+    const c = wiped(liveRef.current);
+    if (c && tool !== 'erase') inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, WIDTH[tool], g.xy));
+  };
+  /** The eraser takes every stroke it touches, whole. */
+  const eraseAt = (g: Ink, x: number, y: number) => {
+    for (const { id, s, spill } of strokesOn(g.on.ref)) {
+      if (g.erased.some(d => d.id === id) || !hitsStroke(s, x, y, ERASER_PX / g.pxPerPt)) continue;
+      g.erased.push({ id, spill });
+      send(g.on.ref, spill, { [id]: { x: stamp() } });
+    }
+  };
+  /** A pointer that writes goes down. False: not on a page that takes marks (off the page, a TACET page). */
+  const startInk = (e: ReactPointerEvent): boolean => {
+    const p = onPage(e);
+    const ref = p?.g.ref;
+    if (!p || !ref) return false;
+    const g: Ink = { kind: 'ink', id: e.pointerId, on: { ...p.g, ref }, pxPerPt: p.pxPerPt, xy: [p.x, p.y], erased: [], touch: e.pointerType === 'touch' };
+    gesture.current = g;
+    if (tool === 'erase') eraseAt(g, p.x, p.y);
+    paintLive(g);
+    return true;
+  };
+  /** The stroke is done: thinned, stored in the page's doc with room, and one Undo. */
+  const commit = (g: Ink) => {
+    if (tool === 'erase') return;
+    const ref = g.on.ref;
+    const now = stamp();
+    const s = makeStroke(tool, color, g.xy, now);
+    const id = newStrokeId(now);
+    const pages = store.current.get(ref.path);
+    const place = placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), strokeBytes(id, s), now);
+    if (!place) { setInkNote(PAGE_FULL); return; }
+    // On the page at once; the listener draws it again with the rest.
+    if (inkRef.current) inRegion(inkRef.current, g.on, ctx => drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts)));
+    send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256);
+    remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
+  };
+
   const down = (e: ReactPointerEvent) => {
     if (e.button !== 0 || !doc) return;
+    const pen = e.pointerType === 'pen';
+    if (pen) lastPen.current = e.timeStamp;
+    const was = gesture.current;
+    // An Apple Pencil always writes, and turns draw mode on by itself. With
+    // none seen on this device, a finger or the mouse writes in draw mode;
+    // a second finger is a pinch (below).
+    if (marks && ready && (pen || (draw && !pencil)) && !(e.pointerType === 'touch' && !e.isPrimary)) {
+      if (pen && !pencil) { setPencil(true); keep(PENCIL_KEY, true); }
+      if (pen && !draw) setDraw(true);
+      // What this pointer takes over keeps its due: an erase its Undo, a pinch its zoom.
+      if (was?.kind === 'ink' && was.erased.length) remember(unerase(was.on.ref, was.erased));
+      if (was?.kind === 'pinch') zoomAt(live.current);
+      awake(true);
+      pointers.current.clear();
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+      if (startInk(e)) {
+        if (e.pointerType === 'touch') pointers.current.set(e.pointerId, local(e));
+        return;
+      }
+      gesture.current = null;
+      awake();
+      // Off the page or on a TACET page nothing is written: the Pencil does
+      // nothing there, and a finger moves, pinches and turns as it always does.
+      if (pen) return;
+    }
+    // The hand that holds the Pencil is not a tap, a swipe or a pinch.
+    if (e.pointerType === 'touch' && ((was?.kind === 'ink' && !was.touch) || e.timeStamp - lastPen.current < PALM_MS)) return;
     // The first finger of a new touch (or the mouse) starts afresh.
     if (e.isPrimary) pointers.current.clear();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
@@ -317,12 +631,32 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
     if (pointers.current.size === 1) {
       gesture.current = { kind: 'one', at: p, ...scroll, moved: false };
     } else if (pointers.current.size === 2) {
+      // A second finger while one draws: the stroke is dropped and the two pinch.
+      if (was?.kind === 'ink') { wiped(liveRef.current); awake(); if (was.erased.length) remember(unerase(was.on.ref, was.erased)); }
       const [m, n] = [...pointers.current.values()];
       gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), ...scroll };
       lastTap.current = null;
     }
   };
   const move = (e: ReactPointerEvent) => {
+    const ink = gesture.current;
+    if (ink?.kind === 'ink') {
+      if (e.pointerId !== ink.id) return;
+      if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
+      if (ink.touch) pointers.current.set(e.pointerId, local(e));
+      // Every sample the screen took since the last event, where the browser
+      // gives them (Safari from 18.2); else the event itself.
+      const native = e.nativeEvent;
+      const samples = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : [];
+      for (const ev of samples.length ? samples : [native]) {
+        const p = onPage(ev, ink.on);
+        if (!p) continue;
+        ink.xy.push(p.x, p.y);
+        if (tool === 'erase') eraseAt(ink, p.x, p.y);
+      }
+      paintLive(ink);
+      return;
+    }
     if (!pointers.current.has(e.pointerId)) return;
     const p = local(e);
     pointers.current.set(e.pointerId, p);
@@ -334,6 +668,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
       if (n) lay(Math.min(Math.max(g.z0 * dist(m, n) / g.d0, 1), MAX_ZOOM), g.z0, g, g.m0, mid(m, n));
       return;
     }
+    if (g.kind !== 'one') return;
     const dx = p.x - g.at.x, dy = p.y - g.at.y;
     if (!g.moved && Math.hypot(dx, dy) > MOVED_PX) g.moved = true;
     // A drag moves whatever does not fit: a zoomed page, or one read by scrolling down.
@@ -341,6 +676,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
   };
   /** A pointer lifts, is cancelled, or the page loses hold of it: only a lift taps or swipes. */
   const end = (e: ReactPointerEvent) => {
+    const ink = gesture.current;
+    if (ink?.kind === 'ink') {
+      if (e.pointerId !== ink.id) return;
+      pointers.current.delete(e.pointerId);
+      gesture.current = null;
+      lastUp.current = e.timeStamp;
+      if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
+      wiped(liveRef.current);
+      awake();
+      if (ink.erased.length) remember(unerase(ink.on.ref, ink.erased));
+      // A finger the system took back was a palm; a Pencil keeps what it drew.
+      if (e.type === 'pointerup' || !ink.touch) commit(ink);
+      return;
+    }
     if (!pointers.current.delete(e.pointerId)) return;
     if (e.type === 'pointerup') lastUp.current = e.timeStamp;
     const g = gesture.current;
@@ -356,7 +705,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
     const dx = p.x - g.at.x, dy = p.y - g.at.y;
     // Swipes turn only while the page is not zoomed.
     if (!zoomed && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
-      turnTo(page + (dx < 0 ? 1 : -1));
+      turn(dx < 0 ? 1 : -1, 'top');
       return;
     }
     if (g.moved) return;
@@ -401,7 +750,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
         </button>
         {/* Two lines, so the part's name is never cut off */}
         <div className="dir-part-reader-title">{title}</div>
-        {/* Under 480px the two keep their icons and names only for screen readers. */}
+        {/* Under 480px these keep their icons and names only for screen readers. */}
+        {marks && ready && <button className="dir-tool-btn" style={action} onClick={toggleDraw} aria-pressed={draw} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>
+          <Pencil size={18} aria-hidden /> <span className="dir-part-reader-word">{draw ? 'Done' : 'Mark'}</span>
+        </button>}
         {saves && <button className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }} aria-label="Save" title="Save to this device, Files or forScore">
           <Download size={18} aria-hidden /> <span className="dir-part-reader-word">Save</span>
         </button>}
@@ -410,7 +762,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
         </button>
       </header>
       {note && <p className="dir-part-reader-note">{note}</p>}
-      {hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.</p>}
+      {inkNote && <p className="dir-part-reader-note" role="alert">{inkNote}</p>}
+      {older.map(ref => (
+        <p key={`${ref.path}|${ref.page}`} className="dir-part-reader-note">
+          {older.length > 1 ? `Page ${ref.page}: your` : 'Your'} marks here were made on an older copy of this part.{' '}
+          <button type="button" onClick={() => keepPage(ref)}>Keep</button>{' '}
+          <button type="button" onClick={() => clearPage(ref)}>Clear this page</button>
+        </p>
+      ))}
+      {hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.{marks ? ' Write on it with your Pencil, or tap the pencil and write with a finger.' : ''}</p>}
       <div className="dir-part-reader-stage" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area">
           {failed ? (
@@ -427,25 +787,64 @@ export default function PartReader({ bytes, title, fileName, note, opener, onClo
               </div>
             </div>
           ) : !doc ? <p style={{ margin: 'auto', padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
-            : <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, page ${page} of ${pages}`} />}
+            : (
+              <div className="dir-part-reader-page">
+                <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, page ${page} of ${pages}`} />
+                {/* The kept marks, and over them the stroke being drawn. */}
+                {marks && <>
+                  <canvas ref={inkRef} className="dir-part-reader-ink" width={0} height={0} aria-hidden />
+                  <canvas ref={liveRef} className="dir-part-reader-ink" width={0} height={0} aria-hidden />
+                </>}
+              </div>
+            )}
         </div>
-        {doc && !zoomed && <>
+        {doc && !zoomed && !draw && <>
           <button data-side style={{ ...side, left: 0 }} onClick={e => press(e, -1)} aria-label="Previous page" aria-disabled={page <= 1} />
           <button data-side style={{ ...side, right: 0 }} onClick={e => press(e, 1)} aria-label="Next page" aria-disabled={page >= pages} />
         </>}
       </div>
       <div className="dir-part-reader-foot">
-        <span className="dir-sr" aria-live="polite">{pages ? `Page ${page} of ${pages}` : ''}</span>
+        <span className="dir-sr" aria-live="polite">{pages ? `Page ${page} of ${pages}${half ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
         {pages ? (<>
-          <button type="button" className="dir-part-reader-zoom" onClick={() => zoomAt(zoom / ZOOM_STEP)} disabled={!zoomed} aria-label="Zoom out" title="Zoom out">
-            <ZoomOut size={20} aria-hidden />
+          {draw ? (<>
+            {/* A finger that writes cannot tap the sides, and a finger tap straight
+                after the Pencil can be lost: these arrows turn, and the Pencil can tap them. */}
+            <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(-1); awake(); }} disabled={page <= 1 && !half} aria-label="Previous page" title="Previous page">
+              <ChevronLeft size={22} aria-hidden />
+            </button>
+            <span className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools">
+              {TOOLS.map(([id, label, Icon]) => (
+                <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={label} onClick={() => pick(id)}><Icon size={20} aria-hidden /></button>
+              ))}
+              <button type="button" onClick={undoLast} disabled={!canUndo} aria-label="Undo" title="Undo"><Undo2 size={20} aria-hidden /></button>
+              <button type="button" onClick={redoLast} disabled={!canRedo} aria-label="Redo" title="Redo"><Redo2 size={20} aria-hidden /></button>
+              {(Object.keys(INK) as Color[]).map(c => (
+                <button key={c} type="button" aria-pressed={color === c && tool !== 'erase'} aria-label={COLOR_NAME[c]} title={COLOR_NAME[c]} onClick={() => pick(tool === 'erase' ? 'pen' : tool, c)}>
+                  <span className="dir-part-reader-swatch" style={{ background: INK[c] }} />
+                </button>
+              ))}
+              {/* Once a Pencil has written here, a finger turns pages; this hands the writing back to the finger. */}
+              {pencil && <button type="button" onClick={() => { setPencil(false); keep(PENCIL_KEY, false); awake(); }} aria-label="Write with a finger" title="No Pencil with you? Write with a finger"><Hand size={20} aria-hidden /></button>}
+            </span>
+          </>) : (
+            <button type="button" className="dir-part-reader-zoom" onClick={() => zoomAt(zoom / ZOOM_STEP)} disabled={!zoomed} aria-label="Zoom out" title="Zoom out">
+              <ZoomOut size={20} aria-hidden />
+            </button>
+          )}
+          <button type="button" onClick={goTo} aria-label={`Page ${page} of ${pages}${half ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
+            {page}{half ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
           </button>
-          <button type="button" onClick={goTo} aria-label={`Page ${page} of ${pages}. Go to a page`} title="Go to a page">
-            {page}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
-          </button>
-          <button type="button" className="dir-part-reader-zoom" onClick={() => zoomAt(zoom * ZOOM_STEP)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" title="Zoom in">
-            <ZoomIn size={20} aria-hidden />
-          </button>
+          {draw ? (
+            <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(1); awake(); }} disabled={page >= pages} aria-label="Next page" title="Next page">
+              <ChevronRight size={22} aria-hidden />
+            </button>
+          ) : (<>
+            <button type="button" className="dir-part-reader-zoom" onClick={() => zoomAt(zoom * ZOOM_STEP)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" title="Zoom in">
+              <ZoomIn size={20} aria-hidden />
+            </button>
+            {pages > 1 && <button type="button" className="dir-part-reader-zoom" aria-pressed={halfTurns} onClick={() => { keep(HALF_KEY, !halfTurns); setHalfTurns(!halfTurns); setHalf(false); }}
+              aria-label="Half-page turns" title="Half-page turns: the top of the next page first">½</button>}
+          </>)}
         </>) : ' '}
       </div>
     </div>

@@ -134,7 +134,11 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
 }
 
 // ── The file loads in plain Node: no imports ──
-check(!/^\s*import /m.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8')), 'markings.ts imports nothing');
+const source = readFileSync(new URL('./markings.ts', import.meta.url), 'utf8');
+check(!/^\s*import /m.test(source), 'markings.ts imports nothing');
+// A shared file (RepertoireManager) imports this one. A statement that runs at
+// import cannot be dropped by the bundler, so it would change the school build.
+check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts runs nothing at import');
 
 console.log(failures ? `markings selfcheck: ${failures} failed` : 'markings selfcheck: ok');
 process.exit(failures ? 1 : 0);
