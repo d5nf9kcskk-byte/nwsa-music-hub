@@ -52,8 +52,8 @@ both draw.
 partLayers/{partKey}                          written only by the server
   { path, writers: { [personnelId]: <until, a timestamp> } }
 partLayers/{partKey}/pages/{kind}{page}_{writer}
-  { kind: 'o'|'s', by, page, sha256, strokes, name?, path?, at }   a published page
-  { kind, by, page: 0, name, sends: [{ at, pages, note }] }        that writer's log
+  { kind: 'o'|'s', by, page, sha256, strokes: '<JSON text>', path?, at }   a published page
+  { kind, by, page: 0, name, sends: '<JSON text of [{ at, pages, note }]>' }   that writer's log
 markings/{ownerId}/parts/{draftKey}/pages/{page}                   a draft (Phase 1's shape and rules)
 markings/{ownerId}/parts/{partKey}                                 the player's settings for one part
   { path, prefs: { ... } }
@@ -67,34 +67,59 @@ markings/{ownerId}/parts/{partKey}                                 the player's 
 - `writer` (`by`) is a player's `personnelId`, or `staff:<uid>` for staff.
   The doc id is built from the doc's own `kind`, `page` and `by`, and the
   rules check that, so a writer can only ever write docs that carry their id.
-- A published page holds only live strokes (no tombstones), at most 1,500 and
-  under Firestore's 1 MiB; a Send replaces the doc whole.
-- The log keeps the last 30 sends.
+- A published page holds only live strokes (no tombstones), at most 1,500; a
+  Send replaces the doc whole. Pages run from 1 to 999.
+- **`strokes` and `sends` are JSON text, never Firestore maps or lists.** A
+  map key that another account chose (`constructor`, `toString`) breaks the
+  Firestore SDK of everyone listening to that part: its compare reads the
+  key off `Object.prototype`, and the client is dead until the page reloads
+  (security review, 2026-12-13). Text has no keys, and a size the rules cap
+  (600,000 characters of strokes, 40,000 of sends). Private marks keep their
+  maps: only their own author listens to those.
+- The log keeps the last 30 sends. A Section writer's `name` on it is the
+  roster's, written by the server with each grant; the rules let a player
+  only leave it as it is. Staff sign the Orchestra log themselves.
+- A writer's id (`by`) is in the doc and its id, so a reader of a part can
+  see the roster id of that part's Section writers and the account id of
+  its Orchestra writers, beside their names. Those ids open nothing: every
+  rule compares an id with the caller's own.
 
 ## Rules (AISO's generated file only, by `scripts/gate-rules.mjs`)
 
-- **Read** `partLayers/**`: any honoured sign-in (an active player, or
-  staff). Shared layers are not private: a player can read the shared layers
+- **Read** `partLayers/{partKey}/pages`: any honoured sign-in (an active
+  player, or staff; a player through Google only on the account the server
+  tied, as on every other member path). Shared layers are not private: a player can read the shared layers
   of a part they do not hold, if they know its path. They hold bowings and
   corrections, nothing personal.
 - **Write an Orchestra page**: `by` is `staff:<own uid>` and the entry's
   roles include owner, director (Admin) or librarian. Not Personnel.
 - **Write a Section page**: `by` is the caller's own `personnelId`
-  (`isMemberOf`) and `partLayers/{partKey}.writers[by]` is later than now.
+  (`isMemberOf`), `partLayers/{partKey}.writers[by]` is later than now, and
+  `name` is what the doc already holds (none on a new doc).
+- **Any page**: `at` is a whole number, not more than five minutes ahead of
+  the server's clock.
 - **The writers list** is filled by the `memberPart` function, never by a
-  client: asked for a grant on a part, it checks with the same code that
-  serves the part (`partAllowed`) that the caller holds it on a called
-  concert and is that concert's principal for their section, or is the
-  concertmaster, and writes `writers[personnelId] = <the last such call, plus
-  two days>`. So write permission follows the seat, ends by itself after the
-  concert, and the rules stay one `get()`.
+  client: asked with `{ path, grant: true }` (the reader asks before every
+  Send), it checks with the same code that serves the part (`partAllowed`,
+  then `sectionWriterUntil`) that the caller holds it on a called concert and
+  is that concert's principal for their section, or is the concertmaster on
+  a string book, and writes `writers[personnelId] = <one day from now, and
+  never later than two days after the last such call>`. Asked by someone who
+  is not (or no longer) a writer, it takes them off the list. So write
+  permission follows the seat, ends by itself within a day of the mark
+  coming off, and the rules stay one `get()`.
 - No client delete. No client writes `partLayers/{partKey}` itself.
 - **Settings doc** `markings/{owner}/parts/{partKey}`: the owner only
   (Phase 1's `markOwner`), keys `path` and `prefs` (a map of at most 20
   entries).
 - What the rules do not check: the inside of `strokes`, `sends` and `prefs`
-  (rules cannot loop). The reader skips what it cannot parse and prints
+  (rules cannot loop). The reader parses the text inside a try, skips what
+  it cannot read (a stroke of more than 10,000 points too), reads a send
+  dated in the future as now, draws a doc only when its layer matches its
+  kind of writer (staff ids on Orchestra, roster ids on Section), and prints
   names and notes as text, cut to length.
+- A Send goes as batches of at most six writes (the rules read three docs
+  for a Section write, and a batch may read twenty): the pages, then the log.
 
 Proved in `scripts/layers.emulator-check.mjs`; the rules change gets the
 dry-run compile against `aisymphony-hub` (the `rules-compile` job) and an
@@ -121,7 +146,7 @@ parser that ignores anything it does not know.
 | Paper-player flag | none | No paper list. Any player prints their own marked part. Batch printing waits, as planned. |
 | How subs sign in | as every player (status `SubList`) | No guest link needed. Subs get the layers like anyone. |
 | Rehearsal order | `events/{id}.pieceIds`, in order | "Open my part" already opens a rehearsal's parts in that order (Phase 1). Nothing to build. |
-| Record of part downloads | none on the server; `activityLog` `part.open` is Owner-only and names no path | `memberPart` will record a fetch itself (Admin SDK). No player write is widened. |
+| Record of part downloads | none on the server; `activityLog` `part.open` is Owner-only and names no path | `memberPart` records each fetch itself: `partFetches/{personnelId}` = `{ parts: { [partKey]: { path, at, sha256? } } }` (Admin SDK; no client reads or writes it). No player write is widened. |
 | Work and part identity | `repertoire/{pieceId}.memberParts[]` `{ label, role, path, sha256 }`; marks carry `path` | Enough. Layers key on the path. |
 | Rights flag | `repertoire/{pieceId}.partsLicence.status`; the ingest refuses rental and non-commercial sets | No hire part is ever posted, so there is nothing to block yet. |
 
