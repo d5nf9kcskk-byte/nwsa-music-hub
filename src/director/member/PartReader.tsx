@@ -827,7 +827,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {/* Always here, in one place: the tool in hand (it opens the tools), and Undo. While a
             finger draws it is the way out, and large. */}
         {!concert && marks && ready && <>
-          <button className="dir-tool-btn" style={fingerMode ? { ...action, minHeight: 48, padding: '0 20px', fontSize: 'var(--m-16)', background: 'var(--dir-primary)', color: 'var(--dir-on-primary, #fff)' } : action}
+          <button className="dir-tool-btn" style={fingerMode ? { ...action, minHeight: 48, padding: '0 20px', fontSize: 'var(--m-16)', background: 'var(--dir-primary)', color: '#fff' } : action}
             onClick={toggleDraw} aria-pressed={draw} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>
             <ToolIcon size={18} aria-hidden /> <span className={fingerMode ? undefined : 'dir-part-reader-word'}>{draw ? 'Done' : 'Mark'}</span>
           </button>
