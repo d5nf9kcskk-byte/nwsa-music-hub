@@ -236,12 +236,23 @@ jobs:
       # index budget (40,000 entries, 8 MiB) on a heavily marked page until
       # the page stops saving. Last, so a failure here (the deploy account
       # needs the Cloud Datastore Index Admin role) cannot take the rules
-      # with it. Without --force nothing already in the project is removed.
+      # with it.
+      #
+      # The deploy treats its file as the whole truth: whatever the project
+      # has that the file lacks (the project holds field overrides made
+      # outside this repo) it offers to delete, which unattended is an error
+      # without --force and a deletion with it. So the project's live list is
+      # read first and folded into the file, here in the runner only: the
+      # deploy adds ours and removes nothing. NEVER add --force to this step.
       - name: Deploy Firestore index exemptions (AISO)
         if: steps.aiso_key.outputs.configured == 'true'
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/aiso-sa.json
         run: |
+          node scripts/merge-indexes.mjs --selfcheck
+          npx --yes firebase-tools@13.35.1 firestore:indexes \
+            --project aisymphony-hub > "$RUNNER_TEMP/live-indexes.txt"
+          node scripts/merge-indexes.mjs "$RUNNER_TEMP/live-indexes.txt" firestore.aiso.indexes.json
           npx --yes firebase-tools@13.35.1 deploy \
             --config firebase.aiso.json \
             --only firestore:indexes \
