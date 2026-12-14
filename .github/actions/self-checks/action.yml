@@ -953,6 +953,15 @@ runs:
       run: node src/shared/equipment.selfcheck.ts
       shell: bash
 
+    # Student doc ids are random auto-IDs only (#student-ids): a feed file
+    # name is never built from a name or a school ID, and the re-key
+    # migration rewrites every reference, composite doc ids included.
+    - name: Student id self-check
+      run: |
+        node src/shared/studentIds.selfcheck.ts
+        node scripts/migrate-student-doc-ids.mjs --selfcheck
+      shell: bash
+
     # AISO console settings: only 1 2 3 5 10 11 can be set, sign-up off (4)
     # stays out while a first staff sign-in makes its account in the browser,
     # reCAPTCHA is set only in AUDIT and only on Identity Platform, and the

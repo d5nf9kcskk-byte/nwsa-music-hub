@@ -1,6 +1,7 @@
 name: Migrate student doc IDs
 
-# One-time #privacy repair: re-keys student docs whose doc ID is the school-
+# #privacy repair (#student-ids): re-keys student docs whose doc ID is not a
+# random auto-ID (school IDs, name slugs). Was: re-keys docs whose doc ID is the school-
 # issued 7-digit Student ID (doc IDs surface publicly) to random Firestore
 # IDs, rewriting every referencing collection. Dry-run unless dispatched with
 # live=true. Idempotent — safe to re-run; no push trigger on purpose, a data
@@ -28,4 +29,4 @@ jobs:
       - name: Migrate student doc IDs
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-        run: node scripts/migrate-student-doc-ids.mjs ${{ inputs.live == 'true' && '--live' || '' }}
+        run: node scripts/migrate-student-doc-ids.mjs ${{ inputs.live == 'true' && '--apply' || '' }}

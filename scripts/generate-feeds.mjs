@@ -37,6 +37,7 @@ import { isMasterClass } from '../src/director/groupKind.ts';
 // The ONE answer to "what does this student have" — shared with the student's
 // own page, so a personal feed and that page cannot disagree (#student-day).
 import { studentDay } from '../src/shared/studentDay.ts';
+import { isAutoStudentId, movedFeedIcs, MOVE_GRACE_DAYS } from '../src/shared/studentIds.ts';
 import {
   assignmentMatchesBundle, bundleEnsembleIds, bundleFeedFile, eventMatchesBundle,
 } from '../src/shared/calendarBundles.ts';
@@ -237,6 +238,11 @@ function wrapCalendar(name, description, vevents) {
       fetchOptionalCollection('signupForms'),
       fetchOptionalCollection('signupSlotBookings'),
     ]);
+    // Students re-keyed off a name or school-ID doc id (#student-ids). Their
+    // old feed name serves a one-event "this calendar moved" notice for
+    // MOVE_GRACE_DAYS, so a family's subscription says what to do instead of
+    // dying silently. Optional: absent before the migration ever runs.
+    const studentIdMoves = await fetchOptionalCollection('studentIdMoves');
 
     console.log(`Fetched ${events.length} events, ${ensembles.length} ensembles, ${students.length} students, ${overrides.length} overrides, ${pieces.length} pieces, ${assignments.length} assignments, ${views.length} saved views, ${publicLessons.length} lesson times`);
 
@@ -470,9 +476,15 @@ function wrapCalendar(name, description, vevents) {
 
     let studentFeeds = 0;
     let lessonEvents = 0;
+    let refusedIds = 0;
+    let movedNotices = 0;
     if (PUBLIC_STUDENT_INFO) {
       for (const stu of students) {
         if (stu.status === 'Graduated' || stu.status === 'Inactive') continue;
+        // A feed file name is a public URL. Only a random auto-ID may be one,
+        // never a name or a school ID (#student-ids). Count only: the id is
+        // the thing a public log must not carry.
+        if (!isAutoStudentId(stu.id)) { refusedIds++; continue; }
         // No date range: a subscribed calendar keeps its history.
         const day = studentDay(stu.id, { now: feedNow }, dayRecords);
         // Written in the order the events were fetched, as always, so a feed
@@ -496,7 +508,18 @@ function wrapCalendar(name, description, vevents) {
         );
         studentFeeds++;
       }
+      for (const mv of studentIdMoves) {
+        if (!isAutoStudentId(mv.newId) || isAutoStudentId(mv.id)) continue;
+        if (feedNow - Number(mv.movedAt) > MOVE_GRACE_DAYS * 86400000) continue;
+        writeFileSync(
+          `dist/feeds/student-${mv.id.replace(/[^a-z0-9-]/gi, '-')}.ics`,
+          movedFeedIcs(mv.newId, ORG.publicUrl, BRANDING.uidDomain, new Date(feedNow)),
+        );
+        movedNotices++;
+      }
     }
+    if (refusedIds) console.warn(`::warning::${refusedIds} students have a non-random doc id; no feed written for them. Run Migrate student doc IDs.`);
+    if (movedNotices) console.log(`Wrote ${movedNotices} "calendar moved" notices at old feed names`);
     console.log(PUBLIC_STUDENT_INFO
       ? `Generated ${studentFeeds} per-student feeds (${lessonEvents} private-lesson times included)`
       : 'Skipped per-student feeds (PUBLIC_STUDENT_INFO=false)');
