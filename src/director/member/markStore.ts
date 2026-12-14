@@ -1,4 +1,4 @@
-import { collection, deleteField, doc, getDocs, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, deleteField, doc, getDocs, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { applyPatch, pageDocId, pagesPath, pageWrite, type Spill, type StrokePatch } from './markings';
@@ -45,8 +45,23 @@ const fxPut = (path: string, docs: readonly (readonly [string, Record<string, un
   return Promise.resolve();
 };
 
+// Another tab of the same fixture is a second device: what it stores shows here too.
+if (FIXTURES_ON && typeof window !== 'undefined') window.addEventListener('storage', e => { if (e.key === FX_KEY) fxSubs.forEach(subs => subs.forEach(f => f())); });
+
+/** Replace one doc whole, or with `null` delete it. Rejects when the Hub refuses; with no signal it waits. */
+export function putDoc(path: string, id: string, data: Record<string, unknown> | null): Promise<void> {
+  if (db) return data ? setDoc(doc(db, path, id), data) : deleteDoc(doc(db, path, id));
+  if (!FIXTURES_ON) return Promise.reject(new Error('no database'));
+  if (data) return fxPut(path, [[id, data]]);
+  const all = fxRead();
+  delete all[path]?.[id];
+  try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch { return Promise.reject(new Error('not saved')); }
+  fxSubs.get(path)?.forEach(f => f());
+  return Promise.resolve();
+}
+
 /** Watch every doc of one collection, by id. */
-function watch<T>(path: string, onChange: (docs: Map<string, T>) => void, onError: () => void): () => void {
+export function watch<T>(path: string, onChange: (docs: Map<string, T>) => void, onError: () => void): () => void {
   if (db) {
     return onSnapshot(collection(db, path), snap => {
       const docs = new Map<string, T>();

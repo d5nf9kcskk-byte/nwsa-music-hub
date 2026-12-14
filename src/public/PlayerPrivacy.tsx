@@ -43,6 +43,7 @@ export default function PlayerPrivacy() {
               <li>Each time you open a part: which part, when, and the kind of device and browser it was opened on (for example "iPad, Safari 18"), so we can help when a part will not open.</li>
               <li>The marks you write on your parts, and which part and page each one is on. They are kept with your record, not only on your phone, so they come back on any phone or tablet you sign in on. A mark you erase stays stored, hidden, for at least 30 days, so that your devices agree it is gone.</li>
               <li>The music you add to your own library, with the title, composer and tags you give it, and the setlists you make. Add only music you may keep a copy of. A piece you open is saved on your phone like a part, and signing out deletes it from the phone.</li>
+              <li>If you lead page turns on a part: your name and the page you are on, for as long as you lead. It is deleted when you stop leading or close the part. One left behind, by a phone that closed without a word, is deleted at the next cleanup.</li>
               <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a same-day change to one of your calls can buzz it. Turning alerts off, or signing out on that phone, deletes it. If the phone has no signal then, it is deleted the next time the Hub opens.</li>
             </ul>
 
@@ -53,6 +54,7 @@ export default function PlayerPrivacy() {
               <li>Only the Hub's owner sees the list of sign-in times and the record of parts opened.</li>
               <li>Your marks on your parts are shown only to you. The office's screens do not show them.</li>
               <li>If you lead a section and send marks to it, those marks are shown, with your name and when you sent them, to everyone who can open that part. The office can remove them.</li>
+              <li>If you lead page turns on a part, the other players who have that part, and the office staff, can see your name and the page you are on while you lead. Nobody sees who follows. On a piece of your own library, only you see it.</li>
               <li>Your library is shown only to you. The office's screens do not show it. If you send a piece to another player, they get a copy with your name on it, and your marks only if you choose to send them.</li>
             </ul>
 

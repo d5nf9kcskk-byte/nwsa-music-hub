@@ -83,7 +83,8 @@ part, and for one person's second device on the same score.
 Data, one doc while a player leads:
 
 ```
-Firestore  turns/{partKey}/leads/{leader}     { page, at, name }
+Firestore  turns/{partKey}/leads/{leader}     { page, at, name }    a posted part
+           library/{owner}/turns/{fileId}     { page, at, name }    a piece of one's own library
 ```
 
 `partKey` is the marks' key for the file (`markKey`), `leader` is the marks'
@@ -91,26 +92,37 @@ owner id, `page` is the file's own page, `at` is the time of the turn and
 `name` is the leader's name as the Hub has it. The leader's device writes it
 at each turn and deletes it at Stop or when the part closes. A lead with no
 turn for two hours is not offered to anyone. The after-concert cleanup
-deletes what is left.
+deletes any lead not written for a day.
+
+Nothing is listened to until a player opens **Turn together** in Tools, and
+the choice is not kept: each time a part opens, leading and following are
+off. Leading and following are one or the other on a device, never both.
 
 Rules (AISO's generated rules only, in the reader's block):
 
 - **Write**: the leader's own doc only (`markOwner(leader)`), with the reader
   open for writing (`readerOpen()`), on a file they may open: a part the
   server has handed them (`partFetches/{leader}.parts[partKey]`, written
-  only by `memberPart`), any posted part for Owner, Admin, Personnel and
-  Librarian accounts, or a file in their own library (the key is the hash of
-  a path under `members/library/{leader}/`, checked in the rule). `name` must
-  equal the name on the caller's own Hub entry, so nobody leads under
-  another name. `at` is not in the future.
+  only by `memberPart`), or any posted part for Owner, Admin, Personnel and
+  Librarian accounts. `name` must equal the name on the caller's own Hub
+  entry, so nobody leads under another name. `at` is not in the future.
 - **Read and list**: the same test for the reader (handed that part, office
   staff, or the leader's own doc). A player who was never handed the file
   reads nothing.
+- **A piece of one's own library** keeps its lead inside that library, under
+  the file's own id, where only its owner reads and writes (their second
+  device): not another player, and not the office. It was first drawn under
+  `turns/` with the others, and moved: office accounts may read every lead
+  there, and a player's library is theirs alone.
+- In the read-only state every write here is refused (a lead cannot be
+  started, turned or taken away); following still works, since it writes
+  nothing. Off, the block is gone.
 - "Handed" means the server once served that file to that player. A player
   moved to another part can still follow the old one until the cleanup
   removes the record. What that shows is a name and a page number.
 
-Proved in `scripts/turns.emulator-check.mjs`.
+Proved in `scripts/turns.emulator-check.mjs`, and for the three add-on
+states in `scripts/reader-addon.emulator-check.mjs`.
 
 ### Erased marks
 

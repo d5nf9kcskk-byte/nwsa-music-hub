@@ -65,6 +65,10 @@
  *       player entry the run keeps
  *     - one-at-a-time sign-in claims (signInLocks) older than a day: a
  *       request lets go of its own claim, so only a stopped one leaves one
+ *     - leads of synced page turns (turns/<part>/leads/<leader> and
+ *       library/<owner>/turns/<file>) not written for a day: a device
+ *       deletes its own at Stop or when the part closes, so only one that
+ *       closed without a word leaves one (#reader-longtail)
  *
  *   A removed player's sign-in ACCOUNT is deleted before their invitation
  *   links, sign-in history, phone alert records and sign-in entry: if
@@ -161,6 +165,7 @@ export const DELETE_LABELS = {
   personnelContacts: 'Contact details of Inactive players removed from the roster',
   personnel: 'Inactive players removed from the roster',
   signInLocks: 'Leftover sign-in claims older than a day',
+  turnLeads: 'Leftover page-turn leads older than a day',
 };
 
 const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
@@ -332,6 +337,8 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
       // Which parts their device fetched: nothing to keep once the row goes.
       partFetches: d.partFetches.filter(f => gone.has(f.id) || !onRoster.has(f.id)),
       signInLocks: d.signInLocks.filter(leftover),
+      // A lead of synced page turns that its device never took away (#reader-longtail).
+      turnLeads: (d.turnLeads ?? []).filter(leftover),
     },
     // Contacts that stay, each with `_strip`: the private fields to clear.
     strip: d.personnelContacts.filter(c => !gone.has(c.id)).map(c => ({ ...c, _strip: stripOf(c) })).filter(c => c._strip.length),
@@ -396,7 +403,7 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
     // The records first: a run that stops later still finds the payments and contracts they went with.
     const order = ['paymentLog', 'payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
       'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'loginEvents', 'activityLog',
-      'pushSubscriptions', 'directors', 'markings', 'library', 'partFetches', 'personnelContacts', 'personnel'];
+      'pushSubscriptions', 'directors', 'markings', 'library', 'partFetches', 'turnLeads', 'personnelContacts', 'personnel'];
     for (const k of order) {
       // Before anything about the removed players' sign-ins goes: their links, history, alerts and entries.
       if (k === 'passwordSetup' && plan.accounts.length) {
@@ -475,6 +482,10 @@ export async function readAll(db) {
   }
   // Which parts a player's device fetched (#reader-layers): one doc a player, names only.
   d.partFetches = (await db.collection('partFetches').select().get()).docs.map(s => ({ id: s.id, _ref: s.ref, _t: s.updateTime }));
+  // Leads of synced page turns (#reader-longtail), a posted part's and a library file's, names only.
+  d.turnLeads = [...(await db.collectionGroup('leads').select().get()).docs, ...(await db.collectionGroup('turns').select().get()).docs]
+    .filter(s => /^(turns\/[^/]+\/leads|library\/[^/]+\/turns)\/[^/]+$/.test(s.ref.path))
+    .map(s => ({ id: s.ref.path, _ref: s.ref, _t: s.updateTime }));
   return d;
 }
 
@@ -570,6 +581,8 @@ async function selfcheck() {
       { id: 'r3', submittedAt: cut - 9, status: 'pending' }, { id: 'r4', submittedAt: cut - 9, status: 'approved', eventId: 'spring' },
       { id: 'r5', submittedAt: cut - 9, status: 'declined', eventId: 'fall' }],
     parentMessages: [{ id: 'pm1', submittedAt: cut - 1 }, { id: 'pm2', submittedAt: cut + 1 }],
+    turnLeads: [{ id: 'turns/k/leads/p1', _t: { toMillis: () => NOW - 2 * DAY } }, { id: 'library/p1/turns/f', _t: { toMillis: () => NOW - 3 * DAY } },
+      { id: 'turns/k/leads/p2', _t: { toMillis: () => NOW - 5 } }],
     signInLocks: [{ id: 'old@x', at: NOW - 2 * DAY }, { id: 'sheet__concertRoster__ny', at: NOW - 1000 },
       { id: 'no-time@x', _t: { toMillis: () => NOW - 3 * DAY } }, { id: 'new@x', _t: { toMillis: () => NOW - 5 } }],
     memberMailQueue: [{ id: 'q1', queuedAt: cut - 9 }, { id: 'q2', queuedAt: cut + 9 }],
@@ -769,6 +782,8 @@ async function selfcheck() {
   // Sign-in claims older than a day go (by their own time, else the document's); a recent one stays.
   assert.equal(ids(p.del.signInLocks), 'no-time@x,old@x');
   assert.ok(db.log.indexOf('delete signInLocks/old@x') > db.log.indexOf('delete personnel/p3'), 'claims go last');
+  // A lead of synced page turns left for over a day goes, a posted part's or a library file's; one just written stays.
+  assert.equal(ids(p.del.turnLeads), 'library/p1/turns/f,turns/k/leads/p1');
   // Every kind of record the preview counts has words of its own, never a collection name.
   assert.deepEqual(Object.keys(p.del).filter(k => !DELETE_LABELS[k]), []);
   assert.ok(Object.values(DELETE_LABELS).every(l => !/[a-z][A-Z]/.test(l)), 'labels are plain words');

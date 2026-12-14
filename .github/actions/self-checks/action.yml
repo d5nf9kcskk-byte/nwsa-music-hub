@@ -857,6 +857,13 @@ runs:
       run: node --experimental-strip-types src/director/member/practice.selfcheck.ts
       shell: bash
 
+    # Synced page turns (#reader-longtail): a lead is read without trusting
+    # it, a stale one is offered to nobody, and a concert book finds the
+    # leader's page where that part now sits.
+    - name: Check synced page turns
+      run: node --experimental-strip-types src/director/member/turns.selfcheck.ts
+      shell: bash
+
     # A member's own library (#reader-library): what is stored of a title
     # and its tags, search on the device, what may be sent, and that the
     # rules, the server and the spec name the same limits.
