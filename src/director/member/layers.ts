@@ -198,12 +198,14 @@ export interface PartPrefs {
   boost: boolean;
   /** The player's bookmarks in this part file (#reader-bookmarks), by page. */
   bm: Bookmark[];
+  /** Save and Print hand this part over as posted, without the marks (#reader-marked-pdf). */
+  bare: boolean;
 }
 /** A page of the part file (its own numbering, not a concert book's) and the player's name for it. */
 export interface Bookmark { p: number; n: string }
 export const MAX_BOOKMARKS = 30;
 const MAX_BOOKMARK_NAME = 40;
-export const NO_PREFS: PartPrefs = { hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [] };
+export const NO_PREFS: PartPrefs = { hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false, bm: [], bare: false };
 /** The list with page `p` bookmarked as `name`; with no name, with that page's bookmark taken off. One a page, in page order. */
 export function withBookmark(list: readonly Bookmark[], p: number, name?: string): Bookmark[] {
   const n = name?.replace(/\s+/g, ' ').trim().slice(0, MAX_BOOKMARK_NAME);
@@ -220,6 +222,7 @@ export function readPrefs(v: unknown): PartPrefs {
     wide: p.wide === true,
     zoom: typeof p.zoom === 'number' && p.zoom > 1 && p.zoom <= 3 ? p.zoom : 1,
     boost: p.boost === true,
+    bare: p.bare === true,
     bm: (Array.isArray(p.bm) ? p.bm : []).reduce<Bookmark[]>((l, v) => {
       const b = obj(v);
       return b && Number.isInteger(b.p) && (b.p as number) >= 1 && (b.p as number) <= 999 && typeof b.n === 'string' ? withBookmark(l, b.p as number, b.n) : l;

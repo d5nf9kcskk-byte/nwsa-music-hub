@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
   GLYPHS, GLYPH_NAME, MAX_DOC_BYTES, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
-  hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
+  hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, staffOwnerId, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
 } from './markings.ts';
 
@@ -233,6 +233,24 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   check(calls.join() === 'fillText(ritard.)' && ctx.textAlign === 'left' && /^12px Helvetica/.test(String(ctx.font)), 'text is drawn upright from its left end');
   drawStroke(ctx, 'tx', 'r', 12, [40, 50], undefined, '#7e22ce', 'div.');
   check(ctx.fillStyle === '#7e22ce', 'on a shared layer text takes the layer\'s colour');
+}
+
+// ── A marked copy (#reader-marked-pdf): where the picture of a page's marks sits in the PDF ──
+{
+  // The picture's corners in the PDF's own space: bottom left at (x, y), its width along the turned x axis.
+  const corners = (rot: number, box = { x: 10, y: 20, width: 600, height: 800 }) => {
+    const p = overlayPlace(rot, box), a = p.rotate * Math.PI / 180;
+    const at = (u: number, v: number) => [Math.round(p.x + u * Math.cos(a) - v * Math.sin(a)), Math.round(p.y + u * Math.sin(a) + v * Math.cos(a))].join();
+    // The shown page's top left, top right, bottom left: (0, height), (width, height), (0, 0) of the picture.
+    return { p, topLeft: at(0, p.height), topRight: at(p.width, p.height), bottomLeft: at(0, 0) };
+  };
+  const r0 = corners(0), r90 = corners(90), r180 = corners(180), r270 = corners(270);
+  check(r0.topLeft === '10,820' && r0.topRight === '610,820' && r0.bottomLeft === '10,20' && r0.p.width === 600, 'an upright page: the picture covers the crop box');
+  check(r90.topLeft === '10,20' && r90.topRight === '10,820' && r90.bottomLeft === '610,20' && r90.p.width === 800 && r90.p.height === 600,
+    'a page turned a quarter: what is shown top left is the PDF\'s bottom left, and the picture is as wide as the page is tall');
+  check(r180.topLeft === '610,20' && r180.topRight === '10,20' && r180.bottomLeft === '610,820', 'a page turned upside down');
+  check(r270.topLeft === '610,820' && r270.topRight === '610,20' && r270.bottomLeft === '10,820' && r270.p.width === 800, 'a page turned three quarters');
+  check(overlayPlace(-90, { x: 0, y: 0, width: 1, height: 2 }).rotate === 270 && overlayPlace(450, { x: 0, y: 0, width: 1, height: 2 }).rotate === 90, 'any turn is one of the four');
 }
 
 // ── The file loads in plain Node: no imports ──

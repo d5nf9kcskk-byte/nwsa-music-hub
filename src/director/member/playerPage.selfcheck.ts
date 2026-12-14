@@ -636,10 +636,10 @@ check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>
 // Save on a phone or tablet is the share sheet and nothing else: no share
 // sheet for files, no Save button, and never an <a download> on a touch
 // screen (WebKit 290847). A computer downloads.
-check(/async function savePart\(f: File\) \{ if \(!\(await sharePart\(f\)\) && !isTouch\(\)\) downloadPart\(f\); \}/.test(reader)
+check(/async function savePart\(f: File\) \{ const did = await sharePart\(f\); if \(!did && !isTouch\(\)\) downloadPart\(f\); return did; \}/.test(reader)
   && (reader.match(/downloadPart\(/g) ?? []).length === 2
   && /const canSave = \(\) => !isTouch\(\) \|\| !!navigator\.canShare\?\.\(\{ files: \[new File\(/.test(reader)
-  && /\{!concert && saves && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void savePart/.test(reader),
+  && /\{!concert && saves && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void hand\(savePart\); \}\}/.test(reader),
   'a touch screen never downloads a part; with no share sheet it shows no Save at all');
 // pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
 check(/\} finally \{ p\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
@@ -895,6 +895,21 @@ check(/const marksOwner = preview \? '' : personnelId;/.test(app) && /const open
   && /parts: wholePart\(part\.path, sha256, /.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1 \}\)/.test(app)
   && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
   'a player\'s marks are kept under their own roster row, staff\'s under their own account, the Musician view keeps none, and a book names each page\'s part');
+// ── A marked copy (#reader-marked-pdf) ──
+check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\) if \(cv\) inRegion\(cv, g, ctx => drawMarks\(ctx, wo, m\)\);/.test(reader)
+  && /paint: \(ctx, wo\) => drawMarks\(ctx, wo, m\) \}\);/.test(reader),
+  'the marked copy is drawn by the code that draws the screen: the same marks, the same order');
+check(/if \(!ref \|\| prefs\.get\(ref\.path\)\?\.bare\) continue;/.test(reader) && /if \(!overlays\.length\) return plain;/.test(reader)
+  && /catch \{ setInkNote\(MARKS_LEFT_OUT\); return plain; \}/.test(reader) && /const \{ markedPdf \} = await import\('\.\/markedPdf'\);/.test(reader),
+  'a part with no marks, or set to go without them, is handed over as posted; one that cannot take them says so; pdf-lib loads only then');
+check(/if \(\(e as \{ name\?: string \} \| null\)\?\.name === 'NotAllowedError'\) return 'again';/.test(reader) && /if \(\(await go\(await markedCopy\(\)\)\) === 'again'\) setInkNote\(TAP_AGAIN\);/.test(reader)
+  && /if \(copy\.current\?\.at === at\) return copy\.current\.file;/.test(reader) && /copy\.current = at === changed\.current \? \{ at, file \} : null;/.test(reader)
+  && (reader.match(/=> \{ changed\.current\+\+; /g) ?? []).length === 4 && !/copy\.current = null;/.test(reader),
+  'when making the copy outlasts the tap, the copy is kept and the next tap hands it over; any change to marks, layers or settings (and nothing else: not a repaint) makes a new one, and a copy that a change overtook is not kept');
+const copyMaker = readFileSync(new URL('./markedPdf.ts', import.meta.url), 'utf8');
+check(/await img\.embed\(\);/.test(copyMaker) && /if \(!\(width > 0 && height > 0\)\) throw new Error\('page box'\);/.test(copyMaker)
+  && !/continue;\s+(page\.drawImage|const img)/.test(copyMaker),
+  'the marked copy lets go of each page\'s picture as it goes, takes the page box as a reader shows it, and fails aloud rather than leave a page\'s marks out');
 // ── Bookmarks (#reader-bookmarks) ──
 check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);/.test(reader)
   && /if \(name !== undefined && had\.length >= MAX_BOOKMARKS\) \{ setInkNote\(/.test(reader)
