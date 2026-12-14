@@ -23,7 +23,7 @@ import {
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, deviceWords,
 } from './playerPage';
-import { calledIds } from '../personnel/personnelOrder';
+import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
 
@@ -767,6 +767,8 @@ check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\
 check(/drawStroke\(ctx, tool, color, widthOf\(tool, size\), g\.xy, undefined, layerInk\)/.test(reader) && /drawStroke\(ctx, 'wo', color, widthOf\('wo', size\), g\.xy\)/.test(reader)
   && /\(SIZED as readonly string\[\]\)\.includes\(tool\) && SIZES\.map\(z =>/.test(reader) && /localStorage\.setItem\(SIZE_KEY, String\(z\)\)/.test(reader),
   'the pen, highlighter and white-out draw at the picked size as they are drawn and as they are kept, and the size buttons show only for them');
+check(/\{target === 'mine' && tool !== 'wo' && \(Object\.keys\(INK\) as Color\[\]\)\.map\(c => \(/.test(reader) && /style=\{\{ background: swatchOf\(tool, c\)\.fill \}\}/.test(reader) && /aria-label=\{swatchOf\(tool, c\)\.name\}/.test(reader),
+  'the swatches show the tool\'s own colours (yellow for the highlighter), and white-out shows none');
 // Score books (#score-book): the conductor's book is every score of a coming concert, in program order, built as a setlist is.
 {
   const scores = readFileSync(new URL('./ScoreBooks.tsx', import.meta.url), 'utf8');
@@ -775,6 +777,17 @@ check(/drawStroke\(ctx, tool, color, widthOf\(tool, size\), g\.xy, undefined, la
     && /e\.status !== 'Cancelled' && e\.date >= today/.test(scores) && /await buildBook\(\{/.test(scores) && !/pdf-lib|getDocument|<canvas/.test(scores)
     && /\{shelf\.length > 0 && <ScoreBooks /.test(library),
     'a score book is the scores of a coming concert in program order, built by the setlist\'s own buildBook, in the office\'s library only');
+}
+// The conductor's own sign-in (#conductor-scores): a call their podium contract covers is marked, on the page and in the guard alike.
+{
+  const ev = (id: string, type = 'Concert') => ({ id, date: '2027-01-0' + id.slice(1), type, ensembleIds: [] }) as unknown as CalendarEvent;
+  const k = (id: string, category: string, eventIds: string[]) => ({ id, personnelId: 'm', category, status: 'Sent', eventIds }) as unknown as Contract;
+  const got = withPodium([ev('e1'), ev('e2')], [k('a', 'podium', ['e1']), k('b', 'chair', ['e2']), { ...k('c', 'podium', ['e2']), personnelId: 'x' }], 'm');
+  check(got.map(e => `${e.id}:${!!e.podium}`).join() === 'e1:true,e2:false', 'only a call this person\'s own podium contract covers is theirs to conduct');
+  const part = readFileSync(new URL('../../../functions/src/memberPart.ts', import.meta.url), 'utf8');
+  check(/const calls = withPodium\(evs\.filter\(e => calledIds\(visible, e, evs\)\.has\(personnelId\) && !isOver\(e, today, now\)\), visible, personnelId, evs\);/.test(part)
+    && /const allCalls = useMemo\(\(\) => withPodium\(events/.test(app) && /conducted\.has\(concert\.id\) \? 'Score book' : 'Part book'/.test(app),
+    'the guard and the conductor\'s page mark the same calls, and a conducted concert\'s book is a score book');
 }
 check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > \.dir-part-reader-foot, \.dir-part-reader button \{ display: none; \}/.test(css), 'the foot (and the tray in it) never prints');
 check(/setTool\(t => \(t === 'hi' \? 'hi' : 'pen'\)\);/.test(reader), 'concert mode puts the stamps and the eraser away: the Pencil writes with the pen or the highlighter');

@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto';
 import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { callsUntil, isOver, memberView, partAllowed, sectionWriterUntil, type MemberView } from '../../src/shared/memberView.ts';
-import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
+import { calledIds, withPodium } from '../../src/director/personnel/personnelOrder.ts';
 import { displayName } from '../../src/shared/personName.ts';
 import { partRights, rightsBlock } from '../../src/shared/partRights.ts';
 import type { CalendarEvent, Contract } from '../../src/director/types.ts';
@@ -80,7 +80,7 @@ async function partAccess(db: Firestore, personnelId: string, path: unknown, clo
   // never exist in a personnel org.
   const visible = memberView(personnelId, person.data(), undefined, docs(contracts.docs), []).contracts as unknown as Contract[];
   const evs = events.docs.map(d => ({ id: d.id, ...d.data() }) as CalendarEvent);
-  const calls = evs.filter(e => calledIds(visible, e, evs).has(personnelId) && !isOver(e, today, now));
+  const calls = withPodium(evs.filter(e => calledIds(visible, e, evs).has(personnelId) && !isOver(e, today, now)), visible, personnelId, evs);
   // Extra seats, part changes and principals' chairs: only the called services' records.
   const concerts = calls.length ? (await db.getAll(...calls.map(e => db.doc(`concertPersonnel/${e.id}`)))).filter(d => d.exists) : [];
   const view = memberView(personnelId, person.data(), undefined, docs(contracts.docs), [], docs(concerts),

@@ -71,6 +71,17 @@ export function nextConcert<E extends Service & Partial<Pick<CalendarEvent, 'sta
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? ''))[0];
 }
 
+/**
+ * The calls a podium contract of this person's covers, marked `podium`
+ * (#conductor-scores): the conductor gets every score of those calls'
+ * pieces (pieceParts). Given the same contracts and events as calledIds,
+ * so the player page and the memberPart guard mark the same calls.
+ */
+export function withPodium<E extends Service>(calls: readonly E[], contracts: readonly Contract[], personnelId: string, events?: readonly Service[]): (E & { podium?: true })[] {
+  const podium = contracts.filter(c => c.personnelId === personnelId && c.category === 'podium');
+  return calls.map(e => (podium.some(c => contractCovers(c, e, events)) ? { ...e, podium: true as const } : e));
+}
+
 /** Does this one contract call its player to this service? (calledIds' test.) */
 export function contractCovers(c: Contract, service: Service, events?: readonly Service[]): boolean {
   if (c.status === 'Void') return false;

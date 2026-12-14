@@ -67,6 +67,10 @@ export const INK: Record<Color, string> = { k: '#111111', r: '#d11a2a', b: '#1d4
 /** The highlighter's three: the ink canvas multiplies over the page, so notes show through. */
 export const HILITE: Record<Color, string> = { k: '#facc15', r: '#fb7185', b: '#38bdf8' };
 export const COLOR_NAME: Record<Color, string> = { k: 'Black', r: 'Red', b: 'Blue' };
+/** What a highlighter in each colour looks like on the page, said as it looks (#hilite-colors): the black one is yellow. */
+export const HILITE_NAME: Record<Color, string> = { k: 'Yellow', r: 'Pink', b: 'Blue' };
+/** A colour as a person sees it with this tool: its swatch and its name. */
+export const swatchOf = (tool: Tool | 'erase', c: Color) => (tool === 'hi' ? { fill: HILITE[c], name: HILITE_NAME[c] } : { fill: INK[c], name: COLOR_NAME[c] });
 const HILITE_ALPHA = 0.45;
 
 // ── Points: a tenth of a PDF point, three base64url characters a number ──
