@@ -46,6 +46,11 @@
  *       account, invitation records and phone alert records
  *       (pushSubscriptions, read by personnelId); and their roster row and
  *       contacts too, unless a kept contract or payment needs them for a 1099
+ *     - a player's own marks on their parts (markings/<player>/...), only in
+ *       the run that removes that player's roster row, or the first run after
+ *       the row was deleted in the app. Every other player's
+ *       marks, and staff marks, are KEPT: no concert ending deletes a mark
+ *       (#reader-markings, docs/reader-markings.md)
  *     - the sign-in history (loginEvents, activityLog) of every player whose
  *       sign-in is gone: a player record (role member) whose email is on no
  *       player entry the run keeps
@@ -136,6 +141,7 @@ export const DELETE_LABELS = {
   activityLog: 'Activity history of removed players',
   pushSubscriptions: 'Phone alert records of Inactive players',
   directors: 'Sign-ins of Inactive players',
+  markings: 'Pages of their own marks on parts, of players no longer on the roster',
   personnelContacts: 'Contact details of Inactive players removed from the roster',
   personnel: 'Inactive players removed from the roster',
   signInLocks: 'Leftover sign-in claims older than a day',
@@ -230,6 +236,7 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
   const removePeople = signOff.filter(p => !needs.has(p.id));
   const offIds = new Set(signOff.map(p => p.id));
   const gone = new Set(removePeople.map(p => p.id));
+  const onRoster = new Set(d.personnel.map(p => p.id));
   const memberEntries = d.directors.filter(e => Array.isArray(e.roles) && e.roles.length === 1
     && e.roles[0] === 'member' && offIds.has(e.personnelId));
   const goneEmails = new Set(memberEntries.map(e => e.id));
@@ -290,6 +297,10 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
       activityLog: d.activityLog.filter(pastSignIn),
       // A phone's alerts go with the player's sign-in (#player-push).
       pushSubscriptions: d.pushSubscriptions.filter(s => offIds.has(s.personnelId)),
+      // A player's own marks on parts are kept after every concert. They go
+      // only with the roster row (#reader-markings): removed by this run, or
+      // already deleted in the app (Personnel, Delete). Staff marks are never touched.
+      markings: d.markings.filter(m => gone.has(m.pid) || !onRoster.has(m.pid)),
       signInLocks: d.signInLocks.filter(leftover),
     },
     // Contacts that stay, each with `_strip`: the private fields to clear.
@@ -349,7 +360,7 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
     // The records first: a run that stops later still finds the payments and contracts they went with.
     const order = ['paymentLog', 'payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
       'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'loginEvents', 'activityLog',
-      'pushSubscriptions', 'directors', 'personnelContacts', 'personnel'];
+      'pushSubscriptions', 'directors', 'markings', 'personnelContacts', 'personnel'];
     for (const k of order) {
       // Before anything about the removed players' sign-ins goes: their links, history, alerts and entries.
       if (k === 'passwordSetup' && plan.accounts.length) {
@@ -389,6 +400,20 @@ export async function readAll(db) {
   for (let i = 0; i < inactive.length; i += 10) {
     const snap = await db.collection('pushSubscriptions').where('personnelId', 'in', inactive.slice(i, i + 10)).get();
     d.pushSubscriptions.push(...snap.docs.map(s => ({ id: s.id, personnelId: s.get('personnelId'), _ref: s.ref, _t: s.updateTime })));
+  }
+  // Marks on parts: markings/<player>/parts/<part>/pages/<page>. Only the
+  // pages of Inactive players, and of ids with no roster row left, are read,
+  // and only their names: a page can hold much ink. Staff marks
+  // (staff:<uid>) are never read. The owner and part docs themselves never
+  // exist, so they are listed, not queried.
+  const rows = new Set(d.personnel.map(p => p.id));
+  const strays = (await db.collection('markings').listDocuments()).map(r => r.id).filter(id => !id.startsWith('staff:') && !rows.has(id));
+  d.markings = [];
+  for (const pid of [...inactive, ...strays]) {
+    for (const part of await db.collection(`markings/${pid}/parts`).listDocuments()) {
+      const snap = await part.collection('pages').select().get();
+      d.markings.push(...snap.docs.map(s => ({ id: s.id, pid, _ref: s.ref, _t: s.updateTime })));
+    }
   }
   return d;
 }
@@ -469,6 +494,7 @@ async function selfcheck() {
       { id: 'l3', email: 'old@x', role: 'member' }, { id: 'l4', email: 'boss@x', role: 'owner' }, { id: 'l5', email: 'f@x', role: 'member' }],
     activityLog: [{ id: 'a1', email: 'f@x', role: 'member' }, { id: 'a2', email: 'boss@x', role: 'owner' }, { id: 'a3', email: 'b@x', role: 'member' }],
     pushSubscriptions: [{ id: 'h3', personnelId: 'p3' }, { id: 'h6', personnelId: 'p6' }, { id: 'h2', personnelId: 'p2' }, { id: 'h1', personnelId: 'p1' }],
+    markings: [{ id: 'k3', pid: 'p3' }, { id: 'k6', pid: 'p6' }, { id: 'k2', pid: 'p2' }, { id: 'k1', pid: 'p1' }, { id: 'k0', pid: 'deleted-in-the-app' }],
     threads: [{ id: 'p1' }, { id: 'p4' }],
     messages: [{ id: 'm1', pid: 'p1', at: cut - 1 }, { id: 'm2', pid: 'p4', at: cut - 5 }, { id: 'm3', pid: 'p4', at: cut + 1 }],
     memberRequests: [{ id: 'r1', submittedAt: cut, status: 'approved' }, { id: 'r2', submittedAt: cut + 1, status: 'approved' },
@@ -624,6 +650,12 @@ async function selfcheck() {
   assert.equal(ids(p.del.pushSubscriptions), 'h3,h6');
   assert.ok(db.log.indexOf('accounts u3,u6') < db.log.indexOf('delete pushSubscriptions/h3')
     && db.log.indexOf('delete pushSubscriptions/h6') < db.log.indexOf('delete directors/c@x'), 'alert records go after the accounts, before the entries');
+  // A player's marks on parts go only with the roster row: removed here (p3),
+  // or already deleted in the app (k0). Kept for a 1099 (p6), held back (p2)
+  // or playing (p1): the marks stay, concert or no concert.
+  assert.equal(ids(p.del.markings), 'k0,k3');
+  assert.equal(ids(none.del.markings), 'k0,k3');
+  assert.ok(db.log.indexOf('delete markings/k3') > 0 && db.log.indexOf('delete markings/k3') < db.log.indexOf('delete personnel/p3'), 'marks go before the roster row');
   // A payment's records go with its contract: pay1's, and a deleted payment's on c1; c11's stays.
   // A record whose contract is already gone (cGone) goes on any run, unless a
   // payment on that contract is still here.
