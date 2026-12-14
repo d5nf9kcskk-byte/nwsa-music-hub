@@ -18,6 +18,11 @@ export const MAX_TAGS = 10;
 export const MAX_SETLIST_ITEMS = 100;
 export const MAX_SETLISTS = 50;
 export const MAX_SETLIST_NAME = 120;
+/** A setlist's id is one of MAX_SETLISTS slots, "00" to "49", so the rules themselves hold the count; its items are stored as JSON text no longer than this, so the rules hold the size (they cannot look inside a list). */
+export const SETLIST_ID = /^[0-4][0-9]$/;
+export const MAX_SETLIST_TEXT = 100_000;
+/** Every answer to a send takes at least this long, so its timing says nothing about the address (memberLibrary). */
+export const SEND_FLOOR_MS = 1500;
 /** How long an upload the server let in may take to arrive. */
 export const PENDING_MS = 10 * 60 * 1000;
 /** A piece sent to a colleague waits this long for an answer. */
@@ -101,6 +106,30 @@ export function cleanItems(v: unknown): SetlistItem[] {
     if (out.length >= MAX_SETLIST_ITEMS) break;
   }
   return out;
+}
+
+/** A setlist's items as the rules take them: JSON text of the cleaned items. */
+export const itemsText = (items: unknown): string => JSON.stringify(cleanItems(items));
+/** ...and read back: anything that is not that text is an empty list. */
+export function itemsFrom(text: unknown): SetlistItem[] {
+  try { return cleanItems(typeof text === 'string' ? JSON.parse(text) : []); } catch { return []; }
+}
+/** A free slot for a new setlist, or '' when all MAX_SETLISTS are taken. Picked at random among the free ones, so two devices adding at once seldom pick the same. */
+export function freeSetlistId(taken: readonly string[], pick = Math.random()): string {
+  const free = Array.from({ length: MAX_SETLISTS }, (_, n) => String(n).padStart(2, '0')).filter(id => !taken.includes(id));
+  return free.length ? free[Math.min(free.length - 1, Math.floor(pick * free.length))] : '';
+}
+
+/**
+ * What the reader add-on's state leaves of the library (#reader-addon,
+ * docs/reader-addon.md): with no reader there is no library; read-only, a
+ * person may still take away what is theirs (delete a piece, decline an
+ * offer) and nothing else. The memberLibrary function asks this of every op.
+ */
+export function libraryOp(reader: unknown, op: unknown): 'ok' | 'off' | 'locked' {
+  if (reader === 'on') return 'ok';
+  if (reader !== 'read-only') return 'off';
+  return op === 'delete' || op === 'decline' ? 'ok' : 'locked';
 }
 
 /** Move item `from` to `to` (both clamped): the up and down buttons. */

@@ -87,6 +87,7 @@ import { SkipToMain } from '../shared/SkipToMain';
 // left the personnel chunk and its strings in the NWSA bundle — so every
 // personnel gate in this file uses this literal instead.
 declare const __ORG_PERSONNEL__: boolean;
+declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 
 // Paid-roster screens (#personnel) — org-gated AND code-split. For school
 // orgs the ternary folds to null at build time, so their bundles reference
@@ -95,7 +96,8 @@ declare const __ORG_PERSONNEL__: boolean;
 // A player's own home (#member-sign-in): personnel builds only.
 const MemberApp = __ORG_PERSONNEL__ ? lazy(() => import('./member/MemberApp')) : null;
 const MusicianViewButton = __ORG_PERSONNEL__ ? lazy(() => import('./member/MusicianView').then(m => ({ default: m.MusicianViewButton }))) : null;
-const LibraryButton = __ORG_PERSONNEL__ ? lazy(() => import('./member/LibraryButton').then(m => ({ default: m.LibraryButton }))) : null;
+// My library is the reader's (#reader-library, #reader-addon): an org with no reader has no button and none of its code.
+const LibraryButton = __ORG_PERSONNEL__ && __ORG_READER__ !== 'off' ? lazy(() => import('./member/LibraryButton').then(m => ({ default: m.LibraryButton }))) : null;
 const PersonnelManager = __ORG_PERSONNEL__
   ? lazy(() => import('./personnel/PersonnelManager'))
   : null;
@@ -786,11 +788,11 @@ export default function DirectorApp() {
               </button>
               <SeasonButton className="dir-hamburger" />
               {/* A ternary on an existing child, so the school build is unchanged (#messages). */}
-              {__ORG_PERSONNEL__ && MusicianViewButton && LibraryButton && me ? (
+              {__ORG_PERSONNEL__ && MusicianViewButton && me ? (
                 <>
                   <LookButton className="dir-hamburger" />
                   {/* My library (#reader-library): the button decides who has one. */}
-                  <Suspense fallback={null}><LibraryButton user={user} roles={me.roles?.length ? me.roles : [me.role ?? 'director']} className="dir-hamburger" /></Suspense>
+                  {LibraryButton && <Suspense fallback={null}><LibraryButton user={user} roles={me.roles?.length ? me.roles : [me.role ?? 'director']} className="dir-hamburger" /></Suspense>}
                   {hasDirectorRole(me, 'owner') || hasDirectorRole(me, 'director') ? <Suspense fallback={null}><MusicianViewButton user={user} className="dir-hamburger" /></Suspense> : null}
                 </>
               ) : <LookButton className="dir-hamburger" />}

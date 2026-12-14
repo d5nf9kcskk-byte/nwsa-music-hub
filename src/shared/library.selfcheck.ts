@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import {
   FILE_ID, MAX_FILE_BYTES, MAX_SETLIST_ITEMS, MAX_TAGS, QUOTA_BYTES, cleanItems, cleanMeta, isLibraryPath, libraryPath, mb, moveItem, parseTags, searchLibrary,
-  sendable, titleFromFileName,
+  MAX_SETLISTS, MAX_SETLIST_TEXT, SETLIST_ID, freeSetlistId, itemsFrom, itemsText, libraryOp, sendable, titleFromFileName,
 } from './library.ts';
 
 let failures = 0;
@@ -24,6 +24,24 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(cleanMeta({ title: 'x', tags: Array.from({ length: 30 }, (_, i) => `t${i}`) })?.tags.length === MAX_TAGS, 'ten tags at most');
   check(parseTags('etude, warm up,, Etude').join('|') === 'etude|warm up', 'tags typed in one box are split at commas');
   check(titleFromFileName('Brahms_Sym_2 - Vln I.PDF') === 'Brahms Sym 2 - Vln I' && titleFromFileName('.pdf') === 'Untitled', 'an import starts with the file\'s name as its title');
+}
+
+// ── The library is the reader's (#reader-addon): on, read-only, off ──
+{
+  const ops = ['begin', 'commit', 'delete', 'send', 'accept', 'decline'];
+  check(ops.every(op => libraryOp('on', op) === 'ok'), 'reader on: every library op');
+  check(ops.every(op => libraryOp('off', op) === 'off') && libraryOp(undefined, 'begin') === 'off' && libraryOp('ON', 'begin') === 'off', 'no reader (or an unknown state): no library');
+  check(ops.filter(op => libraryOp('read-only', op) === 'ok').join() === 'delete,decline' && libraryOp('read-only', 'begin') === 'locked' && libraryOp('read-only', undefined) === 'locked',
+    'reader read-only: a person may delete a piece and decline an offer, nothing else');
+  const index = read('../../functions/src/personnelIndex.ts');
+  check(/const may = libraryOp\(\(ORG\.features as \{ reader\?: string \}\)\.reader, req\.body\?\.op\);\s*if \(may === 'off'\) \{ refuse\(404[^\n]*\n\s*if \(may === 'locked'\) \{ refuse\(403/.test(index), 'the memberLibrary function asks it before anything else');
+  const gate = read('../../scripts/gate-rules.mjs');
+  check(/allow update: if readerOpen\(\) && markOwner\(owner\)\s*&& resource\.data\.state == 'ready'/.test(gate) && /allow delete: if readerOpen\(\) && markOwner\(owner\);\s*allow create, update: if readerOpen\(\) && markOwner\(owner\)\s*&& id\.matches/.test(gate),
+    'every library write in the rules starts with readerOpen()');
+  check(/if \(READER === 'off'\) storageRoles\.pop\(\);/.test(gate) && !/\/\/ 11\. a member's own library/.test(gate), 'the library rules are in the reader\'s block, and its Storage block goes with the reader');
+  const dir = read('../director/DirectorApp.tsx'), app2 = read('../director/member/MemberApp.tsx');
+  check(/const LibraryButton = __ORG_PERSONNEL__ && __ORG_READER__ !== 'off' \? lazy\(/.test(dir) && /const Library = lazy\(\(\) => \(READS \? import\('\.\/Library'\) : /.test(app2)
+    && /const libraryOwner = preview \|\| !uid \|\| !READS \? '' : marksOwner \|\| rememberedOwner\(uid\);/.test(app2), 'a build with no reader has no library code and no library on either page');
 }
 
 // ── Paths and ids ──
@@ -71,7 +89,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     'the Storage rule takes a PDF by type, never over an object that is there, at a file id');
   check(/match \/members\/library\/\{owner\}\/\{file\} \{\s*allow get: if libraryOwner\(owner\);\s*allow list: if false;/.test(gate) && /allow update, delete: if false;\s*\}\s*match \/\{allPaths=\*\*\}/.test(gate),
     'the owner gets their own file; nobody lists, changes or deletes one from the app');
-  check(/match \/files\/\{file\} \{\s*allow read: if markOwner\(owner\);\s*allow update: if markOwner\(owner\)\s*&& resource\.data\.state == 'ready'\s*&& request\.resource\.data\.diff\(resource\.data\)\.affectedKeys\(\)\.hasOnly\(\['title', 'composer', 'tags', 'hire'\]\)/.test(gate)
+  check(/match \/files\/\{file\} \{\s*allow read: if markOwner\(owner\);\s*allow update: if readerOpen\(\) && markOwner\(owner\)\s*&& resource\.data\.state == 'ready'\s*&& request\.resource\.data\.diff\(resource\.data\)\.affectedKeys\(\)\.hasOnly\(\['title', 'composer', 'tags', 'hire'\]\)/.test(gate)
     && /allow create, delete: if false;/.test(gate), 'a client changes only the title, composer, tags and hire tick of a ready file, and makes or deletes none');
   for (const built of ['../../firestore.rules', '../../storage.rules']) check(!/library/.test(read(built).replace(/members-only library parts|library parts/gi, '')), `${built.slice(6)}: the school's rules know no library`);
   const server = read('../../functions/src/memberLibrary.ts');
@@ -82,8 +100,32 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(!/FieldValue|Timestamp|FieldPath/.test(server.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), 'the server writes plain values (the proof hands in another copy of the Admin SDK)');
   check(/out\[newId\(\)\] = \{/.test(server) && /if \(!isStroke\(s\) \|\| s\.x !== undefined\) continue;/.test(server),
     'marks that travel with a sent piece are rebuilt under ids the server picks (never a key the sender chose)');
-  check(/const meta = cleanMeta\(f\);[\s\S]*title: meta\.title, composer: meta\.composer,/.test(server) && /const meta = cleanMeta\(src\);[\s\S]*title: meta\.title, composer: meta\.composer,/.test(server),
-    'a title and composer are cleaned again before another person is shown them');
+  check(/const meta = cleanMeta\(f\);[\s\S]*title: meta\.title, composer: meta\.composer,/.test(server) && /const meta = cleanMeta\(\{ title: offer\.title, composer: offer\.composer \}\);[\s\S]*title: meta\.title, composer: meta\.composer,/.test(server),
+    'a title and composer are cleaned again before another person is shown them, and an accepted piece is named as it was offered');
+  // ── What the security review of 2026-12-14 shut ──
+  check(/async function gone\([^)]*\): Promise<void> \{\s*const path = libraryPath\(owner, fileId\);\s*await filesOf\(db, owner\)\.doc\(fileId\)\.delete\(\);\s*await bucket\.file\(path\)\.delete\(\{ ignoreNotFound: true \}\);\s*await db\.recursiveDelete\(marksRef\(db, owner, path\)\);\s*await bucket\.file\(path\)\.delete\(\{ ignoreNotFound: true \}\);/.test(server)
+    && !/async function discard/.test(server), 'a file goes record first (the record is the upload\'s ticket), then bytes, marks, and bytes again');
+  check(/const \[objects\] = await bucket\.getFiles\(\{ prefix: libraryPath\(owner, ''\) \}\);[\s\S]{0,200}const known = new Set\(/.test(server), 'bytes with no record are swept, the objects listed before the records are read');
+  check(/if \(!cur\.exists \|\| cur\.get\('state'\) !== 'copying'\) return false;[\s\S]{0,300}if \(!done\) \{ await gone\(db, bucket, caller\.owner, got\.fileId\); return no\(410, GONE\); \}/.test(server),
+    'an accepted piece is finished in a transaction: deleted while it arrived, the copy goes too');
+  check(/file\.download\(\{ decompress: false \}\)/.test(server) && /request\.resource\.contentDisposition == null\s*&& request\.resource\.contentEncoding == null/.test(gate),
+    'an upload carries no filename or encoding of its own, and the server never unpacks one');
+  check(/offers\.where\('exp', '>', now\)\.count\(\)/.test(server) && /offers\.where\('exp', '<=', now\)/.test(server), 'offers past their time neither count nor stay');
+  check(/\.limit\(SENT_MARKS_PAGES\)\.stream\(\)/.test(server) && /room -= JSON\.stringify\(strokes\)\.length;\s*if \(room < 0\) break;/.test(server), 'the marks that travel are read a page at a time, up to a held size');
+  check(/if \(body\.op === 'send'\) await new Promise\(done => setTimeout\(done, Math\.max\(0, SEND_FLOOR_MS - \(Date\.now\(\) - began\)\)\)\);/.test(read('../../functions/src/personnelIndex.ts')), 'every send takes the same least time, whoever the address is');
+  check(/directorDoc\(\)\.get\('roles', \[\]\) == \['member'\] && !owner\.matches\('\^staff:\.\*'\)/.test(gate), 'the Storage rule\'s player is exactly a player\'s entry');
+  check(/id\.matches\('\^\[0-4\]\[0-9\]\$'\)/.test(gate) && /request\.resource\.data\.items is string && request\.resource\.data\.items\.size\(\) <= 100000/.test(gate) && MAX_SETLIST_TEXT === 100000 && MAX_SETLISTS === 50
+    && SETLIST_ID.test('00') && SETLIST_ID.test('49') && !SETLIST_ID.test('50') && !SETLIST_ID.test('7'), 'the rules hold fifty setlists (the id is a slot) and each one\'s size (items are text)');
+  {
+    const items = [{ k: 'lib', id: 'A'.repeat(20) }, { k: 'part', path: 'members/parts/x/Flute 1.pdf', label: 'Flute 1', piece: 'Overture' }];
+    check(JSON.stringify(itemsFrom(itemsText(items))) === JSON.stringify(items) && itemsFrom('not json').length === 0 && itemsFrom([{ k: 'lib', id: 'A'.repeat(20) }]).length === 0 && itemsFrom(undefined).length === 0,
+      'a setlist\'s items go in as text and come back; anything else is an empty list');
+    const full = Array.from({ length: MAX_SETLIST_ITEMS }, (_, n) => ({ k: 'part', path: `members/parts/${'p'.repeat(480)}${String(n).padStart(3, '0')}`, label: 'L'.repeat(120), piece: 'P'.repeat(200) }));
+    check(itemsText(full).length <= MAX_SETLIST_TEXT, 'the longest setlist the app can make fits the size the rules hold');
+    const all = Array.from({ length: MAX_SETLISTS }, (_, n) => String(n).padStart(2, '0'));
+    check(freeSetlistId([], 0) === '00' && freeSetlistId(['00', '01'], 0) === '02' && freeSetlistId(all.slice(1), 0.99) === '00' && freeSetlistId(all) === '' && SETLIST_ID.test(freeSetlistId([], 0.999)),
+      'a new setlist takes a free slot, and there is none past fifty');
+  }
 
   // ── The screen: lazy, the office's and the players', and the device's copies ──
   const app = read('../director/member/MemberApp.tsx');
@@ -91,12 +133,12 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const button = read('../director/member/LibraryButton.tsx');
   const screen = read('../director/member/Library.tsx');
   const store = read('../director/member/libraryStore.ts');
-  check(/const Library = lazy\(\(\) => import\('\.\/Library'\)/.test(app) && !/from '\.\/Library'/.test(app) && !/from '\.\/libraryStore'/.test(app),
+  check(/const Library = lazy\(\(\) => \(READS \? import\('\.\/Library'\) : /.test(app) && !/from '\.\/Library'/.test(app) && !/from '\.\/libraryStore'/.test(app),
     'the player page loads the library\'s code only when it shows it');
-  check(/const libraryOwner = preview \|\| !uid \? '' : marksOwner \|\| rememberedOwner\(uid\);/.test(app) && /\{libraryOwner && \(\s*<section aria-labelledby="m-library">/.test(app),
+  check(/const libraryOwner = preview \|\| !uid \|\| !READS \? '' : marksOwner \|\| rememberedOwner\(uid\);/.test(app) && /\{libraryOwner && \(\s*<section aria-labelledby="m-library">/.test(app),
     'a player\'s library is theirs under their marks\' id, never in Musician view, and still there with no signal');
-  check(/const LibraryButton = __ORG_PERSONNEL__ \? lazy\(\(\) => import\('\.\/member\/LibraryButton'\)/.test(shell)
-    && /\{__ORG_PERSONNEL__ && MusicianViewButton && LibraryButton && me \? \(/.test(shell) && /\) : <LookButton className="dir-hamburger" \/>\}/.test(shell),
+  check(/const LibraryButton = __ORG_PERSONNEL__ && __ORG_READER__ !== 'off' \? lazy\(\(\) => import\('\.\/member\/LibraryButton'\)/.test(shell)
+    && /\{__ORG_PERSONNEL__ && MusicianViewButton && me \? \(/.test(shell) && /\{LibraryButton && <Suspense fallback=\{null\}><LibraryButton /.test(shell) && /\) : <LookButton className="dir-hamburger" \/>\}/.test(shell),
     'the office\'s button is lazy and on a ternary of an existing child, so the school\'s build is unchanged');
   check(/const LEVELS = \['owner', 'director', 'personnel', 'librarian'\];/.test(button) && /roles\.some\(r => r === 'owner' \|\| r === 'director' \|\| r === 'personnel' \|\| r === 'librarian'\)/.test(server),
     'the button shows for the same levels the server lets in');

@@ -1719,7 +1719,12 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   the player page's own lists: `listParts(uid, LIBRARY)`). Sending is by
   Hub email with one answer for every address, copied only on accept under
   the recipient's quota; never a received file, a hire-ticked file, or bytes
-  equal to a part the Hub hands out. The office's library is a header button
+  equal to a part the Hub hands out. A file is deleted RECORD FIRST (`gone`
+  in `memberLibrary.ts`: the record is the upload's ticket), and the library
+  follows the reader add-on's state in all three places: rules
+  (`readerOpen()`), Storage block and function (`libraryOp`). A setlist's id
+  is a slot `00`-`49` and its items are JSON text, so the rules hold count
+  and size. The office's library is a header button
   (`LibraryButton`, a ternary on an existing child), not a tab: a tab would
   change the school's bundle. Proof: `scripts/library.emulator-check.mjs`;
   pins: `src/shared/library.selfcheck.ts`. The privacy page and

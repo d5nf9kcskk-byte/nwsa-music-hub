@@ -23,6 +23,10 @@ import './member.css';
  * says them.
  */
 
+declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+/** The reader is read-only for this orchestra (#reader-addon): pieces open and can be deleted; nothing is added or changed. The Hub refuses it too. */
+const LOCKED = __ORG_READER__ === 'read-only';
+
 const loadReader = () => import('./PartReader');
 const PartReader = lazy(loadReader);
 
@@ -158,13 +162,14 @@ export default function Library({ owner, uid, mutedStyle }: { owner: string; uid
         {ready.length > 0 && (
           <input type="search" className="dir-input" aria-label="Search my library" placeholder="Search title, composer or tag" value={query} onChange={e => setQuery(e.target.value)} />
         )}
-        <button type="button" className="dir-tool-btn" disabled={busy} onClick={() => picker.current?.click()}><Plus size={16} aria-hidden /> Add PDFs</button>
+        {!LOCKED && <button type="button" className="dir-tool-btn" disabled={busy} onClick={() => picker.current?.click()}><Plus size={16} aria-hidden /> Add PDFs</button>}
         <input ref={picker} type="file" accept="application/pdf,.pdf" multiple hidden
           onChange={e => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; if (picked.length) void add(picked); }} />
       </div>
+      {LOCKED && <p style={muted}>The reader is read-only for this orchestra. You can open and delete your pieces, not add or change them.</p>}
       <p style={muted}>
         {ready.length === 0
-          ? 'Nothing here yet. Add your own PDFs: they are yours alone, and they are on every device you sign in on.'
+          ? LOCKED ? 'Nothing here.' : 'Nothing here yet. Add your own PDFs: they are yours alone, and they are on every device you sign in on.'
           : `${ready.length} ${ready.length === 1 ? 'piece' : 'pieces'} · ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}`}
       </p>
       {job && <p role="status" style={muted}>Adding {job.name}… {Math.round(job.done * 100)}%</p>}
@@ -231,15 +236,15 @@ function Details({ file, muted, kept, onSave, onCancel, onForget, onDelete }: {
   return (
     <form className="dir-library-details" onSubmit={save}>
       <label htmlFor={`${id}-t`} style={muted}>Title</label>
-      <input id={`${id}-t`} className="dir-input" value={title} maxLength={MAX_TITLE} required aria-invalid={bad} onChange={e => { setTitle(e.target.value); setBad(false); }} />
+      <input id={`${id}-t`} className="dir-input" disabled={LOCKED} value={title} maxLength={MAX_TITLE} required aria-invalid={bad} onChange={e => { setTitle(e.target.value); setBad(false); }} />
       <label htmlFor={`${id}-c`} style={muted}>Composer</label>
-      <input id={`${id}-c`} className="dir-input" value={composer} maxLength={MAX_COMPOSER} onChange={e => setComposer(e.target.value)} />
+      <input id={`${id}-c`} className="dir-input" disabled={LOCKED} value={composer} maxLength={MAX_COMPOSER} onChange={e => setComposer(e.target.value)} />
       <label htmlFor={`${id}-g`} style={muted}>Tags, with commas between (up to {MAX_TAGS})</label>
-      <input id={`${id}-g`} className="dir-input" value={tags} maxLength={(MAX_TAG + 2) * MAX_TAGS} placeholder="solo, wedding, etudes" onChange={e => setTags(e.target.value)} />
-      <label className="dir-library-tick"><input type="checkbox" checked={hire} onChange={e => setHire(e.target.checked)} /> Hire or rental music. It is never sent to anyone.</label>
+      <input id={`${id}-g`} className="dir-input" disabled={LOCKED} value={tags} maxLength={(MAX_TAG + 2) * MAX_TAGS} placeholder="solo, wedding, etudes" onChange={e => setTags(e.target.value)} />
+      <label className="dir-library-tick"><input type="checkbox" disabled={LOCKED} checked={hire} onChange={e => setHire(e.target.checked)} /> Hire or rental music. It is never sent to anyone.</label>
       {bad && <p role="alert" className="dir-member-error">Give the piece a title.</p>}
       <div className="dir-library-actions">
-        <button type="submit" className="dir-tool-btn">Save</button>
+        {!LOCKED && <button type="submit" className="dir-tool-btn">Save</button>}
         <button type="button" className="dir-tool-btn" onClick={onCancel}>Cancel</button>
         {kept && <button type="button" className="dir-tool-btn" onClick={onForget}>Remove from this device</button>}
         <button type="button" className="dir-tool-btn dir-library-delete" onClick={onDelete}>Delete…</button>

@@ -108,6 +108,14 @@ for (const [kind, by] of [['o', librarian.pid], ['s', 'p1']]) {
   await adminDb.doc(`${layerPagesPath(KEY)}/${layerDocId(kind, 2, by)}`).set(publishedPage(kind, by, 2, SHA, [['s1', makeStroke('pen', 'k', [10, 10, 20, 20], 1)]], Date.now(), PATH).doc);
 }
 
+// A member's own library is the reader's too (#reader-library): one ready piece and one setlist.
+const LIB_FILE = 'library/p1/files/aaaaaaaaaaaaaaaaaaaa', LIB_LIST = 'library/p1/setlists/07';
+const seedLibrary = async () => {
+  await adminDb.doc(LIB_FILE).set({ state: 'ready', title: 'Syrinx', composer: '', tags: [], hire: false, size: 1000, at: 1 });
+  await adminDb.doc(LIB_LIST).set({ name: 'Recital', items: '[]', at: 1 });
+};
+await seedLibrary();
+
 const mark = (c, t) => setDoc(doc(c.db, pagesPath(c.pid, KEY), '1'), pageWrite({ [`s${t}`]: makeStroke('pen', 'r', [80, 80, 120, 90], t) }, deleteField(), SHA), { merge: true });
 const layer = (c, kind, by) => setDoc(doc(c.db, layerPagesPath(KEY), layerDocId(kind, 1, by)), publishedPage(kind, by, 1, SHA, [['n', makeStroke('pen', 'k', [5, 5, 9, 9], 2)]], Date.now(), PATH).doc);
 
@@ -126,6 +134,13 @@ for (const state of ['on', 'read-only', 'off']) {
   await expect(`${state}: a librarian publishes an Orchestra page`, write, () => layer(librarian, 'o', librarian.pid));
   await expect(`${state}: the principal publishes a Section page`, write, () => layer(ana, 's', 'p1'));
   await expect(`${state}: a librarian deletes a shared page`, write, () => deleteDoc(doc(librarian.db, layerPagesPath(KEY), layerDocId('s', 2, 'p1'))));
+  await expect(`${state}: a player reads a piece in their own library`, read, () => getDoc(doc(ana.db, LIB_FILE)));
+  await expect(`${state}: a player reads their own setlist`, read, () => getDoc(doc(ana.db, LIB_LIST)));
+  await expect(`${state}: a player retitles a piece in their library`, write, () => setDoc(doc(ana.db, LIB_FILE), { title: 'Syrinx (flute)' }, { merge: true }));
+  await expect(`${state}: a player makes a setlist`, write, () => setDoc(doc(ana.db, 'library/p1/setlists/08'), { name: 'Gig', items: '[]', at: 2 }));
+  await expect(`${state}: a player changes a setlist`, write, () => setDoc(doc(ana.db, LIB_LIST), { name: 'Recital 2', items: '[]', at: 3 }));
+  await expect(`${state}: a player deletes a setlist`, write, () => deleteDoc(doc(ana.db, LIB_LIST)));
+  await seedLibrary();
   // Put back what "on" changed, so each state starts from the same docs.
   await adminDb.doc(`${layerPagesPath(KEY)}/${layerDocId('s', 2, 'p1')}`).set(publishedPage('s', 'p1', 2, SHA, [['s1', makeStroke('pen', 'k', [10, 10, 20, 20], 1)]], Date.now(), PATH).doc);
 }

@@ -3,7 +3,7 @@ import { getBlob, ref as storageRef, uploadBytesResumable } from 'firebase/stora
 import { db } from '../firebase';
 import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
-import { MAX_FILE_BYTES, cleanItems, cleanMeta, libraryPath, mb, type LibraryFile, type LibraryMeta, type LibraryOffer, type Setlist, type SetlistItem } from '../../shared/library';
+import { MAX_FILE_BYTES, cleanItems, cleanMeta, itemsFrom, itemsText, libraryPath, mb, type LibraryFile, type LibraryMeta, type LibraryOffer, type Setlist, type SetlistItem } from '../../shared/library';
 
 /**
  * A member's own library, from the screen's side (#reader-library, personnel
@@ -63,7 +63,7 @@ export function watchLibrary(owner: string, on: (lists: LibraryLists) => void, o
       tell();
     }, onError),
     onSnapshot(collection(at, 'setlists'), s => {
-      now.setlists = s.docs.map(x => ({ id: x.id, name: str(x.get('name')) || 'Setlist', items: cleanItems(x.get('items')), at: num(x.get('at')) }))
+      now.setlists = s.docs.map(x => ({ id: x.id, name: str(x.get('name')) || 'Setlist', items: itemsFrom(x.get('items')), at: num(x.get('at')) }))
         .sort((a, b) => a.name.localeCompare(b.name));
       tell();
     }, onError),
@@ -154,16 +154,13 @@ export async function removeFile(fileId: string): Promise<void> {
   await call('delete', { fileId });
 }
 
-/** A new setlist's id: the same twenty letters and digits the rules ask for. */
-export const newSetlistId = (owner: string): string => (db ? doc(collection(db, 'library', owner, 'setlists')).id : fxId());
-
 export function saveSetlist(owner: string, id: string, name: string, items: SetlistItem[]): Promise<void> {
   if (fxOn) {
     fxSet({ setlists: [...fx.lists.setlists.filter(l => l.id !== id), { id, name, items: cleanItems(items), at: Date.now() }].sort((a, b) => a.name.localeCompare(b.name)) });
     return Promise.resolve();
   }
   if (!db) return Promise.reject(new Error('no database'));
-  return setDoc(doc(db, 'library', owner, 'setlists', id), { name, items: cleanItems(items), at: Date.now() });
+  return setDoc(doc(db, 'library', owner, 'setlists', id), { name, items: itemsText(items), at: Date.now() });
 }
 
 export function removeSetlist(owner: string, id: string): Promise<void> {

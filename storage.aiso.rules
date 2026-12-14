@@ -436,7 +436,8 @@ service firebase.storage {
         && (hasRole('owner') || hasRole('director') || hasRole('personnel') || hasRole('librarian'));
     }
     function libraryOwner(owner) {
-      return (isMember() && !owner.matches('^staff:.*') && directorDoc().get('personnelId', '') == owner)
+      // Exactly a player's entry, as Firestore's markOwner and the function ask (the same document isMember() reads).
+      return (isMember() && directorDoc().get('roles', []) == ['member'] && !owner.matches('^staff:.*') && directorDoc().get('personnelId', '') == owner)
         || (request.auth != null && owner == 'staff:' + request.auth.uid && libraryStaff());
     }
     function libraryTicket(owner, file) {
@@ -456,6 +457,9 @@ service firebase.storage {
         && file.matches('^[A-Za-z0-9]{20}$')
         && request.resource.size <= 25 * 1024 * 1024
         && request.resource.contentType == 'application/pdf'
+        // No filename or encoding of the uploader's choosing rides on the object.
+        && request.resource.contentDisposition == null
+        && request.resource.contentEncoding == null
         && libraryTicket(owner, file);
       allow update, delete: if false;
     }

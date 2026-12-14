@@ -72,6 +72,7 @@ import {
   accept as libraryAccept, begin as libraryBegin, commit as libraryCommit, decline as libraryDecline, remove as libraryRemove, send as librarySend,
   libraryStaff, rosterName, type LibraryBucket, type LibraryCaller,
 } from './memberLibrary.ts';
+import { SEND_FLOOR_MS, libraryOp } from '../../src/shared/library.ts';
 import { acceptContract } from './memberContractAccept.ts';
 import { replacePart as swapPart } from './partReplace.ts';
 import { addPart } from './partAdd.ts';
@@ -498,6 +499,10 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
   const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
   if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
+  // The library is the reader's (#reader-addon): none without it; read-only, only deleting what is yours.
+  const may = libraryOp((ORG.features as { reader?: string }).reader, req.body?.op);
+  if (may === 'off') { refuse(404, 'Not available.'); return; }
+  if (may === 'locked') { refuse(403, 'The reader is read-only for this orchestra. You can open and delete your pieces, not add or change them.'); return; }
   const idToken = bearer(req);
   if (!idToken) { refuse(401, SIGNED_OUT); return; }
   try {
@@ -506,6 +511,7 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
     if (!caller) { refuse(401, SIGNED_OUT); return; }
     const db = getFirestore(), bucket = getStorage().bucket() as unknown as LibraryBucket;
     const body = (req.body ?? {}) as Record<string, unknown>;
+    const began = Date.now();
     const answer = body.op === 'begin' ? await libraryBegin(db, bucket, caller, body)
       : body.op === 'commit' ? await libraryCommit(db, bucket, caller, body.fileId)
       : body.op === 'delete' ? await libraryRemove(db, bucket, caller, body.fileId)
@@ -513,6 +519,8 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
       : body.op === 'accept' ? await libraryAccept(db, bucket, caller, body.offerId)
       : body.op === 'decline' ? await libraryDecline(db, caller, body.offerId)
       : { status: 400 as const, message: 'That did not reach the Hub correctly.' };
+    // A send answers no sooner than SEND_FLOOR_MS, whoever the address is: how long it took says nothing about the roster.
+    if (body.op === 'send') await new Promise(done => setTimeout(done, Math.max(0, SEND_FLOOR_MS - (Date.now() - began))));
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
     res.status(200).json({ ...answer, ok: true });
   } catch (err) {

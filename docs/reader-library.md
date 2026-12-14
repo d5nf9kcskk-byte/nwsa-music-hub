@@ -22,7 +22,7 @@ Firestore  library/{owner}                              { sentDay, sentCount, qu
            library/{owner}/files/{fileId}               one per file
              { state: 'pending'|'copying'|'ready', uid, size, sha256, title, composer,
                tags: [..], hire, from?: { name }, at, exp? }
-           library/{owner}/setlists/{id}                { name, items: [..], at }
+           library/{owner}/setlists/{id}                { name, items: '<JSON text>', at }   id "00" to "49"
            library/{owner}/offers/{id}                  a piece someone sent, waiting
              { from, fromName, fileId, title, composer, size, marks, at, exp }
 ```
@@ -45,7 +45,7 @@ Firestore  library/{owner}                              { sentDay, sentCount, qu
 | One file | 25 MB, `application/pdf`, starts with `%PDF-` | Storage rule (size, type), then the server at commit (real size, first bytes) |
 | One member's library | 500 MB and 500 files | the server, in a transaction, before an upload is let in and again when a sent piece is accepted |
 | Title, composer, tag | 200, 120, 30 characters; 10 tags | Firestore rules and the server |
-| Setlists | 100 items each (rules); 50 lists (the screen) | Firestore rules |
+| Setlists | 50 lists (the id is one of fifty slots); 100 items each, stored as JSON text of at most 100,000 characters | Firestore rules (count and size); the app (100 items, known shapes, on write and on read) |
 | Sending | 20 a day a sender; an offer waits 30 days | the server |
 
 `library/{owner}.quota` (bytes) raises one member's total; only the console
@@ -82,14 +82,69 @@ and doc) by the member's next begin once it has expired.
   `files`: the owner reads; the owner may change only `title`, `composer`,
   `tags` and `hire` on a `ready` doc; no client create or delete.
   `setlists`: the owner reads, writes and deletes, keys and sizes held.
+  The id is a slot, `00` to `49`, so the rules hold the count; `items` is
+  JSON text of a held length, because rules cannot look inside a list.
   `offers`: the recipient reads; nobody writes.
-- Delete goes through the function: object, file doc, and that file's marks
-  and settings, after the app's confirmation. Renaming and retagging are
+- Delete goes through the function, after the app's confirmation: the file
+  doc first (it is the upload's ticket, so nothing can land behind it),
+  then the object, that file's marks and settings, and the object again. Renaming and retagging are
   the client's own writes.
 - Proved in `scripts/library.emulator-check.mjs` (another member cannot
   get, list or overwrite; over-size, over-quota and a non-PDF fail; an
   archived player is out), dry-run compiled against `aisymphony-hub`, and
   reviewed independently before merge.
+
+## The reader add-on (#reader-addon)
+
+The library is the reader's. Its Firestore rules sit in the reader's block
+and every write there starts with `readerOpen()`; its Storage block and the
+`memberLibrary` function follow the same state (`libraryOp`).
+
+- **on**: everything here.
+- **read-only**: pieces and setlists list, open and keep on the device. A
+  person may still delete a piece and decline an offer (both through the
+  function), so what they uploaded is always theirs to take away. Nothing
+  is added, renamed, retagged, sent or accepted; setlists do not change;
+  the Storage rule takes no upload.
+- **off**: no rules for `library/**` or `members/library/**` (the
+  catch-alls refuse), the function answers 404, and neither page loads the
+  library's code.
+
+## What the security review found (2026-12-14), and what was done
+
+An independent review found no way for anyone but the owner to read,
+overwrite or delete a file. It found these, each shut and proved in
+`scripts/library.emulator-check.mjs`:
+
+- An upload could land as its record was deleted, leaving bytes nothing
+  counted. Now the record goes first, the object is deleted twice, and
+  every `begin` and `accept` removes bytes with no record.
+- Deleting a piece while it was still arriving from a send left a record
+  with no size. `accept` now finishes in a transaction and removes the copy
+  when the record is gone.
+- An upload could carry its own download filename or a gzip marking. The
+  Storage rule refuses both, and the server never unpacks what it reads.
+- Setlists were bounded in items but not in size or number. See Limits.
+- Offers past their time filled a recipient's thirty for good. They are
+  deleted at the next send and never counted.
+- A send to a roster address took a little longer than one to a stranger.
+  Every send now takes at least 1.5 seconds.
+- An accepted piece took the sender's current title; it takes the offer's.
+- The marks that travel with a piece were read all at once; they are read
+  a page at a time, up to 2,000 pages and 8 MB.
+- The Storage rule's player was any entry that says `member`; it is now
+  exactly a player's entry, as Firestore's rule and the function ask.
+- The after-concert cleanup could reach a staff library through a roster
+  row named `staff:...`; it never reads one now.
+
+Known and left as they are: bytes uploaded on a ticket and never checked
+in are readable by their uploader, counted, until that person's next
+import or the ticket's sweep; the sending guards (no received piece, no
+hire piece, no Hub part) stop honest mistakes, not someone who downloads a
+file and imports it again; an Admin can give a roster row a second sign-in
+and so read that player's page, library included, which leaves an invite
+and a sign-in receipt (true of the player page before this, and worth its
+own decision).
 
 ## Sending a piece to another member
 

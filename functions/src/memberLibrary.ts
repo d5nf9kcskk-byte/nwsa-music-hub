@@ -17,7 +17,7 @@
  * SDK (the same care as grantSectionWriter in memberPart.ts).
  */
 import { createHash, randomInt } from 'node:crypto';
-import type { Firestore, DocumentData } from 'firebase-admin/firestore';
+import type { Firestore, DocumentData, QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import {
   FILE_ID, MAX_FILES, MAX_FILE_BYTES, MAX_WAITING, OFFER_MS, PENDING_MS, QUOTA_BYTES, SENDS_A_DAY, cleanMeta, libraryPath, mb, sendable,
 } from '../../src/shared/library.ts';
@@ -32,12 +32,12 @@ export interface LibraryCaller { owner: string; uid: string; name: string }
 type LibFile = {
   exists(): Promise<[boolean]>;
   getMetadata(): Promise<[{ size?: string | number }, ...unknown[]]>;
-  download(): Promise<[Buffer]>;
+  download(opts?: { decompress?: boolean }): Promise<[Buffer]>;
   delete(opts?: { ignoreNotFound?: boolean }): Promise<unknown>;
   copy(dest: string): Promise<unknown>;
   setMetadata(meta: Record<string, unknown>): Promise<unknown>;
 };
-export type LibraryBucket = { file(path: string): LibFile };
+export type LibraryBucket = { file(path: string): LibFile; getFiles(query: { prefix: string }): Promise<[{ name: string }[], ...unknown[]]> };
 
 export type Refusal = { status: 400 | 403 | 404 | 409 | 410 | 413 | 415 | 429; message: string };
 type Ok<T> = { status: 200 } & T;
@@ -74,14 +74,37 @@ async function reserve(db: Firestore, caller: LibraryCaller, size: number, doc: 
   });
 }
 
-/** Uploads let in and never finished, and copies that failed: past their time, the bytes and the doc go, and the room comes back. */
+/** The member's marks and settings for one path (`markings/{owner}/parts/{key}` and its pages). */
+const marksRef = (db: Firestore, owner: string, path: string) => db.doc(`markings/${owner}/parts/${partKey(path)}`);
+
+/**
+ * One file gone, in the order that leaves nothing behind (security review,
+ * 2026-12-14): the record first, because it is the upload's ticket and
+ * while it stands bytes can still land; then the bytes, the member's marks
+ * on them, and the bytes once more for an upload already on its way.
+ */
+async function gone(db: Firestore, bucket: LibraryBucket, owner: string, fileId: string): Promise<void> {
+  const path = libraryPath(owner, fileId);
+  await filesOf(db, owner).doc(fileId).delete();
+  await bucket.file(path).delete({ ignoreNotFound: true });
+  await db.recursiveDelete(marksRef(db, owner, path));
+  await bucket.file(path).delete({ ignoreNotFound: true });
+}
+
+/**
+ * Uploads let in and never finished, and copies that failed: past their time
+ * they go, and the room comes back. Then bytes with no record at all (a
+ * function that died half way): nothing counts them, so nothing keeps them.
+ * The objects are listed BEFORE the records are read: an object's record is
+ * written before its bytes, so one listed here with no record has lost it.
+ */
 async function sweep(db: Firestore, bucket: LibraryBucket, owner: string, now: number): Promise<void> {
   const stale = await filesOf(db, owner).where('exp', '<', now).get();
-  for (const d of stale.docs) {
-    if (d.get('state') === 'ready') continue;
-    await bucket.file(libraryPath(owner, d.id)).delete({ ignoreNotFound: true });
-    await d.ref.delete();
-  }
+  for (const d of stale.docs) if (d.get('state') !== 'ready') await gone(db, bucket, owner, d.id);
+  const [objects] = await bucket.getFiles({ prefix: libraryPath(owner, '') });
+  if (!objects.length) return;
+  const known = new Set((await filesOf(db, owner).select().get()).docs.map(d => d.id));
+  for (const o of objects) if (!known.has(o.name.slice(o.name.lastIndexOf('/') + 1))) await bucket.file(o.name).delete({ ignoreNotFound: true });
 }
 
 /** Step 1 of an import: may this member add a PDF of this size? Yes: a ticket the Storage rule will read. */
@@ -97,12 +120,6 @@ export async function begin(
   const got = await reserve(db, caller, size, { ...meta, state: 'pending' }, now);
   if ('status' in got) return got;
   return { status: 200, fileId: got.fileId, path: libraryPath(caller.owner, got.fileId) };
-}
-
-/** Bytes that are not a member's piece after all: gone, with their doc. */
-async function discard(file: LibFile, ref: { delete(): Promise<unknown> }): Promise<void> {
-  await file.delete({ ignoreNotFound: true });
-  await ref.delete();
 }
 
 /**
@@ -125,13 +142,14 @@ export async function commit(
   const [meta] = await file.getMetadata();
   const size = Number(meta.size);
   if (!Number.isFinite(size) || size <= 0 || size > MAX_FILE_BYTES || size > Number(snap.get('size'))) {
-    await discard(file, ref);
+    await gone(db, bucket, caller.owner, fileId);
     return no(413, `That file is larger than it said. One piece can be ${mb(MAX_FILE_BYTES)} at most.`);
   }
-  const [bytes] = await file.download();
+  // As stored: bytes marked as gzip are not unpacked here (they would be, in memory, before any length test).
+  const [bytes] = await file.download({ decompress: false });
   // A PDF starts "%PDF-" (readers allow a little junk before it; this allows none past the first kilobyte).
   if (bytes.length !== size || !bytes.subarray(0, 1024).includes('%PDF-')) {
-    await discard(file, ref);
+    await gone(db, bucket, caller.owner, fileId);
     return no(415, 'That file is not a PDF, so it was not added.');
   }
   const sha256 = createHash('sha256').update(bytes).digest('hex');
@@ -143,20 +161,14 @@ export async function commit(
     tx.set(ref, { ...rest, state: 'ready', size, sha256 });
     return true;
   });
-  if (!done) { await file.delete({ ignoreNotFound: true }); return no(404, 'That upload ran out of time. Add the piece again.'); }
+  if (!done) { await gone(db, bucket, caller.owner, fileId); return no(404, 'That upload ran out of time. Add the piece again.'); }
   return { status: 200, sha256, size };
 }
 
-/** The member's marks and settings for one path (`markings/{owner}/parts/{key}` and its pages). */
-const marksRef = (db: Firestore, owner: string, path: string) => db.doc(`markings/${owner}/parts/${partKey(path)}`);
-
-/** Delete one piece: its bytes, the member's marks and settings on it, then its doc. The screen asked first. */
+/** Delete one piece: its doc, its bytes, and the member's marks and settings on it (`gone`). The screen asked first. */
 export async function remove(db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, fileId: unknown): Promise<Refusal | Ok<object>> {
   if (typeof fileId !== 'string' || !FILE_ID.test(fileId)) return no(400, WHICH);
-  const path = libraryPath(caller.owner, fileId);
-  await bucket.file(path).delete({ ignoreNotFound: true });
-  await db.recursiveDelete(marksRef(db, caller.owner, path));
-  await filesOf(db, caller.owner).doc(fileId).delete();
+  await gone(db, bucket, caller.owner, fileId);
   return { status: 200 };
 }
 
@@ -211,7 +223,10 @@ export async function send(
   if (!to || to.includes('/') || to.startsWith('staff:') || to === caller.owner) return answer;
   if (playerEnded((await db.doc(`personnel/${to}`).get()).data())) return answer;
   const offers = db.collection(`library/${to}/offers`);
-  if ((await offers.count().get()).data().count >= MAX_WAITING) return answer;
+  // Offers past their time go here: the screen does not show them, so nobody could clear them, and they must not fill the 30.
+  const old = await offers.where('exp', '<=', now).limit(MAX_WAITING * 2).get();
+  await Promise.all(old.docs.map(d => d.ref.delete()));
+  if ((await offers.where('exp', '>', now).count().get()).data().count >= MAX_WAITING) return answer;
   await offers.doc(newId()).set({
     from: caller.owner, fromName: caller.name.slice(0, 100), fileId, title: meta.title, composer: meta.composer,
     size: Number(f.size) || 0, marks: body.marks === true, at: now, exp: now + OFFER_MS,
@@ -220,6 +235,8 @@ export async function send(
 }
 
 const GONE = 'That piece is no longer there to take.';
+/** The most of a sender's marks one accept copies: pages, and the size of their strokes together. */
+const SENT_MARKS_PAGES = 2000, SENT_MARKS_BYTES = 8 * 1024 * 1024;
 
 /**
  * The sender's marks, made the recipient's own. Each stroke is rebuilt from
@@ -255,7 +272,8 @@ export async function accept(
   if (!offer) return no(404, GONE);
   const from = String(offer.from ?? ''), srcId = String(offer.fileId ?? '');
   const src = FILE_ID.test(srcId) && from && !from.includes('/') ? (await filesOf(db, from).doc(srcId).get()).data() : undefined;
-  const meta = cleanMeta(src);
+  // The words the recipient was shown when it was offered, not what the sender has called it since.
+  const meta = cleanMeta({ title: offer.title, composer: offer.composer });
   if (Number(offer.exp) < now || !src || !meta || !sendable(src as { state: string })) { await offerRef.delete(); return no(410, GONE); }
   const srcPath = libraryPath(from, srcId);
   const size = Number(src.size) || 0;
@@ -270,20 +288,31 @@ export async function accept(
     await bucket.file(srcPath).copy(dstPath);
     await untoken(bucket.file(dstPath));
     if (offer.marks === true) {
-      const pages = await marksRef(db, from, srcPath).collection('pages').get();
-      for (const p of pages.docs) {
+      // One page at a time, and no more than SENT_MARKS_BYTES of them: the sender's marks are theirs to make as many as they like, not this function's to hold all at once.
+      let room = SENT_MARKS_BYTES;
+      for await (const one of marksRef(db, from, srcPath).collection('pages').limit(SENT_MARKS_PAGES).stream()) {
+        const p = one as unknown as QueryDocumentSnapshot;
         const strokes = ownStrokes(p.get('strokes'));
         if (!/^[1-9][0-9]{0,3}b?$/.test(p.id) || !Object.keys(strokes).length) continue;
+        room -= JSON.stringify(strokes).length;
+        if (room < 0) break;
         await marksRef(db, caller.owner, dstPath).collection('pages').doc(p.id).set({ sha256: String(src.sha256 ?? ''), strokes, path: dstPath });
       }
     }
   } catch {
-    await discard(bucket.file(dstPath), dstRef);
+    await gone(db, bucket, caller.owner, got.fileId);
     return no(410, GONE);
   }
-  const { exp: _exp, ...rest } = (await dstRef.get()).data() ?? {};
-  await dstRef.set({ ...rest, state: 'ready', sha256: String(src.sha256 ?? '') });
-  await offerRef.delete();
+  // Still theirs to finish? They may have deleted it while it was arriving: then the copy goes too, and nothing is left uncounted.
+  const done = await db.runTransaction(async tx => {
+    const cur = await tx.get(dstRef);
+    if (!cur.exists || cur.get('state') !== 'copying') return false;
+    const { exp: _exp, ...rest } = cur.data() ?? {};
+    tx.set(dstRef, { ...rest, state: 'ready', sha256: String(src.sha256 ?? '') });
+    tx.delete(offerRef);
+    return true;
+  });
+  if (!done) { await gone(db, bucket, caller.owner, got.fileId); return no(410, GONE); }
   return { status: 200, fileId: got.fileId };
 }
 

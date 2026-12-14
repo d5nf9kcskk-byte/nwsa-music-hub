@@ -25,11 +25,11 @@ import { getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, u
 import { getStorage, connectStorageEmulator, ref, getBytes, uploadBytes, listAll, deleteObject, updateMetadata, getMetadata } from 'firebase/storage';
 import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
-import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { createHash } from 'node:crypto';
 import { SENT_WORDS, accept, begin, commit, decline, libraryStaff, remove, send } from '../functions/src/memberLibrary.ts';
-import { MAX_FILES, MAX_FILE_BYTES, PENDING_MS, QUOTA_BYTES, SENDS_A_DAY, libraryPath } from '../src/shared/library.ts';
+import { MAX_FILES, MAX_FILE_BYTES, MAX_SETLIST_TEXT, PENDING_MS, QUOTA_BYTES, SENDS_A_DAY, itemsText, libraryPath } from '../src/shared/library.ts';
 import { makeStroke, markKey, pagesPath, pageWrite } from '../src/director/member/markings.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-library';
@@ -243,20 +243,25 @@ status('no title: refused', await begin(adminDb, bucket, ana.me, { size: 10, tit
 // ═══ Setlists ═══
 {
   const list = id => doc(ana.db, `library/p1/setlists/${id}`);
-  const ID = 'S'.repeat(20);
-  const good = { name: 'Sunday', items: [{ k: 'lib', id: t1.fileId }, { k: 'part', path: 'members/parts/pc/Flute 1.pdf', label: 'Flute 1', piece: 'Overture' }], at: 1 };
+  const ID = '07';
+  const two = [{ k: 'lib', id: t1.fileId }, { k: 'part', path: 'members/parts/pc/Flute 1.pdf', label: 'Flute 1', piece: 'Overture' }];
+  const good = { name: 'Sunday', items: itemsText(two), at: 1 };
   await expect('the member makes a setlist', 'allow', () => setDoc(list(ID), good));
-  await expect('...reorders it', 'allow', () => setDoc(list(ID), { ...good, items: [...good.items].reverse(), at: 2 }));
+  await expect('...reorders it', 'allow', () => setDoc(list(ID), { ...good, items: itemsText([...two].reverse()), at: 2 }));
   await expect('...and reads their setlists', 'allow', () => getDocs(collection(ana.db, 'library/p1/setlists')));
   for (const [who, c] of others) {
     await expect(`${who} cannot read the setlist`, 'deny', () => getDoc(doc(c.db, `library/p1/setlists/${ID}`)));
     await expect(`${who} cannot write it`, 'deny', () => setDoc(doc(c.db, `library/p1/setlists/${ID}`), good));
     await expect(`${who} cannot delete it`, 'deny', () => deleteDoc(doc(c.db, `library/p1/setlists/${ID}`)));
   }
-  await expect('101 items: refused', 'deny', () => setDoc(list(ID), { ...good, items: Array(101).fill({ k: 'lib', id: t1.fileId }) }));
+  await expect('items as a list, not text: refused', 'deny', () => setDoc(list(ID), { ...good, items: two }));
+  await expect('items text past the size the rules hold: refused', 'deny', () => setDoc(list(ID), { ...good, items: 'x'.repeat(MAX_SETLIST_TEXT + 1) }));
+  await expect('the fiftieth slot: allowed', 'allow', () => setDoc(list('49'), good));
+  await expect('a fifty-first: refused', 'deny', () => setDoc(list('50'), good));
+  await deleteDoc(list('49'));
   await expect('a key it does not know: refused', 'deny', () => setDoc(list(ID), { ...good, shared: true }));
   await expect('no name: refused', 'deny', () => setDoc(list(ID), { ...good, name: '' }));
-  await expect('an id of another shape: refused', 'deny', () => setDoc(list('sunday'), good));
+  await expect('an id of another shape: refused', 'deny', () => setDoc(list('S'.repeat(20)), good));
   await expect('the member deletes their setlist', 'allow', () => deleteDoc(list(ID)));
 }
 
@@ -286,6 +291,56 @@ for (const [who, c] of [['a player', ana], ['a Librarian', librarian], ['a visit
 // ═══ Sending a piece ═══
 const offersOf = async pid => (await adminDb.collection(`library/${pid}/offers`).get()).docs;
 const sendIt = (from, fileId, email, marks) => send(adminDb, from.me, { fileId, email, marks });
+
+// ═══ What the security review of 2026-12-14 found, each shut ═══
+{
+  // No filename or encoding of the uploader's choosing rides on the object.
+  const h = await begin(adminDb, bucket, ana.me, { size: 600, title: 'Headers' });
+  await expect('an upload that names its own download filename: refused', 'deny', () => uploadBytes(at(ana, h.path), pdf(), { ...PDF, contentDisposition: 'attachment; filename="setup.exe"' }));
+  await expect('an upload marked as gzip: refused', 'deny', () => uploadBytes(at(ana, h.path), pdf(), { ...PDF, contentEncoding: 'gzip' }));
+  // A delete takes the ticket first, so nothing lands behind it.
+  await remove(adminDb, bucket, ana.me, h.fileId);
+  await expect('after a delete, its ticket takes no upload', 'deny', () => uploadBytes(at(ana, h.path), pdf(), PDF));
+  // Bytes with no record are nobody's: the next import removes them.
+  const orphan = libraryPath('p1', 'O'.repeat(20));
+  await bucket.file(orphan).save(Buffer.from(pdf()), { contentType: 'application/pdf' });
+  await begin(adminDb, bucket, ana.me, { size: 1, title: 'Sweeper' }).then(t => remove(adminDb, bucket, ana.me, t.fileId));
+  say(!(await exists(orphan)) && await exists(t1.path), 'bytes with no record go at the next import, and a real piece stays');
+  // An entry that says member AND something else is no player's entry.
+  await adminDb.doc('directors/chaperone@orchestra.test').update({ roles: ['chaperone', 'member'], personnelId: 'p1' });
+  await expect('a staff entry that also says member reads no file under that roster id', 'deny', () => getBytes(at(chaperone, t1.path)));
+  await adminDb.doc('directors/chaperone@orchestra.test').update({ roles: ['chaperone'], personnelId: FieldValue.delete() });
+  // A piece deleted while it is still arriving leaves nothing, counted or not.
+  await sendIt(ana, t1.fileId, 'cy@orchestra.test');
+  const [racing] = await offersOf('p3');
+  const racy = { getFiles: q => bucket.getFiles(q), file: p => new Proxy(bucket.file(p), { get: (f, k) => (k === 'copy' && p === t1.path
+    ? async dest => {
+      await f.copy(dest);
+      const [arriving] = (await adminDb.collection('library/p3/files').where('state', '==', 'copying').get()).docs;
+      await remove(adminDb, bucket, cy.me, arriving.id);
+    }
+    : typeof f[k] === 'function' ? f[k].bind(f) : f[k]) }) };
+  status('a piece deleted while it was arriving is not taken', await accept(adminDb, racy, cy.me, racing.id), 410);
+  say((await adminDb.collection('library/p3/files').get()).empty && (await bucket.getFiles({ prefix: libraryPath('p3', '') }))[0].length === 0, '...and neither a record nor bytes are left behind');
+  // Renamed since it was offered: the recipient gets the piece they were shown.
+  const was = (await adminDb.doc(`library/p1/files/${t1.fileId}`).get()).get('title');
+  await adminDb.doc(`library/p1/files/${t1.fileId}`).update({ title: 'Something else entirely' });
+  const shown = await accept(adminDb, bucket, cy.me, racing.id);
+  say(shown.status === 200 && (await adminDb.doc(`library/p3/files/${shown.fileId}`).get()).get('title') === racing.get('title') && racing.get('title') === was, 'an accepted piece carries the title it was offered under');
+  await adminDb.doc(`library/p1/files/${t1.fileId}`).update({ title: was });
+  await remove(adminDb, bucket, cy.me, shown.fileId);
+  // Offers past their time neither count nor stay.
+  const old = adminDb.batch();
+  for (let n = 0; n < 30; n++) old.set(adminDb.doc(`library/p3/offers/${String(n).padStart(20, 'x')}`), { from: 'p1', fileId: t1.fileId, title: 'Old', exp: Date.now() - 1000 });
+  await old.commit();
+  await sendIt(ana, t1.fileId, 'cy@orchestra.test');
+  const fresh = await offersOf('p3');
+  say(fresh.length === 1 && fresh[0].get('exp') > Date.now(), 'thirty offers past their time do not block a new one, and are cleared');
+  // As it was, for what follows.
+  await fresh[0]?.ref.delete();
+  for (const d of (await adminDb.collection('library/p3/files').get()).docs) await d.ref.delete();
+  await adminDb.doc('library/p1').update({ sentDay: FieldValue.delete(), sentCount: FieldValue.delete() });
+}
 {
   const sent = await sendIt(ana, t1.fileId, ' Ben@Orchestra.test ');
   say(sent.status === 200 && sent.message === SENT_WORDS, 'a piece is offered to a colleague by their Hub email');

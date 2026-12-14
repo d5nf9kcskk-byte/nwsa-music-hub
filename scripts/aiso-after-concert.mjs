@@ -463,7 +463,8 @@ export async function readAll(db) {
   // and ids with no roster row, names only, never a staff library.
   const libraries = (await db.collection('library').listDocuments()).map(r => r.id).filter(id => !id.startsWith('staff:') && !rows.has(id));
   d.library = [];
-  for (const pid of new Set([...inactive, ...libraries])) {
+  // Never a staff library, whatever a roster row is named (security review, 2026-12-14).
+  for (const pid of new Set([...inactive, ...libraries].filter(id => !id.startsWith('staff:')))) {
     for (const kind of ['files', 'setlists', 'offers']) {
       const snap = await db.collection(`library/${pid}/${kind}`).select().get();
       d.library.push(...snap.docs.map(s => ({ id: s.id, pid, kind, _ref: s.ref, _t: s.updateTime })));
