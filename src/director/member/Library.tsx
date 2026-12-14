@@ -1,9 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, FileMusic, Library as LibraryIcon, Pencil, Plus, X } from 'lucide-react';
-import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, titleFromFileName, type LibraryFile } from '../../shared/library';
-import { LIBRARY, deletePart, getPart, listParts, partFileName, putPart, sha256Hex } from './partStore';
-import { staffOwnerId, wholePart } from './markings';
+import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, searchShelf, titleFromFileName, type LibraryFile } from '../../shared/library';
+import { LIBRARY, deletePart, getPart, isUpdated, listParts, partFileName, putPart, sha256Hex } from './partStore';
+import { partWords, staffOwnerId, wholePart } from './markings';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { audioPath } from '../../shared/libraryAudio';
 import { LibraryRefused, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
@@ -38,13 +38,18 @@ const loadReader = () => import('./PartReader');
 const PartReader = lazy(loadReader);
 
 const NO_PARTS: readonly HubPart[] = [];
+/** One piece and the parts the Hub hands out for it, as the office's library lists them. */
+interface ShelfPiece { id: string; title: string; composer?: string; parts: readonly HubPart[] }
+const NO_SHELF: readonly ShelfPiece[] = [];
 const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
 const NO_ANSWER = 'The Hub did not answer. Check your internet and try again.';
 const said = (err: unknown) => (err instanceof LibraryRefused ? err.message : NO_ANSWER);
 
 
-export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, fetchHubPart, today }: {
+export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, fetchHubPart, today, shelf = NO_SHELF }: {
   owner: string; uid: string; mutedStyle?: CSSProperties;
+  /** The office's library only: every part the Hub hands out, by piece, to open and mark as their own. */
+  shelf?: readonly ShelfPiece[];
   /** The Hub's parts this person may open, for a setlist, and how their bytes are fetched (the host's own guarded way). */
   hubParts?: readonly HubPart[]; fetchHubPart?: (part: HubPart) => Promise<Uint8Array>; today?: string;
 }) {
@@ -127,6 +132,39 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
     }
   }
 
+  /** A part off the shelf: this device's copy unless the Hub has posted a newer one, in the one reader, with this person's own marks on it. */
+  async function openHub(p: HubPart, opener: HTMLElement) {
+    setError('');
+    setOpening(p.path);
+    try {
+      const copy = await getPart(uid, p.path).catch(() => undefined);
+      let bytes = copy?.bytes;
+      let unkept = false;
+      if (!copy || isUpdated(copy, p.sha256)) {
+        try {
+          if (!fetchHubPart) throw new Error('no fetch');
+          bytes = await fetchHubPart(p);
+          await putPart(uid, { path: p.path, label: p.label, pieceTitle: p.piece, bytes }).catch(() => { unkept = true; });
+        } catch (err) {
+          if (!bytes) throw err; // no signal: the copy it has
+        }
+      }
+      if (!bytes) throw new Error('no bytes');
+      await loadReader();
+      setReading({
+        key: p.path, bytes, opener, note: unkept ? NOT_KEPT : undefined,
+        title: partWords(p.piece, p.label), fileName: partFileName(p.piece, p.label),
+        // Keyed by the part's own path: the same marks as in a setlist and in Repertoire.
+        marks: { ownerId: owner, parts: wholePart(p.path, await sha256Hex(bytes), partWords(p.piece, p.label)) },
+      });
+    } catch {
+      setError(`${partWords(p.piece, p.label)}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
+    } finally {
+      setOpening('');
+    }
+  }
+  const shelved = useMemo(() => searchShelf(shelf, query), [shelf, query]);
+
   // Every piece this device does not hold, fetched one at a time, for a hall with no signal.
   const missing = ready.filter(f => !kept.has(pathOf(f)));
   const [keeping, setKeeping] = useState<{ done: number; total: number } | null>(null);
@@ -172,8 +210,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   return (
     <div className="dir-library">
       <div className="dir-library-bar">
-        {ready.length > 0 && (
-          <input type="search" className="dir-input" aria-label="Search my library" placeholder="Search title, composer or tag" value={query} onChange={e => setQuery(e.target.value)} />
+        {(ready.length > 0 || shelf.length > 0) && (
+          <input type="search" className="dir-input" aria-label="Search my library" placeholder={shelf.length ? 'Search title, composer, tag or part' : 'Search title, composer or tag'} value={query} onChange={e => setQuery(e.target.value)} />
         )}
         {!LOCKED && <button type="button" className="dir-tool-btn" disabled={busy} onClick={() => picker.current?.click()}><Plus size={16} aria-hidden /> Add PDFs</button>}
         <input ref={picker} type="file" accept="application/pdf,.pdf" multiple hidden
@@ -184,14 +222,15 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       {LOCKED && <p style={muted}>The reader is read-only for this orchestra. You can open and delete your pieces, not add or change them.</p>}
       <p style={muted}>
         {ready.length === 0
-          ? LOCKED ? 'Nothing here.' : 'Nothing here yet. Add your own PDFs: they are yours alone, and they are on every device you sign in on.'
+          ? LOCKED ? shelf.length ? 'None of your own PDFs here.' : 'Nothing here.'
+            : `${shelf.length ? 'None of your own PDFs here yet. Add them' : 'Nothing here yet. Add your own PDFs'}: they are yours alone, and they are on every device you sign in on.${shelf.length ? ' The orchestra\u2019s parts are below.' : ''}`
           : `${ready.length} ${ready.length === 1 ? 'piece' : 'pieces'} · ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}`}
       </p>
       <Offers offers={lists.offers} muted={muted} onTaken={refreshKept} />
       {job && <p role="status" style={muted}>Adding {job.name}… {Math.round(job.done * 100)}%</p>}
       {keeping && <p role="status" style={muted}>Storing {keeping.done + 1} of {keeping.total} on this device…</p>}
       {error && <p role="alert" className="dir-member-error">{error}</p>}
-      {ready.length > 0 && shown.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
+      {ready.length > 0 && shown.length === 0 && shelved.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
       {shown.map(f => (
         <div key={f.id} className="dir-member-row">
           <div>
@@ -224,6 +263,25 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       {(ready.length > 0 || hubParts.length > 0 || lists.setlists.length > 0) && (
         <Setlists owner={owner} uid={uid} lists={lists.setlists} files={ready} hubParts={hubParts} today={today} muted={muted} fileBytes={bytesOf} fetchHubPart={fetchHubPart}
           onRead={book => { refreshKept(); setReading(book); }} onError={setError} />
+      )}
+      {shelf.length > 0 && (
+        <div className="dir-library-lists">
+          <div className="dir-member-sub">The orchestra’s parts</div>
+          <p style={muted}>Every part posted in the Hub, by piece. Your marks on one are yours alone, and are the same marks in a setlist and in Repertoire.</p>
+          {shelf.length > 0 && shelved.length === 0 && ready.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
+          {shelved.map(p => (
+            <details key={p.id} className="dir-library-shelf" open={query.trim() ? true : undefined}>
+              <summary>{p.title}{p.composer ? `, ${p.composer}` : ''} <span style={muted}>· {p.parts.length} {p.parts.length === 1 ? 'part' : 'parts'}</span></summary>
+              <div className="dir-member-parts">
+                {p.parts.map(x => (
+                  <button key={x.path} type="button" className="dir-tool-btn" disabled={opening === x.path} aria-label={`Open ${partWords(x.piece, x.label)}`} onClick={e => { void openHub(x, e.currentTarget); }}>
+                    <FileMusic size={16} aria-hidden /> {opening === x.path ? 'Opening…' : x.label}
+                  </button>
+                ))}
+              </div>
+            </details>
+          ))}
+        </div>
       )}
       {/* Over everything, from <body>. The player sizes the reader's words use, set here for the office's shell. */}
       {reading && createPortal(
@@ -291,8 +349,11 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
   const ref = useModalA11y<HTMLDivElement>(onExit);
   // Every part the Hub hands out may go in the office's setlists: these levels may read them all (storage rules).
   const { pieces } = useRepertoire();
-  const hubParts = useMemo(() => pieces.flatMap(p => (p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })))
-    .sort((a, b) => a.piece.localeCompare(b.piece) || a.label.localeCompare(b.label)), [pieces]);
+  // The same parts by piece, each in the order the piece posts them (score order), for the shelf.
+  const shelf = useMemo(() => pieces.filter(p => p.memberParts?.length)
+    .map(p => ({ id: p.id, title: p.title, composer: p.composer, parts: (p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })) }))
+    .sort((a, b) => a.title.localeCompare(b.title)), [pieces]);
+  const hubParts = useMemo(() => shelf.flatMap(p => p.parts).sort((a, b) => a.piece.localeCompare(b.piece) || a.label.localeCompare(b.label)), [shelf]);
   const dark = document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark';
   return (
     <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
@@ -302,7 +363,7 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
         <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>
       </div>
       <div className="dir-library-sheet-body">
-        <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} />
+        <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} shelf={shelf} />
       </div>
     </div>
   );
