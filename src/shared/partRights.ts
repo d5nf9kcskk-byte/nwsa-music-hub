@@ -11,27 +11,31 @@
 export type RightsClass = 'pd' | 'owned' | 'hire';
 export interface PartRights { c: RightsClass; holder: string; until?: string; permit?: string }
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
+/** A real calendar date, 'YYYY-MM-DD' (not 2027-02-30). */
+const isDate = (v: string) => { const t = DATE_SHAPE.test(v) ? Date.parse(`${v}T00:00:00Z`) : NaN; return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v; };
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
 
 /**
  * The part's rights: its own `rights`, else read from the piece's
  * `partsLicence.status` (public-domain → pd; own or purchased → owned).
  * With neither, undefined: served as before, so nothing already posted changes.
- * A `rights` that is there but unreadable counts as hire with no permission,
- * so a damaged entry is held back, never let through.
+ * A `rights` key that is there but unreadable (null included) counts as hire
+ * with no permission, so a damaged entry is held back, never let through. So
+ * does a licence the ingest never uploads (rental, cc-by-nc).
  */
 export function partRights(part: { rights?: unknown } | undefined, licence?: { status?: unknown } | null): PartRights | undefined {
   const r = part?.rights;
-  if (r != null) {
-    const o = (typeof r === 'object' ? r : {}) as Record<string, unknown>;
+  if (part && 'rights' in part && r !== undefined) {
+    const o = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
     const c = o.c === 'pd' || o.c === 'owned' || o.c === 'hire' ? o.c : 'hire';
     const until = str(o.until), permit = str(o.permit);
-    return { c, holder: str(o.holder), ...(DATE.test(until) ? { until } : {}), ...(permit ? { permit } : {}) };
+    return { c, holder: str(o.holder), ...(isDate(until) ? { until } : {}), ...(permit ? { permit } : {}) };
   }
   const s = licence?.status;
   if (s === 'public-domain') return { c: 'pd', holder: 'Public domain' };
   if (s === 'own' || s === 'purchased') return { c: 'owned', holder: '' };
+  if (s === 'rental' || s === 'cc-by-nc') return { c: 'hire', holder: '' };
   return undefined;
 }
 
@@ -56,8 +60,9 @@ export function rightsRefusal(input: unknown, today: string): string | null {
   if (holder.length > 200 || str(o.permit).length > 500) return 'That is too long.';
   if (o.c === 'hire') {
     if (!str(o.permit)) return 'Hire material needs the publisher\'s permission recorded.';
-    if (!DATE.test(str(o.until))) return 'Hire material needs the date the permission ends.';
+    if (!isDate(str(o.until))) return 'Hire material needs the date the permission ends.';
     if (str(o.until) < today) return 'That permission has already ended.';
+    if (Number(str(o.until).slice(0, 4)) > Number(today.slice(0, 4)) + 3) return 'That end date is more than three years away. Check it.';
   }
   return null;
 }

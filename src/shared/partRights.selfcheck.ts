@@ -23,6 +23,10 @@ assert(partRights({ rights: { c: 'free' } })?.c === 'hire', 'unknown class reads
 assert(rightsBlock(partRights({ rights: { c: 'free' } }), T) !== null, 'and are blocked');
 assert(partRights({ rights: { c: 'hire', permit: 'p', until: '10 Jan' } })?.until === undefined, 'a bad date is dropped');
 
+assert(partRights({ rights: null })?.c === 'hire', 'rights: null is held back, not read as missing');
+assert(partRights({}, { status: 'rental' })?.c === 'hire' && partRights({}, { status: 'cc-by-nc' })?.c === 'hire', 'a never-upload licence reads as hire');
+assert(rightsBlock(partRights({}, { status: 'rental' }), T) !== null, 'and is blocked');
+assert(partRights({ rights: { c: 'hire', permit: 'p', until: '2027-02-30' } })?.until === undefined, 'an impossible date is dropped');
 // Blocking.
 assert(rightsBlock(undefined, T) === null, 'unknown is served');
 assert(rightsBlock({ c: 'pd', holder: '' }, T) === null && rightsBlock({ c: 'owned', holder: 'B&H' }, T) === null, 'pd and owned are served');
@@ -41,6 +45,8 @@ assert(rightsRefusal({ c: 'hire', holder: 'B&H', permit: 'p' }, T) !== null, 'hi
 assert(rightsRefusal({ c: 'hire', holder: 'B&H', permit: 'p', until: '2027-01-09' }, T) !== null, 'not an ended one');
 assert(rightsRefusal({ c: 'hire', holder: 'B&H', permit: 'p', until: '2027-03-01' }, T) === null, 'hire with permit and date');
 assert(rightsRefusal({ c: 'owned', holder: 'x'.repeat(201) }, T) !== null, 'length capped');
+assert(rightsRefusal({ c: 'hire', holder: 'B', permit: 'p', until: '2027-99-99' }, T) !== null, 'not an impossible date');
+assert(rightsRefusal({ c: 'hire', holder: 'B', permit: 'p', until: '2031-01-01' }, T) !== null && rightsRefusal({ c: 'hire', holder: 'B', permit: 'p', until: '2030-12-31' }, T) === null, 'not more than three years ahead');
 
 // Stored shape.
 assert(JSON.stringify(cleanRights({ c: 'pd' })) === '{"c":"pd","holder":"Public domain"}', 'pd stored');

@@ -825,7 +825,7 @@ check(/const show = \(gen: number, r: Reading\) => \{ if \(gen === openGen\.curr
 // "Download for this concert" (#concert-download).
 check(/const todo = missingOf\(parts, new Map\(\(await listCheckedParts\(uid\)\)\.map\(k => \[k\.path, k\]\)\)\);/.test(app)
   && /try \{ bytes = await download\(p\.path, p\.label, p\.pieceTitle, false, \(\) => \{\}\); \} catch \(err\) \{\s*throw new Error\(err instanceof PartUnavailable \? `\$\{p\.pieceTitle\}, \$\{p\.label\}: \$\{err\.message\}` : downloadStopped\(todo\.length - done\), \{ cause: err \}\);/.test(app)
-  && /await putPart\(uid, \{ path: p\.path, label: p\.label, pieceTitle: p\.pieceTitle, bytes \}\)\.catch\(\(\) => \{ throw new Error\(DOWNLOAD_NOT_KEPT\); \}\);/.test(app)
+  && /await putPart\(uid, \{ path: p\.path, label: p\.label, pieceTitle: p\.pieceTitle, bytes, rights: rightsByPath\.get\(p\.path\) \}\)\.catch\(\(\) => \{ throw new Error\(DOWNLOAD_NOT_KEPT\); \}\);/.test(app)
   && /const kept = await listCheckedParts\(uid\);\s*setSaved\(kept\);\s*setListed\(true\);\s*const unchecked = missingOf\(todo, new Map\(kept\.map\(k => \[k\.path, k\]\)\)\)\.length;\s*if \(unchecked\) setFetchNote\(\{ id, text: downloadUnchecked\(unchecked\) \}\);/.test(app)
   && /if \(READS && marksOwner\) void import\('\.\/markStore'\)\.then\(\(\{ primeMarks \}\) => Promise\.all\(parts\.map\(async p => primeMarks\(marksOwner, await markKey\(p\.path\)\)\)\)\)\.catch\(\(\) => \{\}\);/.test(app)
   && /finally \{\s*asked\.current = false;\s*setFetching\(null\);[^}]*setAheadRound\(n => n \+ 1\);/.test(app)
@@ -884,12 +884,13 @@ check(/recordActivity\('part\.open', `\$\{pieceTitle\}: \$\{part\.label\} · \$\
     'and that marks a principal sends are shown to everyone who can open the part (#reader-layers)');
 }
 // Rights class (#reader-addon): a blocked hire part is never opened, fetched ahead or kept.
-check(/\.filter\(m => rightsBlock\(partRights\(m, p\.partsLicence\), today\)\)\.map\(m => m\.path\)/.test(app)
-  && /const gone = uid \? saved\.filter\(k => blockedParts\.has\(k\.path\)\) : \[\];\s*if \(gone\.length\) void Promise\.all\(gone\.map\(k => deletePart\(uid!, k\.path\)/.test(app)
+check(/\.map\(m => \[m\.path, partRights\(m, p\.partsLicence\)\] as const\)/.test(app) && /\.filter\(\(\[, r\]\) => rightsBlock\(r, today\)\)/.test(app)
+  && (app.match(/rights: rightsByPath\.get\(/g) ?? []).length === 4 && (app.match(/if \(keptBlocked\(kept\)\)/g) ?? []).length === 2
+  && /const gone = uid \? saved\.filter\(k => blockedParts\.has\(k\.path\) \|\| rightsBlock\(k\.rights, today\)\) : \[\];\s*if \(gone\.length\) void Promise\.all\(gone\.map\(k => deletePart\(uid!, k\.path\)/.test(app)
   && /if \(blockedParts\.has\(part\.path\)\) \{ setPartError\(\{ text: HIRE_BLOCKED, at \}\); return; \}\s*setPartError\(null\);/.test(app)
   && /if \(blockedParts\.has\(part\.path\)\) throw new PartRefused\(/.test(app)
   && app.indexOf('if (blockedParts.has(part.path)) throw') < app.indexOf('const kept = uid ? await getPart(uid, part.path)'),
-  'a hire part with no permission in date is not opened (before any kept copy is read), not fetched ahead, and a kept copy is deleted');
+  'a hire part with no permission in date is not opened (before any kept copy is read, and a kept copy remembers its rights for a relaunch with no signal), not fetched ahead, and a kept copy is deleted');
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
 check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
   && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget, 'next'\)/.test(app)

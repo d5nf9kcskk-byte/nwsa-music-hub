@@ -12,6 +12,7 @@
  * Pinned by partStore.selfcheck.ts.
  */
 
+import type { PartRights } from '../../shared/partRights';
 export const PARTS_DB = 'hub-member-parts';
 const STORE = 'parts';
 /** One small record per part, beside its bytes, so drawing the list never
@@ -27,6 +28,9 @@ export interface StoredPart {
   pieceTitle: string;
   sha256: string;
   savedAt: number;
+  /** The part's rights when it was kept (#reader-addon): a hire part whose permission
+   *  has ended is not reopened from here, even before the Hub answers. */
+  rights?: PartRights;
 }
 
 /** A kept part with its bytes (getPart): what the reader opens. */
@@ -34,8 +38,8 @@ export interface KeptPart extends StoredPart {
   bytes: Uint8Array;
 }
 
-const metaOf = ({ key, uid, path, label, pieceTitle, sha256, savedAt }: StoredPart): StoredPart =>
-  ({ key, uid, path, label, pieceTitle, sha256, savedAt });
+const metaOf = ({ key, uid, path, label, pieceTitle, sha256, savedAt, rights }: StoredPart): StoredPart =>
+  ({ key, uid, path, label, pieceTitle, sha256, savedAt, ...(rights ? { rights } : {}) });
 
 /** The ONE key a stored part lives under. Refuses anything that is not a members-only part. */
 export function partKey(uid: string, path: string): string {

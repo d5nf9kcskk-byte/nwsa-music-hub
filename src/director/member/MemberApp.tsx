@@ -36,7 +36,7 @@ import { resolveContractTokens } from '../personnel/contractTerms';
 import { CompensationTable, ContractPrintSheet } from '../personnel/ContractSheet';
 import { printViaPopup } from '../../shared/printPopup';
 import { termsSeen } from '../../shared/contractAccept';
-import { partRights, rightsBlock } from '../../shared/partRights';
+import { partRights, rightsBlock, type PartRights } from '../../shared/partRights';
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
@@ -264,8 +264,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const { pieces, loading: piecesLoading } = useRepertoire();
   // Hire parts with no publisher permission in date (#reader-addon, partRights):
   // never opened, fetched ahead or kept on this device. memberPart refuses them too.
-  const blockedParts = useMemo(() => new Set(pieces.flatMap(p => (p.memberParts ?? [])
-    .filter(m => rightsBlock(partRights(m, p.partsLicence), today)).map(m => m.path))), [pieces, today]);
+  const rightsByPath = useMemo(() => new Map(pieces.flatMap(p => (p.memberParts ?? []).map(m => [m.path, partRights(m, p.partsLicence)] as const))), [pieces]);
+  const blockedParts = useMemo(() => new Set([...rightsByPath].filter(([, r]) => rightsBlock(r, today)).map(([path]) => path)), [rightsByPath, today]);
+  // A kept copy remembers its rights, so it is held back before the pieces load (a relaunch, no signal).
+  const keptBlocked = (k: { rights?: PartRights } | undefined) => !!k && rightsBlock(k.rights, today) !== null;
   // Forms a player can fill in (playerForms: "Any player with the link" and
   // still open). Before this, a form reached a player only if someone sent
   // the link.
@@ -291,9 +293,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   useEffect(refreshSaved, [refreshSaved]);
   // A kept copy of a blocked part is deleted the next time the page sees the card.
   useEffect(() => {
-    const gone = uid ? saved.filter(k => blockedParts.has(k.path)) : [];
+    const gone = uid ? saved.filter(k => blockedParts.has(k.path) || rightsBlock(k.rights, today)) : [];
     if (gone.length) void Promise.all(gone.map(k => deletePart(uid!, k.path).catch(() => {}))).then(refreshSaved);
-  }, [uid, saved, blockedParts, refreshSaved]);
+  }, [uid, saved, blockedParts, today, refreshSaved]);
 
   const person = (view?.person ?? null) as Partial<Personnel> | null;
   const contracts = useMemo(() => (view?.contracts ?? []) as unknown as Contract[], [view]);
@@ -410,11 +412,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         const { part, pieceTitle } = entry;
         if (blockedParts.has(part.path)) throw new PartRefused(`${pieceTitle}, ${part.label}: ${HIRE_BLOCKED}`);
         const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
+        if (keptBlocked(kept)) throw new PartRefused(`${pieceTitle}, ${part.label}: ${HIRE_BLOCKED}`);
         let bytes = kept && !isUpdated(kept, part.sha256) ? kept.bytes : undefined;
         if (!bytes) {
           try {
             bytes = await download(part.path, part.label, pieceTitle, !!kept);
-            if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => { unkept = true; });
+            if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes, rights: rightsByPath.get(part.path) }).catch(() => { unkept = true; });
           } catch (err) {
             if (err instanceof PartRefused) throw new PartRefused(`${pieceTitle}, ${part.label}: ${err.message}`);
             bytes = kept?.bytes;
@@ -483,12 +486,13 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     const marksOn = (sha256: string): ReaderMarks | undefined => (READS && owner ? { ownerId: owner, parts: wholePart(part.path, sha256, partWords(pieceTitle, part.label)) } : undefined);
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
+      if (keptBlocked(kept)) { if (uid) await deletePart(uid, part.path).catch(() => {}); refreshSaved(); setPartError({ text: HIRE_BLOCKED, at }); return; }
       if (kept && !isUpdated(kept, part.sha256)) { show(gen, { bytes: kept.bytes, title, fileName, opener, marks: marksOn(kept.sha256), place, startPage }); return; }
       try {
         const bytes = await download(part.path, part.label, pieceTitle, !!kept);
         // A full or private-mode disk still lets them read it now, and says so.
         let unkept = false;
-        if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes }).catch(() => { unkept = true; });
+        if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes, rights: rightsByPath.get(part.path) }).catch(() => { unkept = true; });
         refreshSaved();
         show(gen, { bytes, title, fileName, note: unkept ? NOT_KEPT : undefined, opener, marks: marksOn(await sha256Hex(bytes)), place, startPage });
       } catch (err) {
@@ -620,7 +624,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         if (!on() || !navigator.onLine || asked.current) return;
         say({ done: i, total: wanted.length });
         const bytes = await download(part.path, part.label, part.pieceTitle, false, () => {});
-        await putPart(uid, { path: part.path, label: part.label, pieceTitle: part.pieceTitle, bytes });
+        await putPart(uid, { path: part.path, label: part.label, pieceTitle: part.pieceTitle, bytes, rights: rightsByPath.get(part.path) });
       }
     } catch { /* the next visit, or opening the part, tries again */ } finally {
       if (on()) { say(null); refreshSaved(); }
@@ -658,7 +662,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         try { bytes = await download(p.path, p.label, p.pieceTitle, false, () => {}); } catch (err) {
           throw new Error(err instanceof PartUnavailable ? `${p.pieceTitle}, ${p.label}: ${err.message}` : downloadStopped(todo.length - done), { cause: err });
         }
-        await putPart(uid, { path: p.path, label: p.label, pieceTitle: p.pieceTitle, bytes }).catch(() => { throw new Error(DOWNLOAD_NOT_KEPT); });
+        await putPart(uid, { path: p.path, label: p.label, pieceTitle: p.pieceTitle, bytes, rights: rightsByPath.get(p.path) }).catch(() => { throw new Error(DOWNLOAD_NOT_KEPT); });
         done++;
       }
       const kept = await listCheckedParts(uid);
