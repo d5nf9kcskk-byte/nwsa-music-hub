@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { ScoreBooks } from './ScoreBooks';
 import { Check, FileMusic, Library as LibraryIcon, Pencil, Plus, Printer, X } from 'lucide-react';
 import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, searchShelf, titleFromFileName, type LibraryFile } from '../../shared/library';
 import { partRights } from '../../shared/partRights';
@@ -298,6 +299,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         <Setlists owner={owner} uid={uid} lists={lists.setlists} files={ready} hubParts={hubParts} today={today} muted={muted} fileBytes={bytesOf} fetchHubPart={fetchHubPart}
           onRead={book => { refreshKept(); setReading(book); }} onError={setError} />
       )}
+      {/* The conductor's score books (#score-book): the office's library only. */}
+      {shelf.length > 0 && <ScoreBooks owner={owner} uid={uid} muted={muted} fetchHubPart={fetchHubPart} onRead={book => { refreshKept(); setReading(book); }} onError={setError} />}
       {shelf.length > 0 && (
         <div className="dir-library-lists">
           <div className="dir-member-sub">The orchestra’s parts</div>

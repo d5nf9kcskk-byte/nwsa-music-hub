@@ -29,6 +29,69 @@ const LOCKED = __ORG_READER__ === 'read-only';
 
 const sameItem = (a: SetlistItem, b: SetlistItem) => (a.k === 'lib' ? b.k === 'lib' && a.id === b.id : b.k === 'part' && a.path === b.path);
 
+/**
+ * One book from a list of library pieces and Hub parts, in that order (a
+ * setlist, or a concert's score book, #score-book). Each page is its piece's
+ * own page (`bookSpans`). Null when nothing in the list could go in. Throws
+ * PartRefused when the Hub says no, and an Error (its `cause` set) naming the
+ * part that has no copy here and no answer from the Hub.
+ */
+// Kept beside Setlists: library.selfcheck.ts reads these lines in this file. Fast refresh reloads the page for it.
+// eslint-disable-next-line react-refresh/only-export-components
+export async function buildBook({ owner, uid, key, name, fileName, items, files = [], hubParts, today = '', fileBytes, fetchHubPart, opener }: {
+  owner: string; uid: string; key: string; name: string; fileName: string; items: readonly SetlistItem[]; files?: readonly LibraryFile[];
+  hubParts: readonly HubPart[]; today?: string; opener?: HTMLElement;
+  fileBytes?: (f: LibraryFile) => Promise<{ bytes: Uint8Array; unkept: boolean }>;
+  fetchHubPart?: (part: HubPart) => Promise<Uint8Array>;
+}): Promise<Book | null> {
+  const fileOf = (id: string) => files.find(f => f.id === id);
+  const [{ PDFDocument }] = await Promise.all([import('pdf-lib'), import('./PartReader')]);
+  const book = await PDFDocument.create();
+  const inBook: { path: string; sha256: string; pages: number; part: string }[] = [];
+  let unkept = false;
+  for (const item of items) {
+    let bytes: Uint8Array, path: string, part: string;
+    if (item.k === 'lib') {
+      const f = fileOf(item.id);
+      if (!f || !fileBytes) continue; // deleted since: the list says so, and the book goes on without it
+      ({ bytes } = await fileBytes(f).then(r => { unkept ||= r.unkept; return r; }));
+      path = libraryPath(owner, f.id);
+      part = f.title;
+    } else {
+      // This device's copy unless the Hub has posted a newer one; with no answer, the copy it has.
+      const now = hubParts.find(p => p.path === item.path);
+      const kept = await getPart(uid, item.path).catch(() => undefined);
+      // Hire material with no publisher permission in date is not read here either, from the Hub or from a kept copy (as the part book: MemberApp).
+      const held = today ? rightsBlock(now?.rights, today) ?? rightsBlock(kept?.rights, today) : null;
+      if (held) throw new PartRefused(`${item.piece}, ${item.label}: ${held}`);
+      if (kept && !isUpdated(kept, now?.sha256)) bytes = kept.bytes;
+      else {
+        try {
+          if (!fetchHubPart) throw new Error('no fetch');
+          bytes = await fetchHubPart({ ...item, sha256: now?.sha256 });
+          await putPart(uid, { path: item.path, label: item.label, pieceTitle: item.piece, bytes, rights: now?.rights }).catch(() => { unkept = true; });
+        } catch (err) {
+          // The Hub said no (not on the roster for it, hire material): a kept copy does not stand in for that answer.
+          if (err instanceof PartRefused) throw new PartRefused(`${item.piece}, ${item.label}: ${err.message}`);
+          if (!kept) throw new Error(`${item.piece}, ${item.label}`, { cause: err });
+          bytes = kept.bytes;
+        }
+      }
+      path = item.path;
+      part = partWords(item.piece, item.label);
+    }
+    const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
+    inBook.push({ path, sha256: await sha256Hex(bytes), pages: src.getPageCount(), part });
+  }
+  if (!inBook.length) return null;
+  return {
+    key, bytes: await book.save(), title: name, fileName, opener,
+    note: unkept ? 'Not all of it could be saved on this device, so it will need internet next time.' : undefined,
+    marks: { ownerId: owner, parts: bookSpans(inBook) },
+  };
+}
+
 export function Setlists({ owner, uid, lists, files, hubParts, today = '', muted, fileBytes, fetchHubPart, onRead, onError }: {
   owner: string; uid: string; lists: readonly Setlist[]; files: readonly LibraryFile[]; hubParts: readonly HubPart[]; muted: CSSProperties;
   /** A library piece's bytes: this device's copy, or the Hub's (and then kept). The library's own. */
@@ -65,51 +128,9 @@ export function Setlists({ owner, uid, lists, files, hubParts, today = '', muted
     onError('');
     setBuilding(l.id);
     try {
-      const [{ PDFDocument }] = await Promise.all([import('pdf-lib'), import('./PartReader')]);
-      const book = await PDFDocument.create();
-      const inBook: { path: string; sha256: string; pages: number; part: string }[] = [];
-      let unkept = false;
-      for (const item of l.items) {
-        let bytes: Uint8Array, path: string, part: string;
-        if (item.k === 'lib') {
-          const f = fileOf(item.id);
-          if (!f) continue; // deleted since: the list says so, and the book goes on without it
-          ({ bytes } = await fileBytes(f).then(r => { unkept ||= r.unkept; return r; }));
-          path = libraryPath(owner, f.id);
-          part = f.title;
-        } else {
-          // This device's copy unless the Hub has posted a newer one; with no answer, the copy it has.
-          const now = hubParts.find(p => p.path === item.path);
-          const kept = await getPart(uid, item.path).catch(() => undefined);
-          // Hire material with no publisher permission in date is not read here either, from the Hub or from a kept copy (as the part book: MemberApp).
-          const held = today ? rightsBlock(now?.rights, today) ?? rightsBlock(kept?.rights, today) : null;
-          if (held) throw new PartRefused(`${item.piece}, ${item.label}: ${held}`);
-          if (kept && !isUpdated(kept, now?.sha256)) bytes = kept.bytes;
-          else {
-            try {
-              if (!fetchHubPart) throw new Error('no fetch');
-              bytes = await fetchHubPart({ ...item, sha256: now?.sha256 });
-              await putPart(uid, { path: item.path, label: item.label, pieceTitle: item.piece, bytes, rights: now?.rights }).catch(() => { unkept = true; });
-            } catch (err) {
-              // The Hub said no (not on the roster for it, hire material): a kept copy does not stand in for that answer.
-              if (err instanceof PartRefused) throw new PartRefused(`${item.piece}, ${item.label}: ${err.message}`);
-              if (!kept) throw new Error(`${item.piece}, ${item.label}`, { cause: err });
-              bytes = kept.bytes;
-            }
-          }
-          path = item.path;
-          part = partWords(item.piece, item.label);
-        }
-        const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
-        (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
-        inBook.push({ path, sha256: await sha256Hex(bytes), pages: src.getPageCount(), part });
-      }
-      if (!inBook.length) { onError(`${l.name}: there is nothing in it to open.`); return; }
-      onRead({
-        key: `list:${l.id}`, bytes: await book.save(), title: l.name, fileName: partFileName(l.name, 'Setlist'), opener,
-        note: unkept ? 'Not all of it could be saved on this device, so it will need internet next time.' : undefined,
-        marks: { ownerId: owner, parts: bookSpans(inBook) },
-      });
+      const book = await buildBook({ owner, uid, key: `list:${l.id}`, name: l.name, fileName: partFileName(l.name, 'Setlist'), items: l.items, files, hubParts, today, fileBytes, fetchHubPart, opener });
+      if (!book) { onError(`${l.name}: there is nothing in it to open.`); return; }
+      onRead(book);
     } catch (err) {
       if (err instanceof PartRefused) { onError(`${l.name}: ${err.message}`); return; }
       const which = err instanceof Error && err.cause ? `${err.message}: ` : '';

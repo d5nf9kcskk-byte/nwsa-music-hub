@@ -52,6 +52,15 @@ export interface Stroke {
 
 /** Tunable by feel (Grant's Pencil test): widths in PDF points, ink colours. */
 export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18, tx: 12, wo: 9 };
+/** How thick a pen, highlighter or white-out line is (#reader-width): a step times WIDTH, kept on the stroke as `w`,
+ *  so every reader, the marked copy and the batch print draw it from the stroke alone. Stamps and text keep one size. */
+export const SIZES = [0.5, 1, 2] as const;
+export type LineSize = typeof SIZES[number];
+export const SIZE_NAME: Record<LineSize, string> = { 0.5: 'Thin', 1: 'Medium', 2: 'Thick' };
+export const SIZED: readonly Tool[] = ['pen', 'hi', 'wo'];
+/** The stored width for a tool at a size: 0.1pt steps, never past what `isStroke` reads (40). */
+export const widthOf = (tool: Tool, size: LineSize = 1) =>
+  SIZED.includes(tool) ? Math.min(40, Math.round(WIDTH[tool] * size * 10) / 10) : WIDTH[tool];
 /** White-out is the paper's white whatever colour is picked. */
 export const PAPER = '#ffffff';
 export const INK: Record<Color, string> = { k: '#111111', r: '#d11a2a', b: '#1d4ed8' };
@@ -124,11 +133,11 @@ export function thin(xy: readonly number[], tol: number): number[] {
 /** One stroke never takes more than this many points: thinned harder until it fits. */
 export const MAX_STROKE_POINTS = 2000;
 /** A finished stroke, ready to store. `xy` is what the pointer drew, in PDF points. */
-export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: number): Stroke {
+export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: number, size: LineSize = 1): Stroke {
   let tol = tool === 'hi' || tool === 'wo' ? 0.5 : 0.12;
   let out = thin(xy, tol);
   while (out.length / 2 > MAX_STROKE_POINTS) out = thin(xy, tol *= 2);
-  return { tool, color, w: WIDTH[tool], pts: encodePts(out), t };
+  return { tool, color, w: widthOf(tool, size), pts: encodePts(out), t };
 }
 
 /** A stamp, ready to store: one fixed size, its centre at (x, y) in PDF points. */

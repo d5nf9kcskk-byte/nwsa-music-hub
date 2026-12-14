@@ -6,8 +6,8 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  COLOR_NAME, GLYPHS, GLYPH_NAME, INK, SPILLS, WIDTH, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  placeStroke, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  COLOR_NAME, GLYPHS, GLYPH_NAME, INK, SIZED, SIZES, SIZE_NAME, SPILLS, WIDTH, widthOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  placeStroke, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type PageRef, type ReaderMarks, type LineSize, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -166,6 +166,9 @@ const firstOpen = () => { try { return !localStorage.getItem(HINT_KEY); } catch 
 /** This device has had an Apple Pencil on a part; half-page turns are on. */
 const PENCIL_KEY = 'hub.partReader.pencil';
 const HALF_KEY = 'hub.partReader.half';
+/** The line size last picked on this device (#reader-width). */
+const SIZE_KEY = 'hub.partReader.size';
+const keptSize = (): LineSize => { try { const n = Number(localStorage.getItem(SIZE_KEY)); return (SIZES as readonly number[]).includes(n) ? n as LineSize : 1; } catch { return 1; } };
 const kept = (k: string) => { try { return !!localStorage.getItem(k); } catch { return false; } };
 const keep = (k: string, on: boolean) => { try { if (on) localStorage.setItem(k, '1'); else localStorage.removeItem(k); } catch { /* private mode */ } };
 
@@ -297,6 +300,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [draw, setDraw] = useState(false);
   const [tool, setTool] = useState<Tool | 'erase'>('pen');
   const [color, setColor] = useState<Color>('k');
+  const [size, setSize] = useState<LineSize>(keptSize);
   /** The stamp in hand, and whether the tray of all eleven is open (it floats over the foot of the page). */
   const [glyph, setGlyph] = useState<Glyph>('mf');
   const [tray, setTray] = useState(false);
@@ -1076,8 +1080,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const was = g.put?.grab?.s;
     if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, 'st', was?.color ?? color, was?.w ?? WIDTH.st, putAt(g), was?.g ?? glyph, layerInk));
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
-    else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, 'wo', color, WIDTH.wo, g.xy)); } }
-    else if (tool !== 'erase' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, WIDTH[tool], g.xy, undefined, layerInk));
+    else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, 'wo', color, widthOf('wo', size), g.xy)); } }
+    else if (tool !== 'erase' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, widthOf(tool, size), g.xy, undefined, layerInk));
   };
   /** The stroke in hand is gone from the screen (kept, or dropped). */
   const clearLive = () => { wiped(liveRef.current); if (woLive.current) paintInk(); };
@@ -1138,7 +1142,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!g.put) {
       // Text: where the pointer went down, the device's own box asks for the words.
       // ponytail: window.prompt, one line; an editor on the page itself if players want to see the words land as they type.
-      const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', color, g.xy[0], g.xy[1], now) : tool !== 'erase' && tool !== 'st' ? makeStroke(tool, color, g.xy, now) : null;
+      const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', color, g.xy[0], g.xy[1], now) : tool !== 'erase' && tool !== 'st' ? makeStroke(tool, color, g.xy, now, size) : null;
       if (s) keepMark(g.on, s, now);
       return;
     }
@@ -1532,6 +1536,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               {target === 'mine' && (Object.keys(INK) as Color[]).map(c => (
                 <button key={c} type="button" aria-pressed={color === c && tool !== 'erase'} aria-label={COLOR_NAME[c]} title={COLOR_NAME[c]} onClick={() => pick(tool === 'erase' ? 'pen' : tool, c)}>
                   <span className="dir-part-reader-swatch" style={{ background: INK[c] }} />
+                </button>
+              ))}
+              {/* Line size (#reader-width): pen, highlighter and white-out. Each stroke keeps its own width. */}
+              {(SIZED as readonly string[]).includes(tool) && SIZES.map(z => (
+                <button key={z} type="button" aria-pressed={size === z} aria-label={`${SIZE_NAME[z]} line`} title={`${SIZE_NAME[z]} line`}
+                  onClick={() => { setSize(z); try { localStorage.setItem(SIZE_KEY, String(z)); } catch { /* private mode */ } }}>
+                  <span className="dir-part-reader-size" style={{ width: 6 * z + 2, height: 6 * z + 2 }} />
                 </button>
               ))}
               {/* Once a Pencil has written here, a finger turns pages; this hands the writing back to the finger. */}
