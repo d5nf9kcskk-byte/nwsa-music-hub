@@ -51,6 +51,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { MAX_PART_BYTES } from '../functions/src/memberPart.ts';
+import { heavyLine, measurePart } from '../src/director/personnel/partBudget.ts';
 import { partsForPlayer, playerSeats } from '../src/shared/memberView.ts';
 
 /** Tenant → its one Hub project. A tenant not listed has no ingest. */
@@ -150,12 +151,15 @@ async function main(argv) {
   catch (e) { fail(`no readable manifest.json in ${dir0} (${e.message})`); }
 
   const hashes = {}, sizes = {};
+  // The size budget (#part-budget): a heavy scan is said here, before it reaches a player. Never refused, never changed.
+  const heavy = [];
   for (const f of m.files ?? []) {
     const p = join(dir, basename(String(f.file)));
     if (!existsSync(p)) continue;
     const bytes = readFileSync(p);
     hashes[f.file] = createHash('sha256').update(bytes).digest('hex');
     sizes[f.file] = bytes.length;
+    if (f.role === 'part') { try { const line = heavyLine(f.file, await measurePart(bytes)); if (line) heavy.push(line); } catch { /* not a PDF pdf-lib reads: nothing to flag */ } }
   }
   const offline = refusals({ manifest: m, hashes, sizes, card: undefined, licensed });
   if (offline.length) fail(`REFUSED, nothing read online or written:\n  - ${offline.join('\n  - ')}`);
@@ -165,6 +169,7 @@ async function main(argv) {
   const { uploads, fields } = plan(m);
   console.log(`${m.composer} — ${m.title}  →  ${project} repertoire/${m.pieceId}`);
   console.log(`licence ${m.licence.status}${m.licence.credit ? ` (credit: "${m.licence.credit}")` : ''} · proof ${fields.partsProof} · ${uploads.length} file(s), every sha256 matches, every part under ${mb(MAX_PART_BYTES)}\n`);
+  if (heavy.length) console.log(`HEAVY, posted as it is (rescan it if you can):\n  - ${heavy.join('\n  - ')}\n`);
   console.log(`UPLOAD to gs://${bucketName} (no download token; staff read it, each player gets their own parts through memberPart):`);
   for (const u of uploads) console.log(`  ${u.path}`);
   console.log(`\nUPDATE repertoire/${m.pieceId} (only these fields; precondition: the card is unchanged since the read):`);

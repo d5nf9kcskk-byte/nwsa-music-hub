@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { auth } from '../firebaseAuth';
 import { useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
+import { heavyLine, measurePart } from './partBudget';
 
 /** The replacePart function refuses a file over this (functions/src/memberPart.ts MAX_PART_BYTES). */
 const MAX_BYTES = 9 * 1024 * 1024;
@@ -25,6 +26,9 @@ export function ReplacePart({ path, label }: { path: string; label: string }) {
     const user = auth?.currentUser;
     if (!projectId || !user) { setState({ note: 'Sign in again, then try.' }); return; }
     setState({ busy: true });
+    // The size budget (#part-budget): a heavy scan is said, and sent as it is.
+    let heavy = '';
+    try { heavy = heavyLine(label, await measurePart(new Uint8Array(await file.arrayBuffer()))); } catch { /* not a PDF this browser can read: the Hub's own check answers */ }
     try {
       const res = await fetch(`https://us-central1-${projectId}.cloudfunctions.net/replacePart`, {
         method: 'POST',
@@ -32,7 +36,7 @@ export function ReplacePart({ path, label }: { path: string; label: string }) {
         body: file,
       });
       const answer = await res.json().catch(() => null) as { ok?: boolean; message?: string } | null;
-      setState({ note: res.ok ? `${label} replaced. Players with a saved copy will see "Updated".` : answer?.message ?? 'That did not work. Try again in a moment.' });
+      setState({ note: res.ok ? `${label} replaced. Players with a saved copy will see "Updated".${heavy && ` ${heavy}`}` : answer?.message ?? 'That did not work. Try again in a moment.' });
     } catch {
       setState({ note: 'That did not reach the Hub. Check your connection and try again.' });
     }
