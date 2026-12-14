@@ -6,7 +6,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  COLOR_NAME, GLYPHS, GLYPH_NAME, INK, SPILLS, WIDTH, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  COLOR_NAME, GLYPHS, GLYPH_NAME, INK, SPILLS, WIDTH, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   placeStroke, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
@@ -14,6 +14,7 @@ import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs
 import type { PageOverlay } from './markedPdf';
 import { clampPace } from './practice';
 import type { ReaderTool } from './ReaderTools';
+import type { ErasedMark } from './ReaderErased';
 
 /**
  * A player's part on screen (#parts-reader, personnel orgs only). One page at
@@ -245,7 +246,7 @@ function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose:
     </div>
   );
 }
-const TOOL_LIST: [ReaderTool, string][] = [['metro', 'Metronome'], ['tuner', 'Tuner'], ['auto', 'Automatic turns']];
+const TOOL_LIST: [ReaderTool, string][] = [['metro', 'Metronome'], ['tuner', 'Tuner'], ['auto', 'Automatic turns'], ['erased', 'Erased marks']];
 /** Automatic turns: seconds a page, kept on this device (the key is ReaderTools' PACE_KEY). */
 const PACE_KEY = 'hub.partReader.pace';
 const keptPace = () => { try { return clampPace(JSON.parse(localStorage.getItem(PACE_KEY) ?? 'null')); } catch { return clampPace(null); } };
@@ -348,6 +349,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [toolTray, setToolTray] = useState(false);
   const [toolBox, setToolBox] = useState<ReaderTool | null>(null);
   const [toolsUsed, setToolsUsed] = useState(false);
+  /** Erased marks on the page in view (ReaderErased.tsx), listed while that box is open. */
+  const [erased, setErased] = useState<ErasedMark[]>([]);
   const [metroOn, setMetroOn] = useState(false);
   /** Automatic turns: seconds a page, whether they run, and how far down the page they start from. */
   const [pace, setPace] = useState(keptPace);
@@ -446,6 +449,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return () => ro.disconnect();
   }, []);
 
+  // ── Erased marks (#reader-longtail): the player's own, on the page in view, of the last 30 days ──
+  // ponytail: with two pages side by side this is the left one; a list for each if anyone asks.
+  const erasedOn = (n: number): ErasedMark[] => {
+    const ref = marks ? pageRef(marks.parts, n) : null;
+    const pages = ref && store.current.get(ref.path);
+    if (!ref || !pages) return [];
+    const b = pages.get(pageDocId(ref.page, 'b'))?.strokes;
+    return erasedStrokes(stamp(), pages.get(pageDocId(ref.page))?.strokes, b).map(([id, s]) => ({ id, s, spill: b && id in b ? 'b' : '', path: ref.path, page: ref.page }));
+  };
+
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
     if (!autoTurn.current) setAuto(false);
     const to = Math.min(Math.max(1, n), Math.max(1, pages));
@@ -453,6 +466,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (to === page) return;
     landAt.current = land;
     setPage(to);
+    if (toolBox === 'erased') setErased(erasedOn(to));
   };
   /** One turn. With half-page turns on and the whole page on screen, a turn
    *  forward first lays the top half of the next page over this one; the next
@@ -516,7 +530,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** The box shuts and Tools has the focus again (the button that had it has just gone). */
   const closeTool = () => { setToolBox(null); toolsBtn.current?.focus({ preventScroll: true }); };
-  const openTool = (t: ReaderTool) => { setToolsUsed(true); setToolBox(t); setToolTray(false); setViewTray(false); setBmTray(false); };
+  const openTool = (t: ReaderTool) => { setToolsUsed(true); setToolBox(t); setToolTray(false); setViewTray(false); setBmTray(false); if (t === 'erased') setErased(erasedOn(page)); };
 
   // ── Marks ──
   /** A page's strokes that draw, oldest first, each with the doc it lives in. */
@@ -594,6 +608,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setOlder(was => (was.length === stale.length && was.every((r, i) => r.path === stale[i].path && r.page === stale[i].page) ? was : stale));
   };
   const onInk = useEffectEvent(paintInk);
+  /** Word of the player's own marks: drawn, and the list of erased ones (if it is open) read again. */
+  const onMarks = useEffectEvent(() => { paintInk(); if (toolBox === 'erased') setErased(erasedOn(page)); });
   /** A send arrived. In concert mode the page on screen stays as it is: the next turn shows it. */
   const onLayers = useEffectEvent((path: string) => {
     if (!concert) painted.current = newest.current;
@@ -639,7 +655,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const draftKey = draft ? await markKey(draft) : '';
       if (dead) return;
       keys.current.set(path, key);
-      offs.push(watchMarks(marks.ownerId, key, pages => { changed.current++; store.current.set(path, pages); onInk(); }, () => setInkNote(NOT_LOADED)));
+      offs.push(watchMarks(marks.ownerId, key, pages => { changed.current++; store.current.set(path, pages); onMarks(); }, () => setInkNote(NOT_LOADED)));
       // The shared layers: a reader who cannot have them still has the part and their own marks.
       offs.push(watchLayers(key, docs => { changed.current++; newest.current = new Map(newest.current).set(path, docs); setLayers(newest.current); onLayers(path); }, () => {}));
       offs.push(watchPrefs(marks.ownerId, key, d => { changed.current++; setPrefs(m => new Map(m).set(path, readPrefs(d))); }));
@@ -751,6 +767,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const unerase = (ref: PageRef, list: { id: string; spill: Spill }[]): UndoStep => SPILLS
     .map(spill => ({ path: ref.path, page: ref.page, spill, patch: Object.fromEntries(list.filter(e => e.spill === spill).map(e => [e.id, { x: null }])) }))
     .filter(w => Object.keys(w.patch).length);
+  /** An erased mark comes back: its tombstone lifted, as Undo lifts one, and Undo puts it away again. */
+  const bringBack = (m: ErasedMark) => {
+    // To the page it was listed from, and only while it is still an erased mark there (another device may have brought it back).
+    const span = marks?.parts.find(p => p.path === m.path);
+    const ref: PageRef | null = span ? { path: span.path, sha256: span.sha256, page: m.page } : null;
+    if (!ref || (store.current.get(m.path)?.get(pageDocId(m.page, m.spill))?.strokes?.[m.id] as Stroke | undefined)?.x === undefined) return;
+    // The player's own marks, so their own Undo: not the stack of a layer the pen was last on.
+    if (target !== 'mine') aim('mine');
+    send(ref, m.spill, { [m.id]: { x: null } });
+    remember([{ path: ref.path, page: ref.page, spill: m.spill, patch: { [m.id]: { x: stamp() } } }]);
+  };
   /** Marks from an older copy of the part: keep them on this one, or clear the page. */
   const keepPage = (ref: PageRef) => {
     const pages = store.current.get(ref.path);
@@ -1390,7 +1417,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* The practice tools: in the Changes list's place, over the top of the page. Still there with no box open, so the metronome keeps going. */}
       {!concert && toolsUsed && (
         <Suspense fallback={null}>
-          <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn}
+          <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} erased={erased} onBring={bringBack}
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
@@ -1503,7 +1530,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             </button>
             {toolTray && (
               <span className="dir-part-reader-tray dir-part-reader-view" role="toolbar" aria-label="Tools">
-                {TOOL_LIST.map(([id, name]) => <button key={id} type="button" aria-pressed={id === 'metro' ? metroOn : id === 'auto' ? auto : undefined} onClick={() => openTool(id)}>{name}</button>)}
+                {TOOL_LIST.filter(([id]) => id !== 'erased' || (WRITES && onPart)).map(([id, name]) => <button key={id} type="button" aria-pressed={id === 'metro' ? metroOn : id === 'auto' ? auto : undefined} onClick={() => openTool(id)}>{name}</button>)}
               </span>
             )}
             {onPart && bmTray && (

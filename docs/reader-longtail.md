@@ -121,6 +121,12 @@ days); bringing one back removes the tombstone, exactly as Undo does, and is
 itself undone by Undo. The player's own marks only. Nothing new is stored
 and no rule changes. Nothing like it existed before.
 
+The newest 50 are shown (a cleared page can hold two thousand). With two
+pages side by side the list is the left page's. A mark goes back to the
+page it was listed from. A mark erased from an older copy of a part comes
+back where it was drawn, and the music under it may have moved since: the
+player sees it at once and Undo takes it away again.
+
 ### Audio with a piece
 
 A player attaches **one audio file they already have** to a piece in their

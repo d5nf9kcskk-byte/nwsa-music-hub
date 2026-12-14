@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Minus, Pause, Play, Plus, X } from 'lucide-react';
 import { A4_MAX, A4_MIN, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampBeats, clampBpm, clampPace, detectPitch, noteOf, tapTempo } from './practice';
+import ReaderErased, { type ErasedMark } from './ReaderErased';
 import './readerTools.css';
 
 /**
@@ -13,8 +14,8 @@ import './readerTools.css';
  * The metronome keeps going with its box shut (the player reads while it
  * clicks); the tuner holds the microphone only while its box is open.
  */
-export type ReaderTool = 'metro' | 'tuner' | 'auto';
-const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tuner', auto: 'Automatic turns' };
+export type ReaderTool = 'metro' | 'tuner' | 'auto' | 'erased';
+const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tuner', auto: 'Automatic turns', erased: 'Erased marks' };
 
 const METRO_KEY = 'hub.partReader.metro';
 const A4_KEY = 'hub.partReader.a4';
@@ -264,10 +265,13 @@ function Auto({ auto }: { auto: AutoTurns }) {
   );
 }
 
-export default function ReaderTools({ tool, auto, onRunning, onClose }: {
+export default function ReaderTools({ tool, auto, erased, onBring, onRunning, onClose }: {
   /** The box that is open; none, and the metronome still runs. */
   tool: ReaderTool | null;
   auto: AutoTurns;
+  /** The marks erased on the page in view that can still be brought back, and the way to bring one. */
+  erased: readonly ErasedMark[];
+  onBring: (m: ErasedMark) => void;
   /** The metronome started or stopped. */
   onRunning: (on: boolean) => void;
   onClose: () => void;
@@ -285,6 +289,7 @@ export default function ReaderTools({ tool, auto, onRunning, onClose }: {
         <Metronome shown={tool === 'metro'} onRunning={onRunning} />
         {tool === 'tuner' && <Tuner />}
         {tool === 'auto' && <Auto auto={auto} />}
+        {tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}
       </div>
     </div>
   );
