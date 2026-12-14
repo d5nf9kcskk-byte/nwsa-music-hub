@@ -39,6 +39,7 @@ export default function PlayerPrivacy() {
               <li>Your messages with the office, the requests you send us (such as time off or a part), and a record of the emails we send you.</li>
               <li>The time of each sign-in.</li>
               <li>The parts you open. They are saved on your own phone so they open with no signal. Signing out deletes them from the phone.</li>
+              <li>Each time you open a part: which part, when, and the kind of device and browser it was opened on (for example "iPad, Safari 18"), so we can help when a part will not open.</li>
               <li>The marks you write on your parts, and which part and page each one is on. They are kept with your record, not only on your phone, so they come back on any phone or tablet you sign in on. A mark you erase stays stored, hidden, for at least 30 days, so that your devices agree it is gone.</li>
               <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a same-day change to one of your calls can buzz it. Turning alerts off, or signing out on that phone, deletes it. If the phone has no signal then, it is deleted the next time the Hub opens.</li>
             </ul>
@@ -47,7 +48,7 @@ export default function PlayerPrivacy() {
             <ul>
               <li>The office staff who book and pay players. The office also keeps the roster in its own spreadsheet, which the Hub keeps up to date.</li>
               <li>You, when you sign in: your own calls, parts, contracts, payments and messages. Other players do not see your record.</li>
-              <li>Only the Hub's owner sees the list of sign-in times.</li>
+              <li>Only the Hub's owner sees the list of sign-in times and the record of parts opened.</li>
               <li>Your marks on your parts are shown only to you. The office's screens do not show them.</li>
             </ul>
 

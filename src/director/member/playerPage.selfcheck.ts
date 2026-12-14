@@ -21,7 +21,7 @@ import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
-  feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections,
+  feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, deviceWords,
 } from './playerPage';
 import { calledIds } from '../personnel/personnelOrder';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
@@ -830,11 +830,42 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
   const page = readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8');
   check(/export const homeScreenFirst = \(\): boolean => coachApplies\(\) && detectPlatform\(\) === 'ios';/.test(page), 'the Home Screen line is for an iPhone or iPad in a browser tab only');
 }
-// The part's name goes with its marks (#marks-part-name).
+// The part's name goes with its marks (#marks-part-name), and the device with a part open (#part-open-device).
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, marks\.parts\.find\(p => p\.path === ref\.path\)\?\.part\)/.test(reader)
   && /parts: wholePart\(part\.path, sha256, partWords\(pieceTitle, part\.label\)\)/.test(app)
   && /pages: src\.getPageCount\(\), part: partWords\(pieceTitle, part\.label\) \}\);/.test(app),
   'marks made in a single part or in a book are written with the part\'s name in words');
+check(/recordActivity\('part\.open', `\$\{pieceTitle\}: \$\{part\.label\} · \$\{thisDevice\(\)\}`\);/.test(app) && /recordActivity\('part\.open', `\$\{title\} · \$\{thisDevice\(\)\}`\);/.test(app)
+  && app.split("recordActivity('part.open'").length === 3,
+  'every part open is logged with the device and browser, in the log entry the Hub already keeps');
+{
+  const IPAD = 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+  const IPAD_AS_MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15';
+  const IPHONE_APP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148';
+  const IPHONE_CHROME = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/124.0.6367.111 Mobile/15E148 Safari/604.1';
+  const PIXEL = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36';
+  const TAB = 'Mozilla/5.0 (Linux; Android 13; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0.0.0 Safari/537.36';
+  const EDGE = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36 Edg/125.0.0.0';
+  const FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:126.0) Gecko/20100101 Firefox/126.0';
+  const said = [
+    [deviceWords(IPAD, 5, false), 'iPad (iPadOS 17.5), Safari 17.5'],
+    [deviceWords(IPAD_AS_MAC, 5, true), 'iPad, Safari 18.2, Home Screen app'],
+    [deviceWords(IPAD_AS_MAC, 0, false), 'Mac, Safari 18.2'],
+    [deviceWords(IPHONE_APP, 5, true), 'iPhone (iOS 18.1), Home Screen app'],
+    [deviceWords(IPHONE_CHROME, 5, false), 'iPhone (iOS 17.4), Chrome 124'],
+    [deviceWords(PIXEL, 5, false), 'Android phone (Android 14), Chrome 125'],
+    [deviceWords(TAB, 5, false), 'Android tablet (Android 13), Samsung Internet 25'],
+    [deviceWords(EDGE, 0, false), 'Windows, Edge 125'],
+    [deviceWords(FIREFOX, 0, false), 'Windows, Firefox 126'],
+    [deviceWords('', 0, false), 'Other device'],
+  ];
+  for (const [got, want] of said) check(got === want, `the device is said as "${want}" (got "${got}")`);
+  check(said.every(([got]) => got.length < 60 && !/Mozilla|AppleWebKit/.test(got)), 'the family and version only, never the whole user-agent string');
+  const privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
+  check(/<li>Each time you open a part: which part, when, and the kind of device and browser it was opened on[^<]*<\/li>/.test(privacy)
+    && /<li>Only the Hub's owner sees the list of sign-in times and the record of parts opened\.<\/li>/.test(privacy),
+    'the privacy page says a part open is recorded with the device and browser, and who sees that');
+}
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
 check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
   && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget, 'next'\)/.test(app)

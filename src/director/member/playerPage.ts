@@ -383,6 +383,31 @@ export function setCoachDismissed(on: boolean): void {
   try { if (on) localStorage.setItem(DISMISSED_KEY, '1'); else localStorage.removeItem(DISMISSED_KEY); } catch { /* private mode */ }
 }
 
+/**
+ * The device and browser a part was opened on, for the office's activity log
+ * (#part-open-device): "iPad (iPadOS 18.2), Safari 18.2, Home Screen app".
+ * The family and version only, never the whole user-agent string. An iPad
+ * that says it is a Mac is told by its touch screen (platform.ts); there the
+ * system's version is not given, and Safari's stands in for it.
+ */
+export function deviceWords(ua: string, touchPoints: number, installed: boolean): string {
+  const v = (re: RegExp) => ua.match(re)?.[1]?.replace(/_/g, '.') ?? '';
+  const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1);
+  const iphone = !ipad && /iPhone|iPod/.test(ua);
+  const android = /Android/.test(ua);
+  const device = ipad ? 'iPad' : iphone ? 'iPhone' : android ? (/Mobile/.test(ua) ? 'Android phone' : 'Android tablet')
+    : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /CrOS/.test(ua) ? 'Chromebook' : /Linux/.test(ua) ? 'Linux' : 'Other device';
+  const os = ipad || iphone ? v(/ OS (\d+_\d+)/) : android ? v(/Android (\d+(?:\.\d+)?)/) : '';
+  const named = (name: string, re: RegExp) => `${name} ${v(re)}`.trim();
+  const browser = /CriOS\//.test(ua) ? named('Chrome', /CriOS\/(\d+)/) : /FxiOS\//.test(ua) ? named('Firefox', /FxiOS\/(\d+)/)
+    : /Edg(?:iOS|A)?\//.test(ua) ? named('Edge', /Edg(?:iOS|A)?\/(\d+)/) : /SamsungBrowser\//.test(ua) ? named('Samsung Internet', /SamsungBrowser\/(\d+)/)
+      : /Firefox\//.test(ua) ? named('Firefox', /Firefox\/(\d+)/) : /Chrome\//.test(ua) ? named('Chrome', /Chrome\/(\d+)/)
+        : /Safari\//.test(ua) ? named('Safari', /Version\/(\d+(?:\.\d+)?)/) : '';
+  return [`${device}${os ? ` (${ipad ? 'iPadOS' : iphone ? 'iOS' : 'Android'} ${os})` : ''}`, browser, installed ? 'Home Screen app' : ''].filter(Boolean).join(', ');
+}
+export const thisDevice = (): string => deviceWords(navigator.userAgent, navigator.maxTouchPoints,
+  window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true);
+
 /** An iPhone or iPad in a browser tab: a tab and the Home Screen app each keep their own stored parts, so the download belongs in the app. */
 export const homeScreenFirst = (): boolean => coachApplies() && detectPlatform() === 'ios';
 

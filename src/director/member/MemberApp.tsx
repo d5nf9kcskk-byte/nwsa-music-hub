@@ -39,7 +39,7 @@ import { termsSeen } from '../../shared/contractAccept';
 import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
-  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst,
+  BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
   contractHeading, contractOrder, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
   readyFacts, setCoachDismissed, signOutQuestion, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections,
@@ -365,7 +365,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     setPartError(null);
     setOpening(`book:${c.id}`);
     const title = `${c.title || (c.type === 'Concert' ? 'Concert' : c.type || 'Concert')}: part book`;
-    if (!preview) recordActivity('part.open', title);
+    if (!preview) recordActivity('part.open', `${title} · ${thisDevice()}`);
     let unkept = false;
     try {
       const [{ PDFDocument }, { addTacetPage }] = await Promise.all([import('pdf-lib'), import('./tacetPage')]);
@@ -443,7 +443,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     // The part's name first in the reader, so a phone never cuts it off.
     const title = `${part.label}, ${pieceTitle}`;
     const fileName = partFileName(pieceTitle, part.label);
-    if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label}`);
+    // With the device and browser (#part-open-device): when a part will not open for someone, the office can see on what.
+    if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label} · ${thisDevice()}`);
     // The sha256 is the open copy's own, so marks made on a replaced copy are told apart.
     const marksOn = (sha256: string): ReaderMarks | undefined => (owner ? { ownerId: owner, parts: wholePart(part.path, sha256, partWords(pieceTitle, part.label)) } : undefined);
     try {
