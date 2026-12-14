@@ -5,7 +5,7 @@
  */
 import { makeStamp, makeStroke, markKey, type Stroke } from './markings.ts';
 import {
-  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, unseenSends } from './layers.ts';
+  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, unseenSends, withBookmark, MAX_BOOKMARKS, type Bookmark } from './layers.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -122,6 +122,14 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   const view = readPrefs({ prefs: { trim: true, wide: 'yes', zoom: 2.25, boost: true } });
   check(view.trim && !view.wide && view.zoom === 2.25 && view.boost && readPrefs({ prefs: { zoom: 9 } }).zoom === 1 && readPrefs({ prefs: { zoom: 'big' } }).zoom === 1,
     'the view settings: only a true switch is on, and a zoom outside 1 to 3 is no zoom');
+  // Bookmarks (#reader-bookmarks): one a page, in page order, named by the player.
+  const bm = withBookmark(withBookmark(withBookmark([], 7, '  Trio  '), 2, 'Letter B'), 7, 'Coda');
+  check(JSON.stringify(bm) === JSON.stringify([{ p: 2, n: 'Letter B' }, { p: 7, n: 'Coda' }]), 'a bookmark is a page and a name; a page has one, and they read in page order');
+  check(withBookmark(bm, 2).length === 1 && withBookmark(bm, 2, '   ').length === 1 && withBookmark(bm, 9).length === 2, 'with no name the page\'s bookmark comes off');
+  check(Array.from({ length: 50 }, (_, i) => i + 1).reduce((l, i) => withBookmark(l, i, `p${i}`), [] as Bookmark[]).length === MAX_BOOKMARKS, 'a part holds so many bookmarks and no more');
+  const read = readPrefs({ prefs: { bm: [{ p: 3, n: 'x'.repeat(90) }, { p: 0, n: 'no' }, { p: 2.5, n: 'no' }, { p: 4 }, 'junk', { p: 1, n: 'Top' }, { p: 3, n: 'Again' }] } }).bm;
+  check(JSON.stringify(read.map(b => b.p)) === '[1,3]' && read[1].n === 'Again' && readPrefs({ prefs: { bm: 'all' } }).bm.length === 0 && readPrefs(null).bm.length === 0,
+    'bookmarks are read through the parser: whole pages, named, the later of two on a page');
   check(unseenSends(docs, prefs).map(x => x.at).join() === `999,${MAX_SENDS + 3}`, 'Changes counts the sends newer than the last one looked at');
   check(unseenSends(docs, prefs, 'staff:u').map(x => x.at).join() === `${MAX_SENDS + 3}`, 'a writer\'s own sends are never news to them');
 }
