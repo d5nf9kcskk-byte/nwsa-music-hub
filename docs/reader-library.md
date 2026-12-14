@@ -123,7 +123,8 @@ overwrite or delete a file. It found these, each shut and proved in
   with no size. `accept` now finishes in a transaction and removes the copy
   when the record is gone.
 - An upload could carry its own download filename or a gzip marking. The
-  Storage rule refuses both, and the server never unpacks what it reads.
+  server never unpacks what it reads, and `commit` clears both (see the
+  live test below; the rule that refused them refused every upload).
 - Setlists were bounded in items but not in size or number. See Limits.
 - Offers past their time filled a recipient's thirty for good. They are
   deleted at the next send and never counted.
@@ -158,7 +159,10 @@ overwrite or delete another's files. What it found, and what was done:
   takes any of those as unset, and `commit` clears the headers, the cache
   words, the language and every custom key on the object itself (`plain`),
   as `accept` does on a copy. **The first real import on the live project
-  is the test of this; until then it is not confirmed.**
+  (2026-12-14, a staff account) was refused with 403 at this rule**, while
+  `begin` answered 200 and wrote the ticket. The two header lines are out
+  of the rule. The object is still a PDF by type, on a ticket, within its
+  size, and only its owner can get it; `commit` clears the headers.
 - One offer accepted on two devices at once left two copies (both
   counted). The finishing transaction now reads the offer, and the second
   copy is removed.

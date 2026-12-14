@@ -294,18 +294,15 @@ const sendIt = (from, fileId, email, marks) => send(adminDb, from.me, { fileId, 
 
 // ═══ What the security review of 2026-12-14 found, each shut ═══
 {
-  // No filename or encoding of the uploader's choosing rides on the object.
-  const h = await begin(adminDb, bucket, ana.me, { size: 600, title: 'Headers' });
-  await expect('an upload that names its own download filename: refused', 'deny', () => uploadBytes(at(ana, h.path), pdf(), { ...PDF, contentDisposition: 'attachment; filename="setup.exe"' }));
-  await expect('an upload marked as gzip: refused', 'deny', () => uploadBytes(at(ana, h.path), pdf(), { ...PDF, contentEncoding: 'gzip' }));
-  // What the rule does not hold (cache words, custom keys) is cleared when the piece is checked in.
+  // No filename, encoding, cache words or custom key of the uploader's choosing stays on the object:
+  // the rule does not hold them (the live store refused the app's own upload when it tried), so the check-in clears them.
   const dressed = await begin(adminDb, bucket, ana.me, { size: 600, title: 'Dressed' });
-  await uploadBytes(at(ana, dressed.path), pdf(), { ...PDF, cacheControl: 'public, max-age=99999', customMetadata: { note: 'mine' } });
-  status('a piece uploaded with cache words and a custom key is checked in', await commit(adminDb, bucket, ana.me, dressed.fileId), 200);
+  await uploadBytes(at(ana, dressed.path), pdf(), { ...PDF, contentDisposition: 'attachment; filename="setup.exe"', contentEncoding: 'gzip', cacheControl: 'public, max-age=99999', customMetadata: { note: 'mine' } });
+  status('a piece uploaded with its own filename, a gzip marking, cache words and a custom key is checked in', await commit(adminDb, bucket, ana.me, dressed.fileId), 200);
   {
     const [m] = await bucket.file(dressed.path).getMetadata();
     // Not asked here: the link token. The emulator keeps tokens apart from the metadata and never drops one (emulator/storage/metadata.js), so only the live bucket can show it cleared.
-    say(!m.metadata?.note && m.cacheControl !== 'public, max-age=99999', '...and carries neither');
+    say(!m.metadata?.note && m.cacheControl !== 'public, max-age=99999' && !/setup/.test(m.contentDisposition ?? '') && m.contentEncoding !== 'gzip', '...and carries none of them');
   }
   await remove(adminDb, bucket, ana.me, dressed.fileId);
   // A ticket past its time is not checked in, even with its bytes up.
@@ -314,6 +311,7 @@ const sendIt = (from, fileId, email, marks) => send(adminDb, from.me, { fileId, 
   status('a commit after the ticket ran out is refused', await commit(adminDb, bucket, ana.me, slow.fileId, Date.now() + PENDING_MS + 1000), 404);
   say(!(await exists(slow.path)) && !(await adminDb.doc(`library/p1/files/${slow.fileId}`).get()).exists, '...and its bytes and record are gone');
   // A delete takes the ticket first, so nothing lands behind it.
+  const h = await begin(adminDb, bucket, ana.me, { size: 600, title: 'Deleted early' });
   await remove(adminDb, bucket, ana.me, h.fileId);
   await expect('after a delete, its ticket takes no upload', 'deny', () => uploadBytes(at(ana, h.path), pdf(), PDF));
   // Bytes with no record are nobody's: the next import removes them.
