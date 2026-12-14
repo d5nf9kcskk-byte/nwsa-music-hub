@@ -155,6 +155,34 @@ WAV, 25 MB at most, checked by the server after upload. The audio is stored
 beside the piece, kept on the device like the piece, deleted with it, and
 never goes along when a piece is sent to another player.
 
+It is in the reader's Tools, as **Recording**, when the page in view is a
+piece of the player's own library. The browser's own player does play,
+pause and seek (and the lock screen's controls); the reader adds the three
+speeds. It plays on with its box shut, and stops when the reader closes or
+concert mode takes the tools away.
+
+```
+library/{owner}/files/{fileId}.audio         { state, size, type, at }   written only by memberLibrary
+members/library-audio/{owner}/{fileId}       the bytes: one a piece, named by the piece's id
+```
+
+- `memberLibrary` has three more ops: `audioBegin` (the quota is summed
+  over pieces and audio in one transaction, and a pending `audio` is the
+  ticket), `audioCommit` (the real size, and an MP3's, MP4's or WAV's own
+  first bytes) and `audioDelete`. Replacing gives the old audio's room back
+  first. Deleting the piece deletes its audio. `accept` builds the
+  recipient's record from named fields, so audio never goes along.
+- No Firestore rule changes: a client may change only a piece's title,
+  composer, tags and hire tick, so it cannot write `audio`. One Storage
+  rule is added, the same shape as the piece's: the owner gets; nobody
+  lists, changes or deletes; a create only onto the ticket, of the three
+  audio types, 25 MB at most.
+- Read-only add-on state: the recording plays and can be taken off; none
+  can be added (the function refuses, and the generated rule's create is
+  `false`). Off: no rule, no function.
+- The library screen's "used" figure does not count audio yet (its file is
+  in open pull requests); the server's refusal names the true figure.
+
 **Recording a rehearsal from the reader is left out.** A recording made in
 a rehearsal holds every other musician's playing and talk, and would put it
 on the Hub's servers without their knowledge. That is new privacy exposure

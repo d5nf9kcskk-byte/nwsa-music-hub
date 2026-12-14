@@ -559,6 +559,34 @@ const storageRoles = [
         && libraryTicket(owner, file);
       allow update, delete: if false;
     }
+    // (#reader-longtail; docs/reader-longtail.md) One audio file a piece, at
+    // members/library-audio/<owner>/<the piece's fileId>. The same shape as
+    // the piece above: its owner GETS it; nobody lists, changes or deletes
+    // it; an upload is let in only onto the ticket memberLibrary wrote on the
+    // piece's own record (its audio field, which no client writes) after it
+    // counted the same quota. An MP3, MP4 audio or WAV by type here
+    // (AUDIO_TYPES, src/shared/libraryAudio.ts); the function reads the
+    // first bytes afterwards. Proved in library-audio.emulator-check.mjs.
+    function libraryAudioTicket(owner, file) {
+      let t = firestore.get(/databases/(default)/documents/library/$(owner)/files/$(file)).data.audio;
+      return t.state == 'pending'
+        && t.uid == request.auth.uid
+        && request.time.toMillis() < t.exp
+        && request.resource.size <= t.size;
+    }
+    match /members/library-audio/{owner}/{file} {
+      allow get: if libraryOwner(owner);
+      allow list: if false;
+      allow create: if resource == null
+        && request.auth != null
+        && file.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType in ['audio/mpeg', 'audio/mp4', 'audio/wav']
+        && (request.resource.contentDisposition == null || request.resource.contentDisposition == "inline; filename*=utf-8''" + file)
+        && (request.resource.contentEncoding == null || request.resource.contentEncoding == 'identity')
+        && libraryAudioTicket(owner, file);
+      allow update, delete: if false;
+    }
 
     match /{allPaths=**}             { allow read, write: if false; }
 `, 1],
@@ -567,13 +595,18 @@ const storageRoles = [
 // its files are not served; read-only, they are read and nothing new is taken.
 const LIBRARY_UPLOAD = `      allow create: if request.auth != null
         && resource == null`;
-if (!storageRoles.at(-1)[1].includes('match /members/library/{owner}/{file}') || storageRoles.at(-1)[1].split(LIBRARY_UPLOAD).length !== 2) {
+// The audio beside a piece (#reader-longtail) is taken, and refused read-only, the same way.
+const AUDIO_UPLOAD = `      allow create: if resource == null
+        && request.auth != null`;
+if (!storageRoles.at(-1)[1].includes('match /members/library/{owner}/{file}') || storageRoles.at(-1)[1].split(LIBRARY_UPLOAD).length !== 2
+  || storageRoles.at(-1)[1].split(AUDIO_UPLOAD).length !== 2) {
   throw new Error('gate-rules (#reader-library): the library is no longer the last Storage substitution, or its upload rule moved');
 }
 if (READER === 'off') storageRoles.pop();
 else if (READER === 'read-only') {
   const [from, to, n] = storageRoles.pop();
-  storageRoles.push([from, to.replace(LIBRARY_UPLOAD, LIBRARY_UPLOAD.replace('request.auth != null', 'false // features.reader is "read-only"\n        && request.auth != null')), n]);
+  const shut = up => up.replace('request.auth != null', 'false // features.reader is "read-only"\n        && request.auth != null');
+  storageRoles.push([from, to.replace(LIBRARY_UPLOAD, shut(LIBRARY_UPLOAD)).replace(AUDIO_UPLOAD, shut(AUDIO_UPLOAD)), n]);
 }
 function aisoStorageRoles(s) {
   for (const [from, to, n] of storageRoles) {

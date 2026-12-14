@@ -70,6 +70,7 @@ import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared
 import { MAX_PART_BYTES, grantSectionWriter, principalRows, servePart } from './memberPart.ts';
 import {
   accept as libraryAccept, begin as libraryBegin, commit as libraryCommit, decline as libraryDecline, remove as libraryRemove, send as librarySend,
+  audioBegin, audioCommit, audioRemove,
   libraryStaff, rosterName, type LibraryBucket, type LibraryCaller,
 } from './memberLibrary.ts';
 import { SEND_FLOOR_MS, libraryOp } from '../../src/shared/library.ts';
@@ -490,6 +491,9 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *   send    { fileId, email, marks }                 offer it to a colleague -> { message }
  *   accept  { offerId }                              take a piece sent to me -> { fileId }
  *   decline { offerId }
+ *   audioBegin  { fileId, size, type }               may I attach this audio to my piece? -> { path }
+ *   audioCommit { fileId }                           it is uploaded: check it -> { size }
+ *   audioDelete { fileId }                           take the audio off the piece
  *
  * The bytes never pass through here: the app uploads to Storage on the
  * ticket `begin` wrote, and reads its own files back under the rules.
@@ -500,7 +504,8 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
   if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
   // The library is the reader's (#reader-addon): none without it; read-only, only deleting what is yours.
-  const may = libraryOp((ORG.features as { reader?: string }).reader, req.body?.op);
+  // Taking one's audio off a piece is a delete: allowed read-only, as deleting the piece is.
+  const may = libraryOp((ORG.features as { reader?: string }).reader, req.body?.op === 'audioDelete' ? 'delete' : req.body?.op);
   if (may === 'off') { refuse(404, 'Not available.'); return; }
   if (may === 'locked') { refuse(403, 'The reader is read-only for this orchestra. You can open and delete your pieces, not add or change them.'); return; }
   const idToken = bearer(req);
@@ -518,6 +523,9 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
       : body.op === 'send' ? await librarySend(db, caller, body)
       : body.op === 'accept' ? await libraryAccept(db, bucket, caller, body.offerId)
       : body.op === 'decline' ? await libraryDecline(db, caller, body.offerId)
+      : body.op === 'audioBegin' ? await audioBegin(db, bucket, caller, body)
+      : body.op === 'audioCommit' ? await audioCommit(db, bucket, caller, body.fileId)
+      : body.op === 'audioDelete' ? await audioRemove(db, bucket, caller, body.fileId)
       : { status: 400 as const, message: 'That did not reach the Hub correctly.' };
     // A send answers no sooner than SEND_FLOOR_MS, whoever the address is: how long it took says nothing about the roster.
     if (body.op === 'send') await new Promise(done => setTimeout(done, Math.max(0, SEND_FLOOR_MS - (Date.now() - began))));

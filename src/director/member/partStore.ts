@@ -44,11 +44,13 @@ const metaOf = ({ key, uid, path, label, pieceTitle, sha256, savedAt, rights }: 
 /** Where the Hub's parts live, and a member's own library files (#reader-library). */
 const PARTS = 'members/parts/';
 export const LIBRARY = 'members/library/';
+/** The audio a member attached to a piece of their library (#reader-longtail): kept here too, under no list. */
+const LIBRARY_AUDIO = 'members/library-audio/';
 
 /** The ONE key a stored part lives under. Refuses anything that is not a members-only part or the member's own file. */
 export function partKey(uid: string, path: string): string {
   if (!uid) throw new Error('no signed-in account');
-  if (!(path.startsWith(PARTS) || path.startsWith(LIBRARY)) || path.includes('..')) throw new Error(`not a members-only part: ${path}`);
+  if (!(path.startsWith(PARTS) || path.startsWith(LIBRARY) || path.startsWith(LIBRARY_AUDIO)) || path.includes('..')) throw new Error(`not a members-only part: ${path}`);
   return `${uid}|${path}`;
 }
 

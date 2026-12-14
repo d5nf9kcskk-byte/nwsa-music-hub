@@ -44,6 +44,8 @@ export default function PlayerPrivacy() {
               <li>The marks you write on your parts, and which part and page each one is on. They are kept with your record, not only on your phone, so they come back on any phone or tablet you sign in on. A mark you erase stays stored, hidden, for at least 30 days, so that your devices agree it is gone.</li>
               <li>The music you add to your own library, with the title, composer and tags you give it, and the setlists you make. Add only music you may keep a copy of. A piece you open is saved on your phone like a part, and signing out deletes it from the phone.</li>
               <li>If you lead page turns on a part: your name, the page you are on and when you turned to it. It is deleted when you stop leading or close the part. One left behind, by a phone that closed without a word, is offered to nobody after two hours and is deleted by a cleanup after a concert.</li>
+              <li>A recording you attach to a piece of your own library: the audio file as you added it. Add only a recording you may keep a copy of. It is saved on your phone like the piece, and signing out deletes it from the phone.</li>
+              <li>The tuner listens through your microphone only while it is open. The sound is not recorded and never leaves your phone or tablet.</li>
               <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a same-day change to one of your calls can buzz it. Turning alerts off, or signing out on that phone, deletes it. If the phone has no signal then, it is deleted the next time the Hub opens.</li>
             </ul>
 
@@ -56,6 +58,7 @@ export default function PlayerPrivacy() {
               <li>If you lead a section and send marks to it, those marks are shown, with your name and when you sent them, to everyone who can open that part. The office can remove them.</li>
               <li>If you lead page turns on a part, the other players who have been given that part, and the office staff who can open it, can see your name, the page you are on and when you turned to it. Nobody sees who follows. On a piece of your own library, only you see it.</li>
               <li>Your library is shown only to you. The office's screens do not show it. If you send a piece to another player, they get a copy with your name on it, and your marks only if you choose to send them.</li>
+              <li>A recording you attach to a piece can be played only by you. The office's screens do not show it, and it is never sent along when you send the piece to another player.</li>
             </ul>
 
             <h2 className="pub-section-title">How long we keep it</h2>
@@ -65,6 +68,7 @@ export default function PlayerPrivacy() {
               <li>When you stop playing with us, we mark you inactive. The next cleanup removes your sign-in and your sign-in times and the record of what you did in the Hub, and your roster record too unless a contract or payment of yours must still be kept for taxes.</li>
               <li>Your marks on your parts stay while you are on the roster. After your roster record is deleted they are kept for up to 400 days from the last one you wrote, in case you play with us again, and then deleted. Marks you sent to your section stay with the part.</li>
               <li>Your library stays while you are on the roster. A piece you delete is deleted at once, with your marks on it. After your roster record is deleted, what is left of your library is kept for up to 400 days from the last change you made to it, and then deleted.</li>
+              <li>A recording is deleted at once when you take it off the piece or delete the piece. Otherwise it is kept and deleted with your library.</li>
               <li>The rest stays while you are on the roster.</li>
             </ul>
 
