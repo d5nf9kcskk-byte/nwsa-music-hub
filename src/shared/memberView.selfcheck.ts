@@ -2,7 +2,7 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { contractLabel, contractNotice, contractReadyLine, memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { contractLabel, contractNotice, contractReadyLine, isStringBook, memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
 import { namesInstrument } from './instrumentName.ts';
 
 let failures = 0;
@@ -590,6 +590,46 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(JSON.stringify(ex) === '["e1"]', `only the player's own Excused marks, as event ids (got ${JSON.stringify(ex)})`);
   check(!JSON.stringify(memberView('p1', undefined, undefined, [], [], [], [], roll)).includes('Camille'), 'never who marked it');
   check(JSON.stringify(memberView('p1', undefined, undefined, [], []).excused) === '[]', 'no marks: excused from nothing');
+}
+
+// ── The concertmaster gets every string book on their calls (#concertmaster) ──
+// A standing mark on the roster row (`personnel.concertmaster`), carried to the
+// player by the person allowlist, so memberHome's page and the memberPart guard
+// read the same flag. pieceParts / partAllowed are the one answer for both.
+{
+  check(MEMBER_PERSON_KEYS.includes('concertmaster'), 'the person allowlist carries the concertmaster mark (page and guard both read it)');
+  check(memberView('p1', { name: 'B', concertmaster: true, notes: 'x' }, undefined, [], []).person?.concertmaster === true, 'memberView hands the mark through');
+  const strings = ['Violins I', 'Violin II', 'Violin 2', 'Viola', 'Violas', 'Violoncello', 'Cello', 'Celli', 'Basses', 'Double Bass', 'Contrabass', 'Cello and Bass', 'Vla.', 'Vc.', 'Cb.', 'Violin 1-2'];
+  for (const l of strings) check(isStringBook({ label: l }), `"${l}" is a string book`);
+  const notStrings = ['Score', 'Solo Violin', 'Violin I (Solo)', 'Harp', 'Bass Trombone', 'Bass Trombone (Tuba)', 'Bass Clarinet', 'Contrabassoon', 'Bass Drum', 'Flute 1', 'Horn 3-4', 'Timpani', 'Piano'];
+  for (const l of notStrings) check(!isStringBook({ label: l }), `"${l}" is no string book`);
+  check(!isStringBook({ label: 'Violins I', role: 'score' }), 'a score is nobody\'s, string label or not');
+
+  const P = (label: string, role = 'part') => ({ label, role, path: `members/parts/nyc/${label}.pdf` });
+  const piece = { id: 'nyc', memberParts: [P('Score', 'score'), P('Violins I'), P('Violins II'), P('Viola'), P('Cello'), P('Bass'), P('Flute 1'), P('Solo Violin'), P('Bass Trombone')] };
+  type View = Parameters<typeof partAllowed>[0];
+  const cm: View = { person: { section: 'Violin I', instrument: 'Violin', seat: 1, concertmaster: true }, seats: [], partChanges: [], chairs: [] };
+  const vln1: View = { ...cm, person: { section: 'Violin I', instrument: 'Violin', seat: 1 } };
+  const may = (v: View, label: string, calls = on('nyc', 'e1')) => partAllowed(v, piece, calls, `members/parts/nyc/${label}.pdf`);
+  for (const l of ['Violins I', 'Violins II', 'Viola', 'Cello', 'Bass']) check(may(cm, l), `the concertmaster's memberPart serves ${l}`);
+  for (const l of ['Score', 'Flute 1', 'Solo Violin', 'Bass Trombone']) check(!may(cm, l), `but never ${l}`);
+  check(may(vln1, 'Violins I') && !['Violins II', 'Viola', 'Cello', 'Bass'].some(l => may(vln1, l)), 'a plain Violin 1 player gets Violins I and is refused every other string book');
+  check(!may(cm, 'Viola', on('other', 'e1')) && !may(cm, 'Viola', []), 'only pieces on a call they are called to: no call, no string books');
+  check(!may(cm, 'Viola', [{ id: 'e1', type: 'Concert', status: 'Cancelled', pieceIds: ['nyc'] }]), 'a cancelled call gives the concertmaster nothing either');
+  check(may(cm, 'Cello', [{ id: 'r1', type: 'Rehearsal', pieceIds: ['nyc'] }]), 'a piece only on a rehearsal they are called to: string books too');
+  const got = pieceParts(cm, piece, on('nyc', 'e1'));
+  check(got.map(x => `${x.part.label}${x.bowing ? '*' : ''}`).join() === 'Violins I,Violins II*,Viola*,Cello*,Bass*',
+    `their own book plain, every other string book marked bowing (got ${got.map(x => `${x.part.label}${x.bowing ? '*' : ''}`).join()})`);
+  // A part change says who PLAYS a part; bowing is not playing. Their own book given away stays theirs to bow.
+  const away: View = { ...cm, partChanges: [{ eventId: 'e1', pieceId: 'nyc', label: 'Violins I', mine: false }] };
+  check(may(away, 'Violins I') && pieceParts(away, piece, on('nyc', 'e1')).find(x => x.part.label === 'Violins I')?.bowing === true,
+    'a part change that gives their Violins I to someone else leaves it theirs to bow');
+  // A seat beats bowing when two concerts answer differently: on e2 they play the Viola book.
+  const twoShows: View = { ...cm, chairs: [{ eventId: 'e2', section: 'Viola', seat: 1 }] };
+  const viola = pieceParts(twoShows, piece, on('nyc', 'e1', 'e2')).find(x => x.part.label === 'Viola');
+  check(!!viola?.seat && !viola.bowing, 'a book they play on one concert and bow on another is theirs to play');
+  check(partsForPlayer(piece.memberParts, playerSeats({ section: 'Violin I', instrument: 'Violin', seat: 1 }, [])).length === 1,
+    'partsForPlayer with no concertmaster flag is unchanged: one book');
 }
 
 if (failures) { console.error(`member view self-check: ${failures} failure(s)`); process.exit(1); }

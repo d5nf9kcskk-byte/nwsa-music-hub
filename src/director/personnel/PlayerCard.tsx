@@ -80,8 +80,9 @@ export interface PlayerCardProps {
   payments: Payment[];
   saidYes: boolean;
   sections: string[];
-  /** `assigned`: handed to them for this concert, not matched from their seat. */
-  parts: { pieceId: string; piece: string; label: string; assigned?: true }[];
+  /** `assigned`: handed to them for this concert, not matched from their seat.
+   *  `bowing`: a string book the concertmaster gets to bow (#concertmaster). */
+  parts: { pieceId: string; piece: string; label: string; assigned?: true; bowing?: true }[];
   /** This concert's program, tacet placeholders out: a piece they hold no
    *  part on is listed under their parts, and why (pieceState). */
   program: Pick<RepertoirePiece, 'id' | 'title' | 'memberParts'>[];
@@ -117,6 +118,8 @@ export interface PlayerCardProps {
   chairTaken?: (seat: number) => string | null;
   /** Mark or clear them as a section's principal on this concert. */
   onPrincipal: (section: string, on: boolean) => void;
+  /** Mark or clear them as THE concertmaster (#concertmaster): standing, one on the roster. */
+  onConcertmaster: (on: boolean) => void;
   onFee: (cents: number) => void;
   onAddToConcert: (cents: number) => void;
   onTakeOff: () => void;
@@ -205,6 +208,7 @@ export function PlayerCard(props: PlayerCardProps) {
 
         <div className="pc-pills">
           {concert && <span className={`pc-pill ${saidYes ? 'ok' : ''}`}>{saidYes ? 'Said yes' : 'Has not said yes'}</span>}
+          {person.concertmaster && <span className="pc-pill ok">Concertmaster</span>}
           {concert && props.principalOf.map(s => <span key={s} className="pc-pill ok">Principal, {s}</span>)}
           {contract && total != null && <span className={`pc-pill ${paid >= total && total > 0 ? 'ok' : ''}`}>{paid >= total && total > 0 ? 'Paid' : paid > 0 ? 'Part paid' : 'Unpaid'}</span>}
           <span className={`pc-pill ${signedIn ? 'ok' : invitable(contact) ? '' : 'warn'}`}>
@@ -231,8 +235,8 @@ export function PlayerCard(props: PlayerCardProps) {
                 {props.parts.length === 0 ? <p className="pc-note">No parts match {props.concertChair?.section ?? person.section ?? 'their section'}{props.concertSeat != null ? ` seat ${props.concertSeat}` : ''} on this concert yet. Parts come from the library; a part is theirs when its name matches their section, and for winds and brass their seat.</p>
                   : <>
                     {contract?.status === 'Draft' && <p className="pc-field-err">Their contract for this concert is a draft: they do not see these parts yet. Mark it as sent first.</p>}
-                    {props.parts.some(p => !p.assigned) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · seat ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (seat ${person.seat ?? 'none'} on the roster; a chair for this concert or a principal mark moves it)` : ''}. Change the section or seat above and this list, and their phone, change with it.</p>}
-                    <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : null}</li>)}</ul>
+                    {props.parts.some(p => !p.assigned && !p.bowing) && <p className="pc-note">Matched from <b>{props.concertChair?.section ?? person.section}{props.concertSeat != null ? ` · seat ${props.concertSeat}` : ''}</b>{props.concertSeat !== person.seat ? ` (seat ${person.seat ?? 'none'} on the roster; a chair for this concert or a principal mark moves it)` : ''}. Change the section or seat above and this list, and their phone, change with it.</p>}
+                    <ul className="pc-list">{props.parts.map((p, i) => <li key={i}><b>{p.piece}</b> · {p.label}{p.assigned ? <small> (assigned for this concert)</small> : p.bowing ? <small> (for bowing, as concertmaster)</small> : null}</li>)}</ul>
                   </>}
                 {/* The rest of the program, as their page shows it (pieceState): nothing posted yet, or nothing for their chair. */}
                 {unheld.length > 0 && <>
@@ -340,6 +344,13 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
           Principal of {s} at {concert.title || 'this concert'} (takes chair 1 for this concert)
         </label>
       ))}
+      {/* Standing, not per concert, and the office's alone (runsTheOffice), as invitations are. */}
+      {props.office && (
+        <label className="pc-check">
+          <input type="checkbox" checked={!!person.concertmaster} onChange={e => props.onConcertmaster(e.target.checked)} />
+          Concertmaster: every string part of every piece on their calls, to bow and mark. Only one player at a time.
+        </label>
+      )}
       <label className="pc-field">
         <span className="pc-field-label">On the roster as</span>
         <select className="dir-select" value={person.status} onChange={e => {

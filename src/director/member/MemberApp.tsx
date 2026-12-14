@@ -109,6 +109,10 @@ const STAGE_GUIDE_KEY = 'hub.stage.guide';
 
 const PartReader = lazy(() => import('./PartReader').catch(() => ({ default: ReaderUnavailable })));
 
+/** What I play, never the books I only bow (#concertmaster): the concert's
+ *  part book, Open my part, today's parts and the stage facts. */
+const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bowing);
+
 /** `opener`: the part's button, which takes focus back when the reader closes.
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
@@ -290,8 +294,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     const own = (seat?: { section?: string; instrument?: string }) => !seat || 'instrument' in seat;
     // `chair`: on a file printed for several chairs, the one I play ("Horn 3").
     const changes = (view?.partChanges ?? []).filter(c => c.pieceId === p.id);
+    // `bowing`: a string book the concertmaster gets to bow, not to play (#concertmaster).
     return pieceParts(view, p, on)
-      .map(({ part, seat, assigned }) => ({ ...part, assigned: !!assigned, also: own(seat) ? '' : seat?.section ?? '', chair: chairOnFile(part.label, seat, changes) }))
+      .map(({ part, seat, assigned, bowing }) => ({ ...part, assigned: !!assigned, bowing: !!bowing, also: own(seat) ? '' : seat?.section ?? '', chair: chairOnFile(part.label, seat, changes) }))
       .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
   }, [view]);
   // In concert order: the coming calls' programs, in date order, then any
@@ -312,7 +317,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     ? view?.chairs?.find(c => c.eventId === eventId)?.section || person?.section || person?.instrument || 'your section'
     : view?.seats?.find(s => s.eventId === eventId && s.principal)?.section;
 
-  const tonightParts = tonight ? myParts.filter(x => tonight.pieceIds?.includes(x.piece.id) || x.piece.eventIds?.includes(tonight.id)) : [];
+  const tonightParts = tonight ? myParts.filter(x => tonight.pieceIds?.includes(x.piece.id) || x.piece.eventIds?.includes(tonight.id))
+    .map(x => ({ ...x, parts: playing(x.parts) })).filter(x => x.parts.length) : [];
 
   // Program (Grant, 2026-12-03): each coming concert's pieces, in order. A
   // tacet placeholder is not repertoire (Grant, 2026-12-06).
@@ -326,7 +332,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const books = useMemo(() => calls.filter(e => e.type === 'Concert')
     .map(c => {
       const program = concertPieces(pieces, c);
-      return { concert: c, parts: partBookEntries(program, new Map(program.map(p => [p.id, partsOn(p, [c])]))) };
+      return { concert: c, parts: partBookEntries(program, new Map(program.map(p => [p.id, playing(partsOn(p, [c]))]))) };
     })
     .filter(b => b.parts.length), [calls, pieces, partsOn]);
 
@@ -337,7 +343,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     if (!next) return null;
     const program = concertPieces(pieces, next);
     // The same parts the card lists under it (My parts' own, across my coming calls).
-    const parts = partBookEntries(program, new Map(myParts.map(x => [x.piece.id, x.parts])));
+    const parts = partBookEntries(program, new Map(myParts.map(x => [x.piece.id, playing(x.parts)])));
     if (parts.length) return { call: next, parts };
     return books[0] ? { call: books[0].concert, parts: books[0].parts } : null;
   }, [next, pieces, myParts, books]);
@@ -585,7 +591,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     concertPieces(pieces, stage).map(p => ({
       tacet: p.tacet,
       posted: !!p.memberParts?.some(m => m.role === 'part'),
-      saved: partsOn(p, [stage]).map(x => { const k = keptByPath.get(x.path); return !!k && !isUpdated(k, x.sha256); }),
+      saved: playing(partsOn(p, [stage])).map(x => { const k = keptByPath.get(x.path); return !!k && !isUpdated(k, x.sha256); }),
     })),
   ) : [];
   const chip: React.CSSProperties = { fontSize: 'var(--m-13)', fontWeight: 800, padding: '1px 6px', borderRadius: 999, marginLeft: 6 };
@@ -632,11 +638,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   useEffect(() => { if (welcome && view) try { localStorage.setItem(WELCOMED_KEY, '1'); } catch { /* private mode */ } }, [welcome, view]);
   const base = import.meta.env.BASE_URL;
   // Each part's Saved / Updated / Assigned chips, wherever its button is.
-  const partChips = (part: { path: string; sha256?: string; assigned: boolean }, usual: boolean) => {
+  const partChips = (part: { path: string; sha256?: string; assigned: boolean; bowing: boolean }, usual: boolean) => {
     const kept = keptByPath.get(part.path);
     return (
       <>
         {part.assigned && <span style={quietChip}>Assigned for this concert</span>}
+        {part.bowing && <span style={quietChip}>For bowing</span>}
         {usual && <span style={quietChip}>Your usual part</span>}
         {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Updated</span>
           : kept ? <span style={quietChip} title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span> : null}
@@ -728,7 +735,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             {/* The orchestra's name, small, once the page knows who this is. */}
             {name ? <div className="dir-header-sub dir-member-org"><span className="dir-member-org-full">{ORG.brandName}</span><span className="dir-member-org-short">{ORG.orgShortName}</span></div> : null}
             <h1 className="dir-header-title">{name || ORG.appName}</h1>
-            <div className="dir-header-sub">{(person ? chairLine(person) : '') || ORG.orgShortName}</div>
+            <div className="dir-header-sub">{[person?.concertmaster ? 'Concertmaster' : '', person ? chairLine(person) : ''].filter(Boolean).join(' · ') || ORG.orgShortName}</div>
           </div>
         </div>
         <button className="dir-header-icon-btn dir-member-signout" onClick={leave} aria-label={preview ? 'Back to the Office' : 'Sign out'} title={preview ? 'Back to the Office' : undefined}>
@@ -978,7 +985,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                             <button className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'list', e.currentTarget); }} disabled={opening === part.path}>
                               <FileMusic size={16} aria-hidden /> {opening === part.path ? openingLabel(progress) : part.label}
                               {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
-                              {partChips(part, changed && !part.assigned && !part.also)}
+                              {partChips(part, changed && !part.assigned && !part.bowing && !part.also)}
                             </button>
                           </Fragment>
                         ))}
@@ -1040,7 +1047,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                           <div className="dir-member-row-title">{p.title}</div>
                           {p.composer && <div style={muted}>{p.composer}</div>}
                         </div>
-                        <span style={quietChip}>{PROGRAM_CHIP[pieceState(p, partsOn(p, [concert]).length)]}</span>
+                        <span style={quietChip}>{PROGRAM_CHIP[pieceState(p, playing(partsOn(p, [concert])).length)]}</span>
                       </div>
                     ))}
                   </div>

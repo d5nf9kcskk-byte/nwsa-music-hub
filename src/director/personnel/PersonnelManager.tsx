@@ -366,6 +366,14 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     }
   }
 
+  /** The concertmaster (#concertmaster): at most one on the roster. Anyone
+   *  else marked is cleared FIRST, so a failed second write leaves none
+   *  rather than two. */
+  async function setConcertmaster(id: string, on: boolean) {
+    for (const p of personnel) if (p.concertmaster && p.id !== id) await updatePersonnel(p.id, withDeletes({ concertmaster: undefined }));
+    await updatePersonnel(id, withDeletes({ concertmaster: on ? true : undefined }));
+  }
+
   /** Invite, unless a first invitation would open an empty Hub: they see no Draft. */
   function inviteOne(p: Personnel): Promise<string> {
     const hasSignIn = members.some(m => m.personnelId === p.id);
@@ -613,7 +621,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           payments={payments.filter(p => p.personnelId === open.id)}
           saidYes={saidYes.has(open.id)}
           sections={sectionNames}
-          parts={concert ? partsFor(pieces, concert, playerSeats(led.people.find(p => p.id === open.id) ?? open, led.doubles.filter(d => d.personnelId === open.id)), { holders: cdoc?.partHolders, personnelId: open.id }) : []}
+          parts={concert ? partsFor(pieces, concert, playerSeats(led.people.find(p => p.id === open.id) ?? open, led.doubles.filter(d => d.personnelId === open.id)), { holders: cdoc?.partHolders, personnelId: open.id, concertmaster: open.concertmaster === true }) : []}
           program={concert ? concertPieces(pieces, concert).filter(p => !p.tacet) : []}
           concertSeat={(led.people.find(p => p.id === open.id) ?? open).seat}
           concertChair={concertChair}
@@ -639,6 +647,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           onCartage={cents => { if (openCC) void updateContract(openCC.id, { lineItems: withCartage(openCC.lineItems, cents) }); }}
           usualFeeCents={usualFee}
           onPerson={patch => void updatePersonnel(open.id, withDeletes(patch))}
+          onConcertmaster={on => void setConcertmaster(open.id, on)}
           onSection={section => {
             // The roster seat counts the whole active section, so the roster never holds two seat 2s.
             const others = personnel.filter(p => p.id !== open.id && p.section === section && p.status !== 'Inactive');

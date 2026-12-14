@@ -2177,6 +2177,22 @@ link itself is steps 3 and 4 below; step 5 is not built.
   Pinned in `passwordSetup.selfcheck.ts` and
   `member-sign-in.emulator-proof.mjs`. Rehearsals carry no mark, so the player page reads seats from concerts
   only. The roster's own seat is never written. The sheet is not told.
+- **The concertmaster bows every string book** (#concertmaster, Grant
+  2026-12-13). `personnel.concertmaster` is STANDING (true or absent, never
+  false; rules refuse anything else), at most one, set by the office
+  (`runsTheOffice()`) on the player card's Info tab, which clears any other
+  first. Not on the contract: no pay moves. `partsForPlayer(..., concertmaster)`
+  adds every `isStringBook()` (violin, viola, cello, bass, through
+  `partIsMine`, so Bass Trombone, Bass Clarinet, Contrabassoon, Bass Drum and
+  a solo violin are not string books) of every piece on their calls, marked
+  `bowing`. `pieceParts()` carries it, so My parts, the part guard
+  (`memberPart`) and the staff card agree. A part change never takes a
+  bowing book away. Bowing books are listed with "For bowing" but stay out of
+  the concert's part book, Open my part, tonight's parts and the stage facts:
+  the player still performs from their own chair. The key is in
+  `MEMBER_PERSON_KEYS`. The sheet never names it (pinned). Pinned in
+  `memberView.selfcheck.ts`, `passwordSetup.selfcheck.ts`,
+  `personnel-rules.emulator-check.mjs` and `member-sign-in.emulator-proof.mjs`.
 - **A chair for one concert only** (#concert-chair, #320, Dec 2026).
   `concertPersonnel.chairs` (`{ personnelId, section, seat? }`) seats a
   roster player in a section and chair on that concert only; the roster's own

@@ -947,6 +947,39 @@ for (const [label, existing] of [
   for (const k of Object.keys(store)) if (k.startsWith('contracts/')) delete store[k];
   store['events/e1'] = { ...store['events/e1'], status: 'Scheduled' };
   check(await status('a', 'Flute 1') === 403 && await status('b', 'Flute 2') === 403, 'called to nothing: not even the roster seat\'s part');
+
+  // The concertmaster (#concertmaster): the roster row's standing mark, read
+  // through memberView's person allowlist, so the guard serves every string
+  // book on their calls. A plain Violin 1 player is refused all but their own.
+  const strings = ['Violins I', 'Violins II', 'Viola', 'Cello', 'Bass'];
+  store['repertoire/nyc'] = { eventIds: ['e1'], memberParts: [...strings, 'Flute 1', 'Score'].map(l => ({ label: l, role: l === 'Score' ? 'score' : 'part', path: `members/parts/nyc/${l}.pdf` })) };
+  store['personnel/cm'] = { section: 'Violin I', instrument: 'Violin', seat: 1, concertmaster: true };
+  store['personnel/v1'] = { section: 'Violin I', instrument: 'Violin', seat: 1 };
+  store['contracts/kcm'] = { personnelId: 'cm', status: 'Sent', eventIds: ['e1'] };
+  store['contracts/kv1'] = { personnelId: 'v1', status: 'Sent', eventIds: ['e1'] };
+  for (const l of strings) check(await status('cm', l, 'nyc') === 200, `memberPart serves the concertmaster ${l}`);
+  check(await status('cm', 'Flute 1', 'nyc') === 403 && await status('cm', 'Score', 'nyc') === 403, 'and never a wind book or the score');
+  check(await status('v1', 'Violins I', 'nyc') === 200 && (await Promise.all(strings.slice(1).map(l => status('v1', l, 'nyc')))).every(s => s === 403),
+    'a plain Violin 1 player: Violins I served, every other string book refused');
+  store['personnel/cm'] = { ...store['personnel/cm'], concertmaster: 'yes' };
+  check(await status('cm', 'Viola', 'nyc') === 403, 'only concertmaster: true counts (rules allow nothing else)');
+  store['personnel/cm'] = { ...store['personnel/cm'], concertmaster: true };
+  delete store['contracts/kcm'];
+  check(await status('cm', 'Viola', 'nyc') === 403, 'not called: the concertmaster gets no string book either');
+  for (const k of ['repertoire/nyc', 'personnel/cm', 'personnel/v1', 'contracts/kv1']) delete store[k];
+}
+
+// ── The sheet never writes the concertmaster mark (#concertmaster) ──
+// It is the office's, set on the player's card. The sync writes a roster row
+// with update() (or creates a new one), so a field it never names survives.
+{
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const f of ['sheetPush.ts', 'sheetAreas.ts', 'sheetPlan.ts', 'sheetTable.ts']) {
+    check(!/concertmaster/i.test(readFileSync(resolve(here, f), 'utf8')), `${f} never names the concertmaster mark`);
+  }
+  const push = readFileSync(resolve(here, 'sheetPush.ts'), 'utf8');
+  check(/batch\.update\(ref, \{ \.\.\.data, \.\.\.by \}\)/.test(push) && !/batch\.set\(db\.doc\(`personnel\//.test(push),
+    'sheetPush writes an existing roster row by update(), never a set() over it');
 }
 
 // ── Staff replace a posted part (#part-replace) ──
