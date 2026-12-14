@@ -683,7 +683,7 @@ for (const [label, existing] of [
   check(/db\.collection\('events'\)\.where\('date', '>=', today\)\.where\('date', '<=', callsUntil\(today\)\)\.get\(\)/.test(serve),
     'and the page\'s own events window (callsUntil)');
   check(/const calls = evs\.filter\(e => calledIds\(visible, e, evs\)\.has\(personnelId\) && !isOver\(e, today, now\)\);/.test(serve)
-    && /partAllowed\(view, \{ id: piece\.id, eventIds: piece\.get\('eventIds'\), memberParts: piece\.get\('memberParts'\) \}, calls, path\)/.test(serve),
+    && /const p = \{ id: piece\.id, eventIds: piece\.get\('eventIds'\) as unknown, memberParts: piece\.get\('memberParts'\) as unknown \}; if \(!partAllowed\(view, p, calls, path\)\) return \{ status: 403,/.test(serve),
     'and asks partAllowed over the services calledIds calls them to, given the events, less any the page drops as over (isOver)');
   check(/db\.getAll\(\.\.\.calls\.map\(e => db\.doc\(`concertPersonnel\/\$\{e\.id\}`\)\)\)/.test(serve) && !/collection\('concertPersonnel'\)/.test(serve),
     'and reads concertPersonnel for the called services only, never the whole collection');
@@ -864,11 +864,13 @@ for (const [label, existing] of [
     where: (f: string, op: string, v: unknown) => query(name, [...preds, d => !!ops[op] && ops[op](d[f], v)]),
   });
   const db = {
-    doc: (path: string) => ({ path, get: async () => snap(path) }),
+    // set: the record that a player's device fetched a part (#reader-layers), the one thing servePart writes.
+    doc: (path: string) => ({ path, get: async () => snap(path), set: async (d: Record<string, unknown>) => { fetched[path] = d; } }),
     // servePart reads concertPersonnel by doc (getAll), never as a collection.
     collection: (name: string) => { if (name === 'concertPersonnel') throw new Error('whole concertPersonnel read'); return query(name); },
     getAll: async (...refs: { path: string }[]) => refs.map(r => snap(r.path)),
   } as unknown as Firestore;
+  const fetched: Record<string, Record<string, unknown>> = {};
   let size = 8, downloads = 0;
   const bucket = { file: () => ({
     getMetadata: async (): Promise<[{ size?: string }]> => [Number.isNaN(size) ? {} : { size: String(size) }], // NaN: no size at all
@@ -878,6 +880,8 @@ for (const [label, existing] of [
   const status = async (who: string, label: string, piece = 'pc', today = TODAY, now = '09:00') => (await servePart(db, bucket, who, `members/parts/${piece}/${label}.pdf`, { today, now })).status;
   check(await status('a', 'Flute 2') === 200 && await status('a', 'Flute 1') === 403,
     'memberPart hands the usual chair 1, moved by a principal, the part their page lists (Flute 2) and refuses Flute 1');
+  check(Object.keys(fetched).join() === 'partFetches/a' && Object.values(fetched['partFetches/a'].parts as Record<string, { path: string }>).map(x => x.path).join() === 'members/parts/pc/Flute 2.pdf',
+    'and records, under their own id, the part it handed over and not the one it refused');
   check(await status('b', 'Flute 1') === 200 && await status('b', 'Flute 2') === 403,
     'and hands the principal Flute 1, not their usual Flute 2');
   delete store['concertPersonnel/e1'];
