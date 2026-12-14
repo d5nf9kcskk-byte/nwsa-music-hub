@@ -212,5 +212,15 @@ check(!/^\s*import /m.test(source), 'markings.ts imports nothing');
 // import cannot be dropped by the bundler, so it would change the school build.
 check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts runs nothing at import');
 
+// ── The players' privacy page says so (#player-privacy): what is kept, who sees it, how long ──
+{
+  const privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
+  check(/<li>The marks you write on your parts, and which part and page each one is on\.[^<]*come back on any phone or tablet you sign in on\.[^<]*stays stored, hidden, for at least 30 days[^<]*<\/li>/.test(privacy)
+    && /<li>Your marks on your parts are shown only to you\. The office's screens do not show them\.<\/li>/.test(privacy)
+    && /<li>Your marks on your parts stay while you are on the roster\. They are deleted when your roster record is\.<\/li>/.test(privacy),
+    'the privacy page says the Hub keeps a player\'s marks, that only they see them, and when they are deleted');
+  check(TOMBSTONE_KEEP_MS === 30 * 24 * 3600 * 1000, 'the 30 days the privacy page names is the time an erased mark is kept');
+}
+
 console.log(failures ? `markings selfcheck: ${failures} failed` : 'markings selfcheck: ok');
 process.exit(failures ? 1 : 0);
