@@ -16,6 +16,9 @@
  *                   (src/shared/memberView.ts).
  *   memberPart      one of a player's own parts, as bytes (memberPart.ts):
  *                   Storage members/parts/** is staff-only (#parts-guard).
+ *   memberLibrary   a member's own PDFs (#reader-library, memberLibrary.ts):
+ *                   the quota, the check of what was uploaded, delete, and
+ *                   a piece sent to a colleague.
  *   memberContractAccept  a player accepts their own Sent contract
  *                   (memberContractAccept.ts, #contract-accept).
  *   replacePart     an Owner or Admin replaces a posted part's PDF and its
@@ -65,6 +68,10 @@ import { callerAddress, completeSetup, requestSetup, staffSendLink, type Request
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
 import { MAX_PART_BYTES, grantSectionWriter, principalRows, servePart } from './memberPart.ts';
+import {
+  accept as libraryAccept, begin as libraryBegin, commit as libraryCommit, decline as libraryDecline, remove as libraryRemove, send as librarySend,
+  libraryStaff, rosterName, type LibraryBucket, type LibraryCaller,
+} from './memberLibrary.ts';
 import { acceptContract } from './memberContractAccept.ts';
 import { replacePart as swapPart } from './partReplace.ts';
 import { addPart } from './partAdd.ts';
@@ -445,6 +452,71 @@ export const memberPart = capped.onRequest(async (req, res) => {
     res.status(200).type('application/pdf').send(answer.bytes);
   } catch (err) {
     console.error('memberPart failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
+    refuse(500, 'That did not work on our side. Try again in a moment.');
+  }
+});
+
+/**
+ * Whose library is being asked about (#reader-library): a player (the member
+ * test every function here uses, on an active roster row), or a staff account
+ * of a role that owns a marks space. The owner id is the marks' own: the
+ * entry's `personnelId`, or `staff:<uid>`; never anything the caller sends.
+ */
+async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' | null> {
+  // A player first, through signedInMember like every member function (their sign-in leaves its receipt).
+  const member = await signedInMember(idToken);
+  if (member) {
+    // The account the entry is bound to IS this session's: both arms of the member test require it.
+    const pid = member.director.personnelId, uid = member.director.boundUid;
+    if (typeof pid !== 'string' || !pid || pid.includes('/') || pid.startsWith('staff:') || typeof uid !== 'string' || !uid) return null;
+    const row = (await getFirestore().doc(`personnel/${pid}`).get()).data();
+    return playerEnded(row) ? 'ended' : { owner: pid, uid, name: rosterName(row) };
+  }
+  const claims = await getAuth().verifyIdToken(idToken).catch(() => null);
+  const staff = claims ? await staffFromToken(claims, loadDirector).catch(() => null) : null;
+  if (!claims || !staff || !libraryStaff(staff.director)) return null;
+  const name = staff.director?.name;
+  return { owner: `staff:${claims.uid}`, uid: claims.uid, name: typeof name === 'string' && name ? name.slice(0, 100) : 'The office' };
+}
+
+/**
+ * A signed-in member's own library (#reader-library, memberLibrary.ts;
+ * docs/reader-library.md). POST JSON { op, ... }, Bearer token:
+ *
+ *   begin   { size, title, composer, tags, hire }   may I add this PDF? -> { fileId, path }
+ *   commit  { fileId }                               it is uploaded: check it -> { sha256, size }
+ *   delete  { fileId }                               the bytes, my marks on it, its record
+ *   send    { fileId, email, marks }                 offer it to a colleague -> { message }
+ *   accept  { offerId }                              take a piece sent to me -> { fileId }
+ *   decline { offerId }
+ *
+ * The bytes never pass through here: the app uploads to Storage on the
+ * ticket `begin` wrote, and reads its own files back under the rules.
+ */
+export const memberLibrary = capped.onRequest(async (req, res) => {
+  if (cors(req, res, 'Content-Type, Authorization')) return;
+  const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
+  if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
+  if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
+  const idToken = bearer(req);
+  if (!idToken) { refuse(401, SIGNED_OUT); return; }
+  try {
+    const caller = await libraryCaller(idToken);
+    if (caller === 'ended') { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
+    if (!caller) { refuse(401, SIGNED_OUT); return; }
+    const db = getFirestore(), bucket = getStorage().bucket() as unknown as LibraryBucket;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const answer = body.op === 'begin' ? await libraryBegin(db, bucket, caller, body)
+      : body.op === 'commit' ? await libraryCommit(db, bucket, caller, body.fileId)
+      : body.op === 'delete' ? await libraryRemove(db, bucket, caller, body.fileId)
+      : body.op === 'send' ? await librarySend(db, caller, body)
+      : body.op === 'accept' ? await libraryAccept(db, bucket, caller, body.offerId)
+      : body.op === 'decline' ? await libraryDecline(db, caller, body.offerId)
+      : { status: 400 as const, message: 'That did not reach the Hub correctly.' };
+    if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
+    res.status(200).json({ ...answer, ok: true });
+  } catch (err) {
+    console.error('memberLibrary failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
     refuse(500, 'That did not work on our side. Try again in a moment.');
   }
 });

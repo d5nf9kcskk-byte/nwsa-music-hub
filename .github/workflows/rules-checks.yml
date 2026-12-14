@@ -84,6 +84,10 @@ on:
       - 'functions/src/partAdd.ts'
       - 'functions/src/partReplace.ts'
       - 'src/shared/partRights.ts'
+      - 'functions/src/memberLibrary.ts'
+      - 'functions/src/personnelIndex.ts'
+      - 'src/shared/library.ts'
+      - 'scripts/library.emulator-check.mjs'
       - 'src/shared/memberView.ts'
       - 'functions/src/passwordSetup*.ts'
       - '.github/workflows/rules-checks.yml'
@@ -285,6 +289,18 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore
           --project demo-reader-addon
           "node scripts/reader-addon.emulator-check.mjs"
+
+      # A member's own library (#reader-library), on AISO's GENERATED rules
+      # with the server's own code and the app's own uploads: only the owner
+      # reaches a file by any path; over-size, over-quota, an expired ticket
+      # and a file that is not a PDF fail; a sent piece counts only once it
+      # is accepted.
+      - name: Prove a member's library is theirs alone, and capped
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore,storage
+          --project demo-library
+          "node scripts/library.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

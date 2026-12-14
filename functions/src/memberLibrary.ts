@@ -1,0 +1,301 @@
+/**
+ * A member's own library (#reader-library, personnel orgs;
+ * docs/reader-library.md): the server's half. The `memberLibrary` function
+ * (personnelIndex.ts) finds out who is asking, then calls one of these.
+ *
+ * Why a server at all: a Storage rule may read two Firestore documents and
+ * telling an active player takes both, so no rule can count a quota. So the
+ * bytes go straight to Storage, but only onto a ticket this file wrote
+ * (`begin`: a `pending` file doc, after the quota was summed in a
+ * transaction), and they count as the member's file only once this file has
+ * looked at them (`commit`: real size, a PDF's first bytes, its sha256).
+ * Delete, and a piece sent to a colleague, are here too, because they touch
+ * bytes and another member's space, which no client may.
+ *
+ * Plain values only in what is written (no FieldValue, Timestamp or
+ * FieldPath): the rules proof hands in a `db` from another copy of the Admin
+ * SDK (the same care as grantSectionWriter in memberPart.ts).
+ */
+import { createHash, randomInt } from 'node:crypto';
+import type { Firestore, DocumentData } from 'firebase-admin/firestore';
+import {
+  FILE_ID, MAX_FILES, MAX_FILE_BYTES, MAX_WAITING, OFFER_MS, PENDING_MS, QUOTA_BYTES, SENDS_A_DAY, cleanMeta, libraryPath, mb, sendable,
+} from '../../src/shared/library.ts';
+import { isStroke } from '../../src/director/member/markings.ts';
+import { partKey } from './memberPart.ts';
+import { isMemberEntry, playerEnded } from './memberToken.ts';
+import { displayName } from '../../src/shared/personName.ts';
+
+/** Who is asking: their library's owner id (a roster id, or `staff:<uid>`), their account, and the name a colleague is shown. */
+export interface LibraryCaller { owner: string; uid: string; name: string }
+
+type LibFile = {
+  exists(): Promise<[boolean]>;
+  getMetadata(): Promise<[{ size?: string | number }, ...unknown[]]>;
+  download(): Promise<[Buffer]>;
+  delete(opts?: { ignoreNotFound?: boolean }): Promise<unknown>;
+  copy(dest: string): Promise<unknown>;
+  setMetadata(meta: Record<string, unknown>): Promise<unknown>;
+};
+export type LibraryBucket = { file(path: string): LibFile };
+
+export type Refusal = { status: 400 | 403 | 404 | 409 | 410 | 413 | 415 | 429; message: string };
+type Ok<T> = { status: 200 } & T;
+const no = (status: Refusal['status'], message: string): Refusal => ({ status, message });
+
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const newId = () => Array.from({ length: 20 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
+const filesOf = (db: Firestore, owner: string) => db.collection(`library/${owner}/files`);
+const WHICH = 'Which piece?';
+
+/** No link to a library file may exist: drop the download token Firebase's own upload leaves on the object. Best effort. */
+const untoken = (f: LibFile) => f.setMetadata({ metadata: { firebaseStorageDownloadTokens: null } }).catch(() => { /* the rules still guard the object */ });
+
+/**
+ * A place in the member's library, taken inside one transaction: every file
+ * doc of theirs is read (ready, pending and copying all count), and the new
+ * doc is written only if the count and the bytes still fit. The owner doc is
+ * read and written too, so two of these at once cannot both fit the last
+ * megabyte.
+ */
+async function reserve(db: Firestore, caller: LibraryCaller, size: number, doc: DocumentData, now: number): Promise<Refusal | { fileId: string }> {
+  const fileId = newId();
+  const ownerRef = db.doc(`library/${caller.owner}`);
+  return db.runTransaction(async tx => {
+    const [own, files] = await Promise.all([tx.get(ownerRef), tx.get(filesOf(db, caller.owner))]);
+    const raised = own.get('quota') as unknown;
+    const quota = typeof raised === 'number' && raised > 0 ? raised : QUOTA_BYTES;
+    const used = files.docs.reduce((n, d) => n + (Number(d.get('size')) || 0), 0);
+    if (files.size >= MAX_FILES) return no(409, `Your library holds ${MAX_FILES} pieces, which is all it can. Delete one first.`);
+    if (used + size > quota) return no(413, `Your library is full: ${mb(used)} of ${mb(quota)} used, and this piece is ${mb(size)}. Delete something first.`);
+    tx.set(ownerRef, { at: now }, { merge: true });
+    tx.set(filesOf(db, caller.owner).doc(fileId), { ...doc, uid: caller.uid, size, at: now, exp: now + PENDING_MS });
+    return { fileId };
+  });
+}
+
+/** Uploads let in and never finished, and copies that failed: past their time, the bytes and the doc go, and the room comes back. */
+async function sweep(db: Firestore, bucket: LibraryBucket, owner: string, now: number): Promise<void> {
+  const stale = await filesOf(db, owner).where('exp', '<', now).get();
+  for (const d of stale.docs) {
+    if (d.get('state') === 'ready') continue;
+    await bucket.file(libraryPath(owner, d.id)).delete({ ignoreNotFound: true });
+    await d.ref.delete();
+  }
+}
+
+/** Step 1 of an import: may this member add a PDF of this size? Yes: a ticket the Storage rule will read. */
+export async function begin(
+  db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, body: { size?: unknown; title?: unknown; composer?: unknown; tags?: unknown; hire?: unknown }, now = Date.now(),
+): Promise<Refusal | Ok<{ fileId: string; path: string }>> {
+  const meta = cleanMeta(body);
+  if (!meta) return no(400, 'Give the piece a title.');
+  const size = body.size;
+  if (typeof size !== 'number' || !Number.isInteger(size) || size <= 0) return no(400, 'That file is empty.');
+  if (size > MAX_FILE_BYTES) return no(413, `That file is ${mb(size)}. One piece can be ${mb(MAX_FILE_BYTES)} at most.`);
+  await sweep(db, bucket, caller.owner, now);
+  const got = await reserve(db, caller, size, { ...meta, state: 'pending' }, now);
+  if ('status' in got) return got;
+  return { status: 200, fileId: got.fileId, path: libraryPath(caller.owner, got.fileId) };
+}
+
+/** Bytes that are not a member's piece after all: gone, with their doc. */
+async function discard(file: LibFile, ref: { delete(): Promise<unknown> }): Promise<void> {
+  await file.delete({ ignoreNotFound: true });
+  await ref.delete();
+}
+
+/**
+ * Step 3: the bytes are up; look at them. The real size against the ticket
+ * and the limit, a PDF's own first bytes (the type a browser names is only a
+ * word), and the sha256 the reader checks a kept copy against. Anything
+ * wrong and the object and the doc are deleted.
+ */
+export async function commit(
+  db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, fileId: unknown,
+): Promise<Refusal | Ok<{ sha256: string; size: number }>> {
+  if (typeof fileId !== 'string' || !FILE_ID.test(fileId)) return no(400, WHICH);
+  const ref = filesOf(db, caller.owner).doc(fileId);
+  const snap = await ref.get();
+  if (!snap.exists) return no(404, 'That upload ran out of time. Add the piece again.');
+  if (snap.get('state') === 'ready') return { status: 200, sha256: String(snap.get('sha256') ?? ''), size: Number(snap.get('size')) || 0 };
+  if (snap.get('state') !== 'pending') return no(409, 'That piece is still arriving.');
+  const file = bucket.file(libraryPath(caller.owner, fileId));
+  if (!(await file.exists())[0]) return no(409, 'The upload did not finish. Try again.');
+  const [meta] = await file.getMetadata();
+  const size = Number(meta.size);
+  if (!Number.isFinite(size) || size <= 0 || size > MAX_FILE_BYTES || size > Number(snap.get('size'))) {
+    await discard(file, ref);
+    return no(413, `That file is larger than it said. One piece can be ${mb(MAX_FILE_BYTES)} at most.`);
+  }
+  const [bytes] = await file.download();
+  // A PDF starts "%PDF-" (readers allow a little junk before it; this allows none past the first kilobyte).
+  if (bytes.length !== size || !bytes.subarray(0, 1024).includes('%PDF-')) {
+    await discard(file, ref);
+    return no(415, 'That file is not a PDF, so it was not added.');
+  }
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  await untoken(file);
+  const done = await db.runTransaction(async tx => {
+    const cur = await tx.get(ref);
+    if (!cur.exists) return false;
+    const { exp: _exp, ...rest } = cur.data() ?? {};
+    tx.set(ref, { ...rest, state: 'ready', size, sha256 });
+    return true;
+  });
+  if (!done) { await file.delete({ ignoreNotFound: true }); return no(404, 'That upload ran out of time. Add the piece again.'); }
+  return { status: 200, sha256, size };
+}
+
+/** The member's marks and settings for one path (`markings/{owner}/parts/{key}` and its pages). */
+const marksRef = (db: Firestore, owner: string, path: string) => db.doc(`markings/${owner}/parts/${partKey(path)}`);
+
+/** Delete one piece: its bytes, the member's marks and settings on it, then its doc. The screen asked first. */
+export async function remove(db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, fileId: unknown): Promise<Refusal | Ok<object>> {
+  if (typeof fileId !== 'string' || !FILE_ID.test(fileId)) return no(400, WHICH);
+  const path = libraryPath(caller.owner, fileId);
+  await bucket.file(path).delete({ ignoreNotFound: true });
+  await db.recursiveDelete(marksRef(db, caller.owner, path));
+  await filesOf(db, caller.owner).doc(fileId).delete();
+  return { status: 200 };
+}
+
+/** What every send answers, whether or not the address is a player's: the roster is not the sender's to learn. */
+export const SENT_WORDS = 'If that address is on the roster, they will see it in their library.';
+
+/** Is this sha256 a part the Hub posts? Such a file is the orchestra's to hand out, not a member's to send. */
+async function isHubPart(db: Firestore, sha256: string): Promise<boolean> {
+  // ponytail: every piece is read (a season is a few hundred cards); keep a sha256 index if sends ever get frequent.
+  const pieces = await db.collection('repertoire').select('memberParts').get();
+  return pieces.docs.some(d => (Array.isArray(d.get('memberParts')) ? d.get('memberParts') as { sha256?: unknown }[] : [])
+    .some(m => typeof m?.sha256 === 'string' && m.sha256.toLowerCase() === sha256));
+}
+
+/**
+ * Offer one of the caller's own pieces to a colleague, by their Hub email.
+ * Refused aloud: a piece that arrived by a send, hire or rental music, a part
+ * the Hub posts, and more than SENDS_A_DAY in a day. Everything about the
+ * recipient is silent: not a player, archived, themself, or already holding
+ * MAX_WAITING offers all get the same answer as a send that landed.
+ * Nothing is copied here; the recipient's quota is asked only when they accept.
+ */
+export async function send(
+  db: Firestore, caller: LibraryCaller, body: { fileId?: unknown; email?: unknown; marks?: unknown }, now = Date.now(),
+): Promise<Refusal | Ok<{ message: string }>> {
+  const { fileId, email } = body;
+  if (typeof fileId !== 'string' || !FILE_ID.test(fileId)) return no(400, WHICH);
+  if (typeof email !== 'string' || email.length > 320 || !/^[^\s@/]+@[^\s@/]+$/.test(email.trim())) return no(400, 'Type the email they use for the Hub.');
+  const snap = await filesOf(db, caller.owner).doc(fileId).get();
+  const f = snap.data();
+  if (!f || f.state !== 'ready') return no(404, 'That piece is not in your library.');
+  if (f.from) return no(403, 'A piece someone sent you cannot be sent on. Ask them to send it.');
+  if (f.hire === true) return no(403, 'This piece is marked as hire or rental music, so it cannot be sent.');
+  if (!sendable(f as { state: string })) return no(403, 'That piece cannot be sent.');
+  if (typeof f.sha256 === 'string' && await isHubPart(db, f.sha256)) return no(403, 'That is a part the Hub hands out, so it cannot be sent this way.');
+  // The day's count first, so a guess at an address costs a send whether or not it lands.
+  const day = new Date(now).toISOString().slice(0, 10);
+  const ownerRef = db.doc(`library/${caller.owner}`);
+  const within = await db.runTransaction(async tx => {
+    const own = await tx.get(ownerRef);
+    const count = own.get('sentDay') === day ? Number(own.get('sentCount')) || 0 : 0;
+    if (count >= SENDS_A_DAY) return false;
+    tx.set(ownerRef, { sentDay: day, sentCount: count + 1 }, { merge: true });
+    return true;
+  });
+  if (!within) return no(429, `You have sent ${SENDS_A_DAY} pieces today, which is the most in a day. Try again tomorrow.`);
+  const answer = { status: 200 as const, message: SENT_WORDS };
+  const entry = (await db.doc(`directors/${email.trim().toLowerCase()}`).get()).data();
+  const to = isMemberEntry(entry) && typeof entry.personnelId === 'string' ? entry.personnelId : '';
+  if (!to || to.includes('/') || to.startsWith('staff:') || to === caller.owner) return answer;
+  if (playerEnded((await db.doc(`personnel/${to}`).get()).data())) return answer;
+  const offers = db.collection(`library/${to}/offers`);
+  if ((await offers.count().get()).data().count >= MAX_WAITING) return answer;
+  await offers.doc(newId()).set({
+    from: caller.owner, fromName: caller.name.slice(0, 100), fileId, title: f.title, composer: f.composer ?? '',
+    size: Number(f.size) || 0, marks: body.marks === true, at: now, exp: now + OFFER_MS,
+  });
+  return answer;
+}
+
+const GONE = 'That piece is no longer there to take.';
+
+/**
+ * The sender's marks, made the recipient's own. Each stroke is rebuilt from
+ * the fields the reader knows and given a new id here: a map key another
+ * account chose (`constructor`, `toString`) latches the Firestore SDK of
+ * whoever listens to the doc (security review of the shared layers,
+ * 2026-12-13), and the recipient listens to these.
+ */
+function ownStrokes(strokes: unknown): Record<string, DocumentData> {
+  const out: Record<string, DocumentData> = {};
+  for (const s of Object.values((strokes && typeof strokes === 'object' ? strokes : {}) as Record<string, unknown>)) {
+    if (!isStroke(s) || s.x !== undefined) continue;
+    out[newId()] = {
+      tool: s.tool, color: s.color, w: s.w, pts: s.pts, t: s.t,
+      ...(s.tool === 'st' ? { g: s.g } : {}), ...(s.tool === 'tx' ? { s: s.s } : {}),
+    };
+  }
+  return out;
+}
+
+/**
+ * Take a piece a colleague sent. Only now is it copied, and only if it fits
+ * the recipient's own library (reserve). The sender may have deleted it, or
+ * marked it hire, since: then there is nothing to take. Marks come only if
+ * the sender ticked so.
+ */
+export async function accept(
+  db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, offerId: unknown, now = Date.now(),
+): Promise<Refusal | Ok<{ fileId: string }>> {
+  if (typeof offerId !== 'string' || !FILE_ID.test(offerId)) return no(400, WHICH);
+  const offerRef = db.doc(`library/${caller.owner}/offers/${offerId}`);
+  const offer = (await offerRef.get()).data();
+  if (!offer) return no(404, GONE);
+  const from = String(offer.from ?? ''), srcId = String(offer.fileId ?? '');
+  const src = FILE_ID.test(srcId) && from && !from.includes('/') ? (await filesOf(db, from).doc(srcId).get()).data() : undefined;
+  if (Number(offer.exp) < now || !src || !sendable(src as { state: string })) { await offerRef.delete(); return no(410, GONE); }
+  const srcPath = libraryPath(from, srcId);
+  const size = Number(src.size) || 0;
+  await sweep(db, bucket, caller.owner, now);
+  const got = await reserve(db, caller, size, {
+    state: 'copying', title: src.title, composer: src.composer ?? '', tags: [], hire: false, from: { name: String(offer.fromName ?? '').slice(0, 100) },
+  }, now);
+  if ('status' in got) return got;
+  const dstPath = libraryPath(caller.owner, got.fileId);
+  const dstRef = filesOf(db, caller.owner).doc(got.fileId);
+  try {
+    await bucket.file(srcPath).copy(dstPath);
+    await untoken(bucket.file(dstPath));
+    if (offer.marks === true) {
+      const pages = await marksRef(db, from, srcPath).collection('pages').get();
+      for (const p of pages.docs) {
+        const strokes = ownStrokes(p.get('strokes'));
+        if (!/^[1-9][0-9]{0,3}b?$/.test(p.id) || !Object.keys(strokes).length) continue;
+        await marksRef(db, caller.owner, dstPath).collection('pages').doc(p.id).set({ sha256: String(src.sha256 ?? ''), strokes, path: dstPath });
+      }
+    }
+  } catch {
+    await discard(bucket.file(dstPath), dstRef);
+    return no(410, GONE);
+  }
+  const { exp: _exp, ...rest } = (await dstRef.get()).data() ?? {};
+  await dstRef.set({ ...rest, state: 'ready', sha256: String(src.sha256 ?? '') });
+  await offerRef.delete();
+  return { status: 200, fileId: got.fileId };
+}
+
+/** "No thanks": the offer goes; nothing was ever copied. */
+export async function decline(db: Firestore, caller: LibraryCaller, offerId: unknown): Promise<Refusal | Ok<object>> {
+  if (typeof offerId !== 'string' || !FILE_ID.test(offerId)) return no(400, WHICH);
+  await db.doc(`library/${caller.owner}/offers/${offerId}`).delete();
+  return { status: 200 };
+}
+
+/** A staff account with a library: the roles that own a marks space (markOwner in scripts/gate-rules.mjs). */
+export const libraryStaff = (d: Record<string, unknown> | undefined): boolean => {
+  const roles = !d ? [] : Array.isArray(d.roles) ? d.roles as unknown[] : [d.role ?? 'director'];
+  return roles.some(r => r === 'owner' || r === 'director' || r === 'personnel' || r === 'librarian');
+};
+
+/** The name a colleague is shown for a player: the roster's, as the section layer's log shows it. */
+export const rosterName = (row: Record<string, unknown> | undefined) => displayName(typeof row?.name === 'string' ? row.name : '').slice(0, 100);

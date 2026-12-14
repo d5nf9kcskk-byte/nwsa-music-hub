@@ -324,6 +324,51 @@ const firestoreRoles = [
 
     match /{document=**}         { allow read, write: if false; }
 `, 1],
+  // 11. a member's own library (#reader-library; docs/reader-library.md).
+  //     AISO only: the school's rules refuse the path through the catch-all.
+  //     Proved in library.emulator-check.mjs.
+  [`    match /{document=**}         { allow read, write: if false; }
+`, `    // AISO only (#reader-library; added by scripts/gate-rules.mjs): a member's
+    // own PDFs, setlists, and pieces a colleague has offered them. The owner
+    // is the marks' own (markOwner): a player's roster id, or staff:<uid>.
+    // Only the memberLibrary function makes or removes a file's record (it
+    // holds the quota, and the Storage rule reads this record as the ticket
+    // for an upload), so a client may change only what a member types: the
+    // title, composer, tags and the hire tick of a file that is ready.
+    // Setlists are the owner's own to write. Offers are written by the
+    // server (a piece sent by another member) and only read here.
+    match /library/{owner} {
+      allow read: if markOwner(owner);
+      allow write: if false;
+      match /files/{file} {
+        allow read: if markOwner(owner);
+        allow update: if markOwner(owner)
+          && resource.data.state == 'ready'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'composer', 'tags', 'hire'])
+          && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
+          && request.resource.data.composer is string && request.resource.data.composer.size() <= 120
+          && request.resource.data.tags is list && request.resource.data.tags.size() <= 10
+          && request.resource.data.tags.join('').size() <= 300
+          && request.resource.data.hire is bool;
+        allow create, delete: if false;
+      }
+      match /setlists/{id} {
+        allow read, delete: if markOwner(owner);
+        allow create, update: if markOwner(owner)
+          && id.matches('^[A-Za-z0-9]{20}$')
+          && request.resource.data.keys().hasOnly(['name', 'items', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+          && request.resource.data.items is list && request.resource.data.items.size() <= 100
+          && request.resource.data.at is number;
+      }
+      match /offers/{id} {
+        allow read: if markOwner(owner);
+        allow write: if false;
+      }
+    }
+
+    match /{document=**}         { allow read, write: if false; }
+`, 1],
 ];
 // The reader's block (substitution 10) by the org's reader state (#reader-addon).
 const READER_FROM = firestoreRoles.at(-1)[0];
@@ -402,6 +447,56 @@ const storageRoles = [
    `      // AISO (#members-gate; added by scripts/gate-rules.mjs): no uploads here.
       allow create: if false
         && firestore.exists(/databases/(default)/documents/assignments/$(assignmentId))`, 2],
+  // (#reader-library; docs/reader-library.md) A member's own PDFs. AISO only:
+  // the school's rules refuse the path through the catch-all.
+  [`    match /{allPaths=**}             { allow read, write: if false; }
+`, `    // AISO only (#reader-library; added by scripts/gate-rules.mjs): a member's
+    // own PDFs, at members/library/<owner>/<fileId>. The owner is the marks'
+    // own: a player's roster id (their entry names it, and they are active:
+    // the two documents a rule here may read), or staff:<uid> for an Owner,
+    // Admin, Personnel or Librarian account. The owner GETS their own file;
+    // nobody lists, changes or deletes one (the memberLibrary function
+    // deletes). An upload is let in only onto a ticket that function wrote
+    // after it counted the member's quota: the file's own record, still
+    // pending, naming this account, not yet expired, for no more bytes than
+    // it says. The record's id is the object's name, so this is the one
+    // document the create reads. 25 MB (MAX_FILE_BYTES, src/shared/library.ts)
+    // and a PDF by type here; the function reads the first bytes afterwards.
+    // Proved in library.emulator-check.mjs.
+    function libraryStaff() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && firestore.exists(/databases/(default)/documents/directors/$(request.auth.token.email))
+        && honouredSignIn()
+        && (hasRole('owner') || hasRole('director') || hasRole('personnel') || hasRole('librarian'));
+    }
+    function libraryOwner(owner) {
+      return (isMember() && !owner.matches('^staff:.*') && directorDoc().get('personnelId', '') == owner)
+        || (request.auth != null && owner == 'staff:' + request.auth.uid && libraryStaff());
+    }
+    function libraryTicket(owner, file) {
+      let t = firestore.get(/databases/(default)/documents/library/$(owner)/files/$(file)).data;
+      return t.state == 'pending'
+        && t.uid == request.auth.uid
+        && request.time.toMillis() < t.exp
+        && request.resource.size <= t.size;
+    }
+    match /members/library/{owner}/{file} {
+      allow get: if libraryOwner(owner);
+      allow list: if false;
+      // resource == null: an upload over an object that is there is also a
+      // "create" to the emulator, and must be refused everywhere.
+      allow create: if request.auth != null
+        && resource == null
+        && file.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.size <= 25 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf'
+        && libraryTicket(owner, file);
+      allow update, delete: if false;
+    }
+
+    match /{allPaths=**}             { allow read, write: if false; }
+`, 1],
 ];
 function aisoStorageRoles(s) {
   for (const [from, to, n] of storageRoles) {
