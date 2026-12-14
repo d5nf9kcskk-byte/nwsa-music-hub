@@ -1,0 +1,266 @@
+import { useEffect, useRef, useState } from 'react';
+import { Minus, Pause, Play, Plus, X } from 'lucide-react';
+import { A4_MAX, A4_MIN, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampBeats, clampBpm, clampPace, detectPitch, noteOf, tapTempo } from './practice';
+import './readerTools.css';
+
+/**
+ * The reader's practice tools (#reader-longtail, docs/reader-longtail.md):
+ * a metronome, a tuner, and the controls for automatic page turns. Loaded
+ * only when a player opens Tools in the reader, and taken away whole in
+ * concert mode. Nothing here is told to the Hub: the tempo, the A and the
+ * pace are kept on this device.
+ *
+ * The metronome keeps going with its box shut (the player reads while it
+ * clicks); the tuner holds the microphone only while its box is open.
+ */
+export type ReaderTool = 'metro' | 'tuner' | 'auto';
+const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tuner', auto: 'Automatic turns' };
+
+const METRO_KEY = 'hub.partReader.metro';
+const A4_KEY = 'hub.partReader.a4';
+const keptNumber = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
+const keepNumber = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+
+type Ctx = AudioContext;
+const newAudio = (): Ctx | null => {
+  const A = window.AudioContext ?? (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!A) return null;
+  // An iPhone with its ring switch off plays nothing from a web page unless the page says it is playing music.
+  try { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s) s.type = 'playback'; } catch { /* older Safari */ }
+  try { return new A(); } catch { return null; }
+};
+/** How far ahead clicks are put on the audio clock, and how often more are added. */
+const AHEAD_S = 0.2;
+const EVERY_MS = 25;
+function click(ctx: Ctx, at: number, first: boolean) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.value = first ? 1568 : 1047;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(first ? 0.9 : 0.6, at + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
+  o.connect(g).connect(ctx.destination);
+  o.start(at);
+  o.stop(at + 0.06);
+}
+
+const NO_SOUND = 'This device will not let the Hub make a sound.';
+
+function Stepper({ label, value, min, max, step = 1, big, onChange }: { label: string; value: number; min: number; max: number; step?: number; big?: number; onChange: (n: number) => void }) {
+  return (
+    <div className="dir-reader-tool-row" role="group" aria-label={label}>
+      {big && <button type="button" onClick={() => onChange(value - big)} disabled={value <= min} aria-label={`${label}: ${big} less`}>−{big}</button>}
+      <button type="button" onClick={() => onChange(value - step)} disabled={value <= min} aria-label={`${label}: less`}><Minus size={20} aria-hidden /></button>
+      <output className="dir-reader-tool-big" aria-live="off">{value}</output>
+      <button type="button" onClick={() => onChange(value + step)} disabled={value >= max} aria-label={`${label}: more`}><Plus size={20} aria-hidden /></button>
+      {big && <button type="button" onClick={() => onChange(value + big)} disabled={value >= max} aria-label={`${label}: ${big} more`}>+{big}</button>}
+    </div>
+  );
+}
+
+function Metronome({ shown, onRunning }: { shown: boolean; onRunning: (on: boolean) => void }) {
+  const [kept] = useState(() => keptNumber(METRO_KEY) as { bpm?: unknown; beats?: unknown } | null);
+  const [bpm, setBpm] = useState(() => clampBpm(kept?.bpm));
+  const [beats, setBeats] = useState(() => clampBeats(kept?.beats));
+  const [on, setOn] = useState(false);
+  const [beat, setBeat] = useState(0);
+  const [note, setNote] = useState('');
+  const audio = useRef<Ctx | null>(null);
+  const taps = useRef<number[]>([]);
+  const set = (b: number, n: number) => { const v = { bpm: clampBpm(b), beats: clampBeats(n) }; setBpm(v.bpm); setBeats(v.beats); keepNumber(METRO_KEY, v); };
+  const run = (go: boolean) => {
+    if (go) {
+      // Made and woken inside the tap: an iPhone keeps a context made anywhere else silent.
+      audio.current ??= newAudio();
+      if (!audio.current) { setNote(NO_SOUND); return; }
+      void audio.current.resume().catch(() => {});
+    }
+    setNote('');
+    setOn(go);
+    onRunning(go);
+  };
+  useEffect(() => {
+    const ctx = audio.current;
+    if (!on || !ctx) return;
+    let next = ctx.currentTime + 0.08, n = 0;
+    const dots: number[] = [];
+    const more = () => {
+      while (next < ctx.currentTime + AHEAD_S) {
+        const k = n % beats;
+        click(ctx, next, k === 0);
+        dots.push(window.setTimeout(() => setBeat(k), Math.max(0, (next - ctx.currentTime) * 1000)));
+        next += 60 / bpm;
+        n++;
+      }
+    };
+    more();
+    const id = window.setInterval(more, EVERY_MS);
+    return () => { window.clearInterval(id); for (const d of dots) window.clearTimeout(d); };
+  }, [on, bpm, beats]);
+  // In the background it stops: a metronome nobody can see must not keep clicking.
+  useEffect(() => {
+    const hide = () => { if (document.hidden) { setOn(false); onRunning(false); } };
+    document.addEventListener('visibilitychange', hide);
+    return () => { document.removeEventListener('visibilitychange', hide); void audio.current?.close().catch(() => {}); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  if (!shown) return null;
+  const tap = () => {
+    taps.current = [...taps.current.slice(-7), performance.now()];
+    const t = tapTempo(taps.current);
+    if (t) set(t, beats);
+  };
+  return (
+    <div className="dir-reader-tool">
+      <Stepper label="Beats a minute" value={bpm} min={BPM_MIN} max={BPM_MAX} big={10} onChange={n => set(n, beats)} />
+      <div className="dir-reader-tool-row" aria-hidden>
+        {Array.from({ length: beats }, (_, k) => <span key={k} className="dir-reader-beat" data-first={k === 0 || undefined} data-on={(on && beat === k) || undefined} />)}
+      </div>
+      <div className="dir-reader-tool-row">
+        <label>Beats in a bar{' '}
+          <select value={beats} onChange={e => set(bpm, Number(e.target.value))}>
+            {Array.from({ length: BEATS_MAX }, (_, k) => <option key={k + 1} value={k + 1}>{k + 1}</option>)}
+          </select>
+        </label>
+        <button type="button" className="dir-reader-tool-word" onClick={tap}>Tap the beat</button>
+      </div>
+      <div className="dir-reader-tool-row">
+        <button type="button" className="dir-reader-tool-go" onClick={() => run(!on)} aria-pressed={on}>
+          {on ? <Pause size={20} aria-hidden /> : <Play size={20} aria-hidden />} {on ? 'Stop' : 'Start'}
+        </button>
+      </div>
+      {note && <p role="alert">{note}</p>}
+      {on && <p>It keeps going with this box closed. Tools, then Metronome, to stop it.</p>}
+    </div>
+  );
+}
+
+/** How often the tuner listens, and how long a note stays up after the sound stops. */
+const LISTEN_MS = 90;
+const HOLD_MS = 1500;
+const IN_TUNE = 5;
+type Mic = { ctx: Ctx; stream: MediaStream; node: AnalyserNode };
+const MIC_WORDS = 'The tuner listens through this device\'s microphone while this box is open. The sound stays on this device: it is not recorded, kept or sent.';
+const MIC_REFUSED = 'The microphone is off for the Hub. Allow it in this device\'s settings for this site, then tap Listen again. The A below still sounds.';
+const MIC_NONE = 'This device gives the Hub no microphone. The A below still sounds.';
+
+function Tuner() {
+  const [a4, setA4] = useState(() => clampA4(keptNumber(A4_KEY)));
+  const [state, setState] = useState<'off' | 'asking' | 'on' | 'refused' | 'none'>('off');
+  const [heard, setHeard] = useState<{ hz: number; at: number } | null>(null);
+  const [tone, setTone] = useState(false);
+  const mic = useRef<Mic | null>(null);
+  const out = useRef<{ ctx: Ctx; osc: OscillatorNode } | null>(null);
+  const dead = useRef(false);
+  const letGo = () => {
+    for (const t of mic.current?.stream.getTracks() ?? []) t.stop();
+    void mic.current?.ctx.close().catch(() => {});
+    mic.current = null;
+  };
+  const hush = () => { try { out.current?.osc.stop(); } catch { /* not started */ } void out.current?.ctx.close().catch(() => {}); out.current = null; };
+  // The box closes: the microphone is let go and the A stops.
+  useEffect(() => { dead.current = false; return () => { dead.current = true; letGo(); hush(); }; }, []);
+  const listen = async () => {
+    if (state === 'on') { letGo(); setState('off'); setHeard(null); return; }
+    if (!navigator.mediaDevices?.getUserMedia) { setState('none'); return; }
+    setState('asking');
+    try {
+      // The device's own clean-up filters bend a held note: off.
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      const ctx = newAudio();
+      if (dead.current || !ctx) { for (const t of stream.getTracks()) t.stop(); void ctx?.close().catch(() => {}); if (!dead.current) setState('none'); return; }
+      void ctx.resume().catch(() => {});
+      const node = ctx.createAnalyser();
+      node.fftSize = 4096;
+      ctx.createMediaStreamSource(stream).connect(node);
+      mic.current = { ctx, stream, node };
+      setState('on');
+    } catch { if (!dead.current) setState('refused'); }
+  };
+  useEffect(() => {
+    if (state !== 'on') return;
+    const buf = new Float32Array(4096);
+    const id = window.setInterval(() => {
+      const m = mic.current;
+      if (!m) return;
+      m.node.getFloatTimeDomainData(buf);
+      const hz = detectPitch(buf, m.ctx.sampleRate), now = performance.now();
+      setHeard(was => (hz ? { hz, at: now } : was && now - was.at > HOLD_MS ? null : was));
+    }, LISTEN_MS);
+    return () => window.clearInterval(id);
+  }, [state]);
+  const sound = () => {
+    if (tone) { hush(); setTone(false); return; }
+    const ctx = newAudio();
+    if (!ctx) return;
+    void ctx.resume().catch(() => {});
+    const osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.frequency.value = a4;
+    g.gain.value = 0.2;
+    osc.connect(g).connect(ctx.destination);
+    osc.start();
+    out.current = { ctx, osc };
+    setTone(true);
+  };
+  const tune = (n: number) => { const v = clampA4(n); setA4(v); keepNumber(A4_KEY, v); if (out.current) out.current.osc.frequency.value = v; };
+  const n = heard ? noteOf(heard.hz, a4) : null;
+  const ok = !!n && Math.abs(n.cents) <= IN_TUNE;
+  return (
+    <div className="dir-reader-tool">
+      <div className="dir-reader-tool-row" aria-live="polite">
+        <span className="dir-reader-tool-big">{n ? <>{n.name}<small>{n.octave}</small></> : '–'}</span>
+      </div>
+      <div className="dir-reader-meter" data-ok={ok || undefined} aria-hidden>
+        {n && <i style={{ left: `${50 + Math.max(-50, Math.min(50, n.cents))}%` }} />}
+      </div>
+      <p className="dir-reader-tool-said">{!n ? (state === 'on' ? 'Play a note.' : ' ') : ok ? 'In tune' : `${Math.abs(n.cents)} cents ${n.cents < 0 ? 'flat' : 'sharp'}`}</p>
+      <div className="dir-reader-tool-row">
+        <button type="button" className="dir-reader-tool-go" onClick={() => { void listen(); }} aria-pressed={state === 'on'} disabled={state === 'asking'}>{state === 'on' ? 'Stop listening' : 'Listen'}</button>
+      </div>
+      <p>{state === 'refused' ? MIC_REFUSED : state === 'none' ? MIC_NONE : MIC_WORDS}</p>
+      <Stepper label="A, in hertz" value={a4} min={A4_MIN} max={A4_MAX} onChange={tune} />
+      <div className="dir-reader-tool-row">
+        <button type="button" className="dir-reader-tool-word" onClick={sound} aria-pressed={tone}>{tone ? 'Stop the A' : `Sound the A (${a4})`}</button>
+      </div>
+    </div>
+  );
+}
+
+/** Automatic turns: the engine is the reader's own (it turns the page); this is its box. */
+export interface AutoTurns { pace: number; on: boolean; setPace: (n: number) => void; start: () => void; stop: () => void }
+function Auto({ auto }: { auto: AutoTurns }) {
+  return (
+    <div className="dir-reader-tool">
+      <Stepper label="Seconds a page" value={auto.pace} min={PACE_MIN} max={PACE_MAX} step={5} big={30} onChange={n => auto.setPace(clampPace(n))} />
+      <p className="dir-reader-tool-said">seconds a page</p>
+      <div className="dir-reader-tool-row">
+        <button type="button" className="dir-reader-tool-go" onClick={auto.on ? auto.stop : auto.start} aria-pressed={auto.on}>
+          {auto.on ? <Pause size={20} aria-hidden /> : <Play size={20} aria-hidden />} {auto.on ? 'Stop' : 'Start'}
+        </button>
+      </div>
+      <p>The page turns by itself when its time is up. A page you read by scrolling moves down evenly first. Touch the page, or turn it yourself, and it stops.</p>
+    </div>
+  );
+}
+
+export default function ReaderTools({ tool, auto, onRunning, onClose }: {
+  /** The box that is open; none, and the metronome still runs. */
+  tool: ReaderTool | null;
+  auto: AutoTurns;
+  /** The metronome started or stopped. */
+  onRunning: (on: boolean) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="dir-part-reader-changes-at" hidden={!tool}>
+      <div className="dir-part-reader-changes" role="region" aria-label={tool ? TOOL_NAME[tool] : undefined}>
+        <div className="dir-reader-tool-head">
+          <b>{tool ? TOOL_NAME[tool] : ''}</b>
+          <button type="button" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`} title="Close"><X size={20} aria-hidden /></button>
+        </div>
+        <Metronome shown={tool === 'metro'} onRunning={onRunning} />
+        {tool === 'tuner' && <Tuner />}
+        {tool === 'auto' && <Auto auto={auto} />}
+      </div>
+    </div>
+  );
+}

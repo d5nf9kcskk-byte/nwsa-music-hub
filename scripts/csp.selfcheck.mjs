@@ -178,6 +178,14 @@ if (readerShipped) {
   }
   const missing = [...new Set([`assets/${reader}`, ...loads, ...pdfjsFiles, ...DECODERS])].filter(f => !precached.has(f));
   if (missing.length) fail(`the service worker does not precache ${missing.join(', ')}: a saved part would not open offline after a relaunch`);
+  // The practice tools (#reader-longtail): their own file, loaded when Tools is
+  // opened, and kept for a hall with no signal with its stylesheet.
+  const tools = assetsNamed(/^ReaderTools-[\w-]+\.(js|css)$/);
+  if (tools.length !== 2 || !loads.some(f => tools.includes(f))) fail(`the reader's practice tools are not a file of their own that it loads when asked (found: ${tools.join(' ') || 'none'})`);
+  const unkept = tools.filter(f => !precached.has(f));
+  if (unkept.length) fail(`the service worker does not precache ${unkept.join(', ')}: the metronome and tuner would not open with no signal`);
+} else if (assetsNamed(/^ReaderTools-/).length) {
+  fail('a dist with no parts reader ships its practice tools: a school dist must not change');
 } else if (existsSync(dist('assets/pdfjs-wasm')) || pdfjsFiles.some(f => precached.has(f))) {
   fail('a school dist ships or precaches the parts reader\'s pdf.js files: its sw.js must not change');
 }

@@ -850,6 +850,13 @@ runs:
       run: node --experimental-strip-types src/director/member/layers.selfcheck.ts
       shell: bash
 
+    # The reader's practice tools (#reader-longtail): tap tempo, the tuner
+    # hears a low string and a note with strong overtones within five cents
+    # and names no note for silence or noise, and the limits hold.
+    - name: Check the reader's metronome and tuner numbers
+      run: node --experimental-strip-types src/director/member/practice.selfcheck.ts
+      shell: bash
+
     # A member's own library (#reader-library): what is stored of a title
     # and its tags, search on the device, what may be sent, and that the
     # rules, the server and the spec name the same limits.

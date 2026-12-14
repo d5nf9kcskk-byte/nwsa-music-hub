@@ -1,0 +1,25 @@
+/* The reader's practice tools (#reader-longtail): the metronome, the tuner
+   and automatic turns, each in the box the reader's Changes list uses
+   (.dir-part-reader-changes, member.css). Loaded with ReaderTools.tsx only. */
+.dir-part-reader-changes-at[hidden] { display: none; }
+.dir-reader-tool-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--m-16); }
+.dir-reader-tool-head > button { min-width: 44px; min-height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+.dir-reader-tool { display: grid; gap: 8px; padding-bottom: 6px; }
+.dir-reader-tool > p { margin: 0; color: var(--dir-text-muted); }
+.dir-reader-tool > .dir-reader-tool-said { min-height: 1.4em; text-align: center; font-weight: 700; color: inherit; }
+.dir-reader-tool-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
+.dir-reader-tool-row > button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid var(--dir-border); border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.dir-reader-tool-row > button:disabled { opacity: 0.35; cursor: default; }
+.dir-reader-tool-row > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+.dir-reader-tool-row > .dir-reader-tool-go { min-width: 132px; min-height: 48px; font-size: var(--m-16); }
+.dir-reader-tool-row select { min-height: 44px; font: inherit; }
+.dir-reader-tool-big { min-width: 3ch; font-size: 44px; font-weight: 800; line-height: 1.1; text-align: center; font-variant-numeric: tabular-nums; }
+.dir-reader-tool-big > small { font-size: 0.5em; font-weight: 700; }
+/* The beat: the first of the bar is a square, the one sounding now is filled. Shape and fill, not colour. */
+.dir-reader-beat { width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 50%; }
+.dir-reader-beat[data-first] { border-radius: 3px; }
+.dir-reader-beat[data-on] { background: currentColor; }
+/* The tuner's line: flat to the left, sharp to the right, a notch in the middle. In tune is said in words under it too. */
+.dir-reader-meter { position: relative; height: 26px; border: 1px solid var(--dir-border); border-radius: 999px; background: linear-gradient(currentColor, currentColor) center / 2px 100% no-repeat; }
+.dir-reader-meter > i { position: absolute; top: 2px; bottom: 2px; width: 10px; margin-left: -5px; border-radius: 999px; background: currentColor; }
+.dir-reader-meter[data-ok] { box-shadow: inset 0 0 0 2px currentColor; }
