@@ -443,6 +443,9 @@
   cursor: pointer;
 }
 .dir-member-stage-book > small { font-size: var(--m-13); font-weight: 600; }
+/* Stage check (#stage-check): the one-time guide under the stage card's facts. */
+.dir-member-stage-guide { margin: 10px 0 0; font-size: var(--m-15); line-height: 1.4; color: var(--dir-text-muted); }
+.dir-member-stage-guide > button { min-height: 44px; padding: 0 12px; font-weight: 700; }
 /* "Open my part" on the Next call card: the stage card's button, with room above. */
 .dir-member-open-next { margin-top: 12px; }
 .dir-member-stage-book:disabled { cursor: progress; }

@@ -600,7 +600,7 @@ check(/<button ref=\{closeRef\} data-autofocus /.test(reader),
   'the reader\'s close button carries data-autofocus (focus lands once the reader shows)');
 // A dialog: Back and Escape close it, Tab stays in it, focus returns; Close
 // takes focus ONCE (not on every page turn); the page behind is inert.
-check(/useModalA11y<HTMLDivElement>\(onClose, true, \{ closeOnBack: true \}\)/.test(reader) && /<div ref=\{panel\} tabIndex=\{-1\} role="dialog"/.test(reader),
+check(/useModalA11y<HTMLDivElement>\(concert \? [^\n]* : onClose, true, \{ closeOnBack: true \}\)/.test(reader) && /<div ref=\{panel\} tabIndex=\{-1\} role="dialog"/.test(reader),
   'the reader is a dialog through useModalA11y, with Back');
 check(/useEffect\(\(\) => \{ closeRef\.current\?\.focus\(\); \}, \[\]\);/.test(reader) && (reader.match(/closeRef\.current\?\.focus\(\)/g) ?? []).length === 1,
   'Close takes focus once, not on every render');
@@ -629,7 +629,7 @@ check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>
 check(/async function savePart\(f: File\) \{ if \(!\(await sharePart\(f\)\) && !isTouch\(\)\) downloadPart\(f\); \}/.test(reader)
   && (reader.match(/downloadPart\(/g) ?? []).length === 2
   && /const canSave = \(\) => !isTouch\(\) \|\| !!navigator\.canShare\?\.\(\{ files: \[new File\(/.test(reader)
-  && /\{saves && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void savePart/.test(reader),
+  && /\{!concert && saves && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void savePart/.test(reader),
   'a touch screen never downloads a part; with no share sheet it shows no Save at all');
 // pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
 check(/\} finally \{ p\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
@@ -643,7 +643,7 @@ check(/if \(e\.button !== 0 \|\| !doc\) return;/.test(reader)
   'the page holds each pointer, lets it go on lift, cancel or lost hold, and a fresh touch starts afresh');
 // Under that hold a tap's click may not reach the side buttons, so a tap is
 // read by where it lands, and the buttons answer only a key or a screen reader.
-check(/const by = zoomed \? 0 : p\.x < w \/ 3 \? -1 : p\.x > \(w \* 2\) \/ 3 \? 1 : 0;\s*if \(by\) \{ lastTap\.current = null; step\(by\); return; \}/.test(reader)
+check(/const by = zoomed \? 0 : concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\) : p\.x < w \/ 3 \? -1 : p\.x > \(w \* 2\) \/ 3 \? 1 : 0;\s*if \(by\) \{ lastTap\.current = null; step\(by\); return; \}/.test(reader)
   && /const press = \(e: React\.MouseEvent, by: 1 \| -1\) => \{ if \(e\.timeStamp - lastUp\.current > CLICK_AFTER_UP_MS\) step\(by\); \};/.test(reader)
   && /onClick=\{e => press\(e, -1\)\} aria-label="Previous page"/.test(reader) && /onClick=\{e => press\(e, 1\)\} aria-label="Next page"/.test(reader),
   'a tap on a side turns once, read where it lands; the side buttons still turn from a key or a screen reader');
@@ -657,8 +657,8 @@ check(/const scale = fitScale\(base, box\) \* zoom;/.test(reader) && /\}, \[doc,
 check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
   && /aria-label="Zoom out"/.test(reader) && /aria-label="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in buttons');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
-check(/\{doc && !zoomed && !draw && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
-check(/if \(\['ArrowRight', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
+check(/\{doc && !zoomed && !draw && !concert && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
+check(/if \(\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
 check(/box\.w > box\.h && box\.h < SHORT_AREA \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
@@ -675,8 +675,8 @@ check(/if \(half\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); 
   'a half turn shows the top of the next page first, then the page; a turn back, a swipe, Home, End or a page number never leaves a half behind');
 // Marks (#reader-markings): the Pencil writes and a finger turns; with no
 // Pencil a finger writes in draw mode; the hand holding the Pencil is ignored.
-check(/if \(marks && ready && \(pen \|\| \(draw && !pencil\)\) && !\(e\.pointerType === 'touch' && !e\.isPrimary\)\) \{/.test(reader)
-  && /if \(pen && !draw\) setDraw\(true\);/.test(reader)
+check(/if \(marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && !\(e\.pointerType === 'touch' && !e\.isPrimary\)\) \{/.test(reader)
+  && /if \(pen && !draw && !concert\) setDraw\(true\);/.test(reader)
   && /if \(e\.pointerType === 'touch' && \(\(was\?\.kind === 'ink' && !was\.touch\) \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader),
   'an Apple Pencil always writes and turns draw mode on; a finger writes only in draw mode on a device with no Pencil; a palm beside the Pencil does nothing');
 check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
@@ -712,17 +712,40 @@ check(/marks here were made on an older copy of this part/.test(reader) && /onCl
   'marks from a replaced copy stay on their page and say so, with Keep and Clear this page');
 check(/\.dir-part-reader-page > \.dir-part-reader-ink \{[^}]*pointer-events: none;[^}]*mix-blend-mode: multiply;/.test(css) && /\{marks && <>\s*<canvas ref=\{inkRef\}/.test(reader),
   'the marks are canvases over the page that take no pointer, and only when the reader is told whose marks to keep');
+// Concert mode (#concert-mode): page turns and the Pencil work, nothing else;
+// a pedal press is one page; a lock in plain sight, then Unlock, leaves it.
+check(/if \(e\.repeat \|\| \(by === lastPedal\.current\.by && e\.timeStamp - lastPedal\.current\.t < PEDAL_MS\)\) return;\s*lastPedal\.current = \{ by, t: e\.timeStamp \};\s*step\(by\);/.test(reader)
+  && /const PEDAL_MS = 150;/.test(reader)
+  && /\['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'\]\.includes\(e\.key\) \? 1 : \['ArrowLeft', 'ArrowUp', 'PageUp'\]\.includes\(e\.key\) \? -1 : 0;/.test(reader),
+  'in concert mode one pedal press is one page: a repeat and a second press the same way inside 150 ms do nothing, and the other way is never held back');
+check(/if \(concert && e\.pointerType === 'touch' && !e\.isPrimary\) return;/.test(reader)
+  && /if \(marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && /.test(reader) && /if \(pen && !draw && !concert\) setDraw\(true\);/.test(reader)
+  && /concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\)/.test(reader) && /\{doc && !zoomed && !draw && !concert && <>/.test(reader)
+  && /if \(g\.moved && !concert\) return;/.test(reader),
+  'in concert mode the Pencil still writes, no finger writes or pinches, and a tap anywhere turns: a wide strip on the left goes back, the rest goes on');
+check(/\{concert && unlocking && <button className="dir-tool-btn" style=\{action\} onClick=\{unlock\}>Unlock<\/button>\}/.test(reader)
+  && /\{concert && <button className="dir-tool-btn" style=\{action\} onClick=\{askUnlock\}/.test(reader)
+  && /unlockTimer\.current = window\.setTimeout\(\(\) => setUnlocking\(false\), UNLOCK_MS\);/.test(reader)
+  && !/onPointerDown=\{e => \{ leaving/.test(reader)
+  && /useModalA11y<HTMLDivElement>\(concert \? \(\) => \{ registerOverlayClose\(\(\) => \{\}\)\(\); \} : onClose, true, \{ closeOnBack: true \}\)/.test(reader)
+  && /panel\.current\?\.focus\(\);/.test(reader)
+  && /\{!concert && <button ref=\{closeRef\}/.test(reader) && /\{!concert && note && /.test(reader) && /\{!concert && inkNote && /.test(reader)
+  && /\{!concert && older\.map/.test(reader) && /\{!concert && hint && /.test(reader),
+  'concert mode shows a lock and, after a tap on it, Unlock (no hidden hold); Escape and Back do not close the part; no note, hint or question');
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
 check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
   && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget\)/.test(app)
   && /return books\[0\] \? \{ call: books\[0\]\.concert, parts: books\[0\]\.parts \} : null;/.test(app),
   'the Next call card opens that call\'s parts in one tap: one part alone, several as a book, and a rehearsal with no program opens the next concert\'s');
 check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, false, \(\) => \{\}\);\s*await putPart\(uid, /.test(app)
-  && /\} catch \{ return; \}/.test(app) && /if \(!on\(\) \|\| !navigator\.onLine\) return;/.test(app)
-  && /if \(!uid \|\| preview \|\| !wantedKey \|\| [^\n]*saveData\) return;/.test(app)
+  && /say\(\{ done: i, total: wanted\.length \}\);/.test(app) && /if \(on\(\)\) \{ say\(null\); refreshSaved\(\); \}/.test(app) && /if \(!on\(\) \|\| !navigator\.onLine\) return;/.test(app)
+  && /\{storing && <p role="status" style=\{muted\}>Storing your parts on this device: \{storing\.done\} of \{storing\.total\}\. Keep the Hub open\.<\/p>\}/.test(app)
+  && /listCheckedParts\(uid\)\.then\(p => \{ setSaved\(p\); setListed\(true\); \}\)/.test(app)
+  && /if \(kept\?\.bytes && await sha256Hex\(kept\.bytes\) === p\.sha256\) out\.push\(p\);/.test(readFileSync(new URL('./partStore.ts', import.meta.url), 'utf8'))
+  && /if \(!uid \|\| preview \|\| !listed \|\| !wantedKey \|\| [^\n]*saveData\) return;/.test(app) && /return \(\) => \{ on = false; setStoring\(null\); \};/.test(app)
   && /return !k \|\| isUpdated\(k, part\.sha256\);/.test(app) && /On this device<\/span>/.test(app)
   && !/caches\.open|cache\.put/.test(app),
-  'parts the device lacks are fetched ahead, quietly, one at a time, into IndexedDB only, never in the Musician view or with data saving on; a kept part says "On this device"');
+  'parts the device lacks are fetched ahead, one at a time, into IndexedDB only, with the count on the page, never in the Musician view or with data saving on; a part says "On this device" only once its stored bytes hash to its sha256');
 const staffParts = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
 check(/const marksOwner = preview \? '' : personnelId;/.test(app) && /marks=\{reading\.marks\}/.test(app)
   && /parts: wholePart\(part\.path, sha256\)/.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1 \}\)/.test(app)
@@ -733,6 +756,18 @@ check(/\.dir-part-reader-stage \{[^}]*touch-action: none;/.test(css) && /\.dir-p
   'the page area scrolls, and takes no browser gestures (a pinch zooms the part)');
 check(!/tap Save and open it in Files or forScore/.test(reader), 'the first-time hint no longer sends a player elsewhere to zoom');
 check(/<header className="dir-header" inert=\{!!reading\}>/.test(app) && /className="dir-content" ref=\{scroller\} inert=\{!!reading\}/.test(app), 'the page behind an open part is inert');
+// Stage check (#stage-check), cut to what the Hub can know: no screen of its
+// own. The concert-day card says whether the screen is being kept awake
+// (asked again whenever the Hub comes back to the front), and says once what
+// it cannot check.
+check(!/StageCheck/.test(app) && /const staged = !!stage && !preview;/.test(app)
+  && /if \(document\.visibilityState !== 'visible'\) return;\s*navigator\.wakeLock\.request\('screen'\)\.then\(l => \{/.test(app)
+  && /l\.addEventListener\('release', \(\) => \{ if \(!gone && lock === l\) setAwake\(false\); \}\);/.test(app)
+  && /document\.addEventListener\('visibilitychange', take\);/.test(app)
+  && /<li><Check size=\{14\} aria-hidden \/> Screen kept awake<\/li>/.test(app) && /set Auto-Lock to Never<\/li>/.test(app)
+  && /\{staged && !guided && \(/.test(app) && /turn on Do Not Disturb, set Auto-Lock to Never, and have the battery above half\. The Hub cannot check these for you\./.test(app)
+  && /localStorage\.setItem\(STAGE_GUIDE_KEY, '1'\)/.test(app),
+  'the concert-day card says whether the screen is kept awake right now, asks again when the Hub returns to the front, and says once what it cannot check');
 // A part coming in says how far it has got ("Opening… 40%"), and the count
 // goes away with the button's "Opening…" when it ends, either way.
 check(/if \(!res\.ok\) throw partAnswerError[^\n]*\n\s*return readPart\(res, onProgress\);/.test(app) && /onProgress: \(done\?: number\) => void = setProgress\)/.test(app),

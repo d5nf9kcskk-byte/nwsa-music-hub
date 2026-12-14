@@ -116,6 +116,20 @@ export async function listParts(uid: string): Promise<StoredPart[]> {
   return all.filter(p => p.uid === uid);
 }
 
+/**
+ * The list a tick may stand on: each part's stored bytes are read back and
+ * hashed, and a part whose bytes no longer match the sha256 kept with them is
+ * left out (so it is fetched again). Read one at a time: a part is a few MB.
+ */
+export async function listCheckedParts(uid: string): Promise<StoredPart[]> {
+  const out: StoredPart[] = [];
+  for (const p of await listParts(uid)) {
+    const kept = await getPart(uid, p.path).catch(() => undefined);
+    if (kept?.bytes && await sha256Hex(kept.bytes) === p.sha256) out.push(p);
+  }
+  return out;
+}
+
 export async function putPart(uid: string, part: Omit<KeptPart, 'key' | 'uid' | 'savedAt' | 'sha256'>): Promise<KeptPart> {
   const rec: KeptPart = { ...part, key: partKey(uid, part.path), uid, savedAt: Date.now(), sha256: await sha256Hex(part.bytes) };
   await run('readwrite', t => { t.objectStore(STORE).put(rec); t.objectStore(META).put(metaOf(rec)); });

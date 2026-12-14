@@ -1674,7 +1674,24 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   that removes a roster row (or finds it already deleted) deletes that
   player's (`aiso-after-concert.mjs`). An Owner or Admin who gives
   themselves a player's sign-in sees that player's marks; no staff session
-  does. Not built: marks in Save / Print, shared layers, text, white-out. Pinned in
+  does. Not built: marks in Save / Print, shared layers, text, white-out.
+  Around it (2026-12-13, spec "Around the reader"): the Next call card's
+  **Open my part** button (#open-my-part) opens that call's parts in program
+  order; parts are **fetched ahead** (#parts-ahead) into IndexedDB only, one
+  at a time with the count on the page, never in the Musician view or with
+  data saving on; a part's chip reads "On this device" ONLY after its stored
+  bytes hash to its sha256 (`listCheckedParts`; every tick on the page
+  stands on it). **Concert mode** (#concert-mode, the reader's Concert
+  button): page turns and the Pencil work; finger drawing, zoom, menus and
+  prompts are off; one pedal press is one page (`e.repeat`, and `PEDAL_MS`
+  for a second press the SAME way only; never delay the other way); a lock
+  in plain sight, then Unlock (no hidden hold); neither Escape nor Back
+  closes the part while it is on. Do not add a banner, prompt or button to
+  the reader that shows in concert mode. **Stage check** (#stage-check):
+  no screen; the concert-day card says whether the page's own screen lock
+  is held right now (asked again on every return to the front) and says
+  ONCE what a web app cannot check (Do Not Disturb, Auto-Lock, battery).
+  Pinned in
   `markings.selfcheck.ts` and `playerPage.selfcheck.ts`.
 - **The player page has a menu, panels with an edge, and frost** (Grant,
   2026-12-04: "really drab... a menu that shows up on the left... some

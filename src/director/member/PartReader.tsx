@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand } from 'lucide-react';
+import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock } from 'lucide-react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { registerOverlayClose } from '../../shared/overlayBack';
 import { detectPlatform } from '../../public/platform';
 import {
   COLOR_NAME, INK, SPILLS, WIDTH, drawStroke, decodePts, hitsStroke, liveStrokes, madeOnOlderCopy, makeStroke, markKey, newStrokeId, pageDocId, pageRef,
@@ -157,6 +158,13 @@ const keep = (k: string, on: boolean) => { try { if (on) localStorage.setItem(k,
 
 /** The time a stroke is made or erased. Only pointer and click handlers ask. */
 const stamp = () => Date.now();
+/** Concert mode (#concert-mode): a pedal's second press the SAME way inside
+ *  this long is the same press (a bounce). The other way is never delayed. */
+const PEDAL_MS = 150;
+/** ...and "Unlock" stays up this long after the lock is tapped. */
+const UNLOCK_MS = 4000;
+/** ...and a tap left of this share of the page goes back; anywhere else goes on. */
+const BACK_ZONE = 0.35;
 /** Marking has no mode to leave: the tools put themselves away this long after the last mark or tool press. */
 const DRAW_IDLE_MS = 7000;
 /** A step back, turned round: what Undo erased comes back, what it brought back goes. */
@@ -218,6 +226,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** What the page canvas shows right now (a turn in progress has not landed yet). */
   const shown = useRef<Region[]>([]);
   // Half-page turns: the setting, and whether the top of the next page is laid over this one.
+  // Concert mode: page turns and the Pencil work. No finger drawing, no zoom,
+  // no menus, no prompts; a lock in the corner, and "Unlock" behind one tap.
+  const [concert, setConcert] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const unlockTimer = useRef(0);
+  const lastPedal = useRef({ by: 0, t: -Infinity });
   const [halfTurns, setHalfTurns] = useState(() => kept(HALF_KEY));
   const [half, setHalf] = useState(false);
   /** The page's size at scale 1 once drawn, the zoom shown this moment
@@ -232,7 +246,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const lastUp = useRef(-Infinity);
   const pages = doc?.numPages ?? 0;
   // Escape and Back close and Tab stays inside. Close takes focus, once.
-  const panel = useModalA11y<HTMLDivElement>(onClose, true, { closeOnBack: true });
+  // In concert mode neither Escape nor the browser's Back (an edge swipe on an
+  // iPad) closes the part. Back has by then used up the history entry that
+  // catches it; a register-and-unregister makes overlayBack push it again.
+  const panel = useModalA11y<HTMLDivElement>(concert ? () => { registerOverlayClose(() => {})(); } : onClose, true, { closeOnBack: true });
   useEffect(() => { closeRef.current?.focus(); }, []);
   // On close the hook returns focus to whatever had it when the reader
   // opened, and after a tap on an iPhone that is <body> (a tap does not focus
@@ -420,16 +437,51 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setInkNote('');
   };
   const pick = (t: Tool | 'erase', c?: Color) => { setTool(t); if (c) setColor(c); awake(); };
+  const enterConcert = () => {
+    window.clearTimeout(idle.current);
+    setDraw(false);
+    // The Pencil keeps writing with the tool it has; an eraser left on would rub out unseen.
+    setTool(t => (t === 'erase' ? 'pen' : t));
+    zoomAt(1);
+    setConcert(true);
+    // Off every button: a pedal that sends Space or Enter must press nothing.
+    panel.current?.focus();
+  };
+  /** The lock was tapped: "Unlock" shows for a few seconds, then goes again. */
+  const askUnlock = () => {
+    window.clearTimeout(unlockTimer.current);
+    setUnlocking(true);
+    unlockTimer.current = window.setTimeout(() => setUnlocking(false), UNLOCK_MS);
+    panel.current?.focus();
+  };
+  const unlock = () => { window.clearTimeout(unlockTimer.current); setUnlocking(false); setConcert(false); };
+  useEffect(() => () => window.clearTimeout(unlockTimer.current), []);
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (concert) {
+      // Every key a pedal sends turns, and nothing else does anything. One
+      // press is one page: a held pedal's repeats are ignored, and so is a
+      // second press the same way inside PEDAL_MS (a bounce). A press the
+      // other way is never held back.
+      const by = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key) ? -1 : 0;
+      if (!by) return;
+      // Tabbed onto the lock or Unlock, Space and Enter press it (a pedal sends no Tab).
+      if ((e.key === ' ' || e.key === 'Enter') && e.target instanceof Element && e.target.closest('button')) return;
+      e.preventDefault();
+      if (e.repeat || (by === lastPedal.current.by && e.timeStamp - lastPedal.current.t < PEDAL_MS)) return;
+      lastPedal.current = { by, t: e.timeStamp };
+      step(by);
+      return;
+    }
     // Cmd/Ctrl+P prints the part itself, not the screen.
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void printOrShare(asFile(bytes, fileName)); return; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && marks) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
     if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
-    if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); step(1); }
-    else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); step(-1); }
+    // Up and Down too: some pedals send those (the stage check counts them).
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); step(1); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); step(-1); }
     else if (e.key === 'Home') { e.preventDefault(); turnTo(1); }
     else if (e.key === 'End') { e.preventDefault(); turnTo(pages); }
   });
@@ -597,12 +649,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const pen = e.pointerType === 'pen';
     if (pen) lastPen.current = e.timeStamp;
     const was = gesture.current;
+    // Concert mode: one finger at a time, and a finger only ever turns. The Pencil still writes.
+    if (concert && e.pointerType === 'touch' && !e.isPrimary) return;
     // An Apple Pencil always writes, and turns draw mode on by itself. With
     // none seen on this device, a finger or the mouse writes in draw mode;
     // a second finger is a pinch (below).
-    if (marks && ready && (pen || (draw && !pencil)) && !(e.pointerType === 'touch' && !e.isPrimary)) {
+    if (marks && ready && (pen || (draw && !pencil && !concert)) && !(e.pointerType === 'touch' && !e.isPrimary)) {
       if (pen && !pencil) { setPencil(true); keep(PENCIL_KEY, true); }
-      if (pen && !draw) setDraw(true);
+      if (pen && !draw && !concert) setDraw(true);
       // What this pointer takes over keeps its due: an erase its Undo, a pinch its zoom.
       if (was?.kind === 'ink' && was.erased.length) remember(unerase(was.on.ref, was.erased));
       if (was?.kind === 'pinch') zoomAt(live.current);
@@ -708,12 +762,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       turn(dx < 0 ? 1 : -1, 'top');
       return;
     }
-    if (g.moved) return;
+    // In concert mode a tap that slid a little is still a tap.
+    if (g.moved && !concert) return;
     // A tap on the left or right third turns, while not zoomed. Read here, by
     // where it lands: under the page's hold the click may not reach the side
     // buttons, which stay for the keyboard and screen readers (`press`).
     const w = areaRef.current?.clientWidth ?? 0;
-    const by = zoomed ? 0 : p.x < w / 3 ? -1 : p.x > (w * 2) / 3 ? 1 : 0;
+    // In concert mode the whole page turns: a wide strip on the left goes back, the rest goes on.
+    const by = zoomed ? 0 : concert ? (p.x < w * BACK_ZONE ? -1 : 1) : p.x < w / 3 ? -1 : p.x > (w * 2) / 3 ? 1 : 0;
     if (by) { lastTap.current = null; step(by); return; }
     // Double tap: in the middle third, zoom in there; zoomed, anywhere fits the page again.
     const last = lastTap.current;
@@ -744,33 +800,42 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
         {/* data-autofocus: the reader opens hidden under its melt, where the
             focus below cannot land; the dissolve focuses this once it shows. */}
-        <button ref={closeRef} data-autofocus onClick={onClose} aria-label="Close the part" title="Close"
+        {!concert && <button ref={closeRef} data-autofocus onClick={onClose} aria-label="Close the part" title="Close"
           style={{ minWidth: 44, minHeight: 44, display: 'grid', placeItems: 'center', background: 'transparent', border: 0, borderRadius: 8, color: 'inherit', cursor: 'pointer' }}>
           <X size={22} />
-        </button>
+        </button>}
         {/* Two lines, so the part's name is never cut off */}
         <div className="dir-part-reader-title">{title}</div>
         {/* Under 480px these keep their icons and names only for screen readers. */}
-        {marks && ready && <button className="dir-tool-btn" style={action} onClick={toggleDraw} aria-pressed={draw} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>
+        {/* Concert mode leaves only the lock, in plain sight: tap it, then Unlock. */}
+        {concert && unlocking && <button className="dir-tool-btn" style={action} onClick={unlock}>Unlock</button>}
+        {concert && <button className="dir-tool-btn" style={action} onClick={askUnlock} aria-label="Concert mode is on. Tap, then Unlock, to leave it." title="Locked">
+          <Lock size={18} aria-hidden />
+        </button>}
+        {!concert && doc && <button className="dir-tool-btn" style={action} onClick={enterConcert} aria-label="Concert mode: only page turns work" title="Concert mode: only page turns work">
+          <Lock size={18} aria-hidden /> <span className="dir-part-reader-word">Concert</span>
+        </button>}
+        {!concert && marks && ready && <button className="dir-tool-btn" style={action} onClick={toggleDraw} aria-pressed={draw} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>
           <Pencil size={18} aria-hidden /> <span className="dir-part-reader-word">{draw ? 'Done' : 'Mark'}</span>
         </button>}
-        {saves && <button className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }} aria-label="Save" title="Save to this device, Files or forScore">
+        {!concert && saves && <button className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }} aria-label="Save" title="Save to this device, Files or forScore">
           <Download size={18} aria-hidden /> <span className="dir-part-reader-word">Save</span>
         </button>}
-        <button className="dir-tool-btn" style={action} onClick={() => { void printOrShare(asFile(bytes, fileName)); }} aria-label={printWord} title={printWord}>
+        {!concert && <button className="dir-tool-btn" style={action} onClick={() => { void printOrShare(asFile(bytes, fileName)); }} aria-label={printWord} title={printWord}>
           {printWord === 'Share' ? <Share size={18} aria-hidden /> : <Printer size={18} aria-hidden />} <span className="dir-part-reader-word">{printWord}</span>
-        </button>
+        </button>}
       </header>
-      {note && <p className="dir-part-reader-note">{note}</p>}
-      {inkNote && <p className="dir-part-reader-note" role="alert">{inkNote}</p>}
-      {older.map(ref => (
+      {/* Nothing speaks up during a concert: no note, no hint, no question. */}
+      {!concert && note && <p className="dir-part-reader-note">{note}</p>}
+      {!concert && inkNote && <p className="dir-part-reader-note" role="alert">{inkNote}</p>}
+      {!concert && older.map(ref => (
         <p key={`${ref.path}|${ref.page}`} className="dir-part-reader-note">
           {older.length > 1 ? `Page ${ref.page}: your` : 'Your'} marks here were made on an older copy of this part.{' '}
           <button type="button" onClick={() => keepPage(ref)}>Keep</button>{' '}
           <button type="button" onClick={() => clearPage(ref)}>Clear this page</button>
         </p>
       ))}
-      {hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.{marks ? ' Write on it with your Pencil, or tap the pencil and write with a finger.' : ''}</p>}
+      {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.{marks ? ' Write on it with your Pencil, or tap the pencil and write with a finger.' : ''}</p>}
       <div className="dir-part-reader-stage" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area">
           {failed ? (
@@ -798,14 +863,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </div>
             )}
         </div>
-        {doc && !zoomed && !draw && <>
+        {doc && !zoomed && !draw && !concert && <>
           <button data-side style={{ ...side, left: 0 }} onClick={e => press(e, -1)} aria-label="Previous page" aria-disabled={page <= 1} />
           <button data-side style={{ ...side, right: 0 }} onClick={e => press(e, 1)} aria-label="Next page" aria-disabled={page >= pages} />
         </>}
       </div>
       <div className="dir-part-reader-foot">
         <span className="dir-sr" aria-live="polite">{pages ? `Page ${page} of ${pages}${half ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
-        {pages ? (<>
+        {!pages ? ' ' : concert ? (
+          <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
+            {page}{half ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pages}</span>
+          </span>
+        ) : (<>
           {draw ? (<>
             {/* A finger that writes cannot tap the sides, and a finger tap straight
                 after the Pencil can be lost: these arrows turn, and the Pencil can tap them. */}
@@ -845,7 +914,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {pages > 1 && <button type="button" className="dir-part-reader-zoom" aria-pressed={halfTurns} onClick={() => { keep(HALF_KEY, !halfTurns); setHalfTurns(!halfTurns); setHalf(false); }}
               aria-label="Half-page turns" title="Half-page turns: the top of the next page first">½</button>}
           </>)}
-        </>) : ' '}
+        </>)}
       </div>
     </div>
   );
