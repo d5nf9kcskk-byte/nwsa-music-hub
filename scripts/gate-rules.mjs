@@ -494,12 +494,10 @@ const storageRoles = [
         && file.matches('^[A-Za-z0-9]{20}$')
         && request.resource.size <= 25 * 1024 * 1024
         && request.resource.contentType == 'application/pdf'
-        // No filename or encoding of the uploader's choosing rides on the object.
-        // Unset is null on the emulator; the other values are what a store may
-        // fill in for unset, so the app's own upload passes whichever it is.
-        // commit clears them all anyway (plain, memberLibrary.ts).
-        && (request.resource.contentDisposition == null || request.resource.contentDisposition == '' || request.resource.contentDisposition == 'inline')
-        && (request.resource.contentEncoding == null || request.resource.contentEncoding == '' || request.resource.contentEncoding == 'identity')
+        // Not held here: the download filename and the encoding. The live
+        // store refused the app's own upload when this rule tested them
+        // (2026-12-14), so commit clears them instead (plain, memberLibrary.ts),
+        // and until then only the owner can get the object.
         && libraryTicket(owner, file);
       allow update, delete: if false;
     }
