@@ -19,7 +19,7 @@ import { useDirectors } from '../hooks/useDirectors';
 import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { recordActivity } from '../hooks/useActivityLog';
 import { currentDirectorName, currentDirectorRole, useCurrentDirector } from '../currentDirector';
-import { runsTheOffice } from '../scopedRoles';
+import { runsTheOffice, readsPartFetches } from '../scopedRoles';
 import { formatDate, todayStr } from '../utils';
 import { displayName, lastFirst } from '../../shared/personName';
 import { normalizeText } from '../../shared/fuzzy';
@@ -40,6 +40,7 @@ import { refusedCell, toLastFirst } from './importPlan';
 import { useFixtureWrites } from './fixtureWrites';
 import { contractLabel, contractReadyLine, playerSeats, withPrincipals, withConcertChairs } from '../../shared/memberView';
 import { PartsView } from './PartsView';
+import { watchFetches } from '../member/markStore';
 import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, type SectionCard, type SeatRow } from './concertRoster';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
@@ -116,7 +117,8 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const { concertDocs, sheetLinks, saveSections, setSaidYes, saveDoubles, savePartHolder, setPrincipal, setConcertChair, copySetup, linkSheet } = useConcertPersonnel();
   /** Owner or Admin. The Personnel role may not invite, see sign-ins or link
    *  the sheet (firestore.rules), so none of that is offered to it. */
-  const office = runsTheOffice(useCurrentDirector());
+  const me = useCurrentDirector();
+  const office = runsTheOffice(me);
   // Sections with an add still saving: a second add there would read the
   // same free chair, so it waits for the first (addPlayer, addToConcert).
   const adding = useRef(new Set<string>());
@@ -144,6 +146,10 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
   const [filter, setFilter] = useState<Filter>('all');
   /** "Players | Parts" on a concert (#part-assignment). */
   const [partsOn, setPartsOn] = useState(partsAsked);
+  // The Parts view's "has it" (#reader-fetch-table): the Owner's alone, read only while that view is open.
+  const seesFetches = readsPartFetches(me);
+  const [fetches, setFetches] = useState<Map<string, unknown>>();
+  useEffect(() => (seesFetches && partsOn ? watchFetches(setFetches) : undefined), [seesFetches, partsOn]);
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [consumedPersonId, setConsumedPersonId] = useState<string | null>(null);
@@ -508,6 +514,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           draftIds={new Set(led.people.filter(p => concertContract(p.id)?.status === 'Draft').map(p => p.id))}
           nameOf={id => personnel.find(p => p.id === id)?.name ?? 'Someone no longer on the roster'}
           onSave={change => savePartHolder(concert.id, change)}
+          fetches={seesFetches ? fetches : undefined}
         />
       )}
 

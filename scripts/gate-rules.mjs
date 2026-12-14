@@ -276,6 +276,15 @@ const firestoreRoles = [
         && (!('path' in d) || (d.path is string && d.path.size() <= 500))
         && (!('at' in d) || (d.at is int && d.at <= request.time.toMillis() + 300000));
     }
+    // Which copy of each part a player's device was handed (#reader-layers,
+    // the Parts view's "has it"): written only by the memberPart function.
+    // Read by the Owner alone, as the privacy page tells players ("Only the
+    // Hub's owner sees ... the record of parts opened"): widen it only with
+    // that sentence. A player reads none, their own included.
+    match /partFetches/{pid} {
+      allow read: if isOwner();
+      allow write: if false;
+    }
     match /partLayers/{part} {
       // The writers list itself: the server's. Rules read it; no client does.
       allow read, write: if false;

@@ -5,7 +5,7 @@
  */
 import { makeStamp, makeStroke, markKey, type Stroke } from './markings.ts';
 import {
-  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, unseenSends, withBookmark, MAX_BOOKMARKS, type Bookmark } from './layers.ts';
+  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, fetchState, publishedPage, readPrefs, unseenSends, withBookmark, MAX_BOOKMARKS, type Bookmark } from './layers.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -127,6 +127,11 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   check(JSON.stringify(bm) === JSON.stringify([{ p: 2, n: 'Letter B' }, { p: 7, n: 'Coda' }]), 'a bookmark is a page and a name; a page has one, and they read in page order');
   check(withBookmark(bm, 2).length === 1 && withBookmark(bm, 2, '   ').length === 1 && withBookmark(bm, 9).length === 2, 'with no name the page\'s bookmark comes off');
   check(Array.from({ length: 50 }, (_, i) => i + 1).reduce((l, i) => withBookmark(l, i, `p${i}`), [] as Bookmark[]).length === MAX_BOOKMARKS, 'a part holds so many bookmarks and no more');
+  const rec = { parts: { k1: { path: 'members/parts/p/Flute 1.pdf', at: 5, sha256: 'aa' }, k2: 'junk', k3: { path: 'members/parts/p/Oboe.pdf', at: 6 } } };
+  check(fetchState(rec, { path: 'members/parts/p/Flute 1.pdf', sha256: 'aa' }) === 'has' && fetchState(rec, { path: 'members/parts/p/Flute 1.pdf', sha256: 'bb' }) === 'old'
+    && fetchState(rec, { path: 'members/parts/p/Viola.pdf', sha256: 'aa' }) === null && fetchState(undefined, { path: 'x' }) === null && fetchState({ parts: 'no' }, { path: 'x' }) === null,
+    'the Parts view: a player has the copy posted now, an older one, or no record');
+  check(fetchState(rec, { path: 'members/parts/p/Oboe.pdf' }) === 'has' && fetchState(rec, { path: 'members/parts/p/Oboe.pdf', sha256: 'cc' }) === 'old', 'a part posted with no hash counts by its path alone');
   check(readPrefs({ prefs: { bare: true } }).bare && !readPrefs({ prefs: { bare: 'yes' } }).bare && !readPrefs(null).bare, 'marks go into Save and Print unless the player turned that off for the part');
   const read = readPrefs({ prefs: { bm: [{ p: 3, n: 'x'.repeat(90) }, { p: 0, n: 'no' }, { p: 2.5, n: 'no' }, { p: 4 }, 'junk', { p: 1, n: 'Top' }, { p: 3, n: 'Again' }] } }).bm;
   check(JSON.stringify(read.map(b => b.p)) === '[1,3]' && read[1].n === 'Again' && readPrefs({ prefs: { bm: 'all' } }).bm.length === 0 && readPrefs(null).bm.length === 0,

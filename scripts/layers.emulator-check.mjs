@@ -241,6 +241,19 @@ await expect('...nor a visitor', 'deny', () => deleteDoc(pageDoc(visitor, 's', 5
 await expect('a librarian removes a page a writer filled with junk', 'allow', () => deleteDoc(pageDoc(librarian, 's', 5, 'p1')));
 say(!(await getDoc(pageDoc(ben, 's', 5, 'p1'))).exists(), '...and it is gone for every reader');
 await expect('the owner can too', 'allow', () => deleteDoc(pageDoc(owner, 's', 200, 'p1')));
+// ── partFetches: which copy a player's device was handed. Server-written; read by the Owner alone (the privacy page's own words). ──
+await adminDb.doc('partFetches/p1').set({ parts: { [KEY]: { path: PATH, at: Date.now(), sha256: 'a'.repeat(64) } } });
+await expect('the owner reads a player\'s fetch record', 'allow', () => getDoc(doc(owner.db, 'partFetches', 'p1')));
+await expect('...and the whole list, for the Parts view', 'allow', () => getDocs(collection(owner.db, 'partFetches')));
+for (const [who, u] of [['a player, even their own', ana], ['another player', ben], ['a visitor', visitor], ['the librarian role', librarian], ['an Admin', director], ['the personnel role', payroll]]) {
+  await expect(`${who} reads no fetch record`, 'deny', () => getDoc(doc(u.db, 'partFetches', 'p1')));
+}
+await expect('a player cannot list them', 'deny', () => getDocs(collection(ana.db, 'partFetches')));
+await expect('nor an Admin', 'deny', () => getDocs(collection(director.db, 'partFetches')));
+for (const [who, u] of [['the owner', owner], ['the personnel role', payroll], ['the player', ana]]) {
+  await expect(`${who} cannot write a fetch record`, 'deny', () => setDoc(doc(u.db, 'partFetches', 'p1'), { parts: {} }));
+  await expect(`...or delete one (${who})`, 'deny', () => deleteDoc(doc(u.db, 'partFetches', 'p1')));
+}
 await expect('nobody deletes the writers list', 'deny', () => deleteDoc(doc(owner.db, 'partLayers', KEY)));
 await expect('a log is never deleted: not a player\'s, whose name the server wrote', 'deny', () => deleteDoc(pageDoc(owner, 's', 0, 'p1')));
 await expect('...nor staff\'s own', 'deny', () => deleteDoc(pageDoc(librarian, 'o', 0, librarian.pid)));
@@ -346,10 +359,11 @@ await adminDb.doc('personnel/p3').update({ status: 'Contracted' });
     const rec = (await adminDb.doc('partFetches/pg').get()).data()?.parts?.[K2];
     say(rec?.path === P2 && rec.sha256 === SHA && typeof rec.at === 'number', 'the server records which copy this player fetched');
     say((await servePart(adminDb, bucket, 'p2', P2, CLOCK)).status === 403 && !(await adminDb.doc('partFetches/p2').get()).exists, 'a refused part records nothing');
-    for (const [who, c] of [['the player', gil], ['the owner', owner], ['a librarian', librarian]]) {
-      await expect(`${who} cannot read a fetch record (no rule opens it yet)`, 'deny', () => getDoc(doc(c.db, 'partFetches', 'pg')));
+    for (const [who, c] of [['the player', gil], ['a librarian', librarian]]) {
+      await expect(`${who} cannot read the fetch record the function wrote`, 'deny', () => getDoc(doc(c.db, 'partFetches', 'pg')));
       await expect(`${who} cannot write one`, 'deny', () => setDoc(doc(c.db, 'partFetches', 'pg'), { parts: {} }));
     }
+    await expect('the owner reads it, for the Parts view', 'allow', () => getDoc(doc(owner.db, 'partFetches', 'pg')));
   }
   for (const c of [fay, gil]) await terminate(c.db);
 }

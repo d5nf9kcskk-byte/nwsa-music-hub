@@ -80,6 +80,12 @@ export function runsTheOffice(d: RoleDoc): boolean {
   return !!d && isAdmin(d);
 }
 
+/** The Owner alone reads which copy of each part a player's device was handed
+ *  (#reader-fetch-table): the privacy page's own words, and the rules'. */
+export function readsPartFetches(d: RoleDoc): boolean {
+  return !!d && (d.roles?.length ? d.roles : [d.role]).includes('owner');
+}
+
 /** Owner, Admin or Librarian: who writes a part's Orchestra layer
  *  (#reader-layers; the rules' layerWriter decides, this only offers it). */
 export function writesOrchestraLayer(d: RoleDoc): boolean {

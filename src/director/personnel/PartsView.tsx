@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { displayName } from '../../shared/personName';
+import { fetchState } from '../member/layers';
 import { instrumentFamily } from '../../shared/instrumentFamily';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
@@ -31,7 +32,10 @@ const refused = (e: unknown) => reportWriteError(e instanceof Error ? e.message 
 /** A wind or brass chair is one player's: two on it is worth a look. Strings share. */
 const oneChair = (label: string) => ['woodwind', 'brass'].includes(instrumentFamily(label) ?? '');
 
-export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, onSave }: {
+/** Beside a player's name when the fetch records can be read (#reader-fetch-table). Words, not only a colour. */
+const FETCH_WORDS = { has: 'has it', old: 'has an older copy', no: 'not yet' } as const;
+
+export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, onSave, fetches }: {
   pieces: Pick<RepertoirePiece, 'id' | 'title' | 'composer' | 'memberParts'>[];
   /** Who is on the concert (the contracts), with this concert's principal marks. */
   people: (Personnel & { principal?: true })[];
@@ -41,6 +45,8 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
   draftIds: Set<string>;
   nameOf: (id: string) => string;
   onSave: (change: PartChange) => Promise<void>;
+  /** Each player's record of the parts their device was handed, by roster id. Absent: not readable, say nothing. */
+  fetches?: Map<string, unknown>;
 }) {
   const [editing, setEditing] = useState<{ pieceId: string; title: string; row: PartRow } | null>(null);
   const withParts = useMemo(() => pieces.filter(p => (p.memberParts ?? []).some(x => x.role !== 'score')), [pieces]);
@@ -64,6 +70,7 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
   }
   return (
     <div className="pm-parts-list">
+      {fetches && <p className="pc-note">“Has it”: the Hub handed that player’s device the copy posted now. Counted since December 2026; a part a device saved before then says “not yet” until it is opened again.</p>}
       {without.length > 0 && (
         <p className="pm-parts-warn">No parts posted yet for {without.map(p => p.title).join(', ')}. The office posts parts here when they are ready.</p>
       )}
@@ -71,6 +78,8 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
         const { v, chairsOf } = views.get(piece.id)!;
         const changed = v.rows.filter(r => r.changed).length;
         const empty = v.rows.filter(r => !r.holders.length).length;
+        const held = v.rows.flatMap(r => r.holders.map(h => fetchState(fetches?.get(h.id), r.part)));
+        const holding = held.length, have = held.filter(f => f === 'has').length;
         const look = v.vanished.length > 0 || v.rows.some(r => r.offConcert.length > 0);
         // Closed by default, any number open at once: a piece is opened to
         // compare or fix it, and comparing two pieces is a real use.
@@ -80,6 +89,7 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
               <h3>{piece.title}{piece.composer ? <small className="pm-parts-composer"> · {piece.composer}</small> : null}</h3>
               <small className="pm-parts-hint">
                 {v.rows.length} {v.rows.length === 1 ? 'part' : 'parts'}
+                {fetches && holding > 0 && <> · {have} of {holding} have it</>}
                 {changed > 0 && <> · {changed} changed</>}
                 {empty > 0 && <> · <span className="pm-parts-hint-warn">{empty} with nobody</span></>}
                 {look && <> · <span className="pm-parts-hint-warn">needs a look</span></>}
@@ -106,7 +116,10 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
                     <button className="pm-row-btn" onClick={() => setEditing({ pieceId: piece.id, title: piece.title, row })}>
                       <span className="pm-parts-label">{row.chair}{row.chair !== row.part.label && <small className="pm-parts-book">{row.part.label}</small>}</span>
                       <span className="pm-name">
-                        {row.holders.length ? row.holders.map(who).join(', ') : <span className="pm-parts-hint-warn">Nobody</span>}
+                        {row.holders.length ? row.holders.map((h, i) => {
+                          const f = fetches && (fetchState(fetches.get(h.id), row.part) ?? 'no');
+                          return <span key={h.id}>{i > 0 && ', '}{who(h)}{f && <small className={f === 'old' ? 'pm-parts-hint-warn' : undefined}> {FETCH_WORDS[f]}</small>}</span>;
+                        }) : <span className="pm-parts-hint-warn">Nobody</span>}
                         {row.changed && <small> · changed</small>}
                         {missed.length > 0 && <small> · not: {missed.map(u => displayName(u.name)).join(', ')}</small>}
                         {row.holders.length > 1 && oneChair(row.chair) && <small className="pm-parts-hint-warn"> {row.holders.length} on one chair</small>}

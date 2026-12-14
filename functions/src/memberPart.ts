@@ -102,8 +102,8 @@ export async function servePart(
   if (size > MAX_PART_BYTES) return { status: 413, message: TOO_LARGE };
   const [bytes] = await file.download();
   if (bytes.length > MAX_PART_BYTES) return { status: 413, message: TOO_LARGE };
-  // That this player's device fetched this copy (#reader-layers, the
-  // librarian's table): written here, by the server, so no player writes it.
+  // That this player's device fetched this copy (#reader-layers; the Parts
+  // view shows it to the Owner alone): written here, by the server, so no player writes it.
   // Best effort: a part is never held back for it.
   const posted = (Array.isArray(a.piece.memberParts) ? a.piece.memberParts as { path?: unknown; sha256?: unknown }[] : []).find(m => m?.path === a.path);
   await db.doc(`partFetches/${personnelId}`).set({ parts: { [partKey(a.path)]: {

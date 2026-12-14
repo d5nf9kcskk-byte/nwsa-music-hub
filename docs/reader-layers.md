@@ -213,6 +213,31 @@ posted file is never changed, and nothing is uploaded. The file is named
 - Not built: batch printing for the librarian, and any block on hire parts
   (no hire part is posted: the ingest refuses them).
 
+## Who has their part (#reader-fetch-table)
+
+Personnel, a concert, Parts: beside each player on each part the list says
+"has it", "has an older copy" or "not yet", and each piece's heading counts
+them ("12 of 15 have it").
+
+- It reads `partFetches/{personnelId}`, which only the `memberPart`
+  function writes, each time it hands a part's file to a player's device:
+  the path, the time, and the posted copy's `sha256`. "Has it" is that hash
+  equal to the copy posted now (a part posted with no hash counts by its
+  path). "Has an older copy" is a record with another hash: the part was
+  replaced since.
+- Rule: read by the Owner alone, and the column shows only for the Owner.
+  The players' privacy page says "Only the Hub's owner sees ... the record
+  of parts opened", and this is such a record. To show it to an Admin, the
+  Personnel role or a Librarian, change that sentence and the rule together
+  (the Librarian role reads no roster, so it would see ids, not names). No
+  client writes it. A player reads none, their own included.
+- What it cannot say. It is a record of the Hub handing the file over, not
+  of a player looking at it. A device that saved the part before this was
+  switched on (December 2026) says "not yet" until the part is opened
+  again with a connection. A player who printed a marked copy from another
+  player's device is not known to it.
+- The record goes with the roster row (`scripts/aiso-after-concert.mjs`).
+
 ## What the Hub already holds (checked 2026-12-13), and what that changes
 
 | Asked | Found | Effect |
@@ -221,7 +246,7 @@ posted file is never changed, and nothing is uploaded. The file is named
 | Paper-player flag | none | No paper list. Any player prints their own marked part. Batch printing waits, as planned. |
 | How subs sign in | as every player (status `SubList`) | No guest link needed. Subs get the layers like anyone. |
 | Rehearsal order | `events/{id}.pieceIds`, in order | "Open my part" already opens a rehearsal's parts in that order (Phase 1). Nothing to build. |
-| Record of part downloads | none on the server; `activityLog` `part.open` is Owner-only and names no path | `memberPart` records each fetch itself: `partFetches/{personnelId}` = `{ parts: { [partKey]: { path, at, sha256? } } }` (Admin SDK; no client reads or writes it). No player write is widened. |
+| Record of part downloads | none on the server; `activityLog` `part.open` is Owner-only and names no path | `memberPart` records each fetch itself: `partFetches/{personnelId}` = `{ parts: { [partKey]: { path, at, sha256? } } }` (Admin SDK; no client writes it, and only the Owner reads it). No player write is widened. |
 | Work and part identity | `repertoire/{pieceId}.memberParts[]` `{ label, role, path, sha256 }`; marks carry `path` | Enough. Layers key on the path. |
 | Rights flag | `repertoire/{pieceId}.partsLicence.status`; the ingest refuses rental and non-commercial sets | No hire part is ever posted, so there is nothing to block yet. |
 

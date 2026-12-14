@@ -72,6 +72,11 @@ export function watchLayers(key: string, onChange: (docs: LayerDocs) => void, on
   return watch(layerPagesPath(key), onChange, onError);
 }
 
+/** Staff: every player's record of the parts their device was handed (#reader-fetch-table). Says nothing when it cannot be read. */
+export function watchFetches(onChange: (docs: LayerDocs) => void): () => void {
+  return watch('partFetches', onChange, () => {});
+}
+
 /** The rules read three docs for each Section write, and a batch may read twenty in all: six writes stay under that however they are counted. */
 const SEND_BATCH = 6;
 
