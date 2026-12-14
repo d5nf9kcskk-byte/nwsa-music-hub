@@ -472,7 +472,13 @@ export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: re
   ctx.moveTo(xy[0], xy[1]);
   // Through the middle of each pair, so corners between samples are round.
   for (let i = 2; i < xy.length - 2; i += 2) {
-    ctx.quadraticCurveTo(xy[i], xy[i + 1], (xy[i] + xy[i + 2]) / 2, (xy[i + 1] + xy[i + 3]) / 2);
+    const mx = (xy[i] + xy[i + 2]) / 2, my = (xy[i + 1] + xy[i + 3]) / 2;
+    // Where the line turns back on itself the sample is a corner, not a curve: Safari's canvas leaves
+    // a hole in a wide stroke at a hairpin curve (the gaps in a highlighter line on an iPad, Dec 2026).
+    if ((xy[i] - xy[i - 2]) * (xy[i + 2] - xy[i]) + (xy[i + 1] - xy[i - 1]) * (xy[i + 3] - xy[i + 1]) < 0) {
+      ctx.lineTo(xy[i], xy[i + 1]);
+      ctx.lineTo(mx, my);
+    } else ctx.quadraticCurveTo(xy[i], xy[i + 1], mx, my);
   }
   ctx.lineTo(xy[xy.length - 2], xy[xy.length - 1]);
   ctx.stroke();
