@@ -1,0 +1,172 @@
+# The reader's long tail (#reader-longtail, personnel orgs)
+
+Phase 5 of the reader plan, the last one. Phases 1 to 4 are
+`docs/reader-markings.md`, `docs/reader-layers.md`, `docs/reader-library.md`
+and `docs/reader-addon.md`. This page says what each Phase 5 item does, what
+data it adds, and which items are left out and why. AISO only. The school's
+build and rules do not change.
+
+Everything here is loaded only when a player opens it, from a **Tools**
+button at the foot of the reader. It follows the reader add-on's state
+(`features.reader`): `off` has no reader and none of this; `read-only` has
+the metronome, the tuner, automatic turns and audio playback, and nothing
+that writes (no leading turns, no bringing a mark back, no attaching audio).
+Nothing here shows in concert mode, and entering concert mode stops the
+metronome, the tuner and automatic turns.
+
+## What is built
+
+| Item | Where it runs | What it stores |
+|---|---|---|
+| Metronome | the device | tempo and beats, on the device |
+| Tuner | the device, with its microphone | the A it tunes to, on the device |
+| Automatic page turns | the device | the pace, on the device |
+| Synced page turns | Firestore | one small doc while a player leads |
+| Erased marks | the marks already kept | nothing new |
+| Audio with a piece | the player's own library | one audio file a piece |
+
+### Metronome
+
+30 to 240 beats a minute, 1 to 12 beats in a bar with the first one marked,
+and tap tempo. Clicks are scheduled on the Web Audio clock, a little ahead,
+so they do not drift when the page is busy. A dot beats with it for a player
+with the sound off. It stops when the reader closes, when the Hub goes to
+the background, and in concert mode. The tempo and beats are remembered on
+the device (`localStorage`); the Hub's servers are told nothing.
+
+### Tuner
+
+Shows the note being played and how many cents sharp or flat it is, against
+an A the player sets (415 to 466 Hz, 440 to start). It can also sound that A.
+The pitch is found on the device from the microphone (autocorrelation, in
+`member/practice.ts`, pure code with a self-check).
+
+The microphone is asked for **only when the player opens the tuner**, never
+with the reader, and it is let go when the tuner closes. The sound is not
+recorded, kept or sent anywhere: it never leaves the page's memory. The
+tuner says so beside its Start button. A refusal shows how to allow it and
+leaves the reference A working.
+
+### Automatic page turns
+
+The player sets a pace, in seconds a page (5 to 600), and starts it. A page
+that fits the screen turns when its time is up; a page read by scrolling
+(fit width, or a phone sideways) scrolls down evenly and turns at the end.
+With half-page turns on, the half turn comes at the midpoint. Any turn the
+player makes by hand, a tap on the page, or Pause stops it; it never runs in
+concert mode. The pace is remembered on the device.
+
+**Face-gesture turns are left out.** Safari on iPad has no built-in face
+detection for web pages (the Shape Detection API is not shipped there), so
+it would need a machine-learning library and model of several megabytes, a
+camera prompt, and the camera running through a whole rehearsal. That is a
+heavy new dependency for one gesture. A pedal already turns pages hands-free.
+
+### Synced page turns
+
+A player reading a part can **lead** its page turns, and anyone else reading
+the same file can choose to **follow**. This is for stand partners on one
+part, and for one person's second device on the same score.
+
+- Leading and following are both off until chosen. Following is one tap to
+  start (on the leader's name) and one tap to leave. A follower can still
+  turn by hand; the leader's next turn brings them back.
+- In concert mode a follower keeps following and a leader keeps leading
+  (that is when a desk needs it); the reader shows nothing new there, and
+  the way out is Unlock, then Stop.
+- It needs a signal on both devices. A web app has no device-to-device
+  link, so in a hall with no internet it does nothing, and says so.
+- **Parts do not follow the conductor's score.** A score page and a part
+  page do not line up without a bar map for each part, which nobody has
+  made. Out of scope.
+
+Data, one doc while a player leads:
+
+```
+Firestore  turns/{partKey}/leads/{leader}     { page, at, name }
+```
+
+`partKey` is the marks' key for the file (`markKey`), `leader` is the marks'
+owner id, `page` is the file's own page, `at` is the time of the turn and
+`name` is the leader's name as the Hub has it. The leader's device writes it
+at each turn and deletes it at Stop or when the part closes. A lead with no
+turn for two hours is not offered to anyone. The after-concert cleanup
+deletes what is left.
+
+Rules (AISO's generated rules only, in the reader's block):
+
+- **Write**: the leader's own doc only (`markOwner(leader)`), with the reader
+  open for writing (`readerOpen()`), on a file they may open: a part the
+  server has handed them (`partFetches/{leader}.parts[partKey]`, written
+  only by `memberPart`), any posted part for Owner, Admin, Personnel and
+  Librarian accounts, or a file in their own library (the key is the hash of
+  a path under `members/library/{leader}/`, checked in the rule). `name` must
+  equal the name on the caller's own Hub entry, so nobody leads under
+  another name. `at` is not in the future.
+- **Read and list**: the same test for the reader (handed that part, office
+  staff, or the leader's own doc). A player who was never handed the file
+  reads nothing.
+- "Handed" means the server once served that file to that player. A player
+  moved to another part can still follow the old one until the cleanup
+  removes the record. What that shows is a name and a page number.
+
+Proved in `scripts/turns.emulator-check.mjs`.
+
+### Erased marks
+
+A list, from Tools, of the marks on the page in view that the player erased
+in the last 30 days, each drawn small with when it went, and **Bring back**.
+These are the tombstones Phase 1 already keeps (`x` on a stroke, at least 30
+days); bringing one back removes the tombstone, exactly as Undo does, and is
+itself undone by Undo. The player's own marks only. Nothing new is stored
+and no rule changes. Nothing like it existed before.
+
+### Audio with a piece
+
+A player attaches **one audio file they already have** to a piece in their
+own library and plays it while reading: play, pause, seek, and half or
+three-quarter speed. It uses the library's own upload (begin, upload,
+commit) and the same quota; there is no second upload path. MP3, M4A and
+WAV, 25 MB at most, checked by the server after upload. The audio is stored
+beside the piece, kept on the device like the piece, deleted with it, and
+never goes along when a piece is sent to another player.
+
+**Recording a rehearsal from the reader is left out.** A recording made in
+a rehearsal holds every other musician's playing and talk, and would put it
+on the Hub's servers without their knowledge. That is new privacy exposure
+for people who did not choose it. A player who has a recording they may
+keep can attach the file.
+
+## Looked at again, and not built
+
+- **A desk layer for stand partners.** The research's objection stands: a
+  desk is not a fixed thing. Keyed by the two players, the layer vanishes
+  when one of them moves; keyed by the desk number, the next pair inherits
+  two strangers' private reminders. No design answers both, the Section
+  layer already carries bowings, and nobody has asked.
+- **"Which pages differ" on a replaced part.** A comparison that works needs
+  the old copy's pages fingerprinted before the new one replaces it, and it
+  can only tell engraved PDFs apart; a rescan differs on every page, and
+  most orchestra parts are scans. For those it could only say "cannot tell",
+  which is what the reader says today.
+
+## Left out of Phase 5
+
+- **Interactive scores from PDFs** (recognition, playback, transposition,
+  MusicXML). It collides with `docs/fair-copy/NON-GOALS.md` (no in-app AI on
+  the owner's tokens for other directors) and needs metering per orchestra,
+  which is payment work.
+- **Publisher rental delivery.** It needs contracts with publishers, not code.
+- **A native iOS wrapper with a PencilKit bridge.** Its condition is not met:
+  the Pencil test on a real iPad has not been done, and it needs an Apple
+  Developer account.
+- No payment code, no paid tier, no public share link, no import from
+  another service's account.
+
+## Privacy page
+
+Synced turns (who sees that you lead) and audio (what the Hub keeps) change
+`src/public/PlayerPrivacy.tsx`, whose words are the owner's to approve
+(#player-privacy). Each of those two ships in the pull request that carries
+its sentences. The metronome, the tuner and automatic turns keep nothing
+about a player on the Hub.
