@@ -594,6 +594,18 @@
 /* The chosen tool and colour: a ring and a tint, never the colour alone. */
 .dir-part-reader-tools > button[aria-pressed="true"],
 .dir-part-reader-foot > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; border-radius: 999px; }
+/* Shared layers (#reader-layers): the frame while a writer draws on one, the layer picker, Changes. */
+.dir-part-reader[data-layer="o"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #15803d; }
+.dir-part-reader[data-layer="s"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #7e22ce; }
+.dir-part-reader-tools > .dir-part-reader-layer { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font: inherit; font-size: var(--m-13); font-weight: 700; }
+.dir-part-reader-count { margin-left: 2px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--member-warn); color: #fff; font-size: var(--m-13); line-height: 20px; text-align: center; }
+.dir-part-reader-changes-at { position: relative; height: 0; z-index: 2; }
+.dir-part-reader-changes { position: absolute; top: 6px; right: 8px; width: min(380px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow: auto; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: var(--m-13); line-height: 1.4; }
+.dir-part-reader-changes > ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.dir-part-reader-changes li { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--dir-border); }
+.dir-part-reader-changes li > span:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.dir-part-reader-changes li[data-fresh] > span:first-child { color: var(--member-warn); }
+.dir-part-reader-changes li button { min-width: 44px; min-height: 44px; margin: 2px 4px 2px 0; padding: 0 10px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .dir-part-reader-swatch { display: block; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--dir-bg, #fff), 0 0 0 3px var(--dir-border); }
 .dir-part-reader-foot > button {
   min-height: 44px;

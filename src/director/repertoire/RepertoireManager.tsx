@@ -20,6 +20,8 @@ import { createPortal } from 'react-dom';
 import { callsUsingPiece } from '../schedule/formGuards';
 import { partFileName, sha256Hex } from '../member/partStore';
 import { staffOwnerId, wholePart, type ReaderMarks } from '../member/markings';
+import { useCurrentDirector } from '../currentDirector';
+import { writesOrchestraLayer } from '../scopedRoles';
 
 declare const __ORG_PERSONNEL__: boolean;
 // Replace a posted part (#part-replace): personnel builds only, loaded when shown.
@@ -1022,6 +1024,8 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
   // `marks`: staff write on a part too, and their marks are their own, kept
   // under their own account (#reader-markings), never a player's.
   const [reading, setReading] = useState<{ bytes: Uint8Array; label: string; opener: HTMLElement; marks?: ReaderMarks } | null>(null);
+  // An Owner, Admin or Librarian also writes the part's Orchestra layer (#reader-layers), which every player with that part sees once it is sent.
+  const me = useCurrentDirector();
   async function open(path: string, label: string, opener: HTMLElement) {
     setErr('');
     try {
@@ -1031,7 +1035,8 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
       const [blob] = await Promise.all([getBlob(storageRef(storage, path)), loadReader()]);
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const uid = auth?.currentUser?.uid;
-      setReading({ bytes, label, opener, marks: uid ? { ownerId: staffOwnerId(uid), parts: wholePart(path, await sha256Hex(bytes)) } : undefined });
+      const layer = uid && writesOrchestraLayer(me) ? { kind: 'o' as const, by: staffOwnerId(uid), name: me?.name && !me.name.includes('@') ? me.name : '' } : undefined; // never an email: every player reads this name
+      setReading({ bytes, label, opener, marks: uid ? { ownerId: staffOwnerId(uid), parts: wholePart(path, await sha256Hex(bytes)), layer } : undefined });
     } catch {
       setErr('Could not open that part. Check your connection and try again.');
     }

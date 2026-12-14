@@ -36,6 +36,11 @@ orchestra**) publishes: every page that differs is replaced in the shared
 layer, and one line is added to the layer's log (who, when, which pages, an
 optional typed note). Until the next Send, later edits stay a draft.
 
+The Section layer is offered only when every part that is open is one the
+player leads. A principal who also fills a second seat (flute and piccolo)
+is not offered it in the concert's whole book, which holds the piccolo part
+too: they open the part they lead by itself (My parts) to write on it.
+
 Readers get a **Changes** button with a count of sends they have not looked
 at. It lists who, when, which pages (tap one to go there) and the note. A
 published change is read when the part opens and when it arrives; **in

@@ -1,7 +1,8 @@
-import { collection, deleteField, doc, getDocs, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteField, doc, getDocs, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { applyPatch, pageDocId, pagesPath, pageWrite, type Spill, type StrokePatch } from './markings';
+import { layerPagesPath } from './layers';
 
 /**
  * A player's marks in Firestore (#reader-markings, personnel orgs only;
@@ -25,24 +26,91 @@ const fxSubs = new Map<string, Set<() => void>>();
 const fxRead = (): Record<string, Record<string, { sha256?: string; strokes?: Record<string, unknown> }>> => {
   try { return JSON.parse(localStorage.getItem(FX_KEY) ?? '{}'); } catch { return {}; }
 };
-
-/** Watch one part's marks. `onError`: they could not be read (signed out, or no longer on the roster). */
-export function watchMarks(ownerId: string, key: string, onChange: (pages: PartMarks) => void, onError: () => void): () => void {
-  const path = pagesPath(ownerId, key);
-  if (db) {
-    return onSnapshot(collection(db, path), snap => {
-      const pages: PartMarks = new Map();
-      snap.forEach(d => { pages.set(d.id, d.data()); });
-      onChange(pages);
-    }, onError);
-  }
-  if (!FIXTURES_ON) { onError(); return () => {}; }
-  const emit = () => onChange(new Map(Object.entries(fxRead()[path] ?? {})));
+const fxWatch = (path: string, emit: () => void): (() => void) => {
   const subs = fxSubs.get(path) ?? new Set();
   fxSubs.set(path, subs);
   subs.add(emit);
   emit();
   return () => { subs.delete(emit); };
+};
+/** Put whole docs in the fixture's store. `merge`: over what is there, `prefs` key by key. */
+const fxPut = (path: string, docs: readonly (readonly [string, Record<string, unknown>])[], merge = false): Promise<void> => {
+  const all = fxRead() as Record<string, Record<string, Record<string, unknown>>>;
+  for (const [id, d] of docs) {
+    const was = all[path]?.[id];
+    all[path] = { ...all[path], [id]: merge && was ? { ...was, ...d, ...(d.prefs ? { prefs: { ...(was.prefs as object), ...(d.prefs as object) } } : {}) } : d };
+  }
+  try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch { return Promise.reject(new Error('not saved')); }
+  fxSubs.get(path)?.forEach(f => f());
+  return Promise.resolve();
+};
+
+/** Watch every doc of one collection, by id. */
+function watch<T>(path: string, onChange: (docs: Map<string, T>) => void, onError: () => void): () => void {
+  if (db) {
+    return onSnapshot(collection(db, path), snap => {
+      const docs = new Map<string, T>();
+      snap.forEach(d => { docs.set(d.id, d.data() as T); });
+      onChange(docs);
+    }, onError);
+  }
+  if (!FIXTURES_ON) { onError(); return () => {}; }
+  return fxWatch(path, () => onChange(new Map(Object.entries(fxRead()[path] ?? {})) as Map<string, T>));
+}
+
+/** Watch one part's marks. `onError`: they could not be read (signed out, or no longer on the roster). */
+export function watchMarks(ownerId: string, key: string, onChange: (pages: PartMarks) => void, onError: () => void): () => void {
+  return watch(pagesPath(ownerId, key), onChange, onError);
+}
+
+// ── Shared layers and a part's settings (#reader-layers, docs/reader-layers.md) ──
+/** A part's published layer docs by id (`s3_<writer>`), as stored. Read through layers.ts: nothing here is trusted. */
+export type LayerDocs = Map<string, unknown>;
+
+/** Watch what has been sent on one part: every layer, every writer, one listener. */
+export function watchLayers(key: string, onChange: (docs: LayerDocs) => void, onError: () => void): () => void {
+  return watch(layerPagesPath(key), onChange, onError);
+}
+
+/** The rules read three docs for each Section write, and a batch may read twenty in all: six writes stay under that however they are counted. */
+const SEND_BATCH = 6;
+
+/**
+ * One Send: each page doc replaced whole, then the writer's log merged (a
+ * Section writer's name on it is the Hub's, and stays). Pages first, the log
+ * last, in batches of SEND_BATCH. Rejects when the Hub refuses any of it;
+ * with no signal it waits and goes later.
+ */
+export function sendLayers(key: string, pages: readonly (readonly [string, Record<string, unknown>])[], log: readonly [string, Record<string, unknown>]): Promise<void> {
+  const path = layerPagesPath(key);
+  if (!db) return FIXTURES_ON ? fxPut(path, pages).then(() => fxPut(path, [log], true)) : Promise.reject(new Error('no database'));
+  const store = db;
+  const sets: ((b: ReturnType<typeof writeBatch>) => void)[] = [
+    ...pages.map(([id, d]) => (b: ReturnType<typeof writeBatch>) => { b.set(doc(store, path, id), d); }),
+    b => { b.set(doc(store, path, log[0]), log[1], { merge: true }); },
+  ];
+  const commits: Promise<void>[] = [];
+  for (let i = 0; i < sets.length; i += SEND_BATCH) {
+    const batch = writeBatch(store);
+    for (const set of sets.slice(i, i + SEND_BATCH)) set(batch);
+    commits.push(batch.commit());
+  }
+  return Promise.all(commits).then(() => {});
+}
+
+/** Watch a player's settings doc for one part (read it through readPrefs). */
+export function watchPrefs(ownerId: string, key: string, onChange: (data: unknown) => void): () => void {
+  const path = `markings/${ownerId}/parts`;
+  if (db) return onSnapshot(doc(db, path, key), snap => onChange(snap.data()), () => {});
+  return FIXTURES_ON ? fxWatch(path, () => onChange(fxRead()[path]?.[key])) : () => {};
+}
+
+/** Merge settings into that doc. A setting that did not save is not worth a word to the player. */
+export function writePrefs(ownerId: string, key: string, partPath: string, prefs: Record<string, unknown>): void {
+  const path = `markings/${ownerId}/parts`;
+  const data = { path: partPath.slice(0, 500), prefs };
+  if (db) void setDoc(doc(db, path, key), data, { merge: true }).catch(() => {});
+  else if (FIXTURES_ON) void fxPut(path, [[key, data]], true).catch(() => {});
 }
 
 /** Read a part's marks once, so the app's own offline copy (firestoreCache.ts) has them before the hall. */

@@ -1682,7 +1682,31 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   that removes a roster row (or finds it already deleted) deletes that
   player's (`aiso-after-concert.mjs`). An Owner or Admin who gives
   themselves a player's sign-in sees that player's marks; no staff session
-  does. Not built: marks in Save / Print, shared layers, text, white-out.
+  does. Not built: marks in Save / Print, text, white-out.
+  **Shared layers on a part** (#reader-layers, Dec 2026; spec
+  `docs/reader-layers.md`, AISO's generated rules only): a part's
+  Orchestra layer (Owner, Admin or Librarian write, as `staff:<uid>`) and
+  Section layer (the concert's principal on the seat that carries the mark,
+  or the concertmaster on a string book) are drawn UNDER the player's own
+  marks. Published, not live: a writer's marks are a private draft
+  (`markKey(path + '#o' | '#s')`) until Send, which replaces their page docs
+  whole at `partLayers/{partKey}/pages/{kind}{page}_{writer}` (page 0 is the
+  writer's log). `strokes` and `sends` there are JSON TEXT, never maps: a
+  map key one account picks (`constructor`, `toString`) latches the
+  Firestore SDK of every account listening, so never store such a map in a
+  doc another account listens to. Section write access is
+  `partLayers/{partKey}.writers[personnelId]`, a time written only by the
+  `memberPart` function (`{ path, grant: true }`, one day, asked before
+  every Send) with plain values in a transaction: no `Timestamp`,
+  `FieldValue` or `FieldPath` there (the rules proof installs two copies of
+  the Admin SDK). The server also writes a Section writer's name on their
+  log; the rules let a player only leave it. Never add a
+  `/{path=**}/pages/{id}` rule: private marks and shared pages share the
+  collection id `pages`. In concert mode an arriving send does not repaint
+  the page on screen. `memberPart` records each fetch in
+  `partFetches/{personnelId}`. Proven by `scripts/layers.emulator-check.mjs`
+  (rules-checks.yml); pure code in `member/layers.ts`
+  (`layers.selfcheck.ts`).
   Around it (2026-12-13, spec "Around the reader"): the Next call card's
   **Open my part** button (#open-my-part) opens that call's parts in program
   order; parts are **fetched ahead** (#parts-ahead) into IndexedDB only, one

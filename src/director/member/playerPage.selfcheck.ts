@@ -660,7 +660,7 @@ check(/const by = zoomed \? 0 : concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\) :
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
 check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
   && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
-check(/const scale = fitScale\(base, box\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, half, box, zoom, marks\]\);/.test(reader) && /doc\.getPage\(page\)/.test(reader)
+check(/const scale = fitScale\(base, box\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, half, box, zoom, marks, concert\]\);/.test(reader) && /doc\.getPage\(page\)/.test(reader)
   && /const top = half && page < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(page \+ 1\);/.test(reader)
   && (reader.match(/getPage\(/g) ?? []).length === 2,
   'the page on screen, and only it (with the next one in a half turn), is drawn again at the zoomed size (sharp notes)');
@@ -762,7 +762,7 @@ check(/const undoLast = \(\) => stepBack\(undo\.current, redo\.current\);\s*cons
   'Undo takes back a stroke, an erase or a cleared page, and Redo does it again');
 check(/onClick=\{\(\) => \{ turn\(1\); if \(fingerMode\) setDraw\(false\); \}\}/.test(reader),
   'the strip has a next-page arrow, so the Pencil never needs a finger to turn; it ends finger drawing');
-check(/const ref = p\?\.g\.ref;\s*if \(!p \|\| !ref\) return false;/.test(reader) && /const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
+check(/const ref = p\?\.g\.ref && \{ \.\.\.p\.g\.ref, path: space\(p\.g\.ref\.path\) \};\s*if \(!p \|\| !ref\) return false;/.test(reader) && /const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
   'a page of no part (a TACET page in a book) takes no marks');
 check(/marks here were made on an older copy of this part/.test(reader) && /onClick=\{\(\) => keepPage\(ref\)\}>Keep</.test(reader) && /onClick=\{\(\) => clearPage\(ref\)\}>Clear this page</.test(reader)
   && /for \(const sp of SPILLS\) if \(pages\?\.has\(pageDocId\(ref\.page, sp\)\)\) send\(ref, sp, \{\}, ref\.sha256\);/.test(reader),
@@ -865,6 +865,8 @@ check(/recordActivity\('part\.open', `\$\{pieceTitle\}: \$\{part\.label\} · \$\
   check(/<li>Each time you open a part: which part, when, and the kind of device and browser it was opened on[^<]*<\/li>/.test(privacy)
     && /<li>Only the Hub's owner sees the list of sign-in times and the record of parts opened\.<\/li>/.test(privacy),
     'the privacy page says a part open is recorded with the device and browser, and who sees that');
+  check(/<li>Your marks on your parts are shown only to you\. The office's screens do not show them\.<\/li>\s*<li>If you lead a section and send marks to it, those marks are shown, with your name and when you sent them, to everyone who can open that part\./.test(privacy),
+    'and that marks a principal sends are shown to everyone who can open the part (#reader-layers)');
 }
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
 check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
@@ -881,10 +883,33 @@ check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, 
   && !/caches\.open|cache\.put/.test(app),
   'parts the device lacks are fetched ahead, one at a time, into IndexedDB only, with the count on the page, never in the Musician view or with data saving on; a part says "On this device" only once its stored bytes hash to its sha256');
 const staffParts = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
-check(/const marksOwner = preview \? '' : personnelId;/.test(app) && /marks=\{reading\.marks\}/.test(app)
+check(/const marksOwner = preview \? '' : personnelId;/.test(app) && /const openMarks = reading\?\.marks;/.test(app) && /marks=\{readerMarks\}/.test(app)
   && /parts: wholePart\(part\.path, sha256, /.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1 \}\)/.test(app)
   && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
   'a player\'s marks are kept under their own roster row, staff\'s under their own account, the Musician view keeps none, and a book names each page\'s part');
+// ── Shared layers (#reader-layers, docs/reader-layers.md) ──
+check(reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') > 0
+  && reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') < reader.indexOf('for (const { id, s } of list) if (id !== lifted.current) drawStroke(')
+  && /drawStroke\(ctx, s\.tool, s\.color, s\.w, xy, s\.g, LAYER_INK\[kind\]\);/.test(reader),
+  'what was sent draws under the player\'s own marks, in its layer\'s colour, with the layer\'s shape by every mark');
+check(/const onLayers = useEffectEvent\(\(path: string\) => \{\s+if \(!concert\) painted\.current = newest\.current;/.test(reader)
+  && /else if \(!painted\.current\.has\(path\)\) painted\.current = new Map\(painted\.current\)\.set\(path, [^;]+\);\s+else return;\s+paintInk\(\);/.test(reader)
+  && /if \(!concert \|\| paintedFor\.current !== turned\) painted\.current = newest\.current;/.test(reader),
+  'in concert mode a send that arrives never repaints the page on screen: it shows from the next turn');
+check(/const space = \(path: string\) => \(target === 'mine' \? path : draftPath\(path, target\)\);/.test(reader)
+  && /return seat && d && l \? changedPages\(d, l, seat\.kind, seat\.by\) : \[\];/.test(reader)
+  && /if \(seat\.grant\) for \(const \{ path, draft, key \} of todo\) if \(draft && key && !\(await seat\.grant\(path\)\)\) \{ setInkNote\(SEND_REFUSED\); return; \}\s+const at = stamp\(\);/.test(reader)
+  && /if \(!res\.ok && res\.status !== 404\) throw new Error\(/.test(app),
+  'a writer draws a draft in their own marks; nothing is sent until both the draft and what was sent have loaded, and the Hub has checked the seat for every part before any is written (no answer is not a refusal)');
+check(/if \(draw\) aim\('mine'\);\s+setDraw\(!draw\);/.test(reader)
+  && /if \(t !== target\) \{ undo\.current = \[\]; redo\.current = \[\]; setCanUndo\(false\); setCanRedo\(false\); \}/.test(reader), 'done marking goes back to one\'s own marks: the Pencil writes with the tools shut, and must not write on a shared layer unseen; Undo never reaches into the marks left behind');
+check(/layerSends\(layers\.get\(path\) \?\? NO_DOCS, Number\.MAX_SAFE_INTEGER\)\[0\]\?\.at/.test(reader), 'what was looked at is kept by the log\'s own time, so a send stamped ahead does not come back as new');
+check(/const leads = useMemo\(\(\) => !!openMarks && !!view && !!personnelId && openMarks\.ownerId === personnelId && openMarks\.parts\.every\(/.test(app)
+  && /name: me\?\.name && !me\.name\.includes\('@'\) \? me\.name : '' \}/.test(staffParts)
+  && /sectionWriterUntil\(view, piece, calls, s\.path\) !== null/.test(app) && /layer: \{ kind: 's', by: personnelId, /.test(app)
+  && /body: JSON\.stringify\(\{ path, grant: true \}\)/.test(app)
+  && /uid && writesOrchestraLayer\(me\) \? \{ kind: 'o' as const, by: staffOwnerId\(uid\), /.test(staffParts),
+  'only a section\'s principal or the concertmaster is offered the Section layer, only an Owner, Admin or Librarian the Orchestra layer, each under their own id');
 // The reader's own gestures: a pinch must zoom the part, not the screen.
 check(/\.dir-part-reader-stage \{[^}]*touch-action: none;/.test(css) && /\.dir-part-reader-area \{[^}]*overflow: auto;[^}]*touch-action: none;/.test(css),
   'the page area scrolls, and takes no browser gestures (a pinch zooms the part)');
