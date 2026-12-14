@@ -352,7 +352,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Automatic turns: seconds a page, whether they run, and how far down the page they start from. */
   const [pace, setPace] = useState(keptPace);
   const [auto, setAuto] = useState(false);
-  const autoFrom = useRef(0);
+  /** How far through its time the page on screen (`key`) is, as a share: where a start, or a change of pace, carries on from. */
+  const autoAt = useRef({ key: '', k: 0 });
+  /** The touch that stopped automatic turns: its other fingers do nothing either. */
+  const autoHush = useRef(false);
+  const toolsBtn = useRef<HTMLButtonElement>(null);
   /** Each page's trimmed box, found once (null: nothing to trim). */
   const boxes = useRef(new Map<number, Crop | null>());
   /** The parts whose remembered zoom has been put on (once each, as its settings arrive). */
@@ -473,9 +477,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const autoNext = useEffectEvent(() => { if (lastOn >= pages) setAuto(false); else turn(1); });
   useEffect(() => {
     if (!auto) return;
-    const from = autoFrom.current;
-    autoFrom.current = 0;
     const key = `${page}|${halfOn}|${spread}`;
+    const from = autoAt.current.key === key ? autoAt.current.k : 0;
     let raf = 0, done = -1, last = 0;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
@@ -483,9 +486,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (!a || paintedFor.current !== key) return;
       const room = a.scrollHeight - a.clientHeight;
       const span = (halfTurns && !spread && room <= 1 ? pace / 2 : pace) * 1000;
-      if (done < 0) { done = room > 1 ? from * span : 0; last = now; }
+      if (done < 0) { done = from * span; last = now; }
       done += Math.min(now - last, AUTO_FRAME_MS);
       last = now;
+      autoAt.current = { key, k: Math.min(1, done / span) };
       if (room > 1) a.scrollTop = room * Math.min(1, done / span);
       if (done >= span) { cancelAnimationFrame(raf); autoNext(); }
     };
@@ -495,10 +499,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const startAuto = () => {
     const a = areaRef.current;
     const room = a ? a.scrollHeight - a.clientHeight : 0;
-    autoFrom.current = a && room > 1 ? a.scrollTop / room : 0;
+    autoAt.current = { key: `${page}|${halfOn}|${spread}`, k: a && room > 1 ? a.scrollTop / room : 0 };
     setAuto(true);
-    setToolBox(null);
+    closeTool();
   };
+  /** The box shuts and Tools has the focus again (the button that had it has just gone). */
+  const closeTool = () => { setToolBox(null); toolsBtn.current?.focus({ preventScroll: true }); };
   const openTool = (t: ReaderTool) => { setToolsUsed(true); setToolBox(t); setToolTray(false); setViewTray(false); setBmTray(false); };
 
   // ── Marks ──
@@ -752,6 +758,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const toggleDraw = () => {
     // Done marking: back to one's own marks. The Pencil writes with the tools shut, and must not write on a shared layer unseen.
     if (draw) aim('mine');
+    // Marking: no page turns by itself under the pen, and no box over the page.
+    setAuto(false);
+    setToolBox(null);
+    setToolTray(false);
     setDraw(!draw);
     setTool('pen');
     setInkNote('');
@@ -808,12 +818,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
     if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
+    // In a list or a box to type in (the metronome's beats), the arrows are that control's own.
+    if (e.target instanceof Element && e.target.closest('select, input, textarea')) return;
     // Up and Down too: some pedals send those (the stage check counts them).
     // A pedal press also ends finger drawing: the player has moved on.
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); if (fingerMode) setDraw(false); setAuto(false); step(1); }
     else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); if (fingerMode) setDraw(false); setAuto(false); step(-1); }
-    else if (e.key === 'Home') { e.preventDefault(); turnTo(1); }
-    else if (e.key === 'End') { e.preventDefault(); turnTo(pages); }
+    else if (e.key === 'Home') { e.preventDefault(); setAuto(false); turnTo(1); }
+    else if (e.key === 'End') { e.preventDefault(); setAuto(false); turnTo(pages); }
   });
   useEffect(() => {
     const listen = (e: KeyboardEvent) => onKey(e);
@@ -1114,8 +1126,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const pen = e.pointerType === 'pen';
     // Button 5 is a pen's eraser end.
     if ((e.button !== 0 && !(pen && e.button === 5)) || !doc) return;
-    // Automatic turns: a touch on the page stops them, and does nothing else.
-    if (auto) { setAuto(false); return; }
+    // Automatic turns: a touch on the page stops them, and does nothing else; nor do the other fingers of that touch.
+    if (auto) { setAuto(false); autoHush.current = true; return; }
+    if (autoHush.current) { if (!e.isPrimary) return; autoHush.current = false; }
     // A second pointer on the page while a stamp is carried out of the tray: the stamp is dropped, and this touch does nothing.
     if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); return; }
     if (pen) lastPen.current = e.timeStamp;
@@ -1278,7 +1291,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   const goTo = () => {
     const n = Number(window.prompt(`Go to page (1 to ${pages})`, String(page)));
-    if (Number.isInteger(n) && n >= 1 && n <= pages) turnTo(n);
+    if (Number.isInteger(n) && n >= 1 && n <= pages) { setAuto(false); turnTo(n); }
   };
   // pdf.js that did not load stays failed for the life of the page: reload the app.
   const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
@@ -1366,7 +1379,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* The practice tools: in the Changes list's place, over the top of the page. Still there with no box open, so the metronome keeps going. */}
       {!concert && toolsUsed && (
         <Suspense fallback={null}>
-          <ReaderTools tool={toolBox} onClose={() => setToolBox(null)} onRunning={setMetroOn}
+          <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn}
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
@@ -1473,7 +1486,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               <BookmarkIcon size={20} aria-hidden fill={marked ? 'currentColor' : 'none'} />
             </button>}
             {/* Practice tools (#reader-longtail): on any part, marks or none. Pressed while the metronome or automatic turns run. */}
-            <button type="button" className="dir-part-reader-zoom" aria-expanded={toolTray} aria-pressed={metroOn || auto} onClick={() => { setToolTray(!toolTray); setViewTray(false); setBmTray(false); }}
+            <button ref={toolsBtn} type="button" className="dir-part-reader-zoom" aria-expanded={toolTray} data-on={metroOn || auto || undefined} onClick={() => { setToolTray(!toolTray); setViewTray(false); setBmTray(false); }}
               aria-label={`Tools: metronome, tuner, automatic turns${metroOn ? '. The metronome is on' : ''}${auto ? '. Automatic turns are on' : ''}`} title="Metronome, tuner, automatic turns">
               <ToolsIcon size={20} aria-hidden />
             </button>
@@ -1484,7 +1497,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             )}
             {onPart && bmTray && (
               <span className="dir-part-reader-tray dir-part-reader-view" role="toolbar" aria-label="Bookmarks">
-                {bookmarks.map(b => <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { setBmTray(false); turnTo(b.at); }}>{b.n} <small>p. {b.at}</small></button>)}
+                {bookmarks.map(b => <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { setBmTray(false); setAuto(false); turnTo(b.at); }}>{b.n} <small>p. {b.at}</small></button>)}
                 {WRITES && <button type="button" onClick={bookmarkHere}>{marked ? 'Remove this bookmark' : 'Bookmark this page'}</button>}
               </span>
             )}

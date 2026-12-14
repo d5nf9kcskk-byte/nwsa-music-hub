@@ -22,17 +22,20 @@ const keptNumber = (k: string): unknown => { try { return JSON.parse(localStorag
 const keepNumber = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 
 type Ctx = AudioContext;
-const newAudio = (): Ctx | null => {
+/** What the page tells an iPhone it is doing with sound: with its ring switch off it plays nothing from a web page that
+ *  has not said it is playing music, and a page that says only that may be given a silent microphone. */
+const session = (type: 'playback' | 'play-and-record') => { try { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s) s.type = type; } catch { /* older Safari */ } };
+/** Call it inside the tap: an iPhone keeps a context made anywhere else silent. */
+const newAudio = (type: 'playback' | 'play-and-record' = 'playback'): Ctx | null => {
   const A = window.AudioContext ?? (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!A) return null;
-  // An iPhone with its ring switch off plays nothing from a web page unless the page says it is playing music.
-  try { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s) s.type = 'playback'; } catch { /* older Safari */ }
+  session(type);
   try { return new A(); } catch { return null; }
 };
 /** How far ahead clicks are put on the audio clock, and how often more are added. */
 const AHEAD_S = 0.2;
 const EVERY_MS = 25;
-function click(ctx: Ctx, at: number, first: boolean) {
+function click(ctx: Ctx, at: number, first: boolean): OscillatorNode {
   const o = ctx.createOscillator(), g = ctx.createGain();
   o.frequency.value = first ? 1568 : 1047;
   g.gain.setValueAtTime(0.0001, at);
@@ -41,6 +44,7 @@ function click(ctx: Ctx, at: number, first: boolean) {
   o.connect(g).connect(ctx.destination);
   o.start(at);
   o.stop(at + 0.06);
+  return o;
 }
 
 const NO_SOUND = 'This device will not let the Hub make a sound.';
@@ -66,14 +70,21 @@ function Metronome({ shown, onRunning }: { shown: boolean; onRunning: (on: boole
   const [note, setNote] = useState('');
   const audio = useRef<Ctx | null>(null);
   const taps = useRef<number[]>([]);
+  // Where the count is: the audio-clock time of the next click and which beat of the bar it is. Kept across a change
+  // of tempo, so the new tempo carries on from the next beat (no second click beside one already on its way, no jump back to beat one).
+  const count = useRef({ next: 0, n: 0 });
+  /** The clicks already on the audio clock, so Stop is silent at once. */
+  const due = useRef<OscillatorNode[]>([]);
   const set = (b: number, n: number) => { const v = { bpm: clampBpm(b), beats: clampBeats(n) }; setBpm(v.bpm); setBeats(v.beats); keepNumber(METRO_KEY, v); };
+  const hush = () => { for (const o of due.current) { try { o.stop(); } catch { /* over already */ } } due.current = []; };
   const run = (go: boolean) => {
     if (go) {
-      // Made and woken inside the tap: an iPhone keeps a context made anywhere else silent.
       audio.current ??= newAudio();
       if (!audio.current) { setNote(NO_SOUND); return; }
+      session('playback');
       void audio.current.resume().catch(() => {});
-    }
+      count.current = { next: audio.current.currentTime + 0.08, n: 0 };
+    } else hush();
     setNote('');
     setOn(go);
     onRunning(go);
@@ -81,15 +92,17 @@ function Metronome({ shown, onRunning }: { shown: boolean; onRunning: (on: boole
   useEffect(() => {
     const ctx = audio.current;
     if (!on || !ctx) return;
-    let next = ctx.currentTime + 0.08, n = 0;
     const dots: number[] = [];
     const more = () => {
-      while (next < ctx.currentTime + AHEAD_S) {
-        const k = n % beats;
-        click(ctx, next, k === 0);
-        dots.push(window.setTimeout(() => setBeat(k), Math.max(0, (next - ctx.currentTime) * 1000)));
-        next += 60 / bpm;
-        n++;
+      const c = count.current;
+      while (c.next < ctx.currentTime + AHEAD_S) {
+        const k = c.n % beats, at = Math.max(c.next, ctx.currentTime);
+        const o = click(ctx, at, k === 0);
+        due.current.push(o);
+        o.onended = () => { due.current = due.current.filter(x => x !== o); };
+        dots.push(window.setTimeout(() => setBeat(k), Math.max(0, (at - ctx.currentTime) * 1000)));
+        c.next = at + 60 / bpm;
+        c.n++;
       }
     };
     more();
@@ -98,7 +111,7 @@ function Metronome({ shown, onRunning }: { shown: boolean; onRunning: (on: boole
   }, [on, bpm, beats]);
   // In the background it stops: a metronome nobody can see must not keep clicking.
   useEffect(() => {
-    const hide = () => { if (document.hidden) { setOn(false); onRunning(false); } };
+    const hide = () => { if (document.hidden) { hush(); setOn(false); onRunning(false); } };
     document.addEventListener('visibilitychange', hide);
     return () => { document.removeEventListener('visibilitychange', hide); void audio.current?.close().catch(() => {}); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -154,27 +167,35 @@ function Tuner() {
   const letGo = () => {
     for (const t of mic.current?.stream.getTracks() ?? []) t.stop();
     void mic.current?.ctx.close().catch(() => {});
+    if (mic.current) session('playback');
     mic.current = null;
   };
   const hush = () => { try { out.current?.osc.stop(); } catch { /* not started */ } void out.current?.ctx.close().catch(() => {}); out.current = null; };
   // The box closes: the microphone is let go and the A stops.
-  useEffect(() => { dead.current = false; return () => { dead.current = true; letGo(); hush(); }; }, []);
+  // The Hub goes to the background: the same, so no microphone is held by a page nobody is looking at.
+  useEffect(() => {
+    dead.current = false;
+    const hide = () => { if (document.hidden) { letGo(); setState(s => (s === 'on' ? 'off' : s)); setHeard(null); } };
+    document.addEventListener('visibilitychange', hide);
+    return () => { dead.current = true; document.removeEventListener('visibilitychange', hide); letGo(); hush(); };
+  }, []);
   const listen = async () => {
     if (state === 'on') { letGo(); setState('off'); setHeard(null); return; }
     if (!navigator.mediaDevices?.getUserMedia) { setState('none'); return; }
     setState('asking');
+    // Made and woken here, inside the tap and before the question: after it, an iPhone may leave it asleep and the tuner would hear nothing.
+    const ctx = newAudio('play-and-record');
+    void ctx?.resume().catch(() => {});
     try {
       // The device's own clean-up filters bend a held note: off.
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      const ctx = newAudio();
       if (dead.current || !ctx) { for (const t of stream.getTracks()) t.stop(); void ctx?.close().catch(() => {}); if (!dead.current) setState('none'); return; }
-      void ctx.resume().catch(() => {});
       const node = ctx.createAnalyser();
       node.fftSize = 4096;
       ctx.createMediaStreamSource(stream).connect(node);
       mic.current = { ctx, stream, node };
       setState('on');
-    } catch { if (!dead.current) setState('refused'); }
+    } catch { void ctx?.close().catch(() => {}); session('playback'); if (!dead.current) setState('refused'); }
   };
   useEffect(() => {
     if (state !== 'on') return;
@@ -206,7 +227,8 @@ function Tuner() {
   const ok = !!n && Math.abs(n.cents) <= IN_TUNE;
   return (
     <div className="dir-reader-tool">
-      <div className="dir-reader-tool-row" aria-live="polite">
+      {/* Not a live region: it changes many times a second while someone plays. */}
+      <div className="dir-reader-tool-row">
         <span className="dir-reader-tool-big">{n ? <>{n.name}<small>{n.octave}</small></> : '–'}</span>
       </div>
       <div className="dir-reader-meter" data-ok={ok || undefined} aria-hidden>
@@ -250,12 +272,15 @@ export default function ReaderTools({ tool, auto, onRunning, onClose }: {
   onRunning: (on: boolean) => void;
   onClose: () => void;
 }) {
+  // A box that opens takes the focus (the button that opened it has just gone); the reader gives it back to Tools on close.
+  const shut = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (tool) shut.current?.focus({ preventScroll: true }); }, [tool]);
   return (
     <div className="dir-part-reader-changes-at" hidden={!tool}>
       <div className="dir-part-reader-changes" role="region" aria-label={tool ? TOOL_NAME[tool] : undefined}>
         <div className="dir-reader-tool-head">
           <b>{tool ? TOOL_NAME[tool] : ''}</b>
-          <button type="button" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`} title="Close"><X size={20} aria-hidden /></button>
+          <button ref={shut} type="button" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`} title="Close"><X size={20} aria-hidden /></button>
         </div>
         <Metronome shown={tool === 'metro'} onRunning={onRunning} />
         {tool === 'tuner' && <Tuner />}

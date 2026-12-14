@@ -45,7 +45,7 @@ const NEAR_BEST = 0.9;
 /**
  * The pitch of a stretch of sound, in Hz, by autocorrelation; null for
  * silence, noise, or a pitch outside 25 to 4200 Hz. The lowest pitch it can
- * hear repeats once in half the buffer: 4096 samples at 48 kHz reach 23 Hz,
+ * hear repeats once in half the buffer: 4096 samples at 48 kHz reach 25 Hz,
  * under a double bass's low string.
  * ponytail: a plain O(n²) sum, about eight million multiplies a reading at
  * 4096 samples; an FFT if a slow phone cannot keep up.
