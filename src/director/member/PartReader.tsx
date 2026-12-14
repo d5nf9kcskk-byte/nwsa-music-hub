@@ -463,7 +463,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   const onInk = useEffectEvent(paintInk);
   /** A send arrived. In concert mode the page on screen stays as it is: the next turn shows it. */
-  const onLayers = useEffectEvent(() => { if (!concert) { painted.current = newest.current; paintInk(); } });
+  const onLayers = useEffectEvent((path: string) => {
+    if (!concert) painted.current = newest.current;
+    // A part's first answer has nothing on screen to disturb: it is shown even then.
+    else if (!painted.current.has(path)) painted.current = new Map(painted.current).set(path, newest.current.get(path) ?? NO_DOCS);
+    else return;
+    paintInk();
+  });
   useEffect(() => {
     if (!marks) return;
     let dead = false;
@@ -477,7 +483,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       keys.current.set(path, key);
       offs.push(watchMarks(marks.ownerId, key, pages => { store.current.set(path, pages); onInk(); }, () => setInkNote(NOT_LOADED)));
       // The shared layers: a reader who cannot have them still has the part and their own marks.
-      offs.push(watchLayers(key, docs => { newest.current = new Map(newest.current).set(path, docs); setLayers(newest.current); onLayers(); }, () => {}));
+      offs.push(watchLayers(key, docs => { newest.current = new Map(newest.current).set(path, docs); setLayers(newest.current); onLayers(path); }, () => {}));
       offs.push(watchPrefs(marks.ownerId, key, d => setPrefs(m => new Map(m).set(path, readPrefs(d)))));
       if (!draft) return;
       keys.current.set(draft, draftKey);
@@ -502,15 +508,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const key = keys.current.get(path);
     if (marks && key) writePrefs(marks.ownerId, key, path, p);
   };
+  /** What the pen writes on changes: Undo starts afresh, so it never reaches into the marks left behind. */
+  const aim = (t: 'mine' | LayerKind) => {
+    if (t !== target) { undo.current = []; redo.current = []; setCanUndo(false); setCanRedo(false); }
+    setTarget(t);
+  };
   /** Pick what the pen writes on. A layer being written on is never a hidden one. */
   const writeOn = (t: 'mine' | LayerKind) => {
-    setTarget(t);
+    aim(t);
     if (t !== 'mine') for (const path of paths) { const h = prefs.get(path)?.hide ?? []; if (h.includes(t)) savePrefs(path, { hide: h.filter(k => k !== t) }); }
   };
   const toggleLayer = (path: string, kind: LayerKind) => {
     const h = prefs.get(path)?.hide ?? [];
     savePrefs(path, { hide: h.includes(kind) ? h.filter(k => k !== kind) : [...h, kind] });
-    if (target === kind) setTarget('mine');
+    if (target === kind) aim('mine');
   };
   /** Send: every page that differs replaces what this writer sent before, with one line in their log. */
   const sendLayer = async () => {
@@ -524,12 +535,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setSending(true);
     setInkNote('');
     try {
+      // The Hub checks the seat first (a Section writer), for every part before any is written; no answer is no send.
+      if (seat.grant) for (const { path, draft, key } of todo) if (draft && key && !(await seat.grant(path))) { setInkNote(SEND_REFUSED); return; }
       const at = stamp();
       let left = 0;
       for (const { path, pages, draft, key } of todo) {
         if (!draft || !key) continue;
-        // The Hub checks the seat first (a Section writer); no answer is no send.
-        if (seat.grant && !(await seat.grant(path))) { setInkNote(SEND_REFUSED); return; }
         const sha = marks.parts.find(p => p.path === path)?.sha256 ?? '';
         const out = pages.map(n => publishedPage(seat.kind, seat.by, n, sha, draftLive(draft, n), at, path));
         left += out.reduce((n, o) => n + o.left, 0);
@@ -545,7 +556,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (changes) { setChanges(null); return; }
     setChanges(new Map(paths.map(path => [path, prefs.get(path)?.seen ?? 0])));
     for (const path of paths) {
-      const top = layerSends(layers.get(path) ?? NO_DOCS)[0]?.at ?? 0;
+      // Not capped by this device's clock (only by the log's own time): a send stamped a few minutes ahead must not come back as new.
+      const top = layerSends(layers.get(path) ?? NO_DOCS, Number.MAX_SAFE_INTEGER)[0]?.at ?? 0;
       if (top > (prefs.get(path)?.seen ?? 0)) savePrefs(path, { seen: top });
     }
   };
@@ -596,6 +608,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     remember(unerase(ref, list));
   };
   const toggleDraw = () => {
+    // Done marking: back to one's own marks. The Pencil writes with the tools shut, and must not write on a shared layer unseen.
+    if (draw) aim('mine');
     setDraw(!draw);
     setTool('pen');
     setInkNote('');
@@ -603,7 +617,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const pick = (t: Tool | 'erase', c?: Color) => { setTool(t); if (c) setColor(c); };
   const enterConcert = () => {
     setDraw(false);
-    setTarget('mine');
+    aim('mine');
     setChanges(null);
     // The Pencil keeps writing with the tool it has; an eraser left on would rub out unseen.
     setTool(t => (t === 'hi' ? 'hi' : 'pen'));

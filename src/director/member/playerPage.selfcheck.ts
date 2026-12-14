@@ -892,14 +892,20 @@ check(reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') > 0
   && reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') < reader.indexOf('for (const { id, s } of list) if (id !== lifted.current) drawStroke(')
   && /drawStroke\(ctx, s\.tool, s\.color, s\.w, xy, s\.g, LAYER_INK\[kind\]\);/.test(reader),
   'what was sent draws under the player\'s own marks, in its layer\'s colour, with the layer\'s shape by every mark');
-check(/const onLayers = useEffectEvent\(\(\) => \{ if \(!concert\) \{ painted\.current = newest\.current; paintInk\(\); \} \}\);/.test(reader)
+check(/const onLayers = useEffectEvent\(\(path: string\) => \{\s+if \(!concert\) painted\.current = newest\.current;/.test(reader)
+  && /else if \(!painted\.current\.has\(path\)\) painted\.current = new Map\(painted\.current\)\.set\(path, [^;]+\);\s+else return;\s+paintInk\(\);/.test(reader)
   && /if \(!concert \|\| paintedFor\.current !== turned\) painted\.current = newest\.current;/.test(reader),
   'in concert mode a send that arrives never repaints the page on screen: it shows from the next turn');
 check(/const space = \(path: string\) => \(target === 'mine' \? path : draftPath\(path, target\)\);/.test(reader)
   && /return seat && d && l \? changedPages\(d, l, seat\.kind, seat\.by\) : \[\];/.test(reader)
-  && /if \(seat\.grant && !\(await seat\.grant\(path\)\)\) \{ setInkNote\(SEND_REFUSED\); return; \}/.test(reader),
-  'a writer draws a draft in their own marks; nothing is sent until both the draft and what was sent have loaded, and the Hub has checked the seat');
-check(/if \(!openMarks \|\| !view \|\| !personnelId \|\| openMarks\.ownerId !== personnelId\) return openMarks;/.test(app)
+  && /if \(seat\.grant\) for \(const \{ path, draft, key \} of todo\) if \(draft && key && !\(await seat\.grant\(path\)\)\) \{ setInkNote\(SEND_REFUSED\); return; \}\s+const at = stamp\(\);/.test(reader)
+  && /if \(!res\.ok && res\.status !== 404\) throw new Error\(/.test(app),
+  'a writer draws a draft in their own marks; nothing is sent until both the draft and what was sent have loaded, and the Hub has checked the seat for every part before any is written (no answer is not a refusal)');
+check(/if \(draw\) aim\('mine'\);\s+setDraw\(!draw\);/.test(reader)
+  && /if \(t !== target\) \{ undo\.current = \[\]; redo\.current = \[\]; setCanUndo\(false\); setCanRedo\(false\); \}/.test(reader), 'done marking goes back to one\'s own marks: the Pencil writes with the tools shut, and must not write on a shared layer unseen; Undo never reaches into the marks left behind');
+check(/layerSends\(layers\.get\(path\) \?\? NO_DOCS, Number\.MAX_SAFE_INTEGER\)\[0\]\?\.at/.test(reader), 'what was looked at is kept by the log\'s own time, so a send stamped ahead does not come back as new');
+check(/const leads = useMemo\(\(\) => !!openMarks && !!view && !!personnelId && openMarks\.ownerId === personnelId && openMarks\.parts\.every\(/.test(app)
+  && /name: me\?\.name && !me\.name\.includes\('@'\) \? me\.name : '' \}/.test(staffParts)
   && /sectionWriterUntil\(view, piece, calls, s\.path\) !== null/.test(app) && /layer: \{ kind: 's', by: personnelId, /.test(app)
   && /body: JSON\.stringify\(\{ path, grant: true \}\)/.test(app)
   && /uid && writesOrchestraLayer\(me\) \? \{ kind: 'o' as const, by: staffOwnerId\(uid\), /.test(staffParts),

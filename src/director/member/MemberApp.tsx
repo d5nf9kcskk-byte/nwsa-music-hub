@@ -143,6 +143,8 @@ async function grantSection(path: string): Promise<boolean> {
     body: JSON.stringify({ path, grant: true }),
     signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15000) : undefined,
   });
+  // No answer worth the name (signed out, the Hub down) is not a refusal: the reader says "not sent", not "not yours".
+  if (!res.ok && res.status !== 404) throw new Error(`grant ${res.status}`);
   return res.ok && (await res.json().catch(() => null) as { writer?: boolean } | null)?.writer === true;
 }
 
@@ -708,14 +710,15 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // concertmaster on a string book, writes the Section layer of the parts that are open.
   // The page only offers it; the Hub checks the seat again at every Send (grantSection).
   const openMarks = reading?.marks;
-  const readerMarks = useMemo((): ReaderMarks | undefined => {
-    if (!openMarks || !view || !personnelId || openMarks.ownerId !== personnelId) return openMarks;
-    const leads = openMarks.parts.every(s => {
-      const piece = pieces.find(p => p.memberParts?.some(m => m.path === s.path));
-      return !!piece && sectionWriterUntil(view, piece, calls, s.path) !== null;
-    });
-    return leads ? { ...openMarks, layer: { kind: 's', by: personnelId, name: person?.name ? firstLast(person.name) : name, grant: grantSection } } : openMarks;
-  }, [openMarks, view, personnelId, pieces, calls, person?.name, name]);
+  // A yes or no first: `calls` and `view` change by the minute, and a new marks object makes the reader listen afresh.
+  const leads = useMemo(() => !!openMarks && !!view && !!personnelId && openMarks.ownerId === personnelId && openMarks.parts.every(s => {
+    const piece = pieces.find(p => p.memberParts?.some(m => m.path === s.path));
+    return !!piece && sectionWriterUntil(view, piece, calls, s.path) !== null;
+  }), [openMarks, view, personnelId, pieces, calls]);
+  const layerName = person?.name ? firstLast(person.name) : name;
+  const readerMarks = useMemo((): ReaderMarks | undefined => (openMarks && leads
+    ? { ...openMarks, layer: { kind: 's', by: personnelId, name: layerName, grant: grantSection } } : openMarks),
+  [openMarks, leads, personnelId, layerName]);
   // The player's requests (#member-requests): the Requests section lists them,
   // and each call shows its own time off (#time-off-mark).
   const mine = useMyRequests(personnelId, person?.name ?? name);

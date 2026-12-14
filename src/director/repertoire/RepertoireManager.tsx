@@ -1035,7 +1035,7 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
       const [blob] = await Promise.all([getBlob(storageRef(storage, path)), loadReader()]);
       const bytes = new Uint8Array(await blob.arrayBuffer());
       const uid = auth?.currentUser?.uid;
-      const layer = uid && writesOrchestraLayer(me) ? { kind: 'o' as const, by: staffOwnerId(uid), name: me?.name ?? '' } : undefined;
+      const layer = uid && writesOrchestraLayer(me) ? { kind: 'o' as const, by: staffOwnerId(uid), name: me?.name && !me.name.includes('@') ? me.name : '' } : undefined; // never an email: every player reads this name
       setReading({ bytes, label, opener, marks: uid ? { ownerId: staffOwnerId(uid), parts: wholePart(path, await sha256Hex(bytes)), layer } : undefined });
     } catch {
       setErr('Could not open that part. Check your connection and try again.');
