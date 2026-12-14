@@ -7,7 +7,7 @@ import { registerOverlayClose } from '../../shared/overlayBack';
 import { detectPlatform } from '../../public/platform';
 import {
   COLOR_NAME, GLYPHS, GLYPH_NAME, INK, SPILLS, WIDTH, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  placeStroke, strokeBytes, type Color, type Glyph, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  placeStroke, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -53,6 +53,11 @@ import type { PageOverlay } from './markedPdf';
  * this page is still there to finish reading; the next turn shows that page
  * whole. Only while the whole page is on screen.
  *
+ * Score view (#reader-score-view, "Two pages" in the view settings, kept for
+ * the part): on a screen wider than tall, this page and the next side by
+ * side, each its own region with its own marks; a turn moves two pages. The
+ * half-page turn is off while two pages show.
+ *
  * Shared layers (#reader-layers, docs/reader-layers.md): under the player's
  * own marks the page draws what the Orchestra and the Section have SENT on
  * this part, each in its layer's colour with its shape beside every mark,
@@ -92,11 +97,13 @@ const HALF_LINE = '#2563eb';
 type Size = { width: number; height: number };
 type Box = { w: number; h: number };
 type Pt = { x: number; y: number };
-/** A part of the page canvas that shows one reader page: all of it, or, in a
- *  half turn, the top half (the next page) and the bottom half (this one).
- *  `y0`/`y1` are shares of the canvas's height; `size` is that page at scale 1.
+/** A part of the page canvas that shows one reader page: all of it; in a
+ *  half turn, the top half (the next page) and the bottom half (this one); in
+ *  score view, the left columns (this page) and the right ones (the next).
+ *  The page fills columns `x0`..`x1` (all, when absent) top to bottom, and
+ *  rows `y0`..`y1` of it show; all are shares of the canvas. `size` is that page at scale 1.
  *  With the margins trimmed (#reader-view) `size` is the part of the page shown and `ox`,`oy` its corner on the whole page. */
-type Region = { ref: PageRef | null; size: Size; y0: number; y1: number; ox?: number; oy?: number };
+type Region = { ref: PageRef | null; size: Size; x0?: number; x1?: number; y0: number; y1: number; ox?: number; oy?: number };
 type Gesture =
   | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean }
   | { kind: 'pinch'; d0: number; z0: number; m0: Pt; left: number; top: number }
@@ -343,6 +350,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const onPart = marks ? pageRef(marks.parts, page)?.path : undefined;
   const view = (onPart ? prefs.get(onPart) : undefined) ?? NO_PREFS;
   const { trim, wide } = view;
+  /** Score view: two pages side by side, only while the page area is wider than tall. */
+  const spread = view.two && box.w > box.h;
   const [viewTray, setViewTray] = useState(false);
   const [bmTray, setBmTray] = useState(false);
   /** Each page's trimmed box, found once (null: nothing to trim). */
@@ -374,6 +383,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** When a finger or the mouse last lifted off the page (its click is that same tap). */
   const lastUp = useRef(-Infinity);
   const pages = doc?.numPages ?? 0;
+  /** The last reader page on screen (the right-hand one in score view). */
+  const lastOn = spreadPages(page, pages, spread).at(-1) ?? page;
+  /** A half turn is showing: never while two pages show (a turn in score view lets go of it). */
+  const halfOn = half && !spread;
   // Escape and Back close and Tab stays inside. Close takes focus, once.
   // In concert mode neither Escape nor the browser's Back (an edge swipe on an
   // iPad) closes the part. Back has by then used up the history entry that
@@ -441,9 +454,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const turn = (by: 1 | -1, land: 'top' | 'bottom' = by > 0 ? 'top' : 'bottom') => {
     const a = areaRef.current;
     const whole = !zoomed && !!a && a.scrollHeight <= a.clientHeight + 1;
-    if (half) { if (by > 0) turnTo(page + 1); else setHalf(false); }
-    else if (by > 0 && halfTurns && whole && page < pages) setHalf(true);
-    else turnTo(page + by, land);
+    if (halfOn) { if (by > 0) turnTo(page + 1); else setHalf(false); }
+    else if (by > 0 && halfTurns && whole && page < pages && !spread) setHalf(true);
+    else turnTo(turnLands(page, pages, by, spread), land);
   };
   /** Forward or back by a screen: down (up) the page while more of it is there, then the next (previous) page. */
   const step = (by: 1 | -1) => {
@@ -466,9 +479,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!ctx) return;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, g.y0 * c.height, c.width, (g.y1 - g.y0) * c.height);
+    const x0 = (g.x0 ?? 0) * c.width, w = ((g.x1 ?? 1) - (g.x0 ?? 0)) * c.width;
+    ctx.rect(x0, g.y0 * c.height, w, (g.y1 - g.y0) * c.height);
     ctx.clip();
-    ctx.scale(c.width / g.size.width, c.height / g.size.height);
+    ctx.translate(x0, 0);
+    ctx.scale(w / g.size.width, c.height / g.size.height);
     ctx.translate(-(g.ox ?? 0), -(g.oy ?? 0));
     fn(ctx);
     ctx.restore();
@@ -767,7 +782,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Draw the page on screen at the current zoom, off screen first, so a turn
   // or a zoom never flashes white. Sharp at any zoom, within what an iPhone
   // will draw; one page only (in a half turn, the top half of the next page
-  // over it). Each page lets go of what pdf.js kept for it once its drawing
+  // over it; in score view, the next page beside it). Each page lets go of what pdf.js kept for it once its drawing
   // settles, so turning and zooming do not pile it up.
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -775,9 +790,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const tasks: RenderTask[] = [];
     let dead = false;
     const off = document.createElement('canvas');
-    const top = half && page < pages ? document.createElement('canvas') : null;
+    const top = halfOn && page < pages ? document.createElement('canvas') : null;
+    const beside = spread && page < pages ? document.createElement('canvas') : null;
     const refOf = (n: number) => (marks ? pageRef(marks.parts, n) : null);
-    void doc.getPage(page).then(async p => {
+    void Promise.all([doc.getPage(page), beside ? doc.getPage(page + 1) : null]).then(async ([p, q2]) => {
       try {
         if (dead) return;
         const base = p.getViewport({ scale: 1 });
@@ -790,16 +806,36 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const cut = await cutOf(p, page, base);
         if (dead) return;
         const size = { width: cut?.width ?? base.width, height: cut?.height ?? base.height };
-        pageSize.current = size;
-        const scale = fitScale(size, box, wide) * zoom;
-        const px = Math.min(scale * (window.devicePixelRatio || 1), MAX_CANVAS_EDGE / Math.max(size.width, size.height));
+        // Score view: the next page beside this one at this page's height (a last odd page: room for one more, empty).
+        // `full` is the whole spread in this page's points; one scale lays it out and zooms it.
+        const whole2 = q2?.getViewport({ scale: 1 });
+        const cut2 = q2 && whole2 ? await cutOf(q2, page + 1, whole2) : null;
+        if (dead) return;
+        const right = whole2 ? { width: cut2?.width ?? whole2.width, height: cut2?.height ?? whole2.height } : null;
+        const full = spread ? { width: size.width + (right ? (right.width * size.height) / right.height : size.width), height: size.height } : size;
+        pageSize.current = full;
+        const scale = fitScale(full, box, wide) * zoom;
+        const px = Math.min(scale * (window.devicePixelRatio || 1), MAX_CANVAS_EDGE / Math.max(full.width, full.height));
         const vp = p.getViewport({ scale: px, offsetX: -(cut?.x ?? 0) * px, offsetY: -(cut?.y ?? 0) * px });
-        off.width = Math.floor(size.width * px);
+        off.width = Math.floor(full.width * px);
         off.height = Math.floor(size.height * px);
         const drawn = p.render({ canvas: off, viewport: vp });
         tasks.push(drawn);
         await drawn.promise;
-        let regions: Region[] = [{ ref: refOf(page), size, y0: 0, y1: 1, ox: cut?.x, oy: cut?.y }];
+        const split = size.width / full.width;
+        let regions: Region[] = [{ ref: refOf(page), size, ...(spread ? { x0: 0, x1: split } : {}), y0: 0, y1: 1, ox: cut?.x, oy: cut?.y }];
+        if (q2 && right && beside && !dead) {
+          // Drawn on its own canvas (pdf.js paints the whole canvas it is given), then put beside this page.
+          const k = (px * size.height) / right.height;
+          const nv = q2.getViewport({ scale: k, offsetX: -(cut2?.x ?? 0) * k, offsetY: -(cut2?.y ?? 0) * k });
+          beside.width = Math.max(1, off.width - Math.floor(size.width * px));
+          beside.height = off.height;
+          const next = q2.render({ canvas: beside, viewport: nv });
+          tasks.push(next);
+          await next.promise;
+          off.getContext('2d')?.drawImage(beside, Math.floor(size.width * px), 0);
+          regions.push({ ref: refOf(page + 1), size: right, x0: split, x1: 1, y0: 0, y1: 1, ox: cut2?.x, oy: cut2?.y });
+        }
         if (top && !dead) {
           const q = await doc.getPage(page + 1);
           try {
@@ -830,22 +866,22 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         canvas.getContext('2d')?.drawImage(off, 0, 0);
         shown.current = regions;
         // What was sent since: always, but in concert mode only as the page turns.
-        const turned = `${page}|${half}`;
+        const turned = `${page}|${halfOn}|${spread}`;
         if (!concert || paintedFor.current !== turned) painted.current = newest.current;
         paintedFor.current = turned;
         onInk();
         if (gesture.current?.kind === 'pinch') return; // the pinch lays the page out until it ends
-        canvas.style.width = `${Math.floor(size.width * scale)}px`;
-        canvas.style.height = `${Math.floor(size.height * scale)}px`;
+        canvas.style.width = `${Math.floor(full.width * scale)}px`;
+        canvas.style.height = `${Math.floor(full.height * scale)}px`;
         live.current = zoom;
         const a = areaRef.current;
         const at = landAt.current;
         landAt.current = null;
         if (a && at) { a.scrollLeft = 0; a.scrollTop = at === 'bottom' ? a.scrollHeight : 0; }
-      } finally { p.cleanup(); }
-    }).catch(() => { /* cancelled by a newer turn or zoom */ }).finally(() => { off.width = off.height = 0; if (top) top.width = top.height = 0; });
+      } finally { p.cleanup(); q2?.cleanup(); }
+    }).catch(() => { /* cancelled by a newer turn or zoom */ }).finally(() => { off.width = off.height = 0; if (top) top.width = top.height = 0; if (beside) beside.width = beside.height = 0; });
     return () => { dead = true; for (const t of tasks) t.cancel(); };
-  }, [doc, page, pages, half, box, zoom, marks, concert, trim, wide]);
+  }, [doc, page, pages, halfOn, box, zoom, marks, concert, trim, wide, spread]);
   // Another part's pages have other boxes.
   useEffect(() => { boxes.current.clear(); }, [doc]);
 
@@ -900,11 +936,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const r = canvasRef.current?.getBoundingClientRect();
     if (!r?.width || !r.height) return null;
     const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
-    const g = on ?? (fx >= 0 && fx <= 1 ? shown.current.find(q => fy >= q.y0 && fy < q.y1) : undefined);
+    const g = on ?? regionAt(shown.current, fx, fy);
     if (!g) return null;
     // A stroke stays in the part of the page it started on: in a half turn the
-    // rest of that page is under the other one, where ink would land unseen.
-    return { g, x: (g.ox ?? 0) + Math.min(Math.max(fx, 0), 1) * g.size.width, y: (g.oy ?? 0) + Math.min(Math.max(fy, g.y0), g.y1) * g.size.height, pxPerPt: r.width / g.size.width };
+    // rest of that page is under the other one, where ink would land unseen; in score view, on its own page.
+    const x0 = g.x0 ?? 0, cw = (g.x1 ?? 1) - x0;
+    return { g, x: (g.ox ?? 0) + Math.min(Math.max((fx - x0) / cw, 0), 1) * g.size.width, y: (g.oy ?? 0) + Math.min(Math.max(fy, g.y0), g.y1) * g.size.height, pxPerPt: (r.width * cw) / g.size.width };
   };
   /** The stroke being drawn, on its own canvas: only it is drawn again as it grows. */
   /** Where the stamp in a gesture sits now: under the pointer, less where it was taken hold of. */
@@ -1301,7 +1338,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           ) : !doc ? <p style={{ margin: 'auto', padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
             : (
               <div className="dir-part-reader-page" data-boost={view.boost || undefined}>
-                <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, page ${page} of ${pages}`} />
+                <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, ${lastOn > page ? `pages ${page} and ${lastOn}` : `page ${page}`} of ${pages}`} />
                 {/* The kept marks, and over them the stroke being drawn. */}
                 {marks && <>
                   <canvas ref={woRef} className="dir-part-reader-wo" width={0} height={0} aria-hidden />
@@ -1313,20 +1350,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </div>
         {doc && !zoomed && !draw && !concert && <>
           <button data-side style={{ ...side, left: 0 }} onClick={e => press(e, -1)} aria-label="Previous page" aria-disabled={page <= 1} />
-          <button data-side style={{ ...side, right: 0 }} onClick={e => press(e, 1)} aria-label="Next page" aria-disabled={page >= pages} />
+          <button data-side style={{ ...side, right: 0 }} onClick={e => press(e, 1)} aria-label="Next page" aria-disabled={lastOn >= pages} />
         </>}
       </div>
       <div className="dir-part-reader-foot">
-        <span className="dir-sr" aria-live="polite">{pages ? `Page ${page} of ${pages}${half ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
+        <span className="dir-sr" aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
         {!pages ? ' ' : concert ? (
           <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
-            {page}{half ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pages}</span>
+            {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pages}</span>
           </span>
         ) : (<>
           {draw ? (<>
             {/* A finger that writes cannot tap the sides, and a finger tap straight
                 after the Pencil can be lost: these arrows turn, and the Pencil can tap them. */}
-            <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(-1); if (fingerMode) setDraw(false); }} disabled={page <= 1 && !half} aria-label="Previous page" title="Previous page">
+            <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(-1); if (fingerMode) setDraw(false); }} disabled={page <= 1 && !halfOn} aria-label="Previous page" title="Previous page">
               <ChevronLeft size={22} aria-hidden />
             </button>
             {/* Every stamp at once. It floats over the foot of the page, so opening it moves nothing;
@@ -1363,21 +1400,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               <ZoomOut size={20} aria-hidden />
             </button>
           )}
-          <button type="button" onClick={goTo} aria-label={`Page ${page} of ${pages}${half ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
-            {page}{half ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
+          <button type="button" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
+            {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
           </button>
           {draw ? (
-            <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(1); if (fingerMode) setDraw(false); }} disabled={page >= pages} aria-label="Next page" title="Next page">
+            <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(1); if (fingerMode) setDraw(false); }} disabled={lastOn >= pages} aria-label="Next page" title="Next page">
               <ChevronRight size={22} aria-hidden />
             </button>
           ) : (<>
             <button type="button" className="dir-part-reader-zoom" onClick={() => zoomAt(zoom * ZOOM_STEP)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in" title="Zoom in">
               <ZoomIn size={20} aria-hidden />
             </button>
-            {pages > 1 && <button type="button" className="dir-part-reader-zoom" aria-pressed={halfTurns} onClick={() => { keep(HALF_KEY, !halfTurns); setHalfTurns(!halfTurns); setHalf(false); }}
-              aria-label="Half-page turns" title="Half-page turns: the top of the next page first">½</button>}
+            {pages > 1 && <button type="button" className="dir-part-reader-zoom" aria-pressed={halfTurns} disabled={spread} onClick={() => { keep(HALF_KEY, !halfTurns); setHalfTurns(!halfTurns); setHalf(false); }}
+              aria-label="Half-page turns" title={spread ? 'Half-page turns: off while two pages show' : 'Half-page turns: the top of the next page first'}>½</button>}
             {/* How this part is shown, remembered for it on every device. The tray floats over the foot of the page. */}
-            {onPart && <button type="button" className="dir-part-reader-zoom" aria-expanded={viewTray} onClick={() => { setViewTray(!viewTray); setBmTray(false); }} aria-label="View settings for this part" title="Trim margins, fit the width, more contrast">
+            {onPart && <button type="button" className="dir-part-reader-zoom" aria-expanded={viewTray} onClick={() => { setViewTray(!viewTray); setBmTray(false); }} aria-label="View settings for this part" title="Trim margins, fit the width, two pages, more contrast">
               <SlidersHorizontal size={20} aria-hidden />
             </button>}
             {onPart && <button type="button" className="dir-part-reader-zoom" aria-expanded={bmTray} onClick={() => { setBmTray(!bmTray); setViewTray(false); }}
@@ -1394,6 +1431,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               <span className="dir-part-reader-tray dir-part-reader-view" role="toolbar" aria-label="How this part is shown">
                 <button type="button" aria-pressed={trim} onClick={() => savePrefs(onPart, { trim: !trim })} title="Cut the white margins off, so the notes are larger">Trim margins</button>
                 {box.w > box.h && <button type="button" aria-pressed={wide} onClick={() => savePrefs(onPart, { wide: !wide })} title="Fit the page's width and read down it">Fit width</button>}
+                {box.w > box.h && pages > 1 && <button type="button" aria-pressed={view.two} aria-label="Two pages" onClick={() => savePrefs(onPart, { two: !view.two })} title="Score view: this page and the next side by side">Two pages</button>}
                 <button type="button" aria-pressed={view.boost} onClick={() => savePrefs(onPart, { boost: !view.boost })} title="Darker ink, for a faint scan">More contrast</button>
                 <button type="button" aria-pressed={!view.bare} onClick={() => savePrefs(onPart, { bare: !view.bare })} title="Save and Print hand over this part with your marks and the shared marks on it">Marks in Save and Print</button>
               </span>

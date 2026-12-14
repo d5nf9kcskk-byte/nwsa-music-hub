@@ -162,7 +162,7 @@ are hidden, the last send looked at, margin trim, landscape fit, remembered
 zoom, the contrast boost, bookmarks. Written with a merge; read through a
 parser that ignores anything it does not know.
 
-The View button at the foot of the reader (#reader-view) holds three of them:
+The View button at the foot of the reader (#reader-view) holds these:
 
 - **Trim margins** (`trim`): the reader finds the printed part of each page
   on a small drawing of it (a row or column counts once it has two dark
@@ -175,6 +175,19 @@ The View button at the foot of the reader (#reader-view) holds three of them:
   sideways.
 - **More contrast** (`boost`): a darker, harder drawing of the page for a
   faint scan. It changes the page only, not the marks.
+- **Two pages** (`two`, score view, #reader-score-view), offered when the
+  screen is wider than tall: the page on screen on the left and the next
+  one on the right, at one height, the pair fitted to the screen (zoom,
+  trim and fit width act on the pair). A turn moves two pages, never past
+  either end; a last odd page shows alone on the left. Pairs follow the
+  page you are on (going to page 5 shows 5 and 6), not a fixed left/right
+  layout, so a score whose first page is a right-hand page simply starts on
+  the left. Each page is its own region with its own marks: every tool,
+  Undo, the shared layers, the older-copy notice and Clear act on the page
+  under the pen. The half-page turn is off while two pages show, and in
+  portrait, or with the switch off, the reader is one page as before.
+  Bookmarks, the layer switches and the view settings belong to the left
+  page's part. The page `onTurned` notes (#reader-resume) is the left one.
 
 The zoom a player leaves a part at (`zoom`, 1 to 3) comes back with the
 part. Concert mode still opens on the whole page, and does not forget it.

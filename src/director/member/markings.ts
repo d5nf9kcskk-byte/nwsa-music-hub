@@ -294,6 +294,20 @@ export function pageRef(spans: readonly PartSpan[], n: number): PageRef | null {
   return s ? { path: s.path, sha256: s.sha256, page: n - s.start + 1 } : null;
 }
 
+// ── Score view (#reader-score-view): two pages side by side ──
+/** The reader pages on screen at page `n` of `pages`: n alone, or with `two`, n and the next beside it (a last odd page alone, on the left). */
+export const spreadPages = (n: number, pages: number, two: boolean): number[] => (two && n < pages ? [n, n + 1] : [n]);
+/** Where a turn `by` lands from page `n`: a page, or with two showing two pages. Never before page 1; forward from the last spread stays. */
+export const turnLands = (n: number, pages: number, by: 1 | -1, two: boolean): number => {
+  const to = n + by * (two ? 2 : 1);
+  return by > 0 ? (to <= pages ? to : n) : Math.max(1, to);
+};
+/** A share of the page canvas: columns `x0`..`x1` (all of it when absent) and rows `y0`..`y1`, as 0..1 of its width and height. */
+export interface Share { x0?: number; x1?: number; y0: number; y1: number }
+/** The share a point of the canvas (`fx`,`fy` as 0..1 of it) falls in; the left one on a shared edge. */
+export const regionAt = <T extends Share>(list: readonly T[], fx: number, fy: number): T | undefined =>
+  list.find(q => fx >= (q.x0 ?? 0) && fx <= (q.x1 ?? 1) && fy >= q.y0 && fy < q.y1);
+
 /** The marks were made on another copy of this part (it was replaced since). Unknown hashes never say so. */
 export const madeOnOlderCopy = (marksSha: unknown, openSha: string): boolean =>
   typeof marksSha === 'string' && !!marksSha && !!openSha && marksSha !== openSha;

@@ -133,6 +133,8 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
     'the Parts view: a player has the copy posted now, an older one, or no record');
   check(fetchState(rec, { path: 'members/parts/p/Oboe.pdf' }) === 'has' && fetchState(rec, { path: 'members/parts/p/Oboe.pdf', sha256: 'cc' }) === 'old', 'a part posted with no hash counts by its path alone');
   check(readPrefs({ prefs: { bare: true } }).bare && !readPrefs({ prefs: { bare: 'yes' } }).bare && !readPrefs(null).bare, 'marks go into Save and Print unless the player turned that off for the part');
+  check(readPrefs({ prefs: { two: true } }).two && !readPrefs({ prefs: { two: 1 } }).two && !readPrefs({ prefs: { two: 'yes' } }).two && !readPrefs(null).two,
+    'score view (two pages) is on only when the player switched it on for the part');
   const read = readPrefs({ prefs: { bm: [{ p: 3, n: 'x'.repeat(90) }, { p: 0, n: 'no' }, { p: 2.5, n: 'no' }, { p: 4 }, 'junk', { p: 1, n: 'Top' }, { p: 3, n: 'Again' }] } }).bm;
   check(JSON.stringify(read.map(b => b.p)) === '[1,3]' && read[1].n === 'Again' && readPrefs({ prefs: { bm: 'all' } }).bm.length === 0 && readPrefs(null).bm.length === 0,
     'bookmarks are read through the parser: whole pages, named, the later of two on a page');

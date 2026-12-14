@@ -1689,8 +1689,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   paper white on ITS OWN canvas under every other mark, shared layers
   included: do not draw it on the ink canvas (that one is multiplied). Per
   player per part, on the settings doc's `prefs`: trim margins, fit width,
-  more contrast, zoom, bookmarks (`bm`, by the part file's own page) and
-  `bare`. **Save and Print hand over a marked copy** (#reader-marked-pdf,
+  more contrast, zoom, bookmarks (`bm`, by the part file's own page),
+  `bare`, and `two` (score view, #reader-score-view: on a wide area this page
+  and the next side by side, each a `Region` with its own `x0`/`x1` columns
+  and `PageRef`; turns move two, `turnLands`/`spreadPages`/`regionAt` in
+  `markings.ts`; no half turn while two show). **Save and Print hand over a marked copy** (#reader-marked-pdf,
   `member/markedPdf.ts`, pdf-lib loaded only then): `drawMarks` draws both
   the screen and the copy, so do not give the copy its own drawing code; a
   part with no marks, or `bare`, goes as posted. Personnel, Parts shows the

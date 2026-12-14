@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   GLYPHS, GLYPH_NAME, MAX_DOC_BYTES, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
-  partWords, placeStroke, staffOwnerId, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
+  partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
 } from './markings.ts';
 
 let failures = 0;
@@ -113,6 +113,21 @@ const pen = (t: number, xy = [10, 10, 20, 20]): Stroke => makeStroke('pen', 'k',
   const single = wholePart('members/parts/a/Flute 1.pdf', 'aa');
   check(same(pageRef(single, 3), pageRef(spans, 3)), 'the single part and the book name the same page, so the marks are the same marks');
   check(same(pageRef(single, 400), { path: 'members/parts/a/Flute 1.pdf', sha256: 'aa', page: 400 }), 'a single part maps every page');
+  // Score view (#reader-score-view): which pages show, where a turn lands, which page a point is on.
+  check(same(spreadPages(3, 6, true), [3, 4]) && same(spreadPages(6, 6, true), [6]) && same(spreadPages(3, 6, false), [3]) && same(spreadPages(1, 1, true), [1]),
+    'two pages show the page and the next; a last odd page shows alone, and one page is one page');
+  check(same(spreadPages(3, 6, true).map(n => pageRef(spans, n)), [pageRef(spans, 3), null]), 'each page of a spread is its own part\'s page; a TACET page beside one takes no marks');
+  check(turnLands(1, 6, 1, true) === 3 && turnLands(3, 6, 1, true) === 5 && turnLands(5, 6, 1, true) === 5 && turnLands(4, 5, 1, true) === 4 && turnLands(3, 5, 1, true) === 5,
+    'a forward turn moves two pages, and from the last spread it stays');
+  check(turnLands(5, 6, -1, true) === 3 && turnLands(2, 6, -1, true) === 1 && turnLands(1, 6, -1, true) === 1, 'a back turn moves two pages, never before page 1');
+  check(turnLands(1, 6, 1, false) === 2 && turnLands(6, 6, 1, false) === 6 && turnLands(1, 6, -1, false) === 1 && turnLands(4, 6, -1, false) === 3, 'one page turns one page, clamped at both ends');
+  const sides = [{ id: 'L', x0: 0, x1: 0.5, y0: 0, y1: 1 }, { id: 'R', x0: 0.5, x1: 1, y0: 0, y1: 1 }];
+  check(regionAt(sides, 0.2, 0.5)?.id === 'L' && regionAt(sides, 0.8, 0.9)?.id === 'R' && regionAt(sides, 0.5, 0.5)?.id === 'L' && regionAt(sides, 1, 0.5)?.id === 'R',
+    'a point is on the left page or the right one');
+  check(!regionAt(sides, -0.01, 0.5) && !regionAt(sides, 1.01, 0.5) && !regionAt(sides, 0.3, 1) && !regionAt(sides, 0.3, -0.1), 'off the canvas is on no page');
+  const halves = [{ id: 'next', y0: 0, y1: 0.5 }, { id: 'this', y0: 0.5, y1: 1 }];
+  check(regionAt(halves, 0.9, 0.2)?.id === 'next' && regionAt(halves, 0, 0.7)?.id === 'this' && regionAt([{ id: 'one', y0: 0, y1: 1 }], 1, 0)?.id === 'one',
+    'a half turn and a single page are shares with no columns: the whole width');
   // The part's name in words (#marks-part-name) rides with the span, and changes nothing about which page is which.
   const name = partWords('Overture to Die Fledermaus', 'Flute 1');
   check(name === 'Overture to Die Fledermaus: Flute 1', 'a part is named by its piece, then the part');
