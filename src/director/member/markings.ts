@@ -161,6 +161,18 @@ export function isStroke(v: unknown): v is Stroke {
 
 type StrokeMap = Record<string, unknown>;
 
+/**
+ * The strokes of a page's docs that were erased in the last 30 days, the
+ * newest erase first: what a player can still bring back (#reader-longtail).
+ * That is the time a tombstone is surely still stored (TOMBSTONE_KEEP_MS).
+ * An erase stamped ahead of this device's clock counts as just now.
+ */
+export function erasedStrokes(now: number, ...maps: (StrokeMap | undefined)[]): [string, Stroke][] {
+  const out: [string, Stroke][] = [];
+  for (const m of maps) for (const [id, s] of Object.entries(m ?? {})) if (isStroke(s) && s.x !== undefined && now - s.x < TOMBSTONE_KEEP_MS) out.push([id, s]);
+  return out.sort((a, b) => (b[1].x ?? 0) - (a[1].x ?? 0) || (a[0] < b[0] ? -1 : 1));
+}
+
 /** The strokes to draw from a page's docs: well-formed, not erased, oldest first. */
 export function liveStrokes(...maps: (StrokeMap | undefined)[]): [string, Stroke][] {
   const out: [string, Stroke][] = [];

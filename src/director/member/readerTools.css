@@ -6,6 +6,13 @@
 .dir-reader-tool-head > button { min-width: 44px; min-height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
 .dir-reader-tool { display: grid; gap: 8px; padding-bottom: 6px; }
 .dir-reader-tool > p { margin: 0; color: var(--dir-text-muted); }
+.dir-reader-erased { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.dir-reader-erased > li { display: flex; align-items: center; gap: 8px; }
+.dir-reader-erased > li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dir-reader-erased > li small { display: block; color: var(--dir-text-muted); }
+/* Paper grey, so white-out shows and ink reads as it does on the page. */
+.dir-reader-erased-thumb { flex: none; border-radius: 6px; background: #e5e7eb; }
+.dir-reader-erased > li > button { min-height: 44px; padding: 0 12px; border: 1px solid var(--dir-border); border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .dir-reader-tool > .dir-reader-tool-said { min-height: 1.4em; text-align: center; font-weight: 700; color: inherit; }
 .dir-reader-tool-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
 .dir-reader-tool-row > button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid var(--dir-border); border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }

@@ -1,0 +1,62 @@
+import { useEffect, useRef } from 'react';
+import { GLYPH_NAME, decodePts, drawStroke, type Spill, type Stroke } from './markings';
+
+/**
+ * Erased marks (#reader-longtail, docs/reader-longtail.md): the player's own
+ * marks on the page in view that they erased in the last 30 days, each drawn
+ * small, with Bring back. Part of the reader's tools. Nothing new is stored:
+ * these are the tombstones the marks already keep, and bringing one back is
+ * the lifted tombstone, as Undo does it.
+ */
+export interface ErasedMark { id: string; s: Stroke; spill: Spill }
+
+const W = 72, H = 48;
+/** A dot is not blown up to fill the box: at most this many pixels a PDF point. */
+const MAX_SCALE = 3;
+const TOOL_WORD: Record<Stroke['tool'], string> = { pen: 'Pen', hi: 'Highlighter', st: 'Stamp', tx: 'Text', wo: 'White-out' };
+
+const words = (s: Stroke) => (s.tool === 'tx' ? `Text: ${s.s ?? ''}` : s.tool === 'st' && s.g ? `Stamp: ${GLYPH_NAME[s.g]}` : TOOL_WORD[s.tool]);
+const when = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+/** The mark by itself, fitted to a small box. */
+function Thumb({ s }: { s: Stroke }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current, ctx = c?.getContext('2d');
+    if (!c || !ctx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    c.width = W * dpr;
+    c.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const xy = decodePts(s.pts);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i + 1 < xy.length; i += 2) { x0 = Math.min(x0, xy[i]); x1 = Math.max(x1, xy[i]); y0 = Math.min(y0, xy[i + 1]); y1 = Math.max(y1, xy[i + 1]); }
+    if (s.tool === 'tx') { ctx.font = `${s.w}px Helvetica, Arial, sans-serif`; x1 = x0 + ctx.measureText(s.s ?? '').width; }
+    // Room for the line's own width; a stamp and a line of text reach about their size either way.
+    const pad = s.tool === 'st' || s.tool === 'tx' ? s.w : s.w / 2 + 1;
+    const k = Math.min((W - 4) / (x1 - x0 + 2 * pad), (H - 4) / (y1 - y0 + 2 * pad), MAX_SCALE);
+    ctx.translate(W / 2 - (k * (x0 + x1)) / 2, H / 2 - (k * (y0 + y1)) / 2);
+    ctx.scale(k, k);
+    drawStroke(ctx, s.tool, s.color, s.w, xy, s.g, undefined, s.s);
+  }, [s]);
+  return <canvas ref={ref} className="dir-reader-erased-thumb" style={{ width: W, height: H }} aria-hidden />;
+}
+
+export default function ReaderErased({ list, onBring }: { list: readonly ErasedMark[]; onBring: (m: ErasedMark) => void }) {
+  return (
+    <div className="dir-reader-tool">
+      {list.length === 0
+        ? <p>Nothing was erased on this page in the last 30 days.</p>
+        : <p>Marks you erased on this page in the last 30 days, the newest first. Undo takes one away again.</p>}
+      {list.length > 0 && <ul className="dir-reader-erased">
+        {list.map(m => (
+          <li key={m.id}>
+            <Thumb s={m.s} />
+            <span>{words(m.s)}<small>Erased {when(m.s.x ?? 0)}</small></span>
+            <button type="button" onClick={() => onBring(m)} aria-label={`Bring back: ${words(m.s)}, erased ${when(m.s.x ?? 0)}`}>Bring back</button>
+          </li>
+        ))}
+      </ul>}
+    </div>
+  );
+}

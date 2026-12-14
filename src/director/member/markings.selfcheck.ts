@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
   GLYPHS, GLYPH_NAME, MAX_DOC_BYTES, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
-  hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
+  erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
 } from './markings.ts';
 
@@ -283,6 +283,18 @@ check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts run
     && /<li>Your marks on your parts stay while you are on the roster\. After your roster record is deleted they are kept for up to 400 days from the last one you wrote, in case you play with us again, and then deleted\. Marks you sent to your section stay with the part\.<\/li>/.test(privacy),
     'the privacy page says the Hub keeps a player\'s marks, that only they see them, and when they are deleted');
   check(TOMBSTONE_KEEP_MS === 30 * 24 * 3600 * 1000, 'the 30 days the privacy page names is the time an erased mark is kept');
+}
+
+// ── Erased marks a player can bring back (#reader-longtail) ──
+{
+  const NOW = 100 * TOMBSTONE_KEEP_MS, DAY = 86_400_000;
+  const s = (t: number, x?: number): Stroke => ({ ...makeStroke('pen', 'k', [1, 1, 5, 5], t), ...(x === undefined ? {} : { x }) });
+  const main = { live: s(1), week: s(2, NOW - 7 * DAY), old: s(3, NOW - 31 * DAY), junk: { x: NOW }, ahead: s(4, NOW + 5000) };
+  const spill = { today: s(5, NOW - 1000) };
+  const got = erasedStrokes(NOW, main, spill, undefined);
+  check(same(got.map(([id]) => id), ['ahead', 'today', 'week']), 'the erased marks of the last 30 days, the newest erase first, from both of a page\'s docs; a live one, an older one and a broken one are left out');
+  check(same(liveStrokes(applyPatch(main, { week: { x: null } })).map(([id]) => id), ['live', 'week']), 'bringing one back is the lifted tombstone: it draws again in its old place');
+  check(erasedStrokes(NOW, undefined).length === 0, 'a page with no marks has none');
 }
 
 console.log(failures ? `markings selfcheck: ${failures} failed` : 'markings selfcheck: ok');
