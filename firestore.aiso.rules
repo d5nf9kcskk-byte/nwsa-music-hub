@@ -272,6 +272,9 @@ service cloud.firestore {
 
     // Who may edit a Directors entry: the Owner anything, a person a short
     // list of their own fields.
+    // The name a person gives themself is text of at most 120 letters: it is
+    // shown to others (a roster, a page-turn lead), so it is no place for a
+    // megabyte.
     // A member edits nothing on their own entry (#member-sign-in).
     // A staff entry never becomes a player's entry (#member-sign-in): a
     // player is invited on an address of their own, so an edit may keep a
@@ -282,7 +285,9 @@ service cloud.firestore {
         || (verifiedSelf(email)
             && !isMemberEntry(resource.data)
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['name', 'assignedStudentIds', 'lessonSlots', 'lessonLogSheets', 'examRubric', 'extraEventIds'])))
+                 .hasOnly(['name', 'assignedStudentIds', 'lessonSlots', 'lessonLogSheets', 'examRubric', 'extraEventIds'])
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name'])
+                || (request.resource.data.name is string && request.resource.data.name.size() <= 120))))
         && (isMemberEntry(resource.data) || !isMemberEntry(request.resource.data));
     }
 
