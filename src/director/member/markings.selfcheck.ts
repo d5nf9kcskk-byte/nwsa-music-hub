@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   GLYPHS, GLYPH_NAME, MAX_DOC_BYTES, MAX_DOC_STROKES, MAX_STROKE_POINTS, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, markKey, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
-  placeStroke, staffOwnerId, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
+  partWords, placeStroke, staffOwnerId, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
 } from './markings.ts';
 
 let failures = 0;
@@ -113,6 +113,17 @@ const pen = (t: number, xy = [10, 10, 20, 20]): Stroke => makeStroke('pen', 'k',
   const single = wholePart('members/parts/a/Flute 1.pdf', 'aa');
   check(same(pageRef(single, 3), pageRef(spans, 3)), 'the single part and the book name the same page, so the marks are the same marks');
   check(same(pageRef(single, 400), { path: 'members/parts/a/Flute 1.pdf', sha256: 'aa', page: 400 }), 'a single part maps every page');
+  // The part's name in words (#marks-part-name) rides with the span, and changes nothing about which page is which.
+  const name = partWords('Overture to Die Fledermaus', 'Flute 1');
+  check(name === 'Overture to Die Fledermaus: Flute 1', 'a part is named by its piece, then the part');
+  const named = bookSpans([{ path: 'members/parts/a/Flute 1.pdf', sha256: 'aa', pages: 3, part: name }, { pages: 1 }, { path: 'members/parts/b/Flute 1.pdf', sha256: 'bb', pages: 2 }]);
+  check(named[0].part === name && !('part' in named[1]) && wholePart('p', 'aa', name)[0].part === name && !('part' in wholePart('p', 'aa')[0]),
+    'a span carries its part\'s name when it is known, and no empty one when it is not');
+  check(same(pageRef(named, 3), pageRef(spans, 3)) && same(pageRef(named, 5), pageRef(spans, 5)), 'the name moves no page');
+  check(same(pageWrite({ a: { x: 1 } }, null, 'ab', { path: 'p', part: name }), { sha256: 'ab', path: 'p', part: name, strokes: { a: { x: 1 } } })
+    && same(pageWrite({ a: { x: 1 } }, null, 'ab', { path: 'p', part: undefined }), { sha256: 'ab', path: 'p', strokes: { a: { x: 1 } } })
+    && (pageWrite({}, null, 'ab', { path: 'p', part: 'x'.repeat(300) }).part as string).length === 200,
+    'the name is written beside the file\'s path when the copy is, left out when unknown, and cut to what the Hub accepts');
 }
 
 // ── Replaced part, and where marks live ──

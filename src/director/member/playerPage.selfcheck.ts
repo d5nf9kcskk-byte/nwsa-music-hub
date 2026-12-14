@@ -718,8 +718,8 @@ check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   && /<ToolIcon size=\{18\} aria-hidden [^\n]*\{draw \? 'Done' : 'Mark'\}<\/span>\s*<\/button>\s*<button className="dir-tool-btn" style=\{action\} onClick=\{undoLast\} disabled=\{!canUndo\} aria-label="Undo"/.test(reader)
   && /setDraw\(!draw\);\s*setTool\('pen'\);/.test(reader),
   'the tools never put themselves away; finger drawing is a framed mode with a large Done; the tool in hand and Undo are always in the header');
-check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path\)/.test(reader)
-  && /pageWrite\(patch, deleteField\(\), sha256, partPath \? \{ path: partPath \} : undefined\)/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
+check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, /.test(reader)
+  && /const on = partPath \? \{ path: partPath, part: partName \} : undefined;\s*if \(db\) return setDoc\(doc\(db, path, pageDocId\(page, spill\)\), pageWrite\(patch, deleteField\(\), sha256, on\), \{ merge: true \}\);/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
   'a page of marks carries the part\'s Storage path (piece id and file) in the clear, not only its hash');
 // Stamps (#reader-stamps): one button on the strip, a tray of all eleven, a
 // tap or a drag puts one down, a drag on one moves it. Stored as strokes are.
@@ -830,6 +830,11 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
   const page = readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8');
   check(/export const homeScreenFirst = \(\): boolean => coachApplies\(\) && detectPlatform\(\) === 'ios';/.test(page), 'the Home Screen line is for an iPhone or iPad in a browser tab only');
 }
+// The part's name goes with its marks (#marks-part-name).
+check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, marks\.parts\.find\(p => p\.path === ref\.path\)\?\.part\)/.test(reader)
+  && /parts: wholePart\(part\.path, sha256, partWords\(pieceTitle, part\.label\)\)/.test(app)
+  && /pages: src\.getPageCount\(\), part: partWords\(pieceTitle, part\.label\) \}\);/.test(app),
+  'marks made in a single part or in a book are written with the part\'s name in words');
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
 check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
   && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget, 'next'\)/.test(app)
@@ -846,7 +851,7 @@ check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, 
   'parts the device lacks are fetched ahead, one at a time, into IndexedDB only, with the count on the page, never in the Musician view or with data saving on; a part says "On this device" only once its stored bytes hash to its sha256');
 const staffParts = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
 check(/const marksOwner = preview \? '' : personnelId;/.test(app) && /marks=\{reading\.marks\}/.test(app)
-  && /parts: wholePart\(part\.path, sha256\)/.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1 \}\)/.test(app)
+  && /parts: wholePart\(part\.path, sha256, /.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1 \}\)/.test(app)
   && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
   'a player\'s marks are kept under their own roster row, staff\'s under their own account, the Musician view keeps none, and a book names each page\'s part');
 // The reader's own gestures: a pinch must zoom the part, not the screen.

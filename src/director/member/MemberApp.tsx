@@ -27,7 +27,7 @@ import {
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, type MemberView } from '../../shared/memberView';
 import { clearParts, deletePart, forgetOpen, getPart, isUpdated, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
-import { bookSpans, markKey, wholePart, type ReaderMarks } from './markings';
+import { bookSpans, markKey, partWords, wholePart, type ReaderMarks } from './markings';
 import { calledIds } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
@@ -372,7 +372,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       const book = await PDFDocument.create();
       // Which part each page of the book is, so marks made here and in the
       // single part are the same marks. A TACET page is one page of no part.
-      const inBook: { path?: string; sha256?: string; pages: number }[] = [];
+      const inBook: { path?: string; sha256?: string; pages: number; part?: string }[] = [];
       for (const entry of parts) {
         if ('tacet' in entry) { await addTacetPage(book, entry.pieceTitle, entry.composer); inBook.push({ pages: 1 }); continue; }
         const { part, pieceTitle } = entry;
@@ -390,7 +390,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         }
         const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
         (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
-        inBook.push({ path: part.path, sha256: bytes === kept?.bytes ? kept.sha256 : await sha256Hex(bytes), pages: src.getPageCount() });
+        inBook.push({ path: part.path, sha256: bytes === kept?.bytes ? kept.sha256 : await sha256Hex(bytes), pages: src.getPageCount(), part: partWords(pieceTitle, part.label) });
       }
       refreshSaved();
       const marks = owner ? { ownerId: owner, parts: bookSpans(inBook) } : undefined;
@@ -445,7 +445,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     const fileName = partFileName(pieceTitle, part.label);
     if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label}`);
     // The sha256 is the open copy's own, so marks made on a replaced copy are told apart.
-    const marksOn = (sha256: string): ReaderMarks | undefined => (owner ? { ownerId: owner, parts: wholePart(part.path, sha256) } : undefined);
+    const marksOn = (sha256: string): ReaderMarks | undefined => (owner ? { ownerId: owner, parts: wholePart(part.path, sha256, partWords(pieceTitle, part.label)) } : undefined);
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
       if (kept && !isUpdated(kept, part.sha256)) { show(gen, { bytes: kept.bytes, title, fileName, opener, marks: marksOn(kept.sha256), place, startPage }); return; }

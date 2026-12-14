@@ -151,8 +151,17 @@ the part's Storage path (`members/parts/{pieceId}/{file}.pdf`), written by
 the reader with every stroke that sets `sha256`. The doc's address is only a
 hash of the path, so this is what lets marks be matched again when a file is
 replaced under another name. Pages written before this (13 Dec 2026) have no
-`path` and gain it at their next stroke; nothing reads it yet. The rules
-also allow `part` (a label in words), which nothing writes yet.
+`path` and gain it at their next stroke; nothing reads it yet.
+
+Beside it goes `part`, the music in words: the piece, then the part
+("Overture to Die Fledermaus: Flute 2", `partWords`), written by the same
+strokes, from a single part and from a concert book alike (#marks-part-name,
+13 Dec 2026). A path names a file under one piece's card; when the piece is
+programmed again on a new card, the path is new and only the words still
+match. Nothing reads `part` yet either: bringing marks back onto a
+re-programmed piece is Phase 2, and these two fields are what it will stand
+on. At most 200 characters; pages written before this gain it at their next
+stroke. Staff's own marks (the Library reader) do not write it.
 
 ## Rules
 
