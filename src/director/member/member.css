@@ -602,8 +602,16 @@
   font-weight: 700;
   line-height: 1.25;
 }
-/* Under 480px Save and Print are their icons; the names stay for screen readers. */
-@media (max-width: 479px) { .dir-part-reader-word { display: none; } }
+/* Every top button says what it is (#reader-menu). Under 480px the title takes the first row beside
+   the close button, and the buttons a row of their own, each a small word under its icon. Concert
+   mode keeps its one row. */
+@media (max-width: 479px) {
+  .dir-part-reader-head:not([data-concert]) { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
+  .dir-part-reader-head:not([data-concert]) > .dir-part-reader-title { flex: 1 1 calc(100% - 60px); }
+  /* Not the large Done while a finger draws: that one stays as it is. */
+  .dir-part-reader-head:not([data-concert]) > .dir-tool-btn:not([aria-pressed="true"]) { flex-direction: column; gap: 1px !important; padding: 2px 6px !important; line-height: 1.1; }
+  .dir-part-reader-head:not([data-concert]) .dir-part-reader-word { font-size: var(--m-11); }
+}
 .dir-part-reader-note,
 .dir-part-reader-hint { margin: 0; padding: 6px 12px; font-size: var(--m-13); line-height: 1.4; border-bottom: 1px solid var(--dir-border); }
 .dir-part-reader-note { font-weight: 700; color: var(--member-warn); }
@@ -642,6 +650,9 @@
 /* A phone cannot fit the tools and the page arrows on one line: tools on top, arrows under. */
 @media (max-width: 479px) { .dir-part-reader-tools { order: -1; flex-basis: 100%; } }
 .dir-part-reader-tools > button { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer; }
+/* A word under each marking tool (#reader-menu), so the strip is not a row of bare icons. */
+.dir-part-reader-tools > button > small { display: block; padding: 0 3px; font: inherit; font-size: var(--m-11); font-weight: 700; line-height: 1.1; white-space: nowrap; }
+.dir-part-reader-tools > button:has(> small) { min-width: 48px; padding: 3px 0 2px; align-content: center; gap: 1px; }
 /* The stamps tray (#reader-stamps): all eleven at once, floating over the foot
    of the page so opening it moves nothing. A stamp is dragged out of it, so a
    touch on one must not scroll. */
@@ -652,6 +663,7 @@
 /* The chosen tool and colour: a ring and a tint, never the colour alone. */
 .dir-part-reader-tools > button[aria-pressed="true"],
 .dir-part-reader-foot > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; border-radius: 999px; }
+.dir-part-reader-tools > button:has(> small)[aria-pressed="true"] { border-radius: var(--m-box); }
 /* Shared layers (#reader-layers): the frame while a writer draws on one, the layer picker, Changes. */
 .dir-part-reader[data-layer="o"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #15803d; }
 .dir-part-reader[data-layer="s"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #7e22ce; }
@@ -682,6 +694,21 @@
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
+
+/* The Menu (#reader-menu): one list in words over the foot of the page, each line with what it does under it. */
+.dir-part-reader-foot > .dir-part-reader-menu-btn { gap: 6px; font-size: var(--m-15); }
+.dir-part-reader-menu { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 2; display: flex; flex-direction: column; gap: 2px; width: min(440px, calc(100% - 12px)); max-height: min(72vh, 620px); overflow-y: auto; overscroll-behavior: contain; padding: 6px 10px 10px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); text-align: left; }
+/* A list that scrolls: no line gives up height to fit. */
+.dir-part-reader-menu > * { flex: none; }
+.dir-part-reader-menu > h3 { margin: 10px 0 2px; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dir-text-muted); }
+.dir-part-reader-menu > button:not(.dir-tool-btn) { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; min-height: 44px; padding: 6px 10px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dir-part-reader-menu > button > b { display: inline-flex; align-items: center; gap: 6px; font-size: var(--m-15); font-weight: 700; }
+.dir-part-reader-menu > button > i { font-style: normal; font-size: var(--m-13); font-weight: 800; }
+.dir-part-reader-menu > button > small { grid-column: 1 / -1; font-size: var(--m-13); font-weight: 500; line-height: 1.35; color: var(--dir-text-muted); }
+.dir-part-reader-menu > button[aria-pressed="true"], .dir-part-reader-menu > button[aria-current] { background: color-mix(in srgb, currentColor 10%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+.dir-part-reader-menu > button:disabled { opacity: 0.45; cursor: default; }
+.dir-part-reader-menu > p { margin: 4px 10px; font-size: var(--m-13); line-height: 1.4; }
+.dir-part-reader-menu > .dir-tool-btn { align-self: flex-end; min-height: 44px; margin-top: 8px; }
 
 /* ── Paper. The page prints whole (its box is one screen tall otherwise);
    with a part open, File > Print prints the part's page and nothing else. ── */

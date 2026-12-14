@@ -344,6 +344,37 @@ only Do Not Disturb stops that. A new version of the Hub is never applied
 by itself: it waits for a tap on Refresh, and that notice sits under an
 open part.
 
+## The Menu, and a word on every button (#reader-menu, 14 Dec 2026, Grant's request)
+
+Grant, from his iPad: the icons at the foot were good but it was not obvious
+what they meant or why they were in that order, and nothing said the lock
+was concert mode, least of all on a phone.
+
+- **While reading, the foot is zoom out, the page number, zoom in, and one
+  button that says Menu.** The Menu is one list in words over the foot of
+  the page. Its groups: Turning pages (half-page turns, automatic turns,
+  turn together), How the page looks (trim margins, fit width, two pages,
+  more contrast), Layers (a switch a shared layer), Bookmarks, Practice
+  (metronome, tuner, recording), Marks (erased marks, marks in Save and
+  Print), and The buttons at the top (a sentence each on Concert, Mark and
+  Undo, Send, Save and Print). Every line has its name and, under it, what
+  it does; a switch says On or Off in words. It scrolls on a small screen
+  and has its own Close. The view, bookmark and tools icons are gone from
+  the foot: they were the three trays this list replaces.
+- **No top button is a bare icon.** Concert, Mark, Undo, Send, Changes, Save
+  and Print each show their word. Under 480 px the title takes the first row
+  beside the close button and the buttons a row of their own, the word under
+  the icon. In concert mode the lock says "Concert mode" and the bar stays
+  one row.
+- **Each marking tool has its word under it** (Pen, Highlight, Stamps, Text,
+  White-out, Erase, Redo, Finger). The layer button says which layer the pen
+  writes on: "Write on: Mine" or "Write on: Orchestra".
+- The first-open hint ends by pointing at the Menu.
+
+The font sizes and corners are the page's own scale (`--m-11`, `--m-box`);
+`playerPage.selfcheck.ts` pins the one Menu, the words, and that
+`.dir-part-reader-word` is never hidden.
+
 ## Not in Phase 1
 
 Custom or instrument stamps, hairpins, pressure-sensitive width, a strip the

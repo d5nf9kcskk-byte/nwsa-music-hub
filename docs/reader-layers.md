@@ -19,9 +19,11 @@ rules do not change. Nothing in Phase 1's data is moved or rewritten.
   each part's Orchestra layer.
 - **Draw order**, bottom to top: white-out of every layer, Orchestra,
   Section, Mine. A player's own marks are never hidden by a shared one.
-- Each layer has a **visible switch** in the reader's foot (its shape, 44
-  points, shown only when that layer has marks on this part). Off hides it on
-  this part for this player; it is remembered (the settings doc below).
+- Each layer has a **visible switch** in the reader's Menu, under "Layers"
+  (its shape and its name, shown only when that layer has marks on this part
+  or this person writes it). Off hides it on this part for this player; it
+  is remembered (the settings doc below). A writer's line also says how to
+  write on it: Mark, then "Write on", then Send.
 - A shared mark is drawn in its layer's colour whatever pen made it, with the
   layer's shape beside it, so colour is never the only cue.
 - A player's eraser, Undo and "Clear this page" touch only the layer they are
@@ -197,12 +199,12 @@ substitution in `scripts/gate-rules.mjs` that lands in `firestore.aiso.rules`):
   `LibrarySheet` in `src/director/member/Library.tsx`). Player: the concert
   parts and a part opened from the player's "My library" (`sectionLayer` in
   `MemberApp.tsx`), with the hand-over callback. To write: open a part, tap
-  the pencil ("Mark this part"), then "Orchestra" (office) or "Section"
-  (principal, concertmaster) among the marking tools, between Redo and the
-  colours. Marks made with it on are a private draft; "Send to orchestra" or
+  Mark, then "Write on: Mine", which becomes "Write on: Orchestra" (office)
+  or "Write on: Section" (principal, concertmaster), among the marking
+  tools, between Redo and the colours. Marks made with it on are a private draft; "Send to orchestra" or
   "Send to section" in the top bar publishes them. The reader's first hint
-  ends, for a writer: "To write for everyone with this part, tap the pencil,
-  then Orchestra." (or "Section").
+  ends, for a writer: "To write for everyone with this part, tap Mark, then
+  'Write on'." The Menu's line for that layer says the same.
 - Section layer: a principal writes every part of the section they lead, not
   only a part they hold. The concertmaster writes every string part, as before.
   `sectionWriterUntil()` and `grantSectionWriter()` still put a writer on the
