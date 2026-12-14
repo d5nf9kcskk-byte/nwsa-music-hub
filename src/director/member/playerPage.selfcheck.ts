@@ -203,8 +203,14 @@ check(/calledIds\(contracts, e, events\)/.test(app), 'MemberApp passes the event
 // pieceParts over the same calls, in the same events window ──
 check(/return pieceParts\(view, p, on\)/.test(app) && /parts: partsOn\(p, calls\)/.test(app) && !/partsForPlayer|concertSeats|playerSeats/.test(app),
   'My parts asks pieceParts (partAllowed\'s rule) over every call, and nothing of its own');
-check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, partsOn\(p, \[c\]\)\]\)\)\)/.test(app) && /const program = concertPieces\(pieces, c\);/.test(app),
+check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, playing\(partsOn\(p, \[c\]\)\)\]\)\)\)/.test(app) && /const program = concertPieces\(pieces, c\);/.test(app),
   'a concert\'s part book asks pieceParts for that concert alone (a part change governs its own concert)');
+// #concertmaster: the books a concertmaster only bows are listed, never played from.
+check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.filter\(x => !x\.bowing\);/.test(app)
+    && /bowing: !!bowing,/.test(app) && /parts: playing\(x\.parts\) \}\)\)\.filter\(x => x\.parts\.length\)/.test(app)
+    && /new Map\(myParts\.map\(x => \[x\.piece\.id, playing\(x\.parts\)\]\)\)/.test(app)
+    && /\{part\.bowing && <span style=\{quietChip\}>For bowing<\/span>\}/.test(app),
+  'bowing books are listed ("For bowing") and kept out of the part book, Open my part and tonight\'s parts');
 
 // ── Every program piece has a row in My parts, and says why it has no part
 // (the review: "not posted yet", "I sit this one out" and "wrong chair" all
@@ -239,18 +245,22 @@ check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, partsOn\(p
   check(!/tacet|sit out|don't play|do not play/i.test(words) && !/[—–]/.test(words), `no state guesses that the player sits the piece out, and no dashes (${words})`);
   check(/\.filter\(x => x\.parts\.length \|\| \(rank\.has\(x\.piece\.id\) && !x\.piece\.tacet\)\)/.test(app),
     'My parts lists every piece on the coming calls\' programs (a tacet placeholder is not repertoire), not only those with a part');
-  check(/const state = pieceState\(piece, parts\.length\);/.test(app)
+  check(/const state = pieceState\(piece, playing\(parts\)\.length\);/.test(app)
     && /\{state === 'unposted' && <p className="dir-member-piece-state">\{PIECE_WORDS\.unposted\}<\/p>\}/.test(app)
     && /\{PIECE_WORDS\.notYours\} If you play it, ask the office in <a href="#m-office" onClick=\{e => jump\(e, 'm-office'\)\}>Messages<\/a>\./.test(app),
     'a piece with no part says why, and a wrong chair links to the office thread');
   check(/\{parts\.length > 0 && <div className="dir-member-parts">/.test(app), 'the parts column shows only when there are parts');
-  check(/<span style=\{quietChip\}>\{PROGRAM_CHIP\[pieceState\(p, partsOn\(p, \[concert\]\)\.length\)\]\}<\/span>/.test(app), 'the Program card gives the same three answers, per concert');
+  check(/<span style=\{quietChip\}>\{PROGRAM_CHIP\[pieceState\(p, playing\(partsOn\(p, \[concert\]\)\)\.length\)\]\}<\/span>/.test(app), 'the Program card gives the same three answers, per concert');
   // The staff player card lists the rest of the concert's program the same way.
   const card = readFileSync(new URL('../personnel/PlayerCard.tsx', import.meta.url), 'utf8');
   const mgr = readFileSync(new URL('../personnel/PersonnelManager.tsx', import.meta.url), 'utf8');
-  check(/const unheld = props\.program\.filter\(p => !props\.parts\.some\(x => x\.pieceId === p\.id\)\);/.test(card) && /pieceState\(p, 0\) === 'unposted'/.test(card)
+  check(/const unheld = props\.program\.filter\(p => !props\.parts\.some\(x => x\.pieceId === p\.id && !x\.bowing\)\);/.test(card) && /pieceState\(p, 0\) === 'unposted'/.test(card)
     && /program=\{concert \? concertPieces\(pieces, concert\)\.filter\(p => !p\.tacet\) : \[\]\}/.test(mgr),
     'the staff card\'s Parts tab lists the program pieces that give them no part, and why');
+  // #concertmaster: one per roster, cleared and set in ONE batch (a refused clear never leaves two).
+  check(/await concertmasterBatch\(others\.map\(p => p\.id\), id, on\);/.test(mgr)
+      && /for \(const other of others\) b\.update\(doc\(dbRef, 'personnel', other\), \{ concertmaster: deleteField\(\), \.\.\.stamp \}\);\s*b\.update\(doc\(dbRef, 'personnel', id\), \{ concertmaster: on \? true : deleteField\(\), \.\.\.stamp \}\);\s*return b\.commit\(\);/.test(mgr),
+    'the concertmaster toggle clears anyone else and marks this player in one batch');
 }
 
 // ── A piece's notes for players (bowings, cuts) under it in My parts ──
@@ -558,7 +568,7 @@ console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${b
   check(readyFacts([], [piece(true), { tacet: true, posted: true, saved: [false] }]).join() === 'Your part is on this phone', 'a tacet piece is never counted, even with a part posted');
   check(readyFacts([], [piece(), piece()]).length === 0, 'no part of the player\'s on the program: no parts fact');
   check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
-  check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: partsOn\(p, \[stage\]\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
+  check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: playing\(partsOn\(p, \[stage\]\)\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
     'the facts read the contracts calling tonight (calledIds), every piece on tonight\'s program, and the copies kept on this device (current ones only)');
   check(/dir-member-stage' : ''/.test(app) && /className="dir-member-stage-book" onClick=\{e => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', e\.currentTarget\); \}\}/.test(app), 'the stage card is the Next call card, and its button opens tonight\'s part book');
 

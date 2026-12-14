@@ -366,6 +366,21 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     }
   }
 
+  /** The concertmaster (#concertmaster): at most one on the roster. Clearing
+   *  anyone else marked and marking this player are ONE batch, so a refused
+   *  write leaves the roster as it was, never with two.
+   *  ponytail: two office staff ticking different players at the same moment
+   *  can still leave two; a transaction over the roster if that ever happens. */
+  async function setConcertmaster(id: string, on: boolean) {
+    const others = personnel.filter(p => p.concertmaster && p.id !== id);
+    if (!db) { // the fixture build's in-memory writes
+      for (const p of others) await updatePersonnel(p.id, withDeletes({ concertmaster: undefined }));
+      await updatePersonnel(id, withDeletes({ concertmaster: on ? true : undefined }));
+      return;
+    }
+    await concertmasterBatch(others.map(p => p.id), id, on);
+  }
+
   /** Invite, unless a first invitation would open an empty Hub: they see no Draft. */
   function inviteOne(p: Personnel): Promise<string> {
     const hasSignIn = members.some(m => m.personnelId === p.id);
@@ -613,7 +628,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           payments={payments.filter(p => p.personnelId === open.id)}
           saidYes={saidYes.has(open.id)}
           sections={sectionNames}
-          parts={concert ? partsFor(pieces, concert, playerSeats(led.people.find(p => p.id === open.id) ?? open, led.doubles.filter(d => d.personnelId === open.id)), { holders: cdoc?.partHolders, personnelId: open.id }) : []}
+          parts={concert ? partsFor(pieces, concert, playerSeats(led.people.find(p => p.id === open.id) ?? open, led.doubles.filter(d => d.personnelId === open.id)), { holders: cdoc?.partHolders, personnelId: open.id, concertmaster: open.concertmaster === true }) : []}
           program={concert ? concertPieces(pieces, concert).filter(p => !p.tacet) : []}
           concertSeat={(led.people.find(p => p.id === open.id) ?? open).seat}
           concertChair={concertChair}
@@ -639,6 +654,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           onCartage={cents => { if (openCC) void updateContract(openCC.id, { lineItems: withCartage(openCC.lineItems, cents) }); }}
           usualFeeCents={usualFee}
           onPerson={patch => void updatePersonnel(open.id, withDeletes(patch))}
+          onConcertmaster={on => void setConcertmaster(open.id, on)}
           onSection={section => {
             // The roster seat counts the whole active section, so the roster never holds two seat 2s.
             const others = personnel.filter(p => p.id !== open.id && p.section === section && p.status !== 'Inactive');
@@ -980,6 +996,19 @@ function SheetLink({ link, onLink, folded }: {
       </ol>
     </form>
   );
+}
+
+/** setConcertmaster's one batch (#concertmaster): clear the others, mark (or clear) this one. */
+async function concertmasterBatch(others: string[], id: string, on: boolean): Promise<void> {
+  if (!db) return;
+  const dbRef = db;
+  const stamp = { updatedAt: Date.now(), updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole() };
+  await trackWrite('Concertmaster', () => {
+    const b = writeBatch(dbRef);
+    for (const other of others) b.update(doc(dbRef, 'personnel', other), { concertmaster: deleteField(), ...stamp });
+    b.update(doc(dbRef, 'personnel', id), { concertmaster: on ? true : deleteField(), ...stamp });
+    return b.commit();
+  });
 }
 
 /**

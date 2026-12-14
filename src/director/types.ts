@@ -1781,6 +1781,14 @@ export interface Personnel {
    * fact about the roster.
    */
   sectionLeader?: boolean;
+  /**
+   * The concertmaster (#concertmaster, personnel orgs): a STANDING mark, at
+   * most one on the roster (the office's toggle clears any other). They bow
+   * the strings, so every string book of every piece on their calls is theirs
+   * to open and mark (pieceParts, and so the memberPart guard). Absent = no.
+   * Not on the contract and not per concert; no pay moves.
+   */
+  concertmaster?: boolean;
   /** Which ensembles/series this person plays with. */
   ensembleIds?: string[];
   status: PersonnelStatus;

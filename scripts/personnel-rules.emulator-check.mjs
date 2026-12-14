@@ -137,6 +137,12 @@ await adminDb.doc('contracts/c-void').set({ ...contract, status: 'Void', voidedA
 const mask = (...keys) => `?${keys.map(k => `updateMask.fieldPaths=${k}`).join('&')}`;
 
 for (const who of ['owner', 'director']) {
+  // The concertmaster mark (#concertmaster): a standing roster key, true or absent.
+  const row = { name: 'Lovelace, Ada', status: 'Contracted', section: 'Violin I', seat: 1 };
+  await expect(`${who} marks a roster row concertmaster`, 'allow', call(who, 'PATCH', `/personnel/cm-${who}`, { ...row, concertmaster: true }));
+  await expect(`${who} clears the mark (field removed)`, 'allow', call(who, 'PATCH', `/personnel/cm-${who}${mask('concertmaster')}`, {}));
+  await expect(`${who} cannot store concertmaster: false (absent is no)`, 'deny', call(who, 'PATCH', `/personnel/cm-${who}`, { ...row, concertmaster: false }));
+  await expect(`${who} cannot store concertmaster as text`, 'deny', call(who, 'PATCH', `/personnel/cm-${who}`, { ...row, concertmaster: 'yes' }));
   await expect(`${who} saves a contact with a pay method and handle`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', contact));
   await expect(`${who} clears the method with ''`, 'allow', call(who, 'PATCH', '/personnelContacts/p1', { payMethod: '', payHandle: '' }));
   await expect(`${who} saves an old-shape contact (no pay keys)`, 'allow', call(who, 'PATCH', '/personnelContacts/p2', { email: 'b@example.org', w9Status: 'requested' }));
@@ -429,6 +435,7 @@ await adminDb.doc('concertPersonnel/concert-1').set(concert);
 await adminDb.doc('sheetLinks/concertRoster__concert-1').set(link);
 for (const who of ['teacher', 'unlisted', 'nobody']) {
   await expect(`${who} cannot read a payment`, 'deny', call(who, 'GET', '/payments/owner-1'));
+  await expect(`${who} cannot make a roster row concertmaster`, 'deny', call(who, 'PATCH', `/personnel/cm-owner${mask('concertmaster')}`, { concertmaster: true }));
   await expect(`${who} cannot record a payment`, 'deny', call(who, 'PATCH', `/payments/${who}-1`, pay));
   await expect(`${who} cannot record one with its record`, 'deny', commit(who, payWrites(who, `${who}-1`, null, pay)[0]));
   await expect(`${who} cannot read the payment records`, 'deny', call(who, 'GET', '/paymentLog/L1'));

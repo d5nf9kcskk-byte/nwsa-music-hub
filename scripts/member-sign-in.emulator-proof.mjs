@@ -52,7 +52,7 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc,
-  collection, query, where, terminate, documentId,
+  collection, query, where, terminate, documentId, deleteField,
 } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator, ref, getBytes, uploadString, listAll } from 'firebase/storage';
 import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
@@ -298,6 +298,22 @@ await adminDb.doc('contracts/c2').delete();
 say(await demoV1() === 403, 'and refused once only the winter concert calls her');
 await adminDb.doc('concertPersonnel/e1').delete();
 await adminDb.doc('events/e2').update({ pieceIds: ['other-piece'] });
+// The concertmaster (#concertmaster): a standing mark on the roster row, set
+// by the office under the real rules, gives every string book on their calls.
+// Ana sits Violin I, seat 3: as a plain Violin 1 player she gets no Viola book.
+await bucket.file('members/parts/demo-piece/Viola.pdf').save('%PDF-1.4 viola');
+const demoParts = (await adminDb.doc('repertoire/demo-piece').get()).get('memberParts');
+await adminDb.doc('repertoire/demo-piece').update({ memberParts: [...demoParts, { label: 'Viola', role: 'part', path: 'members/parts/demo-piece/Viola.pdf', sha256: '' }] });
+const demoAs = async path => (await servePart(adminDb, bucket, 'p1', `members/parts/demo-piece/${path}`, TODAY)).status;
+say(await demoAs('Viola.pdf') === 403 && await demoAs('Violins II v2.pdf') === 403, 'a plain Violin 1 player\'s memberPart refuses the Viola and Violins II books');
+await expect('the player cannot make themself concertmaster', 'deny', () => updateDoc(doc(a, 'personnel', 'p1'), { concertmaster: true }));
+await expect('the owner marks the player concertmaster', 'allow', () => updateDoc(doc(o, 'personnel', 'p1'), { concertmaster: true }));
+say(await demoAs('Viola.pdf') === 200 && await demoAs('Violins II v2.pdf') === 200 && await demoAs('Violins I v2.pdf') === 200,
+  'the concertmaster\'s memberPart serves the Viola book, Violins II and their own Violins I');
+say(await demoAs('Score v2.pdf') === 403, 'but never the score');
+await expect('the owner clears the mark', 'allow', () => updateDoc(doc(o, 'personnel', 'p1'), { concertmaster: deleteField() }));
+say(await demoAs('Viola.pdf') === 403, 'mark cleared: the Viola book is refused again');
+await adminDb.doc('repertoire/demo-piece').update({ memberParts: demoParts });
 const v1At = async (today, now) => (await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf', { today, now })).status;
 say(await v1At('2027-01-03', '09:00') === 403, 'a concert already over gives no part');
 say(await v1At('2027-01-02', '20:59') === 200 && await v1At('2027-01-02', '21:00') === 403,

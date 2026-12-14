@@ -1604,11 +1604,15 @@ service cloud.firestore {
              'name', 'preferredName', 'pronunciation', 'instrument',
              'doubles', 'section', 'seat', 'sectionLeader', 'ensembleIds',
              'status', 'notes', 'updatedAt', 'updatedBy', 'updatedByRole',
+             'concertmaster',
            ])
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 1
         && request.resource.data.name.size() <= 120
-        && request.resource.data.status in ['Contracted', 'SubList', 'Inactive'];
+        && request.resource.data.status in ['Contracted', 'SubList', 'Inactive']
+        // #concertmaster: a standing mark, true or absent (memberView reads it
+        // for the player's string books, so it is never anything else).
+        && (!('concertmaster' in request.resource.data) || request.resource.data.concertmaster == true);
       // Deleting a person a contract points at orphans the contract — the
       // app should archive (status: 'Inactive') instead once contracts
       // exist. The rule still allows staff deletes because rules cannot

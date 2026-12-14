@@ -21,8 +21,10 @@ import { namesInstrument } from './instrumentName.ts';
 type Doc = Record<string, unknown>;
 const sectionKey = (s?: string) => (s ?? '').trim().toLowerCase();
 
-/** Fields of the player's own roster row. Not `notes`, not `pronunciation` (staff aids). */
-export const MEMBER_PERSON_KEYS = ['name', 'preferredName', 'instrument', 'doubles', 'section', 'seat', 'ensembleIds', 'status'] as const;
+/** Fields of the player's own roster row. Not `notes`, not `pronunciation` (staff aids).
+ *  `concertmaster` (#concertmaster) is how pieceParts, and so the memberPart
+ *  guard, knows to hand them every string book; the page also names it. */
+export const MEMBER_PERSON_KEYS = ['name', 'preferredName', 'instrument', 'doubles', 'section', 'seat', 'ensembleIds', 'status', 'concertmaster'] as const;
 /** Their own pay details: how they are paid. Never more (no address, no W-9 status). */
 export const MEMBER_CONTACT_KEYS = ['payMethod', 'payHandle'] as const;
 /** Contract fields. Not `notes` (internal), not `updatedBy` and friends. */
@@ -329,6 +331,19 @@ export function partIsMine(
   return named(inside) && seated(inside.nums);
 }
 
+/**
+ * A string book (#concertmaster): a part some violin, viola, cello or bass
+ * chair reads as its own by `partIsMine`, whatever chair number it names. So
+ * it is exactly what the plain rule would hand ANY string player: never a
+ * score or a soloist's book, and never a Bass Trombone, Bass Clarinet or
+ * Contrabassoon book (`namesInstrument` reads those as their own instruments).
+ */
+const STRINGS = ['violin', 'viola', 'cello', 'bass'];
+export function isStringBook(part: { label: string; role?: string }): boolean {
+  const seats = [undefined, ...readLabel(part.label).nums.map(Number)];
+  return STRINGS.some(instrument => seats.some(seat => partIsMine(part, { instrument, seat })));
+}
+
 /** A player's chair on one concert only (#concert-chair; Grant, 2026-12-11):
  *  `concertPersonnel/{eventId}.chairs`, at most one per player. Staff seat a
  *  roster player in a section for one concert and their standing seat stays. */
@@ -417,15 +432,21 @@ export function playerSeats(person: PlayerSeat | null | undefined, doubles: { se
  * the first of their seats it matches. The player's page, the staff player
  * card and the Parts view all ask this, so they cannot disagree. With only the
  * roster seat and no changes it is exactly `partIsMine`.
+ *
+ * `concertmaster` (#concertmaster, a standing mark on the roster row): every
+ * other string book of the piece comes too, marked `bowing`, because the
+ * concertmaster bows every string part. A part change never takes one away:
+ * it says who PLAYS a part, and bowing is not playing.
  */
 export function partsForPlayer<P extends { label: string; role?: string }>(
-  parts: P[], seats: PlayerSeat[], changes: { label: string; mine: boolean }[] = [],
-): { part: P; seat?: PlayerSeat; assigned?: true }[] {
-  return parts.flatMap((part): { part: P; seat?: PlayerSeat; assigned?: true }[] => {
+  parts: P[], seats: PlayerSeat[], changes: { label: string; mine: boolean }[] = [], concertmaster = false,
+): { part: P; seat?: PlayerSeat; assigned?: true; bowing?: true }[] {
+  return parts.flatMap((part): { part: P; seat?: PlayerSeat; assigned?: true; bowing?: true }[] => {
     if (part.role === 'score') return [];
     const held = partChairs(part.label).map(chair => chairHeld(part.label, chair, seats, changes)).filter(x => x != null);
     const bySeat = held.find(x => x.seat);
-    return bySeat ? [{ part, seat: bySeat.seat }] : held.length ? [{ part, assigned: true as const }] : [];
+    return bySeat ? [{ part, seat: bySeat.seat }] : held.length ? [{ part, assigned: true as const }]
+      : concertmaster && isStringBook(part) ? [{ part, bowing: true as const }] : [];
   });
 }
 
@@ -565,12 +586,17 @@ export function callsUntil(today: string): string {
  * them. A rehearsal carries no principal mark, and would hand chair 1 back to
  * the usual player, so rehearsals count only for a piece on no called concert:
  * each by the roster seat and its own changes.
+ *
+ * A concertmaster (`person.concertmaster`, #concertmaster) also gets every
+ * string book of a piece on their calls, marked `bowing` (partsForPlayer).
+ * The page lists those for bowing and leaves them out of the concert's part
+ * book, which is what they play from; the guard serves them all.
  */
 export function pieceParts<P extends { label: string; role?: string }>(
   view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'> | null | undefined,
   piece: { id: string; eventIds?: unknown; memberParts?: P[] },
   calls: readonly PartCall[],
-): { part: P; seat?: PlayerSeat; assigned?: true }[] {
+): { part: P; seat?: PlayerSeat; assigned?: true; bowing?: true }[] {
   const linked = Array.isArray(piece.eventIds) ? piece.eventIds : [];
   const onCalls = calls.filter(e => e.status !== 'Cancelled'
     && ((Array.isArray(e.pieceIds) && e.pieceIds.includes(piece.id)) || linked.includes(e.id)));
@@ -581,11 +607,11 @@ export function pieceParts<P extends { label: string; role?: string }>(
   const parts = piece.memberParts ?? [];
   const each = (shows.length ? shows : onCalls.map(e => e.id)).map(id => partsForPlayer(parts,
     shows.length ? concertSeats(me, view, id) : playerSeats(me, []),
-    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id)));
-  // Each part once: by a seat where one gives it, else by a change.
+    (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id), p?.concertmaster === true));
+  // Each part once: by a seat where one gives it, else by a change, else for bowing.
   return parts.flatMap(part => {
     const got = each.map(r => r.find(x => x.part === part)).filter(x => x != null);
-    return got.length ? [got.find(x => x.seat) ?? got[0]] : [];
+    return got.length ? [got.find(x => x.seat) ?? got.find(x => !x.bowing) ?? got[0]] : [];
   });
 }
 
