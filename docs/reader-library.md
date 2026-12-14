@@ -172,9 +172,13 @@ overwrite or delete another's files. What it found, and what was done:
   or not. Not seen on the live bucket: that `commit` cleared the token.
 - A reviewer of #377 noted that an upload never checked in stays, readable
   by its owner alone but with that link token, until the same player's
-  next import or accept sweeps it. Nothing sweeps on a clock. It can be
-  25 MB of anything typed as a PDF, inside that player's own 500 MB. A
-  sweep on a schedule would close it; none is built.
+  next import or accept sweeps it. It can be 25 MB of anything typed as a
+  PDF, inside that player's own 500 MB. Now a function on a clock
+  (`librarySweep`, every hour, `sweepAll`) removes it, bytes and record,
+  once its ten-minute ticket has run out: at most about seventy minutes
+  after the upload, whether or not its owner ever comes back. The same run
+  removes bytes that have no record. It is the project's first scheduled
+  function, so it needs Cloud Scheduler on the project.
 - One offer accepted on two devices at once left two copies (both
   counted). The finishing transaction now reads the offer, and the second
   copy is removed.
@@ -195,7 +199,7 @@ the last chunk of a resumable upload lands (the emulator checks then). If
 the live store checks only when the upload starts, bytes could land behind
 a delete, or a second upload on one ticket could replace bytes already
 checked in. Bytes with no record are removed at that person's next import
-or accept, and when their library is cleaned up. One upload begun before a
+or accept, by the hourly sweep, and when their library is cleaned up. One upload begun before a
 delete and finished after it, on the live project, settles it.
 
 ## Sending a piece to another member

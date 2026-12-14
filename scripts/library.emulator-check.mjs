@@ -28,7 +28,7 @@ import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { createHash } from 'node:crypto';
-import { SENT_WORDS, accept, begin, commit, decline, libraryStaff, remove, send } from '../functions/src/memberLibrary.ts';
+import { SENT_WORDS, accept, begin, commit, decline, libraryStaff, remove, send, sweepAll } from '../functions/src/memberLibrary.ts';
 import { MAX_FILES, MAX_FILE_BYTES, MAX_SETLIST_TEXT, PENDING_MS, QUOTA_BYTES, SENDS_A_DAY, itemsText, libraryPath } from '../src/shared/library.ts';
 import { makeStroke, markKey, pagesPath, pageWrite } from '../src/director/member/markings.ts';
 
@@ -326,6 +326,16 @@ const sendIt = (from, fileId, email, marks) => send(adminDb, from.me, { fileId, 
   await bucket.file(orphan).save(Buffer.from(pdf()), { contentType: 'application/pdf' });
   await begin(adminDb, bucket, ana.me, { size: 1, title: 'Sweeper' }).then(t => remove(adminDb, bucket, ana.me, t.fileId));
   say(!(await exists(orphan)) && await exists(t1.path), 'bytes with no record go at the next import, and a real piece stays');
+  // On a clock (librarySweep): an upload never checked in goes without its owner coming back, and so do bytes under an id with no record at all.
+  const idle = await begin(adminDb, bucket, ana.me, { size: 600, title: 'Never checked in' });
+  await uploadBytes(at(ana, idle.path), pdf(), PDF);
+  const ghost = libraryPath('nobody', 'G'.repeat(20));
+  await bucket.file(ghost).save(Buffer.from(pdf()), { contentType: 'application/pdf' });
+  await sweepAll(adminDb, bucket);
+  say(await exists(idle.path) && (await adminDb.doc(`library/p1/files/${idle.fileId}`).get()).exists, 'the hourly sweep leaves an upload whose ticket is still in time');
+  await sweepAll(adminDb, bucket, Date.now() + PENDING_MS + 1000);
+  say(!(await exists(idle.path)) && !(await adminDb.doc(`library/p1/files/${idle.fileId}`).get()).exists, '...and removes it, bytes and record, once the ticket has run out');
+  say(!(await exists(ghost)) && await exists(t1.path), '...with bytes under an id that has no record at all, and a checked-in piece stays');
   // An entry that says member AND something else is no player's entry.
   await adminDb.doc('directors/chaperone@orchestra.test').update({ roles: ['chaperone', 'member'], personnelId: 'p1' });
   await expect('a staff entry that also says member reads no file under that roster id', 'deny', () => getBytes(at(chaperone, t1.path)));
