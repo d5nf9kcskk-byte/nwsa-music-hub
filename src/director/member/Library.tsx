@@ -3,9 +3,13 @@ import { createPortal } from 'react-dom';
 import { Check, FileMusic, Library as LibraryIcon, Pencil, Plus, X } from 'lucide-react';
 import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, titleFromFileName, type LibraryFile } from '../../shared/library';
 import { LIBRARY, deletePart, getPart, listParts, partFileName, putPart, sha256Hex } from './partStore';
-import { staffOwnerId, wholePart, type ReaderMarks } from './markings';
+import { staffOwnerId, wholePart } from './markings';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { LibraryRefused, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
+import { Setlists, type Book, type HubPart } from './Setlists';
+import { useRepertoire } from '../hooks/useRepertoire';
+import { getBlob, ref as storageRef } from 'firebase/storage';
+import { storage } from '../firebaseAuth';
 import './member.css';
 
 /**
@@ -30,13 +34,17 @@ const LOCKED = __ORG_READER__ === 'read-only';
 const loadReader = () => import('./PartReader');
 const PartReader = lazy(loadReader);
 
+const NO_PARTS: readonly HubPart[] = [];
 const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
 const NO_ANSWER = 'The Hub did not answer. Check your internet and try again.';
 const said = (err: unknown) => (err instanceof LibraryRefused ? err.message : NO_ANSWER);
 
-type Reading = { key: string; bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks: ReaderMarks };
 
-export default function Library({ owner, uid, mutedStyle }: { owner: string; uid: string; mutedStyle?: CSSProperties }) {
+export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, fetchHubPart, today }: {
+  owner: string; uid: string; mutedStyle?: CSSProperties;
+  /** The Hub's parts this person may open, for a setlist, and how their bytes are fetched (the host's own guarded way). */
+  hubParts?: readonly HubPart[]; fetchHubPart?: (part: HubPart) => Promise<Uint8Array>; today?: string;
+}) {
   const muted: CSSProperties = mutedStyle ?? { fontSize: 'var(--m-15)', color: 'var(--dir-text-muted)' };
   const [lists, setLists] = useState<LibraryLists | null>(null);
   const [failed, setFailed] = useState(false);
@@ -52,7 +60,7 @@ export default function Library({ owner, uid, mutedStyle }: { owner: string; uid
   const [job, setJob] = useState<{ name: string; done: number } | null>(null);
   const [editing, setEditing] = useState('');
   const [opening, setOpening] = useState('');
-  const [reading, setReading] = useState<Reading | null>(null);
+  const [reading, setReading] = useState<Book | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
   const ready = useMemo(() => (lists?.files ?? []).filter(f => f.state === 'ready'), [lists]);
@@ -203,6 +211,10 @@ export default function Library({ owner, uid, mutedStyle }: { owner: string; uid
       {missing.length > 0 && ready.length > 1 && (
         <p><button type="button" className="dir-tool-btn" disabled={busy} onClick={() => { void keepAll(); }}>Store all {ready.length} on this device</button></p>
       )}
+      {(ready.length > 0 || hubParts.length > 0 || lists.setlists.length > 0) && (
+        <Setlists owner={owner} uid={uid} lists={lists.setlists} files={ready} hubParts={hubParts} today={today} muted={muted} fileBytes={bytesOf} fetchHubPart={fetchHubPart}
+          onRead={book => { refreshKept(); setReading(book); }} onError={setError} />
+      )}
       {/* Over everything, from <body>. The player sizes the reader's words use, set here for the office's shell. */}
       {reading && createPortal(
         <div style={{ '--m-13': '13px', '--m-15': '15px', '--m-22': '22px' } as CSSProperties}>
@@ -253,6 +265,12 @@ function Details({ file, muted, kept, onSave, onCancel, onForget, onDelete }: {
   );
 }
 
+/** A Hub part's bytes for the office: straight from Storage, as the Library's own reader opens them. */
+async function staffFetch(part: HubPart): Promise<Uint8Array> {
+  if (!storage) throw new Error('no storage');
+  return new Uint8Array(await (await getBlob(storageRef(storage, part.path))).arrayBuffer());
+}
+
 /**
  * The office's own library, over the Admin Panel (LibraryButton). Theirs
  * under their own account (`staff:<uid>`), as their marks are. A full-screen
@@ -261,6 +279,10 @@ function Details({ file, muted, kept, onSave, onCancel, onForget, onDelete }: {
  */
 export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void }) {
   const ref = useModalA11y<HTMLDivElement>(onExit);
+  // Every part the Hub hands out may go in the office's setlists: these levels may read them all (storage rules).
+  const { pieces } = useRepertoire();
+  const hubParts = useMemo(() => pieces.flatMap(p => (p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })))
+    .sort((a, b) => a.piece.localeCompare(b.piece) || a.label.localeCompare(b.label)), [pieces]);
   const dark = document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark';
   return (
     <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
@@ -270,7 +292,7 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
         <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>
       </div>
       <div className="dir-library-sheet-body">
-        <Library owner={staffOwnerId(uid)} uid={uid} />
+        <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} />
       </div>
     </div>
   );

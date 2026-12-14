@@ -826,6 +826,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       </div>
     );
   };
+  // The parts a setlist in My library may hold: the player's own, fetched the guarded way (memberPart).
+  const setlistParts = useMemo(() => myParts.flatMap(x => x.parts.map(p => ({ path: p.path, label: p.label, piece: x.piece.title, sha256: p.sha256, rights: rightsByPath.get(p.path) }))), [myParts, rightsByPath]);
+  const fetchSetlistPart = (p: { path: string; label: string; piece: string }) => download(p.path, p.label, p.piece, false, () => {});
   const errorLine = (at: Where) => partError?.at === at
     ? <p role="alert" className="dir-member-error" style={{ marginTop: 8 }}>{partError.text}</p> : null;
 
@@ -1218,7 +1221,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             {libraryOwner && (
               <section aria-labelledby="m-library">
                 <h2 id="m-library"><LibraryIcon size={16} aria-hidden /> My library</h2>
-                <Suspense fallback={null}><Library owner={libraryOwner} uid={uid} mutedStyle={muted} /></Suspense>
+                <Suspense fallback={null}><Library owner={libraryOwner} uid={uid} mutedStyle={muted} hubParts={setlistParts} fetchHubPart={fetchSetlistPart} today={today} /></Suspense>
               </section>
             )}
 

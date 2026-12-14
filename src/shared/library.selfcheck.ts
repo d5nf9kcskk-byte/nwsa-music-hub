@@ -156,6 +156,24 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     'an import asks the Hub first, uploads as a PDF, and has the Hub check what arrived');
   check(!/setDoc\(doc\(db, 'library', owner, 'files'|deleteDoc\(doc\(db, 'library', owner, 'files'/.test(store), 'the screen never makes or deletes a file record itself');
 
+  // ── Setlists: one book in the one reader, the Hub's parts by the Hub's own door ──
+  const lists = read('../director/member/Setlists.tsx');
+  check(/marks: \{ ownerId: owner, parts: bookSpans\(inBook\) \}/.test(lists) && /path = libraryPath\(owner, f\.id\);/.test(lists) && !/pdfjs|getDocument|<canvas/.test(lists),
+    'a setlist is one book whose pages are their pieces\' own pages, so marks are the same marks, and it draws nothing itself');
+  check(/const fetchSetlistPart = \(p: \{ path: string; label: string; piece: string \}\) => download\(p\.path, p\.label, p\.piece, false, \(\) => \{\}\);/.test(app)
+    && /const setlistParts = useMemo\(\(\) => myParts\.flatMap\(/.test(app), 'a player\'s setlist offers only their own parts, fetched through memberPart');
+  {
+    const lists = readFileSync(new URL('../director/member/Setlists.tsx', import.meta.url), 'utf8');
+    check(/rights: rightsByPath\.get\(p\.path\) \}\)\)\), \[myParts, rightsByPath\]\)/.test(app) && /fetchHubPart=\{fetchSetlistPart\} today=\{today\} \/>/.test(app)
+      && /const held = today \? rightsBlock\(now\?\.rights, today\) \?\? rightsBlock\(kept\?\.rights, today\) : null;\s*if \(held\) throw new PartRefused\(/.test(lists)
+      && /if \(err instanceof PartRefused\) throw new PartRefused\(/.test(lists) && /bytes, rights: now\?\.rights \}\)/.test(lists),
+      'a setlist holds back hire material with no permission in date, from the Hub or a kept copy, and a refusal from the Hub is not papered over with a kept copy (#reader-addon)');
+  }
+  check(/if \(kept && !isUpdated\(kept, now\?\.sha256\)\) bytes = kept\.bytes;/.test(lists) && /if \(!kept\) throw new Error\(/.test(lists),
+    'a part in a setlist opens from this device\'s copy, and with no answer from the Hub the copy it has');
+  check(/window\.confirm\(`Delete the setlist “\$\{l\.name\}”\? The pieces in it stay in your library\.`\)/.test(lists) && /lists\.length < MAX_SETLISTS/.test(lists) && /l\.items\.length >= MAX_SETLIST_ITEMS/.test(lists),
+    'deleting a setlist asks first and says the pieces stay; the screen stops at the limits');
+
   // ── The players' privacy page says so (#player-privacy) ──
   const privacy = read('../public/PlayerPrivacy.tsx');
   check(/<li>The music you add to your own library, with the title, composer and tags you give it, and the setlists you make\. Add only music you may keep a copy of\.[^<]*signing out deletes it from the phone\.<\/li>/.test(privacy)

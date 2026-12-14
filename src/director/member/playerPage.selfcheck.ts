@@ -885,7 +885,7 @@ check(/recordActivity\('part\.open', `\$\{pieceTitle\}: \$\{part\.label\} · \$\
 }
 // Rights class (#reader-addon): a blocked hire part is never opened, fetched ahead or kept.
 check(/\.map\(m => \[m\.path, partRights\(m, p\.partsLicence\)\] as const\)/.test(app) && /\.filter\(\(\[, r\]\) => rightsBlock\(r, today\)\)/.test(app)
-  && (app.match(/rights: rightsByPath\.get\(/g) ?? []).length === 4 && (app.match(/if \(keptBlocked\(kept\)\)/g) ?? []).length === 2
+  && (app.match(/rights: rightsByPath\.get\(/g) ?? []).length === 5 /* the four kept copies, and what a setlist is told (#reader-library) */ && (app.match(/if \(keptBlocked\(kept\)\)/g) ?? []).length === 2
   && /const gone = uid \? saved\.filter\(k => blockedParts\.has\(k\.path\) \|\| rightsBlock\(k\.rights, today\)\) : \[\];\s*if \(gone\.length\) void Promise\.all\(gone\.map\(k => deletePart\(uid!, k\.path\)/.test(app)
   && /if \(blockedParts\.has\(part\.path\)\) \{ setPartError\(\{ text: HIRE_BLOCKED, at \}\); return; \}\s*setPartError\(null\);/.test(app)
   && /if \(blockedParts\.has\(part\.path\)\) throw new PartRefused\(/.test(app)

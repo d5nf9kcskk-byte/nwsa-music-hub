@@ -1724,7 +1724,10 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   follows the reader add-on's state in all three places: rules
   (`readerOpen()`), Storage block and function (`libraryOp`). A setlist's id
   is a slot `00`-`49` and its items are JSON text, so the rules hold count
-  and size. The office's library is a header button
+  and size. A setlist (`Setlists.tsx`) opens as ONE book through pdf-lib and
+  `bookSpans`, like a concert book, so its marks are each piece's own marks;
+  a player's setlist offers only their own parts, fetched through
+  `memberPart`. The office's library is a header button
   (`LibraryButton`, a ternary on an existing child), not a tab: a tab would
   change the school's bundle. Proof: `scripts/library.emulator-check.mjs`;
   pins: `src/shared/library.selfcheck.ts`. The privacy page and
