@@ -162,6 +162,11 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   }) as unknown as Parameters<typeof drawStroke>[0];
   drawStroke(ctx, 'pen', 'r', 2, [0, 0, 5, 5, 10, 0, 15, 5]);
   check(calls.join() === 'beginPath(0),moveTo(2),quadraticCurveTo(4),quadraticCurveTo(4),lineTo(2),stroke(0)' && ctx.globalAlpha === 1 && ctx.lineWidth === 2, 'a pen stroke is one smooth path at full strength');
+  // A line that turns back on itself: each turn is a corner (two lines), never a hairpin curve.
+  // Safari's canvas leaves a hole in a wide stroke there, which showed as gaps in a highlighter line.
+  calls.length = 0;
+  drawStroke(ctx, 'hi', 'k', 11, [0, 0, 10, 0, 4, 1, 14, 1, 20, 6]);
+  check(calls.join() === 'beginPath(0),moveTo(2),lineTo(2),lineTo(2),lineTo(2),lineTo(2),quadraticCurveTo(4),lineTo(2),stroke(0)', 'where a stroke turns back it draws a corner, not a hairpin curve; a gentle bend stays a curve');
   calls.length = 0;
   drawStroke(ctx, 'hi', 'k', 11, [3, 3]);
   check(calls.join() === 'beginPath(0),arc(5),fill(0)' && ctx.globalAlpha < 1, 'a tap is a dot, and the highlighter is see-through');
