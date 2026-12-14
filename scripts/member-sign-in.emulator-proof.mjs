@@ -268,6 +268,28 @@ for (const [label, path, want] of [
   const r = await servePart(adminDb, bucket, 'p1', path, TODAY);
   say(r.status === want && !('bytes' in r), `memberPart refuses ${label}`, `got ${r.status}`);
 }
+// Rights class (#reader-addon, src/shared/partRights.ts): hire material goes
+// out only with a publisher's permission in date; public domain and owned
+// as before. The card is put back afterwards for the checks below.
+{
+  const card = adminDb.doc('repertoire/demo-piece');
+  const parts = (await card.get()).get('memberParts');
+  const withRights = rights => card.update({ memberParts: parts.map(p => (p.label === 'Violins I' ? { ...p, rights } : p)) });
+  for (const [label, rights, want] of [
+    ['a public-domain part', { c: 'pd', holder: 'Public domain' }, 200],
+    ['an owned edition', { c: 'owned', holder: 'Bärenreiter' }, 200],
+    ['hire material with no permission', { c: 'hire', holder: 'Boosey & Hawkes' }, 403],
+    ['hire material with a permission but no end date', { c: 'hire', holder: 'Boosey & Hawkes', permit: 'letter 1 Dec' }, 403],
+    ['hire material whose permission ended yesterday', { c: 'hire', holder: 'Boosey & Hawkes', permit: 'letter 1 Dec', until: '2026-12-19' }, 403],
+    ['hire material with a permission through today', { c: 'hire', holder: 'Boosey & Hawkes', permit: 'letter 1 Dec', until: '2026-12-20' }, 200],
+    ['an unreadable rights entry', 'junk', 403],
+  ]) {
+    await withRights(rights);
+    const r = await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf', TODAY);
+    say(r.status === want && (want === 200) === ('bytes' in r), `memberPart ${want === 200 ? 'serves' : 'refuses'} ${label}`, `got ${r.status}`);
+  }
+  await card.update({ memberParts: parts });
+}
 await adminDb.doc('concertPersonnel/e1').set({ partHolders: [{ pieceId: 'demo-piece', label: 'Violins II', personnelIds: ['p1'] }, { pieceId: 'demo-piece', label: 'Violins I', personnelIds: ['p9'] }] });
 say((await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins II v2.pdf', TODAY)).status === 200, 'memberPart follows a part change: Violins II given to the player on the concert');
 say((await servePart(adminDb, bucket, 'p1', 'members/parts/demo-piece/Violins I v2.pdf', TODAY)).status === 403, 'and Violins I, given to someone else there, is refused');

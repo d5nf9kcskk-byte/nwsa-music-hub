@@ -683,7 +683,7 @@ for (const [label, existing] of [
   check(/db\.collection\('events'\)\.where\('date', '>=', today\)\.where\('date', '<=', callsUntil\(today\)\)\.get\(\)/.test(serve),
     'and the page\'s own events window (callsUntil)');
   check(/const calls = evs\.filter\(e => calledIds\(visible, e, evs\)\.has\(personnelId\) && !isOver\(e, today, now\)\);/.test(serve)
-    && /const p = \{ id: piece\.id, eventIds: piece\.get\('eventIds'\) as unknown, memberParts: piece\.get\('memberParts'\) as unknown \}; if \(!partAllowed\(view, p, calls, path\)\) return \{ status: 403,/.test(serve),
+    && /const p = \{ id: piece\.id, eventIds: piece\.get\('eventIds'\) as unknown, memberParts: piece\.get\('memberParts'\) as unknown, partsLicence: piece\.get\('partsLicence'\) as unknown \}; if \(!partAllowed\(view, p, calls, path\)\) return \{ status: 403,/.test(serve),
     'and asks partAllowed over the services calledIds calls them to, given the events, less any the page drops as over (isOver)');
   check(/db\.getAll\(\.\.\.calls\.map\(e => db\.doc\(`concertPersonnel\/\$\{e\.id\}`\)\)\)/.test(serve) && !/collection\('concertPersonnel'\)/.test(serve),
     'and reads concertPersonnel for the called services only, never the whole collection');
@@ -1001,7 +1001,7 @@ for (const [label, existing] of [
   // The claim on the part: the file and the card are written inside it, never outside.
   const lock = (async (key: string, fn: () => Promise<unknown>) => { steps.push(`claim ${key}`); try { return await fn(); } finally { steps.push('let go'); } }) as EntryLock;
   const pdf = Buffer.from('%PDF-1.7 new flute part');
-  const ok = await replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', pdf, 'Pat', lock);
+  const ok = await replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', pdf, 'Pat', '2027-01-10', lock);
   check(steps.join() === `claim ${partLockKey('members/parts/pc/Flute 1.pdf')},save,let go` && partLockKey('members/parts/pc/Flute 1.pdf') !== partLockKey('members/parts/pc/Oboe.pdf')
     && /^part__[0-9a-f]{40}$/.test(partLockKey('members/parts/pc/Flute 1.pdf')),
     `one replacement of a part at a time: the file and the card's sha256 are written under one claim on that part (${steps})`);
@@ -1011,15 +1011,27 @@ for (const [label, existing] of [
   check(saved.join() === 'members/parts/pc/Flute 1.pdf' && piece.updatedBy === 'Pat', 'over the posted file, by the caller');
   saved.length = 0;
   const refused = await Promise.all([
-    replacePart(db, bucket, 'members/parts/pc/Horn.pdf', pdf, 'Pat', lock),
-    replacePart(db, bucket, 'members/parts/pc/../x/Flute 1.pdf', pdf, 'Pat', lock),
-    replacePart(db, bucket, 'exports/Flute 1.pdf', pdf, 'Pat', lock),
-    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', Buffer.from('<html>'), 'Pat', lock),
-    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', Buffer.alloc(MAX_PART_BYTES + 1, 0x25), 'Pat', lock),
-    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', undefined, 'Pat', lock),
+    replacePart(db, bucket, 'members/parts/pc/Horn.pdf', pdf, 'Pat', '2027-01-10', lock),
+    replacePart(db, bucket, 'members/parts/pc/../x/Flute 1.pdf', pdf, 'Pat', '2027-01-10', lock),
+    replacePart(db, bucket, 'exports/Flute 1.pdf', pdf, 'Pat', '2027-01-10', lock),
+    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', Buffer.from('<html>'), 'Pat', '2027-01-10', lock),
+    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', Buffer.alloc(MAX_PART_BYTES + 1, 0x25), 'Pat', '2027-01-10', lock),
+    replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', undefined, 'Pat', '2027-01-10', lock),
   ]);
   check(refused.map(r => r.status).join() === '404,400,400,400,413,400' && saved.length === 0,
     `a part not on the card, a path outside the piece's parts, a file that is not a PDF, one over 9 MB or none: refused, nothing written (${refused.map(r => r.status)})`);
+  // Rights class (#reader-addon): a part keeps its rights; a blocked hire part gets no new copy.
+  const hire = { c: 'hire', holder: 'B&H', permit: 'letter', until: '2027-01-10' };
+  piece = { memberParts: [{ ...posted[0], rights: hire }, posted[1]] };
+  const kept = await replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', pdf, 'Pat', '2027-01-10', lock);
+  check(kept.status === 200 && JSON.stringify((piece.memberParts as { rights?: unknown }[])[0].rights) === JSON.stringify(hire),
+    'replacing a part keeps its rights, and hire with a permission in date may be replaced');
+  saved.length = 0;
+  const late = await replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', pdf, 'Pat', '2027-01-11', lock);
+  piece = { memberParts: [{ ...posted[0], rights: { c: 'hire', holder: 'B&H' } }, posted[1]] };
+  const bare = await replacePart(db, bucket, 'members/parts/pc/Flute 1.pdf', pdf, 'Pat', '2027-01-10', lock);
+  check(late.status === 403 && bare.status === 403 && saved.length === 0,
+    `a hire part whose permission ended, or that has none, is not replaced, and nothing is written (${late.status},${bare.status})`);
   const index = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'personnelIndex.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/\s+/g, ' ');
   const handler = index.slice(index.indexOf('export const replacePart'), index.indexOf('export const memberContractAccept'));
   check(/if \(!isStaffDoc\(staff\.director\)\) \{ refuse\(403/.test(handler) && handler.indexOf('isStaffDoc(') < handler.indexOf('swapPart('),

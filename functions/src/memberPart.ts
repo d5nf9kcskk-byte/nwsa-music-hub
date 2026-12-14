@@ -18,6 +18,7 @@ import type { DocumentData, Firestore } from 'firebase-admin/firestore';
 import { callsUntil, isOver, memberView, partAllowed, sectionWriterUntil, type MemberView } from '../../src/shared/memberView.ts';
 import { calledIds } from '../../src/director/personnel/personnelOrder.ts';
 import { displayName } from '../../src/shared/personName.ts';
+import { partRights, rightsBlock } from '../../src/shared/partRights.ts';
 import type { CalendarEvent, Contract } from '../../src/director/types.ts';
 
 export const MAX_PART_BYTES = 9 * 1024 * 1024;
@@ -47,7 +48,7 @@ export type PartAnswer = { status: 200; bytes: Buffer } | { status: 400 | 403 | 
 export const partKey = (path: string) => createHash('sha256').update(path).digest('hex').slice(0, 40);
 
 type Refusal = { status: 400 | 403 | 404; message: string };
-type Access = { path: string; piece: { id: string; eventIds: unknown; memberParts: unknown }; view: MemberView; calls: CalendarEvent[] };
+type Access = { path: string; piece: { id: string; eventIds: unknown; memberParts: unknown; partsLicence?: unknown }; view: MemberView; calls: CalendarEvent[] };
 
 /**
  * Is this part this player's, and on which calls? The one reading behind
@@ -84,7 +85,7 @@ async function partAccess(db: Firestore, personnelId: string, path: unknown, clo
   const concerts = calls.length ? (await db.getAll(...calls.map(e => db.doc(`concertPersonnel/${e.id}`)))).filter(d => d.exists) : [];
   const view = memberView(personnelId, person.data(), undefined, docs(contracts.docs), [], docs(concerts),
     await principalRows(db, concerts, personnelId));
-  const p = { id: piece.id, eventIds: piece.get('eventIds') as unknown, memberParts: piece.get('memberParts') as unknown };
+  const p = { id: piece.id, eventIds: piece.get('eventIds') as unknown, memberParts: piece.get('memberParts') as unknown, partsLicence: piece.get('partsLicence') as unknown };
   if (!partAllowed(view, p, calls, path)) return { status: 403, message: 'That part is not yours. Ask the office if it should be.' };
   return { path, piece: p, view, calls };
 }
@@ -94,6 +95,10 @@ export async function servePart(
 ): Promise<PartAnswer> {
   const a = await partAccess(db, personnelId, path, clock);
   if ('status' in a) return a;
+  // Hire material without a publisher's permission in date never goes out (#reader-addon).
+  const posted = (Array.isArray(a.piece.memberParts) ? a.piece.memberParts as { path?: unknown; sha256?: unknown; rights?: unknown }[] : []).find(m => m?.path === a.path);
+  const blocked = rightsBlock(partRights(posted, a.piece.partsLicence as { status?: unknown } | undefined), clock.today);
+  if (blocked) return { status: 403, message: blocked };
   // The size from the object's metadata first: a file too large is never downloaded.
   const file = bucket.file(a.path);
   const [meta] = await file.getMetadata();
@@ -105,7 +110,6 @@ export async function servePart(
   // That this player's device fetched this copy (#reader-layers; the Parts
   // view shows it to the Owner alone): written here, by the server, so no player writes it.
   // Best effort: a part is never held back for it.
-  const posted = (Array.isArray(a.piece.memberParts) ? a.piece.memberParts as { path?: unknown; sha256?: unknown }[] : []).find(m => m?.path === a.path);
   await db.doc(`partFetches/${personnelId}`).set({ parts: { [partKey(a.path)]: {
     path: a.path, at: Date.now(), ...(typeof posted?.sha256 === 'string' ? { sha256: posted.sha256 } : {}),
   } } }, { merge: true }).catch(() => { /* the part still goes out */ });

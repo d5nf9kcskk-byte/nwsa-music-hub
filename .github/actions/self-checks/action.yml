@@ -44,6 +44,12 @@ runs:
       run: npx tsx src/shared/backdropClose.selfcheck.ts
       shell: bash
 
+    # Part rights (#reader-addon): hire material reaches no player without a
+    # publisher's permission in date; public domain and owned as before.
+    - name: Check part rights
+      run: npx tsx src/shared/partRights.selfcheck.ts
+      shell: bash
+
     # The group picker's sections (#group-picker). It must offer back exactly
     # the list each screen hands it — the Event form deliberately includes
     # Dance, Theater and Visual Arts. A group that falls into no section is
