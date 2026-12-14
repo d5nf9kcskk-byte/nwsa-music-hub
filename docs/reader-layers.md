@@ -23,7 +23,7 @@ rules do not change. Nothing in Phase 1's data is moved or rewritten.
   (its shape and its name, shown only when that layer has marks on this part
   or this person writes it). Off hides it on this part for this player; it
   is remembered (the settings doc below). A writer's line also says how to
-  write on it: Mark, then "Write on", then Send.
+  write on it: Mark, choose "Everyone with this part", write, then Send.
 - A shared mark is drawn in its layer's colour whatever pen made it, with the
   layer's shape beside it, so colour is never the only cue.
 - A player's eraser, Undo and "Clear this page" touch only the layer they are
@@ -31,19 +31,18 @@ rules do not change. Nothing in Phase 1's data is moved or rewritten.
 
 ## Published, not live
 
-A writer picks **Write on: Section** (or Orchestra) in the tool strip and
-draws. That is a **draft**: it is stored in the writer's own private marks
-space and nobody else sees it. **Send to section** (or **Send to
-orchestra**) publishes: every page that differs is replaced in the shared
-layer, and one line is added to the layer's log (who, when, which pages, an
-optional typed note). Until the next Send, later edits stay a draft.
+A writer taps Mark, chooses **Everyone with this part** (see "Which copy the
+pen is on", below) and draws. That is a **draft**: it is stored in the
+writer's own private marks space and nobody else sees it. **Send to section**
+(or **Send to orchestra**) publishes: every page that differs is replaced in
+the shared layer, and one line is added to the layer's log (who, when, which
+pages, an optional typed note). Until the next Send, later edits stay a draft.
 
-The Section layer is offered only when every part that is open is one the
-player leads. A principal who also fills a second seat (flute and piccolo)
-leads nothing on the second seat, and is not offered it in the concert's whole
-book, which holds the piccolo part too: they open a part of the section they
-lead by itself (My parts) to write on it. They write every part of the section
-they lead (2026-12-14, below), not only the one they hold.
+The seat is decided **part by part**, in a book as in a single part. A
+principal who also fills a second seat (flute and piccolo) leads nothing on
+the second seat: in the concert's whole book they write for everyone on the
+flute parts and only for themselves on the piccolo part. They write every
+part of the section they lead (2026-12-14, below), not only the one they hold.
 
 Readers get a **Changes** button with a count of sends they have not looked
 at. It lists who, when, which pages (tap one to go there) and the note. A
@@ -194,17 +193,15 @@ substitution in `scripts/gate-rules.mjs` that lands in `firestore.aiso.rules`):
   `src/director/scopedRoles.ts`). Office accounts have no Section layer: a
   mark for everyone on a part goes on its Orchestra layer, which the same
   people read.
-- The layer button is offered wherever a writer opens a part. Office: Repertoire
-  and "My library" (the office shelf of every posted part; `layerFor` on
-  `LibrarySheet` in `src/director/member/Library.tsx`). Player: the concert
-  parts and a part opened from the player's "My library" (`sectionLayer` in
-  `MemberApp.tsx`), with the hand-over callback. To write: open a part, tap
-  Mark, then "Write on: Mine", which becomes "Write on: Orchestra" (office)
-  or "Write on: Section" (principal, concertmaster), among the marking
-  tools, between Redo and the colours. Marks made with it on are a private draft; "Send to orchestra" or
-  "Send to section" in the top bar publishes them. The reader's first hint
-  ends, for a writer: "To write for everyone with this part, tap Mark, then
-  'Write on'." The Menu's line for that layer says the same.
+- The choice is offered wherever a writer opens a part, alone or in a book.
+  Office: Repertoire and "My library" (the office shelf of every posted part,
+  its setlists and its score books; `layerFor` on `LibrarySheet` in
+  `src/director/member/Library.tsx`). Player: the concert parts, the concert's
+  part book and a part opened from the player's "My library" (`sectionLayer`
+  in `MemberApp.tsx`), with the hand-over callback. How it reads is in "Which
+  copy the pen is on", below. The reader's first hint ends, for a writer: "To
+  write for everyone with this part, tap Mark, then choose 'Everyone with
+  this part' at the top." The Menu's line for that layer says the same.
 - Section layer: a principal writes every part of the section they lead, not
   only a part they hold. The concertmaster writes every string part, as before.
   `sectionWriterUntil()` and `grantSectionWriter()` still put a writer on the
@@ -460,6 +457,63 @@ them ("12 of 15 have it").
   again with a connection. A player who printed a marked copy from another
   player's device is not known to it.
 - The record goes with the roster row (`scripts/aiso-after-concert.mjs`).
+
+## Which copy the pen is on, and books (2026-12-14)
+
+Grant, 2026-12-14: "It's very hard to tell whether you're writing on your own
+part or the orchestra's part. [...] Which one are you marking to? [...]
+Especially for someone that doesn't normally use digital parts? Also, the
+marking function being able to write to layers should also be available in
+the book that is created."
+
+**The control.** While Mark is on, a bar sits under the top bar (in the
+page's flow, so it covers no music) for anyone who has a seat on any part
+that is open. It holds two choices side by side, each with words about who
+sees the mark: **Only me** ("My own marks") and **Everyone with this part**
+(the layer's shape and "Orchestra layer" or "Section layer"). The chosen one
+is filled, in the layer's colour for the shared one, and ticked. Under them
+is one standing line: "Writing on your own copy. Only you see these marks.",
+or, in a band of the layer's colour, "Writing on everyone's copy of this
+part. A draft only you see until you send it." and, once there is a draft,
+"N pages not sent yet: tap 'Send to section'." The 4 px frame in the layer's
+colour round the page stays. The old button that flipped between "Write on:
+Mine" and "Write on: Orchestra" is gone: it showed one choice at a time.
+
+- Mark always opens on **Only me**. Closing the tools (Done) puts the pen
+  back there too, so an Apple Pencil with the tools shut writes on the
+  writer's own copy.
+- The swatches (pen colours) show only on Only me: a shared mark is always
+  its layer's colour.
+
+**In a book** (the concert's part book, a setlist, a score book) the seat is
+the seat of the part on the page: `ReaderMarks.layerFor(path)`, answered by
+the same functions as a single part (`sectionLayer` in `MemberApp.tsx`,
+`layerFor` on `LibrarySheet`; a piece of one's own library never has one).
+The client never grants a layer: `memberPart` and the rules still decide at
+each Send.
+
+- Turning to a part the writer may not write for everyone (or whose layer is
+  a different one) puts the pen back on **Only me**, says so ("The pen is
+  back on your own copy. Only you see what you write on this part."), and
+  stays there until they choose again. On a part with no seat the bar shows
+  no choice, only: "You cannot write for everyone on this part. The pen
+  writes on your own copy: only you see these marks."
+- A stroke in flight is kept in the space it started in, on the part it
+  started on, whatever the page does under it.
+- A draft belongs to its part. **Send covers only the part on the page**: in
+  a book the button reads "Send this part", and the prompt names the part
+  and says how many other parts of the book have marks that are not sent
+  with it. Other parts' drafts are kept as drafts, never sent with it and
+  never dropped. When the part on the page has nothing to send but another
+  does, the top bar shows "N not sent", which turns to the next such part.
+- The Menu's Layers switches, the Changes list (the part on the page first)
+  and the hand-over check all follow the part on the page; the listeners
+  were already per part.
+
+Not changed: who may write or read, the rules, `memberPart`, what is stored.
+The conductor's own player sign-in still has no seat on a score (the
+Orchestra layer is written from an office account, and the Section layer
+never covers a score).
 
 ## What the Hub already holds (checked 2026-12-13), and what that changes
 

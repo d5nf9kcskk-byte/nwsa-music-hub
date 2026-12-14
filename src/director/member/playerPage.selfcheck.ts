@@ -764,10 +764,10 @@ check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
   'a tool picked mid-gesture changes nothing in hand; a touch that barely moves a stamp leaves it; a moved stamp stays on its part of the page; a second pointer drops a stamp carried out of the tray');
 // Line size (#reader-width): the live line and the kept stroke are one width, and the pick is remembered on this device.
-check(/drawStroke\(ctx, tool, color, widthOf\(tool, size\), g\.xy, undefined, layerInk\)/.test(reader) && /drawStroke\(ctx, 'wo', color, widthOf\('wo', size\), g\.xy\)/.test(reader)
+check(/drawStroke\(ctx, tool, color, widthOf\(tool, size\), g\.xy, undefined, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, 'wo', color, widthOf\('wo', size\), g\.xy\)/.test(reader)
   && /\(SIZED as readonly string\[\]\)\.includes\(tool\) && SIZES\.map\(z =>/.test(reader) && /localStorage\.setItem\(SIZE_KEY, String\(z\)\)/.test(reader),
   'the pen, highlighter and white-out draw at the picked size as they are drawn and as they are kept, and the size buttons show only for them');
-check(/\{target === 'mine' && tool !== 'wo' && \(Object\.keys\(INK\) as Color\[\]\)\.map\(c => \(/.test(reader) && /style=\{\{ background: swatchOf\(tool, c\)\.fill \}\}/.test(reader) && /aria-label=\{swatchOf\(tool, c\)\.name\}/.test(reader),
+check(/\{pen === 'mine' && tool !== 'wo' && \(Object\.keys\(INK\) as Color\[\]\)\.map\(c => \(/.test(reader) && /style=\{\{ background: swatchOf\(tool, c\)\.fill \}\}/.test(reader) && /aria-label=\{swatchOf\(tool, c\)\.name\}/.test(reader),
   'the swatches show the tool\'s own colours (yellow for the highlighter), and white-out shows none');
 // Score books (#score-book): the conductor's book is every score of a coming concert, in program order, built as a setlist is.
 {
@@ -803,7 +803,7 @@ check(/const undoLast = \(\) => stepBack\(undo\.current, redo\.current\);\s*cons
   'Undo takes back a stroke, an erase or a cleared page, and Redo does it again');
 check(/onClick=\{\(\) => \{ turn\(1\); if \(fingerMode\) setDraw\(false\); \}\}/.test(reader),
   'the strip has a next-page arrow, so the Pencil never needs a finger to turn; it ends finger drawing');
-check(/const ref = p\?\.g\.ref && \{ \.\.\.p\.g\.ref, path: space\(p\.g\.ref\.path\) \};\s*if \(!p \|\| !ref\) return false;/.test(reader) && /const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
+check(/const p = onPage\(e\);\s*if \(!p\?\.g\.ref\) return false;/.test(reader) &&/const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
   'a page of no part (a TACET page in a book) takes no marks');
 check(/marks here were made on an older copy of this part/.test(reader) && /onClick=\{\(\) => keepPage\(ref\)\}>Keep</.test(reader) && /onClick=\{\(\) => clearPage\(ref\)\}>Clear this page</.test(reader)
   && /for \(const sp of SPILLS\) if \(pages\?\.has\(pageDocId\(ref\.page, sp\)\)\) send\(ref, sp, \{\}, ref\.sha256\);/.test(reader),
@@ -937,8 +937,7 @@ check(/const marksOwner = preview \|\| !READS \? '' : personnelId;/.test(app) &&
   && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
   'a player\'s marks are kept under their own roster row, staff\'s under their own account, the Musician view keeps none, and a book names each page\'s part');
 // The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
-check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /const seat = WRITES \? marks\?\.layer : undefined;/.test(reader)
-  && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
+check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && path && !isLibraryPath\(path\) \? marks\?\.layerFor\?\.\(path\) \?\? marks\?\.layer : undefined\);/.test(reader)  && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
   && /\{!concert && WRITES && marks && ready && <>/.test(reader) && /\{WRITES && <MenuRow name=\{marked \? 'Remove this bookmark' : 'Bookmark this page'\}[^\n]*onClick=\{bookmarkHere\} \/>\}/.test(reader)
   && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
   'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
@@ -970,8 +969,46 @@ check(!/\.dir-part-reader-word \{ display: none; \}/.test(css) && /<Lock size=\{
 check(/<div className="dir-part-reader-acts">/.test(reader) && /\.dir-part-reader-head:not\(\[data-concert\]\) \{ flex-wrap: wrap; justify-content: flex-end; \}/.test(css)
   && /\.dir-part-reader-acts > \.dir-tool-btn > svg \{ flex: none; \}/.test(css) && /\.dir-part-reader-acts \{[^}]*min-height: 48px; \}/.test(css),
   'the top buttons are one group that goes below the title when it does not fit beside it; no icon is squeezed, and the bar is as tall with the large Done as without (#reader-top-room)');
-check(/<Icon size=\{20\} aria-hidden \/><small>\{word\}<\/small>/.test(reader) && /Write on: \{target === 'mine' \? 'Mine' : LAYER_NAME\[seat\.kind\]\}/.test(reader),
-  'each marking tool has its word under it, and the layer button says which layer the pen writes on');
+check(/<Icon size=\{20\} aria-hidden \/><small>\{word\}<\/small>/.test(reader), 'each marking tool has its word under it');
+// ── Which copy the pen writes on (#reader-layers; Grant, 2026-12-14: "It's very hard to tell whether you're writing on your own part or the orchestra's part") ──
+check(/<button type="button" aria-pressed=\{on === 'mine'\} onClick=\{\(\) => pick\('mine'\)\}>\s*<b>\{on === 'mine' && <Check size=\{16\} aria-hidden \/>\}Only me<\/b><small>My own marks<\/small>/.test(reader)
+  && /<button type="button" aria-pressed=\{on === kind\} data-kind=\{kind\} onClick=\{\(\) => pick\(kind\)\}>\s*<b>\{on === kind && <Check size=\{16\} aria-hidden \/>\}Everyone with this part<\/b><small><LayerShape kind=\{kind\} \/> \{LAYER_NAME\[kind\]\} layer<\/small>/.test(reader)
+  && /\{seat && <WriteOn kind=\{seat\.kind\} on=\{pen\} pick=\{writeOn\} \/>\}/.test(reader) && !/Write on: /.test(reader) && !/dir-part-reader-tools > \.dir-part-reader-layer/.test(css)
+  && /\.dir-part-reader-who \{ display: grid; grid-template-columns: 1fr 1fr;/.test(css) && /\.dir-part-reader-who > button \{ min-height: 44px;/.test(css)
+  && /\.dir-part-reader-who > button\[data-kind="o"\]\[aria-pressed="true"\] \{ border-color: #15803d; background: #15803d; color: #fff; \}/.test(css)
+  && /\.dir-part-reader-who > button\[data-kind="s"\]\[aria-pressed="true"\] \{ border-color: #7e22ce; background: #7e22ce; color: #fff; \}/.test(css),
+  'the control names both choices at all times, side by side, by who will see the mark ("Only me", "Everyone with this part") with the layer\'s name second; the chosen one is filled in its layer\'s colour and ticked, and each is 44 points tall');
+check(/\{!concert && draw && onPart && anySeat && \(\s*<div className="dir-part-reader-where" data-on=\{pen === 'mine' \? undefined : pen\}>/.test(reader)
+  && /\{!seat \? NOT_YOURS : pen === 'mine' \? 'Writing on your own copy\. Only you see these marks\.' : <>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?<LayerShape kind=\{pen\} \/> Writing on everyone’s copy of this part\./.test(reader)
+  && /`\$\{unsent\} \$\{unsent === 1 \? 'page' : 'pages'\} not sent yet: tap “\$\{sendWord\}”\.` : 'A draft only you see until you send it\.'/.test(reader)
+  && /const NOT_YOURS = 'You cannot write for everyone on this part\. The pen writes on your own copy: only you see these marks\.';/.test(reader)
+  && /\.dir-part-reader-where\[data-on\] > p \{[^}]*background: var\(--layer-ink\); color: #fff; \}/.test(css) && /data-layer=\{pen !== 'mine' \? pen : undefined\}/.test(reader),
+  'a standing line under the choices says whose copy the pen is on for as long as the tools are open: a band in the layer\'s colour on a shared layer, with the draft and Send; on a part that is not theirs it says the pen is on their own copy; never in concert mode');
+// ── A book carries layers part by part (#reader-layers; Grant, 2026-12-14: "the marking function being able to write to layers should also be available in the book") ──
+check(/const seat = seatFor\(marks, onPart\);\s*const pen = penOn\(onPart\);/.test(reader)
+  && /const penOn = \(path: string \| undefined\): 'mine' \| LayerKind => \(draw && target !== 'mine' && seatFor\(marks, path\)\?\.kind === target \? target : 'mine'\);/.test(reader)
+  && /const under = \(g: Region & \{ ref: PageRef \}\): Under => \{ const t = penOn\(g\.ref\.path\); return t === 'mine' \? g : \{ \.\.\.g, ref: \{ \.\.\.g\.ref, path: draftPath\(g\.ref\.path, t\) \}, ink: LAYER_INK\[t\] \}; \};/.test(reader)
+  && /const on = under\(\{ \.\.\.p\.g, ref: p\.g\.ref \}\), ref = on\.ref;/.test(reader) && /return p\?\.g\.ref \? \{ on: under\(\{ \.\.\.p\.g, ref: p\.g\.ref \}\), x: p\.x, y: p\.y \} : null;/.test(reader)
+  && !/layerInk/.test(reader),
+  'the seat follows the part on the page: the pen is on a shared layer only with the tools open and on a part that gives that seat, decided by the part under the pointer as it goes down and held by the stroke');
+check(/if \(target !== 'mine' && seatFor\(marks, marks && pageRef\(marks\.parts, to\)\?\.path\)\?\.kind !== target\) \{ aim\('mine'\); if \(draw\) setSaid\(OWN_AGAIN\); \}/.test(reader)
+  && /const mine = seatFor\(marks, ref\.path\);/.test(reader) && /LAYER_KINDS\.filter\(kind => !hide\.includes\(kind\) \|\| penOn\(ref\.path\) === kind\)/.test(reader)
+  && /const layer = seatFor\(marks, path\);\s*const draft = layer \? draftPath\(path, layer\.kind\) : '';/.test(reader),
+  'turning into a part this person does not write that layer on puts the pen back on their own marks and says so; each part draws its own draft, and a layer being written on is never hidden');
+check(/const unsent = onPart \? unsentOn\(onPart\)\.length : 0;/.test(reader) && /const s = seat, path = onPart;\s*if \(!marks \|\| !s \|\| !path \|\| sending\) return;/.test(reader)
+  && /const sendWord = seat \? \(book \? 'Send this part' : `Send to \$\{SENT_TO\[seat\.kind\]\}`\) : '';/.test(reader)
+  && /\{!concert && !\(seat && unsent > 0\) && waiting\.length > 0 && <button className="dir-tool-btn" style=\{action\} onClick=\{goWaiting\}/.test(reader)
+  && /<span className="dir-part-reader-word">\{waiting\.length\} not sent<\/span>/.test(reader) && /are not sent with it\.` : '';/.test(reader),
+  'Send publishes the draft of the part on the page and no other; in a book the button says "Send this part", the question says the other parts are not sent with it, and a button counts the parts that wait and goes to the next');
+{
+  const lib = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
+  check(/const ledPaths = useMemo\(\(\) => \(openMarks && openMarks\.ownerId === personnelId\s*\? openMarks\.parts\.map\(s => s\.path\)\.filter\(path => !!sectionLayer\(path\)\)\.join\('\\n'\) : ''\), \[openMarks, personnelId, sectionLayer\]\);/.test(app)
+    && /\.\.\.\(led\.size \? \{ layerFor: \(path: string\) => \(led\.has\(path\) \? seat : undefined\) \} : \{\}\),/.test(app) && !/openMarks\.parts\.every\(/.test(app)
+    && /const seats = new Map\(m\.parts\.map\(s => \[s\.path, layerFor\(s\.path\)\] as const\)\);\s*return \{ \.\.\.m, layerFor: path => seats\.get\(path\) \};/.test(lib)
+    && /const read = \(book: Book\) => \{ refreshKept\(\); setReading\(\{ \.\.\.book, marks: seated\(book\.marks\) \}\); \};/.test(lib) && (lib.match(/onRead=\{read\}/g) ?? []).length === 2
+    && /layer\?: LayerSeat; layerFor\?: \(path: string\) => LayerSeat \| undefined \}/.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8')),
+    'a book carries layers per part: the concert book by the test a single part gets (no longer only when every part qualifies), and a setlist and a score book by the library\'s own');
+}
 // ── Bookmarks (#reader-bookmarks) ──
 check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);/.test(reader)
   && /if \(name !== undefined && had\.length >= MAX_BOOKMARKS\) \{ setInkNote\(/.test(reader)
@@ -995,17 +1032,17 @@ check(/const onLayers = useEffectEvent\(\(path: string\) => \{\s+if \(!concert\)
   && /else if \(!painted\.current\.has\(path\)\) painted\.current = new Map\(painted\.current\)\.set\(path, [^;]+\);\s+else return;\s+paintInk\(\);/.test(reader)
   && /if \(!concert \|\| paintedFor\.current !== turned\) painted\.current = newest\.current;/.test(reader),
   'in concert mode a send that arrives never repaints the page on screen: it shows from the next turn');
-check(/const space = \(path: string\) => \(target === 'mine' \? path : draftPath\(path, target\)\);/.test(reader)
-  && /return seat && d && l \? changedPages\(d, l, seat\.kind, seat\.by\) : \[\];/.test(reader)
-  && /if \(seat\.grant\) for \(const \{ path, draft, key \} of todo\) if \(draft && key && !\(await seat\.grant\(path\)\)\) \{ setInkNote\(SEND_REFUSED\); return; \}\s+const at = stamp\(\);/.test(reader)
+check(/ref: \{ \.\.\.g\.ref, path: draftPath\(g\.ref\.path, t\) \}/.test(reader)
+  && /return s && d && l \? changedPages\(d, l, s\.kind, s\.by\) : \[\];/.test(reader)
+  && /if \(s\.grant && !\(await s\.grant\(path\)\)\) \{ setInkNote\(SEND_REFUSED\); return; \}\s+const at = stamp\(\);/.test(reader)
   && /if \(!res\.ok && res\.status !== 404\) throw new Error\(/.test(app),
-  'a writer draws a draft in their own marks; nothing is sent until both the draft and what was sent have loaded, and the Hub has checked the seat for every part before any is written (no answer is not a refusal)');
-check(/if \(draw\) aim\('mine'\);\s+setDraw\(!draw\);/.test(reader)
+  'a writer draws a draft in their own marks; nothing is sent until both the draft and what was sent have loaded, and the Hub has checked the seat on that part before anything is written (no answer is not a refusal)');
+check(/\n {4}aim\('mine'\);\s+setDraw\(!draw\);/.test(reader)
   && /if \(t !== target\) \{ undo\.current = \[\]; redo\.current = \[\]; setCanUndo\(false\); setCanRedo\(false\); \}/.test(reader), 'done marking goes back to one\'s own marks: the Pencil writes with the tools shut, and must not write on a shared layer unseen; Undo never reaches into the marks left behind');
 check(/layerSends\(layers\.get\(path\) \?\? NO_DOCS, Number\.MAX_SAFE_INTEGER\)\[0\]\?\.at/.test(reader), 'what was looked at is kept by the log\'s own time, so a send stamped ahead does not come back as new');
-check(/const leads = useMemo\(\(\) => !!openMarks && !!view && !!personnelId && openMarks\.ownerId === personnelId && openMarks\.parts\.every\(/.test(app)
+check(/return view && personnelId && libraryOwner === personnelId && piece && sectionWriterUntil\(view, piece, calls, path\) !== null\s*\? \{ kind: 's', by: personnelId, name: layerName, grant: grantSection \} : undefined;/.test(app)
   && /name: me\?\.name && !me\.name\.includes\('@'\) \? me\.name : '' \}/.test(staffParts)
-  && /sectionWriterUntil\(view, piece, calls, s\.path\) !== null/.test(app) && /layer: \{ kind: 's' as const, by: personnelId, /.test(app)
+  && (app.match(/sectionWriterUntil\(/g) ?? []).length === 1 && /const seat: LayerSeat = \{ kind: 's', by: personnelId, /.test(app)
   && /body: JSON\.stringify\(\{ path, grant: true \}\)/.test(app)
   && /uid && writesOrchestraLayer\(me\) \? \{ kind: 'o' as const, by: staffOwnerId\(uid\), /.test(staffParts),
   'only a section\'s principal or the concertmaster is offered the Section layer, only an Owner, Admin or Librarian the Orchestra layer, each under their own id');
@@ -1015,9 +1052,11 @@ check(/const leads = useMemo\(\(\) => !!openMarks && !!view && !!personnelId && 
   const roles = read('../scopedRoles.ts');
   const lib = read('./Library.tsx');
   check(/export function isHubOwner\(d: RoleDoc\): boolean/.test(roles) && /const may = writesOrchestraLayer\(me\), by = staffOwnerId\(uid\)/.test(lib)
-    && /layer: layerFor\?\.\(p\.path\) \},/.test(lib) && /layerFor=\{sectionLayer\} handed=\{libraryOwner === personnelId \? handedPart : undefined\}/.test(app)
-    && /\{seat \? ' To write for everyone with this part, tap Mark, then “Write on”\.' : ''\}/.test(reader),
-    'a writer is offered their layer wherever the part opens (Repertoire, My library, My parts), and the reader says where the button is');
+    && /partWords\(p\.piece, p\.label\)\), layer: layerFor\?\.\(p\.path\) \}/.test(lib) && /layerFor=\{sectionLayer\} handed=\{libraryOwner === personnelId \? handedPart : undefined\}/.test(app)
+    && /\{anySeat \? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top\.' : ''\}/.test(reader)
+    && /To write on it: tap Mark, choose “Everyone with this part” at the top, write, then tap “\$\{sendWord\}”\./.test(reader)
+    && /\{layerFor \? ' To write for everyone with a part: open it, or a setlist or score book it is in, tap Mark, then choose “Everyone with this part” at the top\. It is a draft until you send it\.' : ''\}/.test(lib),
+    'a writer is offered their layer wherever the part opens (Repertoire, My library, My parts), and the first hint, the Menu and the office shelf all say how in the control\'s own words');
   const gate = read('../../../scripts/gate-rules.mjs');
   check(/d\.kind == 'o' && request\.auth != null && d\.by == 'staff:' \+ request\.auth\.uid && layerStaff\(\)\)/.test(gate) && /allow read: if part\.matches\('\^\[0-9a-f\]\{40\}\$'\) && turnHanded\(part\);/.test(gate)
     && gate.includes("&& !resource.data.keys().hasAny(['googleSub', 'boundUid'])"),

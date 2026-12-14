@@ -389,6 +389,9 @@ export const FIXTURE_CONCERT_PERSONNEL: ConcertPersonnel[] = __ORG_PERSONNEL__ &
   // And takes the first flute part on The Blue Danube (#part-assignment), so
   // the Parts view shows a change and the player home an assigned part.
   partHolders: [{ pieceId: 'fx-blue-danube', label: 'Flute 1', personnelIds: ['fx-p02'] }],
+  // And leads the flutes on this concert (#reader-layers), so the player home has a Section layer to write: on the
+  // flute parts of its concert book and not on the piccolo part, which is a seat they only fill. Fixtures only.
+  principals: [{ section: 'Flute', personnelId: 'fx-p02' }],
 }] : [];
 
 // Roll marks (exception-only, #aiso-roll): tonight a trumpet is out, a

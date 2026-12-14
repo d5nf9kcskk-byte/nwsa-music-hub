@@ -1809,9 +1809,19 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   string book; office accounts have none) are drawn UNDER the player's own marks.
   Only the players handed a part (`partFetches`, `turnHanded()`) and the
   Owner, Admin and Librarian read its layer pages; a kept copy with no
-  record asks `memberPart` `{ path, handed: true }` once. The layer button
-  is offered wherever a writer opens a part (Repertoire, the office "My
-  library" via `LibrarySheet` `layerFor`, a player's "My library"). On AISO's rules a player's sign-in in use
+  record asks `memberPart` `{ path, handed: true }` once. The choice of
+  copy is offered wherever a writer opens a part, alone or in a book
+  (Repertoire, the office "My library" via `LibrarySheet` `layerFor`, a
+  player's "My library", the concert's part book, setlists, score books).
+  With Mark on, a bar under the top bar holds both choices side by side,
+  "Only me" and "Everyone with this part", and a standing line in the
+  layer's colour; never go back to one button that flips. The seat is the
+  seat of the part ON THE PAGE (`ReaderMarks.layerFor(path)`; `layer` is the
+  one-seat form Repertoire still passes, and `RepertoireManager.tsx` is in
+  the school bundle, so leave it): turning to a part with no such seat puts
+  the pen back on the writer's own copy and says so; Send covers only the
+  part on the page ("Send this part" in a book, "N not sent" for the
+  others), so another part's draft is never sent or dropped. On AISO's rules a player's sign-in in use
   (`googleSub` or `boundUid`) is the Owner's alone to delete. All of this is substitutions in
   `scripts/gate-rules.mjs`: the school's `firestore.rules` is untouched. See
   `docs/reader-layers.md`, 2026-12-14. Published, not live: a writer's marks are a private draft

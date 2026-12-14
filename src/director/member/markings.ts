@@ -290,11 +290,16 @@ export interface PageRef { path: string; sha256: string; page: number }
 
 /** What the reader is told so it can keep marks: whose they are (a player's
  *  personnelId, or staffOwnerId) and which part each of its pages is.
- *  `layer`: the shared layer this person writes on every part here
- *  (#reader-layers, layers.ts): which one, the id and name they publish
- *  under, and `grant`, which asks the Hub to let a Send through (a Section
- *  writer; false is a refusal, a throw is no answer). */
-export interface ReaderMarks { ownerId: string; parts: PartSpan[]; layer?: { kind: 'o' | 's'; by: string; name: string; grant?: (path: string) => Promise<boolean> } }
+ *  A seat (#reader-layers, layers.ts) is the shared layer this person writes
+ *  on ONE part: which layer, the id and name they publish under, and
+ *  `grant`, which asks the Hub to let a Send through (a Section writer;
+ *  false is a refusal, a throw is no answer). `layerFor` gives the seat by
+ *  the part's path, so a book holds one on some of its parts and none on
+ *  others; it is asked on every draw, so give it a table made as the part
+ *  opens, not a search. `layer`: the same seat on every part here (a single
+ *  part opened from Repertoire). */
+export interface LayerSeat { kind: 'o' | 's'; by: string; name: string; grant?: (path: string) => Promise<boolean> }
+export interface ReaderMarks { ownerId: string; parts: PartSpan[]; layer?: LayerSeat; layerFor?: (path: string) => LayerSeat | undefined }
 
 /** A single part: every reader page is that part's page. */
 export const wholePart = (path: string, sha256: string, part?: string): PartSpan[] => [{ path, sha256, start: 1, count: Infinity, ...(part ? { part } : {}) }];
