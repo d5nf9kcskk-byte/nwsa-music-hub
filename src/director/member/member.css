@@ -443,6 +443,8 @@
   cursor: pointer;
 }
 .dir-member-stage-book > small { font-size: var(--m-13); font-weight: 600; }
+/* "Open my part" on the Next call card: the stage card's button, with room above. */
+.dir-member-open-next { margin-top: 12px; }
 .dir-member-stage-book:disabled { cursor: progress; }
 .dir-member-stage-book:focus-visible { outline: 2px solid var(--dir-text); outline-offset: 2px; }
 .dir-member-stage-ready > ul {

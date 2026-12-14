@@ -712,6 +712,17 @@ check(/marks here were made on an older copy of this part/.test(reader) && /onCl
   'marks from a replaced copy stay on their page and say so, with Keep and Clear this page');
 check(/\.dir-part-reader-page > \.dir-part-reader-ink \{[^}]*pointer-events: none;[^}]*mix-blend-mode: multiply;/.test(css) && /\{marks && <>\s*<canvas ref=\{inkRef\}/.test(reader),
   'the marks are canvases over the page that take no pointer, and only when the reader is told whose marks to keep');
+// "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
+check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
+  && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget\)/.test(app)
+  && /return books\[0\] \? \{ call: books\[0\]\.concert, parts: books\[0\]\.parts \} : null;/.test(app),
+  'the Next call card opens that call\'s parts in one tap: one part alone, several as a book, and a rehearsal with no program opens the next concert\'s');
+check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, false, \(\) => \{\}\);\s*await putPart\(uid, /.test(app)
+  && /\} catch \{ return; \}/.test(app) && /if \(!on\(\) \|\| !navigator\.onLine\) return;/.test(app)
+  && /if \(!uid \|\| preview \|\| !wantedKey \|\| [^\n]*saveData\) return;/.test(app)
+  && /return !k \|\| isUpdated\(k, part\.sha256\);/.test(app) && /On this device<\/span>/.test(app)
+  && !/caches\.open|cache\.put/.test(app),
+  'parts the device lacks are fetched ahead, quietly, one at a time, into IndexedDB only, never in the Musician view or with data saving on; a kept part says "On this device"');
 const staffParts = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
 check(/const marksOwner = preview \? '' : personnelId;/.test(app) && /marks=\{reading\.marks\}/.test(app)
   && /parts: wholePart\(part\.path, sha256\)/.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1 \}\)/.test(app)
@@ -724,9 +735,9 @@ check(!/tap Save and open it in Files or forScore/.test(reader), 'the first-time
 check(/<header className="dir-header" inert=\{!!reading\}>/.test(app) && /className="dir-content" ref=\{scroller\} inert=\{!!reading\}/.test(app), 'the page behind an open part is inert');
 // A part coming in says how far it has got ("Opening… 40%"), and the count
 // goes away with the button's "Opening…" when it ends, either way.
-check(/if \(!res\.ok\) throw partAnswerError[^\n]*\n\s*return readPart\(res, setProgress\);/.test(app),
+check(/if \(!res\.ok\) throw partAnswerError[^\n]*\n\s*return readPart\(res, onProgress\);/.test(app) && /onProgress: \(done\?: number\) => void = setProgress\)/.test(app),
   'the part download reads through readPart, which reports its progress');
-check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 3 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
+check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 4 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
 check((app.match(/setOpening\(''\);\n\s*setProgress\(undefined\);/g) ?? []).length === (app.match(/setOpening\(''\);/g) ?? []).length, 'the count clears wherever the button stops opening');
 // The reader's own file failing to load (no signal, an update mid-way) shows
 // the reader's plain message, never the crash screen; Try again reloads,

@@ -6,7 +6,7 @@ import '../personnel/personnel.css';
 import './memberScale.css';
 import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
-import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { LogOut, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
@@ -324,6 +324,18 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     })
     .filter(b => b.parts.length), [calls, pieces, partsOn]);
 
+  // "Open my part" (#open-my-part): the next call's own parts in program
+  // order, one tap from the card. A rehearsal with no program of its own
+  // opens the next concert's book: that is what it rehearses.
+  const openNext = useMemo(() => {
+    if (!next) return null;
+    const program = concertPieces(pieces, next);
+    // The same parts the card lists under it (My parts' own, across my coming calls).
+    const parts = partBookEntries(program, new Map(myParts.map(x => [x.piece.id, x.parts])));
+    if (parts.length) return { call: next, parts };
+    return books[0] ? { call: books[0].concert, parts: books[0].parts } : null;
+  }, [next, pieces, myParts, books]);
+
   // A player's marks are theirs alone (#reader-markings): kept under their
   // roster row's id. The Musician view writes nothing, so it keeps none.
   const marksOwner = preview ? '' : personnelId;
@@ -331,7 +343,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   async function openBook(c: CalendarEvent, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener: HTMLElement) {
     setPartError(null);
     setOpening(`book:${c.id}`);
-    const title = `${c.title || 'Concert'}: part book`;
+    const title = `${c.title || (c.type === 'Concert' ? 'Concert' : c.type || 'Concert')}: part book`;
     if (!preview) recordActivity('part.open', title);
     let unkept = false;
     try {
@@ -372,7 +384,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
   /** `quick`: a saved copy is there to fall back on, so stalled wifi gives up
    *  after 8 seconds and opens it instead of sitting on "Opening…". */
-  async function download(path: string, label: string, pieceTitle: string, quick = false): Promise<Uint8Array> {
+  async function download(path: string, label: string, pieceTitle: string, quick = false, onProgress: (done?: number) => void = setProgress): Promise<Uint8Array> {
     if (preview && storage) return new Uint8Array(await (await getBlob(storageRef(storage, path))).arrayBuffer());
     const url = endpoint('memberPart');
     const user = auth?.currentUser;
@@ -386,7 +398,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       // The Hub answered: its own words, never "check your internet". A 4xx
       // refuses; a 5xx still lets a kept copy open (partAnswerError).
       if (!res.ok) throw partAnswerError(res.status, await res.json().catch(() => null));
-      return readPart(res, setProgress);
+      return readPart(res, onProgress);
     }
     if (import.meta.env.VITE_FIXTURES) {
       // The fixture's sample stands in for Storage, so it needs "the network" too.
@@ -501,6 +513,31 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     await deletePart(uid, p.path).catch(() => {});
     refreshSaved();
   }
+  // Parts come ahead (#parts-ahead): once the page knows my parts, each one
+  // this device does not hold, or holds an older copy of, is fetched quietly,
+  // one at a time, so reading never waits on the hall's wifi. The bytes go
+  // where an opened part's go: IndexedDB only (partStore). A failure stops
+  // the run without a word; the next visit, or opening the part, tries again.
+  const wanted = myParts.flatMap(x => x.parts.map(part => ({ path: part.path, label: part.label, sha256: part.sha256, pieceTitle: x.piece.title })))
+    .filter(part => { const k = keptByPath.get(part.path); return !k || isUpdated(k, part.sha256); });
+  const wantedKey = wanted.map(part => `${part.path}|${part.sha256 ?? ''}`).join('\n');
+  const fetchAhead = useEffectEvent(async (on: () => boolean) => {
+    for (const part of wanted) {
+      if (!on() || !navigator.onLine) return;
+      try {
+        const bytes = await download(part.path, part.label, part.pieceTitle, false, () => {});
+        await putPart(uid, { path: part.path, label: part.label, pieceTitle: part.pieceTitle, bytes });
+      } catch { return; }
+    }
+    if (on()) refreshSaved();
+  });
+  useEffect(() => {
+    // Not in the Musician view, and not where the player asked the browser to spare data.
+    if (!uid || preview || !wantedKey || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    let on = true;
+    void fetchAhead(() => on);
+    return () => { on = false; };
+  }, [uid, preview, wantedKey]);
   // Concert night (Grant, 2026-12-11): the Next call card turns to the stage,
   // with tonight's part book and two quiet facts, each shown only when true.
   const stage = tonight?.type === 'Concert' ? tonight : undefined;
@@ -565,7 +602,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         {part.assigned && <span style={quietChip}>Assigned for this concert</span>}
         {usual && <span style={quietChip}>Your usual part</span>}
         {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Updated</span>
-          : kept ? <span style={quietChip}>Saved</span> : null}
+          : kept ? <span style={quietChip} title="Stored on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span> : null}
       </>
     );
   };
@@ -771,6 +808,20 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         )}
                       </div>
                     )}
+                    {/* One tap to the music (#open-my-part). The stage card above has its own Part book. */}
+                    {!stage && openNext && (() => {
+                      const only = openNext.parts.length === 1 && 'part' in openNext.parts[0] ? openNext.parts[0] : null;
+                      const count = openNext.parts.filter(e => 'part' in e).length;
+                      const busy = opening === (only ? only.part.path : `book:${openNext.call.id}`);
+                      return (
+                        <button className="dir-member-stage-book dir-member-open-next" disabled={busy}
+                          onClick={e => { void (only ? openPart(only.part, only.pieceTitle, 'top', e.currentTarget) : openBook(openNext.call, openNext.parts, 'top', e.currentTarget)); }}>
+                          <FileMusic size={20} aria-hidden />
+                          <span>{busy ? (only ? openingLabel(progress) : 'Building…') : count === 1 ? 'Open my part' : 'Open my parts'}</span>
+                          <small>{only ? `${only.pieceTitle}: ${only.part.label}` : `${count} parts, program order`}{openNext.call.id !== next.id ? `, ${openNext.call.title || 'the concert'}` : ''}</small>
+                        </button>
+                      );
+                    })()}
                     {tonightParts.length > 0 && (
                       <div className="dir-member-tonight-parts" aria-label="Your parts for today">
                         {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
