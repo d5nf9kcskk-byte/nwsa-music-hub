@@ -636,7 +636,7 @@ check(/\} finally \{ p\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.clean
   'each page is cleaned up once its drawing settles, the half-turned next page too');
 // The page holds each pointer until it lifts, so a finger lifted over the
 // header cannot leave a stale pointer that turns the next touch into a pinch.
-check(/if \(e\.button !== 0 \|\| !doc\) return;/.test(reader)
+check(/if \(\(e\.button !== 0 && !\(pen && e\.button === 5\)\) \|\| !doc\) return;/.test(reader)
   && /\/\/ The first finger of a new touch \(or the mouse\) starts afresh\.\n\s*if \(e\.isPrimary\) pointers\.current\.clear\(\);\s*try \{ e\.currentTarget\.setPointerCapture\(e\.pointerId\); \}/.test(reader)
   && /onPointerUp=\{end\} onPointerCancel=\{end\} onLostPointerCapture=\{end\}/.test(reader)
   && /if \(g\?\.kind !== 'one' \|\| e\.type !== 'pointerup'\) return;/.test(reader),
@@ -658,7 +658,7 @@ check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader
   && /aria-label="Zoom out"/.test(reader) && /aria-label="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in buttons');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
 check(/\{doc && !zoomed && !draw && !concert && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
-check(/if \(\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
+check(/if \(\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); if \(fingerMode\) setDraw\(false\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
 check(/box\.w > box\.h && box\.h < SHORT_AREA \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
@@ -676,14 +676,21 @@ check(/if \(half\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); 
 // Marks (#reader-markings): the Pencil writes and a finger turns; with no
 // Pencil a finger writes in draw mode; the hand holding the Pencil is ignored.
 check(/if \(marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && !\(e\.pointerType === 'touch' && !e\.isPrimary\)\) \{/.test(reader)
-  && /if \(pen && !draw && !concert\) setDraw\(true\);/.test(reader)
+  && !/if \(pen && !draw[^\n]*setDraw\(true\);/.test(reader)
   && /if \(e\.pointerType === 'touch' && \(\(was\?\.kind === 'ink' && !was\.touch\) \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader),
-  'an Apple Pencil always writes and turns draw mode on; a finger writes only in draw mode on a device with no Pencil; a palm beside the Pencil does nothing');
+  'an Apple Pencil always writes, and opens nothing; a finger writes only in draw mode on a device with no Pencil; a palm beside the Pencil does nothing');
+// A clean tap (the research's challenge round): where a Pencil is used, a
+// finger turns or zooms only if it was short, nearly still, and no Pencil
+// was down just before. Decided on the lift. Starting values, for the iPad test.
+check(/const TAP_MS = 250;/.test(reader) && /const PALM_MS = 500;/.test(reader) && /const MOVED_PX = 10;/.test(reader)
+  && /const held = e\.timeStamp - g\.t;\s*const hand = pencil && e\.pointerType === 'touch';\s*if \(hand && \(e\.timeStamp - lastPen\.current < PALM_MS \|\| held > SWIPE_MS\)\) return;/.test(reader)
+  && /if \(hand \? g\.moved \|\| held > TAP_MS : g\.moved && !concert\) return;/.test(reader),
+  'where a Pencil is used a finger turns the page only on a clean tap (short, nearly still, no Pencil just before), decided when it lifts');
 check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
   'every sample between events is drawn where the browser gives them, and the event itself where it does not');
-check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader) && /if \(was\?\.kind === 'ink'\) \{ wiped\(liveRef\.current\); awake\(\); if \(was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\); \}/.test(reader)
+check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader) && /if \(was\?\.kind === 'ink'\) \{ wiped\(liveRef\.current\); if \(was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\); \}/.test(reader)
   && /if \(was\?\.kind === 'ink' && was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\);\s*if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
-  && /gesture\.current = null;\s*awake\(\);[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
+  && /gesture\.current = null;[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
   'a stroke is kept when the pointer lifts; a finger the system takes back, or joined by a second finger, draws nothing');
 check(/x: Math\.min\(Math\.max\(fx, 0\), 1\) \* g\.size\.width, y: Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
   'a stroke\'s points are shares of the page times its size in PDF points: zoom and the fit are not in them');
@@ -692,19 +699,30 @@ check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.
   'a new stroke is one merged field, an erase is a tombstone on it, and the reader never deletes a doc');
 // No marking mode to leave (2026-12-13): the tools put themselves away after
 // a pause, never during a stroke, and never with the eraser left picked.
-check(/const DRAW_IDLE_MS = \d+;/.test(reader)
-  && /if \(!hold\) idle\.current = window\.setTimeout\(\(\) => \{ setDraw\(false\); setTool\(t => \(t === 'erase' \? 'pen' : t\)\); \}, DRAW_IDLE_MS\);/.test(reader)
-  && /awake\(true\);\s*pointers\.current\.clear\(\);/.test(reader) && /wiped\(liveRef\.current\);\s*awake\(\);\s*if \(ink\.erased\.length\)/.test(reader)
-  && /useEffect\(\(\) => \(\) => window\.clearTimeout\(idle\.current\), \[\]\);/.test(reader),
-  'the marking tools put themselves away after a pause that starts when the stroke ends, and the eraser never stays picked unseen');
+// No timer (withdrawn 2026-12-13): the tools stay until Done. A finger that
+// draws is an explicit mode, framed, with a large Done; a pedal press or a
+// page arrow ends it. The tool in hand and Undo are always in the header.
+check(!/DRAW_IDLE_MS|awake\(/.test(reader)
+  && /const fingerMode = draw && !pencil && !concert;/.test(reader) && /data-finger=\{fingerMode \|\| undefined\}/.test(reader)
+  && /\.dir-part-reader\[data-finger\] \.dir-part-reader-area \{ box-shadow: inset 0 0 0 4px var\(--dir-primary\); \}/.test(css)
+  && /<ToolIcon size=\{18\} aria-hidden [^\n]*\{draw \? 'Done' : 'Mark'\}<\/span>\s*<\/button>\s*<button className="dir-tool-btn" style=\{action\} onClick=\{undoLast\} disabled=\{!canUndo\} aria-label="Undo"/.test(reader)
+  && /setDraw\(!draw\);\s*setTool\('pen'\);/.test(reader),
+  'the tools never put themselves away; finger drawing is a framed mode with a large Done; the tool in hand and Undo are always in the header');
+check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path\)/.test(reader)
+  && /pageWrite\(patch, deleteField\(\), sha256, partPath \? \{ path: partPath \} : undefined\)/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
+  'a page of marks carries the part\'s Storage path (piece id and file) in the clear, not only its hash');
+check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /if \(g\.rub \|\| tool === 'erase'\) return;/.test(reader),
+  'the eraser end or eraser button of an Android or Windows pen rubs out, whatever tool is picked');
+check(/const k = Math\.min\(1, Math\.sqrt\(\(window\.innerWidth \* window\.innerHeight \* dpr \* dpr\) \/ Math\.max\(1, base\.width \* base\.height\)\)\);/.test(reader),
+  'each ink canvas holds at most about a screenful of pixels, however far the page is zoomed');
 // Undo and Redo: a stroke, an erase and a cleared page all go back and forth; a new mark ends Redo.
 check(/const undoLast = \(\) => stepBack\(undo\.current, redo\.current\);\s*const redoLast = \(\) => stepBack\(redo\.current, undo\.current\);/.test(reader)
   && /to\.push\(turnedRound\(back\)\);/.test(reader) && /redo\.current = \[\];/.test(reader)
   && /x: v && v\.x === null \? stamp\(\) : null/.test(reader) && /remember\(unerase\(ref, list\)\);/.test(reader)
-  && /aria-label="Undo"[\s\S]{0,160}aria-label="Redo"/.test(reader),
-  'Undo takes back a stroke, an erase or a cleared page, Redo does it again, and both sit on the strip');
-check(/onClick=\{\(\) => \{ turn\(1\); awake\(\); \}\}/.test(reader),
-  'the strip has a next-page arrow, so the Pencil never needs a finger to turn');
+  && /aria-label="Undo"/.test(reader) && /aria-label="Redo"/.test(reader),
+  'Undo takes back a stroke, an erase or a cleared page, and Redo does it again');
+check(/onClick=\{\(\) => \{ turn\(1\); if \(fingerMode\) setDraw\(false\); \}\}/.test(reader),
+  'the strip has a next-page arrow, so the Pencil never needs a finger to turn; it ends finger drawing');
 check(/const ref = p\?\.g\.ref;\s*if \(!p \|\| !ref\) return false;/.test(reader) && /const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
   'a page of no part (a TACET page in a book) takes no marks');
 check(/marks here were made on an older copy of this part/.test(reader) && /onClick=\{\(\) => keepPage\(ref\)\}>Keep</.test(reader) && /onClick=\{\(\) => clearPage\(ref\)\}>Clear this page</.test(reader)
@@ -719,9 +737,9 @@ check(/if \(e\.repeat \|\| \(by === lastPedal\.current\.by && e\.timeStamp - las
   && /\['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'\]\.includes\(e\.key\) \? 1 : \['ArrowLeft', 'ArrowUp', 'PageUp'\]\.includes\(e\.key\) \? -1 : 0;/.test(reader),
   'in concert mode one pedal press is one page: a repeat and a second press the same way inside 150 ms do nothing, and the other way is never held back');
 check(/if \(concert && e\.pointerType === 'touch' && !e\.isPrimary\) return;/.test(reader)
-  && /if \(marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && /.test(reader) && /if \(pen && !draw && !concert\) setDraw\(true\);/.test(reader)
+  && /if \(marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && /.test(reader)
   && /concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\)/.test(reader) && /\{doc && !zoomed && !draw && !concert && <>/.test(reader)
-  && /if \(g\.moved && !concert\) return;/.test(reader),
+  && /: g\.moved && !concert\) return;/.test(reader),
   'in concert mode the Pencil still writes, no finger writes or pinches, and a tap anywhere turns: a wide strip on the left goes back, the rest goes on');
 check(/\{concert && unlocking && <button className="dir-tool-btn" style=\{action\} onClick=\{unlock\}>Unlock<\/button>\}/.test(reader)
   && /\{concert && <button className="dir-tool-btn" style=\{action\} onClick=\{askUnlock\}/.test(reader)

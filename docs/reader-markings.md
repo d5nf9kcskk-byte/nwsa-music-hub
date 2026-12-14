@@ -15,29 +15,41 @@ rule `PdfSigner.tsx` and `pdfStamp.ts` already use.
 Points are thinned (Ramer-Douglas-Peucker) and stored to a tenth of a point,
 six characters each, in one string per stroke.
 
-## How a player marks (changed 2026-12-13, from the competitor research)
+## How a player marks (changed twice on 2026-12-13: the competitor research, then its challenge round)
 
-There is no marking mode to leave, and nothing to save or cancel: every
-stroke is saved as it is made.
+Nothing to save or cancel: every stroke is saved as it is made.
 
-- **With an Apple Pencil.** The Pencil draws the moment it touches the page.
-  A finger turns, zooms and presses buttons, and never draws while this
-  device uses a Pencil, so a resting palm leaves no mark. Nothing needs a
-  finger while the Pencil is down: the tool strip has page arrows the Pencil
-  can tap.
-- **Without one.** One tap on the pencil button, then one finger draws and
-  two fingers move or zoom the page. Drawing ends by itself 7 seconds after
-  the last mark or tool press (`DRAW_IDLE_MS`), or on Done.
-- **The tool strip** is one row with every control in view: pen, highlighter,
-  eraser, undo, redo, three colour dots. It shows while marking and puts
-  itself away with the pause above. Undo and redo cover a stroke, an erase
-  and a cleared page.
+- **With an Apple Pencil.** The Pencil draws the moment it touches the page,
+  with the tool in hand, and opens nothing. A finger never draws while this
+  device uses a Pencil.
+- **A finger turns the page only on a clean tap**, where a Pencil is used. A
+  web page is told nothing about palms, so a hand that lands and rests must
+  not read as a tap: the touch must be short (`TAP_MS`, 250 ms), nearly
+  still (`MOVED_PX`, 10 px) and not within `PALM_MS` (500 ms) of the Pencil
+  being on the glass. It is decided when the finger lifts. A swipe that
+  turns is over inside `SWIPE_MS` (600 ms). These are starting values for
+  the iPad test. On a device with no Pencil, taps are as they always were.
+- **Without a Pencil, finger drawing is an explicit mode.** One tap on the
+  Mark button: the page wears a coloured frame, the button becomes a large
+  Done, one finger draws and two fingers move or zoom the page. It ends on
+  Done, a pedal press, a page arrow, or closing the part. There is no
+  timer. A stroke is kept only when the finger lifts, so a second finger
+  landing leaves no dot.
+- **Always in the header, in one place:** the tool in hand (its icon; a
+  tap opens the tools) and Undo.
+- **The tool strip** is one row in the footer: pen, highlighter, eraser,
+  redo, three colour dots, and page arrows the Pencil can tap. It stays
+  until Done; it does not fade, move or put itself away.
 - **Strokes** are a fixed width, lightly smoothed. Nothing reads pressure,
   which can be zero in a Home Screen web app.
+- The eraser end, or eraser button, of an Android or Windows pen rubs out,
+  whatever tool is picked.
+- Each ink layer holds at most about a screenful of pixels however far the
+  page is zoomed, so zoomed-in ink is a little softer and the reader holds
+  one page image plus two screen-sized ink layers.
 
-Kept from the first design: the Mark / Done button in the header (it is the
-pencil button, and for a Pencil user it only shows the strip), and "Write with
-a finger" for a device that has seen a Pencil whose owner left it at home.
+Kept from the first design: "Write with a finger" for a device that has seen
+a Pencil whose owner left it at home.
 
 ## Where marks live
 
@@ -91,10 +103,13 @@ Each new orchestra's project needs the same exemption.
 
 An erased stroke is kept 30 days before a full page may drop it.
 
-A page doc also says which piece and part it is on, in words: `path` (the
-part's Storage path, which holds the piece id) and `part` (its label). The
-doc's address is only a hash of the path, so these are what let marks be
-matched again when a file is replaced under another name.
+A page doc also says which piece and part it is on, in the clear: `path`,
+the part's Storage path (`members/parts/{pieceId}/{file}.pdf`), written by
+the reader with every stroke that sets `sha256`. The doc's address is only a
+hash of the path, so this is what lets marks be matched again when a file is
+replaced under another name. Pages written before this (13 Dec 2026) have no
+`path` and gain it at their next stroke; nothing reads it yet. The rules
+also allow `part` (a label in words), which nothing writes yet.
 
 ## Rules
 
