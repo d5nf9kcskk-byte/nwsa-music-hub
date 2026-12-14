@@ -67,6 +67,7 @@ import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared
 import { MAX_PART_BYTES, grantSectionWriter, principalRows, servePart } from './memberPart.ts';
 import { acceptContract } from './memberContractAccept.ts';
 import { replacePart as swapPart } from './partReplace.ts';
+import { addPart } from './partAdd.ts';
 import { handleEventChange, type PushDeps } from './pushSend.ts';
 import { memberDevices, playersCalled } from './memberPush.ts';
 import type { PushEventLike } from '../../src/shared/pushAlerts.ts';
@@ -453,10 +454,11 @@ export const memberPart = capped.onRequest(async (req, res) => {
  * (application/pdf), the part's Storage path in `X-Part-Path`, Bearer token
  * of an Owner or Admin. replacePart (partReplace.ts) writes the file over the
  * posted one and sets that part's sha256 on the piece. Answers
- * { ok: true, sha256 } or { ok: false, message }.
+ * { ok: true, sha256 } or { ok: false, message }. With `X-Part-Add` instead
+ * it adds a new part (#reader-addon, partAdd.ts) and answers { ok: true, path, sha256 }.
  */
 export const replacePart = capped.onRequest(async (req, res) => {
-  if (cors(req, res, 'Content-Type, Authorization, X-Part-Path')) return;
+  if (cors(req, res, 'Content-Type, Authorization, X-Part-Path, X-Part-Add')) return;
   const refuse = (status: number, message: string) => { res.status(status).json({ ok: false, message }); };
   if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
@@ -466,9 +468,30 @@ export const replacePart = capped.onRequest(async (req, res) => {
   if (!idToken) { refuse(401, 'Sign in again, then try.'); return; }
   const staff = await getAuth().verifyIdToken(idToken).then(d => staffFromToken(d, loadDirector)).catch(() => null);
   if (!staff) { refuse(401, 'Sign in again, then try.'); return; }
+  const by = typeof staff.director?.name === 'string' && staff.director.name ? staff.director.name : 'Office';
+  // Add a part (#reader-addon, partAdd.ts): X-Part-Add carries
+  // encodeURIComponent(JSON { pieceId, label, rights }). An Owner, Admin or
+  // Librarian, and only while the reader add-on is on.
+  const adding = req.get('X-Part-Add');
+  if (adding !== undefined) {
+    if ((ORG.features as { reader?: string }).reader !== 'on') { refuse(404, 'Not available.'); return; }
+    const roles = staff.director?.roles;
+    if (!isStaffDoc(staff.director) && !(Array.isArray(roles) && roles.includes('librarian'))) { refuse(403, 'Only an Owner, Admin or Librarian can add a part.'); return; }
+    let input: unknown = null;
+    try { input = adding.length <= 4000 ? JSON.parse(decodeURIComponent(adding)) : null; } catch { /* refused below */ }
+    try {
+      const answer = await addPart(getFirestore(), getStorage().bucket(), input, (req as { rawBody?: Buffer }).rawBody, by, orgClock(ORG.timezone).today);
+      if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
+      res.status(200).json({ ok: true, path: answer.path, sha256: answer.sha256 });
+    } catch (err) {
+      if ((err as { code?: unknown } | null)?.code === 'hub/busy') { refuse(409, 'Someone else is posting this part right now. Try again in a moment.'); return; }
+      console.error('addPart failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
+      refuse(500, 'That did not work on our side. Try again in a moment.');
+    }
+    return;
+  }
   if (!isStaffDoc(staff.director)) { refuse(403, 'Only an Owner or Admin can replace a part.'); return; }
   try {
-    const by = typeof staff.director?.name === 'string' && staff.director.name ? staff.director.name : 'Office';
     const answer = await swapPart(getFirestore(), getStorage().bucket(), req.get('X-Part-Path'), (req as { rawBody?: Buffer }).rawBody, by, orgClock(ORG.timezone).today);
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
     res.status(200).json({ ok: true, sha256: answer.sha256 });

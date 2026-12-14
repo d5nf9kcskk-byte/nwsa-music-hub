@@ -27,6 +27,8 @@ declare const __ORG_PERSONNEL__: boolean;
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 // Replace a posted part (#part-replace): personnel builds only, loaded when shown.
 const ReplacePart = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.ReplacePart }))) : null;
+// Add a part (#reader-addon): an Owner, Admin or Librarian, while the reader add-on is on.
+const AddPart = __ORG_PERSONNEL__ && __ORG_READER__ === 'on' ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.AddPart }))) : null;
 // A posted part opens in the players' own reader (#parts-reader), never a new
 // tab: a Home Screen app can lose its way back from one. Its look comes with it.
 // With the reader add-on off (#reader-addon) the part is handed over as a file instead (PartFile).
@@ -1105,6 +1107,7 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
           {piece.memberParts?.length
             ? <PostedParts parts={piece.memberParts} title={piece.title} />
             : <div className="dir-empty-inline">No parts posted yet.</div>}
+          {__ORG_PERSONNEL__ && AddPart ? <Suspense fallback={null}><AddPart pieceId={piece.id} /></Suspense> : null}
           {piece.partsLicence || piece.partsProof ? (
             <p className="dir-piece-byline">License: {[piece.partsLicence?.status, piece.partsLicence?.credit, piece.partsProof && `proof ${proofWords(piece.partsProof)}`].filter(Boolean).join(' · ')}</p>
           ) : null}
