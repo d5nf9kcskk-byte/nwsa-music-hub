@@ -660,7 +660,7 @@ check(/const by = zoomed \? 0 : concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\) :
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
 check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
   && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
-check(/const scale = fitScale\(base, box\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, half, box, zoom, marks, concert\]\);/.test(reader) && /doc\.getPage\(page\)/.test(reader)
+check(/const scale = fitScale\(size, box, wide\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, half, box, zoom, marks, concert, trim, wide\]\);/.test(reader) && /doc\.getPage\(page\)/.test(reader)
   && /const top = half && page < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(page \+ 1\);/.test(reader)
   && (reader.match(/getPage\(/g) ?? []).length === 2,
   'the page on screen, and only it (with the next one in a half turn), is drawn again at the zoomed size (sharp notes)');
@@ -671,8 +671,16 @@ check(/\{doc && !zoomed && !draw && !concert && <>\s*<button data-side/.test(rea
 check(/if \(\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); if \(fingerMode\) setDraw\(false\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
-check(/box\.w > box\.h && box\.h < SHORT_AREA \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
-  'a short, wide area (a phone turned sideways) fits the page\'s width; anything else, the whole page');
+check(/box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\) \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
+  'a short, wide area (a phone turned sideways) fits the page\'s width, and so does any wide area when the player asks (Fit width); anything else, the whole page');
+// View settings (#reader-view): margins trimmed, fit width, the zoom and the contrast, kept per player per part.
+check(/const cut = await cutOf\(p, page, base\);/.test(reader) && /const size = \{ width: cut\?\.width \?\? base\.width, height: cut\?\.height \?\? base\.height \};/.test(reader)
+  && /p\.getViewport\(\{ scale: px, offsetX: -\(cut\?\.x \?\? 0\) \* px, offsetY: -\(cut\?\.y \?\? 0\) \* px \}\)/.test(reader)
+  && /ctx\.translate\(-\(g\.ox \?\? 0\), -\(g\.oy \?\? 0\)\);/.test(reader)
+  && /return width \* height > full\.width \* full\.height \* 0\.96 \? null : \{ x, y, width, height \};/.test(reader),
+  'with the margins trimmed the printed part fills the screen, a mark stays where it was written on the paper, and a page with nothing to trim is left whole');
+check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(onPart, \{ zoom: Math\.round\(to \* 100\) \/ 100 \}\);/.test(reader) && /if \(z > 1 && !concert\) zoomAt\(z, undefined, false\);/.test(reader) && /zoomAt\(1, undefined, false\);/.test(reader) && /data-boost=\{view\.boost \|\| undefined\}/.test(reader),
+  'the zoom a player leaves a part at comes back with the part; concert mode fits the page without forgetting it; More contrast is the player\'s switch');
 check(/if \(a && room > 1\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turn\(by\);/.test(reader)
   && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(page \+ by, land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
@@ -702,7 +710,7 @@ check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(read
   && /if \(was\?\.kind === 'ink' && was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\);\s*dropLift\(was\);\s*if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
   && /gesture\.current = null;[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
   'a stroke is kept when the pointer lifts; a finger the system takes back, or joined by a second finger, draws nothing');
-check(/x: Math\.min\(Math\.max\(fx, 0\), 1\) \* g\.size\.width, y: Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
+check(/x: \(g\.ox \?\? 0\) \+ Math\.min\(Math\.max\(fx, 0\), 1\) \* g\.size\.width, y: \(g\.oy \?\? 0\) \+ Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
   'a stroke\'s points are shares of the page times its size in PDF points: zoom and the fit are not in them');
 check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.drop\.map\(d => \[d, null\]\)\) \}, ref\.sha256\);/.test(reader)
   && /send\(g\.on\.ref, spill, \{ \[id\]: \{ x: stamp\(\) \} \}\);/.test(reader) && !/deleteDoc|updateDoc/.test(reader),
@@ -745,7 +753,7 @@ check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.poi
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
 check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{ if \(tool !== 'erase' && tool !== 'st'\) keepMark\(g\.on, makeStroke\(tool, color, g\.xy, now\), now\); return; \}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); return; \}/.test(reader)
-  && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), g\.on\.y0 \* height\), g\.on\.y1 \* height\)/.test(reader)
+  && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
   'a tool picked mid-gesture changes nothing in hand; a touch that barely moves a stamp leaves it; a moved stamp stays on its part of the page; a second pointer drops a stamp carried out of the tray');
 check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > \.dir-part-reader-foot, \.dir-part-reader button \{ display: none; \}/.test(css), 'the foot (and the tray in it) never prints');

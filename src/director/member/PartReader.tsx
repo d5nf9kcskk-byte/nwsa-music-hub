@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock, Stamp as StampIcon, Send as SendIcon, History } from 'lucide-react';
-import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock, Stamp as StampIcon, Send as SendIcon, History, SlidersHorizontal } from 'lucide-react';
+import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
@@ -93,8 +93,9 @@ type Box = { w: number; h: number };
 type Pt = { x: number; y: number };
 /** A part of the page canvas that shows one reader page: all of it, or, in a
  *  half turn, the top half (the next page) and the bottom half (this one).
- *  `y0`/`y1` are shares of the canvas's height; `size` is that page at scale 1. */
-type Region = { ref: PageRef | null; size: Size; y0: number; y1: number };
+ *  `y0`/`y1` are shares of the canvas's height; `size` is that page at scale 1.
+ *  With the margins trimmed (#reader-view) `size` is the part of the page shown and `ox`,`oy` its corner on the whole page. */
+type Region = { ref: PageRef | null; size: Size; y0: number; y1: number; ox?: number; oy?: number };
 type Gesture =
   | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean }
   | { kind: 'pinch'; d0: number; z0: number; m0: Pt; left: number; top: number }
@@ -106,9 +107,41 @@ type Ink = Extract<Gesture, { kind: 'ink' }>;
 /** One Undo: the writes that take a step back. `redo`: the writes that do it again, where turning `patch` round cannot say (a stamp moved). */
 type UndoStep = { path: string; page: number; spill: Spill; patch: StrokePatch; redo?: StrokePatch }[];
 
-/** The scale at zoom 1: the whole page, or, in a short wide area, the page's width. */
-const fitScale = (pg: Size, box: Box) =>
-  box.w > box.h && box.h < SHORT_AREA ? box.w / pg.width : Math.min(box.w / pg.width, box.h / pg.height);
+/** The scale at zoom 1: the whole page, or, in a short wide area (or any wide one, with `wide` on), the page's width. */
+const fitScale = (pg: Size, box: Box, wide = false) =>
+  box.w > box.h && (wide || box.h < SHORT_AREA) ? box.w / pg.width : Math.min(box.w / pg.width, box.h / pg.height);
+/** Margin trim (#reader-view): the part of a page that has anything printed on it, in PDF points, with a little air.
+ *  Found on a small drawing of the page; a row or column needs two dark dots to count, so a speck of scanner dust
+ *  does not hold a margin open. null: nothing to trim (a blank page, or a scan dark to its edges).
+ *  ponytail: a mark the player wrote in a margin that is trimmed off does not show until trim is off again. */
+type Crop = Size & { x: number; y: number };
+const TRIM_PX = 200;
+async function contentBox(p: PDFPageProxy, full: Size, tasks: RenderTask[]): Promise<Crop | null> {
+  const k = TRIM_PX / full.width;
+  const vp = p.getViewport({ scale: k });
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(vp.width);
+  c.height = Math.ceil(vp.height);
+  try {
+    const task = p.render({ canvas: c, viewport: vp });
+    tasks.push(task);
+    await task.promise;
+    const d = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data;
+    if (!d) return null;
+    const cols = new Uint16Array(c.width), rows = new Uint16Array(c.height);
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+      const i = (y * c.width + x) * 4;
+      if (d[i + 3] > 32 && d[i] + d[i + 1] + d[i + 2] < 600) { cols[x]++; rows[y]++; }
+    }
+    const first = (a: Uint16Array) => a.findIndex(n => n > 1), last = (a: Uint16Array) => a.findLastIndex(n => n > 1);
+    const [x0, x1, y0, y1] = [first(cols), last(cols), first(rows), last(rows)];
+    if (x0 < 0 || y0 < 0) return null;
+    const air = full.width * 0.02;
+    const x = Math.max(0, x0 / k - air), y = Math.max(0, y0 / k - air);
+    const width = Math.min(full.width, (x1 + 1) / k + air) - x, height = Math.min(full.height, (y1 + 1) / k + air) - y;
+    return width * height > full.width * full.height * 0.96 ? null : { x, y, width, height };
+  } finally { c.width = c.height = 0; }
+}
 const clampZoom = (z: number) => (z < 1.05 ? 1 : Math.min(z, MAX_ZOOM));
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -292,6 +325,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The Changes list is open: what each part's last-looked-at was when it opened. */
   const [changes, setChanges] = useState<ReadonlyMap<string, number> | null>(null);
   const [sending, setSending] = useState(false);
+  // How this part is shown (#reader-view): kept in the part's settings, the same on every device.
+  /** The part the page on screen belongs to (none on a TACET page, or with no marks to keep settings beside). */
+  const onPart = marks ? pageRef(marks.parts, page)?.path : undefined;
+  const view = (onPart ? prefs.get(onPart) : undefined) ?? NO_PREFS;
+  const { trim, wide } = view;
+  const [viewTray, setViewTray] = useState(false);
+  /** Each page's trimmed box, found once (null: nothing to trim). */
+  const boxes = useRef(new Map<number, Crop | null>());
+  /** The parts whose remembered zoom has been put on (once each, as its settings arrive). */
+  const zoomed0 = useRef(new Set<string>());
   /** What the page canvas shows right now (a turn in progress has not landed yet). */
   const shown = useRef<Region[]>([]);
   // Half-page turns: the setting, and whether the top of the next page is laid over this one.
@@ -412,6 +455,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     ctx.rect(0, g.y0 * c.height, c.width, (g.y1 - g.y0) * c.height);
     ctx.clip();
     ctx.scale(c.width / g.size.width, c.height / g.size.height);
+    ctx.translate(-(g.ox ?? 0), -(g.oy ?? 0));
     fn(ctx);
     ctx.restore();
   };
@@ -621,7 +665,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setChanges(null);
     // The Pencil keeps writing with the tool it has; an eraser left on would rub out unseen.
     setTool(t => (t === 'hi' ? 'hi' : 'pen'));
-    zoomAt(1);
+    setViewTray(false);
+    zoomAt(1, undefined, false);
     setConcert(true);
     // Off every button: a pedal that sends Space or Enter must press nothing.
     panel.current?.focus();
@@ -688,26 +733,39 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       try {
         if (dead) return;
         const base = p.getViewport({ scale: 1 });
-        const size = { width: base.width, height: base.height };
+        // With the margins trimmed, `size` is the printed part of the page and `cut` its corner.
+        const cutOf = async (q: PDFPageProxy, n: number, full: Size) => {
+          if (!trim) return null;
+          if (!boxes.current.has(n)) boxes.current.set(n, await contentBox(q, full, tasks));
+          return boxes.current.get(n) ?? null;
+        };
+        const cut = await cutOf(p, page, base);
+        if (dead) return;
+        const size = { width: cut?.width ?? base.width, height: cut?.height ?? base.height };
         pageSize.current = size;
-        const scale = fitScale(base, box) * zoom;
-        const px = Math.min(scale * (window.devicePixelRatio || 1), MAX_CANVAS_EDGE / Math.max(base.width, base.height));
-        const vp = p.getViewport({ scale: px });
-        off.width = Math.floor(vp.width);
-        off.height = Math.floor(vp.height);
-        tasks.push(p.render({ canvas: off, viewport: vp }));
-        await tasks[0].promise;
-        let regions: Region[] = [{ ref: refOf(page), size, y0: 0, y1: 1 }];
+        const scale = fitScale(size, box, wide) * zoom;
+        const px = Math.min(scale * (window.devicePixelRatio || 1), MAX_CANVAS_EDGE / Math.max(size.width, size.height));
+        const vp = p.getViewport({ scale: px, offsetX: -(cut?.x ?? 0) * px, offsetY: -(cut?.y ?? 0) * px });
+        off.width = Math.floor(size.width * px);
+        off.height = Math.floor(size.height * px);
+        const drawn = p.render({ canvas: off, viewport: vp });
+        tasks.push(drawn);
+        await drawn.promise;
+        let regions: Region[] = [{ ref: refOf(page), size, y0: 0, y1: 1, ox: cut?.x, oy: cut?.y }];
         if (top && !dead) {
           const q = await doc.getPage(page + 1);
           try {
             // The next page at this page's width; its top half over this page's top half.
-            const next = q.getViewport({ scale: 1 });
-            const nv = q.getViewport({ scale: off.width / next.width });
-            top.width = Math.floor(nv.width);
-            top.height = Math.floor(nv.height);
-            tasks.push(q.render({ canvas: top, viewport: nv }));
-            await tasks[1].promise;
+            const whole = q.getViewport({ scale: 1 });
+            const ncut = await cutOf(q, page + 1, whole);
+            const next = { width: ncut?.width ?? whole.width, height: ncut?.height ?? whole.height };
+            const nk = off.width / next.width;
+            const nv = q.getViewport({ scale: nk, offsetX: -(ncut?.x ?? 0) * nk, offsetY: -(ncut?.y ?? 0) * nk });
+            top.width = off.width;
+            top.height = Math.floor(next.height * nk);
+            const over = q.render({ canvas: top, viewport: nv });
+            tasks.push(over);
+            await over.promise;
             const ctx = off.getContext('2d');
             const mid = Math.floor(off.height / 2);
             if (ctx) {
@@ -715,7 +773,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               ctx.fillStyle = HALF_LINE;
               ctx.fillRect(0, mid - 1, off.width, Math.max(2, Math.round(px * 1.5)));
             }
-            regions = [{ ref: refOf(page + 1), size: { width: next.width, height: next.height }, y0: 0, y1: 0.5 }, { ref: refOf(page), size, y0: 0.5, y1: 1 }];
+            regions = [{ ref: refOf(page + 1), size: next, y0: 0, y1: 0.5, ox: ncut?.x, oy: ncut?.y }, { ref: refOf(page), size, y0: 0.5, y1: 1, ox: cut?.x, oy: cut?.y }];
           } finally { q.cleanup(); }
         }
         if (dead) return;
@@ -729,8 +787,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         paintedFor.current = turned;
         onInk();
         if (gesture.current?.kind === 'pinch') return; // the pinch lays the page out until it ends
-        canvas.style.width = `${Math.floor(base.width * scale)}px`;
-        canvas.style.height = `${Math.floor(base.height * scale)}px`;
+        canvas.style.width = `${Math.floor(size.width * scale)}px`;
+        canvas.style.height = `${Math.floor(size.height * scale)}px`;
         live.current = zoom;
         const a = areaRef.current;
         const at = landAt.current;
@@ -739,7 +797,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       } finally { p.cleanup(); }
     }).catch(() => { /* cancelled by a newer turn or zoom */ }).finally(() => { off.width = off.height = 0; if (top) top.width = top.height = 0; });
     return () => { dead = true; for (const t of tasks) t.cancel(); };
-  }, [doc, page, pages, half, box, zoom, marks, concert]);
+  }, [doc, page, pages, half, box, zoom, marks, concert, trim, wide]);
+  // Another part's pages have other boxes.
+  useEffect(() => { boxes.current.clear(); }, [doc]);
 
   /** Lay the page out at zoom `z` at once (the drawn page stretches until the
    *  sharp one lands), with the point that was under `from` at zoom `was`,
@@ -748,7 +808,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const a = areaRef.current, c = canvasRef.current, pg = pageSize.current;
     live.current = z;
     if (!a || !c || !pg) return;
-    const f = fitScale(pg, box);
+    const f = fitScale(pg, box, wide);
     const size = (zz: number) => ({ w: Math.floor(pg.width * f * zz), h: Math.floor(pg.height * f * zz) });
     const [o, n] = [size(was), size(z)];
     // Smaller than the area, the page sits in the middle (margin: auto).
@@ -760,13 +820,23 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     a.scrollTop = (scroll.top + from.y - gap(a.clientHeight, o.h)) * k + gap(a.clientHeight, n.h) - to.y;
   };
   /** Zoom to `z` (1 to 3) around a point of the area, its middle by default. */
-  const zoomAt = (z: number, at?: Pt) => {
+  /** `keep`: remember it for this part (#reader-view). Concert mode's own return to the whole page is not the player's choice. */
+  const zoomAt = (z: number, at?: Pt, keep = true) => {
     const a = areaRef.current;
     const p = at ?? { x: (a?.clientWidth ?? 0) / 2, y: (a?.clientHeight ?? 0) / 2 };
     const to = clampZoom(z);
     lay(to, live.current, { left: a?.scrollLeft ?? 0, top: a?.scrollTop ?? 0 }, p, p);
     setZoom(to);
+    if (keep && onPart && Math.abs(to - view.zoom) > 0.01) savePrefs(onPart, { zoom: Math.round(to * 100) / 100 });
   };
+  // A part opens at the zoom its player left it at: once, when its settings arrive.
+  const openZoom = useEffectEvent((path: string, z: number) => {
+    if (zoomed0.current.has(path)) return;
+    zoomed0.current.add(path);
+    if (z > 1 && !concert) zoomAt(z, undefined, false);
+  });
+  const viewKnown = !!onPart && prefs.has(onPart) && !!doc;
+  useEffect(() => { if (viewKnown && onPart) openZoom(onPart, view.zoom); }, [viewKnown, onPart, view.zoom]);
 
   // Gestures, by hand (touch-action: none): one finger taps, swipes or moves
   // the page; two pinch. The page holds each pointer until it lifts, even off
@@ -786,14 +856,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!g) return null;
     // A stroke stays in the part of the page it started on: in a half turn the
     // rest of that page is under the other one, where ink would land unseen.
-    return { g, x: Math.min(Math.max(fx, 0), 1) * g.size.width, y: Math.min(Math.max(fy, g.y0), g.y1) * g.size.height, pxPerPt: r.width / g.size.width };
+    return { g, x: (g.ox ?? 0) + Math.min(Math.max(fx, 0), 1) * g.size.width, y: (g.oy ?? 0) + Math.min(Math.max(fy, g.y0), g.y1) * g.size.height, pxPerPt: r.width / g.size.width };
   };
   /** The stroke being drawn, on its own canvas: only it is drawn again as it grows. */
   /** Where the stamp in a gesture sits now: under the pointer, less where it was taken hold of. */
   /** ...held to the part of the page it is on: a stamp taken by its edge cannot be left off the page, or under the other half of a half turn. */
   const putAt = (g: Ink) => {
-    const d = g.put?.grab, n = g.xy.length, { width, height } = g.on.size;
-    return [Math.min(Math.max(g.xy[n - 2] - (d?.dx ?? 0), 0), width), Math.min(Math.max(g.xy[n - 1] - (d?.dy ?? 0), g.on.y0 * height), g.on.y1 * height)];
+    const d = g.put?.grab, n = g.xy.length, { width, height } = g.on.size, ox = g.on.ox ?? 0, oy = g.on.oy ?? 0;
+    return [Math.min(Math.max(g.xy[n - 2] - (d?.dx ?? 0), ox), ox + width), Math.min(Math.max(g.xy[n - 1] - (d?.dy ?? 0), oy + g.on.y0 * height), oy + g.on.y1 * height)];
   };
   /** What the gesture is doing was settled when it began (`put`, `rub`): a tool picked with another pointer meanwhile changes nothing. */
   const paintLive = (g: Ink) => {
@@ -1056,8 +1126,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
   const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 };
 
-  /** The part the page on screen belongs to (none on a TACET page). */
-  const onPart = marks ? pageRef(marks.parts, page)?.path : undefined;
   const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
 
   return (
@@ -1155,7 +1223,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             </div>
           ) : !doc ? <p style={{ margin: 'auto', padding: 16, color: 'var(--dir-text-muted)' }}>Opening…</p>
             : (
-              <div className="dir-part-reader-page">
+              <div className="dir-part-reader-page" data-boost={view.boost || undefined}>
                 <canvas ref={canvasRef} width={0} height={0} role="img" aria-label={`${title}, page ${page} of ${pages}`} />
                 {/* The kept marks, and over them the stroke being drawn. */}
                 {marks && <>
@@ -1230,6 +1298,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             </button>
             {pages > 1 && <button type="button" className="dir-part-reader-zoom" aria-pressed={halfTurns} onClick={() => { keep(HALF_KEY, !halfTurns); setHalfTurns(!halfTurns); setHalf(false); }}
               aria-label="Half-page turns" title="Half-page turns: the top of the next page first">½</button>}
+            {/* How this part is shown, remembered for it on every device. The tray floats over the foot of the page. */}
+            {onPart && <button type="button" className="dir-part-reader-zoom" aria-expanded={viewTray} onClick={() => setViewTray(!viewTray)} aria-label="View settings for this part" title="Trim margins, fit the width, more contrast">
+              <SlidersHorizontal size={20} aria-hidden />
+            </button>}
+            {onPart && viewTray && (
+              <span className="dir-part-reader-tray dir-part-reader-view" role="toolbar" aria-label="How this part is shown">
+                <button type="button" aria-pressed={trim} onClick={() => savePrefs(onPart, { trim: !trim })} title="Cut the white margins off, so the notes are larger">Trim margins</button>
+                {box.w > box.h && <button type="button" aria-pressed={wide} onClick={() => savePrefs(onPart, { wide: !wide })} title="Fit the page's width and read down it">Fit width</button>}
+                <button type="button" aria-pressed={view.boost} onClick={() => savePrefs(onPart, { boost: !view.boost })} title="Darker ink, for a faint scan">More contrast</button>
+              </span>
+            )}
             {/* One switch a shared layer, by its shape, only where that layer has marks on this part. */}
             {onPart && LAYER_KINDS.filter(k => seat?.kind === k || layerHas(layers.get(onPart) ?? NO_DOCS, k)).map(k => (
               <button key={k} type="button" className="dir-part-reader-zoom" aria-pressed={!(prefs.get(onPart)?.hide ?? NO_PREFS.hide).includes(k)} onClick={() => toggleLayer(onPart, k)}

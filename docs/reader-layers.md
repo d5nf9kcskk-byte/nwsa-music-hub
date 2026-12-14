@@ -162,6 +162,23 @@ are hidden, the last send looked at, margin trim, landscape fit, remembered
 zoom, the contrast boost, bookmarks. Written with a merge; read through a
 parser that ignores anything it does not know.
 
+The View button at the foot of the reader (#reader-view) holds three of them:
+
+- **Trim margins** (`trim`): the reader finds the printed part of each page
+  on a small drawing of it (a row or column counts once it has two dark
+  dots, so a speck of scanner dust does not hold a margin open) and fills
+  the screen with that. Marks are stored in the paper's own points, so a
+  mark stays where it was written with trim on or off. A mark written in a
+  margin that is trimmed away is not shown until trim is off again.
+- **Fit width** (`wide`), offered when the screen is wider than tall: the
+  page fills the width and scrolls down, as it already does on a phone held
+  sideways.
+- **More contrast** (`boost`): a darker, harder drawing of the page for a
+  faint scan. It changes the page only, not the marks.
+
+The zoom a player leaves a part at (`zoom`, 1 to 3) comes back with the
+part. Concert mode still opens on the whole page, and does not forget it.
+
 ## What the Hub already holds (checked 2026-12-13), and what that changes
 
 | Asked | Found | Effect |
