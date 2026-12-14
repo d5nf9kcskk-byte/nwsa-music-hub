@@ -158,14 +158,11 @@ const keep = (k: string, on: boolean) => { try { if (on) localStorage.setItem(k,
 
 /** The time a stroke is made or erased. Only pointer and click handlers ask. */
 const stamp = () => Date.now();
-/** Concert mode (#concert-mode): a pedal's second press inside this long is the same press. */
-const PEDAL_MS = 250;
-/** ...and leaving takes a press held this long, so nothing on stage does it by accident. */
-const LEAVE_HOLD_MS = 1000;
-/** ...and a key with no key-up for this long is no longer taken as still held (a lost key-up must not kill the pedal). */
-const KEY_HELD_MS = 1000;
-/** ...and the header's buttons come back this long after the hold is let go, so the lift's own click presses none of them. */
-const LEAVE_SWAP_MS = 350;
+/** Concert mode (#concert-mode): a pedal's second press the SAME way inside
+ *  this long is the same press (a bounce). The other way is never delayed. */
+const PEDAL_MS = 150;
+/** ...and "Unlock" stays up this long after the lock is tapped. */
+const UNLOCK_MS = 4000;
 /** ...and a tap left of this share of the page goes back; anywhere else goes on. */
 const BACK_ZONE = 0.35;
 /** Marking has no mode to leave: the tools put themselves away this long after the last mark or tool press. */
@@ -229,14 +226,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** What the page canvas shows right now (a turn in progress has not landed yet). */
   const shown = useRef<Region[]>([]);
   // Half-page turns: the setting, and whether the top of the next page is laid over this one.
-  // Concert mode: only page turns work. No marks, no zoom, no buttons but the way out.
+  // Concert mode: page turns and the Pencil work. No finger drawing, no zoom,
+  // no menus, no prompts; a lock in the corner, and "Unlock" behind one tap.
   const [concert, setConcert] = useState(false);
-  const lastPedal = useRef(-Infinity);
-  /** Each pedal key that is down, and when it last said so. */
-  const keysDown = useRef(new Map<string, number>());
-  /** When the hold on "Hold to leave" began; 0 while nothing holds it. */
-  const leaving = useRef(0);
-  const leaveTimer = useRef(0);
+  const [unlocking, setUnlocking] = useState(false);
+  const unlockTimer = useRef(0);
+  const lastPedal = useRef({ by: 0, t: -Infinity });
   const [halfTurns, setHalfTurns] = useState(() => kept(HALF_KEY));
   const [half, setHalf] = useState(false);
   /** The page's size at scale 1 once drawn, the zoom shown this moment
@@ -445,26 +440,36 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const enterConcert = () => {
     window.clearTimeout(idle.current);
     setDraw(false);
-    setTool('pen');
+    // The Pencil keeps writing with the tool it has; an eraser left on would rub out unseen.
+    setTool(t => (t === 'erase' ? 'pen' : t));
     zoomAt(1);
     setConcert(true);
     // Off every button: a pedal that sends Space or Enter must press nothing.
     panel.current?.focus();
   };
-  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+  /** The lock was tapped: "Unlock" shows for a few seconds, then goes again. */
+  const askUnlock = () => {
+    window.clearTimeout(unlockTimer.current);
+    setUnlocking(true);
+    unlockTimer.current = window.setTimeout(() => setUnlocking(false), UNLOCK_MS);
+    panel.current?.focus();
+  };
+  const unlock = () => { window.clearTimeout(unlockTimer.current); setUnlocking(false); setConcert(false); };
+  useEffect(() => () => window.clearTimeout(unlockTimer.current), []);
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (concert) {
       // Every key a pedal sends turns, and nothing else does anything. One
-      // press is one page: a held pedal repeats the key (flagged as a repeat
-      // or not: the key is still down), and a bounce sends it twice.
+      // press is one page: a held pedal's repeats are ignored, and so is a
+      // second press the same way inside PEDAL_MS (a bounce). A press the
+      // other way is never held back.
       const by = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key) ? 1 : ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key) ? -1 : 0;
       if (!by) return;
+      // Tabbed onto the lock or Unlock, Space and Enter press it (a pedal sends no Tab).
+      if ((e.key === ' ' || e.key === 'Enter') && e.target instanceof Element && e.target.closest('button')) return;
       e.preventDefault();
-      const held = e.timeStamp - (keysDown.current.get(e.key) ?? -Infinity) < KEY_HELD_MS;
-      keysDown.current.set(e.key, e.timeStamp);
-      if (e.repeat || held || e.timeStamp - lastPedal.current < PEDAL_MS) return;
-      lastPedal.current = e.timeStamp;
+      if (e.repeat || (by === lastPedal.current.by && e.timeStamp - lastPedal.current.t < PEDAL_MS)) return;
+      lastPedal.current = { by, t: e.timeStamp };
       step(by);
       return;
     }
@@ -482,10 +487,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   });
   useEffect(() => {
     const listen = (e: KeyboardEvent) => onKey(e);
-    const lifted = (e: KeyboardEvent) => { keysDown.current.delete(e.key); };
     window.addEventListener('keydown', listen);
-    window.addEventListener('keyup', lifted);
-    return () => { window.removeEventListener('keydown', listen); window.removeEventListener('keyup', lifted); };
+    return () => window.removeEventListener('keydown', listen);
   }, []);
 
   // Draw the page on screen at the current zoom, off screen first, so a turn
@@ -646,14 +649,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const pen = e.pointerType === 'pen';
     if (pen) lastPen.current = e.timeStamp;
     const was = gesture.current;
-    // Concert mode: one pointer at a time, and it only ever turns.
-    if (concert && !e.isPrimary) return;
+    // Concert mode: one finger at a time, and a finger only ever turns. The Pencil still writes.
+    if (concert && e.pointerType === 'touch' && !e.isPrimary) return;
     // An Apple Pencil always writes, and turns draw mode on by itself. With
     // none seen on this device, a finger or the mouse writes in draw mode;
     // a second finger is a pinch (below).
-    if (marks && ready && !concert && (pen || (draw && !pencil)) && !(e.pointerType === 'touch' && !e.isPrimary)) {
+    if (marks && ready && (pen || (draw && !pencil && !concert)) && !(e.pointerType === 'touch' && !e.isPrimary)) {
       if (pen && !pencil) { setPencil(true); keep(PENCIL_KEY, true); }
-      if (pen && !draw) setDraw(true);
+      if (pen && !draw && !concert) setDraw(true);
       // What this pointer takes over keeps its due: an erase its Undo, a pinch its zoom.
       if (was?.kind === 'ink' && was.erased.length) remember(unerase(was.on.ref, was.erased));
       if (was?.kind === 'pinch') zoomAt(live.current);
@@ -804,17 +807,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {/* Two lines, so the part's name is never cut off */}
         <div className="dir-part-reader-title">{title}</div>
         {/* Under 480px these keep their icons and names only for screen readers. */}
-        {/* Concert mode leaves only this: held down, never tapped (a click does
-            nothing, so no pedal key and no stray touch leaves the page). */}
-        {concert && <button className="dir-tool-btn" style={{ ...action, touchAction: 'none' }} aria-label="Concert mode is on. Hold for a second, then let go, to leave it."
-          onPointerDown={e => { leaving.current = e.timeStamp; }}
-          onPointerUp={e => {
-            const held = leaving.current > 0 && e.timeStamp - leaving.current >= LEAVE_HOLD_MS;
-            leaving.current = 0;
-            if (held) leaveTimer.current = window.setTimeout(() => setConcert(false), LEAVE_SWAP_MS);
-          }}
-          onPointerLeave={() => { leaving.current = 0; }} onPointerCancel={() => { leaving.current = 0; }}>
-          <Lock size={18} aria-hidden /> Hold to leave
+        {/* Concert mode leaves only the lock, in plain sight: tap it, then Unlock. */}
+        {concert && unlocking && <button className="dir-tool-btn" style={action} onClick={unlock}>Unlock</button>}
+        {concert && <button className="dir-tool-btn" style={action} onClick={askUnlock} aria-label="Concert mode is on. Tap, then Unlock, to leave it." title="Locked">
+          <Lock size={18} aria-hidden />
         </button>}
         {!concert && doc && <button className="dir-tool-btn" style={action} onClick={enterConcert} aria-label="Concert mode: only page turns work" title="Concert mode: only page turns work">
           <Lock size={18} aria-hidden /> <span className="dir-part-reader-word">Concert</span>

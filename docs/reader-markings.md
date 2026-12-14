@@ -140,27 +140,35 @@ writes anything to the Hub.
   with no program of its own opens the next concert's book. Concert day
   keeps its own Part book button.
 - **Parts come ahead.** Once the page knows a player's parts, each one this
-  device does not hold (or holds an older copy of) is fetched quietly, one
-  at a time, into IndexedDB only. Not in the Musician view, and not when the
-  browser asks to save data. A part's chip reads "On this device" when it
-  will open with no internet.
-- **Concert mode.** One button in the reader. Only page turns work: no
-  marking, no zoom, no Save or Print, no note, hint or question. A tap on
-  the left 35% of the page goes back; anywhere else goes on. One pedal press
-  is one page whether the pedal is held or bounces (`PEDAL_MS`, 250 ms).
-  Leaving takes a press held for a second, then let go (`LEAVE_HOLD_MS`).
-  Neither Escape nor the browser's Back (an edge swipe on an iPad) closes
-  the part while it is on. A second finger does nothing, so a thumb resting
-  on the glass blocks taps until it lifts.
-- **Stage check.** On the concert-day card. Five lines: tonight's parts are
-  on this device; the screen stays awake; the pedal turns both ways; the
-  battery; Do Not Disturb. The Hub tests the first three. It reads the
-  battery only where the browser tells it (not on an iPhone or iPad), and
-  it cannot read or change Do Not Disturb or Auto-Lock, so those are
-  reminders.
+  device does not hold (or holds an older copy of) is fetched, one at a
+  time, into IndexedDB only, while the page says how far it has got. It
+  runs only while the Hub is open and in front: a phone stops a web page's
+  downloads otherwise. Not in the Musician view, and not when the browser
+  asks to save data. A part's chip reads "On this device" only after its
+  stored bytes have been read back and hashed to the part's `sha256`, each
+  time the page loads its list; a part that fails is fetched again.
+- **Concert mode** (revised 2026-12-13 after the research's challenge
+  round). One button in the reader. Page turns and the Pencil keep working;
+  finger drawing, zoom, Save, Print, notes, hints and questions are off. A
+  tap on the left 35% of the page goes back; anywhere else goes on. Pedals:
+  a held pedal's repeats are ignored, and so is a second press the same way
+  inside 150 ms (`PEDAL_MS`); a press the other way is never held back. A
+  lock shows in the corner: tap it, then Unlock (no hidden hold). Neither
+  Escape nor the browser's Back (an edge swipe on an iPad) closes the part
+  while it is on. There is no next-piece switcher to keep: a concert book
+  is one run of pages, so the next piece is the next page.
+- **Stage check** (cut down the same day). No screen of its own. The
+  concert-day card already says when every part for tonight is on this
+  device; that now stands on the byte check above. On concert day the page
+  also keeps the screen awake itself and says whether it is, asking again
+  each time the Hub comes back to the front. Do Not Disturb, Auto-Lock and
+  the battery cannot be read by a web app, so the card says them once, with
+  "Got it".
 
 Not covered: a notification from another app can still show over the Hub;
-only Do Not Disturb stops that, which is why the stage check says so.
+only Do Not Disturb stops that. A new version of the Hub is never applied
+by itself: it waits for a tap on Refresh, and that notice sits under an
+open part.
 
 ## Not in Phase 1
 
