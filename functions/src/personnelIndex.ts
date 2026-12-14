@@ -491,8 +491,8 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *   send    { fileId, email, marks }                 offer it to a colleague -> { message }
  *   accept  { offerId }                              take a piece sent to me -> { fileId }
  *   decline { offerId }
- *   audioBegin  { fileId, size, type }               may I attach this audio to my piece? -> { path }
- *   audioCommit { fileId }                           it is uploaded: check it -> { size }
+ *   audioBegin  { fileId, size, type }               may I attach this audio to my piece? -> { path, ticket }
+ *   audioCommit { fileId, ticket }                   it is uploaded: check it -> { size }
  *   audioDelete { fileId }                           take the audio off the piece (not read-only: delete the piece)
  *
  * The bytes never pass through here: the app uploads to Storage on the
@@ -523,7 +523,7 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
       : body.op === 'accept' ? await libraryAccept(db, bucket, caller, body.offerId)
       : body.op === 'decline' ? await libraryDecline(db, caller, body.offerId)
       : body.op === 'audioBegin' ? await audioBegin(db, bucket, caller, body)
-      : body.op === 'audioCommit' ? await audioCommit(db, bucket, caller, body.fileId)
+      : body.op === 'audioCommit' ? await audioCommit(db, bucket, caller, body.fileId, body.ticket)
       : body.op === 'audioDelete' ? await audioRemove(db, bucket, caller, body.fileId)
       : { status: 400 as const, message: 'That did not reach the Hub correctly.' };
     // A send answers no sooner than SEND_FLOOR_MS, whoever the address is: how long it took says nothing about the roster.

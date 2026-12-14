@@ -73,12 +73,12 @@ export async function attachAudio(owner: string, fileId: string, bytes: Uint8Arr
     return;
   }
   if (!storage) throw new Error('no storage');
-  await call('audioBegin', { fileId, size: bytes.length, type });
+  const { ticket } = await call<{ ticket: string }>('audioBegin', { fileId, size: bytes.length, type });
   await new Promise<void>((resolve, reject) => {
     const task = uploadBytesResumable(storageRef(storage!, audioPath(owner, fileId)), bytes, { contentType: type });
     task.on('state_changed', s => onProgress(s.totalBytes ? s.bytesTransferred / s.totalBytes : 0), reject, () => resolve());
   });
-  await call('audioCommit', { fileId });
+  await call('audioCommit', { fileId, ticket });
 }
 
 /** A piece's audio, ready to play: from this device if it is the same one, else from Storage (and then kept). */

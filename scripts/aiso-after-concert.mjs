@@ -881,9 +881,10 @@ async function main() {
     for (const path of paths) await getStorage().bucket().file(path).delete({ ignoreNotFound: true });
     // A library goes whole (planCleanup), so whatever else sits under its folder goes too: bytes that lost their record.
     for (const prefix of new Set(paths.map(p => p.slice(0, p.lastIndexOf('/') + 1)))) {
-      if (/^members\/library\/[^/]+\/$/.test(prefix)) await getStorage().bucket().deleteFiles({ prefix });
+      if (/^members\/library(-audio)?\/[^/]+\/$/.test(prefix)) await getStorage().bucket().deleteFiles({ prefix });
     }
-    console.log(`Library files deleted from storage: ${paths.length}`);
+    // Each piece is two paths: its file, and the audio that may be attached to it.
+    console.log(`Library files deleted from storage: ${paths.length / 2} (each with any audio attached to it)`);
   };
   let done;
   try {

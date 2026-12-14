@@ -129,7 +129,7 @@ async function attach(c, fileId, bytes = mp3(), meta = MP3) {
   const b = await audioBegin(adminDb, bucket, c.me, { fileId, size: bytes.length, type: meta.contentType });
   if (b.status !== 200) throw new Error(`audioBegin: ${b.message}`);
   await uploadBytes(at(c, b.path), bytes, meta);
-  const done = await audioCommit(adminDb, bucket, c.me, fileId);
+  const done = await audioCommit(adminDb, bucket, c.me, fileId, b.ticket);
   if (done.status !== 200) throw new Error(`audioCommit: ${done.message}`);
   return b.path;
 }
@@ -157,7 +157,7 @@ status('the server lets a 600-byte MP3 in', t1, 200);
 say(t1.path === A, 'the ticket names the piece\'s own audio path');
 {
   const a = await audioOf('p1', piece.fileId);
-  say(a.state === 'pending' && a.uid === ana.uid && a.size === 600 && a.exp > Date.now(), 'the ticket is a pending audio field on the piece\'s record');
+  say(a.state === 'pending' && a.uid === ana.uid && a.size === 600 && a.exp > Date.now() && a.n === t1.ticket, 'the ticket is a pending audio field on the piece\'s record');
   say((await adminDb.doc(`library/p1/files/${piece.fileId}`).get()).get('state') === 'ready', 'the piece itself stays ready');
 }
 for (const [who, c] of others) await expect(`${who} cannot upload onto the member's ticket`, 'deny', () => uploadBytes(at(c, A), mp3(), MP3));
@@ -172,14 +172,17 @@ await expect('a folder below: refused', 'deny', () => uploadBytes(at(ana, `${A}/
 await expect('the audio ticket lets no PDF onto the piece', 'deny', () => uploadBytes(at(ana, piece.path), mp3(), { contentType: 'application/pdf' }));
 await expect('the member uploads their MP3', 'allow', () => uploadBytes(at(ana, A), mp3(), MP3));
 await expect('a second upload onto it: refused (nothing is overwritten)', 'deny', () => uploadBytes(at(ana, A), mp3(500), MP3));
-status('another member cannot commit it', await audioCommit(adminDb, bucket, ben.me, piece.fileId), 404);
-const c1 = await audioCommit(adminDb, bucket, ana.me, piece.fileId);
+status('another member cannot commit it', await audioCommit(adminDb, bucket, ben.me, piece.fileId, t1.ticket), 404);
+status('a commit that names no ticket: refused', await audioCommit(adminDb, bucket, ana.me, piece.fileId), 400);
+status('a commit that names another ticket: refused', await audioCommit(adminDb, bucket, ana.me, piece.fileId, 'N'.repeat(20)), 409);
+say((await audioOf('p1', piece.fileId)).state === 'pending' && await exists(A), '...and the upload it did not own is as it was');
+const c1 = await audioCommit(adminDb, bucket, ana.me, piece.fileId, t1.ticket);
 status('the server checks the upload', c1, 200);
 {
   const a = await audioOf('p1', piece.fileId);
-  say(a.state === 'ready' && a.size === 600 && a.type === 'audio/mpeg' && a.exp === undefined && a.uid === undefined, 'the record says ready, with the real size and kind, and no ticket');
+  say(a.state === 'ready' && a.size === 600 && a.type === 'audio/mpeg' && a.exp === undefined && a.uid === undefined && a.n === undefined, 'the record says ready, with the real size and kind, and no ticket');
 }
-status('commit twice answers the same', await audioCommit(adminDb, bucket, ana.me, piece.fileId), 200);
+status('commit twice answers the same', await audioCommit(adminDb, bucket, ana.me, piece.fileId, t1.ticket), 200);
 await expect('an upload onto ready audio: refused', 'deny', () => uploadBytes(at(ana, A), mp3(), MP3));
 
 // ═══ Who reaches the bytes ═══
@@ -199,9 +202,9 @@ await expect('nobody lists every member\'s audio', 'deny', () => listAll(at(owne
 {
   const p = await add(ana, 'Etude');
   const P = audioPath('p1', p.fileId);
-  await audioBegin(adminDb, bucket, ana.me, { fileId: p.fileId, size: 600, type: 'audio/mpeg' });
+  const bad = await audioBegin(adminDb, bucket, ana.me, { fileId: p.fileId, size: 600, type: 'audio/mpeg' });
   await uploadBytes(at(ana, P), pdf(), MP3);
-  status('a PDF called an MP3: refused once the server has looked', await audioCommit(adminDb, bucket, ana.me, p.fileId), 415);
+  status('a PDF called an MP3: refused once the server has looked', await audioCommit(adminDb, bucket, ana.me, p.fileId, bad.ticket), 415);
   say(!(await exists(P)) && (await audioOf('p1', p.fileId)) === null, 'its bytes and its ticket are gone');
   say((await adminDb.doc(`library/p1/files/${p.fileId}`).get()).get('state') === 'ready' && await exists(p.path), 'the piece is as it was');
   await expect('the spent ticket lets nothing more in', 'deny', () => uploadBytes(at(ana, P), mp3(), MP3));
@@ -209,18 +212,39 @@ await expect('nobody lists every member\'s audio', 'deny', () => listAll(at(owne
   const late = await audioBegin(adminDb, bucket, ana.me, { fileId: p.fileId, size: 600, type: 'audio/wav' }, Date.now() - PENDING_MS - 1000);
   status('a ticket written eleven minutes ago', late, 200);
   await expect('...is past its time: the upload is refused', 'deny', () => uploadBytes(at(ana, P), wav(), WAV));
-  status('...and so is its commit', await audioCommit(adminDb, bucket, ana.me, p.fileId), 404);
+  status('...and so is its commit', await audioCommit(adminDb, bucket, ana.me, p.fileId, late.ticket), 404);
   say((await audioOf('p1', p.fileId)) === null, 'the late ticket is gone');
 
   await adminDb.doc(`library/p1/files/${p.fileId}`).update({ audio: { state: 'pending', uid: ana.uid, size: 600, type: 'audio/wav', exp: Date.now() - 1000 } });
-  await bucket.file(audioPath('p1', 'Q'.repeat(20))).save(Buffer.from(mp3()), { contentType: 'audio/mpeg' });
-  status('the next thing the member adds', await audioBegin(adminDb, bucket, ana.me, { fileId: piece.fileId, size: 600, type: 'audio/wav' }), 200);
+  const Q = audioPath('p1', 'Q'.repeat(20));
+  await bucket.file(Q).save(Buffer.from(mp3()), { contentType: 'audio/mpeg' });
+  const again = await audioBegin(adminDb, bucket, ana.me, { fileId: piece.fileId, size: 600, type: 'audio/wav' });
+  status('the next thing the member adds', again, 200);
   say((await audioOf('p1', p.fileId)) === null, '...sweeps a ticket never used');
-  say(!(await exists(audioPath('p1', 'Q'.repeat(20)))), '...and audio bytes no record names');
+  say(await exists(Q), '...and leaves audio bytes no record names that are newer than a ticket can be (they may be an upload on its way)');
   say(!(await exists(A)), 'asking again for a piece that has audio takes the old audio away');
+
+  // Two tabs: the first uploads on its ticket, the second asks again, and only then the first commits.
   await uploadBytes(at(ana, A), wav(), WAV);
-  status('the new one is checked in', await audioCommit(adminDb, bucket, ana.me, piece.fileId), 200);
+  const second = await audioBegin(adminDb, bucket, ana.me, { fileId: piece.fileId, size: 600, type: 'audio/wav' });
+  status('the first tab\'s commit, after a second tab asked again: refused', await audioCommit(adminDb, bucket, ana.me, piece.fileId, again.ticket), 409);
+  say((await audioOf('p1', piece.fileId)).state === 'pending' && (await audioOf('p1', piece.fileId)).n === second.ticket, '...the record is still the second tab\'s ticket, not "ready" with no bytes');
+  await uploadBytes(at(ana, A), wav(), WAV);
+  status('the second tab\'s own upload is checked in', await audioCommit(adminDb, bucket, ana.me, piece.fileId, second.ticket), 200);
   say((await audioOf('p1', piece.fileId)).type === 'audio/wav', 'a WAV is known by its own bytes');
+
+  // The sweep, an hour on: the stray bytes are older than any ticket now, and go; checked-in audio stays.
+  const hour = Date.now() + 60 * 60 * 1000;
+  const later = await begin(adminDb, bucket, ana.me, { size: 1, title: 'Later' }, hour);
+  status('a later add', later, 200);
+  await remove(adminDb, bucket, ana.me, later.fileId);
+  say(!(await exists(Q)), '...sweeps audio bytes no record names');
+  say(await exists(A), '...and never audio a record names');
+  {
+    const w = await audioBegin(adminDb, bucket, ana.me, { fileId: p.fileId, size: 600, type: 'audio/mpeg' });
+    await uploadBytes(at(ana, P), wav(), MP3);
+    status('a WAV labelled an MP3: refused (what it is and what it says it is must agree)', await audioCommit(adminDb, bucket, ana.me, p.fileId, w.ticket), 415);
+  }
   await attach(ana, p.fileId, m4a(), M4A);
   say((await audioOf('p1', p.fileId)).type === 'audio/mp4', 'an M4A is known by its own bytes');
   await remove(adminDb, bucket, ana.me, p.fileId);
@@ -236,9 +260,10 @@ await expect('nobody lists every member\'s audio', 'deny', () => listAll(at(owne
   status('audio past the quota: refused', await audioBegin(adminDb, bucket, ana.me, { fileId: q.fileId, size: 201, type: 'audio/mpeg' }), 413);
   status('audio that just fits', await audioBegin(adminDb, bucket, ana.me, { fileId: q.fileId, size: 200, type: 'audio/mpeg' }), 200);
   status('a ticket holds its room before the bytes arrive', await begin(adminDb, bucket, ana.me, { size: 1, title: 'One byte' }), 413);
-  status('replacing audio gives the old audio\'s room back first', await audioBegin(adminDb, bucket, ana.me, { fileId: piece.fileId, size: 600, type: 'audio/mpeg' }), 200);
+  const swap = await audioBegin(adminDb, bucket, ana.me, { fileId: piece.fileId, size: 600, type: 'audio/mpeg' });
+  status('replacing audio gives the old audio\'s room back first', swap, 200);
   await uploadBytes(at(ana, A), mp3(), MP3);
-  status('...and it is checked in', await audioCommit(adminDb, bucket, ana.me, piece.fileId), 200);
+  status('...and it is checked in', await audioCommit(adminDb, bucket, ana.me, piece.fileId, swap.ticket), 200);
   status('taking audio off a piece', await audioRemove(adminDb, bucket, ana.me, q.fileId), 200);
   say((await audioOf('p1', q.fileId)) === null && (await adminDb.doc(`library/p1/files/${q.fileId}`).get()).get('state') === 'ready', '...leaves the piece, with no audio');
   status('...and its room is free again', await begin(adminDb, bucket, ana.me, { size: 200, title: 'Fits now' }), 200);

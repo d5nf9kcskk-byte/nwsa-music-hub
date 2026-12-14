@@ -168,8 +168,11 @@ members/library-audio/{owner}/{fileId}       the bytes: one a piece, named by th
 
 - `memberLibrary` has three more ops: `audioBegin` (the quota is summed
   over pieces and audio in one transaction, and a pending `audio` is the
-  ticket), `audioCommit` (the real size, and an MP3's, MP4's or WAV's own
-  first bytes) and `audioDelete`. Replacing gives the old audio's room back
+  ticket; it answers with the ticket's name), `audioCommit` (it must name
+  that ticket, so a tab whose ticket was replaced checks in nothing; then
+  the real size, an MP3's, MP4's or WAV's own first bytes, and that the
+  object is labelled as what it is) and `audioDelete`. The sweep deletes
+  audio bytes no record names only once they are older than any ticket. Replacing gives the old audio's room back
   first. Deleting the piece deletes its audio. `accept` builds the
   recipient's record from named fields, so audio never goes along.
 - No Firestore rule changes: a client may change only a piece's title,
