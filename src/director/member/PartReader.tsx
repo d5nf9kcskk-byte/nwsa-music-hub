@@ -395,7 +395,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
 
   const send = (ref: { path: string; page: number }, spill: Spill, patch: StrokePatch, sha256?: string) => {
     const key = keys.current.get(ref.path);
-    if (marks && key) writeMarks(marks.ownerId, key, ref.page, spill, patch, sha256).catch(() => setInkNote(NOT_SAVING));
+    if (marks && key) writeMarks(marks.ownerId, key, ref.page, spill, patch, sha256, ref.path).catch(() => setInkNote(NOT_SAVING));
   };
   const remember = (back: UndoStep) => {
     undo.current.push(back);

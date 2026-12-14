@@ -708,6 +708,9 @@ check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   && /<ToolIcon size=\{18\} aria-hidden [^\n]*\{draw \? 'Done' : 'Mark'\}<\/span>\s*<\/button>\s*<button className="dir-tool-btn" style=\{action\} onClick=\{undoLast\} disabled=\{!canUndo\} aria-label="Undo"/.test(reader)
   && /setDraw\(!draw\);\s*setTool\('pen'\);/.test(reader),
   'the tools never put themselves away; finger drawing is a framed mode with a large Done; the tool in hand and Undo are always in the header');
+check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path\)/.test(reader)
+  && /pageWrite\(patch, deleteField\(\), sha256, partPath \? \{ path: partPath \} : undefined\)/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
+  'a page of marks carries the part\'s Storage path (piece id and file) in the clear, not only its hash');
 check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /if \(g\.rub \|\| tool === 'erase'\) return;/.test(reader),
   'the eraser end or eraser button of an Android or Windows pen rubs out, whatever tool is picked');
 check(/const k = Math\.min\(1, Math\.sqrt\(\(window\.innerWidth \* window\.innerHeight \* dpr \* dpr\) \/ Math\.max\(1, base\.width \* base\.height\)\)\);/.test(reader),

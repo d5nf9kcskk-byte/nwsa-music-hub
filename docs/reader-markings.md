@@ -103,10 +103,13 @@ Each new orchestra's project needs the same exemption.
 
 An erased stroke is kept 30 days before a full page may drop it.
 
-A page doc also says which piece and part it is on, in words: `path` (the
-part's Storage path, which holds the piece id) and `part` (its label). The
-doc's address is only a hash of the path, so these are what let marks be
-matched again when a file is replaced under another name.
+A page doc also says which piece and part it is on, in the clear: `path`,
+the part's Storage path (`members/parts/{pieceId}/{file}.pdf`), written by
+the reader with every stroke that sets `sha256`. The doc's address is only a
+hash of the path, so this is what lets marks be matched again when a file is
+replaced under another name. Pages written before this (13 Dec 2026) have no
+`path` and gain it at their next stroke; nothing reads it yet. The rules
+also allow `part` (a label in words), which nothing writes yet.
 
 ## Rules
 

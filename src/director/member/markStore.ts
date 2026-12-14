@@ -46,9 +46,10 @@ export function watchMarks(ownerId: string, key: string, onChange: (pages: PartM
 }
 
 /** Merge one change into a page's doc. Rejects only when the Hub refuses it; with no signal it waits. */
-export function writeMarks(ownerId: string, key: string, page: number, spill: Spill, patch: StrokePatch, sha256?: string): Promise<void> {
+export function writeMarks(ownerId: string, key: string, page: number, spill: Spill, patch: StrokePatch, sha256?: string, partPath?: string): Promise<void> {
   const path = pagesPath(ownerId, key);
-  if (db) return setDoc(doc(db, path, pageDocId(page, spill)), pageWrite(patch, deleteField(), sha256), { merge: true });
+  // `partPath`: which piece and file these marks are on, in the clear (the key is only its hash).
+  if (db) return setDoc(doc(db, path, pageDocId(page, spill)), pageWrite(patch, deleteField(), sha256, partPath ? { path: partPath } : undefined), { merge: true });
   if (!FIXTURES_ON) return Promise.reject(new Error('no database'));
   const all = fxRead();
   const was = all[path]?.[pageDocId(page, spill)] ?? {};
