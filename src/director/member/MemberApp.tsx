@@ -107,7 +107,10 @@ function ReaderUnavailable({ title, onClose }: { title: string; onClose: () => v
 /** Set once the player has read the stage card's one-time guide. */
 const STAGE_GUIDE_KEY = 'hub.stage.guide';
 
-const PartReader = lazy(() => import('./PartReader').catch(() => ({ default: ReaderUnavailable })));
+declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+/** The reader add-on is in this build (#reader-addon): on or read-only. Off, a part is handed over as a file (PartFile) and no marks code ships. */
+const READS = __ORG_READER__ !== 'off';
+const PartReader = lazy(() => (READS ? import('./PartReader') : import('./PartFile')).catch(() => ({ default: ReaderUnavailable })));
 
 /** What I play, never the books I only bow (#concertmaster): the concert's
  *  part book, Open my part, today's parts and the stage facts. */
@@ -370,7 +373,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
   // A player's marks are theirs alone (#reader-markings): kept under their
   // roster row's id. The Musician view writes nothing, so it keeps none.
-  const marksOwner = preview ? '' : personnelId;
+  const marksOwner = preview || !READS ? '' : personnelId;
 
   // The last thing asked for is the thing shown: an open that finishes after a later one began shows nothing.
   const openGen = useRef(0);
@@ -408,10 +411,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
         }
         const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
         (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
-        inBook.push({ path: part.path, sha256: bytes === kept?.bytes ? kept.sha256 : await sha256Hex(bytes), pages: src.getPageCount(), part: partWords(pieceTitle, part.label) });
+        if (READS) inBook.push({ path: part.path, sha256: bytes === kept?.bytes ? kept.sha256 : await sha256Hex(bytes), pages: src.getPageCount(), part: partWords(pieceTitle, part.label) });
       }
       refreshSaved();
-      const marks = owner ? { ownerId: owner, parts: bookSpans(inBook) } : undefined;
+      const marks = READS && owner ? { ownerId: owner, parts: bookSpans(inBook) } : undefined;
       // The note names every page of the book, so it can be built again from this device alone.
       const entries = parts.map(e => ('part' in e ? { part: { path: e.part.path, label: e.part.label }, pieceTitle: e.pieceTitle } : { tacet: true as const, pieceTitle: e.pieceTitle, composer: e.composer }));
       show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book'), note: unkept ? NOT_KEPT : undefined, opener, marks,
@@ -464,7 +467,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     // With the device and browser (#part-open-device): when a part will not open for someone, the office can see on what.
     if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label} · ${thisDevice()}`);
     // The sha256 is the open copy's own, so marks made on a replaced copy are told apart.
-    const marksOn = (sha256: string): ReaderMarks | undefined => (owner ? { ownerId: owner, parts: wholePart(part.path, sha256, partWords(pieceTitle, part.label)) } : undefined);
+    const marksOn = (sha256: string): ReaderMarks | undefined => (READS && owner ? { ownerId: owner, parts: wholePart(part.path, sha256, partWords(pieceTitle, part.label)) } : undefined);
     try {
       const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
       if (kept && !isUpdated(kept, part.sha256)) { show(gen, { bytes: kept.bytes, title, fileName, opener, marks: marksOn(kept.sha256), place, startPage }); return; }
@@ -509,7 +512,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     else void openBook(was.what.call, was.what.entries, 'top', undefined, was.what.kind, back);
   });
   useEffect(() => {
-    if (!uid || preview || resumed.current) return;
+    // Off (#reader-addon), a part is a file to save: nothing to reopen at launch.
+    if (!READS || !uid || preview || resumed.current) return;
     resumed.current = true;
     resume();
   }, [uid, preview]);
@@ -650,7 +654,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       const unchecked = missingOf(todo, new Map(kept.map(k => [k.path, k]))).length;
       if (unchecked) setFetchNote({ id, text: downloadUnchecked(unchecked) });
       // The marks too, where this browser keeps the Hub's offline copy. Best effort and not waited for: the parts are what the tick is about.
-      if (marksOwner) void import('./markStore').then(({ primeMarks }) => Promise.all(parts.map(async p => primeMarks(marksOwner, await markKey(p.path))))).catch(() => {});
+      if (READS && marksOwner) void import('./markStore').then(({ primeMarks }) => Promise.all(parts.map(async p => primeMarks(marksOwner, await markKey(p.path))))).catch(() => {});
     } catch (err) {
       setFetchNote({ id, text: (err as Error).message });
       refreshSaved();
@@ -709,7 +713,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // Shared layers (#reader-layers): a section's principal on a called concert, or the
   // concertmaster on a string book, writes the Section layer of the parts that are open.
   // The page only offers it; the Hub checks the seat again at every Send (grantSection).
-  const openMarks = reading?.marks;
+  const openMarks = READS ? reading?.marks : undefined;
   // A yes or no first: `calls` and `view` change by the minute, and a new marks object makes the reader listen afresh.
   const leads = useMemo(() => !!openMarks && !!view && !!personnelId && openMarks.ownerId === personnelId && openMarks.parts.every(s => {
     const piece = pieces.find(p => p.memberParts?.some(m => m.path === s.path));

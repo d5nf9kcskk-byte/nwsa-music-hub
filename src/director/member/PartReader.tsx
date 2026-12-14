@@ -4,7 +4,7 @@ import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/lega
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
-import { detectPlatform } from '../../public/platform';
+import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
   COLOR_NAME, GLYPHS, GLYPH_NAME, INK, SPILLS, WIDTH, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   placeStroke, strokeBytes, type Color, type Glyph, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
@@ -147,51 +147,6 @@ const clampZoom = (z: number) => (z < 1.05 ? 1 : Math.min(z, MAX_ZOOM));
 const dist = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
-/**
- * Save and Print work from the bytes already on the device (offline too):
- * never a download URL or token, the part stays members-only.
- * Phones and tablets get the share sheet (Save to Files, forScore, Print on
- * iOS); `<a download>` on a blob is unreliable in an iPhone Home Screen app.
- * A computer downloads the file, and prints the PDF itself from a hidden frame.
- * Android's share sheet has no Print, so there the button says Share.
- * A phone or tablet with no share sheet for files gets no Save at all, and
- * never a download: that is the shape of WebKit bug 290847.
- */
-const isTouch = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-const sharesInstead = () => isTouch() && typeof navigator.canShare === 'function' && detectPlatform() !== 'ios';
-const canSave = () => !isTouch() || !!navigator.canShare?.({ files: [new File(['%'], 'part.pdf', { type: 'application/pdf' })] });
-
-/** 'again': the device would not open its sheet because the tap was too long ago (a marked copy took a moment to make). */
-async function sharePart(file: File): Promise<boolean | 'again'> {
-  if (!isTouch() || !navigator.canShare?.({ files: [file] })) return false;
-  try { await navigator.share({ files: [file] }); } catch (e) { if ((e as { name?: string } | null)?.name === 'NotAllowedError') return 'again'; /* else: closed the sheet */ }
-  return true;
-}
-
-function downloadPart(file: File) {
-  const url = URL.createObjectURL(file);
-  const a = Object.assign(document.createElement('a'), { href: url, download: file.name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
-function printPart(file: File) {
-  const url = URL.createObjectURL(file);
-  const frame = Object.assign(document.createElement('iframe'), { src: url, title: file.name });
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-  frame.onload = () => {
-    try { frame.contentWindow?.focus(); frame.contentWindow?.print(); }
-    catch { window.open(url, '_blank'); } // a browser that will not print a framed PDF: its own tab
-  };
-  document.body.append(frame);
-  setTimeout(() => { frame.remove(); URL.revokeObjectURL(url); }, 10 * 60_000);
-}
-
-const asFile = (bytes: Uint8Array, fileName: string) => new File([bytes as BlobPart], fileName, { type: 'application/pdf' });
-async function savePart(f: File) { const did = await sharePart(f); if (!did && !isTouch()) downloadPart(f); return did; }
-async function printOrShare(f: File) { const did = await sharePart(f); if (!did) printPart(f); return did; }
 
 /** "Tap the right side to turn", the first time on a device. */
 const HINT_KEY = 'hub.partReader.hinted';
@@ -253,6 +208,15 @@ const NOT_SAVING = 'Your marks are not saving. Check that you are still signed i
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
 const PAGE_FULL = 'This page is full of marks. Erase some to add more.';
 const TAP_AGAIN = 'Your marked copy is ready. Tap once more.';
+
+declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+/**
+ * Marks are written (#reader-addon). Read-only (a lapsed orchestra): every
+ * kept mark and every sent layer still shows, Save and Print still carry them,
+ * and view settings change for this sitting only; no pen, tool, Send, Keep or
+ * Clear, or bookmark change. The generated rules refuse those writes as well.
+ */
+const WRITES = __ORG_READER__ === 'on';
 const MARKS_LEFT_OUT = 'Your marks could not be put on this copy. It is the part as posted.';
 
 export default function PartReader({ bytes, title, fileName, note, opener, marks, startPage = 1, onTurned, onClose }: {
@@ -323,7 +287,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const lastPen = useRef(-Infinity);
   // Shared layers. `seat`: the layer this person writes. `target`: what the pen
   // writes on now, their own marks or that layer's draft (a marks space of its own).
-  const seat = marks?.layer;
+  const seat = WRITES ? marks?.layer : undefined;
   const [target, setTarget] = useState<'mine' | LayerKind>('mine');
   const layerInk = target === 'mine' ? undefined : LAYER_INK[target];
   const space = (path: string) => (target === 'mine' ? path : draftPath(path, target));
@@ -597,7 +561,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const anySends = paths.some(path => layerSends(layers.get(path) ?? NO_DOCS).length > 0);
   const savePrefs = (path: string, p: Partial<PartPrefs>) => {
     const key = keys.current.get(path);
-    if (marks && key) writePrefs(marks.ownerId, key, path, p);
+    if (WRITES && marks && key) writePrefs(marks.ownerId, key, path, p);
+    else if (!WRITES) setPrefs(m => new Map(m).set(path, { ...(m.get(path) ?? NO_PREFS), ...p }));
   };
   /** What the pen writes on changes: Undo starts afresh, so it never reaches into the marks left behind. */
   const aim = (t: 'mine' | LayerKind) => {
@@ -658,7 +623,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
 
   const send = (ref: { path: string; page: number }, spill: Spill, patch: StrokePatch, sha256?: string) => {
     const key = keys.current.get(ref.path);
-    if (marks && key) writeMarks(marks.ownerId, key, ref.page, spill, patch, sha256, ref.path, marks.parts.find(p => p.path === ref.path)?.part).catch(() => setInkNote(NOT_SAVING));
+    if (WRITES && marks && key) writeMarks(marks.ownerId, key, ref.page, spill, patch, sha256, ref.path, marks.parts.find(p => p.path === ref.path)?.part).catch(() => setInkNote(NOT_SAVING));
   };
   const remember = (back: UndoStep) => {
     undo.current.push(back);
@@ -747,7 +712,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // Cmd/Ctrl+P prints the part itself, not the screen.
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void hand(printOrShare); return; }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && marks) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && WRITES && marks) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
     if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
@@ -1044,7 +1009,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // An Apple Pencil always writes, and turns draw mode on by itself. With
     // none seen on this device, a finger or the mouse writes in draw mode;
     // a second finger is a pinch (below).
-    if (marks && ready && (pen || (draw && !pencil && !concert)) && !(e.pointerType === 'touch' && !e.isPrimary)) {
+    if (WRITES && marks && ready && (pen || (draw && !pencil && !concert)) && !(e.pointerType === 'touch' && !e.isPrimary)) {
       if (pen && !pencil) { setPencil(true); keep(PENCIL_KEY, true); }
       // What this pointer takes over keeps its due: an erase its Undo, a pinch its zoom.
       if (was?.kind === 'ink' && was.erased.length) remember(unerase(was.on.ref, was.erased));
@@ -1230,7 +1195,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </button>}
         {/* Always here, in one place: the tool in hand (it opens the tools), and Undo. While a
             finger draws it is the way out, and large. */}
-        {!concert && marks && ready && <>
+        {!concert && WRITES && marks && ready && <>
           <button className="dir-tool-btn" style={fingerMode ? { ...action, minHeight: 48, padding: '0 20px', fontSize: 'var(--m-16)', background: 'var(--dir-primary)', color: '#fff' } : action}
             onClick={toggleDraw} aria-pressed={draw} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>
             <ToolIcon size={18} aria-hidden /> <span className={fingerMode ? undefined : 'dir-part-reader-word'}>{draw ? 'Done' : 'Mark'}</span>
@@ -1258,8 +1223,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && older.map(ref => (
         <p key={`${ref.path}|${ref.page}`} className="dir-part-reader-note">
           {older.length > 1 ? `Page ${ref.page}: your` : 'Your'} marks here were made on an older copy of this part.{' '}
-          <button type="button" onClick={() => keepPage(ref)}>Keep</button>{' '}
-          <button type="button" onClick={() => clearPage(ref)}>Clear this page</button>
+          {WRITES && <><button type="button" onClick={() => keepPage(ref)}>Keep</button>{' '}
+            <button type="button" onClick={() => clearPage(ref)}>Clear this page</button></>}
         </p>
       ))}
       {/* Who sent what, when, on which pages. It floats over the top of the page, so opening it moves nothing. */}
@@ -1282,7 +1247,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </div>
         </div>
       )}
-      {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.{marks ? ' Write on it with your Pencil, or tap the pencil and write with a finger.' : ''}</p>}
+      {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.{WRITES && marks ? ' Write on it with your Pencil, or tap the pencil and write with a finger.' : ''}</p>}
       <div className="dir-part-reader-stage" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area">
           {failed ? (
@@ -1387,7 +1352,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {onPart && bmTray && (
               <span className="dir-part-reader-tray dir-part-reader-view" role="toolbar" aria-label="Bookmarks">
                 {bookmarks.map(b => <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { setBmTray(false); turnTo(b.at); }}>{b.n} <small>p. {b.at}</small></button>)}
-                <button type="button" onClick={bookmarkHere}>{marked ? 'Remove this bookmark' : 'Bookmark this page'}</button>
+                {WRITES && <button type="button" onClick={bookmarkHere}>{marked ? 'Remove this bookmark' : 'Bookmark this page'}</button>}
               </span>
             )}
             {onPart && viewTray && (

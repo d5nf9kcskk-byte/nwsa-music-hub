@@ -75,6 +75,8 @@ on:
       - 'src/director/member/markings.ts'
       - 'scripts/layers.emulator-check.mjs'
       - 'src/director/member/layers.ts'
+      - 'scripts/reader-addon.emulator-check.mjs'
+      - 'config/orgs/**'
       - 'functions/src/memberMail*.ts'
       - 'functions/src/memberMessages.ts'
       - 'functions/src/memberToken*.ts'
@@ -270,6 +272,16 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore
           --project demo-layers
           "node scripts/layers.emulator-check.mjs"
+
+      # The reader add-on's states (#reader-addon): the rules gate-rules.mjs
+      # writes for on, read-only and off, loaded in turn. Read-only keeps every
+      # read and refuses every reader write; off refuses both.
+      - name: Prove the reader add-on's three states
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore
+          --project demo-reader-addon
+          "node scripts/reader-addon.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

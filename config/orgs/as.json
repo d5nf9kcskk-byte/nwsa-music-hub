@@ -70,6 +70,7 @@
     "contactForm": true,
     "absenceReport": false,
     "personnel": true,
+    "reader": "on",
     "bannerDrafter": false,
     "googleConfirm": false
   },

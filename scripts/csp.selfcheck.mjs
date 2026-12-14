@@ -117,6 +117,14 @@ requires('connect-src', 'https://places.googleapis.com',
 // way round script-src. Keyed on the built reader chunk, so a school dist
 // (which has none) must carry no worker-src at all and stays byte-identical.
 const readerShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => /^PartReader-.*\.js$/.test(f));
+// A personnel site (the player page's chunk). The reader add-on can be off on
+// one (#reader-addon, features.reader): then a part is handed over as a file
+// (PartFile), and none of the reader's pdf.js, decoders or worker-src ship.
+const personnelShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => /^MemberApp-.*\.js$/.test(f));
+const fileShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => /^PartFile-.*\.js$/.test(f));
+if (readerShipped && !personnelShipped) fail('a parts reader was built with no player page');
+if (personnelShipped && readerShipped === fileShipped) fail('a personnel site ships exactly one of PartReader (reader on or read-only) and PartFile (reader off)');
+if (!personnelShipped && fileShipped) fail('PartFile was built with no player page');
 if (readerShipped) {
   requires('worker-src', "'self'", 'The parts reader runs pdf.js in a worker from assets/.');
   const extra = directives['worker-src'].filter(v => v !== "'self'");
@@ -188,7 +196,7 @@ if (!/importScripts\("sw-cleanup\.js","push-handler\.js"\)/.test(sw) || !existsS
 // choosing a password is told to check their internet. A school dist must not
 // carry it until it is added there on purpose (byte-identical rule).
 const RECAPTCHA_FETCH = 'https://www.google.com/recaptcha/';
-if (readerShipped) {
+if (personnelShipped) {
   requires('connect-src', RECAPTCHA_FETCH, 'reCAPTCHA Enterprise fetches from here before App Check can vouch for the sign-in page.');
 } else if (directives['connect-src']?.includes(RECAPTCHA_FETCH)) {
   fail('connect-src carries reCAPTCHA but no personnel chunk was built: a school org\'s policy must not change');
@@ -199,7 +207,7 @@ if (readerShipped) {
 // personnel site imports a calendar FILE only: its policy names no
 // third-party proxy, and no code of its calls one.
 const PROXY = 'https://corsproxy.io';
-if (readerShipped) {
+if (personnelShipped) {
   if (directives['connect-src']?.includes(PROXY)) fail('connect-src names corsproxy.io on a personnel site: its calendar import reads a file only');
   const proxied = readdirSync(dist('assets/')).filter(f => /\.m?js$/.test(f) && readFileSync(dist(`assets/${f}`), 'utf8').includes('corsproxy.io'));
   if (proxied.length) fail(`${proxied.join(', ')} still calls corsproxy.io on a personnel site`);
@@ -215,7 +223,7 @@ if (readerShipped) {
 // cannot send a frame-ancestors header.
 const FRAME_CHECK = 'if (self !== top)';
 const stampFiles = readdirSync(dist('assets/')).filter(f => /^pdfStamp-.*\.js$/.test(f)).map(f => `assets/${f}`);
-if (readerShipped) {
+if (personnelShipped) {
   requires('frame-src', 'blob:', 'The parts reader prints a part by framing it as a blob: URL.');
   if (!stampFiles.length) fail('no pdfStamp chunk was built: the part book check has nothing to look at');
   const unstamped = stampFiles.filter(f => !precached.has(f));
@@ -231,7 +239,7 @@ if (readerShipped) {
 // personnel builds only). It must ship with a personnel site and never with
 // the school's, whose bytes and precache must not change.
 const sigFont = readdirSync(dist('assets/')).filter(f => /^dancing-script-.*\.woff2$/.test(f));
-if (readerShipped) {
+if (personnelShipped) {
   if (!sigFont.length) fail('no contract signature font (Dancing Script) was built: a signed contract falls back to whatever script face the device has');
 } else if (sigFont.length) {
   fail(`a school dist ships the contract signature font (${sigFont.join(', ')}): its bytes and sw.js must not change`);
@@ -247,7 +255,7 @@ if (readerShipped) {
 // orchestra follows no Miami-Dade calendar: academicCalendars.ts is empty
 // there) and two panels a personnel org has no server for (phone alerts,
 // the private "My calendar" link) were folded out too.
-if (readerShipped) {
+if (personnelShipped) {
   const SCHOOL = /new world|fillmore|freedom tower|@mdc\.edu|mymdc|gilman|mounger|gasior|fleischman|epstein|cambage|cowler|marcano|juan pe(n|ñ)a/i;
   // Case-sensitive on purpose: lowercase nwsa and mdcps are code names
   // (storage keys, cache names, campus ids), not words anyone reads.
