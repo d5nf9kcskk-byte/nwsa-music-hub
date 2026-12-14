@@ -581,6 +581,13 @@
 /* A phone cannot fit the tools and the page arrows on one line: tools on top, arrows under. */
 @media (max-width: 479px) { .dir-part-reader-tools { order: -1; flex-basis: 100%; } }
 .dir-part-reader-tools > button { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer; }
+/* The stamps tray (#reader-stamps): all eleven at once, floating over the foot
+   of the page so opening it moves nothing. A stamp is dragged out of it, so a
+   touch on one must not scroll. */
+.dir-part-reader-foot { position: relative; }
+.dir-part-reader-tray { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; width: max-content; max-width: calc(100% - 12px); padding: 4px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
+.dir-part-reader-tray > button { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--m-box); background: none; color: inherit; cursor: grab; touch-action: none; }
+.dir-part-reader-tray > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
 /* The chosen tool and colour: a ring and a tint, never the colour alone. */
 .dir-part-reader-tools > button[aria-pressed="true"],
 .dir-part-reader-foot > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; border-radius: 999px; }
@@ -604,7 +611,7 @@
   .dir-app.dir-member, .dir-member .dir-content { height: auto; overflow: visible; }
   .dir-member:has(> .dir-part-reader) > :not(.dir-part-reader) { display: none; }
   .dir-part-reader { position: static; }
-  .dir-part-reader > :not(:has(canvas)), .dir-part-reader button { display: none; }
+  .dir-part-reader > :not(:has(canvas)), .dir-part-reader > .dir-part-reader-foot, .dir-part-reader button { display: none; }
 }
 
 /* Spring tokens (W3c, Grant's yes 2026-12-08). Values only: nothing reads

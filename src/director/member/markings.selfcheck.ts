@@ -6,8 +6,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  MAX_DOC_BYTES, MAX_DOC_STROKES, MAX_STROKE_POINTS, TOMBSTONE_KEEP_MS, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
-  hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStroke, markKey, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
+  GLYPHS, GLYPH_NAME, MAX_DOC_BYTES, MAX_DOC_STROKES, MAX_STROKE_POINTS, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, markKey, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   placeStroke, staffOwnerId, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
 } from './markings.ts';
 
@@ -139,6 +139,59 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   calls.length = 0;
   drawStroke(ctx, 'hi', 'k', 11, [3, 3]);
   check(calls.join() === 'beginPath(0),arc(5),fill(0)' && ctx.globalAlpha < 1, 'a tap is a dot, and the highlighter is see-through');
+}
+
+// ── Stamps (#reader-stamps): eleven, each one entry in the page's strokes, merged as a stroke is ──
+{
+  check(same([...GLYPHS], ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up']) && GLYPHS.every(g => GLYPH_NAME[g]),
+    'the eleven stamps: six dynamics, three articulations, two bowings, each with a name');
+  const mf = makeStamp('mf', 'k', 100, 200, 1);
+  check(isStroke(mf) && mf.tool === 'st' && mf.g === 'mf' && mf.w === WIDTH.st && same(decodePts(mf.pts), [100, 200]) && strokeBytes('s1', mf) < 120,
+    'a stamp is one small entry: which one, one fixed size, its centre in PDF points');
+  for (const bad of [{ ...mf, g: 'sfz' }, { ...mf, g: undefined }, { ...mf, pts: encodePts([1, 1, 2, 2]) }]) {
+    check(!isStroke(bad), `not a stamp (skipped, never drawn wrong): ${JSON.stringify(bad)}`);
+  }
+  check(hitsStroke(mf, 105, 203, 0) && hitsStroke(mf, 100 + WIDTH.st, 200, WIDTH.st) && !hitsStroke(mf, 100 + WIDTH.st, 200, 0) && !hitsStroke(mf, 100, 200 + WIDTH.st, 0),
+    'a touch on a stamp finds it (to move or erase it), and one beside it does not');
+  const dot = makeStamp('stac', 'k', 100, 200, 1);
+  check(hitsStroke(dot, 104, 203, 0) && !hitsStroke(dot, 109, 200, 0) && hitsStroke(mf, 109, 200, 0), 'a sign takes less room than a dynamic, so one can sit close beside another');
+  // Place, move, erase, on one device.
+  const placed = applyPatch(undefined, { s1: mf });
+  const moved = applyPatch(placed, { s1: { pts: encodePts([300, 50]) } });
+  check(same(liveStrokes(moved).map(([, s]) => [s.g, ...decodePts(s.pts)]), [['mf', 300, 50]]) && (moved.s1 as Stroke).t === 1 && (moved.s1 as Stroke).color === 'k',
+    'a moved stamp keeps everything but its place');
+  check(liveStrokes(applyPatch(moved, { s1: { x: 9 } })).length === 0 && same(decodePts((applyPatch(moved, { s1: { x: 9 } }).s1 as Stroke).pts), [300, 50]),
+    'an erased stamp stays in the doc with a tombstone, where it was');
+  check(same(liveStrokes(applyPatch(moved, { s1: { pts: mf.pts } })).map(([, s]) => decodePts(s.pts)), [[100, 200]]), 'undo of a move puts it back');
+  // A move is written as one field, never the whole entry: nothing else of the stamp can be lost by it.
+  check(same(pageWrite({ s1: { pts: 'AAAAAA' } }, 'DEL'), { strokes: { s1: { pts: 'AAAAAA' } } }), 'a move writes only strokes.<id>.pts');
+  // Two devices of one player.
+  const a: StrokePatch = { s2: makeStamp('down', 'r', 10, 10, 2) }, b: StrokePatch = { s3: makeStroke('pen', 'k', [5, 5, 9, 9], 3) };
+  const ab = applyPatch(applyPatch(placed, a), b), ba = applyPatch(applyPatch(placed, b), a);
+  check(same(liveStrokes(ab), liveStrokes(ba)) && same(liveStrokes(ab).map(([id]) => id), ['s1', 's2', 's3']), 'one device stamps while another draws: both stay, in either order');
+  const moveA: StrokePatch = { s1: { pts: encodePts([400, 400]) } }, eraseB: StrokePatch = { s1: { x: 50 } };
+  const m1 = applyPatch(applyPatch(ab, moveA), eraseB), m2 = applyPatch(applyPatch(ab, eraseB), moveA);
+  check(same(m1, m2) && same(liveStrokes(m1).map(([id]) => id), ['s2', 's3']) && same(decodePts((m1.s1 as Stroke).pts), [400, 400]),
+    'one device moves a stamp while another erases it: it is erased, in either order, and undo brings it back where it was moved to');
+  const moveB: StrokePatch = { s1: { pts: encodePts([20, 30]) } };
+  check(same(decodePts((applyPatch(applyPatch(ab, moveA), moveB).s1 as Stroke).pts), [20, 30]) && liveStrokes(applyPatch(applyPatch(ab, moveA), moveB)).length === 3,
+    'two devices move the same stamp: the later write is where it is, and nothing else changes');
+  // Drawing: a dynamic is text, a sign is a path, an unknown stamp draws nothing.
+  const calls: string[] = [];
+  const ctx = new Proxy({} as Record<string, unknown>, {
+    get: (o, k: string) => (k in o ? o[k] : (...args: unknown[]) => { calls.push(`${k}(${k === 'fillText' ? args[0] : args.length})`); }),
+    set: (o, k: string, v) => { o[k] = v; return true; },
+  }) as unknown as Parameters<typeof drawStroke>[0];
+  drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60], 'ff');
+  check(calls.join() === 'beginPath(0),fillText(ff)' && /^italic bold 18px /.test(String(ctx.font)) && ctx.textAlign === 'center' && ctx.globalAlpha === 1, 'a dynamic is drawn as bold italic letters, centred');
+  for (const g of GLYPHS.slice(6)) {
+    calls.length = 0;
+    drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60], g);
+    check(calls.length > 2 && !calls.some(c => c.startsWith('fillText')) && calls.some(c => c === 'stroke(0)' || c === 'fill(0)'), `${GLYPH_NAME[g]} is a drawn sign, not a letter`);
+  }
+  calls.length = 0;
+  drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60]);
+  check(calls.length === 0, 'a stamp with no glyph draws nothing');
 }
 
 // ── The file loads in plain Node: no imports ──

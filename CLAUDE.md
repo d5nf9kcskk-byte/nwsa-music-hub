@@ -1646,7 +1646,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   a framed page and a large Done; Done, a pedal press, a page arrow or
   closing ends it), on a device with no Pencil or with "Write with a
   finger" on; a
-  second finger then drops the stroke and moves the page. Strokes are
+  second finger then drops the stroke and moves the page. STAMPS
+  (#reader-stamps: eleven fixed ones, `GLYPHS`) are entries in the same
+  `strokes` map (`tool: 'st'`, `g`, ONE point): never a second collection or
+  field, never rename a glyph id (it is stored), and a move writes only
+  `strokes.<id>.pts`. Strokes are
   vectors in PDF points of the page as shown at scale 1, top-left origin,
   0.1pt, thinned: `member/markings.ts` (pure, imports nothing, and RUNS
   NOTHING at import, because the shared `RepertoireManager.tsx` imports it

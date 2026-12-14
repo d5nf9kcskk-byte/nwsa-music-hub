@@ -14,15 +14,25 @@
  * in plain Node. Pinned by markings.selfcheck.ts.
  */
 
-export type Tool = 'pen' | 'hi';
+/** `st`: a stamp (#reader-stamps), stored and merged exactly as a stroke is. */
+export type Tool = 'pen' | 'hi' | 'st';
 export type Color = 'k' | 'r' | 'b';
+/** The eleven stamps: six dynamics, three articulations, two bowings. The ids are stored: never rename one. */
+export const GLYPHS = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up'] as const;
+export type Glyph = typeof GLYPHS[number];
+export const GLYPH_NAME: Record<Glyph, string> = {
+  pp: 'Pianissimo', p: 'Piano', mp: 'Mezzo piano', mf: 'Mezzo forte', f: 'Forte', ff: 'Fortissimo',
+  acc: 'Accent', stac: 'Staccato', ten: 'Tenuto', down: 'Down-bow', up: 'Up-bow',
+};
 export interface Stroke {
   tool: Tool;
   color: Color;
-  /** Width in PDF points. */
+  /** Width in PDF points. A stamp's size: the height of its letters. */
   w: number;
-  /** The points (encodePts). */
+  /** The points (encodePts). A stamp has one: its centre. */
   pts: string;
+  /** A stamp only: which one. */
+  g?: Glyph;
   /** Made at, ms. Strokes draw in this order. */
   t: number;
   /** Erased at, ms: the tombstone. Absent on a live stroke. */
@@ -30,7 +40,7 @@ export interface Stroke {
 }
 
 /** Tunable by feel (Grant's Pencil test): widths in PDF points, ink colours. */
-export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11 };
+export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18 };
 export const INK: Record<Color, string> = { k: '#111111', r: '#d11a2a', b: '#1d4ed8' };
 /** The highlighter's three: the ink canvas multiplies over the page, so notes show through. */
 export const HILITE: Record<Color, string> = { k: '#facc15', r: '#fb7185', b: '#38bdf8' };
@@ -108,6 +118,10 @@ export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: n
   return { tool, color, w: WIDTH[tool], pts: encodePts(out), t };
 }
 
+/** A stamp, ready to store: one fixed size, its centre at (x, y) in PDF points. */
+export const makeStamp = (g: Glyph, color: Color, x: number, y: number, t: number): Stroke =>
+  ({ tool: 'st', g, color, w: WIDTH.st, pts: encodePts([x, y]), t });
+
 /** Letters and digits only: it is a Firestore field name. */
 export const newStrokeId = (now = Date.now()) => now.toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, '0');
 
@@ -115,10 +129,12 @@ export const newStrokeId = (now = Date.now()) => now.toString(36) + Math.random(
 export function isStroke(v: unknown): v is Stroke {
   const s = v as Stroke | null;
   return !!s && typeof s === 'object'
-    && (s.tool === 'pen' || s.tool === 'hi')
+    && (s.tool === 'pen' || s.tool === 'hi' || s.tool === 'st')
     && (s.color === 'k' || s.color === 'r' || s.color === 'b')
     && typeof s.w === 'number' && s.w > 0 && s.w <= 40
     && typeof s.pts === 'string' && s.pts.length >= 6 && s.pts.length % 6 === 0 && /^[A-Za-z0-9_-]+$/.test(s.pts)
+    // A stamp is one point and one of the eleven; one this build does not know is skipped, never drawn wrong.
+    && (s.tool !== 'st' || (s.pts.length === 6 && (GLYPHS as readonly unknown[]).includes(s.g)))
     && typeof s.t === 'number'
     && (s.x === undefined || typeof s.x === 'number');
 }
@@ -135,6 +151,11 @@ export function liveStrokes(...maps: (StrokeMap | undefined)[]): [string, Stroke
 /** Does a touch at (x, y), `r` points wide, land on this stroke? */
 export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean {
   const xy = decodePts(s.pts);
+  // A stamp: the box its glyph sits in. A dynamic (the first six) is wider than tall; a sign is small.
+  if (s.tool === 'st') {
+    const sign = (GLYPHS as readonly unknown[]).indexOf(s.g) >= 6;
+    return Math.abs(x - xy[0]) <= r + s.w * (sign ? 0.35 : 0.6) && Math.abs(y - xy[1]) <= r + s.w * (sign ? 0.35 : 0.45);
+  }
   const reach = r + s.w / 2;
   if (xy.length === 2) return Math.hypot(x - xy[0], y - xy[1]) <= reach;
   for (let i = 2; i < xy.length; i += 2) if (segDist(x, y, xy[i - 2], xy[i - 1], xy[i], xy[i + 1]) <= reach) return true;
@@ -144,9 +165,10 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
 // ── Writes ──
 /**
  * What one write changes in a page doc's `strokes`: a whole stroke (new),
- * `{ x: <ms> }` (erase), `{ x: null }` (bring back), or `null` (drop the entry).
+ * `{ x: <ms> }` (erase), `{ x: null }` (bring back), `{ pts }` (a stamp moved),
+ * or `null` (drop the entry).
  */
-export type StrokePatch = Record<string, Stroke | { x: number | null } | null>;
+export type StrokePatch = Record<string, Stroke | { x: number | null } | { pts: string } | null>;
 
 /**
  * The ONE shape a write takes, sent with `{ merge: true }`: `del` is
@@ -259,11 +281,68 @@ export const pageDocId = (page: number, spill: Spill = '') => `${page}${spill}`;
 
 // ── Drawing ──
 /** The slice of a canvas context a stroke needs (a real one, or the selfcheck's). */
-type Pen = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'stroke' | 'arc' | 'fill'
-  | 'lineWidth' | 'lineCap' | 'lineJoin' | 'strokeStyle' | 'fillStyle' | 'globalAlpha'>;
+type Pen = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'stroke' | 'arc' | 'fill' | 'fillText'
+  | 'lineWidth' | 'lineCap' | 'lineJoin' | 'strokeStyle' | 'fillStyle' | 'globalAlpha' | 'font' | 'textAlign' | 'textBaseline'>;
 
-/** Draw one stroke. The context is already scaled so one unit is one PDF point. */
-export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: readonly number[]): void {
+/**
+ * Draw one stamp, `size` high, centred on (x, y). The five signs are drawn
+ * here; nothing is copied from a font or another app.
+ * ponytail: the dynamics are the device's own bold italic serif, so their
+ * shape varies a little from device to device. An engraved look needs a
+ * bundled SMuFL font (Bravura is under the SIL Open Font License).
+ */
+export function drawGlyph(ctx: Pen, g: Glyph, x: number, y: number, size: number, paint: string): void {
+  const u = size / 16;
+  ctx.globalAlpha = 1;
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
+  ctx.strokeStyle = ctx.fillStyle = paint;
+  ctx.lineWidth = 1.2 * u;
+  ctx.beginPath();
+  if (g === 'stac') {
+    ctx.arc(x, y, 1.6 * u, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (g === 'ten') {
+    ctx.lineWidth = 1.4 * u;
+    ctx.moveTo(x - 4.5 * u, y);
+    ctx.lineTo(x + 4.5 * u, y);
+    ctx.stroke();
+  } else if (g === 'acc') {
+    ctx.moveTo(x - 5 * u, y - 3.2 * u);
+    ctx.lineTo(x + 5 * u, y);
+    ctx.lineTo(x - 5 * u, y + 3.2 * u);
+    ctx.stroke();
+  } else if (g === 'up') {
+    ctx.moveTo(x - 3.4 * u, y - 5 * u);
+    ctx.lineTo(x, y + 5 * u);
+    ctx.lineTo(x + 3.4 * u, y - 5 * u);
+    ctx.stroke();
+  } else if (g === 'down') {
+    // Two thin legs under a heavy bar.
+    ctx.moveTo(x - 4 * u, y + 5 * u);
+    ctx.lineTo(x - 4 * u, y - 4 * u);
+    ctx.moveTo(x + 4 * u, y + 5 * u);
+    ctx.lineTo(x + 4 * u, y - 4 * u);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.lineWidth = 3 * u;
+    ctx.moveTo(x - 4.6 * u, y - 3.5 * u);
+    ctx.lineTo(x + 4.6 * u, y - 3.5 * u);
+    ctx.stroke();
+  } else {
+    ctx.font = `italic bold ${size}px "Times New Roman", Times, Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(g, x, y);
+  }
+}
+
+/** Draw one stroke, or one stamp (`g`). The context is already scaled so one unit is one PDF point. */
+export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: readonly number[], g?: Glyph): void {
+  if (tool === 'st') {
+    if (g) drawGlyph(ctx, g, xy[0], xy[1], w, INK[color]);
+    return;
+  }
   const paint = tool === 'hi' ? HILITE[color] : INK[color];
   ctx.globalAlpha = tool === 'hi' ? HILITE_ALPHA : 1;
   ctx.lineCap = ctx.lineJoin = 'round';
