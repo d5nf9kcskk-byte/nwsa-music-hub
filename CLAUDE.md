@@ -1635,13 +1635,17 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   **A player's own marks on a part** (#reader-markings, Dec 2026; spec in
   `docs/reader-markings.md`). The reader takes `marks` (`ReaderMarks`: owner
   id + which part each reader page is); without it the reader is view-only,
-  as before. There is NO marking mode to leave and nothing to save: the
-  tools (one row in the FOOTER, so showing them moves nothing: pen,
-  highlighter, eraser, undo, redo, three colours, page arrows the Pencil can
-  tap) put themselves away `DRAW_IDLE_MS` after the last mark or tool press.
-  An Apple Pencil always writes and a finger turns; a finger writes only
-  with the tools up (the pencil button) on a device that has never seen a
-  Pencil (`hub.partReader.pencil`), or with "Write with a finger" on; a
+  as before. Nothing to save, and NO TIMER anywhere in it: the tool strip
+  (one row in the FOOTER: pen, highlighter, eraser, redo, three colours,
+  page arrows the Pencil can tap) stays until Done; the tool in hand and
+  Undo are always in the header. An Apple Pencil always writes and opens
+  nothing. Where a Pencil is used (`hub.partReader.pencil`) a finger turns
+  only on a CLEAN TAP, decided on the lift (`TAP_MS`, `MOVED_PX`, `PALM_MS`,
+  `SWIPE_MS`: a web page gets no palm rejection; the values are for the
+  iPad test). A finger writes only in the explicit finger mode (`fingerMode`:
+  a framed page and a large Done; Done, a pedal press, a page arrow or
+  closing ends it), on a device with no Pencil or with "Write with a
+  finger" on; a
   second finger then drops the stroke and moves the page. Strokes are
   vectors in PDF points of the page as shown at scale 1, top-left origin,
   0.1pt, thinned: `member/markings.ts` (pure, imports nothing, and RUNS

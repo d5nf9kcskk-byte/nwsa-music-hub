@@ -564,6 +564,8 @@
    page's own size, so they stretch with it in a pinch. Multiplied over the
    page, so the highlighter never hides a note. The page under them takes
    every pointer. */
+/* A finger is drawing (an explicit mode): the page area wears a frame until Done. */
+.dir-part-reader[data-finger] .dir-part-reader-area { box-shadow: inset 0 0 0 4px var(--dir-primary); }
 .dir-part-reader-page > .dir-part-reader-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: multiply; }
 .dir-part-reader-note > button { min-height: 32px; margin: 2px 0 2px 4px; padding: 0 12px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .dir-part-reader-failed { margin: auto; padding: 16px; max-width: 420px; text-align: center; }
