@@ -921,6 +921,13 @@ runs:
       run: node scripts/ingest-bottega-set.mjs --selfcheck
       shell: bash
 
+    # A part's size budget (#part-budget): a heavy scan (bytes a page, or the
+    # largest picture's pixels) is flagged at ingest and at Replace, and is
+    # posted as it is. Pinned on PDFs made in the check.
+    - name: Check the size budget that flags a heavy scanned part
+      run: node --experimental-strip-types src/director/personnel/partBudget.selfcheck.ts
+      shell: bash
+
     # Its partner, scripts/member-parts.mjs: clear takes off only the posted
     # set (never the next one going up), change goes only from the value it
     # read, tacet never lands on a card with parts, check compares bytes.

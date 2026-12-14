@@ -2298,6 +2298,14 @@ link itself is steps 3 and 4 below; step 5 is not built.
   `part__<hash>`) while it saves the file and sets the card's `sha256`, on
   `capped` instances. `ReplacePart` and `SavedVenues` are lazy and null on the
   school build. Storage keeps no client writes under `members/parts/`.
+- **A heavy scanned part is flagged, never changed** (#part-budget,
+  `personnel/partBudget.ts`): over 500 KB a page, or a largest picture over
+  12 megapixels, `ingest-bottega-set.mjs` prints `HEAVY, posted as it is` and
+  `ReplacePart` says so after it replaces. Do not make it refuse (the 9 MB
+  limit already does that) and do not downsample: a part's `sha256` is what
+  saved copies and marks are matched to. The module imports nothing at load
+  (pdf-lib comes in when a part is measured). Pinned in
+  `partBudget.selfcheck.ts`.
 - **Personnel on a phone**: below 600px the tools, tiles and sheet link fold
   behind one Tools button (a sheet with a sync problem stays shown), and the
   filters scroll in one row. Section cards, rows, the player card body and the

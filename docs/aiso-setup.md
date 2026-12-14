@@ -210,6 +210,18 @@ part's label; a new label is a new part to the player page and to
 Newzik in line: it uploads missing parts, replaces any whose file changed,
 and reads every file back.
 
+**Heavy scans are flagged, not changed** (#part-budget). A scanned part that
+is big turns slowly and can close the Hub on a phone or tablet on stage. The
+ingest command (dry run and real) prints `HEAVY, posted as it is` for each
+part over the budget, and "(replace)" beside a posted part says the same
+after it replaces it. The budget is 500 KB a page, and 12 megapixels for
+the largest page picture (a Letter or A4 page at 300 dpi is under 9). The
+part is still posted exactly as it is: the Hub never shrinks or re-encodes a
+part, because the file's `sha256` is what players' saved copies and marks
+are matched to. To fix one, scan it again at 300 dpi in black and white (or
+export it smaller) and post that. The 9 MB limit above is separate: over it
+a part is refused.
+
 ## After a concert: the cleanup
 
 **AISO after-concert cleanup** (Actions tab) deletes the player data the Hub
