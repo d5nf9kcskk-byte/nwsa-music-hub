@@ -261,6 +261,25 @@ export async function audioRemove(db: Firestore, bucket: LibraryBucket, caller: 
   return { status: 200 };
 }
 
+/**
+ * Every library, on a clock (librarySweep, personnelIndex.ts): an upload its
+ * owner never checks in does not wait for that owner's next import. The
+ * owners are those with a record, and those with only bytes.
+ */
+export async function sweepAll(db: Firestore, bucket: LibraryBucket, now = Date.now()): Promise<number> {
+  const root = libraryPath('', '').slice(0, -1);
+  const [objects] = await bucket.getFiles({ prefix: root });
+  const owners = new Set((await db.collection('library').listDocuments()).map(d => d.id));
+  for (const o of objects) owners.add(o.name.slice(root.length).split('/')[0]);
+  owners.delete('');
+  // ponytail: one owner after another, and one listing of every object; fan out by owner if a run nears its timeout.
+  // One library that fails does not stop the rest; the run still fails, so the log says so.
+  let failed: unknown;
+  for (const owner of owners) await sweep(db, bucket, owner, now).catch(err => { failed ??= err; });
+  if (failed) throw failed;
+  return owners.size;
+}
+
 /** Step 1 of an import: may this member add a PDF of this size? Yes: a ticket the Storage rule will read. */
 export async function begin(
   db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, body: { size?: unknown; title?: unknown; composer?: unknown; tags?: unknown; hire?: unknown }, now = Date.now(),

@@ -19,6 +19,8 @@
  *   memberLibrary   a member's own PDFs (#reader-library, memberLibrary.ts):
  *                   the quota, the check of what was uploaded, delete, and
  *                   a piece sent to a colleague.
+ *   librarySweep    every hour: uploads never checked in, and bytes with no
+ *                   record, are removed from every library (sweepAll).
  *   memberContractAccept  a player accepts their own Sent contract
  *                   (memberContractAccept.ts, #contract-accept).
  *   replacePart     an Owner or Admin replaces a posted part's PDF and its
@@ -71,7 +73,7 @@ import { MAX_PART_BYTES, grantSectionWriter, principalRows, servePart } from './
 import {
   accept as libraryAccept, begin as libraryBegin, commit as libraryCommit, decline as libraryDecline, remove as libraryRemove, send as librarySend,
   audioBegin, audioCommit, audioRemove,
-  libraryStaff, rosterName, type LibraryBucket, type LibraryCaller,
+  libraryStaff, rosterName, sweepAll, type LibraryBucket, type LibraryCaller,
 } from './memberLibrary.ts';
 import { SEND_FLOOR_MS, libraryOp } from '../../src/shared/library.ts';
 import { acceptContract } from './memberContractAccept.ts';
@@ -480,6 +482,20 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
   const name = staff.director?.name;
   return { owner: `staff:${claims.uid}`, uid: claims.uid, name: typeof name === 'string' && name ? name.slice(0, 100) : 'The office' };
 }
+
+/**
+ * Every hour (#reader-library, sweepAll in memberLibrary.ts): an upload its
+ * owner never checked in is removed a minute after its ten-minute ticket
+ * ran out at the earliest, and about seventy minutes after the upload at
+ * the latest, whether or not that owner ever comes back. Until this ran on
+ * a clock, such bytes waited for their owner's next import. The minute is
+ * for a check-in that lands as the ticket ends, on another machine's clock.
+ * One at a time; a run that fails is tried next hour.
+ */
+export const librarySweep = runWith({ maxInstances: 1, timeoutSeconds: 300 }).pubsub.schedule('every 60 minutes').onRun(async () => {
+  if (!(ORG.features as { personnel?: boolean }).personnel) return;
+  await sweepAll(getFirestore(), getStorage().bucket() as unknown as LibraryBucket, Date.now() - 60_000);
+});
 
 /**
  * A signed-in member's own library (#reader-library, memberLibrary.ts;
