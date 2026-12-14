@@ -1652,11 +1652,16 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   with `setDoc(..., { merge: true })` so two devices merge by stroke id.
   Never send an empty `strokes` map (a merge would replace the whole map),
   never `deleteDoc`: erasing sets `x` (a tombstone), undo removes it. A page
-  doc is capped (600 kB, 2,500 strokes) and spills to `<page>b`. `ownerId` is
+  doc is capped (600 kB, 1,000 strokes: Firestore's per-document INDEX
+  limit, 40,000 entries and 8 MiB, not the 1 MiB) and spills to `<page>b`;
+  `strokes` is exempt from indexing in AISO's project
+  (`firestore.aiso.indexes.json`, deployed last in `deploy-rules.yml`) and
+  every new orchestra's project needs the same. A page doc also carries
+  `path` and `part` (which piece and part, in words). `ownerId` is
   the `personnelId`, or `staff:<uid>` for staff marking a posted part in
   Repertoire. Rules are AISO ONLY, added by `scripts/gate-rules.mjs`
   substitution 10 (nothing in `firestore.rules`): owner-only read and write,
-  no delete, key allowlist, 3,000 strokes; the staff space is for Owner,
+  no delete, key allowlist, 1,500 strokes; the staff space is for Owner,
   Admin, Personnel and Librarian, and a roster id starting `staff:` owns
   nothing. `markOwner` reads the roles ONCE: a chain of `hasRole()` calls
   ran past the 1000-expression limit of one request. Proven by `scripts/markings.emulator-check.mjs` (rules-checks.yml).

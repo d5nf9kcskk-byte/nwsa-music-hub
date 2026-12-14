@@ -28,6 +28,7 @@ on:
       - '.firebaserc'
       - 'firebase.aiso.json'
       - 'firestore.aiso.rules'
+      - 'firestore.aiso.indexes.json'
       - 'storage.aiso.rules'
       - '.github/workflows/deploy-rules.yml'
 
@@ -227,6 +228,23 @@ jobs:
           npx --yes firebase-tools@13.35.1 deploy \
             --config firebase.aiso.json \
             --only storage \
+            --project aisymphony-hub \
+            --non-interactive
+
+      # Marks on parts (#reader-markings): the `strokes` map of a page of marks
+      # is never queried, and indexing it spends Firestore's per-document
+      # index budget (40,000 entries, 8 MiB) on a heavily marked page until
+      # the page stops saving. Last, so a failure here (the deploy account
+      # needs the Cloud Datastore Index Admin role) cannot take the rules
+      # with it. Without --force nothing already in the project is removed.
+      - name: Deploy Firestore index exemptions (AISO)
+        if: steps.aiso_key.outputs.configured == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/aiso-sa.json
+        run: |
+          npx --yes firebase-tools@13.35.1 deploy \
+            --config firebase.aiso.json \
+            --only firestore:indexes \
             --project aisymphony-hub \
             --non-interactive
 

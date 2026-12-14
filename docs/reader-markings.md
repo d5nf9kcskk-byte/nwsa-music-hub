@@ -76,9 +76,25 @@ offline there are lost if the app is closed before the signal returns.
 
 ## Size
 
-A page doc takes at most 600,000 bytes of strokes and 2,500 strokes (Firestore
-allows 1 MiB a doc; the rules allow 3,000 strokes). Past either, new strokes go
+A page doc takes at most 600,000 bytes of strokes and 1,000 strokes (Firestore
+allows 1 MiB a doc; the rules allow 1,500 strokes). Past either, new strokes go
 to the page's second doc. With both full, the reader says the page is full.
+
+Firestore has a second limit, on a document's index entries: 40,000 of them
+and 8 MiB in all. A stroke's points are one packed string, not an array, so a
+stroke costs about 14 entries, not hundreds; even so the 8 MiB runs out near
+2,000 strokes on a page. Two guards (2026-12-13): the `strokes` field is
+exempt from indexing in AISO's project (`firestore.aiso.indexes.json`,
+deployed by `deploy-rules.yml`; nothing ever queries it), and the 1,000-stroke
+cap keeps a page doc inside the limit in a project that has no exemption.
+Each new orchestra's project needs the same exemption.
+
+An erased stroke is kept 30 days before a full page may drop it.
+
+A page doc also says which piece and part it is on, in words: `path` (the
+part's Storage path, which holds the piece id) and `part` (its label). The
+doc's address is only a hash of the path, so these are what let marks be
+matched again when a file is replaced under another name.
 
 ## Rules
 
@@ -99,7 +115,7 @@ refuses the path through its catch-all.
 - An owner can write as many pages as they like in their own space (each at
   most 1 MiB, Firestore's own limit). The rules do not count pages.
 - A page doc holds exactly `sha256` (a string of at most 64 characters) and
-  `strokes` (a map of at most 3,000 entries). `partKey` is 40 hex characters;
+  `strokes` (a map of at most 1,500 entries), and optionally `path` and `part` (short strings). `partKey` is 40 hex characters;
   `pageId` is a number from 1 to 9999, with an optional `b`.
 - No client delete.
 - The rules do not check each stroke's shape (rules cannot loop a map). Only
