@@ -2445,6 +2445,11 @@ service cloud.firestore {
     // (rules cannot loop a map). Erasing is a tombstone on the stroke, so no
     // client deletes a doc: scripts/aiso-after-concert.mjs does, when the
     // player's roster row goes.
+    // The reader add-on is open for writing (#reader-addon): false for an
+    // org whose features.reader is "read-only". Every reader write starts with it.
+    function readerOpen() {
+      return true;
+    }
     function markOwner(owner) {
       // The cheap tests first, and the roles read once: a chain of hasRole()
       // calls here ran past the 1000-expression limit of one request.
@@ -2465,7 +2470,7 @@ service cloud.firestore {
     }
     match /markings/{owner}/parts/{part}/pages/{page} {
       allow read: if markOwner(owner);
-      allow create, update: if markOwner(owner)
+      allow create, update: if readerOpen() && markOwner(owner)
         && part.matches('^[0-9a-f]{40}$')
         && page.matches('^[1-9][0-9]{0,3}b?$')
         && markPageOk();
@@ -2476,7 +2481,7 @@ service cloud.firestore {
     // the reader parses what it finds (rules cannot loop a map).
     match /markings/{owner}/parts/{part} {
       allow read: if markOwner(owner);
-      allow create, update: if markOwner(owner)
+      allow create, update: if readerOpen() && markOwner(owner)
         && part.matches('^[0-9a-f]{40}$')
         && request.resource.data.keys().hasOnly(['path', 'prefs'])
         && request.resource.data.prefs is map && request.resource.data.prefs.size() <= 20
@@ -2543,14 +2548,14 @@ service cloud.firestore {
       allow read, write: if false;
       match /pages/{id} {
         allow read: if signedIn() && (!isMemberEntry(myDirectorDoc()) || memberGoogleTied(myDirectorDoc()));
-        allow create, update: if part.matches('^[0-9a-f]{40}$')
+        allow create, update: if readerOpen() && part.matches('^[0-9a-f]{40}$')
           && layerPageOk(id)
           && layerWriter(part, request.resource.data);
         // No writer takes a page back (a Send of an empty page clears it). Staff
         // who write the Orchestra layer may remove any page of marks: the way
         // out when a writer has filled a part with junk. Never a log (page 0):
         // it carries the name the server wrote, and its size is held above.
-        allow delete: if layerStaff() && resource.data.page > 0;
+        allow delete: if readerOpen() && layerStaff() && resource.data.page > 0;
       }
     }
 

@@ -24,12 +24,14 @@ import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
 
 declare const __ORG_PERSONNEL__: boolean;
+declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 // Replace a posted part (#part-replace): personnel builds only, loaded when shown.
 const ReplacePart = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/ReplacePart').then(m => ({ default: m.ReplacePart }))) : null;
 // A posted part opens in the players' own reader (#parts-reader), never a new
 // tab: a Home Screen app can lose its way back from one. Its look comes with it.
+// With the reader add-on off (#reader-addon) the part is handed over as a file instead (PartFile).
 const loadReader = __ORG_PERSONNEL__
-  ? () => Promise.all([import('../member/PartReader'), import('../member/member.css')]).then(([m]) => m)
+  ? () => Promise.all([__ORG_READER__ !== 'off' ? import('../member/PartReader') : import('../member/PartFile'), import('../member/member.css')]).then(([m]) => m)
   : null;
 const PartReader = loadReader ? lazy(loadReader) : null;
 

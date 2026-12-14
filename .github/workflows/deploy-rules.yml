@@ -29,6 +29,8 @@ on:
       - 'firebase.aiso.json'
       - 'firestore.aiso.rules'
       - 'firestore.aiso.indexes.json'
+      # The reader add-on's state (#reader-addon) changes the generated rules.
+      - 'config/orgs/aiso.json'
       - 'storage.aiso.rules'
       - '.github/workflows/deploy-rules.yml'
 

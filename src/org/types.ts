@@ -318,6 +318,15 @@ export interface OrgConfig {
      */
     personnel: boolean;
     /**
+     * The reader add-on (#reader-addon, docs/reader-addon.md): marks, shared
+     * layers and the part reader on the player page. "on"; "read-only" (a
+     * lapsed orchestra: parts and kept marks show, nothing new is written,
+     * in the app and in the generated rules); "off" or missing: no reader
+     * code ships, and a part is handed over as a file. Needs `personnel`.
+     * The bundle reads it only as the bare `__ORG_READER__` define.
+     */
+    reader?: 'on' | 'read-only' | 'off';
+    /**
      * The Spanish banner drafter (#banner-drafter): a "Spanish" box and a
      * "Draft Spanish" button under the change note in the Event form and in
      * Change a Day's review sheet. The draft comes from the

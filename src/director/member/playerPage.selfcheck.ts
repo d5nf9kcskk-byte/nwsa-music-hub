@@ -605,7 +605,8 @@ console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${b
 
 // The parts reader opens hidden under its melt, where its own focus() cannot
 // land: its close button is the one the dissolve focuses once it shows.
-const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
+// The reader, with its Save and Print helpers (partHandOver.ts, shared with PartFile.tsx: #reader-addon).
+const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8') + readFileSync(new URL('./partHandOver.ts', import.meta.url), 'utf8');
 check(/<button ref=\{closeRef\} data-autofocus /.test(reader),
   'the reader\'s close button carries data-autofocus (focus lands once the reader shows)');
 // A dialog: Back and Escape close it, Tab stays in it, focus returns; Close
@@ -699,7 +700,7 @@ check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /aria-press
   'score view is the player\'s switch for the part, only on a wide area; a pointer marks the page it is on, and each page\'s marks are drawn in its own columns');
 // Marks (#reader-markings): the Pencil writes and a finger turns; with no
 // Pencil a finger writes in draw mode; the hand holding the Pencil is ignored.
-check(/if \(marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && !\(e\.pointerType === 'touch' && !e\.isPrimary\)\) \{/.test(reader)
+check(/if \(WRITES && marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && !\(e\.pointerType === 'touch' && !e\.isPrimary\)\) \{/.test(reader)
   && !/if \(pen && !draw[^\n]*setDraw\(true\);/.test(reader)
   && /if \(e\.pointerType === 'touch' && \(\(was\?\.kind === 'ink' && !was\.touch\) \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader),
   'an Apple Pencil always writes, and opens nothing; a finger writes only in draw mode on a device with no Pencil; a palm beside the Pencil does nothing');
@@ -790,7 +791,7 @@ check(/if \(e\.repeat \|\| \(by === lastPedal\.current\.by && e\.timeStamp - las
   && /\['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'\]\.includes\(e\.key\) \? 1 : \['ArrowLeft', 'ArrowUp', 'PageUp'\]\.includes\(e\.key\) \? -1 : 0;/.test(reader),
   'in concert mode one pedal press is one page: a repeat and a second press the same way inside 150 ms do nothing, and the other way is never held back');
 check(/if \(concert && e\.pointerType === 'touch' && !e\.isPrimary\) return;/.test(reader)
-  && /if \(marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && /.test(reader)
+  && /if \(WRITES && marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && /.test(reader)
   && /concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\)/.test(reader) && /\{doc && !zoomed && !draw && !concert && <>/.test(reader)
   && /: g\.moved && !concert\) return;/.test(reader),
   'in concert mode the Pencil still writes, no finger writes or pinches, and a tap anywhere turns: a wide strip on the left goes back, the rest goes on');
@@ -812,11 +813,11 @@ check(/const \[page, setPage\] = useState\(startPage\);\s*const sayPage = useEff
   'what is open, whose marks, and each page turned to are noted on the device; closing the reader drops the note (the Musician view touches none)');
 check(/const was = openPlace\(uid\);\s*if \(!was\) return;\s*forgetOpen\(\);\s*const back = \{ page: was\.page, owner: was\.owner \};/.test(app)
   && /if \(was\.what\.kind === 'part'\) void openPart\(\{ path: was\.what\.path, label: was\.what\.label \}, was\.what\.pieceTitle, 'top', undefined, back\);\s*else void openBook\(was\.what\.call, was\.what\.entries, 'top', undefined, was\.what\.kind, back\);/.test(app)
-  && /if \(!uid \|\| preview \|\| resumed\.current\) return;\s*resumed\.current = true;\s*resume\(\);\s*\}, \[uid, preview\]\);/.test(app)
+  && /if \(!READS \|\| !uid \|\| preview \|\| resumed\.current\) return;\s*resumed\.current = true;\s*resume\(\);\s*\}, \[uid, preview\]\);/.test(app)
   && app.split('openPlace(').length === 2,
   'a launch that finds the note opens the same part or book at the same page, once, at once: it waits for nothing from the Hub (no internet in the hall; a call past its listed end), and a part that will not open is not tried again');
 check(/const owner = marksOwner \|\| \(preview \? '' : back\?\.owner \?\? ''\);/.test(app) && app.split("const owner = marksOwner || (preview ? '' : back?.owner ?? '');").length === 3
-  && /const marks = owner \? \{ ownerId: owner, parts: bookSpans\(inBook\) \} : undefined;/.test(app) && /\(owner \? \{ ownerId: owner, parts: wholePart\(part\.path, sha256/.test(app),
+  && /const marks = READS && owner \? \{ ownerId: owner, parts: bookSpans\(inBook\) \} : undefined;/.test(app) && /\(READS && owner \? \{ ownerId: owner, parts: wholePart\(part\.path, sha256/.test(app),
   'a part opened again before the Hub has answered still shows the player\'s marks: the note says whose they are');
 check(/const show = \(gen: number, r: Reading\) => \{ if \(gen === openGen\.current\) setReading\(r\); \};/.test(app)
   && app.split('const gen = ++openGen.current;').length === 3 && !/[^.\w]setReading\(\{/.test(app),
@@ -826,7 +827,7 @@ check(/const todo = missingOf\(parts, new Map\(\(await listCheckedParts\(uid\)\)
   && /try \{ bytes = await download\(p\.path, p\.label, p\.pieceTitle, false, \(\) => \{\}\); \} catch \(err\) \{\s*throw new Error\(err instanceof PartUnavailable \? `\$\{p\.pieceTitle\}, \$\{p\.label\}: \$\{err\.message\}` : downloadStopped\(todo\.length - done\), \{ cause: err \}\);/.test(app)
   && /await putPart\(uid, \{ path: p\.path, label: p\.label, pieceTitle: p\.pieceTitle, bytes \}\)\.catch\(\(\) => \{ throw new Error\(DOWNLOAD_NOT_KEPT\); \}\);/.test(app)
   && /const kept = await listCheckedParts\(uid\);\s*setSaved\(kept\);\s*setListed\(true\);\s*const unchecked = missingOf\(todo, new Map\(kept\.map\(k => \[k\.path, k\]\)\)\)\.length;\s*if \(unchecked\) setFetchNote\(\{ id, text: downloadUnchecked\(unchecked\) \}\);/.test(app)
-  && /if \(marksOwner\) void import\('\.\/markStore'\)\.then\(\(\{ primeMarks \}\) => Promise\.all\(parts\.map\(async p => primeMarks\(marksOwner, await markKey\(p\.path\)\)\)\)\)\.catch\(\(\) => \{\}\);/.test(app)
+  && /if \(READS && marksOwner\) void import\('\.\/markStore'\)\.then\(\(\{ primeMarks \}\) => Promise\.all\(parts\.map\(async p => primeMarks\(marksOwner, await markKey\(p\.path\)\)\)\)\)\.catch\(\(\) => \{\}\);/.test(app)
   && /finally \{\s*asked\.current = false;\s*setFetching\(null\);[^}]*setAheadRound\(n => n \+ 1\);/.test(app)
   && /\}, \[uid, preview, listed, wantedKey, aheadRound\]\);/.test(app),
   'the download fetches what is missing now (the stored parts read again first), one at a time, says which part was refused or how many are left, and ends on the checked list; the marks are read without holding it up; the quiet run then takes up the rest');
@@ -897,10 +898,16 @@ check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, 
   && !/caches\.open|cache\.put/.test(app),
   'parts the device lacks are fetched ahead, one at a time, into IndexedDB only, with the count on the page, never in the Musician view or with data saving on; a part says "On this device" only once its stored bytes hash to its sha256');
 const staffParts = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
-check(/const marksOwner = preview \? '' : personnelId;/.test(app) && /const openMarks = reading\?\.marks;/.test(app) && /marks=\{readerMarks\}/.test(app)
+check(/const marksOwner = preview \|\| !READS \? '' : personnelId;/.test(app) && /const openMarks = READS \? reading\?\.marks : undefined;/.test(app) && /marks=\{readerMarks\}/.test(app)
   && /parts: wholePart\(part\.path, sha256, /.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1 \}\)/.test(app)
   && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
   'a player\'s marks are kept under their own roster row, staff\'s under their own account, the Musician view keeps none, and a book names each page\'s part');
+// The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
+check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /const seat = WRITES \? marks\?\.layer : undefined;/.test(reader)
+  && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
+  && /\{!concert && WRITES && marks && ready && <>/.test(reader) && /\{WRITES && <button type="button" onClick=\{bookmarkHere\}>/.test(reader)
+  && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
+  'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
 // ── A marked copy (#reader-marked-pdf) ──
 check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\) if \(cv\) inRegion\(cv, g, ctx => drawMarks\(ctx, wo, m\)\);/.test(reader)
   && /paint: \(ctx, wo\) => drawMarks\(ctx, wo, m\) \}\);/.test(reader),
@@ -979,7 +986,7 @@ check((app.match(/setOpening\(''\);\n\s*setProgress\(undefined\);/g) ?? []).leng
 // The reader's own file failing to load (no signal, an update mid-way) shows
 // the reader's plain message, never the crash screen; Try again reloads,
 // since a failed load stays failed until the page does.
-check(/const PartReader = lazy\(\(\) => import\('\.\/PartReader'\)\.catch\(\(\) => \(\{ default: ReaderUnavailable \}\)\)\);/.test(app),
+check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : import\('\.\/PartFile'\)\)\.catch\(\(\) => \(\{ default: ReaderUnavailable \}\)\)\);/.test(app),
   'a failed load of the reader falls back to ReaderUnavailable');
 {
   const fallback = app.slice(app.indexOf('function ReaderUnavailable('), app.indexOf('const PartReader = lazy('));

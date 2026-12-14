@@ -29,6 +29,16 @@ if (ORG.hub2?.forEveryoneFrom) {
   if (today >= ORG.hub2.forEveryoneFrom) ORG.hub2.forEveryone = true;
 }
 const BASE = ORG.basePath;
+/**
+ * The reader add-on (#reader-addon, docs/reader-addon.md): `features.reader`
+ * is "on", "read-only" or "off"; missing is off. It lives on the player page,
+ * so it needs personnel. READER_BUILT: the reader's code ships (on or
+ * read-only); off ships none of it, nor pdf.js's worker and decoders.
+ */
+const READER = ORG.features.reader ?? 'off';
+if (!['on', 'read-only', 'off'].includes(READER)) throw new Error(`features.reader must be "on", "read-only" or "off", not ${JSON.stringify(READER)}`);
+if (READER !== 'off' && !ORG.features.personnel) throw new Error('features.reader needs features.personnel: the reader lives on the player page');
+const READER_BUILT = READER !== 'off';
 
 /**
  * Content-Security-Policy via <meta> — GitHub Pages can't send headers, so
@@ -42,7 +52,7 @@ const BASE = ORG.basePath;
 /** App Check's reCAPTCHA (Fraud Defense) script origins (see script-src below). */
 const RECAPTCHA = ['https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'];
 
-function cspPlugin(authDomain: string | undefined, functionsOrigin: string | undefined, personnel: boolean): Plugin {
+function cspPlugin(authDomain: string | undefined, functionsOrigin: string | undefined, personnel: boolean, reader: boolean): Plugin {
   return {
     name: 'nwsa-csp',
     apply: 'build',
@@ -143,8 +153,9 @@ function cspPlugin(authDomain: string | undefined, functionsOrigin: string | und
           // a worker from the app's own assets/ and nothing else: no blob:, no
           // data:. Named outright rather than left to fall back to script-src,
           // which would also let a worker load from Google's script hosts.
-          // School orgs: no directive, so their policy is byte-identical.
-          ...(personnel ? ["worker-src 'self'"] : []),
+          // School orgs: no directive, so their policy is byte-identical. A
+          // personnel org with the reader off (#reader-addon) ships no worker.
+          ...(reader ? ["worker-src 'self'"] : []),
           "object-src 'none'",
           "base-uri 'self'",
           "form-action 'self'",
@@ -400,7 +411,11 @@ export default defineConfig(({ mode }) => {
   define: {
     // `buildOnlyAssets` is the prune list's alone (see OrgConfig), so it is
     // left out here and adding a file to it changes no bundle.
-    __ORG_CONFIG__: JSON.stringify(ORG, (k, v) => (k === 'buildOnlyAssets' ? undefined : v)),
+    // `features.reader` too: the bundle reads it only as __ORG_READER__ below,
+    // so setting it in a config changes no bundle by itself.
+    __ORG_CONFIG__: JSON.stringify(ORG, function (this: unknown, k, v) {
+      return k === 'buildOnlyAssets' || (k === 'reader' && this === ORG.features) ? undefined : v;
+    }),
     // ORG.features.personnel again, as a BARE boolean literal: the bundler
     // does not constant-fold member reads off the __ORG_CONFIG__ object, so
     // gating the personnel chunk on `ORG.features.personnel` shipped the
@@ -416,6 +431,10 @@ export default defineConfig(({ mode }) => {
     // is false, and the school's bundle stays byte-identical.
     // ponytail: one flag stands for server functions until a second server feature needs its own
     __ORG_SERVER_FUNCTIONS__: JSON.stringify(ORG.features.googleConfirm),
+    // The reader add-on's state (#reader-addon), a BARE string literal for the
+    // same reason: `__ORG_READER__ === 'off'` folds, and the reader's chunks,
+    // marks and layers code fall out of a build that has it off.
+    __ORG_READER__: JSON.stringify(READER),
     // Build stamp shown in the director menu (#stale-client). MUST stay
     // deterministic: the deploy cron rebuilds the SAME commit every 4 hours
     // to refresh ICS feeds, and anything that varies between those rebuilds
@@ -426,7 +445,8 @@ export default defineConfig(({ mode }) => {
   plugins: [
     react(),
     orgStatics(),
-    ...(ORG.features.personnel ? [pdfjsWasm(), fontPreload()] : []),
+    ...(READER_BUILT ? [pdfjsWasm()] : []),
+    ...(ORG.features.personnel ? [fontPreload()] : []),
     VitePWA({
       // Prompt flow: the new SW installs and WAITS; src/pwa.ts shows the
       // refresh toast and only then posts SKIP_WAITING. (The old hand-rolled
@@ -441,7 +461,7 @@ export default defineConfig(({ mode }) => {
         // deploy, not just after re-visiting every surface.
         // Personnel orgs add the parts reader's pdf.js worker (emitted as .mjs)
         // and its decoders (.wasm, pdfjsWasm above).
-        globPatterns: [`**/*.{js,css,html,svg,png,ico,jpg,json,woff2${ORG.features.personnel ? ',mjs,wasm' : ''}}`],
+        globPatterns: [`**/*.{js,css,html,svg,png,ico,jpg,json,woff2${READER_BUILT ? ',mjs,wasm' : ''}}`],
         // dist/feeds/ is written AFTER vite build by generate-feeds.mjs and
         // regenerated every 4 hours; it must never enter the precache.
         // sw-cleanup.js is part of the SW itself (importScripts below) — the
@@ -476,7 +496,7 @@ export default defineConfig(({ mode }) => {
           // able to open a part they saved, and the first visit after install
           // is never controlled by the service worker, so a runtime cache
           // could miss it. Only the no-WebAssembly fallbacks stay out.
-          ...(ORG.features.personnel ? [`${PDFJS_WASM_DIR}/*.js`] : ['assets/pdf.worker.min-*']),
+          ...(READER_BUILT ? [`${PDFJS_WASM_DIR}/*.js`] : ['assets/pdf.worker.min-*']),
           ...(ORG.hub2?.forEveryone === true ? [] : ['assets/*.woff2']),
           // The look's latin-ext letters (ř, ł, ş, ő) load only on a page
           // that holds one, and are runtime-cached then: precaching them
@@ -512,7 +532,7 @@ export default defineConfig(({ mode }) => {
         // touches the SW: src/director/member/partStore.ts.)
       },
     }),
-    cspPlugin(authDomain, functionsOrigin, ORG.features.personnel),
+    cspPlugin(authDomain, functionsOrigin, ORG.features.personnel, READER_BUILT),
     swStamp(),
   ],
   };

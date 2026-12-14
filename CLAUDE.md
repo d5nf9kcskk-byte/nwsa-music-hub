@@ -1754,6 +1754,24 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   never the run's own.
   Pinned in
   `markings.selfcheck.ts` and `playerPage.selfcheck.ts`.
+- **The reader is a Fair Copy add-on** (#reader-addon, spec
+  `docs/reader-addon.md`). `features.reader` in the org config: `"on"`,
+  `"read-only"` or `"off"` (missing = off; needs `personnel`). The bundle
+  reads it ONLY as the bare define `__ORG_READER__` (Vite leaves `reader`
+  out of `__ORG_CONFIG__`, so the key alone changes no bundle; the shim
+  mirrors it). Off: `MemberApp` and the Library's posted parts load
+  `member/PartFile.tsx` (name, Save, Print) instead of `PartReader`, no
+  marks are built or primed, nothing reopens at launch, and `vite.config.ts`
+  ships no pdf.js worker, decoders or `worker-src` (`READER_BUILT`);
+  `csp.selfcheck.mjs` pins one of PartReader or PartFile on every personnel
+  dist. Read-only: `PartReader`'s `WRITES` is false (no Mark, Undo, Send,
+  Keep, Clear or bookmark change; view settings for the sitting only), the
+  `memberPart` grant answers no writer, and `gate-rules.mjs` writes
+  `readerOpen()` false, which every reader write rule starts with (a new
+  reader write rule must start with it too). `gate-rules.mjs --org <org>`
+  generates another personnel org's rules; `--reader <state> --out <dir>`
+  is for proofs only. Proven by `scripts/reader-addon.emulator-check.mjs`
+  (all three states). Save and Print helpers live in `member/partHandOver.ts`.
 - **The player page has a menu, panels with an edge, and frost** (Grant,
   2026-12-04: "really drab... a menu that shows up on the left... some
   frostiness... a little definition so that not all of the sections blur

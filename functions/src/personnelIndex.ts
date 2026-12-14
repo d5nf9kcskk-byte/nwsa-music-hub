@@ -432,6 +432,8 @@ export const memberPart = capped.onRequest(async (req, res) => {
     // layer (#reader-layers)? The answer is also what puts them on, or takes
     // them off, the part's writers list (grantSectionWriter).
     if (req.body?.grant === true) {
+      // The reader add-on read-only or off (#reader-addon): nobody is named a writer, and the rules refuse the write anyway.
+      if ((ORG.features as { reader?: string }).reader !== 'on') { res.status(200).json({ ok: true, writer: false }); return; }
       const grant = await grantSectionWriter(getFirestore(), personnelId, req.body?.path, orgClock(ORG.timezone));
       if (grant.status !== 200) { refuse(grant.status, grant.message); return; }
       res.status(200).json({ ok: true, writer: grant.writer });
