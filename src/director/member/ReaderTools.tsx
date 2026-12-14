@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Minus, Pause, Play, Plus, X } from 'lucide-react';
 import { A4_MAX, A4_MIN, BEATS_MAX, BPM_MAX, BPM_MIN, PACE_MAX, PACE_MIN, clampA4, clampBeats, clampBpm, clampPace, detectPitch, noteOf, tapTempo } from './practice';
 import ReaderErased, { type ErasedMark } from './ReaderErased';
+import ReaderTurns, { type TurnsWith } from './ReaderTurns';
 import './readerTools.css';
 
 /**
@@ -14,8 +15,8 @@ import './readerTools.css';
  * The metronome keeps going with its box shut (the player reads while it
  * clicks); the tuner holds the microphone only while its box is open.
  */
-export type ReaderTool = 'metro' | 'tuner' | 'auto' | 'erased';
-const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tuner', auto: 'Automatic turns', erased: 'Erased marks' };
+export type ReaderTool = 'metro' | 'tuner' | 'auto' | 'erased' | 'turns';
+const TOOL_NAME: Record<ReaderTool, string> = { metro: 'Metronome', tuner: 'Tuner', auto: 'Automatic turns', erased: 'Erased marks', turns: 'Turn together' };
 
 const METRO_KEY = 'hub.partReader.metro';
 const A4_KEY = 'hub.partReader.a4';
@@ -265,13 +266,17 @@ function Auto({ auto }: { auto: AutoTurns }) {
   );
 }
 
-export default function ReaderTools({ tool, auto, erased, onBring, onRunning, onClose }: {
+export default function ReaderTools({ tool, auto, erased, onBring, concert, turns, onRunning, onClose }: {
   /** The box that is open; none, and the metronome still runs. */
   tool: ReaderTool | null;
   auto: AutoTurns;
   /** The marks erased on the page in view that can still be brought back, and the way to bring one. */
   erased: readonly ErasedMark[];
   onBring: (m: ErasedMark) => void;
+  /** Concert mode: only shared turns go on, unseen. */
+  concert: boolean;
+  /** Synced page turns, on a part that keeps marks (the reader then knows whose it is). */
+  turns?: TurnsWith;
   /** The metronome started or stopped. */
   onRunning: (on: boolean) => void;
   onClose: () => void;
@@ -280,16 +285,18 @@ export default function ReaderTools({ tool, auto, erased, onBring, onRunning, on
   const shut = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (tool) shut.current?.focus({ preventScroll: true }); }, [tool]);
   return (
-    <div className="dir-part-reader-changes-at" hidden={!tool}>
+    <div className="dir-part-reader-changes-at" hidden={!tool || concert}>
       <div className="dir-part-reader-changes" role="region" aria-label={tool ? TOOL_NAME[tool] : undefined}>
-        <div className="dir-reader-tool-head">
+        {/* Concert mode: nothing of the box is there, only the shared turns going on (ReaderTurns keeps its place, so it is not started afresh). */}
+        {!concert && <div className="dir-reader-tool-head">
           <b>{tool ? TOOL_NAME[tool] : ''}</b>
           <button ref={shut} type="button" onClick={onClose} aria-label={`Close ${tool ? TOOL_NAME[tool] : 'tools'}`} title="Close"><X size={20} aria-hidden /></button>
-        </div>
-        <Metronome shown={tool === 'metro'} onRunning={onRunning} />
+        </div>}
+        {!concert && <Metronome shown={tool === 'metro'} onRunning={onRunning} />}
         {tool === 'tuner' && <Tuner />}
         {tool === 'auto' && <Auto auto={auto} />}
-        {tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}
+        {!concert && tool === 'erased' && <ReaderErased list={erased} onBring={onBring} />}
+        {turns && <ReaderTurns shown={tool === 'turns'} w={turns} />}
       </div>
     </div>
   );

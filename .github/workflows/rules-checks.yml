@@ -76,6 +76,8 @@ on:
       - 'scripts/layers.emulator-check.mjs'
       - 'src/director/member/layers.ts'
       - 'scripts/reader-addon.emulator-check.mjs'
+      - 'scripts/turns.emulator-check.mjs'
+      - 'src/director/member/turns.ts'
       - 'config/orgs/**'
       - 'functions/src/memberMail*.ts'
       - 'functions/src/memberMessages.ts'
@@ -301,6 +303,18 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore,storage
           --project demo-library
           "node scripts/library.emulator-check.mjs"
+
+      # Synced page turns (#reader-longtail), on AISO's GENERATED rules: a
+      # player leads and follows only on a part the server handed them; one
+      # never handed the file reads, lists and writes nothing; nobody writes
+      # as another leader or under another name; a library file's lead stays
+      # in its owner's library.
+      - name: Prove synced page turns reach only those with the part
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore
+          --project demo-turns
+          "node scripts/turns.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

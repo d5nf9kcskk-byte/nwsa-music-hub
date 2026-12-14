@@ -367,6 +367,61 @@ const firestoreRoles = [
         allow read: if markOwner(owner);
         allow write: if false;
       }
+      // Leading the page turns of a file of one's own library, for one's own
+      // second device (#reader-longtail, below): the owner's alone, as the
+      // rest of the library, under the file's own id.
+      match /turns/{file} {
+        allow read: if markOwner(owner);
+        allow create, update: if readerOpen() && markOwner(owner)
+          && file.matches('^[A-Za-z0-9]{20}$')
+          && turnDocOk();
+        allow delete: if readerOpen() && markOwner(owner);
+      }
+    }
+
+    // AISO only (#reader-longtail; docs/reader-longtail.md; added by
+    // scripts/gate-rules.mjs): who is leading the page turns of a file. One
+    // small doc a leader, { page, at, name }, there only while they lead; the
+    // leader's device deletes it at Stop. The part key is the marks' own
+    // (the first 40 hex of the sha256 of the file's Storage path) and the
+    // leader is the marks' owner id, so nobody writes as anyone else.
+    // Leading and following are for people who may already open the file:
+    //   - a player the server has handed it to (partFetches/<player>.parts,
+    //     written only by the memberPart function when it serves a part);
+    //   - Owner, Admin and Librarian accounts, who open every posted part
+    //     (members/parts in storage.rules). Not Personnel, who cannot.
+    // A file of one's own library has its lead under library/<owner>/turns
+    // (above), where only its owner reads it. No rule matches a query across
+    // every part's leads, so nobody sweeps the Hub for who is reading what.
+    // name is the name on the caller's own Hub entry, which a player cannot
+    // change: no player leads under another name. An office account may
+    // rename itself, so the app marks an office lead as the office's, and
+    // name is capped here as a player's is (security review, 2026-12-14).
+    // at is not in the future. A reader skips a doc it cannot parse.
+    // Proved in turns.emulator-check.mjs.
+    function turnHanded(part) {
+      let d = myDirectorDoc();
+      let pid = d.get('personnelId', '');
+      return signedIn() && (isMemberEntry(d)
+        ? (memberGoogleTied(d) && pid is string && pid != ''
+          && exists(/databases/$(database)/documents/partFetches/$(pid))
+          && part in get(/databases/$(database)/documents/partFetches/$(pid)).data.get('parts', {}))
+        : d.get('roles', [d.get('role', 'director')]).hasAny(['owner', 'director', 'librarian']));
+    }
+    function turnDocOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['page', 'at', 'name'])
+        && d.page is int && d.page >= 1 && d.page <= 9999
+        && d.at is int && d.at <= request.time.toMillis() + 300000
+        && d.name is string && d.name.size() <= 120 && d.name == myDirectorDoc().get('name', '');
+    }
+    match /turns/{part}/leads/{leader} {
+      allow read: if part.matches('^[0-9a-f]{40}$') && (markOwner(leader) || turnHanded(part));
+      allow create, update: if readerOpen() && part.matches('^[0-9a-f]{40}$')
+        && markOwner(leader)
+        && turnDocOk()
+        && turnHanded(part);
+      allow delete: if readerOpen() && markOwner(leader);
     }
 
     match /{document=**}         { allow read, write: if false; }

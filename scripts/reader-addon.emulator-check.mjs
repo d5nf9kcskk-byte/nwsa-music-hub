@@ -12,7 +12,8 @@
  * copies) and loads them into the running emulator, then asks the same
  * questions: a player's own marks and settings, a staff member's own marks,
  * an Orchestra page by a librarian, a Section page by the principal on the
- * writers list, a librarian deleting a shared page; and every read of each.
+ * writers list, a librarian deleting a shared page, leading page turns; and every read
+ * of each.
  *   on: every write and read allowed, as today.
  *   read-only: every read allowed, every write refused.
  *   off: the block is gone, so the catch-all refuses reads and writes alike.
@@ -30,6 +31,7 @@ import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore, Timestamp } from 'firebase-admin/firestore';
 import { makeStroke, markKey, pagesPath, pageWrite, staffOwnerId } from '../src/director/member/markings.ts';
 import { layerDocId, layerPagesPath, publishedPage } from '../src/director/member/layers.ts';
+import { leadDoc, leadsPath } from '../src/director/member/turns.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-reader-addon';
 if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must start with demo-.'); process.exit(2); }
@@ -115,6 +117,15 @@ const seedLibrary = async () => {
   await adminDb.doc(LIB_LIST).set({ name: 'Recital', items: '[]', at: 1 });
 };
 await seedLibrary();
+// Synced page turns are the reader's too (#reader-longtail): the server handed Ana the part, the librarian leads on it, and Ana led on a piece of her own.
+const LIB_LEAD = 'library/p1/turns/aaaaaaaaaaaaaaaaaaaa';
+const seedTurns = async () => {
+  await adminDb.doc('partFetches/p1').set({ parts: { [KEY]: { path: PATH, at: 1 } } });
+  await adminDb.doc(`${leadsPath(KEY)}/${librarian.pid}`).set(leadDoc(2, 1, ''));
+  await adminDb.doc(`${leadsPath(KEY)}/p1`).set(leadDoc(1, 1, 'ana'));
+  await adminDb.doc(LIB_LEAD).set(leadDoc(1, 1, 'ana'));
+};
+await seedTurns();
 
 const mark = (c, t) => setDoc(doc(c.db, pagesPath(c.pid, KEY), '1'), pageWrite({ [`s${t}`]: makeStroke('pen', 'r', [80, 80, 120, 90], t) }, deleteField(), SHA), { merge: true });
 const layer = (c, kind, by) => setDoc(doc(c.db, layerPagesPath(KEY), layerDocId(kind, 1, by)), publishedPage(kind, by, 1, SHA, [['n', makeStroke('pen', 'k', [5, 5, 9, 9], 2)]], Date.now(), PATH).doc);
@@ -140,7 +151,14 @@ for (const state of ['on', 'read-only', 'off']) {
   await expect(`${state}: a player makes a setlist`, write, () => setDoc(doc(ana.db, 'library/p1/setlists/08'), { name: 'Gig', items: '[]', at: 2 }));
   await expect(`${state}: a player changes a setlist`, write, () => setDoc(doc(ana.db, LIB_LIST), { name: 'Recital 2', items: '[]', at: 3 }));
   await expect(`${state}: a player deletes a setlist`, write, () => deleteDoc(doc(ana.db, LIB_LIST)));
+  await expect(`${state}: a player reads who leads the turns on their part`, read, () => getDoc(doc(ana.db, leadsPath(KEY), librarian.pid)));
+  await expect(`${state}: a player reads their own lead on a piece of their library`, read, () => getDoc(doc(ana.db, LIB_LEAD)));
+  await expect(`${state}: a player leads the turns on their part`, write, () => setDoc(doc(ana.db, leadsPath(KEY), 'p1'), leadDoc(3, Date.now(), 'ana')));
+  await expect(`${state}: a player leads on a piece of their library`, write, () => setDoc(doc(ana.db, LIB_LEAD), leadDoc(2, Date.now(), 'ana')));
+  await expect(`${state}: a player stops leading`, write, () => deleteDoc(doc(ana.db, leadsPath(KEY), 'p1')));
+  await expect(`${state}: ...and on their own piece`, write, () => deleteDoc(doc(ana.db, LIB_LEAD)));
   await seedLibrary();
+  await seedTurns();
   // Put back what "on" changed, so each state starts from the same docs.
   await adminDb.doc(`${layerPagesPath(KEY)}/${layerDocId('s', 2, 'p1')}`).set(publishedPage('s', 'p1', 2, SHA, [['s1', makeStroke('pen', 'k', [10, 10, 20, 20], 1)]], Date.now(), PATH).doc);
 }

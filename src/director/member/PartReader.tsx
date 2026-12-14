@@ -13,6 +13,7 @@ import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPag
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 import type { PageOverlay } from './markedPdf';
 import { clampPace } from './practice';
+import type { TurnSync } from './ReaderTurns';
 import type { ReaderTool } from './ReaderTools';
 import type { ErasedMark } from './ReaderErased';
 
@@ -246,7 +247,7 @@ function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose:
     </div>
   );
 }
-const TOOL_LIST: [ReaderTool, string][] = [['metro', 'Metronome'], ['tuner', 'Tuner'], ['auto', 'Automatic turns'], ['erased', 'Erased marks']];
+const TOOL_LIST: [ReaderTool, string][] = [['metro', 'Metronome'], ['tuner', 'Tuner'], ['auto', 'Automatic turns'], ['erased', 'Erased marks'], ['turns', 'Turn together']];
 /** Automatic turns: seconds a page, kept on this device (the key is ReaderTools' PACE_KEY). */
 const PACE_KEY = 'hub.partReader.pace';
 const keptPace = () => { try { return clampPace(JSON.parse(localStorage.getItem(PACE_KEY) ?? 'null')); } catch { return clampPace(null); } };
@@ -351,6 +352,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [toolsUsed, setToolsUsed] = useState(false);
   /** Erased marks on the page in view (ReaderErased.tsx), listed while that box is open. */
   const [erased, setErased] = useState<ErasedMark[]>([]);
+  /** Synced page turns (ReaderTurns.tsx): leading, following someone, or neither. Off until chosen, each time a part opens. */
+  const [sync, setSync] = useState<TurnSync>(null);
   const [metroOn, setMetroOn] = useState(false);
   /** Automatic turns: seconds a page, whether they run, and how far down the page they start from. */
   const [pace, setPace] = useState(keptPace);
@@ -814,9 +817,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setViewTray(false);
     setBmTray(false);
     // The practice tools go whole: no click, no microphone and no turn of its own on stage.
+    // Leading or following turns goes on (that is when a desk needs it), with nothing of it on screen.
     setToolTray(false);
     setToolBox(null);
-    setToolsUsed(false);
+    setToolsUsed(!!sync);
     setMetroOn(false);
     setAuto(false);
     zoomAt(1, undefined, false);
@@ -1415,9 +1419,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </div>
       )}
       {/* The practice tools: in the Changes list's place, over the top of the page. Still there with no box open, so the metronome keeps going. */}
-      {!concert && toolsUsed && (
+      {toolsUsed && (!concert || sync) && (
         <Suspense fallback={null}>
-          <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} erased={erased} onBring={bringBack}
+          <ReaderTools tool={toolBox} onClose={closeTool} onRunning={setMetroOn} erased={erased} onBring={bringBack} concert={concert}
+            turns={marks ? { owner: marks.ownerId, parts: marks.parts, path: here?.path, page: here?.page, sync, setSync, goTo: turnTo, canLead: WRITES } : undefined}
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
@@ -1523,14 +1528,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               aria-label={`Bookmarks${bookmarks.length ? `: ${bookmarks.length}` : ''}`} title="Bookmarks: name a page and jump back to it">
               <BookmarkIcon size={20} aria-hidden fill={marked ? 'currentColor' : 'none'} />
             </button>}
-            {/* Practice tools (#reader-longtail): on any part, marks or none. Pressed while the metronome or automatic turns run. */}
-            <button ref={toolsBtn} type="button" className="dir-part-reader-zoom" aria-expanded={toolTray} data-on={metroOn || auto || undefined} onClick={() => { setToolTray(!toolTray); setViewTray(false); setBmTray(false); }}
-              aria-label={`Tools: metronome, tuner, automatic turns${metroOn ? '. The metronome is on' : ''}${auto ? '. Automatic turns are on' : ''}`} title="Metronome, tuner, automatic turns">
+            {/* Synced turns: one tap leaves. */}
+            {sync && <button type="button" className="dir-part-reader-layer" onClick={() => setSync(null)} aria-label={sync.mode === 'lead' ? 'Stop leading the turns' : `Stop following ${sync.name}`}>{sync.mode === 'lead' ? 'Stop leading' : 'Stop following'}</button>}
+            {/* Practice tools (#reader-longtail): on any part, marks or none. Pressed while the metronome or automatic turns run, or turns are shared. */}
+            <button ref={toolsBtn} type="button" className="dir-part-reader-zoom" aria-expanded={toolTray} data-on={metroOn || auto || !!sync || undefined} onClick={() => { setToolTray(!toolTray); setViewTray(false); setBmTray(false); }}
+              aria-label={`Tools: metronome, tuner, automatic turns${marks ? ', turn together' : ''}${metroOn ? '. The metronome is on' : ''}${auto ? '. Automatic turns are on' : ''}${sync ? sync.mode === 'lead' ? '. You are leading the turns' : `. Following ${sync.name}` : ''}`} title="Metronome, tuner, automatic turns">
               <ToolsIcon size={20} aria-hidden />
             </button>
             {toolTray && (
               <span className="dir-part-reader-tray dir-part-reader-view" role="toolbar" aria-label="Tools">
-                {TOOL_LIST.filter(([id]) => id !== 'erased' || (WRITES && onPart)).map(([id, name]) => <button key={id} type="button" aria-pressed={id === 'metro' ? metroOn : id === 'auto' ? auto : undefined} onClick={() => openTool(id)}>{name}</button>)}
+                {TOOL_LIST.filter(([id]) => (id !== 'erased' || (WRITES && onPart)) && (id !== 'turns' || marks)).map(([id, name]) => <button key={id} type="button" aria-pressed={id === 'metro' ? metroOn : id === 'auto' ? auto : id === 'turns' ? !!sync : undefined} onClick={() => openTool(id)}>{name}</button>)}
               </span>
             )}
             {onPart && bmTray && (
