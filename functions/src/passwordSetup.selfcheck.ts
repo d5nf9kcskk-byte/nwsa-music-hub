@@ -683,9 +683,9 @@ for (const [label, existing] of [
     'servePart reads the player\'s contracts through memberView, as memberHome hands them to the page');
   check(/db\.collection\('events'\)\.where\('date', '>=', today\)\.where\('date', '<=', callsUntil\(today\)\)\.get\(\)/.test(serve),
     'and the page\'s own events window (callsUntil)');
-  check(/const calls = evs\.filter\(e => calledIds\(visible, e, evs\)\.has\(personnelId\) && !isOver\(e, today, now\)\);/.test(serve)
+  check(/const calls = withPodium\(evs\.filter\(e => calledIds\(visible, e, evs\)\.has\(personnelId\) && !isOver\(e, today, now\)\), visible, personnelId, evs\);/.test(serve)
     && /const p = \{ id: piece\.id, eventIds: piece\.get\('eventIds'\) as unknown, memberParts: piece\.get\('memberParts'\) as unknown, partsLicence: piece\.get\('partsLicence'\) as unknown \}; if \(!partAllowed\(view, p, calls, path\)\) return \{ status: 403,/.test(serve),
-    'and asks partAllowed over the services calledIds calls them to, given the events, less any the page drops as over (isOver)');
+    'and asks partAllowed over the services calledIds calls them to, given the events, less any the page drops as over (isOver), the ones a podium contract covers marked for the conductor (#conductor-scores)');
   check(/db\.getAll\(\.\.\.calls\.map\(e => db\.doc\(`concertPersonnel\/\$\{e\.id\}`\)\)\)/.test(serve) && !/collection\('concertPersonnel'\)/.test(serve),
     'and reads concertPersonnel for the called services only, never the whole collection');
   check(/const \[meta\] = await file\.getMetadata\(\); const size = Number\(meta\.size\); if \(!Number\.isFinite\(size\) \|\| size <= 0\) return \{ status: 422, message: UNCHECKED \}; if \(size > MAX_PART_BYTES\) return \{ status: 413/.test(serve)

@@ -28,7 +28,7 @@ import {
 import { ROSTER_ENDED, isStringBook, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
 import { clearParts, deletePart, forgetOpen, getPart, isUpdated, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
 import { bookSpans, markKey, partWords, wholePart, type ReaderMarks } from './markings';
-import { calledIds } from '../personnel/personnelOrder';
+import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
 import { formatCents } from '../personnel/contractMoney';
@@ -326,10 +326,13 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // instead of vanishing.
   // `calls` below is the live ones only: parts and requests never offer a
   // cancelled service (playerPage.ts).
-  const allCalls = useMemo(() => events
+  // A call a podium contract covers is marked `podium`: the conductor gets its scores (#conductor-scores).
+  const allCalls = useMemo(() => withPodium(events
     .filter((e: CalendarEvent) => e.date >= today && calledIds(contracts, e, events).has(personnelId))
-    .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '')),
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '')), contracts, personnelId, events),
   [events, contracts, personnelId, today]);
+  // The calls I conduct: their books are score books.
+  const conducted = useMemo(() => new Set(allCalls.filter(c => c.podium).map(c => c.id)), [allCalls]);
   // The clock as of this render (above): a call that ended earlier today drops off.
   const { live: calls, next, ahead, after } = useMemo(() => callPlan(allCalls, today, nowAt), [allCalls, today, nowAt]);
   // Concert-day screen: a call today leads with what a player needs in the hall.
@@ -432,7 +435,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     const owner = marksOwner || (preview ? '' : back?.owner ?? '');
     setPartError(null);
     setOpening(`book:${c.id}`);
-    const title = `${c.title || (c.type === 'Concert' ? 'Concert' : c.type || 'Concert')}: part book`;
+    const title = `${c.title || (c.type === 'Concert' ? 'Concert' : c.type || 'Concert')}: ${conducted.has(c.id) ? 'score book' : 'part book'}`;
     if (!preview) recordActivity('part.open', `${title} · ${thisDevice()}`);
     let unkept = false;
     try {
@@ -466,7 +469,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       const marks = READS && owner ? { ownerId: owner, parts: bookSpans(inBook) } : undefined;
       // The note names every page of the book, so it can be built again from this device alone.
       const entries = parts.map(e => ('part' in e ? { part: { path: e.part.path, label: e.part.label }, pieceTitle: e.pieceTitle } : { tacet: true as const, pieceTitle: e.pieceTitle, composer: e.composer }));
-      show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', 'Part book'), note: unkept ? NOT_KEPT : undefined, opener, marks,
+      show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', conducted.has(c.id) ? 'Score book' : 'Part book'), note: unkept ? NOT_KEPT : undefined, opener, marks,
         place: { kind, call: { id: c.id, title: c.title, type: c.type }, entries }, startPage: back?.page });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
@@ -1057,7 +1060,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         {stageBook && (
                           <button className="dir-member-stage-book" onClick={e => { void openBook(stageBook.concert, stageBook.parts, 'top', e.currentTarget); }} disabled={opening === `book:${stage.id}`}>
                             <FileDown size={20} aria-hidden />
-                            <span>{opening === `book:${stage.id}` ? 'Building…' : 'Part book'}</span>
+                            <span>{opening === `book:${stage.id}` ? 'Building…' : conducted.has(stage.id) ? 'Score book' : 'Part book'}</span>
                             <small>{stageParts.length === 1 ? '1 part' : `${stageParts.length} parts`}, program order</small>
                           </button>
                         )}
@@ -1225,7 +1228,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     <div style={muted}>{shortDay(concert.date)} · {bookLine(parts.filter(e => 'part' in e).length)}</div>
                   </div>
                   <button className="dir-tool-btn" onClick={e => { void openBook(concert, parts, 'list', e.currentTarget); }} disabled={opening === `book:${concert.id}`}>
-                    <FileMusic size={16} aria-hidden /> {opening === `book:${concert.id}` ? 'Building…' : 'Part book'}
+                    <FileMusic size={16} aria-hidden /> {opening === `book:${concert.id}` ? 'Building…' : conducted.has(concert.id) ? 'Score book' : 'Part book'}
                   </button>
                   {concertDownload(concert, parts, true)}
                 </div>

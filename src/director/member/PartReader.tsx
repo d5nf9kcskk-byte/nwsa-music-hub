@@ -6,7 +6,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  COLOR_NAME, GLYPHS, GLYPH_NAME, INK, SIZED, SIZES, SIZE_NAME, SPILLS, WIDTH, widthOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  GLYPHS, GLYPH_NAME, INK, SIZED, SIZES, SIZE_NAME, SPILLS, WIDTH, widthOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   placeStroke, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type PageRef, type ReaderMarks, type LineSize, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
@@ -1541,9 +1541,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 aria-label={`Write on the ${LAYER_NAME[seat.kind]} layer`} title={`Write on the ${LAYER_NAME[seat.kind]} layer: everyone with this part sees it once you send`}>
                 <LayerShape kind={seat.kind} /> Write on: {target === 'mine' ? 'Mine' : LAYER_NAME[seat.kind]}
               </button>}
-              {target === 'mine' && (Object.keys(INK) as Color[]).map(c => (
-                <button key={c} type="button" aria-pressed={color === c && tool !== 'erase'} aria-label={COLOR_NAME[c]} title={COLOR_NAME[c]} onClick={() => pick(tool === 'erase' ? 'pen' : tool, c)}>
-                  <span className="dir-part-reader-swatch" style={{ background: INK[c] }} />
+              {/* White-out is the paper's white whatever is picked: no colours for it. */}
+              {target === 'mine' && tool !== 'wo' && (Object.keys(INK) as Color[]).map(c => (
+                <button key={c} type="button" aria-pressed={color === c && tool !== 'erase'} aria-label={swatchOf(tool, c).name} title={swatchOf(tool, c).name} onClick={() => pick(tool === 'erase' ? 'pen' : tool, c)}>
+                  {/* The highlighter's own colours (yellow, pink, blue), never the pen's (#hilite-colors). */}
+                  <span className="dir-part-reader-swatch" style={{ background: swatchOf(tool, c).fill }} />
                 </button>
               ))}
               {/* Line size (#reader-width): pen, highlighter and white-out. Each stroke keeps its own width. */}

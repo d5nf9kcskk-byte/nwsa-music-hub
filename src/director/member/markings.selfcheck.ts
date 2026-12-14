@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  GLYPHS, GLYPH_NAME, MAX_DOC_BYTES, SIZES, widthOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  GLYPHS, GLYPH_NAME, HILITE, INK, MAX_DOC_BYTES, SIZES, swatchOf, widthOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
 } from './markings.ts';
@@ -301,6 +301,10 @@ check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts run
   check(same(liveStrokes(applyPatch(main, { week: { x: null } })).map(([id]) => id), ['live', 'week']), 'bringing one back is the lifted tombstone: it draws again in its old place');
   check(erasedStrokes(NOW, undefined).length === 0, 'a page with no marks has none');
 }
+
+// ── The highlighter's colours are shown and named as they look (#hilite-colors) ──
+check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILITE.k && swatchOf('hi', 'r').name === 'Pink' && swatchOf('pen', 'k').name === 'Black' && swatchOf('pen', 'k').fill === INK.k,
+  'a highlighter swatch is yellow and says Yellow, never Black; the pen\'s stay ink');
 
 // ── Line size (#reader-width): kept on the stroke, so every reader and every copy draws it from the stroke alone ──
 {

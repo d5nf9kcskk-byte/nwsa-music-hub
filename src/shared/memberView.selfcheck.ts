@@ -400,6 +400,14 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(!ok(fl2, 'Flute 2', []), 'called to nothing: not even their own chair (no roster-seat fallback)');
   check(!ok(fl2, 'Flute 1') && !ok(fl2, 'Oboe 1'), 'never another chair\'s part');
   check(!ok(fl2, 'Score'), 'never the score');
+  // The conductor (#conductor-scores): a call their podium contract covers gives them its scores, and only those.
+  const maestro = { person: { name: 'Conductor' }, seats: [], partChanges: [] };
+  const conducted = (ids: string[], podium: string[]) => on('pc', ...ids).map(e => (podium.includes(e.id) ? { ...e, podium: true } : e));
+  check(partAllowed(maestro, piece, conducted(['e1'], ['e1']), 'members/parts/pc/Score.pdf'), 'the conductor gets the score of a piece on a call they conduct');
+  check(!partAllowed(maestro, piece, conducted(['e1'], []), 'members/parts/pc/Score.pdf') && !partAllowed(maestro, piece, conducted(['e1'], ['e2']), 'members/parts/pc/Score.pdf'),
+    'not on a call they do not conduct, nor for a piece only on another call');
+  check(pieceParts(maestro, piece, conducted(['e1'], ['e1'])).map(x => x.part.label).join() === 'Score', 'a conductor gets the scores and no chair\'s part');
+  check(pieceParts(fl2, piece, conducted(['e1'], ['e1'])).map(x => x.part.label).join() === 'Score,Flute 2', 'a player who also conducts the call gets their chair and the score');
   check(!ok({ ...fl2, person: null }, 'Flute 2'), 'no roster row, no part');
   check(!partAllowed(fl2, piece, on('pc', 'e1'), 'members/parts/pc/Not posted.pdf'), 'only a posted part of this piece');
   check(!partAllowed(fl2, { id: 'pc', memberParts: [{ label: 'Flute 2', path: 'signupSignedForms/x.pdf' }] }, on('pc', 'e1'), 'signupSignedForms/x.pdf'),

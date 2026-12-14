@@ -523,7 +523,8 @@ export function chairHeld(
 }
 
 /** A call as the parts rule reads it: a CalendarEvent, or an `events` doc. */
-export type PartCall = { id: string; type?: string; status?: string; pieceIds?: unknown };
+/** `podium`: a podium contract of theirs calls them to it (`withPodium`): they conduct it, and get its scores. */
+export type PartCall = { id: string; type?: string; status?: string; pieceIds?: unknown; podium?: boolean };
 
 /** The org's date and "HH:MM", in its own timezone: the ONE clock of the
  *  player page and the memberPart guard (#parts-guard), so a phone in another
@@ -633,6 +634,11 @@ export function callsUntil(today: string): string {
  * A section's principal on a called concert (#reader-layers; Grant,
  * 2026-12-14) gets every book of the section they lead the same way, to mark
  * its Section layer: the principal flute also opens Flute 2.
+ *
+ * A score is nobody's chair: it goes only to the conductor (#conductor-scores;
+ * Grant, 2026-12-14), every score of a piece on a call their podium contract
+ * covers (`podium`, set by withPodium). So their page lists the scores, their
+ * concert book is every score in program order, and the guard serves them.
  */
 export function pieceParts<P extends { label: string; role?: string }>(
   view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'> | null | undefined,
@@ -651,8 +657,10 @@ export function pieceParts<P extends { label: string; role?: string }>(
     shows.length ? concertSeats(me, view, id) : playerSeats(me, []),
     (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === id), p?.concertmaster === true,
     shows.length ? ledSeats(me, view, id) : []));
+  const conducts = onCalls.some(e => e.podium === true);
   // Each part once: by a seat where one gives it, else by a change, else for bowing.
   return parts.flatMap(part => {
+    if (part.role === 'score') return conducts ? [{ part }] : [];
     const got = each.map(r => r.find(x => x.part === part)).filter(x => x != null);
     return got.length ? [got.find(x => x.seat) ?? got.find(x => !x.bowing) ?? got[0]] : [];
   });
