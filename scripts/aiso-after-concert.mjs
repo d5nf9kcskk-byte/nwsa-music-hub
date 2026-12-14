@@ -403,7 +403,7 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
     // The records first: a run that stops later still finds the payments and contracts they went with.
     const order = ['paymentLog', 'payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
       'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'loginEvents', 'activityLog',
-      'pushSubscriptions', 'directors', 'markings', 'library', 'partFetches', 'turnLeads', 'personnelContacts', 'personnel'];
+      'pushSubscriptions', 'directors', 'markings', 'library', 'partFetches', 'personnelContacts', 'personnel'];
     for (const k of order) {
       // Before anything about the removed players' sign-ins goes: their links, history, alerts and entries.
       if (k === 'passwordSetup' && plan.accounts.length) {
@@ -420,6 +420,9 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
     await rows(plan.strip, (b, c) => b.update(c._ref, Object.fromEntries(c._strip.map(k => [k, FieldValue.delete()])), { lastUpdateTime: c._t }));
     // Last: a claim taken again meanwhile fails only this batch, after everything else is done.
     await rows(plan.del.signInLocks, (b, r) => b.delete(r._ref, { lastUpdateTime: r._t }));
+    // Leftover leads of page turns, after everything else and with no test of their time: one written again
+    // meanwhile must not stop the run, and a device still leading writes its lead again at the next turn.
+    await rows(plan.del.turnLeads, (b, r) => b.delete(r._ref));
   } catch (e) {
     throw Object.assign(e, { done });
   }

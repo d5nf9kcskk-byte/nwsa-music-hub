@@ -108,6 +108,8 @@ export default function ReaderTurns({ shown, w }: { shown: boolean; w: TurnsWith
     void Promise.all([markKey(file), name.current]).then(([key, who]) => {
       if (!live.current) return;
       const where = ownLeadAt(file, key, owner);
+      // In a concert book the lead moves with the leader: the one left on the last file is taken away.
+      for (const [k, [col, id]] of wrote.current) if (k !== where.join('/')) { wrote.current.delete(k); void putDoc(col, id, null).catch(() => {}); }
       wrote.current.set(where.join('/'), where);
       return putDoc(where[0], where[1], leadDoc(n, at, who));
     }).catch(refused);
@@ -125,7 +127,8 @@ export default function ReaderTurns({ shown, w }: { shown: boolean; w: TurnsWith
   useEffect(() => { if (leading && path && page) lead(path, page); }, [leading, path, page]);
 
   if (!shown) return null;
-  const label = (l: Lead) => (l.leader === owner ? 'your other device' : l.name || 'another player');
+  // An office account may rename itself, so its lead says it is the office's: a player's name alone is always that player.
+  const label = (l: Lead) => (l.leader === owner ? 'your other device' : l.leader.startsWith('staff:') ? `${l.name || 'the office'} (office)` : l.name || 'another player');
   return (
     <div className="dir-reader-tool">
       {leading && <>

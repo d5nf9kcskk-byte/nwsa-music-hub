@@ -9,7 +9,8 @@
  *     --project demo-turns "node scripts/turns.emulator-check.mjs"
  *
  * Who: a player leads and follows only on a part the server handed them
- * (partFetches, which no client writes), office staff on every posted part.
+ * (partFetches, which no client writes), Owner, Admin and Librarian accounts
+ * on every posted part (the Personnel Manager cannot open one, so not them).
  * A player who was never handed the file cannot read, list or write its
  * leads; a follower cannot write as the leader, under the leader's name, or
  * over the leader's doc. A file of one's own library keeps its lead inside
@@ -84,6 +85,7 @@ await signInWithEmailAndPassword(ana2.auth, 'ana@orchestra.test', PASSWORD);
 const owner = await staffer('owner', ['owner'], 'The Owner');
 const librarian = await staffer('librarian', ['librarian'], 'The Librarian');
 const chaperone = await staffer('chaperone', ['chaperone'], 'A Chaperone');
+const personnel = await staffer('personnel', ['personnel'], 'The Personnel Manager');
 const visitor = client('visitor');
 const stranger = client('stranger');
 await signInWithCredential(stranger.auth, GoogleAuthProvider.credential(JSON.stringify({ sub: 'google-stranger', email: 'stranger@elsewhere.test', email_verified: true })));
@@ -122,6 +124,8 @@ await expect('...or list it', 'deny', () => getDocs(collection(di.db, leadsPath(
 await expect('nobody sweeps every lead in the Hub', 'deny', () => getDocs(collectionGroup(ben.db, 'leads')));
 await expect('not even the Owner', 'deny', () => getDocs(collectionGroup(owner.db, 'leads')));
 await expect('a chaperone reads none', 'deny', () => getDoc(lead(chaperone, K1, 'p1')));
+await expect('the Personnel Manager, who cannot open a posted part, reads none', 'deny', () => getDoc(lead(personnel, K1, 'p1')));
+await expect('...or list them', 'deny', () => getDocs(collection(personnel.db, leadsPath(K1))));
 await expect('a visitor reads none', 'deny', () => getDoc(lead(visitor, K1, 'p1')));
 await expect('a stranger with a Google account reads none', 'deny', () => getDoc(lead(stranger, K1, 'p1')));
 await expect('the turns of a part have no doc of their own to read', 'deny', () => getDoc(doc(ben.db, 'turns', K1)));
@@ -138,6 +142,7 @@ say((await getDoc(lead(ana, K1, 'p1'))).get('page') === 3, 'and the first leader
 await expect('a player cannot lead on a part they were not handed', 'deny', () => turn(cy, K1, 1));
 await expect('a player handed nothing cannot lead', 'deny', () => turn(di, K1, 1));
 await expect('a chaperone cannot lead', 'deny', () => turn(chaperone, K1, 1));
+await expect('the Personnel Manager cannot lead', 'deny', () => turn(personnel, K1, 1));
 await expect('a visitor cannot lead', 'deny', () => setDoc(lead(visitor, K1, 'p1'), leadDoc(1, Date.now(), 'Ana Ruiz')));
 await expect('no roster id opens a staff space', 'deny', () => turn(ben, K1, 1, { as: owner.id }));
 
@@ -153,6 +158,11 @@ await expect('a lead with no name field is refused', 'deny', () => setDoc(lead(a
 await expect('the Owner leads on a posted part (a score on a second device)', 'allow', () => turn(owner, K2, 1));
 await expect('...and their doc is read by the player with that part', 'allow', () => getDoc(lead(cy, K2, owner.id)));
 await expect('the Owner cannot lead as another account', 'deny', () => turn(owner, K2, 1, { as: librarian.id }));
+// An office account may rename itself (directorEditAllowed): a name of any length must not reach every follower.
+await adminDb.doc('directors/librarian@orchestra.test').update({ name: 'x'.repeat(121) });
+await expect('a lead under a name over 120 letters is refused', 'deny', () => turn(librarian, K2, 1, { name: 'x'.repeat(121) }));
+await adminDb.doc('directors/librarian@orchestra.test').update({ name: 'The Librarian' });
+await expect('...and taken again under a name of ordinary length', 'allow', () => turn(librarian, K2, 1));
 
 // ═══ A file of one's own library: its lead stays in that library ═══
 const FILE = 'a1B2c3D4e5F6g7H8i9J0';
@@ -192,7 +202,7 @@ await expect('...not on a file of their own library either', 'deny', () => setDo
 await adminDb.doc('partFetches/p3').delete();
 await expect('with the record of the hand-over gone, the part\'s leads are closed again', 'deny', () => getDoc(lead(cy, K2, owner.id)));
 
-for (const c of [ana, ana2, ben, cy, di, owner, librarian, chaperone, visitor, stranger]) await terminate(c.db);
+for (const c of [ana, ana2, ben, cy, di, owner, librarian, chaperone, personnel, visitor, stranger]) await terminate(c.db);
 for (const x of apps) await deleteApp(x);
 console.log(failed ? `${failed} of ${asked} FAILED` : `all ${asked} pass`);
 process.exit(failed ? 1 : 0);
