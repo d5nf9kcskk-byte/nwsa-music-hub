@@ -147,9 +147,11 @@ writes anything to the Hub.
 - **Concert mode.** One button in the reader. Only page turns work: no
   marking, no zoom, no Save or Print, no note, hint or question. A tap on
   the left 35% of the page goes back; anywhere else goes on. One pedal press
-  is one page whether the pedal is held or bounces (`PEDAL_MS`, 400 ms).
-  Leaving takes a press held for a second (`LEAVE_HOLD_MS`); Escape still
-  closes the part.
+  is one page whether the pedal is held or bounces (`PEDAL_MS`, 250 ms).
+  Leaving takes a press held for a second, then let go (`LEAVE_HOLD_MS`).
+  Neither Escape nor the browser's Back (an edge swipe on an iPad) closes
+  the part while it is on. A second finger does nothing, so a thumb resting
+  on the glass blocks taps until it lifts.
 - **Stage check.** On the concert-day card. Five lines: tonight's parts are
   on this device; the screen stays awake; the pedal turns both ways; the
   battery; Do Not Disturb. The Hub tests the first three. It reads the

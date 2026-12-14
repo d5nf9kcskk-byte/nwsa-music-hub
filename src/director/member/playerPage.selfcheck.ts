@@ -752,13 +752,14 @@ check(/<header className="dir-header" inert=\{!!reading \|\| checking\}>/.test(a
 // Stage check (#stage-check): from the concert-day card; it tests what it can and only reminds of the rest.
 {
   const sc = readFileSync(new URL('./StageCheck.tsx', import.meta.url), 'utf8');
-  check(/const StageCheck = lazy\(\(\) => import\('\.\/StageCheck'\)\);/.test(app) && /onClick=\{\(\) => setChecking\(true\)\}>Stage check<\/button>/.test(app)
+  check(/const StageCheck = lazy\(\(\) => import\('\.\/StageCheck'\)\.catch\(\(\) => \(\{ default: StageCheckGone \}\)\)\);/.test(app) && /onClick=\{\(\) => setChecking\(true\)\}>Stage check<\/button>/.test(app)
     && /<StageCheck stored=\{stageStored\} total=\{stageParts\.length\} onClose=/.test(app),
     'the concert-day card opens the stage check, loaded only then, with how many of tonight\'s parts this device holds');
   check(/navigator\.wakeLock\.request\('screen'\)\s*\.then\(l => \{ void l\.release\(\)/.test(sc) && /nav\.getBattery\?\.\(\)/.test(sc)
     && /setPedal\(p => \(\{ forward: p\.forward \|\| forward, back: p\.back \|\| back \}\)\)/.test(sc) && /Do Not Disturb/.test(sc) && /Auto-Lock/.test(sc)
-    && !/fetch\(|firebase|setDoc|localStorage/.test(sc) && !/<button data-autofocus/.test(sc),
-    'the stage check tests the screen lock, reads the battery where it can, hears the pedal both ways, reminds of Do Not Disturb and Auto-Lock, and writes nothing');
+    && !/fetch\(|firebase|setDoc|localStorage/.test(sc) && !/<button data-autofocus/.test(sc)
+    && /const FORWARD = \['ArrowRight', 'ArrowDown', 'PageDown', ' '\];/.test(sc) && /\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); step\(1\); \}/.test(reader),
+    'the stage check tests the screen lock, reads the battery where it can, hears the pedal both ways on the keys the reader turns on, reminds of Do Not Disturb and Auto-Lock, and writes nothing');
 }
 // A part coming in says how far it has got ("Opening… 40%"), and the count
 // goes away with the button's "Opening…" when it ends, either way.
