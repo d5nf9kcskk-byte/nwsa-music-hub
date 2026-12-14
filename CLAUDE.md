@@ -1678,11 +1678,26 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   not the marks' sha256) keeps its marks by page number and says "made on
   an older copy", with Keep and Clear this page. The half-page turn (the ½
   button, `hub.partReader.half`) shows the top of the next page over the
-  bottom of this one. Marks are KEPT after a concert; only the cleanup run
-  that removes a roster row (or finds it already deleted) deletes that
-  player's (`aiso-after-concert.mjs`). An Owner or Admin who gives
+  bottom of this one. Marks are KEPT after a concert; the cleanup run
+  deletes a player's only once their roster row is gone AND their newest
+  mark is over 400 days old (`aiso-after-concert.mjs`, `KEEP_MARKS_DAYS`,
+  the privacy page's own number). An Owner or Admin who gives
   themselves a player's sign-in sees that player's marks; no staff session
-  does. Not built: marks in Save / Print, text, white-out.
+  does. **More tools and settings** (Dec 2026, `docs/reader-markings.md`
+  and `docs/reader-layers.md`): breath mark and fingering stamps, typed
+  text (`tx`, one point and `s`), and white-out (`wo`), which is drawn as
+  paper white on ITS OWN canvas under every other mark, shared layers
+  included: do not draw it on the ink canvas (that one is multiplied). Per
+  player per part, on the settings doc's `prefs`: trim margins, fit width,
+  more contrast, zoom, bookmarks (`bm`, by the part file's own page) and
+  `bare`. **Save and Print hand over a marked copy** (#reader-marked-pdf,
+  `member/markedPdf.ts`, pdf-lib loaded only then): `drawMarks` draws both
+  the screen and the copy, so do not give the copy its own drawing code; a
+  part with no marks, or `bare`, goes as posted. Personnel, Parts shows the
+  OWNER who has their part (#reader-fetch-table) from `partFetches`, which
+  the rules open to the Owner alone because the privacy page says so:
+  change the two together or not at all. Not built: batch printing, a
+  block on hire parts, a desk layer, live notices, a history screen.
   **Shared layers on a part** (#reader-layers, Dec 2026; spec
   `docs/reader-layers.md`, AISO's generated rules only): a part's
   Orchestra layer (Owner, Admin or Librarian write, as `staff:<uid>`) and
