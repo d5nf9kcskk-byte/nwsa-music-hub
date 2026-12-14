@@ -1056,7 +1056,20 @@ for (const [label, existing] of [
     runTransaction: async <T,>(fn: (tx: unknown) => Promise<T>) => fn({ get: async (r: { get(): Promise<unknown> }) => r.get(), update: (_: unknown, data: Record<string, unknown>) => { piece = { ...piece, ...data }; } }),
   } as unknown as Firestore;
   const deleted: string[] = [];
-  const bucket = { file: (p: string) => ({ exists: async () => [stored.has(p)] as [boolean], delete: async () => { deleted.push(p); stored.delete(p); }, save: async (_: Buffer, o: { preconditionOpts?: { ifGenerationMatch?: number } }) => { if (o.preconditionOpts?.ifGenerationMatch !== 0) throw new Error('save without ifGenerationMatch 0'); saved.push(p); stored.add(p); steps.push('save'); } }) };
+  const gens = new Map<string, number>();
+  const bucket = { file: (p: string) => {
+    const f = {
+      metadata: {} as { generation?: number },
+      exists: async () => [stored.has(p)] as [boolean],
+      delete: async (o: { ifGenerationMatch?: string | number }) => { if (o?.ifGenerationMatch !== gens.get(p)) throw Object.assign(new Error('generation'), { code: 412 }); deleted.push(p); stored.delete(p); },
+      save: async (_: Buffer, o: { preconditionOpts?: { ifGenerationMatch?: number } }) => {
+        if (o.preconditionOpts?.ifGenerationMatch !== 0) throw new Error('save without ifGenerationMatch 0');
+        if (stored.has(p)) throw Object.assign(new Error('exists'), { code: 412 });
+        saved.push(p); stored.add(p); steps.push('save'); gens.set(p, gens.size + 100); f.metadata = { generation: gens.get(p) };
+      },
+    };
+    return f;
+  } };
   const lock = (async (key: string, fn: () => Promise<unknown>) => { steps.push(`claim ${key}`); try { return await fn(); } finally { steps.push('let go'); } }) as EntryLock;
   const pdf = Buffer.from('%PDF-1.7 oboe part');
   const T = '2027-01-10';
@@ -1094,6 +1107,19 @@ for (const [label, existing] of [
   const meanwhile = await addPart(late, bucket, { pieceId: 'pc', label: 'Tuba', rights: pd }, pdf, 'Lee', T, lock);
   check(meanwhile.status === 409 && deleted.join() === 'members/parts/pc/Tuba.pdf' && !stored.has('members/parts/pc/Tuba.pdf'),
     'a part the card took meanwhile leaves no file behind; every save asks Storage not to write over a file (ifGenerationMatch 0)');
+  // A commit that throws after it went through: the card lists the part, so its file stays.
+  const committed = { ...db, runTransaction: async () => { piece = { ...piece, memberParts: [...(piece!.memberParts as unknown[]), { label: 'Harp', path: 'members/parts/pc/Harp.pdf' }] }; throw Object.assign(new Error('deadline'), { code: 'deadline-exceeded' }); } } as unknown as Firestore;
+  deleted.length = 0;
+  const threw = await addPart(committed, bucket, { pieceId: 'pc', label: 'Harp', rights: pd }, pdf, 'Lee', T, lock).then(() => 'answered', () => 'threw');
+  check(threw === 'threw' && deleted.length === 0 && stored.has('members/parts/pc/Harp.pdf'),
+    'a commit that throws but went through keeps the file the card lists');
+  // Storage refusing an overwrite (412) is said as 409, and nothing is deleted.
+  const sneaky = { file: (p: string) => ({ ...bucket.file(p), exists: async () => [false] as [boolean] }) };
+  stored.add('members/parts/pc/Celesta.pdf'); gens.set('members/parts/pc/Celesta.pdf', 1);
+  deleted.length = 0;
+  const raced = await addPart(db, sneaky, { pieceId: 'pc', label: 'Celesta', rights: pd }, pdf, 'Lee', T, lock);
+  check(raced.status === 409 && deleted.length === 0 && stored.has('members/parts/pc/Celesta.pdf'),
+    `a file that appears between the check and the save is refused by Storage (409) and kept (${raced.status})`);
   const index = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'personnelIndex.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/\s+/g, ' ');
   const handler = index.slice(index.indexOf('export const replacePart'), index.indexOf('export const memberContractAccept'));
   const add = handler.slice(handler.indexOf("const adding = req.get('X-Part-Add');"), handler.indexOf("if (!isStaffDoc(staff.director)) { refuse(403, 'Only an Owner or Admin can replace"));

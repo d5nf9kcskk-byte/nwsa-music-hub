@@ -12,7 +12,14 @@ import { replaceRefusal, sha256Hex, partLockKey } from './partReplace.ts';
 import { entryLock, type EntryLock } from './entryLock.ts';
 import { cleanRights, rightsRefusal } from '../../src/shared/partRights.ts';
 
-interface Bucket { file(path: string): { exists(): Promise<[boolean]>; delete(): Promise<unknown>; save(data: Buffer, opts: { contentType: string; resumable: boolean; preconditionOpts: { ifGenerationMatch: number } }): Promise<unknown> } }
+interface Bucket {
+  file(path: string): {
+    metadata?: { generation?: string | number };
+    exists(): Promise<[boolean]>;
+    delete(opts: { ifGenerationMatch: string | number }): Promise<unknown>;
+    save(data: Buffer, opts: { contentType: string; resumable: boolean; preconditionOpts: { ifGenerationMatch: number } }): Promise<unknown>;
+  };
+}
 export type AddAnswer = { status: 200; path: string; sha256: string } | { status: 400 | 404 | 409 | 413; message: string };
 
 /** The checks before any read or write: which piece, what label, what rights, and is it a PDF it may be. */
@@ -51,10 +58,22 @@ async function put(db: Firestore, bucket: Bucket, ok: Exclude<ReturnType<typeof 
   if ((await file.exists())[0]) return { status: 409, message: `A file named ${ok.label} is already stored for this piece. Give the part another name.` };
   // The file first: a card that lists the part must have the file behind it.
   // ifGenerationMatch 0: Storage itself refuses to write over a file that is there.
-  await file.save(bytes, { contentType: 'application/pdf', resumable: false, preconditionOpts: { ifGenerationMatch: 0 } });
+  try {
+    await file.save(bytes, { contentType: 'application/pdf', resumable: false, preconditionOpts: { ifGenerationMatch: 0 } });
+  } catch (err) {
+    if ((err as { code?: unknown } | null)?.code === 412) return { status: 409, message: `A file named ${ok.label} is already stored for this piece. Give the part another name.` };
+    throw err;
+  }
   const sha256 = sha256Hex(bytes);
-  // A file this add stored but the card did not take is removed, so the name is not blocked for good.
-  const undo = async () => { await file.delete().catch(() => { /* best effort */ }); };
+  // A file this add stored but the card did not take is removed, so the name is
+  // not blocked for good: only that very upload (its generation), never a file
+  // someone else wrote there since. With no generation, it is left alone.
+  const gen = file.metadata?.generation;
+  const undo = async () => { if (gen != null) await file.delete({ ifGenerationMatch: gen }).catch(() => { /* best effort */ }); };
+  // A commit can throw after it went through: undo only if the card does not list the part.
+  const listed = async () => ref.get()
+    .then(c => ((c.get('memberParts') ?? []) as { path?: unknown }[]).some(p => p?.path === ok.path))
+    .catch(() => true);
   const answer = await db.runTransaction(async tx => {
     const now = await tx.get(ref);
     if (!now.exists) return { status: 404, message: 'That piece is not in the Library any more.' } as const;
@@ -62,7 +81,7 @@ async function put(db: Firestore, bucket: Bucket, ok: Exclude<ReturnType<typeof 
     if (taken(parts)) return { status: 409, message: `${ok.label} was posted on this piece meanwhile.` } as const;
     tx.update(ref, { memberParts: [...parts, { label: ok.label, role: 'part', path: ok.path, sha256, rights: ok.rights }], updatedAt: Date.now(), updatedBy: by });
     return { status: 200, path: ok.path, sha256 } as const;
-  }).catch(async (err: unknown) => { await undo(); throw err; });
+  }).catch(async (err: unknown) => { if (!(await listed())) await undo(); throw err; });
   if (answer.status !== 200) await undo();
   return answer;
 }
