@@ -12,7 +12,7 @@ import { replaceRefusal, sha256Hex, partLockKey } from './partReplace.ts';
 import { entryLock, type EntryLock } from './entryLock.ts';
 import { cleanRights, rightsRefusal } from '../../src/shared/partRights.ts';
 
-interface Bucket { file(path: string): { exists(): Promise<[boolean]>; save(data: Buffer, opts: { contentType: string; resumable: boolean }): Promise<unknown> } }
+interface Bucket { file(path: string): { exists(): Promise<[boolean]>; delete(): Promise<unknown>; save(data: Buffer, opts: { contentType: string; resumable: boolean; preconditionOpts: { ifGenerationMatch: number } }): Promise<unknown> } }
 export type AddAnswer = { status: 200; path: string; sha256: string } | { status: 400 | 404 | 409 | 413; message: string };
 
 /** The checks before any read or write: which piece, what label, what rights, and is it a PDF it may be. */
@@ -36,8 +36,8 @@ export function addRefusal(input: unknown, bytes: Buffer | undefined, today: str
 export async function addPart(db: Firestore, bucket: Bucket, input: unknown, bytes: Buffer | undefined, by: string, today: string, lock: EntryLock = entryLock(db)): Promise<AddAnswer> {
   const ok = addRefusal(input, bytes, today);
   if ('status' in ok) return ok;
-  // One write to a part's path at a time: the same claim a replacement takes.
-  return lock(partLockKey(ok.path), () => put(db, bucket, ok, bytes!, by));
+  // One add of a name at a time, whatever its case ("Oboe" and "oboe" are one part).
+  return lock(partLockKey(`members/parts/${ok.pieceId}/${ok.label.toLowerCase()}.pdf`), () => put(db, bucket, ok, bytes!, by));
 }
 
 async function put(db: Firestore, bucket: Bucket, ok: Exclude<ReturnType<typeof addRefusal>, AddAnswer>, bytes: Buffer, by: string): Promise<AddAnswer> {
@@ -50,14 +50,19 @@ async function put(db: Firestore, bucket: Bucket, ok: Exclude<ReturnType<typeof 
   const file = bucket.file(ok.path);
   if ((await file.exists())[0]) return { status: 409, message: `A file named ${ok.label} is already stored for this piece. Give the part another name.` };
   // The file first: a card that lists the part must have the file behind it.
-  await file.save(bytes, { contentType: 'application/pdf', resumable: false });
+  // ifGenerationMatch 0: Storage itself refuses to write over a file that is there.
+  await file.save(bytes, { contentType: 'application/pdf', resumable: false, preconditionOpts: { ifGenerationMatch: 0 } });
   const sha256 = sha256Hex(bytes);
-  return db.runTransaction(async tx => {
+  // A file this add stored but the card did not take is removed, so the name is not blocked for good.
+  const undo = async () => { await file.delete().catch(() => { /* best effort */ }); };
+  const answer = await db.runTransaction(async tx => {
     const now = await tx.get(ref);
     if (!now.exists) return { status: 404, message: 'That piece is not in the Library any more.' } as const;
     const parts = (now.get('memberParts') ?? []) as unknown[];
     if (taken(parts)) return { status: 409, message: `${ok.label} was posted on this piece meanwhile.` } as const;
     tx.update(ref, { memberParts: [...parts, { label: ok.label, role: 'part', path: ok.path, sha256, rights: ok.rights }], updatedAt: Date.now(), updatedBy: by });
     return { status: 200, path: ok.path, sha256 } as const;
-  });
+  }).catch(async (err: unknown) => { await undo(); throw err; });
+  if (answer.status !== 200) await undo();
+  return answer;
 }

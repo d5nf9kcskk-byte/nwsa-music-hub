@@ -32,7 +32,8 @@ export const SCOPED_ROLE_LABEL: Record<ScopedRole, string> = {
  *  Admin (Grant's call, Dec 2026). */
 export const SCOPED_ROLE_HINT: Record<ScopedRole, string> = {
   personnel: ' Personnel: roster, contacts, contracts, pay and roll. Cannot read players’ messages or requests, invite players to sign in, or link the sheet.',
-  librarian: ' Librarian: the Repertoire screen only (piece cards, which pieces are on each concert, and reading the posted parts). Cannot upload part files or say who plays a part. No pay, no contact details.',
+  // Add a part (#reader-addon) is a Librarian's only while the reader add-on is on.
+  librarian: ' Librarian: the Repertoire screen only (piece cards, which pieces are on each concert, and reading the posted parts). Adds new parts with their rights where the reader add-on is on; cannot replace a posted part or say who plays a part. No pay, no contact details.',
 };
 
 /** The screens each role opens. The first one is where they land. */

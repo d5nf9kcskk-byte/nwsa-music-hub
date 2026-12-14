@@ -1055,7 +1055,8 @@ for (const [label, existing] of [
     doc: (p: string) => { if (p !== 'repertoire/pc' && p !== 'repertoire/gone') throw new Error(`wrote ${p}`); return p === 'repertoire/gone' ? { get: async () => ({ exists: false, get: () => undefined }) } : ref; },
     runTransaction: async <T,>(fn: (tx: unknown) => Promise<T>) => fn({ get: async (r: { get(): Promise<unknown> }) => r.get(), update: (_: unknown, data: Record<string, unknown>) => { piece = { ...piece, ...data }; } }),
   } as unknown as Firestore;
-  const bucket = { file: (p: string) => ({ exists: async () => [stored.has(p)] as [boolean], save: async () => { saved.push(p); stored.add(p); steps.push('save'); } }) };
+  const deleted: string[] = [];
+  const bucket = { file: (p: string) => ({ exists: async () => [stored.has(p)] as [boolean], delete: async () => { deleted.push(p); stored.delete(p); }, save: async (_: Buffer, o: { preconditionOpts?: { ifGenerationMatch?: number } }) => { if (o.preconditionOpts?.ifGenerationMatch !== 0) throw new Error('save without ifGenerationMatch 0'); saved.push(p); stored.add(p); steps.push('save'); } }) };
   const lock = (async (key: string, fn: () => Promise<unknown>) => { steps.push(`claim ${key}`); try { return await fn(); } finally { steps.push('let go'); } }) as EntryLock;
   const pdf = Buffer.from('%PDF-1.7 oboe part');
   const T = '2027-01-10';
@@ -1064,7 +1065,7 @@ for (const [label, existing] of [
   const parts = piece!.memberParts as { label: string; path: string; sha256: string; role: string; rights: unknown }[];
   check(ok.status === 200 && saved.join() === 'members/parts/pc/Oboe.pdf' && parts.length === 2 && parts[0].sha256 === 'f1'
     && JSON.stringify(parts[1]) === JSON.stringify({ label: 'Oboe', role: 'part', path: 'members/parts/pc/Oboe.pdf', sha256: sha256Hex(pdf), rights: { c: 'pd', holder: 'Public domain' } })
-    && piece!.updatedBy === 'Lee' && steps.join() === `claim ${partLockKey('members/parts/pc/Oboe.pdf')},save,let go`,
+    && piece!.updatedBy === 'Lee' && steps.join() === `claim ${partLockKey('members/parts/pc/oboe.pdf')},save,let go`,
     'adding a part writes its file under the part\'s claim, then appends it with its rights and sha256, leaving the others as they were');
   saved.length = 0;
   const hire = { c: 'hire', holder: 'B&H', permit: 'letter 2 Dec', until: '2027-02-01' };
@@ -1087,6 +1088,12 @@ for (const [label, existing] of [
   const withHire = await addPart(db, bucket, { pieceId: 'pc', label: 'Horn', rights: hire }, pdf, 'Lee', T, lock);
   check(withHire.status === 200 && JSON.stringify((piece!.memberParts as { rights: unknown }[])[2].rights) === JSON.stringify({ c: 'hire', holder: 'B&H', until: '2027-02-01', permit: 'letter 2 Dec' }),
     'hire material with a publisher\'s permission and an end date is added, with both recorded');
+  // The card took the name meanwhile: the file this add stored is removed, so the name is not blocked for good.
+  const late = { ...db, runTransaction: async <T,>(fn: (tx: unknown) => Promise<T>) => fn({ get: async () => ({ exists: true, get: () => [{ label: 'Tuba', path: 'members/parts/pc/Tuba.pdf' }] }), update: () => { throw new Error('updated'); } }) } as unknown as Firestore;
+  deleted.length = 0;
+  const meanwhile = await addPart(late, bucket, { pieceId: 'pc', label: 'Tuba', rights: pd }, pdf, 'Lee', T, lock);
+  check(meanwhile.status === 409 && deleted.join() === 'members/parts/pc/Tuba.pdf' && !stored.has('members/parts/pc/Tuba.pdf'),
+    'a part the card took meanwhile leaves no file behind; every save asks Storage not to write over a file (ifGenerationMatch 0)');
   const index = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'personnelIndex.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '').replace(/\s+/g, ' ');
   const handler = index.slice(index.indexOf('export const replacePart'), index.indexOf('export const memberContractAccept'));
   const add = handler.slice(handler.indexOf("const adding = req.get('X-Part-Add');"), handler.indexOf("if (!isStaffDoc(staff.director)) { refuse(403, 'Only an Owner or Admin can replace"));
