@@ -27,7 +27,7 @@ import {
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, isStringBook, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
 import { clearParts, deletePart, forgetOpen, getPart, isUpdated, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
-import { bookSpans, markKey, partWords, wholePart, type ReaderMarks } from './markings';
+import { bookSpans, markKey, partWords, wholePart, type LayerSeat, type ReaderMarks } from './markings';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
@@ -768,24 +768,28 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // concertmaster on a string book, writes the Section layer of the parts that are open.
   // The page only offers it; the Hub checks the seat again at every Send (grantSection).
   const openMarks = READS ? reading?.marks : undefined;
-  // A yes or no first: `calls` and `view` change by the minute, and a new marks object makes the reader listen afresh.
-  const leads = useMemo(() => !!openMarks && !!view && !!personnelId && openMarks.ownerId === personnelId && openMarks.parts.every(s => {
-    const piece = pieces.find(p => p.memberParts?.some(m => m.path === s.path));
-    return !!piece && sectionWriterUntil(view, piece, calls, s.path) !== null;
-  }), [openMarks, view, personnelId, pieces, calls]);
   const layerName = person?.name ? firstLast(person.name) : name;
-  // The same offer where a part opens from My library (#reader-layers): the reader there is the library's own.
-  const sectionLayer = useCallback((path: string): ReaderMarks['layer'] => {
+  // One part's seat, by ONE test wherever the part opens: by itself, in a book (below), or from My library, whose reader is the library's own.
+  const sectionLayer = useCallback((path: string): LayerSeat | undefined => {
     const piece = pieces.find(p => p.memberParts?.some(m => m.path === path));
     return view && personnelId && libraryOwner === personnelId && piece && sectionWriterUntil(view, piece, calls, path) !== null
       ? { kind: 's', by: personnelId, name: layerName, grant: grantSection } : undefined;
   }, [pieces, view, personnelId, libraryOwner, calls, layerName]);
-  const readerMarks = useMemo((): (ReaderMarks & { handed?: (path: string) => Promise<boolean> }) | undefined => (!openMarks ? openMarks : {
-    ...openMarks,
-    ...(openMarks.ownerId === personnelId ? { handed: handedPart } : {}),
-    ...(leads ? { layer: { kind: 's' as const, by: personnelId, name: layerName, grant: grantSection } } : {}),
-  }),
-  [openMarks, leads, personnelId, layerName]);
+  // Part by part: a book holds a seat on exactly the parts this player may write, and none on the rest (the principal
+  // flute's concert book: the flute part, not the piccolo part they also fill). The paths as text first: `calls` and
+  // `view` change by the minute, and a new marks object makes the reader listen afresh.
+  const ledPaths = useMemo(() => (openMarks && openMarks.ownerId === personnelId
+    ? openMarks.parts.map(s => s.path).filter(path => !!sectionLayer(path)).join('\n') : ''), [openMarks, personnelId, sectionLayer]);
+  const readerMarks = useMemo((): (ReaderMarks & { handed?: (path: string) => Promise<boolean> }) | undefined => {
+    if (!openMarks) return openMarks;
+    const led = new Set(ledPaths ? ledPaths.split('\n') : []);
+    const seat: LayerSeat = { kind: 's', by: personnelId, name: layerName, grant: grantSection };
+    return {
+      ...openMarks,
+      ...(openMarks.ownerId === personnelId ? { handed: handedPart } : {}),
+      ...(led.size ? { layerFor: (path: string) => (led.has(path) ? seat : undefined) } : {}),
+    };
+  }, [openMarks, ledPaths, personnelId, layerName]);
   // The player's requests (#member-requests): the Requests section lists them,
   // and each call shows its own time off (#time-off-mark).
   const mine = useMyRequests(personnelId, person?.name ?? name);

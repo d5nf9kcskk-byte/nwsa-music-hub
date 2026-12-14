@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Menu as MenuIcon } from 'lucide-react';
+import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Menu as MenuIcon, Check } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -7,7 +7,7 @@ import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
   GLYPHS, GLYPH_NAME, INK, SIZED, SIZES, SIZE_NAME, SPILLS, WIDTH, widthOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  placeStroke, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type PageRef, type ReaderMarks, type LineSize, type Spill, type Stroke, type StrokePatch, type Tool,
+  placeStroke, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type PageRef, type ReaderMarks, type LineSize, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -66,10 +66,14 @@ import { isLibraryPath } from '../../shared/library';
  * Shared layers (#reader-layers, docs/reader-layers.md): under the player's
  * own marks the page draws what the Orchestra and the Section have SENT on
  * this part, each in its layer's colour with its shape beside every mark,
- * and each with a switch at the foot. A writer (`marks.layer`) picks that
- * layer in the tool strip and draws a draft, kept in their own marks; Send
- * publishes the pages that differ. Changes lists the sends. In concert mode
- * a send that arrives never repaints the page on screen.
+ * and each with a switch in the Menu. A writer has a seat on a part
+ * (`seatFor`): with the marking tools open, two choices under the top bar say
+ * who sees what they write, "Only me" or "Everyone with this part", and one
+ * line under them says whose copy the pen is on. On the layer they draw a
+ * draft, kept in their own marks; Send publishes the pages of that part that
+ * differ. Changes lists the sends. In concert mode a send that arrives never
+ * repaints the page on screen. In a book the seat is each part's own: it
+ * follows the page, and so do the pen, the draft and Send.
  */
 
 /**
@@ -109,11 +113,14 @@ type Pt = { x: number; y: number };
  *  rows `y0`..`y1` of it show; all are shares of the canvas. `size` is that page at scale 1.
  *  With the margins trimmed (#reader-view) `size` is the part of the page shown and `ox`,`oy` its corner on the whole page. */
 type Region = { ref: PageRef | null; size: Size; x0?: number; x1?: number; y0: number; y1: number; ox?: number; oy?: number };
+/** The region a pointer writes on. `ref` is the marks space the pen is on there: the player's own, or the draft of the
+ *  shared layer they write on THAT part, and then `ink` is the layer's colour. Settled as the pointer goes down. */
+type Under = Region & { ref: PageRef; ink?: string };
 type Gesture =
   | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean }
   | { kind: 'pinch'; d0: number; z0: number; m0: Pt; left: number; top: number }
   /** Drawing or erasing with pointer `id`. `xy`: PDF points on `on`'s page. `touch`: a finger, not a Pencil or mouse. */
-  | { kind: 'ink'; id: number; on: Region & { ref: PageRef }; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
+  | { kind: 'ink'; id: number; on: Under; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
       /** A stamp is being put down (#reader-stamps): a new one, or `grab`, one already on the page being moved (held `dx`,`dy` from its centre). */
       put?: { grab?: { id: string; spill: Spill; s: Stroke; dx: number; dy: number } } };
 type Ink = Extract<Gesture, { kind: 'ink' }>;
@@ -221,6 +228,9 @@ const NO_DOCS: LayerDocs = new Map();
 const SENT_TO: Record<LayerKind, string> = { o: 'orchestra', s: 'section' };
 const NOT_SENT = 'Not sent. Check your internet, then send again.';
 const SEND_REFUSED = 'Not sent. The Hub does not have you down to mark this part for your section.';
+/** Read out when a page turn takes the pen off a shared layer (a book: the next part is not theirs to mark for everyone). The line under the two choices says it on screen. */
+const OWN_AGAIN = 'The pen is back on your own copy. Only you see what you write on this part.';
+const NOT_YOURS = 'You cannot write for everyone on this part. The pen writes on your own copy: only you see these marks.';
 const sentAt = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const NOT_SAVING = 'Your marks are not saving. Check that you are still signed in, then close the part and open it again.';
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
@@ -235,6 +245,26 @@ declare const __ORG_READER__: 'on' | 'read-only' | 'off';
  * Clear, or bookmark change. The generated rules refuse those writes as well.
  */
 const WRITES = __ORG_READER__ === 'on';
+/**
+ * The shared layer this person writes on ONE part of what is open (#reader-layers): the host's answer for that part
+ * (`layerFor`, or `layer` for every part). In a book it is asked for the part each page belongs to. Never on a piece
+ * of someone's own library, which nobody else holds, and none while the reader is read-only.
+ */
+const seatFor = (marks: ReaderMarks | undefined, path: string | undefined): LayerSeat | undefined =>
+  (WRITES && path && !isLibraryPath(path) ? marks?.layerFor?.(path) ?? marks?.layer : undefined);
+/** What the pen writes on, as two choices side by side that say who will see the mark; the chosen one is filled and ticked. */
+function WriteOn({ kind, on, pick }: { kind: LayerKind; on: 'mine' | LayerKind; pick: (t: 'mine' | LayerKind) => void }) {
+  return (
+    <div className="dir-part-reader-who" role="group" aria-label="Who sees what you write now">
+      <button type="button" aria-pressed={on === 'mine'} onClick={() => pick('mine')}>
+        <b>{on === 'mine' && <Check size={16} aria-hidden />}Only me</b><small>My own marks</small>
+      </button>
+      <button type="button" aria-pressed={on === kind} data-kind={kind} onClick={() => pick(kind)}>
+        <b>{on === kind && <Check size={16} aria-hidden />}Everyone with this part</b><small><LayerShape kind={kind} /> {LAYER_NAME[kind]} layer</small>
+      </button>
+    </div>
+  );
+}
 const MARKS_LEFT_OUT = 'Your marks could not be put on this copy. It is the part as posted.';
 
 /**
@@ -338,12 +368,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const undo = useRef<UndoStep[]>([]);
   const redo = useRef<UndoStep[]>([]);
   const lastPen = useRef(-Infinity);
-  // Shared layers. `seat`: the layer this person writes. `target`: what the pen
-  // writes on now, their own marks or that layer's draft (a marks space of its own).
-  const seat = WRITES ? marks?.layer : undefined;
+  // Shared layers. A seat is one part's (`seatFor`), so in a book it follows the page. `target`: what the writer chose
+  // to write on. `penOn`: what the pen writes on a part right now: their own marks, unless the marking tools are open
+  // (so the choice is in sight) and that part gives them the layer they chose; then that layer's draft, a marks space of its own.
   const [target, setTarget] = useState<'mine' | LayerKind>('mine');
-  const layerInk = target === 'mine' ? undefined : LAYER_INK[target];
-  const space = (path: string) => (target === 'mine' ? path : draftPath(path, target));
+  const penOn = (path: string | undefined): 'mine' | LayerKind => (draw && target !== 'mine' && seatFor(marks, path)?.kind === target ? target : 'mine');
+  /** Where a pointer on region `g` writes: decided by the part under the pointer, not the page number, so the other page of a half turn or of two pages side by side is right too. */
+  const under = (g: Region & { ref: PageRef }): Under => { const t = penOn(g.ref.path); return t === 'mine' ? g : { ...g, ref: { ...g.ref, path: draftPath(g.ref.path, t) }, ink: LAYER_INK[t] }; };
   /** What has been sent on each part (by path), the newest; `painted` is what the page on screen draws. */
   const [layers, setLayers] = useState<ReadonlyMap<string, LayerDocs>>(new Map());
   const newest = useRef<ReadonlyMap<string, LayerDocs>>(new Map());
@@ -358,7 +389,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // How this part is shown (#reader-view): kept in the part's settings, the same on every device.
   /** The part the page on screen belongs to (none on a TACET page, or with no marks to keep settings beside). */
   const onPart = marks ? pageRef(marks.parts, page)?.path : undefined;
-  const view = (onPart ? prefs.get(onPart) : undefined) ?? NO_PREFS;
+  /** The layer this person writes on that part, and what the pen is on there now. */
+  const seat = seatFor(marks, onPart);
+  const pen = penOn(onPart);
+  const view =(onPart ? prefs.get(onPart) : undefined) ?? NO_PREFS;
   const { trim, wide } = view;
   /** Score view: two pages side by side, only while the page area is wider than tall. */
   const spread = view.two && box.w > box.h;
@@ -484,11 +518,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return erasedStrokes(stamp(), pages.get(pageDocId(ref.page))?.strokes, b).map(([id, s]) => ({ id, s, spill: b && id in b ? 'b' : '', path: ref.path, page: ref.page }));
   };
 
+  /** What the pen writes on changes: Undo starts afresh, so it never reaches into the marks left behind. */
+  const aim = (t: 'mine' | LayerKind) => {
+    if (t !== target) { undo.current = []; redo.current = []; setCanUndo(false); setCanRedo(false); }
+    setTarget(t);
+  };
   const turnTo = (n: number, land: 'top' | 'bottom' = 'top') => {
     if (!autoTurn.current) setAuto(false);
     const to = Math.min(Math.max(1, n), Math.max(1, pages));
     setHalf(false);
     if (to === page) return;
+    // A book (#reader-layers): the pen does not carry a shared layer into a part this person does not write it on.
+    // It goes back to their own marks, and stays there until they choose again. Said only if the pen was on it (the tools open).
+    if (target !== 'mine' && seatFor(marks, marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setSaid(OWN_AGAIN); }
     landAt.current = land;
     setPage(to);
     if (toolBox === 'erased') setErased(erasedOn(to));
@@ -596,10 +638,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A page's marks, bottom to top: what was sent (the Orchestra's, then the Section's), then the player's own. A writer sees their draft in place of what they sent. */
   const marksOn = (ref: PageRef, sent: LayerDocs) => {
     const hide = prefs.get(ref.path)?.hide ?? [];
+    // The seat is this part's own: in a book the next part may have another, or none.
+    const mine = seatFor(marks, ref.path);
     return {
-      shared: LAYER_KINDS.filter(kind => !hide.includes(kind)).map(kind => {
-        const draft = seat?.kind === kind ? store.current.get(draftPath(ref.path, kind)) : undefined;
-        return [kind, [...layerStrokes(sent, kind, ref.page, draft ? seat?.by : undefined), ...(draft ? draftLive(draft, ref.page) : [])]] as const;
+      // A layer being written on is never a hidden one (turning into a part where it was switched off).
+      shared: LAYER_KINDS.filter(kind => !hide.includes(kind) || penOn(ref.path) === kind).map(kind => {
+        const draft = mine?.kind === kind ? store.current.get(draftPath(ref.path, kind)) : undefined;
+        return [kind, [...layerStrokes(sent, kind, ref.page, draft ? mine?.by : undefined), ...(draft ? draftLive(draft, ref.page) : [])]] as const;
       }),
       list: strokesOn(ref),
     };
@@ -673,9 +718,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!marks) return;
     let dead = false;
     const offs: (() => void)[] = [];
-    const layer = marks.layer;
     void Promise.all([...new Set(marks.parts.map(p => p.path))].map(async path => {
       const key = await markKey(path);
+      // A draft is listened to on each part this person has a seat on, and on no other.
+      const layer = seatFor(marks, path);
       const draft = layer ? draftPath(path, layer.kind) : '';
       const draftKey = draft ? await markKey(draft) : '';
       if (dead) return;
@@ -703,60 +749,73 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const paths = marks ? [...new Set(marks.parts.map(p => p.path))] : [];
   /** The pages of one part where the writer's draft is not what they last sent. Nothing until both have loaded. */
   const unsentOn = (path: string): number[] => {
-    const d = seat && drafts.get(draftPath(path, seat.kind)), l = layers.get(path);
-    return seat && d && l ? changedPages(d, l, seat.kind, seat.by) : [];
+    const s = seatFor(marks, path), d = s && drafts.get(draftPath(path, s.kind)), l = layers.get(path);
+    return s && d && l ? changedPages(d, l, s.kind, s.by) : [];
   };
-  const unsent = paths.reduce((n, path) => n + unsentOn(path).length, 0);
-  const news = paths.reduce((n, path) => { const l = layers.get(path), p = prefs.get(path); return n + (l && p ? unseenSends(l, p, seat?.by).length : 0); }, 0);
+  // A draft belongs to its part, and so does a Send. `unsent`: the pages of the part on the page that are not sent.
+  // `waiting`: the other parts of a book whose drafts are not sent; never sent with this one, and never dropped.
+  const unsent = onPart ? unsentOn(onPart).length : 0;
+  const waiting = (marks?.parts ?? []).filter((span, i, all) => span.path !== onPart && all.findIndex(x => x.path === span.path) === i && unsentOn(span.path).length > 0);
+  /** More than one part is open (a concert book, a setlist, a score book): what is said names the part. */
+  const book = paths.length > 1;
+  const partName = (onPart && marks?.parts.find(p => p.path === onPart)?.part) || '';
+  /** Some part of what is open is this person's to write a shared layer on: the reader says where the pen is on every part of it. */
+  const anySeat = paths.some(path => !!seatFor(marks, path));
+  const sendWord = seat ? (book ? 'Send this part' : `Send to ${SENT_TO[seat.kind]}`) : '';
+  /** Two pages side by side at the join of two parts: the right-hand page is a part the pen is on one's own marks of. */
+  const rightPart = lastOn > page && marks ? pageRef(marks.parts, lastOn)?.path : undefined;
+  const rightOwn = !!rightPart && rightPart !== onPart && pen !== 'mine' && penOn(rightPart) === 'mine';
+  /** To the first unsent page of the next part of the book that waits (round to the first, after the last). */
+  const goWaiting = () => {
+    const span = waiting.find(s => s.start > page) ?? waiting[0];
+    if (span) turnTo(span.start + Math.min(...unsentOn(span.path)) - 1);
+  };
+  const news = paths.reduce((n, path) => { const l = layers.get(path), p = prefs.get(path); return n + (l && p ? unseenSends(l, p, seatFor(marks, path)?.by).length : 0); }, 0);
   const anySends = paths.some(path => layerSends(layers.get(path) ?? NO_DOCS).length > 0);
   const savePrefs = (path: string, p: Partial<PartPrefs>) => {
     const key = keys.current.get(path);
     if (WRITES && marks && key) writePrefs(marks.ownerId, key, path, p);
     else if (!WRITES) setPrefs(m => new Map(m).set(path, { ...(m.get(path) ?? NO_PREFS), ...p }));
   };
-  /** What the pen writes on changes: Undo starts afresh, so it never reaches into the marks left behind. */
-  const aim = (t: 'mine' | LayerKind) => {
-    if (t !== target) { undo.current = []; redo.current = []; setCanUndo(false); setCanRedo(false); }
-    setTarget(t);
-  };
-  /** Pick what the pen writes on. A layer being written on is never a hidden one. */
+  /** Pick what the pen writes on. A layer being written on is never a hidden one: switched back on for this part (`marksOn` shows it on any other the pen is carried into). */
   const writeOn = (t: 'mine' | LayerKind) => {
     aim(t);
-    if (t !== 'mine') for (const path of paths) { const h = prefs.get(path)?.hide ?? []; if (h.includes(t)) savePrefs(path, { hide: h.filter(k => k !== t) }); }
+    const h = onPart ? prefs.get(onPart)?.hide ?? [] : [];
+    if (onPart && t !== 'mine' && h.includes(t)) savePrefs(onPart, { hide: h.filter(k => k !== t) });
   };
   const toggleLayer = (path: string, kind: LayerKind) => {
     const h = prefs.get(path)?.hide ?? [];
     savePrefs(path, { hide: h.includes(kind) ? h.filter(k => k !== kind) : [...h, kind] });
     if (target === kind) aim('mine');
   };
-  /** Send: every page that differs replaces what this writer sent before, with one line in their log. */
+  /** Send: every page of THE PART ON THE PAGE that differs replaces what this writer sent before on it, with one line
+   *  in their log. One part a Send, a book too: its other parts' drafts stay drafts until each is sent from its own pages. */
   const sendLayer = async () => {
-    if (!marks || !seat || sending) return;
-    const todo = paths.map(path => ({ path, pages: unsentOn(path), draft: drafts.get(draftPath(path, seat.kind)), key: keys.current.get(path) })).filter(x => x.pages.length);
-    if (!todo.length) return;
-    const bare = todo.flatMap(x => x.pages.filter(n => x.draft && !draftLive(x.draft, n).length));
-    if (bare.length && !window.confirm(`This takes your ${LAYER_NAME[seat.kind]} marks off ${bare.length === 1 ? 'a page' : `${bare.length} pages`} for everyone. Send?`)) return;
-    const note = window.prompt(`Send your ${LAYER_NAME[seat.kind]} marks to everyone with this part. A note for them, if you like:`, '');
+    const s = seat, path = onPart;
+    if (!marks || !s || !path || sending) return;
+    const pages = unsentOn(path), draft = drafts.get(draftPath(path, s.kind)), key = keys.current.get(path);
+    if (!pages.length || !draft || !key) return;
+    const whose = book && partName ? `“${partName}”` : 'this part';
+    const others = waiting.length ? ` Your marks on ${waiting.length === 1 ? 'one other part' : `${waiting.length} other parts`} of this book are not sent with it.` : '';
+    const bare = pages.filter(n => !draftLive(draft, n).length);
+    if (bare.length && !window.confirm(`This takes your ${LAYER_NAME[s.kind]} marks off ${bare.length === 1 ? 'a page' : `${bare.length} pages`} of ${whose} for everyone. Send?`)) return;
+    const note = window.prompt(`Send your ${LAYER_NAME[s.kind]} marks to everyone with ${whose}.${others} A note for them, if you like:`, '');
     if (note === null) return;
     setSending(true);
     setInkNote('');
     setSaid('');
     try {
-      // The Hub checks the seat first (a Section writer), for every part before any is written; no answer is no send.
-      if (seat.grant) for (const { path, draft, key } of todo) if (draft && key && !(await seat.grant(path))) { setInkNote(SEND_REFUSED); return; }
+      // The Hub checks the seat on this part first (a Section writer), before anything is written; no answer is no send.
+      if (s.grant && !(await s.grant(path))) { setInkNote(SEND_REFUSED); return; }
       const at = stamp();
-      let left = 0;
-      for (const { path, pages, draft, key } of todo) {
-        if (!draft || !key) continue;
-        const sha = marks.parts.find(p => p.path === path)?.sha256 ?? '';
-        const out = pages.map(n => publishedPage(seat.kind, seat.by, n, sha, draftLive(draft, n), at, path));
-        left += out.reduce((n, o) => n + o.left, 0);
-        const log = logDoc(seat.kind, seat.by, seat.name, newest.current.get(path)?.get(layerDocId(seat.kind, 0, seat.by)), { at, pages, note });
-        // Not waited for: with no signal it goes when there is one, and the page shows it as sent meanwhile.
-        sendLayers(key, out.map((o, i) => [layerDocId(seat.kind, pages[i], seat.by), o.doc] as const), [layerDocId(seat.kind, 0, seat.by), log]).catch(() => setInkNote(NOT_SENT));
-      }
+      const sha = marks.parts.find(p => p.path === path)?.sha256 ?? '';
+      const out = pages.map(n => publishedPage(s.kind, s.by, n, sha, draftLive(draft, n), at, path));
+      const left = out.reduce((n, o) => n + o.left, 0);
+      const log = logDoc(s.kind, s.by, s.name, newest.current.get(path)?.get(layerDocId(s.kind, 0, s.by)), { at, pages, note });
+      // Not waited for: with no signal it goes when there is one, and the page shows it as sent meanwhile.
+      sendLayers(key, out.map((o, i) => [layerDocId(s.kind, pages[i], s.by), o.doc] as const), [layerDocId(s.kind, 0, s.by), log]).catch(() => setInkNote(NOT_SENT));
       // The Send button goes once nothing is unsent, and focus with it: say so, and put focus back on the reader.
-      setSaid(`Sent to ${SENT_TO[seat.kind]}.`);
+      setSaid(`Sent to ${SENT_TO[s.kind]}.${others}`);
       panel.current?.focus({ preventScroll: true });
       if (left) setInkNote(`${left} ${left === 1 ? 'mark' : 'marks'} did not fit and ${left === 1 ? 'was' : 'were'} not sent. Erase some on that page, then send again.`);
     } catch { setInkNote(NOT_SENT); } finally { setSending(false); }
@@ -774,9 +833,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (top > (prefs.get(path)?.seen ?? 0)) savePrefs(path, { seen: top });
     }
   };
-  /** Every send on what is open, newest first, each with the reader page its pages start from. */
+  /** Every send on what is open, each with the reader page its pages start from: the part on the page first, then the
+   *  rest of a book, newest first in each. A send is one's own by that part's seat. */
   const sendLines = !changes ? [] : (marks?.parts ?? []).flatMap(span => layerSends(layers.get(span.path) ?? NO_DOCS)
-    .map(s => ({ ...s, span, fresh: s.at > (changes.get(span.path) ?? 0) && s.by !== seat?.by }))).sort((a, b) => b.at - a.at);
+    .map(s => ({ ...s, span, fresh: s.at > (changes.get(span.path) ?? 0) && s.by !== seatFor(marks, span.path)?.by })))
+    .sort((a, b) => Number(b.span.path === onPart) - Number(a.span.path === onPart) || b.at - a.at);
 
   const send = (ref: { path: string; page: number }, spill: Spill, patch: StrokePatch, sha256?: string) => {
     const key = keys.current.get(ref.path);
@@ -832,8 +893,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     remember(unerase(ref, list));
   };
   const toggleDraw = () => {
-    // Done marking: back to one's own marks. The Pencil writes with the tools shut, and must not write on a shared layer unseen.
-    if (draw) aim('mine');
+    // Done marking: back to one's own marks. The Pencil writes with the tools shut, and must not write on a shared layer unseen
+    // (`penOn` holds it to one's own marks while they are shut). Opening them starts on one's own marks too, every time.
+    aim('mine');
     setDraw(!draw);
     setTool('pen');
     setInkNote('');
@@ -1084,10 +1146,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const c = wiped(liveRef.current);
     if (!c || g.rub) return;
     const was = g.put?.grab?.s;
-    if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, 'st', was?.color ?? color, was?.w ?? WIDTH.st, putAt(g), was?.g ?? glyph, layerInk));
+    if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, 'st', was?.color ?? color, was?.w ?? WIDTH.st, putAt(g), was?.g ?? glyph, g.on.ink));
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
     else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, 'wo', color, widthOf('wo', size), g.xy)); } }
-    else if (tool !== 'erase' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, widthOf(tool, size), g.xy, undefined, layerInk));
+    else if (tool !== 'erase' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, widthOf(tool, size), g.xy, undefined, g.on.ink));
   };
   /** The stroke in hand is gone from the screen (kept, or dropped). */
   const clearLive = () => { wiped(liveRef.current); if (woLive.current) paintInk(); };
@@ -1108,10 +1170,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A pointer that writes goes down. False: not on a page that takes marks (off the page, a TACET page). */
   const startInk = (e: ReactPointerEvent): boolean => {
     const p = onPage(e);
-    // The marks space the pen is on: the player's own, or the draft of the layer they write.
-    const ref = p?.g.ref && { ...p.g.ref, path: space(p.g.ref.path) };
-    if (!p || !ref) return false;
-    const g: Ink = { kind: 'ink', id: e.pointerId, on: { ...p.g, ref }, pxPerPt: p.pxPerPt, xy: [p.x, p.y], erased: [], touch: e.pointerType === 'touch',
+    if (!p?.g.ref) return false;
+    // The marks space the pen is on, for the part under it: the player's own, or the draft of the layer they write there.
+    // Held by the stroke from here on: a page turned under it changes nothing of where it is kept.
+    const on = under({ ...p.g, ref: p.g.ref }), ref = on.ref;
+    const g: Ink = { kind: 'ink', id: e.pointerId, on, pxPerPt: p.pxPerPt, xy: [p.x, p.y], erased: [], touch: e.pointerType === 'touch',
       // The eraser end, or eraser button, of an Android or Windows pen rubs out whatever tool is picked.
       rub: tool === 'erase' || (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) };
     gesture.current = g;
@@ -1128,7 +1191,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return true;
   };
   /** A new mark (a stroke or a stamp) is kept: stored in the page's doc with room, and one Undo. */
-  const keepMark = (on: Region & { ref: PageRef }, s: Stroke, now: number) => {
+  const keepMark = (on: Under, s: Stroke, now: number) => {
     const ref = on.ref;
     const id = newStrokeId(now);
     const pages = store.current.get(ref.path);
@@ -1136,7 +1199,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!place) { setInkNote(PAGE_FULL); return; }
     // On the page at once; the listener draws it again with the rest.
     const cv = s.tool === 'wo' ? woRef.current : inkRef.current;
-    if (cv) inRegion(cv, on, ctx => drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g, layerInk, s.s));
+    if (cv) inRegion(cv, on, ctx => drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g, on.ink, s.s));
     send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256);
     remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
   };
@@ -1159,7 +1222,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // A touch on a stamp that barely moved it is not a move: it stays put, and Undo keeps its step.
     if (pts === d.s.pts || Math.hypot(x - was[0], y - was[1]) < MOVED_PX / 2 / g.pxPerPt) { paintInk(); return; }
     // Where it now is, at once (the kept ink was drawn without it while it was held).
-    if (inkRef.current) inRegion(inkRef.current, g.on, ctx => drawStroke(ctx, 'st', d.s.color, d.s.w, [x, y], d.s.g, layerInk));
+    if (inkRef.current) inRegion(inkRef.current, g.on, ctx => drawStroke(ctx, 'st', d.s.color, d.s.w, [x, y], d.s.g, g.on.ink));
     send(ref, d.spill, { [d.id]: { pts } });
     remember([{ path: ref.path, page: ref.page, spill: d.spill, patch: { [d.id]: { pts: d.s.pts } }, redo: { [d.id]: { pts } } }]);
   };
@@ -1169,7 +1232,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const a = areaRef.current?.getBoundingClientRect(), t = e.currentTarget.parentElement?.getBoundingClientRect();
     const inside = (r?: DOMRect) => !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
     const p = inside(a) && !inside(t) ? onPage(e) : null;
-    return p?.g.ref ? { on: { ...p.g, ref: { ...p.g.ref, path: space(p.g.ref.path) } }, x: p.x, y: p.y } : null;
+    return p?.g.ref ? { on: under({ ...p.g, ref: p.g.ref }), x: p.x, y: p.y } : null;
   };
   const trayDown = (e: ReactPointerEvent, g: Glyph) => {
     // Where a Pencil is used a finger does not write, from the tray either: its tap still picks the stamp.
@@ -1184,7 +1247,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The hand that holds the Pencil is still a palm while the Pencil carries a stamp.
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     const p = trayPoint(e), c = wiped(liveRef.current);
-    if (p && c) inRegion(c, p.on, ctx => drawStroke(ctx, 'st', color, WIDTH.st, [p.x, p.y], g, layerInk));
+    if (p && c) inRegion(c, p.on, ctx => drawStroke(ctx, 'st', color, WIDTH.st, [p.x, p.y], g, p.on.ink));
   };
   const trayEnd = (e: ReactPointerEvent) => {
     const g = trayDrag.current;
@@ -1382,7 +1445,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Its box is a class (member.css), not an inline style: opening and
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-finger={fingerMode || undefined} data-layer={draw && target !== 'mine' ? target : undefined}
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined}
       onKeyDown={e => {
         // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
         if (e.key !== 'Escape' || concert || !(changes || toolBox || menu || tray)) return;
@@ -1421,10 +1484,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           </button>
           <button className="dir-tool-btn" style={action} onClick={undoLast} disabled={!canUndo} aria-label="Undo" title="Undo"><Undo2 size={18} aria-hidden /> <span className="dir-part-reader-word">Undo</span></button>
         </>}
-        {/* A writer's draft differs from what they sent: Send publishes it. Nobody else sees a draft. */}
+        {/* A writer's draft of the part on the page differs from what they sent: Send publishes it, that part's and no other's
+            (in a book it says "Send this part"). Nobody else sees a draft. */}
         {!concert && seat && unsent > 0 && <button className="dir-tool-btn" style={{ ...action, background: LAYER_INK[seat.kind], color: '#fff' }} onClick={() => { void sendLayer(); }} disabled={sending}
-          aria-label={`Send to ${SENT_TO[seat.kind]}: ${unsent} ${unsent === 1 ? 'page' : 'pages'} changed`} title={`Send your ${LAYER_NAME[seat.kind]} marks to everyone with this part`}>
-          <SendIcon size={18} aria-hidden /> <span className="dir-part-reader-word">Send to {SENT_TO[seat.kind]}</span>
+          aria-label={`${sendWord}${book ? ` to ${SENT_TO[seat.kind]}` : ''}: ${book && partName ? `${partName}, ` : ''}${unsent} ${unsent === 1 ? 'page' : 'pages'} changed`}
+          title={`Send your ${LAYER_NAME[seat.kind]} marks to everyone with ${book && partName ? partName : 'this part'}`}>
+          <SendIcon size={18} aria-hidden /> <span className="dir-part-reader-word">{sendWord}</span>
+        </button>}
+        {/* A book: nothing to send on this part, but drafts wait on others. Never sent from here: this goes to the next of them. */}
+        {!concert && !(seat && unsent > 0) && waiting.length > 0 && <button className="dir-tool-btn" style={action} onClick={goWaiting}
+          aria-label={`${waiting.length === 1 ? 'One part of this book has' : `${waiting.length} parts of this book have`} marks you have not sent. Go to ${waiting.length === 1 ? 'it' : 'the next one'}.`}
+          title="Marks you wrote for everyone on other parts of this book, not sent yet. Tap to go to the next one, then send it there.">
+          <SendIcon size={18} aria-hidden /> <span className="dir-part-reader-word">{waiting.length} not sent</span>
         </button>}
         {!concert && anySends && <button className="dir-tool-btn" style={action} ref={changesBtn} onClick={toggleChanges} aria-expanded={!!changes} aria-label={news ? `Changes: ${news} new` : 'Changes'} title="What has been sent on this part">
           <History size={18} aria-hidden /> <span className="dir-part-reader-word">Changes</span>{news > 0 && <b className="dir-part-reader-count">{news}</b>}
@@ -1447,10 +1518,27 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <button type="button" aria-label={`Clear the marks on page ${ref.page}`} onClick={() => clearPage(ref)}>Clear this page</button></>}
         </p>
       ))}
+      {/* Whose copy the pen is on (#reader-layers), for as long as the marking tools are open: both choices side by
+          side, the chosen one filled and ticked, and one line under them in the layer's colour. In a book it follows the
+          part on the page: a part that is not theirs to mark for everyone has the line and no choice. */}
+      {!concert && draw && onPart && anySeat && (
+        <div className="dir-part-reader-where" data-on={pen === 'mine' ? undefined : pen}>
+          {seat && <WriteOn kind={seat.kind} on={pen} pick={writeOn} />}
+          <p role="status">
+            {!seat ? NOT_YOURS : pen === 'mine' ? 'Writing on your own copy. Only you see these marks.' : <>
+              {/* Two lines on a phone, no more: a third would leave too little room to show the page whole. */}
+              <LayerShape kind={pen} /> Writing on everyone’s copy of this part.{' '}
+              {unsent > 0 ? `${unsent} ${unsent === 1 ? 'page' : 'pages'} not sent yet: tap “${sendWord}”.` : 'A draft only you see until you send it.'}
+              {/* Two pages side by side at the join of two parts: the pen is on the part under it. */}
+              {rightOwn ? ' The right-hand page is another part: there the pen writes on your own copy.' : ''}
+            </>}
+          </p>
+        </div>
+      )}
       {/* Who sent what, when, on which pages. It floats over the top of the page, so opening it moves nothing. */}
       {!concert && changes && (
         <div className="dir-part-reader-changes-at">
-          <div ref={changesBox} className="dir-part-reader-changes" role="region" aria-label="Changes sent on this part">
+          <div ref={changesBox} className="dir-part-reader-changes" role="region" aria-label={book ? 'Changes sent on the parts of this book, this part first' : 'Changes sent on this part'}>
             <ul>
               {sendLines.map(s => (
                 <li key={`${s.span.path}|${s.kind}|${s.by}|${s.at}`} data-fresh={s.fresh || undefined}>
@@ -1476,7 +1564,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
-      {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.{WRITES && marks ? ' Write on it with your Pencil, or tap Mark and write with a finger.' : ''}{seat ? ' To write for everyone with this part, tap Mark, then “Write on”.' : ''} Menu, at the bottom, has the rest, each with a line on what it does.</p>}
+      {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch, or double-tap the middle, to zoom.{WRITES && marks ? ' Write on it with your Pencil, or tap Mark and write with a finger.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} Menu, at the bottom, has the rest, each with a line on what it does.</p>}
       <div className="dir-part-reader-stage" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area">
           {failed ? (
@@ -1540,13 +1628,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   onClick={() => { if (id === 'st') setTray(tool !== 'st' || !tray); pick(id); }}><Icon size={20} aria-hidden /><small>{word}</small></button>
               ))}
               <button type="button" onClick={redoLast} disabled={!canRedo} aria-label="Redo" title="Redo"><Redo2 size={20} aria-hidden /><small>Redo</small></button>
-              {/* A writer: their own marks, or the shared layer (a draft until sent, drawn in the layer's colour). */}
-              {seat && <button type="button" className="dir-part-reader-layer" aria-pressed={target === seat.kind} onClick={() => writeOn(target === 'mine' ? seat.kind : 'mine')}
-                aria-label={`Write on the ${LAYER_NAME[seat.kind]} layer`} title={`Write on the ${LAYER_NAME[seat.kind]} layer: everyone with this part sees it once you send`}>
-                <LayerShape kind={seat.kind} /> Write on: {target === 'mine' ? 'Mine' : LAYER_NAME[seat.kind]}
-              </button>}
-              {/* White-out is the paper's white whatever is picked: no colours for it. */}
-              {target === 'mine' && tool !== 'wo' && (Object.keys(INK) as Color[]).map(c => (
+              {/* What the pen writes on (a writer's own marks, or the shared layer) is chosen under the top bar, not here: WriteOn. */}
+              {/* White-out is the paper's white whatever is picked: no colours for it. Nor for a shared layer, drawn in its own colour. */}
+              {pen === 'mine' && tool !== 'wo' && (Object.keys(INK) as Color[]).map(c => (
                 <button key={c} type="button" aria-pressed={color === c && tool !== 'erase'} aria-label={swatchOf(tool, c).name} title={swatchOf(tool, c).name} onClick={() => pick(tool === 'erase' ? 'pen' : tool, c)}>
                   {/* The highlighter's own colours (yellow, pink, blue), never the pen's (#hilite-colors). */}
                   <span className="dir-part-reader-swatch" style={{ background: swatchOf(tool, c).fill }} />
@@ -1605,7 +1689,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   <h3>Layers</h3>
                   {shownLayers.map(k => (
                     <MenuRow key={k} name={<><LayerShape kind={k} /> Show the {LAYER_NAME[k]} layer</>} on={!(prefs.get(onPart)?.hide ?? NO_PREFS.hide).includes(k)} onClick={() => toggleLayer(onPart, k)}
-                      why={`${k === 'o' ? 'Marks the office sent to everyone with this part.' : 'Marks the section’s principal sent to everyone with this part.'}${seat?.kind === k ? ' To write on it: tap Mark, then “Write on”, then Send.' : ''}`} />
+                      why={`${k === 'o' ? 'Marks the office sent to everyone with this part.' : 'Marks the section’s principal sent to everyone with this part.'}${seat?.kind === k ? ` To write on it: tap Mark, choose “Everyone with this part” at the top, write, then tap “${sendWord}”.` : ''}`} />
                   ))}
                 </>}
                 {onPart && (WRITES || bookmarks.length > 0) && <>
@@ -1625,7 +1709,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <h3>The buttons at the top</h3>
                 <p><b>Concert</b> (the lock) is for the stage: only page turns{WRITES && marks ? ' and the Pencil' : ''} work, so a stray touch changes nothing. To leave it, tap the lock, then Unlock.</p>
                 {WRITES && marks && <p><b>Mark</b> lets a finger write on the part; an Apple Pencil writes at any time. <b>Undo</b> takes back the last mark.</p>}
-                {seat && <p><b>Send</b> shows once you have written on the {LAYER_NAME[seat.kind]} layer: it puts those marks on this part for everyone who has it.</p>}
+                {seat && <p>With Mark on, two choices at the top say who sees what you write: <b>Only me</b>, or <b>Everyone with this part</b> (the {LAYER_NAME[seat.kind]} layer). What you write for everyone is a draft only you see until you send it. With Mark off, a Pencil writes on your own copy.</p>}
+                {seat && <p><b>{sendWord}</b> shows once you have written for everyone: it puts those marks on {book ? 'the part on the page' : 'this part'} for everyone who has it.{book ? ' In a book each part is sent by itself, from its own pages; a button at the top counts the parts not sent yet and takes you to the next.' : ''}</p>}
                 <p>{saves ? <><b>Save</b> and <b>{printWord}</b> hand</> : <><b>{printWord}</b> hands</>} over a copy of this part.</p>
                 <button type="button" className="dir-tool-btn" onClick={() => { setMenu(false); toolsBtn.current?.focus({ preventScroll: true }); }}>Close the menu</button>
               </div>

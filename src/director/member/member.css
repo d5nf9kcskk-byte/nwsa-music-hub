@@ -682,10 +682,35 @@
 .dir-part-reader-tools > button[aria-pressed="true"],
 .dir-part-reader-foot > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; border-radius: 999px; }
 .dir-part-reader-tools > button:has(> small)[aria-pressed="true"] { border-radius: var(--m-box); }
-/* Shared layers (#reader-layers): the frame while a writer draws on one, the layer picker, Changes. */
+/* Shared layers (#reader-layers): the frame while a writer draws on one, whose copy the pen is on, Changes. */
 .dir-part-reader[data-layer="o"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #15803d; }
 .dir-part-reader[data-layer="s"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #7e22ce; }
-.dir-part-reader-tools > .dir-part-reader-layer { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font: inherit; font-size: var(--m-13); font-weight: 700; }
+/* Whose copy the pen is on, under the top bar while the marking tools are open. Two choices side by side that say who
+   sees the mark, the chosen one filled and ticked (never colour alone); under them one line, a band in the layer's
+   colour while the pen is on a shared layer. In the page's flow, so it covers none of the music. */
+.dir-part-reader-where { display: grid; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--dir-border); }
+.dir-part-reader-where[data-on="o"] { --layer-ink: #15803d; }
+.dir-part-reader-where[data-on="s"] { --layer-ink: #7e22ce; }
+.dir-part-reader-where > p { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--m-13); font-weight: 700; line-height: 1.35; }
+.dir-part-reader-where[data-on] > p { padding: 6px 10px; border-radius: var(--m-box); background: var(--layer-ink); color: #fff; }
+.dir-part-reader-where[data-on] > p > svg { margin-top: 1px; color: #fff !important; }
+.dir-part-reader-who { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 640px; }
+.dir-part-reader-who > button { min-height: 44px; display: grid; align-content: center; gap: 2px; padding: 5px 10px; border: 2px solid var(--dir-text-muted, #6b7280); border-radius: var(--m-box); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dir-part-reader-who > button > b { display: flex; align-items: center; gap: 4px; font-size: var(--m-15); font-weight: 800; line-height: 1.2; }
+.dir-part-reader-who > button > b > svg { flex: none; }
+.dir-part-reader-who > button > small { display: flex; align-items: center; gap: 4px; font-size: var(--m-13); font-weight: 600; line-height: 1.2; }
+.dir-part-reader-who > button[aria-pressed="true"] { border-color: var(--dir-text, #111); background: var(--dir-text, #111); color: var(--dir-bg, #fff); }
+.dir-part-reader-who > button[data-kind="o"][aria-pressed="true"] { border-color: #15803d; background: #15803d; color: #fff; }
+.dir-part-reader-who > button[data-kind="s"][aria-pressed="true"] { border-color: #7e22ce; background: #7e22ce; color: #fff; }
+.dir-part-reader-who > button[aria-pressed="true"] > small > svg { color: #fff !important; }
+/* A phone: "Only me" takes its own width and the longer choice the rest, so each stays on one line, and the bar is
+   tighter. The page under it then still shows whole on a 375 by 812 phone (a shorter page area is read by scrolling). */
+@media (max-width: 479px) {
+  .dir-part-reader-where { gap: 4px; padding: 4px 8px; }
+  .dir-part-reader-where[data-on] > p { padding: 4px 8px; }
+  .dir-part-reader-who { grid-template-columns: auto 1fr; gap: 4px; }
+  .dir-part-reader-who > button { padding: 3px 8px; }
+}
 .dir-part-reader-count { margin-left: 2px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--member-warn, #b45309); color: var(--member-warn-ink, #fff); font-size: var(--m-13); line-height: 20px; text-align: center; }
 .dir-part-reader-changes-at { position: relative; height: 0; z-index: 2; }
 .dir-part-reader-changes { position: absolute; top: 6px; right: 8px; width: min(380px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow: auto; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: var(--m-13); line-height: 1.4; }

@@ -5,7 +5,7 @@ import { Check, FileMusic, Library as LibraryIcon, Pencil, Plus, Printer, X } fr
 import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, searchShelf, titleFromFileName, type LibraryFile } from '../../shared/library';
 import { partRights } from '../../shared/partRights';
 import { LIBRARY, deletePart, getPart, isUpdated, listParts, partFileName, putPart, sha256Hex } from './partStore';
-import { partWords, staffOwnerId, wholePart, type ReaderMarks } from './markings';
+import { partWords, staffOwnerId, wholePart, type LayerSeat, type ReaderMarks } from './markings';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { audioPath } from '../../shared/libraryAudio';
 import { LibraryRefused, callPdf, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
@@ -54,8 +54,9 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   owner: string; uid: string; mutedStyle?: CSSProperties;
   /** The shared layer this person may write on one of the Hub's parts, if any (#reader-layers): the office's
    *  Orchestra layer, a principal's or the concertmaster's Section layer. So the reader offers it here as it
-   *  does everywhere else that part opens. The rules and the Hub decide at the Send; this only offers. */
-  layerFor?: (path: string) => ReaderMarks['layer'];
+   *  does everywhere else that part opens, by itself or inside a book (a setlist, a score book), part by part.
+   *  The rules and the Hub decide at the Send; this only offers. */
+  layerFor?: (path: string) => LayerSeat | undefined;
   /** A player's reader asks this once when a part's shared layers are refused (PartReader's `marks.handed`). */
   handed?: (path: string) => Promise<boolean>;
   /** The office's library only: every part the Hub hands out, by piece, to open and mark as their own. */
@@ -81,6 +82,14 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   const [reading, setReading] = useState<(Omit<Book, 'marks'> & { marks?: Book['marks'] }) | null>(null);
   // One object per open book: a new marks object makes the reader listen afresh.
   const readerMarks = useMemo(() => (reading?.marks && handed ? { ...reading.marks, handed } : reading?.marks), [reading, handed]);
+  /** A book carries its seats part by part, worked out once as it opens (so the marks object stays the same one):
+   *  one for each part `layerFor` gives one, and none for the rest of it. A single part carries its own (`openHub`). */
+  const seated = (m: ReaderMarks): ReaderMarks => {
+    if (!layerFor) return m;
+    const seats = new Map(m.parts.map(s => [s.path, layerFor(s.path)] as const));
+    return { ...m, layerFor: path => seats.get(path) };
+  };
+  const read = (book: Book) => { refreshKept(); setReading({ ...book, marks: seated(book.marks) }); };
   /** The office's batch of marked parts (reader plan, Phase 6): the piece whose parts are being ticked, and the ticks. */
   const [batch, setBatch] = useState<{ id: string; paths: readonly string[] } | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -297,14 +306,14 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       )}
       {(ready.length > 0 || hubParts.length > 0 || lists.setlists.length > 0) && (
         <Setlists owner={owner} uid={uid} lists={lists.setlists} files={ready} hubParts={hubParts} today={today} muted={muted} fileBytes={bytesOf} fetchHubPart={fetchHubPart}
-          onRead={book => { refreshKept(); setReading(book); }} onError={setError} />
+          onRead={read} onError={setError} />
       )}
       {/* The conductor's score books (#score-book): the office's library only. */}
-      {shelf.length > 0 && <ScoreBooks owner={owner} uid={uid} muted={muted} fetchHubPart={fetchHubPart} onRead={book => { refreshKept(); setReading(book); }} onError={setError} />}
+      {shelf.length > 0 && <ScoreBooks owner={owner} uid={uid} muted={muted} fetchHubPart={fetchHubPart} onRead={read} onError={setError} />}
       {shelf.length > 0 && (
         <div className="dir-library-lists">
           <div className="dir-member-sub">The orchestra’s parts</div>
-          <p style={muted}>Every part posted in the Hub, by piece. Your marks on one are yours alone, and are the same marks in a setlist and in Repertoire.</p>
+          <p style={muted}>Every part posted in the Hub, by piece. Your marks on one are yours alone, and are the same marks in a setlist and in Repertoire.{layerFor ? ' To write for everyone with a part: open it, or a setlist or score book it is in, tap Mark, then choose “Everyone with this part” at the top. It is a draft until you send it.' : ''}</p>
           {shelf.length > 0 && shelved.length === 0 && ready.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
           {shelved.map(p => (
             <details key={p.id} className="dir-library-shelf" open={query.trim() ? true : undefined}>
@@ -346,7 +355,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       )}
       {/* Over everything, from <body>. The player sizes the reader's words use, set here for the office's shell. */}
       {reading && createPortal(
-        <div style={{ '--m-13': '13px', '--m-15': '15px', '--m-22': '22px' } as CSSProperties}>
+        <div style={{ '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
             <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} onClose={() => setReading(null)} />
           </Suspense>

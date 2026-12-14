@@ -382,8 +382,11 @@ was concert mode, least of all on a phone.
   Done while a finger draws is as it was, and the bar is the same height
   with it as without. Every button is still at least 44 by 44.
 - **Each marking tool has its word under it** (Pen, Highlight, Stamps, Text,
-  White-out, Erase, Redo, Finger). The layer button says which layer the pen
-  writes on: "Write on: Mine" or "Write on: Orchestra".
+  White-out, Erase, Redo, Finger). Which copy the pen writes on is no longer
+  a button among them: with Mark on, a bar under the top bar holds the two
+  choices side by side, "Only me" and "Everyone with this part", and a line
+  that says which one is on (`docs/reader-layers.md`, "Which copy the pen is
+  on, and books").
 - The first-open hint ends by pointing at the Menu.
 
 The font sizes and corners are the page's own scale (`--m-11`, `--m-box`);
