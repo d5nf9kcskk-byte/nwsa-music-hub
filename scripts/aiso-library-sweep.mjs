@@ -2,10 +2,11 @@
 /**
  * My library, swept on a clock (#reader-library; docs/reader-library.md).
  *
- * Run every hour by .github/workflows/aiso-library-sweep.yml. An upload its
- * owner never checked in is removed, bytes and record, once its ten-minute
- * ticket has been out for a minute: about seventy minutes after the upload at
- * the latest, whether or not that owner ever comes back. Bytes with no record
+ * Run by .github/workflows/aiso-library-sweep.yml: after every merge to main
+ * and on GitHub's clock (asked for hourly; about twice a day in practice). An
+ * upload its owner never checked in is removed, bytes and record, once its
+ * ten-minute ticket has been out for a minute: within about a day of the
+ * upload, whether or not that owner ever comes back. Bytes with no record
  * go in the same run. It is the function's own sweep (sweepAll,
  * functions/src/memberLibrary.ts), run for every library; until this, each
  * library was swept only at its owner's next import.

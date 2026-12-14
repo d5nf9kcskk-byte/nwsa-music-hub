@@ -175,11 +175,15 @@ overwrite or delete another's files. What it found, and what was done:
   by its owner alone but with that link token, until the same player's
   next import or accept sweeps it. It can be 25 MB of anything typed as a
   PDF, inside that player's own 500 MB. Now a job on a clock
-  (`.github/workflows/aiso-library-sweep.yml`, every hour, running the
+  (`.github/workflows/aiso-library-sweep.yml`, running the
   function's own `sweepAll`) removes it, bytes and record,
-  once its ten-minute ticket has been out for a minute: at most about
-  seventy minutes after the upload, whether or not its owner ever comes
-  back. The same run removes bytes that have no record. It is a workflow
+  once its ten-minute ticket has been out for a minute, whether or not
+  its owner ever comes back. How soon: the workflow asks GitHub for every
+  hour, but GitHub runs this repository's hourly crons about twice a day
+  (measured 2026-12-14 on the hourly AISO deploy), so the workflow also
+  runs after every merge to main. Count on "within about a day", not
+  seventy minutes; `gh workflow run aiso-library-sweep.yml --ref main`
+  runs it now. The same run removes bytes that have no record. It is a workflow
   and not a scheduled function because a scheduled function needs Cloud
   Scheduler switched on in the project, and the deploying account may not
   do that (the functions deploy of 2026-12-14 was refused there).
@@ -203,7 +207,7 @@ the last chunk of a resumable upload lands (the emulator checks then). If
 the live store checks only when the upload starts, bytes could land behind
 a delete, or a second upload on one ticket could replace bytes already
 checked in. Bytes with no record are removed at that person's next import
-or accept, by the hourly sweep, and when their library is cleaned up. One upload begun before a
+or accept, by the sweep on a clock, and when their library is cleaned up. One upload begun before a
 delete and finished after it, on the live project, settles it.
 
 ## Sending a piece to another member

@@ -68,7 +68,7 @@ async function plain(f: LibFile): Promise<void> {
  * object the rules let them read can ask Storage for a link to it, and that
  * link needs no sign-in: it would go on opening the piece after they left the
  * roster. Checking a piece in takes any link off; this takes off one made
- * since, on every sweep (each import, and the hourly clock). The app never
+ * since, on every sweep (each import, and the clock). The app never
  * asks for one, so nothing of the app's stops working.
  */
 async function unlink(bucket: LibraryBucket, o: { name: string; metadata?: { metadata?: Record<string, unknown> } }): Promise<void> {
@@ -289,7 +289,7 @@ export async function audioRemove(db: Firestore, bucket: LibraryBucket, caller: 
 }
 
 /**
- * Every library, on a clock (scripts/aiso-library-sweep.mjs, every hour): an upload its
+ * Every library, on a clock (scripts/aiso-library-sweep.mjs; how often, see its workflow): an upload its
  * owner never checks in does not wait for that owner's next import. The
  * owners are those with a record, and those with only bytes.
  */

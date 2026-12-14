@@ -163,7 +163,7 @@ Grant writes down which step was used, and after the concert reads section 4.
 | What | Where | What to look for |
 |---|---|---|
 | Sign-in history | Owner only: the page that lists staff sign-ins (Directors), button "Sign-in history" | Who signed in, and every password set (one line each). A roster row takes one password sign-in at a time. A second entry for the same row cannot set a password while the first is bound. A line for a row you did not expect is the thing to chase. |
-| The library sweep | GitHub, Actions, workflow "AISO library sweep" (hourly at :20, and by hand: `gh workflow run aiso-library-sweep.yml --ref main`) | Every run green. The log prints one count (for example "Swept 1 library."). It clears expired upload tickets and any download link on a library piece or recording. A delete that dies half way is finished by the next run. A red run is a problem to tell Claude about. |
+| The library sweep | GitHub, Actions, workflow "AISO library sweep" (after every merge to main, on GitHub's clock about twice a day though it asks for hourly, and by hand: `gh workflow run aiso-library-sweep.yml --ref main`) | Every run green. The log prints one count (for example "Swept 1 library."). It clears expired upload tickets and any download link on a library piece or recording. A delete that dies half way is finished by the next run. A red run is a problem to tell Claude about. |
 | Firestore and Storage use | Firebase console, project `aisymphony-hub`: Usage, and Billing | Reads, writes and stored bytes after the concert week. Marks have no storage cap beyond per-page limits. The billing alert is Grant's to set, and is not set yet. |
 | Player reports | Whoever players write to (the Librarian, or Grant) | Part would not open, part showed white pages, marks missing, screen locked, the Hub closed itself. Record the device, the iOS version and what step of section 3 they used. |
 | Erased marks | In the reader: Tools, "Erased marks" (the player's own) | A player who says marks vanished can bring back marks erased in the last 30 days. Tell them. Nobody else can see or return another player's marks. |
@@ -242,7 +242,7 @@ whose contract covers the call is served the part for their chair.
   hold at most 5 of a colleague's 30 waiting offers. An offer from a player who
   has since left the roster cannot be taken. An offer from the office shows
   "(office)" after the name.
-- The hourly sweep also takes any download link off a library piece or
+- The sweep on a clock also takes any download link off a library piece or
   recording. A delete that dies half way is finished by the next sweep. 500
   expired upload tickets clear in under a second.
 - A coming rehearsal that has its own program shows "Open in order" on the
