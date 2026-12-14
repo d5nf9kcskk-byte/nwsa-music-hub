@@ -33,7 +33,7 @@
  * Run:
  *   node scripts/setup-new-org.mjs <org> [--dry-run] [--owner-email a@b.c]
  *                                        [--location nam5] [--rotate-key]
- *                                        [--finish-auth] [--yes]
+ *                                        [--finish-auth] [--reader] [--yes]
  *
  * Idempotent: every create step checks for the thing first and skips it if
  * it already exists, so a failed run can simply be re-run. It only ever
@@ -92,6 +92,7 @@ const LOCATION = flagValue('location') ?? 'nam5';
 const DRY_RUN = flags.has('--dry-run');
 const ROTATE_KEY = flags.has('--rotate-key');
 const FINISH_AUTH_ONLY = flags.has('--finish-auth');
+const READER_ONLY = flags.has('--reader');
 const ASSUME_YES = flags.has('--yes');
 
 const positional = argv.filter(
@@ -110,6 +111,9 @@ if (!org || flags.has('--help')) {
   console.log('  --rotate-key     mint a new service-account key even if the secret exists');
   console.log('  --finish-auth    only run the post-manual-step part: add the Pages');
   console.log('                   domain to Firebase Auth authorized domains');
+  console.log('  --reader         only switch on the reader add-on (#reader-addon) for an org');
+  console.log('                   that is already set up: check its rules, print the one');
+  console.log('                   GCP role the deploy account needs, ship rules + indexes');
   console.log('  --yes            skip confirmation prompts (except the manual-step wait)');
   process.exit(org ? 0 : 1);
 }
@@ -134,7 +138,7 @@ if (FORBIDDEN_PROJECTS.has(PROJECT_ID) || FORBIDDEN_REPOS.has(`${org}-music-hub`
 }
 // A real org's seed workflow has no default owner (a wrong one locks everyone
 // out), so ask for it here instead of failing at the very last step.
-if (REAL_PROJECT_IDS.has(org) && !OWNER_EMAIL && !FINISH_AUTH_ONLY) {
+if (REAL_PROJECT_IDS.has(org) && !OWNER_EMAIL && !FINISH_AUTH_ONLY && !READER_ONLY) {
   fail(`"${org}" is a real org and its seed workflow has no default owner — pass --owner-email with an address that can complete a GOOGLE sign-in.`);
 }
 
@@ -637,6 +641,69 @@ function enablePages() {
 }
 
 // ── Main ─────────────────────────────────────────────────────────────────
+// ── The reader add-on (#reader-addon, docs/reader-addon.md §5) ───────────
+/**
+ * Switch the reader on for this org, as its config says (features.reader).
+ * The generated rules must already be on main, carrying the reader block
+ * (scripts/gate-rules.mjs --org <org>); the rules and the marks index
+ * exemption ship by deploy-rules.yml, which folds the project's live
+ * indexes in first and never deletes one. This prints the one Google Cloud
+ * role the deploy account needs and never changes IAM itself.
+ * Returns false when something is missing, null when the reader is off.
+ */
+async function enableReader() {
+  banner('Reader add-on');
+  const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'config', 'orgs', `${org}.json`), 'utf8')); } catch { /* checked below */ }
+  const reader = cfg.features?.reader ?? 'off';
+  if (reader === 'off') {
+    console.log(`  features.reader is off for ${org}: nothing to switch on. Set it to "on" or`);
+    console.log('  "read-only" in the org config, regenerate the rules and merge, then run');
+    console.log(`  node scripts/setup-new-org.mjs ${org} --reader`);
+    return null;
+  }
+  if (!cfg.features?.personnel) { console.log(`  ✖ the reader needs a personnel org; ${org} is not one.`); return false; }
+  console.log(`  features.reader: ${reader}`);
+  const need = [`firestore.${org}.rules`, `storage.${org}.rules`, `firestore.${org}.indexes.json`, `firebase.${org}.json`]
+    .filter((f) => !fs.existsSync(path.join(repoRoot, f)));
+  if (need.length) {
+    console.log(`  ✖ missing on main: ${need.join(', ')}. Generate the rules with`);
+    console.log(`    node scripts/gate-rules.mjs --org ${org}, add the indexes file and firebase config`);
+    console.log('    (model them on the aiso ones), merge, and run this again.');
+    return false;
+  }
+  // Read-only: the committed rules are what gate-rules makes from the
+  // school's rules and this config, reader block included.
+  const check = run('node', ['scripts/gate-rules.mjs', '--org', org, '--check'], { allowFail: true });
+  if (check.status !== 0) {
+    console.log(`  ✖ firestore.${org}.rules is stale for features.reader "${reader}". Run`);
+    console.log(`    node scripts/gate-rules.mjs --org ${org}, merge the result, and run this again.`);
+    return false;
+  }
+  const rulesText = fs.readFileSync(path.join(repoRoot, `firestore.${org}.rules`), 'utf8');
+  if (!rulesText.includes('function readerOpen()')) { console.log(`  ✖ firestore.${org}.rules has no reader block.`); return false; }
+  console.log(`  ✓ firestore.${org}.rules carries the reader block (readerOpen: ${reader === 'on' ? 'writes open' : 'read-only'})`);
+  const deployRules = fs.readFileSync(path.join(repoRoot, '.github', 'workflows', 'deploy-rules.yml'), 'utf8');
+  if (!deployRules.includes(`firebase.${org}.json`) || !deployRules.includes(`firestore:indexes`)) {
+    console.log(`  ✖ deploy-rules.yml has no step that ships ${org}'s rules and indexes. Add one`);
+    console.log('    (model it on deploy-rules-aiso), merge, and run this again.');
+    return false;
+  }
+  console.log('');
+  console.log('  ONE Google Cloud role, granted by hand (this script never changes IAM):');
+  console.log(`    the deploy service account in ${PROJECT_ID} (firebase-adminsdk-…@${PROJECT_ID}.iam.gserviceaccount.com)`);
+  console.log('    needs  Cloud Datastore Index Admin  (roles/datastore.indexAdmin)');
+  console.log(`    https://console.cloud.google.com/iam-admin/iam?project=${PROJECT_ID}`);
+  console.log('  Without it the rules still ship; only the marks index exemption fails, and');
+  console.log('  a heavily marked page can then stop saving.');
+  if (!DRY_RUN && !ASSUME_YES) await pressEnter('  Press Enter once the role is granted (or already was) ');
+  // Rules, Storage rules and the strokes exemption, as every rules merge ships them.
+  const shipped = await dispatchAndWait('deploy-rules.yml');
+  if (!DRY_RUN) console.log(shipped ? '  ✓ reader rules and index exemption shipped' : '  ✖ deploy-rules.yml did not finish green');
+  return DRY_RUN ? null : shipped;
+}
+
 async function main() {
   console.log(`setup-new-org: provisioning demo org "${org}"${DRY_RUN ? '  [DRY RUN — nothing will be created]' : ''}`);
   console.log(`  Firebase project : ${PROJECT_ID}`);
@@ -649,6 +716,10 @@ async function main() {
 
   if (FINISH_AUTH_ONLY) {
     const ok = await finishAuth();
+    process.exit(ok === false ? 1 : 0);
+  }
+  if (READER_ONLY) {
+    const ok = await enableReader();
     process.exit(ok === false ? 1 : 0);
   }
 
@@ -715,6 +786,7 @@ async function main() {
     const seeded = await dispatchAndWait(WF.seed, seedInputs);
     const deployed = seeded && await dispatchAndWait(WF.deploy);
     if (deployed) enablePages();
+    const reader = deployed ? await enableReader() : null;
 
     banner('Done');
     console.log(`  Demo URL: ${DEMO_URL}  (Pages can take a couple of minutes on first build)`);
@@ -725,7 +797,7 @@ async function main() {
     console.log('  exist; a NEW org needs its step added there (see docs/new-org-setup.md),');
     console.log('  then dispatch that workflow once so the rules ship now, not on the next');
     console.log('  rules edit.');
-    if (!seeded || !deployed) {
+    if (!seeded || !deployed || reader === false) {
       console.log('\n  ⚠ a workflow did not finish green — fix and re-run this script;');
       console.log('  every completed step above will be skipped.');
       process.exitCode = 1;

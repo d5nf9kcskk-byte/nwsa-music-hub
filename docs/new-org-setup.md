@@ -120,6 +120,24 @@ At the end it prints the demo URL and the smoke-test list. If the org's
 dispatch that workflow once after setup so the Firestore rules ship
 immediately instead of on the next rules edit.
 
+### The reader add-on (#reader-addon)
+
+A personnel org whose config sets `features.reader` to `on` or
+`read-only` gets one more step at the end of a full run, or on its own for
+an org that is already set up:
+
+```bash
+node scripts/setup-new-org.mjs <org> --reader --dry-run
+```
+
+It checks that the committed `firestore.<org>.rules` match
+`node scripts/gate-rules.mjs --org <org>` (reader block included), prints
+the one Google Cloud role the deploy service account needs (Cloud Datastore
+Index Admin, `roles/datastore.indexAdmin`, for the marks index exemption),
+waits until you say it is granted, and dispatches `deploy-rules.yml` to ship
+the rules and the exemption. It never changes IAM itself. The runbook is
+`docs/reader-addon-runbook.md`.
+
 ## The one manual step (and why)
 
 **Enabling the Google sign-in provider** (Authentication → Sign-in method →
