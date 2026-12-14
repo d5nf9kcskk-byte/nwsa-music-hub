@@ -57,6 +57,11 @@ for (const [w, h] of [[100, 100], [4000, 5000], [300, 300]]) {
   mixed.context.register(mixed.context.stream(new Uint8Array(10), { Type: 'XObject', Subtype: 'Image', Width: w, Height: h }));
 }
 check((await measurePart(await mixed.save())).image?.width === 4000, 'the largest picture in the file is the one measured');
+const odd = await PDFDocument.create();
+odd.addPage();
+odd.context.register(odd.context.stream(new Uint8Array(10), { Type: 'XObject', Subtype: 'Image', Width: 'wide', Height: 3300 }));
+const oddM = await measurePart(await odd.save());
+check(oddM.pages === 1 && oddM.bytes > 0 && (oddM.image?.width ?? 0) === 0, 'a picture whose size is not a number does not stop the measure: the bytes a page still count');
 
 // Not a PDF: the measure rejects, and the callers carry on without a flag.
 let threw = false;

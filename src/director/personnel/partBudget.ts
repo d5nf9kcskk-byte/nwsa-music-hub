@@ -33,8 +33,10 @@ export async function measurePart(bytes: Uint8Array): Promise<PartMeasure> {
   let image: PartMeasure['image'] = null;
   for (const [, obj] of doc.context.enumerateIndirectObjects()) {
     if (!(obj instanceof PDFRawStream) || obj.dict.get(PDFName.of('Subtype')) !== PDFName.of('Image')) continue;
-    const width = obj.dict.lookupMaybe(PDFName.of('Width'), PDFNumber)?.asNumber() ?? 0;
-    const height = obj.dict.lookupMaybe(PDFName.of('Height'), PDFNumber)?.asNumber() ?? 0;
+    // A size that is not a plain number counts as none: the bytes-a-page measure still stands.
+    const side = (key: string) => { const v = obj.dict.lookup(PDFName.of(key)); return v instanceof PDFNumber ? v.asNumber() : 0; };
+    const width = side('Width');
+    const height = side('Height');
     if (width * height > (image ? image.width * image.height : 0)) image = { width, height };
   }
   return { bytes: bytes.length, pages: doc.getPageCount(), image };
@@ -49,7 +51,7 @@ export function heavyReasons(m: PartMeasure): string[] {
   const out: string[] = [];
   const perPage = m.pages > 0 ? m.bytes / m.pages : m.bytes;
   if (perPage > HEAVY_PAGE_BYTES) {
-    out.push(`${mb(m.bytes)} over ${m.pages === 1 ? '1 page' : `${m.pages} pages`}, ${kb(perPage)} a page (the budget is ${kb(HEAVY_PAGE_BYTES)}). Scan it in black and white, or export it smaller.`);
+    out.push(`${mb(m.bytes)} over ${m.pages === 1 ? '1 page' : `${m.pages} pages`}, ${kb(Math.ceil(perPage / 1024) * 1024)} a page (the budget is ${kb(HEAVY_PAGE_BYTES)}). Scan it in black and white, or export it smaller.`);
   }
   if (m.image && m.image.width * m.image.height > HEAVY_IMAGE_PIXELS) {
     out.push(`its largest page picture is ${m.image.width} × ${m.image.height}, ${mp(m.image.width * m.image.height)} (the budget is ${mp(HEAVY_IMAGE_PIXELS)}). Scan it at 300 dpi.`);
