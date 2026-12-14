@@ -167,6 +167,9 @@ await expect('personnel uploads a part', 'deny', stPut('personnel', 'members/par
 for (const who of ['personnel', 'librarian']) {
   const me = `directors/${who}@orchestra.test`;
   await expect(`${who} changes their own name (the allowed self-edit)`, 'allow', set(who, me, { name: `${who} 2` }));
+  await expect(`${who} gives themself a name of 121 letters`, 'deny', set(who, me, { name: 'n'.repeat(121) }));
+  await expect(`${who} gives themself a name that is not text`, 'deny', set(who, me, { name: 7 }));
+  await expect(`${who} gives themself a name of 120 letters`, 'allow', set(who, me, { name: 'n'.repeat(120) }));
   for (const roles of [['director'], ['owner'], [who, 'director'], ['personnel', 'librarian']]) {
     await expect(`${who} sets own roles to ${roles.join('+')}`, 'deny', set(who, me, { roles }));
   }

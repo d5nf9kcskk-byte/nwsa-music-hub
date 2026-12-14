@@ -321,6 +321,7 @@ async function s3_whoMayWriteTheRecord() {
   must(await patch(`directors/${other}`, { boundUid: s('x') }, ['boundUid'], otherToken) === 403, 'a person cannot alter their own record');
   must(await patch(`directors/${other}`, {}, RECORD, otherToken) === 403, 'or remove it');
   must(await patch(`directors/${other}`, { name: s('D. Example') }, ['name'], otherToken) === 200, 'but can still edit their own name');
+  must(await patch(`directors/${other}`, { name: s('n'.repeat(121)) }, ['name'], otherToken) === 403, 'a name of 121 letters is refused');
   must(await patch(`directors/${other}`, { name: s('Director Example') }, ['name'], ownerToken) === 200, 'an ordinary edit by the Owner goes through');
   must(await patch(`directors/${owner}`, {}, RECORD, ownerToken) === 403, 'the Owner cannot remove their OWN record');
   must(await patch(`directors/${owner}`, { email: s(owner), roles: roles('owner') }, null, ownerToken) === 403, 'not even by writing their whole entry again without it');

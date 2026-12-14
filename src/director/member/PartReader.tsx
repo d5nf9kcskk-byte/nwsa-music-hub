@@ -1536,7 +1536,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {sync && <button type="button" className="dir-part-reader-layer" onClick={() => setSync(null)} aria-label={sync.mode === 'lead' ? 'Stop leading the turns' : `Stop following ${sync.name}`}>{sync.mode === 'lead' ? 'Stop leading' : 'Stop following'}</button>}
             {/* Practice tools (#reader-longtail): on any part, marks or none. Pressed while the metronome or automatic turns run, or turns are shared. */}
             <button ref={toolsBtn} type="button" className="dir-part-reader-zoom" aria-expanded={toolTray} data-on={metroOn || auto || !!sync || undefined} onClick={() => { setToolTray(!toolTray); setViewTray(false); setBmTray(false); }}
-              aria-label={`Tools: metronome, tuner, automatic turns${marks ? ', turn together' : ''}${metroOn ? '. The metronome is on' : ''}${auto ? '. Automatic turns are on' : ''}${sync ? sync.mode === 'lead' ? '. You are leading the turns' : `. Following ${sync.name}` : ''}`} title="Metronome, tuner, automatic turns">
+              aria-label={`Tools${metroOn ? '. The metronome is on' : ''}${auto ? '. Automatic turns are on' : ''}${sync ? sync.mode === 'lead' ? '. You are leading the turns' : `. Following ${sync.name}` : ''}`} title="Tools">
               <ToolsIcon size={20} aria-hidden />
             </button>
             {toolTray && (
