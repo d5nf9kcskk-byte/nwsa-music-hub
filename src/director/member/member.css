@@ -577,6 +577,13 @@
   }
 }
 
+/* The reader also opens outside the player page (Repertoire, the office's My library), in a box
+   put on <body>, where memberScale.css's sizes do not reach. There every size on the scale is its
+   plain pixel count, so no reader rule is left without one (#reader-scale: the top buttons' words
+   fell back to a larger size and crowded their buttons). The player page (.dir-member) sets its
+   own over these, in the phone's text size. */
+:root { --m-11: 11px; --m-13: 13px; --m-15: 15px; --m-16: 16px; --m-18: 18px; --m-22: 22px; --m-32: 32px; --m-box: 12px; }
+
 /* The parts reader's box. A class, not an inline style: the page dissolve
    melts a copy of it in and out (OVERLAY in hub2Dissolve.ts), and replaces
    a copy's inline style with its position. */

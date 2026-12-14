@@ -1168,6 +1168,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/@supports \(font: -apple-system-body\) and \(-webkit-touch-callout: default\) \{\s*:root:has\(\.dir-member, \.dir-member-auth\) \{ font: -apple-system-body; \}\s*\.dir-member, \.dir-member-auth \{ --m-rem: calc\(1rem \* 16 \/ 17\); \}/.test(scale),
     'an iPhone reads Dynamic Type, scaled so its default looks as before');
   check(/^import '\.\/memberScale\.css';$/m.test(app), 'MemberApp loads the scale');
+  check(/^:root \{ --m-11: 11px; --m-13: 13px; --m-15: 15px; --m-16: 16px; --m-18: 18px; --m-22: 22px; --m-32: 32px; --m-box: 12px; \}$/m.test(css),
+    'outside the player page (Repertoire, the office library) the reader has every size on the scale, in plain pixels (#reader-scale)');
   check(/^import '\.\.\/member\/memberScale\.css';$/m.test(signIn) && /<div className="dir-auth dir-member-auth">/.test(signIn),
     'the sign-in screen loads the scale and carries its class');
   check(!/fontSize: \d/.test(signIn), 'MemberSignIn.tsx: no fixed pixel font size inline (use a --m- size)');
