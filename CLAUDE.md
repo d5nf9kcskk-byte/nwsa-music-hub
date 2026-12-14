@@ -1732,7 +1732,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `getUserMedia`, no recognition, no new dependency. The office's library is
   a header button
   (`LibraryButton`, a ternary on an existing child), not a tab: a tab would
-  change the school's bundle. Proof: `scripts/library.emulator-check.mjs`;
+  change the school's bundle. The office's library also lists every posted
+  part by piece (#library-shelf, `shelf` on `Library`, passed only by
+  `LibrarySheet`): a list of Repertoire's parts, never copies, opened with
+  the office's own marks keyed by the part's path. Do not pass `shelf` from
+  the player page. Proof: `scripts/library.emulator-check.mjs`;
   pins: `src/shared/library.selfcheck.ts`. The privacy page and
   `aiso-after-concert.mjs` (400 days, as marks) say and do the same.
   **The reader's Tools** (#reader-longtail, Dec 2026; spec

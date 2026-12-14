@@ -296,6 +296,9 @@
 .dir-library-scan li .dir-tool-btn { min-width: 44px; min-height: 44px; justify-content: center; }
 /* Setlists: under the pieces. A list's pieces in order, each with its own up, down and out buttons. */
 .dir-library-lists { margin-top: 14px; }
+.dir-library-shelf { border-bottom: 1px solid var(--dir-border); }
+.dir-library-shelf summary { min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--m-15); font-weight: 600; }
+.dir-library-shelf .dir-member-parts { padding: 4px 0 10px; }
 .dir-library-items { list-style: decimal inside; margin: 4px 0 8px; padding: 0; }
 .dir-library-items li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--dir-border); font-size: var(--m-15); }
 .dir-library-item-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

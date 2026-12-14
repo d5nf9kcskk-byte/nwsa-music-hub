@@ -93,6 +93,22 @@ export function searchLibrary<T extends { title: string; composer: string; tags:
     .sort((a, b) => b.at - a.at);
 }
 
+/**
+ * The office's shelf of the Hub's own parts, searched the same way: a piece
+ * whose title or composer has every word stays whole; else only its parts
+ * that, with the title and composer, have them all. No words: all, in order.
+ */
+export function searchShelf<P extends { title: string; composer?: string; parts: readonly { label: string }[] }>(shelf: readonly P[], query: string): P[] {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const has = (text: string) => { const hay = fold(text); return words.every(w => hay.includes(w)); };
+  return shelf.flatMap(p => {
+    const head = `${p.title} \n ${p.composer ?? ''}`;
+    if (has(head)) return [p];
+    const parts = p.parts.filter(x => has(`${head} \n ${x.label}`));
+    return parts.length ? [{ ...p, parts }] : [];
+  });
+}
+
 /** "12.3 MB". */
 export const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} MB`;
 

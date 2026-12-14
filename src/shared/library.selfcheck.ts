@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import {
-  FILE_ID, MAX_FILE_BYTES, MAX_SCAN_PAGES, MAX_SETLIST_ITEMS, MAX_TAGS, QUOTA_BYTES, SCAN_EDGE_PX, cleanItems, cleanMeta, fitWithin, isLibraryPath, libraryPath, mb, moveItem, parseTags, searchLibrary,
+  FILE_ID, MAX_FILE_BYTES, MAX_SCAN_PAGES, MAX_SETLIST_ITEMS, MAX_TAGS, QUOTA_BYTES, SCAN_EDGE_PX, cleanItems, cleanMeta, fitWithin, isLibraryPath, libraryPath, mb, moveItem, parseTags, searchLibrary, searchShelf,
   MAX_SETLISTS, MAX_SETLIST_TEXT, SETLIST_ID, freeSetlistId, itemsFrom, itemsText, libraryOp, sendable, titleFromFileName,
 } from './library.ts';
 
@@ -156,6 +156,22 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     'the office signing out deletes the copies kept on the device, and the library loads when it is opened');
   check(/window\.confirm\(`Delete “\$\{f\.title\}”\? The file and your marks on it are deleted from every device\. This cannot be undone\.`\)/.test(screen)
     && /await removeFile\(f\.id\);\s*await deletePart\(uid, pathOf\(f\)\)/.test(screen), 'delete asks first, says the marks go too, and takes this device\'s copy');
+  // The office's shelf (#library-shelf): every posted part, by piece, with the office's own marks.
+  {
+    const shelf = [
+      { title: 'Festive Overture', composer: 'Shostakovich', parts: [{ label: 'Violin 1' }, { label: 'Flute 2' }] },
+      { title: 'Slavonic Dance', composer: 'Dvořák', parts: [{ label: 'Violin 1' }] },
+    ];
+    const got = (q: string) => searchShelf(shelf, q).map(p => `${p.title}:${p.parts.map(x => x.label).join('+')}`).join('|');
+    check(got('') === 'Festive Overture:Violin 1+Flute 2|Slavonic Dance:Violin 1', 'no words: the whole shelf, in its order');
+    check(got('dvorak') === 'Slavonic Dance:Violin 1', 'a composer finds the whole piece, accents aside');
+    check(got('violin') === 'Festive Overture:Violin 1|Slavonic Dance:Violin 1', 'a part\'s name leaves only that part of each piece');
+    check(got('festive flute') === 'Festive Overture:Flute 2' && got('tuba') === '', 'words may be split between the piece and the part; no match is nothing');
+    check(/shelf=\{shelf\} \/>/.test(screen) && !/shelf=/.test(app), 'only the office\'s library has the shelf: a player\'s parts are on their own page');
+    check(/marks: \{ ownerId: owner, parts: wholePart\(p\.path, await sha256Hex\(bytes\), partWords\(p\.piece, p\.label\)\) \}/.test(screen)
+      && /if \(!copy \|\| isUpdated\(copy, p\.sha256\)\) \{/.test(screen) && /if \(!bytes\) throw err; \/\/ no signal: the copy it has/.test(screen),
+      'a part off the shelf opens with the office\'s own marks keyed by the part\'s path, from this device\'s copy unless a newer one is posted');
+  }
   check(/marks: \{ ownerId: owner, parts: wholePart\(pathOf\(f\), /.test(screen) && /<PartReader key=\{reading\.key\}/.test(screen) && !/pdfjs|getDocument/.test(screen),
     'a library file opens in the Hub\'s one reader, with the owner\'s own marks keyed by its path');
   check(/if \(file\.size > MAX_FILE_BYTES\) throw new LibraryRefused\(tooBig\(file\.size\)\);/.test(screen) && /call<\{ fileId: string \}>\('begin'/.test(store) && /contentType: 'application\/pdf'/.test(store) && /call<\{ sha256: string \}>\('commit'/.test(store),

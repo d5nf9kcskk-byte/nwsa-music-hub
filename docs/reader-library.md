@@ -243,6 +243,18 @@ delete and finished after it, on the live project, settles it.
   portrait.
 - **Scan**: the camera input the browser offers, pages joined with
   `pdf-lib`, then the same begin, upload, commit.
+- **The orchestra's parts** (#library-shelf, 14 Dec 2026): the office's
+  library, and only the office's, lists every part posted in the Hub, by
+  piece, under its own PDFs. Nothing is copied into the library and nothing
+  counts against its quota: the list is the Repertoire's posted parts, read
+  as the office already may. A part opens in the one reader with that
+  person's own marks (`staff:<uid>`), keyed by the part's path, so they are
+  the same marks in a setlist and in Repertoire's reader. The device keeps
+  a copy once a part is opened, and uses it unless a newer one is posted or
+  there is no signal. Search takes a piece's title or composer, or a part's
+  name. A player's library has no such list: their parts are on their page.
+  Not built: grouping by concert, the orchestra layer from here (Repertoire
+  has it), a hire-material block for the office (Repertoire has none).
 
 ## How long it is kept, and what the privacy page will say
 
