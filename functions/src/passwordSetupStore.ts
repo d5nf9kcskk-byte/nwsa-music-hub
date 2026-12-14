@@ -14,7 +14,7 @@
  * and the short per-person claim it shares with the Google step
  * (signInLocks, entryLock.ts).
  */
-import type { Firestore } from 'firebase-admin/firestore';
+import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { isInvite, mailRoom, newToken, type SetupAuth, type SetupDeps } from './passwordSetup.ts';
 import { entryLock } from './entryLock.ts';
 import { isMemberEntry } from './memberToken.ts';
@@ -24,6 +24,20 @@ import { MAIL_LINE, MAIL_TTL_MS, capDay, withinCap } from './memberMail.ts';
 // database for good. Each is a few bytes and holds nothing usable (a hash, an
 // address, a number). If that ever matters, put a Firestore TTL policy on
 // `passwordSetup.expiresAt` rather than writing a sweeper.
+
+/**
+ * Has this roster row a sign-in in use on ANOTHER entry? Read inside the
+ * caller's transaction. The one test both ways in share: choosing a password
+ * (bind, below) and confirming a Google account (googleBindingStore tie). A
+ * second entry for a row is any staff member's to write (the rules'
+ * memberEntryOk), so the step that makes an entry a working sign-in is where
+ * a row is held to one.
+ */
+export async function rowTaken(db: Firestore, tx: Transaction, email: string, personnelId: unknown): Promise<boolean> {
+  if (typeof personnelId !== 'string' || !personnelId) return false;
+  const row = await tx.get(db.collection('directors').where('personnelId', '==', personnelId));
+  return row.docs.some(d => d.id !== email && isMemberEntry(d.data()) && typeof d.get('boundUid') === 'string' && !!d.get('boundUid'));
+}
 
 export function passwordSetupStore(
   db: Firestore, auth: SetupAuth, org: { publicUrl: string; appName: string },
@@ -52,11 +66,7 @@ export function passwordSetupStore(
       return db.runTransaction(async tx => {
         const me = await tx.get(ref);
         if (!me.exists) return false;
-        const pid: unknown = me.get('personnelId');
-        if (typeof pid === 'string' && pid) {
-          const row = await tx.get(db.collection('directors').where('personnelId', '==', pid));
-          if (row.docs.some(d => d.id !== email && isMemberEntry(d.data()) && typeof d.get('boundUid') === 'string' && d.get('boundUid'))) return false;
-        }
+        if (await rowTaken(db, tx, email, me.get('personnelId'))) return false;
         tx.update(ref, { boundUid: uid, boundAt: now, passwordSet: true });
         const name: unknown = me.get('name');
         tx.set(db.doc(`loginEvents/member_${uid}_set_${now}`), { email, ...(typeof name === 'string' && name.trim() ? { name: name.trim().slice(0, 120) } : {}), role: 'member', at: now });

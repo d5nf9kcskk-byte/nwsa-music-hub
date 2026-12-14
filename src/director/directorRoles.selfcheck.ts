@@ -86,7 +86,11 @@ const pm = src('./personnel/PersonnelManager.tsx');
 assert(/concert && office && \(\s*<SheetLink/.test(pm), 'Link the personnel sheet: Owner and Admin only');
 assert(pm.includes('inviteCount={office ? toInvite.length : 0}') && pm.includes('toConfirm={office ? toConfirm : 0}') && pm.includes('{office && <div className="pm-tile">'), 'Invite N, its "not invited" line, and the invite tile: Owner and Admin only');
 assert(pm.includes('office={office}') && src('./personnel/PlayerCard.tsx').includes('{!props.office ? <p className="pc-note">An Admin invites'), 'the card\'s sign-in block: Owner and Admin only');
-assert(/office = runsTheOffice\(useCurrentDirector\(\)\)[\s\S]*?gate === 'open' && office/.test(src('./hooks/useMemberEntries.ts')), 'the player sign-in list is not asked for by Personnel');
+assert(/const me = useCurrentDirector\(\);\s*const office = runsTheOffice\(me\);[\s\S]*?gate === 'open' && office/.test(src('./hooks/useMemberEntries.ts')), 'the player sign-in list is not asked for by Personnel');
+// #reader-layers (Grant, 2026-12-14): a sign-in in use is the Owner's alone to remove; the card says so and offers no button.
+assert(/const owner = isHubOwner\(me\);/.test(src('./hooks/useMemberEntries.ts')) && src('./hooks/useMemberEntries.ts').includes('Only the Owner can remove a sign-in that is in use. Nothing was removed.')
+  && pm.includes('owner={isHubOwner(me)}') && src('./personnel/PlayerCard.tsx').includes('Only the Owner can remove or replace a sign-in that is in use.'),
+  'a sign-in in use: only the Owner is offered Remove or Replace, and the hook refuses anyone else before the rules do');
 assert(/!db \|\| gate !== 'open' \|\| !office\) return;\s*return watchCollection\(collection\(db, 'sheetLinks'\)/.test(src('./hooks/useConcertPersonnel.ts')), 'the sheet registry is not listened to by Personnel');
 
 // A personnel org's players and scoped staff have entries too, and none of

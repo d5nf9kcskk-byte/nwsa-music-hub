@@ -1797,10 +1797,20 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   musician's playing. Proof: `scripts/library-audio.emulator-check.mjs`.
   **Shared layers on a part** (#reader-layers, Dec 2026; spec
   `docs/reader-layers.md`, AISO's generated rules only): a part's
-  Orchestra layer (Owner, Admin or Librarian write, as `staff:<uid>`) and
-  Section layer (the concert's principal on the seat that carries the mark,
-  or the concertmaster on a string book) are drawn UNDER the player's own
-  marks. Published, not live: a writer's marks are a private draft
+  Orchestra layer (Owner, Admin or Librarian write, as `staff:<uid>`; the Hub
+  has no conductor mark, so the conductor writes from one of those; Grant,
+  2026-12-14: "Librarian and other admin roles should absolutely be able to
+  edit public layers") and Section layer (the concert's principal on every
+  part of the section they lead, `isSectionBook()`; or the concertmaster on a
+  string book; office accounts have none) are drawn UNDER the player's own marks.
+  Only the players handed a part (`partFetches`, `turnHanded()`) and the
+  Owner, Admin and Librarian read its layer pages; a kept copy with no
+  record asks `memberPart` `{ path, handed: true }` once. The layer button
+  is offered wherever a writer opens a part (Repertoire, the office "My
+  library" via `LibrarySheet` `layerFor`, a player's "My library"). On AISO's rules a player's sign-in in use
+  (`googleSub` or `boundUid`) is the Owner's alone to delete. All of this is substitutions in
+  `scripts/gate-rules.mjs`: the school's `firestore.rules` is untouched. See
+  `docs/reader-layers.md`, 2026-12-14. Published, not live: a writer's marks are a private draft
   (`markKey(path + '#o' | '#s')`) until Send, which replaces their page docs
   whole at `partLayers/{partKey}/pages/{kind}{page}_{writer}` (page 0 is the
   writer's log). `strokes` and `sends` there are JSON TEXT, never maps: a

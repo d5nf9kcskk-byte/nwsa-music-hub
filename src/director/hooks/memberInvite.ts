@@ -49,7 +49,10 @@ export interface Inviter {
  * be the Google account the server tied to their entry, and a staff member's
  * address is never turned into a player's (firestore.rules refuses that
  * too). Once the invitation is sent, any other sign-in for the same roster
- * row is removed, so a corrected address leaves no old one working. Not
+ * row is removed, so a corrected address leaves no old one working (one
+ * that is IN USE only when the Owner is the inviter: the rules let nobody
+ * else remove it, and the server lets the new address set no password
+ * while it stands). Not
  * before: a refused or failed send leaves the old sign-in working, and
  * Invite again finds this entry on the same row and sends again.
  */
@@ -66,6 +69,15 @@ export async function inviteMember(io: Inviter, personnelId: string, name: strin
   }
   if (there && there.personnelId !== personnelId) {
     return 'That address is already another player\'s sign-in. Give each player their own email.';
+  }
+  // A sign-in in use on this row is the Owner's alone to replace (the rules' delete, AISO). Anyone else stops
+  // here, before an entry is written or a link sent that could never work while the old sign-in stands.
+  const roles: unknown[] = Array.isArray(mine?.roles) ? mine.roles : [mine?.role ?? 'director'];
+  if (!there && !roles.includes('owner')) {
+    const row = await entriesFor(dbRef, personnelId);
+    if (row === null) return 'Could not check for an older sign-in for this player. Nothing was changed. Try again.';
+    const inUse = row.filter(m => m.email !== email && (m.passwordSet || m.googleSub || (m as { boundUid?: unknown }).boundUid));
+    if (inUse.length) return `${name} signs in as ${inUse.map(m => m.email).join(' and ')}. Only the Owner can replace a sign-in that is in use. Nothing was changed.`;
   }
   // Created only after a read that answered "no such entry". The rules let
   // no one but the Owner write over an entry, and the Owner's read is the
@@ -87,7 +99,7 @@ export async function inviteMember(io: Inviter, personnelId: string, name: strin
     if (!gone) left.push(m.email);
   }
   const oldNote = theirs === null ? ' Could not check for an older sign-in for this player: open their card to see.'
-    : left.length ? ` The old sign-in for ${left.join(' and ')} is still there: press Remove sign-in, then invite again.` : '';
+    : left.length ? ` The old sign-in for ${left.join(' and ')} is still there. If it is in use, only the Owner can remove it, and ${email} cannot choose a password until then.` : '';
   return `Invitation sent to ${email}. The link works for 14 days.${oldNote}`;
 }
 

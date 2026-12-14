@@ -9,8 +9,8 @@ rules do not change. Nothing in Phase 1's data is moved or rewritten.
 
 | Layer | Who writes | Who sees | Colour and second cue |
 |---|---|---|---|
-| **Orchestra** | Owner, Admin, Librarian | everyone who opens that part | green, a small square by each mark |
-| **Section** | the section's principal on a called concert, for a part they hold; the concertmaster, for every string book on their calls | everyone who opens that part | purple, a small triangle by each mark |
+| **Orchestra** | Owner, Admin, Librarian, on any part; the conductor writes from one of these accounts (2026-12-14, below) | the players who have been given that part, and the Owner, Admin and Librarian accounts | green, a small square by each mark |
+| **Section** | the section's principal on a called concert, for every part of the section they lead; the concertmaster, for every string book on their calls | the players who have been given that part, and the Owner, Admin and Librarian accounts | purple, a small triangle by each mark |
 | **Mine** | the player (Phase 1, unchanged) | only the player | the three pen colours |
 
 - A layer belongs to **one part file** (its Storage path), not to a piece or a
@@ -38,8 +38,10 @@ optional typed note). Until the next Send, later edits stay a draft.
 
 The Section layer is offered only when every part that is open is one the
 player leads. A principal who also fills a second seat (flute and piccolo)
-is not offered it in the concert's whole book, which holds the piccolo part
-too: they open the part they lead by itself (My parts) to write on it.
+leads nothing on the second seat, and is not offered it in the concert's whole
+book, which holds the piccolo part too: they open a part of the section they
+lead by itself (My parts) to write on it. They write every part of the section
+they lead (2026-12-14, below), not only the one they hold.
 
 Readers get a **Changes** button with a count of sends they have not looked
 at. It lists who, when, which pages (tap one to go there) and the note. A
@@ -91,13 +93,15 @@ markings/{ownerId}/parts/{partKey}                                 the player's 
 
 ## Rules (AISO's generated file only, by `scripts/gate-rules.mjs`)
 
-- **Read** `partLayers/{partKey}/pages`: any honoured sign-in (an active
-  player, or staff; a player through Google only on the account the server
-  tied, as on every other member path). Shared layers are not private: a player can read the shared layers
-  of a part they do not hold, if they know its path. They hold bowings and
-  corrections, nothing personal.
+- **Read** `partLayers/{partKey}/pages`: `turnHanded(part)`, the test page
+  turns use (2026-12-14; before, any honoured sign-in). A player whose
+  `partFetches/{personnelId}.parts` has that part's key (the server writes it
+  when it hands them the part), or an Owner, Admin or Librarian account (they
+  open every posted part). A player of another section, the Personnel Manager
+  role, a visitor and a stranger read none.
 - **Write an Orchestra page**: `by` is `staff:<own uid>` and the entry's
-  roles include owner, director (Admin) or librarian. Not Personnel.
+  roles include owner, director (Admin) or librarian (`layerStaff()`). Not
+  Personnel.
 - **Write a Section page**: `by` is the caller's own `personnelId`
   (`isMemberOf`), `partLayers/{partKey}.writers[by]` is later than now, and
   `name` is what the doc already holds (none on a new doc).
@@ -116,8 +120,11 @@ markings/{ownerId}/parts/{partKey}                                 the player's 
   client: asked with `{ path, grant: true }` (the reader asks before every
   Send), it checks with the same code that serves the part (`partAllowed`,
   then `sectionWriterUntil`) that the caller holds it on a called concert and
-  is that concert's principal on the seat the part comes from (a second
-  seat they only fill leads nothing), or is the concertmaster on a string
+  is that concert's principal of a section the part is a book of (a part some
+  chair of that section reads as its own, `isSectionBook()` in
+  `src/shared/memberView.ts`; so the principal flute writes Flute 1 and Flute
+  2, not Piccolo, not Oboe, never a score; a second seat they only fill leads
+  nothing), or is the concertmaster on a string
   book, and writes `writers[personnelId] = <one day from now, and
   never later than two days after the last such call>`. Asked by someone who
   is not (or no longer) a writer, it takes them off the list. A part
@@ -148,6 +155,175 @@ markings/{ownerId}/parts/{partKey}                                 the player's 
 Proved in `scripts/layers.emulator-check.mjs`; the rules change gets the
 dry-run compile against `aisymphony-hub` (the `rules-compile` job) and an
 independent security review before it merges.
+
+## Who writes and who reads, as decided 2026-12-14
+
+Grant, 2026-12-14: "The shared layers should only be for the principal of the
+section and the conductor. the principal of each section should only have
+access to the parts of that section alone, with the exception of the
+concertmaster, who should have access to all of the string parts. And of
+course, the conductor should have access to a layer that would apply to any
+part or all parts." And: "The shared layers should only be editable by the
+principals, the concert master, and the conductor as stated. But everyone in
+that section should be able to access the shared layers." And, later the
+same day: "Librarian and other admin roles should absolutely be able to edit
+public layers. We are a small operation, this could all be the same person
+doing this job."
+
+How his words map onto the Hub's data (the reading of the session that built
+this, not Grant's):
+
+- **conductor** has no mark on a sign-in in the Hub. The conductor writes the
+  Orchestra layer from an office account (Owner, Admin or Librarian).
+- **"other admin roles"** is read as Owner, Admin and Librarian, the accounts
+  that wrote the Orchestra layer before. The Personnel Manager role does not
+  write it.
+- **concertmaster** is the standing mark on the roster row,
+  `personnel.concertmaster === true`.
+- **principal** is a concert's principal of a section,
+  `concertPersonnel/{eventId}.principals` (`{section, personnelId}`), on calls
+  of that concert.
+
+What changed (AISO only; `firestore.rules` is untouched, each change is a
+substitution in `scripts/gate-rules.mjs` that lands in `firestore.aiso.rules`):
+
+- Orchestra layer: Owner, Admin and Librarian write it, on any part
+  (`layerStaff()`, unchanged; `writesOrchestraLayer()` in
+  `src/director/scopedRoles.ts`). Office accounts have no Section layer: a
+  mark for everyone on a part goes on its Orchestra layer, which the same
+  people read.
+- The layer button is offered wherever a writer opens a part. Office: Repertoire
+  and "My library" (the office shelf of every posted part; `layerFor` on
+  `LibrarySheet` in `src/director/member/Library.tsx`). Player: the concert
+  parts and a part opened from the player's "My library" (`sectionLayer` in
+  `MemberApp.tsx`), with the hand-over callback. To write: open a part, tap
+  the pencil ("Mark this part"), then "Orchestra" (office) or "Section"
+  (principal, concertmaster) among the marking tools, between Redo and the
+  colours. Marks made with it on are a private draft; "Send to orchestra" or
+  "Send to section" in the top bar publishes them. The reader's first hint
+  ends, for a writer: "To write for everyone with this part, tap the pencil,
+  then Orchestra." (or "Section").
+- Section layer: a principal writes every part of the section they lead, not
+  only a part they hold. The concertmaster writes every string part, as before.
+  `sectionWriterUntil()` and `grantSectionWriter()` still put a writer on the
+  part's `writers` list at each Send; a grant lasts a day.
+- Because a principal must open a part to mark it, the server also hands a
+  principal the other parts of the section they lead (`pieceParts` and
+  `partsForPlayer` take the led seats, `ledSeats()`). The player page lists
+  them with the chip "For your section" (a concertmaster's string books keep
+  "For bowing"). They are left out of the concert's part book like bowing
+  parts. The staff player card lists them as "(to mark for the section, as
+  principal)".
+- Reading is limited to those handed the part (Rules, above). A device that
+  kept a copy of a part from before the Hub recorded hand-overs has no record,
+  so its layer read is refused. The reader then calls `memberPart` with
+  `{ path, handed: true }` once (`noteHanded()` in
+  `functions/src/memberPart.ts`). The server runs the same test as serving the
+  part (`partAccess`), writes the `partFetches` entry with no `sha256` (it sent
+  no copy), and the reader listens again. It notes nothing for a part the Hub
+  would not serve. The Parts view reads such an entry as an older copy.
+- Marks already sent stay where they are and still draw; only who may write
+  changed. Old `writers` entries run out within a day, and every Send asks
+  again, so nothing needs refilling by hand.
+- Owner, Admin and Librarian may delete a shared page a writer filled with
+  junk, as before.
+
+Known limits:
+
+- A `partFetches` entry is not removed when a player moves to another section
+  or the principal mark moves, so a player once handed a part can still read
+  its shared layers until they are archived. The same is true of page turns.
+- One drawn mark cannot be put on every part at once: each part is a different
+  PDF, so the conductor writes each part's Orchestra layer in turn. The typed
+  note on a Send is what reaches readers of that part. Nothing more is built
+  for "all parts".
+- "Everyone in that section" is read as: every player of the section sees the
+  shared layers on the part they hold. A second flute sees the marks on Flute
+  2, not the marks on Flute 1, because marks are drawn on a part's own pages
+  and the second flute is not handed Flute 1. Reading another part's layer
+  pages with no part to draw them on is not built.
+- A part that belongs to no section (a single harp, a piano): its shared
+  layers are read by whoever is handed it, and by the Owner, Admin and
+  Librarian. Its Orchestra layer is written from an office account. Its Section layer has a
+  writer only if the concert names a principal for that seat's section.
+- The privacy page now has two sentences, the first new: "Only these people
+  can send marks to a part for others to see: the office staff who can open
+  the parts, the conductor among them, to any part; a section's principal, to
+  the parts of their own section; and the concertmaster, to every string
+  part." and "If you lead a section and send marks to one of its parts, those
+  marks are shown, with your name and when you sent them, to everyone in the
+  section who has that part and to the office staff who can open it. On a
+  string part the concertmaster sees them too. Other players do not see them.
+  The office can remove them."
+- A conductor needs an office account (Owner, Admin or Librarian) to write the
+  Orchestra layer.
+- Proofs: `scripts/layers.emulator-check.mjs` (who writes, who reads, the
+  principal's section, the hand-over note, a hire part),
+  `scripts/member-sign-in.emulator-proof.mjs` (the Owner alone removes a
+  sign-in in use, on AISO's rules; one sign-in a roster row by password and by
+  Google); `scripts/turns.emulator-check.mjs` unchanged. Generated
+  `firestore.aiso.rules` is 157,466 bytes.
+
+### Security review of this change (2026-12-14)
+
+An independent reviewer read the change before it merged and ran probes
+against the real functions. What it found, and what was done:
+
+- **High, shut.** An Admin could take a player's row with no delete at all:
+  write a second member entry for the row at a Google address of their own,
+  then confirm it through `bindGoogle`. Only the password step held a row to
+  one sign-in. Now the Google step does too (`rowTaken()` in
+  `functions/src/passwordSetupStore.ts`, called by `bind` and by `tie` in
+  `functions/src/googleBindingStore.ts`). A staff entry has no row and ties as
+  before.
+- **Shut.** `isSectionBook()` passed the roster row's instrument along with
+  the section it leads, so a violinist marked principal viola for a concert
+  was named on the violin books. It now matches by the section alone where the
+  seat has one.
+- **Shut.** A principal given another section's part by a part change could
+  write its Section layer. A part change says who plays a part; the Section
+  layer follows the section led, and nothing else.
+- **Shut.** The hand-over note (`{ path, handed: true }`) did not run the
+  hire-rights test that serving a part runs. It does now, so a hire part the
+  Hub will not send is never noted as handed.
+- **Shut.** An Admin's "Invite this address instead" on a row whose sign-in is
+  in use wrote the new entry and sent a link that could not work. The hook now
+  stops first: "<name> signs in as <address>. Only the Owner can replace a
+  sign-in that is in use. Nothing was changed."
+- **Shut, from the reviewer's second pass.** A principal whose roster row
+  names their book by instrument and the section by another word (Percussion
+  and Timpani) had lost the Section layer of their own book. `sectionWriterUntil`
+  gives it back: the part of the seat they lead, when that seat is their
+  roster seat. `grantSectionWriter` now runs the hire-rights test too. And an
+  entry already in use confirms its Google account again even on a row that
+  had two sign-ins before this change; refusing it would have left it dead.
+- **Left, named.** The guard is on a sign-in in use. A roster row with no
+  sign-in in use (a player never invited, a link not yet opened, a sign-in
+  the Owner removed) can still be taken: an Admin adds an entry of their own
+  for the row and sets it up first, by a password link or, with no email sent
+  at all, by signing in with a Google account at that address. The row's marks
+  and library are still stored. It lasts as long as the row has no sign-in in
+  use. The real player is then refused on both routes, and on the Google route
+  the screen tells them a different Google account is on file. The Owner sees
+  the extra entry on the player's card and a line in Sign-in history. To shut
+  it, the server would mark a row that has ever had a sign-in and the rules
+  would let only the Owner add another entry for it. Not built: it makes every
+  later re-invitation of that player an Owner-only job, and that is Grant's
+  call.
+- **Left, named.** A principal's section is matched by the words in a part's
+  label. A piccolo book is not a "Flute" book, so a principal flute does not
+  write it unless it is their own; a section named for a family ("Low Brass")
+  matches no book but the principal's own.
+- **Left, named, older than this change.** A player chaired into another
+  section for one concert keeps their roster instrument, so they are still
+  served that instrument's book and now read its shared layers. They do not
+  write it.
+- **Left, named.** The Personnel Manager role can make a batch print of a
+  piece's parts with the sent layers drawn on (Phase 6), though it cannot open
+  a part in the reader and reads no layer page through the rules.
+- **Left, named.** The label matcher lets a horn principal match a part named
+  "Flugelhorn" (`namesInstrument` accepts a name that ends a longer word). It
+  is the same matcher that decides whose part a file is.
 
 ## Privacy wording
 
@@ -287,7 +463,7 @@ them ("12 of 15 have it").
 
 | Asked | Found | Effect |
 |---|---|---|
-| Principal flag | `concertPersonnel/{eventId}.principals` (per concert, #section-principal); `personnel.concertmaster` (standing, #concertmaster, PR 350, already serves every string book "for bowing") | Section writers come from both. `personnel.sectionLeader` is not used: nothing shows it to a player. |
+| Principal flag | `concertPersonnel/{eventId}.principals` (per concert, #section-principal); `personnel.concertmaster` (standing, #concertmaster, PR 350, already serves every string book "for bowing") | Section writers come from both (a principal for every part of their section since 2026-12-14). `personnel.sectionLeader` is not used: nothing shows it to a player. |
 | Paper-player flag | none | No paper list. Any player prints their own marked part. Batch printing waits, as planned. |
 | How subs sign in | as every player (status `SubList`) | No guest link needed. Subs get the layers like anyone. |
 | Rehearsal order | `events/{id}.pieceIds`, in order | "Open my part" already opens a rehearsal's parts in that order (Phase 1). Nothing to build. |

@@ -2,7 +2,7 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { contractLabel, contractNotice, contractReadyLine, isStringBook, memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS, sectionWriterUntil } from './memberView.ts';
+import { contractLabel, contractNotice, contractReadyLine, isSectionBook, isStringBook, memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS, sectionWriterUntil } from './memberView.ts';
 import { namesInstrument } from './instrumentName.ts';
 
 let failures = 0;
@@ -466,7 +466,22 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(partsForPlayer(fl, concertSeats(meA, va, 'e2')).map(x => x.part.label).join() === 'Flute 1', 'on e2 (no principal) Flute 1 as usual');
   check(partsForPlayer(fl, concertSeats({ section: 'Flute', instrument: 'Flute', seat: 3 }, vc, 'e1')).map(x => x.part.label).join() === 'Flute 1', 'the principal gets the Flute 1 part');
   const pc = { id: 'pc', memberParts: [{ label: 'Flute 1', path: 'members/parts/pc/Flute 1.pdf' }, { label: 'Flute 3', path: 'members/parts/pc/Flute 3.pdf' }] };
-  check(partAllowed(vc, pc, on('pc', 'e1'), 'members/parts/pc/Flute 1.pdf') && !partAllowed(vc, pc, on('pc', 'e1'), 'members/parts/pc/Flute 3.pdf'), 'the server hands the principal Flute 1, not their usual Flute 3');
+  // #reader-layers (Grant, 2026-12-14): the principal has every part of the section they lead; the others are to mark, not to play (`bowing`).
+  check(partAllowed(vc, pc, on('pc', 'e1'), 'members/parts/pc/Flute 1.pdf') && partAllowed(vc, pc, on('pc', 'e1'), 'members/parts/pc/Flute 3.pdf'), 'the server hands the principal Flute 1, and Flute 3 as the section\'s other part');
+  {
+    const got = pieceParts(vc, { ...pc, eventIds: ['e1'] }, on('pc', 'e1'));
+    check(got.map(x => `${x.part.label}${x.bowing ? '*' : ''}`).join() === 'Flute 1,Flute 3*', 'the part they play is theirs by the seat; the section\'s other part is marked as one to mark');
+    check(pieceParts(va, { ...pc, eventIds: ['e1'] }, on('pc', 'e1')).map(x => `${x.part.label}${x.bowing ? '*' : ''}`).join() === 'Flute 3', 'a section player gets their own part and no other');
+    const sec = { section: 'Flute', instrument: 'Flute', seat: 1 };
+    check(isSectionBook({ label: 'Flute 2' }, sec) && isSectionBook({ label: 'Flute 1 & 2' }, sec) && isSectionBook({ label: 'Flutes' }, sec), 'a section\'s book: any chair of that section');
+    check(!isSectionBook({ label: 'Piccolo' }, sec) && !isSectionBook({ label: 'Oboe 1' }, sec) && !isSectionBook({ label: 'Score', role: 'score' }, sec) && !isSectionBook({ label: 'Flute 2' }, {}), '...never another section\'s, the score, or anything for a seat with no section');
+    check(isSectionBook({ label: 'Violins II' }, { section: 'Violin II', instrument: 'Violin' }) && !isSectionBook({ label: 'Violins I' }, { section: 'Violin II', instrument: 'Violin' }), 'the seconds\' principal leads the seconds\' book, never the firsts\'');
+    // The section alone where there is one (security review, 2026-12-14): a violinist who leads the violas for a concert leads no violin book.
+    const guest = { section: 'Viola', instrument: 'Violin' };
+    check(isSectionBook({ label: 'Viola' }, guest) && !isSectionBook({ label: 'Violins I' }, guest) && !isSectionBook({ label: 'Violins II' }, guest) && !isSectionBook({ label: 'Violin 2' }, guest), 'a row\'s instrument adds nothing to the section it leads');
+    check(!isSectionBook({ label: 'Oboe 2' }, { section: 'English Horn', instrument: 'Oboe' }) && !isSectionBook({ label: 'Trumpet 3' }, { section: 'Horn', instrument: 'Trumpet' }), '...for winds and brass alike');
+    check(isSectionBook({ label: 'Harp' }, { instrument: 'Harp' }) && isSectionBook({ label: 'Harp' }, { section: ' ', instrument: 'Harp' }), 'a row with no section is led by its instrument');
+  }
   check(!partAllowed(va, pc, on('pc', 'e1'), 'members/parts/pc/Flute 1.pdf') && partAllowed(va, pc, on('pc', 'e1', 'e2'), 'members/parts/pc/Flute 1.pdf'), 'chair 1 moved out loses Flute 1 on that concert only');
   // A rehearsal of that concert carries no mark: it never hands chair 1 back.
   const withReh = [...on('pc', 'e1'), { id: 'r1', type: 'Rehearsal', pieceIds: ['pc'] }];
@@ -648,11 +663,22 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(until(lead, 'Violins I') === null && until(lead, 'Viola') === null && until(lead, 'Score') === null, '...and no part they do not hold');
   check(until({ ...vln2, chairs: [{ eventId: 'e1', principal: true }, { eventId: 'e2', principal: true }] }, 'Violins II') === '2027-03-14', 'principal on two concerts: until the later one');
   check(until(lead, 'Violins II', [reh]) === null, 'a rehearsal alone carries no principal mark');
+  {
+    // Their own book, where the roster names it by instrument and the section by another word (security review, 2026-12-14).
+    const perc = { id: 'nyc', memberParts: [P('Timpani'), P('Percussion 1'), P('Percussion 2'), P('Violins I')] };
+    const u = (v: View, label: string) => sectionWriterUntil(v, perc, calls, `members/parts/nyc/${label}.pdf`);
+    const timp: View = { person: { section: 'Percussion', instrument: 'Timpani', seat: 1 }, seats: [], partChanges: [], chairs: [{ eventId: 'e1', principal: true }] };
+    check(u(timp, 'Timpani') === '2027-01-03' && u(timp, 'Percussion 1') === '2027-01-03' && u(timp, 'Percussion 2') === '2027-01-03' && u(timp, 'Violins I') === null,
+      'a principal percussion on the timpani chair writes the timpani book and the percussion books');
+    check(u({ ...timp, chairs: [] }, 'Timpani') === null, '...and nothing without the principal mark');
+  }
   check(until(lead, 'Violins II', [show('e1', '2027-01-03', { status: 'Cancelled' })]) === null, 'a cancelled concert leads to nothing');
   check(until({ ...vln2, chairs: [{ eventId: 'e9', principal: true }] }, 'Violins II') === null, 'principal on a concert that does not play the piece: nothing');
   // A part change on that concert: the principal who was given the Viola book leads it there; one whose book went to someone else does not.
-  check(until({ ...lead, partChanges: [{ eventId: 'e1', pieceId: 'nyc', label: 'Viola', mine: true }] }, 'Viola') === '2027-01-03', 'a part given to the principal by a part change is theirs to lead');
-  check(until({ ...lead, partChanges: [{ eventId: 'e1', pieceId: 'nyc', label: 'Violins II', mine: false }] }, 'Violins II', [show('e1', '2027-01-03')]) === null, 'a part taken from them on that concert is not');
+  // Grant, 2026-12-14: "the parts of that section alone". A part change says who PLAYS a part; it makes nobody the leader of another section's part.
+  check(until({ ...lead, partChanges: [{ eventId: 'e1', pieceId: 'nyc', label: 'Viola', mine: true }] }, 'Viola') === null, 'another section\'s part given to the principal by a part change is theirs to play, not to lead');
+  // A part change says who PLAYS a part. The section's book stays the principal's to mark (Grant, 2026-12-14: "the parts of that section").
+  check(until({ ...lead, partChanges: [{ eventId: 'e1', pieceId: 'nyc', label: 'Violins II', mine: false }] }, 'Violins II', [show('e1', '2027-01-03')]) === '2027-01-03', 'a section\'s part played by someone else on that concert is still the principal\'s to mark');
   // A principal who also fills another seat leads only the seat that carries the mark (security review 2, 2026-12-13).
   const winds = { id: 'nyc', memberParts: [P('Oboe 1'), P('English Horn')] };
   const oboe: NonNullable<View> = { person: { section: 'Oboe', instrument: 'Oboe', seat: 1 }, seats: [{ eventId: 'e1', section: 'English Horn' }], partChanges: [], chairs: [{ eventId: 'e1', principal: true, seat: 1 }] };

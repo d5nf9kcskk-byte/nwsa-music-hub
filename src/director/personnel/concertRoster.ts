@@ -276,12 +276,13 @@ export function partsFor(
   pieces: Pick<RepertoirePiece, 'id' | 'title' | 'eventIds' | 'memberParts'>[],
   concert: Pick<CalendarEvent, 'id' | 'pieceIds'>,
   seats: PlayerSeat[],
-  /** This concert's part changes (#part-assignment), whose card this is, and
-   *  whether they are the concertmaster (#concertmaster: every string book, `bowing`). */
-  changes: { holders?: PartHolder[]; personnelId: string; concertmaster?: boolean } = { personnelId: '' },
+  /** This concert's part changes (#part-assignment), whose card this is,
+   *  whether they are the concertmaster (#concertmaster: every string book, `bowing`), and
+   *  the seats they lead as a section's principal (#reader-layers: that section's other books, `bowing` too). */
+  changes: { holders?: PartHolder[]; personnelId: string; concertmaster?: boolean; led?: PlayerSeat[] } = { personnelId: '' },
 ): { pieceId: string; piece: string; label: string; assigned?: true; bowing?: true }[] {
   return concertPieces(pieces, concert)
-    .flatMap(p => partsForPlayer(p.memberParts ?? [], seats, changesFor(changes.holders, p.id, changes.personnelId), changes.concertmaster)
+    .flatMap(p => partsForPlayer(p.memberParts ?? [], seats, changesFor(changes.holders, p.id, changes.personnelId), changes.concertmaster, changes.led)
       .map(({ part, assigned, bowing }) => ({ pieceId: p.id, piece: p.title, label: part.label, ...(assigned ? { assigned } : {}), ...(bowing ? { bowing } : {}) })));
 }
 

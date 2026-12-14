@@ -84,10 +84,19 @@ export function runsTheOffice(d: RoleDoc): boolean {
 /** The Owner alone reads which copy of each part a player's device was handed
  *  (#reader-fetch-table): the privacy page's own words, and the rules'. */
 export function readsPartFetches(d: RoleDoc): boolean {
+  return isHubOwner(d);
+}
+
+/** The Hub's Owner. Also the only office account that removes a player's
+ *  sign-in once it is in use (the rules' directors delete, AISO). */
+export function isHubOwner(d: RoleDoc): boolean {
   return !!d && (d.roles?.length ? d.roles : [d.role]).includes('owner');
 }
 
-/** Owner, Admin or Librarian: who writes a part's Orchestra layer
+/** Owner, Admin or Librarian: who writes a part's Orchestra layer, on any
+ *  part (Grant, 2026-12-14: "Librarian and other admin roles should
+ *  absolutely be able to edit public layers"). The Hub's data has no
+ *  conductor mark on a sign-in: the conductor writes from one of these.
  *  (#reader-layers; the rules' layerWriter decides, this only offers it). */
 export function writesOrchestraLayer(d: RoleDoc): boolean {
   return !!d && (isAdmin(d) || scopedRolesOf(d).includes('librarian'));

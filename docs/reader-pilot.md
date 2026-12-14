@@ -16,8 +16,8 @@ Text in quotation marks is what the app shows, word for word.
 
 | Who | Does |
 |---|---|
-| Librarian (or Owner, Admin) | Posts the parts. Marks the Orchestra layer: cuts and corrections for everyone who holds that part. |
-| Principals | Mark the Section layer for their section, for a part they hold, on a concert they are called to. The concertmaster writes every string book. |
+| Librarian (or Owner, Admin) | Posts the parts. Marks the Orchestra layer: cuts and corrections for everyone who holds that part. The conductor does this from one of these accounts. |
+| Principals | Mark the Section layer for every part of their section, on a concert they are called to. The concertmaster writes every string book. |
 | Players | Open their parts in the reader, mark them, and get the parts onto their device before the concert. |
 | Grant (Owner) | Runs the Newzik sync. Watches who has their part. Decides on the fallback. |
 
@@ -32,10 +32,15 @@ Text in quotation marks is what the app shows, word for word.
 
 ### Between rehearsals
 
-4. Librarian marks cuts and corrections on the Orchestra layer ("Write on:
-   Orchestra"), then taps "Send to orchestra" with a short note. Nothing shows
-   to players until the Send.
-5. Principals do the same on the Section layer and tap "Send to section".
+4. The Librarian (or Owner, Admin, or the conductor from one of those
+   accounts) opens a part, from Repertoire or "My library", taps the pencil
+   ("Mark this part"), then "Orchestra", and writes cuts and corrections. "Send
+   to orchestra" in the top bar, with a short note, publishes them. Nothing
+   shows to players until the Send. A mark goes on one part, not on all: do it
+   for each part, and put what everyone needs in the note.
+5. Principals do the same with "Section" and tap "Send to section". A
+   principal sees the section's other parts listed with "For your section" and
+   can Send to them too.
 6. Players open their parts: "Open my part" on the Next call card, or "Open in
    order" on a coming rehearsal that has its own program. Players read what
    was sent under "Changes", then mark their own copy.
@@ -221,14 +226,27 @@ whose contract covers the call is served the part for their chair.
    Orchestra layer marks it wrote) is keyed to its sign-in. If the Owner resets
    that staff sign-in, the space is orphaned. Do not reset a staff sign-in that
    has written Orchestra marks before the pilot ends.
-2. Shared layer pages can be read by any signed-in player who asks for that
-   part's key, not only by the players handed the part.
+2. A record that a player was handed a part is not removed when they move to
+   another section or the principal mark moves. Until they are archived they
+   can still read that part's shared layer pages. Page turns work the same
+   way.
 3. There is no storage cap on marks beyond per-page limits. The billing alert
    is Grant's to set.
-4. An Admin can still remove a player's sign-in entry and invite a new address
-   for that row. The player is locked out, and the new sign-in shows in Sign-in
-   history.
-5. Left from the accessibility pass of 2026-12-14: in a setlist, "Add a piece"
+4. On AISO's rules only the Owner removes or replaces a player's sign-in that
+   is in use, and a roster row takes one sign-in, by password or by Google
+   (2026-12-14). An Admin can still invite their own address to a roster row
+   that has no sign-in in use: one never set up, or one whose sign-in the
+   Owner has removed, until the player opens a new link. Through Google that
+   needs no invitation email. It leaves an extra entry on the player's card
+   and a line in Sign-in history (Owner only). Check both for a row you did
+   not expect.
+5. One drawn mark cannot go on every part at once: each part is a different
+   PDF. The conductor writes each part's Orchestra layer in turn, and the
+   typed note on a Send is what reaches readers of that part.
+6. The Hub has no conductor mark on a sign-in. A conductor needs an office
+   account (Owner, Admin or Librarian) to write the Orchestra layer. The
+   Personnel Manager role cannot.
+7. Left from the accessibility pass of 2026-12-14: in a setlist, "Add a piece"
    adds as soon as a keyboard moves through its list (Windows and Linux
    desktop browsers); focus is not returned to the opener when the Library,
    Send, Setlists and Scan panels close; "Download for this concert" finishing

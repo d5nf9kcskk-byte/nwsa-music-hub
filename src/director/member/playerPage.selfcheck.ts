@@ -209,8 +209,8 @@ check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, playing\(p
 check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.filter\(x => !x\.bowing\);/.test(app)
     && /bowing: !!bowing,/.test(app) && /parts: playing\(x\.parts\) \}\)\)\.filter\(x => x\.parts\.length\)/.test(app)
     && /new Map\(myParts\.map\(x => \[x\.piece\.id, playing\(x\.parts\)\]\)\)/.test(app)
-    && /\{part\.bowing && <span style=\{quietChip\}>For bowing<\/span>\}/.test(app),
-  'bowing books are listed ("For bowing") and kept out of the part book, Open my part and tonight\'s parts');
+    && /\{part\.bowing && <span style=\{quietChip\}>\{isStringBook\(part\) \? 'For bowing' : 'For your section'\}<\/span>\}/.test(app),
+  'books to mark, not to play, are listed ("For bowing", or "For your section" for a principal) and kept out of the part book, Open my part and tonight\'s parts');
 
 // ── Every program piece has a row in My parts, and says why it has no part
 // (the review: "not posted yet", "I sit this one out" and "wrong chair" all
@@ -880,8 +880,8 @@ check(/recordActivity\('part\.open', `\$\{pieceTitle\}: \$\{part\.label\} · \$\
   check(/<li>Each time you open a part: which part, when, and the kind of device and browser it was opened on[^<]*<\/li>/.test(privacy)
     && /<li>Only the Hub's owner sees the list of sign-in times and the record of parts opened\.<\/li>/.test(privacy),
     'the privacy page says a part open is recorded with the device and browser, and who sees that');
-  check(/<li>Your marks on your parts are shown only to you\. The office's screens do not show them\.<\/li>\s*<li>If you lead a section and send marks to it, those marks are shown, with your name and when you sent them, to everyone who can open that part\./.test(privacy),
-    'and that marks a principal sends are shown to everyone who can open the part (#reader-layers)');
+  check(/<li>Your marks on your parts are shown only to you\. The office's screens do not show them\.<\/li>\s*<li>Only these people can send marks to a part for others to see: the office staff who can open the parts, the conductor among them, to any part; a section's principal, to the parts of their own section; and the concertmaster, to every string part\.<\/li>\s*<li>If you lead a section and send marks to one of its parts, those marks are shown, with your name and when you sent them, to everyone in the section who has that part and to the office staff who can open it\. On a string part the concertmaster sees them too\. Other players do not see them\. The office can remove them\.<\/li>/.test(privacy),
+    'and who may send marks to a part, and that they are shown to everyone in the section who has that part, the concertmaster on a string part and the office staff who can open it, and to no other player (#reader-layers; Grant, 2026-12-14)');
 }
 // Rights class (#reader-addon): a blocked hire part is never opened, fetched ahead or kept.
 check(/\.map\(m => \[m\.path, partRights\(m, p\.partsLicence\)\] as const\)/.test(app) && /\.filter\(\(\[, r\]\) => rightsBlock\(r, today\)\)/.test(app)
@@ -965,10 +965,26 @@ check(/if \(draw\) aim\('mine'\);\s+setDraw\(!draw\);/.test(reader)
 check(/layerSends\(layers\.get\(path\) \?\? NO_DOCS, Number\.MAX_SAFE_INTEGER\)\[0\]\?\.at/.test(reader), 'what was looked at is kept by the log\'s own time, so a send stamped ahead does not come back as new');
 check(/const leads = useMemo\(\(\) => !!openMarks && !!view && !!personnelId && openMarks\.ownerId === personnelId && openMarks\.parts\.every\(/.test(app)
   && /name: me\?\.name && !me\.name\.includes\('@'\) \? me\.name : '' \}/.test(staffParts)
-  && /sectionWriterUntil\(view, piece, calls, s\.path\) !== null/.test(app) && /layer: \{ kind: 's', by: personnelId, /.test(app)
+  && /sectionWriterUntil\(view, piece, calls, s\.path\) !== null/.test(app) && /layer: \{ kind: 's' as const, by: personnelId, /.test(app)
   && /body: JSON\.stringify\(\{ path, grant: true \}\)/.test(app)
   && /uid && writesOrchestraLayer\(me\) \? \{ kind: 'o' as const, by: staffOwnerId\(uid\), /.test(staffParts),
   'only a section\'s principal or the concertmaster is offered the Section layer, only an Owner, Admin or Librarian the Orchestra layer, each under their own id');
+// Grant, 2026-12-14: who edits a shared layer (the office roles and the conductor through one of them, a section's principal, the concertmaster), who reads it, and whose a sign-in in use is to remove.
+{
+  const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
+  const roles = read('../scopedRoles.ts');
+  const lib = read('./Library.tsx');
+  check(/export function isHubOwner\(d: RoleDoc\): boolean/.test(roles) && /const may = writesOrchestraLayer\(me\), by = staffOwnerId\(uid\)/.test(lib)
+    && /layer: layerFor\?\.\(p\.path\) \},/.test(lib) && /layerFor=\{sectionLayer\} handed=\{libraryOwner === personnelId \? handedPart : undefined\}/.test(app)
+    && /\{seat \? ` To write for everyone with this part, tap the pencil, then \$\{LAYER_NAME\[seat\.kind\]\}\.` : ''\}/.test(reader),
+    'a writer is offered their layer wherever the part opens (Repertoire, My library, My parts), and the reader says where the button is');
+  const gate = read('../../../scripts/gate-rules.mjs');
+  check(/d\.kind == 'o' && request\.auth != null && d\.by == 'staff:' \+ request\.auth\.uid && layerStaff\(\)\)/.test(gate) && /allow read: if part\.matches\('\^\[0-9a-f\]\{40\}\$'\) && turnHanded\(part\);/.test(gate)
+    && gate.includes("&& !resource.data.keys().hasAny(['googleSub', 'boundUid'])"),
+    'the rules: Owner, Admin and Librarian write the Orchestra layer, a part\'s shared pages are read by those handed the part, and a sign-in in use is the Owner\'s to delete');
+  check(/body: JSON\.stringify\(\{ path, handed: true \}\)/.test(app) && /if \(again \|\| dead \|\| !marks\.handed\) return;/.test(reader),
+    'layers refused on a kept copy: the reader asks the Hub once to note the part is theirs, then listens again');
+}
 // The reader's own gestures: a pinch must zoom the part, not the screen.
 check(/\.dir-part-reader-stage \{[^}]*touch-action: none;/.test(css) && /\.dir-part-reader-area \{[^}]*overflow: auto;[^}]*touch-action: none;/.test(css),
   'the page area scrolls, and takes no browser gestures (a pinch zooms the part)');

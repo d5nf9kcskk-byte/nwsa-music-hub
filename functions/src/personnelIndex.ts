@@ -67,7 +67,7 @@ import { memberFromToken, memberLoginReceipt, playerEnded, PLAYER_ENDED } from '
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
-import { MAX_PART_BYTES, grantSectionWriter, principalRows, servePart } from './memberPart.ts';
+import { MAX_PART_BYTES, grantSectionWriter, noteHanded, principalRows, servePart } from './memberPart.ts';
 import {
   accept as libraryAccept, begin as libraryBegin, commit as libraryCommit, decline as libraryDecline, remove as libraryRemove, send as librarySend,
   audioBegin, audioCommit, audioRemove,
@@ -448,6 +448,14 @@ export const memberPart = capped.onRequest(async (req, res) => {
       const grant = await grantSectionWriter(getFirestore(), personnelId, req.body?.path, orgClock(ORG.timezone));
       if (grant.status !== 200) { refuse(grant.status, grant.message); return; }
       res.status(200).json({ ok: true, writer: grant.writer });
+      return;
+    }
+    // { path, handed: true }: no bytes. The reader's shared layers were refused on a copy this device kept:
+    // check the part is theirs and note that it is, so the rules let them read its layers (noteHanded).
+    if (req.body?.handed === true) {
+      const noted = await noteHanded(getFirestore(), personnelId, req.body?.path, orgClock(ORG.timezone));
+      if (noted.status !== 200) { refuse(noted.status, noted.message); return; }
+      res.status(200).json({ ok: true });
       return;
     }
     const answer = await servePart(getFirestore(), getStorage().bucket(), personnelId, req.body?.path, orgClock(ORG.timezone));

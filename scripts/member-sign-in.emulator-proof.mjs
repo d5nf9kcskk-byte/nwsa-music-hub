@@ -62,6 +62,7 @@ import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { requestSetup, staffSendLink, completeSetup } from '../functions/src/passwordSetup.ts';
 import { DAILY_CAP, MAIL_LINE } from '../functions/src/memberMail.ts';
 import { passwordSetupStore } from '../functions/src/passwordSetupStore.ts';
+import { googleBindingStore } from '../functions/src/googleBindingStore.ts';
 import { memberFromToken, memberLoginReceipt } from '../functions/src/memberToken.ts';
 import { servePart } from '../functions/src/memberPart.ts';
 import { addPart } from '../functions/src/partAdd.ts';
@@ -232,6 +233,32 @@ if (twinIn === 'in') await expect('and whatever account the step left opens noth
 else say(true, 'and it left no account to sign in with', twinIn);
 await signOut(twinClient.auth).catch(() => {}); await terminate(twinClient.db);
 await adminDb.doc(`directors/${TWIN}`).delete();
+// The same row through Google (security review, 2026-12-14): a second entry at a Google address of the Admin's
+// own must not be tied either, or they would hold the player's page with the player's sign-in untouched.
+{
+  const google = googleBindingStore(adminDb, adminAuth, async () => null);
+  const GTWIN = 'ana.second@orchestra.test';
+  await adminDb.doc(`directors/${GTWIN}`).set({ roles: ['member'], personnelId: rec.personnelId, name: 'Ana Ruiz' });
+  const tied = await google.tie(GTWIN, 'google-twin', 'u-twin', Date.now());
+  const g = (await adminDb.doc(`directors/${GTWIN}`).get()).data();
+  say(tied === 'other-account' && !g.googleSub && !g.boundUid, 'a second entry for the row cannot be tied to a Google account while the row has a sign-in in use', `${tied} ${JSON.stringify(g)}`);
+  await adminDb.doc(`directors/${GTWIN}`).delete();
+  // A row with no sign-in in use ties as before, and so does a staff entry (it has no row).
+  await adminDb.doc('personnel/pg1').set({ name: 'Gus Hart', section: 'Viola', status: 'Contracted' });
+  await adminDb.doc('directors/gus@orchestra.test').set({ roles: ['member'], personnelId: 'pg1', name: 'Gus Hart' });
+  say(await google.tie('gus@orchestra.test', 'google-gus', 'u-gus', Date.now()) === 'tied', 'a player whose row has no sign-in yet is tied through Google as before');
+  await adminDb.doc('directors/gus2@orchestra.test').set({ roles: ['member'], personnelId: 'pg1', name: 'Gus Hart' });
+  say(await google.tie('gus2@orchestra.test', 'google-gus2', 'u-gus2', Date.now()) === 'other-account', '...and then a second entry for that row is not');
+  say(await google.tie('gus@orchestra.test', 'google-gus', 'u-gus-new', Date.now()) === 'tied', 'the tied player confirms again on a fresh account: their own entry is not "another"');
+  // A row doubled before this rule (two entries in use): either one still confirms again, or the step would leave it dead.
+  await adminDb.doc('directors/gus2@orchestra.test').update({ googleSub: 'google-gus2', boundUid: 'u-gus2-old' });
+  say(await google.tie('gus2@orchestra.test', 'google-gus2', 'u-gus2-new', Date.now()) === 'tied' && await google.tie('gus@orchestra.test', 'google-gus', 'u-gus-3', Date.now()) === 'tied',
+    'on a row that already has two sign-ins in use, each still confirms again');
+  await adminDb.doc('directors/staff.tie@orchestra.test').set({ email: 'staff.tie@orchestra.test', roles: ['librarian'], personnelId: rec.personnelId });
+  say(await google.tie('staff.tie@orchestra.test', 'google-staff', 'u-staff', Date.now()) === 'tied', 'a staff entry is tied as before, whatever it carries');
+  for (const e of ['gus@orchestra.test', 'gus2@orchestra.test', 'staff.tie@orchestra.test']) await adminDb.doc(`directors/${e}`).delete();
+  await adminDb.doc('personnel/pg1').delete();
+}
 // The real player still resets their own password: their own entry is not "another".
 say(await staffSendLink(deps, ANA) === 'sent', 'the bound player is sent a new link');
 // (Mail documents come back in id order, not by time: the new link is the one that is not the used one.)
@@ -407,7 +434,8 @@ say(await flute('fa', 'Flute 1') === 200 && await flute('fa', 'Flute 2') === 403
 await adminDb.doc('concertPersonnel/e1').set({ principals: [{ section: 'Flute', personnelId: 'fb' }] });
 say(await flute('fa', 'Flute 2') === 200, 'memberPart hands the usual chair 1, moved by the principal, the part their page lists (Flute 2)');
 say(await flute('fa', 'Flute 1') === 403, 'and refuses their usual Flute 1 on that concert');
-say(await flute('fb', 'Flute 1') === 200 && await flute('fb', 'Flute 2') === 403, 'and hands the principal Flute 1, not their usual Flute 2');
+// #reader-layers (Grant, 2026-12-14): a principal has every part of the section they lead, to mark its Section layer.
+say(await flute('fb', 'Flute 1') === 200 && await flute('fb', 'Flute 2') === 200, 'and hands the principal Flute 1, and Flute 2 as the section\'s other part');
 // A chair for this concert only (#concert-chair): the usual chair 1 sits in
 // chair 2 on e1, and memberPart serves that chair's part, as the page lists it.
 await adminDb.doc('concertPersonnel/e1').set({ chairs: [{ personnelId: 'fa', section: 'Flute', seat: 2 }] });
@@ -452,7 +480,20 @@ await expect('a member entry with passwordSet false is refused', 'deny', () => g
 
 // ── Staff remove a player ──
 await expect('a director cannot remove another director', 'deny', () => deleteDoc(doc(d, 'directors', 'owner@orchestra.test')));
-await expect('a director removes a player', 'allow', () => deleteDoc(doc(d, 'directors', ANA)));
+// AISO's rules (Grant, 2026-12-14): a sign-in IN USE is the Owner's alone to remove. An Admin who could delete it
+// could then invite their own address to that roster row and open the player's page, marks and library.
+// The school's rules are unchanged: it has no players.
+const OWNER_ONLY = PROJECT.endsWith('-aiso');
+if (OWNER_ONLY) {
+  await expect('an Admin cannot remove a sign-in that is in use (a password)', 'deny', () => deleteDoc(doc(d, 'directors', ANA)));
+  say((await adminDb.doc(`directors/${ANA}`).get()).exists, '...so the player keeps it');
+  await adminDb.doc('directors/tied@orchestra.test').set({ ...entry, googleSub: 'google-tied', boundUid: 'u-tied', boundAt: 1 });
+  await expect('...nor one in use through Google', 'deny', () => deleteDoc(doc(d, 'directors', 'tied@orchestra.test')));
+  await adminDb.doc('directors/spare@orchestra.test').set(entry);
+  await expect('an Admin still takes back an invitation nobody has used', 'allow', () => deleteDoc(doc(d, 'directors', 'spare@orchestra.test')));
+  await expect('the Owner removes one that is in use', 'allow', () => deleteDoc(doc(o, 'directors', 'tied@orchestra.test')));
+  await expect('the Owner removes the player', 'allow', () => deleteDoc(doc(o, 'directors', ANA)));
+} else await expect('a director removes a player', 'allow', () => deleteDoc(doc(d, 'directors', ANA)));
 await expect('and the player is out', 'deny', () => getDoc(doc(a, 'directors', ANA)));
 await expect('and opens no part', 'deny', () => getBytes(ref(ana.st, 'members/parts/demo-piece/Violins I v2.pdf')));
 
@@ -475,6 +516,20 @@ say(said === 'Not sent today.' && (await entryOf(CY))?.personnelId === 'p8' && (
 said = await inviteMember(inviter(staff.director, 'director'), 'p8', 'Cy Lam', CY2);
 say(said === `Invitation sent to ${CY2}. The link works for 14 days.` && !(await entryOf(CY)) && (await entryOf(CY2))?.personnelId === 'p8' && await mailsTo(CY2) === 1,
   'Invite again: the corrected address is sent and the old sign-in is removed', said);
+// A corrected address while the old sign-in is IN USE: an Admin's invitation goes out, the old sign-in stays
+// (AISO's rules refuse the delete), and the words say who can remove it. The Owner's replaces it.
+if (OWNER_ONLY) {
+  const CY3 = 'c.lam@orchestra.test';
+  await adminDb.doc(`directors/${CY2}`).update({ boundUid: 'u-cy', boundAt: 1, passwordSet: true });
+  said = await inviteMember(inviter(staff.director, 'director'), 'p8', 'Cy Lam', CY3);
+  say(said === `Cy Lam signs in as ${CY2}. Only the Owner can replace a sign-in that is in use. Nothing was changed.`
+    && (await entryOf(CY2))?.boundUid === 'u-cy' && !(await entryOf(CY3)) && !(await lastLink(CY3)),
+  'Invite by an Admin at a new address: refused before anything is written or sent, and the words say only the Owner replaces it', said);
+  said = await inviteMember(inviter(staff.owner, 'owner'), 'p8', 'Cy Lam', CY3);
+  say(said === `Invitation sent to ${CY3}. The link works for 14 days.` && !(await entryOf(CY2)), 'Invite by the Owner: the sign-in in use is replaced', said);
+  await adminDb.doc(`directors/${CY3}`).delete();
+  await adminDb.doc(`directors/${CY2}`).set({ roles: ['member'], personnelId: 'p8', name: 'Cy Lam', invitedAt: 1, invitedBy: 'director' });
+}
 said = await inviteMember(inviter(staff.director, 'director'), 'p9', 'Di Moss', CY2);
 say(said === 'That address is already another player\'s sign-in. Give each player their own email.' && (await entryOf(CY2))?.personnelId === 'p8' && await mailsTo(CY2) === 1,
   'Invite: an address another player signs in with is refused, and nothing is written or sent', said);

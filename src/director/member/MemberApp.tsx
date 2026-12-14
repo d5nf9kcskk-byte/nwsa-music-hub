@@ -25,7 +25,7 @@ import { FIXTURES_ON } from '../hooks/fixtures';
 import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
-import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
+import { ROSTER_ENDED, isStringBook, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
 import { clearParts, deletePart, forgetOpen, getPart, isUpdated, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
 import { bookSpans, markKey, partWords, wholePart, type ReaderMarks } from './markings';
 import { calledIds } from '../personnel/personnelOrder';
@@ -153,6 +153,22 @@ async function grantSection(path: string): Promise<boolean> {
   // No answer worth the name (signed out, the Hub down) is not a refusal: the reader says "not sent", not "not yours".
   if (!res.ok && res.status !== 404) throw new Error(`grant ${res.status}`);
   return res.ok && (await res.json().catch(() => null) as { writer?: boolean } | null)?.writer === true;
+}
+
+/** The reader's shared layers were refused on a kept copy (#reader-layers): the Hub checks the part is this
+ *  player's and notes it, so the rules let them read its layers. True: listen again. */
+async function handedPart(path: string): Promise<boolean> {
+  const url = endpoint('memberPart');
+  const user = auth?.currentUser;
+  // Only a part the Hub posts has shared layers: a piece of the player's own library has none to ask for.
+  if (!url || !user || !path.startsWith('members/parts/')) return false;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, handed: true }),
+    signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15000) : undefined,
+  });
+  return res.ok;
 }
 
 function fixtureView(): MemberView {
@@ -332,7 +348,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     const own = (seat?: { section?: string; instrument?: string }) => !seat || 'instrument' in seat;
     // `chair`: on a file printed for several chairs, the one I play ("Horn 3").
     const changes = (view?.partChanges ?? []).filter(c => c.pieceId === p.id);
-    // `bowing`: a string book the concertmaster gets to bow, not to play (#concertmaster).
+    // `bowing`: a book to mark, not to play: a string book the concertmaster bows (#concertmaster), or another book of the section a principal leads (#reader-layers).
     return pieceParts(view, p, on)
       .map(({ part, seat, assigned, bowing }) => ({ ...part, assigned: !!assigned, bowing: !!bowing, also: own(seat) ? '' : seat?.section ?? '', chair: chairOnFile(part.label, seat, changes) }))
       .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
@@ -755,8 +771,17 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     return !!piece && sectionWriterUntil(view, piece, calls, s.path) !== null;
   }), [openMarks, view, personnelId, pieces, calls]);
   const layerName = person?.name ? firstLast(person.name) : name;
-  const readerMarks = useMemo((): ReaderMarks | undefined => (openMarks && leads
-    ? { ...openMarks, layer: { kind: 's', by: personnelId, name: layerName, grant: grantSection } } : openMarks),
+  // The same offer where a part opens from My library (#reader-layers): the reader there is the library's own.
+  const sectionLayer = useCallback((path: string): ReaderMarks['layer'] => {
+    const piece = pieces.find(p => p.memberParts?.some(m => m.path === path));
+    return view && personnelId && libraryOwner === personnelId && piece && sectionWriterUntil(view, piece, calls, path) !== null
+      ? { kind: 's', by: personnelId, name: layerName, grant: grantSection } : undefined;
+  }, [pieces, view, personnelId, libraryOwner, calls, layerName]);
+  const readerMarks = useMemo((): (ReaderMarks & { handed?: (path: string) => Promise<boolean> }) | undefined => (!openMarks ? openMarks : {
+    ...openMarks,
+    ...(openMarks.ownerId === personnelId ? { handed: handedPart } : {}),
+    ...(leads ? { layer: { kind: 's' as const, by: personnelId, name: layerName, grant: grantSection } } : {}),
+  }),
   [openMarks, leads, personnelId, layerName]);
   // The player's requests (#member-requests): the Requests section lists them,
   // and each call shows its own time off (#time-off-mark).
@@ -797,12 +822,13 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   useEffect(() => { if (welcome && view) try { localStorage.setItem(WELCOMED_KEY, '1'); } catch { /* private mode */ } }, [welcome, view]);
   const base = import.meta.env.BASE_URL;
   // Each part's Saved / Updated / Assigned chips, wherever its button is.
-  const partChips = (part: { path: string; sha256?: string; assigned: boolean; bowing: boolean }, usual: boolean) => {
+  const partChips = (part: { path: string; label: string; sha256?: string; assigned: boolean; bowing: boolean }, usual: boolean) => {
     const kept = keptByPath.get(part.path);
     return (
       <>
         {part.assigned && <span style={quietChip}>Assigned for this concert</span>}
-        {part.bowing && <span style={quietChip}>For bowing</span>}
+        {/* A book to mark, not to play: the concertmaster's string books, and a principal's other books of the section they lead. */}
+        {part.bowing && <span style={quietChip}>{isStringBook(part) ? 'For bowing' : 'For your section'}</span>}
         {usual && <span style={quietChip}>Your usual part</span>}
         {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Updated</span>
           : kept ? <span style={quietChip} title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span> : null}
@@ -1243,7 +1269,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             {libraryOwner && (
               <section aria-labelledby="m-library">
                 <h2 id="m-library"><LibraryIcon size={16} aria-hidden /> My library</h2>
-                <Suspense fallback={null}><Library owner={libraryOwner} uid={uid} mutedStyle={muted} hubParts={setlistParts} fetchHubPart={fetchSetlistPart} today={today} /></Suspense>
+                <Suspense fallback={null}><Library owner={libraryOwner} uid={uid} mutedStyle={muted} hubParts={setlistParts} fetchHubPart={fetchSetlistPart} today={today} layerFor={sectionLayer} handed={libraryOwner === personnelId ? handedPart : undefined} /></Suspense>
               </section>
             )}
 
