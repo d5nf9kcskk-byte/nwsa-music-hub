@@ -31,7 +31,7 @@ export interface LibraryCaller { owner: string; uid: string; name: string }
 
 type LibFile = {
   exists(): Promise<[boolean]>;
-  getMetadata(): Promise<[{ size?: string | number }, ...unknown[]]>;
+  getMetadata(): Promise<[{ size?: string | number; metadata?: Record<string, unknown> | null }, ...unknown[]]>;
   download(opts?: { decompress?: boolean }): Promise<[Buffer]>;
   delete(opts?: { ignoreNotFound?: boolean }): Promise<unknown>;
   copy(dest: string): Promise<unknown>;
@@ -47,9 +47,20 @@ const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 const newId = () => Array.from({ length: 20 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 const filesOf = (db: Firestore, owner: string) => db.collection(`library/${owner}/files`);
 const WHICH = 'Which piece?';
+const LATE = 'That upload ran out of time. Add the piece again.';
 
-/** No link to a library file may exist: drop the download token Firebase's own upload leaves on the object. Best effort. */
-const untoken = (f: LibFile) => f.setMetadata({ metadata: { firebaseStorageDownloadTokens: null } }).catch(() => { /* the rules still guard the object */ });
+/**
+ * An object as the library keeps it: no link (the download token Firebase's
+ * own upload leaves), and nothing of the uploader's choosing riding on it: a
+ * download filename, an encoding, cache words, custom keys. A copy carries
+ * its source's, so a sent piece is made plain again. Not best effort: a
+ * piece that cannot be made plain is not checked in.
+ */
+async function plain(f: LibFile): Promise<void> {
+  const [meta] = await f.getMetadata();
+  const custom = Object.fromEntries(Object.keys(meta.metadata ?? {}).map(k => [k, null]));
+  await f.setMetadata({ contentDisposition: null, contentEncoding: null, cacheControl: null, contentLanguage: null, metadata: { ...custom, firebaseStorageDownloadTokens: null } });
+}
 
 /**
  * A place in the member's library, taken inside one transaction: every file
@@ -129,14 +140,16 @@ export async function begin(
  * wrong and the object and the doc are deleted.
  */
 export async function commit(
-  db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, fileId: unknown,
+  db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, fileId: unknown, now = Date.now(),
 ): Promise<Refusal | Ok<{ sha256: string; size: number }>> {
   if (typeof fileId !== 'string' || !FILE_ID.test(fileId)) return no(400, WHICH);
   const ref = filesOf(db, caller.owner).doc(fileId);
   const snap = await ref.get();
-  if (!snap.exists) return no(404, 'That upload ran out of time. Add the piece again.');
+  if (!snap.exists) return no(404, LATE);
   if (snap.get('state') === 'ready') return { status: 200, sha256: String(snap.get('sha256') ?? ''), size: Number(snap.get('size')) || 0 };
   if (snap.get('state') !== 'pending') return no(409, 'That piece is still arriving.');
+  // A ticket past its time is the sweep's to remove: checking it in now could hand back a piece the sweep then deletes.
+  if (Number(snap.get('exp')) < now) { await gone(db, bucket, caller.owner, fileId); return no(404, LATE); }
   const file = bucket.file(libraryPath(caller.owner, fileId));
   if (!(await file.exists())[0]) return no(409, 'The upload did not finish. Try again.');
   const [meta] = await file.getMetadata();
@@ -153,15 +166,18 @@ export async function commit(
     return no(415, 'That file is not a PDF, so it was not added.');
   }
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  await untoken(file);
+  await plain(file);
   const done = await db.runTransaction(async tx => {
     const cur = await tx.get(ref);
     if (!cur.exists) return false;
+    // Checked in already (the same commit from a second tab): it stands.
+    if (cur.get('state') === 'ready') return true;
+    if (Number(cur.get('exp')) < Date.now()) return false;
     const { exp: _exp, ...rest } = cur.data() ?? {};
     tx.set(ref, { ...rest, state: 'ready', size, sha256 });
     return true;
   });
-  if (!done) { await gone(db, bucket, caller.owner, fileId); return no(404, 'That upload ran out of time. Add the piece again.'); }
+  if (!done) { await gone(db, bucket, caller.owner, fileId); return no(404, LATE); }
   return { status: 200, sha256, size };
 }
 
@@ -236,7 +252,7 @@ export async function send(
 
 const GONE = 'That piece is no longer there to take.';
 /** The most of a sender's marks one accept copies: pages, and the size of their strokes together. */
-const SENT_MARKS_PAGES = 2000, SENT_MARKS_BYTES = 8 * 1024 * 1024;
+const SENT_MARKS_PAGES = 300, SENT_MARKS_BYTES = 8 * 1024 * 1024;
 
 /**
  * The sender's marks, made the recipient's own. Each stroke is rebuilt from
@@ -286,17 +302,20 @@ export async function accept(
   const dstRef = filesOf(db, caller.owner).doc(got.fileId);
   try {
     await bucket.file(srcPath).copy(dstPath);
-    await untoken(bucket.file(dstPath));
+    await plain(bucket.file(dstPath));
     if (offer.marks === true) {
       // One page at a time, and no more than SENT_MARKS_BYTES of them: the sender's marks are theirs to make as many as they like, not this function's to hold all at once.
       let room = SENT_MARKS_BYTES;
       for await (const one of marksRef(db, from, srcPath).collection('pages').limit(SENT_MARKS_PAGES).stream()) {
         const p = one as unknown as QueryDocumentSnapshot;
-        const strokes = ownStrokes(p.get('strokes'));
-        if (!/^[1-9][0-9]{0,3}b?$/.test(p.id) || !Object.keys(strokes).length) continue;
-        room -= JSON.stringify(strokes).length;
+        const raw = p.get('strokes') as unknown;
+        // Charged as it was read, live ink or erased: either way this function held it.
+        room -= JSON.stringify(raw ?? {}).length;
         if (room < 0) break;
-        await marksRef(db, caller.owner, dstPath).collection('pages').doc(p.id).set({ sha256: String(src.sha256 ?? ''), strokes, path: dstPath });
+        const strokes = ownStrokes(raw);
+        if (!/^[1-9][0-9]{0,3}b?$/.test(p.id) || !Object.keys(strokes).length) continue;
+        // A page too big to store under its new ids is left behind; the piece still arrives.
+        await marksRef(db, caller.owner, dstPath).collection('pages').doc(p.id).set({ sha256: String(src.sha256 ?? ''), strokes, path: dstPath }).catch(() => {});
       }
     }
   } catch {
@@ -304,9 +323,10 @@ export async function accept(
     return no(410, GONE);
   }
   // Still theirs to finish? They may have deleted it while it was arriving: then the copy goes too, and nothing is left uncounted.
+  // And is the offer still there? Two devices accepting at once must not both keep a copy.
   const done = await db.runTransaction(async tx => {
-    const cur = await tx.get(dstRef);
-    if (!cur.exists || cur.get('state') !== 'copying') return false;
+    const [cur, still] = await Promise.all([tx.get(dstRef), tx.get(offerRef)]);
+    if (!still.exists || !cur.exists || cur.get('state') !== 'copying') return false;
     const { exp: _exp, ...rest } = cur.data() ?? {};
     tx.set(dstRef, { ...rest, state: 'ready', sha256: String(src.sha256 ?? '') });
     tx.delete(offerRef);

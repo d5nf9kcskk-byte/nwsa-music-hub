@@ -450,7 +450,8 @@ export async function readAll(db) {
   const rows = new Set(d.personnel.map(p => p.id));
   const strays = (await db.collection('markings').listDocuments()).map(r => r.id).filter(id => !id.startsWith('staff:') && !rows.has(id));
   d.markings = [];
-  for (const pid of [...inactive, ...strays]) {
+  // Never a staff member's marks, whatever a roster row is named (security review, 2026-12-14).
+  for (const pid of [...inactive, ...strays].filter(id => !id.startsWith('staff:'))) {
     for (const part of await db.collection(`markings/${pid}/parts`).listDocuments()) {
       const snap = await part.collection('pages').select().get();
       d.markings.push(...snap.docs.map(s => ({ id: s.id, pid, _ref: s.ref, _t: s.updateTime })));
@@ -858,6 +859,10 @@ async function main() {
   // A library piece's file, gone before its record. One already gone counts as deleted.
   const deleteFiles = async paths => {
     for (const path of paths) await getStorage().bucket().file(path).delete({ ignoreNotFound: true });
+    // A library goes whole (planCleanup), so whatever else sits under its folder goes too: bytes that lost their record.
+    for (const prefix of new Set(paths.map(p => p.slice(0, p.lastIndexOf('/') + 1)))) {
+      if (/^members\/library\/[^/]+\/$/.test(prefix)) await getStorage().bucket().deleteFiles({ prefix });
+    }
     console.log(`Library files deleted from storage: ${paths.length}`);
   };
   let done;

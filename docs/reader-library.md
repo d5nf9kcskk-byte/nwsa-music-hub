@@ -131,7 +131,7 @@ overwrite or delete a file. It found these, each shut and proved in
   Every send now takes at least 1.5 seconds.
 - An accepted piece took the sender's current title; it takes the offer's.
 - The marks that travel with a piece were read all at once; they are read
-  a page at a time, up to 2,000 pages and 8 MB.
+  a page at a time, up to 300 pages and 8 MB.
 - The Storage rule's player was any entry that says `member`; it is now
   exactly a player's entry, as Firestore's rule and the function ask.
 - The after-concert cleanup could reach a staff library through a roster
@@ -145,6 +145,42 @@ file and imports it again; an Admin can give a roster row a second sign-in
 and so read that player's page, library included, which leaves an invite
 and a sign-in receipt (true of the player page before this, and worth its
 own decision).
+
+### The second pass, on the fixes (2026-12-14)
+
+A second reviewer read only the fix commit. Nothing lets one player read,
+overwrite or delete another's files. What it found, and what was done:
+
+- The upload rule asked for no download filename and no encoding by
+  testing each against `null`. The emulator reports an unset one as
+  `null`; nothing published says the live store does. If it reports `''`,
+  `inline` or `identity`, every real import would be refused. The rule now
+  takes any of those as unset, and `commit` clears the headers, the cache
+  words, the language and every custom key on the object itself (`plain`),
+  as `accept` does on a copy. **The first real import on the live project
+  is the test of this; until then it is not confirmed.**
+- One offer accepted on two devices at once left two copies (both
+  counted). The finishing transaction now reads the offer, and the second
+  copy is removed.
+- A sender's marks could still stop an accept: a page that no longer fits
+  once rebuilt under the new ids, erased ink that was read but not
+  charged, or thousands of pages written one at a time. Ink is charged as
+  it is read, erased or not; a page that will not store is left behind;
+  300 pages at most travel.
+- A commit right at the ten-minute edge could return a piece that the
+  sweep then deleted. A ticket past its time is never checked in.
+- The cleanup's marks loop could still reach a `staff:` id through a
+  roster row named that way. It never reads one now.
+- The cleanup deleted only files that have records. It now also empties
+  the folder of each library it removes.
+
+Not shown anywhere but the live store: whether the create rule runs when
+the last chunk of a resumable upload lands (the emulator checks then). If
+the live store checks only when the upload starts, bytes could land behind
+a delete, or a second upload on one ticket could replace bytes already
+checked in. Bytes with no record are removed at that person's next import
+or accept, and when their library is cleaned up. One upload begun before a
+delete and finished after it, on the live project, settles it.
 
 ## Sending a piece to another member
 

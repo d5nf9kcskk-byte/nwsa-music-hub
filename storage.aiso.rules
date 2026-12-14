@@ -458,8 +458,11 @@ service firebase.storage {
         && request.resource.size <= 25 * 1024 * 1024
         && request.resource.contentType == 'application/pdf'
         // No filename or encoding of the uploader's choosing rides on the object.
-        && request.resource.contentDisposition == null
-        && request.resource.contentEncoding == null
+        // Unset is null on the emulator; the other values are what a store may
+        // fill in for unset, so the app's own upload passes whichever it is.
+        // commit clears them all anyway (plain, memberLibrary.ts).
+        && (request.resource.contentDisposition == null || request.resource.contentDisposition == '' || request.resource.contentDisposition == 'inline')
+        && (request.resource.contentEncoding == null || request.resource.contentEncoding == '' || request.resource.contentEncoding == 'identity')
         && libraryTicket(owner, file);
       allow update, delete: if false;
     }
