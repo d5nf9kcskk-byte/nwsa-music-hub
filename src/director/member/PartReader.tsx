@@ -11,6 +11,7 @@ import {
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
+import type { PageOverlay } from './markedPdf';
 
 /**
  * A player's part on screen (#parts-reader, personnel orgs only). One page at
@@ -160,9 +161,10 @@ const isTouch = () => typeof matchMedia === 'function' && matchMedia('(pointer: 
 const sharesInstead = () => isTouch() && typeof navigator.canShare === 'function' && detectPlatform() !== 'ios';
 const canSave = () => !isTouch() || !!navigator.canShare?.({ files: [new File(['%'], 'part.pdf', { type: 'application/pdf' })] });
 
-async function sharePart(file: File): Promise<boolean> {
+/** 'again': the device would not open its sheet because the tap was too long ago (a marked copy took a moment to make). */
+async function sharePart(file: File): Promise<boolean | 'again'> {
   if (!isTouch() || !navigator.canShare?.({ files: [file] })) return false;
-  try { await navigator.share({ files: [file] }); } catch { /* closed the sheet */ }
+  try { await navigator.share({ files: [file] }); } catch (e) { if ((e as { name?: string } | null)?.name === 'NotAllowedError') return 'again'; /* else: closed the sheet */ }
   return true;
 }
 
@@ -188,8 +190,8 @@ function printPart(file: File) {
 }
 
 const asFile = (bytes: Uint8Array, fileName: string) => new File([bytes as BlobPart], fileName, { type: 'application/pdf' });
-async function savePart(f: File) { if (!(await sharePart(f)) && !isTouch()) downloadPart(f); }
-async function printOrShare(f: File) { if (!(await sharePart(f))) printPart(f); }
+async function savePart(f: File) { const did = await sharePart(f); if (!did && !isTouch()) downloadPart(f); return did; }
+async function printOrShare(f: File) { const did = await sharePart(f); if (!did) printPart(f); return did; }
 
 /** "Tap the right side to turn", the first time on a device. */
 const HINT_KEY = 'hub.partReader.hinted';
@@ -250,6 +252,8 @@ const sentAt = (at: number) => new Date(at).toLocaleString(undefined, { month: '
 const NOT_SAVING = 'Your marks are not saving. Check that you are still signed in, then close the part and open it again.';
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
 const PAGE_FULL = 'This page is full of marks. Erase some to add more.';
+const TAP_AGAIN = 'Your marked copy is ready. Tap once more.';
+const MARKS_LEFT_OUT = 'Your marks could not be put on this copy. It is the part as posted.';
 
 export default function PartReader({ bytes, title, fileName, note, opener, marks, startPage = 1, onTurned, onClose }: {
   bytes: Uint8Array;
@@ -308,6 +312,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const woRef = useRef<HTMLCanvasElement>(null);
   /** White-out being drawn is on that canvas already (white would not show on the multiplied one). */
   const woLive = useRef(false);
+  /** The marked copy last made for Save or Print (#reader-marked-pdf), until the marks change. */
+  // The kept marked copy, good only while nothing it shows has changed: every change to marks, layers or settings counts `changed` up.
+  const copy = useRef<{ at: number; file: File } | null>(null);
+  const changed = useRef(0);
   const keys = useRef(new Map<string, string>());
   const store = useRef(new Map<string, PartMarks>());
   const undo = useRef<UndoStep[]>([]);
@@ -479,6 +487,28 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     else c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
     return c;
   };
+  /** A page's marks, bottom to top: what was sent (the Orchestra's, then the Section's), then the player's own. A writer sees their draft in place of what they sent. */
+  const marksOn = (ref: PageRef, sent: LayerDocs) => {
+    const hide = prefs.get(ref.path)?.hide ?? [];
+    return {
+      shared: LAYER_KINDS.filter(kind => !hide.includes(kind)).map(kind => {
+        const draft = seat?.kind === kind ? store.current.get(draftPath(ref.path, kind)) : undefined;
+        return [kind, [...layerStrokes(sent, kind, ref.page, draft ? seat?.by : undefined), ...(draft ? draftLive(draft, ref.page) : [])]] as const;
+      }),
+      list: strokesOn(ref),
+    };
+  };
+  /** Draw them: the white-out (`wo`), or everything else. On screen and in a marked copy, the same code. */
+  const drawMarks = (ctx: CanvasRenderingContext2D, wo: boolean, { shared, list }: ReturnType<typeof marksOn>) => {
+    for (const [kind, under] of shared) for (const [id, s] of under) {
+      if (id === lifted.current || (s.tool === 'wo') !== wo) continue;
+      const xy = decodePts(s.pts);
+      if (xy.length < 2) continue;
+      drawStroke(ctx, s.tool, s.color, s.w, xy, s.g, LAYER_INK[kind], s.s);
+      drawLayerTag(ctx, kind, ...tagAt(s, xy));
+    }
+    for (const { id, s } of list) if (id !== lifted.current && (s.tool === 'wo') === wo) drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g, undefined, s.s);
+  };
   /** The kept marks of what is on screen, and which of those pages carry marks from an older copy. */
   const paintInk = () => {
     const c = wiped(inkRef.current), paper = wiped(woRef.current);
@@ -488,28 +518,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     for (const g of shown.current) {
       const ref = g.ref;
       if (!ref) continue;
-      const list = strokesOn(ref);
-      // Under the player's own: what was sent, the Orchestra's then the Section's. A writer sees their draft in place of what they sent.
-      const sent = painted.current.get(ref.path) ?? NO_DOCS;
-      const hide = prefs.get(ref.path)?.hide ?? [];
-      const shared = LAYER_KINDS.filter(kind => !hide.includes(kind)).map(kind => {
-        const draft = seat?.kind === kind ? store.current.get(draftPath(ref.path, kind)) : undefined;
-        return [kind, [...layerStrokes(sent, kind, ref.page, draft ? seat?.by : undefined), ...(draft ? draftLive(draft, ref.page) : [])]] as const;
-      });
+      const m = marksOn(ref, painted.current.get(ref.path) ?? NO_DOCS);
       // White-out first, on its own canvas under the ink: everyone's, then every other mark over it.
-      for (const [cv, wo] of [[paper, true], [c, false]] as const) {
-        if (!cv) continue;
-        inRegion(cv, g, ctx => {
-          for (const [kind, under] of shared) for (const [id, s] of under) {
-            if (id === lifted.current || (s.tool === 'wo') !== wo) continue;
-            const xy = decodePts(s.pts);
-            if (xy.length < 2) continue;
-            drawStroke(ctx, s.tool, s.color, s.w, xy, s.g, LAYER_INK[kind], s.s);
-            drawLayerTag(ctx, kind, ...tagAt(s, xy));
-          }
-          for (const { id, s } of list) if (id !== lifted.current && (s.tool === 'wo') === wo) drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g, undefined, s.s);
-        });
-      }
+      for (const [cv, wo] of [[paper, true], [c, false]] as const) if (cv) inRegion(cv, g, ctx => drawMarks(ctx, wo, m));
       const pages = store.current.get(ref.path);
       if (SPILLS.some(sp => { const d = pages?.get(pageDocId(ref.page, sp)); return !!d && madeOnOlderCopy(d.sha256, ref.sha256) && liveStrokes(d.strokes).length > 0; })) stale.push(ref);
     }
@@ -524,6 +535,32 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     else return;
     paintInk();
   });
+  // Save and Print hand over the part with the marks on it (#reader-marked-pdf): the player's own and the shared
+  // layers they have switched on, on every page of what is open. A part set to "no marks", or with none, goes as posted.
+  const markedCopy = async (): Promise<File> => {
+    const plain = asFile(bytes, fileName);
+    if (!marks) return plain;
+    const at = changed.current;
+    if (copy.current?.at === at) return copy.current.file;
+    const overlays: PageOverlay[] = [];
+    for (let n = 1; n <= pages; n++) {
+      const ref = pageRef(marks.parts, n);
+      if (!ref || prefs.get(ref.path)?.bare) continue;
+      const m = marksOn(ref, newest.current.get(ref.path) ?? NO_DOCS);
+      const all = [...m.shared.flatMap(([, under]) => under.map(([, s]) => s)), ...m.list.map(x => x.s)];
+      if (all.length) overlays.push({ index: n - 1, wo: all.some(x => x.tool === 'wo'), ink: all.some(x => x.tool !== 'wo'), paint: (ctx, wo) => drawMarks(ctx, wo, m) });
+    }
+    if (!overlays.length) return plain;
+    try {
+      const { markedPdf } = await import('./markedPdf');
+      const file = asFile(await markedPdf(bytes, overlays), `${fileName.replace(/\.pdf$/i, '')} (marked).pdf`);
+      // Kept only if nothing changed while it was made: a mark written meanwhile must not be missing from the next hand-over.
+      copy.current = at === changed.current ? { at, file } : null;
+      return file;
+    } catch { setInkNote(MARKS_LEFT_OUT); return plain; }
+  };
+  /** Making the copy can outlast the tap a phone's share sheet needs: the copy is kept, and the next tap hands it over at once. */
+  const hand = async (go: (f: File) => Promise<boolean | 'again'>) => { if ((await go(await markedCopy())) === 'again') setInkNote(TAP_AGAIN); };
   useEffect(() => {
     if (!marks) return;
     let dead = false;
@@ -535,13 +572,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const draftKey = draft ? await markKey(draft) : '';
       if (dead) return;
       keys.current.set(path, key);
-      offs.push(watchMarks(marks.ownerId, key, pages => { store.current.set(path, pages); onInk(); }, () => setInkNote(NOT_LOADED)));
+      offs.push(watchMarks(marks.ownerId, key, pages => { changed.current++; store.current.set(path, pages); onInk(); }, () => setInkNote(NOT_LOADED)));
       // The shared layers: a reader who cannot have them still has the part and their own marks.
-      offs.push(watchLayers(key, docs => { newest.current = new Map(newest.current).set(path, docs); setLayers(newest.current); onLayers(path); }, () => {}));
-      offs.push(watchPrefs(marks.ownerId, key, d => setPrefs(m => new Map(m).set(path, readPrefs(d)))));
+      offs.push(watchLayers(key, docs => { changed.current++; newest.current = new Map(newest.current).set(path, docs); setLayers(newest.current); onLayers(path); }, () => {}));
+      offs.push(watchPrefs(marks.ownerId, key, d => { changed.current++; setPrefs(m => new Map(m).set(path, readPrefs(d))); }));
       if (!draft) return;
       keys.current.set(draft, draftKey);
-      offs.push(watchMarks(marks.ownerId, draftKey, pages => { store.current.set(draft, pages); setDrafts(m => new Map(m).set(draft, pages)); onInk(); }, () => setInkNote(NOT_LOADED)));
+      offs.push(watchMarks(marks.ownerId, draftKey, pages => { changed.current++; store.current.set(draft, pages); setDrafts(m => new Map(m).set(draft, pages)); onInk(); }, () => setInkNote(NOT_LOADED)));
     })).then(() => { if (!dead) setReady(true); }, () => { if (!dead) setInkNote(NOT_LOADED); });
     return () => { dead = true; for (const off of offs) off(); };
   }, [marks]);
@@ -709,7 +746,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       return;
     }
     // Cmd/Ctrl+P prints the part itself, not the screen.
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void printOrShare(asFile(bytes, fileName)); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void hand(printOrShare); return; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && marks) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
@@ -1208,10 +1245,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {!concert && anySends && <button className="dir-tool-btn" style={action} onClick={toggleChanges} aria-expanded={!!changes} aria-label={news ? `Changes: ${news} new` : 'Changes'} title="What has been sent on this part">
           <History size={18} aria-hidden /> <span className="dir-part-reader-word">Changes</span>{news > 0 && <b className="dir-part-reader-count">{news}</b>}
         </button>}
-        {!concert && saves && <button className="dir-tool-btn" style={action} onClick={() => { void savePart(asFile(bytes, fileName)); }} aria-label="Save" title="Save to this device, Files or forScore">
+        {!concert && saves && <button className="dir-tool-btn" style={action} onClick={() => { void hand(savePart); }} aria-label="Save" title="Save to this device, Files or forScore">
           <Download size={18} aria-hidden /> <span className="dir-part-reader-word">Save</span>
         </button>}
-        {!concert && <button className="dir-tool-btn" style={action} onClick={() => { void printOrShare(asFile(bytes, fileName)); }} aria-label={printWord} title={printWord}>
+        {!concert && <button className="dir-tool-btn" style={action} onClick={() => { void hand(printOrShare); }} aria-label={printWord} title={printWord}>
           {printWord === 'Share' ? <Share size={18} aria-hidden /> : <Printer size={18} aria-hidden />} <span className="dir-part-reader-word">{printWord}</span>
         </button>}
       </header>
@@ -1358,6 +1395,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <button type="button" aria-pressed={trim} onClick={() => savePrefs(onPart, { trim: !trim })} title="Cut the white margins off, so the notes are larger">Trim margins</button>
                 {box.w > box.h && <button type="button" aria-pressed={wide} onClick={() => savePrefs(onPart, { wide: !wide })} title="Fit the page's width and read down it">Fit width</button>}
                 <button type="button" aria-pressed={view.boost} onClick={() => savePrefs(onPart, { boost: !view.boost })} title="Darker ink, for a faint scan">More contrast</button>
+                <button type="button" aria-pressed={!view.bare} onClick={() => savePrefs(onPart, { bare: !view.bare })} title="Save and Print hand over this part with your marks and the shared marks on it">Marks in Save and Print</button>
               </span>
             )}
             {/* One switch a shared layer, by its shape, only where that layer has marks on this part. */}

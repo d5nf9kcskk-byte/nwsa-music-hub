@@ -382,6 +382,25 @@ export function drawGlyph(ctx: Pen, g: Glyph, x: number, y: number, size: number
   }
 }
 
+/**
+ * Where a picture of a page's marks goes in the PDF itself (#reader-marked-pdf).
+ * Marks are kept in the page AS SHOWN: its crop box, turned by its /Rotate,
+ * from the top left. A PDF draws from the bottom left of the unturned page.
+ * `width` and `height` are the shown page's; `x`, `y` and `rotate` (degrees,
+ * anticlockwise about that point) place the picture's bottom left corner.
+ */
+export function overlayPlace(rotation: number, box: { x: number; y: number; width: number; height: number }) {
+  const r = ((Math.round(rotation / 90) * 90) % 360 + 360) % 360;
+  const turned = r === 90 || r === 270;
+  return {
+    x: box.x + (r === 90 || r === 180 ? box.width : 0),
+    y: box.y + (r === 180 || r === 270 ? box.height : 0),
+    width: turned ? box.height : box.width,
+    height: turned ? box.width : box.height,
+    rotate: r,
+  };
+}
+
 /** Draw one stroke, one stamp (`g`) or one line of text (`text`). The context is already scaled so one unit is one PDF point.
  *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out is always paper white. */
 export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: readonly number[], g?: Glyph, ink?: string, text?: string): void {

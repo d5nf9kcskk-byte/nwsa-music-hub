@@ -187,6 +187,32 @@ so in a concert book (several parts run on) it shows at the page where that
 part's page now sits, and it is there whichever concert the part is opened
 for. A replaced part keeps its bookmarks only if it keeps its Storage path.
 
+### A marked copy (#reader-marked-pdf)
+
+Save and Print hand over the part with the marks on it: the player's own,
+and each shared layer they have switched on, on every page of what is open
+(a concert book included). The copy is made on the device when asked, with
+`pdf-lib` (loaded only then): each marked page gets one picture of its
+white-out, drawn as plain paint, and one of everything else, multiplied
+onto the page as on screen, by the same drawing code the screen uses. The
+posted file is never changed, and nothing is uploaded. The file is named
+"... (marked).pdf".
+
+- "Marks in Save and Print" in the View tray turns it off for a part
+  (`prefs.bare`): that part's pages then go as posted.
+- A book with no marks goes as posted, untouched.
+- If the copy cannot be made (a file `pdf-lib` cannot open), the player gets
+  the plain part and is told the marks were left out.
+- On a phone or tablet the share sheet must open from a tap. When making
+  the copy takes longer than the tap allows, the copy is kept and the
+  reader says "Your marked copy is ready. Tap once more."; the next tap hands it over at once.
+- Pictures are 2.5 dots a point (180 to the inch), fewer on a very large
+  page. A page turned in the file (a scan stored sideways) is placed by
+  `overlayPlace`, whose corners the self-check holds; no turned scan has
+  been seen through it on a real device yet.
+- Not built: batch printing for the librarian, and any block on hire parts
+  (no hire part is posted: the ingest refuses them).
+
 ## What the Hub already holds (checked 2026-12-13), and what that changes
 
 | Asked | Found | Effect |
