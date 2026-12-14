@@ -1,6 +1,7 @@
 {
   "firestore": {
     "rules": "firestore.aiso.rules",
+    "indexes": "firestore.aiso.indexes.json",
     "predeploy": [
       "test \"$GCLOUD_PROJECT\" = aisymphony-hub"
     ]

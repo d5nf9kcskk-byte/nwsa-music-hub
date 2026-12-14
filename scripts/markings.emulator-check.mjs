@@ -200,9 +200,30 @@ await expect('sha256 is a string', 'deny', () => setDoc(pageOf(ana, 'p1', 2), { 
 await expect('strokes is a map', 'deny', () => setDoc(pageOf(ana, 'p1', 2), { sha256: SHA, strokes: 'lots' }));
 await expect('strokes must be there', 'deny', () => setDoc(pageOf(ana, 'p1', 2), { sha256: SHA }));
 const many = n => Object.fromEntries(Array.from({ length: n }, (_, i) => [`m${i}`, { t: i }]));
-await expect('3000 strokes fit', 'allow', () => setDoc(pageOf(ana, 'p1', 2), { sha256: SHA, strokes: many(3000) }));
+await expect('1500 strokes fit', 'allow', () => setDoc(pageOf(ana, 'p1', 2), { sha256: SHA, strokes: many(1500) }));
 await expect('one more does not', 'deny', () => write(ana, 'p1', { extra: stroke(1) }, { page: 2 }));
 await expect('a full page still takes an erase', 'allow', () => write(ana, 'p1', { m0: { x: 1 } }, { page: 2, sha: null }));
+// Which piece and part the marks are on, in words.
+const named = (c, extra, page = 4) => setDoc(pageOf(c, 'p1', page), { ...pageWrite({ n1: stroke(1) }, deleteField(), SHA, { path: 'members/parts/pc/Flute 1.pdf', part: 'Flute 1' }), ...extra }, { merge: true });
+await expect('a page may say its path and part', 'allow', () => named(ana, {}));
+await expect('...the path a short string', 'deny', () => named(ana, { path: 'x'.repeat(501) }));
+await expect('...and a string', 'deny', () => named(ana, { path: 5 }));
+await expect('...the part a short string', 'deny', () => named(ana, { part: 'x'.repeat(201) }));
+say((await getDoc(pageOf(ana, 'p1', 4))).get('part') === 'Flute 1', 'the path and part are kept with the marks');
+// A heavily marked page: 600 real strokes on one page, as the reader writes
+// them (one merge each), then one erase. The emulator does not apply
+// Firestore's per-document index limits; markings.selfcheck.ts does that sum.
+{
+  const xy = i => [72 + (i % 40) * 10, 72 + Math.floor(i / 40) * 12, 80 + (i % 40) * 10, 78 + Math.floor(i / 40) * 12, 86 + (i % 40) * 10, 72 + Math.floor(i / 40) * 12];
+  let refused = 0;
+  for (let i = 0; i < 600; i += 50) {
+    await Promise.all(Array.from({ length: 50 }, (_, j) => write(ana, 'p1', { [`h${i + j}`]: stroke(i + j, xy(i + j)) }, { page: 5 }).catch(() => { refused++; })));
+  }
+  await write(ana, 'p1', { h0: { x: 9 } }, { page: 5, sha: null }).catch(() => { refused++; });
+  const got = (await getDoc(pageOf(ana, 'p1', 5))).get('strokes') ?? {};
+  say(refused === 0 && Object.keys(got).length === 600 && got.h0?.x === 9 && got.h599?.pts === stroke(599, xy(599)).pts,
+    '600 strokes on one page all save and come back, and one erases', `${Object.keys(got).length} kept, ${refused} refused`);
+}
 await expect('the part key is 40 hex', 'deny', () => write(ana, 'p1', { s: stroke(1) }, { key: 'members-parts-flute' }));
 await expect('...and lower case', 'deny', () => write(ana, 'p1', { s: stroke(1) }, { key: KEY.toUpperCase() }));
 for (const bad of ['0', 'x', '1c', '01', '12345', '1bb', 'b']) {

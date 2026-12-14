@@ -188,7 +188,7 @@ const firestoreRoles = [
     // has a space. No staff session reads a player's marks. A roster id that
     // starts with "staff:" owns nothing, so no roster row can be made to open
     // a staff member's space. A page doc is { sha256, strokes } and nothing else,
-    // with at most 3000 strokes; the reader skips a stroke it cannot parse
+    // with at most 1500 strokes; the reader skips a stroke it cannot parse
     // (rules cannot loop a map). Erasing is a tombstone on the stroke, so no
     // client deletes a doc: scripts/aiso-after-concert.mjs does, when the
     // player's roster row goes.
@@ -202,9 +202,13 @@ const firestoreRoles = [
     }
     function markPageOk() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['sha256', 'strokes'])
+      // path and part: which piece and part the marks are on, in words, so
+      // they can be matched again when the file is replaced under a new name.
+      return d.keys().hasOnly(['sha256', 'strokes', 'path', 'part'])
         && d.sha256 is string && d.sha256.size() <= 64
-        && d.strokes is map && d.strokes.size() <= 3000;
+        && d.strokes is map && d.strokes.size() <= 1500
+        && (!('path' in d) || (d.path is string && d.path.size() <= 500))
+        && (!('part' in d) || (d.part is string && d.part.size() <= 200));
     }
     match /markings/{owner}/parts/{part}/pages/{page} {
       allow read: if markOwner(owner);

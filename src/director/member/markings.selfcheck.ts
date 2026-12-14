@@ -76,7 +76,15 @@ const pen = (t: number, xy = [10, 10, 20, 20]): Stroke => makeStroke('pen', 'k',
   const big = (n: number, at = 1) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`s${i}`, { ...pen(at + i), pts: 'AAAAAA'.repeat(10) }]));
   const one = pen(1);
   const bytes = strokeBytes('id', one);
-  check(MAX_DOC_BYTES < 1_048_576 * 0.6 && MAX_DOC_STROKES < 3000, 'a page doc is capped well under 1 MiB and under the rules\' stroke count');
+  check(MAX_DOC_BYTES < 1_048_576 * 0.6 && MAX_DOC_STROKES < 1500, 'a page doc is capped well under 1 MiB and under the rules\' stroke count');
+  // Firestore's index budget for one document, if `strokes` were NOT exempted: 14 entries a stroke
+  // (tombstone included), each about 300 bytes of names plus its value, the values twice over.
+  check(MAX_DOC_STROKES * 14 < 40_000 && MAX_DOC_STROKES * 14 * 300 + 4 * MAX_DOC_BYTES < 8 * 1_048_576,
+    'a full page doc stays inside Firestore\'s index limits (40,000 entries, 8 MiB) even with no indexing exemption');
+  check(TOMBSTONE_KEEP_MS === 30 * 86_400_000, 'an erased stroke is kept 30 days');
+  check(JSON.stringify(pageWrite({ a: { x: 1 } }, null, 'ab', { path: 'members/parts/p/Flute 1.pdf', part: 'Flute 1' })) === JSON.stringify({ sha256: 'ab', path: 'members/parts/p/Flute 1.pdf', part: 'Flute 1', strokes: { a: { x: 1 } } })
+    && !('path' in pageWrite({ a: { x: 1 } }, null, undefined, { path: 'p' })),
+    'a write that keeps the marks on the open copy also says which piece and part they are on');
   check(same(placeStroke([undefined, undefined], bytes, 0), { spill: '', drop: [] }), 'a new page takes the stroke in its first doc');
   const fullCount = big(MAX_DOC_STROKES);
   check(same(placeStroke([fullCount, {}], bytes, 0), { spill: 'b', drop: [] }), 'a doc at its stroke count spills to the second doc');

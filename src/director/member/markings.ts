@@ -153,11 +153,14 @@ export type StrokePatch = Record<string, Stroke | { x: number | null } | null>;
  * deleteField(). `sha256` only when the write keeps the marks on the open
  * copy (a new stroke, Keep). No `strokes` key at all when nothing in it
  * changes: an EMPTY map in a merge replaces the whole map, every stroke gone.
+ * `on` (with `sha256`): the part's Storage path and its label, in words, so
+ * the marks can be found again if the file is replaced under another name.
  */
-export function pageWrite(patch: StrokePatch, del: unknown, sha256?: string): Record<string, unknown> {
+export function pageWrite(patch: StrokePatch, del: unknown, sha256?: string, on?: { path: string; part?: string }): Record<string, unknown> {
   const strokes = Object.fromEntries(Object.entries(patch).map(([id, v]) => [id,
     v === null ? del : Object.fromEntries(Object.entries(v).map(([k, f]) => [k, f === null ? del : f]))]));
-  return { ...(sha256 === undefined ? {} : { sha256 }), ...(Object.keys(strokes).length ? { strokes } : {}) };
+  const named = sha256 === undefined || !on ? {} : { path: on.path.slice(0, 500), ...(on.part ? { part: on.part.slice(0, 200) } : {}) };
+  return { ...(sha256 === undefined ? {} : { sha256 }), ...named, ...(Object.keys(strokes).length ? { strokes } : {}) };
 }
 
 /** What Firestore's merge leaves: each named field set or removed, every other stroke untouched. */
@@ -175,9 +178,17 @@ export function applyPatch(strokes: StrokeMap | undefined, patch: StrokePatch): 
 
 // ── Size: a page doc stays well under Firestore's 1 MiB ──
 export const MAX_DOC_BYTES = 600_000;
-export const MAX_DOC_STROKES = 2500;
-/** An erased stroke stays at least this long before a full doc may drop it. */
-export const TOMBSTONE_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+/**
+ * Firestore also caps a document's INDEX entries: 40,000 of them, 8 MiB in
+ * all. Unless the `strokes` field is exempted from indexing (AISO's is:
+ * firestore.aiso.indexes.json) every stroke costs about 14 entries (two for
+ * the stroke, two for each of its fields) of some 300 bytes each plus the
+ * values, so the byte budget runs out near 2,000 strokes. 1,000 stays well
+ * inside it in a project that forgot the exemption.
+ */
+export const MAX_DOC_STROKES = 1000;
+/** An erased stroke stays at least this long (30 days) before a full doc may drop it. */
+export const TOMBSTONE_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 /** A page's docs, in the order they fill: `<page>`, then `<page>b`. */
 export const SPILLS = ['', 'b'] as const;
 export type Spill = typeof SPILLS[number];
