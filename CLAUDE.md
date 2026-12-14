@@ -2560,8 +2560,8 @@ saves the copy first and deletes only after reading it back.
 `aisymphony-hub` only.
 
 - **A player's own marks on parts are kept** (#reader-markings). The run
-  deletes `markings/<player>/...` only together with that player's roster
-  row, or once the row is already gone (deleted in the app); staff marks (`staff:<uid>`) are never deleted here.
+  deletes `markings/<player>/...` (marks, and settings for a part) only once that player's roster
+  row is gone (removed by a run, or deleted in the app) AND the newest of them is over `KEEP_MARKS_DAYS` (400) old (#reader-retention): do not make it delete with the row again, and do not let a mark with no time on it count as old; `partFetches/<player>` goes with the row at once; staff marks (`staff:<uid>`) are never deleted here.
 - **The copy lives in the project's own Storage** (`exports/`, which no rule
   matches, so only the console opens it): every contract and payment (kept
   four years for taxes), the roll, and the roster with email, phone, W-9

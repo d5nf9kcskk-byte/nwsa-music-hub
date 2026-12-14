@@ -265,7 +265,7 @@ check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts run
   const privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
   check(/<li>The marks you write on your parts, and which part and page each one is on\.[^<]*come back on any phone or tablet you sign in on\.[^<]*stays stored, hidden, for at least 30 days[^<]*<\/li>/.test(privacy)
     && /<li>Your marks on your parts are shown only to you\. The office's screens do not show them\.<\/li>/.test(privacy)
-    && /<li>Your marks on your parts stay while you are on the roster\. They are deleted when your roster record is\.<\/li>/.test(privacy),
+    && /<li>Your marks on your parts stay while you are on the roster\. After your roster record is deleted they are kept for up to 400 days from the last one you wrote, in case you play with us again, and then deleted\. Marks you sent to your section stay with the part\.<\/li>/.test(privacy),
     'the privacy page says the Hub keeps a player\'s marks, that only they see them, and when they are deleted');
   check(TOMBSTONE_KEEP_MS === 30 * 24 * 3600 * 1000, 'the 30 days the privacy page names is the time an erased mark is kept');
 }

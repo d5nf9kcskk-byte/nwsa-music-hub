@@ -229,11 +229,40 @@ mark on it; Undo brings them back). Drawing on the page also keeps them.
 
 ## Retention
 
-Marks are private to their owner and stay after the concert.
-`scripts/aiso-after-concert.mjs` deletes a player's marks only in the run that
-removes the player's roster row, or in the first run after the row was
-deleted in the app. Signing out does not touch them. Staff marks are never
-deleted by the script.
+Marks are private to their owner and stay after the concert. Signing out
+does not touch them. A player on the roster keeps every mark, however old.
+
+When a player leaves the roster (#reader-retention, 2026-12-13):
+`scripts/aiso-after-concert.mjs` deletes that player's marks, layer drafts
+and settings for their parts only once BOTH are true: the roster row is gone
+(removed by a run, or deleted in the app), and the newest of those docs was
+last written more than 400 days ago (`KEEP_MARKS_DAYS`: a season and a
+month). Until then they stay where they are. This softens the first rule,
+which deleted them in the run that removed the row.
+
+- The clock is the last write of a mark or a setting, not the last call: by
+  the time the row is gone, so are the contracts that named the calls. A
+  player marks parts in the weeks of a call, so the two are close.
+- The marks stay under the old roster id. A player who is added again gets a
+  new id and does not see them by themselves: someone with the Firebase
+  console must move `markings/<old id>` to the new id. There is no button
+  for it. A player kept on the roster (a sub on the Sub list) needs none of
+  this.
+- A mark with no time on it is never counted as old.
+- The record of which parts a player's device fetched (`partFetches`) goes
+  with the roster row at once.
+- What a player SENT to a shared layer stays with the part: it is the
+  section's now. An Owner, Admin or Librarian can delete a shared page.
+- Staff marks are never deleted by the script.
+
+### Taking marked parts away
+
+A player takes their marked parts with them from the reader: open the
+concert's parts ("Open my parts", all of them as one book) and Save. The
+file is the whole book with their marks and the shared layers on it
+(`docs/reader-layers.md`, A marked copy). Only parts the Hub still serves
+them can be opened, so this is done before or soon after the concert, not
+a year later. There is no separate export screen.
 
 ## Around the reader (added 2026-12-13, from the competitor research)
 
