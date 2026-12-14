@@ -51,6 +51,49 @@ Nothing to save or cancel: every stroke is saved as it is made.
 Kept from the first design: "Write with a finger" for a device that has seen
 a Pencil whose owner left it at home.
 
+## Stamps (added 2026-12-13, Grant's request)
+
+Eleven, fixed: **pp, p, mp, mf, f, ff**; **accent, staccato, tenuto**;
+**down-bow, up-bow**. No custom stamps, no instrument sets, no text, hairpins
+or fingerings: those are Phase 2.
+
+- **One Stamps button** on the tool strip opens a tray showing all eleven at
+  once. The tray floats over the foot of the page, so opening it moves
+  nothing. The Stamps button shuts it again, with the stamp still in hand, to
+  reach the page under it.
+- **Putting one down.** Pick a stamp, then tap the page; or press on the page,
+  slide, and let go where it should sit; or drag it out of the tray and drop
+  it on the page. Let go over the tray or the bars and nothing is placed.
+- **Moving one.** With Stamps in hand, press on a stamp already on the page
+  and drag it. Pressing anywhere else puts down a new one.
+- **Erasing.** The eraser takes a stamp as it takes a stroke. Undo and Redo
+  cover placing, moving and erasing.
+- **Pencil and finger** follow the rules above: the Pencil always can; a
+  finger can in the explicit finger mode, and not on a device that uses a
+  Pencil (there its tap on the tray only picks the stamp). A second finger
+  drops the stamp being placed or moved.
+- **One size** (`WIDTH.st`, 18 PDF points: the height of the letters), in
+  the ink colour in hand. No resize, no rotation.
+- Concert mode puts the stamps away: the Pencil writes with the pen there.
+
+**Storage.** A stamp is one entry in the page's `strokes` map, written by the
+same merge: `{ tool: 'st', g, color, w, pts, t }`, where `g` is which stamp
+and `pts` is ONE point, its centre, in the same page points as a stroke. So
+sync, offline, concert books, a replaced part, the caps and the index limits
+are those of strokes, and the rules needed no change (they bound the map and
+do not look inside a stroke). A move writes only `strokes.<id>.pts`; an erase
+only `strokes.<id>.x`. A move on one device and an erase on another both
+land: the stamp is erased, and Undo brings it back where it was moved to.
+Two moves of one stamp: the later write stands. A build that does not know a
+glyph id skips the entry; it never draws it wrong. The ids are stored, so
+they are never renamed.
+
+**The drawings.** The five signs are drawn in `drawGlyph` (`markings.ts`).
+The dynamics are the device's own bold italic serif (Times New Roman, then
+Times, Georgia). No font is bundled and nothing is copied from another app.
+Their shape therefore varies a little by device; an engraved look would need
+a bundled SMuFL font (Bravura is under the SIL Open Font License).
+
 ## Where marks live
 
 ```
@@ -203,5 +246,5 @@ open part.
 
 ## Not in Phase 1
 
-Shared layers, stamps and text, marks in Save and Print, pressure-sensitive
+Shared layers, custom or instrument stamps, text, hairpins and fingerings, marks in Save and Print, pressure-sensitive
 width, a white-out pen, a strip the player can drag. Ink feel with a real Apple Pencil is Grant's test on his iPad.

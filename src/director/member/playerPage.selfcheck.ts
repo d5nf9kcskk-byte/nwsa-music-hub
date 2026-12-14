@@ -688,8 +688,8 @@ check(/const TAP_MS = 250;/.test(reader) && /const PALM_MS = 500;/.test(reader) 
   'where a Pencil is used a finger turns the page only on a clean tap (short, nearly still, no Pencil just before), decided when it lifts');
 check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
   'every sample between events is drawn where the browser gives them, and the event itself where it does not');
-check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader) && /if \(was\?\.kind === 'ink'\) \{ wiped\(liveRef\.current\); if \(was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\); \}/.test(reader)
-  && /if \(was\?\.kind === 'ink' && was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\);\s*if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
+check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader) && /if \(was\?\.kind === 'ink'\) \{ wiped\(liveRef\.current\); dropLift\(was\); if \(was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\); \}/.test(reader)
+  && /if \(was\?\.kind === 'ink' && was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\);\s*dropLift\(was\);\s*if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
   && /gesture\.current = null;[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
   'a stroke is kept when the pointer lifts; a finger the system takes back, or joined by a second finger, draws nothing');
 check(/x: Math\.min\(Math\.max\(fx, 0\), 1\) \* g\.size\.width, y: Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
@@ -711,6 +711,29 @@ check(!/DRAW_IDLE_MS|awake\(/.test(reader)
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path\)/.test(reader)
   && /pageWrite\(patch, deleteField\(\), sha256, partPath \? \{ path: partPath \} : undefined\)/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
   'a page of marks carries the part\'s Storage path (piece id and file) in the clear, not only its hash');
+// Stamps (#reader-stamps): one button on the strip, a tray of all eleven, a
+// tap or a drag puts one down, a drag on one moves it. Stored as strokes are.
+check(/\['st', 'Stamps', StampIcon\]/.test(reader)
+  && /\{tool === 'st' && tray && \(\s*<span className="dir-part-reader-tray" role="toolbar"[^>]*>\s*\{GLYPHS\.map\(g => \(\s*<button key=\{g\} type="button" aria-pressed=\{glyph === g\} aria-label=\{GLYPH_NAME\[g\]\}/.test(reader)
+  && /onClick=\{\(\) => \{ if \(id === 'st'\) setTray\(tool !== 'st' \|\| !tray\); pick\(id\); \}\}/.test(reader)
+  && /\.dir-part-reader-tray \{ position: absolute; bottom: calc\(100% \+ 6px\);/.test(css)
+  && /\.dir-part-reader-tray > button \{ min-width: 44px; min-height: 44px;[^}]*touch-action: none; \}/.test(css),
+  'one Stamps button opens a tray of all eleven, floating over the foot of the page so the page does not move');
+check(/const hit = strokesOn\(ref\)\.reverse\(\)\.find\(h => h\.s\.tool === 'st' && hitsStroke\(h\.s, p\.x, p\.y, ERASER_PX \/ p\.pxPerPt\)\);/.test(reader)
+  && /g\.put = hit && c \? \{ grab: \{ \.\.\.hit, dx: p\.x - c\[0\], dy: p\.y - c\[1\] \} \} : \{\};/.test(reader)
+  && /if \(!d\) \{ keepMark\(g\.on, makeStamp\(glyph, color, x, y, now\), now\); return; \}/.test(reader)
+  && /send\(ref, d\.spill, \{ \[d\.id\]: \{ pts \} \}\);\s*remember\(\[\{ path: ref\.path, page: ref\.page, spill: d\.spill, patch: \{ \[d\.id\]: \{ pts: d\.s\.pts \} \}, redo: \{ \[d\.id\]: \{ pts \} \} \}\]\);/.test(reader)
+  && /step\.map\(w => \(w\.redo \? \{ \.\.\.w, patch: w\.redo, redo: w\.patch \} : \{/.test(reader),
+  'with Stamps in hand a touch on the page puts one down where it lifts, a touch on a stamp moves it, and Undo and Redo cover both');
+check(/if \(id !== lifted\.current\) drawStroke\(ctx, s\.tool, s\.color, s\.w, decodePts\(s\.pts\), s\.g\)/.test(reader)
+  && /const dropLift = \(g: Gesture \| null\) => \{\s*if \(g\?\.kind !== 'ink' \|\| !g\.put\?\.grab\) return;\s*lifted\.current = null;\s*paintInk\(\);/.test(reader)
+  && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);\s*else if \(ink\.put\?\.grab\) paintInk\(\);/.test(reader),
+  'a stamp being moved is drawn once, under the pointer, and goes back where it was if the move is dropped (a second finger, a palm)');
+check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.pointerType === 'touch' && pencil\) return;/.test(reader)
+  && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader)
+  && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) keepMark\(p\.on, makeStamp\(g, color, p\.x, p\.y, now\), now\);/.test(reader),
+  'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
+check(/setTool\(t => \(t === 'hi' \? 'hi' : 'pen'\)\);/.test(reader), 'concert mode puts the stamps and the eraser away: the Pencil writes with the pen or the highlighter');
 check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 5 \|\| \(e\.buttons & 32\) !== 0\)\)/.test(reader) && /if \(g\.rub \|\| tool === 'erase'\) return;/.test(reader),
   'the eraser end or eraser button of an Android or Windows pen rubs out, whatever tool is picked');
 check(/const k = Math\.min\(1, Math\.sqrt\(\(window\.innerWidth \* window\.innerHeight \* dpr \* dpr\) \/ Math\.max\(1, base\.width \* base\.height\)\)\);/.test(reader),
@@ -718,7 +741,7 @@ check(/const k = Math\.min\(1, Math\.sqrt\(\(window\.innerWidth \* window\.inner
 // Undo and Redo: a stroke, an erase and a cleared page all go back and forth; a new mark ends Redo.
 check(/const undoLast = \(\) => stepBack\(undo\.current, redo\.current\);\s*const redoLast = \(\) => stepBack\(redo\.current, undo\.current\);/.test(reader)
   && /to\.push\(turnedRound\(back\)\);/.test(reader) && /redo\.current = \[\];/.test(reader)
-  && /x: v && v\.x === null \? stamp\(\) : null/.test(reader) && /remember\(unerase\(ref, list\)\);/.test(reader)
+  && /x: v && 'x' in v && v\.x === null \? stamp\(\) : null/.test(reader) && /remember\(unerase\(ref, list\)\);/.test(reader)
   && /aria-label="Undo"/.test(reader) && /aria-label="Redo"/.test(reader),
   'Undo takes back a stroke, an erase or a cleared page, and Redo does it again');
 check(/onClick=\{\(\) => \{ turn\(1\); if \(fingerMode\) setDraw\(false\); \}\}/.test(reader),

@@ -1,13 +1,13 @@
 import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock } from 'lucide-react';
+import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock, Stamp as StampIcon } from 'lucide-react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { detectPlatform } from '../../public/platform';
 import {
-  COLOR_NAME, INK, SPILLS, WIDTH, drawStroke, decodePts, hitsStroke, liveStrokes, madeOnOlderCopy, makeStroke, markKey, newStrokeId, pageDocId, pageRef,
-  placeStroke, strokeBytes, type Color, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  COLOR_NAME, GLYPHS, GLYPH_NAME, INK, SPILLS, WIDTH, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, markKey, newStrokeId, pageDocId, pageRef,
+  placeStroke, strokeBytes, type Color, type Glyph, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { watchMarks, writeMarks, type PartMarks } from './markStore';
 
@@ -90,10 +90,12 @@ type Gesture =
   | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean }
   | { kind: 'pinch'; d0: number; z0: number; m0: Pt; left: number; top: number }
   /** Drawing or erasing with pointer `id`. `xy`: PDF points on `on`'s page. `touch`: a finger, not a Pencil or mouse. */
-  | { kind: 'ink'; id: number; on: Region & { ref: PageRef }; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean };
+  | { kind: 'ink'; id: number; on: Region & { ref: PageRef }; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
+      /** A stamp is being put down (#reader-stamps): a new one, or `grab`, one already on the page being moved (held `dx`,`dy` from its centre). */
+      put?: { grab?: { id: string; spill: Spill; s: Stroke; dx: number; dy: number } } };
 type Ink = Extract<Gesture, { kind: 'ink' }>;
-/** One Undo: the writes that take a step back. */
-type UndoStep = { path: string; page: number; spill: Spill; patch: StrokePatch }[];
+/** One Undo: the writes that take a step back. `redo`: the writes that do it again, where turning `patch` round cannot say (a stamp moved). */
+type UndoStep = { path: string; page: number; spill: Spill; patch: StrokePatch; redo?: StrokePatch }[];
 
 /** The scale at zoom 1: the whole page, or, in a short wide area, the page's width. */
 const fitScale = (pg: Size, box: Box) =>
@@ -174,10 +176,21 @@ const TAP_MS = 250;
 /** ...and a swipe that turns is over inside this long. */
 const SWIPE_MS = 600;
 /** A step back, turned round: what Undo erased comes back, what it brought back goes. */
-const turnedRound = (step: UndoStep): UndoStep => step.map(w => ({
-  ...w, patch: Object.fromEntries(Object.entries(w.patch).map(([id, v]) => [id, { x: v && v.x === null ? stamp() : null }])),
+const turnedRound = (step: UndoStep): UndoStep => step.map(w => (w.redo ? { ...w, patch: w.redo, redo: w.patch } : {
+  ...w, patch: Object.fromEntries(Object.entries(w.patch).map(([id, v]) => [id, { x: v && 'x' in v && v.x === null ? stamp() : null }])),
 }));
-const TOOLS: [Tool | 'erase', string, typeof Pencil][] = [['pen', 'Pen', Pencil], ['hi', 'Highlighter', Highlighter], ['erase', 'Eraser', Eraser]];
+const TOOLS: [Tool | 'erase', string, typeof Pencil][] = [['pen', 'Pen', Pencil], ['hi', 'Highlighter', Highlighter], ['st', 'Stamps', StampIcon], ['erase', 'Eraser', Eraser]];
+/** A stamp as its tray button shows it: drawn by the same code that draws it on the page. */
+function GlyphIcon({ g }: { g: Glyph }) {
+  return (
+    <canvas width={56} height={56} style={{ width: 28, height: 28 }} aria-hidden ref={c => {
+      const ctx = c?.getContext('2d');
+      if (!c || !ctx) return;
+      ctx.clearRect(0, 0, 56, 56);
+      drawGlyph(ctx, g, 28, 28, 34, getComputedStyle(c).color);
+    }} />
+  );
+}
 const NOT_SAVING = 'Your marks are not saving. Check that you are still signed in, then close the part and open it again.';
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
 const PAGE_FULL = 'This page is full of marks. Erase some to add more.';
@@ -215,6 +228,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [draw, setDraw] = useState(false);
   const [tool, setTool] = useState<Tool | 'erase'>('pen');
   const [color, setColor] = useState<Color>('k');
+  /** The stamp in hand, and whether the tray of all eleven is open (it floats over the foot of the page). */
+  const [glyph, setGlyph] = useState<Glyph>('mf');
+  const [tray, setTray] = useState(false);
+  /** A stamp being moved: left out of the kept ink until it is put down. */
+  const lifted = useRef<string | null>(null);
+  /** A stamp being dragged out of the tray. */
+  const trayDrag = useRef<Glyph | null>(null);
   const [pencil, setPencil] = useState(() => kept(PENCIL_KEY));
   const [inkNote, setInkNote] = useState('');
   const [canUndo, setCanUndo] = useState(false);
@@ -373,7 +393,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const ref = g.ref;
       if (!ref) continue;
       const list = strokesOn(ref);
-      inRegion(c, g, ctx => { for (const { s } of list) drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts)); });
+      inRegion(c, g, ctx => { for (const { id, s } of list) if (id !== lifted.current) drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g); });
       const pages = store.current.get(ref.path);
       if (SPILLS.some(sp => { const d = pages?.get(pageDocId(ref.page, sp)); return !!d && madeOnOlderCopy(d.sha256, ref.sha256) && liveStrokes(d.strokes).length > 0; })) stale.push(ref);
     }
@@ -444,7 +464,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const enterConcert = () => {
     setDraw(false);
     // The Pencil keeps writing with the tool it has; an eraser left on would rub out unseen.
-    setTool(t => (t === 'erase' ? 'pen' : t));
+    setTool(t => (t === 'hi' ? 'hi' : 'pen'));
     zoomAt(1);
     setConcert(true);
     // Off every button: a pedal that sends Space or Enter must press nothing.
@@ -609,9 +629,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return { g, x: Math.min(Math.max(fx, 0), 1) * g.size.width, y: Math.min(Math.max(fy, g.y0), g.y1) * g.size.height, pxPerPt: r.width / g.size.width };
   };
   /** The stroke being drawn, on its own canvas: only it is drawn again as it grows. */
+  /** Where the stamp in a gesture sits now: under the pointer, less where it was taken hold of. */
+  const putAt = (g: Ink) => [g.xy[g.xy.length - 2] - (g.put?.grab?.dx ?? 0), g.xy[g.xy.length - 1] - (g.put?.grab?.dy ?? 0)];
   const paintLive = (g: Ink) => {
     const c = wiped(liveRef.current);
-    if (c && tool !== 'erase' && !g.rub) inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, WIDTH[tool], g.xy));
+    if (!c || g.rub || tool === 'erase') return;
+    const was = g.put?.grab?.s;
+    if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, 'st', was?.color ?? color, was?.w ?? WIDTH.st, putAt(g), was?.g ?? glyph));
+    else inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, WIDTH[tool], g.xy));
+  };
+  /** A stamp that was being moved is let go without a move: it shows where it was. */
+  const dropLift = (g: Gesture | null) => {
+    if (g?.kind !== 'ink' || !g.put?.grab) return;
+    lifted.current = null;
+    paintInk();
   };
   /** The eraser takes every stroke it touches, whole. */
   const eraseAt = (g: Ink, x: number, y: number) => {
@@ -631,23 +662,72 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       rub: tool === 'erase' || (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) };
     gesture.current = g;
     if (g.rub) eraseAt(g, p.x, p.y);
+    else if (tool === 'st') {
+      // On a stamp already there: take hold of it and move it. Anywhere else: a new one.
+      const hit = strokesOn(ref).reverse().find(h => h.s.tool === 'st' && hitsStroke(h.s, p.x, p.y, ERASER_PX / p.pxPerPt));
+      const c = hit && decodePts(hit.s.pts);
+      g.put = hit && c ? { grab: { ...hit, dx: p.x - c[0], dy: p.y - c[1] } } : {};
+      if (hit) { lifted.current = hit.id; paintInk(); }
+    }
     paintLive(g);
     return true;
   };
-  /** The stroke is done: thinned, stored in the page's doc with room, and one Undo. */
-  const commit = (g: Ink) => {
-    if (g.rub || tool === 'erase') return;
-    const ref = g.on.ref;
-    const now = stamp();
-    const s = makeStroke(tool, color, g.xy, now);
+  /** A new mark (a stroke or a stamp) is kept: stored in the page's doc with room, and one Undo. */
+  const keepMark = (on: Region & { ref: PageRef }, s: Stroke, now: number) => {
+    const ref = on.ref;
     const id = newStrokeId(now);
     const pages = store.current.get(ref.path);
     const place = placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), strokeBytes(id, s), now);
     if (!place) { setInkNote(PAGE_FULL); return; }
     // On the page at once; the listener draws it again with the rest.
-    if (inkRef.current) inRegion(inkRef.current, g.on, ctx => drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts)));
+    if (inkRef.current) inRegion(inkRef.current, on, ctx => drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g));
     send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256);
     remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
+  };
+  /** The stroke is done: thinned and kept. A stamp is put down: a new one kept, or a moved one's place written. */
+  const commit = (g: Ink) => {
+    if (g.rub || tool === 'erase') return;
+    const ref = g.on.ref;
+    const now = stamp();
+    if (!g.put) { keepMark(g.on, makeStroke(tool, color, g.xy, now), now); return; }
+    const [x, y] = putAt(g);
+    const d = g.put.grab;
+    if (!d) { keepMark(g.on, makeStamp(glyph, color, x, y, now), now); return; }
+    const pts = encodePts([x, y]);
+    if (pts === d.s.pts) { paintInk(); return; }
+    // Where it now is, at once (the kept ink was drawn without it while it was held).
+    if (inkRef.current) inRegion(inkRef.current, g.on, ctx => drawStroke(ctx, 'st', d.s.color, d.s.w, [x, y], d.s.g));
+    send(ref, d.spill, { [d.id]: { pts } });
+    remember([{ path: ref.path, page: ref.page, spill: d.spill, patch: { [d.id]: { pts: d.s.pts } }, redo: { [d.id]: { pts } } }]);
+  };
+  // ── Stamps out of the tray: press one, drag it over the page, let go ──
+  /** The page point under a pointer that is over the page itself, not the tray or the bars. */
+  const trayPoint = (e: ReactPointerEvent) => {
+    const a = areaRef.current?.getBoundingClientRect(), t = e.currentTarget.parentElement?.getBoundingClientRect();
+    const inside = (r?: DOMRect) => !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    const p = inside(a) && !inside(t) ? onPage(e) : null;
+    return p?.g.ref ? { on: { ...p.g, ref: p.g.ref }, x: p.x, y: p.y } : null;
+  };
+  const trayDown = (e: ReactPointerEvent, g: Glyph) => {
+    // Where a Pencil is used a finger does not write, from the tray either: its tap still picks the stamp.
+    if (e.pointerType === 'touch' && pencil) return;
+    trayDrag.current = g;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+  };
+  const trayMove = (e: ReactPointerEvent) => {
+    const g = trayDrag.current;
+    if (!g) return;
+    const p = trayPoint(e), c = wiped(liveRef.current);
+    if (p && c) inRegion(c, p.on, ctx => drawStroke(ctx, 'st', color, WIDTH.st, [p.x, p.y], g));
+  };
+  const trayEnd = (e: ReactPointerEvent) => {
+    const g = trayDrag.current;
+    if (!g) return;
+    trayDrag.current = null;
+    wiped(liveRef.current);
+    const p = e.type === 'pointerup' ? trayPoint(e) : null;
+    const now = stamp();
+    if (p) keepMark(p.on, makeStamp(g, color, p.x, p.y, now), now);
   };
 
   const down = (e: ReactPointerEvent) => {
@@ -665,6 +745,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (pen && !pencil) { setPencil(true); keep(PENCIL_KEY, true); }
       // What this pointer takes over keeps its due: an erase its Undo, a pinch its zoom.
       if (was?.kind === 'ink' && was.erased.length) remember(unerase(was.on.ref, was.erased));
+      dropLift(was);
       if (was?.kind === 'pinch') zoomAt(live.current);
       pointers.current.clear();
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
@@ -690,7 +771,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       gesture.current = { kind: 'one', at: p, t: e.timeStamp, ...scroll, moved: false };
     } else if (pointers.current.size === 2) {
       // A second finger while one draws: the stroke is dropped and the two pinch.
-      if (was?.kind === 'ink') { wiped(liveRef.current); if (was.erased.length) remember(unerase(was.on.ref, was.erased)); }
+      if (was?.kind === 'ink') { wiped(liveRef.current); dropLift(was); if (was.erased.length) remember(unerase(was.on.ref, was.erased)); }
       const [m, n] = [...pointers.current.values()];
       gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), ...scroll };
       lastTap.current = null;
@@ -743,8 +824,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
       wiped(liveRef.current);
       if (ink.erased.length) remember(unerase(ink.on.ref, ink.erased));
+      lifted.current = null;
       // A finger the system took back was a palm; a Pencil keeps what it drew.
       if (e.type === 'pointerup' || !ink.touch) commit(ink);
+      else if (ink.put?.grab) paintInk();
       return;
     }
     if (!pointers.current.delete(e.pointerId)) return;
@@ -896,9 +979,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(-1); if (fingerMode) setDraw(false); }} disabled={page <= 1 && !half} aria-label="Previous page" title="Previous page">
               <ChevronLeft size={22} aria-hidden />
             </button>
+            {/* All eleven stamps at once. It floats over the foot of the page, so opening it moves nothing;
+                the Stamps button shuts it to reach the page under it, with the stamp still in hand. */}
+            {tool === 'st' && tray && (
+              <span className="dir-part-reader-tray" role="toolbar" aria-label="Stamps: tap one, then tap the page, or drag it onto the page">
+                {GLYPHS.map(g => (
+                  <button key={g} type="button" aria-pressed={glyph === g} aria-label={GLYPH_NAME[g]} title={GLYPH_NAME[g]} onClick={() => setGlyph(g)}
+                    onPointerDown={e => trayDown(e, g)} onPointerMove={trayMove} onPointerUp={trayEnd} onPointerCancel={trayEnd}><GlyphIcon g={g} /></button>
+                ))}
+              </span>
+            )}
             <span className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools">
               {TOOLS.map(([id, label, Icon]) => (
-                <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={label} onClick={() => pick(id)}><Icon size={20} aria-hidden /></button>
+                <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={label} aria-expanded={id === 'st' ? tool === 'st' && tray : undefined}
+                  onClick={() => { if (id === 'st') setTray(tool !== 'st' || !tray); pick(id); }}><Icon size={20} aria-hidden /></button>
               ))}
               <button type="button" onClick={redoLast} disabled={!canRedo} aria-label="Redo" title="Redo"><Redo2 size={20} aria-hidden /></button>
               {(Object.keys(INK) as Color[]).map(c => (

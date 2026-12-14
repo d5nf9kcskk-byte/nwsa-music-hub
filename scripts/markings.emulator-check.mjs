@@ -29,7 +29,7 @@ import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import {
-  liveStrokes, makeStroke, markKey, pageDocId, pagesPath, pageWrite, staffOwnerId,
+  decodePts, encodePts, liveStrokes, makeStamp, makeStroke, markKey, pageDocId, pagesPath, pageWrite, staffOwnerId,
 } from '../src/director/member/markings.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-markings';
@@ -223,6 +223,24 @@ say((await getDoc(pageOf(ana, 'p1', 4))).get('part') === 'Flute 1', 'the path an
   const got = (await getDoc(pageOf(ana, 'p1', 5))).get('strokes') ?? {};
   say(refused === 0 && Object.keys(got).length === 600 && got.h0?.x === 9 && got.h599?.pts === stroke(599, xy(599)).pts,
     '600 strokes on one page all save and come back, and one erases', `${Object.keys(got).length} kept, ${refused} refused`);
+}
+// Stamps (#reader-stamps): one entry each in the same map, through the same
+// write. Two devices of one player: place, move, erase, and a move against an erase.
+{
+  const at = async (c, id) => { const s = (await getDoc(pageOf(c, 'p1', 6))).get('strokes')?.[id]; return s && [s.g, ...decodePts(s.pts), s.x ?? null]; };
+  await expect('a player places a stamp', 'allow', () => write(ana, 'p1', { t1: makeStamp('mf', 'k', 100, 200, 1) }, { page: 6 }));
+  await expect('the second device places another', 'allow', () => write(ana2, 'p1', { t2: makeStamp('down', 'r', 300, 80, 2) }, { page: 6, sha: null }));
+  await expect('the second device moves the first one', 'allow', () => write(ana2, 'p1', { t1: { pts: encodePts([150, 250]) } }, { page: 6, sha: null }));
+  say(JSON.stringify(await at(ana, 't1')) === JSON.stringify(['mf', 150, 250, null]) && JSON.stringify(await at(ana, 't2')) === JSON.stringify(['down', 300, 80, null]),
+    'both stamps are on both devices, the moved one in its new place');
+  // The first device moves it again while the second erases it: both writes land, on different fields.
+  await Promise.all([write(ana, 'p1', { t1: { pts: encodePts([400, 400]) } }, { page: 6, sha: null }), write(ana2, 'p1', { t1: { x: 77 } }, { page: 6, sha: null })]);
+  say(JSON.stringify(await at(ana2, 't1')) === JSON.stringify(['mf', 400, 400, 77]), 'a move and an erase from two devices both land: erased, where it was moved to');
+  const live = liveStrokes((await getDoc(pageOf(ana, 'p1', 6))).get('strokes')).map(([id]) => id).join();
+  say(live === 't2', 'the erased stamp no longer draws; the other does');
+  await expect('undo brings the stamp back', 'allow', () => write(ana, 'p1', { t1: { x: null } }, { page: 6, sha: null }));
+  say(JSON.stringify(await at(ana2, 't1')) === JSON.stringify(['mf', 400, 400, null]), 'the stamp is back on both devices');
+  await expect('a stranger cannot place a stamp on a player\'s page', 'deny', () => write(ben, 'p1', { t9: makeStamp('f', 'k', 1, 1, 9) }, { page: 6 }));
 }
 await expect('the part key is 40 hex', 'deny', () => write(ana, 'p1', { s: stroke(1) }, { key: 'members-parts-flute' }));
 await expect('...and lower case', 'deny', () => write(ana, 'p1', { s: stroke(1) }, { key: KEY.toUpperCase() }));
