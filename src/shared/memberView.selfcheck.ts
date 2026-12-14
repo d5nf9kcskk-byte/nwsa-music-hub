@@ -653,6 +653,13 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   // A part change on that concert: the principal who was given the Viola book leads it there; one whose book went to someone else does not.
   check(until({ ...lead, partChanges: [{ eventId: 'e1', pieceId: 'nyc', label: 'Viola', mine: true }] }, 'Viola') === '2027-01-03', 'a part given to the principal by a part change is theirs to lead');
   check(until({ ...lead, partChanges: [{ eventId: 'e1', pieceId: 'nyc', label: 'Violins II', mine: false }] }, 'Violins II', [show('e1', '2027-01-03')]) === null, 'a part taken from them on that concert is not');
+  // A principal who also fills another seat leads only the seat that carries the mark (security review 2, 2026-12-13).
+  const winds = { id: 'nyc', memberParts: [P('Oboe 1'), P('English Horn')] };
+  const oboe: NonNullable<View> = { person: { section: 'Oboe', instrument: 'Oboe', seat: 1 }, seats: [{ eventId: 'e1', section: 'English Horn' }], partChanges: [], chairs: [{ eventId: 'e1', principal: true, seat: 1 }] };
+  const wind = (v: View, label: string) => sectionWriterUntil(v, winds, calls, `members/parts/nyc/${label}.pdf`);
+  check(wind(oboe, 'Oboe 1') === '2027-01-03' && wind(oboe, 'English Horn') === null, 'the principal oboe who also covers English horn writes the oboe part only');
+  check(wind({ ...oboe, chairs: [], seats: [{ eventId: 'e1', section: 'English Horn', principal: true }] }, 'English Horn') === '2027-01-03'
+    && wind({ ...oboe, chairs: [], seats: [{ eventId: 'e1', section: 'English Horn', principal: true }] }, 'Oboe 1') === null, 'a mark on the extra seat leads that seat\'s part, and not the roster seat\'s');
   // The concertmaster: every string book on any call, a rehearsal included; never a wind book or the score.
   const cm: View = { person: { section: 'Violin I', instrument: 'Violin', seat: 1, concertmaster: true }, seats: [], partChanges: [], chairs: [] };
   for (const l of ['Violins I', 'Violins II', 'Viola']) check(until(cm, l) === '2027-03-14', `the concertmaster writes ${l}'s Section layer, until their last call with the piece`);

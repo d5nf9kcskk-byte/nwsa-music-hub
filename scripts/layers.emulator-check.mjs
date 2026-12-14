@@ -207,14 +207,16 @@ await expect('no key beyond the nine', 'deny', () => raw(ana, layerDocId('s', 5,
 await expect('no kind but o and s', 'deny', () => raw(ana, 'x5_p1', { ...good(), kind: 'x' }));
 await expect('the page is a whole number', 'deny', () => raw(ana, 's5_p1', { ...good(), page: '5' }));
 await expect('...from 0', 'deny', () => raw(ana, 's-1_p1', { ...good(), page: -1 }));
-await expect('...to 999', 'deny', () => raw(ana, 's1000_p1', { ...good(), page: 1000 }));
-await expect('page 999 is the last', 'allow', () => raw(ana, 's999_p1', good(999)));
+await expect('...to 200', 'deny', () => raw(ana, 's201_p1', { ...good(), page: 201 }));
+await expect('page 200 is the last', 'allow', () => raw(ana, 's200_p1', good(200)));
 // Strokes and sends are text: no map, whose keys another account would choose, and a real size.
 await expect('strokes is never a map', 'deny', () => raw(ana, 's5_p1', { ...good(), strokes: { constructor: stroke(1), ok: stroke(2) } }));
 await expect('...nor a list', 'deny', () => raw(ana, 's5_p1', { ...good(), strokes: [1] }));
-await expect('600,000 characters of strokes fit', 'allow', () => raw(ana, 's5_p1', { ...good(), strokes: 'x'.repeat(600000) }));
-await expect('one more does not', 'deny', () => raw(ana, 's5_p1', { ...good(), strokes: 'x'.repeat(600001) }));
-const olog = (o = {}) => ({ kind: 'o', by: librarian.pid, page: 0, name: 'Lena', sends: '[]', ...o });
+await expect('250,000 characters of strokes fit', 'allow', () => raw(ana, 's5_p1', { ...good(), strokes: 'x'.repeat(250000) }));
+await expect('one more does not', 'deny', () => raw(ana, 's5_p1', { ...good(), strokes: 'x'.repeat(250001) }));
+const olog = (o = {}) => ({ kind: 'o', by: librarian.pid, page: 0, name: 'Lena', sends: '[]', at: Date.now(), ...o });
+await expect('a log says when it was written', 'deny', () => raw(librarian, layerDocId('o', 0, librarian.pid), { kind: 'o', by: librarian.pid, page: 0, name: 'Lena', sends: '[]' }));
+await expect('...and not a time to come', 'deny', () => raw(librarian, layerDocId('o', 0, librarian.pid), olog({ at: Date.now() + 60 * 60 * 1000 })));
 await expect('sends is never a list', 'deny', () => raw(librarian, layerDocId('o', 0, librarian.pid), olog({ sends: [{ at: 1, pages: [1], hasOwnProperty: 1 }] })));
 await expect('40,000 characters of sends fit', 'allow', () => raw(librarian, layerDocId('o', 0, librarian.pid), olog({ sends: 'x'.repeat(40000) })));
 await expect('one more does not', 'deny', () => raw(librarian, layerDocId('o', 0, librarian.pid), olog({ sends: 'x'.repeat(40001) })));
@@ -232,7 +234,13 @@ await expect('...and not in the future', 'deny', () => raw(ana, 's5_p1', { ...go
 await expect('now is fine', 'allow', () => raw(ana, 's5_p1', { ...good(), at: Date.now() }));
 await expect('the part key is 40 hex', 'deny', () => raw(librarian, layerDocId('o', 1, librarian.pid), publishedPage('o', librarian.pid, 1, SHA, live(1), 1).doc, 'violin-2'));
 await expect('a writer cannot delete a published page', 'deny', () => deleteDoc(pageDoc(ana, 's', 1)));
-await expect('staff cannot delete one either', 'deny', () => deleteDoc(pageDoc(owner, 's', 1, 'p1')));
+await expect('...nor another player', 'deny', () => deleteDoc(pageDoc(ben, 's', 5, 'p1')));
+await expect('...nor the personnel role', 'deny', () => deleteDoc(pageDoc(payroll, 's', 5, 'p1')));
+await expect('...nor a visitor', 'deny', () => deleteDoc(pageDoc(visitor, 's', 5, 'p1')));
+await expect('a librarian removes a page a writer filled with junk', 'allow', () => deleteDoc(pageDoc(librarian, 's', 5, 'p1')));
+say(!(await getDoc(pageDoc(ben, 's', 5, 'p1'))).exists(), '...and it is gone for every reader');
+await expect('the owner can too', 'allow', () => deleteDoc(pageDoc(owner, 's', 200, 'p1')));
+await expect('nobody deletes the writers list', 'deny', () => deleteDoc(doc(owner.db, 'partLayers', KEY)));
 
 // ═══ A roster id made to look like staff opens nothing ═══
 {
@@ -289,6 +297,8 @@ await adminDb.doc('personnel/p3').update({ status: 'Contracted' });
   say((await grant('pf', P1)).writer === false, 'the principal of the seconds is not named on the firsts\' part');
   say((await grant('pf', 'members/parts/none/x.pdf')).status === 404 && (await grant('pf', 'elsewhere/x.pdf')).status === 400 && (await grant('pf', 7)).status === 400,
     'no grant for a part that is not posted, or a path that is no part');
+  say((await grant('pf', 'members/parts/../x.pdf')).status === 400 && (await grant('pf', 'members/parts/__x__/y.pdf')).status === 400 && (await grant('pf', 'members/parts/./y.pdf')).status === 400,
+    'a piece id that is no document id is refused, not thrown on');
   {
     const list = (await adminDb.doc(`partLayers/${K2}`).get()).data();
     const ms = list.writers.pf.toMillis() - Date.now();
@@ -309,6 +319,14 @@ await adminDb.doc('personnel/p3').update({ status: 'Contracted' });
     await grant('pg');
     const ms = (await adminDb.doc(`partLayers/${K2}`).get()).data().writers.pg.toMillis() - Date.now();
     say(ms > 0 && ms <= DAY, 'a grant never outlasts a day');
+  }
+  // The piece is taken down while its principal is on the list: the next ask takes them off (the rules would honour the list for a day).
+  {
+    const GONE = 'members/parts/gone/Violins II.pdf', KG = await markKey(GONE);
+    await adminDb.doc('repertoire/gone').set({ title: 'Withdrawn', eventIds: ['show'], memberParts: [{ label: 'Violins II', role: 'part', path: GONE, sha256: SHA }] });
+    say((await grant('pg', GONE)).writer === true, 'named on a second piece');
+    await adminDb.doc('repertoire/gone').delete();
+    say((await grant('pg', GONE)).status === 404 && !('pg' in (await adminDb.doc(`partLayers/${KG}`).get()).data().writers), 'the piece gone, the ask answers 404 and takes them off its list');
   }
   // The concertmaster: every string book on their calls.
   await adminDb.doc('personnel/pf').update({ concertmaster: true });

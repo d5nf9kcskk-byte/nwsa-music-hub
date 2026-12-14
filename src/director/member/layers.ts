@@ -28,7 +28,9 @@ export const LAYER_KINDS = ['o', 's'] as const;
 export const LAYER_NAME: Record<LayerKind, string> = { o: 'Orchestra', s: 'Section' };
 /** A published page's cap, in marks and in characters of JSON (the rules hold the second), and how many sends a writer's log keeps. */
 export const MAX_LAYER_STROKES = 1500;
-export const MAX_STROKES_TEXT = 600_000;
+export const MAX_STROKES_TEXT = 250_000;
+/** The last page of a part that takes shared marks (the rules' own number). */
+export const MAX_LAYER_PAGE = 200;
 export const MAX_SENDS = 30;
 export const MAX_SENDS_TEXT = 40_000;
 /** A stroke longer than this (10,000 points) is not drawn: no pen makes one. */
@@ -46,7 +48,7 @@ const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === '
 const parsed = (v: unknown): unknown => { if (typeof v !== 'string') return null; try { return JSON.parse(v); } catch { return null; } };
 /** A published doc's live marks, oldest first; a stroke no pen could make is left out. */
 const sentLive = (d: Record<string, unknown> | null | undefined): [string, Stroke][] =>
-  liveStrokes(obj(parsed(d?.strokes)) ?? undefined).filter(([, s]) => s.pts.length <= MAX_PTS);
+  liveStrokes(obj(parsed(d?.strokes)) ?? undefined).filter(([, s]) => s.pts.length <= MAX_PTS).slice(0, MAX_LAYER_STROKES);
 
 /** What a draft is keyed on: markKey(draftPath(path, kind)) is its part key in the writer's own marks. */
 export const draftPath = (path: string, kind: LayerKind) => `${path}#${kind}`;
@@ -80,7 +82,8 @@ export function layerStrokes(docs: Docs, kind: LayerKind, page: number, not?: st
 export function layerHas(docs: Docs, kind: LayerKind): boolean {
   for (const [id, v] of docs) {
     const r = read(id, v);
-    if (r && r.kind === kind && r.page > 0 && sentLive(r.d).length) return true;
+    // Without reading the text (this runs on every draw of the reader): '{}' is a page sent empty.
+    if (r && r.kind === kind && r.page > 0 && typeof r.d.strokes === 'string' && r.d.strokes.length > 2) return true;
   }
   return false;
 }
@@ -131,10 +134,10 @@ export interface SendLine extends Send { kind: LayerKind; by: string; name: stri
 const readSend = (v: unknown, now = Infinity): Send | null => {
   const s = obj(v);
   if (!s || typeof s.at !== 'number' || !Number.isFinite(s.at) || !Array.isArray(s.pages)) return null;
-  const pages = s.pages.filter((p): p is number => Number.isInteger(p) && p > 0 && p <= 999).slice(0, 100);
+  const pages = [...new Set(s.pages.filter((p): p is number => Number.isInteger(p) && p > 0 && p <= MAX_LAYER_PAGE))].slice(0, 100);
   return { at: Math.min(s.at, now), pages, ...(typeof s.note === 'string' && s.note ? { note: s.note.slice(0, MAX_NOTE) } : {}) };
 };
-const sendsOf = (d: Record<string, unknown> | null | undefined): unknown[] => { const l = parsed(d?.sends); return Array.isArray(l) ? l : []; };
+const sendsOf = (d: Record<string, unknown> | null | undefined): unknown[] => { const l = parsed(d?.sends); return Array.isArray(l) ? l.slice(-MAX_SENDS) : []; };
 
 /**
  * A writer's log doc after one more Send: the last MAX_SENDS, oldest first, as
@@ -147,7 +150,8 @@ export function logDoc(kind: LayerKind, by: string, name: string, was: unknown, 
   const next: Send = { at: send.at, pages: send.pages.slice(0, 100), ...(send.note?.trim() ? { note: send.note.trim().slice(0, MAX_NOTE) } : {}) };
   let list = [...old, next].slice(-MAX_SENDS);
   while (list.length > 1 && JSON.stringify(list).length > MAX_SENDS_TEXT) list = list.slice(1);
-  return { kind, by, page: 0, ...(kind === 'o' ? { name: name.slice(0, MAX_NAME) } : {}), sends: JSON.stringify(list) };
+  // `at`: when the log was last written. The rules hold it to the server's clock, and no send reads as later than it.
+  return { kind, by, page: 0, ...(kind === 'o' ? { name: name.slice(0, MAX_NAME) } : {}), sends: JSON.stringify(list), at: send.at };
 }
 
 /** Every send on a part, newest first: who, when, which pages, the note. */
@@ -157,7 +161,9 @@ export function layerSends(docs: Docs, now = Date.now()): SendLine[] {
     const r = read(id, v);
     if (!r || r.page !== 0) continue;
     const name = typeof r.d.name === 'string' ? r.d.name.slice(0, MAX_NAME) : '';
-    for (const s of sendsOf(r.d).map(x => readSend(x, now))) if (s) out.push({ ...s, kind: r.kind, by: r.by, name });
+    // No send is later than its log was written (the rules hold THAT to the server's clock), nor than now.
+    const cap = Math.min(now, typeof r.d.at === 'number' && Number.isFinite(r.d.at) ? r.d.at : now);
+    for (const s of sendsOf(r.d).map(x => readSend(x, cap))) if (s) out.push({ ...s, kind: r.kind, by: r.by, name });
   }
   return out.sort((a, b) => b.at - a.at);
 }

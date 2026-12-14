@@ -249,12 +249,17 @@ const firestoreRoles = [
     // SDK (security review, 2026-12-13), and text has a real size cap. A
     // Section writer's name is the server's (the grant writes it on the
     // log doc): a client may only leave it as it is. at is not in the
-    // future. The reader skips a stroke or a log line it cannot parse.
+    // future, and a log carries one: the reader trusts no send to be later
+    // than its doc's at. A part has at most 200 pages a writer, 250,000
+    // characters each. The reader skips a stroke or a log line it cannot parse.
     // Proved in layers.emulator-check.mjs.
-    function layerWriter(part, d) {
+    function layerStaff() {
       let me = myDirectorDoc();
-      return (d.kind == 'o' && request.auth != null && d.by == 'staff:' + request.auth.uid && signedIn()
-          && me.get('roles', [me.get('role', 'director')]).hasAny(['owner', 'director', 'librarian']))
+      return request.auth != null && signedIn()
+        && me.get('roles', [me.get('role', 'director')]).hasAny(['owner', 'director', 'librarian']);
+    }
+    function layerWriter(part, d) {
+      return (d.kind == 'o' && request.auth != null && d.by == 'staff:' + request.auth.uid && layerStaff())
         || (d.kind == 's' && !d.by.matches('^staff:.*') && isMemberOf(d.by)
           && d.get('name', '') == (resource == null ? '' : resource.data.get('name', ''))
           && get(/databases/$(database)/documents/partLayers/$(part)).data.writers[d.by] > request.time);
@@ -262,10 +267,10 @@ const firestoreRoles = [
     function layerPageOk(id) {
       let d = request.resource.data;
       return d.keys().hasOnly(['kind', 'by', 'page', 'sha256', 'strokes', 'name', 'path', 'sends', 'at'])
-        && d.by is string && d.page is int && d.page >= 0 && d.page <= 999
+        && d.by is string && d.page is int && d.page >= 0 && d.page <= 200
         && id == d.kind + string(d.page) + '_' + d.by
-        && (!('strokes' in d) || (d.strokes is string && d.strokes.size() <= 600000))
-        && (!('sends' in d) || (d.sends is string && d.sends.size() <= 40000))
+        && (!('strokes' in d) || (d.strokes is string && d.strokes.size() <= 250000))
+        && (!('sends' in d) || (d.sends is string && d.sends.size() <= 40000 && 'at' in d))
         && (!('name' in d) || (d.name is string && d.name.size() <= 100))
         && (!('sha256' in d) || (d.sha256 is string && d.sha256.size() <= 64))
         && (!('path' in d) || (d.path is string && d.path.size() <= 500))
@@ -279,7 +284,10 @@ const firestoreRoles = [
         allow create, update: if part.matches('^[0-9a-f]{40}$')
           && layerPageOk(id)
           && layerWriter(part, request.resource.data);
-        allow delete: if false;
+        // No writer takes a page back (a Send of an empty page clears it). Staff
+        // who write the Orchestra layer may remove any page: the way out when a
+        // writer has filled a part with junk.
+        allow delete: if layerStaff();
       }
     }
 

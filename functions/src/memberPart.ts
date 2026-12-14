@@ -60,7 +60,8 @@ type Access = { path: string; piece: { id: string; eventIds: unknown; memberPart
 async function partAccess(db: Firestore, personnelId: string, path: unknown, clock: { today: string; now: string }): Promise<Refusal | Access> {
   if (typeof path !== 'string' || path.length > 500 || !path.startsWith('members/parts/')) return { status: 400, message: 'Which part?' };
   const pieceId = path.split('/')[2] ?? '';
-  if (!pieceId) return { status: 400, message: 'Which part?' };
+  // Not a document id at all (Firestore would throw on these): no part.
+  if (!pieceId || pieceId === '.' || pieceId === '..' || /^__.*__$/.test(pieceId)) return { status: 400, message: 'Which part?' };
   const { today, now } = clock;
   const docs = (list: { id: string; data(): DocumentData | undefined }[]) => list.map(d => ({ id: d.id, data: d.data() ?? {} }));
   const [piece, person, contracts, events] = await Promise.all([
@@ -131,13 +132,14 @@ export async function grantSectionWriter(
   db: Firestore, personnelId: string, path: unknown, clock: { today: string; now: string }, nowMs: number = Date.now(),
 ): Promise<GrantAnswer> {
   const a = await partAccess(db, personnelId, path, clock);
-  if ('status' in a && a.status !== 403) return a;
+  // A part that is gone (404) or not theirs (403) takes them off its list; a path that is no part (400) has no list.
+  if ('status' in a && a.status === 400) return a;
   const until = 'status' in a ? null : sectionWriterUntil(a.view, a.piece, a.calls, a.path);
   const ref = db.doc(`partLayers/${partKey(path as string)}`);
   if (!until) {
     // Not (or no longer) its writer: off the list, if the list is there.
     await ref.update(new FieldPath('writers', personnelId), FieldValue.delete()).catch(() => { /* no list for this part */ });
-    return { status: 200, writer: false };
+    return 'status' in a && a.status === 404 ? a : { status: 200, writer: false };
   }
   const end = Math.min(nowMs + DAY_MS, Date.parse(`${until}T00:00:00Z`) + 3 * DAY_MS);
   // Their name on their log, from the roster: the Hub's word for who sent, which the rules let no player change.

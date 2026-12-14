@@ -57,7 +57,7 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   // 200 strokes of 1,000 points each: 1.2 MB of points, twice what one doc takes.
   const heavy = Array.from({ length: 200 }, (_, i): [string, Stroke] => [`h${i}`, { ...pen(i), pts: 'AbCdEf'.repeat(1000) }]);
   const fit = publishedPage('o', 'staff:u', 3, 'abc', heavy, 1);
-  check(fit.left > 90 && fit.left < 110 && (fit.doc.strokes as string).length <= MAX_STROKES_TEXT, 'and stops at the size the rules allow');
+  check(fit.left > 150 && fit.left < 165 && (fit.doc.strokes as string).length <= MAX_STROKES_TEXT, 'and stops at the size the rules allow');
   // Ids that are names on every object: each is a key like any other, written and read back.
   const odd = publishedPage('s', 'p1', 9, 'abc', [['constructor', pen(1)], ['__proto__', pen(2)], ['toString', pen(3)]], 1);
   check(odd.left === 0 && ids(layerStrokes(new Map([[layerDocId('s', 9, 'p1'), odd.doc]]), 's', 9)) === 'constructor,__proto__,toString', 'a stroke id that names something on every object is only a key');
@@ -85,7 +85,9 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   check(ids(layerStrokes(docs, 's', 1)) === 'b,a', 'every writer\'s marks on a page, oldest first, and nothing unreadable');
   check(ids(layerStrokes(docs, 's', 1, 'p1')) === 'b', 'a writer who is drafting leaves their own sent marks out');
   check(ids(layerStrokes(docs, 'o', 1)) === 'c' && layerStrokes(docs, 'o', 2).length === 0, 'the layers do not mix');
-  check(layerHas(docs, 's') && layerHas(docs, 'o') && !layerHas(new Map([page('s', 'p1', 1, { a: { ...pen(1), x: 3 } })]), 's'), 'a layer with nothing live has no switch');
+  check(layerHas(docs, 's') && layerHas(docs, 'o') && !layerHas(new Map([page('s', 'p1', 1, {})]), 's'), 'a layer whose pages were all sent empty has no switch (asked without reading the marks: it runs on every draw)');
+  check(layerStrokes(new Map([page('s', 'p1', 1, Object.fromEntries(Array.from({ length: MAX_LAYER_STROKES + 50 }, (_, i) => [`k${i}`, pen(i)])))]), 's', 1).length === MAX_LAYER_STROKES,
+    'a doc with more marks than a Send ever writes is drawn only so far');
 }
 
 // ── The log ──
@@ -106,8 +108,13 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   const sends = layerSends(docs, 5000);
   check(sends[0].at === 999 && sends[0].kind === 'o' && sends[0].pages.join() === '2,3' && sends[0].note!.length === 300 && sends[0].name.length === 100, 'a reader gets the newest first, cut to length, bad lines and pages dropped');
   check(sends.length === MAX_SENDS + 1 && sends[1].name === 'Ana Ruiz' && sends[1].by === 'p1', 'every writer\'s sends in one list');
-  check(layerSends(new Map([[layerDocId('o', 0, 'staff:u'), { kind: 'o', by: 'staff:u', page: 0, sends: JSON.stringify([{ at: 4102444800000, pages: [1] }]) }]]), 777)[0].at === 777,
-    'a send dated in the future reads as now, never as the newest for ever');
+  const ahead = (at?: number) => new Map([[layerDocId('o', 0, 'staff:u'), { kind: 'o', by: 'staff:u', page: 0, sends: JSON.stringify([{ at: 4102444800000, pages: [1, 1, 2, 1] }]), ...(at ? { at } : {}) }]]);
+  check(layerSends(ahead(), 777)[0].at === 777, 'a send dated in the future reads as now');
+  check(layerSends(ahead(500), 777)[0].at === 500 && layerSends(ahead(500), 999)[0].at === 500 && unseenSends(ahead(500), { ...readPrefs(null), seen: 500 }).length === 0,
+    '...and never later than its log was written (the rules hold that to the server\'s clock), so once looked at it is not new again');
+  check(layerSends(ahead(500))[0].pages.join() === '1,2', 'a page is listed once');
+  check(layerSends(new Map([[layerDocId('o', 0, 'staff:u'), { kind: 'o', by: 'staff:u', page: 0, at: 9e12, sends: JSON.stringify(Array.from({ length: 500 }, (_, i) => ({ at: i + 1, pages: [1] }))) }]])).length === MAX_SENDS,
+    'a log longer than a Send ever writes lists only its last sends');
   // Settings: read through a parser that drops what it does not know.
   const prefs = readPrefs({ path: 'x', prefs: { hide: ['s', 'zz', 3], seen: MAX_SENDS + 2, later: true } });
   check(prefs.hide.join() === 's' && prefs.seen === MAX_SENDS + 2 && readPrefs(null).seen === 0 && readPrefs({ prefs: 'no' }).hide.length === 0, 'settings are read through a parser');

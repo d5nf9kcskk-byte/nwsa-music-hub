@@ -68,13 +68,13 @@ markings/{ownerId}/parts/{partKey}                                 the player's 
   The doc id is built from the doc's own `kind`, `page` and `by`, and the
   rules check that, so a writer can only ever write docs that carry their id.
 - A published page holds only live strokes (no tombstones), at most 1,500; a
-  Send replaces the doc whole. Pages run from 1 to 999.
+  Send replaces the doc whole. Pages run from 1 to 200.
 - **`strokes` and `sends` are JSON text, never Firestore maps or lists.** A
   map key that another account chose (`constructor`, `toString`) breaks the
   Firestore SDK of everyone listening to that part: its compare reads the
   key off `Object.prototype`, and the client is dead until the page reloads
   (security review, 2026-12-13). Text has no keys, and a size the rules cap
-  (600,000 characters of strokes, 40,000 of sends). Private marks keep their
+  (250,000 characters of strokes, 40,000 of sends). Private marks keep their
   maps: only their own author listens to those.
 - The log keeps the last 30 sends. A Section writer's `name` on it is the
   roster's, written by the server with each grant; the rules let a player
@@ -97,15 +97,22 @@ markings/{ownerId}/parts/{partKey}                                 the player's 
   (`isMemberOf`), `partLayers/{partKey}.writers[by]` is later than now, and
   `name` is what the doc already holds (none on a new doc).
 - **Any page**: `at` is a whole number, not more than five minutes ahead of
-  the server's clock.
+  the server's clock, and a log (a doc with `sends`) must carry it. The reader
+  reads no send as later than its log's `at`, so a send dated in the future
+  cannot stay "new" for ever.
+- **Delete a page**: no writer takes a page back (a Send of an empty page
+  clears it). An Owner, Admin or Librarian may delete any shared page: the
+  way out if a writer fills a part with junk. Nobody else deletes.
 - **The writers list** is filled by the `memberPart` function, never by a
   client: asked with `{ path, grant: true }` (the reader asks before every
   Send), it checks with the same code that serves the part (`partAllowed`,
   then `sectionWriterUntil`) that the caller holds it on a called concert and
-  is that concert's principal for their section, or is the concertmaster on
-  a string book, and writes `writers[personnelId] = <one day from now, and
+  is that concert's principal on the seat the part comes from (a second
+  seat they only fill leads nothing), or is the concertmaster on a string
+  book, and writes `writers[personnelId] = <one day from now, and
   never later than two days after the last such call>`. Asked by someone who
-  is not (or no longer) a writer, it takes them off the list. So write
+  is not (or no longer) a writer, it takes them off the list. A part
+  that is no longer posted answers 404 and takes them off too. So write
   permission follows the seat, ends by itself within a day of the mark
   coming off, and the rules stay one `get()`.
 - No client delete. No client writes `partLayers/{partKey}` itself.
@@ -119,7 +126,15 @@ markings/{ownerId}/parts/{partKey}                                 the player's 
   kind of writer (staff ids on Orchestra, roster ids on Section), and prints
   names and notes as text, cut to length.
 - A Send goes as batches of at most six writes (the rules read three docs
-  for a Section write, and a batch may read twenty): the pages, then the log.
+  for a Section write, and a batch may read twenty). The batches are sent
+  together, not one after another, so they also queue together with no
+  signal. Each is all or nothing; if one is refused the reader may show a
+  log line over older pages, or new pages with no log line, and says "Not
+  sent". The honest Send is the only thing that stops at 1,500 marks a page;
+  the reader also draws no more than that from any one doc, and lists no
+  more than a log's last 30 sends, so a writer who bypasses the app cannot
+  slow a section's readers with volume beyond 200 pages of 250,000
+  characters.
 
 Proved in `scripts/layers.emulator-check.mjs`; the rules change gets the
 dry-run compile against `aisymphony-hub` (the `rules-compile` job) and an
