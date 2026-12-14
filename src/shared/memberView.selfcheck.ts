@@ -2,7 +2,7 @@
  * What a player sees of their own records (#member-sign-in). Run:
  *   node --experimental-strip-types src/shared/memberView.selfcheck.ts
  */
-import { contractLabel, contractNotice, contractReadyLine, isStringBook, memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS } from './memberView.ts';
+import { contractLabel, contractNotice, contractReadyLine, isStringBook, memberView, withPrincipals, withConcertChairs, concertSeats, MEMBER_CHAIR_KEYS, partAllowed, pieceParts, callsUntil, orgClock, isOver, type PartCall, partChairs, partIsMine, partsForPlayer, playerSeats, MEMBER_SEAT_KEYS, MEMBER_PART_CHANGE_KEYS, MEMBER_CONTRACT_KEYS, MEMBER_LINE_ITEM_KEYS, MEMBER_PAYMENT_KEYS, MEMBER_PERSON_KEYS, MEMBER_CONTACT_KEYS, sectionWriterUntil } from './memberView.ts';
 import { namesInstrument } from './instrumentName.ts';
 
 let failures = 0;
@@ -630,6 +630,37 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(!!viola?.seat && !viola.bowing, 'a book they play on one concert and bow on another is theirs to play');
   check(partsForPlayer(piece.memberParts, playerSeats({ section: 'Violin I', instrument: 'Violin', seat: 1 }, [])).length === 1,
     'partsForPlayer with no concertmaster flag is unchanged: one book');
+}
+
+// ── Who writes a part's Section layer (#reader-layers) ──
+{
+  const P = (label: string, role = 'part') => ({ label, role, path: `members/parts/nyc/${label}.pdf` });
+  const piece = { id: 'nyc', memberParts: [P('Score', 'score'), P('Violins I'), P('Violins II'), P('Viola'), P('Flute 1')] };
+  type View = Parameters<typeof sectionWriterUntil>[0];
+  const show = (id: string, date: string, more: object = {}) => ({ id, type: 'Concert', pieceIds: ['nyc'], date, ...more });
+  const reh = { id: 'r1', type: 'Rehearsal', pieceIds: ['nyc'], date: '2026-12-28' };
+  const calls = [reh, show('e1', '2027-01-03'), show('e2', '2027-03-14')];
+  const until = (v: View, label: string, c: Parameters<typeof sectionWriterUntil>[2] = calls) => sectionWriterUntil(v, piece, c, `members/parts/nyc/${label}.pdf`);
+  const vln2: NonNullable<View> = { person: { section: 'Violin II', instrument: 'Violin', seat: 1 }, seats: [], partChanges: [], chairs: [] };
+  check(until(vln2, 'Violins II') === null, 'a section player who leads nothing writes no Section layer');
+  const lead: View = { ...vln2, chairs: [{ eventId: 'e1', principal: true }] };
+  check(until(lead, 'Violins II') === '2027-01-03', 'the principal on a concert writes their own part, until that concert');
+  check(until(lead, 'Violins I') === null && until(lead, 'Viola') === null && until(lead, 'Score') === null, '...and no part they do not hold');
+  check(until({ ...vln2, chairs: [{ eventId: 'e1', principal: true }, { eventId: 'e2', principal: true }] }, 'Violins II') === '2027-03-14', 'principal on two concerts: until the later one');
+  check(until(lead, 'Violins II', [reh]) === null, 'a rehearsal alone carries no principal mark');
+  check(until(lead, 'Violins II', [show('e1', '2027-01-03', { status: 'Cancelled' })]) === null, 'a cancelled concert leads to nothing');
+  check(until({ ...vln2, chairs: [{ eventId: 'e9', principal: true }] }, 'Violins II') === null, 'principal on a concert that does not play the piece: nothing');
+  // A part change on that concert: the principal who was given the Viola book leads it there; one whose book went to someone else does not.
+  check(until({ ...lead, partChanges: [{ eventId: 'e1', pieceId: 'nyc', label: 'Viola', mine: true }] }, 'Viola') === '2027-01-03', 'a part given to the principal by a part change is theirs to lead');
+  check(until({ ...lead, partChanges: [{ eventId: 'e1', pieceId: 'nyc', label: 'Violins II', mine: false }] }, 'Violins II', [show('e1', '2027-01-03')]) === null, 'a part taken from them on that concert is not');
+  // The concertmaster: every string book on any call, a rehearsal included; never a wind book or the score.
+  const cm: View = { person: { section: 'Violin I', instrument: 'Violin', seat: 1, concertmaster: true }, seats: [], partChanges: [], chairs: [] };
+  for (const l of ['Violins I', 'Violins II', 'Viola']) check(until(cm, l) === '2027-03-14', `the concertmaster writes ${l}'s Section layer, until their last call with the piece`);
+  check(until(cm, 'Flute 1') === null && until(cm, 'Score') === null, '...and no wind book, no score');
+  check(until(cm, 'Viola', [reh]) === '2026-12-28', 'a piece only on a rehearsal: the concertmaster still bows it');
+  check(until(cm, 'Viola', []) === null && until(null, 'Viola') === null, 'no call, or no view: nothing');
+  check(until(cm, 'Viola', [{ id: 'e1', type: 'Concert', pieceIds: ['nyc'] }]) === null && until(cm, 'Viola', [show('e1', 'soon')]) === null, 'a call with no real date names no day, so no writer');
+  check(sectionWriterUntil(cm, piece, calls, 'members/parts/other/Viola.pdf') === null && sectionWriterUntil(cm, piece, calls, 'members/parts/nyc/../nyc/Viola.pdf') === null, 'only a posted part of this piece');
 }
 
 if (failures) { console.error(`member view self-check: ${failures} failure(s)`); process.exit(1); }

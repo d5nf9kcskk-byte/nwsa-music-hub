@@ -3,15 +3,16 @@
  * published page holds, what a reader draws, and the log. Run:
  *   node --experimental-strip-types src/director/member/layers.selfcheck.ts
  */
-import { MAX_DOC_BYTES, makeStamp, makeStroke, markKey, type Stroke } from './markings.ts';
+import { makeStamp, makeStroke, markKey, type Stroke } from './markings.ts';
 import {
-  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, publishedPage,
-} from './layers.ts';
+  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, unseenSends } from './layers.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
 const pen = (t: number, xy = [10, 10, 20, 20]): Stroke => makeStroke('pen', 'k', xy, t);
 const ids = (l: [string, Stroke][]) => l.map(([id]) => id).join();
+/** A published doc's strokes, read back from its JSON text. */
+const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.strokes as string);
 
 // ── Where things live ──
 {
@@ -33,8 +34,8 @@ const ids = (l: [string, Stroke][]) => l.map(([id]) => id).join();
   const none = new Map<string, unknown>();
   check(changedPages(draft, none, 's', 'p1').join() === '1', 'a page whose marks are all erased, and was never sent, is not sent');
   const { doc, left } = publishedPage('s', 'p1', 1, 'abc', draftLive(draft, 1), 50, 'a/b.pdf');
-  check(left === 0 && Object.keys(doc.strokes as object).join() === 'a,c' && doc.kind === 's' && doc.by === 'p1' && doc.page === 1 && doc.path === 'a/b.pdf', 'the published page is the live strokes and who sent them');
-  check(!Object.values(doc.strokes as Record<string, Stroke>).some(s => s.x !== undefined), 'no tombstone is ever published');
+  check(left === 0 && typeof doc.strokes === 'string' && Object.keys(sk(doc)).join() === 'a,c' && doc.kind === 's' && doc.by === 'p1' && doc.page === 1 && doc.path === 'a/b.pdf', 'the published page is the live strokes and who sent them');
+  check(!Object.values(sk(doc)).some(s => s.x !== undefined), 'no tombstone is ever published');
   const sent = new Map<string, unknown>([[layerDocId('s', 1, 'p1'), doc]]);
   check(changedPages(draft, sent, 's', 'p1').length === 0, 'once sent, nothing differs');
   check(changedPages(draft, sent, 's', 'p2').join() === '1' && changedPages(draft, sent, 'o', 'p1').join() === '1', 'another writer, or the other layer, has sent nothing yet');
@@ -42,7 +43,7 @@ const ids = (l: [string, Stroke][]) => l.map(([id]) => id).join();
   const erased = new Map(draft).set('1', { strokes: { a: { ...pen(1), x: 60 }, b: { ...pen(2), x: 9 } } });
   check(changedPages(erased, sent, 's', 'p1').join() === '1', 'an erase since the last Send makes the page differ');
   const cleared = new Map<string, { strokes?: Record<string, unknown> }>([['1', { strokes: { a: { ...pen(1), x: 60 } } }]]);
-  check(changedPages(cleared, sent, 's', 'p1').join() === '1' && Object.keys(publishedPage('s', 'p1', 1, 'abc', draftLive(cleared, 1), 70).doc.strokes as object).length === 0,
+  check(changedPages(cleared, sent, 's', 'p1').join() === '1' && Object.keys(sk(publishedPage('s', 'p1', 1, 'abc', draftLive(cleared, 1), 70).doc)).length === 0,
     'a page cleared in the draft is sent empty, so the section loses the marks too');
   check(changedPages(new Map(), sent, 's', 'p1').join() === '1', 'a draft that is gone still differs from what was sent');
   const stamp = makeStamp('down', 'k', 100, 100, 5);
@@ -52,23 +53,33 @@ const ids = (l: [string, Stroke][]) => l.map(([id]) => id).join();
   // More than a published page may hold: the newest are left for the writer to see.
   const lots = Array.from({ length: MAX_LAYER_STROKES + 5 }, (_, i): [string, Stroke] => [`s${i}`, pen(i)]);
   const capped = publishedPage('o', 'staff:u', 3, 'abc', lots, 1);
-  check(capped.left === 5 && Object.keys(capped.doc.strokes as object).length === MAX_LAYER_STROKES && 's0' in (capped.doc.strokes as object), 'a published page stops at the rules\' cap, oldest kept');
+  check(capped.left === 5 && Object.keys(sk(capped.doc)).length === MAX_LAYER_STROKES && 's0' in sk(capped.doc), 'a published page stops at 1,500 marks, oldest kept');
   // 200 strokes of 1,000 points each: 1.2 MB of points, twice what one doc takes.
   const heavy = Array.from({ length: 200 }, (_, i): [string, Stroke] => [`h${i}`, { ...pen(i), pts: 'AbCdEf'.repeat(1000) }]);
   const fit = publishedPage('o', 'staff:u', 3, 'abc', heavy, 1);
-  check(fit.left > 90 && fit.left < 110 && JSON.stringify(fit.doc).length < MAX_DOC_BYTES * 1.2, 'and stops short of the doc size limit');
+  check(fit.left > 90 && fit.left < 110 && (fit.doc.strokes as string).length <= MAX_STROKES_TEXT, 'and stops at the size the rules allow');
+  // Ids that are names on every object: each is a key like any other, written and read back.
+  const odd = publishedPage('s', 'p1', 9, 'abc', [['constructor', pen(1)], ['__proto__', pen(2)], ['toString', pen(3)]], 1);
+  check(odd.left === 0 && ids(layerStrokes(new Map([[layerDocId('s', 9, 'p1'), odd.doc]]), 's', 9)) === 'constructor,__proto__,toString', 'a stroke id that names something on every object is only a key');
 }
 
 // ── What a reader draws ──
 {
-  const page = (kind: 'o' | 's', by: string, n: number, strokes: Record<string, unknown>) => [layerDocId(kind, n, by), { kind, by, page: n, strokes }] as const;
+  const page = (kind: 'o' | 's', by: string, n: number, strokes: Record<string, unknown>) => [layerDocId(kind, n, by), { kind, by, page: n, strokes: JSON.stringify(strokes) }] as const;
   const docs = new Map<string, unknown>([
     page('s', 'p1', 1, { a: pen(5), junk: { tool: 'laser' } }),
     page('s', 'p2', 1, { b: pen(2) }),
     page('o', 'staff:u', 1, { c: pen(1) }),
     page('s', 'p1', 2, { d: pen(1) }),
     // A doc whose fields do not match its id is not trusted (the rules refuse it; this is the belt).
-    ['s1_p9', { kind: 'o', by: 'p9', page: 1, strokes: { forged: pen(1) } }],
+    ['s1_p9', { kind: 'o', by: 'p9', page: 1, strokes: JSON.stringify({ forged: pen(1) }) }],
+    // A map where text belongs (an old shape, or a made-up one), text that is no JSON, a stroke no pen could make: none is drawn.
+    ['s1_p7', { kind: 's', by: 'p7', page: 1, strokes: { asMap: pen(1) } }],
+    ['s1_p6', { kind: 's', by: 'p6', page: 1, strokes: '{not json' }],
+    page('s', 'p5', 1, { heavy: { ...pen(1), pts: 'AbCdEf'.repeat(10_001) } }),
+    // A player's id on the Orchestra layer, a staff id on the Section layer: not drawn (the rules refuse both).
+    page('o', 'p4', 1, { wrongLayer: pen(1) }),
+    page('s', 'staff:u', 1, { wrongLayer2: pen(1) }),
     ['s1_p8', 'not a doc'],
   ]);
   check(ids(layerStrokes(docs, 's', 1)) === 'b,a', 'every writer\'s marks on a page, oldest first, and nothing unreadable');
@@ -81,16 +92,30 @@ const ids = (l: [string, Stroke][]) => l.map(([id]) => id).join();
 {
   let log: unknown;
   for (let i = 1; i <= MAX_SENDS + 3; i++) log = logDoc('s', 'p1', 'Ana Ruiz', log, { at: i, pages: [i], note: i === MAX_SENDS + 3 ? '  Bowings  ' : '' });
-  const l = log as { sends: { at: number; note?: string }[]; page: number; name: string };
+  const stored = log as { sends: string; page: number; name?: string };
+  const l = { ...stored, sends: JSON.parse(stored.sends) as { at: number; note?: string }[] };
   check(l.sends.length === MAX_SENDS && l.sends[0].at === 4 && l.sends.at(-1)!.note === 'Bowings' && l.page === 0, 'the log keeps the last thirty sends, notes trimmed');
   check(!('note' in l.sends[0]), 'a send with no note stores none');
+  check(!('name' in stored) && logDoc('o', 'staff:u', 'Lena', undefined, { at: 1, pages: [1] }).name === 'Lena', 'a Section writer sends no name (the Hub writes it); staff sign the Orchestra layer');
+  check((logDoc('o', 'staff:u', 'L', undefined, { at: 1, pages: Array.from({ length: 500 }, (_, i) => i + 1), note: 'n'.repeat(900) }).sends as string).length < MAX_SENDS_TEXT, 'one log line is cut to size');
   const docs = new Map<string, unknown>([
-    [layerDocId('s', 0, 'p1'), log],
-    [layerDocId('o', 0, 'staff:u'), { kind: 'o', by: 'staff:u', page: 0, name: 'L'.repeat(500), sends: [{ at: 999, pages: [2, 'x', -1, 3], note: 'n'.repeat(900) }, 'junk', { at: 'soon', pages: [] }] }],
+    [layerDocId('s', 0, 'p1'), { ...stored, name: 'Ana Ruiz' }],
+    [layerDocId('o', 0, 'staff:u'), { kind: 'o', by: 'staff:u', page: 0, name: 'L'.repeat(500), sends: JSON.stringify([{ at: 999, pages: [2, 'x', -1, 3], note: 'n'.repeat(900) }, 'junk', { at: 'soon', pages: [] }, { at: null, pages: [1] }]) }],
+    [layerDocId('o', 0, 'staff:v'), { kind: 'o', by: 'staff:v', page: 0, name: 'V', sends: [{ at: 5, pages: [1] }] }],
   ]);
-  const sends = layerSends(docs);
+  const sends = layerSends(docs, 5000);
   check(sends[0].at === 999 && sends[0].kind === 'o' && sends[0].pages.join() === '2,3' && sends[0].note!.length === 300 && sends[0].name.length === 100, 'a reader gets the newest first, cut to length, bad lines and pages dropped');
   check(sends.length === MAX_SENDS + 1 && sends[1].name === 'Ana Ruiz' && sends[1].by === 'p1', 'every writer\'s sends in one list');
+  check(layerSends(new Map([[layerDocId('o', 0, 'staff:u'), { kind: 'o', by: 'staff:u', page: 0, sends: JSON.stringify([{ at: 4102444800000, pages: [1] }]) }]]), 777)[0].at === 777,
+    'a send dated in the future reads as now, never as the newest for ever');
+  // Settings: read through a parser that drops what it does not know.
+  const prefs = readPrefs({ path: 'x', prefs: { hide: ['s', 'zz', 3], seen: MAX_SENDS + 2, later: true } });
+  check(prefs.hide.join() === 's' && prefs.seen === MAX_SENDS + 2 && readPrefs(null).seen === 0 && readPrefs({ prefs: 'no' }).hide.length === 0, 'settings are read through a parser');
+  const view = readPrefs({ prefs: { trim: true, wide: 'yes', zoom: 2.25, boost: true } });
+  check(view.trim && !view.wide && view.zoom === 2.25 && view.boost && readPrefs({ prefs: { zoom: 9 } }).zoom === 1 && readPrefs({ prefs: { zoom: 'big' } }).zoom === 1,
+    'the view settings: only a true switch is on, and a zoom outside 1 to 3 is no zoom');
+  check(unseenSends(docs, prefs).map(x => x.at).join() === `999,${MAX_SENDS + 3}`, 'Changes counts the sends newer than the last one looked at');
+  check(unseenSends(docs, prefs, 'staff:u').map(x => x.at).join() === `${MAX_SENDS + 3}`, 'a writer\'s own sends are never news to them');
 }
 
 if (failures) { console.error(`layers.selfcheck: ${failures} failed`); process.exit(1); }

@@ -64,7 +64,7 @@ import { memberFromToken, memberLoginReceipt, playerEnded, PLAYER_ENDED } from '
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
 import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
-import { MAX_PART_BYTES, principalRows, servePart } from './memberPart.ts';
+import { MAX_PART_BYTES, grantSectionWriter, principalRows, servePart } from './memberPart.ts';
 import { acceptContract } from './memberContractAccept.ts';
 import { replacePart as swapPart } from './partReplace.ts';
 import { handleEventChange, type PushDeps } from './pushSend.ts';
@@ -428,6 +428,15 @@ export const memberPart = capped.onRequest(async (req, res) => {
   if (typeof personnelId !== 'string' || !personnelId || personnelId.includes('/')) { refuse(404, 'Your sign-in is not tied to a player yet. Ask the office.'); return; }
   try {
     if (await ended(personnelId)) { res.status(403).json({ ok: false, message: PLAYER_ENDED, code: ROSTER_ENDED }); return; }
+    // { path, grant: true }: no bytes. May this player write the part's Section
+    // layer (#reader-layers)? The answer is also what puts them on, or takes
+    // them off, the part's writers list (grantSectionWriter).
+    if (req.body?.grant === true) {
+      const grant = await grantSectionWriter(getFirestore(), personnelId, req.body?.path, orgClock(ORG.timezone));
+      if (grant.status !== 200) { refuse(grant.status, grant.message); return; }
+      res.status(200).json({ ok: true, writer: grant.writer });
+      return;
+    }
     const answer = await servePart(getFirestore(), getStorage().bucket(), personnelId, req.body?.path, orgClock(ORG.timezone));
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
     res.status(200).type('application/pdf').send(answer.bytes);

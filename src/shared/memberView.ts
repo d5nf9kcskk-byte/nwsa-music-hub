@@ -637,3 +637,38 @@ export function partAllowed(
   if (!part) return false;
   return pieceParts(view, { id: piece.id, eventIds: piece.eventIds, memberParts: [part] }, calls).length > 0;
 }
+
+/**
+ * May this player write the SECTION layer of this part (#reader-layers,
+ * docs/reader-layers.md), and until which call? The date of the last call
+ * that makes them its writer, or null. The `memberPart` function's one test
+ * before it names them on the part's writers list, and the reader's before
+ * it offers "Write on: Section", so the two cannot disagree.
+ *
+ * The part must be theirs to open at all (partAllowed's own answer). Then:
+ * a concertmaster writes every string book on their calls (#concertmaster:
+ * they bow every string part); a principal (#section-principal, a mark on
+ * one concert) writes a part they hold on that concert, by their seat or by
+ * a part change. A rehearsal carries no principal mark; it counts through
+ * its concert, as in pieceParts.
+ */
+export function sectionWriterUntil(
+  view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'> | null | undefined,
+  piece: { id: string; eventIds?: unknown; memberParts?: unknown },
+  calls: readonly (PartCall & { date?: unknown })[],
+  path: string,
+): string | null {
+  if (!view || !partAllowed(view, piece, calls, path)) return null;
+  const part = (piece.memberParts as Doc[]).find(m => !!m && m.path === path) as { label: string; role?: string };
+  const linked = Array.isArray(piece.eventIds) ? piece.eventIds : [];
+  const onCalls = calls.filter(e => e.status !== 'Cancelled'
+    && ((Array.isArray(e.pieceIds) && e.pieceIds.includes(piece.id)) || linked.includes(e.id)));
+  const p = view.person;
+  const me = p ? { section: str(p.section), instrument: str(p.instrument), seat: typeof p.seat === 'number' ? p.seat : undefined } : null;
+  const leads = (id: string) => (view.chairs ?? []).some(c => c.eventId === id && c.principal === true)
+    || (view.seats ?? []).some(s => s.eventId === id && s.principal === true);
+  const led = p?.concertmaster === true && isStringBook(part) ? onCalls : onCalls.filter(e => e.type === 'Concert' && leads(e.id)
+    && partsForPlayer([part], concertSeats(me, view, e.id), (view.partChanges ?? []).filter(c => c.pieceId === piece.id && c.eventId === e.id)).length > 0);
+  const dates = led.map(e => e.date).filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  return dates.at(-1) ?? null;
+}

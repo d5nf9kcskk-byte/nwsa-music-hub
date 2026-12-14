@@ -11,18 +11,30 @@
  * sent. Each writer publishes their own docs, so two writers never overwrite
  * each other.
  *
+ * A published doc holds its `strokes` and `sends` as JSON TEXT, never as
+ * Firestore maps. A map key that another account chose (`constructor`,
+ * `toString`) breaks the Firestore SDK of everyone listening (its compare
+ * reads the key off Object.prototype; security review, 2026-12-13), and text
+ * has a size the rules can cap. Everything parsed here is read as untrusted.
+ *
  * Loaded by plain Node too (the selfcheck, the emulator check): its one
  * import carries its `.ts`. Pinned by layers.selfcheck.ts.
  */
-import { MAX_DOC_BYTES, liveStrokes, strokeBytes, type Stroke } from './markings.ts';
+import { liveStrokes, type Stroke } from './markings.ts';
 
 export type LayerKind = 'o' | 's';
 /** Bottom to top: the Orchestra's marks, then the Section's, then the player's own. */
 export const LAYER_KINDS = ['o', 's'] as const;
 export const LAYER_NAME: Record<LayerKind, string> = { o: 'Orchestra', s: 'Section' };
-/** The rules' cap on a published page, and how many sends a writer's log keeps. */
+/** A published page's cap, in marks and in characters of JSON (the rules hold the second), and how many sends a writer's log keeps. */
 export const MAX_LAYER_STROKES = 1500;
+export const MAX_STROKES_TEXT = 600_000;
 export const MAX_SENDS = 30;
+export const MAX_SENDS_TEXT = 40_000;
+/** A stroke longer than this (10,000 points) is not drawn: no pen makes one. */
+const MAX_PTS = 60_000;
+/** A shared mark's colour, whatever pen made it. Never the only cue: `drawLayerTag` puts the layer's shape by each mark. */
+export const LAYER_INK: Record<LayerKind, string> = { o: '#15803d', s: '#7e22ce' };
 const MAX_NOTE = 300;
 const MAX_NAME = 100;
 
@@ -30,6 +42,11 @@ type StrokeMap = Record<string, unknown>;
 type Docs = ReadonlyMap<string, unknown>;
 const isKind = (v: unknown): v is LayerKind => v === 'o' || v === 's';
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
+/** JSON text another account wrote, or null. */
+const parsed = (v: unknown): unknown => { if (typeof v !== 'string') return null; try { return JSON.parse(v); } catch { return null; } };
+/** A published doc's live marks, oldest first; a stroke no pen could make is left out. */
+const sentLive = (d: Record<string, unknown> | null | undefined): [string, Stroke][] =>
+  liveStrokes(obj(parsed(d?.strokes)) ?? undefined).filter(([, s]) => s.pts.length <= MAX_PTS);
 
 /** What a draft is keyed on: markKey(draftPath(path, kind)) is its part key in the writer's own marks. */
 export const draftPath = (path: string, kind: LayerKind) => `${path}#${kind}`;
@@ -41,6 +58,8 @@ export const layerDocId = (kind: LayerKind, page: number, by: string) => `${kind
 function read(id: string, v: unknown): { kind: LayerKind; by: string; page: number; d: Record<string, unknown> } | null {
   const d = obj(v);
   if (!d || !isKind(d.kind) || typeof d.by !== 'string' || !Number.isInteger(d.page)) return null;
+  // Staff write the Orchestra layer and players the Section layer, never the other way (the rules' own line).
+  if ((d.kind === 'o') !== d.by.startsWith('staff:')) return null;
   return layerDocId(d.kind, d.page as number, d.by) === id ? { kind: d.kind, by: d.by, page: d.page as number, d } : null;
 }
 
@@ -49,19 +68,19 @@ function read(id: string, v: unknown): { kind: LayerKind; by: string; page: numb
  * `not`: leave this writer's out (they are drafting, and see their draft).
  */
 export function layerStrokes(docs: Docs, kind: LayerKind, page: number, not?: string): [string, Stroke][] {
-  const maps: StrokeMap[] = [];
+  const out: [string, Stroke][] = [];
   for (const [id, v] of docs) {
     const r = read(id, v);
-    if (r && r.kind === kind && r.page === page && r.by !== not && obj(r.d.strokes)) maps.push(r.d.strokes as StrokeMap);
+    if (r && r.kind === kind && r.page === page && r.by !== not) out.push(...sentLive(r.d));
   }
-  return liveStrokes(...maps);
+  return out.sort((a, b) => a[1].t - b[1].t || (a[0] < b[0] ? -1 : 1));
 }
 
 /** Does this layer hold any mark on any page of the part? (Its switch shows only then.) */
 export function layerHas(docs: Docs, kind: LayerKind): boolean {
   for (const [id, v] of docs) {
     const r = read(id, v);
-    if (r && r.kind === kind && r.page > 0 && liveStrokes(obj(r.d.strokes) ?? undefined).length) return true;
+    if (r && r.kind === kind && r.page > 0 && sentLive(r.d).length) return true;
   }
   return false;
 }
@@ -80,55 +99,109 @@ export function changedPages(draft: ReadonlyMap<string, { strokes?: StrokeMap }>
   for (const [id, v] of docs) { const r = read(id, v); if (r && r.kind === kind && r.by === by && r.page > 0) pages.add(r.page); }
   return [...pages].sort((a, b) => a - b).filter(page => {
     const mine = draftLive(draft, page);
-    const sent = liveStrokes(obj(obj(docs.get(layerDocId(kind, page, by)))?.strokes) ?? undefined);
+    const sent = sentLive(obj(docs.get(layerDocId(kind, page, by))));
     return mine.length !== sent.length || mine.some(([id, s], i) => sent[i][0] !== id || !sameStroke(s, sent[i][1]));
   });
 }
 
 /**
- * The doc a Send writes for one page, whole: the draft's live strokes and no
- * tombstones. `left`: marks that did not fit (the rules' 1,500, or the doc's
- * size), newest first to go.
+ * The doc a Send writes for one page, whole: the draft's live strokes as JSON
+ * text, and no tombstones. `left`: marks that did not fit (1,500, or the
+ * text's size), newest first to go.
  */
 export function publishedPage(kind: LayerKind, by: string, page: number, sha256: string, live: readonly [string, Stroke][], at: number, path?: string):
 { doc: Record<string, unknown>; left: number } {
-  const strokes: Record<string, Stroke> = {};
-  let bytes = 0, n = 0;
+  // No prototype: an id is a key here, whatever it is called.
+  const strokes: Record<string, Stroke> = Object.create(null);
+  let text = 2, n = 0;
   for (const [id, s] of live) {
-    const b = strokeBytes(id, s);
-    if (n >= MAX_LAYER_STROKES || bytes + b > MAX_DOC_BYTES) break;
+    const t = JSON.stringify(id).length + JSON.stringify(s).length + 2;
+    if (n >= MAX_LAYER_STROKES || text + t > MAX_STROKES_TEXT) break;
     strokes[id] = s;
-    bytes += b;
+    text += t;
     n++;
   }
-  return { doc: { kind, by, page, sha256, strokes, at, ...(path ? { path: path.slice(0, 500) } : {}) }, left: live.length - n };
+  return { doc: { kind, by, page, sha256, strokes: JSON.stringify(strokes), at, ...(path ? { path: path.slice(0, 500) } : {}) }, left: live.length - n };
 }
 
 export interface Send { at: number; pages: number[]; note?: string }
 export interface SendLine extends Send { kind: LayerKind; by: string; name: string }
 
-const readSend = (v: unknown): Send | null => {
+/** One log line as far as it can be trusted. `now`: a send is never later than this (a writer's clock, or a made-up time). */
+const readSend = (v: unknown, now = Infinity): Send | null => {
   const s = obj(v);
-  if (!s || typeof s.at !== 'number' || !Array.isArray(s.pages)) return null;
-  const pages = s.pages.filter((p): p is number => Number.isInteger(p) && p > 0 && p <= 9999).slice(0, 200);
-  return { at: s.at, pages, ...(typeof s.note === 'string' && s.note ? { note: s.note.slice(0, MAX_NOTE) } : {}) };
+  if (!s || typeof s.at !== 'number' || !Number.isFinite(s.at) || !Array.isArray(s.pages)) return null;
+  const pages = s.pages.filter((p): p is number => Number.isInteger(p) && p > 0 && p <= 999).slice(0, 100);
+  return { at: Math.min(s.at, now), pages, ...(typeof s.note === 'string' && s.note ? { note: s.note.slice(0, MAX_NOTE) } : {}) };
 };
+const sendsOf = (d: Record<string, unknown> | null | undefined): unknown[] => { const l = parsed(d?.sends); return Array.isArray(l) ? l : []; };
 
-/** A writer's log doc after one more Send: the last MAX_SENDS, oldest first. */
+/**
+ * A writer's log doc after one more Send: the last MAX_SENDS, oldest first, as
+ * JSON text. Written with a MERGE: a Section writer's `name` is the Hub's own
+ * (the grant writes it, and the rules let a client only leave it be), so it
+ * is never in what a player sends. Staff sign the Orchestra layer themselves.
+ */
 export function logDoc(kind: LayerKind, by: string, name: string, was: unknown, send: Send): Record<string, unknown> {
-  const old = (Array.isArray(obj(was)?.sends) ? obj(was)!.sends as unknown[] : []).map(readSend).filter(s => s != null);
-  const next: Send = { at: send.at, pages: send.pages.slice(0, 200), ...(send.note?.trim() ? { note: send.note.trim().slice(0, MAX_NOTE) } : {}) };
-  return { kind, by, page: 0, name: name.slice(0, MAX_NAME), sends: [...old, next].slice(-MAX_SENDS) };
+  const old = sendsOf(obj(was)).map(v => readSend(v)).filter(s => s != null);
+  const next: Send = { at: send.at, pages: send.pages.slice(0, 100), ...(send.note?.trim() ? { note: send.note.trim().slice(0, MAX_NOTE) } : {}) };
+  let list = [...old, next].slice(-MAX_SENDS);
+  while (list.length > 1 && JSON.stringify(list).length > MAX_SENDS_TEXT) list = list.slice(1);
+  return { kind, by, page: 0, ...(kind === 'o' ? { name: name.slice(0, MAX_NAME) } : {}), sends: JSON.stringify(list) };
 }
 
 /** Every send on a part, newest first: who, when, which pages, the note. */
-export function layerSends(docs: Docs): SendLine[] {
+export function layerSends(docs: Docs, now = Date.now()): SendLine[] {
   const out: SendLine[] = [];
   for (const [id, v] of docs) {
     const r = read(id, v);
-    if (!r || r.page !== 0 || !Array.isArray(r.d.sends)) continue;
+    if (!r || r.page !== 0) continue;
     const name = typeof r.d.name === 'string' ? r.d.name.slice(0, MAX_NAME) : '';
-    for (const s of r.d.sends.map(readSend)) if (s) out.push({ ...s, kind: r.kind, by: r.by, name });
+    for (const s of sendsOf(r.d).map(x => readSend(x, now))) if (s) out.push({ ...s, kind: r.kind, by: r.by, name });
   }
   return out.sort((a, b) => b.at - a.at);
 }
+
+// ── Drawing ──
+/** The layer's shape, centred on (x, y) in PDF points: a square for the Orchestra, a triangle for the Section. */
+export function drawLayerTag(ctx: Pick<CanvasRenderingContext2D, 'beginPath' | 'rect' | 'moveTo' | 'lineTo' | 'closePath' | 'fill' | 'fillStyle' | 'globalAlpha'>, kind: LayerKind, x: number, y: number, r = 2.2): void {
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = LAYER_INK[kind];
+  ctx.beginPath();
+  if (kind === 'o') ctx.rect(x - r, y - r, 2 * r, 2 * r);
+  else { ctx.moveTo(x, y - r * 1.3); ctx.lineTo(x + r * 1.3, y + r); ctx.lineTo(x - r * 1.3, y + r); ctx.closePath(); }
+  ctx.fill();
+}
+/** Where a mark's shape sits: up and left of where the stroke starts, or of a stamp's corner. */
+export const tagAt = (s: Stroke, xy: readonly number[]): [number, number] => {
+  const d = s.tool === 'st' ? s.w / 2 + 2 : 4;
+  return [Math.max(3, xy[0] - d), Math.max(3, xy[1] - d)];
+};
+
+// ── A player's settings for one part (`prefs` in markings/{owner}/parts/{partKey}) ──
+export interface PartPrefs {
+  /** The shared layers switched off on this part. */
+  hide: LayerKind[];
+  /** The newest send this player has looked at (ms). */
+  seen: number;
+  /** How the page is shown (#reader-view): white margins cut off, the page's width fitted on a wide screen, the zoom it opens at (1 to 3), darker ink for a faint scan. */
+  trim: boolean;
+  wide: boolean;
+  zoom: number;
+  boost: boolean;
+}
+export const NO_PREFS: PartPrefs = { hide: [], seen: 0, trim: false, wide: false, zoom: 1, boost: false };
+/** Read through this, always: anything it does not know is ignored. */
+export function readPrefs(v: unknown): PartPrefs {
+  const p = obj(obj(v)?.prefs) ?? {};
+  return {
+    hide: Array.isArray(p.hide) ? p.hide.filter(isKind) : [],
+    seen: typeof p.seen === 'number' ? p.seen : 0,
+    trim: p.trim === true,
+    wide: p.wide === true,
+    zoom: typeof p.zoom === 'number' && p.zoom > 1 && p.zoom <= 3 ? p.zoom : 1,
+    boost: p.boost === true,
+  };
+}
+/** The sends on a part this player has not looked at; their own are never news. */
+export const unseenSends = (docs: Docs, prefs: PartPrefs, me?: string): SendLine[] => layerSends(docs).filter(s => s.at > prefs.seen && s.by !== me);
