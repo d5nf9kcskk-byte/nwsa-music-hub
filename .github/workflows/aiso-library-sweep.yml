@@ -1,0 +1,47 @@
+name: AISO library sweep
+
+# Every hour: removes uploads to a player's own library that were never
+# checked in, and bytes that have no record (scripts/aiso-library-sweep.mjs;
+# docs/reader-library.md). Without it such an upload waits for its owner's
+# next import, which may never come.
+#
+# It deletes only what the memberLibrary function itself deletes at an
+# import: a ticket past its time, and bytes no record names. A checked-in
+# piece is never touched. The script refuses any project but aisymphony-hub,
+# and this log is public, so it prints one count: no names, emails or ids.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Offset from the NWSA (:00), ASYO (:15), AS (:30) and AISO (:50) deploys
+    # and from the :45 submissions repair.
+    - cron: '20 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aiso-library-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Don't run the cron in forks.
+    if: ${{ github.repository_owner == 'd5nf9kcskk-byte' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Sweep
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.AISO_FIREBASE_STORAGE_BUCKET }}
+        run: node scripts/aiso-library-sweep.mjs
