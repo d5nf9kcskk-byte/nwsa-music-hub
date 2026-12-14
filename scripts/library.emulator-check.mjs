@@ -294,15 +294,22 @@ const sendIt = (from, fileId, email, marks) => send(adminDb, from.me, { fileId, 
 
 // ═══ What the security review of 2026-12-14 found, each shut ═══
 {
-  // No filename, encoding, cache words or custom key of the uploader's choosing stays on the object:
-  // the rule does not hold them (the live store refused the app's own upload when it tried), so the check-in clears them.
+  // No filename or encoding of the uploader's choosing rides on the object.
+  const named = await begin(adminDb, bucket, ana.me, { size: 600, title: 'Headers' });
+  await expect('an upload that names its own download filename: refused', 'deny', () => uploadBytes(at(ana, named.path), pdf(), { ...PDF, contentDisposition: 'attachment; filename="setup.exe"' }));
+  await expect('...or an inline one that is not the object\'s own id: refused', 'deny', () => uploadBytes(at(ana, named.path), pdf(), { ...PDF, contentDisposition: "inline; filename*=utf-8''setup.exe" }));
+  await expect('an upload marked as gzip: refused', 'deny', () => uploadBytes(at(ana, named.path), pdf(), { ...PDF, contentEncoding: 'gzip' }));
+  // What the live store fills in for unset (seen on aisymphony-hub, 2026-12-14) passes; the emulator itself sends null.
+  await expect('an upload with the live store\'s own filename and encoding: let in', 'allow', () => uploadBytes(at(ana, named.path), pdf(), { ...PDF, contentDisposition: `inline; filename*=utf-8''${named.fileId}`, contentEncoding: 'identity' }));
+  await remove(adminDb, bucket, ana.me, named.fileId);
+  // What the rule does not hold (cache words, custom keys) is cleared when the piece is checked in.
   const dressed = await begin(adminDb, bucket, ana.me, { size: 600, title: 'Dressed' });
-  await uploadBytes(at(ana, dressed.path), pdf(), { ...PDF, contentDisposition: 'attachment; filename="setup.exe"', contentEncoding: 'gzip', cacheControl: 'public, max-age=99999', customMetadata: { note: 'mine' } });
-  status('a piece uploaded with its own filename, a gzip marking, cache words and a custom key is checked in', await commit(adminDb, bucket, ana.me, dressed.fileId), 200);
+  await uploadBytes(at(ana, dressed.path), pdf(), { ...PDF, cacheControl: 'public, max-age=99999', customMetadata: { note: 'mine' } });
+  status('a piece uploaded with cache words and a custom key is checked in', await commit(adminDb, bucket, ana.me, dressed.fileId), 200);
   {
     const [m] = await bucket.file(dressed.path).getMetadata();
     // Not asked here: the link token. The emulator keeps tokens apart from the metadata and never drops one (emulator/storage/metadata.js), so only the live bucket can show it cleared.
-    say(!m.metadata?.note && m.cacheControl !== 'public, max-age=99999' && !/setup/.test(m.contentDisposition ?? '') && m.contentEncoding !== 'gzip', '...and carries none of them');
+    say(!m.metadata?.note && m.cacheControl !== 'public, max-age=99999', '...and carries neither');
   }
   await remove(adminDb, bucket, ana.me, dressed.fileId);
   // A ticket past its time is not checked in, even with its bytes up.

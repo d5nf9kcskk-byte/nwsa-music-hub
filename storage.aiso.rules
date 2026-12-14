@@ -457,10 +457,13 @@ service firebase.storage {
         && file.matches('^[A-Za-z0-9]{20}$')
         && request.resource.size <= 25 * 1024 * 1024
         && request.resource.contentType == 'application/pdf'
-        // Not held here: the download filename and the encoding. The live
-        // store refused the app's own upload when this rule tested them
-        // (2026-12-14), so commit clears them instead (plain, memberLibrary.ts),
-        // and until then only the owner can get the object.
+        // No filename or encoding of the uploader's choosing rides on the object.
+        // Unset is null on the emulator. The live store fills unset in BEFORE
+        // this rule reads it (seen on aisymphony-hub, 2026-12-14): the encoding
+        // as 'identity', the filename as the object's own id. Those and nothing
+        // else pass. commit clears both anyway (plain, memberLibrary.ts).
+        && (request.resource.contentDisposition == null || request.resource.contentDisposition == "inline; filename*=utf-8''" + file)
+        && (request.resource.contentEncoding == null || request.resource.contentEncoding == 'identity')
         && libraryTicket(owner, file);
       allow update, delete: if false;
     }
