@@ -168,8 +168,8 @@ export function PlayerCard(props: PlayerCardProps) {
   const sectionOptions = [...new Set([...props.sections, person.section ?? ''].filter(Boolean))];
   /** A chair for this concert only (#concert-chair): Section and Chair then edit it, not the roster. */
   const here = concert ? props.concertChair : undefined;
-  /** Program pieces that give them no part on this concert. */
-  const unheld = props.program.filter(p => !props.parts.some(x => x.pieceId === p.id));
+  /** Program pieces that give them no part on this concert (a book they only bow is not one, #concertmaster). */
+  const unheld = props.program.filter(p => !props.parts.some(x => x.pieceId === p.id && !x.bowing));
 
   return (
     <div className="dir-drawer-overlay" {...backdropClose(onClose)}>

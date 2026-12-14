@@ -123,8 +123,10 @@ export function usePersonnel(ensembleId?: string) {
     // next pass would see the Hub's email move and write it, blank or old,
     // over the address the sheet typed (planSheetSync, "only the Hub moved").
     if (contact?.emailFromSheet) { noteQueued(deleteLabel(gone.name, !!removeSignIn, false)); return; }
-    const { id: _id, ...data } = gone;
-    void _id;
+    // The concertmaster mark is not restored (#concertmaster): someone else
+    // may hold it by then, and there is one. The office ticks it again.
+    const { id: _id, concertmaster: _cm, ...data } = gone;
+    void _id; void _cm;
     const card = contact ? undoContact(contact) : null;
     offerUndo('personnel', id, data, deleteLabel(gone.name, !!removeSignIn),
       card ? [{ collection: 'personnelContacts', docId: id, data: card }] : undefined);

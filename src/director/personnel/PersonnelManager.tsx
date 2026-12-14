@@ -366,12 +366,19 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
     }
   }
 
-  /** The concertmaster (#concertmaster): at most one on the roster. Anyone
-   *  else marked is cleared FIRST, so a failed second write leaves none
-   *  rather than two. */
+  /** The concertmaster (#concertmaster): at most one on the roster. Clearing
+   *  anyone else marked and marking this player are ONE batch, so a refused
+   *  write leaves the roster as it was, never with two.
+   *  ponytail: two office staff ticking different players at the same moment
+   *  can still leave two; a transaction over the roster if that ever happens. */
   async function setConcertmaster(id: string, on: boolean) {
-    for (const p of personnel) if (p.concertmaster && p.id !== id) await updatePersonnel(p.id, withDeletes({ concertmaster: undefined }));
-    await updatePersonnel(id, withDeletes({ concertmaster: on ? true : undefined }));
+    const others = personnel.filter(p => p.concertmaster && p.id !== id);
+    if (!db) { // the fixture build's in-memory writes
+      for (const p of others) await updatePersonnel(p.id, withDeletes({ concertmaster: undefined }));
+      await updatePersonnel(id, withDeletes({ concertmaster: on ? true : undefined }));
+      return;
+    }
+    await concertmasterBatch(others.map(p => p.id), id, on);
   }
 
   /** Invite, unless a first invitation would open an empty Hub: they see no Draft. */
@@ -989,6 +996,19 @@ function SheetLink({ link, onLink, folded }: {
       </ol>
     </form>
   );
+}
+
+/** setConcertmaster's one batch (#concertmaster): clear the others, mark (or clear) this one. */
+async function concertmasterBatch(others: string[], id: string, on: boolean): Promise<void> {
+  if (!db) return;
+  const dbRef = db;
+  const stamp = { updatedAt: Date.now(), updatedBy: currentDirectorName(), updatedByRole: currentDirectorRole() };
+  await trackWrite('Concertmaster', () => {
+    const b = writeBatch(dbRef);
+    for (const other of others) b.update(doc(dbRef, 'personnel', other), { concertmaster: deleteField(), ...stamp });
+    b.update(doc(dbRef, 'personnel', id), { concertmaster: on ? true : deleteField(), ...stamp });
+    return b.commit();
+  });
 }
 
 /**

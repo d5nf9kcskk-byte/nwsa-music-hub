@@ -965,7 +965,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 myParts.map(({ piece, parts }) => {
                   // A part change on this piece: the player's other part is the usual one.
                   const changed = parts.some(x => x.assigned);
-                  const state = pieceState(piece, parts.length);
+                  // Books they only bow are not a part of theirs (#concertmaster): the Program chip's answer.
+                  const state = pieceState(piece, playing(parts).length);
                   return (
                     <div key={piece.id} className="dir-member-row">
                       <div>

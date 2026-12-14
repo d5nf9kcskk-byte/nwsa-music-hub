@@ -245,7 +245,7 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
   check(!/tacet|sit out|don't play|do not play/i.test(words) && !/[—–]/.test(words), `no state guesses that the player sits the piece out, and no dashes (${words})`);
   check(/\.filter\(x => x\.parts\.length \|\| \(rank\.has\(x\.piece\.id\) && !x\.piece\.tacet\)\)/.test(app),
     'My parts lists every piece on the coming calls\' programs (a tacet placeholder is not repertoire), not only those with a part');
-  check(/const state = pieceState\(piece, parts\.length\);/.test(app)
+  check(/const state = pieceState\(piece, playing\(parts\)\.length\);/.test(app)
     && /\{state === 'unposted' && <p className="dir-member-piece-state">\{PIECE_WORDS\.unposted\}<\/p>\}/.test(app)
     && /\{PIECE_WORDS\.notYours\} If you play it, ask the office in <a href="#m-office" onClick=\{e => jump\(e, 'm-office'\)\}>Messages<\/a>\./.test(app),
     'a piece with no part says why, and a wrong chair links to the office thread');
@@ -254,9 +254,13 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
   // The staff player card lists the rest of the concert's program the same way.
   const card = readFileSync(new URL('../personnel/PlayerCard.tsx', import.meta.url), 'utf8');
   const mgr = readFileSync(new URL('../personnel/PersonnelManager.tsx', import.meta.url), 'utf8');
-  check(/const unheld = props\.program\.filter\(p => !props\.parts\.some\(x => x\.pieceId === p\.id\)\);/.test(card) && /pieceState\(p, 0\) === 'unposted'/.test(card)
+  check(/const unheld = props\.program\.filter\(p => !props\.parts\.some\(x => x\.pieceId === p\.id && !x\.bowing\)\);/.test(card) && /pieceState\(p, 0\) === 'unposted'/.test(card)
     && /program=\{concert \? concertPieces\(pieces, concert\)\.filter\(p => !p\.tacet\) : \[\]\}/.test(mgr),
     'the staff card\'s Parts tab lists the program pieces that give them no part, and why');
+  // #concertmaster: one per roster, cleared and set in ONE batch (a refused clear never leaves two).
+  check(/await concertmasterBatch\(others\.map\(p => p\.id\), id, on\);/.test(mgr)
+      && /for \(const other of others\) b\.update\(doc\(dbRef, 'personnel', other\), \{ concertmaster: deleteField\(\), \.\.\.stamp \}\);\s*b\.update\(doc\(dbRef, 'personnel', id\), \{ concertmaster: on \? true : deleteField\(\), \.\.\.stamp \}\);\s*return b\.commit\(\);/.test(mgr),
+    'the concertmaster toggle clears anyone else and marks this player in one batch');
 }
 
 // ── A piece's notes for players (bowings, cuts) under it in My parts ──
