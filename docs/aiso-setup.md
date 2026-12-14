@@ -244,8 +244,10 @@ no longer needs (#aiso-retention in CLAUDE.md; the full list is at the top of
    paid contracts, their payments and the payees' mailing addresses go.
 
 **Players' own marks on their parts are kept.** No concert ending deletes a
-mark a player drew in the reader. A player's marks go only in the run that
-removes that player from the roster (`docs/reader-markings.md`).
+mark a player drew in the reader. A player's marks go only after the player
+is off the roster and has written no mark for 400 days, so someone who
+comes back within that time can have them again (`docs/reader-markings.md`,
+Retention).
 
 **There is no undo.** The copy in `exports/` is the only record of what was
 deleted, and nothing puts it back into the Hub. A finished concert's sheet
