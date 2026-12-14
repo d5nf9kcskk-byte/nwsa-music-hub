@@ -20,7 +20,7 @@ An archived player (#roster-ended) has none, as with everything else.
 Storage    members/library/{owner}/{fileId}             the PDF, nothing else
 Firestore  library/{owner}                              { sentDay, sentCount, quota? }  server only
            library/{owner}/files/{fileId}               one per file
-             { state: 'pending'|'ready', uid, size, sha256, title, composer,
+             { state: 'pending'|'copying'|'ready', uid, size, sha256, title, composer,
                tags: [..], hire, from?: { name }, at, exp? }
            library/{owner}/setlists/{id}                { name, items: [..], at }
            library/{owner}/offers/{id}                  a piece someone sent, waiting
@@ -103,11 +103,15 @@ and doc) by the member's next begin once it has expired.
   they will see it").
 - The recipient sees the offer (title, sender's name from the roster,
   size) and **accepts** or declines. Only on accept does the server copy
-  the bytes into the recipient's library, under the recipient's quota.
+  the bytes into the recipient's library, under the recipient's quota. The
+  recipient's new file is `copying`, and counted, until the bytes land.
 - The sender's marks do not travel unless they tick "Send my marks too":
   then the server copies them into the recipient's own private marks,
   where the recipient can erase them.
-- No public link exists anywhere. A staff account that is not on the
+- The Hub never makes or shows a link to a file, and takes the upload's
+  own link token off the file when it checks it in. (Someone with
+  developer tools can still mint a link to a file they may read, as with
+  any file in Storage; it shares only what is theirs.) A staff account that is not on the
   roster can send but cannot be sent to.
 
 ## Reading

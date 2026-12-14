@@ -10,7 +10,8 @@ import { ORG } from '../org';
  * Every sentence must stay TRUE of the Hub as built: what it stores
  * (src/director/types.ts Personnel / PersonnelContact, contracts, payments,
  * the roll, threads, memberRequests, loginEvents, the part store, a player's
- * marks on their parts (markings, docs/reader-markings.md), a phone's
+ * marks on their parts (markings, docs/reader-markings.md), their own
+ * library (library, docs/reader-library.md), a phone's
  * alerts record in pushSubscriptions), who may
  * read it (firestore.rules), and what the after-concert cleanup deletes and
  * keeps (scripts/aiso-after-concert.mjs). Change one of those and this page
@@ -41,6 +42,7 @@ export default function PlayerPrivacy() {
               <li>The parts you open. They are saved on your own phone so they open with no signal. Signing out deletes them from the phone.</li>
               <li>Each time you open a part: which part, when, and the kind of device and browser it was opened on (for example "iPad, Safari 18"), so we can help when a part will not open.</li>
               <li>The marks you write on your parts, and which part and page each one is on. They are kept with your record, not only on your phone, so they come back on any phone or tablet you sign in on. A mark you erase stays stored, hidden, for at least 30 days, so that your devices agree it is gone.</li>
+              <li>The music you add to your own library, with the title, composer and tags you give it, and the setlists you make. Add only music you may keep a copy of. A piece you open is saved on your phone like a part, and signing out deletes it from the phone.</li>
               <li>If you turn on alerts on your phone, the address the Hub uses to reach that phone, so a same-day change to one of your calls can buzz it. Turning alerts off, or signing out on that phone, deletes it. If the phone has no signal then, it is deleted the next time the Hub opens.</li>
             </ul>
 
@@ -51,6 +53,7 @@ export default function PlayerPrivacy() {
               <li>Only the Hub's owner sees the list of sign-in times and the record of parts opened.</li>
               <li>Your marks on your parts are shown only to you. The office's screens do not show them.</li>
               <li>If you lead a section and send marks to it, those marks are shown, with your name and when you sent them, to everyone who can open that part. The office can remove them.</li>
+              <li>Your library is shown only to you. The office's screens do not show it. If you send a piece to another player, they get a copy with your name on it, and your marks only if you choose to send them.</li>
             </ul>
 
             <h2 className="pub-section-title">How long we keep it</h2>
@@ -59,6 +62,7 @@ export default function PlayerPrivacy() {
               <li>Contracts and payments stay in the Hub until that year's 1099 tax forms are filed, and so does your mailing address. Before each cleanup we save a copy of the contracts, payments, attendance and roster, and keep that copy for four years, for taxes.</li>
               <li>When you stop playing with us, we mark you inactive. The next cleanup removes your sign-in and your sign-in times and the record of what you did in the Hub, and your roster record too unless a contract or payment of yours must still be kept for taxes.</li>
               <li>Your marks on your parts stay while you are on the roster. After your roster record is deleted they are kept for up to 400 days from the last one you wrote, in case you play with us again, and then deleted. Marks you sent to your section stay with the part.</li>
+              <li>Your library stays while you are on the roster. A piece you delete is deleted at once, with your marks on it. After your roster record is deleted, what is left of your library is kept for up to 400 days from the last change you made to it, and then deleted.</li>
               <li>The rest stays while you are on the roster.</li>
             </ul>
 

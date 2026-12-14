@@ -82,6 +82,43 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(!/FieldValue|Timestamp|FieldPath/.test(server.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')), 'the server writes plain values (the proof hands in another copy of the Admin SDK)');
   check(/out\[newId\(\)\] = \{/.test(server) && /if \(!isStroke\(s\) \|\| s\.x !== undefined\) continue;/.test(server),
     'marks that travel with a sent piece are rebuilt under ids the server picks (never a key the sender chose)');
+  check(/const meta = cleanMeta\(f\);[\s\S]*title: meta\.title, composer: meta\.composer,/.test(server) && /const meta = cleanMeta\(src\);[\s\S]*title: meta\.title, composer: meta\.composer,/.test(server),
+    'a title and composer are cleaned again before another person is shown them');
+
+  // ── The screen: lazy, the office's and the players', and the device's copies ──
+  const app = read('../director/member/MemberApp.tsx');
+  const shell = read('../director/DirectorApp.tsx');
+  const button = read('../director/member/LibraryButton.tsx');
+  const screen = read('../director/member/Library.tsx');
+  const store = read('../director/member/libraryStore.ts');
+  check(/const Library = lazy\(\(\) => import\('\.\/Library'\)/.test(app) && !/from '\.\/Library'/.test(app) && !/from '\.\/libraryStore'/.test(app),
+    'the player page loads the library\'s code only when it shows it');
+  check(/const libraryOwner = preview \|\| !uid \? '' : marksOwner \|\| rememberedOwner\(uid\);/.test(app) && /\{libraryOwner && \(\s*<section aria-labelledby="m-library">/.test(app),
+    'a player\'s library is theirs under their marks\' id, never in Musician view, and still there with no signal');
+  check(/const LibraryButton = __ORG_PERSONNEL__ \? lazy\(\(\) => import\('\.\/member\/LibraryButton'\)/.test(shell)
+    && /\{__ORG_PERSONNEL__ && MusicianViewButton && LibraryButton && me \? \(/.test(shell) && /\) : <LookButton className="dir-hamburger" \/>\}/.test(shell),
+    'the office\'s button is lazy and on a ternary of an existing child, so the school\'s build is unchanged');
+  check(/const LEVELS = \['owner', 'director', 'personnel', 'librarian'\];/.test(button) && /roles\.some\(r => r === 'owner' \|\| r === 'director' \|\| r === 'personnel' \|\| r === 'librarian'\)/.test(server),
+    'the button shows for the same levels the server lets in');
+  check(/onAuthStateChanged\(auth, u => \{ if \(!u\) void clearParts\(\); \}\)/.test(button) && /lazy\(\(\) => import\('\.\/Library'\)/.test(button),
+    'the office signing out deletes the copies kept on the device, and the library loads when it is opened');
+  check(/window\.confirm\(`Delete “\$\{f\.title\}”\? The file and your marks on it are deleted from every device\. This cannot be undone\.`\)/.test(screen)
+    && /await removeFile\(f\.id\);\s*await deletePart\(uid, pathOf\(f\)\)/.test(screen), 'delete asks first, says the marks go too, and takes this device\'s copy');
+  check(/marks: \{ ownerId: owner, parts: wholePart\(pathOf\(f\), /.test(screen) && /<PartReader key=\{reading\.key\}/.test(screen) && !/pdfjs|getDocument/.test(screen),
+    'a library file opens in the Hub\'s one reader, with the owner\'s own marks keyed by its path');
+  check(/if \(file\.size > MAX_FILE_BYTES\) throw new LibraryRefused\(tooBig\(file\.size\)\);/.test(screen) && /call<\{ fileId: string \}>\('begin'/.test(store) && /contentType: 'application\/pdf'/.test(store) && /call<\{ sha256: string \}>\('commit'/.test(store),
+    'an import asks the Hub first, uploads as a PDF, and has the Hub check what arrived');
+  check(!/setDoc\(doc\(db, 'library', owner, 'files'|deleteDoc\(doc\(db, 'library', owner, 'files'/.test(store), 'the screen never makes or deletes a file record itself');
+
+  // ── The players' privacy page says so (#player-privacy) ──
+  const privacy = read('../public/PlayerPrivacy.tsx');
+  check(/<li>The music you add to your own library, with the title, composer and tags you give it, and the setlists you make\. Add only music you may keep a copy of\.[^<]*signing out deletes it from the phone\.<\/li>/.test(privacy)
+    && /<li>Your library is shown only to you\. The office's screens do not show it\. If you send a piece to another player, they get a copy with your name on it, and your marks only if you choose to send them\.<\/li>/.test(privacy)
+    && /<li>Your library stays while you are on the roster\. A piece you delete is deleted at once, with your marks on it\. After your roster record is deleted, what is left of your library is kept for up to 400 days from the last change you made to it, and then deleted\.<\/li>/.test(privacy),
+    'the privacy page says the Hub keeps a library, that only its owner sees it, and when it is deleted');
+  const cleanup = read('../../scripts/aiso-after-concert.mjs');
+  check(/const library = d\.library\.filter\(f => \(gone\.has\(f\.pid\) \|\| !onRoster\.has\(f\.pid\)\) && libraryOld\(f\.pid\)\);/.test(cleanup) && /!id\.startsWith\('staff:'\) && !rows\.has\(id\)\);\s*d\.library = \[\];/.test(cleanup),
+    'the cleanup deletes a library by the marks\' rule, and never a staff library');
   const spec = read('../../docs/reader-library.md');
   check(spec.includes('25 MB') && spec.includes('500 MB and 500 files') && spec.includes('20 a day'), 'the spec names the limits');
 }

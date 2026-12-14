@@ -496,10 +496,10 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
 // Screen steps under the call card; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['aria-labelledby="m-next"', 'aria-labelledby="m-news"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"', '<MemberAlerts '].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, From the office, Home Screen steps, My parts, Program, Messages, Requests, Forms, Contract and pay, Alerts on this phone (${order.join()})`);
+  const order = ['aria-labelledby="m-next"', 'aria-labelledby="m-news"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"', '<MemberAlerts '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, From the office, Home Screen steps, My parts, My library, Program, Messages, Requests, Forms, Contract and pay, Alerts on this phone (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
-  check(menu === 'm-next,m-news,m-parts,m-program,m-office,m-requests,m-forms,m-pay,m-alerts', `the menu follows the page (${menu})`);
+  check(menu === 'm-next,m-news,m-parts,m-library,m-program,m-office,m-requests,m-forms,m-pay,m-alerts', `the menu follows the page (${menu})`);
   check(/\{ id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts\.length > 0 \}/.test(app) && /\{posts\.length > 0 && \(\s*<section aria-labelledby="m-news">/.test(app),
     'From the office is in the menu exactly when its section shows');
   // Each menu entry is on exactly when its section renders.

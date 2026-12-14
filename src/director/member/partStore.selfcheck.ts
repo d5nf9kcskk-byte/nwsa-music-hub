@@ -7,7 +7,7 @@
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace } from './partStore.ts';
+import { PARTS_DB, LIBRARY, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -113,6 +113,10 @@ check(partKey('uidA', 'members/parts/p1/x.pdf') !== partKey('uidB', 'members/par
 throws(() => partKey('', 'members/parts/p1/x.pdf'), 'no account, no key');
 throws(() => partKey('uidA', 'documents/x.pdf'), 'a public path is refused');
 throws(() => partKey('uidA', 'members/parts/../signupSignedForms/x.pdf'), 'path traversal is refused');
+// A member's own library file (#reader-library) is kept the same way, under the same account.
+check(partKey('uidA', `${LIBRARY}p1/abc`) === 'uidA|members/library/p1/abc', 'a library file has a key');
+throws(() => partKey('uidA', `${LIBRARY}../parts/x.pdf`), 'path traversal is refused there too');
+throws(() => partKey('uidA', 'members/roster/x.pdf'), 'nothing else under members/ is kept');
 
 // ── Updated ──
 check(isUpdated({ sha256: 'aa' }, 'bb'), 'different hash is updated');
@@ -146,8 +150,13 @@ await putPart('uidA', { path: 'members/parts/p2/Flute 2.pdf', label: 'Flute 2', 
 await deletePart('uidA', 'members/parts/p2/Flute 2.pdf');
 check((await listParts('uidA')).map(p => p.pieceTitle).join() === 'Overture' && await getPart('uidA', 'members/parts/p2/Flute 2.pdf') === undefined,
   'a removed part leaves both the list and the store');
+// The player page's lists are the Hub's parts; the library lists its own files.
+await putPart('uidA', { path: `${LIBRARY}p1/abc`, label: 'Sonata', pieceTitle: '', bytes });
+check((await listParts('uidA')).map(p => p.pieceTitle).join() === 'Overture', 'a library file is never in the list of the Hub\'s parts');
+check((await listParts('uidA', LIBRARY)).map(p => p.label).join() === 'Sonata', 'the library lists its own files only');
 await clearParts();
 check(!dbs.has(PARTS_DB), 'sign-out deletes the whole parts database');
+check(await getPart('uidA', `${LIBRARY}p1/abc`) === undefined, 'and a kept library file with it');
 check(await getPart('uidA', 'members/parts/p1/Flute 2.pdf') === undefined, 'after sign-out the part is gone');
 check((await listParts('uidA')).length === 0, 'after sign-out the list is empty');
 await clearParts();

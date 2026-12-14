@@ -187,7 +187,9 @@ export async function send(
   if (typeof email !== 'string' || email.length > 320 || !/^[^\s@/]+@[^\s@/]+$/.test(email.trim())) return no(400, 'Type the email they use for the Hub.');
   const snap = await filesOf(db, caller.owner).doc(fileId).get();
   const f = snap.data();
-  if (!f || f.state !== 'ready') return no(404, 'That piece is not in your library.');
+  // Its words as the rules let them be stored, cleaned again: they are about to be shown to someone else.
+  const meta = cleanMeta(f);
+  if (!f || !meta || f.state !== 'ready') return no(404, 'That piece is not in your library.');
   if (f.from) return no(403, 'A piece someone sent you cannot be sent on. Ask them to send it.');
   if (f.hire === true) return no(403, 'This piece is marked as hire or rental music, so it cannot be sent.');
   if (!sendable(f as { state: string })) return no(403, 'That piece cannot be sent.');
@@ -211,7 +213,7 @@ export async function send(
   const offers = db.collection(`library/${to}/offers`);
   if ((await offers.count().get()).data().count >= MAX_WAITING) return answer;
   await offers.doc(newId()).set({
-    from: caller.owner, fromName: caller.name.slice(0, 100), fileId, title: f.title, composer: f.composer ?? '',
+    from: caller.owner, fromName: caller.name.slice(0, 100), fileId, title: meta.title, composer: meta.composer,
     size: Number(f.size) || 0, marks: body.marks === true, at: now, exp: now + OFFER_MS,
   });
   return answer;
@@ -253,12 +255,13 @@ export async function accept(
   if (!offer) return no(404, GONE);
   const from = String(offer.from ?? ''), srcId = String(offer.fileId ?? '');
   const src = FILE_ID.test(srcId) && from && !from.includes('/') ? (await filesOf(db, from).doc(srcId).get()).data() : undefined;
-  if (Number(offer.exp) < now || !src || !sendable(src as { state: string })) { await offerRef.delete(); return no(410, GONE); }
+  const meta = cleanMeta(src);
+  if (Number(offer.exp) < now || !src || !meta || !sendable(src as { state: string })) { await offerRef.delete(); return no(410, GONE); }
   const srcPath = libraryPath(from, srcId);
   const size = Number(src.size) || 0;
   await sweep(db, bucket, caller.owner, now);
   const got = await reserve(db, caller, size, {
-    state: 'copying', title: src.title, composer: src.composer ?? '', tags: [], hire: false, from: { name: String(offer.fromName ?? '').slice(0, 100) },
+    state: 'copying', title: meta.title, composer: meta.composer, tags: [], hire: false, from: { name: String(offer.fromName ?? '').slice(0, 100) },
   }, now);
   if ('status' in got) return got;
   const dstPath = libraryPath(caller.owner, got.fileId);

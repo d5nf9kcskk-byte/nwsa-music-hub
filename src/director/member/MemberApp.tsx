@@ -8,7 +8,7 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X } from 'lucide-react';
+import { LogOut, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -26,7 +26,7 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
-import { clearParts, deletePart, forgetOpen, getPart, isUpdated, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
+import { clearParts, deletePart, forgetOpen, getPart, isUpdated, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
 import { bookSpans, markKey, partWords, wholePart, type ReaderMarks } from './markings';
 import { calledIds } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
@@ -112,6 +112,8 @@ declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 /** The reader add-on is in this build (#reader-addon): on or read-only. Off, a part is handed over as a file (PartFile) and no marks code ships. */
 const READS = __ORG_READER__ !== 'off';
 const PartReader = lazy(() => (READS ? import('./PartReader') : import('./PartFile')).catch(() => ({ default: ReaderUnavailable })));
+/** My library (#reader-library): its code loads when the page shows it, never with the page. A failed load shows nothing. It is the reader's: no reader, no library. */
+const Library = lazy(() => (READS ? import('./Library') : Promise.reject(new Error('no reader'))).catch(() => ({ default: () => null })));
 
 /** What I play, never the books I only bow (#concertmaster): the concert's
  *  part book, Open my part, today's parts and the stage facts. */
@@ -387,6 +389,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // A player's marks are theirs alone (#reader-markings): kept under their
   // roster row's id. The Musician view writes nothing, so it keeps none.
   const marksOwner = preview || !READS ? '' : personnelId;
+  // My library is theirs under the same id (#reader-library). Remembered on
+  // this device, so it lists and opens in a hall with no signal, where the
+  // Hub cannot say who is signed in. Never in Musician view, and never
+  // without the reader (#reader-addon).
+  useEffect(() => { if (uid && marksOwner) rememberOwner(uid, marksOwner); }, [uid, marksOwner]);
+  const libraryOwner = preview || !uid || !READS ? '' : marksOwner || rememberedOwner(uid);
 
   // The last thing asked for is the thing shown: an open that finishes after a later one began shows nothing.
   const openGen = useRef(0);
@@ -832,6 +840,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true },
     { id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts.length > 0 },
     { id: 'm-parts', label: 'My parts', Icon: Music, on: true },
+    { id: 'm-library', label: 'My library', Icon: LibraryIcon, on: !!libraryOwner },
     { id: 'm-program', label: 'Program', Icon: ListMusic, on: programs.length > 0 },
     // As their sections: Messages shows in Musician view too (a note there).
     { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId) },
@@ -1204,6 +1213,14 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
               )}
               {errorLine('list')}
             </section>
+
+            {/* ── My library: the player's own PDFs, theirs alone (#reader-library) ── */}
+            {libraryOwner && (
+              <section aria-labelledby="m-library">
+                <h2 id="m-library"><LibraryIcon size={16} aria-hidden /> My library</h2>
+                <Suspense fallback={null}><Library owner={libraryOwner} uid={uid} mutedStyle={muted} /></Suspense>
+              </section>
+            )}
 
             {/* ── Program: every piece on my coming concerts, and whether my part is up ── */}
             {programs.length > 0 && (

@@ -95,6 +95,7 @@ declare const __ORG_PERSONNEL__: boolean;
 // A player's own home (#member-sign-in): personnel builds only.
 const MemberApp = __ORG_PERSONNEL__ ? lazy(() => import('./member/MemberApp')) : null;
 const MusicianViewButton = __ORG_PERSONNEL__ ? lazy(() => import('./member/MusicianView').then(m => ({ default: m.MusicianViewButton }))) : null;
+const LibraryButton = __ORG_PERSONNEL__ ? lazy(() => import('./member/LibraryButton').then(m => ({ default: m.LibraryButton }))) : null;
 const PersonnelManager = __ORG_PERSONNEL__
   ? lazy(() => import('./personnel/PersonnelManager'))
   : null;
@@ -785,8 +786,13 @@ export default function DirectorApp() {
               </button>
               <SeasonButton className="dir-hamburger" />
               {/* A ternary on an existing child, so the school build is unchanged (#messages). */}
-              {__ORG_PERSONNEL__ && MusicianViewButton && me && (hasDirectorRole(me, 'owner') || hasDirectorRole(me, 'director')) ? (
-                <><LookButton className="dir-hamburger" /><Suspense fallback={null}><MusicianViewButton user={user} className="dir-hamburger" /></Suspense></>
+              {__ORG_PERSONNEL__ && MusicianViewButton && LibraryButton && me ? (
+                <>
+                  <LookButton className="dir-hamburger" />
+                  {/* My library (#reader-library): the button decides who has one. */}
+                  <Suspense fallback={null}><LibraryButton user={user} roles={me.roles?.length ? me.roles : [me.role ?? 'director']} className="dir-hamburger" /></Suspense>
+                  {hasDirectorRole(me, 'owner') || hasDirectorRole(me, 'director') ? <Suspense fallback={null}><MusicianViewButton user={user} className="dir-hamburger" /></Suspense> : null}
+                </>
               ) : <LookButton className="dir-hamburger" />}
               {__ORG_PERSONNEL__ && scopedTabs(me) ? null : (
               <button className="dir-hamburger" onClick={() => setSearchOpen(true)} aria-label="Search">
