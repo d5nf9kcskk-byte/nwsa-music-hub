@@ -1669,7 +1669,20 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   that removes a roster row (or finds it already deleted) deletes that
   player's (`aiso-after-concert.mjs`). An Owner or Admin who gives
   themselves a player's sign-in sees that player's marks; no staff session
-  does. Not built: marks in Save / Print, shared layers, text, white-out. Pinned in
+  does. Not built: marks in Save / Print, shared layers, text, white-out.
+  Around it (2026-12-13, spec "Around the reader"): the Next call card's
+  **Open my part** button (#open-my-part) opens that call's parts in program
+  order; parts are **fetched ahead** (#parts-ahead) into IndexedDB only, one
+  at a time, never in the Musician view or with data saving on, and a kept
+  part's chip reads "On this device". **Concert mode** (#concert-mode, the
+  reader's Concert button): only page turns work, nothing writes, zooms or
+  asks; one pedal press is one page (`e.repeat` and `PEDAL_MS`); leaving is
+  a press HELD for `LEAVE_HOLD_MS`, never a click, so no pedal key leaves
+  it. Do not add a banner, prompt or button to the reader that shows in
+  concert mode. **Stage check** (#stage-check, `member/StageCheck.tsx`,
+  lazy, from the concert-day card): parts on this device, screen lock,
+  pedal both ways, battery where the browser tells, Do Not Disturb as a
+  reminder; it writes nothing and asks the Hub nothing. Pinned in
   `markings.selfcheck.ts` and `playerPage.selfcheck.ts`.
 - **The player page has a menu, panels with an edge, and frost** (Grant,
   2026-12-04: "really drab... a menu that shows up on the left... some

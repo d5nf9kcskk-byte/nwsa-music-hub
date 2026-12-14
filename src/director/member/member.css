@@ -443,6 +443,14 @@
   cursor: pointer;
 }
 .dir-member-stage-book > small { font-size: var(--m-13); font-weight: 600; }
+/* Stage check (#stage-check): five lines, each a tick or an open ring. */
+.dir-member-stage-check { margin-top: 10px; min-height: 44px; padding: 0 14px; font-weight: 700; }
+.dir-stage-check { list-style: none; margin: 0 auto; padding: 16px; width: 100%; max-width: 560px; box-sizing: border-box; overflow-y: auto; display: grid; gap: 14px; }
+.dir-stage-check > li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: start; }
+.dir-stage-check > li > svg { margin-top: 2px; color: var(--dir-text-muted); }
+.dir-stage-check > li[data-ok="true"] > svg { color: var(--dir-primary); }
+.dir-stage-check strong { display: block; font-size: var(--m-16); }
+.dir-stage-check span { display: block; font-size: var(--m-15); color: var(--dir-text-muted); line-height: 1.4; }
 /* "Open my part" on the Next call card: the stage card's button, with room above. */
 .dir-member-open-next { margin-top: 12px; }
 .dir-member-stage-book:disabled { cursor: progress; }
