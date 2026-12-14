@@ -706,7 +706,7 @@ check(/const TAP_MS = 250;/.test(reader) && /const PALM_MS = 500;/.test(reader) 
   'where a Pencil is used a finger turns the page only on a clean tap (short, nearly still, no Pencil just before), decided when it lifts');
 check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
   'every sample between events is drawn where the browser gives them, and the event itself where it does not');
-check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader) && /if \(was\?\.kind === 'ink'\) \{ wiped\(liveRef\.current\); dropLift\(was\); if \(was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\); \}/.test(reader)
+check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader) && /if \(was\?\.kind === 'ink'\) \{ clearLive\(\); dropLift\(was\); if \(was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\); \}/.test(reader)
   && /if \(was\?\.kind === 'ink' && was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\);\s*dropLift\(was\);\s*if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
   && /gesture\.current = null;[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
   'a stroke is kept when the pointer lifts; a finger the system takes back, or joined by a second finger, draws nothing');
@@ -743,7 +743,7 @@ check(/const hit = strokesOn\(ref\)\.reverse\(\)\.find\(h => h\.s\.tool === 'st'
   && /send\(ref, d\.spill, \{ \[d\.id\]: \{ pts \} \}\);\s*remember\(\[\{ path: ref\.path, page: ref\.page, spill: d\.spill, patch: \{ \[d\.id\]: \{ pts: d\.s\.pts \} \}, redo: \{ \[d\.id\]: \{ pts \} \} \}\]\);/.test(reader)
   && /step\.map\(w => \(w\.redo \? \{ \.\.\.w, patch: w\.redo, redo: w\.patch \} : \{/.test(reader),
   'with Stamps in hand a touch on the page puts one down where it lifts, a touch on a stamp moves it, and Undo and Redo cover both');
-check(/if \(id !== lifted\.current\) drawStroke\(ctx, s\.tool, s\.color, s\.w, decodePts\(s\.pts\), s\.g\)/.test(reader)
+check(/if \(id !== lifted\.current && \(s\.tool === 'wo'\) === wo\) drawStroke\(ctx, s\.tool, s\.color, s\.w, decodePts\(s\.pts\), s\.g, undefined, s\.s\)/.test(reader)
   && /const dropLift = \(g: Gesture \| null\) => \{\s*if \(g\?\.kind !== 'ink' \|\| !g\.put\?\.grab\) return;\s*lifted\.current = null;\s*paintInk\(\);/.test(reader)
   && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);\s*else if \(ink\.put\?\.grab\) paintInk\(\);/.test(reader),
   'a stamp being moved is drawn once, under the pointer, and goes back where it was if the move is dropped (a second finger, a palm)');
@@ -751,7 +751,7 @@ check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.poi
   && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader)
   && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) keepMark\(p\.on, makeStamp\(g, color, p\.x, p\.y, now\), now\);/.test(reader),
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
-check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{ if \(tool !== 'erase' && tool !== 'st'\) keepMark\(g\.on, makeStroke\(tool, color, g\.xy, now\), now\); return; \}/.test(reader)
+check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,400}: tool !== 'erase' && tool !== 'st' \? makeStroke\(tool, color, g\.xy, now\) : null;\s*if \(s\) keepMark\(g\.on, s, now\);\s*return;\s*\}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); return; \}/.test(reader)
   && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
@@ -775,7 +775,7 @@ check(/const ref = p\?\.g\.ref && \{ \.\.\.p\.g\.ref, path: space\(p\.g\.ref\.pa
 check(/marks here were made on an older copy of this part/.test(reader) && /onClick=\{\(\) => keepPage\(ref\)\}>Keep</.test(reader) && /onClick=\{\(\) => clearPage\(ref\)\}>Clear this page</.test(reader)
   && /for \(const sp of SPILLS\) if \(pages\?\.has\(pageDocId\(ref\.page, sp\)\)\) send\(ref, sp, \{\}, ref\.sha256\);/.test(reader),
   'marks from a replaced copy stay on their page and say so, with Keep and Clear this page');
-check(/\.dir-part-reader-page > \.dir-part-reader-ink \{[^}]*pointer-events: none;[^}]*mix-blend-mode: multiply;/.test(css) && /\{marks && <>\s*<canvas ref=\{inkRef\}/.test(reader),
+check(/\.dir-part-reader-page > \.dir-part-reader-ink \{[^}]*pointer-events: none;[^}]*mix-blend-mode: multiply;/.test(css) && /\{marks && <>\s*<canvas ref=\{woRef\} className="dir-part-reader-wo"[^>]*\/>\s*<canvas ref=\{inkRef\}/.test(reader),
   'the marks are canvases over the page that take no pointer, and only when the reader is told whose marks to keep');
 // Concert mode (#concert-mode): page turns and the Pencil work, nothing else;
 // a pedal press is one page; a lock in plain sight, then Unlock, leaves it.
@@ -895,10 +895,19 @@ check(/const marksOwner = preview \? '' : personnelId;/.test(app) && /const open
   && /parts: wholePart\(part\.path, sha256, /.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1 \}\)/.test(app)
   && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
   'a player\'s marks are kept under their own roster row, staff\'s under their own account, the Musician view keeps none, and a book names each page\'s part');
+// ── Text and white-out (#reader-tools) ──
+check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\)/.test(reader)
+  && /\.dir-part-reader-page > \.dir-part-reader-wo \{[^}]*pointer-events: none;[^}]*\}/.test(css) && !/\.dir-part-reader-wo \{[^}]*mix-blend-mode/.test(css)
+  && reader.indexOf('<canvas ref={woRef}') < reader.indexOf('<canvas ref={inkRef}'),
+  'white-out is on its own canvas under all ink, everyone\'s, and is not multiplied over the page');
+check(/else if \(tool === 'wo'\) \{ if \(woRef\.current\) \{ woLive\.current = true;/.test(reader) && /const clearLive = \(\) => \{ wiped\(liveRef\.current\); if \(woLive\.current\) paintInk\(\); \};/.test(reader),
+  'white-out shows as it is drawn, and a dropped stroke of it comes off again');
+check(/tool === 'tx' \? makeText\(window\.prompt\('Text to put here'\) \?\? '', color, g\.xy\[0\], g\.xy\[1\], now\)/.test(reader),
+  'text goes where the pointer went down');
 // ── Shared layers (#reader-layers, docs/reader-layers.md) ──
 check(reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') > 0
-  && reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') < reader.indexOf('for (const { id, s } of list) if (id !== lifted.current) drawStroke(')
-  && /drawStroke\(ctx, s\.tool, s\.color, s\.w, xy, s\.g, LAYER_INK\[kind\]\);/.test(reader),
+  && reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') < reader.indexOf('for (const { id, s } of list) if (id !== lifted.current && (s.tool === \'wo\') === wo) drawStroke(')
+  && /drawStroke\(ctx, s\.tool, s\.color, s\.w, xy, s\.g, LAYER_INK\[kind\], s\.s\);/.test(reader),
   'what was sent draws under the player\'s own marks, in its layer\'s colour, with the layer\'s shape by every mark');
 check(/const onLayers = useEffectEvent\(\(path: string\) => \{\s+if \(!concert\) painted\.current = newest\.current;/.test(reader)
   && /else if \(!painted\.current\.has\(path\)\) painted\.current = new Map\(painted\.current\)\.set\(path, [^;]+\);\s+else return;\s+paintInk\(\);/.test(reader)

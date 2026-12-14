@@ -6,8 +6,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  GLYPHS, GLYPH_NAME, MAX_DOC_BYTES, MAX_DOC_STROKES, MAX_STROKE_POINTS, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
-  hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, markKey, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
+  GLYPHS, GLYPH_NAME, MAX_DOC_BYTES, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, staffOwnerId, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
 } from './markings.ts';
 
@@ -154,8 +154,8 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
 
 // ── Stamps (#reader-stamps): eleven, each one entry in the page's strokes, merged as a stroke is ──
 {
-  check(same([...GLYPHS], ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up']) && GLYPHS.every(g => GLYPH_NAME[g]),
-    'the eleven stamps: six dynamics, three articulations, two bowings, each with a name');
+  check(same([...GLYPHS], ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up', 'br', '0', '1', '2', '3', '4']) && GLYPHS.every(g => GLYPH_NAME[g]),
+    'the stamps, in the order they were added (ids are stored): six dynamics, three articulations, two bowings, a breath mark, five fingerings, each with a name');
   const mf = makeStamp('mf', 'k', 100, 200, 1);
   check(isStroke(mf) && mf.tool === 'st' && mf.g === 'mf' && mf.w === WIDTH.st && same(decodePts(mf.pts), [100, 200]) && strokeBytes('s1', mf) < 120,
     'a stamp is one small entry: which one, one fixed size, its centre in PDF points');
@@ -195,7 +195,12 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   }) as unknown as Parameters<typeof drawStroke>[0];
   drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60], 'ff');
   check(calls.join() === 'beginPath(0),fillText(ff)' && /^italic bold 18px /.test(String(ctx.font)) && ctx.textAlign === 'center' && ctx.globalAlpha === 1, 'a dynamic is drawn as bold italic letters, centred');
-  for (const g of GLYPHS.slice(6)) {
+  for (const g of GLYPHS.slice(12)) {
+    calls.length = 0;
+    drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60], g);
+    check(calls.join() === `beginPath(0),fillText(${g})` && /^bold 12\.9\d*px Helvetica/.test(String(ctx.font)), `${GLYPH_NAME[g]} is an upright figure, smaller than a dynamic`);
+  }
+  for (const g of GLYPHS.slice(6, 12)) {
     calls.length = 0;
     drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60], g);
     check(calls.length > 2 && !calls.some(c => c.startsWith('fillText')) && calls.some(c => c === 'stroke(0)' || c === 'fill(0)'), `${GLYPH_NAME[g]} is a drawn sign, not a letter`);
@@ -203,6 +208,31 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   calls.length = 0;
   drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60]);
   check(calls.length === 0, 'a stamp with no glyph draws nothing');
+}
+
+// ── Typed text and white-out (#reader-tools) ──
+{
+  const t = makeText('  ritard.   poco\n a poco ', 'r', 40, 50, 9);
+  check(t?.tool === 'tx' && t.s === 'ritard. poco a poco' && t.pts.length === 6 && isStroke(t), 'typed text is one line, trimmed, kept as one entry with one point');
+  check(makeText('   ', 'k', 1, 1, 1) === null, 'no words, no mark');
+  check(makeText('x'.repeat(200), 'k', 1, 1, 1)?.s?.length === MAX_TEXT, 'a line of text has a length');
+  check(!isStroke({ ...t, s: '' }) && !isStroke({ ...t, s: 5 }) && !isStroke({ ...t, s: 'y'.repeat(MAX_TEXT + 1) }) && !isStroke({ ...t, pts: 'AAAAAAAAAAAA' }),
+    'text another build or another account wrote is drawn only when it is a short string at one point');
+  check(!!t && hitsStroke(t, 41, 50, 0) && hitsStroke(t, 40 + 18 * 12 * 0.5, 52, 0) && !hitsStroke(t, 30, 50, 0) && !hitsStroke(t, 41, 70, 0), 'the eraser takes text anywhere along its line');
+  const w = makeStroke('wo', 'k', [10, 10, 60, 10], 3);
+  check(w.tool === 'wo' && w.w === WIDTH.wo && isStroke(w) && hitsStroke(w, 30, 13, 0) && !hitsStroke(w, 30, 30, 0), 'white-out is a broad stroke, kept and erased as one');
+  const calls: string[] = [];
+  const ctx = new Proxy({} as Record<string, unknown>, {
+    get: (o, k: string) => (k in o ? o[k] : (...args: unknown[]) => { calls.push(`${k}(${k === 'fillText' ? args[0] : args.length})`); }),
+    set: (o, k: string, v) => { o[k] = v; return true; },
+  }) as unknown as Parameters<typeof drawStroke>[0];
+  drawStroke(ctx, 'wo', 'r', WIDTH.wo, [10, 10, 60, 10], undefined, '#15803d');
+  check(ctx.strokeStyle === PAPER && ctx.globalAlpha === 1, 'white-out is paper white whatever colour is picked, and on a shared layer too');
+  calls.length = 0;
+  drawStroke(ctx, 'tx', 'r', 12, [40, 50], undefined, undefined, 'ritard.');
+  check(calls.join() === 'fillText(ritard.)' && ctx.textAlign === 'left' && /^12px Helvetica/.test(String(ctx.font)), 'text is drawn upright from its left end');
+  drawStroke(ctx, 'tx', 'r', 12, [40, 50], undefined, '#7e22ce', 'div.');
+  check(ctx.fillStyle === '#7e22ce', 'on a shared layer text takes the layer\'s colour');
 }
 
 // ── The file loads in plain Node: no imports ──

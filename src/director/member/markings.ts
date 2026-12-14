@@ -14,16 +14,25 @@
  * in plain Node. Pinned by markings.selfcheck.ts.
  */
 
-/** `st`: a stamp (#reader-stamps), stored and merged exactly as a stroke is. */
-export type Tool = 'pen' | 'hi' | 'st';
+/**
+ * `st`: a stamp (#reader-stamps), stored and merged exactly as a stroke is.
+ * `tx`: a line of typed text; `wo`: white-out, a stroke of paper white that
+ * the reader draws UNDER all ink (#reader-tools). A build that does not know
+ * a tool or a stamp skips it (isStroke), so a newer mark never draws wrong.
+ */
+export type Tool = 'pen' | 'hi' | 'st' | 'tx' | 'wo';
 export type Color = 'k' | 'r' | 'b';
-/** The eleven stamps: six dynamics, three articulations, two bowings. The ids are stored: never rename one. */
-export const GLYPHS = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up'] as const;
+/** The stamps: six dynamics, three articulations, two bowings, a breath mark, five fingerings (0 is the open string).
+ *  The ids are stored: never rename one. The first six are the wide ones (hitsStroke). */
+export const GLYPHS = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up', 'br', '0', '1', '2', '3', '4'] as const;
 export type Glyph = typeof GLYPHS[number];
 export const GLYPH_NAME: Record<Glyph, string> = {
   pp: 'Pianissimo', p: 'Piano', mp: 'Mezzo piano', mf: 'Mezzo forte', f: 'Forte', ff: 'Fortissimo',
   acc: 'Accent', stac: 'Staccato', ten: 'Tenuto', down: 'Down-bow', up: 'Up-bow',
+  br: 'Breath mark', 0: 'Open string', 1: 'First finger', 2: 'Second finger', 3: 'Third finger', 4: 'Fourth finger',
 };
+/** Typed text: one line, this long at most. */
+export const MAX_TEXT = 80;
 export interface Stroke {
   tool: Tool;
   color: Color;
@@ -33,6 +42,8 @@ export interface Stroke {
   pts: string;
   /** A stamp only: which one. */
   g?: Glyph;
+  /** Typed text only: the words. Its one point is the left end of the line, half-way up the letters. */
+  s?: string;
   /** Made at, ms. Strokes draw in this order. */
   t: number;
   /** Erased at, ms: the tombstone. Absent on a live stroke. */
@@ -40,7 +51,9 @@ export interface Stroke {
 }
 
 /** Tunable by feel (Grant's Pencil test): widths in PDF points, ink colours. */
-export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18 };
+export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18, tx: 12, wo: 9 };
+/** White-out is the paper's white whatever colour is picked. */
+export const PAPER = '#ffffff';
 export const INK: Record<Color, string> = { k: '#111111', r: '#d11a2a', b: '#1d4ed8' };
 /** The highlighter's three: the ink canvas multiplies over the page, so notes show through. */
 export const HILITE: Record<Color, string> = { k: '#facc15', r: '#fb7185', b: '#38bdf8' };
@@ -112,7 +125,7 @@ export function thin(xy: readonly number[], tol: number): number[] {
 export const MAX_STROKE_POINTS = 2000;
 /** A finished stroke, ready to store. `xy` is what the pointer drew, in PDF points. */
 export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: number): Stroke {
-  let tol = tool === 'hi' ? 0.5 : 0.12;
+  let tol = tool === 'hi' || tool === 'wo' ? 0.5 : 0.12;
   let out = thin(xy, tol);
   while (out.length / 2 > MAX_STROKE_POINTS) out = thin(xy, tol *= 2);
   return { tool, color, w: WIDTH[tool], pts: encodePts(out), t };
@@ -122,6 +135,12 @@ export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: n
 export const makeStamp = (g: Glyph, color: Color, x: number, y: number, t: number): Stroke =>
   ({ tool: 'st', g, color, w: WIDTH.st, pts: encodePts([x, y]), t });
 
+/** A line of typed text, ready to store; null when there is nothing to keep. */
+export const makeText = (text: string, color: Color, x: number, y: number, t: number): Stroke | null => {
+  const s = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
+  return s ? { tool: 'tx', s, color, w: WIDTH.tx, pts: encodePts([x, y]), t } : null;
+};
+
 /** Letters and digits only: it is a Firestore field name. */
 export const newStrokeId = (now = Date.now()) => now.toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, '0');
 
@@ -129,12 +148,13 @@ export const newStrokeId = (now = Date.now()) => now.toString(36) + Math.random(
 export function isStroke(v: unknown): v is Stroke {
   const s = v as Stroke | null;
   return !!s && typeof s === 'object'
-    && (s.tool === 'pen' || s.tool === 'hi' || s.tool === 'st')
+    && (s.tool === 'pen' || s.tool === 'hi' || s.tool === 'st' || s.tool === 'tx' || s.tool === 'wo')
     && (s.color === 'k' || s.color === 'r' || s.color === 'b')
     && typeof s.w === 'number' && s.w > 0 && s.w <= 40
     && typeof s.pts === 'string' && s.pts.length >= 6 && s.pts.length % 6 === 0 && /^[A-Za-z0-9_-]+$/.test(s.pts)
     // A stamp is one point and one of the eleven; one this build does not know is skipped, never drawn wrong.
     && (s.tool !== 'st' || (s.pts.length === 6 && (GLYPHS as readonly unknown[]).includes(s.g)))
+    && (s.tool !== 'tx' || (s.pts.length === 6 && typeof s.s === 'string' && s.s.length > 0 && s.s.length <= MAX_TEXT))
     && typeof s.t === 'number'
     && (s.x === undefined || typeof s.x === 'number');
 }
@@ -156,6 +176,8 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
     const sign = (GLYPHS as readonly unknown[]).indexOf(s.g) >= 6;
     return Math.abs(x - xy[0]) <= r + s.w * (sign ? 0.35 : 0.6) && Math.abs(y - xy[1]) <= r + s.w * (sign ? 0.35 : 0.45);
   }
+  // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
+  if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
   const reach = r + s.w / 2;
   if (xy.length === 2) return Math.hypot(x - xy[0], y - xy[1]) <= reach;
   for (let i = 2; i < xy.length; i += 2) if (segDist(x, y, xy[i - 2], xy[i - 1], xy[i], xy[i + 1]) <= reach) return true;
@@ -336,6 +358,22 @@ export function drawGlyph(ctx: Pen, g: Glyph, x: number, y: number, size: number
     ctx.moveTo(x - 4.6 * u, y - 3.5 * u);
     ctx.lineTo(x + 4.6 * u, y - 3.5 * u);
     ctx.stroke();
+  } else if (g === 'br') {
+    // A comma: a round head and a tail that curls under it to the left.
+    ctx.arc(x, y - 2.5 * u, 2.4 * u, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 1.5 * u;
+    ctx.moveTo(x + 1.7 * u, y - 2.5 * u);
+    ctx.quadraticCurveTo(x + 2.2 * u, y + 3 * u, x - 2.6 * u, y + 5.5 * u);
+    ctx.stroke();
+  } else if (g >= '0' && g <= '4') {
+    // A fingering: an upright figure, smaller than a dynamic.
+    ctx.font = `bold ${size * 0.72}px Helvetica, Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(g, x, y);
   } else {
     ctx.font = `italic bold ${size}px "Times New Roman", Times, Georgia, serif`;
     ctx.textAlign = 'center';
@@ -344,14 +382,23 @@ export function drawGlyph(ctx: Pen, g: Glyph, x: number, y: number, size: number
   }
 }
 
-/** Draw one stroke, or one stamp (`g`). The context is already scaled so one unit is one PDF point.
- *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). */
-export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: readonly number[], g?: Glyph, ink?: string): void {
+/** Draw one stroke, one stamp (`g`) or one line of text (`text`). The context is already scaled so one unit is one PDF point.
+ *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out is always paper white. */
+export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: readonly number[], g?: Glyph, ink?: string, text?: string): void {
   if (tool === 'st') {
     if (g) drawGlyph(ctx, g, xy[0], xy[1], w, ink ?? INK[color]);
     return;
   }
-  const paint = ink ?? (tool === 'hi' ? HILITE[color] : INK[color]);
+  if (tool === 'tx') {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = ink ?? INK[color];
+    ctx.font = `${w}px Helvetica, Arial, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    if (text) ctx.fillText(text, xy[0], xy[1]);
+    return;
+  }
+  const paint = tool === 'wo' ? PAPER : ink ?? (tool === 'hi' ? HILITE[color] : INK[color]);
   ctx.globalAlpha = tool === 'hi' ? HILITE_ALPHA : 1;
   ctx.lineCap = ctx.lineJoin = 'round';
   ctx.lineWidth = w;

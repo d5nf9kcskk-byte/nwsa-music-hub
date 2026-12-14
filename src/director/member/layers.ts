@@ -181,7 +181,7 @@ export function drawLayerTag(ctx: Pick<CanvasRenderingContext2D, 'beginPath' | '
 }
 /** Where a mark's shape sits: up and left of where the stroke starts, or of a stamp's corner. */
 export const tagAt = (s: Stroke, xy: readonly number[]): [number, number] => {
-  const d = s.tool === 'st' ? s.w / 2 + 2 : 4;
+  const d = s.tool === 'st' || s.tool === 'tx' ? s.w / 2 + 2 : 4;
   return [Math.max(3, xy[0] - d), Math.max(3, xy[1] - d)];
 };
 
