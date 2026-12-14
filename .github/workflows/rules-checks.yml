@@ -129,6 +129,14 @@ jobs:
           --project demo-google-binding
           "node scripts/google-binding.emulator-proof.mjs"
 
+      # studentIdMoves (#student-ids): anyone reads, no client writes.
+      - name: Check student id moves are read-only to clients
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.json --only auth,firestore
+          --project demo-student-id-moves
+          "node scripts/student-id-moves.emulator-check.mjs"
+
       # Being on the list must open nothing by itself.
       - name: Check a listed person with no record gets no more than a visitor
         run: >
