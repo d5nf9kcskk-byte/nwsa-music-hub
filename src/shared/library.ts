@@ -23,6 +23,9 @@ export const SETLIST_ID = /^[0-4][0-9]$/;
 export const MAX_SETLIST_TEXT = 100_000;
 /** Every answer to a send takes at least this long, so its timing says nothing about the address (memberLibrary). */
 export const SEND_FLOOR_MS = 1500;
+/** A scan from the camera: each photo's long side in pixels (a letter page at 150 dpi), and the most pages in one scan (about 20 MB, under MAX_FILE_BYTES). */
+export const SCAN_EDGE_PX = 1650;
+export const MAX_SCAN_PAGES = 40;
 /** How long an upload the server let in may take to arrive. */
 export const PENDING_MS = 10 * 60 * 1000;
 /** A piece sent to a colleague waits this long for an answer. */
@@ -130,6 +133,12 @@ export function libraryOp(reader: unknown, op: unknown): 'ok' | 'off' | 'locked'
   if (reader === 'on') return 'ok';
   if (reader !== 'read-only') return 'off';
   return op === 'delete' || op === 'decline' ? 'ok' : 'locked';
+}
+
+/** A picture's size drawn down so its long side is at most `edge`; never drawn up. */
+export function fitWithin(w: number, h: number, edge: number): { w: number; h: number } {
+  const k = Math.min(1, edge / Math.max(w, h, 1));
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) };
 }
 
 /** Move item `from` to `to` (both clamped): the up and down buttons. */
