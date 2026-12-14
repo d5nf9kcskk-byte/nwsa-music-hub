@@ -179,6 +179,14 @@ The View button at the foot of the reader (#reader-view) holds three of them:
 The zoom a player leaves a part at (`zoom`, 1 to 3) comes back with the
 part. Concert mode still opens on the whole page, and does not forget it.
 
+**Bookmarks** (`bm`, #reader-bookmarks): a list of `{ p, n }`, a page of the
+part file and the player's name for it, one a page, at most 30. The Bookmarks
+button at the foot lists them and jumps; "Bookmark this page" asks for a
+name. A bookmark belongs to its part file, by that file's own page number,
+so in a concert book (several parts run on) it shows at the page where that
+part's page now sits, and it is there whichever concert the part is opened
+for. A replaced part keeps its bookmarks only if it keeps its Storage path.
+
 ## What the Hub already holds (checked 2026-12-13), and what that changes
 
 | Asked | Found | Effect |

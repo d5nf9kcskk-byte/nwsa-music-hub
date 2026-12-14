@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock, Stamp as StampIcon, Send as SendIcon, History, SlidersHorizontal, Type, PaintRoller } from 'lucide-react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock, Stamp as StampIcon, Send as SendIcon, History, SlidersHorizontal, Type, PaintRoller, Bookmark as BookmarkIcon } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -9,7 +9,7 @@ import {
   COLOR_NAME, GLYPHS, GLYPH_NAME, INK, SPILLS, WIDTH, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   placeStroke, strokeBytes, type Color, type Glyph, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
-import { LAYER_INK, LAYER_KINDS, LAYER_NAME, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, type LayerKind, type PartPrefs } from './layers';
+import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
 
 /**
@@ -336,6 +336,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const view = (onPart ? prefs.get(onPart) : undefined) ?? NO_PREFS;
   const { trim, wide } = view;
   const [viewTray, setViewTray] = useState(false);
+  const [bmTray, setBmTray] = useState(false);
   /** Each page's trimmed box, found once (null: nothing to trim). */
   const boxes = useRef(new Map<number, Crop | null>());
   /** The parts whose remembered zoom has been put on (once each, as its settings arrive). */
@@ -675,6 +676,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The Pencil keeps writing with the tool it has; an eraser left on would rub out unseen.
     setTool(t => (t === 'hi' ? 'hi' : 'pen'));
     setViewTray(false);
+    setBmTray(false);
     zoomAt(1, undefined, false);
     setConcert(true);
     // Off every button: a pedal that sends Space or Enter must press nothing.
@@ -1138,6 +1140,24 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // follows a finger or the mouse lifting is that tap, which `end` has read.
   const press = (e: React.MouseEvent, by: 1 | -1) => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS) step(by); };
 
+  // Bookmarks (#reader-bookmarks): each open part's own, at their pages of what is open (a concert book runs its parts on).
+  const here = marks ? pageRef(marks.parts, page) : null;
+  const bookmarks = useMemo(() => {
+    if (!marks) return [];
+    const at = new Map<string, number>();
+    for (let n = 1; n <= pages; n++) { const r = pageRef(marks.parts, n); if (r) at.set(`${r.path}|${r.page}`, n); }
+    return [...prefs].flatMap(([path, p]) => p.bm.map(b => ({ n: b.n, at: at.get(`${path}|${b.p}`) ?? 0 }))).filter(b => b.at).sort((a, b) => a.at - b.at);
+  }, [marks, pages, prefs]);
+  const marked = bookmarks.some(b => b.at === page);
+  const bookmarkHere = () => {
+    if (!here) return;
+    const name = marked ? undefined : window.prompt('Name this bookmark', `Page ${page}`) ?? '';
+    if (name !== undefined && !name.trim()) return;
+    const had = prefs.get(here.path)?.bm ?? [];
+    // Full: said, not dropped. (withBookmark keeps the first MAX_BOOKMARKS by page, which would lose one without a word.)
+    if (name !== undefined && had.length >= MAX_BOOKMARKS) { setInkNote(`This part has ${MAX_BOOKMARKS} bookmarks, the most it keeps. Take one off first.`); return; }
+    savePrefs(here.path, { bm: withBookmark(had, here.page, name) });
+  };
   const goTo = () => {
     const n = Number(window.prompt(`Go to page (1 to ${pages})`, String(page)));
     if (Number.isInteger(n) && n >= 1 && n <= pages) turnTo(n);
@@ -1320,9 +1340,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {pages > 1 && <button type="button" className="dir-part-reader-zoom" aria-pressed={halfTurns} onClick={() => { keep(HALF_KEY, !halfTurns); setHalfTurns(!halfTurns); setHalf(false); }}
               aria-label="Half-page turns" title="Half-page turns: the top of the next page first">½</button>}
             {/* How this part is shown, remembered for it on every device. The tray floats over the foot of the page. */}
-            {onPart && <button type="button" className="dir-part-reader-zoom" aria-expanded={viewTray} onClick={() => setViewTray(!viewTray)} aria-label="View settings for this part" title="Trim margins, fit the width, more contrast">
+            {onPart && <button type="button" className="dir-part-reader-zoom" aria-expanded={viewTray} onClick={() => { setViewTray(!viewTray); setBmTray(false); }} aria-label="View settings for this part" title="Trim margins, fit the width, more contrast">
               <SlidersHorizontal size={20} aria-hidden />
             </button>}
+            {onPart && <button type="button" className="dir-part-reader-zoom" aria-expanded={bmTray} onClick={() => { setBmTray(!bmTray); setViewTray(false); }}
+              aria-label={`Bookmarks${bookmarks.length ? `: ${bookmarks.length}` : ''}`} title="Bookmarks: name a page and jump back to it">
+              <BookmarkIcon size={20} aria-hidden fill={marked ? 'currentColor' : 'none'} />
+            </button>}
+            {onPart && bmTray && (
+              <span className="dir-part-reader-tray dir-part-reader-view" role="toolbar" aria-label="Bookmarks">
+                {bookmarks.map(b => <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { setBmTray(false); turnTo(b.at); }}>{b.n} <small>p. {b.at}</small></button>)}
+                <button type="button" onClick={bookmarkHere}>{marked ? 'Remove this bookmark' : 'Bookmark this page'}</button>
+              </span>
+            )}
             {onPart && viewTray && (
               <span className="dir-part-reader-tray dir-part-reader-view" role="toolbar" aria-label="How this part is shown">
                 <button type="button" aria-pressed={trim} onClick={() => savePrefs(onPart, { trim: !trim })} title="Cut the white margins off, so the notes are larger">Trim margins</button>
