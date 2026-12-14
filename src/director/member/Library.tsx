@@ -7,6 +7,7 @@ import { staffOwnerId, wholePart } from './markings';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { LibraryRefused, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
 import { Setlists, type Book, type HubPart } from './Setlists';
+import { Offers, SendForm } from './LibrarySend';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { getBlob, ref as storageRef } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
@@ -180,6 +181,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
           ? LOCKED ? 'Nothing here.' : 'Nothing here yet. Add your own PDFs: they are yours alone, and they are on every device you sign in on.'
           : `${ready.length} ${ready.length === 1 ? 'piece' : 'pieces'} · ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}`}
       </p>
+      <Offers offers={lists.offers} muted={muted} onTaken={refreshKept} />
       {job && <p role="status" style={muted}>Adding {job.name}… {Math.round(job.done * 100)}%</p>}
       {keeping && <p role="status" style={muted}>Storing {keeping.done + 1} of {keeping.total} on this device…</p>}
       {error && <p role="alert" className="dir-member-error">{error}</p>}
@@ -201,11 +203,13 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
               <Pencil size={16} aria-hidden /> Details
             </button>
           </div>
-          {editing === f.id && (
+          {editing === f.id && (<>
             <Details file={f} muted={muted} kept={kept.has(pathOf(f))}
               onSave={meta => { setEditing(''); saveMeta(owner, f.id, meta).catch(() => setError(`${meta.title}: the Hub would not take that change.`)); }}
               onCancel={() => setEditing('')} onForget={() => { void forget(f); }} onDelete={() => { void remove(f); }} />
-          )}
+            {/* Its own form, beside the details': sending is the Hub's to decide (memberLibrary). */}
+            <div className="dir-library-sendbox"><SendForm file={f} muted={muted} /></div>
+          </>)}
         </div>
       ))}
       {missing.length > 0 && ready.length > 1 && (
