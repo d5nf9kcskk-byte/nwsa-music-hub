@@ -1735,6 +1735,25 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   change the school's bundle. Proof: `scripts/library.emulator-check.mjs`;
   pins: `src/shared/library.selfcheck.ts`. The privacy page and
   `aiso-after-concert.mjs` (400 days, as marks) say and do the same.
+  **The reader's Tools** (#reader-longtail, Dec 2026; spec
+  `docs/reader-longtail.md`, personnel orgs only): a Tools button at the
+  foot of the reader opens a metronome, a tuner, automatic page turns and
+  the erased marks of the page in view. All of it is ONE lazy chunk
+  (`ReaderTools.tsx`, with `practice.ts` its pure code and self-check):
+  do not import it statically, or the school's bundle changes. Nothing in
+  it shows in concert mode, and entering concert mode stops the metronome,
+  the tuner and automatic turns: keep it so. The metronome and the pace
+  are remembered in `localStorage` only. The tuner asks for the microphone
+  ONLY when the player opens it, never with the reader, lets it go when it
+  closes, and records and sends nothing; the privacy page says so, so do
+  not add a recorder or an upload to it. Erased marks
+  (`ReaderErased.tsx`, `erasedStrokes` in `markings.ts`) are the
+  tombstones Phase 1 already keeps: Bring back removes the tombstone as
+  Undo does, stores nothing new, and is offered only where the reader may
+  write (`WRITES`). Face-gesture turns, a desk layer, "which pages
+  differ", recording a rehearsal, interactive scores, publisher rental
+  delivery and a native wrapper are NOT built; the spec says why, so read
+  it before proposing one again.
   **Shared layers on a part** (#reader-layers, Dec 2026; spec
   `docs/reader-layers.md`, AISO's generated rules only): a part's
   Orchestra layer (Owner, Admin or Librarian write, as `staff:<uid>`) and
