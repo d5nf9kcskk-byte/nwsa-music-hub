@@ -175,8 +175,9 @@ overwrite or delete another's files. What it found, and what was done:
   next import or accept sweeps it. It can be 25 MB of anything typed as a
   PDF, inside that player's own 500 MB. Now a function on a clock
   (`librarySweep`, every hour, `sweepAll`) removes it, bytes and record,
-  once its ten-minute ticket has run out: at most about seventy minutes
-  after the upload, whether or not its owner ever comes back. The same run
+  once its ten-minute ticket has been out for a minute: at most about
+  seventy minutes after the upload, whether or not its owner ever comes
+  back. The same run
   removes bytes that have no record. It is the project's first scheduled
   function, so it needs Cloud Scheduler on the project.
 - One offer accepted on two devices at once left two copies (both

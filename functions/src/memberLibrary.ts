@@ -273,7 +273,10 @@ export async function sweepAll(db: Firestore, bucket: LibraryBucket, now = Date.
   for (const o of objects) owners.add(o.name.slice(root.length).split('/')[0]);
   owners.delete('');
   // ponytail: one owner after another, and one listing of every object; fan out by owner if a run nears its timeout.
-  for (const owner of owners) await sweep(db, bucket, owner, now);
+  // One library that fails does not stop the rest; the run still fails, so the log says so.
+  let failed: unknown;
+  for (const owner of owners) await sweep(db, bucket, owner, now).catch(err => { failed ??= err; });
+  if (failed) throw failed;
   return owners.size;
 }
 

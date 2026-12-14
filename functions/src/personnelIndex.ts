@@ -485,14 +485,16 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
 
 /**
  * Every hour (#reader-library, sweepAll in memberLibrary.ts): an upload its
- * owner never checked in is removed ten minutes after its ticket ran out at
- * the earliest and about seventy at the latest, whether or not that owner
- * ever comes back. Until this ran on a clock, such bytes waited for their
- * owner's next import. One at a time; a run that fails is tried next hour.
+ * owner never checked in is removed a minute after its ten-minute ticket
+ * ran out at the earliest, and about seventy minutes after the upload at
+ * the latest, whether or not that owner ever comes back. Until this ran on
+ * a clock, such bytes waited for their owner's next import. The minute is
+ * for a check-in that lands as the ticket ends, on another machine's clock.
+ * One at a time; a run that fails is tried next hour.
  */
 export const librarySweep = runWith({ maxInstances: 1, timeoutSeconds: 300 }).pubsub.schedule('every 60 minutes').onRun(async () => {
   if (!(ORG.features as { personnel?: boolean }).personnel) return;
-  await sweepAll(getFirestore(), getStorage().bucket() as unknown as LibraryBucket);
+  await sweepAll(getFirestore(), getStorage().bucket() as unknown as LibraryBucket, Date.now() - 60_000);
 });
 
 /**
