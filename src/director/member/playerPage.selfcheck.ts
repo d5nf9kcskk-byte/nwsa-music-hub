@@ -618,7 +618,7 @@ check(/e\.target !== closeRef\.current && e\.target\.closest\('button, a, input,
   'Space presses a focused Save or Print, and still turns the page from Close (a pedal never shuts the part)');
 check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /onClick=\{goTo\}/.test(reader), 'Home, End, and a page number from the counter');
 check(/\(e\.metaKey \|\| e\.ctrlKey\) && e\.key\.toLowerCase\(\) === 'p'/.test(reader), 'Cmd/Ctrl+P prints the part, not the screen');
-check(/aria-live="polite">\{pages \? `Page \$\{page\} of \$\{pages\}/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3", and the page has a name');
+check(/aria-live="polite">\{pages \? `\$\{lastOn > page \? `Pages \$\{page\} and \$\{lastOn\}` : `Page \$\{page\}`\} of \$\{pages\}/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3" (in score view "Pages 1 and 2 of 3"), and the page has a name');
 // pdf.js loads inside the reader, so a phone that cannot load or run it
 // (iOS before 16.4) gets the reader's own message, never the crash screen.
 check(!/^import \{[^}]*\} from 'pdfjs-dist\/legacy\/build\/pdf\.mjs'/m.test(reader) && /import\('pdfjs-dist\/legacy\/build\/pdf\.mjs'\)/.test(reader)
@@ -642,8 +642,8 @@ check(/async function savePart\(f: File\) \{ const did = await sharePart\(f\); i
   && /\{!concert && saves && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void hand\(savePart\); \}\}/.test(reader),
   'a touch screen never downloads a part; with no share sheet it shows no Save at all');
 // pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
-check(/\} finally \{ p\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
-  'each page is cleaned up once its drawing settles, the half-turned next page too');
+check(/\} finally \{ p\.cleanup\(\); q2\?\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
+  'each page is cleaned up once its drawing settles, the half-turned next page and the page beside it in score view too');
 // The page holds each pointer until it lifts, so a finger lifted over the
 // header cannot leave a stale pointer that turns the next touch into a pinch.
 check(/if \(\(e\.button !== 0 && !\(pen && e\.button === 5\)\) \|\| !doc\) return;/.test(reader)
@@ -660,10 +660,11 @@ check(/const by = zoomed \? 0 : concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\) :
 // Zoom: pinch, double tap, the two buttons; up to 3x, drawn again at that size.
 check(/const MAX_ZOOM = 3;/.test(reader) && /const clampZoom = \(z: number\) => \(z < 1\.05 \? 1 : Math\.min\(z, MAX_ZOOM\)\);/.test(reader)
   && /lay\(Math\.min\(Math\.max\(g\.z0 \* dist\(m, n\) \/ g\.d0, 1\), MAX_ZOOM\)/.test(reader), 'zoom stops at 3x, and never below the fitted page');
-check(/const scale = fitScale\(size, box, wide\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, half, box, zoom, marks, concert, trim, wide\]\);/.test(reader) && /doc\.getPage\(page\)/.test(reader)
-  && /const top = half && page < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(page \+ 1\);/.test(reader)
-  && (reader.match(/getPage\(/g) ?? []).length === 2,
-  'the page on screen, and only it (with the next one in a half turn), is drawn again at the zoomed size (sharp notes)');
+check(/const scale = fitScale\(full, box, wide\) \* zoom;/.test(reader) && /\}, \[doc, page, pages, halfOn, box, zoom, marks, concert, trim, wide, spread\]\);/.test(reader) && /doc\.getPage\(page\)/.test(reader)
+  && /const top = halfOn && page < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /if \(top && !dead\) \{\s*const q = await doc\.getPage\(page \+ 1\);/.test(reader)
+  && /const beside = spread && page < pages \? document\.createElement\('canvas'\) : null;/.test(reader) && /beside \? doc\.getPage\(page \+ 1\) : null/.test(reader)
+  && (reader.match(/getPage\(/g) ?? []).length === 3,
+  'the page on screen, and only it (with the next one in a half turn or beside it in score view), is drawn again at the zoomed size (sharp notes)');
 check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
   && /aria-label="Zoom out"/.test(reader) && /aria-label="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in buttons');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
@@ -682,15 +683,20 @@ check(/const cut = await cutOf\(p, page, base\);/.test(reader) && /const size = 
 check(/if \(keep && onPart && Math\.abs\(to - view\.zoom\) > 0\.01\) savePrefs\(onPart, \{ zoom: Math\.round\(to \* 100\) \/ 100 \}\);/.test(reader) && /if \(z > 1 && !concert\) zoomAt\(z, undefined, false\);/.test(reader) && /zoomAt\(1, undefined, false\);/.test(reader) && /data-boost=\{view\.boost \|\| undefined\}/.test(reader),
   'the zoom a player leaves a part at comes back with the part; concert mode fits the page without forgetting it; More contrast is the player\'s switch');
 check(/if \(a && room > 1\) a\.scrollTop \+= by \* Math\.min\(room/.test(reader) && /else turn\(by\);/.test(reader)
-  && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(page \+ by, land\);/.test(reader),
+  && /const turn = \(by: 1 \| -1, land: 'top' \| 'bottom' = by > 0 \? 'top' : 'bottom'\) => \{/.test(reader) && /else turnTo\(turnLands\(page, pages, by, spread\), land\);/.test(reader),
   'a tap or a key reads down the page before it turns, and back up before it turns back');
 // Half-page turns (#reader-markings): only forward, only with the whole page
 // on screen, and every other way of turning clears the half.
-check(/if \(half\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); \}\s*else if \(by > 0 && halfTurns && whole && page < pages\) setHalf\(true\);/.test(reader)
+check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\); \}\s*else if \(by > 0 && halfTurns && whole && page < pages && !spread\) setHalf\(true\);/.test(reader)
+  && /const halfOn = half && !spread;/.test(reader)
   && /const whole = !zoomed && !!a && a\.scrollHeight <= a\.clientHeight \+ 1;/.test(reader)
   && /const to = Math\.min\(Math\.max\(1, n\), Math\.max\(1, pages\)\);\s*setHalf\(false\);/.test(reader)
   && /turn\(dx < 0 \? 1 : -1, 'top'\);/.test(reader) && /aria-pressed=\{halfTurns\}/.test(reader),
-  'a half turn shows the top of the next page first, then the page; a turn back, a swipe, Home, End or a page number never leaves a half behind');
+  'a half turn shows the top of the next page first, then the page; a turn back, a swipe, Home, End or a page number never leaves a half behind; never while two pages show');
+// Score view (#reader-score-view): a switch with the view settings, kept for the part; two pages only on a wide area, each region with its own columns.
+check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /aria-pressed=\{view\.two\} aria-label="Two pages" onClick=\{\(\) => savePrefs\(onPart, \{ two: !view\.two \}\)\}/.test(reader)
+  && /const g = on \?\? regionAt\(shown\.current, fx, fy\);/.test(reader) && /ctx\.translate\(x0, 0\);\s*ctx\.scale\(w \/ g\.size\.width, c\.height \/ g\.size\.height\);/.test(reader),
+  'score view is the player\'s switch for the part, only on a wide area; a pointer marks the page it is on, and each page\'s marks are drawn in its own columns');
 // Marks (#reader-markings): the Pencil writes and a finger turns; with no
 // Pencil a finger writes in draw mode; the hand holding the Pencil is ignored.
 check(/if \(marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && !\(e\.pointerType === 'touch' && !e\.isPrimary\)\) \{/.test(reader)
@@ -710,7 +716,7 @@ check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(read
   && /if \(was\?\.kind === 'ink' && was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\);\s*dropLift\(was\);\s*if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
   && /gesture\.current = null;[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
   'a stroke is kept when the pointer lifts; a finger the system takes back, or joined by a second finger, draws nothing');
-check(/x: \(g\.ox \?\? 0\) \+ Math\.min\(Math\.max\(fx, 0\), 1\) \* g\.size\.width, y: \(g\.oy \?\? 0\) \+ Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
+check(/x: \(g\.ox \?\? 0\) \+ Math\.min\(Math\.max\(\(fx - x0\) \/ cw, 0\), 1\) \* g\.size\.width, y: \(g\.oy \?\? 0\) \+ Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
   'a stroke\'s points are shares of the page times its size in PDF points: zoom and the fit are not in them');
 check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.drop\.map\(d => \[d, null\]\)\) \}, ref\.sha256\);/.test(reader)
   && /send\(g\.on\.ref, spill, \{ \[id\]: \{ x: stamp\(\) \} \}\);/.test(reader) && !/deleteDoc|updateDoc/.test(reader),
