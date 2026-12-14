@@ -493,7 +493,7 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *   decline { offerId }
  *   audioBegin  { fileId, size, type }               may I attach this audio to my piece? -> { path }
  *   audioCommit { fileId }                           it is uploaded: check it -> { size }
- *   audioDelete { fileId }                           take the audio off the piece
+ *   audioDelete { fileId }                           take the audio off the piece (not read-only: delete the piece)
  *
  * The bytes never pass through here: the app uploads to Storage on the
  * ticket `begin` wrote, and reads its own files back under the rules.
@@ -504,8 +504,7 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
   if (!(ORG.features as { personnel?: boolean }).personnel) { refuse(404, 'Not available.'); return; }
   if (req.method !== 'POST') { refuse(405, 'That did not reach the Hub correctly.'); return; }
   // The library is the reader's (#reader-addon): none without it; read-only, only deleting what is yours.
-  // Taking one's audio off a piece is a delete: allowed read-only, as deleting the piece is.
-  const may = libraryOp((ORG.features as { reader?: string }).reader, req.body?.op === 'audioDelete' ? 'delete' : req.body?.op);
+  const may = libraryOp((ORG.features as { reader?: string }).reader, req.body?.op);
   if (may === 'off') { refuse(404, 'Not available.'); return; }
   if (may === 'locked') { refuse(403, 'The reader is read-only for this orchestra. You can open and delete your pieces, not add or change them.'); return; }
   const idToken = bearer(req);

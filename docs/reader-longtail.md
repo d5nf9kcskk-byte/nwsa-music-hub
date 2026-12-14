@@ -177,9 +177,10 @@ members/library-audio/{owner}/{fileId}       the bytes: one a piece, named by th
   rule is added, the same shape as the piece's: the owner gets; nobody
   lists, changes or deletes; a create only onto the ticket, of the three
   audio types, 25 MB at most.
-- Read-only add-on state: the recording plays and can be taken off; none
-  can be added (the function refuses, and the generated rule's create is
-  `false`). Off: no rule, no function.
+- Read-only add-on state: the recording plays; none can be added, replaced
+  or taken off by itself (the function refuses, and the generated rule's
+  create is `false`). Deleting the piece still deletes it. Off: no rule,
+  no function.
 - The library screen's "used" figure does not count audio yet (its file is
   in open pull requests); the server's refusal names the true figure.
 

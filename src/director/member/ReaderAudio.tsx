@@ -11,7 +11,7 @@ import { AudioRefused, attachAudio, fetchAudio, removeAudio, watchAudio } from '
  * playing with its box shut, and stops when the reader closes or concert
  * mode takes the tools away.
  */
-export interface AudioWith { owner: string; fileId: string; title: string; /** false: the reader is read-only, so nothing new is taken. */ canAdd: boolean }
+export interface AudioWith { owner: string; fileId: string; title: string; /** false: the reader is read-only: a recording plays, and none is added, replaced or taken off (deleting the piece deletes it). */ canAdd: boolean }
 
 const NO_ANSWER = 'That did not reach the Hub. Check the connection and try again.';
 const SPEED_WORD: Record<number, string> = { 0.5: 'Half speed', 0.75: 'Three-quarter speed', 1: 'Full speed' };
@@ -86,7 +86,7 @@ export default function ReaderAudio({ shown, w }: { shown: boolean; w: AudioWith
       {audio !== undefined && busy === null && (
         <div className="dir-reader-tool-row">
           {canAdd && <button type="button" className="dir-reader-tool-word" onClick={() => pick.current?.click()}>{ready ? 'Replace the recording' : 'Add a recording'}</button>}
-          {ready && <button type="button" className="dir-reader-tool-word" onClick={() => { void remove(); }}>Remove it</button>}
+          {ready && canAdd && <button type="button" className="dir-reader-tool-word" onClick={() => { void remove(); }}>Remove it</button>}
         </div>
       )}
       {ready && <p>{mb(audio.size)}. It keeps playing with this box closed, and is kept on this device with the piece. It is never sent along when you send the piece to someone.</p>}

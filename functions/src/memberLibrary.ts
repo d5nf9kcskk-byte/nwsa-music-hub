@@ -102,10 +102,8 @@ async function gone(db: Firestore, bucket: LibraryBucket, owner: string, fileId:
   const path = libraryPath(owner, fileId);
   await filesOf(db, owner).doc(fileId).delete();
   await bucket.file(path).delete({ ignoreNotFound: true });
-  await bucket.file(audioPath(owner, fileId)).delete({ ignoreNotFound: true });
   await db.recursiveDelete(marksRef(db, owner, path));
   await bucket.file(path).delete({ ignoreNotFound: true });
-  await bucket.file(audioPath(owner, fileId)).delete({ ignoreNotFound: true });
 }
 
 /**
@@ -313,6 +311,9 @@ export async function commit(
 export async function remove(db: Firestore, bucket: LibraryBucket, caller: LibraryCaller, fileId: unknown): Promise<Refusal | Ok<object>> {
   if (typeof fileId !== 'string' || !FILE_ID.test(fileId)) return no(400, WHICH);
   await gone(db, bucket, caller.owner, fileId);
+  // Its audio goes with it (#reader-longtail), after the record, which was also the audio's ticket. Only a piece
+  // deleted here can have any: every other `gone` is of a piece that never became ready. One that lands late is the sweep's.
+  await bucket.file(audioPath(caller.owner, fileId)).delete({ ignoreNotFound: true });
   return { status: 200 };
 }
 
