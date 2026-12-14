@@ -1,6 +1,7 @@
 import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { getBlob, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
 import { db } from '../firebase';
+import { audioOf } from '../../shared/libraryAudio';
 import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { MAX_FILE_BYTES, cleanItems, cleanMeta, itemsFrom, itemsText, libraryPath, mb, type LibraryFile, type LibraryMeta, type LibraryOffer, type Setlist, type SetlistItem } from '../../shared/library';
@@ -38,7 +39,7 @@ function fileOf(id: string, d: Record<string, unknown>): LibraryFile | null {
   const state = d.state === 'ready' || d.state === 'pending' || d.state === 'copying' ? d.state : null;
   if (!meta || !state) return null;
   const from = d.from && typeof d.from === 'object' ? { name: str((d.from as { name?: unknown }).name) } : undefined;
-  return { ...meta, id, state, size: num(d.size), sha256: str(d.sha256) || undefined, from, at: num(d.at) };
+  return { ...meta, id, state, size: num(d.size), audio: audioOf(d.audio)?.size || undefined, sha256: str(d.sha256) || undefined, from, at: num(d.at) };
 }
 
 /**
@@ -78,7 +79,7 @@ export function watchLibrary(owner: string, on: (lists: LibraryLists) => void, o
 }
 
 /** One call to the `memberLibrary` function. A refusal throws the Hub's own words. */
-async function call<T = object>(op: string, body: object): Promise<T> {
+export async function call<T = object>(op: string, body: object): Promise<T> {
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
   const user = auth?.currentUser;
   if (!projectId || !user) throw new Error('signed out');

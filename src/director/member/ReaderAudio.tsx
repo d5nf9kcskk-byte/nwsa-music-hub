@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { AUDIO_SPEEDS, type PieceAudio } from '../../shared/libraryAudio';
 import { mb } from '../../shared/library';
-import { AudioRefused, attachAudio, fetchAudio, removeAudio, watchAudio } from './audioStore';
+import { attachAudio, fetchAudio, removeAudio, watchAudio } from './audioStore';
+import { LibraryRefused } from './libraryStore';
 
 /**
  * Audio with a piece (#reader-longtail, docs/reader-longtail.md): one audio
@@ -11,7 +12,7 @@ import { AudioRefused, attachAudio, fetchAudio, removeAudio, watchAudio } from '
  * playing with its box shut, and stops when the reader closes or concert
  * mode takes the tools away.
  */
-export interface AudioWith { owner: string; fileId: string; title: string; /** false: the reader is read-only: a recording plays, and none is added, replaced or taken off (deleting the piece deletes it). */ canAdd: boolean }
+export interface AudioWith { owner: string; fileId: string; title: string; /** false: the reader is read-only: a recording plays and can be taken off, and none is added or replaced. */ canAdd: boolean }
 
 const NO_ANSWER = 'That did not reach the Hub. Check the connection and try again.';
 const SPEED_WORD: Record<number, string> = { 0.5: 'Half speed', 0.75: 'Three-quarter speed', 1: 'Full speed' };
@@ -55,13 +56,13 @@ export default function ReaderAudio({ shown, w }: { shown: boolean; w: AudioWith
     setNote('');
     setBusy(0);
     try { await attachAudio(owner, fileId, new Uint8Array(await file.arrayBuffer()), setBusy); }
-    catch (e) { setNote(e instanceof AudioRefused ? e.message : NO_ANSWER); }
+    catch (e) { setNote(e instanceof LibraryRefused ? e.message : NO_ANSWER); }
     setBusy(null);
   };
   const remove = async () => {
     if (!window.confirm('Take this recording off the piece? The file on your own computer or phone is not touched.')) return;
     setNote('');
-    try { await removeAudio(owner, fileId); } catch (e) { setNote(e instanceof AudioRefused ? e.message : NO_ANSWER); }
+    try { await removeAudio(owner, fileId); } catch (e) { setNote(e instanceof LibraryRefused ? e.message : NO_ANSWER); }
   };
 
   const ready = audio?.state === 'ready';
@@ -86,7 +87,7 @@ export default function ReaderAudio({ shown, w }: { shown: boolean; w: AudioWith
       {audio !== undefined && busy === null && (
         <div className="dir-reader-tool-row">
           {canAdd && <button type="button" className="dir-reader-tool-word" onClick={() => pick.current?.click()}>{ready ? 'Replace the recording' : 'Add a recording'}</button>}
-          {ready && canAdd && <button type="button" className="dir-reader-tool-word" onClick={() => { void remove(); }}>Remove it</button>}
+          {ready && <button type="button" className="dir-reader-tool-word" onClick={() => { void remove(); }}>Remove it</button>}
         </div>
       )}
       {ready && <p>{mb(audio.size)}. It keeps playing with this box closed, and is kept on this device with the piece. It is never sent along when you send the piece to someone.</p>}

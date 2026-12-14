@@ -5,6 +5,7 @@ import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { MAX_FILE_BYTES, mb } from '../../shared/library';
 import { NOT_AUDIO, audioKind, audioOf, audioPath, type PieceAudio } from '../../shared/libraryAudio';
+import { LibraryRefused, call } from './libraryStore';
 import { deletePart, getPart, putPart } from './partStore';
 
 /**
@@ -15,9 +16,6 @@ import { deletePart, getPart, putPart } from './partStore';
  * wrote, and are kept on this device with the parts (partStore.ts: IndexedDB,
  * deleted at sign-out). Nothing here is a limit: the Hub decides.
  */
-
-/** The Hub answered no, in its own words. Anything else thrown is "no answer". */
-export class AudioRefused extends Error {}
 
 // A fixture build has no Firestore or Storage: the audio sits in this page's memory. Gone on reload.
 const fx = { audio: new Map<string, { a: PieceAudio; bytes: Uint8Array }>(), subs: new Set<() => void>() };
@@ -36,24 +34,6 @@ export function watchAudio(owner: string, fileId: string, on: (a: PieceAudio | n
   return onSnapshot(doc(db, 'library', owner, 'files', fileId), s => on(audioOf(s.get('audio'))), () => on(null));
 }
 
-// ponytail: the library's own caller is private to libraryStore.ts (open pull requests are in that file); one caller once they land.
-async function call<T = object>(op: string, body: object): Promise<T> {
-  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
-  const user = auth?.currentUser;
-  if (!projectId || !user) throw new Error('signed out');
-  const res = await fetch(`https://us-central1-${projectId}.cloudfunctions.net/memberLibrary`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op, ...body }),
-  });
-  const answer = await res.json().catch(() => null) as ({ ok?: boolean; message?: string } & T) | null;
-  if (!res.ok || !answer?.ok) {
-    if (res.status >= 400 && res.status < 500 && answer?.message) throw new AudioRefused(answer.message);
-    throw new Error(`memberLibrary ${res.status}`);
-  }
-  return answer;
-}
-
 const uid = () => auth?.currentUser?.uid ?? (fxOn ? 'fixture' : '');
 
 /**
@@ -63,9 +43,9 @@ const uid = () => auth?.currentUser?.uid ?? (fxOn ? 'fixture' : '');
  * anyway. One already there is replaced.
  */
 export async function attachAudio(owner: string, fileId: string, bytes: Uint8Array, onProgress: (done: number) => void): Promise<void> {
-  if (bytes.length > MAX_FILE_BYTES) throw new AudioRefused(`That file is ${mb(bytes.length)}. A recording can be ${mb(MAX_FILE_BYTES)} at most.`);
+  if (bytes.length > MAX_FILE_BYTES) throw new LibraryRefused(`That file is ${mb(bytes.length)}. A recording can be ${mb(MAX_FILE_BYTES)} at most.`);
   const type = audioKind(bytes);
-  if (!type) throw new AudioRefused(NOT_AUDIO);
+  if (!type) throw new LibraryRefused(NOT_AUDIO);
   if (fxOn) {
     fx.audio.set(fileId, { a: { state: 'ready', size: bytes.length, type, at: Date.now() }, bytes });
     onProgress(1);

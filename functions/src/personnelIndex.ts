@@ -493,7 +493,7 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *   decline { offerId }
  *   audioBegin  { fileId, size, type }               may I attach this audio to my piece? -> { path, ticket }
  *   audioCommit { fileId, ticket }                   it is uploaded: check it -> { size }
- *   audioDelete { fileId }                           take the audio off the piece (not read-only: delete the piece)
+ *   audioDelete { fileId }                           take the audio off the piece (read-only too, as a delete is)
  *
  * The bytes never pass through here: the app uploads to Storage on the
  * ticket `begin` wrote, and reads its own files back under the rules.

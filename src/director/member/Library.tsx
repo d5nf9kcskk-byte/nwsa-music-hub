@@ -5,6 +5,7 @@ import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES
 import { LIBRARY, deletePart, getPart, listParts, partFileName, putPart, sha256Hex } from './partStore';
 import { staffOwnerId, wholePart } from './markings';
 import { useModalA11y } from '../../shared/useModalA11y';
+import { audioPath } from '../../shared/libraryAudio';
 import { LibraryRefused, fetchFile, importPdf, removeFile, saveMeta, tooBig, watchLibrary, type LibraryLists } from './libraryStore';
 import { Setlists, type Book, type HubPart } from './Setlists';
 import { Offers, SendForm } from './LibrarySend';
@@ -67,7 +68,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
 
   const ready = useMemo(() => (lists?.files ?? []).filter(f => f.state === 'ready'), [lists]);
   const shown = useMemo(() => searchLibrary(ready, query), [ready, query]);
-  const used = ready.reduce((n, f) => n + f.size, 0);
+  const used = ready.reduce((n, f) => n + f.size + (f.audio ?? 0), 0);
   const pathOf = (f: LibraryFile) => libraryPath(owner, f.id);
 
   async function add(picked: File[]) {
@@ -150,6 +151,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
     try {
       await removeFile(f.id);
       await deletePart(uid, pathOf(f)).catch(() => {});
+      await deletePart(uid, audioPath(owner, f.id)).catch(() => {});
       setEditing('');
       refreshKept();
     } catch (err) {
@@ -159,6 +161,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
 
   async function forget(f: LibraryFile) {
     await deletePart(uid, pathOf(f)).catch(() => {});
+    await deletePart(uid, audioPath(owner, f.id)).catch(() => {});
     refreshKept();
   }
 
