@@ -751,7 +751,11 @@ export default function DirectorApp() {
                   <HelpCircle size={18} /> Start guide (all audiences)
                 </button>
               )}
-              <InstallAppButton rail />
+              {/* My library (#reader-library) is a menu row, not a header icon (Grant, 2026-12-14).
+                  A ternary on an existing child, so the school build is unchanged. The row decides who has one. */}
+              {__ORG_PERSONNEL__ && LibraryButton && me ? (
+                <><Suspense fallback={null}><LibraryButton user={user} roles={me.roles?.length ? me.roles : [me.role ?? 'director']} rail /></Suspense><InstallAppButton rail /></>
+              ) : <InstallAppButton rail />}
               <PushAlertsButton rail />
               <AppVersionRow rail />
               {isOwner && !__ORG_PERSONNEL__ && (
@@ -801,8 +805,6 @@ export default function DirectorApp() {
               {__ORG_PERSONNEL__ && MusicianViewButton && me ? (
                 <>
                   <LookButton className="dir-hamburger" />
-                  {/* My library (#reader-library): the button decides who has one. */}
-                  {LibraryButton && <Suspense fallback={null}><LibraryButton user={user} roles={me.roles?.length ? me.roles : [me.role ?? 'director']} className="dir-hamburger" /></Suspense>}
                   {hasDirectorRole(me, 'owner') || hasDirectorRole(me, 'director') ? <Suspense fallback={null}><MusicianViewButton user={user} className="dir-hamburger" /></Suspense> : null}
                 </>
               ) : <LookButton className="dir-hamburger" />}
@@ -994,7 +996,9 @@ export default function DirectorApp() {
                     <HelpCircle size={19} /> Start guide (all audiences)
                   </button>
                 )}
-                <InstallAppButton />
+                {__ORG_PERSONNEL__ && LibraryButton && me ? (
+                  <><Suspense fallback={null}><LibraryButton user={user} roles={me.roles?.length ? me.roles : [me.role ?? 'director']} onOpen={() => setMenuOpen(false)} /></Suspense><InstallAppButton /></>
+                ) : <InstallAppButton />}
                 <PushAlertsButton onOpen={() => { setPushOpen(true); setMenuOpen(false); }} />
                 <AppVersionRow />
                 {isOwner && !__ORG_PERSONNEL__ && (
