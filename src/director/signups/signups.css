@@ -501,6 +501,11 @@
 }
 .dir-trip-arrived input { width: 22px; height: 22px; margin: 0; accent-color: var(--dir-primary); }
 .dir-trip-arrived.on { border-color: var(--dir-primary); }
+/* Going home with a parent (#trip-pickups): said in words and an icon, never
+   by colour alone; the list at the top is what the chaperone counts the bus by. */
+.dir-trip-home { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--dir-text); }
+.dir-trip-pickups { margin: 12px 0 0; padding: 12px; display: grid; gap: 4px; border: 2px solid var(--dir-primary); }
+.dir-trip-pickups-head { display: flex; align-items: center; gap: 6px; color: var(--dir-text); }
 .dir-trip-btn {
   flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   min-height: 48px; height: auto; padding: 8px 16px; max-width: 100%; white-space: normal;

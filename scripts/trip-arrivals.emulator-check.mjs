@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 /**
- * The field-trip "Arrived" ticks (#trip-arrivals), asked on the emulator.
+ * The field-trip "Arrived" ticks (#trip-arrivals) and the "Going home with a
+ * parent" ticks (#trip-pickups), asked on the emulator. Both collections
+ * answer the same questions, so every answer below is asked of each.
  * `tripArrivals/{formId}_{studentId}`: a chaperone, or staff who run
  * sign-ups, may read, tick (create) and untick (delete). Nobody may update.
- * The doc must carry exactly formId, studentId, arrivedAt, byEmail; its id
+ * The doc must carry exactly formId, studentId, arrivedAt, byEmail (a pick-up
+ * carries markedAt in place of arrivedAt); its id
  * must be its own two ids; both must exist; byEmail must be the signer.
  * Everyone else (a classroom teacher, an assistant without sign-ups, an
  * unlisted Google account, nobody signed in) gets nothing. A wrong answer
@@ -69,9 +72,12 @@ c.nobody = client('nobody');           // not signed in at all
 await adminDb.doc('signupForms/trip').set({ title: 'Fillmore', formKind: 'permission', createdAt: 1 });
 for (const s of ['s1', 's2', 's3']) await adminDb.doc(`students/${s}`).set({ name: `Student ${s}` });
 
-const tick = (who, sid, over = {}) => ({ formId: 'trip', studentId: sid, arrivedAt: Date.now(), byEmail: emailOf(who), ...over });
-const ref = (who, id) => doc(c[who].db, 'tripArrivals', id);
-const listFor = who => getDocs(query(collection(c[who].db, 'tripArrivals'), where('formId', '==', 'trip')));
+// The collection under test and the name of its time field; battery() is run for each.
+let COLL = 'tripArrivals';
+let KEY = 'arrivedAt';
+const tick = (who, sid, over = {}) => ({ formId: 'trip', studentId: sid, [KEY]: Date.now(), byEmail: emailOf(who), ...over });
+const ref = (who, id) => doc(c[who].db, COLL, id);
+const listFor = who => getDocs(query(collection(c[who].db, COLL), where('formId', '==', 'trip')));
 
 // ── Control: every listed account really is signed in and honoured, so a
 // "deny" below is the tripArrivals rule speaking, not a broken sign-in. ──
@@ -84,10 +90,10 @@ async function battery(tag) {
   // ── A chaperone ticks, reads, unticks ──
   await expect(tag + 'chaperone ticks a student', 'allow', () => setDoc(ref('chaperone', 'trip_s1'), tick('chaperone', 's1')));
   await expect(tag + 'chaperone reads the head count', 'allow', () => listFor('chaperone'));
-  await expect(tag + 'chaperone cannot edit a tick (no update)', 'deny', () => updateDoc(ref('chaperone', 'trip_s1'), { arrivedAt: Date.now() }));
+  await expect(tag + 'chaperone cannot edit a tick (no update)', 'deny', () => updateDoc(ref('chaperone', 'trip_s1'), { [KEY]: Date.now() }));
   await expect(tag + 'chaperone cannot tick over an existing tick (that is an update)', 'deny', () => setDoc(ref('chaperone', 'trip_s1'), tick('chaperone', 's1')));
   await expect(tag + 'chaperone unticks', 'allow', () => deleteDoc(ref('chaperone', 'trip_s1')));
-  say(!(await adminDb.doc('tripArrivals/trip_s1').get()).exists, tag + 'the untick really deleted it');
+  say(!(await adminDb.doc(`${COLL}/trip_s1`).get()).exists, tag + 'the untick really deleted it');
   await expect(tag + 'chaperone ticks again after unticking', 'allow', () => setDoc(ref('chaperone', 'trip_s1'), tick('chaperone', 's1')));
 
   // ── Staff who run sign-ups ──
@@ -107,15 +113,17 @@ async function battery(tag) {
   // ── Shape ──
   const bad = {
     'an extra key': ['trip_s3', tick('chaperone', 's3', { note: 'x' })],
-    'a missing key': ['trip_s3', (({ arrivedAt, ...r }) => r)(tick('chaperone', 's3'))],
+    'a missing key': ['trip_s3', (({ [KEY]: _t, ...r }) => r)(tick('chaperone', 's3'))],
     'an id that is not its own two ids': ['trip_s1', tick('chaperone', 's3')],
     'an id in the other order': ['s3_trip', tick('chaperone', 's3')],
     'a form that does not exist': ['nope_s3', tick('chaperone', 's3', { formId: 'nope' })],
     'a student that does not exist': ['trip_ghost', tick('chaperone', 'ghost')],
     'someone else\'s email': ['trip_s3', tick('chaperone', 's3', { byEmail: emailOf('director') })],
-    'a time a week ago': ['trip_s3', tick('chaperone', 's3', { arrivedAt: Date.now() - 7 * 86400000 })],
-    'a time tomorrow': ['trip_s3', tick('chaperone', 's3', { arrivedAt: Date.now() + 86400000 })],
-    'a time that is not a number': ['trip_s3', tick('chaperone', 's3', { arrivedAt: 'now' })],
+    'a time a week ago': ['trip_s3', tick('chaperone', 's3', { [KEY]: Date.now() - 7 * 86400000 })],
+    'a time tomorrow': ['trip_s3', tick('chaperone', 's3', { [KEY]: Date.now() + 86400000 })],
+    'a time that is not a number': ['trip_s3', tick('chaperone', 's3', { [KEY]: 'now' })],
+    // The other collection's time field is not this one's.
+    'the other collection\'s time field': ['trip_s3', (({ [KEY]: t, ...r }) => ({ ...r, [KEY === 'arrivedAt' ? 'markedAt' : 'arrivedAt']: t }))(tick('chaperone', 's3'))],
   };
   for (const [label, [id, data]] of Object.entries(bad)) {
     await expect(tag + `refused: ${label}`, 'deny', () => setDoc(ref('chaperone', id), data));
@@ -124,10 +132,15 @@ async function battery(tag) {
 
 // Twice: with the Google-tie switch off, and ON (#google-binding). ON is the
 // costliest evaluation; a rules expression limit shows up as a deny there.
-await battery('[switch off] ');
-for (const d of (await adminDb.collection('tripArrivals').get()).docs) await d.ref.delete();
-await adminDb.doc('serverConfig/signIn').set({ googleTieRequired: true });
-await battery('[switch on] ');
+for (const [coll, key] of [['tripArrivals', 'arrivedAt'], ['tripPickups', 'markedAt']]) {
+  COLL = coll; KEY = key;
+  await adminDb.doc('serverConfig/signIn').delete();
+  for (const d of (await adminDb.collection(COLL).get()).docs) await d.ref.delete();
+  await battery(`[${coll}, switch off] `);
+  for (const d of (await adminDb.collection(COLL).get()).docs) await d.ref.delete();
+  await adminDb.doc('serverConfig/signIn').set({ googleTieRequired: true });
+  await battery(`[${coll}, switch on] `);
+}
 
 for (const a of apps) { await terminate(getFirestore(a)).catch(() => {}); await deleteApp(a).catch(() => {}); }
 console.log(failed ? `${failed} wrong answer(s)` : 'all answers as expected');
