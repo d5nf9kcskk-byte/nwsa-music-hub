@@ -539,6 +539,23 @@ seed that `set`s rather than merges.
   Same campus split, same lessons, same receipts, same Back to normal, all
   pinned in the day-plan self-check.
 
+## Attending once is not membership (Dec 2026, #roster-membership)
+
+Director, 2026-12-15: a soloist (a chorus student) came to two Symphony
+rehearsals and was found on the Symphony roster, counted as a member of the
+Southwood trip. "Someone attending a rehearsal once does not mean that they
+are permanently part of the roster."
+
+- **Never add a student to an ensemble's roster because they came to a
+  rehearsal, soloed, sat in or subbed.** A one-off appearance is a sub-in, a
+  guest or a performer on that event (`studentIds`, "Sub in", an event-scoped
+  roster override), never a change to `ensembleIds` on the student.
+- **Add to a roster only when the director says the student is a member.**
+  Leave an unrecognised attendee off, and say so, rather than guessing.
+- **When a roll or list shows someone who is on no roster, do not "fix" it by
+  rostering them.** Report it. Removing a wrongly rostered student is a
+  roster write, so it is made in the app (#student-data).
+
 ## Ensembles vs. classes (Aug 2026)
 
 `Ensemble.kind` splits the one `ensembles` collection into performing groups
