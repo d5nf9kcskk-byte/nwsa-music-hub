@@ -5,13 +5,13 @@ import '../hub2Staff.css';
 import '../signups/signups.css';
 import { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, ChevronLeft, CheckCircle2 } from 'lucide-react';
+import { LogOut, ChevronLeft, CheckCircle2, Car } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
 import { downloadCsv } from '../attendance/attendanceCsv';
 import { StatusStrips } from '../../shared/StatusStrips';
 import { useSignupForms, useSignupResponses, useSignupAudiences, latestPerStudent } from '../hooks/useSignups';
-import { useTripArrivals } from '../hooks/useTripArrivals';
+import { useTripArrivals, useTripPickups } from '../hooks/useTripArrivals';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { useStudentsPublic } from '../../public/hooks/usePublicRoster';
 import { useCurrentDirector } from '../currentDirector';
@@ -25,9 +25,11 @@ import type { SignupForm, SignupResponse, Student } from '../types';
 /**
  * The whole app for a Chaperone sign-in (#chaperone): field-trip forms
  * (permission slips), one roster per form of who has turned it in, and an
- * "Arrived" tick per student (#trip-arrivals). The tick is the ONE write a
- * chaperone makes: a head count in /tripArrivals, never the roll, never
- * `attendance`, never the Gradebook. Otherwise read-only: firestore.rules
+ * "Arrived" tick per student (#trip-arrivals) and a "Going home with a parent"
+ * tick (#trip-pickups) for a student a parent collects instead of the bus
+ * back. The two ticks are the ONLY writes a chaperone makes: head counts in
+ * /tripArrivals and /tripPickups, never the roll, never `attendance`, never
+ * the Gradebook. Otherwise read-only: firestore.rules
  * gives the role read on signupResponses + signupAudiences + tripArrivals.
  * Names come from studentsPublic, never the staff-only students collection.
  * The signed PDFs (emergency contacts, medical notes) are what a chaperone
@@ -149,8 +151,10 @@ function TripDetail({ form, responses, target, user, onBack }: {
   const { turnedIn, waiting } = tally(form, responses, target);
   const signed = turnedIn.filter(r => r.signedPdfPath);
   const { arrived, setArrival } = useTripArrivals(form.id);
+  const { pickups, setPickup } = useTripPickups(form.id);
   const rows = rosterRows(target, turnedIn);
   const arrivedCount = rows.filter(r => arrived.has(r.id)).length;
+  const goingHome = rows.filter(r => pickups.has(r.id));
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -173,6 +177,11 @@ function TripDetail({ form, responses, target, user, onBack }: {
     try { await setArrival(studentId, on, user.email ?? ''); }
     catch { setError('That tick did not save. Check your connection and try again.'); }
   }
+  async function togglePickup(studentId: string, on: boolean) {
+    setError('');
+    try { await setPickup(studentId, on, user.email ?? ''); }
+    catch { setError('That tick did not save. Check your connection and try again.'); }
+  }
   const contacts = () => run('contacts', async () => {
     const { emergencyContactsCsv } = await import('../signups/emergencyContacts');
     downloadCsv(safeName(`${form.title} - emergency contacts.csv`),
@@ -186,8 +195,19 @@ function TripDetail({ form, responses, target, user, onBack }: {
       <h2 style={{ margin: '16px 0 4px' }}>{form.title}</h2>
       <p className="dir-field-hint">
         {turnedIn.length} of {turnedIn.length + waiting.length} turned in · {arrivedCount} of {rows.length} arrived
+        {goingHome.length > 0 && <> · {goingHome.length} going home with a parent</>}
         {form.deadline && <> · due {form.deadline}</>}
       </p>
+      {goingHome.length > 0 && (
+        <div className="dir-trip-pickups dir-card" role="note">
+          <div className="dir-trip-pickups-head">
+            <Car size={18} aria-hidden="true" />
+            <strong>Not on the bus back ({goingHome.length})</strong>
+          </div>
+          <div>{goingHome.map(r => r.name).join('; ')}</div>
+          <div className="dir-trip-meta">Going home with a parent. {rows.length - goingHome.length} ride the bus.</div>
+        </div>
+      )}
       {signed.length > 0 && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
           <button className="dir-btn dir-btn-primary dir-trip-btn" disabled={!!busy} onClick={() => void openAll()}>
@@ -205,6 +225,7 @@ function TripDetail({ form, responses, target, user, onBack }: {
         {rows.map(row => {
           const r = row.response;
           const isIn = arrived.has(row.id);
+          const goesHome = pickups.has(row.id);
           return (
             <li key={row.id} className="dir-trip-row">
               <div className="dir-trip-who">
@@ -220,12 +241,19 @@ function TripDetail({ form, responses, target, user, onBack }: {
                         {busy === r.id ? 'Opening…' : 'Open form'}
                       </button>
                     ) : <span>Form in</span>}
+                  {goesHome && <span className="dir-trip-home"><Car size={14} aria-hidden="true" /> Going home with a parent, not on the bus</span>}
                 </div>
               </div>
               {row.canArrive && (
                 <label className={`dir-trip-arrived${isIn ? ' on' : ''}`}>
                   <input type="checkbox" checked={isIn} onChange={e => void toggle(row.id, e.target.checked)} />
                   <span>Arrived</span>
+                </label>
+              )}
+              {row.canArrive && (
+                <label className={`dir-trip-arrived${goesHome ? ' on' : ''}`}>
+                  <input type="checkbox" checked={goesHome} onChange={e => void togglePickup(row.id, e.target.checked)} />
+                  <span>Parent pick-up</span>
                 </label>
               )}
             </li>

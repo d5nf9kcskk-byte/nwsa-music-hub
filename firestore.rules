@@ -783,6 +783,26 @@ service cloud.firestore {
         && request.resource.data.arrivedAt < request.time.toMillis() + 600000;
     }
 
+    // Who goes home with a parent from a field trip instead of riding the bus
+    // back (#trip-pickups). The same shape and the same people as tripArrivals,
+    // with `markedAt` for the time. A head-count note, not a record of consent:
+    // the signed special-permission form stays with the principal.
+    match /tripPickups/{docId} {
+      allow read, delete: if isChaperoneRole() || canManageSignups();
+      allow create: if (isChaperoneRole() || canManageSignups())
+        && request.resource.data.keys().hasOnly(['formId', 'studentId', 'markedAt', 'byEmail'])
+        && request.resource.data.keys().hasAll(['formId', 'studentId', 'markedAt', 'byEmail'])
+        && request.resource.data.formId is string
+        && request.resource.data.studentId is string
+        && docId == request.resource.data.formId + '_' + request.resource.data.studentId
+        && exists(/databases/$(database)/documents/signupForms/$(request.resource.data.formId))
+        && exists(/databases/$(database)/documents/students/$(request.resource.data.studentId))
+        && request.resource.data.byEmail == request.auth.token.email
+        && request.resource.data.markedAt is number
+        && request.resource.data.markedAt > request.time.toMillis() - 86400000
+        && request.resource.data.markedAt < request.time.toMillis() + 600000;
+    }
+
     // Who a sign-up BELONGS to (#signup-appointments) — the staff member whose
     // calendar its booked time slots land on. Staff-only, holding the email
     // (their sign-in address). The display NAME is on the world-readable form

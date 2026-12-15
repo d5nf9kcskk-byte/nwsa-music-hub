@@ -1201,6 +1201,18 @@ hits the rules evaluation limit and an error reads as deny.
 `scripts/trip-arrivals.emulator-check.mjs` proves it (switch off and on) in
 `rules-checks.yml`. Fixtures: `?role=chaperone`.
 
+**Going home with a parent** (#trip-pickups, Dec 15 2026, the Southwood
+concert: families who got the principal's special-permission form collect
+their child there instead of the bus back). Each row also has a "Parent
+pick-up" box, and a "Not on the bus back (N)" card at the top names who, so
+the head count on the bus matches. It is `tripPickups/{formId}_{studentId}`:
+the SAME rules as `tripArrivals` with `markedAt` in place of `arrivedAt`
+(`useTripPickups` shares `useTripMarks` with the arrivals hook). A head-count
+note, not a record of consent: the signed form stays with the principal, and
+the page marks nobody on its own. Who is marked is entered in the app, never
+in a file: this repo is public (#student-data). The emulator check asks every
+answer of both collections.
+
 ## Roles & Firestore rules — invariants (Aug 2026, PR #44)
 
 - **The `teacher` role is the Applied Teacher** (Aug 2026) — a private
