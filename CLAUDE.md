@@ -237,7 +237,18 @@ submissions came from. `src/director/firestoreCache.ts` is the ONE policy:
   on every `visibilitychange` (a frozen timer fires on wake and proves
   nothing), and a dead zone fails the probe and keeps its cache (#37).
 
-`firestoreCache.selfcheck.ts` pins all four and runs in the deploy workflow.
+- **Sign-out clears the cache at the next boot** (rule 5, Dec 2026): sign-out
+  sets `hub.cacheClearPending` only after `signOut` resolves and before the
+  clear; a refused sign-out keeps the staff mark and sets no clear mark. The
+  next boot of a device that is not a staff device deletes
+  `firestore/[DEFAULT]/<project>/main` through `indexedDB.deleteDatabase`
+  (never the SDK's `clearIndexedDbPersistence`, which waits on Firestore's
+  queue), and only when no tab holds the `hub.cacheOpen` Web Lock, which every
+  persisting tab holds for its whole life. No Web Locks, no delete; a blocked
+  delete waits on nothing; never a reload; only a confirmed delete or a staff
+  sign-in lifts the mark.
+
+`firestoreCache.selfcheck.ts` pins all five and runs in the deploy workflow.
 Session record for rule 4: `docs/session-notes-2026-10-01-ipad-nav.md`.
 Upgrading the SDK does not remove the need: no Firestore release through
 12.18 changes the latch.
@@ -3622,6 +3633,17 @@ Usage: `docs/hub-tools.md`. Rules that keep them safe:
   public. Neither tool writes pull-outs, performers, audience lists, lessons
   or anything on `students`; a day cancel that must take private lessons
   stays in the app. `delete` refuses an event with roll or a roster move on it.
+- **A change alert names its post, and every post that comes down withdraws
+  its unsent alerts** (#uncancel). `notifyQueue.announcementId` is written by
+  `announceChange` and `hub-calendar.mjs`; change the entry shape in both
+  together. `relayWithdrawal()` (changePlan.ts) is the one rule. In the app
+  the withdrawal runs inside `deleteAnnouncement`, the only place a post is
+  deleted; in the Hub tools every post delete goes through
+  `postDeleteWrites()` in `scripts/lib/hubTool.mjs`. A new way to delete a
+  post uses one of the two. Pinned in `schedule-day-plan.selfcheck.mjs`.
+- **The Hub tools' client-SDK stub must export every name `changeOps.ts` /
+  `changePlan.ts` import from `firebase/firestore`**, or the tools cannot load
+  the app. The day-plan self-check loads the app the way the tools do.
 
 ## Colors & background (Sept 2026, #look)
 
@@ -4100,6 +4122,23 @@ These change the school site and AISO alike, on purpose.
   those pages, never the device clock.
 - **A print window that is blocked says so** (`print.blocked`) on every build,
   and never prints the screen behind it.
+
+- **#office-guards and #uncancel are both orgs' now** for Edit Event, and the
+  announcement form asks "Discard changes?" too. `askToClose` lives in
+  `src/shared/overlayBack.ts`. `cancelPostId(event, posts, events)` never
+  offers a post another event also records. The post comes down only after
+  the save resolves. Pinned in `schedule-day-plan.selfcheck.mjs` and
+  `backdropClose.selfcheck.ts`.
+- **A form write that may become a Student Assistant's request never carries
+  `deleteField()`**: the request is JSON (`encodeProposalData`). Edit Event's
+  put-back-on clears the receipt with `null` there and writes no post link
+  (`shouldProposeWrites()`).
+- **Public dates and times never use the device's own locale**: no
+  `toLocaleDateString` / `toLocaleTimeString` with `undefined` or `[]`, and no
+  `toLocaleString` on a date that way, in `src/public` or `src/shared`
+  (`dateLang.selfcheck.ts` §5b; a number's `toLocaleString` is fine).
+- **The crash screen on a staff page** reads `data-dir-theme`, then the
+  stored `dir.theme`.
 
 ## Keyboard access and readable marks (Dec 2026, #keyboard-marks)
 
