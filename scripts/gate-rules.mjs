@@ -206,6 +206,29 @@ const firestoreRoles = [
         || (isStaff() && isMemberEntry(resource.data)
           && !resource.data.keys().hasAny(['googleSub', 'boundUid']));
 `, 1],
+  // 9c. a roster row that has had a player's sign-in takes another entry
+  //     from the Owner alone (Grant, 2026-12-14, asked whether only the
+  //     Owner should invite a player whose row once had a sign-in: "Owner
+  //     only"). The server marks the row (memberRows/<personnelId>,
+  //     functions/src/memberRows.ts); a staff member who is not the Owner may
+  //     add a member entry only for a row with no mark. Staff read one mark,
+  //     so Invite can say why it stops; nobody lists or writes them. AISO
+  //     only: the school has no players. Proved in
+  //     member-sign-in.emulator-proof.mjs.
+  [`        || (isStaff() && memberEntryOk());
+`, `        || (isStaff() && memberEntryOk()
+          && request.resource.data.personnelId.matches('^[^/]+$')
+          && !exists(/databases/$(database)/documents/memberRows/$(request.resource.data.personnelId)));
+`, 1],
+  [`    // ── Sign-in log (#login-history) `, `    // AISO only (#member-sign-in; added by scripts/gate-rules.mjs, 9c): a
+    // roster row that has had a player's sign-in (functions/src/memberRows.ts).
+    // The server's alone; staff read one, so Invite can say why it stops.
+    match /memberRows/{pid} {
+      allow get: if isStaff();
+      allow list, write: if false;
+    }
+
+    // ── Sign-in log (#login-history) `, 1],
   // 10. a player's own marks on their parts (#reader-markings;
   //     docs/reader-markings.md). AISO only: the school's rules refuse the
   //     path through the catch-all. Proved in markings.emulator-check.mjs.

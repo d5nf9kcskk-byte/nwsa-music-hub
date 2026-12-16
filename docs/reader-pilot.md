@@ -233,13 +233,13 @@ whose contract covers the call is served the part for their chair.
 3. There is no storage cap on marks beyond per-page limits. The billing alert
    is Grant's to set.
 4. On AISO's rules only the Owner removes or replaces a player's sign-in that
-   is in use, and a roster row takes one sign-in, by password or by Google
-   (2026-12-14). An Admin can still invite their own address to a roster row
-   that has no sign-in in use: one never set up, or one whose sign-in the
-   Owner has removed, until the player opens a new link. Through Google that
-   needs no invitation email. It leaves an extra entry on the player's card
-   and a line in Sign-in history (Owner only). Check both for a row you did
-   not expect.
+   is in use, a roster row takes one sign-in, by password or by Google
+   (2026-12-14), and a row that has ever had a sign-in takes a new
+   invitation at another address from the Owner alone (2026-12-14, "Owner
+   only"). An Admin can still invite their own address to a row that has
+   never had a sign-in. Through Google that needs no invitation email. It
+   leaves an extra entry on the player's card and a line in Sign-in history
+   (Owner only). Check both for a row you did not expect.
 5. One drawn mark cannot go on every part at once: each part is a different
    PDF. The conductor writes each part's Orchestra layer in turn, and the
    typed note on a Send is what reaches readers of that part.

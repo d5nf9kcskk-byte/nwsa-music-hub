@@ -1,0 +1,40 @@
+name: AISO mark member rows
+
+# Marks each AISO roster row that already has a player's sign-in, so only the
+# Owner can add another sign-in for it (#member-sign-in; Grant, 2026-12-14:
+# "Owner only"). The functions mark new sign-ins themselves; this is for the
+# ones set up before. Run once after the AISO functions deploy that brings
+# functions/src/memberRows.ts, and again any time: a row already marked is
+# left as it is. It never removes anything.
+#
+# The script refuses any project but aisymphony-hub, and this log is public,
+# so it prints three counts: no names, emails or ids.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aiso-mark-member-rows
+  cancel-in-progress: false
+
+jobs:
+  mark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: ${{ github.repository_owner == 'd5nf9kcskk-byte' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Mark
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.AISO_SERVICE_ACCOUNT_JSON }}
+        run: node scripts/aiso-mark-member-rows.mjs

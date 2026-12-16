@@ -66,6 +66,7 @@ import { staffFromToken } from './staffToken.ts';
 import { memberFromToken, memberLoginReceipt, playerEnded, PLAYER_ENDED } from './memberToken.ts';
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
+import { markRow, rowId } from './memberRows.ts';
 import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
 import { MAX_PART_BYTES, grantSectionWriter, noteHanded, principalRows, servePart } from './memberPart.ts';
 import {
@@ -265,6 +266,9 @@ const loadDirector = async (email: string) => (await getFirestore().doc(`directo
 // ponytail: one remembered id per warm instance, so repeat calls skip the
 // write; a cold instance tries once more and create() refuses it.
 const receipted = new Set<string>();
+// The same for the mark that the player's roster row has had a sign-in (memberRows.ts): a Google sign-in is
+// marked here, on its first page load, because bindGoogle is the school's own function.
+const marked = new Set<string>();
 async function signedInMember(idToken: string) {
   const claims = await getAuth().verifyIdToken(idToken).catch(() => null);
   const member = claims ? await memberFromToken(claims, loadDirector).catch(() => null) : null;
@@ -272,6 +276,11 @@ async function signedInMember(idToken: string) {
   if (receipt && !receipted.has(receipt.id)) {
     await getFirestore().doc(`loginEvents/${receipt.id}`).create(receipt.data).catch(() => { /* already there, or best effort */ });
     receipted.add(receipt.id);
+  }
+  const row = member ? rowId(member.director.personnelId) : null;
+  if (member && row && !marked.has(row)) {
+    const db = getFirestore();
+    await db.runTransaction(tx => markRow(db, tx, member.email, row)).then(() => marked.add(row), () => { /* best effort: the next call tries again */ });
   }
   return member;
 }

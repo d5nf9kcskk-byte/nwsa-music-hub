@@ -74,6 +74,11 @@ export async function inviteMember(io: Inviter, personnelId: string, name: strin
   // here, before an entry is written or a link sent that could never work while the old sign-in stands.
   const roles: unknown[] = Array.isArray(mine?.roles) ? mine.roles : [mine?.role ?? 'director'];
   if (!there && !roles.includes('owner')) {
+    // A row that has had a sign-in takes another entry from the Owner alone (Grant, 2026-12-14: "Owner only";
+    // the rules' create, AISO). The school's rules refuse the read, which counts as no mark: it has no players.
+    const marked = await getDoc(doc(dbRef, 'memberRows', personnelId)).then(s => s.exists(), (e: { code?: string }) => e?.code === 'permission-denied' ? false : null);
+    if (marked === null) return 'Could not check for an older sign-in for this player. Nothing was changed. Try again.';
+    if (marked) return `${name} has signed in to the Hub before. Only the Owner can invite them at another address. Nothing was changed.`;
     const row = await entriesFor(dbRef, personnelId);
     if (row === null) return 'Could not check for an older sign-in for this player. Nothing was changed. Try again.';
     const inUse = row.filter(m => m.email !== email && (m.passwordSet || m.googleSub || (m as { boundUid?: unknown }).boundUid));

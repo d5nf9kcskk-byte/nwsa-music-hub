@@ -296,19 +296,52 @@ against the real functions. What it found, and what was done:
   roster seat. `grantSectionWriter` now runs the hire-rights test too. And an
   entry already in use confirms its Google account again even on a row that
   had two sign-ins before this change; refusing it would have left it dead.
-- **Left, named.** The guard is on a sign-in in use. A roster row with no
-  sign-in in use (a player never invited, a link not yet opened, a sign-in
-  the Owner removed) can still be taken: an Admin adds an entry of their own
-  for the row and sets it up first, by a password link or, with no email sent
-  at all, by signing in with a Google account at that address. The row's marks
-  and library are still stored. It lasts as long as the row has no sign-in in
-  use. The real player is then refused on both routes, and on the Google route
-  the screen tells them a different Google account is on file. The Owner sees
-  the extra entry on the player's card and a line in Sign-in history. To shut
-  it, the server would mark a row that has ever had a sign-in and the rules
-  would let only the Owner add another entry for it. Not built: it makes every
-  later re-invitation of that player an Owner-only job, and that is Grant's
-  call.
+- **Shut, by Grant's decision (2026-12-14).** A roster row whose sign-in the
+  Owner had removed could be taken by an Admin who added an entry of their
+  own for the row and set it up first. Grant was asked whether only the Owner
+  should invite a player whose row once had a sign-in. He first answered
+  "Stay as is for now." (2026-12-14, 4:26 PM Eastern), then "Owner only"
+  (the same day, 10:58 PM). Built:
+  the server marks a row once it has had a sign-in (`memberRows/<personnelId>`,
+  `functions/src/memberRows.ts`), and AISO's rules let a staff member who is
+  not the Owner add a member entry only for a row with no mark
+  (`scripts/gate-rules.mjs`, 9c). Invite says so before writing anything:
+  "<name> has signed in to the Hub before. Only the Owner can invite them at
+  another address. Nothing was changed." "Invite again" at the address
+  already on file still works for an Admin.
+  - The password step marks the row in its own transaction. A Google sign-in
+    is marked on the player's first call to the member functions (their first
+    page load), because `bindGoogle` is the school's own function and its
+    bundle stays unchanged.
+  - At a row's first mark, the row's other member entries that are not in use
+    are deleted: they were made before anyone signed in on the row, and one
+    left standing could be set up the day the player's sign-in is removed.
+    Later marks delete nothing; by then only the Owner adds entries there.
+  - Rows set up before this were marked once by the workflow "AISO mark
+    member rows" (`scripts/aiso-mark-member-rows.mjs`): every row with a
+    sign-in in use, and every roster id that shows one was used once (a
+    record of parts handed, marks or a library of the player's own), even
+    when the roster row itself is already deleted. It
+    deletes nothing. It prints how many rows it marked, how many have two
+    sign-ins in use, and how many have an invitation nobody used beside a
+    sign-in in use; the Owner sees which on the player's card.
+  - A mark holds nothing and is never removed, not even with the roster row:
+    a roster id can be made again, and the player's marks and library outlive
+    the row by up to 400 days.
+  - Left, named: if the Owner invites a player at a new address while the
+    player's old, never-used invitation is being set up in the same seconds,
+    the row's first mark can delete the Owner's new entry. Nothing leaks; the
+    Owner invites again.
+  - Left, named: between the Google step and the player's first page load
+    (normally seconds) the row has no mark. If the Owner removes that sign-in
+    inside the window, the row stays unmarked. Shutting it would need a new
+    Firestore trigger function on AISO; not built.
+- **Left, named.** A row that has never had a sign-in (a player never invited,
+  or a first link not yet opened) can still be taken by an Admin who adds an
+  entry of their own and sets it up first, by a password link or, with no
+  email, through Google. The real player is then refused, and the row is
+  marked, so only the Owner can put it right. The Owner sees the extra entry
+  on the player's card and a line in Sign-in history.
 - **Left, named.** A principal's section is matched by the words in a part's
   label. A piccolo book is not a "Flute" book, so a principal flute does not
   write it unless it is their own; a section named for a family ("Low Brass")

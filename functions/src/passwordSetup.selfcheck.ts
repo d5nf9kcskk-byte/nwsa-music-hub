@@ -37,6 +37,7 @@ import { partLockKey, replacePart, sha256Hex } from './partReplace.ts';
 import { addPart } from './partAdd.ts';
 import type { EntryLock } from './entryLock.ts';
 import { DAILY_CAP, MAIL_LINE } from './memberMail.ts';
+import { rowId } from './memberRows.ts';
 import { MIN_PASSWORD_LENGTH, PRIVACY_PATH, inAppBrowser, privacyLink, readSetupLink, setupLink } from '../../src/shared/passwordSetupLink.ts';
 
 let failures = 0;
@@ -701,10 +702,27 @@ for (const [label, existing] of [
   const store = noComments(readFileSync(resolve(here, 'passwordSetupStore.ts'), 'utf8'));
   check(/return isMemberEntry\(d\) \? d : undefined;/.test(store), 'the store hands the password steps member entries only: staff keep Google');
   check(/lock: entryLock\(db\),/.test(store), 'the store takes the same per-person claim the Google step takes');
+  // The mark that a roster row has had a sign-in (memberRows.ts; Grant, 2026-12-14: "Owner only"): written in the
+  // password step's own transaction, and on a player's member calls, which a Google sign-in reaches first.
+  check(/if \(await rowTaken\(db, tx, email, me\.get\('personnelId'\)\)\) return false;\s*if \(isMemberEntry\(me\.data\(\)\)\) await markRow\(db, tx, email, me\.get\('personnelId'\)\);\s*tx\.update\(ref, \{ boundUid: uid, boundAt: now, passwordSet: true \}\);/.test(store),
+    'the password step marks the row in the same transaction that binds the sign-in');
+  {
+    const entry = noComments(readFileSync(resolve(here, 'personnelIndex.ts'), 'utf8'));
+    const fn = entry.slice(entry.indexOf('async function signedInMember('), entry.indexOf('const ended = '));
+    check(/const row = member \? rowId\(member\.director\.personnelId\) : null;/.test(fn) && /db\.runTransaction\(tx => markRow\(db, tx, member\.email, row\)\)\.then\(\(\) => marked\.add\(row\), /.test(fn) && fn.indexOf('rowId(') > fn.indexOf('memberFromToken('),
+      'every honoured member call marks the row, after the sign-in is checked');
+    const rules = readFileSync(resolve(here, '../../firestore.aiso.rules'), 'utf8');
+    check(rules.includes("&& !exists(/databases/$(database)/documents/memberRows/$(request.resource.data.personnelId)));")
+      && /match \/memberRows\/\{pid\} \{\s*allow get: if isStaff\(\);\s*allow list, write: if false;\s*\}/.test(rules)
+      && !readFileSync(resolve(here, '../../firestore.rules'), 'utf8').includes('memberRows'),
+      'AISO\'s rules: a staff member who is not the Owner adds no entry for a marked row; the school\'s rules have no such row');
+    check(rowId('p1') === 'p1' && rowId('Ab-9_x') === 'Ab-9_x' && [undefined, '', 'a/b', '.', '..', '__x__', 7, 'x'.repeat(701)].every(v => rowId(v) === null),
+      'a roster id is marked only when it can be a document id');
+  }
   check(/tx\.update\(ref, \{ boundUid: uid, boundAt: now, passwordSet: true \}\)/.test(store) && /if \(!me\.exists\) return false;/.test(store) && !/directors\/\$\{email\}`\)\.set\(/.test(store), 'the record is written with update(), so it can never put anyone on the list');
   // One sign-in a roster row (security review, 2026-12-14; proved in scripts/member-sign-in.emulator-proof.mjs).
   check(/where\('personnelId', '==', personnelId\)\);\s*return row\.docs\.some\(d => d\.id !== email && isMemberEntry\(d\.data\(\)\) && typeof d\.get\('boundUid'\) === 'string' && !!d\.get\('boundUid'\)\);/.test(store)
-    && /if \(await rowTaken\(db, tx, email, me\.get\('personnelId'\)\)\) return false;\s*tx\.update\(ref, \{ boundUid: uid/.test(store)
+    && /if \(await rowTaken\(db, tx, email, me\.get\('personnelId'\)\)\) return false;\s*if \(isMemberEntry\(me\.data\(\)\)\) await markRow\(db, tx, email, me\.get\('personnelId'\)\);\s*tx\.update\(ref, \{ boundUid: uid/.test(store)
     && /tx\.set\(db\.doc\(`loginEvents\/member_\$\{uid\}_set_\$\{now\}`\)/.test(store),
     'a roster row that has a bound sign-in takes no second one, and a password set leaves its receipt');
   const take = squash(store.slice(store.indexOf('async takeToken('), store.indexOf('async sendMail(')));
@@ -795,6 +813,11 @@ for (const [label, existing] of [
     const early = inv.indexOf("if (!there && !roles.includes('owner'))");
     check(early > 0 && early < inv.indexOf('setDoc(') && early < send && /Only the Owner can replace a sign-in that is in use\. Nothing was changed\./.test(inv),
       'someone who is not the Owner is stopped before the invitation when the row has a sign-in in use');
+    // A row that has had a sign-in takes another entry from the Owner alone (Grant, 2026-12-14: "Owner only").
+    const marked = inv.indexOf("getDoc(doc(dbRef, 'memberRows', personnelId))");
+    check(marked > early && marked < inv.indexOf('setDoc(') && marked < send
+      && /Only the Owner can invite them at another address\. Nothing was changed\./.test(inv),
+      'and stopped, too, when the row has ever had a sign-in');
     check(/if \(!there\) \{ const saved = await io\.track\('Invitation', \(\) => setDoc\(/.test(inv) && (inv.match(/setDoc\(/g) ?? []).length === 1
       && /if \(there && there\.personnelId !== personnelId\) \{/.test(inv),
       'Invite again after a refusal finds its own entry on the same row: no second entry, no "already another player\'s"');
