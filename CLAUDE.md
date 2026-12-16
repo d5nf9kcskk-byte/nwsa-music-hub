@@ -2010,7 +2010,10 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     Grant, 2026-12-14: "Owner only"). The password step marks it in its
     transaction; a Google sign-in is marked on the first member-function call
     (`signedInMember` in `personnelIndex.ts`), never in `bindGoogle`, which is
-    the school's own. `scripts/aiso-mark-member-rows.mjs` marks old rows.
+    the school's own. A row's FIRST mark deletes its other unused member
+    entries (`markRow`). Marks are never deleted, not even with the roster
+    row (a roster id can be made again). `scripts/aiso-mark-member-rows.mjs`
+    marks old rows and deletes nothing.
   - The personnel manifest's `start_url` is `/director` (`id` and `scope` stay
     `/`), so the Home Screen icon opens the player's own page. Personnel
     `connect-src` carries `https://www.google.com/recaptcha/` (App Check);

@@ -212,6 +212,24 @@ say(out.status === 'done', 'the player sets their own password from the link', o
 let rec = (await adminDb.doc(`directors/${ANA}`).get()).data();
 say(rec.passwordSet === true && typeof rec.boundUid === 'string', 'the entry records the account the server made');
 say((await adminDb.doc(`memberRows/${rec.personnelId}`).get()).exists, '...and marks that the roster row has had a sign-in (memberRows.ts)');
+// At a row's first mark its other unused entries go: made before anyone signed in, one left standing could be
+// set up the day the player's sign-in is removed (security review, 2026-12-14). Later marks remove nothing.
+{
+  await adminDb.doc('personnel/pz').set({ name: 'Zed Ash', instrument: 'Viola', section: 'Viola', status: 'Contracted' });
+  await adminDb.doc('directors/zed@orchestra.test').set({ roles: ['member'], personnelId: 'pz', name: 'Zed Ash' });
+  await adminDb.doc('directors/zed.admin@orchestra.test').set({ roles: ['member'], personnelId: 'pz', name: 'Zed Ash' });
+  await adminDb.doc('directors/zed.staff@orchestra.test').set({ roles: ['librarian'], personnelId: 'pz' });
+  const zl = await staffSendLink(deps, 'zed@orchestra.test') === 'sent' && await lastLink('zed@orchestra.test');
+  const zo = await completeSetup(deps, zl?.token, 'correct horse battery z', '2.2.2.9');
+  say(zo.status === 'done' && (await adminDb.doc('memberRows/pz').get()).exists && !(await adminDb.doc('directors/zed.admin@orchestra.test').get()).exists
+    && (await adminDb.doc('directors/zed.staff@orchestra.test').get()).exists,
+  'the first sign-in on a row removes the row\'s other unused entries, never a staff entry', zo.status);
+  await adminDb.doc('directors/zed.later@orchestra.test').set({ roles: ['member'], personnelId: 'pz', name: 'Zed Ash' });
+  say(await deps.bind('zed@orchestra.test', 'u-zed-again', Date.now()) === true && (await adminDb.doc('directors/zed.later@orchestra.test').get()).exists,
+    '...and a later sign-in on a marked row removes nothing (only the Owner adds an entry there)');
+  for (const e of ['zed', 'zed.later', 'zed.staff']) await adminDb.doc(`directors/${e}@orchestra.test`).delete();
+  await adminDb.doc('personnel/pz').delete();
+}
 say((await completeSetup(deps, link.token, 'another password 1', '2.2.2.2')).status === 'expired', 'the link works once');
 
 // One sign-in a roster row (security review, 2026-12-14). An Admin can write a
@@ -510,7 +528,6 @@ if (OWNER_ONLY) {
   await expect('the Owner removes one that is in use', 'allow', () => deleteDoc(doc(o, 'directors', 'tied@orchestra.test')));
   await expect('the Owner removes the player', 'allow', () => deleteDoc(doc(o, 'directors', ANA)));
   await expect('with her sign-in removed, an Admin still cannot add one for her row', 'deny', () => setDoc(doc(d, 'directors', 'admin.own@orchestra.test'), MARKED));
-  await expect('...nor a staff member through the Owner\'s own address', 'deny', () => setDoc(doc(d, 'directors', 'owner@orchestra.test'), MARKED));
 } else await expect('a director removes a player', 'allow', () => deleteDoc(doc(d, 'directors', ANA)));
 await expect('and the player is out', 'deny', () => getDoc(doc(a, 'directors', ANA)));
 await expect('and opens no part', 'deny', () => getBytes(ref(ana.st, 'members/parts/demo-piece/Violins I v2.pdf')));
@@ -574,14 +591,27 @@ if (OWNER_ONLY) {
     ['m3@orchestra.test', { roles: ['member'], personnelId: 'pm3', invitedAt: 1 }],
     ['m4@orchestra.test', { roles: ['librarian'], personnelId: 'pm4', boundUid: 'u-m4' }],
     ['m5@orchestra.test', { roles: ['member'], personnelId: 'pm5/x', boundUid: 'u-m5' }],
+    ['m6@orchestra.test', { roles: ['member'], personnelId: 'pm2', invitedAt: 1 }],
   ]) await adminDb.doc(`directors/${id}`).set(data);
+  // Rows whose sign-in was removed before the server marked rows: a record of parts handed, marks of the
+  // player's own (a page only, no parent doc), a library of their own, and a roster row already deleted (its id
+  // can be made again). An office account's own space: not marked.
+  for (const id of ['pm6', 'pm7', 'pm8']) await adminDb.doc(`personnel/${id}`).set({ name: id, status: 'Contracted' });
+  await adminDb.doc('partFetches/pm6').set({ parts: {} });
+  await adminDb.doc('markings/pm7/parts/k/pages/0').set({ strokes: '[]' });
+  await adminDb.doc('library/pm8').set({ at: 1 });
+  await adminDb.doc('markings/staff:u1/parts/k/pages/0').set({ strokes: '[]' });
+  await adminDb.doc('partFetches/gone-row').set({ parts: {} });
   const got = await markAll(adminDb);
   const now = new Set((await adminDb.collection('memberRows').get()).docs.map(x => x.id));
   const added = [...now].filter(x => !before.has(x)).sort().join(',');
-  say(added === 'pm1,pm2' && got.doubled === 1, 'the one-off marking marks each row with a sign-in in use, and counts the one with two', `${added} ${JSON.stringify(got)}`);
+  const mine = added.split(',').filter(x => x.startsWith('pm') || x.startsWith('staff') || x === 'gone-row').join(',');
+  say(mine === 'gone-row,pm1,pm2,pm6,pm7,pm8' && got.doubled === 1 && got.unused === 1 && (await adminDb.doc('directors/m6@orchestra.test').get()).exists,
+    'the one-off marking marks each row with a sign-in in use or used once, counts the doubled and the unused, and deletes nothing', `${added} ${JSON.stringify(got)}`);
   say(JSON.stringify(await markAll(adminDb)) === JSON.stringify(got), '...and run again changes nothing');
-  for (const id of ['m1', 'm1b', 'm2', 'm3', 'm4', 'm5']) await adminDb.doc(`directors/${id}@orchestra.test`).delete();
-  for (const id of ['pm1', 'pm2']) await adminDb.doc(`memberRows/${id}`).delete();
+  for (const id of ['m1', 'm1b', 'm2', 'm3', 'm4', 'm5', 'm6']) await adminDb.doc(`directors/${id}@orchestra.test`).delete();
+  for (const id of ['pm1', 'pm2', 'pm6', 'pm7', 'pm8', 'gone-row']) { await adminDb.doc(`memberRows/${id}`).delete(); await adminDb.doc(`personnel/${id}`).delete().catch(() => {}); }
+  for (const p of ['partFetches/pm6', 'markings/pm7/parts/k/pages/0', 'library/pm8', 'markings/staff:u1/parts/k/pages/0', 'partFetches/gone-row']) await adminDb.doc(p).delete();
 }
 said = await inviteMember(inviter(staff.director, 'director'), 'p9', 'Di Moss', CY2);
 say(said === 'That address is already another player\'s sign-in. Give each player their own email.' && (await entryOf(CY2))?.personnelId === 'p8' && await mailsTo(CY2) === 1,

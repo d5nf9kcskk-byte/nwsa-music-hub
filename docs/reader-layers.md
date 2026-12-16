@@ -312,13 +312,30 @@ against the real functions. What it found, and what was done:
   - The password step marks the row in its own transaction. A Google sign-in
     is marked on the player's first call to the member functions (their first
     page load), because `bindGoogle` is the school's own function and its
-    bundle stays unchanged. Between the Google step and that call the row has
-    no mark; the rule of one sign-in a row still holds then.
+    bundle stays unchanged.
+  - At a row's first mark, the row's other member entries that are not in use
+    are deleted: they were made before anyone signed in on the row, and one
+    left standing could be set up the day the player's sign-in is removed.
+    Later marks delete nothing; by then only the Owner adds entries there.
   - Rows set up before this were marked once by the workflow "AISO mark
-    member rows" (`scripts/aiso-mark-member-rows.mjs`), which prints how many
-    rows it marked and how many have two sign-ins in use.
-  - The mark holds nothing and goes with the roster row
-    (`scripts/aiso-after-concert.mjs`).
+    member rows" (`scripts/aiso-mark-member-rows.mjs`): every row with a
+    sign-in in use, and every roster id that shows one was used once (a
+    record of parts handed, marks or a library of the player's own), even
+    when the roster row itself is already deleted. It
+    deletes nothing. It prints how many rows it marked, how many have two
+    sign-ins in use, and how many have an invitation nobody used beside a
+    sign-in in use; the Owner sees which on the player's card.
+  - A mark holds nothing and is never removed, not even with the roster row:
+    a roster id can be made again, and the player's marks and library outlive
+    the row by up to 400 days.
+  - Left, named: if the Owner invites a player at a new address while the
+    player's old, never-used invitation is being set up in the same seconds,
+    the row's first mark can delete the Owner's new entry. Nothing leaks; the
+    Owner invites again.
+  - Left, named: between the Google step and the player's first page load
+    (normally seconds) the row has no mark. If the Owner removes that sign-in
+    inside the window, the row stays unmarked. Shutting it would need a new
+    Firestore trigger function on AISO; not built.
 - **Left, named.** A row that has never had a sign-in (a player never invited,
   or a first link not yet opened) can still be taken by an Admin who adds an
   entry of their own and sets it up first, by a password link or, with no

@@ -8,7 +8,7 @@ name: AISO mark member rows
 # left as it is. It never removes anything.
 #
 # The script refuses any project but aisymphony-hub, and this log is public,
-# so it prints two counts: no names, emails or ids.
+# so it prints three counts: no names, emails or ids.
 on:
   workflow_dispatch:
 

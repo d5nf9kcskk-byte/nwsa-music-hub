@@ -59,8 +59,7 @@
  *       library last changed more than KEEP_MARKS_DAYS ago. Staff libraries
  *       are never touched (#reader-library, docs/reader-library.md)
  *     - the record of which parts a player's device fetched
- *       (partFetches/<player>), and the mark that their row has had a
- *       sign-in (memberRows/<player>), with the roster row
+ *       (partFetches/<player>), with the roster row
  *     - the sign-in history (loginEvents, activityLog) of every player whose
  *       sign-in is gone: a player record (role member) whose email is on no
  *       player entry the run keeps
@@ -163,7 +162,6 @@ export const DELETE_LABELS = {
   markings: 'Marks on parts, and settings for them, of players off the roster who last wrote one over 400 days ago',
   library: 'Library pieces, setlists and offers of players off the roster whose library last changed over 400 days ago',
   partFetches: 'Records of parts fetched, of players no longer on the roster',
-  memberRows: 'Marks that a roster row has had a sign-in, of players no longer on the roster',
   personnelContacts: 'Contact details of Inactive players removed from the roster',
   personnel: 'Inactive players removed from the roster',
   signInLocks: 'Leftover sign-in claims older than a day',
@@ -338,8 +336,6 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
       library,
       // Which parts their device fetched: nothing to keep once the row goes.
       partFetches: d.partFetches.filter(f => gone.has(f.id) || !onRoster.has(f.id)),
-      // The mark that the row has had a sign-in (#member-sign-in): the same.
-      memberRows: (d.memberRows ?? []).filter(f => gone.has(f.id) || !onRoster.has(f.id)),
       signInLocks: d.signInLocks.filter(leftover),
       // A lead of synced page turns that its device never took away (#reader-longtail).
       turnLeads: (d.turnLeads ?? []).filter(leftover),
@@ -408,7 +404,7 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
     // The records first: a run that stops later still finds the payments and contracts they went with.
     const order = ['paymentLog', 'payments', 'contracts', 'serviceAttendance', 'concertPersonnel', 'messages', 'threads',
       'memberRequests', 'mailQueueRows', 'memberMailQueue', 'mail', 'parentMessages', 'passwordSetup', 'loginEvents', 'activityLog',
-      'pushSubscriptions', 'directors', 'markings', 'library', 'partFetches', 'memberRows', 'personnelContacts', 'personnel'];
+      'pushSubscriptions', 'directors', 'markings', 'library', 'partFetches', 'personnelContacts', 'personnel'];
     for (const k of order) {
       // Before anything about the removed players' sign-ins goes: their links, history, alerts and entries.
       if (k === 'passwordSetup' && plan.accounts.length) {
@@ -490,8 +486,6 @@ export async function readAll(db) {
   }
   // Which parts a player's device fetched (#reader-layers): one doc a player, names only.
   d.partFetches = (await db.collection('partFetches').select().get()).docs.map(s => ({ id: s.id, _ref: s.ref, _t: s.updateTime }));
-  // The marks that a roster row has had a sign-in (#member-sign-in): empty docs, names only.
-  d.memberRows = (await db.collection('memberRows').select().get()).docs.map(s => ({ id: s.id, _ref: s.ref, _t: s.updateTime }));
   // Leads of synced page turns (#reader-longtail), a posted part's and a library file's, names only.
   d.turnLeads = [...(await db.collectionGroup('leads').select().get()).docs, ...(await db.collectionGroup('turns').select().get()).docs]
     .filter(s => /^(turns\/[^/]+\/leads|library\/[^/]+\/turns)\/[^/]+$/.test(s.ref.path))
@@ -580,7 +574,6 @@ async function selfcheck() {
       { id: 'k2', pid: 'p2' }, { id: 'k1', pid: 'p1' }, { id: 'k0', pid: 'deleted-in-the-app', _t: NOW - 800 * DAY },
       { id: 'k7a', pid: 'left-in-spring', _t: NOW - 800 * DAY }, { id: 'k7b', pid: 'left-in-spring', _t: NOW - 5 }, { id: 'k8', pid: 'no-time' }],
     partFetches: [{ id: 'p3' }, { id: 'p6' }, { id: 'p1' }, { id: 'deleted-in-the-app' }],
-    memberRows: [{ id: 'p3' }, { id: 'p1' }, { id: 'deleted-in-the-app' }],
     // A player's own library: pieces (their files in Storage), a setlist, the owner's doc.
     library: [{ id: 'f3', pid: 'p3', kind: 'files', _t: NOW - 800 * DAY }, { id: 's3', pid: 'p3', kind: 'setlists', _t: NOW - 900 * DAY }, { id: 'p3', pid: 'p3', kind: 'owner', _t: NOW - 800 * DAY },
       { id: 'f6', pid: 'p6', kind: 'files', _t: NOW - 800 * DAY }, { id: 'f1', pid: 'p1', kind: 'files', _t: NOW - 800 * DAY },
@@ -773,9 +766,6 @@ async function selfcheck() {
   // The record of parts fetched goes with the roster row, at once.
   assert.equal(ids(p.del.partFetches), 'deleted-in-the-app,p3');
   assert.ok(db.log.indexOf('delete partFetches/p3') > 0 && db.log.indexOf('delete partFetches/p3') < db.log.indexOf('delete personnel/p3'));
-  // ...and so does the mark that the row has had a sign-in; a row still on the roster keeps it.
-  assert.equal(ids(p.del.memberRows), 'deleted-in-the-app,p3');
-  assert.ok(db.log.indexOf('delete memberRows/p3') > 0 && db.log.indexOf('delete memberRows/p3') < db.log.indexOf('delete personnel/p3'));
   assert.ok(db.log.indexOf('delete markings/k3') > 0 && db.log.indexOf('delete markings/k3') < db.log.indexOf('delete personnel/p3'), 'marks go before the roster row');
   // A payment's records go with its contract: pay1's, and a deleted payment's on c1; c11's stays.
   // A record whose contract is already gone (cGone) goes on any run, unless a

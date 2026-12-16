@@ -66,7 +66,7 @@ import { staffFromToken } from './staffToken.ts';
 import { memberFromToken, memberLoginReceipt, playerEnded, PLAYER_ENDED } from './memberToken.ts';
 import { callerAddress, completeSetup, requestSetup, staffSendLink, type RequestOutcome } from './passwordSetup.ts';
 import { passwordSetupStore } from './passwordSetupStore.ts';
-import { rowId, rowRef } from './memberRows.ts';
+import { markRow, rowId } from './memberRows.ts';
 import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared/memberView.ts';
 import { MAX_PART_BYTES, grantSectionWriter, noteHanded, principalRows, servePart } from './memberPart.ts';
 import {
@@ -278,9 +278,9 @@ async function signedInMember(idToken: string) {
     receipted.add(receipt.id);
   }
   const row = member ? rowId(member.director.personnelId) : null;
-  if (row && !marked.has(row)) {
-    await rowRef(getFirestore(), row).set({}, { merge: true }).catch(() => { /* best effort: the next call tries again */ });
-    marked.add(row);
+  if (member && row && !marked.has(row)) {
+    const db = getFirestore();
+    await db.runTransaction(tx => markRow(db, tx, member.email, row)).then(() => marked.add(row), () => { /* best effort: the next call tries again */ });
   }
   return member;
 }

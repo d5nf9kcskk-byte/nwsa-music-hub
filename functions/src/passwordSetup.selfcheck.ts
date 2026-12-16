@@ -704,12 +704,12 @@ for (const [label, existing] of [
   check(/lock: entryLock\(db\),/.test(store), 'the store takes the same per-person claim the Google step takes');
   // The mark that a roster row has had a sign-in (memberRows.ts; Grant, 2026-12-14: "Owner only"): written in the
   // password step's own transaction, and on a player's member calls, which a Google sign-in reaches first.
-  check(/tx\.update\(ref, \{ boundUid: uid, boundAt: now, passwordSet: true \}\);\s*(?:\/\/[^\n]*\n\s*)?const row = rowId\(me\.get\('personnelId'\)\);\s*if \(row\) tx\.set\(rowRef\(db, row\), \{\}, \{ merge: true \}\);/.test(store),
+  check(/if \(await rowTaken\(db, tx, email, me\.get\('personnelId'\)\)\) return false;\s*if \(isMemberEntry\(me\.data\(\)\)\) await markRow\(db, tx, email, me\.get\('personnelId'\)\);\s*tx\.update\(ref, \{ boundUid: uid, boundAt: now, passwordSet: true \}\);/.test(store),
     'the password step marks the row in the same transaction that binds the sign-in');
   {
     const entry = noComments(readFileSync(resolve(here, 'personnelIndex.ts'), 'utf8'));
     const fn = entry.slice(entry.indexOf('async function signedInMember('), entry.indexOf('const ended = '));
-    check(/const row = member \? rowId\(member\.director\.personnelId\) : null;/.test(fn) && /rowRef\(getFirestore\(\), row\)\.set\(\{\}, \{ merge: true \}\)/.test(fn) && fn.indexOf('rowId(') > fn.indexOf('memberFromToken('),
+    check(/const row = member \? rowId\(member\.director\.personnelId\) : null;/.test(fn) && /db\.runTransaction\(tx => markRow\(db, tx, member\.email, row\)\)\.then\(\(\) => marked\.add\(row\), /.test(fn) && fn.indexOf('rowId(') > fn.indexOf('memberFromToken('),
       'every honoured member call marks the row, after the sign-in is checked');
     const rules = readFileSync(resolve(here, '../../firestore.aiso.rules'), 'utf8');
     check(rules.includes("&& !exists(/databases/$(database)/documents/memberRows/$(request.resource.data.personnelId)));")
@@ -722,7 +722,7 @@ for (const [label, existing] of [
   check(/tx\.update\(ref, \{ boundUid: uid, boundAt: now, passwordSet: true \}\)/.test(store) && /if \(!me\.exists\) return false;/.test(store) && !/directors\/\$\{email\}`\)\.set\(/.test(store), 'the record is written with update(), so it can never put anyone on the list');
   // One sign-in a roster row (security review, 2026-12-14; proved in scripts/member-sign-in.emulator-proof.mjs).
   check(/where\('personnelId', '==', personnelId\)\);\s*return row\.docs\.some\(d => d\.id !== email && isMemberEntry\(d\.data\(\)\) && typeof d\.get\('boundUid'\) === 'string' && !!d\.get\('boundUid'\)\);/.test(store)
-    && /if \(await rowTaken\(db, tx, email, me\.get\('personnelId'\)\)\) return false;\s*tx\.update\(ref, \{ boundUid: uid/.test(store)
+    && /if \(await rowTaken\(db, tx, email, me\.get\('personnelId'\)\)\) return false;\s*if \(isMemberEntry\(me\.data\(\)\)\) await markRow\(db, tx, email, me\.get\('personnelId'\)\);\s*tx\.update\(ref, \{ boundUid: uid/.test(store)
     && /tx\.set\(db\.doc\(`loginEvents\/member_\$\{uid\}_set_\$\{now\}`\)/.test(store),
     'a roster row that has a bound sign-in takes no second one, and a password set leaves its receipt');
   const take = squash(store.slice(store.indexOf('async takeToken('), store.indexOf('async sendMail(')));
