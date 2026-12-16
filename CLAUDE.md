@@ -2004,6 +2004,13 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     is Sent (a Draft player would open an empty page).
   - `firestore.rules` `directorEditAllowed()`: an update never turns a staff
     entry into a member entry. Only the Owner's delete + create can, on purpose.
+  - AISO only: a roster row that has ever had a sign-in is marked
+    (`memberRows/<personnelId>`, `functions/src/memberRows.ts`), and then only
+    the Owner adds another member entry for it (`scripts/gate-rules.mjs` 9c;
+    Grant, 2026-12-14: "Owner only"). The password step marks it in its
+    transaction; a Google sign-in is marked on the first member-function call
+    (`signedInMember` in `personnelIndex.ts`), never in `bindGoogle`, which is
+    the school's own. `scripts/aiso-mark-member-rows.mjs` marks old rows.
   - The personnel manifest's `start_url` is `/director` (`id` and `scope` stay
     `/`), so the Home Screen icon opens the player's own page. Personnel
     `connect-src` carries `https://www.google.com/recaptcha/` (App Check);

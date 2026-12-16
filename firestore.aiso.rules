@@ -2179,13 +2179,23 @@ service cloud.firestore {
       // no create may carry it and every update goes through the guard.
       allow create: if (isOwner()
         && !request.resource.data.keys().hasAny(['googleSub', 'boundUid', 'boundAt', 'passwordSet']))
-        || (isStaff() && memberEntryOk());
+        || (isStaff() && memberEntryOk()
+          && request.resource.data.personnelId.matches('^[^/]+$')
+          && !exists(/databases/$(database)/documents/memberRows/$(request.resource.data.personnelId)));
       allow update: if directorEditAllowed(email) && bindingGuard(email);
       // The Owner may remove any OTHER director, but never their own
       // account — the app can never end up ownerless.
       allow delete: if (isOwner() && request.auth.token.email != email)
         || (isStaff() && isMemberEntry(resource.data)
           && !resource.data.keys().hasAny(['googleSub', 'boundUid']));
+    }
+
+    // AISO only (#member-sign-in; added by scripts/gate-rules.mjs, 9c): a
+    // roster row that has had a player's sign-in (functions/src/memberRows.ts).
+    // The server's alone; staff read one, so Invite can say why it stops.
+    match /memberRows/{pid} {
+      allow get: if isStaff();
+      allow list, write: if false;
     }
 
     // ── Sign-in log (#login-history) ────────────────────

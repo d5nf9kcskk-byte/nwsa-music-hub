@@ -18,6 +18,7 @@ import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { isInvite, mailRoom, newToken, type SetupAuth, type SetupDeps } from './passwordSetup.ts';
 import { entryLock } from './entryLock.ts';
 import { isMemberEntry } from './memberToken.ts';
+import { rowId, rowRef } from './memberRows.ts';
 import { MAIL_LINE, MAIL_TTL_MS, capDay, withinCap } from './memberMail.ts';
 
 // ponytail: a link that is never opened, and every counter, stays in the
@@ -68,6 +69,9 @@ export function passwordSetupStore(
         if (!me.exists) return false;
         if (await rowTaken(db, tx, email, me.get('personnelId'))) return false;
         tx.update(ref, { boundUid: uid, boundAt: now, passwordSet: true });
+        // The row has had a sign-in: from here only the Owner adds another entry for it (memberRows.ts).
+        const row = rowId(me.get('personnelId'));
+        if (row) tx.set(rowRef(db, row), {}, { merge: true });
         const name: unknown = me.get('name');
         tx.set(db.doc(`loginEvents/member_${uid}_set_${now}`), { email, ...(typeof name === 'string' && name.trim() ? { name: name.trim().slice(0, 120) } : {}), role: 'member', at: now });
         return true;
