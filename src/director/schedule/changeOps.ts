@@ -7,9 +7,10 @@
  * These helpers are the one path both screens call, so the guarantees follow
  * the change, not the door.
  */
-import { collection, addDoc } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, runTransaction, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { addDays } from '../utils';
+import { relayWithdrawal } from './changePlan';
 import type { CalendarEvent, Announcement } from '../types';
 
 export interface AnnouncementApi {
@@ -19,14 +20,41 @@ export interface AnnouncementApi {
   deleteAnnouncement: (id: string) => Promise<void>;
 }
 
-/** Enqueue the Teams/email relay entry (best-effort — never blocks a save). */
-async function queueRelay(title: string, ensembleIds: string[]) {
+/** Enqueue the Teams/email relay entry (best-effort — never blocks a save).
+ *  The entry names the post it announces (`announcementId`), so taking the
+ *  post down can withdraw an alert that has not gone out (withdrawRelays). */
+async function queueRelay(title: string, ensembleIds: string[], announcementId: string | undefined) {
   if (!db) return;
   try {
     await addDoc(collection(db, 'notifyQueue'), {
       kind: 'urgent-announcement', title, ensembleIds, createdAt: Date.now(), processedAt: null,
+      ...(announcementId ? { announcementId } : {}),
     });
   } catch { /* relay is best-effort */ }
+}
+
+/**
+ * The post is down (#uncancel): every alert about it that the relay has not
+ * sent yet is withdrawn, so a call put back on (or Back to normal) does not
+ * still go out to families as cancelled. `relayWithdrawal` decides, read and
+ * written in one transaction, so an entry the relay sent in between is left
+ * exactly as the relay left it. Called by `deleteAnnouncement` after every
+ * delete, so every way a post comes down goes through here. Best-effort,
+ * like the relay itself.
+ */
+export async function withdrawRelays(announcementId: string) {
+  const fs = db;
+  if (!fs) return;
+  try {
+    const queued = await getDocs(query(collection(fs, 'notifyQueue'), where('announcementId', '==', announcementId)));
+    for (const entry of queued.docs) {
+      if (!relayWithdrawal(entry.data(), Date.now())) continue;
+      await runTransaction(fs, async t => {
+        const patch = relayWithdrawal((await t.get(entry.ref)).data(), Date.now());
+        if (patch) t.update(entry.ref, patch);
+      });
+    }
+  } catch { /* the alert may still go out; the post is down either way */ }
 }
 
 /**
@@ -96,7 +124,7 @@ export async function announceChange(
       eventId: evts[0].id,
     });
   }
-  await queueRelay(title, ensembleIds);
+  await queueRelay(title, ensembleIds, annId);
   for (const d of dupes) await api.deleteAnnouncement(d.id);
   return annId;
 }

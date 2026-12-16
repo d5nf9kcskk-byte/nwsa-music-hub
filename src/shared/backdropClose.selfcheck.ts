@@ -50,4 +50,42 @@ assert(closed === 1, 'a stale press is overwritten by the next one');
 h.onClick({ target: BACKDROP, currentTarget: BACKDROP } as never);
 assert(closed === 1, 'a click with no press before it must not close');
 
+// "Discard changes?" (#office-guards, the school's forms since Dec 2026): the
+// Event form and the announcement form close on Escape, Back, ×, a tap
+// outside or Cancel only when nothing was typed, or the answer is yes.
+{
+  const { askToClose } = await import('./overlayBack.ts');
+  let asked = 0;
+  let answer = false;
+  (globalThis as { window?: unknown }).window = { confirm: (q: string) => { asked++; return q === 'Discard changes?' && answer; } };
+  let shut = 0;
+  askToClose(false, () => { shut++; });
+  assert(shut === 1 && asked === 0, 'an untouched form closes without a question');
+  askToClose(true, () => { shut++; });
+  assert(shut === 1 && asked === 1, 'a changed form stays open when the answer is no');
+  answer = true;
+  askToClose(true, () => { shut++; });
+  assert(shut === 2 && asked === 2, 'a changed form closes when the answer is yes');
+
+  const { readFileSync } = await import('node:fs');
+  const ev = readFileSync(new URL('../director/schedule/EventForm.tsx', import.meta.url), 'utf8');
+  assert(ev.includes('useModalA11y<HTMLDivElement>(() => closeOrAsk(), true, { closeOnBack: true })')
+    && ev.includes('{...backdropClose(closeOrAsk)}')
+    && ev.includes('<button className="dir-drawer-close" onClick={closeOrAsk}>×</button>')
+    && ev.includes('<button className="dir-btn dir-btn-ghost" onClick={closeOrAsk}>Cancel</button>')
+    && !ev.includes('? closeOrAsk : onClose')
+    && ev.includes('function closeOrAsk() { askToClose(formChanged(form, formBase(event, pieces, defaultDate, initialDraft)), onClose); }'),
+  'Edit Event asks on every way out, in every org');
+  const ann = readFileSync(new URL('../director/announcements/AnnouncementManager.tsx', import.meta.url), 'utf8');
+  const form = ann.slice(ann.indexOf('function AnnouncementForm('));
+  assert(form.includes('useModalA11y<HTMLDivElement>(() => leave(onBack), !asTab, { closeOnBack: true })')
+    && form.includes('{...backdropClose(() => leave(onClose))}')
+    && form.includes('<button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>')
+    && (form.match(/onClick=\{\(\) => leave\(onBack\)\}/g) ?? []).length === 3
+    && !/onClick=\{on(Back|Close)\}/.test(form)
+    && form.includes('const leave = (go: () => void) => askToClose(formChanged(fields, opened), go);')
+    && form.includes('const [opened] = useState(fields);'),
+  'the announcement form asks on every way out, against what it opened with');
+}
+
 console.log('backdropClose.selfcheck: all assertions passed');

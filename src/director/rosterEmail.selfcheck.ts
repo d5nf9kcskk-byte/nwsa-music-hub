@@ -179,4 +179,14 @@ assert(lastFirst('Rose, William F.') === 'Rose, William F.', 'a stored "Last, Fi
 assert(lastFirst('Prince') === 'Prince', 'a one-word name keeps all of itself');
 assert(lastFirst('') === '', 'an empty name never throws');
 
+/* ──────────── the reply to a Contact Us message encodes its address ─────── */
+
+{
+  const { readFileSync } = await import('node:fs');
+  const view = readFileSync(new URL('./messages/MessagesView.tsx', import.meta.url), 'utf8');
+  assert(/return `mailto:\$\{encodeURIComponent\(m\.email\)\}\?subject=\$\{subject\}&body=\$\{body\}`;/.test(view)
+    && !/mailto:\$\{m\.email\}/.test(view),
+    'the reply link encodes the address the sender typed, like its subject and body');
+}
+
 console.log('rosterEmail.selfcheck: OK');

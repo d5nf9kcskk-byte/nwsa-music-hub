@@ -1,9 +1,11 @@
 /**
- * Personnel orgs only (#office-guards): the three questions the Event form and
- * the piece form ask before work is lost or a record is left pointing at
- * nothing. Pure and zero-import (types only), so playerPage.selfcheck.ts runs
- * it under plain tsx. The school's build never reaches it: every caller sits
- * behind `__ORG_PERSONNEL__`.
+ * The questions the Event form and the piece form ask before work is lost or
+ * a record is left pointing at nothing (#office-guards). Pure and zero-import
+ * (types only), so the self-checks run it under plain tsx and Node. The
+ * contract and piece guards are personnel orgs only (their callers sit behind
+ * `__ORG_PERSONNEL__`); "has the form changed" and putting a cancelled event
+ * back on (#uncancel) are both orgs' since Dec 2026, pinned for the school in
+ * scripts/schedule-day-plan.selfcheck.mjs and src/shared/backdropClose.selfcheck.ts.
  */
 import type { CalendarEvent, Contract, RepertoirePiece } from '../types';
 
@@ -90,11 +92,15 @@ export function uncancelledReceipt(
 
 /** The urgent post this cancellation made, when the call records it
  *  (`changeAnnouncementId`) and the post is still up. Nothing else: another
- *  post about the same call is not this cancellation's to take down. */
+ *  post about the same call is not this cancellation's to take down, and
+ *  neither is a post another event also records (a closed day's one banner,
+ *  a swap's, a combine's), since it still speaks for that event. */
 export function cancelPostId(
-  event: Pick<CalendarEvent, 'status' | 'changeAnnouncementId'> | null,
+  event: (Pick<CalendarEvent, 'status' | 'changeAnnouncementId'> & { id?: string }) | null,
   posts: { id: string }[],
+  events: Pick<CalendarEvent, 'id' | 'changeAnnouncementId'>[] = [],
 ): string | undefined {
   const id = event?.status === 'Cancelled' ? event.changeAnnouncementId : undefined;
-  return id && posts.some(p => p.id === id) ? id : undefined;
+  if (!id || !posts.some(p => p.id === id)) return undefined;
+  return events.some(e => e.id !== event?.id && e.changeAnnouncementId === id) ? undefined : id;
 }

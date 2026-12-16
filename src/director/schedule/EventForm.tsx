@@ -12,7 +12,8 @@ import { PiecePicker } from '../repertoire/PiecePicker';
 import { RichTextArea } from '../components/RichTextArea';
 import { EditedByLine } from '../components/EditedByLine';
 import { useModalA11y } from '../../shared/useModalA11y';
-import { leaveOverlays, registerOverlayClose } from '../../shared/overlayBack';
+import { askToClose, leaveOverlays } from '../../shared/overlayBack';
+import { shouldProposeWrites } from '../hooks/usePendingActions';
 import { useCurrentDirector } from '../currentDirector';
 import { runsTheOffice } from '../scopedRoles';
 import { recordActivity } from '../hooks/useActivityLog';
@@ -188,9 +189,9 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
   const announcementApi = useAnnouncements();
   const cancellingNow = !!event && event.status !== 'Cancelled' && form.status === 'Cancelled';
   const [notifyCancel, setNotifyCancel] = useState(true);
-  // Personnel orgs (#office-guards): Escape, Back, × and Cancel ask first
-  // when the form holds changes. The school's form closes as it always has.
-  const panelRef = useModalA11y<HTMLDivElement>(__ORG_PERSONNEL__ ? () => closeOrAsk() : onClose, true, { closeOnBack: true });
+  // Escape, Back, ×, a tap outside and Cancel ask first when the form holds
+  // changes (#office-guards, the school's form too since Dec 2026).
+  const panelRef = useModalA11y<HTMLDivElement>(() => closeOrAsk(), true, { closeOnBack: true });
 
   // Roster preview ("who should be there") — resolved through overrides so it
   // matches the count on the schedule cards behind this form.
@@ -487,23 +488,24 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
         // red-banner day), and optionally the urgent announcement.
         if (!data.changeNote?.trim()) data.changeNote = 'Cancelled';
       }
-      // Personnel orgs (#uncancel): a call put back on drops the note its
-      // cancel left (the note it was saved with); a note typed here stays.
-      // Its receipt loses the cancel, keeping any move (uncancelledReceipt),
-      // and the urgent post the cancel made comes down when the box under
-      // Status is left ticked; the call's link to it goes once it is gone.
-      if (__ORG_PERSONNEL__ && event && event.status === 'Cancelled' && form.status !== 'Cancelled') {
+      // Put back on (#uncancel, both orgs since Dec 2026): an event drops the
+      // note its cancel left (the note it was saved with); a note typed here
+      // stays. Clearing writes '' (useEvents' reconcileChangeNoteEs takes the
+      // Spanish note with it). Its receipt loses the cancel, keeping any move
+      // (uncancelledReceipt), so Back to normal never cancels it again; the
+      // urgent post the cancel made comes down when the box under Status is
+      // left ticked, once the save has gone through (below).
+      let takeDown: string | undefined;
+      const asked = shouldProposeWrites();
+      if (event && event.status === 'Cancelled' && form.status !== 'Cancelled') {
+        // A Student Assistant's save is a request (#approvals), carried as
+        // JSON, which cannot hold a deleteField(): there the receipt goes as
+        // null, read as none everywhere.
         if ((form.changeNote ?? '') === (event.changeNote ?? '')) data.changeNote = '';
         const kept = uncancelledReceipt(data.changeFrom ?? event.changeFrom, { ...event, ...data });
-        if (kept === 'clear') data.changeFrom = deleteField() as unknown as CalendarEvent['changeFrom'];
+        if (kept === 'clear') data.changeFrom = (asked ? null : deleteField()) as unknown as CalendarEvent['changeFrom'];
         else if (kept) data.changeFrom = kept;
-        const post = cancelPostId(event, announcementApi.announcements);
-        if (post && notifyCancel) {
-          try {
-            await whenQueued(announcementApi.deleteAnnouncement(post));
-            data.changeAnnouncementId = deleteField() as unknown as string;
-          } catch { /* the post stays up, and so does the call's link to it */ }
-        }
+        if (notifyCancel) takeDown = cancelPostId(event, announcementApi.announcements, liveEvents);
       }
       if (repeatDates.length > 0) {
         // Sequential: onSave also syncs piece↔event links, and firing 40 of
@@ -511,6 +513,17 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
         for (const date of repeatDates) await whenQueued(onSave({ ...data, date }));
       } else {
         await whenQueued(onSave(data));
+      }
+      if (takeDown && event) {
+        // Only after the save: a refused save leaves the call cancelled, so
+        // its post stays up. The delete withdraws the post's unsent alerts
+        // (useAnnouncements). An assistant's delete is a request of its own
+        // and the link stays: cancelPostId reads a link to a post that is
+        // gone as none, and a declined delete leaves the post still linked.
+        try {
+          await whenQueued(announcementApi.deleteAnnouncement(takeDown));
+          if (!asked) unlinkCancelPost(event.id);
+        } catch { /* the post stays up, and so does the call's link to it */ }
       }
       if (cancellingNow && event && notifyCancel) {
         const name = form.title
@@ -521,13 +534,10 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
         // form open (basement-latency rule, audit rec #4). bannersForEvents
         // matches by the announcement's own eventId stamp, so later changes
         // and reverts find this banner without a changeAnnouncementId link.
-        // Personnel orgs (#uncancel): the call records the post, so putting it
-        // back on takes down this post and no other.
-        if (__ORG_PERSONNEL__) {
-          void announceChange(announcementApi, form.date, `🚫 ${name}: CANCELLED ${when}`, [event], [name])
-            .then(annId => linkCancelPost(event.id, annId))
-            .catch(() => { /* best-effort */ });
-        } else void announceChange(announcementApi, form.date, `🚫 ${name}: CANCELLED ${when}`, [event], [name])
+        // The event records the post (#uncancel), so putting it back on takes
+        // down this post and no other.
+        void announceChange(announcementApi, form.date, `🚫 ${name}: CANCELLED ${when}`, [event], [name])
+          .then(annId => linkCancelPost(event.id, annId))
           .catch(() => { /* best-effort */ });
       }
       recordActivity(event ? 'schedule.edit' : 'schedule.create', form.title || form.type);
@@ -553,12 +563,12 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
     // Full screen at every width (Grant, 2026-12-11: "should open into a full
     // page, not a slide-over"): a concert's form runs past twenty fields and a
     // program list, too much for a sheet or a 540px side pane.
-    <div className="dir-drawer-overlay dir-drawer-full" {...backdropClose(__ORG_PERSONNEL__ ? closeOrAsk : onClose)}>
+    <div className="dir-drawer-overlay dir-drawer-full" {...backdropClose(closeOrAsk)}>
       <div className="dir-drawer" data-event-type={form.type} role="dialog" aria-modal="true" aria-label={event ? 'Edit event' : 'New event'} tabIndex={-1} ref={panelRef}>
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{event ? 'Edit Event' : 'New Event'}</span>
-          <button className="dir-drawer-close" onClick={__ORG_PERSONNEL__ ? closeOrAsk : onClose}>×</button>
+          <button className="dir-drawer-close" onClick={closeOrAsk}>×</button>
         </div>
         <div className="dir-drawer-body">
           {event && <EditedByLine updatedAt={event.updatedAt} updatedBy={event.updatedBy} />}
@@ -1480,12 +1490,11 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               <option value="Completed">{__ORG_PERSONNEL__ ? 'Done' : 'Completed'}</option>
               <option value="Cancelled">Cancelled</option>
             </select>
-            {(__ORG_PERSONNEL__
-              ? cancellingNow || (!!event && form.status !== 'Cancelled' && !!cancelPostId(event, announcementApi.announcements))
-              : cancellingNow) && (
+            {(cancellingNow || (!!event && form.status !== 'Cancelled' && !!cancelPostId(event, announcementApi.announcements, liveEvents))) && (
               <label className="pub-parent-toggle" style={{ marginTop: 8 }}>
                 <input type="checkbox" checked={notifyCancel} onChange={e => setNotifyCancel(e.target.checked)} />
-                {__ORG_PERSONNEL__ && !cancellingNow ? 'Take down the urgent post about the cancellation' : 'Post an urgent announcement (shows a banner on the calendar)'}
+                {cancellingNow ? 'Post an urgent announcement (shows a banner on the calendar)'
+                  : __ORG_PERSONNEL__ ? 'Take down the urgent post about the cancellation' : 'Take down the urgent announcement about the cancellation'}
               </label>
             )}
           </div>
@@ -1540,7 +1549,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
           <div style={{ padding: '4px 16px 0', fontSize: 13, color: 'var(--dir-danger)' }}>{saveError}</div>
         )}
         <div className="dir-drawer-footer">
-          <button className="dir-btn dir-btn-ghost" onClick={__ORG_PERSONNEL__ ? closeOrAsk : onClose}>Cancel</button>
+          <button className="dir-btn dir-btn-ghost" onClick={closeOrAsk}>Cancel</button>
           <button className="dir-btn dir-btn-primary" onClick={handleSave} disabled={saving || !canSave || (editedElsewhere && !overrideTheirs)}>
             {saving ? 'Saving…' : 'Save'}
           </button>
@@ -1600,22 +1609,15 @@ function DeleteCallAsk({ eventId, status, savedCancelled, saving, onDelete, onCa
   );
 }
 
-/** Personnel orgs (#uncancel): the call records the urgent post its cancel
- *  made, so putting it back on takes down that post and no other. */
+/** #uncancel: the event records the urgent post its cancel made, so putting
+ *  it back on takes down that post and no other. */
 function linkCancelPost(eventId: string, annId: string | undefined) {
   if (annId && db) void updateDoc(doc(db, 'events', eventId), { changeAnnouncementId: annId }).catch(() => { /* best-effort, like the post */ });
 }
 
-/**
- * Personnel orgs (#office-guards): close, unless the form holds changes and
- * the answer to "Discard changes?" is no. Back has already used the form's
- * history entry by then, so keeping the form open puts one back: a no-op
- * overlay registered and dropped makes overlayBack push the entry again for
- * the form still open (and does nothing when the entry is still there).
- */
-function askToClose(changed: boolean, onClose: () => void) {
-  if (!changed || window.confirm('Discard changes?')) onClose();
-  else registerOverlayClose(() => {})();
+/** Put back on: the post is down, so the link goes. */
+function unlinkCancelPost(eventId: string) {
+  if (db) void updateDoc(doc(db, 'events', eventId), { changeAnnouncementId: deleteField() }).catch(() => { /* a stale link is read as none (cancelPostId) */ });
 }
 
 /**

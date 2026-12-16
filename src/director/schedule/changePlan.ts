@@ -48,6 +48,19 @@ export function combineSnapshot(host: CalendarEvent, absorbed: CalendarEvent[]):
 }
 
 /**
+ * A change banner came down (#uncancel): what withdraws an alert queued about
+ * it, or null once the relay has sent it. The app's `withdrawRelays` and the
+ * Hub Calendar tool both ask this, so they cannot disagree about which alerts
+ * still go out.
+ */
+export function relayWithdrawal(
+  entry: { processedAt?: unknown } | null | undefined,
+  now: number,
+): { processedAt: number; voidedAt: number } | null {
+  return entry && entry.processedAt == null ? { processedAt: now, voidedAt: now } : null;
+}
+
+/**
  * What "Revert to normal" writes, computed purely so the selfcheck can pin the
  * combine → revert round-trip. `fields` values of `undefined` mean "clear this
  * field" (useEvents maps them to deleteField()); `recreate` are absorbed

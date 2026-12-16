@@ -400,6 +400,25 @@ export function eventPieceDuration(
   return pieceDuration(piece);
 }
 
+/**
+ * The running time of a program as it is being picked (#program-time, the
+ * Event form's piece list): every piece's minutes as `eventPieceDuration`
+ * counts them, so a concert playing two movements counts those two. A piece
+ * with no time is left out and named, never counted as zero minutes. Empty
+ * when no picked piece has a time.
+ */
+export function programTimeLine(
+  event: Pick<CalendarEvent, 'pieceMovements'>,
+  pieces: Pick<RepertoirePiece, 'id' | 'duration' | 'movements'>[],
+): string {
+  const times = pieces.map(p => eventPieceDuration(event, p));
+  const minutes = Math.round(times.reduce((s, m) => s + (m > 0 ? m : 0), 0));
+  const untimed = times.filter(m => !(m > 0)).length;
+  if (!minutes) return '';
+  return `Running time: about ${minutes} min`
+    + (untimed ? `, not counting ${untimed} ${untimed === 1 ? 'piece' : 'pieces'} with no time` : '');
+}
+
 /** "15:00" + 50 → "15:50" (clamped to the same day). */
 export function addMinutesToTime(time: string, minutes: number): string {
   const [h, m] = time.split(':').map(Number);

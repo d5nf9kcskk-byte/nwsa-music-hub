@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import { useHoneypot } from './Honeypot';
 import { QuizTooLongError, submitQuiz } from '../../director/hooks/useQuiz';
 import { withRetry } from '../../shared/withRetry';
+import { formatTime } from '../../director/utils';
 import { ORG } from '../../org';
 import { primaryStudent, rememberStudent } from '../../shared/identity';
 import { QUIZ_TEXT_MAX, allQuestions, type QuizAnswers, type QuizDefinition } from '../../shared/quiz';
@@ -115,7 +116,7 @@ export function QuizForm({ assignment, quiz, students }: {
         <h3>Test sent</h3>
         <p>
           {name ? <strong>{name}</strong> : 'Your answers'}
-          {doneAt ? ` · ${new Date(doneAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}
+          {doneAt ? ` · ${formatTime(new Date(doneAt).toTimeString().slice(0, 5))}` : ''}
         </p>
         <p className="pub-muted">You are done. You can close this page.</p>
         <button
