@@ -50,16 +50,16 @@ Status words:
 | Shapes: slur, hairpin, staff, line, tuplet, arrow, rectangle, ellipse | Partial | Shapes (#reader-shapes): line, arrow, crescendo and diminuendo hairpins, slur, box, circle, filled box, filled circle, dragged out on the page in the pen's colour, width and opacity. Missing: a staff and a tuplet bracket. | https://support.newzik.com/en/support/solutions/articles/77000592596-newzik-ios-7-11-0-release-notes |
 | Change a shape's colour, size and opacity afterwards | Have | A shape is an ordinary mark: Select changes its colour, size and opacity, moves, copies or deletes it. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Text box with size and colour | Have | Text tool (`tx`): one line of up to 80 characters, size and colour from the Color panel. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Move, resize, edit or delete a text box | Partial | Select on the tool strip (#reader-select): draw round marks or tap one, then drag them to move, drag the handle to size, or Delete; the eraser and Undo too. Missing: changing the words after placing. | https://support.newzik.com/en/support/solutions/articles/77000594752-newzik-ios-7-11-1-release-notes |
+| Move, resize, edit or delete a text box | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then drag them to move, drag the handle to size, or Delete; the eraser and Undo too. With Text in hand a tap on your words changes them (#reader-text-edit). | https://support.newzik.com/en/support/solutions/articles/77000594752-newzik-ios-7-11-1-release-notes |
 | Copy and cut text marks | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then Copy or Cut, and Paste on any page or part (in memory, never stored on the device). | https://support.newzik.com/en/support/solutions/articles/77000580016-newzik-ios-7-7-1-release-notes |
 | Object eraser (a touch takes the whole mark, active layer only) | Have | Erase takes every mark it touches whole (`hitsStroke`), on the copy being written; a pen's eraser end erases too. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Precise or area eraser (marketing only) | Missing | The eraser takes whole marks only. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
+| Precise or area eraser (marketing only) | Have | Color, Eraser (#reader-eraser): Whole marks, or Part of a line, which rubs out only what it passes over and keeps the rest of the line. An area: Select round it, then Delete (#reader-select). | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Selection tool (lasso or rectangle): move, enlarge, copy, paste, cut, delete, recolour | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then move, size by the handle, Copy, Cut, Paste, Duplicate, Delete, a colour or an opacity, each with one Undo. A lasso, not a rectangle (a lasso drawn square is one). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Page snippet: copy part of the printed page and paste it | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000578346-newzik-ios-7-7-0-release-notes |
 | Insert a picture from the camera or photos | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000596011-newzik-ios-7-12-1-release-notes |
 | Trash: every mark on this page or on all pages | Have | File, Clear page and Clear part (#reader-trash): every mark the pen writes on (one's own, or a shared layer's draft), on this page or every page of the part, asked first with the count, and back with one Undo. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Undo and redo | Have | Undo in the header and Redo beside it while marking, 50 steps (`UNDO_STEPS`), Ctrl or Cmd+Z (Shift to redo). Not limited to one marking session. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Unlimited undo and a two-finger double tap for Undo (marketing only) | Partial | While marking, two fingers tapped twice is Undo (#reader-trash). Missing: more than 50 steps. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
+| Unlimited undo and a two-finger double tap for Undo (marketing only) | Have | While marking, two fingers tapped twice is Undo (#reader-trash). Undo reaches 1,000 steps while a part is open (#reader-eraser). | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Apple Pencil with palm rejection | Partial | A stylus always writes and the hand moves the page (`pointerRole`, `handTurns`). A web page gets no system palm rejection; timing rules (`PALM_MS`, `TAP_MS`) stand in and are still to be tested on an iPad. | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Finger stops drawing once the Pencil is used | Have | Same rule, for as long as the part is open; never stored on the device (`pointerRole`). | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Pencil double tap or squeeze to switch tools | Not applicable | Safari gives a web page no event for a Pencil double tap, squeeze or barrel roll. | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
@@ -80,7 +80,7 @@ Newzik's symbols panel is in the Stamps table.
 | Magnifying glass while placing | Missing | A stamp dragged from the tray is drawn under the pointer, but nothing is magnified. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Favourite symbols (iOS) and recently used symbols (Web) | Have | The tray opens on Recent (the last sixteen put down) and Starred (the Star in the tray's foot), kept on the device (`hub.partReader.stampRecent`, `stampFav`). | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
 | A set of ready-made symbols | Have | 155 stamps on twelve pages of the tray (`STAMPS` in `stamps.ts`, `STAMP_CATS`): dynamics, articulation and fermatas, strings, fingering, breath and caesura, accidentals, clefs, ornaments, tempo, repeats and navigation, cues (glasses, watch, solo, tutti), brass, keyboard and percussion. The signs are Bravura's outlines. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Percussion and guitar symbols | Partial | Percussion clef, an x notehead, l.v., damp, pedal marks. Missing: guitar symbols (chord boxes, string and fret marks). | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
+| Percussion and guitar symbols | Have | Percussion clef, an x notehead, l.v., damp, pedal marks; a Guitar group (#reader-guitar): chord boxes (six strings, up the neck, four strings) with a finger dot, x and o to fill them, string numbers 1 to 6, strums, tapping, volume swell, a tab clef, and P.M., let ring, capo, H, P, sl., barré, N.H., A.H., rasg., vib. | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
 | Slash notehead symbols | Have | A slash stamp (Repeats page). | https://support.newzik.com/en/support/solutions/articles/77000573482-newzik-ios-7-6-3-release-notes |
 | Accidentals (the panel's flat and sharp icon; not confirmed as a category) | Have | Flat, natural, sharp, double sharp, double flat (Accidentals page). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Fingerings, bowings and dynamics (marketing only) | Have | Fingerings 0 to 4, down-bow and up-bow, six dynamics. | https://newzik.com/en/resources-sheet-music-app/ensemble-sheet-music-sharing |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 75, Partial 47, Missing 77, Not applicable 9 (208 rows). Updated with saved pens and recent colours (#reader-pens).
+Have 79, Partial 44, Missing 76, Not applicable 9 (208 rows). Updated with the precise eraser and 1,000 Undo steps (#reader-eraser).
 
 ## Marking gaps
 
@@ -361,15 +361,11 @@ Every Partial or Missing row in tables 1 to 4.
 - Straight lines: hold still to snap a stroke straight (Partial)
 - Handles to drag and resize a straightened line (Partial)
 - Shapes (Partial)
-- Move, resize, edit or delete a text box (Partial)
-- Precise or area eraser (Missing)
 - Page snippet (Missing)
 - Insert a picture (Missing)
-- Unlimited undo and a two-finger double tap for Undo (Partial)
 - Apple Pencil with palm rejection (Partial)
 - Smart Annotations (Missing)
 - Magnifying glass while placing a stamp (Missing)
-- Percussion and guitar symbols (Partial)
 - A drawn slur, hairpin or accent made clean (Partial)
 - Several layers per part (Partial)
 - Rename, delete or duplicate a layer (Missing)

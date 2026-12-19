@@ -716,10 +716,10 @@ check(/const MOVED_PX = 10;/.test(reader) && /export const TAP_MS = 250;/.test(r
   && /const held = e\.timeStamp - g\.t;\s*const hand = pencil && e\.pointerType === 'touch' \? handTurns\(e\.timeStamp - lastPen\.current, held, g\.moved\) : undefined;\s*if \(hand === null\) return;/.test(reader)
   && /if \(hand \? hand !== 'tap' : g\.moved && !concert\) return;/.test(reader),
   'where a Pencil is used a finger turns the page only on a clean tap (short, nearly still, no Pencil just before), decided when it lifts');
-check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
+check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*(\/\/[^\n]*\n\s*const rubbed = new Map<Spill, StrokePatch>\(\);\s*)?for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
   'every sample between events is drawn where the browser gives them, and the event itself where it does not');
 check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader)
-  && /const letGo = \(g: Ink, now: number\) => \{\s*clearLive\(\);\s*dropLift\(g\);[\s\S]{0,600}?else if \(g\.erased\.length\) remember\(unerase\(g\.on\.ref, g\.erased\)\);\s*gesture\.current = null;\s*\};/.test(reader)
+  && /const letGo = \(g: Ink, now: number\) => \{\s*clearLive\(\);\s*dropLift\(g\);[\s\S]{0,600}?const back = eraseUndo\(g\);\s*if \(back\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of back\) send\(w, w\.spill, w\.patch\);\s*else if \(back\.length\) remember\(back\);\s*gesture\.current = null;\s*\};/.test(reader)
   && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) letGo\(was, e\.timeStamp\);\s*if \(writes\) \{[\s\S]{0,80}if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
   && /gesture\.current = null;[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
   'a stroke is kept when the pointer lifts; a finger the system takes back, or joined by a second finger, draws nothing');
@@ -827,13 +827,30 @@ check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.sti
   && /onClick=\{\(\) => \{ if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); closeSheet\(\); \}\}/.test(reader)
   && /if \(!isColor\(c\)\) return; if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); \}\}/.test(reader),
   'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line; a shape takes the pen\'s colour, width and opacity (on a shared layer, the layer\'s); each shape in the tray is a drawing with its word');
+check(/for \(let i = 2; i < g\.xy\.length; i \+= 2\) far = Math\.max\(far, Math\.hypot\(g\.xy\[i\] - g\.xy\[0\], g\.xy\[i \+ 1\] - g\.xy\[1\]\)\);\s*const tap = far < MOVED_PX \/ g\.pxPerPt;\s*const words = tool === 'tx' && tap \? strokesOn\(ref\)\.filter\(h => h\.s\.tool === 'tx' && hitsStroke\(h\.s, g\.xy\[0\], g\.xy\[1\], \(g\.touch \? ERASER_PX \/ 2 : 1\) \/ g\.pxPerPt\)\)\.pop\(\) : undefined;\s*if \(words\) \{ editText\(g\.on, words\); return; \}/.test(reader)
+  && /const now = makeText\(window\.prompt\('Change these words', was\) \?\? '', 'k', 0, 0, 0\)\?\.s;\s*if \(!now \|\| now === was\) return;\s*send\(on\.ref, h\.spill, \{ \[h\.id\]: \{ s: now \} \}\);\s*remember\(\[\{ path: on\.ref\.path, page: on\.ref\.page, spill: h\.spill, patch: \{ \[h\.id\]: \{ s: was \} \}, redo: \{ \[h\.id\]: \{ s: now \} \} \}\]\);/.test(reader),
+  'with Text in hand a tap on typed words changes them: only the words, one Undo; blank or unchanged changes nothing');
+check(/const UNDO_STEPS = 1000;/.test(reader)
+  && /const runs = cutsPart\(s\) \? cutLine\(decodePts\(s\.pts\), cx, cy, r \+ s\.w \/ 2\) : hitsStroke\(s, cx, cy, r\) \? \[\] : null;/.test(reader)
+  && /if \(!runs \|\| \(runs\.length === 1 && sameLine\(runs\[0\], decodePts\(s\.pts\)\)\)\) continue;/.test(reader)
+  && /if \(made\.has\(id\)\) \{ made\.delete\(id\); put\(spill, \{ \[id\]: null \}\); \}\s*else \{ g\.erased\.push\(\{ id, spill \}\); put\(spill, \{ \[id\]: \{ x: now \} \}\); \}/.test(reader)
+  && /for \(let i = 1; i <= steps; i\+\+\) rubAt\(g, here, out, put, [^\n]*\);\s*if \(!gather\) flushRub\(g, out\);/.test(reader)
+  && /if \(ink\.rub\) eraseAt\(ink, p\.x, p\.y, rubbed\);\s*\}\s*if \(rubbed\.size\) flushRub\(ink, rubbed\);/.test(reader)
+  && /for \(const \[spill, patch\] of out\) send\(ref, spill, patch, pages\?\.has\(pageDocId\(ref\.page, spill\)\) \? undefined : ref\.sha256\);/.test(reader)
+  && /const place = pieces\.length \? placeStroke\(docs\(\), /.test(reader)
+  && /if \(cx < b\.x0 - m \|\| cx > b\.x1 \+ m \|\| cy < b\.y0 - m \|\| cy > b\.y1 \+ m\) continue;/.test(reader)
+  && /const steps = Math\.min\(64, Math\.max\(1, Math\.ceil\(Math\.hypot\(x - fx, y - fy\) \/ \(r \/ 2\)\)\)\);/.test(reader)
+  && /\.\.\.Object\.fromEntries\(pieces\.filter\(\(\[, p\]\) => p\.spill === spill\)\.map\(\(\[id\]\) => \[id, \{ x: now \}\]\)\),/.test(reader)
+  && /\{ const back = eraseUndo\(ink\); if \(back\.length\) remember\(back\); \}/.test(reader)
+  && /<Opt Icon=\{Scissors\} word="Part of a line" on=\{eraseMode === 'part'\}/.test(reader),
+  'the precise eraser takes only the part of a line it rubs (the rest kept as new marks, the way between samples rubbed too), anything else whole; one write a page doc a pointer event, a new spill doc stamped with the copy, room counted with what is gathered; a piece it cuts again is deleted, a cut that changes nothing is skipped; ONE Undo brings the lines back and takes the pieces away; Undo reaches 1,000 steps');
 check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>> = \{ p: 'pen', h: 'hi', e: 'erase', s: 'st', t: 'tx', l: 'sh', w: 'wo', v: 'sel' \};/.test(reader)
   && /if \(draw && WRITES && marks && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.repeat && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select, \[contenteditable\]'\)\)\) \{\s*(\/\/[^\n]*\n\s*)+const t = KEY_TOOL\[\/\^\[a-z\]\$\/i\.test\(e\.key\) \? e\.key\.toLowerCase\(\) : \/\^\\p\{L\}\$\/u\.test\(e\.key\) && !\/\\p\{Script=Latin\}\/u\.test\(e\.key\) && e\.code\.startsWith\('Key'\) \? e\.code\.slice\(3\)\.toLowerCase\(\) : ''\];/.test(reader)
   && reader.indexOf('const t = KEY_TOOL[') > reader.indexOf('if (concert) {\n      // Every key a pedal sends turns')
   && /g\.still = e\.type === 'pointerup' && g\.t - g\.t0 < TAP_MS && e\.timeStamp - g\.t < TAP_MS && Math\.hypot\(dx, g\.m1\.y - g\.m0\.y\) < MOVED_PX\s*&& Math\.abs\(live\.current \/ g\.z0 - 1\) < 0\.05 && e\.timeStamp - lastPen\.current >= PALM_MS;/.test(reader)
   && /if \(!pointers\.current\.size\) \{\s*const tap = !!g\.still && e\.type === 'pointerup' && e\.timeStamp - g\.t < TAP_MS;\s*if \(tap && draw && WRITES && marks && e\.timeStamp - lastTwoTap\.current < TWO_TAP_MS\) \{ lastTwoTap\.current = 0; undoLast\(\); \}/.test(reader)
   && /t0: was\?\.kind === 'one' \? was\.t : was\?\.kind === 'ink' \? was\.t0 : -Infinity \};/.test(reader)
-  && /if \(g\.erased\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of unerase\(g\.on\.ref, g\.erased\)\) send\(w, w\.spill, w\.patch\);\s*else if \(g\.erased\.length\) remember/.test(reader)
+  && /if \(back\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of back\) send\(w, w\.spill, w\.patch\);\s*else if \(back\.length\) remember/.test(reader)
   && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) letGo\(was, e\.timeStamp\);/.test(reader)
   && /if \(!n \|\| !window\.confirm\(`Clear \$\{n === 1 \? '1 mark' : `\$\{n\} marks`\} on \$\{every \? 'every page of this part' : 'this page'\}\? Undo brings them back\$\{onDraft \? ' while you are still writing on this layer' : ''\}\.`\)\) return;/.test(reader)
   && /\/\/ No copy stamp:[^\n]*\n\s*if \(Object\.keys\(patch\)\.length\) send\(ref, sp, patch\);\s*\}\s*choose\(null\);/.test(reader)
@@ -879,7 +896,7 @@ check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.poi
   && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader) && /t = e\.currentTarget\.closest\('\.dir-part-reader-tray'\)\?\.getBoundingClientRect\(\);/.test(reader)
   && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader),
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
-check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,300}?return;\s*\}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,400}: tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*if \(s\) keepMark\(g\.on, s, now\);\s*return;\s*\}/.test(reader)
+check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,300}?return;\s*\}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,1200}: tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*if \(s\) keepMark\(g\.on, s, now\);\s*return;\s*\}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); choose\(\{ id: d\.id, spill: d\.spill, on: g\.on, s: d\.s, at: page \}\); return; \}/.test(reader)
   && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),

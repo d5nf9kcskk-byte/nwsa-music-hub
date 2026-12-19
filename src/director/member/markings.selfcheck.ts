@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  SHAPES, isShape, shapePts, makeShape, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
@@ -180,6 +180,12 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
     'every stamp ever stored is still a stamp (ids are stored: never renamed or removed)');
   check(new Set(ids).size === ids.length && STAMPS.length >= 150 && STAMPS.every(d => d.name && STAMP_CATS.some(c => c.id === d.cat)),
     'over 150 stamps, each with its own id, a name, and a page of the tray');
+  check(['fret6', 'fret4', 'fdot', 'fmute', 'fopen', 'g1', 'g6', 'strumd', 'strumu', 'tab', 'pm', 'capo'].every(id => stampOf(id)?.cat === 'gtr' && !!(stampOf(id)?.d || stampOf(id)?.t))
+    && STAMP_CATS.some(c => c.id === 'gtr' && c.word === 'Guitar')
+    && ((box: Stroke, b: { w: number; h: number }) => !hitsStroke(box, 100, 100, 0) && !hitsStroke(box, 100 + b.w / 5, 100 - b.h / 5, 1)
+      && !hitsStroke(box, 100 - b.w / 2 + 1, 100, 0) && !hitsStroke(box, 100 - b.w / 2 - 1, 100, 10) && hitsStroke(box, 100 - b.w / 2 - 8, 100, 10) && hitsStroke(box, 100, 100 + b.h / 2, 1) && hitsStroke(box, 100, 100 - b.h / 2, 0) && hitsStroke(box, 100 - b.w / 2 - 10, 100, 12) && hitsStroke(makeStamp('fdot', 'k', 100, 100, 1)!, 100, 100, 0))(makeStamp('fret6', 'k', 100, 100, 1, 40)!, stampBox('fret6', 40)!)
+    && !hitsStroke(makeStamp('fret6', 'k', 100, 100, 1, 18)!, 103, 103, 14),
+    'guitar signs (#reader-guitar): chord boxes, a finger dot, string numbers, strums, a tab clef and the usual words, in their own Guitar group; a chord box is found on its frame only, so dots go inside it');
   check(STAMP_CATS.every(c => stampsIn(c.id).length >= 5) && STAMP_CATS.length === new Set(STAMP_CATS.map(c => c.id)).size,
     'every page of the tray has stamps on it');
   check(STAMPS.every(d => (d.t !== undefined) !== (d.d !== undefined) && (d.t !== undefined ? d.t.length > 0 && d.t.length <= 12 : (d.w ?? 0) > 0 && (d.h ?? 0) > 0 && /^(?:[MLQCZ](?:-?\d+(?:,-?\d+)?(?: -?\d+,-?\d+)*)?)+$/.test(d.d ?? ''))),
@@ -429,6 +435,27 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(same(decodePts(big.pts), [300, 300]) && big.w === mf.w * 2, 'a stamp scaled about its own point stays put and doubles');
   const grown = moved(line, 0, 0, 2, 100, 100);
   check(same(decodePts(grown.pts), [100, 100, 200, 160, 300, 100]) && grown.w === line.w * 2, 'a line scaled about a corner grows from it, and its width with it');
+  {
+    const tx = makeText('rit.', 'k', 10, 10, 5)!;
+    const out = applyPatch({ a: tx }, { a: { s: 'a tempo' } }).a as Stroke;
+    check(out.s === 'a tempo' && out.pts === tx.pts && out.color === 'k' && isStroke(out), 'changing typed words changes only the words (#reader-text-edit)');
+  }
+  {
+    // The precise eraser (#reader-eraser): a line cut where it crosses the circle, in runs; missed: null; all inside: [].
+    const line = [0, 0, 100, 0];
+    const mid = cutLine(line, 50, 0, 10);
+    check(!!mid && mid.length === 2 && mid[0].join() === '0,0,40,0' && mid[1].join() === '60,0,100,0', 'rubbing the middle of a line leaves its two ends, cut at the circle');
+    check(cutLine(line, 50, 30, 10) === null && JSON.stringify(cutLine(line, 50, 0, 80)) === '[]' && JSON.stringify(cutLine([5, 5], 5, 5, 1)) === '[]' && cutLine([5, 5], 50, 50, 1) === null
+      && JSON.stringify(cutLine([50, 50, 50, 50], 50, 50, 5)) === '[]' && cutLine([50, 50, 50, 50], 80, 50, 5) === null
+      && sameLine([0, 0, 39.9, 0], [0, 0, 40, 0]) && !sameLine([0, 0, 39.5, 0], [0, 0, 40, 0]) && !sameLine([0, 0], [0, 0, 1, 1]),
+      'a circle that misses the line changes nothing; one that covers it takes it all, a dot too');
+    const end = cutLine([0, 0, 50, 0, 100, 0], 0, 0, 10);
+    check(!!end && end.length === 1 && end[0].join() === '10,0,50,0,100,0', 'rubbing an end shortens the line, its other points kept');
+    const bend = cutLine([0, 0, 50, 0, 50, 50], 50, 0, 5);
+    check(!!bend && bend.length === 2 && bend[0].join() === '0,0,45,0' && bend[1].join() === '50,5,50,50', 'rubbing a corner cuts both sides of it');
+    check(cutsPart(makeStroke('pen', 'k', [0, 0, 9, 9], 1)) && !cutsPart(makeShape('rectf', 'k', 0, 0, 9, 9, 1)!) && !cutsPart(makeText('x', 'k', 0, 0, 1)!),
+      'the precise eraser cuts pen and highlighter lines; filled shapes, words and stamps go whole');
+  }
   check(WIDTH_RANGE.pen[1] === 8, 'a pen line can be up to 8 points thick, as in Newzik (#reader-pens)');
   check(moved(mf, 0, 0, 100, 0, 0).w === WIDTH_RANGE.st[1] && moved(line, 0, 0, 0.001, 0, 0).w === WIDTH_RANGE.pen[0], 'a scaled width stays in its tool\'s range');
   const copy = pasted({ ...mf, x: 5 }, 12, 12, 99);
