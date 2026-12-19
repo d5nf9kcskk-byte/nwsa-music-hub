@@ -4259,6 +4259,12 @@ These change the school site and AISO alike, on purpose.
   with the tokens only for an org whose `hub2.glass.panelBlur` is 0.
   `hub2Glass.css` carries no copy, so an org whose panels blur cannot change.
   Pinned in `hub2.selfcheck.ts` §5.
+- **Filter menus are solid for every org** (#fm-solid, Dec 2026):
+  `.pub-fm-panel`, `.dir-fm-panel` (the venue suggestions too) and `.gb-tip`
+  take `--hub2-surface` in `hub2Glass.css`, never a blur: inside a glass card
+  (a backdrop root) the blur goes flat. The ticked staff option reads
+  `--hub2-accent`, and a `.pub-card` holding an open menu rises one step
+  (`z-index: 1`) above the cards after it. Pinned in `hub2.selfcheck.ts` §9.
 - **`/director` is `dist/director/index.html`**, a byte copy of `index.html`
   written by `org-statics`, in `globIgnores`. Pinned in `hub2.selfcheck.ts` §4.
 - **`changeNoteBesideStatus()`** is the reader where a note sits beside the
