@@ -9,7 +9,8 @@
  *                   (looks at what arrived, as a stream), delete, a
  *                   recording beside a piece, and a picture on their marks.
  *                   Named as an orchestra's is, so the reader's page calls
- *                   it the same way.
+ *                   it the same way. And deleteAccount: everything of the
+ *                   caller's, then their sign-in (readerDelete.ts).
  *   readerBeforeCreate, readerBeforeSignIn
  *                   Firebase Auth's blocking functions: no account is made
  *                   or opened but by Google or an email link (readerAuth.ts
@@ -31,6 +32,7 @@ import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
 import { audioBegin, audioCommit, audioRemove, remove, type LibraryBucket } from './memberLibrary.ts';
 import { quotaFor, readerBegin, readerCaller, readerCommit, readerPicture } from './readerLibrary.ts';
 import { NO_PASSWORDS, signInAllowed } from './readerAuth.ts';
+import { SIGN_IN_AGAIN, deleteAccount, recentSignIn, type FolderBucket } from './readerDelete.ts';
 
 initializeApp();
 
@@ -78,6 +80,9 @@ export const memberLibrary = runWith({ maxInstances: 20, timeoutSeconds: 300, me
       : body.op === 'audioCommit' ? await audioCommit(db, bucket, caller, body.fileId, body.ticket)
       : body.op === 'audioDelete' ? await audioRemove(db, bucket, caller, body.fileId)
       : body.op === 'picture' ? await readerPicture(bucket, caller, body.id)
+      : body.op === 'deleteAccount' ? (recentSignIn(caller.authTime)
+        ? await deleteAccount(db, bucket as unknown as FolderBucket, getAuth(), caller.uid).then(() => ({ status: 200 as const }))
+        : { status: 403 as const, message: SIGN_IN_AGAIN })
       : { status: 400 as const, message: 'That did not go through. Try again.' };
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
     res.status(200).json({ ...answer, ok: true });

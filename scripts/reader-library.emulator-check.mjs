@@ -15,8 +15,10 @@
  * What: a PDF of at most 200 MB, onto a ticket written after the room was
  * counted in a transaction (500 MB, or 20 GB for the one account the deploy
  * names); the bytes are read back as a stream; a file that is not a PDF, or
- * larger than its ticket said, is refused and deleted. Project ids must
- * start with demo-. Everything here is made up.
+ * larger than its ticket said, is refused and deleted. Delete my account
+ * removes everything of that person's (pieces, recordings, pictures, lists,
+ * marks) and then their sign-in, and nobody else's. Project ids must start
+ * with demo-. Everything here is made up.
  */
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithCredential, createUserWithEmailAndPassword, GoogleAuthProvider } from 'firebase/auth';
@@ -29,6 +31,9 @@ import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { createHash } from 'node:crypto';
 import { quotaFor, readerBegin, readerCaller, readerCommit } from '../functions/src/readerLibrary.ts';
 import { remove } from '../functions/src/memberLibrary.ts';
+import { deleteAccount } from '../functions/src/readerDelete.ts';
+import { audioPath } from '../src/shared/libraryAudio.ts';
+import { markImagePath } from '../src/director/member/markings.ts';
 import { READER_FILE_BYTES, READER_OWNER_QUOTA_BYTES, READER_PENDING_MS, READER_QUOTA_BYTES } from '../src/shared/readerLimits.ts';
 import { libraryPath } from '../src/shared/library.ts';
 
@@ -190,6 +195,37 @@ status('and past 20 GB it does not', await readerBegin(db, bucket, ownerCaller, 
 // ── Delete ──
 status('Ana deletes her piece', await remove(db, bucket, anaCaller, t1.fileId), 200);
 say(!(await exists(t1.path)) && !(await record(ana.uid, t1.fileId)).exists, 'its bytes and record are gone');
+
+// ── Delete my account ──
+{
+  const cy = await google('cy');
+  const cyCaller = await caller(cy);
+  const t = await readerBegin(db, bucket, cyCaller, READER_QUOTA_BYTES, { ...meta, size: 64 });
+  await upload(cy, t.path, pdf(64));
+  status('Cy has a piece', await readerCommit(db, bucket, cyCaller, t.fileId), 200);
+  // A recording, a picture, a list, marks and a stray object, placed as the app would leave them.
+  await bucket.file(audioPath(cy.uid, t.fileId)).save(Buffer.from('ID3 recording'), { contentType: 'audio/mpeg' });
+  await bucket.file(markImagePath(cy.uid, 'Pic00000000000000000')).save(Buffer.from([0xff, 0xd8, 0xff]), { contentType: 'image/jpeg' });
+  await bucket.file(libraryPath(cy.uid, 'Stray000000000000000')).save(Buffer.from('%PDF-1.7'), { contentType: 'application/pdf' });
+  await db.doc(`library/${cy.uid}/setlists/00`).set({ name: 'Recital', items: '[]', at: 1 });
+  await db.doc(`markings/${cy.uid}/parts/${'a'.repeat(40)}/pages/1`).set({ sha256: 'x', strokes: {} });
+  await db.doc(`markings/${cy.uid}/parts/${'b'.repeat(40)}`).set({ prefs: { zoom: 1 } });
+  const benBefore = (await bucket.getFiles({ prefix: `members/library/${ben.uid}/` }))[0].length;
+  const deleted = [];
+  await deleteAccount(db, bucket, { deleteUser: async uid => { deleted.push(uid); await adminAuth.deleteUser(uid); } }, cy.uid);
+  const left = (await Promise.all([`members/library/${cy.uid}/`, `members/library-audio/${cy.uid}/`, `members/markImages/${cy.uid}/`]
+    .map(prefix => bucket.getFiles({ prefix })))).reduce((n, [f]) => n + f.length, 0);
+  say(left === 0, 'Cy\'s pieces, recording, picture and a stray file are all gone', `${left} left`);
+  const lists = (await db.doc(`library/${cy.uid}`).listCollections()).length + (await db.doc(`markings/${cy.uid}`).listCollections()).length;
+  say(lists === 0 && !(await db.doc(`library/${cy.uid}`).get()).exists, 'and her records, setlists, marks and settings', `${lists} collections left`);
+  say(deleted.length === 1 && deleted[0] === cy.uid && !(await adminAuth.getUser(cy.uid).then(() => true, () => false)), 'and her sign-in, last');
+  say((await bucket.getFiles({ prefix: `members/library/${ben.uid}/` }))[0].length === benBefore && (await adminAuth.getUser(ben.uid).then(() => true, () => false)),
+    'Ben\'s library and sign-in are untouched');
+  say(await readerCaller(adminAuth, await cy.user.getIdToken().catch(() => 'gone')) === null, 'a token from the deleted account is no caller');
+  let refused = false;
+  await deleteAccount(db, bucket, { deleteUser: async () => {} }, '../ben').catch(() => { refused = true; });
+  say(refused, 'an account id that is not one is refused before anything is deleted');
+}
 
 for (const c of [ana, ben, owner]) await terminate(c.fs).catch(() => {});
 await Promise.all(apps.map(a => deleteApp(a).catch(() => {})));

@@ -32,11 +32,11 @@ const LATE = 'That upload ran out of time. Add the piece again.';
  * access rules ask. Its library is its own account id. null otherwise.
  */
 export async function readerCaller(
-  auth: { verifyIdToken(token: string, checkRevoked?: boolean): Promise<{ uid?: unknown; email?: unknown; email_verified?: unknown }> }, idToken: string,
-): Promise<(LibraryCaller & { email: string }) | null> {
+  auth: { verifyIdToken(token: string, checkRevoked?: boolean): Promise<{ uid?: unknown; email?: unknown; email_verified?: unknown; auth_time?: unknown }> }, idToken: string,
+): Promise<(LibraryCaller & { email: string; authTime: unknown }) | null> {
   const claims = await auth.verifyIdToken(idToken, true).catch(() => null);
   if (!claims || claims.email_verified !== true || typeof claims.uid !== 'string' || !claims.uid) return null;
-  return { owner: claims.uid, uid: claims.uid, name: '', email: typeof claims.email === 'string' ? claims.email : '' };
+  return { owner: claims.uid, uid: claims.uid, name: '', email: typeof claims.email === 'string' ? claims.email : '', authTime: claims.auth_time };
 }
 
 /** The room one account has: the owner's, named at deploy, or everyone else's. */

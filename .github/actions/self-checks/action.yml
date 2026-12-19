@@ -891,6 +891,13 @@ runs:
       run: node --experimental-strip-types src/reader/readerAccount.selfcheck.ts
       shell: bash
 
+    # The standalone reader's account page: Export everything (a ZIP read back
+    # byte for byte, parts a phone can hold), the privacy page's words (a
+    # draft until Grant approves them), and Delete my account asking first.
+    - name: Check the standalone reader's account page
+      run: node --experimental-strip-types src/reader/readerExport.selfcheck.ts
+      shell: bash
+
     # The standalone reader's server: only Google and an email link make or
     # open an account, a caller is a proven account and its library its own
     # id, the room and limits, and its deploy builds only the reader's own

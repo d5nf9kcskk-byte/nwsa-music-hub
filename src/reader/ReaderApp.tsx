@@ -40,6 +40,10 @@ import { DEVICE_OWNER_KEY, LINK_EMAIL_KEY, NOT_PROVEN, PARTS_CLEAR_KEY, deviceSt
 /** The library's code loads once somebody is there to show it to. */
 const Library = lazy(() => import('../director/member/Library'));
 const ReaderSignIn = lazy(() => import('./ReaderSignIn'));
+const AccountPanel = lazy(() => import('./AccountPanel'));
+const PrivacyPage = lazy(() => import('./PrivacyPage'));
+/** The privacy page's address, open signed in or not. */
+const ON_PRIVACY = /\/privacy\/?$/.test(window.location.pathname);
 
 /** The preview's person. A fixture build has no accounts. */
 const FIXTURE_PERSON = { uid: 'fixture-reader', email: 'you@fair-copy.example' };
@@ -108,8 +112,9 @@ function useAccount(): User | null | undefined {
   return user;
 }
 
-async function leave() {
-  if (!window.confirm('Sign out? The music kept on this device is removed. It stays in your account.')) return;
+/** Sign out and clear the device. `ask`: false once the account itself is gone (Delete my account). */
+async function leave(ask = true) {
+  if (ask && !window.confirm('Sign out? The music kept on this device is removed. It stays in your account.')) return;
   leaving = true;
   let problem: string | null = null;
   try {
@@ -156,11 +161,16 @@ export default function ReaderApp() {
       <div className="dir-content">
         <div className="dir-member-layout">
           <main id="main" tabIndex={-1} className="dir-member-main">
-            {me ? (
-              <section aria-labelledby="r-library">
-                <h2 id="r-library"><LibraryIcon size={16} aria-hidden /> My music</h2>
-                <Suspense fallback={null}><Library key={me.uid} owner={me.uid} uid={me.uid} /></Suspense>
-              </section>
+            {ON_PRIVACY ? (
+              <Suspense fallback={null}><PrivacyPage /></Suspense>
+            ) : me ? (
+              <>
+                <section aria-labelledby="r-library">
+                  <h2 id="r-library"><LibraryIcon size={16} aria-hidden /> My music</h2>
+                  <Suspense fallback={null}><Library key={me.uid} owner={me.uid} uid={me.uid} /></Suspense>
+                </section>
+                <Suspense fallback={null}><AccountPanel owner={me.uid} email={me.email} preview={PREVIEW} onGone={() => { void leave(false); }} /></Suspense>
+              </>
             ) : asking ? (
               <p role="status" className="reader-note">Opening…</p>
             ) : account ? (

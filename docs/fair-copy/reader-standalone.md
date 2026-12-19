@@ -76,11 +76,11 @@ holds words only the Hub's public pages have, or if any script says "Hub".
 | 3 | The personal sign-in (`src/reader/ReaderSignIn.tsx`): Google, or a link sent by email, with no password. Only an account with a proven address gets a library, and the library's owner is the account itself. A device keeps a copy of its person's lists and marks so they open with no signal; when the account on it changes or signs out, everything kept for the last person is deleted. Sign out asks first |
 | 4 | The reader project's own access rules (`firestore.reader.rules`, `storage.reader.rules`, deployed only with `firebase.reader.json` to the project named as the reader's): a person reaches their own marks, settings, library and setlists, and only with a proven address; a PDF of at most 200 MB and a recording of at most 25 MB go in only onto the server's ticket, never over a file already there; nothing else is open. Proven in the emulator (`scripts/reader-rules.emulator-check.mjs`, 144 cases, in `rules-checks.yml`) and pinned as text (`src/reader/readerRules.selfcheck.ts`) |
 | 5 | The reader's own server functions (`functions/src/readerIndex.ts`, built by `node functions/build-org.mjs reader`, deployed only with `firebase.reader.json`): the library function `memberLibrary` (begin, upload, commit, delete, a recording, a picture; the room is counted in a transaction, 500 MB, or 20 GB for the one account named at deploy; a 200 MB file is read back as a stream), and two blocking functions that refuse every sign-in but Google and an email link. Proven on the emulators (`scripts/reader-library.emulator-check.mjs`, `scripts/reader-signin.emulator-check.mjs`, in `rules-checks.yml`) and pinned by `functions/src/readerLibrary.selfcheck.ts` |
+| 6 | Your account, below the library: **Export everything** (every piece, recording and picture, with a `library.json` listing pieces, setlists, marks and settings, as ZIP files of at most 250 MB, each made by one tap and saved by a second), **What is kept, and where** (the privacy page at `/privacy`, a DRAFT until Grant approves its words: `PRIVACY_APPROVED` in `src/reader/readerPrivacy.ts`), and **Delete my account** (asks first; the server deletes everything of the caller's and then their sign-in, only within ten minutes of signing in; `functions/src/readerDelete.ts`). Pinned by `src/reader/readerExport.selfcheck.ts` and the server self-check; deletion proven in `scripts/reader-library.emulator-check.mjs` |
 
 Still to come in Phase 1, in order:
 
-1. The privacy page (a draft), account deletion and "Export everything".
-2. The workflow that publishes it.
+1. The workflow that publishes it.
 
 **The "which shelf" decision (pull request 2).** The plan named a change that
 tells the code which database ("shelf") the music is on. In Phase 1 the reader
@@ -147,6 +147,14 @@ below; no cost at one person's size).
 - **Whose library has 20 GB** is named when the functions deploy
   (`READER_OWNER_EMAIL`, from a repository secret, never in the repo). The
   publish workflow (pull request 7) writes it.
+- **Export reads from the account, online.** It does not use the copies
+  kept on the device, and it holds one part in memory while it makes it. A
+  marked copy of a piece is not in it: the reader's own Save makes one,
+  piece by piece. The ZIP names its files in UTF-8; very old unzip tools
+  show accented names oddly.
+- **The privacy page's words are a draft** that nobody has approved, and
+  where Google stores the data depends on the place picked when the project
+  is made (Grant's step).
 - **The Turns button's spoken name still says "together"** for a screen
   reader ("Turns: half-page, automatic, together"), though the Together tile
   is hidden. Fixing it is a second line inside `PartReader.tsx`, which other
@@ -190,7 +198,9 @@ proven in the preview and against the test copy of Firebase.
    keep "One account per email address" (the default), switch on Identity
    Platform when Firebase offers it (Authentication, Settings), and add the
    reader's web address to the authorized domains.
-4. Approve the words of the reader's privacy page (a draft comes with a later
-   pull request, marked as a draft).
+4. Approve the words of the reader's privacy page (open `/privacy` in the
+   preview, or read `src/reader/readerPrivacy.ts`): change them as wanted,
+   then set `PRIVACY_APPROVED` to `true` there. The page says "Draft" until
+   then, and the reader cannot be published.
 
 The exact clicks for steps 1 and 2 are written out with the publish workflow.
