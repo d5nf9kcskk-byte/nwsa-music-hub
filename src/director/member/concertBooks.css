@@ -1,0 +1,85 @@
+/* The concert book (#concert-book, ConcertBooks.tsx): a whole book in My
+   parts is its own card, set apart from the one-piece rows under it, and
+   lists what is in it before it opens. Its button is the stage card's
+   (.dir-member-stage-book, member.css), so it is the same button on the
+   Next call card, on concert night and here. Screen only: nothing prints. */
+@media screen {
+  .dir-member-book {
+    margin: 6px 0 14px;
+    padding: 14px 16px 16px;
+    border: 1px solid var(--dir-border);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--dir-primary) 7%, transparent);
+  }
+  .dir-member-book-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: var(--m-13);
+    font-weight: 800;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--dir-text-muted);
+  }
+  .dir-member-book-name > svg { color: var(--dir-primary); flex: none; }
+  .dir-member-book-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+    margin: 4px 0 0;
+    font-size: var(--m-18);
+    font-weight: 800;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .dir-member-book-title > span { font-size: var(--m-15); font-weight: 600; color: var(--dir-text-muted); white-space: nowrap; }
+  .dir-member-book-line { margin: 4px 0 10px; font-size: var(--m-15); line-height: 1.45; color: var(--dir-text-muted); }
+
+  /* The contents, numbered as the book runs. */
+  .dir-member-book-list { counter-reset: book-piece; margin: 0 0 14px; padding: 0; list-style: none; }
+  .dir-member-book-list > li {
+    counter-increment: book-piece;
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    column-gap: 10px;
+    align-items: start;
+    padding: 8px 0;
+    border-top: 1px solid var(--dir-border);
+  }
+  .dir-member-book-list > li::before {
+    content: counter(book-piece);
+    grid-row: 1 / span 2;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    border: 1px solid var(--dir-border);
+    border-radius: 50%;
+    font-size: var(--m-13);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .dir-member-book-piece { font-size: var(--m-15); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+  .dir-member-book-parts { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: var(--m-15); color: var(--dir-text-muted); }
+  .dir-member-book-parts > span { display: inline-flex; align-items: center; gap: 6px; }
+  .dir-member-book-list > li.is-tacet .dir-member-book-piece { font-weight: 600; color: var(--dir-text-muted); }
+  .dir-member-book-list > li.is-tacet .dir-member-book-parts { font-style: italic; }
+  .dir-member-book-kept { display: inline-flex; color: var(--dir-text); }
+  .dir-member-book-new {
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: var(--m-13);
+    font-weight: 800;
+    background: var(--member-warn);
+    color: var(--member-warn-ink);
+  }
+  .dir-member-book .dir-member-concert-dl { margin-top: 10px; }
+
+  /* The Next call and stage cards: the pieces by name under the button. */
+  .dir-member-book-preview { margin: 8px 2px 0; font-size: var(--m-13); line-height: 1.45; color: var(--dir-text-muted); overflow-wrap: anywhere; }
+  /* "One piece at a time" under the card's book button: room between the whole and its pieces. */
+  .dir-member-sub.dir-member-book-one { margin-top: 16px; }
+}

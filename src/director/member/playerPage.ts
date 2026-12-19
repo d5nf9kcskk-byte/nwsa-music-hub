@@ -1,7 +1,7 @@
 import { formatDate, formatTime, formatTimeRange, toDateStr } from '../utils';
 import { contractTotalCents, formatCents, isFlatFee, paidCents, payState } from '../personnel/contractMoney';
 import { seatLabel } from '../personnel/personnelOrder';
-import { contractCalls } from '../personnel/concertRoster';
+import { contractCalls, type BookEntry } from '../personnel/concertRoster';
 import type { CalendarEvent, Contract, Payment, Personnel } from '../types';
 import { isOver, partChairs, partIsMine, type MemberPartChange, type PlayerSeat } from '../../shared/memberView';
 import { signupIsOpen } from '../../shared/signupEligibility';
@@ -313,11 +313,62 @@ export function zoneName(timeZone: string, at = new Date()): string {
   return '';
 }
 
-/** A part book's line in My parts: how many parts, in what order, and that
- *  opening it keeps them on the device. */
-export const bookLine = (parts: number): string => parts === 1
-  ? '1 part. Opening it saves it on this device.'
-  : `All ${parts} parts, in concert order. Opening it saves them on this device.`;
+/**
+ * The concert book (#concert-book; Grant, 2026-12-19: "If I didn't know what
+ * it was I wouldn't know to use that to see every piece"). ONE set of words
+ * for it wherever it opens: the Next call card, the stage card on concert
+ * night, My parts, and the reader's title. "Part book" told a player nothing;
+ * "All my music" says what is in it. A conductor's book is their scores.
+ */
+export function bookWords(o: { scores?: boolean; rehearsal?: boolean }): { name: string; open: string; busy: string; line: string; order: string } {
+  const what = o.scores ? 'scores' : 'music';
+  const order = o.rehearsal ? 'rehearsal order' : 'concert order';
+  return {
+    name: `All my ${what}`,
+    open: `Open all my ${what}`,
+    busy: `Getting your ${what} ready…`,
+    line: o.rehearsal
+      ? 'Every piece on this rehearsal, in the order you rehearse them, as one book: turn the page to reach the next piece.'
+      : `Every piece you play on this concert, in ${order}, as one book: turn the page to reach the next piece.`,
+    order,
+  };
+}
+
+/** One line of a book's contents, in its order: a part (and whether this device holds it), or a TACET page. */
+export type BookRow = { key: string; pieceTitle: string; label?: string; state: 'saved' | 'updated' | 'missing' | 'tacet' };
+
+/** What is in a book before it opens (#concert-book). `stateOf` answers for the copy this device keeps. */
+export function bookRows<P extends { path: string; label: string }>(
+  entries: readonly BookEntry<P>[],
+  stateOf: (part: P) => 'saved' | 'updated' | 'missing',
+): BookRow[] {
+  return entries.map((e, i) => ('part' in e
+    ? { key: e.part.path, pieceTitle: e.pieceTitle, label: e.part.label, state: stateOf(e.part) }
+    : { key: `tacet:${i}:${e.pieceTitle}`, pieceTitle: e.pieceTitle, state: 'tacet' as const }));
+}
+
+/** The contents by piece: a piece with two of my parts (a double) is one line, its parts side by side. */
+export function bookPieces(rows: readonly BookRow[]): { key: string; pieceTitle: string; tacet: boolean; parts: BookRow[] }[] {
+  const out: { key: string; pieceTitle: string; tacet: boolean; parts: BookRow[] }[] = [];
+  for (const r of rows) {
+    const last = out[out.length - 1];
+    if (last && !last.tacet && r.state !== 'tacet' && last.pieceTitle === r.pieceTitle) last.parts.push(r);
+    else out.push({ key: r.key, pieceTitle: r.pieceTitle, tacet: r.state === 'tacet', parts: r.state === 'tacet' ? [] : [r] });
+  }
+  return out;
+}
+
+/** "4 pieces, in concert order": pieces, not parts; a TACET page is a piece too. */
+export function bookCount(rows: readonly BookRow[], order: string): string {
+  const n = bookPieces(rows).length;
+  return `${n === 1 ? '1 piece' : `${n} pieces`}, in ${order}`;
+}
+
+/** The pieces in a book, named on one line under its button where there is no room for the list. */
+export const bookPreview = (rows: readonly BookRow[]): string => bookPieces(rows).map(p => (p.tacet ? `${p.pieceTitle} (tacet)` : p.pieceTitle)).join(' · ');
+
+/** A TACET page's line in the contents: the page the book shows there. */
+export const TACET_ROW = 'Tacet: the orchestra does not play it';
 
 /** A note that only repeats the Cancelled tag beside it adds nothing. */
 export const noteRepeatsTag = (note: string | undefined, tag: string): boolean =>
@@ -340,7 +391,7 @@ export class PartRefused extends PartUnavailable {}
 export const partAnswerError = (status: number, body: unknown): PartUnavailable =>
   status >= 400 && status < 500 ? new PartRefused(partRefusal(body)) : new PartUnavailable(partRefusal(body));
 export const PART_NO_SIGNAL = 'That part did not open. Check your internet, or tell the office.';
-export const BOOK_NO_SIGNAL = 'That part book did not build. Check your internet, or tell the office.';
+export const BOOK_NO_SIGNAL = 'All your music for this call did not open. Check your internet, or tell the office.';
 
 /** memberPart refuses as `{ ok: false, message }` (not yours, not posted any
  *  more, too large, sign in again): its own words, bounded. An answer with no
