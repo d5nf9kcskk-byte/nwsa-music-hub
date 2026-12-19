@@ -74,7 +74,6 @@
   /* Colour 2: the hint under a title and the empty states are wine-washed. */
   :root[data-hub2="on"] .dir-app:not(.dir-member) :is(.dir-page-hint, .dir-empty, .dir-empty-inline) {
     background-color: var(--aiso-wine-wash);
-    border-left: 4px solid var(--hub2-plum);
   }
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-empty > svg:first-child {
     color: var(--aiso-chip-wine-fg);
