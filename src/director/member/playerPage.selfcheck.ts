@@ -874,7 +874,7 @@ check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>
   && /t0: was\?\.kind === 'one' \? was\.t : was\?\.kind === 'ink' \? was\.t0 : -Infinity \};/.test(reader)
   && /if \(back\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of back\) send\(w, w\.spill, w\.patch\);\s*else if \(back\.length\) remember/.test(reader)
   && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) letGo\(was, e\.timeStamp\);/.test(reader)
-  && /if \(!n \|\| !window\.confirm\(`Clear \$\{n === 1 \? '1 mark' : `\$\{n\} marks`\} on \$\{every \? 'every page of this part' : 'this page'\}\? Undo brings them back\$\{onDraft \? ' while you are still writing on this layer' : ''\}\.`\)\) return;/.test(reader)
+  && /if \(!n \|\| !window\.confirm\(`Clear \$\{n === 1 \? '1 mark' : `\$\{n\} marks`\} on \$\{every \? `every page of \$\{partSaid\}` : 'this page'\}\? Undo brings them back\$\{onDraft \? ' while you are still writing on this layer' : ''\}\.`\)\) return;/.test(reader)
   && /\/\/ No copy stamp:[^\n]*\n\s*if \(Object\.keys\(patch\)\.length\) send\(ref, sp, patch\);\s*\}\s*choose\(null\);/.test(reader)
   && /all\.findIndex\(q => q\?\.path === r\.path && q\.page === r\.page\) === i\)/.test(reader)
   && /remember\(lists\.flatMap\(\(\[ref, list\]\) => unerase\(ref, list\)\)\);/.test(reader)
@@ -974,9 +974,9 @@ check(/const undoLast = \(\) => \{ choose\(null\); stepBack\(undo\.current, redo
 check(/onClick=\{\(\) => \{ turn\(1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
   && /const stopDraw = \(\) => \{ setDraw\(false\); setTool\(t => \(t === 'sel' \|\| t === 'sh' \? 'pen' : t\)\); setHeld\(null\); \};/.test(reader),
   'the strip has a next-page arrow, so the Pencil never needs a finger to turn; it ends finger drawing');
-check(/const p = onPage\(e\);\s*if \(!p\?\.g\.ref\) return false;/.test(reader) &&/const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
+check(/const p = onPage\(e\);\s*\/\/[^\n]*\n\s*if \(!p\?\.g\.ref\) \{ if \(p\) setTacetTry\(page\); return false; \}/.test(reader) &&/const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
   'a page of no part (a TACET page in a book) takes no marks');
-check(/marks here were made on an older copy of this part/.test(reader) && /onClick=\{\(\) => keepPage\(ref\)\}>Keep</.test(reader) && /onClick=\{\(\) => clearPage\(ref\)\}>Clear this page</.test(reader)
+check(/marks here were made on an older copy of \{\(book && marks\?\.parts\.find\(p => p\.path === ref\.path\)\?\.part\) \|\| 'this part'\}/.test(reader) && /onClick=\{\(\) => keepPage\(ref\)\}>Keep</.test(reader) && /onClick=\{\(\) => clearPage\(ref\)\}>Clear this page</.test(reader)
   && /for \(const sp of SPILLS\) if \(pages\?\.has\(pageDocId\(ref\.page, sp\)\)\) send\(ref, sp, \{\}, ref\.sha256\);/.test(reader),
   'marks from a replaced copy stay on their page and say so, with Keep and Clear this page');
 check(/\.dir-part-reader-page > \.dir-part-reader-ink \{[^}]*pointer-events: none;[^}]*mix-blend-mode: multiply;/.test(css) && /\{marks && <>\s*<canvas ref=\{woRef\} className="dir-part-reader-wo"[^>]*\/>\s*<canvas ref=\{inkRef\}/.test(reader),
@@ -1195,8 +1195,8 @@ check(/<button type="button" aria-pressed=\{on === 'mine'\} onClick=\{\(\) => pi
   && /\.dir-part-reader-who > button\[data-kind="o"\]\[aria-pressed="true"\] \{ border-color: #15803d; background: #15803d; color: #fff; \}/.test(css)
   && /\.dir-part-reader-who > button\[data-kind="s"\]\[aria-pressed="true"\] \{ border-color: #7e22ce; background: #7e22ce; color: #fff; \}/.test(css),
   'the control names both choices at all times, side by side, by who will see the mark ("Only me", "Everyone with this part") with the layer\'s name second; the chosen one is filled in its layer\'s colour and ticked, and each is 44 points tall');
-check(/\{!concert && draw && onPart && anySeat && \(\s*<div className="dir-part-reader-where" data-on=\{pen === 'mine' \? undefined : pen\}>/.test(reader)
-  && /\{!seat \? NOT_YOURS : pen === 'mine' \? 'Writing on your own copy\. Only you see these marks\.' : <>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?<LayerShape kind=\{pen\} \/> Writing on everyone’s copy of this part\./.test(reader)
+check(/\{!concert && draw && \(onPart \? anySeat \|\| book : book\) && \(\s*<div className="dir-part-reader-where" data-on=\{pen === 'mine' \? undefined : pen\}>/.test(reader)
+  && /\{!onPart \? TACET_NOTE : !seat && anySeat \? NOT_YOURS : pen === 'mine' \? `Writing on your own copy\$\{book \? ` of \$\{partSaid\}` : ''\}\. Only you see these marks\.` : <>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?<LayerShape kind=\{pen\} \/> Writing on everyone’s copy of this part\./.test(reader)
   && /`\$\{unsent\} \$\{unsent === 1 \? 'page' : 'pages'\} not sent yet: tap “\$\{sendWord\}”\.` : 'A draft only you see until you send it\.'/.test(reader)
   && /const NOT_YOURS = 'You cannot write for everyone on this part\. The pen writes on your own copy: only you see these marks\.';/.test(reader)
   && /\.dir-part-reader-where\[data-on\] > p \{[^}]*background: var\(--layer-ink\); color: #fff; \}/.test(css) && /data-layer=\{pen !== 'mine' \? pen : undefined\}/.test(reader),
@@ -1254,7 +1254,7 @@ check(/ref: \{ \.\.\.g\.ref, path: draftPath\(g\.ref\.path, t\) \}/.test(reader)
   && /if \(s\.grant && !\(await s\.grant\(path\)\)\) \{ setInkNote\(SEND_REFUSED\); return; \}\s+const at = stamp\(\);/.test(reader)
   && /if \(!res\.ok && res\.status !== 404\) throw new Error\(/.test(app),
   'a writer draws a draft in their own marks; nothing is sent until both the draft and what was sent have loaded, and the Hub has checked the seat on that part before anything is written (no answer is not a refusal)');
-check(/\n {4}aim\('mine'\);\s+setDraw\(!draw\);/.test(reader)
+check(/\n {4}aim\('mine'\);\s+if \(!draw\) tipDone\(\);\s+setDraw\(!draw\);/.test(reader)
   && /if \(t !== target\) \{ undo\.current = \[\]; redo\.current = \[\]; setCanUndo\(false\); setCanRedo\(false\); \}/.test(reader), 'done marking goes back to one\'s own marks: the Pencil writes with the tools shut, and must not write on a shared layer unseen; Undo never reaches into the marks left behind');
 check(/layerSends\(layers\.get\(path\) \?\? NO_DOCS, Number\.MAX_SAFE_INTEGER\)\[0\]\?\.at/.test(reader), 'what was looked at is kept by the log\'s own time, so a send stamped ahead does not come back as new');
 check(/return view && personnelId && libraryOwner === personnelId && piece && sectionWriterUntil\(view, piece, calls, path\) !== null\s*\? \{ kind: 's', by: personnelId, name: layerName, grant: grantSection \} : undefined;/.test(app)
