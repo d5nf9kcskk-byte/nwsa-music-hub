@@ -34,7 +34,7 @@ Status words:
 | Mark on a PDF part | Have | `src/director/member/PartReader.tsx`, Mark: pen, highlighter, stamps, text, white-out, eraser. PDF only; MusicXML has its own table. | https://support.newzik.com/en/support/solutions/articles/77000152034-opening-and-closing-the-annotation-toolbar |
 | Open the tools by icon, by drawing with a stylus, or by a two-finger tap | Partial | Mark opens the strip; an Apple Pencil always writes (`pointerRole` in `src/director/member/markings.ts`). Missing: a two-finger tap to open or close the tools (two fingers zoom, move or turn the page). | https://support.newzik.com/en/support/solutions/articles/77000152034-opening-and-closing-the-annotation-toolbar |
 | No save step | Have | Each mark is written as it is made (`pageWrite`, merged by stroke id); offline marks are sent later. | https://support.newzik.com/en/support/solutions/articles/77000152034-opening-and-closing-the-annotation-toolbar |
-| Toolbar can be dragged up or down | Missing | The strip is fixed in the reader's footer. `docs/reader-markings.md` lists a strip the player can drag as not built. | https://support.newzik.com/en/support/solutions/articles/77000152049-dragging-the-annotation-toolbar |
+| Toolbar can be dragged up or down | Have | The strip's Move grip drags it anywhere over the page; let go by an edge and it docks along the top, down a side, or back in the foot. Its menu docks it or resets it; arrow keys move it; it stays on screen and remembers its place on the device (#reader-toolbar). | https://support.newzik.com/en/support/solutions/articles/77000152049-dragging-the-annotation-toolbar |
 | Toolbar at the bottom of the screen | Have | The tool strip is one row in the footer. | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
 | Toolbar closes by itself after 3, 6 or 10 seconds | Missing | No timer in the reader, on purpose: the strip stays until Done (`docs/reader-markings.md`). | https://support.newzik.com/en/support/solutions/articles/77000153287-annotation-bar-timeout |
 | Turn pages while marking (toolbar arrows, finger taps beside a stylus, pedal) | Have | Page arrows in the strip, pedal keys, and a clean finger tap turns once a stylus has been seen (`handTurns` in `markings.ts`). | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
@@ -348,14 +348,13 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 84, Partial 40, Missing 75, Not applicable 9 (208 rows). Updated with hold still to snap a drawn shape (#reader-snap).
+Have 85, Partial 40, Missing 74, Not applicable 9 (208 rows). Updated with the toolbar that can be dragged and docked (#reader-toolbar).
 
 ## Marking gaps
 
 Every Partial or Missing row in tables 1 to 4.
 
 - Open the tools by icon, by drawing with a stylus, or by a two-finger tap (Partial)
-- Toolbar can be dragged up or down (Missing)
 - Toolbar closes by itself after 3, 6 or 10 seconds (Missing)
 - Annotation settings (Missing)
 - Page snippet (Missing)

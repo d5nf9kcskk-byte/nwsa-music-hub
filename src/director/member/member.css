@@ -744,6 +744,36 @@
   .dir-part-reader-tools > button:has(> small) { min-width: 36px; }
   .dir-part-reader-tools > button > small { padding: 0 1px; }
 }
+/* The marking tools moved (#reader-toolbar, Newzik's draggable toolbar): picked up by their grip and put anywhere over
+   the page, or docked along its top, left or right (the bottom is the foot, where they start). PartReader places them
+   (placeTools): a box with an edge, wholly inside the page's stage and the screen's safe area, scrolling when longer
+   than the room. Docked on a side they stand up. No motion: they are where the pointer is. Under the panels that hang
+   over the page from the top (File, Changes, the practice tools: z-index 2), so none of those is ever hidden. */
+.dir-part-reader-tools[data-dock] { position: fixed; z-index: 1; left: 0; top: 0; flex-wrap: nowrap; justify-content: flex-start; gap: 2px; padding: 2px; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; border: 1px solid var(--dir-border); border-radius: var(--m-box); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
+.dir-part-reader-tools[data-dock] > button { flex: none; }
+.dir-part-reader-tools[data-dock] > :first-child, .dir-part-reader-tools[data-dock] > :last-child { margin: 0; }
+.dir-part-reader-tools:is([data-dock="left"], [data-dock="right"]) { flex-direction: column; align-items: stretch; }
+/* The grip: a press on it moves the tools and nothing else (no scroll, no zoom). It stays in view when the tools scroll. */
+.dir-part-reader-tools > .dir-part-reader-grip { position: sticky; left: 0; top: 0; z-index: 1; background: var(--dir-bg, #fff); touch-action: none; cursor: grab; }
+.dir-part-reader-tools > .dir-part-reader-grip:active { cursor: grabbing; }
+.dir-part-reader-tools > .dir-part-reader-grip[aria-expanded="true"] { border-radius: var(--m-box); background: color-mix(in srgb, currentColor 12%, var(--dir-bg, #fff)); box-shadow: inset 0 0 0 2px currentColor; }
+/* The part of the screen clear of the notch and the home bar, measured by PartReader and never seen. */
+.dir-part-reader-safe { position: fixed; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); visibility: hidden; pointer-events: none; }
+/* With the tools moved, their panels (Color, the stamps, Select's actions, the grip's menu) open from them toward the
+   middle of the page (barRoom), hung from the point set on the foot and never larger than the room on that side. */
+.dir-part-reader-foot[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { position: fixed; z-index: 3; inset: auto; left: var(--bar-room-x); top: var(--bar-room-y); }
+.dir-part-reader-foot[data-bar-open] > .dir-part-reader-tray { max-width: var(--bar-room-w); max-height: min(62vh, 480px, var(--bar-room-h)); overflow-y: auto; overscroll-behavior: contain; }
+.dir-part-reader-foot[data-bar-open] > .dir-part-reader-sheet { max-width: min(392px, var(--bar-room-w)); max-height: min(70vh, 560px, var(--bar-room-h)); }
+.dir-part-reader-foot[data-bar-open="up"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-50%, -100%); }
+.dir-part-reader-foot[data-bar-open="down"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateX(-50%); }
+.dir-part-reader-foot[data-bar-open="right"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateY(-50%); }
+.dir-part-reader-foot[data-bar-open="left"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-100%, -50%); }
+/* On a short screen (a phone on its side) no room beside the tools holds the stamps whole, and a stamp's swipe scrolls
+   them sideways only: there the tray opens above the foot as it always has, whole, over the tools. Picking a stamp
+   shuts it. */
+@media (max-height: 500px) {
+  .dir-part-reader-foot[data-bar-open] > .dir-part-reader-tray { position: absolute; z-index: 3; inset: auto; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); max-width: none; max-height: none; overflow: visible; }
+}
 /* The smallest phones (320 wide): the Select bar's seven actions still fit on one line. */
 @media (max-width: 340px) {
   .dir-part-reader-selacts > button { min-width: 38px; }
