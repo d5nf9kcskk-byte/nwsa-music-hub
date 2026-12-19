@@ -19,10 +19,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookPreview, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
-  contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
+  contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, deviceWords,
 } from './playerPage';
+import { pieceRowId, requestOpens, requestRowId, timeOffRequestId } from './playerPage';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
@@ -138,6 +139,30 @@ check(contractWords(k('Signed', { baseRateCents: 0 }), []).line === '', 'a $0 co
 check(contractWords(k('Signed', { baseRateCents: 0 }), [{ amountCents: 2500, paidOn: '2026-12-01' }]).line === 'Paid $25.00', 'a $0 contract with a payment says what was paid');
 check(contractWords(k('Signed', { baseRateCents: -500 }), []).line === '', 'a negative total is not "paid in full"');
 check(contractWords(k('Signed'), [{ amountCents: 45000, paidOn: '2026-12-01' }]).line === 'Paid in full: $450.00 on December 1, 2026 ($50.00 over)', `an overpayment says by how much (${contractWords(k('Signed'), [{ amountCents: 45000, paidOn: '2026-12-01' }]).line})`);
+
+// ── A tap on a contract's heading (#contract-tap; Grant, 2026-12-19: it did nothing) ──
+check(contractTap(true, [true, true]) === 'accept' && contractTap(true, [false]) === 'accept' && contractTap(true, []) === 'accept',
+  'a contract waiting for their signature always goes to "I accept", open or folded, and never closes the agreement');
+check(contractTap(false, [false, true]) === 'open' && contractTap(false, [false]) === 'open' && contractTap(false, [true, true]) === 'close' && contractTap(false, [true]) === 'close',
+  'any other contract opens its calls and agreement, and a second tap folds them');
+check(contractTap(false, []) === 'none', 'a contract with nothing to open is no button');
+{
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  const card = app.slice(app.indexOf('<h2 id="m-pay"'), app.indexOf('{/* ══ This phone'));
+  check(/const tap = contractTap\(offer, \[\.\.\.\(hasCalls \? \[callsOpen\] : \[\]\), \.\.\.\(terms \? \[termsOpen\] : \[\]\)\]\);/.test(card)
+    && /\{tap === 'none' \? <div className="dir-member-contract-head">\{heading\}<\/div> : \(\s*<button type="button" className="dir-member-contract-head" aria-expanded=\{tap === 'accept' \? undefined : tap === 'close'\} onClick=\{e => tapContract\(c, tap, e\.currentTarget\)\}>/.test(card)
+    && /<span className=\{`dir-contract-pill \$\{c\.status\}`\}>\{words\.pill\}<\/span>/.test(card),
+    'the card\'s pill and title are one button that asks contractTap, and the pill keeps its own class');
+  check(/<details className="dir-member-agreement" open=\{callsOpen\} onToggle=\{e => setFold\(c\.id, \{ calls: e\.currentTarget\.open \}\)\}>/.test(card)
+    && /<details className="dir-member-agreement" open=\{termsOpen\} onToggle=\{e => setFold\(c\.id, \{ terms: e\.currentTarget\.open \}\)\}>/.test(card)
+    && /const callsOpen = folds\[c\.id\]\?\.calls \?\? offer;/.test(card) && /const termsOpen = folds\[c\.id\]\?\.terms \?\? offer;/.test(card),
+    'both folds are held in state, starting open only while the contract waits for their signature, and follow their own summaries');
+  check((card.match(/id=\{`m-accept-\$\{c\.id\}`\}/g) ?? []).length === 2 && /document\.getElementById\(`m-accept-\$\{c\.id\}`\)/.test(app)
+    && /yes\.focus\(\{ preventScroll: true \}\)/.test(app) && !/getElementById\(`m-accept-[^)]*\)[^;\n]*\.click\(\)/.test(app),
+    'the tap goes to "I accept" (or the confirm step in its place) and focuses it, never presses it');
+  check(/\{preview \|\| isCancelled\(e\) \? callLine\(e\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{callLine\(e\)\}<\/Link>\}/.test(card),
+    'each call on a contract opens its own page in the app; a cancelled call, and the staff Player view, stay text');
+}
 
 // ── The fee: a flat fee is a Fee; anything per service, week or hour is an
 // estimate and says why; nothing for an unknown, $0 or negative total ──
@@ -1049,6 +1074,16 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
     && /e\.status !== 'Cancelled' && e\.date >= today/.test(scores) && /await buildBook\(\{/.test(scores) && !/pdf-lib|getDocument|<canvas/.test(scores)
     && /\{__ORG_STANDALONE__ \? null : shelf\.length > 0 && <ScoreBooks /.test(library),
     'a score book is the scores of a coming concert in program order, built by the setlist\'s own buildBook, in the office\'s library only');
+  // My library's rows (Grant, 2026-12-19: chips that looked tappable did nothing). The title opens the piece as Open does,
+  // with the same busy state; each tag is its own chip that puts the tag in the search box, and the same tag again clears it.
+  check(/<button type="button" className="dir-member-row-title dir-library-title" disabled=\{opening === f\.id\} onClick=\{e => \{ void open\(f, e\.currentTarget\); \}\}>\{f\.title\}<\/button>/.test(library)
+    && /disabled=\{opening === f\.id\} aria-label=\{`Open \$\{f\.title\}`\} onClick=\{e => \{ void open\(f, e\.currentTarget\); \}\}/.test(library)
+    && /\{f\.tags\.map\(t => \(\s*<button key=\{t\} type="button" className="dir-library-tag" aria-pressed=\{query\.trim\(\) === t\}[^\n]*\n\s*onClick=\{\(\) => setQuery\(query\.trim\(\) === t \? '' : t\)\}>\{t\}<\/button>/.test(library)
+    && !/f\.tags\.join\(/.test(library),
+    'a library piece\'s title is a button that opens it as Open does, and each tag is a chip that filters the list by it (again: everything)');
+  check(/\.dir-library-tags \{[^}]*flex-wrap: wrap;/.test(css) && /\.dir-library-tag \{[^}]*min-height: (2[4-9]|[3-9]\d)px;[^}]*cursor: pointer;/.test(css)
+    && /\.dir-library-title \{[^}]*padding: 6px 0;[^}]*cursor: pointer;/.test(css),
+    'the tag chips wrap and are at least 24px tall, and the title\'s tap area is taller than its line');
 }
 // The conductor's own sign-in (#conductor-scores): a call their podium contract covers is marked, on the page and in the guard alike.
 {
@@ -1624,7 +1659,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(callLine(satOff).endsWith('(cancelled)'), 'a cancelled call says so');
   check(/const \{ calls: covers, note: coversNote \} = pageContractCalls\(c, yearEvents, events, today, since\);/.test(app)
     && /<ContractPrintSheet contract=\{c\} calls=\{covers\} callsNote=\{coversNote\} \/>/.test(app)
-    && /covers\.map\(e => <li key=\{e\.id\}>\{callLine\(e\)\}<\/li>\)/.test(app)
+    && /covers\.map\(e => <li key=\{e\.id\}>\{preview \|\| isCancelled\(e\) \? callLine\(e\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{callLine\(e\)\}<\/Link>\}<\/li>\)/.test(app)
     && /`The \$\{covers\.length\} calls on this contract\.`, coversNote\]/.test(app),
     'the contract card and its printed copy list the calls it covers, and say when older ones are not listed');
 
@@ -1683,6 +1718,76 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the form turns to that call and the note box takes focus');
 }
 
+// ── A request opens what it is about (#request-rows; Grant, 2026-12-19:
+// tapping a request did nothing) ──
+{
+  const calls: Pick<CalendarEvent, 'id' | 'status'>[] = [{ id: 'c1', status: 'Scheduled' }, { id: 'c2', status: 'Cancelled' }];
+  const rows = [
+    { piece: { id: 'p1', title: 'Candide' }, parts: [{ path: 'a' }] },
+    { piece: { id: 'p2', title: 'Symphony 5' }, parts: [{ path: 'b' }, { path: 'c' }] },
+    { piece: { id: 'p3', title: 'Adagio' }, parts: [] },
+    { piece: { id: 'p4', title: 'Adagio' }, parts: [{ path: 'd' }] },
+  ];
+  const off = (eventId?: string) => ({ kind: 'timeOff', eventId, label: 'Rehearsal' });
+  const part = (pieceId: string | undefined, label: string) => ({ kind: 'part', pieceId, label });
+  check(JSON.stringify(requestOpens(off('c1'), calls, rows)) === '{"to":"call","eventId":"c1"}', 'time off on a coming call opens that call\'s page');
+  check(requestOpens(off('c2'), calls, rows) === null && requestOpens(off('gone'), calls, rows) === null && requestOpens(off(), calls, rows) === null,
+    'time off on a cancelled call, a call no longer coming, or no call stays plain');
+  check(requestOpens(off('c1'), calls, rows, true) === null, 'the staff Player view never leaves the staff screen for a call\'s page');
+  check(JSON.stringify(requestOpens(part('p1', 'Candide'), calls, rows)) === '{"to":"part","pieceId":"p1"}'
+    && JSON.stringify(requestOpens(part('p1', 'Candide'), calls, rows, true)) === '{"to":"part","pieceId":"p1"}',
+    'a part request on a piece with one part opens that part, in the Player view too');
+  check(requestOpens(part('p2', 'x'), calls, rows)?.to === 'piece' && requestOpens(part('p3', 'Adagio'), calls, rows)?.to === 'piece',
+    'several parts, or none: the piece\'s row in My parts');
+  check(requestOpens(part('gone', 'Candide'), calls, rows) === null, 'a piece no longer on the player\'s calls stays plain, its title notwithstanding');
+  check(requestOpens(part(undefined, 'Candide'), calls, rows)?.to === 'part' && requestOpens(part(undefined, 'Adagio'), calls, rows) === null
+    && requestOpens(part(undefined, 'Nothing'), calls, rows) === null, 'with no piece id, the title matches only when one piece has it');
+  check(pieceRowId('p1') === 'm-piece-p1', 'a piece\'s row in My parts has its own address');
+  const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
+  check(/const to = requestOpens\(r, calls, rows, preview\);/.test(reqSrc)
+    && /to\.to === 'call' \? <Link className="dir-member-req-title dir-member-req-open" to=\{`\/event\/\$\{to\.eventId\}`\}>/.test(reqSrc)
+    && /<button type="button" className="dir-member-req-title dir-member-req-open" disabled=\{busy\} onClick=\{e => onOpen\(to, e\.currentTarget\)\}>/.test(reqSrc)
+    && /<ChevronRight size=\{18\} aria-hidden className="dir-member-req-go" \/>/.test(reqSrc),
+    'each request row asks requestOpens, and its title is a link to the call or a button to the part, with a chevron, the pill beside it');
+  // Withdraw is the row's own button, below the title, never inside it.
+  const head = reqSrc.slice(reqSrc.indexOf('<div className="dir-member-req-head">'), reqSrc.indexOf('{r.note && '));
+  check(head.length > 0 && !head.includes('takeBack') && /\{r\.status === 'pending' && !preview && \(\s*<button className="dir-tool-btn"[^>]*onClick=\{\(\) => void takeBack\(r\)\}>Withdraw<\/button>/.test(reqSrc),
+    'no button inside a button: Withdraw stays below the title line');
+  check(/rows=\{myParts\} onOpen=\{openRequest\} opening=\{opening\} openingWord=\{openingLabel\(progress\)\} partError=\{errorLine\('requests'\)\}/.test(app)
+    && /<div key=\{piece\.id\} id=\{pieceRowId\(piece\.id\)\} className="dir-member-row">/.test(app)
+    && /if \(to\.to === 'part' && row\?\.parts\.length === 1\) \{ void openPart\(row\.parts\[0\], row\.piece\.title, 'requests', el\); return; \}/.test(app)
+    && /showRow\(pieceRowId\(to\.pieceId\)\);/.test(app),
+    'the page opens the one part as My parts does, or scrolls to the piece\'s row, and says why a part did not open under Requests');
+  const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+  check(/\.dir-member-req-open \{[^}]*min-height: 44px;/.test(css) && /\.dir-member-req-open > span:first-child \{ text-decoration: underline;/.test(css),
+    'the title looks tappable (underlined, a chevron) and is 44px tall');
+
+  // A call's time-off chip takes the player to that request's row.
+  const reqs = [
+    { id: 'r1', kind: 'timeOff', eventId: 'a1', status: 'pending' },
+    { id: 'r2', kind: 'timeOff', eventId: 'a2', status: 'approved' },
+    { id: 'r3', kind: 'timeOff', eventId: 'a2', status: 'declined' },
+    { id: 'r4', kind: 'timeOff', eventId: 'a3', status: 'declined' },
+    { id: 'r5', kind: 'timeOff', eventId: 'a4', status: 'pending' },
+    { id: 'r6', kind: 'timeOff', eventId: 'a4', status: 'pending' },
+  ];
+  check(timeOffRequestId('a1', reqs) === 'r1' && timeOffRequestId('a2', reqs) === 'r2' && timeOffRequestId('a2', reqs, ['a2']) === 'r2',
+    '"Asked for time off" goes to the waiting request, "Time off approved" to the approved one, mark or not');
+  check(timeOffRequestId('a1', reqs, ['a1']) === '' && timeOffRequestId('a5', reqs, ['a5']) === '',
+    '"Excused" is the roll\'s mark alone: no request to go to, the chip stays plain');
+  check(timeOffRequestId('a3', reqs) === '' && timeOffRequestId('zz', reqs) === '', 'a declined request, or none, gives no chip to tap');
+  check(timeOffRequestId('a4', reqs) === 'r5', 'two waiting: the newest, the first the page lists');
+  check(requestRowId('r1') === 'm-req-r1' && /<div key=\{r\.id\} id=\{requestRowId\(r\.id\)\} className="dir-member-req-row"/.test(reqSrc),
+    'each request row has its own address');
+  const bit = app.slice(app.indexOf('const timeOffBit = '), app.indexOf('return !preview && offersTimeOff(e, today)'));
+  check(/const req = timeOffRequestId\(e\.id, mine\.requests, view\?\.excused\);/.test(bit)
+    && /return req \? \(\s*<button type="button" className="dir-member-timeoff-open" onClick=\{\(\) => showRow\(requestRowId\(req\)\)\}>\s*\{pill\}<span className="dir-sr"> See your request<\/span><ChevronRight size=\{18\} aria-hidden \/>\s*<\/button>\s*\) : pill;/.test(bit),
+    'the chip is a button (the pill, a chevron) that takes the player to the request, and a plain pill when there is none');
+  check(/<\/a>\s*\{timeOffBit\(e\)\}/.test(app), 'on a coming call the chip sits beside the call\'s link, never inside it');
+  check(/\.dir-member-timeoff-open \{[^}]*min-height: 44px;/.test(css) && /\.dir-member-req-row:focus, \.dir-member-row\[id\^="m-piece-"\]:focus \{ outline: 2px solid/.test(css),
+    'the chip is 44px tall, and the row it lands on is outlined');
+}
+
 // ── The office's posts (#office-posts): for everyone or the player's own
 // orchestra, as the public site shows them; two, then the rest ──
 {
@@ -1737,6 +1842,15 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\.dir-member-nav\[aria-busy="true"\] > \* \{ visibility: hidden; \}/.test(sheet)
     && !/from the first render,\s*\/\/ so the strip does not jump/.test(app),
     'the menu strip keeps its height with its entries hidden until memberHome answers or fails, and memberHome with nowhere to ask fails rather than waits');
+  // A chip lands on its section on its first tap (Grant, 2026-12-19, in Player
+  // view on an iPhone): the jump aims again while the page grows above the
+  // section, until a hand scrolls; and in Player view the page fills the box
+  // under the view's bar, so a jump scrolls the page and never that box.
+  check(/const watch = new ResizeObserver\(\(\) => \{ if \(pinned\.current\) go\(\); \}\);/.test(app)
+    && /watch\.observe\(main\);/.test(app)
+    && /const byHand = \(\) => \{ pinned\.current = false; aiming\.current\?\.\(\); \};/.test(app)
+    && /style=\{preview \? \{ display: 'flex', height: '100%' \} : \{ display: 'flex' \}\}/.test(app),
+    'a menu chip lands on its section on the first tap, and in Player view the jump never scrolls the box under the view\'s bar');
   const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${next.id}`)} title={next.title || \'Call\'} /></p>}');
   check(/import \{ Link \} from 'react-router';/.test(app)
     && details > app.indexOf('<p className="dir-member-hero-title">')
@@ -1832,6 +1946,28 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\.dir-line-title \{ font-size: var\(--m-18\);/.test(css) && /\.dir-line-name \{ font-weight: 600;/.test(css)
     && /\.dir-line-meta \{[^}]*font-size: var\(--m-13\);/.test(css),
     'parts, today\'s parts, the library shelf and section chats are line lists (title large, a row each, a rule between), never pill buttons');
+}
+
+// The staff header, every shell (Grant, 2026-12-19): ONE Display menu holds
+// appearance, season and colors; on a personnel build the Player view button
+// says so in words. The theme, season and look buttons must not come back.
+{
+  const dir = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const view = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
+  const menu = dir('StaffDisplayMenu.tsx');
+  const css = dir('uiUpdates.css');
+  for (const f of ['DirectorApp.tsx', 'teacher/TeacherApp.tsx', 'assistant/AssistantApp.tsx', 'classroom/ClassroomTeacherApp.tsx']) {
+    const src = dir(f);
+    check(/<StaffDisplayMenu\b/.test(src), `${f} has the one Display menu`);
+    check(!/<(SeasonButton|LookButton)\b/.test(src) && !/THEME_NEXT/.test(src), `${f} has no separate season, look or theme button`);
+  }
+  check(/aria-label="Player view"/.test(view) && /title="Player view/.test(view) && />Player view<\/span>/.test(view),
+    'the Player view button says "Player view" in words, aria-label and title');
+  check(/dir-header-player/.test(dir('DirectorApp.tsx')), 'the personnel header shows the Player view button');
+  check(/aria-label="Display"/.test(menu) && /useModalA11y/.test(menu) && /Appearance/.test(menu) && /Colors &amp; background/.test(menu) && /setLookSeasonOn/.test(menu),
+    'the Display menu holds appearance, season and colors, and joins the overlay stack');
+  check(/\.dir-header \.dir-logo-chip \{[^}]*justify-content: center/.test(css) && /width: 44px; height: 44px/.test(css),
+    'the header mark is centred in its 44px tile');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }

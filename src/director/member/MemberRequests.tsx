@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { doc, getDoc } from 'firebase/firestore';
-import { Inbox, Send } from 'lucide-react';
+import { ChevronRight, Inbox, Send } from 'lucide-react';
 import { db } from '../firebase';
 import { ORG } from '../../org';
 import { isOver, orgClock } from '../../shared/memberView';
 import { serviceLabel, type MemberRequest, type useMyRequests } from '../hooks/useMemberRequests';
 import { TAX_ID_WORDS, askedAlready, hasTaxId, lapsedWord, type SendResult } from '../office/officeCore';
+import { requestOpens, requestRowId, type RequestOpens } from './playerPage';
 import type { CalendarEvent, RepertoirePiece } from '../types';
 
 /**
@@ -18,6 +20,11 @@ import type { CalendarEvent, RepertoirePiece } from '../types';
  * its calls show each one's answer too. A request still waiting can be
  * withdrawn (firestore.rules lets the player delete only that), and a second
  * one for the same call or piece is refused while the first waits.
+ * Each request opens what it is about (#request-rows, requestOpens): a time
+ * off request its call's page, a part request the part (`onOpen`), or the
+ * piece's row in My parts. `rows`: My parts' rows. `opening`: the part path
+ * the page is opening, `openingWord` its progress. `partError`: why a part
+ * opened from here did not open.
  */
 const STATUS: Record<string, string> = { pending: 'Waiting', approved: 'Approved', declined: 'Declined' };
 const ANSWER: Record<SendResult | 'taxId' | 'late' | 'dupCall' | 'dupPiece', string> = {
@@ -38,10 +45,13 @@ const WITHDRAWN: Record<SendResult, string> = {
   failed: 'That did not go through. Check your connection and try again.',
 };
 
-export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls, pieces, preview, mutedStyle }: {
+export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls, pieces, preview, mutedStyle, rows, onOpen, opening, openingWord, partError }: {
   mine: ReturnType<typeof useMyRequests>; ask?: { eventId: string; at: number } | null;
   calls: CalendarEvent[]; pieces: RepertoirePiece[]; preview?: boolean;
   mutedStyle: React.CSSProperties;
+  rows: readonly { piece: { id: string; title: string }; parts: readonly { path: string }[] }[];
+  onOpen: (to: RequestOpens & { to: 'part' | 'piece' }, el: HTMLElement) => void;
+  opening: string; openingWord: string; partError: ReactNode;
 }) {
   const [kind, setKind] = useState<'timeOff' | 'part'>('timeOff');
   const [pick, setPick] = useState('');
@@ -161,10 +171,18 @@ export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls,
       )}
       {requests.length === 0 ? (
         <p style={mutedStyle}>{preview ? 'No requests from this player.' : 'You have not asked for anything yet.'}</p>
-      ) : requests.map(r => (
-        <div key={r.id} style={{ padding: '8px 0', borderTop: '1px solid var(--dir-border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ fontWeight: 700, fontSize: 'var(--m-15)' }}>{r.kind === 'timeOff' ? 'Time off' : 'Part'}: {r.label}</span>
+      ) : requests.map(r => {
+        const title = `${r.kind === 'timeOff' ? 'Time off' : 'Part'}: ${r.label}`;
+        // What the request is about, one tap away while it is still on the player's calls (Grant, 2026-12-19: tapping did nothing).
+        const to = requestOpens(r, calls, rows, preview);
+        const busy = to?.to === 'part' && rows.find(x => x.piece.id === to.pieceId)?.parts[0]?.path === opening;
+        const go = busy ? <span className="dir-member-req-go">{openingWord}</span> : <ChevronRight size={18} aria-hidden className="dir-member-req-go" />;
+        return (
+        <div key={r.id} id={requestRowId(r.id)} className="dir-member-req-row" style={{ padding: '8px 0', borderTop: '1px solid var(--dir-border)' }}>
+          <div className="dir-member-req-head">
+            {!to ? <span className="dir-member-req-title">{title}</span>
+              : to.to === 'call' ? <Link className="dir-member-req-title dir-member-req-open" to={`/event/${to.eventId}`}><span>{title}</span>{go}</Link>
+              : <button type="button" className="dir-member-req-title dir-member-req-open" disabled={busy} onClick={e => onOpen(to, e.currentTarget)}><span>{title}</span>{go}</button>}
             <span className={`dir-contract-pill ${r.status === 'approved' ? 'Signed' : r.status === 'declined' || lapsed(r) ? 'Void' : 'Sent'}`}>{lapsed(r) || STATUS[r.status]}</span>
           </div>
           {r.note && <div style={mutedStyle}>{r.note}</div>}
@@ -173,7 +191,9 @@ export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls,
             <button className="dir-tool-btn" style={{ minHeight: 44, marginTop: 6 }} onClick={() => void takeBack(r)}>Withdraw</button>
           )}
         </div>
-      ))}
+        );
+      })}
+      {partError}
     </section>
   );
 }
