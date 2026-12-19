@@ -62,7 +62,7 @@ for (const path of ['library', 'library-audio']) {
 check(/request\.resource\.contentType in (\[[^\]]*\])/.exec(st)?.[1].replace(/'/g, '"') === JSON.stringify(AUDIO_TYPES).replace(/,/g, ', '),
   'the recording types are libraryAudio.ts AUDIO_TYPES, exactly');
 {
-  const pic = /match \/members\/markImages\/\{owner\}\/\{file\} \{[\s\S]*?\n    \}/.exec(st)?.[0] ?? '';
+  const pic = /match \/members\/markImages\/\{owner\}\/\{file\} \{[\s\S]*?\n {4}\}/.exec(st)?.[0] ?? '';
   const size = /request\.resource\.size <= (\d+) \* (\d+) \* (\d+)/.exec(pic);
   check(size && Number(size[1]) * Number(size[2]) * Number(size[3]) === MAX_PICTURE_BYTES, 'a picture is at most MAX_PICTURE_BYTES (markings.ts)');
   check(/allow create: if me\(owner\)\s*&& resource == null\s*&& file\.matches\('\^\[A-Za-z0-9\]\{20\}\$'\)/.test(pic) && /&& request\.resource\.contentType == 'image\/jpeg'/.test(pic) && /&& plainObject\(file\);/.test(pic),
