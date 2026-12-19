@@ -365,7 +365,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       {reading && createPortal(
         <div style={{ '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} onClose={() => setReading(null)} />
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} />
           </Suspense>
         </div>,
         document.body,

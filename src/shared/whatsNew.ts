@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // A bookmark for every piece in a book (#book-pieces). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-book-pieces',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Jump to any piece in a book',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'In a concert book or a setlist, tap Bookmarks to see every piece with the page it starts on. Tap one to go there.',
+      'You do nothing to make them. Your own bookmarks are listed under them.',
+    ],
+  }] : []),
   // Bigger words, a tour and Help for players (#tech-averse). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-player-help',
