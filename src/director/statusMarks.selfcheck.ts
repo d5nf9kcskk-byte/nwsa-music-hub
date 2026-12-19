@@ -103,29 +103,43 @@ for (const [sel, m] of marks) {
 // plum fill. Its fill must read at 3:1 on the panel (WCAG 1.4.11), its number
 // at 4.5:1 on the fill, and its focus ring at 3:1 on the panel: light and
 // dark, stock and each org's look. In dark the plum fill was about 1.6:1.
-// (The glass look's translucent panels are measured from painted pixels in
-// the PR; here the look's panel is its solid surface.)
+// The panel here is the look's solid surface, which is what the glass falls
+// back to with reduced transparency. Over the translucent glass the box was
+// measured from painted pixels for PR #449 (its description has the numbers).
+// On focus the 2px ring is the box's boundary; the 1px border inside it is
+// not measured. In dark the number is the page colour, so it is also measured
+// against every dark page a person or a season can pick (seasons.css points
+// --dir-bg at them).
 let orderPairs = 0;
 const ruleBody = (sel: string): Decls => Object.assign({}, ...rules.filter(r => r.sel === sel).map(r => r.body));
 const ORDER = '.dir-order-num';
 const orderRest = ruleBody(ORDER), orderFocus = ruleBody(`${ORDER}:focus`);
 const orderDarkRest = ruleBody(`${DARK}${ORDER}:not(:focus)`), orderDarkFocus = ruleBody(`${DARK}${ORDER}:focus`);
 check(!!orderRest.background && !!orderFocus.outline, `no rule found for ${ORDER} or ${ORDER}:focus`);
+check(!!orderDarkRest.background && !!orderDarkFocus['outline-color'], `no dark rule found for ${ORDER} or its focus ring`);
 const ringOf = (b: Decls) => b['outline-color'] ?? b.outline?.split(/\s+/).pop();
-const lookTokens = (org: string, mode: 'light' | 'dark', stock: Decls): Decls => {
-  const h = JSON.parse(readFileSync(new URL(`../../config/orgs/${org}.json`, import.meta.url), 'utf8')).hub2;
-  const p = { ...h.light, ...(mode === 'dark' ? h.dark : {}) };
-  return { ...stock, '--dir-blue': h.light.plum, '--hub2-plum-text': p.plumText, '--dir-bg': p.bg, '--dir-surface': p.surface, '--dir-text': p.ink };
+const orgConfig = (org: string) => JSON.parse(readFileSync(new URL(`../../config/orgs/${org}.json`, import.meta.url), 'utf8'));
+/** The dark pages a person (Colors & background) or a season can put behind the staff shell. */
+const darkPages = (org: string): string[] => {
+  const p = orgConfig(org).personalize;
+  return p ? [...(p.background ?? []), ...(p.seasons ?? [])].map((x: { dark?: string }) => x.dark).filter((x): x is string => !!x) : [];
 };
-for (const [name, tokens, isDark] of [
-  ['stock light', light, false], ['stock dark', dark, true],
-  ...['nwsa', 'aiso'].flatMap(o => [
-    [`${o} look light`, lookTokens(o, 'light', light), false],
-    [`${o} look dark`, lookTokens(o, 'dark', dark), true],
+const ORGS = ['nwsa', 'aiso'];
+const lookTokens = (org: string, mode: 'light' | 'dark', stock: Decls): Decls => {
+  const h = orgConfig(org).hub2;
+  const p = { ...h.light, ...(mode === 'dark' ? h.dark : {}) };
+  // --dir-blue is read in light only: in dark the rules above replace the fill, edge, number and ring.
+  return { ...stock, ...(mode === 'light' ? { '--dir-blue': h.light.plum } : {}), '--hub2-plum-text': p.plumText, '--dir-bg': p.bg, '--dir-surface': p.surface, '--dir-text': p.ink };
+};
+for (const [name, tokens, pages] of [
+  ['stock light', light, null], ['stock dark', dark, ORGS.flatMap(darkPages)],
+  ...ORGS.flatMap(o => [
+    [`${o} look light`, lookTokens(o, 'light', light), null],
+    [`${o} look dark`, lookTokens(o, 'dark', dark), darkPages(o)],
   ] as const),
 ] as const) {
-  const rest = isDark ? { ...orderRest, ...orderDarkRest } : orderRest;
-  const ring = ringOf(isDark ? { ...orderFocus, ...orderDarkFocus } : orderFocus);
+  const rest = pages ? { ...orderRest, ...orderDarkRest } : orderRest;
+  const ring = ringOf(pages ? { ...orderFocus, ...orderDarkFocus } : orderFocus);
   const [fill, num, edge, panel] = [rest.background, rest.color, rest['border-color'] ?? rest.border?.split(/\s+/).pop(), 'var(--dir-surface)']
     .map(v => resolve(v, tokens));
   const ringHex = resolve(ring, tokens);
@@ -133,6 +147,7 @@ for (const [name, tokens, isDark] of [
   for (const [what, fg, bg, need] of [
     ['fill on the panel', fill, panel, 3], ['edge on the panel', edge, panel, 3],
     ['number on the fill', num, fill, AA], ['focus ring on the panel', ringHex, panel, 3],
+    ...(pages ?? []).map(pg => [`number on the fill, page ${pg}`, resolve(rest.color, { ...tokens, '--dir-bg': pg }) ?? '', fill, AA] as const),
   ] as const) {
     const r = contrastRatio(fg, bg);
     check(r >= need, `${ORDER} (${name}): ${what}, ${fg} on ${bg}, is ${r.toFixed(2)}:1, needs ${need}`);
