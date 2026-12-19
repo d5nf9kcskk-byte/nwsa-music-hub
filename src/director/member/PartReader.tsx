@@ -2203,9 +2203,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   {PALETTE.map(h => <Opt key={h.name} icon={<span className="dir-part-reader-swatch" style={{ background: h.ink }} />} word={h.name} tip={h.name}
                     onClick={() => { recolourPicked(selNow, h.ink as Color, h.hi as Color); setSelPanel(null); }} />)}
                   <label className="dir-part-reader-custom" title="Custom colour: any colour you like">
-                    {/* Kept when the picker closes (the native change), never on every step of a drag in it: one write, one Undo. */}
+                    {/* Kept on the native change: when the picker closes in Chrome, but on each colour chosen in Safari (WebKit),
+                        so the panel stays open and the picker with it. */}
                     <input type="color" aria-label="Custom colour for the selected marks" defaultValue="#111111" ref={el => {
-                      if (el) el.onchange = () => { const c = el.value.toLowerCase(); if (isColor(c)) recolourPicked(selNow, c, c); setSelPanel(null); };
+                      if (el) el.onchange = () => { const c = el.value.toLowerCase(); if (isColor(c)) recolourPicked(selNow, c, c); };
                     }} />
                     <span>Custom</span>
                   </label>

@@ -807,7 +807,7 @@ check(/const keepDelta = |function keepDelta\(list: readonly Stroke\[\], on: Reg
   && /\[dx, dy\] = keepDelta\(held\.list\.map\(h => h\.s\), g\.on, g\.xy\[n - 2\] - g\.xy\[0\], g\.xy\[n - 1\] - g\.xy\[1\]\);/.test(reader)
   && /fromClip\(g\.ref\.path, g\.ref\.page\)\.map\(s => \(g\.ink \? \{ \.\.\.s, color: 'k' as const \} : s\)\)/.test(reader)
   && /shown\.current\.find\(x => x\.ref\?\.path === mine\?\.path && x\.ref\?\.page === mine\?\.page\)/.test(reader)
-  && /if \(el\) el\.onchange = \(\) => \{ const c = el\.value\.toLowerCase\(\); if \(isColor\(c\)\) recolourPicked\(selNow, c, c\); setSelPanel\(null\); \};/.test(reader)
+  && /if \(el\) el\.onchange = \(\) => \{ const c = el\.value\.toLowerCase\(\); if \(isColor\(c\)\) recolourPicked\(selNow, c, c\); \};/.test(reader)
   && /if \(!\(changes \|\| toolBox \|\| sheet \|\| tray\)\) \{ if \(selNow && selPanel\) setSelPanel\(null\); else setHeld\(null\);/.test(reader)
   && /return \[Math\.max\(Math\.min\(0, x0 - b\.x0\), Math\.min\(dx, Math\.max\(0, x1 - b\.x1\)\)\), Math\.max\(Math\.min\(0, y0 - b\.y0\), Math\.min\(dy, Math\.max\(0, y1 - b\.y1\)\)\)\];/.test(reader)
   && /const ToolIcon = tool === 'sel' \? Lasso :/.test(reader)
