@@ -186,6 +186,8 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     check(/parts: partsInScoreOrder\(p\.memberParts \?\? \[\]\)\.map\(/.test(screen) && /<ul className="dir-library-part-list">/.test(screen) && !/<div className="dir-member-parts">\s*\{p\.parts\.map/.test(screen)
       && /> Music Library<\/h2>/.test(screen) && /\/> Music Library\s*<\/button>/.test(button) && /export const inScoreOrder = partsInScoreOrder;/.test(read('../../scripts/newzik-sync.mjs')),
       'the office\'s library is called Music Library, its shelf is one line per file in that order, and Newzik uses the same order');
+    check(/__ORG_PERSONNEL__ \? partsInScoreOrder\(parts\) :/.test(read('../director/repertoire/RepertoireManager.tsx')) && /const parts = partsInScoreOrder\(/.test(read('../director/personnel/partAssignment.ts')),
+      'the piece drawer and the Parts tab use the one score-order helper');
     check(/marks: \{ ownerId: owner, parts: wholePart\(p\.path, await sha256Hex\(bytes\), partWords\(p\.piece, p\.label\)\), layer: layerFor\?\.\(p\.path\) \}/.test(screen)
       && /if \(!copy \|\| isUpdated\(copy, p\.sha256\)\) \{/.test(screen) && /if \(!bytes\) throw err; \/\/ no signal: the copy it has/.test(screen),
       'a part off the shelf opens with the office\'s own marks keyed by the part\'s path, from this device\'s copy unless a newer one is posted');
