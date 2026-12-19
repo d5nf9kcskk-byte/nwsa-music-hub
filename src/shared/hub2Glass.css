@@ -717,7 +717,7 @@
   border-radius: 999px;
   transform: translateX(9px) scaleY(.72);
 }
-:root[data-hub2="on"] .dir-app .dir-ens-swatch:empty { filter: var(--glass-eventbar-soften); opacity: .7; }
+:root[data-hub2="on"] .dir-app .dir-ens-swatch:empty { opacity: .7; } /* no filter: a blurred stripe under scrolling glass rows flickers on iPhone (Dec 19) */
 :root[data-hub2="on"] .cancelled :is(.pub-event-bar, .dir-event-bar, .dir-today-stripe) { opacity: .3; }
 
 /* ══════════════════════════════════════════════════════════════
