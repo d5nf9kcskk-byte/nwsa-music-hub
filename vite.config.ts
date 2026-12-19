@@ -540,7 +540,11 @@ export default defineConfig(({ mode }) => {
         navigateFallback: `${BASE}index.html`,
         // Never serve the SPA shell for feeds or for anything with a file
         // extension (real files should 404 honestly, not render the app).
-        navigateFallbackDenylist: [/\/feeds\//, /\/[^/?]+\.[a-z0-9]+(\?|$)/i],
+        // The standalone reader is served from Firebase Hosting, whose sign-in
+        // pages (/__/auth/handler, /__/auth/iframe) Google's sign-in opens on
+        // the reader's own address: the service worker must leave them to the
+        // server. Other builds have no such pages, and their sw.js is unchanged.
+        navigateFallbackDenylist: [/\/feeds\//, /\/[^/?]+\.[a-z0-9]+(\?|$)/i, ...(STANDALONE ? [/^\/__\//] : [])],
         cleanupOutdatedCaches: true,
         // Firestore/Auth/Storage are cross-origin and must keep bypassing the
         // SW (the Firestore SDK has its own IndexedDB offline cache; see
