@@ -889,7 +889,7 @@ check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   // While marking the top bar is the writing bar: the page arrows, Undo and Redo, then Done. Reading, Undo shows once there is something to undo.
   && /\{!concert && draw && <>\s*<button type="button" className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ turn\(-1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
   && /<button className="dir-tool-btn" style=\{action\} onClick=\{undoLast\} disabled=\{!canUndo\} aria-label="Undo"/.test(reader) && /<button className="dir-tool-btn" style=\{action\} onClick=\{redoLast\} disabled=\{!canRedo\} aria-label="Redo"/.test(reader)
-  && /\{!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style=\{action\} onClick=\{undoLast\}/.test(reader)
+  && /\{!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ const last = undo\.current\.length <= 1; undoLast\(\); if \(last\) panel\.current\?\.focus\(/.test(reader)
   && /setDraw\(!draw\);\s*setTool\('pen'\);/.test(reader),
   'the tools never put themselves away; finger drawing is a framed mode with a large Done; while marking the writing bar holds the page arrows, Undo, Redo and Done, and reading, Undo shows once there is something to undo');
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, /.test(reader)
@@ -1681,6 +1681,10 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       && /\.dir-part-reader\[data-bars="off"\] > :is\(\.dir-part-reader-head, \.dir-part-reader-foot, \.dir-part-reader-tip, \.dir-part-reader-hint\) \{ display: none !important; \}/.test(css),
       'a tap on the middle of the page hides or shows the top bar and the foot (not while marking, zoomed or in concert mode), a double tap still zooms, Tab and a screen reader can bring them back, and no timer outlives the reader');
     check(/window\.clearTimeout\(barsTimer\.current\);\s*setBarsOff\(false\);\s*setDraw\(false\);/.test(reader), 'concert mode takes the bars back, so its lock is in plain sight');
+    check(/const turn = \(by: 1 \| -1[^\n]*\n\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader) && /const step = \(by: 1 \| -1\) => \{\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader)
+      && /gesture\.current = \{ kind: 'pinch'[^\n]*\n[^\n]*\n\s*lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader),
+      'a turn or a pinch that follows a middle tap takes the pending hide back, so the bars never flip after it');
+    check(/setPage\(to\);\s*\/\/[^\n]*\n\s*setSheet\(was => \(was === 'pages' \? null : was\)\);/.test(reader), 'the strip of pages is put away when the page changes');
   }
   // Page strip: a picture of every page, drawn near what is on screen one at a time, cleaned up after each, never kept or written.
   {
@@ -1688,9 +1692,9 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     check(/import \{ PageStrip \} from '\.\/PageStrip';/.test(reader) && /\{!concert && !!pages && doc && sheet === 'pages' && \(\s*<PageStrip doc=\{doc\}/.test(reader)
       && /onGo=\{n => \{ closeSheet\(\); turnTo\(n\); \}\}/.test(reader),
       'the page number opens the strip of pages, a tap on a page goes there, and it is never offered in concert mode');
-    check(/new IntersectionObserver\(/.test(strip) && /let busy = false, dead = false/.test(strip) && /p\.render\(\{ canvas, viewport: vp \}\)/.test(strip) && /finally \{ task = null; p\.cleanup\(\); \}/.test(strip)
+    check(/new IntersectionObserver\(/.test(strip) && /let busy = false, dead = false/.test(strip) && /p\.render\(\{ canvas, viewport: vp \}\)/.test(strip) && /finally \{ task = null; drawing = 0; p\.cleanup\(\); \}/.test(strip) && /c\.width = 0; c\.height = 0;/.test(strip) && /here\.focus\(\{ preventScroll: true \}\)/.test(strip)
       && /return \(\) => \{ dead = true; seen\.disconnect\(\); task\?\.cancel\(\); \};/.test(strip),
-      'the strip draws only pages near its visible part, one at a time, cleans each page up and stops when it closes');
+      'the strip draws only pages near its visible part, one at a time, cleans each page up, gives back the canvas of one scrolled out of reach, takes focus when it opens and stops when it closes');
     check(!/localStorage|sessionStorage|indexedDB|fetch\(|setDoc|updateDoc|writeMarks|writePrefs|window\.open|location\./.test(strip)
       && /e\.stopPropagation\(\);/.test(strip) && /aria-label=\{`Page \$\{n\}\$\{marked\.has\(n\) \? ', bookmarked' : ''\}/.test(strip),
       'the strip stores and writes nothing, its arrow keys never turn the page under it, and every page is a named button');

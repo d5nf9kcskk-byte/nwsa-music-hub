@@ -45,7 +45,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-18',
     bullets: [
-      'The top bar has Close on the left, the piece and part in the middle, and Mark, Bookmarks and More on the right. In a book, tap the middle to jump to a piece.',
+      'The top bar has Close on the left, the piece and part in the middle, and Mark, Bookmarks and More on the right. In a book, tap the piece name to jump to another piece.',
       'Tap the page number for a strip of small pictures of every page, and tap one to go there.',
       'Tap the middle of the page to hide the bars and see more music. Tap it again to bring them back.',
       'While you mark, the top bar shows the layer you write on, the page arrows, Undo and Redo, and a large Done. Tap the tool in your hand again for its colour and size.',

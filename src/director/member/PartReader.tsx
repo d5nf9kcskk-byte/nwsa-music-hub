@@ -49,6 +49,10 @@ import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWa
  * Page turns are NOT animated on purpose: they happen constantly. Home and
  * End go to the first and last page, and the page count takes a page number.
  * Back, Escape and Close all close it; Tab stays inside while it is open.
+ *
+ * The bars (#reader-top-bar, docs/reader-newzik-workflow.md): the top bar is the way out, the piece and part, then Mark,
+ * Bookmarks and More; while marking it is the writing bar (the layer, the page arrows, Undo, Redo, Done). A tap on the
+ * middle of the page hides the top bar and the foot, and the page number opens a strip of pages.
  * The legacy pdf.js build, as PdfSigner: older Safari on players' phones.
  *
  * Marks (#reader-markings, docs/reader-markings.md): given `marks`, the
@@ -57,7 +61,7 @@ import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWa
  * mode one finger (or the mouse) writes too, until a Pencil has been on the
  * page since the part opened; from then on the hand moves the page (#pen-finger,
  * `pointerRole` in markings.ts). Two fingers pinch, move or swipe to turn, and
- * drop what the first one began; the arrows at the foot turn too. Strokes are drawn on
+ * drop what the first one began; the arrows in the writing bar turn too. Strokes are drawn on
  * two canvases over the page (the kept marks, and the one being drawn) and
  * stored in PDF points, so zoom never moves them. A page of a concert book is
  * its part's own page (`pageRef`); a TACET page takes no marks.
@@ -504,7 +508,7 @@ function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose:
 }
 /**
  * The reader's groups (#reader-groups, Grant, 2026-12-18: "icons and minimal words ... sub categories"). Each button
- * at the foot (View, Turns, Bookmarks, Practice) and File at the top opens its own small panel; nothing is more than
+ * at the foot (View, Turns, Practice), and Bookmarks and More at the top (#reader-top-bar), opens its own small panel; nothing is more than
  * one tap below the page. A group button is its icon and one word; its full name is read out and is its tooltip.
  * `on`: something in the group is running (the metronome, automatic or shared turns), shown as a dot.
  */
@@ -688,7 +692,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A stylus has been on the page since the part opened (pointerRole, rule 4): from then on the hand moves the page.
    *  This reading only, never kept on the device: a stored flag once left a player's finger unable to write. */
   const [pencil, setPencil] = useState(false);
-  /** The pen test (#pen-test, File, staff only): after each line, what the page was sent while it was drawn. While it
+  /** The pen test (#pen-test, More, staff only): after each line, what the page was sent while it was drawn. While it
    *  is on, and `lookAhead` with it, a plain line is also drawn to where the browser expects the pen next. */
   const [penTest, setPenTest] = useState(false);
   const [lookAhead, setLookAhead] = useState(true);
@@ -1005,12 +1009,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (target !== 'mine' && seatFor(marks, marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setSaid(OWN_AGAIN); }
     landAt.current = land;
     setPage(to);
+    // The strip of pages shows where the reader is, so a turn by a key, a pedal or the clock puts it away (#reader-pages).
+    setSheet(was => (was === 'pages' ? null : was));
     if (toolBox === 'erased') setErased(erasedOn(to));
   };
   /** One turn. With half-page turns on and the whole page on screen, a turn
    *  forward first lays the top half of the next page over this one; the next
    *  turn shows that page whole, and a turn back takes the half away. */
   const turn = (by: 1 | -1, land: 'top' | 'bottom' = by > 0 ? 'top' : 'bottom') => {
+    window.clearTimeout(barsTimer.current);
     const a = areaRef.current;
     const whole = !zoomed && !!a && a.scrollHeight <= a.clientHeight + 1;
     if (!autoTurn.current) setAuto(false);
@@ -1020,6 +1027,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** Forward or back by a screen: down (up) the page while more of it is there, then the next (previous) page. */
   const step = (by: 1 | -1) => {
+    window.clearTimeout(barsTimer.current);
     setAuto(false);
     const a = areaRef.current;
     const room = !a ? 0 : by > 0 ? a.scrollHeight - a.clientHeight - a.scrollTop : a.scrollTop;
@@ -2405,6 +2413,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), m1: mid(m, n), ...scroll, t: e.timeStamp,
         t0: was?.kind === 'one' ? was.t : was?.kind === 'ink' ? was.t0 : -Infinity };
       lastTap.current = null;
+      window.clearTimeout(barsTimer.current);
     }
   };
   /** Hold still to straighten (#reader-shapes): each time the pen comes to rest the clock starts again; HOLD_MS later, still
@@ -2717,7 +2726,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The page number: a tap opens the strip of pages (#reader-pages), where any page is one tap (and a number can be typed). */
   const pill = (
     <button type="button" className="dir-part-reader-pageno" aria-expanded={sheet === 'pages'} onClick={e => openSheet('pages', e.currentTarget)}
-      aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
+      aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Pages: open the strip of pages`} title="Pages: a picture of every page">
       {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span className="dir-part-reader-of"> / {pages}</span>
     </button>
   );
@@ -2770,7 +2779,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             sees which book they are in. While marking the bar is the writing bar (below), which has no way out but Done.
             data-autofocus: the reader opens hidden under its melt, where the focus below cannot land; the dissolve focuses
             this once it shows. */}
-        {!concert && !draw && <button ref={closeRef} data-autofocus onClick={onClose} aria-label="Close the part" title="Close" className="dir-part-reader-close" data-book={book || undefined}>
+        {!concert && !draw && <button ref={closeRef} data-autofocus onClick={onClose} aria-label={book ? `${title}: close the part` : 'Close the part'} title="Close" className="dir-part-reader-close" data-book={book || undefined}>
           {book ? <ChevronLeft size={22} aria-hidden /> : <X size={22} aria-hidden />}<span>{book ? title : 'Close'}</span>
         </button>}
         {/* The middle, Newzik's: the piece and part on the page, a tap on it lists the book's pieces to jump to. While marking,
@@ -2779,7 +2788,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           {draw && !concert ? <>
             <span className="dir-part-reader-mode">Marking</span>
             <button type="button" className="dir-part-reader-now dir-part-reader-layerbtn" aria-expanded={sheet === 'layers'} onClick={e => openSheet('layers', e.currentTarget)}
-              aria-label={`Writing on ${pen === 'mine' ? 'your own copy' : `the ${LAYER_NAME[pen]} layer`}. Layers`} title="Layers: what the pen writes on, and which shared layers show">
+              aria-label={`${pen === 'mine' ? 'Your copy' : `${LAYER_NAME[pen]} layer`}: writing here. Layers`} title="Layers: what the pen writes on, and which shared layers show">
               <b>{pen === 'mine' ? 'Your copy' : `${LAYER_NAME[pen]} layer`}</b><ChevronDown size={16} aria-hidden />
             </button>
           </> : book && !concert ? (piecesOn ? (
@@ -2805,7 +2814,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             a finger tap straight after the Pencil can be lost: these turn, and the Pencil can tap them), Undo and Redo, Send,
             and the large Done, the way out of marking. */}
         {!concert && draw && <>
-          <button type="button" className="dir-tool-btn" style={action} onClick={() => { turn(-1); if (fingerMode) stopDraw(); }} disabled={page <= 1 && !halfOn} aria-label="Previous page" title="Previous page">
+          <button type="button" className="dir-tool-btn" style={action} onClick={() => { turn(-1); if (fingerMode) stopDraw(); }} disabled={page <= 1 && !halfOn} aria-label="Back, previous page" title="Previous page">
             <ChevronLeft size={18} aria-hidden /> <span className="dir-part-reader-word">Back</span>
           </button>
           <button type="button" className="dir-tool-btn" style={action} onClick={() => { turn(1); if (fingerMode) stopDraw(); }} disabled={lastOn >= pages} aria-label="Next page" title="Next page">
@@ -2816,7 +2825,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </>}
         {/* Reading: Mark, the one filled button (the way to write is plain), and Undo once there is something to undo (a Pencil
             writes without Mark). While marking it is Done, large while a finger draws. */}
-        {!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style={action} onClick={undoLast} aria-label="Undo" title="Undo"><Undo2 size={18} aria-hidden /> <span className="dir-part-reader-word">Undo</span></button>}
+        {!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style={action} onClick={() => { const last = undo.current.length <= 1; undoLast(); if (last) panel.current?.focus({ preventScroll: true }); }} aria-label="Undo" title="Undo"><Undo2 size={18} aria-hidden /> <span className="dir-part-reader-word">Undo</span></button>}
         {/* A writer's draft of the part on the page differs from what they sent: Send publishes it, that part's and no other's
             (in a book it says "Send this part"). Nobody else sees a draft. */}
         {!concert && seat && unsent > 0 && <button className="dir-tool-btn dir-part-reader-send" style={{ ...action, background: LAYER_INK[seat.kind], color: '#fff' }} onClick={() => { void sendLayer(); }} disabled={sending}
@@ -3307,7 +3316,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               {bar?.dock === 'left' || bar?.dock === 'right' ? <GripHorizontal size={20} aria-hidden /> : <GripVertical size={20} aria-hidden />}<small>Move</small>
             </button>
             {TOOLS.map(([id, label, Icon, word]) => (
-              <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={tool === id && id !== 'st' && id !== 'sh' ? `${label}. Tap it again for its colour, size and opacity` : label} aria-expanded={id === 'st' || id === 'sh' ? tool === id && tray : undefined}
+              <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={tool === id && id !== 'st' && id !== 'sh' ? `${label}. Tap it again for its colour, size and opacity` : label} aria-expanded={id === 'st' || id === 'sh' ? tool === id && tray : tool === id ? sheet === 'style' : undefined}
                 onClick={e => {
                   // The tool already in hand: a second tap opens its options (colour, size, opacity) right there, as in Newzik (#reader-options).
                   // Stamps and Shapes open their tray instead.

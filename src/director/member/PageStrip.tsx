@@ -7,7 +7,8 @@ import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.m
  * in a row at the foot, so any page is one tap. Newzik's page strip. The reader opens it from the page number.
  *
  * Pictures are drawn only for the pages near the row's visible part, one at a time, and each page is cleaned up once
- * drawn (#315), so a book of hundreds of pages costs a few small canvases and not a pile of memory. A picture is the
+ * drawn (#315). A picture that scrolls out of reach gives its canvas back, so a book of hundreds of pages costs a few
+ * small canvases and not a pile of memory. A picture is the
  * page as printed: the player's marks are not drawn on it. Nothing here writes anything.
  */
 
@@ -37,7 +38,7 @@ export function PageStrip({ doc, pages, page, lastOn, marked, starts, onGo, onTy
     if (!el) return;
     const drawn = new Set<number>();
     const want: number[] = [];
-    let busy = false, dead = false, task: RenderTask | null = null;
+    let busy = false, dead = false, task: RenderTask | null = null, drawing = 0;
     const pump = async () => {
       if (busy || dead) return;
       busy = true;
@@ -51,6 +52,7 @@ export function PageStrip({ doc, pages, page, lastOn, marked, starts, onGo, onTy
           const canvas = el.querySelector<HTMLCanvasElement>(`canvas[data-n="${n}"]`);
           if (!canvas) continue;
           const p = await doc.getPage(n);
+          drawing = n;
           try {
             if (dead) return;
             const base = p.getViewport({ scale: 1 });
@@ -64,7 +66,7 @@ export function PageStrip({ doc, pages, page, lastOn, marked, starts, onGo, onTy
             await task.promise;
             drawn.add(n);
           } catch { /* a picture that did not draw stays a blank page: the number is still there */ drawn.add(n); }
-          finally { task = null; p.cleanup(); }
+          finally { task = null; drawing = 0; p.cleanup(); }
         }
       } catch { /* the document went away under it: nothing to draw */ }
       finally { busy = false; }
@@ -72,16 +74,25 @@ export function PageStrip({ doc, pages, page, lastOn, marked, starts, onGo, onTy
     const seen = new IntersectionObserver(list => {
       for (const it of list) {
         const n = Number((it.target as HTMLElement).dataset.n);
-        if (it.isIntersecting && n && !drawn.has(n) && !want.includes(n)) want.push(n);
+        if (it.isIntersecting) { if (n && !drawn.has(n) && !want.includes(n)) want.push(n); continue; }
+        // A picture scrolled far out of reach gives its canvas back, so a long book never piles them up; it is drawn again on return.
+        const c = it.target.querySelector('canvas');
+        if (c && n !== drawing && drawn.delete(n)) { c.width = 0; c.height = 0; }
+        const w = want.indexOf(n);
+        if (w >= 0) want.splice(w, 1);
       }
       void pump();
     }, { root: el, rootMargin: `0px ${AHEAD_PX}px` });
     el.querySelectorAll<HTMLElement>('button[data-n]').forEach(b => seen.observe(b));
     // Open with the page on screen in the middle of the row.
     const here = el.querySelector<HTMLElement>(`button[data-n="${page}"]`);
-    if (here) el.scrollLeft = here.offsetLeft - el.clientWidth / 2 + here.offsetWidth / 2;
+    if (here) {
+      el.scrollLeft = here.offsetLeft - el.clientWidth / 2 + here.offsetWidth / 2;
+      // A keyboard or screen reader that opened the strip lands on the page it is at, not at the start of the foot.
+      here.focus({ preventScroll: true });
+    }
     return () => { dead = true; seen.disconnect(); task?.cancel(); };
-    // Drawn once for this open: moving to another page closes the strip.
+    // Drawn once for this open: the reader closes the strip when the page changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc, pages]);
 
