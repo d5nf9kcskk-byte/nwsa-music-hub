@@ -888,7 +888,11 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   --dir-surface: var(--rd-paper);
   --dir-text: var(--rd-ink);
   --dir-text-muted: var(--rd-muted);
-  --dir-border: var(--rd-line);
+  /* The app's one line and field edge (hub2Glass.css section 2), in the
+     reader's own palette, as a stage sets them (#clear-lines). */
+  --glass-line: var(--rd-line);
+  --glass-edge: color-mix(in srgb, var(--rd-ink) 58%, transparent);
+  --dir-border: var(--glass-line);
   --dir-primary: var(--rd-mark);
 }
 .dir-app[data-dir-theme="dark"] .dir-part-reader,
