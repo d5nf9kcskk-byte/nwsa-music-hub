@@ -1,7 +1,7 @@
 import { Suspense, lazy, memo, useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
-  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Star, Lasso, Blend, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2,
+  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -9,7 +9,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   placeStroke, pointerRole, handTurns, PALM_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
@@ -130,7 +130,11 @@ type Gesture =
       /** A stamp is being put down (#reader-stamps): a new one, or `grab`, one already on the page being moved (held `dx`,`dy` from its centre). */
       put?: { grab?: { id: string; spill: Spill; s: Stroke; dx: number; dy: number } };
       /** The Select tool (#reader-select): drawing a lasso round marks, or (`move`) dragging the marks it holds. */
-      sel?: { move: boolean; key: string } };
+      sel?: { move: boolean; key: string };
+      /** A shape being dragged out (#reader-shapes): `xy` is where it began and where the pointer is. */
+      shape?: ShapeKind;
+      /** Hold still to straighten (#reader-shapes): where the pointer last came to rest, and whether the line is now straight. */
+      still?: { x: number; y: number }; straight?: boolean };
 type Ink = Extract<Gesture, { kind: 'ink' }>;
 /** A stamp on the page, chosen (#reader-stamp-tray): which, in which doc, where it was drawn, and on which reader page. */
 type Chosen = { id: string; spill: Spill; on: Under; s: Stroke; at: number };
@@ -286,8 +290,25 @@ const turnedRound = (step: UndoStep): UndoStep => step.map(w => (w.redo ? { ...w
 }));
 /** The marking tools: its id, its full name (read out, and the tooltip), its icon, and the one word shown under the icon.
  *  The three reached for most come first (#reader-groups): pen, highlighter, eraser. */
-const TOOLS: [Tool | 'erase', string, typeof Pencil, string][] = [['pen', 'Pen', Pencil, 'Pen'], ['hi', 'Highlighter', Highlighter, 'Highlight'], ['erase', 'Eraser', Eraser, 'Erase'],
-  ['st', 'Stamps', StampIcon, 'Stamps'], ['tx', 'Text: tap the page, then type', Type, 'Text'], ['wo', 'White-out: covers what is printed, under your marks', PaintRoller, 'White-out']];
+const TOOLS: [Tool | 'erase' | 'sh', string, typeof Pencil, string][] = [['pen', 'Pen', Pencil, 'Pen'], ['hi', 'Highlighter', Highlighter, 'Highlight'], ['erase', 'Eraser', Eraser, 'Erase'],
+  ['st', 'Stamps', StampIcon, 'Stamps'], ['tx', 'Text: tap the page, then type', Type, 'Text'],
+  ['sh', 'Shapes: lines, arrows, hairpins, slurs, boxes and circles, in the pen\'s colour', ShapesIcon, 'Shapes'],
+  ['wo', 'White-out: covers what is printed, under your marks', PaintRoller, 'White-out']];
+/** The shape picked last, kept on this device. */
+const SHAPE_KEY = 'hub.partReader.shape';
+/** Hold still this long at the end of a pen or highlighter line and it straightens (Newzik's rule). Tunable by feel. */
+const HOLD_MS = 600;
+/** A shape as its button shows it: the same points as on the page, in the button's own colour (light or dark at once). */
+const ShapeIcon = memo(function ShapeIcon({ k }: { k: ShapeKind }) {
+  const [x0, y0, x1, y1] = k === 'line' || k === 'arrow' ? [12, 52, 84, 12] : k === 'cresc' || k === 'dim' ? [10, 32, 86, 32] : k === 'slur' ? [10, 46, 86, 46] : [16, 10, 80, 54];
+  const s = makeShape(k, 'k', x0, y0, x1, y1, 0, 4), xy = s ? decodePts(s.pts) : [];
+  const points = Array.from({ length: xy.length / 2 }, (_, i) => `${xy[2 * i]},${xy[2 * i + 1]}`).join(' ');
+  return (
+    <svg viewBox="0 0 96 64" width={48} height={32} aria-hidden fill={s?.f ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={4} strokeLinecap="round" strokeLinejoin="round">
+      {s?.f ? <polygon points={points} /> : <polyline points={points} />}
+    </svg>
+  );
+});
 /** A stamp as its tray button shows it: drawn by the same code that draws it on the page, fitted to the button. */
 /** Drawn again only when its stamp changes: the tray holds up to 25 of them. (Opening the tray draws them in the colours
  *  of the moment; a light or dark switch while it is open shows at the next opening.) */
@@ -459,7 +480,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Marks. `ready`: every part's key is worked out, so a stroke has somewhere to go.
   const [ready, setReady] = useState(false);
   const [draw, setDraw] = useState(false);
-  const [tool, setTool] = useState<Tool | 'erase' | 'sel'>('pen');
+  const [tool, setTool] = useState<Tool | 'erase' | 'sel' | 'sh'>('pen');
   const [styles, setStyles] = useState<Styles>(keptStyles);
   /** One tool's colour, width or opacity changes, and is kept for next time. */
   const restyle = (t: Tool, v: Partial<Style>) => setStyles(was => {
@@ -471,6 +492,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
    *  a device or a batch print from before the palette still reads it (#reader-palette review). */
   const colorOn = (on: Under, t: Tool): Color => (on.ink ? 'k' : styles[t].c);
   /** The stamp in hand, and whether the tray is open (it floats over the foot of the page). */
+  const [shape, setShape] = useState<ShapeKind>(() => { const v = keptJson<string>(SHAPE_KEY, 'line'); return isShape(v) ? v : 'line'; });
+  const holdTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(holdTimer.current), []);
   const [glyph, setGlyph] = useState<Glyph>(() => keptJson<string[]>(STAMP_RECENT_KEY, []).find(g => stampOf(g)) ?? 'mf');
   const [tray, setTray] = useState(false);
   /** The stamps (#reader-stamp-tray): each one's own size for new ones (Grant: "your one size is not good for all music"),
@@ -1131,7 +1155,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setToolBox(null);
     setSheet(null);
   };
-  const pick = (t: Tool | 'erase' | 'sel', c?: Color) => { setTool(t); if (c && t !== 'erase' && t !== 'sel') restyle(t, { c }); if (t !== 'st') choose(null); if (t !== 'sel') setHeld(null); };
+  const pick = (t: Tool | 'erase' | 'sel' | 'sh', c?: Color) => { setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh') restyle(t, { c }); if (t !== 'st') choose(null); if (t !== 'sel') setHeld(null); };
   const enterConcert = () => {
     setDraw(false);
     aim('mine');
@@ -1344,10 +1368,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       else inRegion(c, g.on, ctx => lassoLine(ctx, g.xy, g.pxPerPt));
       return;
     }
+    if (g.shape) {
+      const sh = makeShape(g.shape, colorOn(g.on, 'pen'), g.xy[0], g.xy[1], g.xy[2], g.xy[3], 0, styles.pen.w, styles.pen.a);
+      if (sh) inRegion(c, g.on, ctx => drawStroke(ctx, sh, decodePts(sh.pts), g.on.ink));
+      return;
+    }
     if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, was ?? inkOf('st'), putAt(g), g.on.ink));
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
     else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
-    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, inkOf(tool), g.xy, g.on.ink));
+    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, inkOf(tool), g.xy, g.on.ink));
   };
   /** The stroke in hand is gone from the screen (kept, or dropped). */
   const clearLive = () => { wiped(liveRef.current); if (woLive.current) paintInk(); };
@@ -1393,6 +1422,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       g.sel = { move: inBox, key: heldKeyOf(held) };
       if (inBox && held) { liftedMany.current = new Set(held.list.map(h => h.id)); paintInk(); }
     }
+    else if (tool === 'sh') { g.shape = shape; g.xy = [p.x, p.y, p.x, p.y]; }
     else if (tool === 'st') {
       // On a stamp already there: take hold of it and move it. Anywhere else: a new one.
       // A finger gets a little reach; a Pencil must be on it, so one can be put down right beside another.
@@ -1668,13 +1698,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const commit = (g: Ink) => {
     if (g.rub) return;
     if (g.sel) { finishSel(g); return; }
+    window.clearTimeout(holdTimer.current);
+    if (g.shape) {
+      const sh = makeShape(g.shape, colorOn(g.on, 'pen'), g.xy[0], g.xy[1], g.xy[2], g.xy[3], stamp(), styles.pen.w, styles.pen.a);
+      if (sh) keepMark(g.on, sh, sh.t);
+      return;
+    }
     const ref = g.on.ref;
     const now = stamp();
     if (!g.put) {
       // Text: where the pointer went down, the device's own box asks for the words.
       // ponytail: window.prompt, one line; an editor on the page itself if players want to see the words land as they type.
       const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', colorOn(g.on, 'tx'), g.xy[0], g.xy[1], now, styles.tx.w, styles.tx.a)
-        : tool !== 'erase' && tool !== 'sel' && tool !== 'st' ? makeStroke(tool, colorOn(g.on, tool), g.xy, now, styles[tool].w, styles[tool].a) : null;
+        : tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' ? makeStroke(tool, colorOn(g.on, tool), g.xy, now, styles[tool].w, styles[tool].a) : null;
       if (s) keepMark(g.on, s, now);
       return;
     }
@@ -1781,6 +1817,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       lastTap.current = null;
     }
   };
+  /** Hold still to straighten (#reader-shapes): each time the pen comes to rest the clock starts again; HOLD_MS later, still
+   *  there, the line becomes straight from where it began, and follows the pointer as a straight line until it lifts. */
+  const holdWatch = (ink: Ink) => {
+    const n = ink.xy.length, x = ink.xy[n - 2], y = ink.xy[n - 1];
+    if (ink.still && Math.hypot(x - ink.still.x, y - ink.still.y) * ink.pxPerPt <= MOVED_PX / 2) return;
+    ink.still = { x, y };
+    window.clearTimeout(holdTimer.current);
+    holdTimer.current = window.setTimeout(() => {
+      const at = ink.still;
+      if (gesture.current !== ink || ink.straight || !at || Math.hypot(at.x - ink.xy[0], at.y - ink.xy[1]) * ink.pxPerPt < 3 * MOVED_PX) return;
+      ink.straight = true;
+      ink.xy = [ink.xy[0], ink.xy[1], at.x, at.y];
+      paintLive(ink);
+    }, HOLD_MS);
+  };
   const move = (e: ReactPointerEvent) => {
     const ink = gesture.current;
     if (ink?.kind === 'ink') {
@@ -1797,6 +1848,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         ink.xy.push(p.x, p.y);
         if (ink.rub) eraseAt(ink, p.x, p.y);
       }
+      // A shape, and a line already straightened, keep only where they began and where the pointer is.
+      if (ink.shape || ink.straight) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
+      else if (!ink.rub && !ink.put && !ink.sel && tool !== 'tx') holdWatch(ink);
       paintLive(ink);
       return;
     }
@@ -1915,7 +1969,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const shownLayers = onPart ? LAYER_KINDS.filter(k => seat?.kind === k || layerHas(layers.get(onPart) ?? NO_DOCS, k)) : [];
   // The marking strip's Color button (#reader-groups): white-out is the paper's white and a shared layer draws in its own
   // colour, so neither takes a colour; with the eraser in hand a colour picks the pen again, in that colour.
-  const inHand: Tool = tool === 'erase' || tool === 'sel' ? 'pen' : tool;
+  const inHand: Tool = tool === 'erase' || tool === 'sel' || tool === 'sh' ? 'pen' : tool;
   const styled = pen === 'mine' && inHand !== 'wo';
   /** Every tool has a size; all but white-out (always solid) an opacity. */
   const sized = true;
@@ -2213,6 +2267,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               )}
             </div>
           )}
+          {/* The shapes (#reader-shapes): pick one, then drag it out on the page; it draws in the pen's colour, width and opacity. */}
+          {tool === 'sh' && tray && (
+            <div className="dir-part-reader-tray dir-part-reader-shapes" role="group" aria-label="Shapes">
+              <p className="dir-part-reader-selcount">Pick a shape, then drag it out on the page. It takes the pen's colour, width and opacity (Color).</p>
+              <div className="dir-part-reader-opts">
+                {SHAPES.map(d => (
+                  <button key={d.id} type="button" aria-pressed={shape === d.id} title={d.word} onClick={() => { setShape(d.id); keepJson(SHAPE_KEY, d.id); setTray(false); }}>
+                    <ShapeIcon k={d.id} /><span>{d.word}</span>{shape === d.id && <Check className="dir-part-reader-on" size={14} aria-hidden />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {/* What the Select tool holds (#reader-select): its colour and opacity, and Copy, Cut, Duplicate, Delete and Paste.
               It floats over the foot of the page as the stamps' tray does; with nothing held it says how to take marks. */}
           {tool === 'sel' && (
@@ -2316,8 +2383,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           )}
           <span className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools">
             {TOOLS.map(([id, label, Icon, word]) => (
-              <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={label} aria-expanded={id === 'st' ? tool === 'st' && tray : undefined}
-                onClick={() => { setSheet(null); if (id === 'st') setTray(tool !== 'st' || !tray); pick(id); }}><Icon size={20} aria-hidden /><small>{word}</small></button>
+              <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={label} aria-expanded={id === 'st' || id === 'sh' ? tool === id && tray : undefined}
+                onClick={() => { setSheet(null); if (id === 'st' || id === 'sh') setTray(tool !== id || !tray); else setTray(false); pick(id); }}><Icon size={20} aria-hidden /><small>{word}</small></button>
             ))}
             {/* What the pen writes on (a writer's own marks, or the shared layer) is chosen under the top bar, not here: WriteOn.
                 White-out is the paper's white whatever is picked, and a shared layer draws in its own colour: no colours for them, only

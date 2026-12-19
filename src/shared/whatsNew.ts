@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Shapes and straight lines on a part (#reader-shapes). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-shapes',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Shapes and straight lines on a part',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: Shapes (after Text) puts down a line, arrow, crescendo, diminuendo, slur, box or circle. Pick one, then drag it out on the page.',
+      'Draw a line with the pen or highlighter and hold still for a moment at its end: it snaps straight.',
+    ],
+  }] : []),
   // Select marks on a part: move, size, colour, copy, delete (#reader-select). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-select',

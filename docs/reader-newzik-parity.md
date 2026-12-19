@@ -45,10 +45,10 @@ Status words:
 | 12 colours, 6 favourite colours, width 0.5 to 8 pt, opacity 10 to 100%, zoom to 300% (marketing only) | Partial | 11 colours plus any custom colour; pen 0.4 to 6 pt, highlighter 3 to 30 pt (`WIDTH_RANGE`); opacity 10 to 100% (`MIN_ALPHA`); zoom to 3x (`MAX_ZOOM`). Missing: a palette of favourite colours, and a pen wider than 6 pt. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Width and opacity per pen | Have | Thickness and Opacity sliders in the Color panel (PR #403). | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
 | White pencil to cover printed text | Have | White-out tool (`wo`), drawn on its own canvas under every other mark. | https://en.blog.newzik.com/blog/annotations-newzikweb |
-| Straight lines: hold still to snap a stroke straight (also hairpins, squares, triangles) | Missing | Strokes are kept as drawn. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Handles to drag and resize a straightened line | Missing | No handles on any mark. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Shapes: slur, hairpin, staff, line, tuplet, arrow, rectangle, ellipse | Missing | No shape tool (the tools are pen, highlighter, stamps, text, white-out). | https://support.newzik.com/en/support/solutions/articles/77000592596-newzik-ios-7-11-0-release-notes |
-| Change a shape's colour, size and opacity afterwards | Missing | No shapes, and no restyling of any placed mark. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Straight lines: hold still to snap a stroke straight (also hairpins, squares, triangles) | Partial | A pen or highlighter line held still for a moment snaps straight, from where it began to where it stopped, and follows the pointer as a straight line until it is lifted (#reader-shapes). Hairpins, boxes and circles come from Shapes. Missing: snapping a drawn hairpin, square or triangle. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Handles to drag and resize a straightened line | Partial | Select moves a line or shape and sizes it from its box's handle. Missing: a handle on each end of a line. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Shapes: slur, hairpin, staff, line, tuplet, arrow, rectangle, ellipse | Partial | Shapes (#reader-shapes): line, arrow, crescendo and diminuendo hairpins, slur, box, circle, filled box, filled circle, dragged out on the page in the pen's colour, width and opacity. Missing: a staff and a tuplet bracket. | https://support.newzik.com/en/support/solutions/articles/77000592596-newzik-ios-7-11-0-release-notes |
+| Change a shape's colour, size and opacity afterwards | Have | A shape is an ordinary mark: Select changes its colour, size and opacity, moves, copies or deletes it. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Text box with size and colour | Have | Text tool (`tx`): one line of up to 80 characters, size and colour from the Color panel. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Move, resize, edit or delete a text box | Partial | Select on the tool strip (#reader-select): draw round marks or tap one, then drag them to move, drag the handle to size, or Delete; the eraser and Undo too. Missing: changing the words after placing. | https://support.newzik.com/en/support/solutions/articles/77000594752-newzik-ios-7-11-1-release-notes |
 | Copy and cut text marks | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then Copy or Cut, and Paste on any page or part (in memory, never stored on the device). | https://support.newzik.com/en/support/solutions/articles/77000580016-newzik-ios-7-7-1-release-notes |
@@ -84,7 +84,7 @@ Newzik's symbols panel is in the Stamps table.
 | Slash notehead symbols | Have | A slash stamp (Repeats page). | https://support.newzik.com/en/support/solutions/articles/77000573482-newzik-ios-7-6-3-release-notes |
 | Accidentals (the panel's flat and sharp icon; not confirmed as a category) | Have | Flat, natural, sharp, double sharp, double flat (Accidentals page). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Fingerings, bowings and dynamics (marketing only) | Have | Fingerings 0 to 4, down-bow and up-bow, six dynamics. | https://newzik.com/en/resources-sheet-music-app/ensemble-sheet-music-sharing |
-| A drawn slur, hairpin or accent made clean (marketing only) | Missing | Marks stay as drawn. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
+| A drawn slur, hairpin or accent made clean (marketing only) | Partial | Shapes and stamps put down clean slurs, hairpins and accents, and a held line snaps straight. Missing: recognising a hand-drawn slur, hairpin or accent. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Size chosen before placing | Have | Each stamp keeps its own size for new ones: the tray's "New mezzo forte" slider, or Size in the Color panel (`hub.partReader.stampSize`). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Colour chosen before placing | Have | The Color panel's colours and custom colour (PR #403). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Recolour a stamp after placing | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then a colour from the Color panel, or any colour from the device's picker. | https://support.newzik.com/en/support/solutions/articles/77000581332-newzik-ios-7-8-0-release-notes |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 70, Partial 47, Missing 82, Not applicable 9 (208 rows). Updated with the Select tool (#reader-select).
+Have 71, Partial 51, Missing 77, Not applicable 9 (208 rows). Updated with Shapes and straight lines (#reader-shapes).
 
 ## Marking gaps
 
@@ -360,10 +360,9 @@ Every Partial or Missing row in tables 1 to 4.
 - Annotation settings (Missing)
 - Unlimited saved pens (Partial)
 - 12 colours, 6 favourite colours, width 0.5 to 8 pt (Partial)
-- Straight lines: hold still to snap a stroke straight (Missing)
-- Handles to drag and resize a straightened line (Missing)
-- Shapes (Missing)
-- Change a shape's colour, size and opacity afterwards (Missing)
+- Straight lines: hold still to snap a stroke straight (Partial)
+- Handles to drag and resize a straightened line (Partial)
+- Shapes (Partial)
 - Move, resize, edit or delete a text box (Partial)
 - Precise or area eraser (Missing)
 - Page snippet (Missing)
@@ -375,7 +374,7 @@ Every Partial or Missing row in tables 1 to 4.
 - One-key tool shortcuts on Web (Partial)
 - Magnifying glass while placing a stamp (Missing)
 - Percussion and guitar symbols (Partial)
-- A drawn slur, hairpin or accent made clean (Missing)
+- A drawn slur, hairpin or accent made clean (Partial)
 - Several layers per part (Partial)
 - Rename, delete or duplicate a layer (Missing)
 - Copy layers into another piece (Missing)

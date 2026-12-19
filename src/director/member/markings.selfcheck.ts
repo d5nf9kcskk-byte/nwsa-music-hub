@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  SHAPES, isShape, shapePts, makeShape, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
@@ -360,6 +360,44 @@ check(!/^export const PALETTE[^]*?^\];/m.exec(source)?.[0].match(/\b[A-Z_]+\.[a-
 // ── The highlighter's colours are shown and named as they look (#hilite-colors) ──
 check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILITE.k && swatchOf('hi', 'r').name === 'Pink' && swatchOf('pen', 'k').name === 'Black' && swatchOf('pen', 'k').fill === INK.k,
   'a highlighter swatch is yellow and says Yellow, never Black; the pen\'s stay ink');
+
+// ── Shapes (#reader-shapes; Grant 2026-12-18: everything in Newzik) ──
+{
+  const pts = (k: Parameters<typeof shapePts>[0], x0 = 100, y0 = 200, x1 = 160, y1 = 200) => shapePts(k, x0, y0, x1, y1, 1.4);
+  check(SHAPES.length === 9 && SHAPES.every(d => isShape(d.id)) && !isShape('star') && !isShape('constructor'), 'nine shapes, each with its word; nothing else is a shape');
+  check(SHAPES.every(d => pts(d.id, 100, 200, 101, 200.5).length === 0), 'a drag under two points is no shape');
+  check(pts('line').join() === '100,200,160,200', 'a line is its two ends');
+  const ar = pts('arrow');
+  check(ar.length === 10 && ar[2] === 160 && ar[3] === 200 && ar[6] === 160 && ar[4] < 160 && ar[8] < 160 && ar[5] < 200 && ar[9] > 200,
+    'an arrow: the shaft, then a barb each side of its tip, pointing the way it was drawn');
+  const cr = pts('cresc'), dm = pts('dim');
+  check(cr.length === 6 && cr[2] === 100 && cr[3] === 200 && cr[0] === 160 && cr[4] === 160 && cr[1] === 191 && cr[5] === 209 && pts('cresc', 100, 200, 130, 200)[1] === 195,
+    'a crescendo opens from where the drag began to where it ended, a sixth of its length each side');
+  check(dm.length === 6 && dm[2] === 160 && dm[0] === 100 && Math.abs(dm[1] - 200) === 9 && Math.abs(dm[5] - 200) === 9,
+    'a diminuendo closes toward where the drag ended (opening capped at 9 points)');
+  const sl = pts('slur'), back = pts('slur', 160, 200, 100, 200);
+  const ys = (l: number[]) => l.filter((_, i) => i % 2);
+  check(sl.length === 50 && Math.min(...ys(sl)) < 195 && Math.max(...ys(sl)) <= 200 && Math.max(...ys(back)) > 205,
+    'a slur bows up drawn left to right, down drawn right to left');
+  check(pts('rect', 160, 240, 100, 200).join() === '100,200,160,200,160,240,100,240,100,200', 'a box is closed, whichever corner the drag began at');
+  const ov = pts('ovalf', 100, 200, 160, 240), oy = ys(ov), ox = ov.filter((_, i) => !(i % 2));
+  check(ov.length === 98 && Math.min(...ox) >= 99.9 && Math.max(...ox) <= 160.1 && Math.min(...oy) >= 199.9 && Math.max(...oy) <= 240.1 && ov[0] === ov[96] && ov[1] === ov[97],
+    'a circle fills the box it was dragged across, closed');
+  const line = makeShape('line', 'r', 100, 200, 160, 200, 5, 2), slur = makeShape('slur', 'k', 100, 200, 160, 200, 5)!, box = makeShape('rectf', '#15803d', 100, 200, 160, 240, 5, 2, 0.4)!;
+  check(!!line && line.tool === 'pen' && line.k === 1 && line.f === undefined && line.w === 2 && isStroke(line)
+    && slur.k === undefined && box.k === 1 && box.f === 1 && box.a === 0.4 && isStroke(box) && makeShape('line', 'k', 1, 1, 1, 2, 5) === null,
+    'a shape is kept as a pen line: straight joins (but a slur), filled for the filled ones, in the pen\'s colour, width and opacity');
+  check(!isStroke({ ...box, k: 2 }) && !isStroke({ ...box, f: true }), 'a corner or fill flag is 1 or absent, nothing else');
+  check(hitsStroke(box, 130, 220, 0) && !hitsStroke(makeShape('rect', 'k', 100, 200, 160, 240, 5, 2)!, 130, 220, 0) && hitsStroke(makeShape('rect', 'k', 100, 200, 160, 240, 5, 2)!, 100.5, 220, 0),
+    'a filled shape is found anywhere inside it; an empty one only on its edge');
+  const calls: string[] = [];
+  const ctx = new Proxy({} as Record<string, unknown>, { get: (o, k: string) => (k in o ? o[k] : () => { calls.push(k); }), set: (o, k: string, v) => { o[k] = v; return true; } });
+  drawStroke(ctx as never, box, decodePts(box.pts));
+  const sharp = !calls.includes('quadraticCurveTo') && calls.filter(c => c === 'lineTo').length === 4 && calls.includes('closePath') && calls.includes('fill') && calls.indexOf('fill') < calls.indexOf('stroke');
+  calls.length = 0;
+  drawStroke(ctx as never, slur, decodePts(slur.pts));
+  check(sharp && calls.includes('quadraticCurveTo') && !calls.includes('fill'), 'a shape is drawn corner to corner (filled, then outlined); a slur is drawn smooth');
+}
 
 // ── The Select tool (#reader-select; Grant 2026-12-18: everything in Newzik) ──
 {

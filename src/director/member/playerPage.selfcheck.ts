@@ -749,7 +749,7 @@ check(/\['st', 'Stamps', StampIcon, 'Stamps'\]/.test(reader)
   && /\{\[\{ id: 'recent', word: 'Recent' \}, \{ id: 'fav', word: 'Starred' \}, \.\.\.STAMP_CATS\]\.map\(k => \(\s*<button key=\{k\.id\} type="button" role="tab" aria-selected=\{cat === k\.id\}/.test(reader)
   && /\(cat === 'recent' \? recent : cat === 'fav' \? favs : stampsIn\(cat\)\.map\(d => d\.id\)\)\.filter\(g => stampBox\(g, 1\)\)\.map\(g => \(\s*<button key=\{g\} type="button" aria-pressed=\{glyph === g\} aria-label=\{stampName\(g\)\} title=\{stampName\(g\)\} onClick=\{\(\) => \{ setGlyph\(g\); setTray\(false\); if \(!justPut\.current\) choose\(null\); justPut\.current = false; \}\}/.test(reader)
   && /justPut\.current = !!p;\s*if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader)
-  && /onClick=\{\(\) => \{ setSheet\(null\); if \(id === 'st'\) setTray\(tool !== 'st' \|\| !tray\); pick\(id\); \}\}/.test(reader)
+  && /onClick=\{\(\) => \{ setSheet\(null\); if \(id === 'st' \|\| id === 'sh'\) setTray\(tool !== id \|\| !tray\); else setTray\(false\); pick\(id\); \}\}/.test(reader)
   && /\.dir-part-reader-tray \{ position: absolute; bottom: calc\(100% \+ 6px\);[^}]*width: min\(560px, calc\(100vw - 12px\)\);/.test(css)
   && /\.dir-part-reader-tray-grid > button \{ min-width: 48px; min-height: 52px;[^}]*touch-action: none; \}/.test(css)
   && /@media \(max-height: 500px\) \{\s*\.dir-part-reader-tray \{ max-height: none;[^}]*\}\s*\.dir-part-reader-tray-grid \{ grid-template-columns: none; grid-template-rows: repeat\(2, 52px\); grid-auto-flow: column;[^}]*overflow: auto hidden; \}\s*\.dir-part-reader-tray-grid > button \{ touch-action: pan-x; \}/.test(css),
@@ -818,6 +818,12 @@ check(/const keepDelta = |function keepDelta\(list: readonly Stroke\[\], on: Reg
   && /if \(s\.tool !== 'wo'\) \{ drawStroke/.test(reader)
   && /@media \(max-width: 340px\) \{\s*\.dir-part-reader-selacts > button \{ min-width: 38px; \}/.test(css),
   'Select keeps a move on its part of the page; paste lands on the reader page, in black on a shared layer; the custom colour writes once; Escape lets go before it closes; the bar is small while nothing is held');
+check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.still;\s*if \(gesture\.current !== ink \|\| ink\.straight \|\| !at \|\| Math\.hypot\(at\.x - ink\.xy\[0\], at\.y - ink\.xy\[1\]\) \* ink\.pxPerPt < 3 \* MOVED_PX\) return;\s*ink\.straight = true;/.test(reader)
+  && /if \(ink\.shape \|\| ink\.straight\) ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], \.\.\.ink\.xy\.slice\(-2\)\];/.test(reader)
+  && /const HOLD_MS = 600;/.test(reader)
+  && /const sh = makeShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*if \(sh\) keepMark\(g\.on, sh, sh\.t\);/.test(reader)
+  && /\{SHAPES\.map\(d => \(\s*<button key=\{d\.id\} type="button" aria-pressed=\{shape === d\.id\} title=\{d\.word\} onClick=\{\(\) => \{ setShape\(d\.id\); keepJson\(SHAPE_KEY, d\.id\); setTray\(false\); \}\}>\s*<ShapeIcon k=\{d\.id\} \/><span>\{d\.word\}<\/span>/.test(reader),
+  'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line; a shape takes the pen\'s colour, width and opacity (on a shared layer, the layer\'s); each shape in the tray is a drawing with its word');
 {
   const bar = reader.slice(reader.indexOf('dir-part-reader-selacts'), reader.indexOf('</div>', reader.indexOf('dir-part-reader-selacts')));
   const buttons = bar.split('<button').slice(1);
@@ -826,7 +832,7 @@ check(/const keepDelta = |function keepDelta\(list: readonly Stroke\[\], on: Reg
 }
 check(/@media \(max-width: 479px\) \{[^@]*\.dir-part-reader-tools \{ flex-wrap: nowrap;[^}]*overflow-x: auto;/.test(css)
   && /@media \(max-width: 400px\) \{\s*\.dir-part-reader-tools \{ gap: 0; \}/.test(css),
-  'on a phone the tool strip is one row (it scrolls sideways if it must); at 375 wide all eight tools fit');
+  'on a phone the tool strip is one row (it scrolls sideways if it must); at 375 wide all nine tools fit');
 check(/const keepJson = \(k: string, v: unknown\) => \{ try \{ localStorage\.setItem\(k, JSON\.stringify\(v\)\); \}/.test(reader)
   && /const STAMP_SIZE_KEY = 'hub\.partReader\.stampSize';/.test(reader) && /const usedStamp = \(g: Glyph\) => setRecent\(was => \{ const next = \[g, \.\.\.was\.filter\(x => x !== g\)\]\.slice\(0, RECENT_MAX\);/.test(reader),
   'the stamps\' sizes, the starred and the last used are kept on this device');
@@ -845,7 +851,7 @@ check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.poi
   && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader) && /t = e\.currentTarget\.closest\('\.dir-part-reader-tray'\)\?\.getBoundingClientRect\(\);/.test(reader)
   && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader),
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
-check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,400}: tool !== 'erase' && tool !== 'sel' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*if \(s\) keepMark\(g\.on, s, now\);\s*return;\s*\}/.test(reader)
+check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,300}?return;\s*\}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,400}: tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*if \(s\) keepMark\(g\.on, s, now\);\s*return;\s*\}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); choose\(\{ id: d\.id, spill: d\.spill, on: g\.on, s: d\.s, at: page \}\); return; \}/.test(reader)
   && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
@@ -857,12 +863,12 @@ check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : style
 check(/drawStroke\(ctx, inkOf\(tool\), g\.xy, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
   && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
-  && /const pick = \(t: Tool \| 'erase' \| 'sel', c\?: Color\) => \{ setTool\(t\); if \(c && t !== 'erase' && t !== 'sel'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel'\) setHeld\(null\); \};/.test(reader)
+  && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh', c\?: Color\) => \{ setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel'\) setHeld\(null\); \};/.test(reader)
   && /<input type="range" min=\{WIDTH_RANGE\[inHand\]\[0\]\} max=\{WIDTH_RANGE\[inHand\]\[1\]\}/.test(reader)
   && /\{faded && <>\s*<h3>Opacity<\/h3>[\s\S]{0,400}<input type="range" min=\{MIN_ALPHA\} max=\{1\} step=\{0\.05\}/.test(reader)
   && /const faded = inHand !== 'wo';/.test(reader),
   'every tool keeps its own colour, size and opacity on this device, and draws with them as it is drawn and as it is kept; white-out has no opacity');
-check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \? 'pen' : tool;\s*const styled = pen === 'mine' && inHand !== 'wo';/.test(reader)
+check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === 'sh' \? 'pen' : tool;\s*const styled = pen === 'mine' && inHand !== 'wo';/.test(reader)
   && /\{styled && <>\s*<h3>Color<\/h3>\s*<div className="dir-part-reader-opts dir-part-reader-colors">[\s\S]{0,200}\{PALETTE\.map\(h => \{\s*const c = \(inHand === 'hi' \? h\.hi : h\.ink\) as Color;/.test(reader)
   && /<input type="color" aria-label="Custom colour: any colour you like" value=\{paintOf\(inHand, style\.c\)\}/.test(reader),
   'every main colour on every tool (the highlighter\'s lighter shades), and any other from the device\'s picker; white-out and a shared layer show none, and with the eraser a colour picks the pen again');

@@ -213,8 +213,35 @@ Duplicate place new marks with room (`placeStroke`), with one Undo. The
 handle follows the stamp handle's rules: a palm where a Pencil is used is the
 page's, never a scale; the scale kept is the one the drag reached; marks held
 follow their page through a half turn, trimmed margins or score view, or are
-let go. On a phone the tool strip is one row; at 375 wide all eight tools
+let go. On a phone the tool strip is one row; at 375 wide all nine tools
 fit, and it scrolls sideways where they would not.
+
+## Shapes and straight lines (#reader-shapes, 18 Dec 2026, the same request)
+
+**Straight lines.** A pen or highlighter line held still for a moment
+(`HOLD_MS`, 600 ms, and at least three fingertips from where it began)
+snaps straight, from where it began to where it stopped, and from then on
+follows the pointer as a straight line until it is lifted. A line that never
+stops is kept as drawn. The kept mark is an ordinary stroke of two points.
+
+**Shapes** is a tool of its own, after Text: line, arrow, crescendo,
+diminuendo, slur, box, circle, filled box and filled circle (`SHAPES` in
+`markings.ts`). Pick one in its tray (the last one picked is remembered on
+the device), then drag it out on the page: it follows the pointer and is kept
+on the lift. A shape takes the pen's colour, width and opacity (Color), and on
+a shared layer's draft the layer's colour. A slur bulges to the left of the
+way it was dragged, so dragged left to right it arches over the notes.
+
+A shape is a pen stroke with two optional fields: `k: 1` joins its points
+with straight lines (a line, an arrow, a hairpin, a box, a circle drawn as 48
+sides), and `f: 1` fills it (the filled box and circle). A slur is a plain
+stroke of 25 points, so older builds draw it as it is. An older build draws a
+`k` shape through the same points with softer corners, and a filled one as
+its outline. The eraser takes a filled shape
+anywhere inside it. Select moves, sizes, recolours, copies and deletes shapes
+like any other mark. `makeShape` and `shapePts` are pure and tested in
+`markings.selfcheck.ts`; the batch print draws them through the same
+`drawStroke` (`section-print.emulator-check.mjs` prints every shape).
 
 ## Where marks live
 
