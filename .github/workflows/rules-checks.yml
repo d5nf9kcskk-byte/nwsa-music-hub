@@ -398,7 +398,7 @@ jobs:
         run: |
           npm --prefix functions ci
           node functions/build-org.mjs reader
-          npx --yes firebase-tools@15.28.1 emulators:exec --config firebase.emulators.reader.json --only auth,functions --project demo-reader-signin "node scripts/reader-signin.emulator-check.mjs"
+          npx --yes firebase-tools@15.28.1 emulators:exec --config firebase.emulators.reader.json --only auth,firestore,storage,functions --project demo-reader-signin "node scripts/reader-signin.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

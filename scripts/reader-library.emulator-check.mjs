@@ -134,6 +134,14 @@ say(await exists(t1.path) && (await record(ana.uid, t1.fileId)).exists, 'nor del
   status('bytes that are not a PDF, sent as one: refused', await readerCommit(db, bucket, anaCaller, t.fileId), 415);
   say(!(await exists(t.path)) && !(await record(ana.uid, t.fileId)).exists, 'and the bytes and the record are deleted');
 }
+// ── Where a PDF's mark may sit: within its first kilobyte, as a PDF reader looks ──
+for (const [at, want, label] of [[1019, 200, 'a PDF whose mark ends at its 1,024th byte: taken'], [1020, 415, 'one whose mark runs past the first kilobyte: refused']]) {
+  const b = new Uint8Array(2048).fill(0x20); b.set(new TextEncoder().encode('%PDF-1.7'), at);
+  const t = await readerBegin(db, bucket, anaCaller, READER_QUOTA_BYTES, { ...meta, size: b.length });
+  await upload(ana, t.path, b);
+  status(label, await readerCommit(db, bucket, anaCaller, t.fileId), want);
+  if (want === 200) await remove(db, bucket, anaCaller, t.fileId);
+}
 // ── Larger than the ticket ──
 {
   const t = await readerBegin(db, bucket, anaCaller, READER_QUOTA_BYTES, { ...meta, size: 100 });
