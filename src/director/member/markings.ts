@@ -50,7 +50,7 @@ export const stampName = (g: unknown): string => stampOf(g)?.name ?? 'Stamp';
 export const STAMP_CATS: readonly { id: StampDef['cat']; word: string }[] = [
   { id: 'dyn', word: 'Dynamics' }, { id: 'art', word: 'Articulation' }, { id: 'str', word: 'Strings' }, { id: 'fing', word: 'Fingering' },
   { id: 'br', word: 'Breath' }, { id: 'acc', word: 'Accidentals' }, { id: 'clef', word: 'Clefs' }, { id: 'orn', word: 'Ornaments' },
-  { id: 'tempo', word: 'Tempo' }, { id: 'nav', word: 'Repeats' }, { id: 'cue', word: 'Cues' }, { id: 'other', word: 'More' },
+  { id: 'tempo', word: 'Tempo' }, { id: 'nav', word: 'Repeats' }, { id: 'cue', word: 'Cues' }, { id: 'gtr', word: 'Guitar' }, { id: 'other', word: 'More' },
 ];
 export const stampsIn = (cat: unknown): StampDef[] => STAMPS.filter(d => d.cat === cat);
 /** A stamp's em, in PDF points, at its stored size `w`. With `emOf`'s corrections it keeps the first 17 stamps (drawn by
@@ -283,7 +283,16 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   // engraved true to size, can still be found with a fingertip.
   if (s.tool === 'st') {
     const b = stampBox(s.g, s.w), least = s.w / 4;
-    return !!b && Math.abs(x - xy[0]) <= r + Math.max(b.w / 2, least) && Math.abs(y - xy[1]) <= r + Math.max(b.h / 2, least);
+    if (!b) return false;
+    const dx = Math.abs(x - xy[0]), dy = Math.abs(y - xy[1]), hw = Math.max(b.w / 2, least), hh = Math.max(b.h / 2, least);
+    if (dx > r + hw || dy > r + hh) return false;
+    // A chord box (#reader-guitar) is found on its top and bottom edges and outside its sides only, so a finger dot, an x
+    // or an o goes inside it, on the outer strings too (the sides ARE strings 6 and 1): a tap there puts one down, and
+    // the eraser takes a dot, not the box. A fingertip's reach counts in full outside and a quarter of it inside, or a
+    // finger would find the whole of a small box. Outside a side only past a band too: a finger aimed at string 6 or 1
+    // lands just outside the line as often as just inside.
+    const band = r / 4 + Math.min(b.w, b.h) * 0.06;
+    return !(s.g === 'fret6' || s.g === 'fret6u' || s.g === 'fret4') || dy >= hh - band || dx > hw + band;
   }
   // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
   if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
@@ -293,6 +302,44 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   for (let i = 2; i < xy.length; i += 2) if (segDist(x, y, xy[i - 2], xy[i - 1], xy[i], xy[i + 1]) <= reach) return true;
   return false;
 }
+
+/** The precise eraser (#reader-eraser) rubs out part of a pen or highlighter line, not a filled shape, a stamp, words or
+ *  white-out (those go whole). */
+export const cutsPart = (s: Stroke) => (s.tool === 'pen' || s.tool === 'hi') && !s.f;
+/**
+ * Part of a line rubbed out (#reader-eraser): what is left of `xy` once a circle of radius `r` round (cx, cy) is taken
+ * out, as runs of at least two points, each cut exactly where the line crosses the circle. `null`: the circle misses the
+ * line (nothing changes). `[]`: all of it was inside.
+ */
+export function cutLine(xy: readonly number[], cx: number, cy: number, r: number): number[][] | null {
+  const n = xy.length >> 1;
+  const inside = (i: number) => Math.hypot(xy[2 * i] - cx, xy[2 * i + 1] - cy) <= r;
+  if (n < 2) return n === 1 && inside(0) ? [] : null;
+  const runs: number[][] = [];
+  let cur: number[] = inside(0) ? [] : [xy[0], xy[1]], hit = false;
+  for (let i = 1; i < n; i++) {
+    const ax = xy[2 * i - 2], ay = xy[2 * i - 1], bx = xy[2 * i], by = xy[2 * i + 1];
+    const dx = bx - ax, dy = by - ay, fx = ax - cx, fy = ay - cy;
+    const a = dx * dx + dy * dy, b = 2 * (fx * dx + fy * dy), c = fx * fx + fy * fy - r * r;
+    const disc = b * b - 4 * a * c;
+    const t0 = a && disc >= 0 ? (-b - Math.sqrt(disc)) / (2 * a) : Infinity, t1 = a && disc >= 0 ? (-b + Math.sqrt(disc)) / (2 * a) : -Infinity;
+    if (t1 < 0 || t0 > 1) {
+      // The circle misses this piece: it is kept whole. A zero-length piece (a dot is kept as two equal points) whose point
+      // is inside is rubbed out.
+      if (a || !inside(i)) { if (!cur.length) cur.push(ax, ay); cur.push(bx, by); } else hit = true;
+      continue;
+    }
+    hit = true;
+    if (t0 > 0) { cur.push(ax + t0 * dx, ay + t0 * dy); runs.push(cur); }
+    else if (cur.length) runs.push(cur);
+    cur = t1 < 1 ? [ax + t1 * dx, ay + t1 * dy, bx, by] : [];
+  }
+  if (cur.length) runs.push(cur);
+  return hit ? runs.filter(run => run.length >= 4) : null;
+}
+/** The same line to within `tol` points, point for point: a cut a hair off an end already cut (points are kept to
+ *  0.1pt) changes nothing. */
+export const sameLine = (a: readonly number[], b: readonly number[], tol = 0.15) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
 
 // ── Shapes (#reader-shapes): drawn from where the pointer went down to where it is ──
 export type ShapeKind = 'line' | 'arrow' | 'cresc' | 'dim' | 'slur' | 'rect' | 'oval' | 'rectf' | 'ovalf';

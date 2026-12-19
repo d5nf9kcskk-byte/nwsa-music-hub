@@ -99,7 +99,11 @@ Clefs, Ornaments (trill, turns, mordents, tremolo strokes), Tempo (rit.,
 rall., accel., a tempo, Tempo I, in 1 to in 6, note values, common and cut
 time), Repeats (segno, coda, repeat bars, 8va, 8vb, 15ma, D.S., D.C., To
 Coda, Fine, V.S., attacca, segue, a slash), Cues (glasses, watch, look up,
-listen, cue, solo, tutti, a2, 1., 2., play, tacet, !, ?) and More (brass
+listen, cue, solo, tutti, a2, 1., 2., play, tacet, !, ?), Guitar (added
+2026-12-19, #reader-guitar: chord boxes for six strings, up the neck and
+four strings, a finger dot, x and o to fill them, string numbers 1 to 6,
+strums, tapping, volume swell, a tab clef, P.M., let ring, capo, H, P, sl.,
+barré, N.H., A.H., rasg., vib.; 184 stamps, thirteen pages) and More (brass
 stopped and open, pedal, an x notehead, mute, l.v., damp, flz., muta). The
 first seventeen are the ones stored before the tray grew; every id is kept.
 No custom stamps (Newzik has none either), no rotation.
@@ -290,6 +294,21 @@ layer draft the pen is on) asks for them again with the old words filled in.
 Only the words change (`{ s }` on that mark, `StrokePatch` allows `s`); one
 Undo puts the old words back. Blank or unchanged changes nothing: the eraser
 takes words away.
+
+## The precise eraser and a longer Undo (#reader-eraser, 19 Dec 2026, the same request)
+
+- **Color, Eraser** (with the Eraser in hand): Whole marks (as before) or
+  Part of a line, kept on the device (`hub.partReader.erase`). Part of a
+  line rubs out only what it passes over: a pen or highlighter line it
+  crosses is cut exactly at the eraser's circle (`cutLine` in markings.ts)
+  and what is left becomes new marks, one per piece, like the line (tool,
+  colour, width, opacity, time); a filled shape, words, a stamp or
+  white-out still go whole (`cutsPart`). Circles are laid every half radius
+  along the way since the last sample, so a quick stroke leaves no gaps.
+  ONE Undo brings the lines back and takes the pieces away; Redo does it
+  again (`eraseUndo`). No room on the page for the pieces: the line goes
+  whole and the page-full note shows.
+- **Undo** reaches 1,000 steps while a part is open (`UNDO_STEPS`, was 50).
 
 ## Where marks live
 
