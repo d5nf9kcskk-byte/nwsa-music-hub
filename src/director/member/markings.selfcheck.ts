@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, lineEnd, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
@@ -370,7 +370,18 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
 // ── Shapes (#reader-shapes; Grant 2026-12-18: everything in Newzik) ──
 {
   const pts = (k: Parameters<typeof shapePts>[0], x0 = 100, y0 = 200, x1 = 160, y1 = 200) => shapePts(k, x0, y0, x1, y1, 1.4);
-  check(SHAPES.length === 9 && SHAPES.every(d => isShape(d.id)) && !isShape('star') && !isShape('constructor'), 'nine shapes, each with its word; nothing else is a shape');
+  check(SHAPES.length === 11 && SHAPES.every(d => isShape(d.id)) && !isShape('star') && !isShape('constructor'), 'eleven shapes, each with its word; nothing else is a shape');
+  check(pts('tuplet').join() === '100,206,100,200,160,200,160,206' && pts('tuplet', 100, 200, 130, 200)[1] === 203.8 && pts('tuplet', 160, 200, 100, 200)[1] === 194,
+    'a tuplet bracket: hooks at both ends, down when drawn left to right (up the other way), an eighth of its length (at most 6)');
+  const st = pts('staff', 160, 240, 100, 200), sy = [...new Set(st.filter((_, i) => i % 2))].sort((a, b) => a - b);
+  check(st.length === 26 && sy.join() === '200,210,220,230,240' && st[0] === 100 && st[1] === 200 && st[24] === 100 && st[25] === 240
+    && [0, 1, 2, 3, 4].every(i => st.some((v, j) => !(j % 2) && v === 100 && st[j + 1] === 200 + 10 * i) && st.some((v, j) => !(j % 2) && v === 160 && st[j + 1] === 200 + 10 * i)),
+    'a staff fills the box: five lines evenly spaced, a barline at each end, whichever corner the drag began at');
+  {
+    const ln = makeShape('line', 'k', 100, 200, 160, 200, 1)!;
+    check(decodePts(lineEnd(ln, 1, 170, 230).pts).join() === '100,200,170,230' && decodePts(lineEnd(ln, 0, 90, 190).pts).join() === '90,190,160,200',
+      'a line\'s end moves on its own (#reader-line-ends): the other end stays');
+  }
   check(SHAPES.every(d => pts(d.id, 100, 200, 101, 200.5).length === 0), 'a drag under two points is no shape');
   check(pts('line').join() === '100,200,160,200', 'a line is its two ends');
   const ar = pts('arrow');

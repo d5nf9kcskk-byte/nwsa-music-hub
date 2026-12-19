@@ -853,6 +853,12 @@ check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) :
   && /ctx\.globalCompositeOperation = look\.mixBlendMode === 'multiply' \? 'multiply' : 'source-over';/.test(reader)
   && /\{marks && <canvas ref=\{loupeRef\} className="dir-part-reader-loupe" width=\{0\} height=\{0\} hidden aria-hidden \/>\}/.test(reader),
   'a finger or a Pencil putting a stamp down sees the page under it, larger, above the fingertip and centred where the stamp lands (never a mouse, never in concert mode; More contrast shown), drawn from the reader\'s own canvases as shown, gone when the stamp lands');
+check(/const lineNow = selNow\?\.list\.length === 1 && \(selNow\.list\[0\]\.s\.tool === 'pen' \|\| selNow\.list\[0\]\.s\.tool === 'hi'\) && !selNow\.list\[0\]\.s\.f\s*\? \(xy => \(xy\.length === 4 \? xy : null\)\)\(decodePts\(selNow\.list\[0\]\.s\.pts\)\) : null;/.test(reader)
+  && /\{!lineNow && <span className="dir-part-reader-handle" onPointerDown=\{e => pickDown\(e, selNow\)\}/.test(reader)
+  && /if \(e\.type === 'pointerup' && r\.moved && r\.key === heldKeyOf\(p\)\) change\(p, s => lineEnd\(s, r\.end, r\.x, r\.y\), true\);/.test(reader)
+  && /if \(ending\.current && ending\.current\.key !== heldShown\) \{ ending\.current = null; setEndAt\(null\); \}/.test(reader)
+  && /onPointerDown=\{e => endDown\(e, selNow, 0\)\}[^\n]*\n\s*<span className="dir-part-reader-handle dir-part-reader-end" aria-hidden style=\{endStyle\(1\)\}\s*onPointerDown=\{e => endDown\(e, selNow, 1\)\}/.test(reader),
+  'a held straight line (two points) shows a handle on each end instead of the box\'s: drag either, the other stays, one Undo; a tap moves nothing; a drag ends if the marks held change');
 check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>> = \{ p: 'pen', h: 'hi', e: 'erase', s: 'st', t: 'tx', l: 'sh', w: 'wo', v: 'sel' \};/.test(reader)
   && /if \(draw && WRITES && marks && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.repeat && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select, \[contenteditable\]'\)\)\) \{\s*(\/\/[^\n]*\n\s*)+const t = KEY_TOOL\[\/\^\[a-z\]\$\/i\.test\(e\.key\) \? e\.key\.toLowerCase\(\) : \/\^\\p\{L\}\$\/u\.test\(e\.key\) && !\/\\p\{Script=Latin\}\/u\.test\(e\.key\) && e\.code\.startsWith\('Key'\) \? e\.code\.slice\(3\)\.toLowerCase\(\) : ''\];/.test(reader)
   && reader.indexOf('const t = KEY_TOOL[') > reader.indexOf('if (concert) {\n      // Every key a pedal sends turns')

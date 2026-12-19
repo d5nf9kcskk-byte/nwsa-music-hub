@@ -310,6 +310,19 @@ takes words away.
   whole and the page-full note shows.
 - **Undo** reaches 1,000 steps while a part is open (`UNDO_STEPS`, was 50).
 
+## Staves, tuplet brackets and a line's ends (#reader-line-ends, 19 Dec 2026, the same request)
+
+- **Shapes** adds Staff (five lines evenly spaced and a barline at each
+  end, filling the box dragged, kept as ONE line so each part is drawn
+  once at any opacity) and Tuplet bracket (a hook at each end, down when
+  drawn left to right, an eighth of its length, 3 to 6 points; its number
+  from the Fingering stamps or Text). `shapePts` in markings.ts. Shape ids
+  are not stored: a shape is a pen line like any other.
+- **Select** a mark that is one straight line (two points: a Line shape,
+  or a pen or highlighter line held still to straighten) and a handle sits
+  on each end instead of the box's size handle. Drag either end; the other
+  stays (`lineEnd`). One Undo. A tap on a handle moves nothing.
+
 ## The magnifier (#reader-loupe, 19 Dec 2026, the same request)
 
 - A finger or a Pencil putting a stamp down, or moving one, gets a round

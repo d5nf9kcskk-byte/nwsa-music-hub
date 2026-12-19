@@ -342,18 +342,20 @@ export function cutLine(xy: readonly number[], cx: number, cy: number, r: number
 export const sameLine = (a: readonly number[], b: readonly number[], tol = 0.15) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
 
 // ── Shapes (#reader-shapes): drawn from where the pointer went down to where it is ──
-export type ShapeKind = 'line' | 'arrow' | 'cresc' | 'dim' | 'slur' | 'rect' | 'oval' | 'rectf' | 'ovalf';
+export type ShapeKind = 'line' | 'arrow' | 'cresc' | 'dim' | 'slur' | 'rect' | 'oval' | 'rectf' | 'ovalf' | 'staff' | 'tuplet';
 /** The shapes, in the order the tray shows them, with their words. */
 export const SHAPES: readonly { id: ShapeKind; word: string }[] = [
   { id: 'line', word: 'Line' }, { id: 'arrow', word: 'Arrow' }, { id: 'cresc', word: 'Crescendo' }, { id: 'dim', word: 'Diminuendo' },
   { id: 'slur', word: 'Slur' }, { id: 'rect', word: 'Box' }, { id: 'oval', word: 'Circle' }, { id: 'rectf', word: 'Filled box' },
-  { id: 'ovalf', word: 'Filled circle' },
+  { id: 'ovalf', word: 'Filled circle' }, { id: 'staff', word: 'Staff' }, { id: 'tuplet', word: 'Tuplet bracket' },
 ];
 export const isShape = (v: unknown): v is ShapeKind => SHAPES.some(d => d.id === v);
 /**
  * The points of a shape dragged from (x0, y0) to (x1, y1), in PDF points; `w` is the pen's width (an arrow's head grows
  * with it). Empty when the drag is too short to be a shape. A hairpin opens to a sixth of its length (3 to 9 points
  * each side); a slur bows to the left of the way it was drawn (up, drawn left to right), a sixth of its length (2 to 18).
+ * A tuplet bracket hooks to the right of the way it was drawn (down, drawn left to right), an eighth of its length (3 to
+ * 6). A staff fills the box dragged: five lines, a barline at each end, as ONE line (each part drawn once).
  */
 export function shapePts(kind: ShapeKind, x0: number, y0: number, x1: number, y1: number, w: number): number[] {
   const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
@@ -371,6 +373,16 @@ export function shapePts(kind: ShapeKind, x0: number, y0: number, x1: number, y1
     const o = Math.min(Math.max(len / 6, 3), 9);
     const [ax, ay, ex, ey] = kind === 'cresc' ? [x0, y0, x1, y1] : [x1, y1, x0, y0];
     return out([ex + nx * o, ey + ny * o, ax, ay, ex - nx * o, ey - ny * o]);
+  }
+  if (kind === 'tuplet') {
+    const h = Math.min(Math.max(len / 8, 3), 6);
+    return out([x0 - nx * h, y0 - ny * h, x0, y0, x1, y1, x1 - nx * h, y1 - ny * h]);
+  }
+  if (kind === 'staff') {
+    const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), sp = Math.max((Math.max(y0, y1) - ly) / 4, 1.5);
+    const y = (i: number) => ly + i * sp;
+    // Lines 1 to 5 back and forth, the right barline up, line 1 back, the left barline down.
+    return out([lx, y(0), hx, y(0), hx, y(1), lx, y(1), lx, y(2), hx, y(2), hx, y(3), lx, y(3), lx, y(4), hx, y(4), hx, y(0), lx, y(0), lx, y(4)]);
   }
   if (kind === 'slur') {
     const b = Math.min(Math.max(len / 6, 2), 18), cx = (x0 + x1) / 2 + nx * b * 2, cy = (y0 + y1) / 2 + ny * b * 2, pts: number[] = [];
@@ -430,6 +442,12 @@ export function lassoed(list: readonly (readonly [string, Stroke])[], poly: read
   }).map(([id]) => id);
 }
 /** A mark moved by (dx, dy), then scaled by `k` about (cx, cy): its new points, and its new width (kept in its tool's range). */
+/** A line with one end (0 the first, 1 the last) moved to (x, y) (#reader-line-ends). */
+export function lineEnd(s: Stroke, end: 0 | 1, x: number, y: number): { pts: string } {
+  const xy = decodePts(s.pts), i = end ? xy.length - 2 : 0;
+  xy[i] = x; xy[i + 1] = y;
+  return { pts: encodePts(xy) };
+}
 export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0): { pts: string; w: number } {
   const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k));
   return { pts: encodePts(xy), w: clampWidth(s.tool, s.w * k) };
