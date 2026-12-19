@@ -1027,7 +1027,7 @@
 }
 .dir-part-reader-count { margin-left: 2px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--member-warn, #b45309); color: var(--member-warn-ink, #fff); font-size: var(--m-13); line-height: 20px; text-align: center; }
 .dir-part-reader-changes-at { position: relative; height: 0; z-index: 2; }
-.dir-part-reader-changes { position: absolute; top: 6px; right: 8px; width: min(380px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow: auto; padding: 8px 12px; border: 1px solid var(--dir-border); border-top: 4px solid var(--rd-on); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: var(--m-13); line-height: 1.4; }
+.dir-part-reader-changes { position: absolute; top: 6px; right: 8px; width: min(380px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow: auto; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: var(--m-13); line-height: 1.4; }
 .dir-part-reader-changes > ul { list-style: none; margin: 0 0 8px; padding: 0; }
 .dir-part-reader-changes li { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--dir-border); }
 .dir-part-reader-changes li > span:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -1066,8 +1066,6 @@
 .dir-part-reader-sheet { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 4px; width: max-content; max-width: min(392px, calc(100vw - 12px)); max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); text-align: left; }
 .dir-part-reader-sheet > * { flex: none; }
 .dir-part-reader-foot > .dir-part-reader-sheet { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
-/* A panel says it belongs to the button filled the same colour: an edge in that colour on its top. */
-.dir-part-reader-sheet { border-top: 4px solid var(--rd-on); }
 .dir-part-reader-changes-at > .dir-part-reader-sheet { top: 6px; right: 8px; }
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
 .dir-part-reader-opts { display: flex; flex-wrap: wrap; gap: 4px; }

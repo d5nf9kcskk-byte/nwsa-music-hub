@@ -865,8 +865,8 @@ what is going on, one colour a meaning, from the org's hub2 palette:
   shared layer's own green or violet while the pen is on that layer.
 - **Chosen or open:** filled navy with cream words (cream with navy in dark, so it never looks like running):
   the group or File whose panel is open, a setting that is on (with its
-  tick), the bookmark you are on, Color while its panel is open. A panel
-  has an edge in that colour on its top, and its headings are wine.
+  tick), the bookmark you are on, Color while its panel is open. A
+  panel's headings are wine.
 - **Running:** gold. The Turns or Practice group while automatic turns, the
   metronome or turning together run, and the Start or Listen button in the
   tool's box.
