@@ -891,6 +891,14 @@ runs:
       run: node --experimental-strip-types src/reader/readerAccount.selfcheck.ts
       shell: bash
 
+    # The standalone reader's publish step: it does nothing until the reader's
+    # project exists, then refuses while any of Grant's steps is left (a
+    # placeholder address, the privacy page a draft, the sign-in's address not
+    # the reader's own), and publishes only with firebase.reader.json.
+    - name: Check the standalone reader's publish step
+      run: node scripts/reader-ready.mjs --selfcheck
+      shell: bash
+
     # The standalone reader's account page: Export everything (a ZIP read back
     # byte for byte, parts a phone can hold), the privacy page's words (a
     # draft until Grant approves them), and Delete my account asking first.

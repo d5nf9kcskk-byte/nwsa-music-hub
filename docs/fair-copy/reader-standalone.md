@@ -77,10 +77,9 @@ holds words only the Hub's public pages have, or if any script says "Hub".
 | 4 | The reader project's own access rules (`firestore.reader.rules`, `storage.reader.rules`, deployed only with `firebase.reader.json` to the project named as the reader's): a person reaches their own marks, settings, library and setlists, and only with a proven address; a PDF of at most 200 MB and a recording of at most 25 MB go in only onto the server's ticket, never over a file already there; nothing else is open. Proven in the emulator (`scripts/reader-rules.emulator-check.mjs`, 144 cases, in `rules-checks.yml`) and pinned as text (`src/reader/readerRules.selfcheck.ts`) |
 | 5 | The reader's own server functions (`functions/src/readerIndex.ts`, built by `node functions/build-org.mjs reader`, deployed only with `firebase.reader.json`): the library function `memberLibrary` (begin, upload, commit, delete, a recording, a picture; the room is counted in a transaction, 500 MB, or 20 GB for the one account named at deploy; a 200 MB file is read back as a stream), and two blocking functions that refuse every sign-in but Google and an email link. Proven on the emulators (`scripts/reader-library.emulator-check.mjs`, `scripts/reader-signin.emulator-check.mjs`, in `rules-checks.yml`) and pinned by `functions/src/readerLibrary.selfcheck.ts` |
 | 6 | Your account, below the library: **Export everything** (every piece, recording and picture, with a `library.json` listing pieces, setlists, marks and settings, as ZIP files of at most 250 MB, each made by one tap and saved by a second), **What is kept, and where** (the privacy page at `/privacy`, a DRAFT until Grant approves its words: `PRIVACY_APPROVED` in `src/reader/readerPrivacy.ts`), and **Delete my account** (asks first; the server deletes everything of the caller's and then their sign-in, only within ten minutes of signing in; `functions/src/readerDelete.ts`). Pinned by `src/reader/readerExport.selfcheck.ts` and the server self-check; deletion proven in `scripts/reader-library.emulator-check.mjs` |
+| 7 | The publish workflow, `.github/workflows/deploy-reader.yml`: it does nothing (green, with a note) until the reader's project and its key exist; then it refuses, naming what is left, while the address is a placeholder, the privacy page is a draft or the sign-in's address is not the reader's own (`scripts/reader-ready.mjs`); then it runs every self-check, builds the reader, checks the built site, and publishes the rules, the functions and the site (Firebase Hosting, `firebase.reader.json`) to the reader's own project only. Pinned by `node scripts/reader-ready.mjs --selfcheck` |
 
-Still to come in Phase 1, in order:
-
-1. The workflow that publishes it.
+Phase 1 is built. What is left is Grant's (below), then the first publish and a try on a real iPhone and iPad.
 
 **The "which shelf" decision (pull request 2).** The plan named a change that
 tells the code which database ("shelf") the music is on. In Phase 1 the reader
@@ -188,19 +187,67 @@ while they stand.
 ## What only Grant can do
 
 In order. None of it blocks the building: until it is done the reader is
-proven in the preview and against the test copy of Firebase.
+proven in the preview and against the test copy of Firebase (the
+emulators), and the publish workflow does nothing.
 
-1. Choose the web address and buy it.
-2. Create the reader's own Firebase project, put a payment card on it, and
-   set a budget alert. File storage needs Google's pay-as-you-go plan.
-3. In that project, switch on the two ways to sign in (Authentication,
-   Sign-in method: Google, and Email/Password with "Email link" ticked),
-   keep "One account per email address" (the default), switch on Identity
-   Platform when Firebase offers it (Authentication, Settings), and add the
-   reader's web address to the authorized domains.
-4. Approve the words of the reader's privacy page (open `/privacy` in the
-   preview, or read `src/reader/readerPrivacy.ts`): change them as wanted,
-   then set `PRIVACY_APPROVED` to `true` there. The page says "Draft" until
-   then, and the reader cannot be published.
+1. **Choose the web address and buy it** (any domain seller). Tell a Claude
+   session the address and the support email you want; it puts them in
+   `config/orgs/reader.json` (`publicUrl`, `contactEmail`) in place of the
+   `.example` placeholders.
+2. **Make the reader's own Firebase project.** At
+   console.firebase.google.com, Add project, named for the reader. Leave
+   Google Analytics off (the reader has none, and the privacy page says so).
+   Upgrade it to the pay-as-you-go plan (Blaze) with a payment card: file
+   storage and the server functions need it. Then, in the Google Cloud
+   console, Billing, Budgets and alerts, set a monthly budget with an email
+   alert (anyone may sign up, so the alert is the brake on cost).
+3. **Make its database and file store.** Firebase console, Build,
+   Firestore Database, Create database, production mode; then Build,
+   Storage, Get started. Pick the same place for both (a United States
+   place, to match the privacy page). The rules are published later by the
+   workflow; nothing to type here.
+4. **Switch on the two ways to sign in.** Build, Authentication, Get
+   started, Sign-in method: turn on Google; turn on Email/Password and,
+   inside it, "Email link (passwordless sign-in)". Keep the setting "One
+   account per email address" (the default). When Firebase offers to
+   upgrade Authentication to Identity Platform (Authentication, Settings),
+   accept: the reader's sign-in guard needs it, and it costs nothing at a
+   small size. Under Settings, Authorized domains, add the web address.
+5. **Connect the web address to the site.** Build, Hosting, Get started,
+   then Add custom domain with the address; copy the DNS records the
+   console shows into the domain seller's settings, and wait until the
+   console says Connected.
+6. **Give the repository the project's settings.** Project settings,
+   General, Your apps, Add app, Web. Copy its six values into the GitHub
+   repository's secrets (Settings, Secrets and variables, Actions):
+   `READER_FIREBASE_API_KEY`, `READER_FIREBASE_PROJECT_ID`,
+   `READER_FIREBASE_STORAGE_BUCKET`, `READER_FIREBASE_MESSAGING_SENDER_ID`,
+   `READER_FIREBASE_APP_ID`, and `READER_FIREBASE_AUTH_DOMAIN` set to **the
+   web address itself** (for example `reader.example.com`, without
+   `https://`), not the `firebaseapp.com` one the console shows: Google's
+   sign-in from a Home Screen app needs the site's own address.
+   Add `READER_OWNER_EMAIL`: the email you sign in to the reader with (that
+   one account gets 20 GB; everyone else 500 MB).
+7. **Give the repository a key to publish with.** Project settings, Service
+   accounts, Generate new private key. Paste the whole file as the secret
+   `READER_SERVICE_ACCOUNT_JSON`, then delete the file from your computer.
+   If the first publish is refused for a permission, add the role it names
+   to that account in the Google Cloud console (IAM) and run it again: a
+   publish of functions and hosting usually needs Cloud Functions Admin,
+   Firebase Hosting Admin, Firebase Rules Admin and Service Account User.
+8. **Approve the privacy page's words.** Open `/privacy` in the preview, or
+   read `src/reader/readerPrivacy.ts`. Change them as you want, then set
+   `PRIVACY_APPROVED` to `true` there (or tell a Claude session your
+   changes and that you approve). The page says "Draft" until then, and the
+   reader will not publish.
+9. **Publish.** Once all of the above is in `main`, run:
 
-The exact clicks for steps 1 and 2 are written out with the publish workflow.
+   ```bash
+   gh workflow run deploy-reader.yml --ref main
+   ```
+
+   (or the Actions tab, "Deploy the reader", Run workflow). It checks steps
+   1, 6 and 8 first and says in plain words what is still missing.
+10. **Try it on a real iPhone and iPad**: add it to the Home Screen, sign
+    in with Google from the icon, sign in with a link from Mail, add a PDF,
+    mark it, and use Export everything once.

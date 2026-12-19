@@ -1,0 +1,155 @@
+name: Deploy the reader
+
+# The standalone reader (docs/fair-copy/reader-standalone.md): builds this
+# same codebase with VITE_ORG=reader and publishes it to the reader's OWN
+# Firebase project: the site on Firebase Hosting (so Google's sign-in window
+# and the site share one address), the access rules (firebase.reader.json),
+# and the library function (functions/src/readerIndex.ts). Nothing here
+# touches the school's or AISO's projects, and no other workflow touches the
+# reader's.
+#
+# It does nothing until the reader's project exists. With the project's
+# secrets missing it says so and stops, green, whatever started it. With them
+# set it still refuses, red, while config/orgs/reader.json holds a
+# placeholder address (*.example), the privacy page is still a draft
+# (PRIVACY_APPROVED in src/reader/readerPrivacy.ts), or the sign-in's address
+# is not the reader's own (scripts/reader-ready.mjs): those are Grant's to
+# finish. The steps only Grant can do are in docs/fair-copy/reader-standalone.md,
+# in order.
+#
+# Secrets (repository settings, all READER_*): the six Firebase web settings
+# below, READER_SERVICE_ACCOUNT_JSON (a key for the reader's project only),
+# and READER_OWNER_EMAIL (the one account with 20 GB of room). None is ever
+# printed.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'public/reader-*'
+      - 'config/orgs/reader.json'
+      - 'firestore.reader.rules'
+      - 'storage.reader.rules'
+      - 'firestore.reader.indexes.json'
+      - 'firebase.reader.json'
+      - 'functions/src/**'
+      - 'functions/build-org.mjs'
+      - 'vite.config.ts'
+      - 'package-lock.json'
+      - '.github/workflows/deploy-reader.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reader-deploy
+  cancel-in-progress: false
+
+jobs:
+  ready:
+    runs-on: ubuntu-latest
+    if: ${{ github.repository_owner == 'd5nf9kcskk-byte' }}
+    outputs:
+      go: ${{ steps.ready.outputs.go }}
+    steps:
+      - name: Is the reader's project set up?
+        id: ready
+        env:
+          PROJECT_ID: ${{ secrets.READER_FIREBASE_PROJECT_ID }}
+          KEY: ${{ secrets.READER_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PROJECT_ID" ] || [ -z "$KEY" ]; then
+            echo "::notice::The reader's Firebase project is not set up yet (docs/fair-copy/reader-standalone.md). Nothing was published."
+            echo go=false >> "$GITHUB_OUTPUT"
+          else
+            echo go=true >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: ready
+    if: needs.ready.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Grant's steps first: a real address, and the privacy page's words approved.
+      - name: The reader's address and privacy page are final
+        env:
+          AUTH_DOMAIN: ${{ secrets.READER_FIREBASE_AUTH_DOMAIN }}
+        run: node scripts/reader-ready.mjs
+
+      # A site built with an empty Firebase setting loads and then reaches nothing.
+      - name: The reader's Firebase settings are all set
+        env:
+          API_KEY: ${{ secrets.READER_FIREBASE_API_KEY }}
+          AUTH_DOMAIN: ${{ secrets.READER_FIREBASE_AUTH_DOMAIN }}
+          PROJECT_ID: ${{ secrets.READER_FIREBASE_PROJECT_ID }}
+          STORAGE_BUCKET: ${{ secrets.READER_FIREBASE_STORAGE_BUCKET }}
+          MESSAGING_SENDER_ID: ${{ secrets.READER_FIREBASE_MESSAGING_SENDER_ID }}
+          APP_ID: ${{ secrets.READER_FIREBASE_APP_ID }}
+          OWNER: ${{ secrets.READER_OWNER_EMAIL }}
+        run: |
+          missing=""
+          for v in API_KEY AUTH_DOMAIN PROJECT_ID STORAGE_BUCKET MESSAGING_SENDER_ID APP_ID; do
+            if [ -z "${!v}" ]; then missing="$missing READER_FIREBASE_$v"; fi
+          done
+          if [ -z "$OWNER" ]; then missing="$missing READER_OWNER_EMAIL"; fi
+          if [ -n "$missing" ]; then
+            echo "::error::These secrets are empty:$missing (docs/fair-copy/reader-standalone.md). Nothing was published."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      # The same checks every pull request runs, before anything is published.
+      - uses: ./.github/actions/self-checks
+
+      - name: Build the reader
+        run: npm run build
+        env:
+          VITE_ORG: reader
+          VITE_FIREBASE_API_KEY: ${{ secrets.READER_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.READER_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.READER_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_STORAGE_BUCKET: ${{ secrets.READER_FIREBASE_STORAGE_BUCKET }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.READER_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.READER_FIREBASE_APP_ID }}
+
+      - name: Check the built reader
+        run: node scripts/csp.selfcheck.mjs
+
+      - name: Write the deploy key
+        env:
+          KEY: ${{ secrets.READER_SERVICE_ACCOUNT_JSON }}
+        run: |
+          umask 077
+          printf '%s' "$KEY" > "$RUNNER_TEMP/reader-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/reader-sa.json" >> "$GITHUB_ENV"
+
+      # The owner's address goes to the function's own settings file, never into the repo or the log.
+      - name: The function's settings
+        env:
+          OWNER: ${{ secrets.READER_OWNER_EMAIL }}
+          PROJECT_ID: ${{ secrets.READER_FIREBASE_PROJECT_ID }}
+        run: |
+          umask 077
+          printf 'READER_OWNER_EMAIL=%s\n' "$OWNER" > "functions/.env.$PROJECT_ID"
+
+      - name: Publish the rules, the function and the site
+        env:
+          PROJECT_ID: ${{ secrets.READER_FIREBASE_PROJECT_ID }}
+          READER_PROJECT: ${{ secrets.READER_FIREBASE_PROJECT_ID }}
+        run: npx --yes firebase-tools@15.39.0 deploy --config firebase.reader.json --project "$PROJECT_ID" --non-interactive
+
+      - name: Clean up the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/reader-sa.json" functions/.env.*

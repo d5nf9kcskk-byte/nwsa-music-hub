@@ -2063,7 +2063,10 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   a sign-in, records first, the sign-in last). Its privacy page
   (`/privacy`, words in `readerPrivacy.ts`) is a draft until Grant sets
   `PRIVACY_APPROVED`; a change to what the reader keeps changes those words
-  in the same pull request. Its
+  in the same pull request. It is published only by
+  `.github/workflows/deploy-reader.yml` (`gh workflow run deploy-reader.yml
+  --ref main`), to Firebase Hosting in its own project, after
+  `scripts/reader-ready.mjs` finds Grant's steps done. Its
   address, support email and Firebase project are placeholders until Grant
   provisions them. Pinned in `src/reader/readerBuild.selfcheck.ts` and, on the
   built site, `scripts/csp.selfcheck.mjs` (the `reader-build` job in
