@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, ChevronRight } from 'lucide-react';
 import { useEvents } from '../hooks/useEvents';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { concertPieces } from '../personnel/concertRoster';
@@ -67,19 +67,21 @@ export function ScoreBooks({ owner, uid, muted, fetchHubPart, onRead, onError }:
     <div className="dir-library-lists">
       <div className="dir-member-sub">Score books</div>
       <p style={muted}>Every score posted for a coming concert, in program order, as one book. Your marks are the same marks as on each score alone.</p>
-      {books.map(b => (
-        <div key={b.concert.id} className="dir-member-row">
-          <div>
-            <div className="dir-member-row-title">{b.concert.title || 'Concert'}</div>
-            <div style={muted}>{fmtShortDate(b.concert.date)}{b.concert.startTime ? `, ${formatTime(b.concert.startTime)}` : ''} · {b.scores.length} {b.scores.length === 1 ? 'score' : 'scores'}</div>
-          </div>
-          <div className="dir-member-parts">
-            <button type="button" className="dir-tool-btn" disabled={building === b.concert.id} aria-label={`Open the score book for ${b.concert.title || 'the concert'}`} onClick={e => { void open(b, e.currentTarget); }}>
-              <BookOpen size={16} aria-hidden /> {building === b.concert.id ? 'Building…' : 'Open score book'}
+      {/* One line per concert, the whole line opens its book (Grant, 2026-12-19: lists, not button piles). */}
+      <ul className="dir-line-list">
+        {books.map(b => (
+          <li key={b.concert.id}>
+            <button type="button" className="dir-line-item" disabled={building === b.concert.id} aria-label={`Open the score book for ${b.concert.title || 'the concert'}`} onClick={e => { void open(b, e.currentTarget); }}>
+              <BookOpen size={18} aria-hidden />
+              <span className="dir-line-text">
+                <span className="dir-line-name">{b.concert.title || 'Concert'}</span>
+                <span className="dir-line-meta">{building === b.concert.id ? 'Building…' : `${fmtShortDate(b.concert.date)}${b.concert.startTime ? `, ${formatTime(b.concert.startTime)}` : ''} · ${b.scores.length} ${b.scores.length === 1 ? 'score' : 'scores'}`}</span>
+              </span>
+              <ChevronRight size={18} aria-hidden className="dir-line-go" />
             </button>
-          </div>
-        </div>
-      ))}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
