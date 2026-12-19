@@ -7,6 +7,8 @@ import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, PRIVACY_PATH, inAppBrowser, n
 import { completePasswordSetup, requestPasswordLink } from '../passwordSetupClient';
 // The player's type scale: Larger Text reaches this screen too.
 import '../member/memberScale.css';
+import { TextSizeChoice } from '../member/TextSize';
+import { A_PERSON, PASSWORD_SAVED, PASSWORD_SET_RELOADED } from '../member/helpWords';
 
 /**
  * The signed-out screen of a PERSONNEL org (#member-sign-in): players sign in
@@ -41,10 +43,13 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   // "Show password": the password boxes show what is typed, and choosing a
-  // password then needs it typed once.
-  const [show, setShow] = useState(false);
+  // password then needs it typed once. On by default when choosing one
+  // (#tech-averse): one box, the typing in view, and no phone offering a
+  // made-up password nobody will remember. Off again for signing in, so a
+  // password manager offers to save it.
+  const [show, setShow] = useState(!!link);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState(justSetEmail() ? 'Your password is set. Sign in with it now.' : '');
+  const [note, setNote] = useState(justSetEmail() ? PASSWORD_SET_RELOADED : '');
   const [error, setError] = useState('');
   // A link tapped while the Hub is already open in this tab changes only the
   // hash: switch to "choose" then too.
@@ -93,9 +98,10 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
     try { sessionStorage.setItem(JUST_SET_KEY, answer.email ?? ''); } catch { /* private mode */ }
     forgetLink();
     setTypedEmail(answer.email ?? '');
-    setPassword('');
+    // The new password stays in its box: step 2 is one tap (#tech-averse).
     setAgain('');
-    setNote('Your password is set. Sign in with it now.');
+    setShow(false);
+    setNote(PASSWORD_SAVED);
     setMode('signin');
   }
 
@@ -155,6 +161,8 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
     <div className="dir-auth dir-member-auth">
       <img src={`${import.meta.env.BASE_URL}${ORG.logoFile}`} className="dir-auth-logo" alt={ORG.orgShortName} />
       <h1>{ORG.appName}</h1>
+      {/* Bigger words before anything else is read (#tech-averse); the page after sign-in keeps the choice. */}
+      <TextSizeChoice />
       {mode === 'signin' && (
         <div style={{ display: 'grid', gap: 8, maxWidth: 340 }}>
           <p style={{ ...text, fontSize: 'var(--m-16)', color: 'var(--dir-text)' }}>The {ORG.orgFullName}.</p>
@@ -167,7 +175,8 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
 
       {mode === 'choose' && link ? (
         <form style={form} onSubmit={choosePassword}>
-          <p style={text}>Choose your password. Use at least {MIN_PASSWORD_LENGTH} characters; a phrase is easiest to remember.</p>
+          <p style={{ ...text, fontWeight: 700, color: 'var(--dir-text)' }}>Step 1 of 2: choose a password</p>
+          <p style={text}>Use at least {MIN_PASSWORD_LENGTH} characters. A short phrase you will remember works well, spaces and all.</p>
           {/* For the password manager only: it pairs the new password with this address. */}
           <input type="email" name="username" autoComplete="username" readOnly hidden value={link.email} />
           <label className="dir-field"><span className="dir-label">New password</span>
@@ -217,8 +226,8 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
           {googleError && <p role="alert" style={alertText}>{googleError}</p>}
         </div>
       )}
-      <p style={{ ...text, fontSize: 'var(--m-13)' }}>
-        Questions? <a href={`mailto:${ORG.contactEmail}`} style={{ color: 'var(--dir-text)' }}>{ORG.contactEmail}</a>
+      <p style={text}>
+        Stuck, or have a question? Email the office at <a href={`mailto:${ORG.contactEmail}`} style={{ color: 'var(--dir-text)' }}>{ORG.contactEmail}</a>. {A_PERSON}
       </p>
       <p style={{ ...text, fontSize: 'var(--m-13)' }}>
         <Link to={`/${PRIVACY_PATH}`} style={{ color: 'var(--dir-text)' }}>What the Hub keeps about you</Link>
