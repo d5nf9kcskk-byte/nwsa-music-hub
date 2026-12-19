@@ -87,6 +87,12 @@
   border-bottom: 1px solid var(--dir-border);
 }
 .dir-member-nav::-webkit-scrollbar { display: none; }
+/* The menu in the page's groups (#player-groups). On a phone one strip, a
+   hairline between groups and no names (no room); on the rail, each group
+   that holds more than one entry under its name. */
+.dir-member-nav-group { display: flex; flex: none; gap: 6px; align-items: center; }
+.dir-member-nav-group + .dir-member-nav-group { padding-left: 12px; border-left: 1px solid var(--dir-border); margin-left: 6px; }
+.dir-member-nav-label { display: none; }
 /* A short screen (a phone on its side): the strip scrolls away with the page
    instead of holding a third of it. */
 @media (max-height: 500px) { .dir-member-nav { position: static; } }
@@ -117,18 +123,47 @@
    tab order. The reader covers it, and the page under the reader is inert. */
 :root:has(.dir-part-reader) .dir-musician-bar { visibility: hidden; }
 
-/* ── Sections: a panel with an edge, a heading that names it ── */
-.dir-member-main > section {
+/* ── Sections: a panel with an edge, a heading that names it ──
+   Grant, 2026-12-19: "not enough visible division between areas... what is
+   most important and what is extra info." Four steps, so the eye can sort
+   the page with the detail blurred (#player-groups):
+     1. a GROUP heading, outside the panels, in the look's title face, with a
+        hairline running out to the edge and a wide gap above it: Music,
+        Office, Contract and pay, This phone;
+     2. a PANEL heading, inside its panel (My parts, Messages);
+     3. a SUB-AREA heading inside a panel (Saved on this device, a concert
+        on the Program);
+     4. a row: its title, then its details in the muted ink.
+   The call at the top (Next call, To do, Coming up) sits above every group.
+   Inside a group the panels are close (12px); between groups, far (44px). */
+.dir-member-main section {
   scroll-margin-top: 76px;
-  margin: 0 0 18px;
+  margin: 0 0 14px;
   padding: 18px;
   background: var(--dir-surface);
   border: 1px solid var(--dir-border);
   border-radius: var(--dir-radius);
   box-shadow: var(--dir-card-shadow);
 }
-.dir-member-main > section:last-child { margin-bottom: 0; }
-.dir-member-main h2 {
+.dir-member-main section:last-child { margin-bottom: 0; }
+.dir-member-group { margin-top: 44px; }
+.dir-member-group > section { margin-bottom: 12px; }
+/* After the panel heading's rule, which its id also matches (Contract and pay). */
+.dir-member-main h2.dir-member-group-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  scroll-margin-top: 76px;
+  margin: 0 2px 12px;
+  font-size: var(--m-22);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -.01em;
+  color: var(--dir-text);
+}
+.dir-member-main h2.dir-member-group-title::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--dir-text) 22%, transparent); }
+.dir-member-group-title:focus { outline: none; } /* focus only marks where the menu landed */
+.dir-member-main :is(h2, h3)[id^="m-"] {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -139,8 +174,8 @@
   line-height: 1.25;
   color: var(--dir-text);
 }
-.dir-member-main h2:focus { outline: none; } /* focus only marks where the menu landed */
-.dir-member-main h2 > svg {
+.dir-member-main :is(h2, h3)[id^="m-"]:focus { outline: none; } /* focus only marks where the menu landed */
+.dir-member-main :is(h2, h3)[id^="m-"] > svg {
   flex: none;
   box-sizing: content-box;
   width: 16px;
@@ -149,7 +184,33 @@
   border-radius: 50%;
   background: color-mix(in srgb, var(--dir-text) 8%, transparent);
 }
-.dir-member-sub { margin: 4px 0 2px; font-size: var(--m-15); font-weight: 700; color: var(--dir-text-muted); }
+/* A sub-area of a panel: bold, with room above and a firmer rule under it than the rows' hairlines. */
+.dir-member-sub {
+  margin: 22px 0 2px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid color-mix(in srgb, var(--dir-text) 14%, transparent);
+  font-size: var(--m-16);
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--dir-text);
+}
+.dir-member-main section > .dir-member-sub:first-of-type, .dir-member-main section > div:first-of-type > .dir-member-sub:first-child { margin-top: 4px; }
+/* A row's details: the muted ink, one size down from its title. */
+.dir-member-meta { font-size: var(--m-15); color: var(--dir-text-muted); }
+/* A count beside a heading ("To do 3"). */
+.dir-member-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.6em;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--dir-text);
+  color: var(--dir-bg);
+  font-family: var(--hub2-font-body, inherit);
+  font-size: var(--m-13);
+  font-weight: 800;
+  line-height: 1.6;
+}
 
 /* Rows: a hairline between, none after the last; a row that cannot fit
    its buttons beside the title puts them under it. */
@@ -165,7 +226,7 @@
 }
 .dir-member-row:last-child { border-bottom: 0; }
 .dir-member-row > :first-child { flex: 1 1 auto; min-width: 0; }
-.dir-member-row-title { font-size: var(--m-15); font-weight: 700; }
+.dir-member-row-title { font-size: var(--m-16); font-weight: 700; line-height: 1.3; }
 /* A button straight in a row keeps its width (and wraps under the title)
    instead of squeezing its label onto three lines. */
 .dir-member-row > .dir-btn { flex: 0 0 auto; min-height: 44px; text-decoration: none; }
@@ -225,6 +286,35 @@
 .dir-member-hero-call { margin: 12px 0 0; font-size: var(--m-15); line-height: 1.5; }
 .dir-member-hero-call svg { vertical-align: -2px; }
 .dir-member-hero-call a { white-space: nowrap; }
+/* What follows the music on the card is the extra: a hairline over it, so
+   the call and its music read first (#player-groups). */
+.dir-member-hero-extra { margin-top: 16px; border-top: 1px solid var(--dir-border); }
+
+/* ── To do (#player-todo, PlayerTodo.tsx): the one panel in the orchestra's
+   colour, so what needs the player stands apart from what informs them. ── */
+.dir-member-main section.dir-member-todo {
+  background-color: color-mix(in srgb, var(--hub2-plum, var(--dir-primary)) 9%, var(--dir-surface));
+  border-color: color-mix(in srgb, var(--hub2-plum, var(--dir-primary)) 35%, transparent);
+}
+/* Dark panels read the tint less: more of it there. */
+.dir-member[data-dir-theme="dark"] .dir-member-main section.dir-member-todo { background-color: color-mix(in srgb, var(--hub2-plum, var(--dir-primary)) 18%, var(--dir-surface)); }
+.dir-member-todo-list { list-style: none; margin: 0; padding: 0; }
+.dir-member-todo-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--dir-border); }
+.dir-member-todo-list > li:first-child { padding-top: 0; border-top: 0; }
+.dir-member-todo-list > li:last-child { padding-bottom: 0; }
+.dir-member-todo-list > li > div { flex: 1 1 12em; min-width: 0; }
+.dir-member-todo-icon { flex: none; color: var(--hub2-plum-text, var(--dir-text)); }
+.dir-member-todo-list .dir-btn { flex: 0 0 auto; min-height: 44px; text-decoration: none; }
+
+/* One piece at a time, folded under the button that opens them all. */
+.dir-member-one-piece { margin-top: 6px; }
+.dir-member-one-piece > summary { padding: 11px 0; cursor: pointer; font-size: var(--m-15); font-weight: 700; }
+.dir-member-one-piece > .dir-member-tonight-parts { margin-top: 4px; }
+
+/* Coming up: its rows start under the heading, no rule of their own on top. */
+.dir-member-calls .dir-member-list { margin-top: 0; border-top: 0; }
+.dir-member-calls .dir-member-list > .dir-member-row:first-child { padding-top: 0; }
+
 /* Time off on a call (#time-off-mark): the answer, or the button that asks.
    Empty on the day, when the phone line above is the way. */
 .dir-member-hero-timeoff { margin: 12px 0 0; }
@@ -325,8 +415,8 @@
 /* The rows under Next call: each one opens that call's page. */
 .dir-member-after { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; min-height: 44px; color: inherit; text-decoration: none; }
 .dir-member-after:hover > :first-child, .dir-member-after:focus-visible > :first-child { text-decoration: underline; }
-.dir-member-more, .dir-member-hero-sign { margin: 10px 0 0; font-size: var(--m-15); }
-.dir-member-more a, .dir-member-hero-sign a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.dir-member-more { margin: 10px 0 0; font-size: var(--m-15); }
+.dir-member-more a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .dir-member-foot { margin: 18px 0 0; text-align: center; }
 .dir-member .dir-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* The name is the page's one h1, set as the header's title. */
@@ -355,7 +445,13 @@
     box-shadow: var(--dir-card-shadow);
   }
   .dir-member-nav a { border-color: transparent; border-radius: var(--m-box); background: transparent; padding: 0 12px; }
-  .dir-member-main > section { scroll-margin-top: 28px; }
+  .dir-member-nav-group { flex-direction: column; align-items: stretch; gap: 2px; }
+  .dir-member-nav-group + .dir-member-nav-group { margin: 8px 0 0; padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--dir-border); }
+  /* Off this page: a rule above it, like the groups'. */
+  .dir-member-nav a.dir-member-nav-out { position: relative; margin-top: 17px; }
+  .dir-member-nav a.dir-member-nav-out::before { content: ''; position: absolute; left: 0; right: 0; top: -9px; height: 1px; background: var(--dir-border); }
+  .dir-member-nav-label { display: block; padding: 4px 12px 2px; font-size: var(--m-13); font-weight: 700; color: var(--dir-text-muted); }
+  .dir-member-main section, .dir-member-group-title { scroll-margin-top: 28px; }
 }
 
 /* ═══ Under the look: glass, in the look's own tokens. `body` in each
@@ -373,7 +469,7 @@
   :root[data-hub2="on"] body .dir-app.dir-member:not([data-dir-theme="dark"]) {
     --dir-surface: color-mix(in srgb, var(--glass-panel), white 30%);
   }
-  :root[data-hub2="on"] body .dir-member-main > section:not(.dir-today-card) {
+  :root[data-hub2="on"] body .dir-member-main section:not(.dir-today-card) {
     box-shadow: var(--glass-inner), var(--glass-bloom);
     background-image: linear-gradient(var(--glass-shine), transparent var(--glass-veil-stop));
     -webkit-backdrop-filter: var(--glass-panel-fx);
@@ -394,8 +490,11 @@
   /* Selection is plum under the look, as every selection is (hub2Staff.css). */
   :root[data-hub2="on"] body .dir-member-nav a[aria-current] { background: var(--hub2-plum); border-color: var(--hub2-plum); color: white; }
 
-  :root[data-hub2="on"] body .dir-member-main h2 { font-family: var(--hub2-font-title); font-size: var(--m-22); font-weight: 600; letter-spacing: -.01em; }
-  :root[data-hub2="on"] body .dir-member-main h2 > svg {
+  /* Under the look a panel's heading is the body face, bold, and the group's is
+     the title face, large: the two steps differ in face as well as size. */
+  :root[data-hub2="on"] body .dir-member-main :is(h2, h3)[id^="m-"] { font-size: var(--m-18); font-weight: 800; letter-spacing: -.005em; }
+  :root[data-hub2="on"] body .dir-member-main h2.dir-member-group-title { font-family: var(--hub2-font-title); font-size: var(--m-32); font-weight: 600; letter-spacing: -.015em; }
+  :root[data-hub2="on"] body .dir-member-main :is(h2, h3)[id^="m-"] > svg {
     color: var(--hub2-plum-text);
     background: color-mix(in srgb, var(--hub2-plum) 11%, transparent);
   }
@@ -553,7 +652,8 @@
     -webkit-mask-image: none;
     mask-image: none;
   }
-  :root[data-hub2="on"] body .dir-member-stage h2 {
+  /* .dir-member-main: as specific as the panel heading's rule above, and later, so the stage keeps its own. */
+  :root[data-hub2="on"] body .dir-member-main .dir-member-stage h2 {
     font-family: var(--hub2-font-spot-body);
     font-size: calc(var(--m-rem) * 12 / 16);
     font-weight: 700;
@@ -561,7 +661,7 @@
     text-transform: uppercase;
     color: var(--hub2-spot-gold);
   }
-  :root[data-hub2="on"] body .dir-member-stage h2 > svg { padding: 0; background: none; color: inherit; }
+  :root[data-hub2="on"] body .dir-member-main .dir-member-stage h2 > svg { padding: 0; background: none; color: inherit; }
   :root[data-hub2="on"] body .dir-member-stage .dir-member-hero-title { font-family: var(--hub2-font-spot-display); font-size: calc(var(--m-rem) * 30 / 16); line-height: 1.1; }
   :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-times { font-family: var(--hub2-font-spot-display); }
   :root[data-hub2="on"] body .dir-member-stage .dir-member-stage-times small { font-family: var(--hub2-font-spot-body); }

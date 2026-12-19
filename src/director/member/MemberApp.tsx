@@ -51,6 +51,7 @@ import { MemberMessages } from '../office/MemberMessages';
 import { MemberRequests } from './MemberRequests';
 import { InstallCoach } from './InstallCoach';
 import { MemberAlerts } from './MemberAlerts';
+import { PlayerTodo } from './PlayerTodo';
 import { liquidArrive, liquidTap } from './liquidTap';
 import { recordActivity } from '../hooks/useActivityLog';
 import { Link } from 'react-router';
@@ -882,20 +883,29 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // hidden (aria-busy, member.css), so it does not grow under the thumb as the
   // first details land. memberHome is the one gate: a listener that never
   // answers must not hide the menu.
+  // `group` is the page's group the section sits in (#player-groups): none for
+  // the call at the top, then Music, Office, Contract and pay, This phone.
   const sections = [
-    { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true },
-    { id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts.length > 0 },
-    { id: 'm-parts', label: 'My parts', Icon: Music, on: true },
-    { id: 'm-library', label: 'My library', Icon: LibraryIcon, on: !!libraryOwner },
-    { id: 'm-program', label: 'Program', Icon: ListMusic, on: programs.length > 0 },
+    { id: 'm-next', label: 'Next call', Icon: CalendarClock, on: true, group: '' },
+    { id: 'm-calls', label: 'Coming up', Icon: CalendarDays, on: after.length > 0, group: '' },
+    { id: 'm-parts', label: 'My parts', Icon: Music, on: true, group: 'Music' },
+    { id: 'm-program', label: 'Program', Icon: ListMusic, on: programs.length > 0, group: 'Music' },
+    { id: 'm-library', label: 'My library', Icon: LibraryIcon, on: !!libraryOwner, group: 'Music' },
+    { id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts.length > 0, group: 'Office' },
     // As their sections: Messages shows in Musician view too (a note there).
-    { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId) },
-    { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId },
-    { id: 'm-forms', label: 'Forms', Icon: ClipboardList, on: forms.length > 0 },
-    { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true },
+    { id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview || (!!view && !!personnelId), group: 'Office' },
+    { id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId, group: 'Office' },
+    { id: 'm-forms', label: 'Forms', Icon: ClipboardList, on: forms.length > 0, group: 'Office' },
+    { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true, group: 'Contract and pay' },
     // As its section: never in Musician view (#player-push).
-    { id: 'm-alerts', label: 'Alerts', Icon: Bell, on: !preview && !!view && !!personnelId },
+    { id: 'm-alerts', label: 'Alerts', Icon: Bell, on: !preview && !!view && !!personnelId, group: 'This phone' },
   ].filter(s => s.on);
+  // The menu in the page's groups, each named when it holds more than one entry.
+  const menuGroups = sections.reduce<{ name: string; items: typeof sections }[]>((all, s) => {
+    const last = all[all.length - 1];
+    if (last && last.name === s.group) last.items.push(s); else all.push({ name: s.group, items: [s] });
+    return all;
+  }, []);
   const menuReady = !!view || !!error;
   const shell = useRef<HTMLDivElement>(null);
   useEffect(() => (shell.current ? liquidTap(shell.current) : undefined), []);
@@ -969,10 +979,15 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       <div className="dir-content" ref={scroller} inert={!!reading} onScroll={spy} onWheel={byHand} onTouchStart={byHand} onKeyDown={byHand}>
         <div className="dir-member-layout">
           <nav ref={navRef} className="dir-member-nav no-print" aria-label="On this page" aria-busy={!menuReady}>
-            {sections.map(({ id, label, Icon }) => (
-              <a key={id} href={`#${id}`} aria-current={here === id ? 'location' : undefined} onClick={e => jump(e, id)}>
-                <Icon size={16} aria-hidden /> {label}
-              </a>
+            {menuGroups.map(({ name, items }) => (
+              <div key={name || 'now'} className="dir-member-nav-group">
+                {name && items.length > 1 && <span className="dir-member-nav-label" aria-hidden="true">{name}</span>}
+                {items.map(({ id, label, Icon }) => (
+                  <a key={id} href={`#${id}`} aria-current={here === id ? 'location' : undefined} onClick={e => jump(e, id)}>
+                    <Icon size={16} aria-hidden /> {label}
+                  </a>
+                ))}
+              </div>
             ))}
             {/* Off this page: the members' calendar, news and documents. */}
             {!preview && (
@@ -1049,16 +1064,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         {next.dress && <span>Dress: {next.dress}</span>}
                       </div>
                     )}
-                    {next.notes && <div className="dir-member-hero-notes"><NotesText text={next.notes} /></div>}
-                    <p className="dir-member-hero-timeoff">{timeOffBit(next)}</p>
-                    {/* The call's own page, in the app (#next-details). */}
-                    {!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link></p>}
-                    {ORG.dayOfPhone && (
-                      <p className="dir-member-hero-call">
-                        <Phone size={14} aria-hidden /> Running late or can't make it on the day? Call {ORG.dayOfPhone.name}:{' '}
-                        <a href={`tel:${ORG.dayOfPhone.phone.replace(/[^\d+]/g, '')}`}>{ORG.dayOfPhone.phone}</a>
-                      </p>
-                    )}
+                    {/* The music next (#player-groups): the one thing this card is for after
+                        when and where. The extra (time off, notes, the phone line, Details) follows it. */}
                     {stage && (stageBook || stageFacts.length > 0 || staged) && (
                       <div className="dir-member-stage-ready">
                         {stageBook && (
@@ -1101,89 +1108,78 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     })()}
                     {!stage && openNext && concertDownload(openNext.call, openNext.parts, false)}
                     {storing && !fetching && <p role="status" style={muted}>Storing your parts on this device: {storing.done} of {storing.total}. Keep the Hub open.</p>}
-                    {tonightParts.length > 0 && (
-                      <div className="dir-member-tonight-parts" aria-label="Your parts for today">
-                        {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
-                          <button key={part.path} className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'top', e.currentTarget); }} disabled={opening === part.path}>
-                            <FileMusic size={16} aria-hidden /> {opening === part.path ? openingLabel(progress) : `${piece.title}: ${part.label}`}
-                            {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
-                            {partChips(part, false)}
-                          </button>
-                        )))}
-                      </div>
-                    )}
+                    {tonightParts.length > 0 && (() => {
+                      const list = (
+                        <div className="dir-member-tonight-parts" aria-label="Your parts for today">
+                          {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
+                            <button key={part.path} className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'top', e.currentTarget); }} disabled={opening === part.path}>
+                              <FileMusic size={16} aria-hidden /> {opening === part.path ? openingLabel(progress) : `${piece.title}: ${part.label}`}
+                              {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
+                              {partChips(part, false)}
+                            </button>
+                          )))}
+                        </div>
+                      );
+                      // Under the button that opens them all, one piece at a time is the extra: folded (#player-groups).
+                      const count = tonightParts.reduce((n, x) => n + x.parts.length, 0);
+                      return (stageBook || openNext) && count > 1
+                        ? <details className="dir-member-one-piece"><summary>One piece at a time ({count})</summary>{list}</details>
+                        : list;
+                    })()}
                     {errorLine('top')}
-                    {after.length > 0 && (
-                      <ul className="dir-member-list" aria-label="After that">
-                        {after.map(e => (
-                          <li key={e.id} className="dir-member-row" style={{ fontSize: 'var(--m-15)' }}>
-                            <a className="dir-member-after" href={`${base}event/${e.id}`}>
-                              <span>{isCancelled(e) ? <s>{e.title || e.type}</s> : e.title || e.type}<CallMarks e={e} /></span>
-                              <span style={muted}>{[shortDay(e.date), callTimes(e), e.location].filter(Boolean).join(' · ')}</span>
-                            </a>
-                            {timeOffBit(e)}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {!preview && <p className="dir-member-more"><a href={`${base}calendar`}>Full calendar</a></p>}
+                    <div className="dir-member-hero-extra">
+                      <p className="dir-member-hero-timeoff">{timeOffBit(next)}</p>
+                      {next.notes && <div className="dir-member-hero-notes"><ClampedText lines={3} moreLabel="More" lessLabel="Less"><NotesText text={next.notes} /></ClampedText></div>}
+                      {ORG.dayOfPhone && (
+                        <p className="dir-member-hero-call">
+                          <Phone size={14} aria-hidden /> Running late or can't make it on the day? Call {ORG.dayOfPhone.name}:{' '}
+                          <a href={`tel:${ORG.dayOfPhone.phone.replace(/[^\d+]/g, '')}`}>{ORG.dayOfPhone.phone}</a>
+                        </p>
+                      )}
+                      {/* The call's own page, in the app (#next-details). */}
+                      {!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link></p>}
+                      {/* With nothing after it, the calendar link stays on this card (Coming up holds it otherwise). */}
+                      {!preview && after.length === 0 && <p className="dir-member-more"><a href={`${base}calendar`}>Full calendar</a></p>}
+                    </div>
                   </>
-                )}
-                {toSign && (
-                  <p className="dir-member-hero-sign">
-                    <a href="#m-pay" onClick={e => jump(e, 'm-pay')}><ClipboardSignature size={15} aria-hidden /> Your contract is ready to read and sign.</a>
-                  </p>
                 )}
               </div>
             </section>
 
-            {/* ── The office's posts (#office-posts): two, then "Show N more" ── */}
-            {posts.length > 0 && (
-              <section aria-labelledby="m-news">
-                <h2 id="m-news"><Megaphone size={16} aria-hidden /> From the office</h2>
-                {(allPosts ? posts : posts.slice(0, 2)).map(a => {
-                  const files = [...announcementPictures(a), ...announcementDownloads(a)];
-                  return (
-                    <div key={a.id} className="dir-member-row">
-                      <div>
-                        <div className="dir-member-row-title">
-                          {a.title}
-                          {a.priority === 'urgent' ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Urgent</span>
-                            : a.priority === 'important' ? <span style={quietChip}>Important</span> : null}
-                        </div>
-                        {a.body && <ClampedText className="dir-member-post-body"><NotesText text={a.body} /></ClampedText>}
-                        {(a.links?.length || files.length) ? (
-                          <div className="dir-member-post-links">
-                            {(a.links ?? []).map((l, i) => (
-                              <a key={`l${i}`} href={l.url.startsWith('/') ? `${base.replace(/\/$/, '')}${l.url}` : l.url}
-                                {...(l.url.startsWith('/') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
-                                <Link2 size={14} aria-hidden /> {l.label}
-                              </a>
-                            ))}
-                            {files.map((f, i) => (
-                              <a key={`f${i}`} href={f.url} target="_blank" rel="noopener noreferrer"><Paperclip size={14} aria-hidden /> {f.name}</a>
-                            ))}
-                          </div>
-                        ) : null}
-                        <div style={muted}>{fmtMonthDay(new Date(a.publishAt ?? a.createdAt))}</div>
-                      </div>
-                    </div>
-                  );
-                })}
-                {posts.length > 2 && (
-                  <button type="button" className="dir-tool-btn" aria-expanded={allPosts} onClick={() => setAllPosts(v => !v)}>
-                    {allPosts ? 'Show fewer' : `Show ${posts.length - 2} more`}
-                  </button>
-                )}
-              </section>
-            )}
+            {/* ── To do (#player-todo): what needs the player, one button each ── */}
+            <PlayerTodo toSign={toSign} forms={forms} urgent={posts.filter(a => a.priority === 'urgent')}
+              personnelId={!preview && view ? personnelId : ''} jump={jump} day={shortDay}
+              formHref={id => `${base.replace(/\/$/, '')}${formPath(id)}`} />
 
             {/* Under the Next call card, so the call is the first thing a phone shows. */}
             {!preview && !coachHidden && <InstallCoach onHide={() => setCoachHidden(true)} />}
 
+            {/* ── Coming up: every call after the next, out of the Next call card so that card is one call ── */}
+            {after.length > 0 && (
+              <section className="dir-member-calls" aria-labelledby="m-calls">
+                <h2 id="m-calls"><CalendarDays size={16} aria-hidden /> Coming up</h2>
+                <ul className="dir-member-list" aria-label="After that">
+                  {after.map(e => (
+                    <li key={e.id} className="dir-member-row">
+                      <a className="dir-member-after" href={`${base}event/${e.id}`}>
+                        <span className="dir-member-row-title">{isCancelled(e) ? <s>{e.title || e.type}</s> : e.title || e.type}<CallMarks e={e} /></span>
+                        <span style={muted}>{[shortDay(e.date), callTimes(e), e.location].filter(Boolean).join(' · ')}</span>
+                      </a>
+                      {timeOffBit(e)}
+                    </li>
+                  ))}
+                </ul>
+                {!preview && <p className="dir-member-more"><a href={`${base}calendar`}>Full calendar</a></p>}
+              </section>
+            )}
+
+            {/* ══ Music: my parts, the program, my library ══ */}
+            <div className="dir-member-group">
+            <h2 className="dir-member-group-title" id="g-music">Music</h2>
+
             {/* ── My parts ── */}
             <section aria-labelledby="m-parts">
-              <h2 id="m-parts"><Music size={16} aria-hidden /> My parts</h2>
+              <h3 id="m-parts"><Music size={16} aria-hidden /> My parts</h3>
               {!partsReady ? null : myParts.length === 0 && savedOnly.length === 0 ? (
                 <p style={muted}>No parts are up for your chair yet. The office posts them here when they are ready.</p>
               ) : (
@@ -1272,18 +1268,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
               {errorLine('list')}
             </section>
 
-            {/* ── My library: the player's own PDFs, theirs alone (#reader-library) ── */}
-            {libraryOwner && (
-              <section aria-labelledby="m-library">
-                <h2 id="m-library"><LibraryIcon size={16} aria-hidden /> My library</h2>
-                <Suspense fallback={null}><Library owner={libraryOwner} uid={uid} mutedStyle={muted} hubParts={setlistParts} fetchHubPart={fetchSetlistPart} today={today} layerFor={sectionLayer} handed={libraryOwner === personnelId ? handedPart : undefined} /></Suspense>
-              </section>
-            )}
-
             {/* ── Program: every piece on my coming concerts, and whether my part is up ── */}
             {programs.length > 0 && (
               <section aria-labelledby="m-program">
-                <h2 id="m-program"><ListMusic size={16} aria-hidden /> Program</h2>
+                <h3 id="m-program"><ListMusic size={16} aria-hidden /> Program</h3>
                 {programs.map(({ concert, list }) => (
                   <div key={concert.id} style={{ marginBottom: 8 }}>
                     <div className="dir-member-sub">{concert.title || 'Concert'} · {shortDay(concert.date)}</div>
@@ -1302,10 +1290,65 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
               </section>
             )}
 
+            {/* ── My library: the player's own PDFs, theirs alone (#reader-library) ── */}
+            {libraryOwner && (
+              <section aria-labelledby="m-library">
+                <h3 id="m-library"><LibraryIcon size={16} aria-hidden /> My library</h3>
+                <Suspense fallback={null}><Library owner={libraryOwner} uid={uid} mutedStyle={muted} hubParts={setlistParts} fetchHubPart={fetchSetlistPart} today={today} layerFor={sectionLayer} handed={libraryOwner === personnelId ? handedPart : undefined} /></Suspense>
+              </section>
+            )}
+
+            </div>
+
+            {/* ══ Office: the office's posts, my messages, my requests, its forms ══ */}
+            <div className="dir-member-group">
+            <h2 className="dir-member-group-title" id="g-office">Office</h2>
+
+            {/* ── The office's posts (#office-posts): two, then "Show N more" ── */}
+            {posts.length > 0 && (
+              <section aria-labelledby="m-news">
+                <h3 id="m-news"><Megaphone size={16} aria-hidden /> From the office</h3>
+                {(allPosts ? posts : posts.slice(0, 2)).map(a => {
+                  const files = [...announcementPictures(a), ...announcementDownloads(a)];
+                  return (
+                    <div key={a.id} className="dir-member-row">
+                      <div>
+                        <div className="dir-member-row-title">
+                          {a.title}
+                          {a.priority === 'urgent' ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Urgent</span>
+                            : a.priority === 'important' ? <span style={quietChip}>Important</span> : null}
+                        </div>
+                        {a.body && <ClampedText className="dir-member-post-body"><NotesText text={a.body} /></ClampedText>}
+                        {(a.links?.length || files.length) ? (
+                          <div className="dir-member-post-links">
+                            {(a.links ?? []).map((l, i) => (
+                              <a key={`l${i}`} href={l.url.startsWith('/') ? `${base.replace(/\/$/, '')}${l.url}` : l.url}
+                                {...(l.url.startsWith('/') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
+                                <Link2 size={14} aria-hidden /> {l.label}
+                              </a>
+                            ))}
+                            {files.map((f, i) => (
+                              <a key={`f${i}`} href={f.url} target="_blank" rel="noopener noreferrer"><Paperclip size={14} aria-hidden /> {f.name}</a>
+                            ))}
+                          </div>
+                        ) : null}
+                        <div style={muted}>{fmtMonthDay(new Date(a.publishAt ?? a.createdAt))}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {posts.length > 2 && (
+                  <button type="button" className="dir-tool-btn" aria-expanded={allPosts} onClick={() => setAllPosts(v => !v)}>
+                    {allPosts ? 'Show fewer' : `Show ${posts.length - 2} more`}
+                  </button>
+                )}
+              </section>
+            )}
+
             {/* ── Messages from the office, and my section's chat link (#messages) ── */}
             {preview ? (
               <section aria-labelledby="m-office">
-                <h2 id="m-office"><MessageCircle size={16} aria-hidden /> Messages</h2>
+                <h3 id="m-office"><MessageCircle size={16} aria-hidden /> Messages</h3>
                 <p style={muted}>Not shown in Player view, so looking here never marks a player's messages as read.</p>
               </section>
             ) : view && personnelId && (
@@ -1320,7 +1363,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             {/* ── Forms to fill in (the office's "Any player with the link" forms) ── */}
             {forms.length > 0 && (
               <section aria-labelledby="m-forms">
-                <h2 id="m-forms"><ClipboardList size={16} aria-hidden /> Forms</h2>
+                <h3 id="m-forms"><ClipboardList size={16} aria-hidden /> Forms</h3>
                 {forms.map(f => (
                   <div key={f.id} className="dir-member-row">
                     <div>
@@ -1333,9 +1376,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
               </section>
             )}
 
-            {/* ── Contract and pay ── */}
+            </div>
+
+            {/* ══ Contract and pay: the group's heading is the section's ══ */}
+            <div className="dir-member-group">
+            <h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>
             <section aria-labelledby="m-pay">
-              <h2 id="m-pay"><ClipboardSignature size={16} aria-hidden /> Contract and pay</h2>
               {!view ? null : contracts.length === 0 ? (
                 <p style={muted}>No contract yet. The office will send it.</p>
               ) : contractOrder(contracts, events).map(c => {
@@ -1421,18 +1467,21 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 </p>
               ) : null}
             </section>
+            </div>
 
-            {/* ── Alerts on this phone (#player-push). Never in Musician view:
-                 staff must not sign their own phone up as a player. ── */}
+            {/* ══ This phone: alerts, and the Home Screen steps once hidden. Never in Musician view. ══ */}
             {!preview && view && personnelId && (
-              <MemberAlerts personnelId={personnelId} mutedStyle={muted} onShowSteps={showCoach} />
-            )}
-
-            {/* Hidden the Home Screen steps? They come back from here. */}
-            {!preview && coachHidden && coachApplies() && (
-              <p className="dir-member-foot no-print">
-                <button type="button" className="dir-tool-btn" onClick={showCoach}>Using the Hub on your phone</button>
-              </p>
+              <div className="dir-member-group">
+                <h2 className="dir-member-group-title" id="g-phone">This phone</h2>
+                {/* ── Alerts on this phone (#player-push): staff must not sign their own phone up as a player. ── */}
+                <MemberAlerts personnelId={personnelId} mutedStyle={muted} onShowSteps={showCoach} />
+                {/* Hidden the Home Screen steps? They come back from here. */}
+                {coachHidden && coachApplies() && (
+                  <p className="dir-member-foot no-print">
+                    <button type="button" className="dir-tool-btn" onClick={showCoach}>Using the Hub on your phone</button>
+                  </p>
+                )}
+              </div>
             )}
           </main>
         </div>
