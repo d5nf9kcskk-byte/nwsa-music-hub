@@ -977,7 +977,7 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
   const library = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
   check(/concertPieces\(pieces, c\)\.flatMap\(p => \(p\.memberParts \?\? \[\]\)\.filter\(m => m\.role === 'score'\)/.test(scores)
     && /e\.status !== 'Cancelled' && e\.date >= today/.test(scores) && /await buildBook\(\{/.test(scores) && !/pdf-lib|getDocument|<canvas/.test(scores)
-    && /\{shelf\.length > 0 && <ScoreBooks /.test(library),
+    && /\{__ORG_STANDALONE__ \? null : shelf\.length > 0 && <ScoreBooks /.test(library),
     'a score book is the scores of a coming concert in program order, built by the setlist\'s own buildBook, in the office\'s library only');
 }
 // The conductor's own sign-in (#conductor-scores): a call their podium contract covers is marked, on the page and in the guard alike.

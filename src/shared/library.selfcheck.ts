@@ -181,7 +181,8 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   }
   check(/marks: \{ ownerId: owner, parts: wholePart\(pathOf\(f\), /.test(screen) && /<PartReader key=\{reading\.key\}/.test(screen) && !/pdfjs|getDocument/.test(screen),
     'a library file opens in the Hub\'s one reader, with the owner\'s own marks keyed by its path');
-  check(/if \(file\.size > MAX_FILE_BYTES\) throw new LibraryRefused\(tooBig\(file\.size\)\);/.test(screen) && /call<\{ fileId: string \}>\('begin'/.test(store) && /contentType: 'application\/pdf'/.test(store) && /call<\{ sha256: string \}>\('commit'/.test(store),
+  // The standalone reader's own limit sits on the flag's other side (docs/fair-copy/reader-standalone.md); an orchestra's build folds to MAX_FILE_BYTES.
+  check(/if \(file\.size > \(__ORG_STANDALONE__ \? READER_FILE_BYTES : MAX_FILE_BYTES\)\) throw new LibraryRefused\(tooBig\(file\.size\)\);/.test(screen) && /call<\{ fileId: string \}>\('begin'/.test(store) && /contentType: 'application\/pdf'/.test(store) && /call<\{ sha256: string \}>\('commit'/.test(store),
     'an import asks the Hub first, uploads as a PDF, and has the Hub check what arrived');
   check(!/setDoc\(doc\(db, 'library', owner, 'files'|deleteDoc\(doc\(db, 'library', owner, 'files'/.test(store), 'the screen never makes or deletes a file record itself');
 

@@ -64,39 +64,50 @@ stay in the browser.
 Two checks fail a pull request that breaks these.
 `src/reader/readerBuild.selfcheck.ts` reads the source for rules 2 to 7.
 `scripts/csp.selfcheck.mjs` reads the built reader: it fails if a file of the
-staff app, the player page or the Hub's sign-in is there, or if any script
-holds words only the Hub's public pages have.
+staff app, the player page or the Hub's sign-in is there, if any script
+holds words only the Hub's public pages have, or if any script says "Hub".
 
 ## What is built so far
 
 | Pull request | What it adds |
 |---|---|
 | 1 | The reader-only build, its icons, its home (the library first), the preview entry, the checks, and the new wording in `NON-GOALS.md` and `VISION.md` |
+| 2 | The reader's own size limit (200 MB a piece, in `src/shared/readerLimits.ts`), its own words wherever the library, setlists, recordings and tools would have said "the Hub", Turn together hidden, the shared-layer listener off, and no office score books or orchestra shelf |
 
 Still to come in Phase 1, in order:
 
-1. The "which shelf" change in the code that saves marks and the code that
-   saves the library. Today both assume the one database of an orchestra's
-   Hub. They are told which place ("shelf") the music lives in, so the
-   reader's own database works now and an orchestra's can sit beside it later.
-2. The personal sign-in.
-3. The new project's access rules, proven against a copy of Firebase that
+1. The personal sign-in.
+2. The new project's access rules, proven against a copy of Firebase that
    runs on the test machine (Google calls it the emulator).
-4. The library's server function for personal accounts.
-5. The privacy page (a draft), account deletion and "Export everything".
-6. The workflow that publishes it.
+3. The library's server function for personal accounts.
+4. The privacy page (a draft), account deletion and "Export everything".
+5. The workflow that publishes it.
+
+**The "which shelf" decision (pull request 2).** The plan named a change that
+tells the code which database ("shelf") the music is on. In Phase 1 the reader
+talks to one database only, its own project, so the code that saves marks and
+the library needs no shelf to choose from: the reader's build simply points at
+the reader's project. The reader's server function keeps the name
+`memberLibrary`, so the page calls it the same way in both builds. A real shelf
+choice belongs to Phase 3, when one person's reader can open an orchestra's
+parts beside their own.
 
 Until the sign-in lands, a built reader with no sample data says "not open
 for sign-in yet" and does nothing else.
 
 ## Known gaps, on purpose
 
-- **Turn together still shows** in the reader's Turns panel. It belongs to an
-  orchestra and will be hidden in this build. That is one small change inside
-  `PartReader.tsx`, which other work is editing now, so it waits for a later
-  pull request of this phase.
-- **Some words still say "the Hub"** (for example when a piece will not
-  open). They are reworded in the next pull request.
+- **The Turns button's spoken name still says "together"** for a screen
+  reader ("Turns: half-page, automatic, together"), though the Together tile
+  is hidden. Fixing it is a second line inside `PartReader.tsx`, which other
+  work is editing; pull request 2 made only the one change it was allowed (the
+  tile). It is fixed when that work lands.
+- **Recordings stay at 25 MB a file**, as in an orchestra's library. Only a
+  piece's PDF gets the reader's 200 MB.
+- **One sentence still names the Hub in the built reader**: the answer to a
+  refused Section send. The reader never sends to a section (no shared
+  layers), so nobody can meet it. The built-site check lets that one sentence
+  through and fails on any other "Hub".
 - **The colours are AISO's measured palette**, without AISO's wine background.
   Each colour pair in a palette is measured by the look's checks, so the
   reader starts from pairs that already pass. Its own colours can come later.
