@@ -354,11 +354,13 @@ whether the web ink is good enough.
   and in the Dock on the Mac. Its limits today: 25 MB a file and 500 MB in all.
   The total can be raised for one account by one setting; the per-file limit
   cannot without a rules change, so the largest scanned scores wait for Phase 1.
-- One small pull request: a one-page test sheet; a small readout in the reader
-  (shown only when asked for) that says how many pen points a second the page
+- One small pull request (built 2026-12-19): a one-page test sheet,
+  [pencil-test.md](pencil-test.md); a small readout in the reader (File, Pen
+  test, office accounts only) that says how many pen points a second the page
   is receiving, so the test produces a number as well as a feeling; and the
   predicted pen points drawn ahead of the tip, so the web ink is judged at its
-  best.
+  best. The predicted points are drawn only while the pen test is on, so no
+  player's ink changes before the test says it should.
 - **The test, on your iPad with your Pencil, in the Home Screen app:**
   1. Write fast and small: fingerings, bowings, a dynamic. Does the line keep
      up with the tip, and are curves smooth or made of straight pieces?

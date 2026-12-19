@@ -1,7 +1,7 @@
 import { Suspense, lazy, memo, useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
-  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus,
+  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -10,7 +10,7 @@ import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
   SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  placeStroke, cutLine, cutsPart, pointerRole, handTurns, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  placeStroke, cutLine, cutsPart, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -161,7 +161,9 @@ type Gesture =
       /** Hold still to straighten (#reader-shapes): where the pointer last came to rest, and whether the line is now straight. */
       still?: { x: number; y: number }; straight?: boolean;
       /** Held still and made a clean shape (#reader-snap): its points, which stay put until the pointer lifts. */
-      snap?: Extract<Snapped, { kind: 'shape' }> };
+      snap?: Extract<Snapped, { kind: 'shape' }>;
+      /** Where the browser expects the pen next (#pen-test): drawn ahead of the tip on a plain line, never kept. */
+      guess?: number[] };
 type Ink = Extract<Gesture, { kind: 'ink' }>;
 /** A stamp on the page, chosen (#reader-stamp-tray): which, in which doc, where it was drawn, and on which reader page. */
 type Chosen = { id: string; spill: Spill; on: Under; s: Stroke; at: number };
@@ -325,6 +327,8 @@ const keep = (k: string, on: boolean) => { try { if (on) localStorage.setItem(k,
 
 /** The time a stroke is made or erased. Only pointer and click handlers ask. */
 const stamp = () => Date.now();
+/** A finer clock, for what drawing a line costs (#pen-test). Only the pointer handler asks. */
+const tick = () => performance.now();
 /** Concert mode (#concert-mode): a pedal's second press the SAME way inside
  *  this long is the same press (a bounce). The other way is never delayed. */
 const PEDAL_MS = 150;
@@ -600,6 +604,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A stylus has been on the page since the part opened (pointerRole, rule 4): from then on the hand moves the page.
    *  This reading only, never kept on the device: a stored flag once left a player's finger unable to write. */
   const [pencil, setPencil] = useState(false);
+  /** The pen test (#pen-test, File, staff only): after each line, what the page was sent while it was drawn. While it
+   *  is on, and `lookAhead` with it, a plain line is also drawn to where the browser expects the pen next. */
+  const [penTest, setPenTest] = useState(false);
+  const [lookAhead, setLookAhead] = useState(true);
+  const [penStat, setPenStat] = useState<ReturnType<typeof penRate>>(null);
+  const tally = useRef<PenTally>({ n: 0, events: 0, t0: 0, t1: 0, paint: 0, ahead: 0 });
   const [inkNote, setInkNote] = useState('');
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -1481,7 +1491,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
     else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
-    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, g.snap?.k ? { ...inkOf(tool), k: 1 } : inkOf(tool), g.xy, g.on.ink));
+    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, g.snap?.k ? { ...inkOf(tool), k: 1 } : inkOf(tool), g.guess?.length && !g.snap && !g.straight ? g.xy.concat(g.guess) : g.xy, g.on.ink));
   };
   /** The stroke in hand is gone from the screen (kept, or dropped). */
   const clearLive = () => { wiped(liveRef.current); if (loupeRef.current) loupeRef.current.hidden = true; if (woLive.current) paintInk(); };
@@ -1631,6 +1641,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // The eraser end, or eraser button, of an Android or Windows pen rubs out whatever tool is picked.
       rub: tool === 'erase' || (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) };
     gesture.current = g;
+    tally.current = { n: 1, events: 0, t0: e.timeStamp, t1: e.timeStamp, paint: 0, ahead: 0 };
     if (g.rub) eraseAt(g, p.x, p.y);
     else if (tool === 'sel') {
       // Inside the marks it holds (a fingertip round them): drag them. Anywhere else: a new lasso.
@@ -2151,7 +2162,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       else if (ink.shape || ink.straight) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
       // Hold to straighten is the pen's and the highlighter's: not white-out (it is laid as it goes), text or stamps.
       else if (!ink.rub && !ink.put && !ink.sel && (tool === 'pen' || tool === 'hi')) holdWatch(ink);
+      // The pen test (#pen-test): where the browser expects the pen next, where it says (Safari from 18.2), is drawn
+      // ahead of the tip and never kept; and what this line was sent, and what drawing it cost, is counted. Only a
+      // plain pen or highlighter line is drawn ahead (as paintLive draws it), and never in concert mode.
+      const plain = !ink.rub && !ink.put && !ink.sel && !ink.shape && !ink.straight && !ink.snap && (tool === 'pen' || tool === 'hi');
+      ink.guess = penTest && lookAhead && !concert && plain && typeof native.getPredictedEvents === 'function'
+        ? native.getPredictedEvents().flatMap(ev => { const p = onPage(ev, ink.on); return p ? [p.x, p.y] : []; }) : undefined;
+      const t = tally.current, began = tick();
       paintLive(ink);
+      t.n += samples.length || 1; t.events++; t.t1 = e.timeStamp; t.paint += tick() - began; t.ahead = Math.max(t.ahead, (ink.guess?.length ?? 0) / 2);
       return;
     }
     if (!pointers.current.has(e.pointerId)) return;
@@ -2184,6 +2203,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       lastUp.current = e.timeStamp;
       if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
       clearLive();
+      if (penTest) { const said = penRate(tally.current); if (said) setPenStat(said); }
       { const back = eraseUndo(ink); if (back.length) remember(back); }
       lifted.current = null;
       // A finger the system took back was a palm; a Pencil keeps what it drew.
@@ -2447,6 +2467,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <Opt Icon={ArchiveRestore} word="Erased" tip="Erased marks: bring back a mark erased on this page" onClick={() => openTool('erased')} />
                 <Opt Icon={Trash2} word="Clear page" tip="Clear page: erase every mark on this page (Undo brings them back)" onClick={() => { closeSheet(); clearMarks(false); }} />
                 <Opt Icon={Trash2} word="Clear part" tip="Clear part: erase every mark on every page of this part (Undo brings them back)" onClick={() => { closeSheet(); clearMarks(true); }} />
+                {marks?.ownerId.startsWith('staff:') && <Opt Icon={Gauge} word="Pen test" on={penTest} tip="Pen test: after each line you draw, say how many pen points a second this device sent" onClick={() => { closeSheet(); setPenStat(null); setPenTest(!penTest); }} />}
               </div>
             </>}
           </div>
@@ -2455,6 +2476,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {/* Nothing speaks up during a concert: no note, no hint, no question. */}
       {!concert && note && <p className="dir-part-reader-note">{note}</p>}
       {!concert && inkNote && <p className="dir-part-reader-note" role="alert">{inkNote}</p>}
+      {!concert && penTest && <p className="dir-part-reader-note" role="status">
+        {penStat ? `Last line: ${penStat.points} pen points a second, in ${penStat.events} events a second. Drawing each took ${penStat.paintMs} ms. ${!lookAhead ? 'Look-ahead is off.' : penStat.ahead ? `Look-ahead: up to ${penStat.ahead} points.` : 'This browser offers no look-ahead.'}`
+          : 'Pen test is on. Draw a line across the page, about a second long.'}{' '}
+        <button type="button" onClick={() => { setPenStat(null); setLookAhead(!lookAhead); }}>{lookAhead ? 'Turn look-ahead off' : 'Turn look-ahead on'}</button>{' '}
+        <button type="button" onClick={() => setPenTest(false)}>Done</button>
+      </p>}
       {!concert && older.map(ref => (
         <p key={`${ref.path}|${ref.page}`} className="dir-part-reader-note" role="status">
           {older.length > 1 ? `Page ${ref.page}: your` : 'Your'} marks here were made on an older copy of this part.{' '}

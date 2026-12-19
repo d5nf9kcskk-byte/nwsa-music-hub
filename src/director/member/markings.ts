@@ -745,6 +745,18 @@ export function pointerRole(kind: string, fingers: number, penSeen: boolean, mar
 export const handTurns = (sincePen: number, held: number, moved: boolean): 'tap' | 'swipe' | null =>
   sincePen < PALM_MS || held > SWIPE_MS ? null : !moved && held <= TAP_MS ? 'tap' : 'swipe';
 
+// ── Pen test (#pen-test): what the page was sent while one line was drawn ──
+/** One line as the page received it: `n` pen points (the first one counted) in `events` pointer events between `t0`
+ *  and `t1` (ms), `paint` ms spent drawing it as it grew, and the most points the browser offered ahead of the tip. */
+export interface PenTally { n: number; events: number; t0: number; t1: number; paint: number; ahead: number }
+/** The pen test's numbers for that line: points and events a second, and ms of drawing an event.
+ *  Null: a line under a quarter of a second (a dot, a flick) is too short to say. */
+export const penRate = (t: PenTally): { points: number; events: number; paintMs: number; ahead: number } | null => {
+  const s = (t.t1 - t.t0) / 1000;
+  return t.n < 2 || !(s >= 0.25) ? null
+    : { points: Math.round((t.n - 1) / s), events: Math.round(t.events / s), paintMs: Math.round((t.paint / Math.max(t.events, 1)) * 10) / 10, ahead: t.ahead };
+};
+
 /** The marks were made on another copy of this part (it was replaced since). Unknown hashes never say so. */
 export const madeOnOlderCopy = (marksSha: unknown, openSha: string): boolean =>
   typeof marksSha === 'string' && !!marksSha && !!openSha && marksSha !== openSha;
