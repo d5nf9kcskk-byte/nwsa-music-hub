@@ -15,6 +15,10 @@
  * it), and the pair is measured. A mark whose colours cannot be resolved to a
  * hex fails too, so a new mark cannot slip past by using a value this check
  * does not read.
+ *
+ * Also the Program order place number (#order-badge), a box you type into:
+ * its fill and edge at 3:1 on the panel, its number at 4.5:1 on the fill and
+ * its focus ring at 3:1, light and dark, stock and each org's look.
  */
 import { readFileSync } from 'node:fs';
 import { contrastRatio } from '../shared/color.ts';
@@ -46,7 +50,7 @@ check(Object.keys(dark).length > Object.keys(light).length || dark['--dir-absent
 
 function resolve(v: string | undefined, tokens: Decls): string | null {
   for (let i = 0; v && i < 5; i++) {
-    const m = /^var\((--[\w-]+)(?:,\s*([^)]+))?\)$/.exec(v.trim());
+    const m = /^var\((--[\w-]+)(?:,\s*(.+))?\)$/.exec(v.trim());
     if (!m) break;
     v = tokens[m[1]] ?? m[2];
   }
@@ -95,8 +99,49 @@ for (const [sel, m] of marks) {
   }
 }
 
+// The Program order place number (#order-badge) is a box you type into on a
+// plum fill. Its fill must read at 3:1 on the panel (WCAG 1.4.11), its number
+// at 4.5:1 on the fill, and its focus ring at 3:1 on the panel: light and
+// dark, stock and each org's look. In dark the plum fill was about 1.6:1.
+// (The glass look's translucent panels are measured from painted pixels in
+// the PR; here the look's panel is its solid surface.)
+let orderPairs = 0;
+const ruleBody = (sel: string): Decls => Object.assign({}, ...rules.filter(r => r.sel === sel).map(r => r.body));
+const ORDER = '.dir-order-num';
+const orderRest = ruleBody(ORDER), orderFocus = ruleBody(`${ORDER}:focus`);
+const orderDarkRest = ruleBody(`${DARK}${ORDER}:not(:focus)`), orderDarkFocus = ruleBody(`${DARK}${ORDER}:focus`);
+check(!!orderRest.background && !!orderFocus.outline, `no rule found for ${ORDER} or ${ORDER}:focus`);
+const ringOf = (b: Decls) => b['outline-color'] ?? b.outline?.split(/\s+/).pop();
+const lookTokens = (org: string, mode: 'light' | 'dark', stock: Decls): Decls => {
+  const h = JSON.parse(readFileSync(new URL(`../../config/orgs/${org}.json`, import.meta.url), 'utf8')).hub2;
+  const p = { ...h.light, ...(mode === 'dark' ? h.dark : {}) };
+  return { ...stock, '--dir-blue': h.light.plum, '--hub2-plum-text': p.plumText, '--dir-bg': p.bg, '--dir-surface': p.surface, '--dir-text': p.ink };
+};
+for (const [name, tokens, isDark] of [
+  ['stock light', light, false], ['stock dark', dark, true],
+  ...['nwsa', 'aiso'].flatMap(o => [
+    [`${o} look light`, lookTokens(o, 'light', light), false],
+    [`${o} look dark`, lookTokens(o, 'dark', dark), true],
+  ] as const),
+] as const) {
+  const rest = isDark ? { ...orderRest, ...orderDarkRest } : orderRest;
+  const ring = ringOf(isDark ? { ...orderFocus, ...orderDarkFocus } : orderFocus);
+  const [fill, num, edge, panel] = [rest.background, rest.color, rest['border-color'] ?? rest.border?.split(/\s+/).pop(), 'var(--dir-surface)']
+    .map(v => resolve(v, tokens));
+  const ringHex = resolve(ring, tokens);
+  if (!fill || !num || !edge || !panel || !ringHex) { check(false, `${ORDER} (${name}): could not read its colours`); continue; }
+  for (const [what, fg, bg, need] of [
+    ['fill on the panel', fill, panel, 3], ['edge on the panel', edge, panel, 3],
+    ['number on the fill', num, fill, AA], ['focus ring on the panel', ringHex, panel, 3],
+  ] as const) {
+    const r = contrastRatio(fg, bg);
+    check(r >= need, `${ORDER} (${name}): ${what}, ${fg} on ${bg}, is ${r.toFixed(2)}:1, needs ${need}`);
+    orderPairs++;
+  }
+}
+
 if (failed) {
   console.error(`statusMarks.selfcheck: ${failed} failure(s)`);
   process.exit(1);
 }
-console.log(`statusMarks.selfcheck: OK (${lines.length} pairs at ${AA}:1 or better)`);
+console.log(`statusMarks.selfcheck: OK (${lines.length} mark pairs at ${AA}:1 or better; the Program order number box, ${orderPairs} pairs)`);
