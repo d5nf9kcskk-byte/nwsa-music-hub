@@ -822,7 +822,10 @@ check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.sti
   && /if \(ink\.shape \|\| ink\.straight\) ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], \.\.\.ink\.xy\.slice\(-2\)\];/.test(reader)
   && /const HOLD_MS = 600;/.test(reader)
   && /const sh = makeShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*if \(sh\) keepMark\(g\.on, sh, sh\.t\);/.test(reader)
-  && /\{SHAPES\.map\(d => \(\s*<button key=\{d\.id\} type="button" aria-pressed=\{shape === d\.id\} title=\{d\.word\} onClick=\{\(\) => \{ setShape\(d\.id\); keepJson\(SHAPE_KEY, d\.id\); setTray\(false\); \}\}>\s*<ShapeIcon k=\{d\.id\} \/><span>\{d\.word\}<\/span>/.test(reader),
+  && /\{SHAPES\.map\(d => \(\s*<button key=\{d\.id\} type="button" aria-pressed=\{shape === d\.id\} title=\{d\.word\} onClick=\{e => \{\s*setShape\(d\.id\); keepJson\(SHAPE_KEY, d\.id\); setTray\(false\);[\s\S]{0,300}?\?\.focus\(\{ preventScroll: true \}\);\s*\}\}>\s*<ShapeIcon k=\{d\.id\} \/><span>\{d\.word\}<\/span>/.test(reader)
+  && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(tool === 'pen' \|\| tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
+  && /onClick=\{\(\) => \{ if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); closeSheet\(\); \}\}/.test(reader)
+  && /if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); \}\} \/>/.test(reader),
   'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line; a shape takes the pen\'s colour, width and opacity (on a shared layer, the layer\'s); each shape in the tray is a drawing with its word');
 {
   const bar = reader.slice(reader.indexOf('dir-part-reader-selacts'), reader.indexOf('</div>', reader.indexOf('dir-part-reader-selacts')));
@@ -905,7 +908,7 @@ check(/const undoLast = \(\) => \{ choose\(null\); stepBack\(undo\.current, redo
   && /aria-label="Undo"/.test(reader) && /aria-label="Redo"/.test(reader),
   'Undo takes back a stroke, an erase or a cleared page, and Redo does it again');
 check(/onClick=\{\(\) => \{ turn\(1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
-  && /const stopDraw = \(\) => \{ setDraw\(false\); setTool\(t => \(t === 'sel' \? 'pen' : t\)\); setHeld\(null\); \};/.test(reader),
+  && /const stopDraw = \(\) => \{ setDraw\(false\); setTool\(t => \(t === 'sel' \|\| t === 'sh' \? 'pen' : t\)\); setHeld\(null\); \};/.test(reader),
   'the strip has a next-page arrow, so the Pencil never needs a finger to turn; it ends finger drawing');
 check(/const p = onPage\(e\);\s*if \(!p\?\.g\.ref\) return false;/.test(reader) &&/const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
   'a page of no part (a TACET page in a book) takes no marks');

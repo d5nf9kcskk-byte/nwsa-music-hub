@@ -392,11 +392,16 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     'a filled shape is found anywhere inside it; an empty one only on its edge');
   const calls: string[] = [];
   const ctx = new Proxy({} as Record<string, unknown>, { get: (o, k: string) => (k in o ? o[k] : () => { calls.push(k); }), set: (o, k: string, v) => { o[k] = v; return true; } });
-  drawStroke(ctx as never, box, decodePts(box.pts));
+  const solid = makeShape('rectf', '#15803d', 100, 200, 160, 240, 5, 2)!;
+  drawStroke(ctx as never, solid, decodePts(solid.pts));
   const sharp = !calls.includes('quadraticCurveTo') && calls.filter(c => c === 'lineTo').length === 4 && calls.includes('closePath') && calls.includes('fill') && calls.indexOf('fill') < calls.indexOf('stroke');
   calls.length = 0;
+  drawStroke(ctx as never, box, decodePts(box.pts));
+  const faint = calls.includes('fill') && !calls.includes('stroke');
+  calls.length = 0;
   drawStroke(ctx as never, slur, decodePts(slur.pts));
-  check(sharp && calls.includes('quadraticCurveTo') && !calls.includes('fill'), 'a shape is drawn corner to corner (filled, then outlined); a slur is drawn smooth');
+  check(sharp && faint && calls.includes('quadraticCurveTo') && !calls.includes('fill'),
+    'a shape is drawn corner to corner (filled, then outlined; see-through, filled only, so no darker rim); a slur is drawn smooth');
 }
 
 // ── The Select tool (#reader-select; Grant 2026-12-18: everything in Newzik) ──

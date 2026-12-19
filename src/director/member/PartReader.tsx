@@ -1141,7 +1141,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     remember(unerase(ref, list));
   };
   /** Marking ends (a page turn or a pedal in finger mode): Select is put down, so a Pencil writes again rather than lassoing. */
-  const stopDraw = () => { setDraw(false); setTool(t => (t === 'sel' ? 'pen' : t)); setHeld(null); };
+  const stopDraw = () => { setDraw(false); setTool(t => (t === 'sel' || t === 'sh' ? 'pen' : t)); setHeld(null); };
   const toggleDraw = () => {
     // Done marking: back to one's own marks. The Pencil writes with the tools shut, and must not write on a shared layer unseen
     // (`penOn` holds it to one's own marks while they are shut). Opening them starts on one's own marks too, every time.
@@ -1850,7 +1850,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       }
       // A shape, and a line already straightened, keep only where they began and where the pointer is.
       if (ink.shape || ink.straight) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
-      else if (!ink.rub && !ink.put && !ink.sel && tool !== 'tx') holdWatch(ink);
+      // Hold to straighten is the pen's and the highlighter's: not white-out (it is laid as it goes), text or stamps.
+      else if (!ink.rub && !ink.put && !ink.sel && (tool === 'pen' || tool === 'hi')) holdWatch(ink);
       paintLive(ink);
       return;
     }
@@ -2273,7 +2274,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               <p className="dir-part-reader-selcount">Pick a shape, then drag it out on the page. It takes the pen's colour, width and opacity (Color).</p>
               <div className="dir-part-reader-opts">
                 {SHAPES.map(d => (
-                  <button key={d.id} type="button" aria-pressed={shape === d.id} title={d.word} onClick={() => { setShape(d.id); keepJson(SHAPE_KEY, d.id); setTray(false); }}>
+                  <button key={d.id} type="button" aria-pressed={shape === d.id} title={d.word} onClick={e => {
+                    setShape(d.id); keepJson(SHAPE_KEY, d.id); setTray(false);
+                    // The button goes with the tray: focus goes back to Shapes, not to the page.
+                    e.currentTarget.closest('.dir-part-reader')?.querySelector<HTMLElement>('.dir-part-reader-tools [aria-expanded][title^="Shapes"]')?.focus({ preventScroll: true });
+                  }}>
                     <ShapeIcon k={d.id} /><span>{d.word}</span>{shape === d.id && <Check className="dir-part-reader-on" size={14} aria-hidden />}
                   </button>
                 ))}
@@ -2350,12 +2355,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   {PALETTE.map(h => {
                     const c = (inHand === 'hi' ? h.hi : h.ink) as Color;
                     return <Opt key={h.name} icon={<span className="dir-part-reader-swatch" style={{ background: c }} />} word={h.name} tip={h.name}
-                      on={paintOf(inHand, style.c) === c && tool !== 'erase'} onClick={() => { pick(inHand, c); closeSheet(); }} />;
+                      on={paintOf(inHand, style.c) === c && tool !== 'erase'} onClick={() => { if (tool === 'sh') restyle('pen', { c }); else pick(inHand, c); closeSheet(); }} />;
                   })}
                   {/* Any other colour: the device's own colour picker. */}
                   <label className="dir-part-reader-custom" title="Custom colour: any colour you like" data-on={(tool !== 'erase' && !PALETTE.some(h => (inHand === 'hi' ? h.hi : h.ink) === paintOf(inHand, style.c))) || undefined}>
                     <input type="color" aria-label="Custom colour: any colour you like" value={paintOf(inHand, style.c)}
-                      onChange={e => { if (isColor(e.target.value.toLowerCase())) pick(inHand, e.target.value.toLowerCase() as Color); }} />
+                      onChange={e => { const c = e.target.value.toLowerCase(); if (!isColor(c)) return; if (tool === 'sh') restyle('pen', { c }); else pick(inHand, c); }} />
                     <span>Custom</span>
                   </label>
                 </div>
