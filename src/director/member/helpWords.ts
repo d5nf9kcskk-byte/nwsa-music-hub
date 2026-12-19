@@ -26,7 +26,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     title: 'Your music',
     target: '#m-parts',
-    text: 'Under My parts, tap a part to open it. Tap the right side of the page to turn it, the left side to go back. A part you have opened stays on this phone, so it opens with no internet.',
+    text: 'Under My parts, tap Open all my music to read every piece for a concert in one book, or tap one piece by itself. Tap the right side of the page to turn it, the left side to go back. A part you have opened stays on this phone, so it opens with no internet.',
   },
   {
     title: 'Your contract and pay',

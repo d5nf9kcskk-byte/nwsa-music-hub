@@ -102,6 +102,8 @@ for (const [f, src] of [['TextSize.tsx', size], ['PlayerTour.tsx', tour], ['Play
   check(corners.length === 0, `every corner is a box, a pill or a panel (off it: ${corners.join(', ')})`);
 }
 
+check(/Open all my music/.test(TOUR_STEPS[1].text) && /open: `Open all my \$\{what\}`/.test(read('./playerPage.ts')) && /: 'music'/.test(read('./playerPage.ts')), 'the music step names the concert book by the words on its button');
+
 // ── The office's paper copy (the promise PAPER_LINE makes) ──
 {
   const ev = (id: string, date: string, more: Partial<CalendarEvent> = {}) => ({ id, date, type: 'Concert', title: id, ensembleIds: ['orch'], status: 'Scheduled', ...more }) as CalendarEvent;
