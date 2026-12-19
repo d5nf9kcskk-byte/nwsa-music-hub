@@ -1499,10 +1499,10 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   const palette = { light: look.light as Record<string, string>, dark: { ...look.light, ...look.dark } as Record<string, string> };
   const decls = (body: string) => Object.fromEntries([...body.matchAll(/--rd-([\w-]+): ([^;]+);/g)].map(m => [m[1], m[2].trim()]));
   const lightBody = /(?:^|\n)\.dir-part-reader \{([^}]*--rd-paper[^}]*)\}/.exec(plain)?.[1] ?? '';
-  const darkBody = /\.dir-app\[data-dir-theme="dark"\] \.dir-part-reader,\s*:root\[data-pub-theme="dark"\] body > div > \.dir-part-reader \{([^}]*)\}/.exec(plain)?.[1] ?? '';
+  const darkBody = /\.dir-app\[data-dir-theme="dark"\] \.dir-part-reader,\s*:root\[data-pub-theme="dark"\] body > div:not\(\.dir-app\) > \.dir-part-reader \{([^}]*)\}/.exec(plain)?.[1] ?? '';
   // A layer's rule repeats each dark arm with the layer, so it outranks the dark block in both themes (#reader-colors:
   // written once with the bare selector, the dark block won and a shared layer showed wine in dark).
-  const layerBody = (k: string) => new RegExp(`\\.dir-part-reader\\[data-layer="${k}"\\], \\.dir-app\\[data-dir-theme="dark"\\] \\.dir-part-reader\\[data-layer="${k}"\\], :root\\[data-pub-theme="dark"\\] body > div > \\.dir-part-reader\\[data-layer="${k}"\\] \\{([^}]*)\\}`).exec(plain)?.[1] ?? '';
+  const layerBody = (k: string) => new RegExp(`\\.dir-part-reader\\[data-layer="${k}"\\], \\.dir-app\\[data-dir-theme="dark"\\] \\.dir-part-reader\\[data-layer="${k}"\\], :root\\[data-pub-theme="dark"\\] body > div:not\\(\\.dir-app\\) > \\.dir-part-reader\\[data-layer="${k}"\\] \\{([^}]*)\\}`).exec(plain)?.[1] ?? '';
   check(!!lightBody && !!darkBody && !!layerBody('o') && !!layerBody('s'), 'the reader sets its colours once, for light, dark and each shared layer');
   const toRgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const toHex = (c: number[]) => `#${c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -1557,6 +1557,13 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   check(/\{book && <small>\{onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here'\}<\/small>\}/.test(reader),
     'in a book the title names the piece and part on the page (Newzik keeps it in the middle of the bar)');
   check(/<X size=\{22\} aria-hidden \/><span>Close<\/span>/.test(reader), 'the way out says Close beside its X');
+  // A library's reader, opened from <body>, wears the shell's own light or dark: its box is a .dir-app that draws nothing.
+  const libBox = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
+  check(/<div className="dir-app" data-dir-theme=\{document\.querySelector\('#root \.dir-app'\)\?\.getAttribute\('data-dir-theme'\) === 'dark' \? 'dark' : undefined\}\s*style=\{\{ display: 'contents',/.test(libBox),
+    'a library\'s reader follows the shell\'s light or dark, in a box that draws nothing');
+  // Every control on the bar has an edge a person can see (3:1): the muted colour, as the page number's.
+  check(/\.dir-part-reader-acts > \.dir-tool-btn:not\(\.dir-part-reader-send, \.dir-part-reader-markbtn\) \{ background: transparent !important; border-color: var\(--rd-muted\) !important;/.test(css)
+    && /\.dir-part-reader-foot > \.dir-part-reader-pageno \{[^}]*box-shadow: inset 0 0 0 2px var\(--rd-muted\);/.test(css), 'the bar\'s buttons and the page number have a visible edge');
 }
 
 // ── The crash screen (shared with the school): personnel builds get Home and

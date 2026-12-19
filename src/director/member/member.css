@@ -755,7 +755,7 @@
   --dir-primary: var(--rd-mark);
 }
 .dir-app[data-dir-theme="dark"] .dir-part-reader,
-:root[data-pub-theme="dark"] body > div > .dir-part-reader {
+:root[data-pub-theme="dark"] body > div:not(.dir-app) > .dir-part-reader {
   --rd-paper: var(--hub2-surface, #14223d);
   --rd-ink: var(--hub2-ink, #f4efe4);
   --rd-muted: var(--hub2-muted, #a9b1c0);
@@ -769,9 +769,10 @@
 }
 /* Writing on a shared layer: the marking colour is the layer's own, the colour its marks are drawn in (LAYER_INK), in
    light and dark alike: each dark arm is repeated with the layer, so the layer outranks the dark block. A reader opened
-   from <body> follows the page-wide theme (data-pub-theme), the only one it can read there. */
-.dir-part-reader[data-layer="o"], .dir-app[data-dir-theme="dark"] .dir-part-reader[data-layer="o"], :root[data-pub-theme="dark"] body > div > .dir-part-reader[data-layer="o"] { --rd-mark: #15803d; --rd-mark-ink: #ffffff; }
-.dir-part-reader[data-layer="s"], .dir-app[data-dir-theme="dark"] .dir-part-reader[data-layer="s"], :root[data-pub-theme="dark"] body > div > .dir-part-reader[data-layer="s"] { --rd-mark: #7e22ce; --rd-mark-ink: #ffffff; }
+   from <body> in a box that is no .dir-app (Repertoire) follows the page-wide theme (data-pub-theme), the only one it
+   can read there; a library's box carries the shell's own (Library.tsx). */
+.dir-part-reader[data-layer="o"], .dir-app[data-dir-theme="dark"] .dir-part-reader[data-layer="o"], :root[data-pub-theme="dark"] body > div:not(.dir-app) > .dir-part-reader[data-layer="o"] { --rd-mark: #15803d; --rd-mark-ink: #ffffff; }
+.dir-part-reader[data-layer="s"], .dir-app[data-dir-theme="dark"] .dir-part-reader[data-layer="s"], :root[data-pub-theme="dark"] body > div:not(.dir-app) > .dir-part-reader[data-layer="s"] { --rd-mark: #7e22ce; --rd-mark-ink: #ffffff; }
 /* The top bar: plain paper while reading; the marking colour while marking, so the mode shows at a glance. */
 .dir-part-reader-head { background: var(--rd-paper); color: var(--rd-ink); }
 .dir-part-reader[data-draw] .dir-part-reader-head { background: var(--rd-mark); color: var(--rd-mark-ink); }
@@ -815,7 +816,7 @@
 .dir-part-reader-acts .dir-part-reader-word { font-size: var(--m-13); }
 /* The top buttons in the bar's own colours (#reader-colors): ink on paper while reading, the bar's light colour while
    marking. !important: the look's own rule for a pressed .dir-tool-btn (hub2Staff.css) would make Done plum on plum. */
-.dir-part-reader-acts > .dir-tool-btn:not(.dir-part-reader-send, .dir-part-reader-markbtn) { background: transparent !important; border-color: var(--rd-line) !important; color: inherit !important; }
+.dir-part-reader-acts > .dir-tool-btn:not(.dir-part-reader-send, .dir-part-reader-markbtn) { background: transparent !important; border-color: var(--rd-muted) !important; color: inherit !important; }
 .dir-part-reader[data-draw] .dir-part-reader-acts > .dir-tool-btn { border-color: color-mix(in srgb, var(--rd-mark-ink) 60%, transparent) !important; }
 .dir-part-reader-acts > .dir-tool-btn:disabled { opacity: 0.45; cursor: default; }
 /* Mark: the one filled button while reading, in the marking colour, so the way to write is plain (Newzik's pencil).
