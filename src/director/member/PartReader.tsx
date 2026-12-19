@@ -2571,7 +2571,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       lastTap.current = { t: e.timeStamp, at: p };
       // One tap on the middle of the page shows or hides the bars (#reader-bars), once it is clear it was not the first
       // of a double tap. Not while marking, in concert mode or zoomed (there a tap does nothing, as before).
-      if (!draw && !concert && !zoomed) { window.clearTimeout(barsTimer.current); barsTimer.current = window.setTimeout(flipBars, DOUBLE_TAP_MS); }
+      if (!draw && !concert && !zoomed && e.timeStamp - openedAt.current > CLICK_AFTER_OPEN_MS) { window.clearTimeout(barsTimer.current); barsTimer.current = window.setTimeout(flipBars, DOUBLE_TAP_MS); }
     }
   };
   // The side buttons, pressed by a key or a screen reader. A click that
@@ -2695,6 +2695,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The panel on screen: Color and the layers only while marking, the foot's groups only while reading, Bookmarks only on a part. A
    *  page arrow or a pedal that ends finger drawing leaves no panel picked but unseen, which would take the next tap. */
   const sheet = picked === 'file' || picked === 'pages' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || piecesOn) && (picked !== 'pieces' || piecesOn)) ? picked : null;
+  // The strip of pages closes on any turn (turnTo), and the button that had the focus goes with it: the focus goes back to the page number (#reader-pages).
+  const stripWas = useRef(false);
+  useEffect(() => {
+    if (stripWas.current && sheet !== 'pages' && (!document.activeElement || document.activeElement === document.body)) toolsBtn.current?.focus({ preventScroll: true });
+    stripWas.current = sheet === 'pages';
+  }, [sheet]);
   // ...and a panel hidden that way is let go, so it does not come back by itself on the next part page or mode.
   if (picked && !sheet) setSheet(null);
   // The marking tools on screen (#reader-toolbar): put where their spot says when it changes, and again whenever the
@@ -2731,7 +2737,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The page number: a tap opens the strip of pages (#reader-pages), where any page is one tap (and a number can be typed). */
   const pill = (
     <button type="button" className="dir-part-reader-pageno" aria-expanded={sheet === 'pages'} onClick={e => openSheet('pages', e.currentTarget)}
-      aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Pages: open the strip of pages`} title="Pages: a picture of every page">
+      aria-label={`${page}${lastOn > page ? `–${lastOn}` : ''}${halfOn ? '½' : ''} / ${pages}. Pages: open the strip of pages`} title="Pages: a picture of every page">
       {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span className="dir-part-reader-of"> / {pages}</span>
     </button>
   );
@@ -2769,6 +2775,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       onKeyDown={e => {
         // A keyboard has no tap on the middle of the page: Tab brings back bars that are hidden (#reader-bars).
         if (e.key === 'Tab' && barsOff && !concert && !draw) { setBarsOff(false); return; }
+        // While marking, with nothing open over the page, Escape ends marking (the way out Close does not give while the writing bar is up).
+        if (e.key === 'Escape' && draw && !concert && !(changes || toolBox || sheet || tray || selNow)) { e.stopPropagation(); toggleDraw(); return; }
         // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
         if (e.key !== 'Escape' || concert || !(changes || toolBox || sheet || tray || selNow)) return;
         e.stopPropagation();
@@ -2781,7 +2789,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {marks && <canvas ref={loupeRef} className="dir-part-reader-loupe" width={0} height={0} hidden aria-hidden />}
       <header className="dir-part-reader-head" data-concert={concert || undefined} data-writing={(draw && !concert) || undefined} style={{ display: 'flex', alignItems: 'center', gap: '4px 8px', padding: '2px 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
         {/* The way out, always the top left (Newzik's): Close; in a book or a setlist its name, with a back arrow, so the player
-            sees which book they are in. While marking the bar is the writing bar (below), which has no way out but Done.
+            sees which book they are in. While marking the bar is the writing bar (below), which has no way out but Done (or Escape, which ends marking first).
             data-autofocus: the reader opens hidden under its melt, where the focus below cannot land; the dissolve focuses
             this once it shows. */}
         {!concert && !draw && <button ref={closeRef} data-autofocus onClick={onClose} aria-label={book ? `${title}: close the part` : 'Close the part'} title="Close" className="dir-part-reader-close" data-book={book || undefined}>
@@ -2854,7 +2862,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <Bookmark size={18} aria-hidden /> <span className="dir-part-reader-word">Bookmarks</span>
         </button>}
         {/* The score beside the part (#one-destination): on any part that has one, whichever door opened it. */}
-        {!concert && !draw && scoreDoor && <button className="dir-tool-btn" style={action} aria-pressed={scoreOn} onClick={() => { setScoreOn(on => !on); setScore(sc => (sc?.failed ? null : sc)); }}
+        {!concert && (!draw || scoreOn) && scoreDoor && <button className="dir-tool-btn dir-part-reader-scorebtn" style={action} aria-pressed={scoreOn} onClick={() => { setScoreOn(on => !on); setScore(sc => (sc?.failed ? null : sc)); }}
           aria-label={scoreOn ? 'Hide the score' : `Show the score beside ${book ? 'this part' : 'the part'}`} title={scoreOn ? 'Hide the score' : 'The score beside your part, view only'}>
           <BookOpen size={18} aria-hidden /> <span className="dir-part-reader-word">Score</span>
         </button>}
@@ -3091,9 +3099,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </>}
       </div>
       </div>
+      {/* Outside the foot, which hides with the other bars (#reader-bars): a screen reader still hears the page and what was said. */}
+      <span className="dir-sr" style={SR} role="status">{said}</span>
+      <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
       <div ref={footRef} className="dir-part-reader-foot">
-        <span className="dir-sr" style={SR} role="status">{said}</span>
-        <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
         {!pages ? ' ' : concert ? (
           <span style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', fontWeight: 700 }}>
             {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}>&nbsp;/ {pages}</span>

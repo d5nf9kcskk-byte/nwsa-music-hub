@@ -1669,10 +1669,12 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     // More: copy (never view only), your marks, what was sent, concert mode.
     const more = reader.slice(reader.indexOf("{!concert && sheet === 'file' && ("), reader.indexOf("{!concert && !draw && sheet === 'bookmarks'"));
     check(/\{!viewOnly && <>\s*<h3>Copy<\/h3>/.test(more) && /<h3>Your marks<\/h3>/.test(more) && /<h3>Sent marks<\/h3>/.test(more) && /\{doc && <>\s*<h3>Reading<\/h3>/.test(more) && /onClick=\{enterConcert\}/.test(more)
-      && !/saves &&[^\n]*word="Save"/.test(more.slice(0, more.indexOf('<h3>Copy</h3>'))),
-      'More holds Save and Print or Share (not for a view-only score), your marks, what was sent, and Concert mode');
+      && /saves && <Opt Icon=\{Download\} word="Save"/.test(more.slice(more.indexOf('<h3>Copy</h3>'), more.indexOf('<h3>Your marks</h3>')))
+      && /word=\{printWord\}/.test(more.slice(more.indexOf('<h3>Copy</h3>'), more.indexOf('<h3>Your marks</h3>')))
+      && !/word="Save"|word=\{printWord\}/.test(more.slice(0, more.indexOf('<h3>Copy</h3>')) + more.slice(more.indexOf('<h3>Your marks</h3>'))),
+      'More holds Save and Print or Share (inside the not-view-only gate and nowhere else), your marks, what was sent, and Concert mode');
     // Tap on the middle hides the bars (never marking, zoomed or in concert mode); a double tap still zooms; nothing is left running.
-    check(/if \(!draw && !concert && !zoomed\) \{ window\.clearTimeout\(barsTimer\.current\); barsTimer\.current = window\.setTimeout\(flipBars, DOUBLE_TAP_MS\); \}/.test(reader)
+    check(/if \(!draw && !concert && !zoomed && e\.timeStamp - openedAt\.current > CLICK_AFTER_OPEN_MS\) \{ window\.clearTimeout\(barsTimer\.current\); barsTimer\.current = window\.setTimeout\(flipBars, DOUBLE_TAP_MS\); \}/.test(reader)
       && /lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);\s*zoomAt\(zoomed \? 1 : 2, p\);/.test(reader)
       && /const flipBars = \(\) => \{\s*setBarsOff\(off => !off\);\s*setSheet\(null\); setChanges\(null\);\s*panel\.current\?\.focus\(\{ preventScroll: true \}\);\s*\};/.test(reader)
       && /window\.clearTimeout\(unlockTimer\.current\); window\.clearTimeout\(barsTimer\.current\);/.test(reader)
@@ -1686,6 +1688,21 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       && /gesture\.current = \{ kind: 'pinch'[^\n]*\n[^\n]*\n\s*lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader),
       'a turn or a pinch that follows a middle tap takes the pending hide back, so the bars never flip after it');
     check(/setPage\(to\);\s*\/\/[^\n]*\n\s*setSheet\(was => \(was === 'pages' \? null : was\)\);/.test(reader), 'the strip of pages is put away when the page changes');
+    // Review of the first PR: the focus comes back to the page number when the strip goes; Escape ends marking before it closes the part;
+    // the page and status are read out even with the bars hidden; the page number's name starts with what it shows; the score can be put away while marking.
+    check(/stripWas\.current && sheet !== 'pages' && \(!document\.activeElement \|\| document\.activeElement === document\.body\)\) toolsBtn\.current\?\.focus\(/.test(reader),
+      'the focus goes back to the page number when the strip of pages closes by a turn');
+    check(/if \(e\.key === 'Escape' && draw && !concert && !\(changes \|\| toolBox \|\| sheet \|\| tray \|\| selNow\)\) \{ e\.stopPropagation\(\); toggleDraw\(\); return; \}/.test(reader),
+      'Escape while marking, with nothing open, ends marking rather than closing the part');
+    const footAt = reader.indexOf('<div ref={footRef} className="dir-part-reader-foot">');
+    check(footAt > 0 && /className="dir-sr" style=\{SR\} role="status">\{said\}/.test(reader.slice(0, footAt)) && /className="dir-sr" style=\{SR\} aria-live="polite">/.test(reader.slice(0, footAt))
+      && !/dir-sr/.test(reader.slice(footAt, footAt + 600)),
+      'what the reader says and the page it is on are read out from outside the foot, so hiding the bars does not silence them');
+    check(/aria-label=\{`\$\{page\}\$\{lastOn > page \? `–\$\{lastOn\}` : ''\}\$\{halfOn \? '½' : ''\} \/ \$\{pages\}\. Pages: open the strip of pages`\}/.test(reader),
+      'the page number is named by what it shows ("3 / 12") first');
+    check(/\{!concert && \(!draw \|\| scoreOn\) && scoreDoor && <button className="dir-tool-btn dir-part-reader-scorebtn"/.test(reader)
+      && /\.dir-part-reader-head\[data-writing\] \.dir-part-reader-acts > \.dir-part-reader-scorebtn \{ order: -1; \}/.test(css),
+      'an open score can be put away while marking, and it sits before Done on the writing bar');
   }
   // Page strip: a picture of every page, drawn near what is on screen one at a time, cleaned up after each, never kept or written.
   {
@@ -1696,6 +1713,8 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     check(/new IntersectionObserver\(/.test(strip) && /let busy = false, dead = false/.test(strip) && /p\.render\(\{ canvas, viewport: vp \}\)/.test(strip) && /finally \{ task = null; drawing = 0; p\.cleanup\(\); \}/.test(strip) && /c\.width = 0; c\.height = 0;/.test(strip) && /here\.focus\(\{ preventScroll: true \}\)/.test(strip)
       && /return \(\) => \{ dead = true; seen\.disconnect\(\); task\?\.cancel\(\); \};/.test(strip),
       'the strip draws only pages near its visible part, one at a time, cleans each page up, gives back the canvas of one scrolled out of reach, takes focus when it opens and stops when it closes');
+    check(/const visible = new Set<number>\(\);/.test(strip) && /if \(!visible\.has\(n\)\) \{ canvas\.width = 0; canvas\.height = 0; drawn\.delete\(n\); \}/.test(strip) && /visible\.add\(n\);/.test(strip) && /visible\.delete\(n\);/.test(strip),
+      'a picture that scrolled out of reach while it was being drawn gives its canvas back when it is done');
     check(!/localStorage|sessionStorage|indexedDB|fetch\(|setDoc|updateDoc|writeMarks|writePrefs|window\.open|location\./.test(strip)
       && /e\.stopPropagation\(\);/.test(strip) && /aria-label=\{`Page \$\{n\}\$\{marked\.has\(n\) \? ', bookmarked' : ''\}/.test(strip),
       'the strip stores and writes nothing, its arrow keys never turn the page under it, and every page is a named button');

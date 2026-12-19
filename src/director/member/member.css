@@ -1026,6 +1026,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   /* The count of new changes sits in the button's corner, so the button is no taller than the rest. */
   .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts .dir-part-reader-count { position: absolute; top: 2px; right: 2px; margin: 0; }
 }
+/* The score, while it is open and the writing bar is up, comes first on the bar: Done stays at the end (#reader-writing-bar). */
+.dir-part-reader-head[data-writing] .dir-part-reader-acts > .dir-part-reader-scorebtn { order: -1; }
 /* Under 480px the title takes the first row beside the close button, and the buttons the next;
    six fit on it at 375px, and a seventh starts another row. */
 @media (max-width: 479px) {

@@ -37,6 +37,7 @@ export function PageStrip({ doc, pages, page, lastOn, marked, starts, onGo, onTy
     const el = row.current;
     if (!el) return;
     const drawn = new Set<number>();
+    const visible = new Set<number>();
     const want: number[] = [];
     let busy = false, dead = false, task: RenderTask | null = null, drawing = 0;
     const pump = async () => {
@@ -65,6 +66,8 @@ export function PageStrip({ doc, pages, page, lastOn, marked, starts, onGo, onTy
             task = p.render({ canvas, viewport: vp });
             await task.promise;
             drawn.add(n);
+            // It scrolled out of reach while it was being drawn: its exit already came, so it gives its canvas back now.
+            if (!visible.has(n)) { canvas.width = 0; canvas.height = 0; drawn.delete(n); }
           } catch { /* a picture that did not draw stays a blank page: the number is still there */ drawn.add(n); }
           finally { task = null; drawing = 0; p.cleanup(); }
         }
@@ -74,7 +77,8 @@ export function PageStrip({ doc, pages, page, lastOn, marked, starts, onGo, onTy
     const seen = new IntersectionObserver(list => {
       for (const it of list) {
         const n = Number((it.target as HTMLElement).dataset.n);
-        if (it.isIntersecting) { if (n && !drawn.has(n) && !want.includes(n)) want.push(n); continue; }
+        if (it.isIntersecting) { visible.add(n); if (n && !drawn.has(n) && !want.includes(n)) want.push(n); continue; }
+        visible.delete(n);
         // A picture scrolled far out of reach gives its canvas back, so a long book never piles them up; it is drawn again on return.
         const c = it.target.querySelector('canvas');
         if (c && n !== drawing && drawn.delete(n)) { c.width = 0; c.height = 0; }
