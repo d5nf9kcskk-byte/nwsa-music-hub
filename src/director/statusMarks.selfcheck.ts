@@ -104,8 +104,9 @@ for (const [sel, m] of marks) {
 // at 4.5:1 on the fill, and its focus ring at 3:1 on the panel: light and
 // dark, stock and each org's look. In dark the plum fill was about 1.6:1.
 // The panel here is the look's solid surface, which is what the glass falls
-// back to with reduced transparency. Over the translucent glass the box was
-// measured from painted pixels for PR #449 (its description has the numbers).
+// back to with reduced transparency. Over the translucent glass, measured
+// from painted pixels at 390px (2026-12-19), dark: the school's box on the
+// pane 6.17:1 (was 1.62:1), AISO's 6.96:1, the number 9:1 on both.
 // On focus the 2px ring is the box's boundary; the 1px border inside it is
 // not measured. In dark the number is the page colour, so it is also measured
 // against every dark page a person or a season can pick (seasons.css points
