@@ -995,3 +995,4 @@ a.pub-ens-tag::after { content: ''; position: absolute; inset: -13px 0; }
 }
 .pub-push-btn-ghost { background: transparent; color: var(--pub-text); }
 .pub-push-btn:disabled { opacity: .5; cursor: not-allowed; }
+.share-btn-field { height: 44px; max-width: 60vw; padding: 0 8px; border-radius: 9px; font: inherit; }

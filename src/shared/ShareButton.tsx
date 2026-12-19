@@ -13,20 +13,29 @@ import { t } from './i18n';
  */
 export function ShareButton({ url, title, compact, className }: { url?: string; title?: string; compact?: boolean; className?: string }) {
   const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState('');
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  async function share() {
+  // Synchronous up to navigator.share: an await before it loses the tap on iOS.
+  function share() {
     const link = url ?? window.location.href;
     const name = title ?? document.title;
     if (typeof navigator.share === 'function') {
-      try { await navigator.share({ title: name, url: link }); return; }
-      catch (e) { if ((e as { name?: string } | null)?.name === 'AbortError') return; /* refused: copy instead */ }
+      navigator.share({ title: name, url: link }).catch((e: unknown) => {
+        // AbortError = the person closed the sheet: that is fine, say nothing.
+        if ((e as { name?: string } | null)?.name !== 'AbortError') void copy(link);
+      });
+      return;
     }
+    void copy(link);
+  }
+
+  async function copy(link: string) {
     try {
       await navigator.clipboard.writeText(link);
     } catch {
-      window.prompt(t('share.copyThis'), link);
+      setManual(link); // refused: show it selected, so a long-press copies it
       return;
     }
     setCopied(true);
@@ -35,6 +44,12 @@ export function ShareButton({ url, title, compact, className }: { url?: string; 
   }
 
   const word = copied ? t('share.copied') : t('share.label');
+  if (manual) {
+    return (
+      <input className="share-btn-field" readOnly value={manual} aria-label={t('share.copyThis')}
+        ref={el => { el?.focus(); el?.select(); }} onBlur={() => setManual('')} />
+    );
+  }
   return (
     <button type="button" className={`share-btn no-print${compact ? ' share-btn-compact' : ''}${className ? ` ${className}` : ''}`}
       onClick={share} aria-label={word} title={t('share.label')}>
