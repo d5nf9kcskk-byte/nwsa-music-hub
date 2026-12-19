@@ -874,6 +874,18 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
   const page = readFileSync(new URL('./playerPage.ts', import.meta.url), 'utf8');
   check(/export const homeScreenFirst = \(\): boolean => coachApplies\(\) && detectPlatform\(\) === 'ios';/.test(page), 'the Home Screen line is for an iPhone or iPad in a browser tab only');
 }
+// The phone steps (#phone-setup, a player's report 2026-12-18): no install needed, the bookmark and the
+// emailed link first, the Home Screen after it and optional, each iPhone menu named by its look.
+{
+  const coach = readFileSync(new URL('./InstallCoach.tsx', import.meta.url), 'utf8');
+  const at = (s: string) => coach.indexOf(s);
+  check(/You do not need to install anything\./.test(coach) && at('Add Bookmark') > 0 && at('email with a link to the Hub') > 0
+    && at('Add Bookmark') < at('Optional: an icon on your Home Screen') && at('Optional: an icon on your Home Screen') < at('Add to Home Screen')
+    && /three lines<\/strong> at its left end/.test(coach) && /three dots \(•••\)<\/strong> at its right end/.test(coach)
+    && /square with an arrow pointing up/.test(coach) && /Install and create shortcut/.test(coach) && /iOS 16\.4 or later/.test(coach)
+    && /onClick=\{showCoach\}>Using the Hub on your phone</.test(app),
+  'the phone steps say no install is needed, lead with the bookmark and the emailed link, and name every iPhone menu by its look');
+}
 // The part's name goes with its marks (#marks-part-name), and the device with a part open (#part-open-device).
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, marks\.parts\.find\(p => p\.path === ref\.path\)\?\.part\)/.test(reader)
   && /parts: wholePart\(part\.path, sha256, partWords\(pieceTitle, part\.label\)\)/.test(app)

@@ -258,8 +258,16 @@ function renderMail(email: string, org: MailOrg, subject: string, body: Para[]):
 /** Which phones can run the Hub, in every email with a password link (#23). */
 export const PHONES_LINE = 'The Hub needs an iPhone with iOS 16.4 or newer, or an Android phone with a current version of Chrome. If your phone is older, please update it first.';
 
-/** How to put the Hub on the Home Screen, in an invitation. */
-export const INSTALL_LINE = 'Then put the Hub on your Home Screen so it stays signed in. iPhone: in Safari, tap the menu button beside the address bar (three dots or three lines), then Share, then Add to Home Screen (if it is not in the list, tap View More first), then Add. Android: in Chrome, tap the menu (three dots, top right), then Add to Home screen, then Install.';
+/**
+ * Using the Hub on a phone, in an invitation (#phone-setup). A bookmark is
+ * enough, so it comes first; the steps for a Home Screen icon are on the
+ * player's page, shown on the phone it is for (InstallCoach.tsx). A player
+ * could not follow the menu-by-menu version this replaced (2026-12-18).
+ */
+export const installLine = (hubAt: string): string[] => [
+  `To use the Hub on your phone, you do not need to install anything. Open ${hubAt} in your phone's web browser (Safari on an iPhone, Chrome on Android), sign in, and save it as a bookmark. When the office writes to you, you also get an email with a link to the Hub.`,
+  'Once you are signed in on your phone, the Hub shows you step by step how to save the bookmark, and how to put a Hub icon on your Home Screen if you want one. An iPhone needs that icon to buzz you when a call changes on the day.',
+];
 
 export function buildSetupMail(email: string, link: string, org: MailOrg, invite = false): MailDoc {
   const { appName, hubAt } = org;
@@ -268,9 +276,7 @@ export function buildSetupMail(email: string, link: string, org: MailOrg, invite
       `The office of the ${org.orgFullName} has invited you to the ${appName}, where you will find your calls, your parts and your contract. The Hub is at ${hubAt}, and your sign-in is ${email}.`,
       'Open this link and choose your password:',
       { link },
-      // Install coaching (#member-sign-in): the Home Screen app keeps its own sign-in.
-      // The menus as they are in iOS 26 Safari and current Android Chrome (Dec 2026).
-      INSTALL_LINE,
+      ...installLine(hubAt),
       PHONES_LINE,
       'To reach the office once you are in, use Messages.',
       `The link works once, for ${INVITE_LIFETIME_MS / DAY_MS} days. After that, go to ${hubAt} and tap "Set up or reset my password". You are getting this email because the office added you to the Hub.`,

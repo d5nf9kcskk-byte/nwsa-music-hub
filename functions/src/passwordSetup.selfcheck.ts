@@ -600,7 +600,10 @@ for (const [label, existing] of [
   check(rec && rec.expiresAt - h.deps.now() === INVITE_LIFETIME_MS && INVITE_LIFETIME_MS === 14 * 24 * 3600 * 1000, 'an invitation works for 14 days');
   const mail = h.mails[h.mails.length - 1];
   check(/invited/.test(mail.message.subject) && /for 14 days\./.test(mail.message.text) && /Set up or reset my password/.test(mail.message.text), 'it says it is an invitation, how long it lasts, and what to do after');
-  check(/Add to Home Screen/.test(mail.message.text) && /tap the menu button beside the address bar/.test(mail.message.text) && /View More/.test(mail.message.text) && /Add to Home screen, then Install\./.test(mail.message.html) && !/Home Screen/.test(buildSetupMail(PAT, 'x', EXAMPLE_ORG).message.text), 'an invitation coaches the Home Screen install; a reset does not');
+  check(/you do not need to install anything/.test(mail.message.text) && /save it as a bookmark/.test(mail.message.text) && /get an email with a link to the Hub/.test(mail.message.text)
+    && mail.message.text.indexOf('bookmark') < mail.message.text.indexOf('Home Screen') && /An iPhone needs that icon to buzz you/.test(mail.message.html)
+    && !/tap Share|square/.test(mail.message.text) && !/Home Screen|bookmark/.test(buildSetupMail(PAT, 'x', EXAMPLE_ORG).message.text),
+  'an invitation says a bookmark is enough, before the optional Home Screen icon, and names no menu button (#phone-setup); a reset says neither');
   check(await staffSendLink(h.deps, 'nobody@school.test') === 'not-listed', 'an address that is not listed is not sent anything');
   const invited = h.links()[h.links().length - 1].message.text;
   const inviteToken = readSetupLink(invited.slice(invited.indexOf('#')).split('\n')[0])!.token;

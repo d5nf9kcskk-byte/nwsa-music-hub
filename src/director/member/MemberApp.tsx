@@ -1431,7 +1431,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             {/* Hidden the Home Screen steps? They come back from here. */}
             {!preview && coachHidden && coachApplies() && (
               <p className="dir-member-foot no-print">
-                <button type="button" className="dir-tool-btn" onClick={showCoach}>Put the Hub on your Home Screen</button>
+                <button type="button" className="dir-tool-btn" onClick={showCoach}>Using the Hub on your phone</button>
               </p>
             )}
           </main>
