@@ -1500,7 +1500,9 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   const decls = (body: string) => Object.fromEntries([...body.matchAll(/--rd-([\w-]+): ([^;]+);/g)].map(m => [m[1], m[2].trim()]));
   const lightBody = /(?:^|\n)\.dir-part-reader \{([^}]*--rd-paper[^}]*)\}/.exec(plain)?.[1] ?? '';
   const darkBody = /\.dir-app\[data-dir-theme="dark"\] \.dir-part-reader,\s*:root\[data-pub-theme="dark"\] body > div > \.dir-part-reader \{([^}]*)\}/.exec(plain)?.[1] ?? '';
-  const layerBody = (k: string) => new RegExp(`\\.dir-part-reader\\[data-layer="${k}"\\] \\{([^}]*)\\}`).exec(plain)?.[1] ?? '';
+  // A layer's rule repeats each dark arm with the layer, so it outranks the dark block in both themes (#reader-colors:
+  // written once with the bare selector, the dark block won and a shared layer showed wine in dark).
+  const layerBody = (k: string) => new RegExp(`\\.dir-part-reader\\[data-layer="${k}"\\], \\.dir-app\\[data-dir-theme="dark"\\] \\.dir-part-reader\\[data-layer="${k}"\\], :root\\[data-pub-theme="dark"\\] body > div > \\.dir-part-reader\\[data-layer="${k}"\\] \\{([^}]*)\\}`).exec(plain)?.[1] ?? '';
   check(!!lightBody && !!darkBody && !!layerBody('o') && !!layerBody('s'), 'the reader sets its colours once, for light, dark and each shared layer');
   const toRgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
   const toHex = (c: number[]) => `#${c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
@@ -1528,7 +1530,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   };
   const filled = [...plain.matchAll(/background: var\(--rd-([\w-]+)\)(?: !important)?; color: var\(--rd-([\w-]+)\)(?: !important)?;/g)].map(m => [m[2], m[1]] as const);
   // Words on a ground that a rule sets apart from its colour: the title's piece line, headings, the page count, tiles, tints.
-  const words = [['ink', 'paper'], ['muted', 'paper'], ['accent', 'paper'], ['ink', 'desk'], ['ink', 'tile'], ['ink', 'mark-tint'], ['accent', 'mark-tint'], ['muted', 'tile']] as const;
+  const words = [['ink', 'paper'], ['muted', 'paper'], ['accent', 'paper'], ['ink', 'desk'], ['ink', 'tile'], ['ink', 'mark-tint'], ['accent', 'mark-tint'], ['muted', 'tile'], ['muted', 'mark-tint']] as const;
   check(filled.length >= 12, `the reader's filled states are measured (${filled.length} pairs found)`);
   let worst = 99;
   for (const th of ['light', 'dark'] as const) for (const layer of ['', 'o', 's']) {
@@ -1539,6 +1541,13 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
       check(!!c[fg] && !!c[bg] && r >= 4.5, `reader --rd-${fg} on --rd-${bg} (${th}${layer ? `, layer ${layer}` : ''}) reads at ${r.toFixed(2)}:1 (needs 4.5)`);
     }
   }
+  // The layers' own colours are the colours their marks are drawn in, and Send's white words read on them.
+  const layerInk = readFileSync(new URL('./layers.ts', import.meta.url), 'utf8');
+  const ink = /export const LAYER_INK: Record<LayerKind, string> = \{ o: '(#[0-9a-f]{6})', s: '(#[0-9a-f]{6})' \};/.exec(layerInk);
+  check(!!ink && decls(layerBody('o')).mark === ink[1] && decls(layerBody('s')).mark === ink[2], 'a shared layer\'s marking colour is its marks\' own colour (LAYER_INK)');
+  for (const c of ink ? [ink[1], ink[2]] : []) check(ratio(c, '#ffffff') >= 4.5, `Send's white words on ${c} read at ${ratio(c, '#ffffff').toFixed(2)}:1 (needs 4.5)`);
+  // Chosen and running never look alike: in dark, chosen is cream and running gold.
+  for (const th of ['light', 'dark'] as const) { const c = theme(th, ''); check(c.on !== c.run, `chosen and running are different colours (${th})`); }
   console.log(`  reader colours: ${new Set(filled.map(p => p.join(' on '))).size} filled pairs and ${words.length} word pairs, light and dark, each layer; worst ${worst.toFixed(2)}:1`);
   // The mode shows in colour, never in colour alone: the bar says "Marking", and the page wears a frame.
   check(/\{draw && <span className="dir-part-reader-mode">Marking<\/span>\}/.test(reader) && /data-draw=\{draw \|\| undefined\}/.test(reader)

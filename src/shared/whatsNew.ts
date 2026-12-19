@@ -45,9 +45,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-18',
     bullets: [
-      'Tap Mark to write. The top bar turns wine and says Marking until you tap Done.',
+      'Tap Mark to write. The top bar turns wine (green or violet on a shared layer) and says Marking until you tap Done.',
       'What you picked is filled in: the tool in your hand, the open panel, a setting that is on. Gold means something is running, like the metronome.',
-      'In "All my music" the top line names the piece and part on the page.',
+      'In "All my music" the line under the title names the piece and part on the page.',
     ],
   }] : []),
   // Bigger words, a tour and Help for players (#tech-averse). Personnel orgs only.

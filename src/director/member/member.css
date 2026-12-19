@@ -728,7 +728,7 @@
 /* The reader's colours (#reader-colors, docs/reader-newzik-workflow.md), from the org's hub2 palette. One colour a
    meaning, as Newzik does it: the bars are plain paper while reading; marking turns the top bar, Mark, the tool in hand
    and a frame round the page the marking colour (wine for one's own copy, a shared layer's own green or violet);
-   what is chosen or open is filled navy (gold in dark); something running is gold. Every pair a rule here writes as
+   what is chosen or open is filled navy (cream in dark); something running is gold. Every pair a rule here writes as
    `background: var(--rd-a); color: var(--rd-b)` is measured, light and dark, by playerPage.selfcheck.ts.
    The --dir-* the reader's rules already use are pointed at these, so a reader opened from <body> (Repertoire, a
    library) has them too. */
@@ -762,14 +762,16 @@
   --rd-desk: var(--hub2-bg, #0b1830);
   --rd-line: var(--hub2-line, #26344f);
   --rd-accent: var(--hub2-plum-text, #e8a9be);
-  --rd-on: var(--hub2-sun, #e2b257);
-  --rd-on-ink: var(--hub2-ink-on-sun, #0e1b33);
+  --rd-on: var(--hub2-ink, #f4efe4);
+  --rd-on-ink: var(--hub2-bg, #0b1830);
   --rd-mark: var(--hub2-plum, #7e2a40);
   --rd-mark-ink: var(--hub2-ink, #f4efe4);
 }
-/* Writing on a shared layer: the marking colour is the layer's own, the colour its marks are drawn in (LAYER_INK). */
-.dir-part-reader[data-layer="o"] { --rd-mark: #15803d; --rd-mark-ink: #ffffff; }
-.dir-part-reader[data-layer="s"] { --rd-mark: #7e22ce; --rd-mark-ink: #ffffff; }
+/* Writing on a shared layer: the marking colour is the layer's own, the colour its marks are drawn in (LAYER_INK), in
+   light and dark alike: each dark arm is repeated with the layer, so the layer outranks the dark block. A reader opened
+   from <body> follows the page-wide theme (data-pub-theme), the only one it can read there. */
+.dir-part-reader[data-layer="o"], .dir-app[data-dir-theme="dark"] .dir-part-reader[data-layer="o"], :root[data-pub-theme="dark"] body > div > .dir-part-reader[data-layer="o"] { --rd-mark: #15803d; --rd-mark-ink: #ffffff; }
+.dir-part-reader[data-layer="s"], .dir-app[data-dir-theme="dark"] .dir-part-reader[data-layer="s"], :root[data-pub-theme="dark"] body > div > .dir-part-reader[data-layer="s"] { --rd-mark: #7e22ce; --rd-mark-ink: #ffffff; }
 /* The top bar: plain paper while reading; the marking colour while marking, so the mode shows at a glance. */
 .dir-part-reader-head { background: var(--rd-paper); color: var(--rd-ink); }
 .dir-part-reader[data-draw] .dir-part-reader-head { background: var(--rd-mark); color: var(--rd-mark-ink); }
@@ -823,7 +825,8 @@
 .dir-part-reader[data-draw] .dir-part-reader-acts > .dir-part-reader-markbtn { background: var(--rd-mark-ink) !important; color: var(--rd-mark) !important; border-color: var(--rd-mark-ink) !important; }
 /* Send: the layer's colour (set where it is drawn), with a light ring so it stands out on a bar of the same colour. */
 .dir-part-reader-acts > .dir-part-reader-send { border-color: var(--rd-mark-ink) !important; }
-/* File and Changes while their panel is open (#reader-groups): filled, as everything chosen is. */
+/* File and Changes while their panel is open (#reader-groups): filled, as everything chosen is. Ties the transparent rule
+   above on specificity and wins by coming after it: keep it after. */
 .dir-part-reader-acts > .dir-tool-btn[aria-expanded="true"] { background: var(--rd-on) !important; color: var(--rd-on-ink) !important; border-color: var(--rd-on) !important; }
 /* Under 1100px (a phone, and most iPads either way up) the word sits under its icon, the size of
    the marking tools' words, so all seven buttons fit beside the title from 744px up: the page does
@@ -1046,7 +1049,7 @@
   cursor: pointer;
 }
 /* The page number (#reader-colors): a pill, as Newzik's counter is; tap it to go to a page. */
-.dir-part-reader-foot > .dir-part-reader-pageno { padding: 0 14px; border-radius: 999px; box-shadow: inset 0 0 0 2px var(--rd-line); color: var(--rd-ink); }
+.dir-part-reader-foot > .dir-part-reader-pageno { padding: 0 14px; border-radius: 999px; box-shadow: inset 0 0 0 2px var(--rd-muted); color: var(--rd-ink); }
 .dir-part-reader-of { font-weight: 600; color: var(--rd-muted); }
 
 /* The groups (#reader-groups, Grant, 2026-12-18): while reading, the foot is View, Turns, the page number, Bookmarks and

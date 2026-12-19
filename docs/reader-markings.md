@@ -863,7 +863,7 @@ what is going on, one colour a meaning, from the org's hub2 palette:
   edged in the same colour, the tool in hand is filled with it, and the page
   wears a frame in it. The marking colour is wine on one's own copy, and a
   shared layer's own green or violet while the pen is on that layer.
-- **Chosen or open:** filled navy with cream words (gold with navy in dark):
+- **Chosen or open:** filled navy with cream words (cream with navy in dark, so it never looks like running):
   the group or File whose panel is open, a setting that is on (with its
   tick), the bookmark you are on, Color while its panel is open. A panel
   has an edge in that colour on its top, and its headings are wine.
@@ -875,7 +875,10 @@ what is going on, one colour a meaning, from the org's hub2 palette:
 The colours are `--rd-*` custom properties on `.dir-part-reader`
 (member.css), each a hub2 palette token with AISO's own value as its
 fallback, so a reader opened from `<body>` (Repertoire, a library) has them
-too; the `--dir-*` the reader's rules use point at them. `playerPage.selfcheck.ts`
+too; the `--dir-*` the reader's rules use point at them. On the player page
+the reader follows that page's light or dark; opened from `<body>` it follows
+the page-wide theme switch (`data-pub-theme`), the only one it can read there,
+which is the device's own unless someone set the two apart. `playerPage.selfcheck.ts`
 measures every `background: var(--rd-a); color: var(--rd-b)` pair and every
 word on a ground, light and dark, on one's own copy and each shared layer.
 

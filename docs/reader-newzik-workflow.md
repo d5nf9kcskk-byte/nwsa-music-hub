@@ -103,12 +103,12 @@ below is in our own words. No Newzik picture, icon or text is copied into the Hu
 
 | | Newzik | Hub before | Hub after this change |
 |---|---|---|---|
-| Colour of the reader | Plain while reading; the bar changes while writing | Everything the same pale grey, in every mode | The top bar is plain paper while reading and turns the marking colour while writing: wine for your own copy, green for the Orchestra layer, violet for the Section layer. The tools strip is tinted the same colour and the page wears a frame in it |
+| Colour of the reader | Plain while reading; the bar changes while writing | Everything the same pale grey, in every mode | The top bar is plain paper while reading and turns the marking colour while writing, in light and dark: wine for your own copy, green for the Orchestra layer, violet for the Section layer. The tools strip is tinted the same colour and the page wears a frame in it |
 | How you know you are writing | The bar becomes a writing bar with a big Done | Only the bottom strip changed | The bar says "Marking" with whose copy, and Done is large and filled; Mark itself is the one filled button while reading |
 | The way out | X or back arrow, top left | An X with no word | An X with the word "Close" |
 | The title | Piece and part in the middle | The book's name only; in a concert book nothing said which piece was on the page | Two lines: the book (or piece), then the piece and part on the page, with "2 of 5" in a book |
 | The page number | A pill, top right, tap to type a page | Plain numbers in the foot | A filled pill in the foot, "3 / 12", tap to type a page |
-| What is chosen | Filled or underlined in one accent colour | A thin grey ring | Filled navy with cream words (gold with navy words in dark): the open panel's button, the tool in hand, a setting that is on, the bookmark you are on |
+| What is chosen | Filled or underlined in one accent colour | A thin grey ring | Filled navy with cream words (cream with navy words in dark): the open panel's button, the tool in hand, a setting that is on, the bookmark you are on |
 | Something running | The control is lit | A small dot | The button turns gold while the metronome, automatic turns or turning together run |
 | Panels | A window next to the control, with a title | A grey box | The same box with a coloured edge on top and wine headings |
 | Word sizes | Readable | 11px words under icons | 13px on a tablet, title 18px |
@@ -134,7 +134,7 @@ rule there writes as `background: var(--rd-a); color: var(--rd-b)` must read at
 |---|---|---|---|
 | `--rd-paper` / `--rd-ink` | cream, navy | deep navy, cream | the bars and panels while reading |
 | `--rd-mark` / `--rd-mark-ink` | wine, cream | wine, cream | marking: the top bar, Mark, the tool in hand, the frame |
-| `--rd-on` / `--rd-on-ink` | navy, cream | gold, navy | what is chosen or open |
+| `--rd-on` / `--rd-on-ink` | navy, cream | cream, deep navy | what is chosen or open |
 | `--rd-run` / `--rd-run-ink` | gold, navy | gold, navy | something running |
 | `--rd-accent` | wine | rose | headings in panels, the piece line in the title |
 | layer green and violet | `#15803d`, `#7e22ce` | the same | the shared layers, the colours their marks are drawn in |
