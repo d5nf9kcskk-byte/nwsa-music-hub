@@ -52,6 +52,7 @@ import type {
   Ensemble, InstrumentFamilyId, SignupForm, SignupQuestion, SignupResponse, SignupSlotBooking, Student, StudentContact,
 } from '../types';
 import type { Director } from '../hooks/useDirectors';
+import { ShareButton } from '../../shared/ShareButton';
 import './signups.css';
 
 declare const __ORG_PERSONNEL__: boolean;
@@ -518,6 +519,7 @@ function SignupDetail({
         <button className="dir-tool-btn" onClick={() => void copy('link', publicUrl)}>
           <Link2 size={15} /> {copied === 'link' ? 'Copied' : 'Copy link'}
         </button>
+        <ShareButton className="dir-tool-btn" url={publicUrl} title={form.title} />
       </div>
       <p className="dir-signup-hint">
         {form.audienceMode === 'open'

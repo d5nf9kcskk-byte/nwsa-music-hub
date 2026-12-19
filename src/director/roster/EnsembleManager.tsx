@@ -188,6 +188,7 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
         <div className="dir-drawer-header">
           <button className="dir-drawer-back" onClick={onBack}><ChevronLeft size={18} /> Back</button>
           <span className="dir-drawer-title">{ensemble ? 'Edit Group' : 'New Group'}</span>
+          {ensemble && <ShareButton className="dir-link-btn" url={publicLink(`/ensemble/${ensemble.id}`)} title={ensemble.name} />}
           <button className="dir-drawer-close" onClick={onClose}>×</button>
         </div>
         <div className="dir-drawer-body">
@@ -321,6 +322,8 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
 
 
 import type { CalendarEvent } from '../types';
+import { ShareButton } from '../../shared/ShareButton';
+import { publicLink } from '../shareLink';
 import { backdropClose } from '../../shared/backdropClose';
 
 function GenerateRehearsalsForm({ ensemble, onGenerate, onBack, onClose }: {

@@ -23,6 +23,8 @@ import { useCurrentDirector } from '../currentDirector';
 import { announcementPictures, announcementDownloads } from '../../shared/announcementMedia';
 import { backdropClose } from '../../shared/backdropClose';
 import { askToClose } from '../../shared/overlayBack';
+import { ShareButton } from '../../shared/ShareButton';
+import { publicLink } from '../shareLink';
 import { formChanged } from '../schedule/formGuards';
 
 declare const __ORG_PERSONNEL__: boolean;
@@ -669,6 +671,7 @@ function AnnouncementForm({ announcement, ensembles, onSave, editedElsewhere, on
         <div className="dir-drawer-header">
           <button className="dir-drawer-back" onClick={() => leave(onBack)}><ChevronLeft size={18} /> Back</button>
           <span className="dir-drawer-title">{announcement ? 'Edit Announcement' : 'New Announcement'}</span>
+          {announcement && <ShareButton className="dir-link-btn" url={publicLink(`/announcements#ann-${announcement.id}`)} title={announcement.title} />}
           <button className="dir-drawer-close" onClick={() => leave(onClose)}>×</button>
         </div>
         {formInner}

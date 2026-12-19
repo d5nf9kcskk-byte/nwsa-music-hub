@@ -42,6 +42,8 @@ import { isChangedCall } from '../office/officeCore';
 import { dressWording } from '../personnel/contractTerms';
 import VenueAddressInput from './VenueAddressInput';
 import { percussionPlan, shownEquipment, tallyBasis } from '../../shared/equipment';
+import { ShareButton } from '../../shared/ShareButton';
+import { publicLink } from '../shareLink';
 import { schoolTally } from '../../shared/equipmentRoster';
 
 // Build-time literal (vite.config.ts `define`), as in DirectorApp.tsx. Who
@@ -568,6 +570,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{event ? 'Edit Event' : 'New Event'}</span>
+          {event && <ShareButton className="dir-link-btn" url={publicLink(`/event/${event.id}`)} title={event.title} />}
           <button className="dir-drawer-close" onClick={closeOrAsk}>×</button>
         </div>
         <div className="dir-drawer-body">
