@@ -28,7 +28,7 @@
   --pub-ink: var(--hub2-ink);
   --pub-text: var(--hub2-ink);
   --pub-muted: var(--hub2-muted);
-  --pub-border: var(--hub2-line);
+  /* The border token is the app's one line, set in hub2Glass.css section 2. */
   --pub-accent: var(--hub2-accent);
   --pub-accent-fill: var(--hub2-accent-fill);
   --pub-purple: var(--hub2-plum);
@@ -60,7 +60,7 @@
     --dir-surface: var(--hub2-surface);
     --dir-text: var(--hub2-ink);
     --dir-text-muted: var(--hub2-muted);
-    --dir-border: var(--hub2-line);
+    /* The border token is the app's one line, set in hub2Glass.css section 2. */
     --dir-blue: var(--hub2-plum);
     --dir-radius: var(--hub2-radius-card);
     --dir-radius-sm: var(--hub2-radius-row);

@@ -74,11 +74,18 @@
        it is the look's selection colour (navy; gold in dark, below). */
     --dir-blue-text: var(--dir-blue);
   }
-  /* Clear divisions (Grant, 2026-12-19): the glass dissolves every staff
-     edge (hub2Glass.css, --dir-border: transparent), so rows, chips and
-     cards ran together. Here the edge comes back as the gold hairline.
-     `body` outranks the glass's own rule. */
-  :root[data-hub2="on"] body .dir-app { --dir-border: var(--aiso-rule); }
+  /* Clear divisions (Grant, 2026-12-19), and one line on every side
+     (#clear-lines: the musician side and the admin side "should be
+     consistent between both"). The app draws one line, --glass-line
+     (hub2Glass.css section 2), and on AISO that line IS the gold rule: on
+     the staff screens, the player page and the public site alike. A box you
+     type into keeps the ink edge (--glass-edge), which a gold could not
+     carry at 3:1, and a Spotlight stage keeps a line in its own ink, as
+     every stage does. `html` and `body` outrank the glass's own rules. */
+  html:root[data-hub2="on"],
+  :root[data-hub2="on"] body .dir-app { --glass-line: var(--aiso-rule); }
+  html:root[data-hub2="on"] { --aiso-rule: var(--hub2-line); }
+  html:root[data-hub2="on"][data-pub-theme='dark'] { --aiso-rule: color-mix(in srgb, var(--hub2-sun) 32%, transparent); }
   /* The menu's chosen row: the selection fill (navy; dark gold in dark)
      with white words and a gold bar, as the player page's menu, instead of
      an 18% tint that read grey. */
@@ -208,7 +215,13 @@
     --dir-surface: #FFFDF8;
     --dir-text: #0E1B33;
     --dir-text-muted: #4A5775;
-    --dir-border: #E1C289;
+    /* The app's one line and field edge (hub2Glass.css section 2) for this
+       card, which is light in either theme: the gold rule (aiso.json
+       hub2.light.line), and its own ink (hub2.light.ink) for a box you type
+       into. */
+    --glass-line: #E1C289;
+    --glass-edge: color-mix(in srgb, #0E1B33 58%, transparent);
+    --dir-border: var(--glass-line);
     --dir-primary: #0E1B33;
     --dir-blue: #0E1B33;
     height: auto;
@@ -289,15 +302,6 @@
   /* An ensemble monogram is the ensemble's own colour, set inline. AISO's
      wine is too dark to read on a dark card. */
   :root[data-pub-theme='dark'] .pub-eventchip-mono { color: var(--hub2-plum-text, #E8A9BE) !important; }
-
-  /* Typing boxes keep an edge under the glass, which sets --dir-border to
-     transparent. Focus keeps its own colour. */
-  :root[data-hub2="on"] .dir-app :is(.dir-input, .dir-select, .dir-textarea, .off-field):not(:focus) {
-    border-color: color-mix(in srgb, var(--hub2-ink) 50%, transparent);
-  }
-  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] :is(.dir-input, .dir-select, .dir-textarea, .off-field):not(:focus) {
-    border-color: color-mix(in srgb, var(--hub2-ink) 40%, transparent);
-  }
 
   /* Dark members' header: the midnight surface, as the staff header has,
      not a bronze bar. */
@@ -401,10 +405,11 @@
 }
 
 /* Library → piece → Posted parts (staff, personnel builds): one divided row per
-   file, the name opens the part, Replace sits at the right end. */
-.dir-posted-parts.dir-posted-list { display: block; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 10px; overflow: hidden; }
+   file, the name opens the part, Replace sits at the right end. The outline
+   and the dividers are the app's one line (#clear-lines). */
+.dir-posted-parts.dir-posted-list { display: block; border: 1px solid var(--dir-border); border-radius: 10px; overflow: hidden; }
 .dir-posted-part { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 44px; padding: 4px 6px 4px 12px; }
-.dir-posted-part + .dir-posted-part { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.dir-posted-part + .dir-posted-part { border-top: 1px solid var(--dir-border); }
 .dir-posted-part-open { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--dir-blue-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .dir-posted-part-open:focus-visible, .dir-posted-part-replace:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
 /* Four :root beat the look's `.dir-page-body > * .dir-btn { flex: 1 1 auto }`
