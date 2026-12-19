@@ -349,6 +349,17 @@
   }
 }
 
+/* The page name on a phone (Grant, 2026-12-19: "Announcements" ran into the
+   header buttons). Four buttons, Player view with its word, leave the name
+   about 70px at 390px, so it takes a smaller size and more names read whole
+   before the "…". The school's header has room for its names at 18px. */
+@media screen and (max-width: 480px) {
+  .dir-app:not(.dir-member) .dir-header-title { font-size: 15px; }
+}
+@media screen and (max-width: 400px) {
+  .dir-app:not(.dir-member) .dir-header-title { font-size: 14px; }
+}
+
 @media screen and (max-width: 359px) {
   /* At 320 the header's second line was cut off and the title wrapped. */
   .dir-app:not(.dir-member) .dir-header-sub { display: none; }
