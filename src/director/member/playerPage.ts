@@ -20,7 +20,7 @@ import { detectPlatform } from '../../public/platform';
  * is over (isOver, on the org's clock) drops off, as the memberPart guard
  * drops it.
  */
-export const isCancelled = (e: CalendarEvent) => e.status === 'Cancelled';
+export const isCancelled = (e: Pick<CalendarEvent, 'status'>) => e.status === 'Cancelled';
 
 
 export function callPlan(all: CalendarEvent[], today = '', now = ''): {
@@ -236,6 +236,34 @@ export function pieceState(piece: { memberParts?: readonly { role: string }[] },
 export const PIECE_WORDS = { unposted: 'Parts not posted yet.', notYours: 'No part for your chair on this piece.' } as const;
 /** The Program card's chip for each, the same three answers. */
 export const PROGRAM_CHIP = { parts: 'Your part is up', unposted: 'Parts not posted yet', notYours: 'No part for your chair' } as const;
+
+/** A piece's row in My parts, so another card can take the player to it. */
+export const pieceRowId = (pieceId: string) => `m-piece-${pieceId}`;
+
+/** What a row in Requests opens (#request-rows; Grant, 2026-12-19: tapping a
+ *  request did nothing). Time off: its call's page, while the call is still
+ *  coming and on. A part: the piece's one part, or its row in My parts when
+ *  the player has several parts on it or none. A part request carries its
+ *  piece's id; one without matches a piece's title only when one piece has
+ *  it. Nothing when the call or the piece is no longer on the player's calls.
+ *  `rows`: My parts' rows, the pieces on those calls. `staffView`: the staff
+ *  Player view, which never leaves the staff screen for a call's page. */
+export type RequestOpens = { to: 'call'; eventId: string } | { to: 'part' | 'piece'; pieceId: string };
+export function requestOpens(
+  r: { kind: string; eventId?: string; pieceId?: string; label: string },
+  calls: readonly Pick<CalendarEvent, 'id' | 'status'>[],
+  rows: readonly { piece: { id: string; title: string }; parts: readonly unknown[] }[],
+  staffView = false,
+): RequestOpens | null {
+  if (r.kind === 'timeOff') {
+    const call = r.eventId ? calls.find(e => e.id === r.eventId) : undefined;
+    return call && !isCancelled(call) && !staffView ? { to: 'call', eventId: call.id } : null;
+  }
+  if (r.kind !== 'part') return null;
+  const named = rows.filter(x => (r.pieceId ? x.piece.id === r.pieceId : x.piece.title === r.label));
+  if (named.length !== 1) return null;
+  return { to: named[0].parts.length === 1 ? 'part' : 'piece', pieceId: named[0].piece.id };
+}
 
 /** Every section a player plays in on their coming calls (#messages): the
  *  roster's, a section a concert seats them in for that concert only

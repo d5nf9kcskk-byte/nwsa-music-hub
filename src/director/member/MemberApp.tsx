@@ -46,6 +46,7 @@ import {
   readyFacts, setCoachDismissed, signOutQuestion, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections,
 } from './playerPage';
+import { pieceRowId, type RequestOpens } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
 import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
@@ -135,8 +136,8 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
 type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true };
-/** Where a part was opened from: the Next call card, or My parts. */
-type Where = 'top' | 'list';
+/** Where a part was opened from: the Next call card, My parts, or a part request. */
+type Where = 'top' | 'list' | 'requests';
 /** Back where the player was (#reader-resume): the page, and whose marks were on it (the page may not know yet). */
 type Back = { page: number; owner: string };
 /** A part this device could not keep (private mode, a full disk). */
@@ -905,6 +906,17 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       ? <button type="button" className="dir-tool-btn dir-member-timeoff-btn" onClick={() => setAskFor({ eventId: e.id, at: Date.now() })}>Ask for time off</button>
       : null;
   };
+  /** A part request (#request-rows): its one part opens; a piece with several, or none, shows its row in My parts. */
+  function openRequest(to: RequestOpens & { to: 'part' | 'piece' }, el: HTMLElement) {
+    const row = myParts.find(x => x.piece.id === to.pieceId);
+    if (to.to === 'part' && row?.parts.length === 1) { void openPart(row.parts[0], row.piece.title, 'requests', el); return; }
+    const at = document.getElementById(pieceRowId(to.pieceId));
+    if (!at) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    at.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+    at.setAttribute('tabindex', '-1'); // keyboard and screen readers carry on from the piece
+    at.focus({ preventScroll: true });
+  }
   // The office's posts (#office-posts): for everyone, or an orchestra this
   // player is in, as the public site shows them (visibleAnnouncements).
   // Two, then the rest one tap away. Once the calls are known, so an
@@ -1357,7 +1369,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                   // Books they only bow are not a part of theirs (#concertmaster): the Program chip's answer.
                   const state = pieceState(piece, playing(parts).length);
                   return (
-                    <div key={piece.id} className="dir-member-row">
+                    <div key={piece.id} id={pieceRowId(piece.id)} className="dir-member-row">
                       <div>
                         <div className="dir-line-title">{piece.title}</div>
                         <div style={muted}>{piece.composer}</div>
@@ -1546,7 +1558,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
             {/* ── Time off and part requests (#member-requests) ── */}
             {view && personnelId && (
-              <MemberRequests mine={mine} ask={askFor} calls={calls} pieces={pieces} preview={!!preview} mutedStyle={muted} />
+              <MemberRequests mine={mine} ask={askFor} calls={calls} pieces={pieces} preview={!!preview} mutedStyle={muted}
+                rows={myParts} onOpen={openRequest} opening={opening} openingWord={openingLabel(progress)} partError={errorLine('requests')} />
             )}
 
             {/* ── Forms to fill in (the office's "Any player with the link" forms) ── */}

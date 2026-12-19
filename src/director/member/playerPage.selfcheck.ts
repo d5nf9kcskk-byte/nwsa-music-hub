@@ -23,6 +23,7 @@ import {
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, deviceWords,
 } from './playerPage';
+import { pieceRowId, requestOpens } from './playerPage';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
@@ -1691,6 +1692,51 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
   check(/if \(ask\) \{ setKind\('timeOff'\); setPick\(ask\.eventId\); setSent\(null\); \}/.test(reqSrc) && /getElementById\('m-req-note'\)\?\.focus/.test(reqSrc),
     'the form turns to that call and the note box takes focus');
+}
+
+// ── A request opens what it is about (#request-rows; Grant, 2026-12-19:
+// tapping a request did nothing) ──
+{
+  const calls: Pick<CalendarEvent, 'id' | 'status'>[] = [{ id: 'c1', status: 'Scheduled' }, { id: 'c2', status: 'Cancelled' }];
+  const rows = [
+    { piece: { id: 'p1', title: 'Candide' }, parts: [{ path: 'a' }] },
+    { piece: { id: 'p2', title: 'Symphony 5' }, parts: [{ path: 'b' }, { path: 'c' }] },
+    { piece: { id: 'p3', title: 'Adagio' }, parts: [] },
+    { piece: { id: 'p4', title: 'Adagio' }, parts: [{ path: 'd' }] },
+  ];
+  const off = (eventId?: string) => ({ kind: 'timeOff', eventId, label: 'Rehearsal' });
+  const part = (pieceId: string | undefined, label: string) => ({ kind: 'part', pieceId, label });
+  check(JSON.stringify(requestOpens(off('c1'), calls, rows)) === '{"to":"call","eventId":"c1"}', 'time off on a coming call opens that call\'s page');
+  check(requestOpens(off('c2'), calls, rows) === null && requestOpens(off('gone'), calls, rows) === null && requestOpens(off(), calls, rows) === null,
+    'time off on a cancelled call, a call no longer coming, or no call stays plain');
+  check(requestOpens(off('c1'), calls, rows, true) === null, 'the staff Player view never leaves the staff screen for a call\'s page');
+  check(JSON.stringify(requestOpens(part('p1', 'Candide'), calls, rows)) === '{"to":"part","pieceId":"p1"}'
+    && JSON.stringify(requestOpens(part('p1', 'Candide'), calls, rows, true)) === '{"to":"part","pieceId":"p1"}',
+    'a part request on a piece with one part opens that part, in the Player view too');
+  check(requestOpens(part('p2', 'x'), calls, rows)?.to === 'piece' && requestOpens(part('p3', 'Adagio'), calls, rows)?.to === 'piece',
+    'several parts, or none: the piece\'s row in My parts');
+  check(requestOpens(part('gone', 'Candide'), calls, rows) === null, 'a piece no longer on the player\'s calls stays plain, its title notwithstanding');
+  check(requestOpens(part(undefined, 'Candide'), calls, rows)?.to === 'part' && requestOpens(part(undefined, 'Adagio'), calls, rows) === null
+    && requestOpens(part(undefined, 'Nothing'), calls, rows) === null, 'with no piece id, the title matches only when one piece has it');
+  check(pieceRowId('p1') === 'm-piece-p1', 'a piece\'s row in My parts has its own address');
+  const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
+  check(/const to = requestOpens\(r, calls, rows, preview\);/.test(reqSrc)
+    && /to\.to === 'call' \? <Link className="dir-member-req-title dir-member-req-open" to=\{`\/event\/\$\{to\.eventId\}`\}>/.test(reqSrc)
+    && /<button type="button" className="dir-member-req-title dir-member-req-open" disabled=\{busy\} onClick=\{e => onOpen\(to, e\.currentTarget\)\}>/.test(reqSrc)
+    && /<ChevronRight size=\{18\} aria-hidden className="dir-member-req-go" \/>/.test(reqSrc),
+    'each request row asks requestOpens, and its title is a link to the call or a button to the part, with a chevron, the pill beside it');
+  // Withdraw is the row's own button, below the title, never inside it.
+  const head = reqSrc.slice(reqSrc.indexOf('<div className="dir-member-req-head">'), reqSrc.indexOf('{r.note && '));
+  check(head.length > 0 && !head.includes('takeBack') && /\{r\.status === 'pending' && !preview && \(\s*<button className="dir-tool-btn"[^>]*onClick=\{\(\) => void takeBack\(r\)\}>Withdraw<\/button>/.test(reqSrc),
+    'no button inside a button: Withdraw stays below the title line');
+  check(/rows=\{myParts\} onOpen=\{openRequest\} opening=\{opening\} openingWord=\{openingLabel\(progress\)\} partError=\{errorLine\('requests'\)\}/.test(app)
+    && /<div key=\{piece\.id\} id=\{pieceRowId\(piece\.id\)\} className="dir-member-row">/.test(app)
+    && /if \(to\.to === 'part' && row\?\.parts\.length === 1\) \{ void openPart\(row\.parts\[0\], row\.piece\.title, 'requests', el\); return; \}/.test(app)
+    && /document\.getElementById\(pieceRowId\(to\.pieceId\)\)/.test(app),
+    'the page opens the one part as My parts does, or scrolls to the piece\'s row, and says why a part did not open under Requests');
+  const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+  check(/\.dir-member-req-open \{[^}]*min-height: 44px;/.test(css) && /\.dir-member-req-open > span:first-child \{ text-decoration: underline;/.test(css),
+    'the title looks tappable (underlined, a chevron) and is 44px tall');
 }
 
 // ── The office's posts (#office-posts): for everyone or the player's own
