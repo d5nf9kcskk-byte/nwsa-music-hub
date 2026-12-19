@@ -152,7 +152,10 @@ curves. No font file is loaded, so a stamp looks the same on every device and
 the office's batch print draws the same path in PDF operators. A stamp's em
 is `STAMP_EM` (1.7) times its size, with Bravura's proportions between signs.
 That number keeps the first 17 stamps, which were drawn by hand before, within
-15% of the size they had, so marks already on parts did not shrink or grow;
+15% of the height they had, so marks already on parts did not shrink or grow
+(the dynamics are now Bravura's engraved letters, wider than the device's
+italic was, and the up-bow is narrower). At the starting size a sign is about
+40% larger than an engraver would set it, as the hand drawings were;
 `emOf` corrects the four that the hand drawings drew far from an engraver's
 proportions (fingerings, the staccato dot, the breath mark, the up-bow), and
 `markings.selfcheck.ts` pins all 17. A stamp is found under a fingertip

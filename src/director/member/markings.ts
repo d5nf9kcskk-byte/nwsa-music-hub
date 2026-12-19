@@ -54,7 +54,7 @@ export const STAMP_CATS: readonly { id: StampDef['cat']; word: string }[] = [
 ];
 export const stampsIn = (cat: unknown): StampDef[] => STAMPS.filter(d => d.cat === cat);
 /** A stamp's em, in PDF points, at its stored size `w`. With `emOf`'s corrections it keeps the first 17 stamps (drawn by
- *  hand before the Bravura drawings) within 15% of the size they had, so a mark already on a part keeps its size. */
+ *  hand before the Bravura drawings) within 15% of the height they had, so a mark already on a part keeps its size. */
 export const STAMP_EM = 1.7;
 /** One stamp's em at size `w`, in thousandths: Bravura's proportions, except the fingerings, the staccato dot, the breath
  *  mark and the up-bow, which the hand drawings drew larger or smaller than an engraver would (a conditional, not a

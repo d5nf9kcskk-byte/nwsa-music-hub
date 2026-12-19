@@ -240,8 +240,9 @@ const turnedRound = (step: UndoStep): UndoStep => step.map(w => (w.redo ? { ...w
 const TOOLS: [Tool | 'erase', string, typeof Pencil, string][] = [['pen', 'Pen', Pencil, 'Pen'], ['hi', 'Highlighter', Highlighter, 'Highlight'], ['erase', 'Eraser', Eraser, 'Erase'],
   ['st', 'Stamps', StampIcon, 'Stamps'], ['tx', 'Text: tap the page, then type', Type, 'Text'], ['wo', 'White-out: covers what is printed, under your marks', PaintRoller, 'White-out']];
 /** A stamp as its tray button shows it: drawn by the same code that draws it on the page, fitted to the button. */
-/** Drawn again only when its stamp or its pressed state (the button's colour) changes: the tray holds up to 25 of them. */
-const GlyphIcon = memo(function GlyphIcon({ g }: { g: Glyph; on: boolean }) {
+/** Drawn again only when its stamp changes: the tray holds up to 25 of them. (Opening the tray draws them in the colours
+ *  of the moment; a light or dark switch while it is open shows at the next opening.) */
+const GlyphIcon = memo(function GlyphIcon({ g }: { g: Glyph }) {
   return (
     <canvas width={96} height={64} style={{ width: 48, height: 32 }} aria-hidden ref={c => {
       const ctx = c?.getContext('2d'), box = stampBox(g, 18);
@@ -479,18 +480,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // (so the choice is in sight) and that part gives them the layer they chose; then that layer's draft, a marks space of its own.
   const [target, setTarget] = useState<'mine' | LayerKind>('mine');
   const penOn = (path: string | undefined): 'mine' | LayerKind => (draw && target !== 'mine' && seatFor(marks, path)?.kind === target ? target : 'mine');
-  /** Where a pointer on region `g` writes: decided by the part under the pointer, not the page number, so the other page of a half turn or of two pages side by side is right too. */
-  /** Where the marks space `on` is on screen now, as long as the point `y` of it is in view: `on` itself when nothing moved. */
-  const inView = (on: Under, y: number): Under | null => {
+  /** Where the marks space `on` is on screen now, as long as its point (x, y) is in view: `on` itself when nothing moved.
+   *  One stored step (0.1pt) of give at each edge: a stamp moved to the edge is kept rounded, a hair past it. */
+  const inView = (on: Under, x: number, y: number): Under | null => {
     for (const g of shown.current) {
-      const u = g.ref ? under({ ...g, ref: g.ref }) : null, fy = u ? (y - (u.oy ?? 0)) / u.size.height : -1;
-      if (!u || u.ref.path !== on.ref.path || u.ref.page !== on.ref.page || fy < u.y0 || fy > u.y1) continue;
+      const u = g.ref ? under({ ...g, ref: g.ref }) : null;
+      if (!u || u.ref.path !== on.ref.path || u.ref.page !== on.ref.page) continue;
+      const fy = (y - (u.oy ?? 0)) / u.size.height, fx = (x - (u.ox ?? 0)) / u.size.width, ey = 0.1 / u.size.height, ex = 0.1 / u.size.width;
+      if (fy < u.y0 - ey || fy > u.y1 + ey || fx < -ex || fx > 1 + ex) continue;
       const same = u.ink === on.ink && u.y0 === on.y0 && u.y1 === on.y1 && u.x0 === on.x0 && u.x1 === on.x1 && u.ox === on.ox && u.oy === on.oy
         && u.size.width === on.size.width && u.size.height === on.size.height;
       return same ? on : u;
     }
     return null;
   };
+  /** Where a pointer on region `g` writes: decided by the part under the pointer, not the page number, so the other page of a half turn or of two pages side by side is right too. */
   const under = (g: Region & { ref: PageRef }): Under => { const t = penOn(g.ref.path); return t === 'mine' ? g : { ...g, ref: { ...g.ref, path: draftPath(g.ref.path, t) }, ink: LAYER_INK[t] }; };
   /** What has been sent on each part (by path), the newest; `painted` is what the page on screen draws. */
   const [layers, setLayers] = useState<ReadonlyMap<string, LayerDocs>>(new Map());
@@ -549,6 +553,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const zoomed0 = useRef(new Set<string>());
   /** What the page canvas shows right now (a turn in progress has not landed yet). */
   const shown = useRef<Region[]>([]);
+  /** The reader page those regions are shown for: a stamp chosen on the next page's half follows the turn as it lands. */
+  const shownAt = useRef(0);
   // Half-page turns: the setting, and whether the top of the next page is laid over this one.
   // Concert mode: page turns and the Pencil work. No finger drawing, no zoom,
   // no menus, no prompts; a lock in the corner, and "Unlock" behind one tap.
@@ -803,20 +809,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setChosen(was => {
       const h = was && strokesOn(was.on.ref).find(x => x.id === was.id);
       if (!was || !h) return null;
-      const on = inView(was.on, decodePts(h.s.pts)[1]);
-      return !on ? null : h.s === was.s && h.spill === was.spill && on === was.on ? was : { ...was, s: h.s, spill: h.spill, on };
+      const [x, y] = decodePts(h.s.pts), on = inView(was.on, x, y), at = shownAt.current;
+      return !on ? null : h.s === was.s && h.spill === was.spill && on === was.on && at === was.at ? was : { ...was, s: h.s, spill: h.spill, on, at };
     });
   };
   const onInk = useEffectEvent(paintInk);
-  // A stamp let go (or another chosen) while its handle is held (Undo, a turn, another device erasing it): the drag ends, and
-  // the stamp goes back on the ink. Its pointer's lift then finds no drag and sizes nothing.
-  const chosenId = chosen?.id;
-  useEffect(() => {
-    const r = resizing.current;
-    if (!r || r.sid === chosenId) return;
-    resizing.current = null;
-    if (lifted.current === r.sid) { lifted.current = null; wiped(liveRef.current); onInk(); }
-  }, [chosenId]);
   /** Word of the player's own marks: drawn, and the list of erased ones (if it is open) read again. */
   const onMarks = useEffectEvent(() => { paintInk(); if (toolBox === 'erased') setErased(erasedOn(page)); });
   /** A send arrived. In concert mode the page on screen stays as it is: the next turn shows it. */
@@ -1197,6 +1194,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         canvas.height = off.height;
         canvas.getContext('2d')?.drawImage(off, 0, 0);
         shown.current = regions;
+        shownAt.current = page;
         // What was sent since: always, but in concert mode only as the page turns.
         const turned = `${page}|${halfOn}|${spread}`;
         if (!concert || paintedFor.current !== turned) painted.current = newest.current;
@@ -1444,6 +1442,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return p?.g.ref ? { on: under({ ...p.g, ref: p.g.ref }), x: p.x, y: p.y } : null;
   };
   const trayDown = (e: ReactPointerEvent, g: Glyph) => {
+    justPut.current = false;
     // Where a Pencil is used a finger does not write, from the tray either: its tap still picks the stamp.
     if (e.pointerType === 'touch' && pencil) return;
     trayDrag.current = g;
@@ -1666,6 +1665,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const faded = inHand !== 'wo';
   /** The chosen stamp, while it is on the page in view and Stamps is in hand. */
   const sel = chosen && draw && tool === 'st' && chosen.at === page ? chosen : null;
+  // The handle gone while it is held (the stamp let go or another chosen, Undo, a turn, Done, concert mode, another device
+  // erasing it): the drag ends, and the stamp goes back on the ink. Its pointer's lift then finds no drag and sizes nothing.
+  const selId = sel?.id;
+  useEffect(() => {
+    const r = resizing.current;
+    if (!r || r.sid === selId) return;
+    resizing.current = null;
+    if (lifted.current === r.sid) { lifted.current = null; wiped(liveRef.current); onInk(); }
+  }, [selId]);
   const chosenBoxNow = sel ? chosenBox(sel, chosenW ?? sel.s.w) : null;
   const style = styles[inHand];
   /** The panel on screen: Color only while marking, the foot's groups only while reading, Bookmarks only on a part. A
@@ -1888,7 +1896,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               <div className="dir-part-reader-tray-grid" role="toolbar" aria-label="Stamps: tap one, then tap the page, or drag it onto the page">
                 {(cat === 'recent' ? recent : cat === 'fav' ? favs : stampsIn(cat).map(d => d.id)).filter(g => stampBox(g, 1)).map(g => (
                   <button key={g} type="button" aria-pressed={glyph === g} aria-label={stampName(g)} title={stampName(g)} onClick={() => { setGlyph(g); setTray(false); if (!justPut.current) choose(null); justPut.current = false; }}
-                    onPointerDown={e => trayDown(e, g)} onPointerMove={trayMove} onPointerUp={trayEnd} onPointerCancel={trayEnd}><GlyphIcon g={g} on={glyph === g} /></button>
+                    onPointerDown={e => trayDown(e, g)} onPointerMove={trayMove} onPointerUp={trayEnd} onPointerCancel={trayEnd}><GlyphIcon g={g} /></button>
                 ))}
                 {cat === 'recent' && !recent.length && <p>The stamps you put down show here.</p>}
                 {cat === 'fav' && !favs.length && <p>Star a stamp below to keep it here.</p>}

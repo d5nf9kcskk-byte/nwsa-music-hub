@@ -258,8 +258,9 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   const gBox = stampBox('gclef', 20);
   check(!!gBox && pts.length > 20 && pts.every(([x, y]) => Math.abs(x - 50) <= gBox.w / 2 + 0.5 && Math.abs(y - 60) <= gBox.h / 2 + 0.5) && gBox.h > 20 * STAMP_EM,
     'a sign is drawn inside its box (every point on its outline), centred on its point; a treble clef is taller than its em');
-  // The first 17 stamps keep their size (review of #406): the hand drawings' width or height, as a share of the stored
-  // size, and the Bravura drawing within 15% of it, so a mark already on a part neither shrinks nor grows.
+  // The first 17 stamps keep their size (review of #406): the hand drawings' height (and for the signs whose width set
+  // their look, width), as a share of the stored size, and the Bravura drawing within 15% of it. The dynamics are
+  // Bravura's engraved letters, wider than the device's italic was, and the up-bow narrower: their height is kept.
   const handDrawn: Record<string, [number | null, number | null]> = {
     pp: [null, 0.67], p: [null, 0.67], mp: [null, 0.67], mf: [null, 0.9], f: [null, 0.9], ff: [null, 0.9],
     acc: [0.625, 0.4], stac: [0.2, 0.2], ten: [0.5625, null], down: [0.575, 0.5625], up: [null, 0.625], br: [null, 0.65],

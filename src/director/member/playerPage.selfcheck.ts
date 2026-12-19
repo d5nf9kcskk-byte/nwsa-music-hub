@@ -771,8 +771,11 @@ check(/const sizeFor = \(g: Glyph\) => clampWidth\('st', stampSizes\[g\] \?\? WI
 check(/const handleDown = \(e: ReactPointerEvent, c: Chosen\) => \{\s*\/\/[^\n]*\n\s*if \(e\.pointerType === 'touch' && \(pencil \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;\s*e\.stopPropagation\(\);/.test(reader)
   && /r\.w = w;\s*setChosenW\(w\);/.test(reader)
   && /if \(e\.type === 'pointerup' && r\.sid === c\.id && r\.w !== r\.w0\) resizeChosen\(c, r\.w\);/.test(reader)
-  && /if \(!r \|\| r\.sid === chosenId\) return;\s*resizing\.current = null;\s*if \(lifted\.current === r\.sid\) \{ lifted\.current = null; wiped\(liveRef\.current\); onInk\(\); \}\s*\}, \[chosenId\]\);/.test(reader)
-  && /const on = inView\(was\.on, decodePts\(h\.s\.pts\)\[1\]\);\s*return !on \? null :/.test(reader),
+  && /const selId = sel\?\.id;\s*useEffect\(\(\) => \{\s*const r = resizing\.current;\s*if \(!r \|\| r\.sid === selId\) return;\s*resizing\.current = null;\s*if \(lifted\.current === r\.sid\) \{ lifted\.current = null; wiped\(liveRef\.current\); onInk\(\); \}\s*\}, \[selId\]\);/.test(reader)
+  && /const \[x, y\] = decodePts\(h\.s\.pts\), on = inView\(was\.on, x, y\), at = shownAt\.current;\s*return !on \? null :/.test(reader)
+  && /if \(fy < u\.y0 - ey \|\| fy > u\.y1 \+ ey \|\| fx < -ex \|\| fx > 1 \+ ex\) continue;/.test(reader)
+  && /shown\.current = regions;\s*shownAt\.current = page;/.test(reader)
+  && /const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{\s*justPut\.current = false;/.test(reader),
   'a palm by the handle never sizes a stamp; the size kept is the one the drag reached; the chosen stamp follows its page or is let go');
 check(/const keepJson = \(k: string, v: unknown\) => \{ try \{ localStorage\.setItem\(k, JSON\.stringify\(v\)\); \}/.test(reader)
   && /const STAMP_SIZE_KEY = 'hub\.partReader\.stampSize';/.test(reader) && /const usedStamp = \(g: Glyph\) => setRecent\(was => \{ const next = \[g, \.\.\.was\.filter\(x => x !== g\)\]\.slice\(0, RECENT_MAX\);/.test(reader),
