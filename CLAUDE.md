@@ -2078,8 +2078,8 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   under the header below that, lit by scroll position, no `#hash` (Back stays
   Back). Every `<section>` in `.dir-member-main` is a panel by STRUCTURE, so a
   new card needs no class; never style one inline, which is how they lost
-  their edges to the glass. On this page only, `--dir-border` is a hairline
-  (the glass's "no ring" does not apply here) and panels take
+  their edges to the glass. `--dir-border` is the app's one line (on AISO the
+  gold rule), the same as the office's (#clear-lines), and panels take
   `--glass-hero-fx` (AISO's panelBlur is 0). Next call is a
   `.dir-today-card`, the look's hero pane. The Musician view hides `#root`
   instead of laying an opaque sheet over it, which hid the colour field.
@@ -4112,12 +4112,24 @@ of it, loaded last by `main.tsx`, and `docs/design/glass-redesign-plan.md` is
 the design record.
 
 - **It reaches every page by re-pointing tokens, not by styling pages.**
-  `--pub-surface` / `--pub-border` (and the `--dir-*` twins) become a
-  translucent tint and a transparent border, so every card, row, chip and
-  sheet in both shells turns to glass at once. Only the chrome (header, menu,
+  `--pub-surface` / `--dir-surface` become a translucent tint, and
+  `--pub-border` / `--dir-border` are the app's ONE hairline, `--glass-line`
+  (ink 16%), declared on the root AND on `.dir-app` because each shell has its
+  own theme switch. A box you type into takes `--glass-edge` (ink 58%, 3:1 or
+  more measured from painted pixels) by re-pointing the tokens on itself, so
+  state colours still win; a tick box has its own token (`.tick`, #tick-lists).
+  Lines are back (#clear-lines, Grant 2026-12-19: the musician side and the
+  admin side "should be consistent between both"): never set a border token to
+  transparent, and never give a sheet its own hairline or field edge; a stage
+  (Spotlight, the sign-in card, the parts reader) sets the same two tokens in
+  its own ink. On AISO the one line is the gold rule: `personnelLook.css` sets
+  `--glass-line: var(--aiso-rule)` on the root and the staff shell, so the
+  office, the player page and the public site draw the same gold; never write
+  `--dir-border` to a colour of its own there. Only the chrome (header, menu,
   rail, bars, heroes) is named by hand, because a blur has to sit on the
   element that has something behind it. A class in the glass lists must be one
   the app renders (§ "the list that rots" in `hub2.selfcheck.ts`).
+  `hub2.selfcheck.ts` and `personnelStaffLook.selfcheck.ts` pin the lines.
 - **The backdrop-root trap, found in more than a dozen places:** opacity,
   filter, mask, clip-path or mix-blend-mode on an ANCESTOR of a glass element
   re-points its blur at that ancestor's own subtree, which paints nothing, so
@@ -4150,6 +4162,9 @@ so every section was bare text on the season's bats. Rules for every screen:
   `--dir-card-shadow`; public cards use `--pub-shadow-1`. Never ship a class
   that only LOOKS like it should be a card, and never sit a section's content
   straight on the page background.
+- **Every card, row and field has a visible line under the look** (#clear-lines,
+  2026-12-19). The accent stripes stay a glow; everything else that draws a
+  border draws `--glass-line`.
 - **The season drawing is texture.** `seasons.css` lays a `--season-wash` of
   the page's own tint OVER the pattern on both sides. Do not remove the wash
   to make a season "pop"; that is what made the page unreadable.
@@ -4324,6 +4339,45 @@ These change the school site and AISO alike, on purpose.
   (`dateLang.selfcheck.ts` §5b; a number's `toLocaleString` is fine).
 - **The crash screen on a staff page** reads `data-dir-theme`, then the
   stored `dir.theme`.
+- **Nothing paints under a header on an iPhone** (#header-bleed, Grant
+  2026-12-19: "nothing should go behind the header and then be seen above
+  it"). `-webkit-overflow-scrolling: touch` makes its scroller a stacking
+  context in iOS WebKit only, so a drawer inside `.dir-content` or
+  `.pub-content` sat under the sticky header whatever its z-index, and Chrome
+  never showed it. Never set it (momentum scrolling is the default since
+  iOS 13). Every overlay in `OVERLAY` (`hub2Dissolve.ts`) takes a z-index above
+  its shell's header (`.dir-header` 100, `.pub-header` 50); a new modal uses
+  `var(--z-modal)`. Check a stacking bug on the iOS Simulator, not in Chrome.
+  Pinned in `hub2.selfcheck.ts` §8b.
+- **A staff page name never runs under the header buttons**
+  (#header-title-fit, Grant 2026-12-19). The name is one line that ends in
+  "..." (uiUpdates.css), its column shrinks, and `.dir-header` keeps 8px
+  before the first button (4px at 359px and under). AISO's phones take 15px up
+  to 480px and 14px up to 400px (personnelLook.css); the school keeps 18px. No
+  stylesheet may let a staff page name wrap or overflow, stop its column
+  shrinking, or set another header gap. Pinned in `hub2.selfcheck.ts` 8c. The
+  same one-line rule reaches the player page's name, so a long player name
+  ends in "..." too.
+
+## Tick lists: one box, one row (Dec 2026, #tick-lists)
+
+Grant, 2026-12-19, on AISO's Program order: "There is no checkbox, there's no
+division, and there's no clarity of lines." The empty box was drawn with
+`--dir-border`, which the glass look had made transparent.
+
+- `src/shared/tick.css` is the ONE checkbox: every `<input type="checkbox">`
+  in `src` carries `className="tick"`, and a drawn box (a row that is a
+  button) is `<span className={`tick${on ? ' on' : ''}`} aria-hidden />`.
+  Never style a checkbox on one screen, and never give a box a class of its
+  own again.
+- The box's edge is `--tick-line` (muted text colour), never `--dir-border`
+  or `--pub-border`. Ticked is filled with a drawn check, so the state is not
+  colour alone.
+- A multi-select list's row is `tick-row` (a hairline between rows, 44px);
+  items of a list whose row holds other controls take `tick-lines` on the
+  list. A long list scrolls in `tick-list`.
+- `tick.selfcheck.ts` pins every checkbox, the rows of each list, and the
+  3:1 colour pairs for every org; a new checkbox without `tick` fails it.
 
 ## Keyboard access and readable marks (Dec 2026, #keyboard-marks)
 
