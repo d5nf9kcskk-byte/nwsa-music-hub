@@ -92,6 +92,9 @@ const MAX_CANVAS_EDGE = 4096;
 const SWIPE_PX = 50;
 /** A finger that moves this far is a drag or a swipe, not a tap. */
 const MOVED_PX = 10;
+/** How long a held line is on screen before each end gets a handle of its own (#reader-line-ends): two 30px handles
+ *  with room to take the box between them. */
+const END_GAP_PX = 64;
 const MAX_ZOOM = 3;
 const ZOOM_STEP = 1.5;
 const DOUBLE_TAP_MS = 300;
@@ -578,7 +581,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [selPanel, setSelPanel] = useState<'color' | 'fade' | null>(null);
   const scaling = useRef<{ id: number; d0: number; cx: number; cy: number; k: number; key: string } | null>(null);
   /** A held line's end being dragged (#reader-line-ends), and where it is now, for its handle. */
-  const ending = useRef<{ id: number; end: 0 | 1; key: string; x: number; y: number; moved: boolean } | null>(null);
+  const ending = useRef<{ id: number; end: 0 | 1; key: string; x: number; y: number; dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
   const [endAt, setEndAt] = useState<{ end: 0 | 1; x: number; y: number } | null>(null);
   /** Something has been copied: Paste is offered (the copy itself is `clip`, in memory). */
   const [hasClip, setHasClip] = useState(() => clip !== null);
@@ -1806,10 +1809,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (e.pointerType === 'touch' && (pencil || e.timeStamp - lastPen.current < PALM_MS)) return;
     e.stopPropagation();
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
-    const pt = onPage(e, p.on);
-    if (!pt) return;
+    const pt = onPage(e, p.on), xy = decodePts(p.list[0].s.pts), x = xy[2 * end], y = xy[2 * end + 1];
+    if (!pt || x === undefined || y === undefined) return;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
-    ending.current = { id: e.pointerId, end, key: heldKeyOf(p), x: pt.x, y: pt.y, moved: false };
+    // The end keeps its distance from where it was taken hold of (the stamp's rule), so a drag never jumps it to the finger.
+    ending.current = { id: e.pointerId, end, key: heldKeyOf(p), x, y, dx: x - pt.x, dy: y - pt.y, sx: e.clientX, sy: e.clientY, moved: false };
     liftedMany.current = new Set(p.list.map(h => h.id));
     paintInk();
   };
@@ -1817,10 +1821,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const r = ending.current, pt = onPage(e, p.on);
     if (!r || r.id !== e.pointerId || !pt) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
-    Object.assign(r, { x: pt.x, y: pt.y, moved: true });
-    setEndAt({ end: r.end, x: pt.x, y: pt.y });
+    // A tap, a Pencil's pressure or a fingertip's jitter is not a drag.
+    if (!r.moved && Math.hypot(e.clientX - r.sx, e.clientY - r.sy) < MOVED_PX) return;
+    const { width, height } = p.on.size, ox = p.on.ox ?? 0, oy = p.on.oy ?? 0;
+    const x = Math.min(Math.max(pt.x + r.dx, ox), ox + width), y = Math.min(Math.max(pt.y + r.dy, oy + p.on.y0 * height), oy + p.on.y1 * height);
+    Object.assign(r, { x, y, moved: true });
+    setEndAt({ end: r.end, x, y });
     const h = p.list[0], cv = wiped(liveRef.current);
-    if (cv) inRegion(cv, p.on, ctx => heldMark(ctx, h.s, lineEnd(h.s, r.end, pt.x, pt.y), pt.pxPerPt, p.on.ink));
+    if (cv) inRegion(cv, p.on, ctx => heldMark(ctx, h.s, lineEnd(h.s, r.end, x, y), pt.pxPerPt, p.on.ink));
   };
   const endUp = (e: ReactPointerEvent, p: Picked) => {
     const r = ending.current;
@@ -2298,9 +2306,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return { x0: cx + (selBox.x0 - cx) * pickK, y0: cy + (selBox.y0 - cy) * pickK, x1: cx + (selBox.x1 - cx) * pickK, y1: cy + (selBox.y1 - cy) * pickK };
   })(), 4) : null;
   const selAlpha = selNow ? alphaOf(selNow.list[0].s) : 1;
-  // A held mark that is one straight line (a Line shape, or a pen or highlighter line held still to straighten): its ends.
+  // A held mark that is one straight line (a Line shape, or a pen or highlighter line held still to straighten) and long
+  // enough on screen for a handle at each end with room between: its ends. A dot or a short dash keeps the box alone.
   const lineNow = selNow?.list.length === 1 && (selNow.list[0].s.tool === 'pen' || selNow.list[0].s.tool === 'hi') && !selNow.list[0].s.f
-    ? (xy => (xy.length === 4 ? xy : null))(decodePts(selNow.list[0].s.pts)) : null;
+    ? (xy => (xy.length === 4 && Math.hypot(xy[2] - xy[0], xy[3] - xy[1]) * fitScale(selNow.on.size, box, wide) * zoom >= END_GAP_PX ? xy : null))(decodePts(selNow.list[0].s.pts)) : null;
   /** Where a held line's end handle sits on the page: the end, or where it is being dragged. */
   const endStyle = (end: 0 | 1) => {
     if (!selNow || !lineNow) return undefined;
@@ -2507,7 +2516,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   {/* What the Select tool holds: its box, and a handle to size it all. */}
                   {selNow && selBoxNow && (
                     <div className="dir-part-reader-chosen dir-part-reader-held" aria-hidden style={{ left: `${((selBoxNow.l + selBoxNow.r) / 2) * 100}%`, top: `${((selBoxNow.t + selBoxNow.b) / 2) * 100}%`, width: `${(selBoxNow.r - selBoxNow.l) * 100}%`, height: `${(selBoxNow.b - selBoxNow.t) * 100}%` }}>
-                      {!lineNow && <span className="dir-part-reader-handle" onPointerDown={e => pickDown(e, selNow)} onPointerMove={e => pickMove(e, selNow)} onPointerUp={e => pickUp(e, selNow)} onPointerCancel={e => pickUp(e, selNow)} />}
+                      {/* A line's size handle goes to a corner no end is at: top right when its ends are top left and bottom right. */}
+                      {<span className={lineNow && (lineNow[2] - lineNow[0]) * (lineNow[3] - lineNow[1]) > 0 ? 'dir-part-reader-handle dir-part-reader-handle-tr' : 'dir-part-reader-handle'} onPointerDown={e => pickDown(e, selNow)} onPointerMove={e => pickMove(e, selNow)} onPointerUp={e => pickUp(e, selNow)} onPointerCancel={e => pickUp(e, selNow)} />}
                     </div>
                   )}
                   {/* A held line (two points): a handle on each end instead of the box's (#reader-line-ends). */}

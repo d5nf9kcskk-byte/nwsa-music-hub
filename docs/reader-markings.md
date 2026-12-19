@@ -317,11 +317,19 @@ takes words away.
   once at any opacity) and Tuplet bracket (a hook at each end, down when
   drawn left to right, an eighth of its length, 3 to 6 points; its number
   from the Fingering stamps or Text). `shapePts` in markings.ts. Shape ids
-  are not stored: a shape is a pen line like any other.
+  are not stored: a shape is a pen line like any other. Known: the
+  precise eraser cuts a staff into separate lines, and where two pieces
+  both hold a retraced part (the top line, a barline) that part draws
+  darker below full opacity.
 - **Select** a mark that is one straight line (two points: a Line shape,
-  or a pen or highlighter line held still to straighten) and a handle sits
-  on each end instead of the box's size handle. Drag either end; the other
-  stays (`lineEnd`). One Undo. A tap on a handle moves nothing.
+  or a pen or highlighter line held still to straighten) at least
+  `END_GAP_PX` (64px) long on screen and a handle sits on each end; the
+  box's size handle stays, at a corner no end is at (top right when the
+  ends are top left and bottom right). Drag either end; the other stays
+  (`lineEnd`). The end keeps its distance from where it was taken hold of
+  and stays on its part of the page. One Undo. A tap, a Pencil's pressure
+  or a fingertip's jitter under `MOVED_PX` moves nothing. A dot or a short
+  dash keeps the box alone, so it can still be moved.
 
 ## The magnifier (#reader-loupe, 19 Dec 2026, the same request)
 
