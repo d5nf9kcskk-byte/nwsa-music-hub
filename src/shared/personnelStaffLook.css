@@ -1,0 +1,120 @@
+/* AISO staff screens: definition and colour (Grant, 2026-12-19: "lack of
+   definition, and lack of colors"). Personnel builds only, imported from
+   main.tsx behind __ORG_PERSONNEL__, so the school's bundle never sees it.
+
+   The glass turns --dir-border transparent and lays one pale tint over a pale
+   wine field, so every card, tile and row on the staff side read as the same
+   cream as the page. The player page was fixed the same way (member.css).
+   This sheet does it by PARTS, as #hub2-alive says: the shared staff classes
+   take an edge (a hairline of the page's own ink), a soft lift, and the
+   look's own colours, so every staff screen changes at once.
+
+   Colours are tokens only. Each --aiso-* value is a color-mix of --hub2-*
+   tokens in one fixed shape, which personnelStaffLook.selfcheck.ts evaluates
+   against config/orgs/aiso.json and measures (4.5:1 for every word).
+   No opacity, filter or mask on any ancestor of a glass element (the
+   backdrop-root trap): only background, border and box-shadow here.
+   The staff shell only (.dir-member has its own panels, member.css). */
+@media screen {
+  :root[data-hub2="on"] .dir-app:not(.dir-member) {
+    --aiso-edge: color-mix(in srgb, var(--hub2-ink) 22%, transparent);
+    --aiso-card: color-mix(in srgb, var(--hub2-surface) 92%, transparent);
+    --aiso-lift: 0 1px 2px color-mix(in srgb, var(--hub2-ink) 14%, transparent), 0 10px 22px -12px color-mix(in srgb, var(--hub2-ink) 38%, transparent);
+    --aiso-head: var(--hub2-plum-text);
+    --aiso-wine-wash: color-mix(in srgb, var(--hub2-plum) 9%, var(--hub2-surface));
+    --aiso-gold-wash: color-mix(in srgb, var(--hub2-sun) 26%, var(--hub2-surface));
+    --aiso-chip-wine-bg: color-mix(in srgb, var(--hub2-plum) 18%, var(--hub2-surface));
+    --aiso-chip-wine-fg: var(--hub2-plum-text);
+    --aiso-chip-gold-bg: color-mix(in srgb, var(--hub2-sun) 45%, var(--hub2-surface));
+    --aiso-chip-gold-fg: var(--hub2-ink-on-sun);
+    --aiso-chip-navy-bg: color-mix(in srgb, var(--hub2-accent) 16%, var(--hub2-surface));
+    --aiso-chip-navy-fg: var(--hub2-accent);
+  }
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"]:not(.dir-member) {
+    --aiso-edge: color-mix(in srgb, var(--hub2-ink) 24%, transparent);
+    --aiso-card: color-mix(in srgb, var(--hub2-surface) 88%, transparent);
+    --aiso-lift: 0 1px 0 color-mix(in srgb, var(--hub2-ink) 10%, transparent) inset, 0 12px 24px -12px black;
+    --aiso-wine-wash: color-mix(in srgb, var(--hub2-plum) 30%, var(--hub2-surface));
+    --aiso-gold-wash: color-mix(in srgb, var(--hub2-sun) 16%, var(--hub2-surface));
+    --aiso-chip-wine-bg: color-mix(in srgb, var(--hub2-plum) 38%, var(--hub2-surface));
+    --aiso-chip-gold-bg: color-mix(in srgb, var(--hub2-sun) 24%, var(--hub2-surface));
+    --aiso-chip-gold-fg: var(--hub2-sun);
+    --aiso-chip-navy-bg: color-mix(in srgb, var(--hub2-ink) 14%, var(--hub2-surface));
+    --aiso-chip-navy-fg: var(--hub2-ink);
+  }
+
+  /* Every card, tile, row and empty panel: an edge and a lift. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) :is(
+    .dir-card, .dir-empty, .dir-empty-inline, .dir-roster-card, .dir-today-card, .dir-event-card,
+    .dir-doc-card, .dir-student-card, .dir-note-card, .dir-announce-card, .dir-rep-card,
+    .dir-assign-card, .dir-signup-card, .dir-sched-cal-col, .dir-day-detail, .dir-quick-btn,
+    .dir-ens-row, .dir-ens-grid-btn, .dir-up-row, .dir-sub-row, .dir-search-item,
+    .dir-msg, .dir-roll-nudge, .dir-today-alert, .dir-checkin-stat, .off-card, .off-row,
+    .pm-sec, .pm-tile, .pc-row, .dir-pay-row, .dir-tmpl-row
+  ) {
+    background-color: var(--aiso-card);
+    border: 1px solid var(--aiso-edge);
+    box-shadow: var(--aiso-lift);
+  }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-msg.unread { border-left: 4px solid var(--hub2-plum); }
+  /* Controls get the edge only: forty of them on a roster screen. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) :is(.dir-tool-btn, .dir-segment, .dir-mode-toggle, .pm-chip, .dir-tab:not(.active)) {
+    border: 1px solid var(--aiso-edge);
+  }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-day-detail { border-radius: var(--dir-radius); }
+
+  /* Colour 1: a section head names its section in the wine. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) :is(
+    .dir-section-head, .dir-section-title, .dir-detail-section-title, .dir-checkin-group,
+    .dir-signup-section, .dir-form-section-label, .pm-sec-head h3
+  ) {
+    color: var(--aiso-head);
+  }
+
+  /* Colour 2: the hint under a title and the empty states are wine-washed. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) :is(.dir-page-hint, .dir-empty, .dir-empty-inline) {
+    background-color: var(--aiso-wine-wash);
+  }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-empty > svg:first-child {
+    color: var(--aiso-chip-wine-fg);
+    background: var(--aiso-chip-wine-bg);
+  }
+
+  /* Colour 3: the quick actions each carry a tinted icon chip. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-quick-btn > svg {
+    box-sizing: content-box;
+    padding: 11px;
+    border-radius: 50%;
+    color: var(--aiso-chip-wine-fg);
+    background: var(--aiso-chip-wine-bg);
+  }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-quick-btn:nth-child(2) > svg {
+    color: var(--aiso-chip-gold-fg);
+    background: var(--aiso-chip-gold-bg);
+  }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-quick-btn:nth-child(3n) > svg {
+    color: var(--aiso-chip-navy-fg);
+    background: var(--aiso-chip-navy-bg);
+  }
+
+  /* Colour 4: Coming up rows say rehearsal or concert by their bar and wash,
+     and stand apart from each other. The dot stays as the ensemble's own. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-up-row {
+    margin-bottom: 8px;
+    padding-left: 10px;
+    border-radius: var(--dir-radius-sm);
+    border-left: 5px solid var(--hub2-plum);
+    background-color: var(--aiso-wine-wash);
+  }
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-up-row[data-event-type="Concert"] {
+    border-left-color: var(--hub2-hall-gold);
+    background-color: var(--aiso-gold-wash);
+  }
+
+  /* Colour 5: pills and chips have an edge, so they read as things. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) :is(
+    .dir-status-badge, .off-pill, .pc-pill, .dir-w9-chip, .dir-contract-pill, .dir-pay-pill, .dir-today-ens-chip, .dir-today-tag
+  ) {
+    box-shadow: inset 0 0 0 1px var(--aiso-edge);
+  }
+}

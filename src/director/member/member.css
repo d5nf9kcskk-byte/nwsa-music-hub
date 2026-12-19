@@ -973,13 +973,14 @@
 .dir-part-reader-changes-at > .dir-part-reader-sheet { top: 6px; right: 8px; }
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-11); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dir-text-muted); }
 .dir-part-reader-opts { display: flex; flex-wrap: wrap; gap: 4px; }
-.dir-part-reader-opts > button { position: relative; flex: 0 0 88px; min-height: 64px; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 4px; border: 0; border-radius: var(--m-box); background: color-mix(in srgb, currentColor 6%, transparent); color: inherit; font: inherit; font-size: var(--m-13); font-weight: 700; line-height: 1.15; text-align: center; cursor: pointer; }
+/* A tile carries its width as well as its flex-basis (the colour tiles below too): iPhone's WebKit sizes a sheet (width: max-content) from the tiles' own width, so with flex-basis alone the sheet came out narrow and clipped the Add tile. min-width: min-content keeps a tile growing to fit its words when the text scale is large (a fixed width would cap it). */
+.dir-part-reader-opts > button { position: relative; flex: 0 0 88px; width: 88px; min-width: min-content; min-height: 64px; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 4px; border: 0; border-radius: var(--m-box); background: color-mix(in srgb, currentColor 6%, transparent); color: inherit; font: inherit; font-size: var(--m-13); font-weight: 700; line-height: 1.15; text-align: center; cursor: pointer; }
 .dir-part-reader-opts > button[aria-pressed="true"], .dir-part-reader-opts > button[aria-current] { background: color-mix(in srgb, currentColor 14%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
 .dir-part-reader-opts > button:disabled { opacity: 0.4; cursor: default; }
 .dir-part-reader-opts > button > .dir-part-reader-on { position: absolute; top: 5px; right: 5px; }
 /* Colour, size and opacity (#reader-palette): every main colour as a smaller tile, six to a row, the device's own picker
    last; a slider for size and one for opacity, each with the mark as it will look beside it. */
-.dir-part-reader-colors > button, .dir-part-reader-custom { flex: 0 0 56px; min-height: 56px; font-size: var(--m-11); }
+.dir-part-reader-colors > button, .dir-part-reader-custom { flex: 0 0 56px; width: 56px; min-width: min-content; min-height: 56px; font-size: var(--m-11); }
 .dir-part-reader-custom { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 2px; border-radius: var(--m-box); background: color-mix(in srgb, currentColor 6%, transparent); font-weight: 700; cursor: pointer; }
 .dir-part-reader-custom[data-on] { background: color-mix(in srgb, currentColor 14%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
 .dir-part-reader-custom > input { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); cursor: pointer; }

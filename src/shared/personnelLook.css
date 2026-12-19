@@ -291,3 +291,13 @@
 @media print {
   .pub-season-org { display: block; font-weight: 700; font-size: 14pt; margin-bottom: 4px; }
 }
+
+/* Library → piece → Posted parts (staff, personnel builds): one divided row per
+   file, the name opens the part, Replace sits at the right end. */
+.dir-posted-parts.dir-posted-list { display: block; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 10px; overflow: hidden; }
+.dir-posted-part { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 44px; padding: 4px 6px 4px 12px; }
+.dir-posted-part + .dir-posted-part { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
+.dir-posted-part-open { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--dir-blue-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.dir-posted-part-open:focus-visible, .dir-posted-part-replace:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
+.dir-posted-part .dir-posted-part-replace { flex: 0 0 auto; width: auto; min-height: 36px; padding: 4px 14px; font-size: 13px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); background: transparent; }
+.dir-posted-part > .dir-field-hint { flex: 1 1 100%; }

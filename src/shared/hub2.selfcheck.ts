@@ -277,6 +277,8 @@ for (const shell of STAFF_SHELLS) {
     d.isDirectory() ? walk(new URL(`${d.name}/`, dir)) : d.name.endsWith('.css') ? [new URL(d.name, dir).pathname] : []);
   for (const f of walk(new URL('../', import.meta.url))) {
     if (f.endsWith('/director/hub2Staff.css')) continue;
+    // Personnel builds only (loaded behind __ORG_PERSONNEL__, AISO's own look): it may read the event-type hook.
+    if (f.endsWith('/shared/personnelStaffLook.css')) continue;
     assert.ok(!hooks.test(strip(readFileSync(f, 'utf8'))), `${f} styles a Hub 2.0 hook; with the preview off it must change nothing`);
   }
 }
