@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The reader in colour, laid out as Newzik lays it out (#reader-colors). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-colors',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'The part reader is easier to read',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Tap Mark to write. The top bar changes colour (green or violet on a shared layer) and says Marking until you tap Done.',
+      'What you picked is filled in: the tool in your hand, the open panel, a setting that is on. Gold means something is running, like the metronome.',
+      'In "All my music" the line under the title names the piece and part on the page.',
+    ],
+  }] : []),
   // Navy and gold, and parts as lists (Grant, 2026-12-19). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-lists-navy-gold',
@@ -86,6 +100,8 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A new Help section, in the menu: a one-minute tour of the page, a person to write to, and paper for anyone who would rather not use the Hub.',
       'Choosing a password is one box now, and signing in after it is one tap.',
       'My library: tap a piece\'s name to open it, and tap one of its tags to show only the pieces with that tag. Tap the tag again to see them all.',
+      'Each request under Requests opens what it is about: time off opens that call, a part request opens the part.',
+      'In Contract and pay, tap a contract to see its calls and agreement, or to go straight to "I accept" when it waits for you. Tap a call to open its page.',
       'Office: a player\'s card prints their calls on one page in large type, and their phone number is a Call link.',
       'Picking a size under Help keeps Help on the screen instead of jumping away. Office: buttons in the Player view now squish when tapped, as on a player\'s phone.',
     ],

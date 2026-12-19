@@ -2,8 +2,8 @@
    and automatic turns, each in the box the reader's Changes list uses
    (.dir-part-reader-changes, member.css). Loaded with ReaderTools.tsx only. */
 .dir-part-reader-changes-at[hidden] { display: none; }
-.dir-reader-tool-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--m-16); }
-.dir-reader-tool-head > button { min-width: 44px; min-height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+.dir-reader-tool-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--m-16); color: var(--rd-accent); }
+.dir-reader-tool-head > button { min-width: 44px; min-height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--rd-ink); cursor: pointer; }
 .dir-reader-tool { display: grid; gap: 8px; padding-bottom: 6px; }
 .dir-reader-tool > p { margin: 0; color: var(--dir-text-muted); }
 .dir-reader-erased { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 40vh; overflow-y: auto; }
@@ -17,7 +17,8 @@
 .dir-reader-tool-row { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; }
 .dir-reader-tool-row > button { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; border: 1px solid var(--dir-border); border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .dir-reader-tool-row > button:disabled { opacity: 0.35; cursor: default; }
-.dir-reader-tool-row > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+/* Running (the metronome, the tuner, automatic turns): gold, the colour the Practice and Turns buttons wear meanwhile. */
+.dir-reader-tool-row > button[aria-pressed="true"] { background: var(--rd-run); color: var(--rd-run-ink); border-color: var(--rd-run); }
 .dir-reader-tool-row > .dir-reader-tool-go { min-width: 132px; min-height: 48px; font-size: var(--m-16); }
 .dir-reader-tool-row select { min-height: 44px; min-width: 44px; font: inherit; }
 /* Read out, not shown. Its own class: the reader also opens outside the player page, where .dir-sr is not set. */

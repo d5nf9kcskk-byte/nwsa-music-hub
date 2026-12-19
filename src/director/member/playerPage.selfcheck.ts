@@ -19,10 +19,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookPreview, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
-  contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
+  contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, deviceWords,
 } from './playerPage';
+import { pieceRowId, requestOpens, requestRowId, timeOffRequestId } from './playerPage';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
@@ -138,6 +139,30 @@ check(contractWords(k('Signed', { baseRateCents: 0 }), []).line === '', 'a $0 co
 check(contractWords(k('Signed', { baseRateCents: 0 }), [{ amountCents: 2500, paidOn: '2026-12-01' }]).line === 'Paid $25.00', 'a $0 contract with a payment says what was paid');
 check(contractWords(k('Signed', { baseRateCents: -500 }), []).line === '', 'a negative total is not "paid in full"');
 check(contractWords(k('Signed'), [{ amountCents: 45000, paidOn: '2026-12-01' }]).line === 'Paid in full: $450.00 on December 1, 2026 ($50.00 over)', `an overpayment says by how much (${contractWords(k('Signed'), [{ amountCents: 45000, paidOn: '2026-12-01' }]).line})`);
+
+// ── A tap on a contract's heading (#contract-tap; Grant, 2026-12-19: it did nothing) ──
+check(contractTap(true, [true, true]) === 'accept' && contractTap(true, [false]) === 'accept' && contractTap(true, []) === 'accept',
+  'a contract waiting for their signature always goes to "I accept", open or folded, and never closes the agreement');
+check(contractTap(false, [false, true]) === 'open' && contractTap(false, [false]) === 'open' && contractTap(false, [true, true]) === 'close' && contractTap(false, [true]) === 'close',
+  'any other contract opens its calls and agreement, and a second tap folds them');
+check(contractTap(false, []) === 'none', 'a contract with nothing to open is no button');
+{
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  const card = app.slice(app.indexOf('<h2 id="m-pay"'), app.indexOf('{/* ══ This phone'));
+  check(/const tap = contractTap\(offer, \[\.\.\.\(hasCalls \? \[callsOpen\] : \[\]\), \.\.\.\(terms \? \[termsOpen\] : \[\]\)\]\);/.test(card)
+    && /\{tap === 'none' \? <div className="dir-member-contract-head">\{heading\}<\/div> : \(\s*<button type="button" className="dir-member-contract-head" aria-expanded=\{tap === 'accept' \? undefined : tap === 'close'\} onClick=\{e => tapContract\(c, tap, e\.currentTarget\)\}>/.test(card)
+    && /<span className=\{`dir-contract-pill \$\{c\.status\}`\}>\{words\.pill\}<\/span>/.test(card),
+    'the card\'s pill and title are one button that asks contractTap, and the pill keeps its own class');
+  check(/<details className="dir-member-agreement" open=\{callsOpen\} onToggle=\{e => setFold\(c\.id, \{ calls: e\.currentTarget\.open \}\)\}>/.test(card)
+    && /<details className="dir-member-agreement" open=\{termsOpen\} onToggle=\{e => setFold\(c\.id, \{ terms: e\.currentTarget\.open \}\)\}>/.test(card)
+    && /const callsOpen = folds\[c\.id\]\?\.calls \?\? offer;/.test(card) && /const termsOpen = folds\[c\.id\]\?\.terms \?\? offer;/.test(card),
+    'both folds are held in state, starting open only while the contract waits for their signature, and follow their own summaries');
+  check((card.match(/id=\{`m-accept-\$\{c\.id\}`\}/g) ?? []).length === 2 && /document\.getElementById\(`m-accept-\$\{c\.id\}`\)/.test(app)
+    && /yes\.focus\(\{ preventScroll: true \}\)/.test(app) && !/getElementById\(`m-accept-[^)]*\)[^;\n]*\.click\(\)/.test(app),
+    'the tap goes to "I accept" (or the confirm step in its place) and focuses it, never presses it');
+  check(/\{preview \|\| isCancelled\(e\) \? callLine\(e\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{callLine\(e\)\}<\/Link>\}/.test(card),
+    'each call on a contract opens its own page in the app; a cancelled call, and the staff Player view, stay text');
+}
 
 // ── The fee: a flat fee is a Fee; anything per service, week or hour is an
 // estimate and says why; nothing for an unknown, $0 or negative total ──
@@ -1521,6 +1546,89 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   }
 }
 
+// ── The reader's colours (#reader-colors, docs/reader-newzik-workflow.md), AA in light and dark ──
+// Each --rd-* is a hub2 palette token (its fallback AISO's own value), a layer's own colour, or a color-mix of two of
+// them. Every rule in member.css or readerTools.css that writes `background: var(--rd-a); color: var(--rd-b)` is
+// measured, in light and dark, on one's own copy and on each shared layer; and so is every word drawn on a ground.
+{
+  const look = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2;
+  const toolsCss = readFileSync(new URL('./readerTools.css', import.meta.url), 'utf8');
+  const plain = (css + toolsCss).replace(/\/\*[^]*?\*\//g, '');
+  const KEY: Record<string, string> = {
+    '--hub2-surface': 'surface', '--hub2-ink': 'ink', '--hub2-muted': 'muted', '--hub2-bg': 'bg', '--hub2-line': 'line',
+    '--hub2-plum-text': 'plumText', '--hub2-plum': 'plum', '--hub2-sun': 'sun', '--hub2-ink-on-sun': 'sunInk',
+  };
+  // The look's dark block names only what differs; the rest keep their light values (hub2Tokens.ts, one cascade).
+  const palette = { light: look.light as Record<string, string>, dark: { ...look.light, ...look.dark } as Record<string, string> };
+  const decls = (body: string) => Object.fromEntries([...body.matchAll(/--rd-([\w-]+): ([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+  const lightBody = /(?:^|\n)\.dir-part-reader \{([^}]*--rd-paper[^}]*)\}/.exec(plain)?.[1] ?? '';
+  const darkBody = /\.dir-app\[data-dir-theme="dark"\] \.dir-part-reader,\s*:root\[data-pub-theme="dark"\] body > div:not\(\.dir-app\) > \.dir-part-reader \{([^}]*)\}/.exec(plain)?.[1] ?? '';
+  // A layer's rule repeats each dark arm with the layer, so it outranks the dark block in both themes (#reader-colors:
+  // written once with the bare selector, the dark block won and a shared layer lost its colour in dark).
+  const layerBody = (k: string) => new RegExp(`\\.dir-part-reader\\[data-layer="${k}"\\], \\.dir-app\\[data-dir-theme="dark"\\] \\.dir-part-reader\\[data-layer="${k}"\\], :root\\[data-pub-theme="dark"\\] body > div:not\\(\\.dir-app\\) > \\.dir-part-reader\\[data-layer="${k}"\\] \\{([^}]*)\\}`).exec(plain)?.[1] ?? '';
+  check(!!lightBody && !!darkBody && !!layerBody('o') && !!layerBody('s'), 'the reader sets its colours once, for light, dark and each shared layer');
+  const toRgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const toHex = (c: number[]) => `#${c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  const blend = (a: string, b: string, p: number) => toHex(toRgb(a).map((v, i) => p * v + (1 - p) * toRgb(b)[i]));
+  const theme = (th: 'light' | 'dark', layer: string) => {
+    const set: Record<string, string> = { ...decls(lightBody), ...(th === 'dark' ? decls(darkBody) : {}), ...(layer ? decls(layerBody(layer)) : {}) };
+    const out: Record<string, string> = {};
+    const value = (name: string, seen: string[] = []): string => {
+      if (out[name]) return out[name];
+      const v = set[name] ?? '';
+      check(!seen.includes(name) && !!v, `--rd-${name} is set (${th}${layer ? `, layer ${layer}` : ''})`);
+      if (seen.includes(name) || !v) return '#000000';
+      let m: RegExpExecArray | null;
+      let got = '#000000';
+      if (/^#[0-9a-f]{6}$/.test(v)) got = v;
+      else if ((m = /^var\((--hub2-[\w-]+), (#[0-9a-f]{6})\)$/.exec(v))) {
+        got = (palette[th][KEY[m[1]] ?? ''] ?? '').toLowerCase();
+        check(!!KEY[m[1]] && got === m[2], `--rd-${name} (${th}) falls back to AISO's own ${m[1]} (${got || '?'}), not ${m[2]}`);
+      } else if ((m = /^color-mix\(in srgb, var\(--rd-([\w-]+)\) (\d+)%, var\(--rd-([\w-]+)\)\)$/.exec(v))) got = blend(value(m[1], [...seen, name]), value(m[3], [...seen, name]), Number(m[2]) / 100);
+      else check(false, `--rd-${name} (${th}) is a palette token, a colour or a mix of two: ${v}`);
+      return (out[name] = got);
+    };
+    for (const name of Object.keys(set)) value(name);
+    return out;
+  };
+  const filled = [...plain.matchAll(/background: var\(--rd-([\w-]+)\)(?: !important)?; color: var\(--rd-([\w-]+)\)(?: !important)?;/g)].map(m => [m[2], m[1]] as const);
+  // Words on a ground that a rule sets apart from its colour: the title's piece line, headings, the page count, tiles, tints.
+  const words = [['ink', 'paper'], ['muted', 'paper'], ['accent', 'paper'], ['ink', 'desk'], ['ink', 'tile'], ['ink', 'mark-tint'], ['accent', 'mark-tint'], ['muted', 'tile'], ['muted', 'mark-tint']] as const;
+  check(filled.length >= 12, `the reader's filled states are measured (${filled.length} pairs found)`);
+  let worst = 99;
+  for (const th of ['light', 'dark'] as const) for (const layer of ['', 'o', 's']) {
+    const c = theme(th, layer);
+    for (const [fg, bg] of [...filled, ...words]) {
+      const r = ratio(c[fg] ?? '#000000', c[bg] ?? '#000000');
+      worst = Math.min(worst, r);
+      check(!!c[fg] && !!c[bg] && r >= 4.5, `reader --rd-${fg} on --rd-${bg} (${th}${layer ? `, layer ${layer}` : ''}) reads at ${r.toFixed(2)}:1 (needs 4.5)`);
+    }
+  }
+  // The layers' own colours are the colours their marks are drawn in, and Send's white words read on them.
+  const layerInk = readFileSync(new URL('./layers.ts', import.meta.url), 'utf8');
+  const ink = /export const LAYER_INK: Record<LayerKind, string> = \{ o: '(#[0-9a-f]{6})', s: '(#[0-9a-f]{6})' \};/.exec(layerInk);
+  check(!!ink && decls(layerBody('o')).mark === ink[1] && decls(layerBody('s')).mark === ink[2], 'a shared layer\'s marking colour is its marks\' own colour (LAYER_INK)');
+  for (const c of ink ? [ink[1], ink[2]] : []) check(ratio(c, '#ffffff') >= 4.5, `Send's white words on ${c} read at ${ratio(c, '#ffffff').toFixed(2)}:1 (needs 4.5)`);
+  // Chosen and running never look alike: in dark, chosen is cream and running gold.
+  for (const th of ['light', 'dark'] as const) { const c = theme(th, ''); check(c.on !== c.run, `chosen and running are different colours (${th})`); }
+  console.log(`  reader colours: ${new Set(filled.map(p => p.join(' on '))).size} filled pairs and ${words.length} word pairs, light and dark, each layer; worst ${worst.toFixed(2)}:1`);
+  // The mode shows in colour, never in colour alone: the bar says "Marking", and the page wears a frame.
+  check(/\{draw && <span className="dir-part-reader-mode">Marking<\/span>\}/.test(reader) && /data-draw=\{draw \|\| undefined\}/.test(reader)
+    && /\.dir-part-reader\[data-draw\] \.dir-part-reader-head \{ background: var\(--rd-mark\); color: var\(--rd-mark-ink\); \}/.test(css)
+    && /\.dir-part-reader\[data-draw\] \.dir-part-reader-area \{ box-shadow: inset 0 0 0 3px var\(--rd-mark\); \}/.test(css),
+    'marking turns the top bar the marking colour, says "Marking", and frames the page');
+  check(/\{book && <small>\{onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here'\}<\/small>\}/.test(reader),
+    'in a book the title names the piece and part on the page (Newzik keeps it in the middle of the bar)');
+  check(/<X size=\{22\} aria-hidden \/><span>Close<\/span>/.test(reader), 'the way out says Close beside its X');
+  // A library's reader, opened from <body>, wears the shell's own light or dark: its box is a .dir-app that draws nothing.
+  const libBox = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
+  check(/<div className="dir-app" data-dir-theme=\{document\.querySelector\('#root \.dir-app'\)\?\.getAttribute\('data-dir-theme'\) === 'dark' \? 'dark' : undefined\}\s*style=\{\{ display: 'contents',/.test(libBox),
+    'a library\'s reader follows the shell\'s light or dark, in a box that draws nothing');
+  // Every control on the bar has an edge a person can see (3:1): the muted colour, as the page number's.
+  check(/\.dir-part-reader-acts > \.dir-tool-btn:not\(\.dir-part-reader-send, \.dir-part-reader-markbtn\) \{ background: transparent !important; border-color: var\(--rd-muted\) !important;/.test(css)
+    && /\.dir-part-reader-foot > \.dir-part-reader-pageno \{[^}]*box-shadow: inset 0 0 0 2px var\(--rd-muted\);/.test(css), 'the bar\'s buttons and the page number have a visible edge');
+}
+
 // ── The crash screen (shared with the school): personnel builds get Home and
 // a mailto, as ternaries on the existing children so the school folds to
 // what it had ──
@@ -1634,7 +1742,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(callLine(satOff).endsWith('(cancelled)'), 'a cancelled call says so');
   check(/const \{ calls: covers, note: coversNote \} = pageContractCalls\(c, yearEvents, events, today, since\);/.test(app)
     && /<ContractPrintSheet contract=\{c\} calls=\{covers\} callsNote=\{coversNote\} \/>/.test(app)
-    && /covers\.map\(e => <li key=\{e\.id\}>\{callLine\(e\)\}<\/li>\)/.test(app)
+    && /covers\.map\(e => <li key=\{e\.id\}>\{preview \|\| isCancelled\(e\) \? callLine\(e\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{callLine\(e\)\}<\/Link>\}<\/li>\)/.test(app)
     && /`The \$\{covers\.length\} calls on this contract\.`, coversNote\]/.test(app),
     'the contract card and its printed copy list the calls it covers, and say when older ones are not listed');
 
@@ -1691,6 +1799,76 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
   check(/if \(ask\) \{ setKind\('timeOff'\); setPick\(ask\.eventId\); setSent\(null\); \}/.test(reqSrc) && /getElementById\('m-req-note'\)\?\.focus/.test(reqSrc),
     'the form turns to that call and the note box takes focus');
+}
+
+// ── A request opens what it is about (#request-rows; Grant, 2026-12-19:
+// tapping a request did nothing) ──
+{
+  const calls: Pick<CalendarEvent, 'id' | 'status'>[] = [{ id: 'c1', status: 'Scheduled' }, { id: 'c2', status: 'Cancelled' }];
+  const rows = [
+    { piece: { id: 'p1', title: 'Candide' }, parts: [{ path: 'a' }] },
+    { piece: { id: 'p2', title: 'Symphony 5' }, parts: [{ path: 'b' }, { path: 'c' }] },
+    { piece: { id: 'p3', title: 'Adagio' }, parts: [] },
+    { piece: { id: 'p4', title: 'Adagio' }, parts: [{ path: 'd' }] },
+  ];
+  const off = (eventId?: string) => ({ kind: 'timeOff', eventId, label: 'Rehearsal' });
+  const part = (pieceId: string | undefined, label: string) => ({ kind: 'part', pieceId, label });
+  check(JSON.stringify(requestOpens(off('c1'), calls, rows)) === '{"to":"call","eventId":"c1"}', 'time off on a coming call opens that call\'s page');
+  check(requestOpens(off('c2'), calls, rows) === null && requestOpens(off('gone'), calls, rows) === null && requestOpens(off(), calls, rows) === null,
+    'time off on a cancelled call, a call no longer coming, or no call stays plain');
+  check(requestOpens(off('c1'), calls, rows, true) === null, 'the staff Player view never leaves the staff screen for a call\'s page');
+  check(JSON.stringify(requestOpens(part('p1', 'Candide'), calls, rows)) === '{"to":"part","pieceId":"p1"}'
+    && JSON.stringify(requestOpens(part('p1', 'Candide'), calls, rows, true)) === '{"to":"part","pieceId":"p1"}',
+    'a part request on a piece with one part opens that part, in the Player view too');
+  check(requestOpens(part('p2', 'x'), calls, rows)?.to === 'piece' && requestOpens(part('p3', 'Adagio'), calls, rows)?.to === 'piece',
+    'several parts, or none: the piece\'s row in My parts');
+  check(requestOpens(part('gone', 'Candide'), calls, rows) === null, 'a piece no longer on the player\'s calls stays plain, its title notwithstanding');
+  check(requestOpens(part(undefined, 'Candide'), calls, rows)?.to === 'part' && requestOpens(part(undefined, 'Adagio'), calls, rows) === null
+    && requestOpens(part(undefined, 'Nothing'), calls, rows) === null, 'with no piece id, the title matches only when one piece has it');
+  check(pieceRowId('p1') === 'm-piece-p1', 'a piece\'s row in My parts has its own address');
+  const reqSrc = readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8');
+  check(/const to = requestOpens\(r, calls, rows, preview\);/.test(reqSrc)
+    && /to\.to === 'call' \? <Link className="dir-member-req-title dir-member-req-open" to=\{`\/event\/\$\{to\.eventId\}`\}>/.test(reqSrc)
+    && /<button type="button" className="dir-member-req-title dir-member-req-open" disabled=\{busy\} onClick=\{e => onOpen\(to, e\.currentTarget\)\}>/.test(reqSrc)
+    && /<ChevronRight size=\{18\} aria-hidden className="dir-member-req-go" \/>/.test(reqSrc),
+    'each request row asks requestOpens, and its title is a link to the call or a button to the part, with a chevron, the pill beside it');
+  // Withdraw is the row's own button, below the title, never inside it.
+  const head = reqSrc.slice(reqSrc.indexOf('<div className="dir-member-req-head">'), reqSrc.indexOf('{r.note && '));
+  check(head.length > 0 && !head.includes('takeBack') && /\{r\.status === 'pending' && !preview && \(\s*<button className="dir-tool-btn"[^>]*onClick=\{\(\) => void takeBack\(r\)\}>Withdraw<\/button>/.test(reqSrc),
+    'no button inside a button: Withdraw stays below the title line');
+  check(/rows=\{myParts\} onOpen=\{openRequest\} opening=\{opening\} openingWord=\{openingLabel\(progress\)\} partError=\{errorLine\('requests'\)\}/.test(app)
+    && /<div key=\{piece\.id\} id=\{pieceRowId\(piece\.id\)\} className="dir-member-row">/.test(app)
+    && /if \(to\.to === 'part' && row\?\.parts\.length === 1\) \{ void openPart\(row\.parts\[0\], row\.piece\.title, 'requests', el\); return; \}/.test(app)
+    && /showRow\(pieceRowId\(to\.pieceId\)\);/.test(app),
+    'the page opens the one part as My parts does, or scrolls to the piece\'s row, and says why a part did not open under Requests');
+  const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+  check(/\.dir-member-req-open \{[^}]*min-height: 44px;/.test(css) && /\.dir-member-req-open > span:first-child \{ text-decoration: underline;/.test(css),
+    'the title looks tappable (underlined, a chevron) and is 44px tall');
+
+  // A call's time-off chip takes the player to that request's row.
+  const reqs = [
+    { id: 'r1', kind: 'timeOff', eventId: 'a1', status: 'pending' },
+    { id: 'r2', kind: 'timeOff', eventId: 'a2', status: 'approved' },
+    { id: 'r3', kind: 'timeOff', eventId: 'a2', status: 'declined' },
+    { id: 'r4', kind: 'timeOff', eventId: 'a3', status: 'declined' },
+    { id: 'r5', kind: 'timeOff', eventId: 'a4', status: 'pending' },
+    { id: 'r6', kind: 'timeOff', eventId: 'a4', status: 'pending' },
+  ];
+  check(timeOffRequestId('a1', reqs) === 'r1' && timeOffRequestId('a2', reqs) === 'r2' && timeOffRequestId('a2', reqs, ['a2']) === 'r2',
+    '"Asked for time off" goes to the waiting request, "Time off approved" to the approved one, mark or not');
+  check(timeOffRequestId('a1', reqs, ['a1']) === '' && timeOffRequestId('a5', reqs, ['a5']) === '',
+    '"Excused" is the roll\'s mark alone: no request to go to, the chip stays plain');
+  check(timeOffRequestId('a3', reqs) === '' && timeOffRequestId('zz', reqs) === '', 'a declined request, or none, gives no chip to tap');
+  check(timeOffRequestId('a4', reqs) === 'r5', 'two waiting: the newest, the first the page lists');
+  check(requestRowId('r1') === 'm-req-r1' && /<div key=\{r\.id\} id=\{requestRowId\(r\.id\)\} className="dir-member-req-row"/.test(reqSrc),
+    'each request row has its own address');
+  const bit = app.slice(app.indexOf('const timeOffBit = '), app.indexOf('return !preview && offersTimeOff(e, today)'));
+  check(/const req = timeOffRequestId\(e\.id, mine\.requests, view\?\.excused\);/.test(bit)
+    && /return req \? \(\s*<button type="button" className="dir-member-timeoff-open" onClick=\{\(\) => showRow\(requestRowId\(req\)\)\}>\s*\{pill\}<span className="dir-sr"> See your request<\/span><ChevronRight size=\{18\} aria-hidden \/>\s*<\/button>\s*\) : pill;/.test(bit),
+    'the chip is a button (the pill, a chevron) that takes the player to the request, and a plain pill when there is none');
+  check(/<\/a>\s*\{timeOffBit\(e\)\}/.test(app), 'on a coming call the chip sits beside the call\'s link, never inside it');
+  check(/\.dir-member-timeoff-open \{[^}]*min-height: 44px;/.test(css) && /\.dir-member-req-row:focus, \.dir-member-row\[id\^="m-piece-"\]:focus \{ outline: 2px solid/.test(css),
+    'the chip is 44px tall, and the row it lands on is outlined');
 }
 
 // ── The office's posts (#office-posts): for everyone or the player's own

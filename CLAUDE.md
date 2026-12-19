@@ -2040,7 +2040,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   together hidden, no shared-layer listener). Its own limits live in
   `src/shared/readerLimits.ts`, never in `library.ts`, which an orchestra's
   function bundles (esbuild keeps an unused constant). No word of the built
-  reader says "Hub" (the csp check fails one). Its
+  reader says "Hub" (the csp check fails one). Sign-in is the reader's own
+  (`src/reader/ReaderSignIn.tsx`: Google, or an email link; never AuthGate or
+  MemberSignIn): only a proven address has a library, its owner is the
+  account id, and a change of account deletes what the device kept
+  (`readerAccount.ts`, pinned by its self-check). Its
   address, support email and Firebase project are placeholders until Grant
   provisions them. Pinned in `src/reader/readerBuild.selfcheck.ts` and, on the
   built site, `scripts/csp.selfcheck.mjs` (the `reader-build` job in

@@ -378,9 +378,11 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
           ))}
         </div>
       )}
-      {/* Over everything, from <body>. The player sizes the reader's words use, set here for the office's shell. */}
+      {/* Over everything, from <body>. The player sizes the reader's words use, set here for the office's shell; and the
+          shell's own light or dark (#reader-colors), as the office's library sheet takes it, on a box that draws nothing. */}
       {reading && createPortal(
-        <div style={{ '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
+        <div className="dir-app" data-dir-theme={document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark' ? 'dark' : undefined}
+          style={{ display: 'contents', '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
             <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} />
           </Suspense>
