@@ -58,8 +58,9 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
   const list = { fontSize: 'var(--m-15)', lineHeight: 1.6, margin: '0 0 8px', paddingLeft: 20 } as const;
   const head = { fontSize: 'var(--m-15)', fontWeight: 700, margin: '14px 0 4px' } as const;
   const ios = platform === 'ios';
-  // An iPad has Share in Safari's top bar (iPadOS 13+ reports a Mac, so "not an iPhone" is the test).
-  const ipad = ios && !/iPhone|iPod/.test(navigator.userAgent);
+  // An iPad has Share in Safari's top bar. Told by screen size, not the user agent: an iPhone asking for the
+  // desktop site reports a Mac, as an iPad does. Every iPhone's short side is under 500 points.
+  const ipad = ios && Math.min(screen.width, screen.height) >= 600;
 
   return (
     <section aria-labelledby="m-install" style={{ background: 'var(--dir-surface)', border: '1px solid var(--dir-border)', borderRadius: 'var(--dir-radius)', padding: 16, marginBottom: 12, position: 'relative' }}>

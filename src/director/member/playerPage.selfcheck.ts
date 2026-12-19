@@ -1065,7 +1065,7 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
     'ipad-home-share', 'ipad-home-more', 'ipad-home-add', 'ipad-home-confirm', 'ipad-home-icon',
     'android-home-menu', 'android-home-add', 'android-home-install', 'android-home-confirm', 'android-home-place', 'android-home-icon'];
   check(homeIds.every(id => coach.includes(`<StepPicture id="${id}"`))
-    && /const ipad = ios && !\/iPhone\|iPod\/\.test\(navigator\.userAgent\);/.test(coach) && /\{ipad \? \(/.test(coach)
+    && /const ipad = ios && Math\.min\(screen\.width, screen\.height\) >= 600;/.test(coach) && /\{ipad \? \(/.test(coach)
     && (coach.match(/If you see <strong>View More<\/strong>/g) ?? []).length === 2,
   'each Home Screen step on iPhone, iPad and Android shows the org\'s picture of it, the iPad gets its own list, and both say View More');
   const orgsDir = new URL('../../../config/orgs/', import.meta.url);
