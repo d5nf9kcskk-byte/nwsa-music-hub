@@ -6,7 +6,6 @@
 
 .dir-log-scroll {
   overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
   padding: 0 16px 8px;
 }
 
