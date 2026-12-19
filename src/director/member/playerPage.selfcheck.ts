@@ -818,15 +818,15 @@ check(/const keepDelta = |function keepDelta\(list: readonly Stroke\[\], on: Reg
   && /if \(s\.tool !== 'wo'\) \{ drawStroke/.test(reader)
   && /@media \(max-width: 340px\) \{\s*\.dir-part-reader-selacts > button \{ min-width: 38px; \}/.test(css),
   'Select keeps a move on its part of the page; paste lands on the reader page, in black on a shared layer; the custom colour writes once; Escape lets go before it closes; the bar is small while nothing is held');
-check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.still;\s*if \(gesture\.current !== ink \|\| ink\.straight \|\| !at \|\| Math\.hypot\(at\.x - ink\.xy\[0\], at\.y - ink\.xy\[1\]\) \* ink\.pxPerPt < 3 \* MOVED_PX\) return;\s*ink\.straight = true;/.test(reader)
-  && /if \(ink\.shape \|\| ink\.straight\) ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], \.\.\.ink\.xy\.slice\(-2\)\];/.test(reader)
+check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.still;\s*if \(gesture\.current !== ink \|\| ink\.straight \|\| ink\.snap \|\| !at\) return;\s*\/\/[^\n]*\n\s*const got = snapDrawn\(ink\.xy, \(3 \* MOVED_PX\) \/ ink\.pxPerPt\);\s*if \(!got\) return;\s*if \(got\.kind === 'shape'\) \{ ink\.snap = got; ink\.xy = got\.pts\.slice\(\); \}\s*else if \(Math\.hypot\(at\.x - ink\.xy\[0\], at\.y - ink\.xy\[1\]\) \* ink\.pxPerPt < 3 \* MOVED_PX\) return;\s*else \{ ink\.straight = true; ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], at\.x, at\.y\]; \}/.test(reader)
+  && /if \(ink\.snap\) ink\.xy = ink\.snap\.pts\.slice\(\);\s*else if \(ink\.shape \|\| ink\.straight\) ink\.xy = \[ink\.xy\[0\], ink\.xy\[1\], \.\.\.ink\.xy\.slice\(-2\)\];/.test(reader)
   && /const HOLD_MS = 600;/.test(reader)
   && /const sh = makeShape\(g\.shape, colorOn\(g\.on, 'pen'\), g\.xy\[0\], g\.xy\[1\], g\.xy\[2\], g\.xy\[3\], stamp\(\), styles\.pen\.w, styles\.pen\.a\);\s*if \(sh\) keepMark\(g\.on, sh, sh\.t\);/.test(reader)
   && /\{SHAPES\.map\(d => \(\s*<button key=\{d\.id\} type="button" aria-pressed=\{shape === d\.id\} title=\{d\.word\} onClick=\{e => \{\s*setShape\(d\.id\); keepJson\(SHAPE_KEY, d\.id\); setTray\(false\);[\s\S]{0,300}?if \(e\.detail === 0\) e\.currentTarget[\s\S]{0,200}?\?\.focus\(\{ preventScroll: true \}\);\s*\}\}>\s*<ShapeIcon k=\{d\.id\} \/><span>\{d\.word\}<\/span>/.test(reader)
   && /else if \(!ink\.rub && !ink\.put && !ink\.sel && \(tool === 'pen' \|\| tool === 'hi'\)\) holdWatch\(ink\);/.test(reader)
   && /onClick=\{\(\) => \{ if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); closeSheet\(\); \}\}/.test(reader)
   && /if \(!isColor\(c\)\) return; if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); \}\}/.test(reader),
-  'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line; a shape takes the pen\'s colour, width and opacity (on a shared layer, the layer\'s); each shape in the tray is a drawing with its word');
+  'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line, or, drawn as a box, circle, triangle, hairpin, accent or slur, is made that shape clean and stays put (#reader-snap); a shape takes the pen\'s colour, width and opacity (on a shared layer, the layer\'s); each shape in the tray is a drawing with its word');
 check(/for \(let i = 2; i < g\.xy\.length; i \+= 2\) far = Math\.max\(far, Math\.hypot\(g\.xy\[i\] - g\.xy\[0\], g\.xy\[i \+ 1\] - g\.xy\[1\]\)\);\s*const tap = far < MOVED_PX \/ g\.pxPerPt;\s*const words = tool === 'tx' && tap \? strokesOn\(ref\)\.filter\(h => h\.s\.tool === 'tx' && hitsStroke\(h\.s, g\.xy\[0\], g\.xy\[1\], \(g\.touch \? ERASER_PX \/ 2 : 1\) \/ g\.pxPerPt\)\)\.pop\(\) : undefined;\s*if \(words\) \{ editText\(g\.on, words\); return; \}/.test(reader)
   && /const now = makeText\(window\.prompt\('Change these words', was\) \?\? '', 'k', 0, 0, 0\)\?\.s;\s*if \(!now \|\| now === was\) return;\s*send\(on\.ref, h\.spill, \{ \[h\.id\]: \{ s: now \} \}\);\s*remember\(\[\{ path: on\.ref\.path, page: on\.ref\.page, spill: h\.spill, patch: \{ \[h\.id\]: \{ s: was \} \}, redo: \{ \[h\.id\]: \{ s: now \} \} \}\]\);/.test(reader),
   'with Text in hand a tap on typed words changes them: only the words, one Undo; blank or unchanged changes nothing');
@@ -844,6 +844,28 @@ check(/const UNDO_STEPS = 1000;/.test(reader)
   && /\{ const back = eraseUndo\(ink\); if \(back\.length\) remember\(back\); \}/.test(reader)
   && /<Opt Icon=\{Scissors\} word="Part of a line" on=\{eraseMode === 'part'\}/.test(reader),
   'the precise eraser takes only the part of a line it rubs (the rest kept as new marks, the way between samples rubbed too), anything else whole; one write a page doc a pointer event, a new spill doc stamped with the copy, room counted with what is gathered; a piece it cuts again is deleted, a cut that changes nothing is skipped; ONE Undo brings the lines back and takes the pieces away; Undo reaches 1,000 steps');
+check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) : null;\s*if \(centre\) showLoupe\(centre\);\s*else if \(loupeRef\.current\) loupeRef\.current\.hidden = true;/.test(reader)
+  && /return \[r\.left \+ \(x0 \+ \(\(x - \(on\.ox \?\? 0\)\) \/ on\.size\.width\) \* cw\) \* r\.width, r\.top \+ \(\(y - \(on\.oy \?\? 0\)\) \/ on\.size\.height\) \* r\.height\];/.test(reader)
+  && /if \('filter' in ctx\) ctx\.filter = look\.filter \|\| 'none';/.test(reader)
+  && /if \(ink\.put && ev\.pointerType !== 'mouse'\) ink\.at = \[ev\.clientX, ev\.clientY\];/.test(reader)
+  && /if \(e\.pointerType !== 'mouse'\) g\.at = \[e\.clientX, e\.clientY\];/.test(reader)
+  && /const clearLive = \(\) => \{ wiped\(liveRef\.current\); if \(loupeRef\.current\) loupeRef\.current\.hidden = true;/.test(reader)
+  && /ctx\.globalCompositeOperation = look\.mixBlendMode === 'multiply' \? 'multiply' : 'source-over';/.test(reader)
+  && /\{marks && <canvas ref=\{loupeRef\} className="dir-part-reader-loupe" width=\{0\} height=\{0\} hidden aria-hidden \/>\}/.test(reader),
+  'a finger or a Pencil putting a stamp down sees the page under it, larger, above the fingertip and centred where the stamp lands (never a mouse, never in concert mode; More contrast shown), drawn from the reader\'s own canvases as shown, gone when the stamp lands');
+check(/const lineNow = selNow\?\.list\.length === 1 && \(selNow\.list\[0\]\.s\.tool === 'pen' \|\| selNow\.list\[0\]\.s\.tool === 'hi'\) && !selNow\.list\[0\]\.s\.f\s*\? \(xy => \(xy\.length === 4 && Math\.hypot\(xy\[2\] - xy\[0\], xy\[3\] - xy\[1\]\) \* pxOn\(selNow\.on\) >= END_GAP_PX \? xy : null\)\)\(decodePts\(selNow\.list\[0\]\.s\.pts\)\) : null;/.test(reader)
+  && /\{<span className=\{lineNow && \(lineNow\[2\] - lineNow\[0\]\) \* \(lineNow\[3\] - lineNow\[1\]\) > 0 \? 'dir-part-reader-handle dir-part-reader-handle-tr' : 'dir-part-reader-handle'\} onPointerDown=\{e => pickDown\(e, selNow\)\}/.test(reader)
+  && /ending\.current = \{ id: e\.pointerId, end, key: heldKeyOf\(p\), x, y, dx: x - pt\.x, dy: y - pt\.y, sx: e\.clientX, sy: e\.clientY, moved: false \};/.test(reader)
+  && /const x = Math\.min\(Math\.max\(pt\.x \+ r\.dx, ox\), ox \+ width\), y = Math\.min\(Math\.max\(pt\.y \+ r\.dy, oy \+ p\.on\.y0 \* height\), oy \+ p\.on\.y1 \* height\);/.test(reader)
+  && /if \(e\.type === 'pointerup' && r\.moved && r\.key === heldKeyOf\(p\)\) change\(p, s => lineEnd\(s, r\.end, r\.x, r\.y\), true\);/.test(reader)
+  && /if \(ending\.current && \(ending\.current\.key !== heldShown \|\| !lineShown\)\) \{ ending\.current = null; setEndAt\(null\); \}/.test(reader)
+  && /\}, \[heldShown, draw, tool, lineShown\]\);/.test(reader)
+  && /const pxOn = \(on: Region\) => \(drawnSize \? \(fitScale\(drawnSize, box, wide\) \* zoom \* drawnSize\.width \* \(\(on\.x1 \?\? 1\) - \(on\.x0 \?\? 0\)\)\) \/ on\.size\.width : 0\);/.test(reader)
+  && /if \(!r\.moved\) \{\s*if \(Math\.hypot\(e\.clientX - r\.sx, e\.clientY - r\.sy\) < MOVED_PX\) return;\s*r\.moved = true;\s*liftedMany\.current = new Set\(p\.list\.map\(h => h\.id\)\);\s*paintInk\(\);\s*\}/.test(reader)
+  && /sx: e\.clientX, sy: e\.clientY, moved: false \};\s*\};\s*const pickMove/.test(reader)
+  && /if \(!r\.moved\) \{\s*if \(Math\.hypot\(e\.clientX - r\.sx, e\.clientY - r\.sy\) < MOVED_PX\) return;\s*liftedMany\.current = new Set\(p\.list\.map\(h => h\.id\)\);\s*paintInk\(\);\s*\}\s*const \{ width, height \}/.test(reader)
+  && /onPointerDown=\{e => endDown\(e, selNow, 0\)\}[^\n]*\n\s*<span className="dir-part-reader-handle dir-part-reader-end" aria-hidden style=\{endStyle\(1\)\}\s*onPointerDown=\{e => endDown\(e, selNow, 1\)\}/.test(reader),
+  'a held straight line (two points) long enough on screen shows a handle on each end, its size handle at a corner no end is at: drag an end and the other stays, one Undo; the end keeps its distance from the pointer and stays on the page; a tap or a jitter on an end or the size handle moves nothing and leaves the marks drawn; a drag ends if the marks held change or the end handles go; a dot or short dash keeps the box alone; the length on screen is the spread\'s own scale');
 check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>> = \{ p: 'pen', h: 'hi', e: 'erase', s: 'st', t: 'tx', l: 'sh', w: 'wo', v: 'sel' \};/.test(reader)
   && /if \(draw && WRITES && marks && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.repeat && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select, \[contenteditable\]'\)\)\) \{\s*(\/\/[^\n]*\n\s*)+const t = KEY_TOOL\[\/\^\[a-z\]\$\/i\.test\(e\.key\) \? e\.key\.toLowerCase\(\) : \/\^\\p\{L\}\$\/u\.test\(e\.key\) && !\/\\p\{Script=Latin\}\/u\.test\(e\.key\) && e\.code\.startsWith\('Key'\) \? e\.code\.slice\(3\)\.toLowerCase\(\) : ''\];/.test(reader)
   && reader.indexOf('const t = KEY_TOOL[') > reader.indexOf('if (concert) {\n      // Every key a pedal sends turns')
@@ -896,7 +918,7 @@ check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.poi
   && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader) && /t = e\.currentTarget\.closest\('\.dir-part-reader-tray'\)\?\.getBoundingClientRect\(\);/.test(reader)
   && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader),
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
-check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,300}?return;\s*\}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,1200}: tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*if \(s\) keepMark\(g\.on, s, now\);\s*return;\s*\}/.test(reader)
+check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,300}?return;\s*\}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,1200}: tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*\/\/[^\n]*\n\s*if \(s\) keepMark\(g\.on, g\.snap\?\.k \? \{ \.\.\.s, k: 1 \} : s, now\);\s*return;\s*\}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); choose\(\{ id: d\.id, spill: d\.spill, on: g\.on, s: d\.s, at: page \}\); return; \}/.test(reader)
   && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
@@ -905,7 +927,7 @@ check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*win
 // and the kept stroke are one width, one colour and one opacity.
 // A mark on a shared layer is kept in black (the layer draws its own colour), so an older build and the batch print read it.
 check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : styles\[t\]\.c\);/.test(reader), 'a shared layer\'s mark is kept in black');
-check(/drawStroke\(ctx, inkOf\(tool\), g\.xy, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
+check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.xy, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
   && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
   && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh', c\?: Color\) => \{ setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel'\) setHeld\(null\); \};/.test(reader)
@@ -1198,7 +1220,7 @@ check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\)/.t
   && /\.dir-part-reader-page > \.dir-part-reader-wo \{[^}]*pointer-events: none;[^}]*\}/.test(css) && !/\.dir-part-reader-wo \{[^}]*mix-blend-mode/.test(css)
   && reader.indexOf('<canvas ref={woRef}') < reader.indexOf('<canvas ref={inkRef}'),
   'white-out is on its own canvas under all ink, everyone\'s, and is not multiplied over the page');
-check(/else if \(tool === 'wo'\) \{ if \(woRef\.current\) \{ woLive\.current = true;/.test(reader) && /const clearLive = \(\) => \{ wiped\(liveRef\.current\); if \(woLive\.current\) paintInk\(\); \};/.test(reader),
+check(/else if \(tool === 'wo'\) \{ if \(woRef\.current\) \{ woLive\.current = true;/.test(reader) && /const clearLive = \(\) => \{ wiped\(liveRef\.current\);[^\n]*? if \(woLive\.current\) paintInk\(\); \};/.test(reader),
   'white-out shows as it is drawn, and a dropped stroke of it comes off again');
 check(/tool === 'tx' \? makeText\(window\.prompt\('Text to put here'\) \?\? '', colorOn\(g\.on, 'tx'\), g\.xy\[0\], g\.xy\[1\], now, styles\.tx\.w, styles\.tx\.a\)/.test(reader),
   'text goes where the pointer went down');

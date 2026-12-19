@@ -9,7 +9,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   placeStroke, cutLine, cutsPart, pointerRole, handTurns, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
@@ -92,6 +92,9 @@ const MAX_CANVAS_EDGE = 4096;
 const SWIPE_PX = 50;
 /** A finger that moves this far is a drag or a swipe, not a tap. */
 const MOVED_PX = 10;
+/** How long a held line is on screen before each end gets a handle of its own (#reader-line-ends): two 30px handles
+ *  with room to take the box between them. */
+const END_GAP_PX = 64;
 const MAX_ZOOM = 3;
 const ZOOM_STEP = 1.5;
 const DOUBLE_TAP_MS = 300;
@@ -108,6 +111,11 @@ const SHORT_AREA = 400;
 const ERASER_PX = 10;
 /** How far Undo reaches back while a part is open (#reader-eraser: Newzik's is unlimited); steps are small patches. */
 const UNDO_STEPS = 1000;
+/** The magnifier while putting a stamp down (#reader-loupe): its size on the screen, how much it enlarges, and how far
+ *  above the fingertip it sits. */
+const LOUPE_PX = 132;
+const LOUPE_ZOOM = 2.5;
+const LOUPE_GAP = 44;
 /** The eraser takes whole marks, or only the part of a line it rubs (#reader-eraser), kept on this device. */
 type EraseMode = 'whole' | 'part';
 const ERASE_KEY = 'hub.partReader.erase';
@@ -142,6 +150,8 @@ type Gesture =
       /** The precise eraser (#reader-eraser): where it was last (to rub the way between), the pieces of lines it left
        *  (kept until rubbed again), and every mark it took this stroke. */
       last?: readonly [number, number]; made?: Map<string, { s: Stroke; spill: Spill }>; gone?: Set<string>;
+      /** Where a finger or a Pencil putting a stamp down is on the screen, for the magnifier (#reader-loupe); never a mouse. */
+      at?: readonly [number, number];
       /** A stamp is being put down (#reader-stamps): a new one, or `grab`, one already on the page being moved (held `dx`,`dy` from its centre). */
       put?: { grab?: { id: string; spill: Spill; s: Stroke; dx: number; dy: number } };
       /** The Select tool (#reader-select): drawing a lasso round marks, or (`move`) dragging the marks it holds. */
@@ -149,7 +159,9 @@ type Gesture =
       /** A shape being dragged out (#reader-shapes): `xy` is where it began and where the pointer is. */
       shape?: ShapeKind;
       /** Hold still to straighten (#reader-shapes): where the pointer last came to rest, and whether the line is now straight. */
-      still?: { x: number; y: number }; straight?: boolean };
+      still?: { x: number; y: number }; straight?: boolean;
+      /** Held still and made a clean shape (#reader-snap): its points, which stay put until the pointer lifts. */
+      snap?: Extract<Snapped, { kind: 'shape' }> };
 type Ink = Extract<Gesture, { kind: 'ink' }>;
 /** A stamp on the page, chosen (#reader-stamp-tray): which, in which doc, where it was drawn, and on which reader page. */
 type Chosen = { id: string; spill: Spill; on: Under; s: Stroke; at: number };
@@ -330,7 +342,7 @@ const turnedRound = (step: UndoStep): UndoStep => step.map(w => (w.redo ? { ...w
  *  The three reached for most come first (#reader-groups): pen, highlighter, eraser. */
 const TOOLS: [Tool | 'erase' | 'sh', string, typeof Pencil, string][] = [['pen', 'Pen', Pencil, 'Pen'], ['hi', 'Highlighter', Highlighter, 'Highlight'], ['erase', 'Eraser', Eraser, 'Erase'],
   ['st', 'Stamps', StampIcon, 'Stamps'], ['tx', 'Text: tap the page, then type; tap your words to change them', Type, 'Text'],
-  ['sh', 'Shapes: lines, arrows, hairpins, slurs, boxes and circles, in the pen\'s colour', ShapesIcon, 'Shapes'],
+  ['sh', 'Shapes: lines, arrows, hairpins, slurs, boxes, circles, staves and tuplet brackets, in the pen\'s colour', ShapesIcon, 'Shapes'],
   ['wo', 'White-out: covers what is printed, under your marks', PaintRoller, 'White-out']];
 /** The shape picked last, kept on this device. */
 const SHAPE_KEY = 'hub.partReader.shape';
@@ -338,7 +350,7 @@ const SHAPE_KEY = 'hub.partReader.shape';
 const HOLD_MS = 600;
 /** A shape as its button shows it: the same points as on the page, in the button's own colour (light or dark at once). */
 const ShapeIcon = memo(function ShapeIcon({ k }: { k: ShapeKind }) {
-  const [x0, y0, x1, y1] = k === 'line' || k === 'arrow' ? [12, 52, 84, 12] : k === 'cresc' || k === 'dim' ? [10, 32, 86, 32] : k === 'slur' ? [10, 46, 86, 46] : [16, 10, 80, 54];
+  const [x0, y0, x1, y1] = k === 'line' || k === 'arrow' ? [12, 52, 84, 12] : k === 'cresc' || k === 'dim' ? [10, 32, 86, 32] : k === 'tuplet' ? [10, 24, 86, 24] : k === 'slur' ? [10, 46, 86, 46] : [16, 10, 80, 54];
   const s = makeShape(k, 'k', x0, y0, x1, y1, 0, 4), xy = s ? decodePts(s.pts) : [];
   const points = Array.from({ length: xy.length / 2 }, (_, i) => `${xy[2 * i]},${xy[2 * i + 1]}`).join(' ');
   return (
@@ -569,7 +581,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [pickA, setPickA] = useState<number | null>(null);
   /** Which of the Select bar's panels is open: its colours, or its opacity. */
   const [selPanel, setSelPanel] = useState<'color' | 'fade' | null>(null);
-  const scaling = useRef<{ id: number; d0: number; cx: number; cy: number; k: number; key: string } | null>(null);
+  const scaling = useRef<{ id: number; d0: number; cx: number; cy: number; k: number; key: string; sx: number; sy: number; moved: boolean } | null>(null);
+  /** A held line's end being dragged (#reader-line-ends), and where it is now, for its handle. */
+  const ending = useRef<{ id: number; end: 0 | 1; key: string; x: number; y: number; dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
+  const [endAt, setEndAt] = useState<{ end: 0 | 1; x: number; y: number } | null>(null);
   /** Something has been copied: Paste is offered (the copy itself is `clip`, in memory). */
   const [hasClip, setHasClip] = useState(() => clip !== null);
   /** The picked marks being dragged or scaled: left out of the kept ink while they are drawn in hand. */
@@ -592,6 +607,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [older, setOlder] = useState<PageRef[]>([]);
   const inkRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
+  /** The magnifier while a stamp is being put down or moved by a finger or a Pencil (#reader-loupe). */
+  const loupeRef = useRef<HTMLCanvasElement>(null);
   /** White-out (#reader-tools): its own canvas under the ink, not multiplied over the page, so it covers what is printed. */
   const woRef = useRef<HTMLCanvasElement>(null);
   /** White-out being drawn is on that canvas already (white would not show on the multiplied one). */
@@ -700,6 +717,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The page's size at scale 1 once drawn, the zoom shown this moment
    *  (ahead of `zoom` during a pinch), and where a turn lands. */
   const pageSize = useRef<Size | null>(null);
+  /** The page (or spread) as last drawn, for what the screen needs to know of its size (a held line's handles). */
+  const [drawnSize, setDrawnSize] = useState<Size | null>(null);
   const live = useRef(1);
   const landAt = useRef<'top' | 'bottom' | null>(null);
   const pointers = useRef(new Map<number, Pt>());
@@ -1291,6 +1310,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const right = whole2 ? { width: cut2?.width ?? whole2.width, height: cut2?.height ?? whole2.height } : null;
         const full = spread ? { width: size.width + (right ? (right.width * size.height) / right.height : size.width), height: size.height } : size;
         pageSize.current = full;
+        setDrawnSize(was => (was && was.width === full.width && was.height === full.height ? was : full));
         const scale = fitScale(full, box, wide) * zoom;
         const px = Math.min(scale * (window.devicePixelRatio || 1), MAX_CANVAS_EDGE / Math.max(full.width, full.height));
         const vp = p.getViewport({ scale: px, offsetX: -(cut?.x ?? 0) * px, offsetY: -(cut?.y ?? 0) * px });
@@ -1421,6 +1441,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const x0 = g.x0 ?? 0, cw = (g.x1 ?? 1) - x0;
     return { g, x: (g.ox ?? 0) + Math.min(Math.max((fx - x0) / cw, 0), 1) * g.size.width, y: (g.oy ?? 0) + Math.min(Math.max(fy, g.y0), g.y1) * g.size.height, pxPerPt: (r.width * cw) / g.size.width };
   };
+  /** A point on a part of the page, in PDF points, back on the screen (onPage the other way). */
+  const toScreen = (on: Region, x: number, y: number): [number, number] | null => {
+    const r = canvasRef.current?.getBoundingClientRect();
+    if (!r?.width || !r.height) return null;
+    const x0 = on.x0 ?? 0, cw = (on.x1 ?? 1) - x0;
+    return [r.left + (x0 + ((x - (on.ox ?? 0)) / on.size.width) * cw) * r.width, r.top + ((y - (on.oy ?? 0)) / on.size.height) * r.height];
+  };
   /** The stroke being drawn, on its own canvas: only it is drawn again as it grows. */
   /** Where the stamp in a gesture sits now: under the pointer, less where it was taken hold of. */
   /** ...held to the part of the page it is on: a stamp taken by its edge cannot be left off the page, or under the other half of a half turn. */
@@ -1444,13 +1471,57 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (sh) inRegion(c, g.on, ctx => drawStroke(ctx, sh, decodePts(sh.pts), g.on.ink));
       return;
     }
-    if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, was ?? inkOf('st'), putAt(g), g.on.ink));
+    if (g.put) {
+      const at = putAt(g);
+      inRegion(c, g.on, ctx => drawStroke(ctx, was ?? inkOf('st'), at, g.on.ink));
+      // The glass is centred where the stamp lands (the fingertip, less the hold on a stamp moved, held to the page).
+      const centre = g.at && !concert ? toScreen(g.on, at[0], at[1]) : null;
+      if (centre) showLoupe(centre);
+      else if (loupeRef.current) loupeRef.current.hidden = true;
+    }
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
     else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
-    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, inkOf(tool), g.xy, g.on.ink));
+    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, g.snap?.k ? { ...inkOf(tool), k: 1 } : inkOf(tool), g.xy, g.on.ink));
   };
   /** The stroke in hand is gone from the screen (kept, or dropped). */
-  const clearLive = () => { wiped(liveRef.current); if (woLive.current) paintInk(); };
+  const clearLive = () => { wiped(liveRef.current); if (loupeRef.current) loupeRef.current.hidden = true; if (woLive.current) paintInk(); };
+  /** The magnifier (#reader-loupe, Newzik's magnifying glass while placing): a circle above the fingertip showing the page
+   *  under it at LOUPE_ZOOM, the stamp in hand included, with a ring where it will land. Drawn from the reader's own
+   *  canvases (the page, white-out, the marks, the stamp in hand), each as the screen shows it (the marks multiplied). */
+  const showLoupe = ([x, y]: readonly [number, number]) => {
+    const l = loupeRef.current, ctx = l?.getContext('2d');
+    if (!l || !ctx || !panel.current) return;
+    const dpr = window.devicePixelRatio || 1, size = Math.round(LOUPE_PX * dpr), span = LOUPE_PX / LOUPE_ZOOM;
+    if (l.width !== size) { l.width = size; l.height = size; }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    for (const c of panel.current.querySelectorAll<HTMLCanvasElement>('.dir-part-reader-page > canvas')) {
+      const b = c.getBoundingClientRect();
+      if (!b.width || !b.height || !c.width || !c.height) continue;
+      // The part of the screen to show, cut to the canvas (Safari draws nothing for a source outside it).
+      const x0 = Math.max(x - span / 2, b.left), y0 = Math.max(y - span / 2, b.top), x1 = Math.min(x + span / 2, b.right), y1 = Math.min(y + span / 2, b.bottom);
+      if (x1 <= x0 || y1 <= y0) continue;
+      const sx = c.width / b.width, sy = c.height / b.height, k = size / span;
+      const look = getComputedStyle(c);
+      ctx.globalCompositeOperation = look.mixBlendMode === 'multiply' ? 'multiply' : 'source-over';
+      // More contrast is a CSS filter on the page, which drawImage does not copy (Safari before 18 has no ctx.filter).
+      if ('filter' in ctx) ctx.filter = look.filter || 'none';
+      ctx.drawImage(c, (x0 - b.left) * sx, (y0 - b.top) * sy, (x1 - x0) * sx, (y1 - y0) * sy, (x0 - (x - span / 2)) * k, (y0 - (y - span / 2)) * k, (x1 - x0) * k, (y1 - y0) * k);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    if ('filter' in ctx) ctx.filter = 'none';
+    ctx.strokeStyle = '#1d4ed8';
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, 5 * dpr, 0, Math.PI * 2);
+    ctx.stroke();
+    // Above the fingertip, clear of it; below it near the top of the screen; never off the side.
+    const top = y - LOUPE_PX - LOUPE_GAP;
+    l.style.left = `${Math.min(Math.max(x - LOUPE_PX / 2, 8), window.innerWidth - LOUPE_PX - 8)}px`;
+    l.style.top = `${top >= 8 ? top : y + LOUPE_GAP}px`;
+    l.hidden = false;
+  };
   /** A stamp that was being moved is let go without a move: it shows where it was. */
   const dropLift = (g: Gesture | null) => {
     if (g?.kind === 'ink' && g.sel?.move) { liftedMany.current = new Set(); paintInk(); return; }
@@ -1576,6 +1647,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const hit = strokesOn(ref).reverse().find(h => h.s.tool === 'st' && hitsStroke(h.s, p.x, p.y, e.pointerType === 'touch' ? ERASER_PX / p.pxPerPt : 0));
       const c = hit && decodePts(hit.s.pts);
       g.put = hit && c ? { grab: { ...hit, dx: p.x - c[0], dy: p.y - c[1] } } : {};
+      if (e.pointerType !== 'mouse') g.at = [e.clientX, e.clientY];
       if (hit) { lifted.current = hit.id; paintInk(); }
     }
     paintLive(g);
@@ -1711,14 +1783,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!pt || !b) return;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-    scaling.current = { id: e.pointerId, d0: Math.max(4, Math.hypot(pt.x - cx, pt.y - cy)), cx, cy, k: 1, key: heldKeyOf(p) };
-    liftedMany.current = new Set(p.list.map(h => h.id));
-    paintInk();
+    // The marks leave the ink only once the drag is real (past MOVED_PX): a tap or a jitter leaves them as they are.
+    scaling.current = { id: e.pointerId, d0: Math.max(4, Math.hypot(pt.x - cx, pt.y - cy)), cx, cy, k: 1, key: heldKeyOf(p), sx: e.clientX, sy: e.clientY, moved: false };
   };
   const pickMove = (e: ReactPointerEvent, p: Picked) => {
     const r = scaling.current, pt = onPage(e, p.on);
     if (!r || r.id !== e.pointerId || !pt) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
+    if (!r.moved) {
+      if (Math.hypot(e.clientX - r.sx, e.clientY - r.sy) < MOVED_PX) return;
+      r.moved = true;
+      liftedMany.current = new Set(p.list.map(h => h.id));
+      paintInk();
+    }
     const k = Math.min(Math.max(Math.hypot(pt.x - r.cx, pt.y - r.cy) / r.d0, 0.2), 5);
     r.k = k;
     setPickK(k);
@@ -1735,6 +1812,46 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setPickK(null);
     // The scale the drag reached (never the last render's), and only for the marks it began on.
     if (e.type === 'pointerup' && r.key === heldKeyOf(p) && Math.abs(r.k - 1) > 0.01) change(p, s => moved(s, 0, 0, r.k, r.cx, r.cy), true);
+    else paintInk();
+  };
+  // ── A held line's ends (#reader-line-ends, Newzik's handles on a straight line): drag either; the other stays put ──
+  const endDown = (e: ReactPointerEvent, p: Picked, end: 0 | 1) => {
+    if (e.pointerType === 'touch' && (pencil || e.timeStamp - lastPen.current < PALM_MS)) return;
+    e.stopPropagation();
+    if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
+    const pt = onPage(e, p.on), xy = decodePts(p.list[0].s.pts), x = xy[2 * end], y = xy[2 * end + 1];
+    if (!pt || x === undefined || y === undefined) return;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+    // The end keeps its distance from where it was taken hold of (the stamp's rule), so a drag never jumps it to the finger.
+    ending.current = { id: e.pointerId, end, key: heldKeyOf(p), x, y, dx: x - pt.x, dy: y - pt.y, sx: e.clientX, sy: e.clientY, moved: false };
+  };
+  const endMove = (e: ReactPointerEvent, p: Picked) => {
+    const r = ending.current, pt = onPage(e, p.on);
+    if (!r || r.id !== e.pointerId || !pt) return;
+    if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
+    // A tap, a Pencil's pressure or a fingertip's jitter is not a drag; the line leaves the ink only once it is one.
+    if (!r.moved) {
+      if (Math.hypot(e.clientX - r.sx, e.clientY - r.sy) < MOVED_PX) return;
+      liftedMany.current = new Set(p.list.map(h => h.id));
+      paintInk();
+    }
+    const { width, height } = p.on.size, ox = p.on.ox ?? 0, oy = p.on.oy ?? 0;
+    const x = Math.min(Math.max(pt.x + r.dx, ox), ox + width), y = Math.min(Math.max(pt.y + r.dy, oy + p.on.y0 * height), oy + p.on.y1 * height);
+    Object.assign(r, { x, y, moved: true });
+    setEndAt({ end: r.end, x, y });
+    const h = p.list[0], cv = wiped(liveRef.current);
+    if (cv) inRegion(cv, p.on, ctx => heldMark(ctx, h.s, lineEnd(h.s, r.end, x, y), pt.pxPerPt, p.on.ink));
+  };
+  const endUp = (e: ReactPointerEvent, p: Picked) => {
+    const r = ending.current;
+    if (!r || r.id !== e.pointerId) return;
+    ending.current = null;
+    if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
+    liftedMany.current = new Set();
+    wiped(liveRef.current);
+    setEndAt(null);
+    // Where the drag reached, for the line it began on; a tap moves nothing.
+    if (e.type === 'pointerup' && r.moved && r.key === heldKeyOf(p)) change(p, s => lineEnd(s, r.end, r.x, r.y), true);
     else paintInk();
   };
   // The keyboard: after the Select tool's actions, which it reaches.
@@ -1881,7 +1998,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // ponytail: window.prompt, one line; an editor on the page itself if players want to see the words land as they type.
       const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', colorOn(g.on, 'tx'), g.xy[0], g.xy[1], now, styles.tx.w, styles.tx.a)
         : tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' ? makeStroke(tool, colorOn(g.on, tool), g.xy, now, styles[tool].w, styles[tool].a) : null;
-      if (s) keepMark(g.on, s, now);
+      // A line made a clean shape keeps its corners (`k`), as Shapes' do.
+      if (s) keepMark(g.on, g.snap?.k ? { ...s, k: 1 } : s, now);
       return;
     }
     const [x, y] = putAt(g);
@@ -1997,9 +2115,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     window.clearTimeout(holdTimer.current);
     holdTimer.current = window.setTimeout(() => {
       const at = ink.still;
-      if (gesture.current !== ink || ink.straight || !at || Math.hypot(at.x - ink.xy[0], at.y - ink.xy[1]) * ink.pxPerPt < 3 * MOVED_PX) return;
-      ink.straight = true;
-      ink.xy = [ink.xy[0], ink.xy[1], at.x, at.y];
+      if (gesture.current !== ink || ink.straight || ink.snap || !at) return;
+      // A drawn box, circle, triangle, hairpin, accent or slur is made clean (#reader-snap); anything else straightens.
+      const got = snapDrawn(ink.xy, (3 * MOVED_PX) / ink.pxPerPt);
+      if (!got) return;
+      if (got.kind === 'shape') { ink.snap = got; ink.xy = got.pts.slice(); }
+      else if (Math.hypot(at.x - ink.xy[0], at.y - ink.xy[1]) * ink.pxPerPt < 3 * MOVED_PX) return;
+      else { ink.straight = true; ink.xy = [ink.xy[0], ink.xy[1], at.x, at.y]; }
       paintLive(ink);
     }, HOLD_MS);
   };
@@ -2019,11 +2141,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const p = onPage(ev, ink.on);
         if (!p) continue;
         ink.xy.push(p.x, p.y);
+        if (ink.put && ev.pointerType !== 'mouse') ink.at = [ev.clientX, ev.clientY];
         if (ink.rub) eraseAt(ink, p.x, p.y, rubbed);
       }
       if (rubbed.size) flushRub(ink, rubbed);
-      // A shape, and a line already straightened, keep only where they began and where the pointer is.
-      if (ink.shape || ink.straight) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
+      // A line made a clean shape stays as it is; a shape, and a line already straightened, keep only where they began and
+      // where the pointer is.
+      if (ink.snap) ink.xy = ink.snap.pts.slice();
+      else if (ink.shape || ink.straight) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
       // Hold to straighten is the pen's and the highlighter's: not white-out (it is laid as it goes), text or stamps.
       else if (!ink.rub && !ink.put && !ink.sel && (tool === 'pen' || tool === 'hi')) holdWatch(ink);
       paintLive(ink);
@@ -2200,17 +2325,31 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return { x0: cx + (selBox.x0 - cx) * pickK, y0: cy + (selBox.y0 - cy) * pickK, x1: cx + (selBox.x1 - cx) * pickK, y1: cy + (selBox.y1 - cy) * pickK };
   })(), 4) : null;
   const selAlpha = selNow ? alphaOf(selNow.list[0].s) : 1;
+  /** Screen pixels to a PDF point on a part of the page, as drawn: the spread's own scale, shared by its two pages. */
+  const pxOn = (on: Region) => (drawnSize ? (fitScale(drawnSize, box, wide) * zoom * drawnSize.width * ((on.x1 ?? 1) - (on.x0 ?? 0))) / on.size.width : 0);
+  // A held mark that is one straight line (a Line shape, or a pen or highlighter line held still to straighten) and long
+  // enough on screen for a handle at each end with room between: its ends. A dot or a short dash keeps the box alone.
+  const lineNow = selNow?.list.length === 1 && (selNow.list[0].s.tool === 'pen' || selNow.list[0].s.tool === 'hi') && !selNow.list[0].s.f
+    ? (xy => (xy.length === 4 && Math.hypot(xy[2] - xy[0], xy[3] - xy[1]) * pxOn(selNow.on) >= END_GAP_PX ? xy : null))(decodePts(selNow.list[0].s.pts)) : null;
+  /** Where a held line's end handle sits on the page: the end, or where it is being dragged. */
+  const endStyle = (end: 0 | 1) => {
+    if (!selNow || !lineNow) return undefined;
+    const [x, y] = endAt?.end === end ? [endAt.x, endAt.y] : [lineNow[2 * end], lineNow[2 * end + 1]], at = boxFrac(selNow.on, { x0: x, y0: y, x1: x, y1: y }, 0);
+    return { left: `${at.l * 100}%`, top: `${at.t * 100}%` };
+  };
   // The Select handle gone, or the marks held changed, while a drag or scale is under way (Undo, a turn, Done, a tool
   // change, concert mode, another device): it ends, and the marks go back on the ink. A lift then finds nothing to keep.
-  const heldShown = heldKeyOf(selNow);
+  const heldShown = heldKeyOf(selNow), lineShown = !!lineNow;
   useEffect(() => {
     const r = scaling.current;
     if (r && r.key !== heldShown) { scaling.current = null; setPickK(null); }
-    if (!liftedMany.current.size || (gesture.current?.kind === 'ink' && gesture.current.sel?.move) || scaling.current) return;
+    // ...and a line's end handles gone mid-drag (a zoom, a turned device, the line shortened elsewhere) end its drag.
+    if (ending.current && (ending.current.key !== heldShown || !lineShown)) { ending.current = null; setEndAt(null); }
+    if (!liftedMany.current.size || (gesture.current?.kind === 'ink' && gesture.current.sel?.move) || scaling.current || ending.current) return;
     liftedMany.current = new Set();
     wiped(liveRef.current);
     onInk();
-  }, [heldShown, draw, tool]);
+  }, [heldShown, draw, tool, lineShown]);
   const chosenBoxNow = sel ? chosenBox(sel, chosenW ?? sel.s.w) : null;
   const style = styles[inHand];
   /** The panel on screen: Color only while marking, the foot's groups only while reading, Bookmarks only on a part. A
@@ -2236,6 +2375,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         setSheet(null); setTray(false);
         if (changes) closeChanges(); else if (toolBox) closeTool(); else opener?.focus({ preventScroll: true });
       }}>
+      {marks && <canvas ref={loupeRef} className="dir-part-reader-loupe" width={0} height={0} hidden aria-hidden />}
       <header className="dir-part-reader-head" data-concert={concert || undefined} style={{ display: 'flex', alignItems: 'center', gap: '4px 8px', padding: '2px 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
         {/* data-autofocus: the reader opens hidden under its melt, where the
             focus below cannot land; the dissolve focuses this once it shows. */}
@@ -2398,9 +2538,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   {/* What the Select tool holds: its box, and a handle to size it all. */}
                   {selNow && selBoxNow && (
                     <div className="dir-part-reader-chosen dir-part-reader-held" aria-hidden style={{ left: `${((selBoxNow.l + selBoxNow.r) / 2) * 100}%`, top: `${((selBoxNow.t + selBoxNow.b) / 2) * 100}%`, width: `${(selBoxNow.r - selBoxNow.l) * 100}%`, height: `${(selBoxNow.b - selBoxNow.t) * 100}%` }}>
-                      <span className="dir-part-reader-handle" onPointerDown={e => pickDown(e, selNow)} onPointerMove={e => pickMove(e, selNow)} onPointerUp={e => pickUp(e, selNow)} onPointerCancel={e => pickUp(e, selNow)} />
+                      {/* A line's size handle goes to a corner no end is at: top right when its ends are top left and bottom right. */}
+                      {<span className={lineNow && (lineNow[2] - lineNow[0]) * (lineNow[3] - lineNow[1]) > 0 ? 'dir-part-reader-handle dir-part-reader-handle-tr' : 'dir-part-reader-handle'} onPointerDown={e => pickDown(e, selNow)} onPointerMove={e => pickMove(e, selNow)} onPointerUp={e => pickUp(e, selNow)} onPointerCancel={e => pickUp(e, selNow)} />}
                     </div>
                   )}
+                  {/* A held line (two points): a handle on each end instead of the box's (#reader-line-ends). */}
+                  {selNow && lineNow && <>
+                    <span className="dir-part-reader-handle dir-part-reader-end" aria-hidden style={endStyle(0)}
+                      onPointerDown={e => endDown(e, selNow, 0)} onPointerMove={e => endMove(e, selNow)} onPointerUp={e => endUp(e, selNow)} onPointerCancel={e => endUp(e, selNow)} />
+                    <span className="dir-part-reader-handle dir-part-reader-end" aria-hidden style={endStyle(1)}
+                      onPointerDown={e => endDown(e, selNow, 1)} onPointerMove={e => endMove(e, selNow)} onPointerUp={e => endUp(e, selNow)} onPointerCancel={e => endUp(e, selNow)} />
+                  </>}
                   {/* The chosen stamp's box, and its handle: drag it to size the stamp (the tray's slider does the same). */}
                   {sel && chosenBoxNow && (
                     <div className="dir-part-reader-chosen" aria-hidden style={{ left: `${((chosenBoxNow.l + chosenBoxNow.r) / 2) * 100}%`, top: `${((chosenBoxNow.t + chosenBoxNow.b) / 2) * 100}%`, width: `${(chosenBoxNow.r - chosenBoxNow.l) * 100}%`, height: `${(chosenBoxNow.b - chosenBoxNow.t) * 100}%` }}>
