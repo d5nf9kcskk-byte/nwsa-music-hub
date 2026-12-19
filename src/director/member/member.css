@@ -722,22 +722,83 @@
   z-index: 1000;
   display: flex;
   flex-direction: column;
-  background: var(--dir-bg, #fff);
-  color: var(--dir-text, #111);
+  background: var(--rd-desk);
+  color: var(--rd-ink);
 }
-/* The part's name first, on up to two lines, so a phone never cuts it off. */
+/* The reader's colours (#reader-colors, docs/reader-newzik-workflow.md), from the org's hub2 palette. One colour a
+   meaning, as Newzik does it: the bars are plain paper while reading; marking turns the top bar, Mark, the tool in hand
+   and a frame round the page the marking colour (wine for one's own copy, a shared layer's own green or violet);
+   what is chosen or open is filled navy (gold in dark); something running is gold. Every pair a rule here writes as
+   `background: var(--rd-a); color: var(--rd-b)` is measured, light and dark, by playerPage.selfcheck.ts.
+   The --dir-* the reader's rules already use are pointed at these, so a reader opened from <body> (Repertoire, a
+   library) has them too. */
+.dir-part-reader {
+  --rd-paper: var(--hub2-surface, #fffdf8);
+  --rd-ink: var(--hub2-ink, #0e1b33);
+  --rd-muted: var(--hub2-muted, #5a6273);
+  --rd-desk: var(--hub2-bg, #f6f3ec);
+  --rd-line: var(--hub2-line, #e4ddcd);
+  --rd-accent: var(--hub2-plum-text, #7e2a40);
+  --rd-on: var(--hub2-ink, #0e1b33);
+  --rd-on-ink: var(--hub2-surface, #fffdf8);
+  --rd-mark: var(--hub2-plum, #7e2a40);
+  --rd-mark-ink: var(--hub2-surface, #fffdf8);
+  --rd-run: var(--hub2-sun, #e2b257);
+  --rd-run-ink: var(--hub2-ink-on-sun, #0e1b33);
+  --rd-tile: color-mix(in srgb, var(--rd-ink) 6%, var(--rd-paper));
+  --rd-mark-tint: color-mix(in srgb, var(--rd-mark) 12%, var(--rd-paper));
+  --dir-bg: var(--rd-paper);
+  --dir-surface: var(--rd-paper);
+  --dir-text: var(--rd-ink);
+  --dir-text-muted: var(--rd-muted);
+  --dir-border: var(--rd-line);
+  --dir-primary: var(--rd-mark);
+}
+.dir-app[data-dir-theme="dark"] .dir-part-reader,
+:root[data-pub-theme="dark"] body > div > .dir-part-reader {
+  --rd-paper: var(--hub2-surface, #14223d);
+  --rd-ink: var(--hub2-ink, #f4efe4);
+  --rd-muted: var(--hub2-muted, #a9b1c0);
+  --rd-desk: var(--hub2-bg, #0b1830);
+  --rd-line: var(--hub2-line, #26344f);
+  --rd-accent: var(--hub2-plum-text, #e8a9be);
+  --rd-on: var(--hub2-sun, #e2b257);
+  --rd-on-ink: var(--hub2-ink-on-sun, #0e1b33);
+  --rd-mark: var(--hub2-plum, #7e2a40);
+  --rd-mark-ink: var(--hub2-ink, #f4efe4);
+}
+/* Writing on a shared layer: the marking colour is the layer's own, the colour its marks are drawn in (LAYER_INK). */
+.dir-part-reader[data-layer="o"] { --rd-mark: #15803d; --rd-mark-ink: #ffffff; }
+.dir-part-reader[data-layer="s"] { --rd-mark: #7e22ce; --rd-mark-ink: #ffffff; }
+/* The top bar: plain paper while reading; the marking colour while marking, so the mode shows at a glance. */
+.dir-part-reader-head { background: var(--rd-paper); color: var(--rd-ink); }
+.dir-part-reader[data-draw] .dir-part-reader-head { background: var(--rd-mark); color: var(--rd-mark-ink); }
+/* The way out: an X and the word, top left, always the same place. On a phone the X alone, so the title keeps its row. */
+.dir-part-reader-close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px 0 6px; background: transparent; border: 0; border-radius: var(--m-box); color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; cursor: pointer; }
+.dir-part-reader-close > svg { flex: none; }
+@media (max-width: 479px) { .dir-part-reader-close { padding: 0; } .dir-part-reader-close > span { display: none; } }
+/* The part's name first, on up to two lines, so a phone never cuts it off; in a book, the piece and part on the page
+   under it, in the accent; while marking, "Marking" before it. */
 .dir-part-reader-title {
   flex: 1;
   min-width: 0;
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  line-height: 1.25;
+}
+.dir-part-reader-title > b {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
-  font-size: var(--m-15);
-  font-weight: 700;
-  line-height: 1.25;
+  font-size: var(--m-18);
+  font-weight: 800;
 }
+.dir-part-reader-title > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--m-13); font-weight: 700; color: var(--rd-accent); }
+.dir-part-reader[data-draw] .dir-part-reader-title > small { color: inherit; }
+.dir-part-reader-mode { justify-self: start; padding: 1px 8px; border-radius: 999px; background: var(--rd-mark-ink); color: var(--rd-mark); font-size: var(--m-11); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 /* Every top button says what it is (#reader-menu), with room around its icon and word
    (#reader-top-room): a smaller icon and word, and more space inside the button. The buttons are one
    group: when they do not fit beside the title they go to a row below it, all together, and the
@@ -750,14 +811,26 @@
 .dir-part-reader-acts > .dir-tool-btn:not([data-finger] [aria-pressed="true"]) > svg { width: 16px; height: 16px; }
 .dir-part-reader-acts > .dir-tool-btn > svg { flex: none; }
 .dir-part-reader-acts .dir-part-reader-word { font-size: var(--m-13); }
-/* File and Changes while their panel is open (#reader-groups). */
-.dir-part-reader-acts > .dir-tool-btn[aria-expanded="true"] { box-shadow: inset 0 0 0 2px currentColor; }
+/* The top buttons in the bar's own colours (#reader-colors): ink on paper while reading, the bar's light colour while
+   marking. !important: the look's own rule for a pressed .dir-tool-btn (hub2Staff.css) would make Done plum on plum. */
+.dir-part-reader-acts > .dir-tool-btn:not(.dir-part-reader-send, .dir-part-reader-markbtn) { background: transparent !important; border-color: var(--rd-line) !important; color: inherit !important; }
+.dir-part-reader[data-draw] .dir-part-reader-acts > .dir-tool-btn { border-color: color-mix(in srgb, var(--rd-mark-ink) 60%, transparent) !important; }
+.dir-part-reader-acts > .dir-tool-btn:disabled { opacity: 0.45; cursor: default; }
+/* Mark: the one filled button while reading, in the marking colour, so the way to write is plain (Newzik's pencil).
+   While marking it is Done: the bar's light colour, large and plain, where the eye goes. */
+.dir-part-reader-acts > .dir-part-reader-markbtn { background: var(--rd-mark) !important; color: var(--rd-mark-ink) !important; }
+.dir-part-reader-acts > .dir-part-reader-markbtn:not(:focus-visible) { border-color: var(--rd-mark) !important; }
+.dir-part-reader[data-draw] .dir-part-reader-acts > .dir-part-reader-markbtn { background: var(--rd-mark-ink) !important; color: var(--rd-mark) !important; border-color: var(--rd-mark-ink) !important; }
+/* Send: the layer's colour (set where it is drawn), with a light ring so it stands out on a bar of the same colour. */
+.dir-part-reader-acts > .dir-part-reader-send { border-color: var(--rd-mark-ink) !important; }
+/* File and Changes while their panel is open (#reader-groups): filled, as everything chosen is. */
+.dir-part-reader-acts > .dir-tool-btn[aria-expanded="true"] { background: var(--rd-on) !important; color: var(--rd-on-ink) !important; border-color: var(--rd-on) !important; }
 /* Under 1100px (a phone, and most iPads either way up) the word sits under its icon, the size of
    the marking tools' words, so all seven buttons fit beside the title from 744px up: the page does
    not move when Send appears at the first mark. Concert mode keeps its one row. */
 @media (max-width: 1099px) {
   .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts > .dir-tool-btn:not([data-finger] [aria-pressed="true"]) { position: relative; flex-direction: column; gap: 3px !important; padding: 6px 10px !important; line-height: 1.1; }
-  .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts .dir-part-reader-word { font-size: var(--m-11); }
+  .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts .dir-part-reader-word { font-size: var(--m-13); }
   /* The count of new changes sits in the button's corner, so the button is no taller than the rest. */
   .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts .dir-part-reader-count { position: absolute; top: 2px; right: 2px; margin: 0; }
 }
@@ -767,14 +840,16 @@
   .dir-part-reader-head:not([data-concert]) > .dir-part-reader-title { flex: 1 1 calc(100% - 60px); }
   .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts { gap: 6px; }
   .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts > .dir-tool-btn:not([data-finger] [aria-pressed="true"]) { padding: 6px 8px !important; }
+  .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts .dir-part-reader-word { font-size: var(--m-11); }
 }
 .dir-part-reader-note,
 .dir-part-reader-hint { margin: 0; padding: 6px 12px; font-size: var(--m-13); line-height: 1.4; border-bottom: 1px solid var(--dir-border); }
-.dir-part-reader-note { font-weight: 700; color: var(--member-warn); }
-.dir-part-reader-hint { color: var(--dir-text-muted); }
-/* "You can write on this" (#book-marks), until the pen has been found: in the page's flow under the top bar, so it covers no music. */
-.dir-part-reader-tip { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; font-size: var(--m-13); font-weight: 600; line-height: 1.4; border-bottom: 1px solid var(--dir-border); }
-.dir-part-reader-tip > svg { flex: none; color: var(--dir-primary); }
+.dir-part-reader-note { font-weight: 700; color: var(--member-warn); background: var(--rd-paper); }
+.dir-part-reader-hint { background: var(--rd-tile); color: var(--rd-ink); }
+/* "You can write on this" (#book-marks), until the pen has been found: in the page's flow under the top bar, so it covers
+   no music, tinted in the marking colour, the colour of Mark. */
+.dir-part-reader-tip { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; font-size: var(--m-13); font-weight: 600; line-height: 1.4; border-bottom: 1px solid var(--dir-border); background: var(--rd-mark-tint); color: var(--rd-ink); }
+.dir-part-reader-tip > svg { flex: none; color: var(--rd-accent); }
 .dir-part-reader-tip > span { flex: 1; min-width: 0; }
 .dir-part-reader-tip > button { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 /* The page's stage: the sides that turn it lie over the area, and the area
@@ -792,6 +867,9 @@
    page's own size, so they stretch with it in a pinch. Multiplied over the
    page, so the highlighter never hides a note. The page under them takes
    every pointer. */
+/* Marking: the page area wears a thin frame in the marking colour until Done (#reader-colors); a finger drawing, or a
+   shared layer, a thicker one. --dir-primary is the marking colour inside the reader. */
+.dir-part-reader[data-draw] .dir-part-reader-area { box-shadow: inset 0 0 0 3px var(--rd-mark); }
 /* A finger is drawing (an explicit mode): the page area wears a frame until Done. */
 .dir-part-reader[data-finger] .dir-part-reader-area { box-shadow: inset 0 0 0 4px var(--dir-primary); }
 .dir-part-reader-page > .dir-part-reader-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: multiply; }
@@ -803,7 +881,9 @@
 .dir-part-reader-failed { margin: auto; padding: 16px; max-width: 420px; text-align: center; }
 .dir-part-reader-failed > p { margin: 0 0 16px; line-height: 1.4; }
 .dir-part-reader-failed > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.dir-part-reader-foot { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--dir-border); }
+.dir-part-reader-foot { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--dir-border); background: var(--rd-paper); color: var(--rd-ink); }
+/* Marking: the tools' strip is tinted the marking colour, and edged in it, like the bar above. */
+.dir-part-reader[data-draw] .dir-part-reader-foot { background: var(--rd-mark-tint); color: var(--rd-ink); border-top: 3px solid var(--rd-mark); }
 .dir-part-reader-foot > .dir-part-reader-zoom { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
 .dir-part-reader-foot > button:disabled, .dir-part-reader-tools > button:disabled { opacity: 0.35; cursor: default; }
 /* The marking tools sit in the foot, where the zoom buttons were, so turning
@@ -863,10 +943,15 @@
 .dir-part-reader-handle::before { content: ''; position: absolute; inset: -10px; }
 .dir-part-reader-handle-tr { top: -34px; bottom: auto; cursor: nesw-resize; }
 .dir-part-reader-page > .dir-part-reader-end { right: auto; bottom: auto; z-index: 1; transform: translate(-50%, -50%); background: #0f766e; cursor: move; }
-/* The chosen tool and colour: a ring and a tint, never the colour alone. */
+/* The tool in hand (#reader-colors): filled in the marking colour, as Newzik fills or underlines it, and its word under
+   it; never the colour alone. Color while its panel is open: filled as everything open is. */
 .dir-part-reader-tools > button[aria-pressed="true"],
-.dir-part-reader-foot > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; border-radius: 999px; }
+.dir-part-reader-foot > button[aria-pressed="true"] { background: var(--rd-mark); color: var(--rd-mark-ink); border-radius: 999px; }
 .dir-part-reader-tools > button:has(> small)[aria-pressed="true"] { border-radius: var(--m-box); }
+.dir-part-reader-tools > button[aria-expanded="true"]:not([aria-pressed="true"]) { background: var(--rd-on); color: var(--rd-on-ink); border-radius: var(--m-box); }
+.dir-part-reader-tools > button[aria-pressed="true"] .dir-part-reader-swatch,
+.dir-part-reader-tools > button[aria-expanded="true"] .dir-part-reader-swatch { box-shadow: 0 0 0 2px currentColor; }
+@media (min-width: 480px) { .dir-part-reader-tools > button > small { font-size: var(--m-13); } }
 /* A narrow phone (375 to 400 wide): all eight tools still fit on one row, each still 44 tall. */
 @media (max-width: 400px) {
   .dir-part-reader-tools { gap: 0; }
@@ -924,7 +1009,7 @@
 .dir-part-reader-who > button > b { display: flex; align-items: center; gap: 4px; font-size: var(--m-15); font-weight: 800; line-height: 1.2; }
 .dir-part-reader-who > button > b > svg { flex: none; }
 .dir-part-reader-who > button > small { display: flex; align-items: center; gap: 4px; font-size: var(--m-13); font-weight: 600; line-height: 1.2; }
-.dir-part-reader-who > button[aria-pressed="true"] { border-color: var(--dir-text, #111); background: var(--dir-text, #111); color: var(--dir-bg, #fff); }
+.dir-part-reader-who > button[aria-pressed="true"] { border-color: var(--rd-mark); background: var(--rd-mark); color: var(--rd-mark-ink); }
 .dir-part-reader-who > button[data-kind="o"][aria-pressed="true"] { border-color: #15803d; background: #15803d; color: #fff; }
 .dir-part-reader-who > button[data-kind="s"][aria-pressed="true"] { border-color: #7e22ce; background: #7e22ce; color: #fff; }
 .dir-part-reader-who > button[aria-pressed="true"] > small > svg { color: #fff !important; }
@@ -938,7 +1023,7 @@
 }
 .dir-part-reader-count { margin-left: 2px; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--member-warn, #b45309); color: var(--member-warn-ink, #fff); font-size: var(--m-13); line-height: 20px; text-align: center; }
 .dir-part-reader-changes-at { position: relative; height: 0; z-index: 2; }
-.dir-part-reader-changes { position: absolute; top: 6px; right: 8px; width: min(380px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow: auto; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: var(--m-13); line-height: 1.4; }
+.dir-part-reader-changes { position: absolute; top: 6px; right: 8px; width: min(380px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow: auto; padding: 8px 12px; border: 1px solid var(--dir-border); border-top: 4px solid var(--rd-on); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); font-size: var(--m-13); line-height: 1.4; }
 .dir-part-reader-changes > ul { list-style: none; margin: 0 0 8px; padding: 0; }
 .dir-part-reader-changes li { display: grid; gap: 2px; padding: 8px 0; border-bottom: 1px solid var(--dir-border); }
 .dir-part-reader-changes li > span:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -960,29 +1045,38 @@
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
+/* The page number (#reader-colors): a pill, as Newzik's counter is; tap it to go to a page. */
+.dir-part-reader-foot > .dir-part-reader-pageno { padding: 0 14px; border-radius: 999px; box-shadow: inset 0 0 0 2px var(--rd-line); color: var(--rd-ink); }
+.dir-part-reader-of { font-weight: 600; color: var(--rd-muted); }
 
 /* The groups (#reader-groups, Grant, 2026-12-18): while reading, the foot is View, Turns, the page number, Bookmarks and
    Practice, each its icon with one word under it; File is at the top. Each opens its own small panel of icon tiles,
    floating over the page so opening one moves nothing. A dot on a group says something in it is running. */
-.dir-part-reader-foot > .dir-part-reader-cat { position: relative; min-width: 56px; min-height: 48px; display: inline-grid; place-items: center; align-content: center; gap: 2px; padding: 4px 8px; border-radius: var(--m-box); font-size: var(--m-11); font-weight: 700; line-height: 1.1; }
+.dir-part-reader-foot > .dir-part-reader-cat { position: relative; min-width: 56px; min-height: 52px; display: inline-grid; place-items: center; align-content: center; gap: 2px; padding: 4px 8px; border-radius: var(--m-box); font-size: var(--m-13); font-weight: 700; line-height: 1.1; }
 .dir-part-reader-cat > small { font: inherit; white-space: nowrap; }
-.dir-part-reader-foot > .dir-part-reader-cat[aria-expanded="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+/* Something in a group is running (the metronome, automatic turns, turning together): the group is gold, so it shows
+   from across a stand, with its dot. Open: filled, as everything open is (#reader-colors). */
+.dir-part-reader-foot > .dir-part-reader-cat[data-on] { background: var(--rd-run); color: var(--rd-run-ink); }
+.dir-part-reader-foot > .dir-part-reader-cat[aria-expanded="true"] { background: var(--rd-on); color: var(--rd-on-ink); }
 .dir-part-reader-cat[data-on]::after { content: ''; position: absolute; top: 5px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .dir-part-reader-sheet { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 4px; width: max-content; max-width: min(392px, calc(100vw - 12px)); max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); text-align: left; }
 .dir-part-reader-sheet > * { flex: none; }
 .dir-part-reader-foot > .dir-part-reader-sheet { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+/* A panel says it belongs to the button filled the same colour: an edge in that colour on its top. */
+.dir-part-reader-sheet { border-top: 4px solid var(--rd-on); }
 .dir-part-reader-changes-at > .dir-part-reader-sheet { top: 6px; right: 8px; }
-.dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-11); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dir-text-muted); }
+.dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
 .dir-part-reader-opts { display: flex; flex-wrap: wrap; gap: 4px; }
-.dir-part-reader-opts > button { position: relative; flex: 0 0 88px; min-height: 64px; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 4px; border: 0; border-radius: var(--m-box); background: color-mix(in srgb, currentColor 6%, transparent); color: inherit; font: inherit; font-size: var(--m-13); font-weight: 700; line-height: 1.15; text-align: center; cursor: pointer; }
-.dir-part-reader-opts > button[aria-pressed="true"], .dir-part-reader-opts > button[aria-current] { background: color-mix(in srgb, currentColor 14%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+.dir-part-reader-opts > button { position: relative; flex: 0 0 88px; min-height: 64px; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 4px; border: 0; border-radius: var(--m-box); background: var(--rd-tile); color: var(--rd-ink); font: inherit; font-size: var(--m-13); font-weight: 700; line-height: 1.15; text-align: center; cursor: pointer; }
+/* A setting that is on: filled, with its tick (#reader-colors). */
+.dir-part-reader-opts > button[aria-pressed="true"], .dir-part-reader-opts > button[aria-current] { background: var(--rd-on); color: var(--rd-on-ink); }
 .dir-part-reader-opts > button:disabled { opacity: 0.4; cursor: default; }
 .dir-part-reader-opts > button > .dir-part-reader-on { position: absolute; top: 5px; right: 5px; }
 /* Colour, size and opacity (#reader-palette): every main colour as a smaller tile, six to a row, the device's own picker
    last; a slider for size and one for opacity, each with the mark as it will look beside it. */
 .dir-part-reader-colors > button, .dir-part-reader-custom { flex: 0 0 56px; min-height: 56px; font-size: var(--m-11); }
-.dir-part-reader-custom { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 2px; border-radius: var(--m-box); background: color-mix(in srgb, currentColor 6%, transparent); font-weight: 700; cursor: pointer; }
-.dir-part-reader-custom[data-on] { background: color-mix(in srgb, currentColor 14%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+.dir-part-reader-custom { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 2px; border-radius: var(--m-box); background: var(--rd-tile); color: var(--rd-ink); font-weight: 700; cursor: pointer; }
+.dir-part-reader-custom[data-on] { background: var(--rd-on); color: var(--rd-on-ink); }
 .dir-part-reader-custom > input { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); cursor: pointer; }
 .dir-part-reader-sheet:has(> .dir-part-reader-slider) { width: min(392px, calc(100vw - 12px)); }
 .dir-part-reader-slider { display: grid; grid-template-columns: 72px 1fr 4.5em; align-items: center; gap: 10px; padding: 2px 6px; min-height: 48px; }
@@ -995,7 +1089,8 @@
 .dir-part-reader-list { display: grid; gap: 2px; }
 .dir-part-reader-list > button { min-height: 44px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; text-align: left; cursor: pointer; }
 .dir-part-reader-list > button > small { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
-.dir-part-reader-list > button[aria-current] { background: color-mix(in srgb, currentColor 10%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+.dir-part-reader-list > button[aria-current] { background: var(--rd-on); color: var(--rd-on-ink); }
+.dir-part-reader-list > button[aria-current] > small { color: inherit; }
 /* A phone: the four groups and the page number fit one row at 375px. */
 @media (max-width: 479px) {
   .dir-part-reader-foot:has(> .dir-part-reader-cat) { gap: 4px; }

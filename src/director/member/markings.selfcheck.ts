@@ -639,7 +639,13 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/const MARK_TIP_KEY = 'hub\.partReader\.markTip';/.test(reader) && /const \[markTip, setMarkTip\] = useState\(markTipDue\);/.test(reader), 'the write-on-it tip is kept per device');
   check(/if \(!p\?\.g\.ref\) \{[^\n]*\}\n\s*tipDone\(\);/.test(reader) && /if \(!draw\) tipDone\(\);/.test(reader) && /onClick=\{tipDone\}>Got it<\/button>/.test(reader),
     'the tip goes at the first mark (a Pencil with Mark off too), at Mark, or at Got it');
-  check(/markTip && !draw \? \{ \.\.\.action, background: 'var\(--dir-primary\)', color: '#fff' \}/.test(reader), 'Mark is drawn in the accent while the tip shows');
+  // #reader-colors: Mark is now ALWAYS the one filled button in the marking colour (not only while the tip shows), and Done
+  // the bar's light colour on the marking colour, so the way in and the way out of marking are plain.
+  const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+  check(/<button className="dir-tool-btn dir-part-reader-markbtn" style=\{fingerMode \? \{ \.\.\.action, minHeight: 48, padding: '0 20px', fontSize: 'var\(--m-16\)' \} : action\}/.test(reader)
+    && /\.dir-part-reader-acts > \.dir-part-reader-markbtn \{ background: var\(--rd-mark\) !important; color: var\(--rd-mark-ink\) !important; \}/.test(css)
+    && /\.dir-part-reader\[data-draw\] \.dir-part-reader-acts > \.dir-part-reader-markbtn \{ background: var\(--rd-mark-ink\) !important; color: var\(--rd-mark\) !important;/.test(css),
+    'Mark is always filled in the marking colour, and Done is the bar\'s light colour on it');
   check(/\{!concert && !draw && WRITES && marks && ready && markTip && \(/.test(reader), 'the tip is never shown in concert mode, or where nothing can be written');
 }
 

@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The reader in colour, laid out as Newzik lays it out (#reader-colors). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-colors',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'The part reader is easier to read',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Tap Mark to write. The top bar turns wine and says Marking until you tap Done.',
+      'What you picked is filled in: the tool in your hand, the open panel, a setting that is on. Gold means something is running, like the metronome.',
+      'In "All my music" the top line names the piece and part on the page.',
+    ],
+  }] : []),
   // Bigger words, a tour and Help for players (#tech-averse). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-player-help',

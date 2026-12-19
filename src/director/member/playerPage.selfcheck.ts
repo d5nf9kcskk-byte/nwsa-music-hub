@@ -1483,6 +1483,73 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   }
 }
 
+// ── The reader's colours (#reader-colors, docs/reader-newzik-workflow.md), AA in light and dark ──
+// Each --rd-* is a hub2 palette token (its fallback AISO's own value), a layer's own colour, or a color-mix of two of
+// them. Every rule in member.css or readerTools.css that writes `background: var(--rd-a); color: var(--rd-b)` is
+// measured, in light and dark, on one's own copy and on each shared layer; and so is every word drawn on a ground.
+{
+  const look = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2;
+  const toolsCss = readFileSync(new URL('./readerTools.css', import.meta.url), 'utf8');
+  const plain = (css + toolsCss).replace(/\/\*[^]*?\*\//g, '');
+  const KEY: Record<string, string> = {
+    '--hub2-surface': 'surface', '--hub2-ink': 'ink', '--hub2-muted': 'muted', '--hub2-bg': 'bg', '--hub2-line': 'line',
+    '--hub2-plum-text': 'plumText', '--hub2-plum': 'plum', '--hub2-sun': 'sun', '--hub2-ink-on-sun': 'sunInk',
+  };
+  // The look's dark block names only what differs; the rest keep their light values (hub2Tokens.ts, one cascade).
+  const palette = { light: look.light as Record<string, string>, dark: { ...look.light, ...look.dark } as Record<string, string> };
+  const decls = (body: string) => Object.fromEntries([...body.matchAll(/--rd-([\w-]+): ([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+  const lightBody = /(?:^|\n)\.dir-part-reader \{([^}]*--rd-paper[^}]*)\}/.exec(plain)?.[1] ?? '';
+  const darkBody = /\.dir-app\[data-dir-theme="dark"\] \.dir-part-reader,\s*:root\[data-pub-theme="dark"\] body > div > \.dir-part-reader \{([^}]*)\}/.exec(plain)?.[1] ?? '';
+  const layerBody = (k: string) => new RegExp(`\\.dir-part-reader\\[data-layer="${k}"\\] \\{([^}]*)\\}`).exec(plain)?.[1] ?? '';
+  check(!!lightBody && !!darkBody && !!layerBody('o') && !!layerBody('s'), 'the reader sets its colours once, for light, dark and each shared layer');
+  const toRgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const toHex = (c: number[]) => `#${c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  const blend = (a: string, b: string, p: number) => toHex(toRgb(a).map((v, i) => p * v + (1 - p) * toRgb(b)[i]));
+  const theme = (th: 'light' | 'dark', layer: string) => {
+    const set: Record<string, string> = { ...decls(lightBody), ...(th === 'dark' ? decls(darkBody) : {}), ...(layer ? decls(layerBody(layer)) : {}) };
+    const out: Record<string, string> = {};
+    const value = (name: string, seen: string[] = []): string => {
+      if (out[name]) return out[name];
+      const v = set[name] ?? '';
+      check(!seen.includes(name) && !!v, `--rd-${name} is set (${th}${layer ? `, layer ${layer}` : ''})`);
+      if (seen.includes(name) || !v) return '#000000';
+      let m: RegExpExecArray | null;
+      let got = '#000000';
+      if (/^#[0-9a-f]{6}$/.test(v)) got = v;
+      else if ((m = /^var\((--hub2-[\w-]+), (#[0-9a-f]{6})\)$/.exec(v))) {
+        got = (palette[th][KEY[m[1]] ?? ''] ?? '').toLowerCase();
+        check(!!KEY[m[1]] && got === m[2], `--rd-${name} (${th}) falls back to AISO's own ${m[1]} (${got || '?'}), not ${m[2]}`);
+      } else if ((m = /^color-mix\(in srgb, var\(--rd-([\w-]+)\) (\d+)%, var\(--rd-([\w-]+)\)\)$/.exec(v))) got = blend(value(m[1], [...seen, name]), value(m[3], [...seen, name]), Number(m[2]) / 100);
+      else check(false, `--rd-${name} (${th}) is a palette token, a colour or a mix of two: ${v}`);
+      return (out[name] = got);
+    };
+    for (const name of Object.keys(set)) value(name);
+    return out;
+  };
+  const filled = [...plain.matchAll(/background: var\(--rd-([\w-]+)\)(?: !important)?; color: var\(--rd-([\w-]+)\)(?: !important)?;/g)].map(m => [m[2], m[1]] as const);
+  // Words on a ground that a rule sets apart from its colour: the title's piece line, headings, the page count, tiles, tints.
+  const words = [['ink', 'paper'], ['muted', 'paper'], ['accent', 'paper'], ['ink', 'desk'], ['ink', 'tile'], ['ink', 'mark-tint'], ['accent', 'mark-tint'], ['muted', 'tile']] as const;
+  check(filled.length >= 12, `the reader's filled states are measured (${filled.length} pairs found)`);
+  let worst = 99;
+  for (const th of ['light', 'dark'] as const) for (const layer of ['', 'o', 's']) {
+    const c = theme(th, layer);
+    for (const [fg, bg] of [...filled, ...words]) {
+      const r = ratio(c[fg] ?? '#000000', c[bg] ?? '#000000');
+      worst = Math.min(worst, r);
+      check(!!c[fg] && !!c[bg] && r >= 4.5, `reader --rd-${fg} on --rd-${bg} (${th}${layer ? `, layer ${layer}` : ''}) reads at ${r.toFixed(2)}:1 (needs 4.5)`);
+    }
+  }
+  console.log(`  reader colours: ${new Set(filled.map(p => p.join(' on '))).size} filled pairs and ${words.length} word pairs, light and dark, each layer; worst ${worst.toFixed(2)}:1`);
+  // The mode shows in colour, never in colour alone: the bar says "Marking", and the page wears a frame.
+  check(/\{draw && <span className="dir-part-reader-mode">Marking<\/span>\}/.test(reader) && /data-draw=\{draw \|\| undefined\}/.test(reader)
+    && /\.dir-part-reader\[data-draw\] \.dir-part-reader-head \{ background: var\(--rd-mark\); color: var\(--rd-mark-ink\); \}/.test(css)
+    && /\.dir-part-reader\[data-draw\] \.dir-part-reader-area \{ box-shadow: inset 0 0 0 3px var\(--rd-mark\); \}/.test(css),
+    'marking turns the top bar the marking colour, says "Marking", and frames the page');
+  check(/\{book && <small>\{onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here'\}<\/small>\}/.test(reader),
+    'in a book the title names the piece and part on the page (Newzik keeps it in the middle of the bar)');
+  check(/<X size=\{22\} aria-hidden \/><span>Close<\/span>/.test(reader), 'the way out says Close beside its X');
+}
+
 // ── The crash screen (shared with the school): personnel builds get Home and
 // a mailto, as ternaries on the existing children so the school folds to
 // what it had ──
