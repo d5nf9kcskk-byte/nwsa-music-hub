@@ -96,7 +96,7 @@ export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18, tx: 12, w
  * size slider, in PDF points. Kept on the stroke as `w`, so every reader, the marked copy and the
  * batch print draw it from the stroke alone. Never past what `isStroke` reads (40).
  */
-export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 6], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30] };
+export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 8], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30] };
 /** A width as stored: inside its tool's range, in tenths of a point. */
 export const clampWidth = (tool: Tool, w: number): number =>
   Math.min(WIDTH_RANGE[tool][1], Math.max(WIDTH_RANGE[tool][0], Math.round((Number.isFinite(w) ? w : WIDTH[tool]) * 10) / 10));

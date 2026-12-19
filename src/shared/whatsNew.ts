@@ -36,6 +36,32 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Saved pens and recent colours (#reader-pens). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-pens',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Saved pens on a part',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: Color, Save pen keeps your pen or highlighter (colour, thickness, opacity). Tap it to write with it again.',
+      'Your last custom colours wait after Custom, and the pen can now be up to 8 points thick.',
+    ],
+  }] : []),
+  // Clear a page or a part, tool keys, and two fingers tapped twice for Undo (#reader-trash). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-trash',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Clear your marks, and quicker marking',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'File, Clear page or Clear part: erase every mark you made on this page or the whole part. Undo brings them back.',
+      'While marking: tap the page twice with two fingers to Undo. On a keyboard, P, H, E, S, T, L, W and V pick the tools.',
+    ],
+  }] : []),
   // Shapes and straight lines on a part (#reader-shapes). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-shapes',
