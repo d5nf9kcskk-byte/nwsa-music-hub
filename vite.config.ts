@@ -39,6 +39,14 @@ const READER = ORG.features.reader ?? 'off';
 if (!['on', 'read-only', 'off'].includes(READER)) throw new Error(`features.reader must be "on", "read-only" or "off", not ${JSON.stringify(READER)}`);
 if (READER !== 'off' && !ORG.features.personnel) throw new Error('features.reader needs features.personnel: the reader lives on the player page');
 const READER_BUILT = READER !== 'off';
+/**
+ * The standalone reader (docs/fair-copy/reader-standalone.md): the reader
+ * alone, for one person with no orchestra. One more org build of this
+ * codebase, never a second app: main.tsx hands every address to
+ * src/reader/ReaderApp.tsx when this is true, and to the Hub otherwise.
+ */
+const STANDALONE = ORG.features.standalone === true;
+if (STANDALONE && !READER_BUILT) throw new Error('features.standalone needs features.reader "on" or "read-only": it is the reader alone');
 
 /**
  * Content-Security-Policy via <meta> — GitHub Pages can't send headers, so
@@ -346,6 +354,11 @@ function orgStatics(): Plugin {
             { name: 'My page', url: `${BASE}director`, icons },
             { name: 'Calendar', url: `${BASE}calendar`, icons },
           ];
+          // The standalone reader has one page, its home, and no shortcuts.
+          if (STANDALONE) {
+            adult.start_url = BASE;
+            delete adult.shortcuts;
+          }
           manifest = `${JSON.stringify(adult, null, 2)}\n`;
           rmSync(resolve(ROOT, 'dist', 'screenshots'), { recursive: true, force: true });
         }
@@ -435,6 +448,9 @@ export default defineConfig(({ mode }) => {
     // same reason: `__ORG_READER__ === 'off'` folds, and the reader's chunks,
     // marks and layers code fall out of a build that has it off.
     __ORG_READER__: JSON.stringify(READER),
+    // The standalone reader, a BARE boolean for the same reason: `false`
+    // folds, so a school's and an orchestra's bundle hold none of it.
+    __ORG_STANDALONE__: JSON.stringify(STANDALONE),
     // Build stamp shown in the director menu (#stale-client). MUST stay
     // deterministic: the deploy cron rebuilds the SAME commit every 4 hours
     // to refresh ICS feeds, and anything that varies between those rebuilds

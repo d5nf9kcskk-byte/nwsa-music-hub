@@ -19,6 +19,7 @@ Not full OPAS parity. A credible core that NWSA already runs in production, gene
 - Public + director surfaces
 - A reader for the parts an orchestra hands out, and beside it each member's own capped library of PDFs and setlists (`docs/reader-library.md`; added 2026-12-14)
 - The reader is in scope as a **Fair Copy add-on** an orchestra switches on, read-only or off (`features.reader`, `docs/reader-addon.md`; added 2026-12-14). It is built here, in this repo, not as a separate app. AISO runs it; NWSA does not, and its build carries none of it
+- The reader also stands on its own: the same code, built with its own name, address and database, for a person with no orchestra. (`docs/fair-copy/standalone-app-plan.md`, `docs/fair-copy/reader-standalone.md`; added 2026-12-19)
 - Clear path to multi-tenant / second org without painting into single-school corners when cheap to stay general
 
 ## Relationship to personal ops

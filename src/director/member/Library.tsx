@@ -35,6 +35,8 @@ import './member.css';
  */
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+/** The standalone reader (docs/fair-copy/reader-standalone.md): one person's library with no orchestra, so nothing is sent or received. Read bare at each use, so it folds out of an orchestra's build. */
+declare const __ORG_STANDALONE__: boolean;
 /** The reader is read-only for this orchestra (#reader-addon): pieces open and can be deleted; nothing is added or changed. The Hub refuses it too. */
 const LOCKED = __ORG_READER__ === 'read-only';
 
@@ -270,7 +272,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
             : `${shelf.length ? 'None of your own PDFs here yet. Add them' : 'Nothing here yet. Add your own PDFs'}: they are yours alone, and they are on every device you sign in on.${shelf.length ? ' The orchestra\u2019s parts are below.' : ''}`
           : `${ready.length} ${ready.length === 1 ? 'piece' : 'pieces'} · ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}`}
       </p>
-      <Offers offers={lists.offers} muted={muted} onTaken={refreshKept} />
+      {__ORG_STANDALONE__ ? null : <Offers offers={lists.offers} muted={muted} onTaken={refreshKept} />}
       {job && <p role="status" style={muted}>Adding {job.name}… {Math.round(job.done * 100)}%</p>}
       {keeping && <p role="status" style={muted}>Storing {keeping.done + 1} of {keeping.total} on this device…</p>}
       {error && <p role="alert" className="dir-member-error">{error}</p>}
@@ -297,7 +299,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
               onSave={meta => { setEditing(''); saveMeta(owner, f.id, meta).catch(() => setError(`${meta.title}: the Hub would not take that change.`)); }}
               onCancel={() => setEditing('')} onForget={() => { void forget(f); }} onDelete={() => { void remove(f); }} />
             {/* Its own form, beside the details': sending is the Hub's to decide (memberLibrary). */}
-            <div className="dir-library-sendbox"><SendForm file={f} muted={muted} /></div>
+            {__ORG_STANDALONE__ ? null : <div className="dir-library-sendbox"><SendForm file={f} muted={muted} /></div>}
           </>)}
         </div>
       ))}

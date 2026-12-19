@@ -120,7 +120,14 @@ const readerShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).s
 // A personnel site (the player page's chunk). The reader add-on can be off on
 // one (#reader-addon, features.reader): then a part is handed over as a file
 // (PartFile), and none of the reader's pdf.js, decoders or worker-src ship.
-const personnelShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => /^MemberApp-.*\.js$/.test(f));
+const playerPageShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => /^MemberApp-.*\.js$/.test(f));
+// The standalone reader (docs/fair-copy/reader-standalone.md): the reader
+// alone, for one person with no orchestra. It is a personnel build with no
+// player page: its own home (ReaderApp) stands where the player page does,
+// so every personnel line below holds for it too. Keyed on the built chunk,
+// like the rest.
+const standaloneShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => /^ReaderApp-.*\.js$/.test(f));
+const personnelShipped = playerPageShipped || standaloneShipped;
 const fileShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => /^PartFile-.*\.js$/.test(f));
 if (readerShipped && !personnelShipped) fail('a parts reader was built with no player page');
 if (personnelShipped && readerShipped === fileShipped) fail('a personnel site ships exactly one of PartReader (reader on or read-only) and PartFile (reader off)');
@@ -247,10 +254,26 @@ if (personnelShipped) {
 // personnel builds only). It must ship with a personnel site and never with
 // the school's, whose bytes and precache must not change.
 const sigFont = readdirSync(dist('assets/')).filter(f => /^dancing-script-.*\.woff2$/.test(f));
-if (personnelShipped) {
+if (playerPageShipped) {
   if (!sigFont.length) fail('no contract signature font (Dancing Script) was built: a signed contract falls back to whatever script face the device has');
 } else if (sigFont.length) {
-  fail(`a school dist ships the contract signature font (${sigFont.join(', ')}): its bytes and sw.js must not change`);
+  fail(`a dist with no player page ships the contract signature font (${sigFont.join(', ')}): a school's bytes and sw.js must not change, and a standalone reader has no contracts`);
+}
+
+// The standalone reader ships the reader and none of an orchestra's screens:
+// no staff app, no player page, no members' gate, no sign-in of the Hub's.
+// main.tsx folds each of them away behind __ORG_STANDALONE__; a new lazy
+// screen added there without the fold would bring the whole Hub back into a
+// build one person installs to read their own music. Its Home Screen icon
+// opens the home, and it has no shortcuts to pages it does not have.
+if (standaloneShipped) {
+  if (!readerShipped) fail('a standalone reader was built with no parts reader');
+  const HUB_SCREENS = /^(DirectorApp|MemberApp|MembersGate|PersonnelEntry|PersonnelManager|MemberSignIn|AuthGate|OfficeView|ContractSheet|MusicianView)-.*\.js$/;
+  const hub = readdirSync(dist('assets/')).filter(f => HUB_SCREENS.test(f));
+  if (hub.length) fail(`a standalone reader ships an orchestra's screens (${hub.join(', ')}): fold them out in main.tsx behind __ORG_STANDALONE__`);
+  const manifest = JSON.parse(readFileSync(dist('manifest.json'), 'utf8'));
+  if (manifest.start_url !== manifest.scope) fail(`a standalone reader's Home Screen icon must open its home (${manifest.scope}), not ${manifest.start_url}`);
+  if (manifest.shortcuts) fail('a standalone reader has one page: its manifest carries no shortcuts');
 }
 
 // The school's material stays off a personnel org's site (keyed on the same

@@ -1,0 +1,15 @@
+/* The standalone reader's home (ReaderApp.tsx). It is built from the player
+   page's parts (member.css), so only what differs is here. */
+
+/* One column: the player page saves a column for its menu, and this page has
+   no menu. */
+.reader-home .dir-member-layout {
+  display: block;
+  max-width: 760px;
+}
+
+.reader-note {
+  margin: 0;
+  font-size: var(--m-15);
+  color: var(--dir-text-muted);
+}

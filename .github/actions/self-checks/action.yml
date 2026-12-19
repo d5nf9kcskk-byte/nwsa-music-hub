@@ -876,6 +876,14 @@ runs:
       run: node --experimental-strip-types src/shared/library.selfcheck.ts
       shell: bash
 
+    # The standalone reader's build (docs/fair-copy/reader-standalone.md): one
+    # org is the reader alone, its files are pruned from every other build,
+    # main.tsx folds every Hub screen out of it, and its home is a shell
+    # around the Hub's own reader, never a copy.
+    - name: Check the standalone reader's build
+      run: node --experimental-strip-types src/reader/readerBuild.selfcheck.ts
+      shell: bash
+
     # Audio with a piece (#reader-longtail): a file is known by its own
     # first bytes, and the Storage rule names the same kinds and path.
     - name: Check audio with a piece
