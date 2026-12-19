@@ -1453,7 +1453,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (sh) inRegion(c, g.on, ctx => drawStroke(ctx, sh, decodePts(sh.pts), g.on.ink));
       return;
     }
-    if (g.put) { inRegion(c, g.on, ctx => drawStroke(ctx, was ?? inkOf('st'), putAt(g), g.on.ink)); if (g.at && !concert) showLoupe(g.at); }
+    if (g.put) {
+      const at = putAt(g), n = g.xy.length;
+      inRegion(c, g.on, ctx => drawStroke(ctx, was ?? inkOf('st'), at, g.on.ink));
+      // The glass is centred where the stamp lands: the fingertip, less the hold on a stamp moved, held to the page.
+      if (g.at && !concert) showLoupe([g.at[0] + (at[0] - g.xy[n - 2]) * g.pxPerPt, g.at[1] + (at[1] - g.xy[n - 1]) * g.pxPerPt]);
+      else if (loupeRef.current) loupeRef.current.hidden = true;
+    }
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
     else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
     else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, inkOf(tool), g.xy, g.on.ink));
@@ -1478,10 +1484,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const x0 = Math.max(x - span / 2, b.left), y0 = Math.max(y - span / 2, b.top), x1 = Math.min(x + span / 2, b.right), y1 = Math.min(y + span / 2, b.bottom);
       if (x1 <= x0 || y1 <= y0) continue;
       const sx = c.width / b.width, sy = c.height / b.height, k = size / span;
-      ctx.globalCompositeOperation = getComputedStyle(c).mixBlendMode === 'multiply' ? 'multiply' : 'source-over';
+      const look = getComputedStyle(c);
+      ctx.globalCompositeOperation = look.mixBlendMode === 'multiply' ? 'multiply' : 'source-over';
+      // More contrast is a CSS filter on the page, which drawImage does not copy (Safari before 18 has no ctx.filter).
+      if ('filter' in ctx) ctx.filter = look.filter || 'none';
       ctx.drawImage(c, (x0 - b.left) * sx, (y0 - b.top) * sy, (x1 - x0) * sx, (y1 - y0) * sy, (x0 - (x - span / 2)) * k, (y0 - (y - span / 2)) * k, (x1 - x0) * k, (y1 - y0) * k);
     }
     ctx.globalCompositeOperation = 'source-over';
+    if ('filter' in ctx) ctx.filter = 'none';
     ctx.strokeStyle = '#1d4ed8';
     ctx.lineWidth = 1.5 * dpr;
     ctx.beginPath();
