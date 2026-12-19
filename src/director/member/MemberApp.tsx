@@ -1185,7 +1185,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                           <>
                             <BookButton words={bookWords({ scores: conducted.has(stage.id) })} rows={rowsOf(stageBook.parts)} busy={opening === `book:${stage.id}`}
                               onOpen={el => { void openBook(stageBook.concert, stageBook.parts, 'top', el); }} />
-                            <BookPreview rows={rowsOf(stageBook.parts)} />
+                            <BookPreview rows={rowsOf(stageBook.parts)} busy={opening === `book:${stage.id}`}
+                              onOpen={(el, from) => { void openBook(stageBook.concert, stageBook.parts, 'top', el, 'book', undefined, from); }} />
                           </>
                         )}
                         {(stageFacts.length > 0 || staged) && (
@@ -1217,7 +1218,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                           <>
                             <BookButton className="dir-member-open-next" words={bookWords({ scores: conducted.has(openNext.call.id), rehearsal: openNext.call.type !== 'Concert' })}
                               rows={rows} busy={busy} forWhat={other} onOpen={el => { void openBook(openNext.call, openNext.parts, 'top', el, 'next'); }} />
-                            <BookPreview rows={rows} />
+                            <BookPreview rows={rows} busy={busy}
+                              onOpen={(el, from) => { void openBook(openNext.call, openNext.parts, 'top', el, 'next', undefined, from); }} />
                           </>
                         );
                       }

@@ -212,8 +212,9 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     'a piece with two of the player\'s parts is one piece; a tacet page counts as a piece');
   check(bookPieces(rows).map(p => p.from).join() === '0,1,2',
     'each piece in the list knows the book entry it starts at (a double starts at its first part), so a tap opens the book there');
-  check(bookCount(rows.slice(0, 1), 'rehearsal order') === '1 piece, in rehearsal order' && bookPreview(rows) === 'Candide · Adagio (tacet) · Symphony 5',
-    'one piece is "1 piece"; the line under a card\'s button names the pieces and marks the tacet one');
+  check(bookCount(rows.slice(0, 1), 'rehearsal order') === '1 piece, in rehearsal order' && bookPreview(rows).map(p => p.name).join(' · ') === 'Candide · Adagio (tacet) · Symphony 5'
+    && bookPreview(rows).map(p => p.from).join() === '0,1,2',
+    'one piece is "1 piece"; the names under a card\'s button mark the tacet one, and each knows the book entry it starts at');
   check(TACET_ROW === 'Tacet: the orchestra does not play it' && new Set(rows.map(r => r.key)).size === rows.length, 'a tacet line says what its page says, and every row has its own key');
   const books = readFileSync(new URL('./ConcertBooks.tsx', import.meta.url), 'utf8');
   check(/className=\{`dir-member-stage-book\$\{className \? ` \$\{className\}` : ''\}`\}/.test(books) && /<span>\{busy \? words\.busy : words\.open\}<\/span>/.test(books)
@@ -224,6 +225,14 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     && /startPage: back\?\.page \?\? \(from === undefined \? undefined : starts\[from\]\)/.test(readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8')),
     'every piece in the book\'s list is a button that opens the book at that piece (Grant, 2026-12-19: tapping it did nothing)');
   const page = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  check(/<li key=\{p\.key\}><button type="button" disabled=\{busy\} onClick=\{e => onOpen\(e\.currentTarget, p\.from\)\}>\{p\.name\}<\/button><\/li>/.test(books)
+    && /<BookPreview rows=\{rows\} busy=\{busy\}\s*onOpen=\{\(el, from\) => \{ void openBook\(openNext\.call, openNext\.parts, 'top', el, 'next', undefined, from\); \}\} \/>/.test(page)
+    && /<BookPreview rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{\(el, from\) => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el, 'book', undefined, from\); \}\} \/>/.test(page),
+    'every piece named under the Next call card\'s and the stage card\'s book button opens the book at that piece, as My parts does (Grant, 2026-12-19)');
+  const bookCss = readFileSync(new URL('./concertBooks.css', import.meta.url), 'utf8');
+  check(/\.dir-member-book-preview button \{[^}]*min-height: 32px;[^}]*color: var\(--dir-text\);[^}]*text-decoration: underline;[^}]*overflow-wrap: anywhere;/.test(bookCss)
+    && /\.dir-member-book-preview \{[^}]*flex-wrap: wrap;[^}]*color: var\(--dir-text-muted\);/.test(bookCss),
+    'the names under a book button look tappable (underlined, a 32px target), wrap at any width, and take the card\'s text and muted colours, the stage\'s ink and muted pairs measured below');
   const parts = page.slice(page.search(/<h[23] id="m-parts">/)); // h3 inside the Music group (#player-groups)
   check(parts.indexOf('<BookCard key={concert.id}') > 0 && parts.indexOf('<BookCard key={call.id}') > parts.indexOf('<BookCard key={concert.id}')
     && parts.indexOf('One piece at a time') > parts.indexOf('<BookCard key={call.id}') && parts.indexOf('myParts.map(({ piece, parts') > parts.indexOf('One piece at a time')
@@ -664,7 +673,7 @@ console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${b
   check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
   check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: playing\(partsOn\(p, \[stage\]\)\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
     'the facts read the contracts calling tonight (calledIds), every piece on tonight\'s program, and the copies kept on this device (current ones only)');
-  check(/dir-member-stage' : ''/.test(app) && /<BookButton words=\{bookWords\(\{ scores: conducted\.has\(stage\.id\) \}\)\} rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{el => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el\); \}\} \/>\s*<BookPreview rows=\{rowsOf\(stageBook\.parts\)\} \/>/.test(app),
+  check(/dir-member-stage' : ''/.test(app) && /<BookButton words=\{bookWords\(\{ scores: conducted\.has\(stage\.id\) \}\)\} rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{el => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el\); \}\} \/>\s*<BookPreview rows=\{rowsOf\(stageBook\.parts\)\} busy=/.test(app),
     'the stage card is the Next call card, and its button opens tonight\'s whole book, with the same words as any other day (#concert-book)');
 
   // Readability on the stage, from AISO's own Spotlight tokens: each text
