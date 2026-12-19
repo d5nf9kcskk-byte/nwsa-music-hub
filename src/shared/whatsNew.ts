@@ -36,6 +36,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Changing typed words (#reader-text-edit). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-text-edit',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Change words you typed on a part',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: with Text in hand, tap words you typed to change them. Undo puts the old words back.',
+    ],
+  }] : []),
   // Saved pens and recent colours (#reader-pens). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-pens',

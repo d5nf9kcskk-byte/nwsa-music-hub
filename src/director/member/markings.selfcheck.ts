@@ -429,6 +429,11 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(same(decodePts(big.pts), [300, 300]) && big.w === mf.w * 2, 'a stamp scaled about its own point stays put and doubles');
   const grown = moved(line, 0, 0, 2, 100, 100);
   check(same(decodePts(grown.pts), [100, 100, 200, 160, 300, 100]) && grown.w === line.w * 2, 'a line scaled about a corner grows from it, and its width with it');
+  {
+    const tx = makeText('rit.', 'k', 10, 10, 5)!;
+    const out = applyPatch({ a: tx }, { a: { s: 'a tempo' } }).a as Stroke;
+    check(out.s === 'a tempo' && out.pts === tx.pts && out.color === 'k' && isStroke(out), 'changing typed words changes only the words (#reader-text-edit)');
+  }
   check(WIDTH_RANGE.pen[1] === 8, 'a pen line can be up to 8 points thick, as in Newzik (#reader-pens)');
   check(moved(mf, 0, 0, 100, 0, 0).w === WIDTH_RANGE.st[1] && moved(line, 0, 0, 0.001, 0, 0).w === WIDTH_RANGE.pen[0], 'a scaled width stays in its tool\'s range');
   const copy = pasted({ ...mf, x: 5 }, 12, 12, 99);

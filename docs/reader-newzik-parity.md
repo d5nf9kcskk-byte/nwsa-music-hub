@@ -50,7 +50,7 @@ Status words:
 | Shapes: slur, hairpin, staff, line, tuplet, arrow, rectangle, ellipse | Partial | Shapes (#reader-shapes): line, arrow, crescendo and diminuendo hairpins, slur, box, circle, filled box, filled circle, dragged out on the page in the pen's colour, width and opacity. Missing: a staff and a tuplet bracket. | https://support.newzik.com/en/support/solutions/articles/77000592596-newzik-ios-7-11-0-release-notes |
 | Change a shape's colour, size and opacity afterwards | Have | A shape is an ordinary mark: Select changes its colour, size and opacity, moves, copies or deletes it. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Text box with size and colour | Have | Text tool (`tx`): one line of up to 80 characters, size and colour from the Color panel. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Move, resize, edit or delete a text box | Partial | Select on the tool strip (#reader-select): draw round marks or tap one, then drag them to move, drag the handle to size, or Delete; the eraser and Undo too. Missing: changing the words after placing. | https://support.newzik.com/en/support/solutions/articles/77000594752-newzik-ios-7-11-1-release-notes |
+| Move, resize, edit or delete a text box | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then drag them to move, drag the handle to size, or Delete; the eraser and Undo too. With Text in hand a tap on your words changes them (#reader-text-edit). | https://support.newzik.com/en/support/solutions/articles/77000594752-newzik-ios-7-11-1-release-notes |
 | Copy and cut text marks | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then Copy or Cut, and Paste on any page or part (in memory, never stored on the device). | https://support.newzik.com/en/support/solutions/articles/77000580016-newzik-ios-7-7-1-release-notes |
 | Object eraser (a touch takes the whole mark, active layer only) | Have | Erase takes every mark it touches whole (`hitsStroke`), on the copy being written; a pen's eraser end erases too. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Precise or area eraser (marketing only) | Missing | The eraser takes whole marks only. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 75, Partial 47, Missing 77, Not applicable 9 (208 rows). Updated with saved pens and recent colours (#reader-pens).
+Have 76, Partial 46, Missing 77, Not applicable 9 (208 rows). Updated with changing typed words (#reader-text-edit).
 
 ## Marking gaps
 
@@ -361,7 +361,6 @@ Every Partial or Missing row in tables 1 to 4.
 - Straight lines: hold still to snap a stroke straight (Partial)
 - Handles to drag and resize a straightened line (Partial)
 - Shapes (Partial)
-- Move, resize, edit or delete a text box (Partial)
 - Precise or area eraser (Missing)
 - Page snippet (Missing)
 - Insert a picture (Missing)

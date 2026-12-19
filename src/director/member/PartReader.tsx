@@ -320,7 +320,7 @@ const turnedRound = (step: UndoStep): UndoStep => step.map(w => (w.redo ? { ...w
 /** The marking tools: its id, its full name (read out, and the tooltip), its icon, and the one word shown under the icon.
  *  The three reached for most come first (#reader-groups): pen, highlighter, eraser. */
 const TOOLS: [Tool | 'erase' | 'sh', string, typeof Pencil, string][] = [['pen', 'Pen', Pencil, 'Pen'], ['hi', 'Highlighter', Highlighter, 'Highlight'], ['erase', 'Eraser', Eraser, 'Erase'],
-  ['st', 'Stamps', StampIcon, 'Stamps'], ['tx', 'Text: tap the page, then type', Type, 'Text'],
+  ['st', 'Stamps', StampIcon, 'Stamps'], ['tx', 'Text: tap the page, then type; tap your words to change them', Type, 'Text'],
   ['sh', 'Shapes: lines, arrows, hairpins, slurs, boxes and circles, in the pen\'s colour', ShapesIcon, 'Shapes'],
   ['wo', 'White-out: covers what is printed, under your marks', PaintRoller, 'White-out']];
 /** The shape picked last, kept on this device. */
@@ -1766,6 +1766,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (e.type === 'pointerup' && r.sid === c.id && r.w !== r.w0) resizeChosen(c, r.w);
     else { setChosenW(null); lifted.current = null; paintInk(); }
   };
+  /** Typed words already on the page, changed (#reader-text-edit): only the words, one Undo; blank or unchanged changes nothing
+   *  (the eraser takes words away). */
+  const editText = (on: Under, h: { id: string; spill: Spill; s: Stroke }) => {
+    const was = h.s.s ?? '';
+    const now = makeText(window.prompt('Change these words', was) ?? '', 'k', 0, 0, 0)?.s;
+    if (!now || now === was) return;
+    send(on.ref, h.spill, { [h.id]: { s: now } });
+    remember([{ path: on.ref.path, page: on.ref.page, spill: h.spill, patch: { [h.id]: { s: was } }, redo: { [h.id]: { s: now } } }]);
+  };
   /** The stroke is done: thinned and kept. A stamp is put down: a new one kept, or a moved one's place written. */
   const commit = (g: Ink) => {
     if (g.rub) return;
@@ -1779,6 +1788,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const ref = g.on.ref;
     const now = stamp();
     if (!g.put) {
+      // Text: a tap on words already there changes them (#reader-text-edit), the topmost if two overlap.
+      const words = tool === 'tx' ? strokesOn(ref).filter(h => h.s.tool === 'tx' && hitsStroke(h.s, g.xy[0], g.xy[1], 0)).pop() : undefined;
+      if (words) { editText(g.on, words); return; }
       // Text: where the pointer went down, the device's own box asks for the words.
       // ponytail: window.prompt, one line; an editor on the page itself if players want to see the words land as they type.
       const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', colorOn(g.on, 'tx'), g.xy[0], g.xy[1], now, styles.tx.w, styles.tx.a)

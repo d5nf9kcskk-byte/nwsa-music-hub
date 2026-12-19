@@ -283,6 +283,14 @@ like any other mark. `makeShape` and `shapePts` are pure and tested in
   in hand; saved highlighters are not offered there.
 - A pen line can now be 8 points thick (it was 6), as in Newzik.
 
+## Changing typed words (#reader-text-edit, 18 Dec 2026, the same request)
+
+With Text in hand, a tap on words already on the page (one's own, or the
+layer draft the pen is on) asks for them again with the old words filled in.
+Only the words change (`{ s }` on that mark, `StrokePatch` allows `s`); one
+Undo puts the old words back. Blank or unchanged changes nothing: the eraser
+takes words away.
+
 ## Where marks live
 
 ```
