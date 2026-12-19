@@ -21,6 +21,21 @@ check(/^@media screen \{/m.test(css) && !/@media print/.test(css), 'screen only'
 check([...css.matchAll(/([^{}]+)\{/g)].map(m => m[1].trim()).filter(s => !s.startsWith('@') && !s.startsWith('--')).every(s => s.startsWith(':root[data-hub2="on"] .dir-app')),
   'every selector is under the preview and the staff shell');
 check(!/\b(opacity|filter|mask|mix-blend-mode|clip-path)\s*:/.test(css.replace(/backdrop-filter/g, '')), 'no opacity, filter or mask: the glass under a panel must keep painting');
+// One line for the whole app (#clear-lines): cards and controls draw
+// --dir-border, never an edge colour of their own.
+check(!/--aiso-edge/.test(css), 'no edge colour of its own: the app has one line (--glass-line)');
+// Every 1px edge and every plain border-color (accent stripes are 4px or
+// more, or a side's own colour, and stay out of this).
+const edges = [...css.matchAll(/(?:border(?:-[a-z]+)?:\s*1px solid|inset 0 0 0 1px|(?:^|[\s;{])border-color:) ([^;]+);/gm)];
+check(edges.length >= 3, `the sheet's card and control edges are found (${edges.length})`);
+check(edges.every(m => m[1].trim() === 'var(--dir-border)'), 'every 1px edge in this sheet is var(--dir-border), the app\'s one line');
+// On AISO that line is the gold rule (personnelLook.css): measure the gold.
+const look = read('./personnelLook.css').replace(/\/\*[^]*?\*\//g, '');
+check(/:root\[data-hub2="on"\] body \.dir-app \{ --glass-line: var\(--aiso-rule\); \}/.test(look),
+  'personnelLook.css makes the staff shell\'s one line the gold rule (--glass-line: var(--aiso-rule))');
+const ruleLight = /:root\[data-hub2="on"\] \.dir-app \{[^}]*--aiso-rule:\s*([^;]+);/.exec(look)?.[1] ?? '';
+const ruleDark = /:root\[data-hub2="on"\] \.dir-app\[data-dir-theme="dark"\] \{[^}]*--aiso-rule:\s*([^;]+);/.exec(look)?.[1] ?? '';
+check(ruleLight && ruleDark, 'personnelLook.css declares --aiso-rule for the staff shell, light and dark');
 const main = read('../main.tsx');
 check(/if \(__ORG_PERSONNEL__\) void import\('\.\/shared\/personnelStaffLook\.css'\);/.test(main), 'loaded only behind __ORG_PERSONNEL__ (the school bundle never sees it)');
 
@@ -32,7 +47,8 @@ const mixC = (x: C, p: number, y: C): C => {
   const ch = (k: 'r' | 'g' | 'b') => a === 0 ? 0 : (x[k] * x.a * p + y[k] * y.a * (1 - p)) / a;
   return { r: ch('r'), g: ch('g'), b: ch('b'), a };
 };
-const over = (x: C, back: C): C => mixC(x, 1, back);
+// x painted over an opaque back: x's own alpha decides how much of back shows.
+const over = (x: C, back: C): C => ({ r: x.r * x.a + back.r * (1 - x.a), g: x.g * x.a + back.g * (1 - x.a), b: x.b * x.a + back.b * (1 - x.a), a: 1 });
 const lum = (c: C) => { const [r, g, b] = [c.r, c.g, c.b].map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const ratio = (a: C, b: C) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 
@@ -87,8 +103,10 @@ for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
     ['navy icon on its chip', val('var(--aiso-chip-navy-fg)'), val('var(--aiso-chip-navy-bg)')],
   ];
   for (const [what, fg, back] of pairs) check(ratio(fg, back) >= 4.5, `${theme}: ${what} reads at ${ratio(fg, back).toFixed(2)}:1 (needs 4.5)`);
-  // The edge must show against the page, not only against the card.
-  check(ratio(over(val('var(--aiso-edge)'), card), card) >= 1.15, `${theme}: the card's edge is visible (${ratio(over(val('var(--aiso-edge)'), card), card).toFixed(2)}:1)`);
+  // The edge is the app's one line (on AISO the gold rule), and it must
+  // show against a card here.
+  const lineEdge = val(theme === 'light' ? ruleLight : ruleDark);
+  check(ratio(over(lineEdge, card), card) >= 1.15, `${theme}: the card's edge is visible (${ratio(over(lineEdge, card), card).toFixed(2)}:1)`);
   console.log(`  ${theme}: ${pairs.map(([w, f, b]) => `${w} ${ratio(f, b).toFixed(1)}`).join('; ')}`);
 }
 
