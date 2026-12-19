@@ -274,3 +274,12 @@
 @media (max-width: 520px) {
   .pub-header .pub-brand > span:last-child { display: none; }
 }
+/* Header controls (#share, Grant 2026-12-19): Share, Display, Search and
+   Menu are one family of 44px squares with even spacing, and language, text
+   size and appearance live inside Display. */
+.pub-header > div:last-child { gap: 8px !important; }
+.pub-header .share-btn { height: 44px; }
+@media (min-width: 1024px) {
+  .pub-header .pub-hamburger:is(.pub-display-btn, .share-btn) { display: inline-flex; }
+  .pub-header .share-btn { width: auto; padding: 0 14px; }
+}

@@ -18,7 +18,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
-  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
+  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookPreview, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, deviceWords,
@@ -192,7 +192,38 @@ check(chairOnFile('Horn 1-2-3-4', horn3, [{ label: 'Horn 1-2-3-4', mine: true }]
 check(zoneName('America/New_York') === 'ET', `the org's zone reads "ET" (${zoneName('America/New_York')})`);
 check(zoneName('Europe/Paris', new Date('2026-12-11T12:00:00Z')) === 'GMT+1', `a zone whose generic name is long ("France Time") gives its short name (${zoneName('Europe/Paris', new Date('2026-12-11T12:00:00Z'))})`);
 check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a short generic name is kept; a zone the browser cannot name says nothing');
-check(bookLine(1) === '1 part. Opening it saves it on this device.' && bookLine(6) === 'All 6 parts, in concert order. Opening it saves them on this device.', 'the part book line counts right and says it keeps them');
+// The concert book (#concert-book): named for what is in it, the same words everywhere it opens.
+{
+  const w = bookWords({});
+  check(w.name === 'All my music' && w.open === 'Open all my music' && w.order === 'concert order' && /^Every piece you play on this concert, in concert order, as one book/.test(w.line),
+    'a player\'s whole book is "All my music", opened by "Open all my music", every piece in concert order');
+  check(bookWords({ scores: true }).open === 'Open all my scores' && bookWords({ rehearsal: true }).order === 'rehearsal order' && /^Every piece on this rehearsal/.test(bookWords({ rehearsal: true }).line),
+    'a conductor\'s book is their scores, and a rehearsal\'s book is in rehearsal order');
+  const entries = [
+    { part: { path: 'a/1', label: 'Flute 2' }, pieceTitle: 'Candide' },
+    { tacet: true as const, pieceTitle: 'Adagio' },
+    { part: { path: 'b/1', label: 'Flute 2' }, pieceTitle: 'Symphony 5' },
+    { part: { path: 'b/2', label: 'Piccolo' }, pieceTitle: 'Symphony 5' },
+  ];
+  const rows = bookRows(entries, p => (p.path === 'a/1' ? 'saved' : p.path === 'b/2' ? 'updated' : 'missing'));
+  check(rows.map(r => `${r.pieceTitle}:${r.label ?? ''}:${r.state}`).join() === 'Candide:Flute 2:saved,Adagio::tacet,Symphony 5:Flute 2:missing,Symphony 5:Piccolo:updated',
+    'the contents list every part in book order, each with what this device keeps, and the tacet page where it falls');
+  check(bookPieces(rows).map(p => `${p.pieceTitle}/${p.parts.length}`).join() === 'Candide/1,Adagio/0,Symphony 5/2' && bookCount(rows, 'concert order') === '3 pieces, in concert order',
+    'a piece with two of the player\'s parts is one piece; a tacet page counts as a piece');
+  check(bookCount(rows.slice(0, 1), 'rehearsal order') === '1 piece, in rehearsal order' && bookPreview(rows) === 'Candide · Adagio (tacet) · Symphony 5',
+    'one piece is "1 piece"; the line under a card\'s button names the pieces and marks the tacet one');
+  check(TACET_ROW === 'Tacet: the orchestra does not play it' && new Set(rows.map(r => r.key)).size === rows.length, 'a tacet line says what its page says, and every row has its own key');
+  const books = readFileSync(new URL('./ConcertBooks.tsx', import.meta.url), 'utf8');
+  check(/className=\{`dir-member-stage-book\$\{className \? ` \$\{className\}` : ''\}`\}/.test(books) && /<span>\{busy \? words\.busy : words\.open\}<\/span>/.test(books)
+    && /<BookButton words=\{words\} rows=\{rows\} busy=\{busy\} onOpen=\{onOpen\} \/>/.test(books) && /aria-label="On this device"/.test(books) && /\{p\.tacet \? <span>\{TACET_ROW\}<\/span>/.test(books),
+    'one button opens a whole book everywhere (the stage card\'s look), and the card lists its contents with what this device keeps');
+  const page = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  const parts = page.slice(page.indexOf('<h2 id="m-parts">'));
+  check(parts.indexOf('<BookCard key={concert.id}') > 0 && parts.indexOf('<BookCard key={call.id}') > parts.indexOf('<BookCard key={concert.id}')
+    && parts.indexOf('One piece at a time') > parts.indexOf('<BookCard key={call.id}') && parts.indexOf('myParts.map(({ piece, parts') > parts.indexOf('One piece at a time')
+    && /words=\{bookWords\(\{ scores: conducted\.has\(call\.id\), rehearsal: true \}\)\}/.test(parts) && !/'Part book'|'Score book'|'Open in order'|'Open my parts'/.test(page),
+    'My parts opens with each coming concert\'s whole book, then each rehearsal\'s, then the pieces one at a time; the old book words are gone');
+}
 check(noteRepeatsTag('Cancelled.', 'Cancelled') && noteRepeatsTag(' cancelled ', 'Cancelled') && !noteRepeatsTag('Cancelled: the hall flooded.', 'Cancelled') && !noteRepeatsTag(undefined, 'Cancelled'), 'a note that only says "Cancelled" is not repeated');
 
 // ── The page asks the roll's own rule WITH the events, so a concert-only
@@ -472,6 +503,18 @@ check(/@media \(max-width: 279\.98px\) \{\s*\.dir-member \.dir-header-icon-btn\.
 // The phone's menu strip hides what scrolls under it: near solid, the page's own colour.
 check(/@media \(max-width: 1023\.98px\) \{\s*:root\[data-hub2="on"\] body \.dir-member-nav \{ background: color-mix\(in srgb, var\(--dir-bg\) 92%, transparent\); \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")),
   'the phone\'s menu strip is near solid under the look');
+// Grant, 2026-12-19: the header and the strip ran to the screen's edges. The
+// header stands on the cards' gutter (--m-edge-*, built from --m-gutter), the
+// layout and the strip on the same gutter, and the strip's ends fade on a phone.
+{
+  const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+  check(/:root \.dir-app\.dir-member > \.dir-header\.dir-header \{\s*margin: 12px var\(--m-edge-r\) 4px var\(--m-edge-l\);/.test(css)
+    && /--m-edge-l: max\(calc\(var\(--m-gutter\) \+ env\(safe-area-inset-left\)\)/.test(css)
+    && /\.dir-member-layout \{[^}]*padding: 0 var\(--m-gutter\) 40px;/.test(css)
+    && /\.dir-member-nav \{[^}]*padding: 12px calc\(var\(--m-gutter\) \+ env\(safe-area-inset-right\)\)/.test(css)
+    && /@media \(max-width: 1023\.98px\) \{\s*\.dir-member-nav \{\s*--m-fade: linear-gradient[^}]*mask-image: var\(--m-fade\);/.test(css),
+  'the header, the cards and the menu strip share one gutter, and the strip\'s ends fade on a phone');
+}
 
 // ── A refused part says why (memberPart's own words); only a request that
 // got no answer says "check your internet" ──
@@ -588,7 +631,8 @@ console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${b
   check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
   check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: playing\(partsOn\(p, \[stage\]\)\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
     'the facts read the contracts calling tonight (calledIds), every piece on tonight\'s program, and the copies kept on this device (current ones only)');
-  check(/dir-member-stage' : ''/.test(app) && /className="dir-member-stage-book" onClick=\{e => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', e\.currentTarget\); \}\}/.test(app), 'the stage card is the Next call card, and its button opens tonight\'s part book');
+  check(/dir-member-stage' : ''/.test(app) && /<BookButton words=\{bookWords\(\{ scores: conducted\.has\(stage\.id\) \}\)\} rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{el => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el\); \}\} \/>\s*<BookPreview rows=\{rowsOf\(stageBook\.parts\)\} \/>/.test(app),
+    'the stage card is the Next call card, and its button opens tonight\'s whole book, with the same words as any other day (#concert-book)');
 
   // Readability on the stage, from AISO's own Spotlight tokens: each text
   // colour on the navy and over each glow at its strongest.
@@ -931,9 +975,9 @@ check(/if \(id !== lifted\.current && !liftedMany\.current\.has\(id\) && onPaper
   && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);\s*else if \(ink\.put\?\.grab \|\| ink\.sel\?\.move\) \{ liftedMany\.current = new Set\(\); paintInk\(\); \}/.test(reader),
   'a stamp being moved is drawn once, under the pointer, and goes back where it was if the move is dropped (a second finger, a palm)');
 check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.pointerType === 'touch' && pencil\) return;/.test(reader)
-  && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader) && /t = e\.currentTarget\.closest\('\.dir-part-reader-tray'\)\?\.getBoundingClientRect\(\);/.test(reader)
+  && /const p = inside\(a\) && !inside\(t\) && !inside\(barRef\.current\?\.getBoundingClientRect\(\)\) \? onPage\(e\) : null;/.test(reader) && /t = e\.currentTarget\.closest\('\.dir-part-reader-tray'\)\?\.getBoundingClientRect\(\);/.test(reader)
   && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader),
-  'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
+  'a stamp can be dragged out of the tray and dropped on the page; let go over the tray, the bars or the moved marking tools it places nothing; where a Pencil is used a finger cannot');
 check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,300}?return;\s*\}\s*if \(g\.snip\) \{ void takeSnippet\(g\); return; \}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,1200}: tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*\/\/[^\n]*\n\s*if \(s\) keepMark\(g\.on, g\.snap\?\.k \? \{ \.\.\.s, k: 1 \} : s, now\);\s*return;\s*\}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); choose\(\{ id: d\.id, spill: d\.spill, on: g\.on, s: d\.s, at: page \}\); return; \}/.test(reader)
   && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
@@ -972,7 +1016,7 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
   check(got.map(e => `${e.id}:${!!e.podium}`).join() === 'e1:true,e2:false', 'only a call this person\'s own podium contract covers is theirs to conduct');
   const part = readFileSync(new URL('../../../functions/src/memberPart.ts', import.meta.url), 'utf8');
   check(/const calls = withPodium\(evs\.filter\(e => calledIds\(visible, e, evs\)\.has\(personnelId\) && !isOver\(e, today, now\)\), visible, personnelId, evs\);/.test(part)
-    && /const allCalls = useMemo\(\(\) => withPodium\(events/.test(app) && /conducted\.has\(concert\.id\) \? 'Score book' : 'Part book'/.test(app),
+    && /const allCalls = useMemo\(\(\) => withPodium\(events/.test(app) && /words=\{bookWords\(\{ scores: conducted\.has\(concert\.id\) \}\)\}/.test(app),
     'the guard and the conductor\'s page mark the same calls, and a conducted concert\'s book is a score book');
 }
 check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > \.dir-part-reader-foot, \.dir-part-reader button \{ display: none; \}/.test(css), 'the foot (and the tray in it) never prints');
@@ -1075,6 +1119,15 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
     && /const file = ORG\.phonePictures\?\.\[id\];\n {2}if \(!file\) return null;/.test(coach)
     && /Tap <strong>Add Bookmark to…<\/strong>/.test(coach),
   'each iPhone bookmark step shows the org\'s picture of it when there is one, and the menu step names Add Bookmark to…');
+  // The Home Screen steps too (Grant 2026-12-19): iPhone, iPad (its own list, Share in the top bar) and Android,
+  // each step with its picture; iOS 27 hides Add to Home Screen behind View More.
+  const homeIds = ['ios-home-menu', 'ios-home-share', 'ios-home-more', 'ios-home-add', 'ios-home-confirm', 'ios-home-icon',
+    'ipad-home-share', 'ipad-home-more', 'ipad-home-add', 'ipad-home-confirm', 'ipad-home-icon',
+    'android-home-menu', 'android-home-add', 'android-home-install', 'android-home-confirm', 'android-home-place', 'android-home-icon'];
+  check(homeIds.every(id => coach.includes(`<StepPicture id="${id}"`))
+    && /const ipad = ios && Math\.min\(screen\.width, screen\.height\) >= 600;/.test(coach) && /\{ipad \? \(/.test(coach)
+    && (coach.match(/If you see <strong>View More<\/strong>/g) ?? []).length === 2,
+  'each Home Screen step on iPhone, iPad and Android shows the org\'s picture of it, the iPad gets its own list, and both say View More');
   const orgsDir = new URL('../../../config/orgs/', import.meta.url);
   const vite = readFileSync(new URL('../../../vite.config.ts', import.meta.url), 'utf8');
   const pictureFaults = readdirSync(orgsDir).filter(f => f.endsWith('.json')).flatMap(f => {
@@ -1133,8 +1186,9 @@ check(/\.map\(m => \[m\.path, partRights\(m, p\.partsLicence\)\] as const\)/.tes
   && app.indexOf('if (blockedParts.has(part.path)) throw') < app.indexOf('const kept = uid ? await getPart(uid, part.path)'),
   'a hire part with no permission in date is not opened (before any kept copy is read, and a kept copy remembers its rights for a relaunch with no signal), not fetched ahead, and a kept copy is deleted');
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
-check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
-  && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget, 'next'\)/.test(app)
+check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /<span>\{busy \? openingLabel\(progress\) : 'Open my part'\}<\/span>/.test(app)
+  && /onClick=\{e => \{ void openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\); \}\}/.test(app)
+  && /<BookButton className="dir-member-open-next" words=\{bookWords\(\{ scores: conducted\.has\(openNext\.call\.id\), rehearsal: openNext\.call\.type !== 'Concert' \}\)\}\s*rows=\{rows\} busy=\{busy\} forWhat=\{other\} onOpen=\{el => \{ void openBook\(openNext\.call, openNext\.parts, 'top', el, 'next'\); \}\} \/>/.test(app)
   && /return books\[0\] \? \{ call: books\[0\]\.concert, parts: books\[0\]\.parts \} : null;/.test(app),
   'the Next call card opens that call\'s parts in one tap: one part alone, several as a book, and a rehearsal with no program opens the next concert\'s');
 check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, false, \(\) => \{\}\);\s*await putPart\(uid, /.test(app)
@@ -1174,12 +1228,13 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   'the marked copy lets go of each page\'s picture as it goes, takes the page box as a reader shows it, and fails aloud rather than leave a page\'s marks out');
 // ── Snippets and pictures (#reader-pictures; Grant 2026-12-19, Newzik's page snippet and Insert picture) ──
 {
-  const tools = reader.slice(reader.indexOf('<span className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools">'), reader.indexOf('</span>', reader.indexOf('<ImagePlus size={20}')));
+  const tools = reader.slice(reader.indexOf('className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools"'), reader.indexOf('</span>', reader.indexOf('<ImagePlus size={20}')));
   const foot = reader.slice(reader.indexOf('<GroupBtn Icon={Eye} word="View"'), reader.indexOf('<GroupBtn Icon={Music} word="Practice"') + 400);
   const panels = reader.slice(reader.indexOf("{sheet === 'view' && ("), reader.indexOf("{sheet === 'practice' && ("));
   check(/onClick=\{\(\) => \{ setSheet\(null\); setTray\(false\); pick\('snip'\); \}\}><SquareDashed size=\{20\} aria-hidden \/><small>Snippet<\/small><\/button>/.test(tools)
     && /onClick=\{\(\) => \{ setSheet\(null\); setTray\(false\); if \(pictureOn\(\)\) pictureInput\.current\?\.click\(\); \}\}><ImagePlus size=\{20\} aria-hidden \/><small>Picture<\/small><\/button>/.test(tools)
     && /<input ref=\{pictureInput\} type="file" accept="image\/\*" hidden tabIndex=\{-1\} aria-hidden/.test(tools)
+    && reader.indexOf('className="dir-part-reader-tools" role="toolbar" aria-label="Marking tools"') > 0
     && !/Snippet|Picture|SquareDashed|ImagePlus/.test(foot) && !/Snippet|SquareDashed|ImagePlus/.test(panels),
     'Snippet and Picture are in the marking tools, each its icon and one word, never in the foot\'s View, Turns or Practice; a picture comes from the device\'s own camera or photos');
   check(/if \(g\?\.ink\) setInkNote\(PICTURE_OWN\);\s*return g && !g\.ink \? g : null;/.test(reader) && /if \(g\.on\.ink\) \{ setInkNote\(PICTURE_OWN\); return; \}/.test(reader)
@@ -1217,8 +1272,8 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /<FileText size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">File<\/span>/.test(reader)
     && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader) && !/MenuRow|MenuIcon|setMenu/.test(reader),
     'while reading the foot is four groups (View, Turns, Bookmarks, Practice) and File is at the top, each its icon and one word; one panel at a time');
-  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : !draw && \(picked !== 'bookmarks' \|\| !!onPart\)\) \? picked : null;/.test(reader),
-    'a panel counts as open only while it can show (Color while marking, the groups while reading), so a panel left picked but unseen never takes a tap');
+  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart\)\) \? picked : null;/.test(reader),
+    'a panel counts as open only while it can show (Color and the Move menu while marking, the groups while reading), so a panel left picked but unseen never takes a tap');
   check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
     && /word: string; tip: string;/.test(reader) && /disabled=\{off\} aria-label=\{tip\.split\(':'\)\[0\]\} title=\{tip\} onClick=\{onClick\}/.test(reader)
     && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.split(':')[0].toLowerCase().includes(w.toLowerCase()))

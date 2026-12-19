@@ -74,7 +74,8 @@ Nothing to save or cancel: every stroke is saved as it is made.
   tap opens the tools) and Undo.
 - **The tool strip** is one row in the footer: pen, highlighter, eraser,
   redo, three colour dots, and page arrows the Pencil can tap. It stays
-  until Done; it does not fade, move or put itself away.
+  until Done; it does not fade or put itself away, and it moves only when
+  the player moves it (Moving the tools, below).
 - **Strokes** are a fixed width, lightly smoothed. Nothing reads pressure,
   which can be zero in a Home Screen web app.
 - The eraser end, or eraser button, of an Android or Windows pen rubs out,
@@ -786,8 +787,66 @@ hand, the way forScore, Newzik and MobileSheets sort the same things:
 on every button and tile, that half-page turns and the metronome are in
 different groups, and the tap that shuts a panel.
 
+## Moving the tools (#reader-toolbar)
+
+Newzik's toolbar can be dragged out of the way; so can the Hub's (Grant,
+2026-12-19). The marking strip starts in the foot, under the page, where it
+was.
+
+- **The grip.** The strip's first button, Move (six dots), picks it up. Drag
+  it anywhere over the page and let go: it stays there, floating. Let go with
+  the pointer within 56 points of an edge of the page area (or past it) and it
+  docks on that edge: along the top, down the left or right side (standing
+  up, one tool under another), or back in the foot at the bottom. A side
+  counts only when the tools can move toward it: on a phone they are as wide
+  as the screen, so only the top and bottom dock them by dragging, and the
+  menu docks them on a side. Let go over the foot itself and they go home,
+  whatever their shape (tools standing down the side of a phone held sideways
+  included).
+- **A tap on Move** (or Enter or Space) opens its menu: Top, Bottom, Left,
+  Right and Reset. Bottom and Reset both put the tools back in the foot;
+  Reset also forgets the place kept. The arrow keys on Move move the tools 16
+  points (Shift: 64), never the page; an arrow into the edge they are docked
+  on leaves them there. Escape shuts the menu and puts the focus back on Move.
+  A tap or a drag never leaves the focus on Move, nor does a choice tapped in
+  its menu, so a page-turn pedal (which sends the arrow keys) always turns
+  the page.
+- **Only the tools move.** Move is in the foot, not on the page, so a pen or a
+  finger on it never draws, turns or moves the page. One pointer moves the
+  tools (captured by the grip); a second finger or pen on it is let be. A
+  drag ends when it lifts; if the system cancels it, or the grip loses it,
+  the tools go back where they were, and so they do when Done (or concert
+  mode) ends marking mid-drag. A touch just after the Pencil (a palm, by
+  `PALM_MS`) does not move them, and a stamp let go on them is not put on the
+  page under them. While the tools are being moved, another touch on the page
+  draws, turns and moves nothing, and a second press on Move opens nothing.
+- **Always on screen.** The tools stay wholly inside the page's area, clear of
+  the notch and the home bar (`env(safe-area-inset-*)`), and scroll when they
+  are longer than the room. A turned device, a resized window or Split View
+  puts them back inside, and so does turning a phone on its side half round
+  (same size, notch on the other side). A floating place is kept as a share
+  of the area, so it lands in the same part of the page on any screen. They
+  never shrink below one button, so Move stays on screen however small the
+  page gets.
+  They lie under the panels that hang from the top (File, Changes, the
+  practice tools), so none of those is ever hidden.
+- **Panels open toward the middle.** With the tools moved, Color, the stamps,
+  Shapes, Select's actions and Move's menu open from the tools toward the
+  middle of the page: under tools at the top, beside tools on a side, and for
+  floating tools on whichever side has more room. A panel taller than its
+  room scrolls. On a short screen (a phone on its side) no room beside the
+  tools holds the stamps whole, so there the tray opens above the foot as it
+  always has, over the tools; picking a stamp shuts it.
+- **Kept on this device**, in one key (`hub.partReader.bar`, versioned); a
+  place this version did not write is read as the foot. Nothing goes to the
+  Hub. No timer, no motion: the tools are where the pointer is.
+
+The arithmetic is `barArea`, `barAt`, `barDrop`, `barFloat`, `barRoom` and
+`barSpotOf` in `markings.ts`; `placeTools` in `PartReader.tsx` writes the
+place straight onto the page, so a drag never renders the reader again.
+`markings.selfcheck.ts` pins both.
+
 ## Not in Phase 1
 
-Custom stamps, hairpins (a shapes tool), pressure-sensitive width, a strip the
-player can drag. Every gap against Newzik is listed in `docs/reader-newzik-parity.md`. (Phase 2 added shared layers, `docs/reader-layers.md`, and
+Custom stamps, hairpins (a shapes tool), pressure-sensitive width. Every gap against Newzik is listed in `docs/reader-newzik-parity.md`. (Phase 2 added shared layers, `docs/reader-layers.md`, and
 text, fingerings, a breath mark and white-out, above.) Ink feel with a real Apple Pencil is Grant's test on his iPad.
