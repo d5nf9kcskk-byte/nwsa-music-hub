@@ -310,6 +310,37 @@ takes words away.
   whole and the page-full note shows.
 - **Undo** reaches 1,000 steps while a part is open (`UNDO_STEPS`, was 50).
 
+## Hold still to snap a drawn shape (#reader-snap, 19 Dec 2026, the same request)
+
+- A pen or highlighter line held still for `HOLD_MS` is made clean
+  (`snapDrawn` in markings.ts, pure). Closed: the nearest point to the
+  start in the second half is within a quarter of the loop's size (a
+  circle gone round a little short, a little past or twice counts); the
+  loop is cut there. A loop with a tail reaching more than a quarter of
+  its size outside its own box stays as drawn, so neither is lost.
+  A box: the loop fills 88% to 110% of the box of its own slant (the
+  length-weighted mean of four times each side's angle; the outermost
+  2% of points left out, so jitter does not swell it), so rounded
+  corners and long thin boxes count, and a loop drawn round twice (which
+  fills more) does not; upright within 8 degrees,
+  else clean at its slant. A circle fills at most about 79% of any box,
+  a triangle about half. A triangle: three corners that hold the loop's
+  area. Else a loop that keeps near the ellipse of its own area, centre
+  and spread (second moments) is a circle or ellipse at its own slant,
+  upright within 8 degrees. A thin hairpin ends near its start too but
+  fills half its box and thins to three points, so it is read as open.
+  Open: one corner sharper than 75 degrees with the shorter arm at least
+  0.6 of the longer is a hairpin or an accent, made even; between 0.35
+  and 0.6 (a check mark, a lopsided hairpin) it stays as drawn; below,
+  or a line drawn back on itself, it goes on to the next tests. Bowed one
+  way with no sharp corner, a slur, made even. Anything else straightens
+  as before (only when it reaches `3 * MOVED_PX` from the start) and
+  follows the pointer until it lifts. A shape stays put until the pointer
+  lifts; a closed line that is none of those stays as drawn. Known: a
+  line with one gentle bend (120 to 140 degrees) reads as a slur.
+- Kept as a pen or highlighter line like any other, its corners joined
+  straight (`k`) but a slur's. No new stroke field.
+
 ## Staves, tuplet brackets and a line's ends (#reader-line-ends, 19 Dec 2026, the same request)
 
 - **Shapes** adds Staff (five lines evenly spaced and a barline at each

@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, lineEnd, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, lineEnd, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
@@ -377,6 +377,74 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(st.length === 26 && sy.join() === '200,210,220,230,240' && st[0] === 100 && st[1] === 200 && st[24] === 100 && st[25] === 240
     && [0, 1, 2, 3, 4].every(i => st.some((v, j) => !(j % 2) && v === 100 && st[j + 1] === 200 + 10 * i) && st.some((v, j) => !(j % 2) && v === 160 && st[j + 1] === 200 + 10 * i)),
     'a staff fills the box: five lines evenly spaced, a barline at each end, whichever corner the drag began at');
+  {
+    // Hold still to snap a drawn shape (#reader-snap): each drawn with a little wobble, as a hand draws.
+    const path = (f: (t: number) => [number, number], steps = 60, wob = 0) => {
+      const xy: number[] = [];
+      for (let i = 0; i <= steps; i++) { const [x, y] = f(i / steps); xy.push(x + (wob ? Math.sin(i * 1.7) * wob : 0), y + (wob ? Math.cos(i * 2.3) * wob : 0)); }
+      return xy;
+    };
+    const poly = (pts: number[][], wob = 0) => path(t => {
+      const segs = pts.length - 1, i = Math.min(segs - 1, Math.floor(t * segs)), f = t * segs - i;
+      return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f];
+    }, 120, wob);
+    const kind = (xy: number[]) => { const r = snapDrawn(xy, 6); return !r ? 'none' : r.kind === 'line' ? 'line' : `${r.pts.length / 2}${r.k ? 'k' : ''}`; };
+    check(kind(poly([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 0.8)) === '5k' && kind(poly([[30, 0], [60, 0], [60, 60], [0, 60], [0, 0], [28, 0]], 0.8)) === '5k',
+      'a drawn box held still becomes a clean box, begun at a corner or along a side');
+    check(kind(path(t => [30 + 30 * Math.cos(t * 6.2), 30 + 30 * Math.sin(t * 6.2)], 80, 0.8)) === '49k' && kind(path(t => [30 + 32 * Math.cos(t * 6.1), 30 + 27 * Math.sin(t * 6.1)], 80, 1.5)) === '49k',
+      'a drawn circle, even a sloppy one, becomes a clean circle');
+    check(kind(poly([[0, 60], [30, 0], [60, 60], [2, 59]], 0.8)) === '4k' && kind(poly([[30, 60], [60, 60], [30, 0], [0, 60], [28, 60]], 0.8)) === '4k',
+      'a drawn triangle becomes a clean triangle, begun at a corner or along a side');
+    const hp = snapDrawn(poly([[80, 0], [0, 10], [80, 22]], 0.6), 6);
+    check(!!hp && hp.kind === 'shape' && hp.k === 1 && hp.pts.length === 6 && Math.abs(hp.pts[2]) < 2 && hp.pts[0] > 75 && hp.pts[4] > 75 && hp.pts[1] < hp.pts[5]
+      && Math.abs(Math.hypot(hp.pts[0] - hp.pts[2], hp.pts[1] - hp.pts[3]) - Math.hypot(hp.pts[4] - hp.pts[2], hp.pts[5] - hp.pts[3])) < 0.2 && kind(poly([[0, 0], [12, 4], [0, 8]], 0.2)) === '3k',
+      'a drawn hairpin or accent becomes an even one: equal arms, in the order drawn');
+    const sl = snapDrawn(path(t => [t * 100, -Math.sin(t * Math.PI) * 18], 60, 0.5), 6);
+    check(!!sl && sl.kind === 'shape' && !sl.k && sl.pts.length === 50, 'a drawn arc becomes a clean slur (smooth, not cornered)');
+    check(kind(poly([[0, 0], [0, 60], [60, 60]], 0.5)) === 'line' && kind(path(t => [t * 100, t * 10], 60, 1.2)) === 'line' && kind(poly([[0, 0], [2, 1]])) === 'none'
+      && kind(poly([[0, 0], [40, 0], [40, 40], [80, 40], [80, 80], [0, 80], [0, 2]], 0.5)) === 'none',
+      'an L or a wobbly line straightens as before; too small, or a closed line that is no box, circle or triangle (an L-shaped loop), stays as drawn');
+    // Review cases: a box drawn a little tilted, a circle on a slant, a thin hairpin, a lopsided V, a circle gone round
+    // too far or not quite far enough.
+    const rot = (pts: number[][], deg: number) => { const a = (deg * Math.PI) / 180; return pts.map(([x, y]) => [50 + (x - 50) * Math.cos(a) - (y - 30) * Math.sin(a), 30 + (x - 50) * Math.sin(a) + (y - 30) * Math.cos(a)]); };
+    const upright = (xy: number[]) => { const r = snapDrawn(xy, 6); return !!r && r.kind === 'shape' && r.pts.length === 10 && r.pts[1] === r.pts[3] && r.pts[0] === r.pts[6]; };
+    check(upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 4), 0.8)) && upright(poly(rot([[0, 0], [120, 0], [120, 40], [0, 40], [0, 1]], 2), 1.5))
+      && kind(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 20), 0.8)) === '5k' && !upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 20), 0.8))
+      && kind(poly([[30, 0], [60, 30], [30, 60], [0, 30], [30, 1]], 0.8)) === '5k'
+      && upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 2), 1.8)),
+      'a box drawn a little tilted is made upright, jittery or not; one drawn on a slant, or a diamond, is made clean at its slant');
+    const ell = (a: number, b: number, deg: number, turns: number) => { const r = (deg * Math.PI) / 180; return path(t => { const u = a * Math.cos(t * turns * 2 * Math.PI), v = b * Math.sin(t * turns * 2 * Math.PI); return [50 + u * Math.cos(r) - v * Math.sin(r), 50 + u * Math.sin(r) + v * Math.cos(r)]; }, 80, 0.8); };
+    const tilt = snapDrawn(ell(20, 7.5, 30, 0.98), 6), far = tilt && tilt.kind === 'shape' ? Math.max(...tilt.pts.map((v, i) => (i % 2 ? 0 : Math.hypot(v - 50, tilt.pts[i + 1] - 50)))) : 0;
+    check(kind(ell(20, 7.5, 30, 0.98)) === '49k' && kind(ell(30, 12.5, 35, 0.98)) === '49k' && Math.abs(far - 20) < 1 && kind(ell(30, 30, 0, 0.9)) === '49k' && kind(ell(30, 30, 0, 1.1)) === '49k',
+      'a circle round notes on a slant becomes a clean ellipse at its slant (never a triangle), and one drawn a little short or a little past round is still a circle');
+    check(kind(poly([[80, 0], [0, 8], [80, 16]], 0.4)) === '3k' && kind(poly([[200, 0], [0, 7], [200, 14]], 0.4)) === '3k' && kind(poly([[60, 0], [0, 5], [60, 10]], 0.4)) === '3k'
+      && kind(poly([[0, 0], [50, 100], [60, 80]], 0.3)) === 'line' && kind(poly([[0, 0], [100, 0], [50, 0.5]], 0.2)) === 'line',
+      'a thin hairpin snaps; a V with one long arm, or a line drawn back on itself, is never made even (it straightens)');
+    // Second review: rounded and thin boxes, a loop with a tail, a crossed loop, a check mark.
+    const rbox = (w: number, h: number, rad: number) => path(t => {
+      const per = 2 * (w + h - 4 * rad) + 2 * Math.PI * rad, at0 = t * per, sides = [w - 2 * rad, h - 2 * rad, w - 2 * rad, h - 2 * rad];
+      let d = at0, x = rad, y = 0;
+      for (let q = 0; q < 4; q++) {
+        const dir = [[1, 0], [0, 1], [-1, 0], [0, -1]][q], cx0 = [w - rad, w - rad, rad, rad][q], cy0 = [rad, h - rad, h - rad, rad][q];
+        if (d <= sides[q]) { const st = [[rad, 0], [w, rad], [w - rad, h], [0, h - rad]][q]; return [st[0] + dir[0] * d, st[1] + dir[1] * d]; }
+        d -= sides[q];
+        if (d <= (Math.PI / 2) * rad) { const a = -Math.PI / 2 + (q * Math.PI) / 2 + d / rad; x = cx0 + rad * Math.cos(a); y = cy0 + rad * Math.sin(a); return [x, y]; }
+        d -= (Math.PI / 2) * rad;
+      }
+      return [x, y];
+    }, 160, 0.8);
+    const isBox = (xy: number[]) => { const r = snapDrawn(xy, 6); return !!r && r.kind === 'shape' && r.pts.length === 10; };
+    check(isBox(rbox(40, 40, 8)) && isBox(rbox(150, 40, 8)) && isBox(rbox(120, 30, 3)) && isBox(poly([[0, 12], [0, 0], [200, 0], [200, 24], [0, 24], [0, 13]], 0.6)) && isBox(poly([[0, 7], [0, 0], [200, 0], [200, 14], [0, 14], [0, 8]], 0.6)),
+      'a box drawn with rounded corners, a long thin one, and one begun on its short side are each a clean box');
+    const circ = path(t => [50 + 20 * Math.cos(t * 2 * Math.PI), 50 + 20 * Math.sin(t * 2 * Math.PI)], 60, 0.4);
+    check(kind([...circ, ...path(t => [70 + 120 * t, 50], 20)]) === 'none' && kind([...circ, ...path(t => [70 + 10 * t, 50 + 3 * t], 3)]) === '49k' && kind(poly([[0, 0], [40, 40], [40, 0], [0, 30], [0, 1]], 0.4)) === 'none'
+      && kind(poly([[0, 10], [5, 18], [20, 0]], 0.2)) === 'none' && kind(poly([[100, 0], [0, 8], [55, 12]], 0.3)) === 'none',
+      'a circle with a long tail out to a remark stays as drawn (neither is lost); a crossed loop, a check mark and a lopsided hairpin stay as drawn');
+    // Third review: going on round the loop is no tail, and a loop drawn round twice is still a circle.
+    check(kind(ell(30, 30, 0, 1.5)) === '49k' && kind(ell(30, 30, 0, 2.03)) === '49k' && kind(ell(30, 30, 0, 3)) === '49k'
+      && isBox(poly([[0, 0], [80, 0], [80, 40], [0, 40], [0, 0], [40, 0]], 0.6)),
+      'a circle drawn round one and a half, two or three times is a circle; a box drawn on past its corner is a box');
+  }
   {
     const ln = makeShape('line', 'k', 100, 200, 160, 200, 1)!;
     check(decodePts(lineEnd(ln, 1, 170, 230).pts).join() === '100,200,170,230' && decodePts(lineEnd(ln, 0, 90, 190).pts).join() === '90,190,160,200',

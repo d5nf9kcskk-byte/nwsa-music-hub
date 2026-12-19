@@ -36,6 +36,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Hold still to snap a drawn shape (#reader-snap). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-snap',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Hold still to make a shape clean',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: draw a box, circle, triangle, hairpin, accent or slur and hold still a moment at the end. It is made clean.',
+    ],
+  }] : []),
   // Staves, tuplet brackets and a line's ends (#reader-line-ends). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-line-ends',
