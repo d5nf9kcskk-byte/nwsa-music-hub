@@ -1624,6 +1624,18 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   byte. Messages shows a chat for every section in `playerSections()` (roster
   section, concert-only chair, doubling seats on live calls). Pinned in
   `playerPage.selfcheck.ts`.
+  **The whole book is "All my music"** (#concert-book; Grant, 2026-12-19: a
+  "Part book" button told nobody it held every piece). `bookWords()` in
+  `member/playerPage.ts` is the one set of words (a conductor's is "All my
+  scores"; a rehearsal's is in rehearsal order), used by the Next call card,
+  the stage card, My parts and the reader's title. `member/ConcertBooks.tsx`
+  draws it: `BookButton` (the stage card's button, the same everywhere),
+  `BookPreview` (the pieces by name under a card's button) and `BookCard`
+  (My parts: the contents numbered, tacet pages included, each part ticked
+  when this device holds a current copy, from `bookRows()` over the page's
+  own kept list). My parts opens with the concerts' books, then rehearsal
+  orders, then "One piece at a time". No page count: no part records one.
+  Pinned in `playerPage.selfcheck.ts`.
   **Search on a personnel build** also reads event notes, dress, venue
   address, call time and announcement text; an announcement hit opens
   `/announcements#ann-<id>` (#326). Every change in the shared
