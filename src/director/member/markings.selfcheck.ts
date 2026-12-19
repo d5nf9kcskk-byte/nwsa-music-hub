@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, lineEnd, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
-  partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
+  partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
 import { STAMPS } from './stamps.ts';
 
@@ -616,6 +616,24 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/const \[pencil, setPencil\] = useState\(false\);/.test(reader) && !/hub\.partReader\.pencil|PENCIL_KEY/.test(reader), 'rule 4: a stylus seen is kept for the reading only, never on the device');
   check(!/Write with a finger|<Hand /.test(reader), 'no button to make a finger write');
   check(/pointerRole\(e\.pointerType, /.test(reader) && /handTurns\(e\.timeStamp - lastPen\.current, held, g\.moved\)/.test(reader), 'the reader asks pointerRole and handTurns, not a copy of them');
+}
+
+// ── Pen test (#pen-test): a number for the ink, for the Pencil test on a real iPad (docs/fair-copy/pencil-test.md) ──
+{
+  check(same(penRate({ n: 241, events: 60, t0: 1000, t1: 2000, paint: 30, ahead: 2 }), { points: 240, events: 60, paintMs: 0.5, ahead: 2 }),
+    'a one-second line of 241 points in 60 events is 240 points and 60 events a second, 0.5 ms of drawing each');
+  check(penRate({ n: 1, events: 0, t0: 5, t1: 5, paint: 0, ahead: 0 }) === null && penRate({ n: 40, events: 10, t0: 0, t1: 249, paint: 1, ahead: 0 }) === null,
+    'a dot or a flick is too short to say: no number, and the readout keeps the line before');
+  const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
+  check(/ink\.guess = penTest && lookAhead && !concert && plain && /.test(reader),
+    'points ahead of the tip are drawn only while the pen test is on, never in concert mode, and only on a plain line: everyday ink is as it was');
+  check(/const plain = !ink\.rub && !ink\.put && !ink\.sel && !ink\.shape && !ink\.straight && !ink\.snap && \(tool === 'pen' \|\| tool === 'hi'\);/.test(reader),
+    'a plain line is the pen or the highlighter: not the eraser, a stamp, a selection, a shape, or a line made straight or clean');
+  const uses = reader.split('\n').filter(l => /\.guess\b/.test(l));
+  check(uses.length === 3 && uses.every(l => /ink\.guess = |g\.xy\.concat\(g\.guess\)|\(ink\.guess\?\.length \?\? 0\) \/ 2/.test(l)),
+    'points ahead of the tip are drawn and never kept: move sets and counts them, paintLive draws them, and nothing else reads them');
+  check(/\{!concert && penTest && <p /.test(reader), 'the pen test says nothing in concert mode');
+  check(/marks\?\.ownerId\.startsWith\('staff:'\) && <Opt Icon=\{Gauge\} word="Pen test"/.test(reader), 'the pen test is offered to the office only, not on every player\'s File panel');
 }
 
 console.log(failures ? `markings selfcheck: ${failures} failed` : 'markings selfcheck: ok');

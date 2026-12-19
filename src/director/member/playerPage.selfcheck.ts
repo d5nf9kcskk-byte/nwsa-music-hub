@@ -927,7 +927,7 @@ check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*win
 // and the kept stroke are one width, one colour and one opacity.
 // A mark on a shared layer is kept in black (the layer draws its own colour), so an older build and the batch print read it.
 check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : styles\[t\]\.c\);/.test(reader), 'a shared layer\'s mark is kept in black');
-check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.xy, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
+check(/drawStroke\(ctx, g\.snap\?\.k \? \{ \.\.\.inkOf\(tool\), k: 1 \} : inkOf\(tool\), g\.guess\?\.length && !g\.snap && !g\.straight \? g\.xy\.concat\(g\.guess\) : g\.xy, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
   && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
   && /const pick = \(t: Tool \| 'erase' \| 'sel' \| 'sh', c\?: Color\) => \{ setTool\(t\); if \(c && t !== 'erase' && t !== 'sel' && t !== 'sh'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel'\) setHeld\(null\); \};/.test(reader)
