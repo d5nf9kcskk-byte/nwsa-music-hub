@@ -16,8 +16,9 @@
  * firebase.json's predeploy runs `npm run build`, the SCHOOL's bundle, so a
  * personnel org must always deploy with its own config file.
  *
- * Refuses nwsa (use npm run build) and any org that is not a personnel org:
- * personnelIndex.ts is the only entry written for another org so far.
+ * Refuses nwsa (use npm run build) and any org that is not a personnel org.
+ * The standalone reader (features.standalone) builds readerIndex.ts instead:
+ *   node build-org.mjs reader   -> lib/index.js for the reader's own project
  */
 import { build } from 'esbuild';
 import { readFileSync, existsSync } from 'node:fs';
@@ -31,13 +32,17 @@ if (!/^[a-z0-9-]+$/.test(org) || org === 'nwsa' || !existsSync(config)) {
   console.error('usage: node build-org.mjs <org>   (an org in config/orgs other than nwsa; the school builds with npm run build)');
   process.exit(2);
 }
-if (JSON.parse(readFileSync(config, 'utf8')).features?.personnel !== true) {
+const features = JSON.parse(readFileSync(config, 'utf8')).features ?? {};
+if (features.personnel !== true) {
   console.error(`${org} is not a personnel org; only personnelIndex.ts exists for another org.`);
   process.exit(2);
 }
+// The standalone reader (features.standalone, docs/fair-copy/reader-standalone.md) deploys its own few
+// functions, never an orchestra's: one person's library, and the sign-in guard.
+const entry = features.standalone === true ? 'readerIndex.ts' : 'personnelIndex.ts';
 
 await build({
-  entryPoints: [resolve(here, 'src/personnelIndex.ts')],
+  entryPoints: [resolve(here, `src/${entry}`)],
   bundle: true, platform: 'node', target: 'node22', format: 'esm',
   outfile: resolve(here, 'lib/index.js'),
   external: ['firebase-functions', 'firebase-admin'],
@@ -60,4 +65,5 @@ await build({
 const out = readFileSync(resolve(here, 'lib/index.js'), 'utf8');
 if (/"orgId":\s*"nwsa"|nwsa-music-hub/.test(out)) { console.error('✗ the school\'s config is still in the bundle'); process.exit(1); }
 if (/SHEETS_API_BASE|SHEETS_TEST_TOKEN/.test(out)) { console.error('✗ the bundle still reads the sheet proofs\' test settings'); process.exit(1); }
-console.log(`built lib/index.js for ${org} (entry personnelIndex.ts, config/orgs/${org}.json)`);
+if (entry === 'readerIndex.ts' && /\bexport\s*\{[^}]*\bmemberHome\b/.test(out)) { console.error('✗ an orchestra\'s functions are in the reader\'s bundle'); process.exit(1); }
+console.log(`built lib/index.js for ${org} (entry ${entry}, config/orgs/${org}.json)`);

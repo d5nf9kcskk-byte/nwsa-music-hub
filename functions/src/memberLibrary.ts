@@ -57,7 +57,7 @@ const LATE = 'That upload ran out of time. Add the piece again.';
  * its source's, so a sent piece is made plain again. Not best effort: a
  * piece that cannot be made plain is not checked in.
  */
-async function plain(f: LibFile): Promise<void> {
+export async function plain(f: LibFile): Promise<void> {
   const [meta] = await f.getMetadata();
   const custom = Object.fromEntries(Object.keys(meta.metadata ?? {}).map(k => [k, null]));
   await f.setMetadata({ contentDisposition: null, contentEncoding: null, cacheControl: null, contentLanguage: null, metadata: { ...custom, firebaseStorageDownloadTokens: null } });
@@ -85,7 +85,7 @@ const held = (d: QueryDocumentSnapshot) => (Number(d.get('size')) || 0) + (Numbe
  * read and written too, so two of these at once cannot both fit the last
  * megabyte.
  */
-async function reserve(db: Firestore, caller: LibraryCaller, size: number, doc: DocumentData, now: number): Promise<Refusal | { fileId: string }> {
+export async function reserve(db: Firestore, caller: LibraryCaller, size: number, doc: DocumentData, now: number): Promise<Refusal | { fileId: string }> {
   const fileId = newId();
   const ownerRef = db.doc(`library/${caller.owner}`);
   return db.runTransaction(async tx => {
@@ -115,7 +115,7 @@ const marksRef = (db: Firestore, owner: string, path: string) => db.doc(`marking
  * still there to say so, and the next sweep (`exp: 0`) finishes the job.
  * Deleted first, a death here left the marks behind with nothing to name them.
  */
-async function gone(db: Firestore, bucket: LibraryBucket, owner: string, fileId: string): Promise<void> {
+export async function gone(db: Firestore, bucket: LibraryBucket, owner: string, fileId: string): Promise<void> {
   const path = libraryPath(owner, fileId);
   const ref = filesOf(db, owner).doc(fileId);
   await ref.set({ state: 'gone', exp: 0 });
@@ -135,7 +135,7 @@ const SWEEP_AT_ONCE = 25;
  * The objects are listed BEFORE the records are read: an object's record is
  * written before its bytes, so one listed here with no record has lost it.
  */
-async function sweep(db: Firestore, bucket: LibraryBucket, owner: string, now: number): Promise<void> {
+export async function sweep(db: Firestore, bucket: LibraryBucket, owner: string, now: number): Promise<void> {
   await sweepAudio(db, bucket, owner, now);
   const stale = await filesOf(db, owner).where('exp', '<', now).get();
   const dead = stale.docs.filter(d => d.get('state') !== 'ready');
