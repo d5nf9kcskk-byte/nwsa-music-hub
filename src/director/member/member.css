@@ -1268,18 +1268,19 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   .dir-part-reader-foot:has(> .dir-part-reader-cat) > button:not(.dir-part-reader-cat) { padding: 0 8px; }
 }
 
-/* ── Score and part side by side (#study-scores, StudyView.tsx). Two panes in
-   one grid: columns when the screen is wider than tall, rows when it is taller;
-   the split button sets the sizes inline. Each pane is one bar (its name, then
-   page turn and zoom; they wrap under the name when the pane is narrow) and its
-   page. Buttons are 44px for a finger. The notch and home bar are kept clear on
-   the whole view, header included (a phone held sideways). ── */
-.dir-study { padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-.dir-study-head { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 8px; padding: 2px 8px; padding-top: max(2px, env(safe-area-inset-top)); min-height: 48px; border-bottom: 1px solid var(--dir-border); }
-.dir-study-head > .dir-part-reader-title { flex: 1 1 8em; }
-.dir-study-head > .dir-tool-btn { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
-.dir-study-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--dir-border); }
-@media (orientation: portrait) { .dir-study-panes { grid-template-columns: none; grid-template-rows: 1fr 1fr; } }
+/* ── The score beside the part (#study-scores, #one-destination): a pane INSIDE
+   the part reader (StudyView.tsx's ScorePane), wherever the part was opened.
+   .dir-part-reader-duo is always in the reader, round its stage: contents while
+   the score is hidden, so the stage is laid out as before; a grid of two while
+   it shows, columns when the screen is wider than tall, rows when taller. The
+   pane is one bar (its name, then page turn and zoom; they wrap under the name
+   when it is narrow) and its page. Buttons are 44px for a finger. ── */
+.dir-part-reader-duo { display: contents; }
+.dir-part-reader-duo[data-on] { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; }
+@media (orientation: portrait) { .dir-part-reader-duo[data-on] { grid-template-columns: none; grid-template-rows: 1fr 1fr; } }
+.dir-part-reader-duo[data-on] > * { min-width: 0; min-height: 0; }
+.dir-part-reader-duo[data-on] > .dir-study-pane { border-right: 1px solid var(--dir-border); }
+@media (orientation: portrait) { .dir-part-reader-duo[data-on] > .dir-study-pane { border-right: 0; border-bottom: 1px solid var(--dir-border); } }
 .dir-study-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--dir-bg, #fff); }
 .dir-study-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 2px 4px 2px 12px; min-height: 44px; border-bottom: 1px solid var(--dir-border); }
 /* The name, with "View only" under it, so the two panes' bars stay one row and the same height down to 320px. */
@@ -1308,6 +1309,9 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   .dir-part-reader > :not(:has(canvas)), .dir-part-reader > .dir-part-reader-foot, .dir-part-reader button { display: none; }
   /* A score to study (#study-scores) is never on paper: the browser's own Print prints a blank page. */
   .dir-part-reader[data-view-only] { display: none; }
+  /* ...nor the score beside a part: Print puts the part on paper, and the part alone. */
+  .dir-part-reader-duo[data-on] { display: contents; }
+  .dir-study-pane { display: none; }
 }
 /* ...and a long press on it offers no "Save Image" (iPhone). */
 .dir-part-reader[data-view-only] canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }

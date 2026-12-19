@@ -605,7 +605,7 @@ check(/\{errorLine\('top'\)\}/.test(app) && /\{errorLine\('list'\)\}/.test(app) 
 check(/download\(part\.path, part\.label, pieceTitle, !!kept\)/.test(app) && /AbortSignal\.timeout\(8000\)/.test(app), 'with a saved copy, a stalled download gives up and opens it');
 // A part the device could not keep says it will need internet next time.
 check((app.match(/\.catch\(\(\) => \{ unkept = true; \}\)/g) ?? []).length === 2 && /note: unkept \? NOT_KEPT : undefined/.test(app), 'a part that could not be saved says so');
-check(app.split('PART_NO_SIGNAL').length === 5, 'the connection wording is used only where nothing opened (no answer, no saved copy): a part, a score, side by side');
+check(app.split('PART_NO_SIGNAL').length === 4, 'the connection wording is used only where nothing opened (no answer, no saved copy): a part, a score');
 
 // ── "No calls" and "No parts" are answers: they wait for the calendar and
 // the library, not only memberHome ──
@@ -1178,8 +1178,8 @@ check(/const was = openPlace\(uid\);\s*if \(!was\) return;\s*forgetOpen\(\);\s*c
 check(/const owner = marksOwner \|\| \(preview \? '' : back\?\.owner \?\? ''\);/.test(app) && app.split("const owner = marksOwner || (preview ? '' : back?.owner ?? '');").length === 3
   && /const marks = READS && owner \? \{ ownerId: owner, parts: bookSpans\(inBook\) \} : undefined;/.test(app) && /\(READS && owner \? \{ ownerId: owner, parts: wholePart\(part\.path, sha256/.test(app),
   'a part opened again before the Hub has answered still shows the player\'s marks: the note says whose they are');
-check(/const show = \(gen: number, r: Reading\) => \{ if \(gen === openGen\.current\) setReading\(r\); \};/.test(app)
-  && app.split('const gen = ++openGen.current;').length === 5 && !/[^.\w]setReading\(\{/.test(app) && /if \(gen === openGen\.current\) setStudying\(/.test(app),
+check(/const show = \(gen: number, r: Reading\) => \{ if \(gen === openGen\.current\) setReading\(preview && r\.marks \? \{ \.\.\.r, note: r\.note \?\? PREVIEW_MARKS \} : r\); \};/.test(app)
+  && app.split('const gen = ++openGen.current;').length === 4 && !/[^.\w]setReading\(\{/.test(app),
   'the last part asked for is the one shown: an open that finishes late, after another began, shows nothing');
 // "Download for this concert" (#concert-download).
 check(/const todo = missingOf\(parts, new Map\(\(await listCheckedParts\(uid\)\)\.map\(k => \[k\.path, k\]\)\)\);/.test(app)
@@ -1286,7 +1286,7 @@ check(/recordActivity\('part\.open', `\$\{pieceTitle\}: \$\{part\.label\} · \$\
 }
 // Rights class (#reader-addon): a blocked hire part is never opened, fetched ahead or kept.
 check(/\.map\(m => \[m\.path, partRights\(m, p\.partsLicence\)\] as const\)/.test(app) && /\.filter\(\(\[, r\]\) => rightsBlock\(r, today\)\)/.test(app)
-  && (app.match(/rights: rightsByPath\.get\(/g) ?? []).length === 6 /* the five kept copies, and what a setlist is told (#reader-library) */ && (app.match(/if \(keptBlocked\(kept\)\)/g) ?? []).length === 2
+  && (app.match(/rights: rightsByPath\.get\(/g) ?? []).length === 5 /* the four kept copies, and what a setlist is told (#reader-library) */ && (app.match(/if \(keptBlocked\(kept\)\)/g) ?? []).length === 2
   && /const gone = uid \? saved\.filter\(k => blockedParts\.has\(k\.path\) \|\| rightsBlock\(k\.rights, today\)\) : \[\];\s*if \(gone\.length\) void Promise\.all\(gone\.map\(k => deletePart\(uid!, k\.path\)/.test(app)
   && /if \(blockedParts\.has\(part\.path\)\) \{ setPartError\(\{ text: HIRE_BLOCKED, at \}\); return; \}\s*setPartError\(null\);/.test(app)
   && /if \(blockedParts\.has\(part\.path\)\) throw new PartRefused\(/.test(app)
@@ -1308,10 +1308,10 @@ check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, 
   && !/caches\.open|cache\.put/.test(app),
   'parts the device lacks are fetched ahead, one at a time, into IndexedDB only, with the count on the page, never in the Musician view or with data saving on; a part says "On this device" only once its stored bytes hash to its sha256');
 const staffParts = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
-check(/const marksOwner = preview \|\| !READS \? '' : personnelId;/.test(app) && /const openMarks = READS \? reading\?\.marks : undefined;/.test(app) && /marks=\{readerMarks\}/.test(app)
+check(/const marksOwner = !READS \? '' : preview \? staff\?\.owner \?\? '' : personnelId;/.test(app) && /const openMarks = READS \? reading\?\.marks : undefined;/.test(app) && /marks=\{readerMarks\}/.test(app)
   && /parts: wholePart\(part\.path, sha256, /.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1, piece: entry\.pieceTitle \}\)/.test(app)
   && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
-  'a player\'s marks are kept under their own roster row, staff\'s under their own account, the Musician view keeps none, and a book names each page\'s part');
+  'a player\'s marks are kept under their own roster row, staff\'s under their own account (the Player view too, never the player\'s), and a book names each page\'s part');
 // The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
 check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && path && !isLibraryPath\(path\) \? marks\?\.layerFor\?\.\(path\) \?\? marks\?\.layer : undefined\);/.test(reader)  && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
   && /\{!concert && WRITES && marks && ready && <>/.test(reader) && /\{WRITES && onPart && <div className="dir-part-reader-opts">\s*<Opt Icon=\{marked \? BookmarkMinus : BookmarkPlus\}[^\n]*onClick=\{bookmarkHere\} \/>/.test(reader)
@@ -1532,7 +1532,7 @@ check(!/StageCheck/.test(app) && /const staged = !!stage && !preview;/.test(app)
 // goes away with the button's "Opening…" when it ends, either way.
 check(/if \(!res\.ok\) throw partAnswerError[^\n]*\n\s*return readPart\(res, onProgress\);/.test(app) && /onProgress: \(done\?: number\) => void = setProgress\)/.test(app),
   'the part download reads through readPart, which reports its progress');
-check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 6 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
+check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 5 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
 check((app.match(/setOpening\(''\);\n\s*setProgress\(undefined\);/g) ?? []).length === (app.match(/setOpening\(''\);/g) ?? []).length, 'the count clears wherever the button stops opening');
 // The reader's own file failing to load (no signal, an update mid-way) shows
 // the reader's plain message, never the crash screen; Try again reloads,
@@ -2004,11 +2004,15 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 // Scores to study (#study-scores; Grant, 2026-12-19): every called player may read the score, never keep, print or hand it over.
 {
   const fn = (name: string) => { const at = app.indexOf(`async function ${name}(`); return at < 0 ? '' : app.slice(at, app.indexOf('\n  }\n', at)); };
-  const score = fn('openScore'), side = fn('openSideBySide');
+  const score = fn('openScore');
   check(!!score && !/putPart|getPart|rememberOpen/.test(score) && /viewOnly: true/.test(score),
     'a study score is asked of the Hub at each open, never kept on the device or noted for a resume, and opens view only');
-  check(!!side && (side.match(/download\(score\.path/g) ?? []).length === 1 && !/putPart\(uid, \{ path: score/.test(side) && !/rememberOpen/.test(side),
-    'side by side keeps the player\'s part as any part, never the score');
+  // The score beside the part (#one-destination): inside the reader, never a view of its own, fetched each time, never kept.
+  const door = app.slice(app.indexOf('const scoreFor = (path: string)'), app.indexOf('\n  };\n', app.indexOf('const scoreFor = (path: string)')));
+  check(!!door && /download\(s\.score\.path/.test(door) && !/putPart|getPart|rememberOpen/.test(door) && /blockedParts\.has\(s\.score\.path\)/.test(door),
+    'the score beside a part is asked of the Hub each time it shows, never kept or noted for a resume, and never shown when its rights block it');
+  check(!/openSideBySide|setStudying|<StudyView/.test(app) && /viewOnly: true \} : \{ scoreFor \}/.test(app),
+    'no separate side-by-side view: every reader of a part (not a score) gets the Score button, whichever door opened it');
   check(/return pieceParts\(view, p, on\)\.filter\(x => !x\.study\)/.test(app) && /\(READS \? pieceParts\(view, p, on\)\.filter\(x => x\.study\)/.test(app),
     'study scores never join My parts (so no part book, no offline download, no setlist, no Library), and show only where the in-app reader is');
   check(/if \(uid && !reading\.viewOnly\) rememberOpen\(/.test(app), 'a view-only reading is never reopened at launch');
@@ -2019,9 +2023,31 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),
     'the browser\'s own Print prints a blank page for a view-only score, and a long press offers no Save Image');
   const study = readFileSync(new URL('./StudyView.tsx', import.meta.url), 'utf8');
-  check(/className="dir-part-reader dir-study" data-view-only/.test(study) && /onContextMenu=\{e => e\.preventDefault\(\)\}/.test(study)
-    && !/partHandOver|savePart|printOrShare|putPart|createObjectURL|window\.print/.test(study),
-    'side by side is view only too, and holds no way to save, print, share or keep a file');
+  check(/<section className="dir-study-pane" aria-label=\{name\} onContextMenu=\{e => e\.preventDefault\(\)\}>/.test(study)
+    && !/partHandOver|savePart|printOrShare|putPart|createObjectURL|window\.print|export default/.test(study),
+    'the score pane is view only too, holds no way to save, print, share or keep a file, and is no view of its own');
+  check(/@media print \{[^}]*\}[^@]*\.dir-part-reader-duo\[data-on\] \{ display: contents; \}\s*\.dir-study-pane \{ display: none; \}/.test(css)
+    && /\.dir-part-reader-duo \{ display: contents; \}/.test(css),
+    'Print from a part never puts the score beside it on paper, and the stage keeps its layout while no score shows');
+  check(/<div className="dir-part-reader-duo" data-on=\{\(scorePath && !concert\) \|\| undefined\}>/.test(reader) && /const scoreDoor = !viewOnly && onPart \? scoreFor\?\.\(onPart\) : undefined;/.test(reader),
+    'the reader always holds the stage in one box (no remount when the score comes and goes), and offers the score of the part on the page');
+}
+
+// Multiple doors, one destination (#one-destination; Grant, 2026-12-19): every way into a part opens the one reader with
+// the same tools (marks; a principal's Section layer by one test, sectionLayer; the score beside it), the staff Player
+// view included, where the marks are the office member's own. And the Player view always has a way back to the Office.
+{
+  const view = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
+  check(/<button className="dir-tool-btn dir-musician-exit" style=\{\{ marginLeft: 'auto' \}\} onClick=\{onExit\}>Back to the Office<\/button>/.test(view)
+    && !/\{!view && <button[^>]*>Back to the Office/.test(view),
+    'the Player view bar always shows Back to the Office, not only when there is no page to show');
+  check(/const marksOwner = !READS \? '' : preview \? staff\?\.owner \?\? '' : personnelId;/.test(app)
+    && /owner: staffOwnerId\(user\.uid\)/.test(view) && /staff=\{staff\}/.test(view),
+    'in the Player view a part opens with the office member\'s own marks (staff:<uid>), never the player\'s');
+  check((app.match(/viewOnly: true/g) ?? []).length === 2 && /async function openScore\([^]*?viewOnly: true/.test(app),
+    'only a score opens view only: every door to a part opens it markable');
+  const opens = [...app.matchAll(/void (openPart|openBook|openScore|openSideBySide)\(/g)].map(m => m[1]);
+  check(opens.length > 0 && opens.every(f => f !== 'openSideBySide'), 'no door opens a part anywhere but the one reader');
 }
 
 // Share (#share-player): every Share on the player page names a public page
