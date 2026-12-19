@@ -1430,6 +1430,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const x0 = g.x0 ?? 0, cw = (g.x1 ?? 1) - x0;
     return { g, x: (g.ox ?? 0) + Math.min(Math.max((fx - x0) / cw, 0), 1) * g.size.width, y: (g.oy ?? 0) + Math.min(Math.max(fy, g.y0), g.y1) * g.size.height, pxPerPt: (r.width * cw) / g.size.width };
   };
+  /** A point on a part of the page, in PDF points, back on the screen (onPage the other way). */
+  const toScreen = (on: Region, x: number, y: number): [number, number] | null => {
+    const r = canvasRef.current?.getBoundingClientRect();
+    if (!r?.width || !r.height) return null;
+    const x0 = on.x0 ?? 0, cw = (on.x1 ?? 1) - x0;
+    return [r.left + (x0 + ((x - (on.ox ?? 0)) / on.size.width) * cw) * r.width, r.top + ((y - (on.oy ?? 0)) / on.size.height) * r.height];
+  };
   /** The stroke being drawn, on its own canvas: only it is drawn again as it grows. */
   /** Where the stamp in a gesture sits now: under the pointer, less where it was taken hold of. */
   /** ...held to the part of the page it is on: a stamp taken by its edge cannot be left off the page, or under the other half of a half turn. */
@@ -1454,10 +1461,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       return;
     }
     if (g.put) {
-      const at = putAt(g), n = g.xy.length;
+      const at = putAt(g);
       inRegion(c, g.on, ctx => drawStroke(ctx, was ?? inkOf('st'), at, g.on.ink));
-      // The glass is centred where the stamp lands: the fingertip, less the hold on a stamp moved, held to the page.
-      if (g.at && !concert) showLoupe([g.at[0] + (at[0] - g.xy[n - 2]) * g.pxPerPt, g.at[1] + (at[1] - g.xy[n - 1]) * g.pxPerPt]);
+      // The glass is centred where the stamp lands (the fingertip, less the hold on a stamp moved, held to the page).
+      const centre = g.at && !concert ? toScreen(g.on, at[0], at[1]) : null;
+      if (centre) showLoupe(centre);
       else if (loupeRef.current) loupeRef.current.hidden = true;
     }
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.

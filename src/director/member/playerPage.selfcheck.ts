@@ -844,7 +844,8 @@ check(/const UNDO_STEPS = 1000;/.test(reader)
   && /\{ const back = eraseUndo\(ink\); if \(back\.length\) remember\(back\); \}/.test(reader)
   && /<Opt Icon=\{Scissors\} word="Part of a line" on=\{eraseMode === 'part'\}/.test(reader),
   'the precise eraser takes only the part of a line it rubs (the rest kept as new marks, the way between samples rubbed too), anything else whole; one write a page doc a pointer event, a new spill doc stamped with the copy, room counted with what is gathered; a piece it cuts again is deleted, a cut that changes nothing is skipped; ONE Undo brings the lines back and takes the pieces away; Undo reaches 1,000 steps');
-check(/if \(g\.at && !concert\) showLoupe\(\[g\.at\[0\] \+ \(at\[0\] - g\.xy\[n - 2\]\) \* g\.pxPerPt, g\.at\[1\] \+ \(at\[1\] - g\.xy\[n - 1\]\) \* g\.pxPerPt\]\);\s*else if \(loupeRef\.current\) loupeRef\.current\.hidden = true;/.test(reader)
+check(/const centre = g\.at && !concert \? toScreen\(g\.on, at\[0\], at\[1\]\) : null;\s*if \(centre\) showLoupe\(centre\);\s*else if \(loupeRef\.current\) loupeRef\.current\.hidden = true;/.test(reader)
+  && /return \[r\.left \+ \(x0 \+ \(\(x - \(on\.ox \?\? 0\)\) \/ on\.size\.width\) \* cw\) \* r\.width, r\.top \+ \(\(y - \(on\.oy \?\? 0\)\) \/ on\.size\.height\) \* r\.height\];/.test(reader)
   && /if \('filter' in ctx\) ctx\.filter = look\.filter \|\| 'none';/.test(reader)
   && /if \(ink\.put && ev\.pointerType !== 'mouse'\) ink\.at = \[ev\.clientX, ev\.clientY\];/.test(reader)
   && /if \(e\.pointerType !== 'mouse'\) g\.at = \[e\.clientX, e\.clientY\];/.test(reader)
