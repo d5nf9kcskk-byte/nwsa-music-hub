@@ -50,6 +50,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'In "All my music" the line under the title names the piece and part on the page.',
     ],
   }] : []),
+  // A bookmark for every piece in a book (#book-pieces). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-book-pieces',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Jump to any piece in a book',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'In a concert book or a setlist, tap Bookmarks to see every piece with the page it starts on. Tap one to go there.',
+      'You do nothing to make them. Your own bookmarks are listed under them.',
+    ],
+  }] : []),
   // Bigger words, a tour and Help for players (#tech-averse). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-player-help',
@@ -76,7 +89,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'My parts now starts with "All my music" for each coming concert: every piece you play, in concert order, as one book you turn page by page.',
       'It lists the pieces before you open it, and ticks the ones already on this device. The same button is on the Next call card.',
-      'Tap any piece in the list to open the book at that piece.',
+      'Tap any piece in the list, or under the button on the Next call card, to open the book at that piece.',
     ],
   }] : []),
   // Writing on parts inside a concert book (#book-marks). Personnel orgs only.

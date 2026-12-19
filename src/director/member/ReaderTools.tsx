@@ -50,7 +50,10 @@ function click(ctx: Ctx, at: number, first: boolean): OscillatorNode {
   return o;
 }
 
-const NO_SOUND = 'This device will not let the Hub make a sound.';
+/** The standalone reader (docs/fair-copy/reader-standalone.md): its words name no Hub. Read bare at each use, so it folds out of an orchestra's build. */
+declare const __ORG_STANDALONE__: boolean;
+
+const NO_SOUND = __ORG_STANDALONE__ ? 'This device will not let this app make a sound.' : 'This device will not let the Hub make a sound.';
 
 function Stepper({ label, value, min, max, step = 1, big, onChange }: { label: string; value: number; min: number; max: number; step?: number; big?: number; onChange: (n: number) => void }) {
   return (
@@ -157,8 +160,10 @@ const HOLD_MS = 1500;
 const IN_TUNE = 5;
 type Mic = { ctx: Ctx; stream: MediaStream; node: AnalyserNode };
 const MIC_WORDS = 'The tuner listens through this device\'s microphone while this box is open. The sound stays on this device: it is not recorded, kept or sent.';
-const MIC_REFUSED = 'The microphone is off for the Hub. Allow it in this device\'s settings for this site, then tap Listen again. The A below still sounds.';
-const MIC_NONE = 'This device gives the Hub no microphone. The A below still sounds.';
+const MIC_REFUSED = __ORG_STANDALONE__
+  ? 'The microphone is off for this app. Allow it in this device\'s settings for this site, then tap Listen again. The A below still sounds.'
+  : 'The microphone is off for the Hub. Allow it in this device\'s settings for this site, then tap Listen again. The A below still sounds.';
+const MIC_NONE = __ORG_STANDALONE__ ? 'This device gives this app no microphone. The A below still sounds.' : 'This device gives the Hub no microphone. The A below still sounds.';
 
 function Tuner() {
   const [a4, setA4] = useState(() => clampA4(keptNumber(A4_KEY)));

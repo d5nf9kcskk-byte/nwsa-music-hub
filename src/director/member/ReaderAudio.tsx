@@ -14,7 +14,9 @@ import { LibraryRefused } from './libraryStore';
  */
 export interface AudioWith { owner: string; fileId: string; title: string; /** false: the reader is read-only: a recording plays and can be taken off, and none is added or replaced. */ canAdd: boolean }
 
-const NO_ANSWER = 'That did not reach the Hub. Check the connection and try again.';
+/** The standalone reader (docs/fair-copy/reader-standalone.md): its words name no Hub. Read bare at each use, so it folds out of an orchestra's build. */
+declare const __ORG_STANDALONE__: boolean;
+const NO_ANSWER = __ORG_STANDALONE__ ? 'That did not go through. Check the connection and try again.' : 'That did not reach the Hub. Check the connection and try again.';
 const SPEED_WORD: Record<number, string> = { 0.5: 'Half speed', 0.75: 'Three-quarter speed', 1: 'Full speed' };
 
 export default function ReaderAudio({ shown, w }: { shown: boolean; w: AudioWith }) {

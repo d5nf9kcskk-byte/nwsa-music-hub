@@ -212,8 +212,9 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     'a piece with two of the player\'s parts is one piece; a tacet page counts as a piece');
   check(bookPieces(rows).map(p => p.from).join() === '0,1,2',
     'each piece in the list knows the book entry it starts at (a double starts at its first part), so a tap opens the book there');
-  check(bookCount(rows.slice(0, 1), 'rehearsal order') === '1 piece, in rehearsal order' && bookPreview(rows) === 'Candide · Adagio (tacet) · Symphony 5',
-    'one piece is "1 piece"; the line under a card\'s button names the pieces and marks the tacet one');
+  check(bookCount(rows.slice(0, 1), 'rehearsal order') === '1 piece, in rehearsal order' && bookPreview(rows).map(p => p.name).join(' · ') === 'Candide · Adagio (tacet) · Symphony 5'
+    && bookPreview(rows).map(p => p.from).join() === '0,1,2',
+    'one piece is "1 piece"; the names under a card\'s button mark the tacet one, and each knows the book entry it starts at');
   check(TACET_ROW === 'Tacet: the orchestra does not play it' && new Set(rows.map(r => r.key)).size === rows.length, 'a tacet line says what its page says, and every row has its own key');
   const books = readFileSync(new URL('./ConcertBooks.tsx', import.meta.url), 'utf8');
   check(/className=\{`dir-member-stage-book\$\{className \? ` \$\{className\}` : ''\}`\}/.test(books) && /<span>\{busy \? words\.busy : words\.open\}<\/span>/.test(books)
@@ -224,6 +225,14 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     && /startPage: back\?\.page \?\? \(from === undefined \? undefined : starts\[from\]\)/.test(readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8')),
     'every piece in the book\'s list is a button that opens the book at that piece (Grant, 2026-12-19: tapping it did nothing)');
   const page = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  check(/<li key=\{p\.key\}><button type="button" disabled=\{busy\} onClick=\{e => onOpen\(e\.currentTarget, p\.from\)\}>\{p\.name\}<\/button><\/li>/.test(books)
+    && /<BookPreview rows=\{rows\} busy=\{busy\}\s*onOpen=\{\(el, from\) => \{ void openBook\(openNext\.call, openNext\.parts, 'top', el, 'next', undefined, from\); \}\} \/>/.test(page)
+    && /<BookPreview rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{\(el, from\) => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el, 'book', undefined, from\); \}\} \/>/.test(page),
+    'every piece named under the Next call card\'s and the stage card\'s book button opens the book at that piece, as My parts does (Grant, 2026-12-19)');
+  const bookCss = readFileSync(new URL('./concertBooks.css', import.meta.url), 'utf8');
+  check(/\.dir-member-book-preview button \{[^}]*min-height: 32px;[^}]*color: var\(--dir-text\);[^}]*text-decoration: underline;[^}]*overflow-wrap: anywhere;/.test(bookCss)
+    && /\.dir-member-book-preview \{[^}]*flex-wrap: wrap;[^}]*color: var\(--dir-text-muted\);/.test(bookCss),
+    'the names under a book button look tappable (underlined, a 32px target), wrap at any width, and take the card\'s text and muted colours, the stage\'s ink and muted pairs measured below');
   const parts = page.slice(page.search(/<h[23] id="m-parts">/)); // h3 inside the Music group (#player-groups)
   check(parts.indexOf('<BookCard key={concert.id}') > 0 && parts.indexOf('<BookCard key={call.id}') > parts.indexOf('<BookCard key={concert.id}')
     && parts.indexOf('One piece at a time') > parts.indexOf('<BookCard key={call.id}') && parts.indexOf('myParts.map(({ piece, parts') > parts.indexOf('One piece at a time')
@@ -664,7 +673,7 @@ console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${b
   check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
   check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: playing\(partsOn\(p, \[stage\]\)\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
     'the facts read the contracts calling tonight (calledIds), every piece on tonight\'s program, and the copies kept on this device (current ones only)');
-  check(/dir-member-stage' : ''/.test(app) && /<BookButton words=\{bookWords\(\{ scores: conducted\.has\(stage\.id\) \}\)\} rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{el => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el\); \}\} \/>\s*<BookPreview rows=\{rowsOf\(stageBook\.parts\)\} \/>/.test(app),
+  check(/dir-member-stage' : ''/.test(app) && /<BookButton words=\{bookWords\(\{ scores: conducted\.has\(stage\.id\) \}\)\} rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{el => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el\); \}\} \/>\s*<BookPreview rows=\{rowsOf\(stageBook\.parts\)\} busy=/.test(app),
     'the stage card is the Next call card, and its button opens tonight\'s whole book, with the same words as any other day (#concert-book)');
 
   // Readability on the stage, from AISO's own Spotlight tokens: each text
@@ -1038,7 +1047,7 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
   const library = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
   check(/concertPieces\(pieces, c\)\.flatMap\(p => \(p\.memberParts \?\? \[\]\)\.filter\(m => m\.role === 'score'\)/.test(scores)
     && /e\.status !== 'Cancelled' && e\.date >= today/.test(scores) && /await buildBook\(\{/.test(scores) && !/pdf-lib|getDocument|<canvas/.test(scores)
-    && /\{shelf\.length > 0 && <ScoreBooks /.test(library),
+    && /\{__ORG_STANDALONE__ \? null : shelf\.length > 0 && <ScoreBooks /.test(library),
     'a score book is the scores of a coming concert in program order, built by the setlist\'s own buildBook, in the office\'s library only');
 }
 // The conductor's own sign-in (#conductor-scores): a call their podium contract covers is marked, on the page and in the guard alike.
@@ -1183,7 +1192,7 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
 // The part's name goes with its marks (#marks-part-name), and the device with a part open (#part-open-device).
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, marks\.parts\.find\(p => p\.path === ref\.path\)\?\.part\)/.test(reader)
   && /parts: wholePart\(part\.path, sha256, partWords\(pieceTitle, part\.label\)\)/.test(app)
-  && /pages: src\.getPageCount\(\), part: partWords\(pieceTitle, part\.label\) \}\);/.test(app),
+  && /pages: src\.getPageCount\(\), part: partWords\(pieceTitle, part\.label\), piece: pieceTitle \}\);/.test(app),
   'marks made in a single part or in a book are written with the part\'s name in words');
 check(/recordActivity\('part\.open', `\$\{pieceTitle\}: \$\{part\.label\} · \$\{thisDevice\(\)\}`\);/.test(app) && /recordActivity\('part\.open', `\$\{title\} · \$\{thisDevice\(\)\}`\);/.test(app)
   && app.split("recordActivity('part.open'").length === 5,
@@ -1243,12 +1252,12 @@ check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, 
   'parts the device lacks are fetched ahead, one at a time, into IndexedDB only, with the count on the page, never in the Musician view or with data saving on; a part says "On this device" only once its stored bytes hash to its sha256');
 const staffParts = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
 check(/const marksOwner = preview \|\| !READS \? '' : personnelId;/.test(app) && /const openMarks = READS \? reading\?\.marks : undefined;/.test(app) && /marks=\{readerMarks\}/.test(app)
-  && /parts: wholePart\(part\.path, sha256, /.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1 \}\)/.test(app)
+  && /parts: wholePart\(part\.path, sha256, /.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1, piece: entry\.pieceTitle \}\)/.test(app)
   && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
   'a player\'s marks are kept under their own roster row, staff\'s under their own account, the Musician view keeps none, and a book names each page\'s part');
 // The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
 check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && path && !isLibraryPath\(path\) \? marks\?\.layerFor\?\.\(path\) \?\? marks\?\.layer : undefined\);/.test(reader)  && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
-  && /\{!concert && WRITES && marks && ready && <>/.test(reader) && /\{WRITES && <div className="dir-part-reader-opts">\s*<Opt Icon=\{marked \? BookmarkMinus : BookmarkPlus\}[^\n]*onClick=\{bookmarkHere\} \/>/.test(reader)
+  && /\{!concert && WRITES && marks && ready && <>/.test(reader) && /\{WRITES && onPart && <div className="dir-part-reader-opts">\s*<Opt Icon=\{marked \? BookmarkMinus : BookmarkPlus\}[^\n]*onClick=\{bookmarkHere\} \/>/.test(reader)
   && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
   'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
 // ── A marked copy (#reader-marked-pdf) ──
@@ -1313,7 +1322,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /<FileText size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">File<\/span>/.test(reader)
     && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader) && !/MenuRow|MenuIcon|setMenu/.test(reader),
     'while reading the foot is four groups (View, Turns, Bookmarks, Practice) and File is at the top, each its icon and one word; one panel at a time');
-  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart\)\) \? picked : null;/.test(reader),
+  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart \|\| piecesOn\)\) \? picked : null;/.test(reader),
     'a panel counts as open only while it can show (Color and the Move menu while marking, the groups while reading), so a panel left picked but unseen never takes a tap');
   check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
     && /word: string; tip: string;/.test(reader) && /disabled=\{off\} aria-label=\{tip\.split\(':'\)\[0\]\} title=\{tip\} onClick=\{onClick\}/.test(reader)
@@ -1379,6 +1388,22 @@ check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);
   && /if \(name !== undefined && had\.length >= MAX_BOOKMARKS\) \{ setInkNote\(/.test(reader)
   && /if \(r\) at\.set\(`\$\{r\.path\}\|\$\{r\.page\}`, n\);/.test(reader) && /onClick=\{\(\) => \{ closeSheet\(\); turnTo\(b\.at\); \}\}/.test(reader),
   'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list says so and drops none');
+// ── Pieces in a book (#book-pieces, Grant 2026-12-19: "each piece should automatically get a bookmark to jump to that piece's beginning page") ──
+{
+  const setlists = readFileSync(new URL('./Setlists.tsx', import.meta.url), 'utf8'), library = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
+  const panel = reader.slice(reader.indexOf("{sheet === 'bookmarks' && ("), reader.indexOf("{sheet === 'practice' && ("));
+  check(/const piecesOn = pieces\.length > 1;/.test(reader) && /\{\(piecesOn \|\| \(onPart && \(WRITES \|\| bookmarks\.length > 0\)\)\) && <GroupBtn Icon=\{Bookmark\}/.test(reader)
+    && /\{sheet === 'bookmarks' && \(onPart \|\| piecesOn\) && \(/.test(reader)
+    && panel.indexOf('<h3>Pieces</h3>') > 0 && panel.indexOf('<h3>Pieces</h3>') < panel.indexOf('<h3>Your bookmarks</h3>')
+    && /aria-current=\{\(i >= fromPiece && i <= toPiece\) \|\| undefined\} onClick=\{\(\) => \{ closeSheet\(\); turnTo\(p\.at\); \}\}/.test(panel) && /<ListMusic size=\{18\} aria-hidden \/>/.test(panel)
+    && !/savePrefs|withBookmark|writePrefs/.test(panel.slice(panel.indexOf('<h3>Pieces</h3>'), panel.indexOf('<h3>Your bookmarks</h3>'))),
+    'a book lists its pieces first, under Pieces, apart from the player\'s own bookmarks, with the piece the page is in marked; the button and panel are there on every page of a book, a TACET page too, and a piece writes nothing');
+  check(/pieces\?: readonly BookPiece\[\];/.test(reader) && /marks, pieces = NO_PIECES, startPage = 1/.test(reader) && /const NO_PIECES: readonly BookPiece\[\] = \[\];/.test(reader)
+    && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(app) && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(library)
+    && /piece: pieceTitle \}\);/.test(app) && /pieces: pieceStarts\(inBook\),\n/.test(app) && /pieces: pieceStarts\(inBook\),\n/.test(setlists)
+    && /inBook\.push\(\{ path, sha256: await sha256Hex\(bytes\), pages: src\.getPageCount\(\), part, piece \}\);/.test(setlists),
+    'a concert book, a next-call book, a setlist and a score book each hand the reader their pieces, worked out from the entries as the book is built and never stored; a single part has none');
+}
 // ── Text and white-out (#reader-tools) ──
 check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\)/.test(reader)
   && /\.dir-part-reader-page > \.dir-part-reader-wo \{[^}]*pointer-events: none;[^}]*\}/.test(css) && !/\.dir-part-reader-wo \{[^}]*mix-blend-mode/.test(css)
