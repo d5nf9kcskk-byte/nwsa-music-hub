@@ -49,6 +49,18 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Score + your part opens the score and your part side by side, each turning pages on its own.',
     ],
   }] : []),
+  // Share any page (#share). Both builds.
+  {
+    id: '2026-12-19-share-page',
+    date: '2026-12-19',
+    title: 'Share any page',
+    audience: 'both',
+    expires: '2027-01-18',
+    personnel: __ORG_PERSONNEL__ ? true : undefined,
+    bullets: [
+      'Tap Share at the top of any page to send its link, even from the Home Screen app.',
+    ],
+  },
   // Hold still to snap a drawn shape (#reader-snap). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-snap',

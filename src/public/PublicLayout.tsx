@@ -1,3 +1,4 @@
+import { ShareButton } from '../shared/ShareButton';
 import './uiUpdates.css';
 import './pubShell.css';
 import { useState, useEffect, useReducer } from 'react';
@@ -281,6 +282,7 @@ export function PublicLayout() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {/* A personnel org is English only (getLang in i18n.ts): no switch. */}
           {__ORG_PERSONNEL__ ? null : <LangToggle />}
+          <ShareButton compact className="pub-header-share" />
           <TextSizeControl />
           <ThemeToggle onCustomize={ORG.personalize ? () => setLookOpen(true) : undefined} />
           <button className="pub-hamburger" onClick={() => setSearchOpen(true)} aria-label={t('nav.search')}>
