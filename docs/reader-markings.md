@@ -761,8 +761,9 @@ hand, the way forScore, Newzik and MobileSheets sort the same things:
   (Size for white-out), shows the colour in hand and opens a panel of the
   colours, a size slider and an opacity slider (#reader-palette); a colour
   pick shuts it, so the next touch writes. With the eraser in hand a colour picks the pen again.
-- **While reading, the foot is four groups and the page number:** View,
-  Turns, the page number (tap: go to a page), Bookmarks and Practice. Each
+- **While reading, the foot is three groups and the page number:** View,
+  Turns, the page number (tap: the strip of pages) and Practice (Bookmarks
+  moved to the top bar, #reader-top-bar below). Each
   is an icon with one word under it and opens its own panel over the foot
   of the page:
   - View: Zoom (Out, In); Page (Trim, Fit width, Two pages, Contrast);
@@ -770,9 +771,9 @@ hand, the way forScore, Newzik and MobileSheets sort the same things:
   - Turns: Half page, Automatic, Together.
   - Bookmarks: Add (or Remove) and the list, each with its page.
   - Practice: Metronome, Tuner, and Recording beside a piece of one's own.
-- **The file is at the top: File** opens Copy (Save, Print or Share, With
-  marks) and History (Erased). Concert, Mark, Undo, Send and Changes stay
-  where they were; Concert hides while marking, so Redo has room.
+- **The file is at the top: More** (it was File; #reader-top-bar) opens Copy
+  (Save, Print or Share, With marks), Your marks (Erased, Clear page, Clear
+  part), what was sent (Changes) and Concert mode.
 - **Minimal words.** Every control is an icon with a word or two; what it
   does is its tooltip and is read out after its name. A switch that is on
   is ringed and ticked, never colour alone. A group with something running
@@ -783,9 +784,56 @@ hand, the way forScore, Newzik and MobileSheets sort the same things:
 - The first-open hint is two short sentences and points at the buttons at
   the bottom.
 
-`playerPage.selfcheck.ts` pins the four groups and File, the icon and word
+`playerPage.selfcheck.ts` pins the three groups and More, the icon and word
 on every button and tile, that half-page turns and the metronome are in
 different groups, and the tap that shuts a panel.
+
+## The top bar, the writing bar, hidden bars and the page strip (#reader-top-bar, 19 Dec 2026)
+
+Grant, 2026-12-19: match Newzik's workflow, "so all people will be able to
+use it out of the box". `docs/reader-newzik-workflow.md` says where Newzik
+keeps each control and why it reads as obvious; this is what the Hub's reader
+does about it. Colours are #reader-colors (the same file).
+
+- **The top bar, reading.** Always in this order: the way out on the left
+  (Close; in a book or a setlist its name with a back arrow; a phone shows
+  the X or arrow alone); the piece and part on the page in the middle (in a
+  book with pieces a button, "Piece 2 of 5" under it, that lists the pieces
+  to jump to); Mark, Bookmarks and More on the right. Undo and Send appear
+  there when they have something to do (Undo once there is a mark to undo:
+  a Pencil writes without Mark). Concert mode shows the title and the lock
+  and nothing else, as before.
+- **The writing bar.** While marking the whole bar is the writing bar, in the
+  marking colour: "Marking" over the layer the pen is on (a button: it lists
+  Write on, Showing and This page, so a layer, its eye and Clear page are one
+  tap away without leaving the page), the page arrows, Undo, Redo, Send when
+  there is something to send, and the large filled Done. The two choices and
+  the one standing line under the bar (#reader-layers) are unchanged. On a
+  phone it is two rows: "Marking", the layer and Done, then the arrows, Undo
+  and Redo. Page arrows are in the bar now, not the foot, so a Pencil can
+  still tap them and a finger that writes can still turn.
+- **Options next to the tool.** Tap the tool in hand again (Pen, Highlight,
+  Erase, Text, White-out): its colour, size and opacity open above it, "1.4 pt"
+  and "100 %" beside the sliders. The Color button still opens the same
+  panel. Stamps and Shapes open their trays on the second tap.
+- **Tap the middle to hide the bars** (`barsOff`, `data-bars="off"`). One tap
+  on the middle third hides the top bar and the foot and the page takes the
+  screen; one more brings them back. It waits `DOUBLE_TAP_MS` first, so a
+  double tap still zooms and is not mistaken for it. Never while marking,
+  zoomed (a tap does nothing there, as before) or in concert mode; entering
+  Mark or concert mode brings the bars back, and a pending hide is cleared.
+  Tab shows them for a keyboard, and a transparent middle button named "Hide
+  the buttons" / "Show the buttons" is there for a screen reader. The side
+  thirds turn as before.
+- **The strip of pages** (`PageStrip.tsx`, #reader-pages). The page number
+  opens a row of small pictures of every page over the foot: the pages on
+  screen are filled, a bookmark and the start of each piece are marked, and
+  "Number" types a page number as the number did before. Pictures are drawn
+  only for the pages near the row's visible part, one at a time, each page
+  cleaned up after (#315) and the work stopped when the strip closes. A
+  picture is the page as printed: no marks are drawn on it, and the strip
+  keeps and writes nothing. Left and Right, Home and End move along it and do
+  not turn the page behind it.
 
 ## Moving the tools (#reader-toolbar)
 

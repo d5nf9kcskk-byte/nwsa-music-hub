@@ -101,20 +101,26 @@ below is in our own words. No Newzik picture, icon or text is copied into the Hu
 
 ## Side by side: where the Hub's reader differs, and what changes
 
-| | Newzik | Hub before | Hub after this change |
+Two changes make the Hub's reader match this. The first (#reader-colors) gave
+it colour and words; the second (#reader-top-bar, this file's last update)
+moved the controls to where Newzik keeps them.
+
+| | Newzik | Hub before | Hub now |
 |---|---|---|---|
 | Colour of the reader | Plain while reading; the bar changes while writing | Everything the same pale grey, in every mode | The top bar is plain paper while reading and turns the marking colour while writing, in light and dark: the palette's plum for your own copy (navy at AISO since Grant's navy and gold, 19 Dec; gold in dark), green for the Orchestra layer, violet for the Section layer. The tools strip is tinted the same colour and the page wears a frame in it |
-| How you know you are writing | The bar becomes a writing bar with a big Done | Only the bottom strip changed | The bar says "Marking" with whose copy, and Done is large and filled; Mark itself is the one filled button while reading |
-| The way out | X or back arrow, top left | An X with no word | An X with the word "Close" |
-| The title | Piece and part in the middle | The book's name only; in a concert book nothing said which piece was on the page | Two lines: the book (or piece), then the piece and part on the page, with "2 of 5" in a book |
-| The page number | A pill, top right, tap to type a page | Plain numbers in the foot | A filled pill in the foot, "3 / 12", tap to type a page |
-| What is chosen | Filled or underlined in one accent colour | A thin grey ring | Filled navy with cream words (cream with navy words in dark): the open panel's button, the tool in hand, a setting that is on, the bookmark you are on |
+| How you know you are writing | The bar becomes a writing bar with a big Done | Only the bottom strip changed | The whole top bar becomes the writing bar: "Marking" over the layer the pen is on (tap it for the layers), the page arrows, Undo and Redo, and a large filled Done. Mark itself is the one filled button while reading |
+| The way out | X or back arrow, top left | An X with no word | Top left, always: an X and "Close"; in a book or a setlist a back arrow and its name. On a phone the arrow or X alone, to keep the title's room |
+| The title | Piece and part in the middle | The book's name only; in a concert book nothing said which piece was on the page | In the middle: the piece and part on the page. In a book with pieces it is a button with a small down-arrow and "Piece 2 of 5"; tap it for the list of pieces and jump |
+| The page number | A pill, top right, tap to type a page | Plain numbers in the foot | A filled pill in the foot, "3 / 12". Tap it for the strip of pages; "Number" in the strip types a page number |
+| What is chosen | Filled or underlined in one accent colour | A thin grey ring | Filled navy with cream words (cream with navy words in dark): the open panel's button, the tool in hand, a setting that is on, the bookmark you are on, the page on screen in the strip |
 | Something running | The control is lit | A small dot | The button turns gold while the metronome, automatic turns or turning together run |
-| Panels | A window next to the control, with a title | A grey box | The same box, its headings in the accent |
+| Panels | A window next to the control, with a title | A grey box | The same box with a coloured edge on top and headings in the accent, opening under the button that owns it: Bookmarks, More and the pieces under the top bar, the groups and the pages above the foot |
 | Word sizes | Readable | 11px words under icons | 13px on a tablet, title 18px |
-| Bookmarks | A top-bar icon | In the foot | Stays in the foot this time: two other changes to the bookmarks panel land first, and the foot is a thumb's reach on a phone |
-| Page pictures strip | At the bottom | Not built | Not in this change; a follow-up if players ask for it |
-| Tap the middle to hide the bars | Yes | The middle does nothing | Not in this change: concert mode already clears the screen, and the bars are small |
+| Bookmarks | A top-bar icon | In the foot | A top-bar button next to Mark, with the book's Pieces list and the player's own bookmarks in its panel, and its iPhone sizing |
+| The "..." menu | Share, download, add to a setlist | A "File" button | "More" at the top right: Save and Print or Share (with or without your marks, never on hire material or a view-only score), erased marks, Clear page and Clear part, what was sent on this part, and Concert mode |
+| Page pictures strip | At the bottom | Not built | A row of small pictures of every page over the foot, opened from the page number. The page on screen is filled, bookmarks and the start of each piece are marked. Pictures are drawn only near what is on screen, one at a time |
+| Tap the middle to hide the bars | Yes | The middle does nothing | A tap on the middle of the page hides the top bar and the foot, so the page has the whole screen, and a second tap brings them back. A double tap still zooms. Not while marking, zoomed or in concert mode. Tab brings the bars back for a keyboard, and a screen reader finds a "Hide the buttons" button there |
+| Options of the tool in hand | A window under the tool, values in words | Colour, size and opacity behind a Color button | Tap the tool in hand again and its colour, size and opacity open above it, "1.4 pt" and "100 %" beside the sliders. The Color button still does the same. Stamps and Shapes open their trays |
 
 Every promise in CLAUDE.md about the reader stays as it was: the part never
 opens as a link, the screen lock, kept copies offline, the zoom and side-tap
