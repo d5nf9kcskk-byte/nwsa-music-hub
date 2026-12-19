@@ -457,6 +457,18 @@ check(/@media \(max-width: 279\.98px\) \{\s*\.dir-member \.dir-header-icon-btn\.
 // The phone's menu strip hides what scrolls under it: near solid, the page's own colour.
 check(/@media \(max-width: 1023\.98px\) \{\s*:root\[data-hub2="on"\] body \.dir-member-nav \{ background: color-mix\(in srgb, var\(--dir-bg\) 92%, transparent\); \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")),
   'the phone\'s menu strip is near solid under the look');
+// Grant, 2026-12-19: the header and the strip ran to the screen's edges. The
+// header stands on the cards' gutter (--m-edge-*, built from --m-gutter), the
+// layout and the strip on the same gutter, and the strip's ends fade on a phone.
+{
+  const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+  check(/:root \.dir-app\.dir-member > \.dir-header\.dir-header \{\s*margin: 12px var\(--m-edge-r\) 4px var\(--m-edge-l\);/.test(css)
+    && /--m-edge-l: max\(calc\(var\(--m-gutter\) \+ env\(safe-area-inset-left\)\)/.test(css)
+    && /\.dir-member-layout \{[^}]*padding: 0 var\(--m-gutter\) 40px;/.test(css)
+    && /\.dir-member-nav \{[^}]*padding: 12px calc\(var\(--m-gutter\) \+ env\(safe-area-inset-right\)\)/.test(css)
+    && /@media \(max-width: 1023\.98px\) \{\s*\.dir-member-nav \{\s*--m-fade: linear-gradient[^}]*mask-image: var\(--m-fade\);/.test(css),
+  'the header, the cards and the menu strip share one gutter, and the strip\'s ends fade on a phone');
+}
 
 // ── A refused part says why (memberPart's own words); only a request that
 // got no answer says "check your internet" ──
