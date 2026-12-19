@@ -32,10 +32,10 @@ export function MemberMessages({ personnelId, sections, mutedStyle }: {
   return (
     <>
       <section aria-labelledby="m-office">
-        <h2 id="m-office">
+        <h3 id="m-office">
           <MessageCircle size={14} /> Messages
           {wasNew && <>{' '}<span className="off-badge">New<span className="off-sr"> message</span></span></>}
-        </h2>
+        </h3>
         <ThreadPanel messages={messages} mine="member" onSend={send} draftKey={msgDraftKey(personnelId)}
           placeholder="Write to the office."
           empty="Write to the office here: a question, a conflict, a change. Only the office sees it." />
@@ -47,7 +47,7 @@ export function MemberMessages({ personnelId, sections, mutedStyle }: {
       </section>
       {chats.length > 0 && (
         <section aria-labelledby="m-chat">
-          <h2 id="m-chat"><Link2 size={14} /> {chats.length === 1 ? `${chats[0].section} chat` : 'Section chats'}</h2>
+          <h3 id="m-chat"><Link2 size={14} /> {chats.length === 1 ? `${chats[0].section} chat` : 'Section chats'}</h3>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {chats.map(c => (
               <a key={c.section} className="dir-tool-btn" style={{ minHeight: 44 }} href={c.link} target="_blank" rel="noopener noreferrer">Join the {c.section} chat</a>

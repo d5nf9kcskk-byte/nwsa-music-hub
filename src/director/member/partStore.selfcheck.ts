@@ -7,7 +7,7 @@
  * databases by name, so deleteDatabase really drops what put wrote.
  */
 import { readFileSync } from 'node:fs';
-import { PARTS_DB, LIBRARY, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace } from './partStore.ts';
+import { PARTS_DB, LIBRARY, MARK_IMAGES, CLEAR_LIMIT_MS, partFileName, partKey, isUpdated, getPart, listParts, putPart, deletePart, clearParts, sha256Hex, readPart, openingLabel, rememberMember, rememberedMember, forgetMember, removalConfirmed, REFUSAL_GAP_MS, RESUME_MS, rememberOpen, forgetOpen, openPlace } from './partStore.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -117,6 +117,9 @@ throws(() => partKey('uidA', 'members/parts/../signupSignedForms/x.pdf'), 'path 
 check(partKey('uidA', `${LIBRARY}p1/abc`) === 'uidA|members/library/p1/abc', 'a library file has a key');
 throws(() => partKey('uidA', `${LIBRARY}../parts/x.pdf`), 'path traversal is refused there too');
 throws(() => partKey('uidA', 'members/roster/x.pdf'), 'nothing else under members/ is kept');
+// The pictures on a member's marks (#reader-pictures) too, so a snippet or a photo draws with no signal.
+check(partKey('uidA', `${MARK_IMAGES}p1/${'A'.repeat(20)}`) === `uidA|members/markImages/p1/${'A'.repeat(20)}`, 'a picture on a mark has a key');
+throws(() => partKey('uidA', `${MARK_IMAGES}../parts/x.pdf`), 'path traversal is refused for pictures too');
 
 // ── Updated ──
 check(isUpdated({ sha256: 'aa' }, 'bb'), 'different hash is updated');
@@ -154,9 +157,13 @@ check((await listParts('uidA')).map(p => p.pieceTitle).join() === 'Overture' && 
 await putPart('uidA', { path: `${LIBRARY}p1/abc`, label: 'Sonata', pieceTitle: '', bytes });
 check((await listParts('uidA')).map(p => p.pieceTitle).join() === 'Overture', 'a library file is never in the list of the Hub\'s parts');
 check((await listParts('uidA', LIBRARY)).map(p => p.label).join() === 'Sonata', 'the library lists its own files only');
+await putPart('uidA', { path: `${MARK_IMAGES}p1/${'A'.repeat(20)}`, label: 'waiting', pieceTitle: '', bytes });
+check((await listParts('uidA')).map(p => p.pieceTitle).join() === 'Overture' && (await listParts('uidA', LIBRARY)).length === 1, 'a picture is in neither the parts\' list nor the library\'s');
+check((await listParts('uidA', MARK_IMAGES)).map(p => p.label).join() === 'waiting', 'the pictures list their own, so one still to be sent is found again');
 await clearParts();
 check(!dbs.has(PARTS_DB), 'sign-out deletes the whole parts database');
 check(await getPart('uidA', `${LIBRARY}p1/abc`) === undefined, 'and a kept library file with it');
+check(await getPart('uidA', `${MARK_IMAGES}p1/${'A'.repeat(20)}`) === undefined, 'and every picture kept for a mark');
 check(await getPart('uidA', 'members/parts/p1/Flute 2.pdf') === undefined, 'after sign-out the part is gone');
 check((await listParts('uidA')).length === 0, 'after sign-out the list is empty');
 await clearParts();
@@ -317,6 +324,25 @@ check(/includes\('member'\)\) rememberMember\(user\.uid\); else forgetMember\(\)
 // question: the player page asks and deletes nothing (playerPage.selfcheck.ts),
 // and this listener is what clears, so a Cancel anywhere keeps them.
 check(/u => \{\s*setUser\(u\);\s*if \(!u\) \{ void clearParts\(\); try \{ clearDrafts\(sessionStorage\); \}/.test(gate), 'AuthGate clears the parts, and the unsent message drafts, when the session ends');
+
+// The pictures on marks (#reader-pictures) are kept only here, like the parts: in this store, cleared with it at
+// sign-out. Never Cache Storage, never a link (WebKit 290847, and a link would need no sign-in): read with getBlob.
+{
+  const pics = readFileSync(new URL('./markImages.ts', import.meta.url), 'utf8');
+  check(/getBlob\(storageRef\(storage, path\)\)/.test(pics) && !/getDownloadURL|createObjectURL|caches\.|serviceWorker/.test(pics),
+    'a picture is read with getBlob, and never through a download link, an object URL or Cache Storage');
+  check(/const JPEG = 'image\/jpeg';/.test(pics) && /uploadBytes\(storageRef\(storage!, path\), bytes, \{ contentType: JPEG \}\)/.test(pics),
+    'a picture is sent as the one JPEG the storage rules take');
+  check(/await putPart\(me, \{ path, label: fxOn \? '' : WAITING, pieceTitle: '', bytes \}\)/.test(pics) && /listParts\(me, MARK_IMAGES\)/.test(pics),
+    'a new picture is kept on this device before it is sent, and one still waiting is found again under MARK_IMAGES');
+  check(/const there = await getMetadata\(storageRef\(storage!, path\)\)\.then\(\(\) => true, [^\n]*'storage\/object-not-found' \? false : Promise\.reject\(e\)\)\);\s*if \(!there\) await send\(path, kept\.bytes\);\s*await unlink\(path\);\s*await putPart\(me, \{ path, label: '', /.test(pics)
+    && /const unlink = \(path: string\) => call\('picture', /.test(pics),
+    'a picture stops waiting only once Storage has it AND the Hub has taken its download link off, and its bytes are sent only if Storage does not have them');
+  check(/within\(getBlob\(storageRef\(storage, path\)\), READ_MS\)/.test(pics) && /if \(!net \|\| fxOn \|\| !storage \|\| offline\(\)\) throw new Error\('gone'\);/.test(pics) && /if \(e\?\.message === 'slow'\) net = false;/.test(pics),
+    'with no signal a picture not on the device is not waited for, and a slow answer gives up, once for all of Save and Print');
+  check(/if \(s\.bmp && k !== path && now - \(s\.seen \?\? 0\) > SEEN_MS\)/.test(pics) && /export function clearPictures\(\): void \{/.test(pics),
+    'a picture on screen is never let go to make room (that would load it again and again), and all go when the reader closes');
+}
 
 if (failures) { console.error(`partStore self-check: ${failures} failed`); process.exit(1); }
 console.log('partStore self-check OK');

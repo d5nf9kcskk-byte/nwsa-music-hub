@@ -22,7 +22,7 @@ import {
   FILE_ID, MAX_FILES, MAX_FILE_BYTES, MAX_WAITING, OFFER_MS, PENDING_MS, QUOTA_BYTES, SENDS_A_DAY, cleanMeta, libraryPath, mb, sendable,
 } from '../../src/shared/library.ts';
 import { NOT_AUDIO, audioKind, audioPath, isAudioType } from '../../src/shared/libraryAudio.ts';
-import { isStroke } from '../../src/director/member/markings.ts';
+import { IMAGE_ID, isStroke, markImagePath } from '../../src/director/member/markings.ts';
 import { partKey } from './memberPart.ts';
 import { isMemberEntry, playerEnded } from './memberToken.ts';
 import { displayName } from '../../src/shared/personName.ts';
@@ -460,24 +460,67 @@ const MAX_FROM_ONE = 5;
 const GONE = 'That piece is no longer there to take.';
 /** The most of a sender's marks one accept copies: pages, and the size of their strokes together. */
 const SENT_MARKS_PAGES = 300, SENT_MARKS_BYTES = 8 * 1024 * 1024;
+/** ...and the most pictures on them (#reader-pictures), each a JPEG of at most 2 MB, copied one at a time inside the function's minute. */
+const SENT_PICTURES = 40;
 
 /**
  * The sender's marks, made the recipient's own. Each stroke is rebuilt from
  * the fields the reader knows and given a new id here: a map key another
  * account chose (`constructor`, `toString`) latches the Firestore SDK of
  * whoever listens to the doc (security review of the shared layers,
- * 2026-12-13), and the recipient listens to these.
+ * 2026-12-13), and the recipient listens to these. A picture (#reader-pictures)
+ * names the recipient's own copy of its image (`pictures`, old id to new); one
+ * not copied is left out.
  */
-function ownStrokes(strokes: unknown): Record<string, DocumentData> {
+export function ownStrokes(strokes: unknown, pictures: ReadonlyMap<string, string> = new Map()): Record<string, DocumentData> {
   const out: Record<string, DocumentData> = {};
   for (const s of Object.values((strokes && typeof strokes === 'object' ? strokes : {}) as Record<string, unknown>)) {
     if (!isStroke(s) || s.x !== undefined) continue;
+    const i = s.tool === 'im' ? pictures.get(s.i ?? '') : undefined;
+    if (s.tool === 'im' && !i) continue;
     out[newId()] = {
       tool: s.tool, color: s.color, w: s.w, pts: s.pts, t: s.t,
       ...(s.tool === 'st' ? { g: s.g } : {}), ...(s.tool === 'tx' ? { s: s.s } : {}), ...(s.a !== undefined ? { a: s.a } : {}), ...(s.k ? { k: s.k } : {}), ...(s.f ? { f: s.f } : {}),
+      ...(i ? { i } : {}),
     };
   }
   return out;
+}
+
+/**
+ * The pictures on a page of the sender's marks, copied into the recipient's
+ * own space (`pictures` gains old id to new, or to '' for one that could not
+ * be copied), at most SENT_PICTURES an accept. Storage copies the bytes; no
+ * download link goes with them.
+ */
+async function ownPictures(bucket: LibraryBucket, from: string, to: string, strokes: unknown, pictures: Map<string, string>): Promise<void> {
+  for (const s of Object.values((strokes && typeof strokes === 'object' ? strokes : {}) as Record<string, unknown>)) {
+    if (!isStroke(s) || s.x !== undefined || s.tool !== 'im' || !s.i || pictures.has(s.i) || pictures.size >= SENT_PICTURES) continue;
+    const id = newId(), dst = markImagePath(to, id);
+    const ok = await bucket.file(markImagePath(from, s.i)).copy(dst).then(() => plain(bucket.file(dst))).then(() => true, () => false);
+    pictures.set(s.i, ok ? id : '');
+  }
+}
+
+/**
+ * A picture on the caller's own marks (#reader-pictures), just uploaded by
+ * their device: its download link, download name and custom metadata taken
+ * off (`plain`), as a library file's are at commit (security review,
+ * 2026-12-14). Storage gives every upload a link that needs no sign-in; the
+ * owner could ask for it and it would go on working after they left. The
+ * device keeps the picture "waiting" until this answers. Only the caller's own
+ * space: the path is built from their owner id, never sent. A link the owner
+ * made LATER, on any of their pictures, goes too (`unlink`, as the library's
+ * sweep does), and the after-concert cleanup takes off any left.
+ */
+export async function pictureCommit(bucket: LibraryBucket, caller: LibraryCaller, id: unknown): Promise<Refusal | Ok<object>> {
+  if (typeof id !== 'string' || !IMAGE_ID.test(id)) return no(400, 'Which picture?');
+  const f = bucket.file(markImagePath(caller.owner, id));
+  if (!(await f.exists())[0]) return no(404, 'That picture has not reached the Hub.');
+  await plain(f);
+  const [mine] = await bucket.getFiles({ prefix: markImagePath(caller.owner, '') });
+  for (const o of mine) await unlink(bucket, o);
+  return { status: 200 };
 }
 
 /**
@@ -515,14 +558,17 @@ export async function accept(
     if (offer.marks === true) {
       // One page at a time, and no more than SENT_MARKS_BYTES of them: the sender's marks are theirs to make as many as they like, not this function's to hold all at once.
       let room = SENT_MARKS_BYTES;
+      const pictures = new Map<string, string>();
       for await (const one of marksRef(db, from, srcPath).collection('pages').limit(SENT_MARKS_PAGES).stream()) {
         const p = one as unknown as QueryDocumentSnapshot;
         const raw = p.get('strokes') as unknown;
         // Charged as it was read, live ink or erased: either way this function held it.
         room -= JSON.stringify(raw ?? {}).length;
         if (room < 0) break;
-        const strokes = ownStrokes(raw);
-        if (!/^[1-9][0-9]{0,3}b?$/.test(p.id) || !Object.keys(strokes).length) continue;
+        if (!/^[1-9][0-9]{0,3}b?$/.test(p.id)) continue;
+        await ownPictures(bucket, from, caller.owner, raw, pictures);
+        const strokes = ownStrokes(raw, pictures);
+        if (!Object.keys(strokes).length) continue;
         // A page too big to store under its new ids is left behind; the piece still arrives.
         await marksRef(db, caller.owner, dstPath).collection('pages').doc(p.id).set({ sha256: String(src.sha256 ?? ''), strokes, path: dstPath }).catch(() => {});
       }

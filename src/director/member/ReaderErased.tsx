@@ -15,9 +15,9 @@ const W = 72, H = 48;
 const MAX_SCALE = 3;
 /** The most shown at once: a cleared page can hold two thousand, and each is a canvas (an iPad's canvas memory is small). */
 const SHOWN = 50;
-const TOOL_WORD: Record<Stroke['tool'], string> = { pen: 'Pen', hi: 'Highlighter', st: 'Stamp', tx: 'Text', wo: 'White-out' };
+const TOOL_WORD: Record<Stroke['tool'], string> = { pen: 'Pen', hi: 'Highlighter', st: 'Stamp', tx: 'Text', wo: 'White-out', im: 'Picture' };
 
-const words = (s: Stroke) => (s.tool === 'tx' ? `Text: ${s.s ?? ''}` : s.tool === 'st' && s.g ? `Stamp: ${stampName(s.g)}` : s.tool === 'wo' ? TOOL_WORD.wo : `${swatchOf(s.tool, s.color).name} ${TOOL_WORD[s.tool].toLowerCase()}`);
+const words = (s: Stroke) => (s.tool === 'tx' ? `Text: ${s.s ?? ''}` : s.tool === 'st' && s.g ? `Stamp: ${stampName(s.g)}` : s.tool === 'wo' || s.tool === 'im' ? TOOL_WORD[s.tool] : `${swatchOf(s.tool, s.color).name} ${TOOL_WORD[s.tool].toLowerCase()}`);
 /** What a thumbnail draws: every snapshot of the marks makes new objects, and the same mark is not drawn again. */
 const drawn = (s: Stroke) => [s.tool, s.color, s.w, s.a, s.g, s.s, s.pts].join('|');
 const when = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

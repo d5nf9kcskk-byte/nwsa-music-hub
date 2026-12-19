@@ -10,6 +10,7 @@
  */
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { Hub2Look } from '../org/types';
 import { HUB2_ATTR, HUB2_SCOPE, hub2TokenCss, solidFloats } from './hub2Tokens';
 import { focusAfterForming } from './hub2Dissolve';
@@ -931,6 +932,81 @@ let glassRules = 0;
   assert.match(shellCss, /\.dir-drawer-overlay:not\(\.dir-drawer-full\) \{\s*top: calc\(var\(--vv-top, 0px\) \+ var\(--dir-bar-h, 0px\)\)/,
     'dirShell.css: the wide drawer pane must start below the black bar');
   assert.match(dirUi, /\.dir-panel-banner \{[^}]*line-height: 15px/, 'uiUpdates.css: the black bar keeps a 15px line-height, so it is 31px tall');
+}
+
+// 8b. Nothing is ever seen above or behind the header (Grant, 2026-12-19: "nothing
+// should go behind the header and then be seen above it"). On an iPhone,
+// `-webkit-overflow-scrolling: touch` makes its scroller a stacking context
+// (Chrome ignores it, so no desktop check shows this). .dir-content and
+// .pub-content carried it, so every drawer, sheet and overlay rendered inside
+// them, z-index 200 or not, painted UNDER the sticky header (100) and the
+// black bar: Edit Event's title row and close button sat under the floating
+// header, and the form scrolled up behind it. Momentum scrolling has been the
+// default since iOS 13, so the property does nothing else. No stylesheet,
+// inline style or style string in src may set it again.
+// And every overlay the dissolve treats as one (OVERLAY in hub2Dissolve.ts)
+// stacks above its shell's header, or its top sits under the header on a
+// phone: the calendar-subscribe sheet (80) and the check-in photo (60) did.
+{
+  for (const f of allCss) {
+    assert.ok(!/overflow-?scrolling/i.test(readFileSync(f, 'utf8')),
+      `${f}: -webkit-overflow-scrolling makes an iPhone scroller a stacking context, so a drawer inside it paints under the header`);
+  }
+  const code: string[] = [];
+  const scan = (dir: URL) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) scan(new URL(`${e.name}/`, dir));
+      else if (/\.tsx?$/.test(e.name) && !e.name.includes('.selfcheck.')) code.push(fileURLToPath(new URL(e.name, dir)));
+    }
+  };
+  scan(new URL('../', import.meta.url));
+  assert.ok(code.length > 300, `8b scanned only ${code.length} source files; the walk is broken`);
+  for (const f of code) {
+    assert.ok(!/overflow-?scrolling/i.test(readFileSync(f, 'utf8')),
+      `${f}: -webkit-overflow-scrolling makes an iPhone scroller a stacking context, so a drawer inside it paints under the header`);
+  }
+
+  const ladder = new Map([...strip(read('../base.css')).matchAll(/(--z-[a-z]+):\s*(\d+)/g)].map(m => [m[1], Number(m[2])]));
+  // The compound a selector's declarations land on: the last one, read back
+  // to the first space or combinator outside brackets, so `:is(.a, .b)` stays whole.
+  const lastCompound = (sel: string) => {
+    let depth = 0;
+    for (let i = sel.length - 1; i >= 0; i--) {
+      const ch = sel[i];
+      if (ch === ')' || ch === ']') depth++;
+      else if (ch === '(' || ch === '[') depth--;
+      else if (depth === 0 && /[\s>+~]/.test(ch)) return sel.slice(i + 1);
+    }
+    return sel;
+  };
+  // Every z-index any rule gives the element itself: selector lists, compounds
+  // (`.dir-app .x`, `.x.y`) and `:is(...)` included. A value it cannot read fails.
+  const zOf = (cls: string) => {
+    const names = new RegExp(`\\.${cls}(?![-\\w])`);
+    const found: number[] = [];
+    for (const f of allCss) {
+      for (const m of strip(readFileSync(f, 'utf8')).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!topLevel(m[1].trim()).some(sel => names.test(lastCompound(sel)))) continue;
+        for (const decl of m[2].matchAll(/z-index:\s*([^;]+)/g)) {
+          const v = decl[1].trim();
+          const z = /^\d+$/.test(v) ? Number(v) : ladder.get(v.match(/^var\((--z-[a-z]+)[,)]/)?.[1] ?? '');
+          assert.ok(z !== undefined, `${f}: cannot read .${cls}'s z-index "${v}"`);
+          found.push(z);
+        }
+      }
+    }
+    return found;
+  };
+  const header = { dir: zOf('dir-header'), pub: zOf('pub-header') };
+  assert.deepEqual(header, { dir: [100], pub: [50] }, 'the headers\' z-index moved; re-check every overlay against it');
+  const overlays = read('./hub2Dissolve.ts').match(/const OVERLAY = '([^']+)'/)![1].split(',').map(s => s.trim().replace(/^\./, ''));
+  assert.ok(overlays.length >= 7, 'hub2Dissolve.ts: OVERLAY list not found');
+  for (const cls of overlays) {
+    const zs = zOf(cls);
+    const side = cls.startsWith('pub-') ? 'pub' : 'dir';
+    assert.ok(zs.length > 0, `.${cls} sets no z-index of its own`);
+    for (const z of zs) assert.ok(z > header[side][0], `.${cls} is z-index ${z}, under the ${side} header (${header[side][0]}): its top hides under the header on a phone`);
+  }
 }
 
 console.log(`hub2 self-check OK (${checked} org${checked === 1 ? '' : 's'}, ${fontImports.length} font files, ${pubSelectors.length} public rules, ${fills} accent fills covered, ${ambientLoops} ambient loops and no other motion, ${partsChecked} parts themed, ${glassRules} glass rules, ${glassClasses} glass classes rendered)`);

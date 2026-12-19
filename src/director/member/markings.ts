@@ -18,12 +18,15 @@
 /**
  * `st`: a stamp (#reader-stamps), stored and merged exactly as a stroke is.
  * `tx`: a line of typed text; `wo`: white-out, a stroke of paper white that
- * the reader draws UNDER all ink (#reader-tools). A build that does not know
- * a tool or a stamp skips it (isStroke), so a newer mark never draws wrong.
+ * the reader draws UNDER all ink (#reader-tools); `im`: a picture (#reader-pictures),
+ * a snippet of a printed page or a photo, whose bytes are in Storage under the
+ * owner's own path (markImagePath) and which the reader draws on that same
+ * paper canvas. A build that does not know a tool or a stamp skips it
+ * (isStroke), so a newer mark never draws wrong.
  */
 import { STAMPS, type StampDef } from './stamps.ts';
 
-export type Tool = 'pen' | 'hi' | 'st' | 'tx' | 'wo';
+export type Tool = 'pen' | 'hi' | 'st' | 'tx' | 'wo' | 'im';
 /**
  * A colour as stored: one of the three letters every mark was kept with
  * before #reader-palette (the pen's black, red and blue; the highlighter's
@@ -83,6 +86,9 @@ export interface Stroke {
   k?: 1;
   /** A closed shape filled in its colour (#reader-shapes). A build before shapes draws only its outline. */
   f?: 1;
+  /** A picture only (#reader-pictures): its image's id (IMAGE_ID), under the owner's own path. Its points are the box it
+   *  is drawn in, top left then bottom right. */
+  i?: string;
   /** Made at, ms. Strokes draw in this order. */
   t: number;
   /** Erased at, ms: the tombstone. Absent on a live stroke. */
@@ -90,13 +96,13 @@ export interface Stroke {
 }
 
 /** Tunable by feel (Grant's Pencil test): each tool's starting width in PDF points (a stamp's and text's: the height of the letters). */
-export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18, tx: 12, wo: 9 };
+export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18, tx: 12, wo: 9, im: 1 };
 /**
  * How thick a line, or how tall a stamp or a line of text, may be (#reader-width): the ends of the
  * size slider, in PDF points. Kept on the stroke as `w`, so every reader, the marked copy and the
  * batch print draw it from the stroke alone. Never past what `isStroke` reads (40).
  */
-export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 8], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30] };
+export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 8], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30], im: [1, 1] };
 /** A width as stored: inside its tool's range, in tenths of a point. */
 export const clampWidth = (tool: Tool, w: number): number =>
   Math.min(WIDTH_RANGE[tool][1], Math.max(WIDTH_RANGE[tool][0], Math.round((Number.isFinite(w) ? w : WIDTH[tool]) * 10) / 10));
@@ -141,7 +147,7 @@ export const swatchOf = (tool: Tool | 'erase', c: Color) => {
   return { fill, name: PALETTE.find(h => (tool === 'hi' ? h.hi : h.ink) === fill)?.name ?? PALETTE.find(h => h.ink === fill || h.hi === fill)?.name ?? 'Custom colour' };
 };
 /** How see-through each tool draws when nobody chose (#reader-opacity): the highlighter lets the notes through. White-out is always solid. */
-export const ALPHA: Record<Tool, number> = { pen: 1, hi: 0.45, st: 1, tx: 1, wo: 1 };
+export const ALPHA: Record<Tool, number> = { pen: 1, hi: 0.45, st: 1, tx: 1, wo: 1, im: 1 };
 export const MIN_ALPHA = 0.1;
 /** An opacity as stored: 0.1 to 1 in hundredths, or undefined when it is the tool's own (so an ordinary mark is no bigger than before). */
 export const keptAlpha = (tool: Tool, a?: number): number | undefined => {
@@ -235,6 +241,23 @@ export const makeText = (text: string, color: Color, x: number, y: number, t: nu
   return s ? withAlpha({ tool: 'tx', s, color: keptColor('tx', color), w: clampWidth('tx', w ?? WIDTH.tx), pts: encodePts([x, y]), t }, a) : null;
 };
 
+/**
+ * Pictures (#reader-pictures): a snippet of a printed page, or a photo. The image is a JPEG of at most PICTURE_EDGE
+ * pixels on its long side and MAX_PICTURE_BYTES, at `members/markImages/<owner>/<id>` in Storage (only its owner reads or
+ * writes it there: AISO's storage rules) and kept on the device with the parts. The mark holds its id and its box.
+ */
+export const IMAGE_ID = /^[A-Za-z0-9]{20}$/;
+export const PICTURE_EDGE = 1600;
+export const MAX_PICTURE_BYTES = 2 * 1024 * 1024;
+export const markImagePath = (owner: string, id: string) => `members/markImages/${owner}/${id}`;
+/** A picture's box needs at least this much each way, in PDF points. */
+export const MIN_PICTURE = 4;
+/** A picture, ready to store: drawn in the box (x0, y0) to (x1, y1). Null when the box is too small or the id is not one. */
+export const makePicture = (i: string, x0: number, y0: number, x1: number, y1: number, t: number): Stroke | null =>
+  IMAGE_ID.test(i) && x1 - x0 >= MIN_PICTURE && y1 - y0 >= MIN_PICTURE ? { tool: 'im', color: 'k', w: 1, pts: encodePts([x0, y0, x1, y1]), i, t } : null;
+/** Drawn on the paper's canvas, under every other mark (and never multiplied over the page): white-out and pictures. */
+export const onPaper = (s: { tool: Tool }) => s.tool === 'wo' || s.tool === 'im';
+
 /** Letters and digits only: it is a Firestore field name. */
 export const newStrokeId = (now = Date.now()) => now.toString(36) + Math.random().toString(36).slice(2, 8).padEnd(6, '0');
 
@@ -242,7 +265,7 @@ export const newStrokeId = (now = Date.now()) => now.toString(36) + Math.random(
 export function isStroke(v: unknown): v is Stroke {
   const s = v as Stroke | null;
   return !!s && typeof s === 'object'
-    && (s.tool === 'pen' || s.tool === 'hi' || s.tool === 'st' || s.tool === 'tx' || s.tool === 'wo')
+    && (s.tool === 'pen' || s.tool === 'hi' || s.tool === 'st' || s.tool === 'tx' || s.tool === 'wo' || s.tool === 'im')
     && isColor(s.color)
     && typeof s.w === 'number' && s.w > 0 && s.w <= 40
     && (s.a === undefined || (typeof s.a === 'number' && s.a >= MIN_ALPHA && s.a <= 1))
@@ -250,12 +273,19 @@ export function isStroke(v: unknown): v is Stroke {
     // A stamp is one point and one of the eleven; one this build does not know is skipped, never drawn wrong.
     && (s.tool !== 'st' || (s.pts.length === 6 && !!stampOf(s.g)))
     && (s.tool !== 'tx' || (s.pts.length === 6 && typeof s.s === 'string' && s.s.length > 0 && s.s.length <= MAX_TEXT))
+    // A picture is its id and a box with room in it, top left first.
+    && (s.tool !== 'im' || (s.pts.length === 12 && typeof s.i === 'string' && IMAGE_ID.test(s.i) && pictureBox(s.pts) !== null))
     && typeof s.t === 'number'
     && (s.k === undefined || s.k === 1) && (s.f === undefined || s.f === 1)
     && (s.x === undefined || typeof s.x === 'number');
 }
 
 type StrokeMap = Record<string, unknown>;
+/** A picture's box from its points, or null when it has no room. */
+function pictureBox(pts: string): Box | null {
+  const [x0, y0, x1, y1] = decodePts(pts);
+  return x1 > x0 && y1 > y0 ? { x0, y0, x1, y1 } : null;
+}
 
 /**
  * The strokes of a page's docs that were erased in the last 30 days, the
@@ -294,6 +324,8 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
     const band = r / 4 + Math.min(b.w, b.h) * 0.06;
     return !(s.g === 'fret6' || s.g === 'fret6u' || s.g === 'fret4') || dy >= hh - band || dx > hw + band;
   }
+  // A picture: its box.
+  if (s.tool === 'im') return x >= xy[0] - r && x <= xy[2] + r && y >= xy[1] - r && y <= xy[3] + r;
   // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
   if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
   const reach = r + s.w / 2;
@@ -301,6 +333,18 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   if (xy.length === 2) return Math.hypot(x - xy[0], y - xy[1]) <= reach;
   for (let i = 2; i < xy.length; i += 2) if (segDist(x, y, xy[i - 2], xy[i - 1], xy[i], xy[i + 1]) <= reach) return true;
   return false;
+}
+
+/**
+ * What the eraser takes (#reader-pictures): every mark it touches, but a picture only by its edge. Ink written on a
+ * snippet is rubbed out without the snippet; the snippet goes when the eraser crosses its edge, or with Select's Delete.
+ */
+export function rubsOut(s: Stroke, x: number, y: number, r: number): boolean {
+  if (s.tool !== 'im') return hitsStroke(s, x, y, r);
+  // Its full reach outside the box, a quarter of it inside: rubbing out a fingering near the edge of a one-staff snippet
+  // must not take the snippet.
+  const [x0, y0, x1, y1] = decodePts(s.pts), i = r / 4;
+  return hitsStroke(s, x, y, r) && !(x > x0 + i && x < x1 - i && y > y0 + i && y < y1 - i);
 }
 
 /** The precise eraser (#reader-eraser) rubs out part of a pen or highlighter line, not a filled shape, a stamp, words or
@@ -537,6 +581,7 @@ export function markBox(s: Stroke): Box {
   const xy = decodePts(s.pts);
   if (s.tool === 'st') { const b = stampBox(s.g, s.w) ?? { w: 0, h: 0 }; return { x0: xy[0] - b.w / 2, y0: xy[1] - b.h / 2, x1: xy[0] + b.w / 2, y1: xy[1] + b.h / 2 }; }
   if (s.tool === 'tx') return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + (s.s?.length ?? 0) * s.w * 0.55, y1: xy[1] + s.w * 0.6 };
+  if (s.tool === 'im') return { x0: xy[0], y0: xy[1], x1: xy[2], y1: xy[3] };
   const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, r = s.w / 2;
   for (let i = 0; i + 1 < xy.length; i += 2) { b.x0 = Math.min(b.x0, xy[i] - r); b.x1 = Math.max(b.x1, xy[i] + r); b.y0 = Math.min(b.y0, xy[i + 1] - r); b.y1 = Math.max(b.y1, xy[i + 1] + r); }
   return b;
@@ -556,11 +601,11 @@ export function inPoly(x: number, y: number, poly: readonly number[]): boolean {
   }
   return inside;
 }
-/** The marks a lasso takes: a stamp or text by its point, a line when at least half its points are inside. */
+/** The marks a lasso takes: a stamp or text by its point, a picture by its middle, a line when at least half its points are inside. */
 export function lassoed(list: readonly (readonly [string, Stroke])[], poly: readonly number[]): string[] {
   if (poly.length < 6) return [];
   return list.filter(([, s]) => {
-    const xy = decodePts(s.pts);
+    const p = decodePts(s.pts), xy = s.tool === 'im' ? [(p[0] + p[2]) / 2, (p[1] + p[3]) / 2] : p;
     let n = 0;
     for (let i = 0; i + 1 < xy.length; i += 2) if (inPoly(xy[i], xy[i + 1], poly)) n++;
     return n * 2 >= xy.length / 2 && n > 0;
@@ -575,6 +620,9 @@ export function lineEnd(s: Stroke, end: 0 | 1, x: number, y: number): { pts: str
 }
 export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0): { pts: string; w: number } {
   const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k));
+  // A picture past the top or left edge is brought back whole (#reader-pictures): points are kept at 0 or more, and a
+  // box cut there would come back squashed.
+  if (s.tool === 'im') { const sx = Math.max(0, -xy[0]), sy = Math.max(0, -xy[1]); xy[0] += sx; xy[2] += sx; xy[1] += sy; xy[3] += sy; }
   return { pts: encodePts(xy), w: clampWidth(s.tool, s.w * k) };
 }
 /** A copy of a mark for a paste: a new time, moved by (dx, dy), never a tombstone. */
@@ -938,6 +986,18 @@ export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, '
  *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out is always paper white. */
 export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: string): void {
   const { tool, w } = m, a = alphaOf(m);
+  // A picture's bytes are the reader's to draw (#reader-pictures); here, with none, a frame shows where it is.
+  if (tool === 'im') {
+    const [x0, y0, x1, y1] = xy;
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#9ca3af';
+    ctx.beginPath();
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y1); ctx.lineTo(x0, y1); ctx.closePath();
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.moveTo(x1, y0); ctx.lineTo(x0, y1);
+    ctx.stroke();
+    return;
+  }
   if (tool === 'st') {
     if (m.g) drawGlyph(ctx, m.g, xy[0], xy[1], w, ink ?? paintOf(tool, m.color), a);
     return;

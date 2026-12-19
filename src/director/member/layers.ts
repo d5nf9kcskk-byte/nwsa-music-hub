@@ -46,9 +46,10 @@ const isKind = (v: unknown): v is LayerKind => v === 'o' || v === 's';
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
 /** JSON text another account wrote, or null. */
 const parsed = (v: unknown): unknown => { if (typeof v !== 'string') return null; try { return JSON.parse(v); } catch { return null; } };
-/** A published doc's live marks, oldest first; a stroke no pen could make is left out. */
+/** A published doc's live marks, oldest first; a stroke no pen could make is left out, and so is a picture
+ *  (#reader-pictures): its bytes are in its writer's own space, which nobody else reads. */
 const sentLive = (d: Record<string, unknown> | null | undefined): [string, Stroke][] =>
-  liveStrokes(obj(parsed(d?.strokes)) ?? undefined).filter(([, s]) => s.pts.length <= MAX_PTS).slice(0, MAX_LAYER_STROKES);
+  liveStrokes(obj(parsed(d?.strokes)) ?? undefined).filter(([, s]) => s.pts.length <= MAX_PTS && s.tool !== 'im').slice(0, MAX_LAYER_STROKES);
 
 /** What a draft is keyed on: markKey(draftPath(path, kind)) is its part key in the writer's own marks. */
 export const draftPath = (path: string, kind: LayerKind) => `${path}#${kind}`;
@@ -89,11 +90,11 @@ export function layerHas(docs: Docs, kind: LayerKind): boolean {
 }
 
 // ── Sending ──
-/** The live marks of one draft page (both of its docs), oldest first. */
+/** The live marks of one draft page (both of its docs), oldest first. Never a picture: a shared layer carries none. */
 export const draftLive = (draft: ReadonlyMap<string, { strokes?: StrokeMap }>, page: number): [string, Stroke][] =>
-  liveStrokes(draft.get(`${page}`)?.strokes, draft.get(`${page}b`)?.strokes);
+  liveStrokes(draft.get(`${page}`)?.strokes, draft.get(`${page}b`)?.strokes).filter(([, s]) => s.tool !== 'im');
 
-const sameStroke = (a: Stroke, b: Stroke) => a.tool === b.tool && a.color === b.color && a.w === b.w && a.pts === b.pts && a.g === b.g && a.s === b.s && a.a === b.a && a.k === b.k && a.f === b.f && a.t === b.t;
+const sameStroke = (a: Stroke, b: Stroke) => a.tool === b.tool && a.color === b.color && a.w === b.w && a.pts === b.pts && a.g === b.g && a.s === b.s && a.a === b.a && a.k === b.k && a.f === b.f && a.i === b.i && a.t === b.t;
 
 /** The pages where this writer's draft is not what they last sent, in order. */
 export function changedPages(draft: ReadonlyMap<string, { strokes?: StrokeMap }>, docs: Docs, kind: LayerKind, by: string): number[] {
