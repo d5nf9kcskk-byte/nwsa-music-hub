@@ -210,6 +210,8 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     'the contents list every part in book order, each with what this device keeps, and the tacet page where it falls');
   check(bookPieces(rows).map(p => `${p.pieceTitle}/${p.parts.length}`).join() === 'Candide/1,Adagio/0,Symphony 5/2' && bookCount(rows, 'concert order') === '3 pieces, in concert order',
     'a piece with two of the player\'s parts is one piece; a tacet page counts as a piece');
+  check(bookPieces(rows).map(p => p.from).join() === '0,1,2',
+    'each piece in the list knows the book entry it starts at (a double starts at its first part), so a tap opens the book there');
   check(bookCount(rows.slice(0, 1), 'rehearsal order') === '1 piece, in rehearsal order' && bookPreview(rows) === 'Candide · Adagio (tacet) · Symphony 5',
     'one piece is "1 piece"; the line under a card\'s button names the pieces and marks the tacet one');
   check(TACET_ROW === 'Tacet: the orchestra does not play it' && new Set(rows.map(r => r.key)).size === rows.length, 'a tacet line says what its page says, and every row has its own key');
@@ -217,6 +219,10 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   check(/className=\{`dir-member-stage-book\$\{className \? ` \$\{className\}` : ''\}`\}/.test(books) && /<span>\{busy \? words\.busy : words\.open\}<\/span>/.test(books)
     && /<BookButton words=\{words\} rows=\{rows\} busy=\{busy\} onOpen=\{onOpen\} \/>/.test(books) && /aria-label="On this device"/.test(books) && /\{p\.tacet \? <span>\{TACET_ROW\}<\/span>/.test(books),
     'one button opens a whole book everywhere (the stage card\'s look), and the card lists its contents with what this device keeps');
+  check(/<button type="button" className="dir-member-book-row" disabled=\{busy\} onClick=\{e => onOpen\(e\.currentTarget, p\.from\)\}>/.test(books)
+    && /starts\.push\(book\.getPageCount\(\) \+ 1\)/.test(readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8'))
+    && /startPage: back\?\.page \?\? \(from === undefined \? undefined : starts\[from\]\)/.test(readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8')),
+    'every piece in the book\'s list is a button that opens the book at that piece (Grant, 2026-12-19: tapping it did nothing)');
   const page = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
   const parts = page.slice(page.indexOf('<h2 id="m-parts">'));
   check(parts.indexOf('<BookCard key={concert.id}') > 0 && parts.indexOf('<BookCard key={call.id}') > parts.indexOf('<BookCard key={concert.id}')

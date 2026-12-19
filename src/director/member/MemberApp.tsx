@@ -447,8 +447,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const openGen = useRef(0);
   const show = (gen: number, r: Reading) => { if (gen === openGen.current) setReading(r); };
 
-  /** `kind`: a concert's own book, or the Next call card's. `back`: where the player was, and whose marks (#reader-resume). */
-  async function openBook(c: { id: string; title?: string; type?: string }, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener?: HTMLElement, kind: 'book' | 'next' = 'book', back?: Back) {
+  /** `kind`: a concert's own book, or the Next call card's. `back`: where the player was, and whose marks (#reader-resume).
+   *  `from`: the entry a tapped piece in the book's list starts at, so the book opens at its first page. */
+  async function openBook(c: { id: string; title?: string; type?: string }, parts: BookEntry<{ path: string; label: string; sha256?: string }>[], at: Where, opener?: HTMLElement, kind: 'book' | 'next' = 'book', back?: Back, from?: number) {
     const gen = ++openGen.current;
     const owner = marksOwner || (preview ? '' : back?.owner ?? '');
     setPartError(null);
@@ -463,7 +464,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       // Which part each page of the book is, so marks made here and in the
       // single part are the same marks. A TACET page is one page of no part.
       const inBook: { path?: string; sha256?: string; pages: number; part?: string }[] = [];
+      // The page each entry starts on, counted from 1.
+      const starts: number[] = [];
       for (const entry of parts) {
+        starts.push(book.getPageCount() + 1);
         if ('tacet' in entry) { await addTacetPage(book, entry.pieceTitle, entry.composer); inBook.push({ pages: 1 }); continue; }
         const { part, pieceTitle } = entry;
         if (blockedParts.has(part.path)) throw new PartRefused(`${pieceTitle}, ${part.label}: ${HIRE_BLOCKED}`);
@@ -489,7 +493,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       // The note names every page of the book, so it can be built again from this device alone.
       const entries = parts.map(e => ('part' in e ? { part: { path: e.part.path, label: e.part.label }, pieceTitle: e.pieceTitle } : { tacet: true as const, pieceTitle: e.pieceTitle, composer: e.composer }));
       show(gen, { bytes: await book.save(), title, fileName: partFileName(c.title || 'Concert', bookWords({ scores: conducted.has(c.id) }).name), note: unkept ? NOT_KEPT : undefined, opener, marks,
-        place: { kind, call: { id: c.id, title: c.title, type: c.type }, entries }, startPage: back?.page });
+        place: { kind, call: { id: c.id, title: c.title, type: c.type }, entries }, startPage: back?.page ?? (from === undefined ? undefined : starts[from]) });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : BOOK_NO_SIGNAL, at });
     } finally {
@@ -1283,13 +1287,13 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
               {/* The whole books first (#concert-book): one per coming concert, then each rehearsal with its own order. */}
               {books.map(({ concert, parts }) => (
                 <BookCard key={concert.id} title={concert.title || 'Concert'} when={shortDay(concert.date)} words={bookWords({ scores: conducted.has(concert.id) })}
-                  rows={rowsOf(parts)} busy={opening === `book:${concert.id}`} onOpen={el => { void openBook(concert, parts, 'list', el); }}>
+                  rows={rowsOf(parts)} busy={opening === `book:${concert.id}`} onOpen={(el, from) => { void openBook(concert, parts, 'list', el, 'book', undefined, from); }}>
                   {concertDownload(concert, parts, true)}
                 </BookCard>
               ))}
               {orders.map(({ call, parts }) => (
                 <BookCard key={call.id} title={call.title || call.type || 'Rehearsal'} when={shortDay(call.date)} words={bookWords({ scores: conducted.has(call.id), rehearsal: true })}
-                  rows={rowsOf(parts)} busy={opening === `book:${call.id}`} onOpen={el => { void openBook(call, parts, 'list', el, 'next'); }}>
+                  rows={rowsOf(parts)} busy={opening === `book:${call.id}`} onOpen={(el, from) => { void openBook(call, parts, 'list', el, 'next', undefined, from); }}>
                   {concertDownload(call, parts, true)}
                 </BookCard>
               ))}
