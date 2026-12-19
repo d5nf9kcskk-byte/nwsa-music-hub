@@ -220,7 +220,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
   const page = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
   const parts = page.slice(page.indexOf('<h2 id="m-parts">'));
   check(parts.indexOf('<BookCard key={concert.id}') > 0 && parts.indexOf('<BookCard key={call.id}') > parts.indexOf('<BookCard key={concert.id}')
-    && parts.indexOf('One piece at a time') > parts.indexOf('<BookCard key={call.id}') && parts.indexOf('myParts.map(({ piece, parts })') > parts.indexOf('One piece at a time')
+    && parts.indexOf('One piece at a time') > parts.indexOf('<BookCard key={call.id}') && parts.indexOf('myParts.map(({ piece, parts') > parts.indexOf('One piece at a time')
     && /words=\{bookWords\(\{ scores: conducted\.has\(call\.id\), rehearsal: true \}\)\}/.test(parts) && !/'Part book'|'Score book'|'Open in order'|'Open my parts'/.test(page),
     'My parts opens with each coming concert\'s whole book, then each rehearsal\'s, then the pieces one at a time; the old book words are gone');
 }
@@ -274,13 +274,13 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
   }
   const words = [...Object.values(PIECE_WORDS), ...Object.values(PROGRAM_CHIP)].join(' ');
   check(!/tacet|sit out|don't play|do not play/i.test(words) && !/[—–]/.test(words), `no state guesses that the player sits the piece out, and no dashes (${words})`);
-  check(/\.filter\(x => x\.parts\.length \|\| \(rank\.has\(x\.piece\.id\) && !x\.piece\.tacet\)\)/.test(app),
+  check(/\.filter\(x => x\.parts\.length \|\| x\.scores\.length \|\| \(rank\.has\(x\.piece\.id\) && !x\.piece\.tacet\)\)/.test(app),
     'My parts lists every piece on the coming calls\' programs (a tacet placeholder is not repertoire), not only those with a part');
   check(/const state = pieceState\(piece, playing\(parts\)\.length\);/.test(app)
     && /\{state === 'unposted' && <p className="dir-member-piece-state">\{PIECE_WORDS\.unposted\}<\/p>\}/.test(app)
     && /\{PIECE_WORDS\.notYours\} If you play it, ask the office in <a href="#m-office" onClick=\{e => jump\(e, 'm-office'\)\}>Messages<\/a>\./.test(app),
     'a piece with no part says why, and a wrong chair links to the office thread');
-  check(/\{parts\.length > 0 && <div className="dir-member-parts">/.test(app), 'the parts column shows only when there are parts');
+  check(/\{\(parts\.length > 0 \|\| scores\.length > 0\) && <div className="dir-member-parts">/.test(app), 'the parts column shows only when there are parts (or a score to study)');
   check(/<span style=\{quietChip\}>\{PROGRAM_CHIP\[pieceState\(p, playing\(partsOn\(p, \[concert\]\)\)\.length\)\]\}<\/span>/.test(app), 'the Program card gives the same three answers, per concert');
   // The staff player card lists the rest of the concert's program the same way.
   const card = readFileSync(new URL('../personnel/PlayerCard.tsx', import.meta.url), 'utf8');
@@ -516,7 +516,7 @@ check(/\{errorLine\('top'\)\}/.test(app) && /\{errorLine\('list'\)\}/.test(app) 
 check(/download\(part\.path, part\.label, pieceTitle, !!kept\)/.test(app) && /AbortSignal\.timeout\(8000\)/.test(app), 'with a saved copy, a stalled download gives up and opens it');
 // A part the device could not keep says it will need internet next time.
 check((app.match(/\.catch\(\(\) => \{ unkept = true; \}\)/g) ?? []).length === 2 && /note: unkept \? NOT_KEPT : undefined/.test(app), 'a part that could not be saved says so');
-check(app.split('PART_NO_SIGNAL').length === 3, 'the connection wording is used in one place only (no answer, no saved copy)');
+check(app.split('PART_NO_SIGNAL').length === 5, 'the connection wording is used only where nothing opened (no answer, no saved copy): a part, a score, side by side');
 
 // ── "No calls" and "No parts" are answers: they wait for the calendar and
 // the library, not only memberHome ──
@@ -1037,7 +1037,7 @@ check(/\{concert && unlocking && <button className="dir-tool-btn" style=\{action
 // app for its memory, mid-concert too. What is open and its page are noted
 // while the reader is open; closing it drops the note; a launch opens it again.
 check(/const \[page, setPage\] = useState\(startPage\);\s*const sayPage = useEffectEvent\(\(n: number\) => onTurned\?\.\(n\)\);\s*useEffect\(\(\) => \{ sayPage\(page\); \}, \[page\]\);/.test(reader)
-  && /onTurned=\{page => \{ if \(uid\) rememberOpen\(\{ uid, what: reading\.place, owner: reading\.marks\?\.ownerId \?\? '', page \}\); \}\}\s*onClose=\{\(\) => \{ if \(uid\) forgetOpen\(\); setReading\(null\); \}\}/.test(app)
+  && /onTurned=\{page => \{ if \(uid && !reading\.viewOnly\) rememberOpen\(\{ uid, what: reading\.place, owner: reading\.marks\?\.ownerId \?\? '', page \}\); \}\}\s*onClose=\{\(\) => \{ if \(uid\) forgetOpen\(\); setReading\(null\); \}\}/.test(app)
   && /<PartReader key=\{reading\.place\.kind === 'part' \? reading\.place\.path : `\$\{reading\.place\.kind\}:\$\{reading\.place\.call\.id\}`\}/.test(app),
   'what is open, whose marks, and each page turned to are noted on the device; closing the reader drops the note (the Musician view touches none)');
 check(/const was = openPlace\(uid\);\s*if \(!was\) return;\s*forgetOpen\(\);\s*const back = \{ page: was\.page, owner: was\.owner \};/.test(app)
@@ -1049,7 +1049,7 @@ check(/const owner = marksOwner \|\| \(preview \? '' : back\?\.owner \?\? ''\);/
   && /const marks = READS && owner \? \{ ownerId: owner, parts: bookSpans\(inBook\) \} : undefined;/.test(app) && /\(READS && owner \? \{ ownerId: owner, parts: wholePart\(part\.path, sha256/.test(app),
   'a part opened again before the Hub has answered still shows the player\'s marks: the note says whose they are');
 check(/const show = \(gen: number, r: Reading\) => \{ if \(gen === openGen\.current\) setReading\(r\); \};/.test(app)
-  && app.split('const gen = ++openGen.current;').length === 3 && !/[^.\w]setReading\(\{/.test(app),
+  && app.split('const gen = ++openGen.current;').length === 5 && !/[^.\w]setReading\(\{/.test(app) && /if \(gen === openGen\.current\) setStudying\(/.test(app),
   'the last part asked for is the one shown: an open that finishes late, after another began, shows nothing');
 // "Download for this concert" (#concert-download).
 check(/const todo = missingOf\(parts, new Map\(\(await listCheckedParts\(uid\)\)\.map\(k => \[k\.path, k\]\)\)\);/.test(app)
@@ -1092,7 +1092,7 @@ check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.pa
   && /pages: src\.getPageCount\(\), part: partWords\(pieceTitle, part\.label\) \}\);/.test(app),
   'marks made in a single part or in a book are written with the part\'s name in words');
 check(/recordActivity\('part\.open', `\$\{pieceTitle\}: \$\{part\.label\} · \$\{thisDevice\(\)\}`\);/.test(app) && /recordActivity\('part\.open', `\$\{title\} · \$\{thisDevice\(\)\}`\);/.test(app)
-  && app.split("recordActivity('part.open'").length === 3,
+  && app.split("recordActivity('part.open'").length === 5,
   'every part open is logged with the device and browser, in the log entry the Hub already keeps');
 {
   const IPAD = 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
@@ -1126,7 +1126,7 @@ check(/recordActivity\('part\.open', `\$\{pieceTitle\}: \$\{part\.label\} · \$\
 }
 // Rights class (#reader-addon): a blocked hire part is never opened, fetched ahead or kept.
 check(/\.map\(m => \[m\.path, partRights\(m, p\.partsLicence\)\] as const\)/.test(app) && /\.filter\(\(\[, r\]\) => rightsBlock\(r, today\)\)/.test(app)
-  && (app.match(/rights: rightsByPath\.get\(/g) ?? []).length === 5 /* the four kept copies, and what a setlist is told (#reader-library) */ && (app.match(/if \(keptBlocked\(kept\)\)/g) ?? []).length === 2
+  && (app.match(/rights: rightsByPath\.get\(/g) ?? []).length === 6 /* the five kept copies, and what a setlist is told (#reader-library) */ && (app.match(/if \(keptBlocked\(kept\)\)/g) ?? []).length === 2
   && /const gone = uid \? saved\.filter\(k => blockedParts\.has\(k\.path\) \|\| rightsBlock\(k\.rights, today\)\) : \[\];\s*if \(gone\.length\) void Promise\.all\(gone\.map\(k => deletePart\(uid!, k\.path\)/.test(app)
   && /if \(blockedParts\.has\(part\.path\)\) \{ setPartError\(\{ text: HIRE_BLOCKED, at \}\); return; \}\s*setPartError\(null\);/.test(app)
   && /if \(blockedParts\.has\(part\.path\)\) throw new PartRefused\(/.test(app)
@@ -1319,7 +1319,7 @@ check(!/StageCheck/.test(app) && /const staged = !!stage && !preview;/.test(app)
 // goes away with the button's "Opening…" when it ends, either way.
 check(/if \(!res\.ok\) throw partAnswerError[^\n]*\n\s*return readPart\(res, onProgress\);/.test(app) && /onProgress: \(done\?: number\) => void = setProgress\)/.test(app),
   'the part download reads through readPart, which reports its progress');
-check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 4 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
+check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 6 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
 check((app.match(/setOpening\(''\);\n\s*setProgress\(undefined\);/g) ?? []).length === (app.match(/setOpening\(''\);/g) ?? []).length, 'the count clears wherever the button stops opening');
 // The reader's own file failing to load (no signal, an update mid-way) shows
 // the reader's plain message, never the crash screen; Try again reloads,
@@ -1624,6 +1624,29 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   const gags = ['tempoLine', 'emptyDayHoldLine', 'ensembleMoodLine', 'daCapoTodayLine', 'fermataHoldLine', 'codaFoundLine', 'alreadyFfLine']
     .filter(n => !new RegExp(`export function ${n}\\([^)]*\\): string \\{\\n  if \\(__ORG_PERSONNEL__\\) return '';`).test(whimsy));
   check(gags.length === 0, `the hidden gesture jokes return nothing on a personnel build (still joking: ${gags.join(', ')})`);
+}
+
+// Scores to study (#study-scores; Grant, 2026-12-19): every called player may read the score, never keep, print or hand it over.
+{
+  const fn = (name: string) => { const at = app.indexOf(`async function ${name}(`); return at < 0 ? '' : app.slice(at, app.indexOf('\n  }\n', at)); };
+  const score = fn('openScore'), side = fn('openSideBySide');
+  check(!!score && !/putPart|getPart|rememberOpen/.test(score) && /viewOnly: true/.test(score),
+    'a study score is asked of the Hub at each open, never kept on the device or noted for a resume, and opens view only');
+  check(!!side && (side.match(/download\(score\.path/g) ?? []).length === 1 && !/putPart\(uid, \{ path: score/.test(side) && !/rememberOpen/.test(side),
+    'side by side keeps the player\'s part as any part, never the score');
+  check(/return pieceParts\(view, p, on\)\.filter\(x => !x\.study\)/.test(app) && /\(READS \? pieceParts\(view, p, on\)\.filter\(x => x\.study\)/.test(app),
+    'study scores never join My parts (so no part book, no offline download, no setlist, no Library), and show only where the in-app reader is');
+  check(/if \(uid && !reading\.viewOnly\) rememberOpen\(/.test(app), 'a view-only reading is never reopened at launch');
+  check(/const \[saves\] = useState\(\(\) => !viewOnly && canSave\(\)\);/.test(reader) && /\{!concert && !viewOnly && <button className="dir-tool-btn" style=\{action\} aria-expanded=\{sheet === 'file'\}/.test(reader)
+    && /\{!concert && !viewOnly && sheet === 'file' && \(/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
+    && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => e\.preventDefault\(\) : undefined\}/.test(reader),
+    'the reader in view only: no Save, no File group (Print, Share), Cmd/Ctrl+P does nothing, no right-click menu');
+  check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),
+    'the browser\'s own Print prints a blank page for a view-only score, and a long press offers no Save Image');
+  const study = readFileSync(new URL('./StudyView.tsx', import.meta.url), 'utf8');
+  check(/className="dir-part-reader dir-study" data-view-only/.test(study) && /onContextMenu=\{e => e\.preventDefault\(\)\}/.test(study)
+    && !/partHandOver|savePart|printOrShare|putPart|createObjectURL|window\.print/.test(study),
+    'side by side is view only too, and holds no way to save, print, share or keep a file');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }

@@ -838,6 +838,37 @@
   .dir-part-reader-foot:has(> .dir-part-reader-cat) > button:not(.dir-part-reader-cat) { padding: 0 8px; }
 }
 
+/* ── Score and part side by side (#study-scores, StudyView.tsx). Two panes in
+   one grid: columns when the screen is wider than tall, rows when it is taller;
+   the split button sets the sizes inline. Each pane is one bar (its name, then
+   page turn and zoom; they wrap under the name when the pane is narrow) and its
+   page. Buttons are 44px for a finger. The notch and home bar are kept clear on
+   the whole view, header included (a phone held sideways). ── */
+.dir-study { padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.dir-study-head { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 8px; padding: 2px 8px; padding-top: max(2px, env(safe-area-inset-top)); min-height: 48px; border-bottom: 1px solid var(--dir-border); }
+.dir-study-head > .dir-part-reader-title { flex: 1 1 8em; }
+.dir-study-head > .dir-tool-btn { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; }
+.dir-study-panes { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--dir-border); }
+@media (orientation: portrait) { .dir-study-panes { grid-template-columns: none; grid-template-rows: 1fr 1fr; } }
+.dir-study-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--dir-bg, #fff); }
+.dir-study-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 2px 4px 2px 12px; min-height: 44px; border-bottom: 1px solid var(--dir-border); }
+/* The name, with "View only" under it, so the two panes' bars stay one row and the same height down to 320px. */
+.dir-study-label { min-width: 0; display: grid; line-height: 1.2; }
+.dir-study-label > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-study-label > b { font-size: var(--m-15); }
+.dir-study-tools { margin-left: auto; display: inline-flex; align-items: center; }
+/* aria-disabled, not disabled: a pressed button that turns off keeps focus, so the keys (and a page-turn pedal) still work. */
+.dir-study-tools > button[aria-disabled="true"] { opacity: .35; cursor: default; }
+/* A little room between the page turn and the zoom, so ‹ › and − + read as two pairs. */
+.dir-study-tools > button:nth-last-of-type(2) { margin-left: 8px; }
+.dir-study-page { min-width: 3em; text-align: center; font-size: var(--m-15); font-weight: 700; font-variant-numeric: tabular-nums; }
+.dir-study-page > span { color: var(--dir-text-muted); font-weight: 600; }
+.dir-study-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* manipulation: quick taps turn pages, never zoom the screen (a double tap on an iPhone would). */
+.dir-study-area { flex: 1; min-height: 0; display: flex; overflow: auto; overscroll-behavior: contain; padding: 8px; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.dir-study-area > canvas { margin: auto; flex: none; background: white; box-shadow: 0 0 0 1px var(--dir-border); -webkit-touch-callout: none; }
+.dir-study-msg { margin: auto; padding: 16px; color: var(--dir-text-muted); text-align: center; }
+
 /* ── Paper. The page prints whole (its box is one screen tall otherwise);
    with a part open, File > Print prints the part's page and nothing else. ── */
 @media print {
@@ -845,7 +876,11 @@
   .dir-member:has(> .dir-part-reader) > :not(.dir-part-reader) { display: none; }
   .dir-part-reader { position: static; }
   .dir-part-reader > :not(:has(canvas)), .dir-part-reader > .dir-part-reader-foot, .dir-part-reader button { display: none; }
+  /* A score to study (#study-scores) is never on paper: the browser's own Print prints a blank page. */
+  .dir-part-reader[data-view-only] { display: none; }
 }
+/* ...and a long press on it offers no "Save Image" (iPhone). */
+.dir-part-reader[data-view-only] canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
 /* Spring tokens (W3c, Grant's yes 2026-12-08). Values only: nothing reads
    them yet, and hub2.selfcheck.ts §7 pins that this sheet animates nothing.

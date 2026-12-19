@@ -1590,6 +1590,26 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   piece on no called concert, by the roster seat. No call, no part: there is
   no roster-seat fallback. `servePart` reads `concertPersonnel` for the
   called services only (`getAll`).
+  **Every called player may read the score, view only** (#study-scores;
+  Grant, 2026-12-19). `pieceParts()` gives a player who does not conduct the
+  call every score of a piece on their calls, marked `study`, so `partAllowed()`
+  serves it on the same calls and window as their parts (a live contract that
+  calls them, until the last such call is over) and refuses it after. A study
+  score is never in My parts' list, a part book, the offline download, a
+  setlist or the Library: `partsOn` drops it and `studyScores` lists it apart,
+  only where the in-app reader is (`READS`). `openScore` asks the Hub at every
+  open and never calls `putPart` or `rememberOpen`; `memberPart` answers
+  `Cache-Control: private, no-store`. The reader's `viewOnly` hides the File
+  group (Save, Print, Share), makes Cmd/Ctrl+P do nothing and blocks the
+  right-click menu, and member.css prints a blank page and blocks the iPhone
+  long-press save. "Score + <part>" opens `StudyView.tsx`: the score and the
+  player's own part in two panes (columns when wider than tall, rows when
+  taller), each with its own page turn and zoom, view only the same way. A
+  screenshot cannot be stopped, and the bytes reach the browser, so this keeps
+  honest players honest; it is not DRM. Hire material is still refused
+  (`rightsBlock`). Pinned in `memberView.selfcheck.ts`,
+  `passwordSetup.selfcheck.ts`, `playerPage.selfcheck.ts` and
+  `member-sign-in.emulator-proof.mjs`.
   **Every program piece has a row in My parts** (#324, Dec 2026).
   `pieceState()` in `member/playerPage.ts` is the one answer: parts (from
   `pieceParts`), "Parts not posted yet" (no file with role `part`; a score
