@@ -2276,8 +2276,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 {SHAPES.map(d => (
                   <button key={d.id} type="button" aria-pressed={shape === d.id} title={d.word} onClick={e => {
                     setShape(d.id); keepJson(SHAPE_KEY, d.id); setTray(false);
-                    // The button goes with the tray: focus goes back to Shapes, not to the page.
-                    e.currentTarget.closest('.dir-part-reader')?.querySelector<HTMLElement>('.dir-part-reader-tools [aria-expanded][title^="Shapes"]')?.focus({ preventScroll: true });
+                    // Picked from a keyboard (no pointer: detail 0), focus goes back to Shapes, not to the page. Never after a tap: a
+                    // button left with focus takes a pedal's Space instead of the page turning.
+                    if (e.detail === 0) e.currentTarget.closest('.dir-part-reader')?.querySelector<HTMLElement>('.dir-part-reader-tools [aria-expanded][title^="Shapes"]')?.focus({ preventScroll: true });
                   }}>
                     <ShapeIcon k={d.id} /><span>{d.word}</span>{shape === d.id && <Check className="dir-part-reader-on" size={14} aria-hidden />}
                   </button>

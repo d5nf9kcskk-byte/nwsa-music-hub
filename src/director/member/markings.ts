@@ -680,8 +680,9 @@ export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: strin
   // A shape: straight from point to point, its corners kept; filled, then outlined so its edge is as wide as the pen.
   if (m.k || m.f) {
     for (let i = 2; i + 1 < xy.length; i += 2) ctx.lineTo(xy[i], xy[i + 1]);
-    // A see-through filled shape is filled only: its outline over the fill would draw a darker rim.
-    if (m.f) { ctx.closePath(); ctx.fill(); if (ctx.globalAlpha < 1) return; }
+    // A filled shape is filled only: an outline over a see-through fill would draw a darker rim, and the same shape must
+    // not grow by half a line when its opacity reaches 100%.
+    if (m.f) { ctx.closePath(); ctx.fill(); return; }
     ctx.stroke();
     return;
   }
