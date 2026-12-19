@@ -279,6 +279,9 @@ check(!/^\s*import /m.test(source), 'markings.ts imports nothing');
 // A shared file (RepertoireManager) imports this one. A statement that runs at
 // import cannot be dropped by the bundler, so it would change the school build.
 check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts runs nothing at import');
+// Nor does a top-level table read another's property (`INK.k`): the bundler keeps a property read, and the school's
+// build changed when PALETTE did (#reader-palette). A table at the top level holds literals only.
+check(!/^export const PALETTE[^]*?^\];/m.exec(source)?.[0].match(/\b[A-Z_]+\.[a-z]/), 'the palette is literals, so the school build drops it');
 
 // ── The players' privacy page says so (#player-privacy): what is kept, who sees it, how long ──
 {

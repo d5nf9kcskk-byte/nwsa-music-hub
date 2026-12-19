@@ -83,21 +83,22 @@ export const HILITE: Record<'k' | 'r' | 'b', string> = { k: '#facc15', r: '#fb71
  * 2026-12-18: "all the main colors available on any marking either normal or highlight"). Each
  * has the ink a pen, a stamp or text draws in, and the lighter shade a highlighter lays down. The
  * three letters' paints are in it, so an old mark is named as it always was. No white: the ink is
- * multiplied over the page, where white shows nothing (White-out is the tool for that).
+ * multiplied over the page, where white shows nothing (White-out is the tool for that). Literals only, never
+ * INK.k: a property read is a statement the bundler keeps, and this file is in the school's build.
  * Green and purple are not the shared layers' own (LAYER_INK), so a player's mark never passes for one.
  */
 export interface Hue { name: string; ink: string; hi: string }
 export const PALETTE: readonly Hue[] = [
-  { name: 'Black', ink: INK.k, hi: '#71717a' },
+  { name: 'Black', ink: '#111111', hi: '#71717a' },
   { name: 'Gray', ink: '#6b7280', hi: '#c4c4cc' },
-  { name: 'Red', ink: INK.r, hi: '#f87171' },
+  { name: 'Red', ink: '#d11a2a', hi: '#f87171' },
   { name: 'Orange', ink: '#ea580c', hi: '#fb923c' },
-  { name: 'Yellow', ink: '#ca8a04', hi: HILITE.k },
+  { name: 'Yellow', ink: '#ca8a04', hi: '#facc15' },
   { name: 'Green', ink: '#16a34a', hi: '#4ade80' },
   { name: 'Teal', ink: '#0f766e', hi: '#2dd4bf' },
-  { name: 'Blue', ink: INK.b, hi: HILITE.b },
+  { name: 'Blue', ink: '#1d4ed8', hi: '#38bdf8' },
   { name: 'Purple', ink: '#9333ea', hi: '#c084fc' },
-  { name: 'Pink', ink: '#db2777', hi: HILITE.r },
+  { name: 'Pink', ink: '#db2777', hi: '#fb7185' },
   { name: 'Brown', ink: '#92400e', hi: '#d6a46b' },
 ];
 /** What a colour paints with this tool: a letter by the tool (#hilite-colors: a highlighter's black is yellow), a hex as itself. */
