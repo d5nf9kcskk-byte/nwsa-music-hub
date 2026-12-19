@@ -960,6 +960,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 /* The way out: an X and the word, top left, always the same place. On a phone the X alone, so the title keeps its row. */
 .dir-part-reader-close { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 10px 0 6px; background: transparent; border: 0; border-radius: var(--m-box); color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; cursor: pointer; }
 .dir-part-reader-close > svg { flex: none; }
+/* In a book or a setlist the way out is its name, with a back arrow (#reader-top-bar); a long name is cut, never wrapped. */
+.dir-part-reader-close[data-book] > span { max-width: min(14em, 26vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 479px) { .dir-part-reader-close { padding: 0; } .dir-part-reader-close > span { display: none; } }
 /* The part's name first, on up to two lines, so a phone never cuts it off; in a book, the piece and part on the page
    under it, in the accent; while marking, "Marking" before it. */
@@ -982,6 +984,17 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 }
 .dir-part-reader-title > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--m-13); font-weight: 700; color: var(--rd-accent); }
 .dir-part-reader[data-draw] .dir-part-reader-title > small { color: inherit; }
+/* The middle of the top bar is a button when a tap on it does something (#reader-top-bar): in a book with pieces, the list of
+   pieces; while marking, the list of layers. The same two lines as the plain title, so the bar does not move. */
+.dir-part-reader-now { display: grid; justify-self: start; justify-items: start; gap: 1px; min-width: 0; max-width: 100%; min-height: 44px; padding: 2px 8px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dir-part-reader-now > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-size: var(--m-18); font-weight: 800; line-height: 1.25; }
+.dir-part-reader-now > small { display: inline-flex; align-items: center; gap: 2px; font-size: var(--m-13); font-weight: 700; color: var(--rd-accent); }
+.dir-part-reader-now[aria-expanded="true"] { background: var(--rd-on); color: var(--rd-on-ink); }
+.dir-part-reader-now[aria-expanded="true"] > small { color: inherit; }
+.dir-part-reader-layerbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid color-mix(in srgb, var(--rd-mark-ink) 60%, transparent); }
+.dir-part-reader-layerbtn > b { font-size: var(--m-16); }
+.dir-part-reader-layerbtn > svg { flex: none; }
+.dir-part-reader[data-draw] .dir-part-reader-now[aria-expanded="true"] { background: var(--rd-mark-ink); color: var(--rd-mark); }
 .dir-part-reader-mode { justify-self: start; padding: 1px 8px; border-radius: 999px; background: var(--rd-mark-ink); color: var(--rd-mark); font-size: var(--m-11); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 /* Every top button says what it is (#reader-menu), with room around its icon and word
    (#reader-top-room): a smaller icon and word, and more space inside the button. The buttons are one
@@ -1019,10 +1032,19 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
   /* The count of new changes sits in the button's corner, so the button is no taller than the rest. */
   .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts .dir-part-reader-count { position: absolute; top: 2px; right: 2px; margin: 0; }
 }
+/* The score, while it is open and the writing bar is up, comes first on the bar: Done stays at the end (#reader-writing-bar). */
+.dir-part-reader-head[data-writing] .dir-part-reader-acts > .dir-part-reader-scorebtn { order: -1; }
 /* Under 480px the title takes the first row beside the close button, and the buttons the next;
    six fit on it at 375px, and a seventh starts another row. */
 @media (max-width: 479px) {
   .dir-part-reader-head:not([data-concert]) > .dir-part-reader-title { flex: 1 1 calc(100% - 60px); }
+  /* The writing bar on a phone (#reader-writing-bar): two rows, not three. The first holds "Marking" with the layer, and Done at
+     its end; the second the page arrows, Undo and Redo (and Send, when there is something to send). Done's place never moves. */
+  .dir-part-reader-head[data-writing] .dir-part-reader-acts { display: contents; }
+  .dir-part-reader-head[data-writing] > .dir-part-reader-title { order: 1; flex: 1 1 calc(100% - 132px); display: flex; align-items: center; gap: 8px; }
+  .dir-part-reader-head[data-writing] .dir-part-reader-acts > .dir-part-reader-markbtn { order: 2; }
+  .dir-part-reader-head[data-writing] .dir-part-reader-acts > :not(.dir-part-reader-markbtn) { order: 3; }
+  .dir-part-reader-head[data-writing] .dir-part-reader-acts > [aria-label="Undo"] { margin-left: auto; }
   .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts { gap: 6px; }
   .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts > .dir-tool-btn:not([data-finger] [aria-pressed="true"]) { padding: 6px 8px !important; }
   .dir-part-reader-head:not([data-concert]) .dir-part-reader-acts .dir-part-reader-word { font-size: var(--m-11); }
@@ -1248,6 +1270,8 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-sheet > * { flex: none; }
 .dir-part-reader-foot > .dir-part-reader-sheet { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
 .dir-part-reader-changes-at > .dir-part-reader-sheet { top: 6px; right: 8px; }
+/* A panel that comes from the middle or the left of the top bar (the pieces, the layers) opens at the left. */
+.dir-part-reader-changes-at > .dir-part-reader-sheet[data-at="start"] { right: auto; left: 8px; }
 .dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--rd-accent); }
 .dir-part-reader-opts { display: flex; flex-wrap: wrap; gap: 4px; }
 /* A tile carries its width as well as its flex-basis (the colour tiles below too): iPhone's WebKit sizes a sheet (width: max-content) from the tiles' own width, so with flex-basis alone the sheet came out narrow and clipped the Add tile. min-width: min-content keeps a tile growing to fit its words when the text scale is large (a fixed width would cap it). */
@@ -1274,6 +1298,24 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-part-reader-list > button { min-height: 44px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; text-align: left; cursor: pointer; }
 .dir-part-reader-list > button > small { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
 .dir-part-reader-list > button[aria-current] { background: var(--rd-on); color: var(--rd-on-ink); }
+/* A tap on the middle of the page hides the top bar and the foot, and the page has the whole screen (#reader-bars). Never in
+   concert mode or while marking (the reader sets the attribute only outside them). */
+/* !important: the top bar's flex is an inline style. */
+.dir-part-reader[data-bars="off"] > :is(.dir-part-reader-head, .dir-part-reader-foot, .dir-part-reader-tip, .dir-part-reader-hint) { display: none !important; }
+/* The strip of pages (#reader-pages): a picture of every page in a row over the foot, Newzik's page strip. */
+.dir-part-reader-foot > .dir-part-reader-sheet.dir-part-reader-strip, .dir-part-reader-foot[data-bar-open] > .dir-part-reader-sheet.dir-part-reader-strip, .dir-part-reader-foot[data-bar-open="up"] > .dir-part-reader-sheet.dir-part-reader-strip, .dir-part-reader-foot[data-bar-open="down"] > .dir-part-reader-sheet.dir-part-reader-strip, .dir-part-reader-foot[data-bar-open="left"] > .dir-part-reader-sheet.dir-part-reader-strip, .dir-part-reader-foot[data-bar-open="right"] > .dir-part-reader-sheet.dir-part-reader-strip {
+  position: absolute; inset: auto 0 calc(100% + 6px) 0; transform: none; width: auto; max-width: none; max-height: none; overflow: visible; padding: 6px 8px 4px;
+}
+.dir-part-reader-strip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dir-part-reader-strip-head > h3 { margin: 4px 6px 0; }
+.dir-part-reader-strip-head > button { min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; border-radius: var(--m-box); background: var(--rd-tile); color: var(--rd-ink); font: inherit; font-size: var(--m-13); font-weight: 700; cursor: pointer; }
+.dir-part-reader-strip-row { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior: contain; padding: 2px 2px 8px; }
+.dir-part-reader-strip-row > button { flex: none; display: grid; justify-items: center; gap: 4px; width: 76px; padding: 4px; border: 0; border-radius: var(--m-box); background: var(--rd-tile); color: var(--rd-ink); font: inherit; font-size: var(--m-13); font-weight: 700; cursor: pointer; }
+.dir-part-reader-strip-row > button[aria-current] { background: var(--rd-on); color: var(--rd-on-ink); }
+.dir-part-reader-thumb { position: relative; display: grid; place-items: center; width: 64px; height: 84px; overflow: hidden; background: #fff; box-shadow: inset 0 0 0 1px var(--rd-line); }
+.dir-part-reader-thumb[data-start] { box-shadow: inset 3px 0 0 var(--rd-mark), inset 0 0 0 1px var(--rd-line); }
+.dir-part-reader-thumb > canvas { max-width: 100%; max-height: 100%; }
+.dir-part-reader-thumb > svg { position: absolute; top: 0; right: 2px; color: var(--rd-mark); }
 .dir-part-reader-list > button[aria-current] > small { color: inherit; }
 /* A phone: the four groups and the page number fit one row at 375px. */
 @media (max-width: 479px) {
