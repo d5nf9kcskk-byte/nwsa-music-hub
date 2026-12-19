@@ -94,8 +94,10 @@ check(/export function watchLayers\([^)]*\)[^{]*\{\s*(?:\/\/[^\n]*\n\s*)*return 
 //    included (READER_FILE_BYTES). Every size test the screen makes before
 //    reading or sending a file asks for it, on the bare flag. ──
 const shared = read('src/shared/library.ts');
-check(/export const READER_FILE_BYTES = 200 \* 1024 \* 1024;/.test(shared), 'src/shared/library.ts: READER_FILE_BYTES is 200 MB, the plan\'s starting limit');
-check(/export const MAX_FILE_BYTES = 25 \* 1024 \* 1024;/.test(shared), 'src/shared/library.ts: MAX_FILE_BYTES stays 25 MB: an orchestra\'s function and rules read it');
+const limits = read('src/shared/readerLimits.ts');
+check(/export const READER_FILE_BYTES = 200 \* 1024 \* 1024;/.test(limits), 'src/shared/readerLimits.ts: READER_FILE_BYTES is 200 MB, the plan\'s starting limit');
+check(!/^import /m.test(limits), 'src/shared/readerLimits.ts imports nothing: the reader\'s function and checks load it bare');
+check(/export const MAX_FILE_BYTES = 25 \* 1024 \* 1024;/.test(shared) && !/READER/.test(shared), 'src/shared/library.ts keeps MAX_FILE_BYTES at 25 MB and holds none of the reader\'s limits: an orchestra\'s function bundles it, and an unused constant there still lands in that bundle');
 const store = read('src/director/member/libraryStore.ts');
 const sized = (text: string) => (text.match(/__ORG_STANDALONE__ \? READER_FILE_BYTES : MAX_FILE_BYTES/g) ?? []).length;
 const bare = (text: string) => (text.replace(/^import [^\n]*$/gm, '').replace(/__ORG_STANDALONE__ \? READER_FILE_BYTES : MAX_FILE_BYTES/g, '').match(/\bMAX_FILE_BYTES\b/g) ?? []).length;

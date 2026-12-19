@@ -2,9 +2,10 @@ import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'fireb
 import { getBlob, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
 import { db } from '../firebase';
 import { audioOf } from '../../shared/libraryAudio';
+import { READER_FILE_BYTES } from '../../shared/readerLimits';
 import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
-import { MAX_FILE_BYTES, READER_FILE_BYTES, cleanItems, cleanMeta, itemsFrom, itemsText, libraryPath, mb, type LibraryFile, type LibraryMeta, type LibraryOffer, type Setlist, type SetlistItem } from '../../shared/library';
+import { MAX_FILE_BYTES, cleanItems, cleanMeta, itemsFrom, itemsText, libraryPath, mb, type LibraryFile, type LibraryMeta, type LibraryOffer, type Setlist, type SetlistItem } from '../../shared/library';
 
 /**
  * A member's own library, from the screen's side (#reader-library, personnel

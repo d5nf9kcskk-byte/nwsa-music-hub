@@ -2,7 +2,8 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { createPortal } from 'react-dom';
 import { ScoreBooks } from './ScoreBooks';
 import { Check, FileMusic, Library as LibraryIcon, Pencil, Plus, Printer, X } from 'lucide-react';
-import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, READER_FILE_BYTES, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, searchShelf, titleFromFileName, type LibraryFile } from '../../shared/library';
+import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, searchShelf, titleFromFileName, type LibraryFile } from '../../shared/library';
+import { READER_FILE_BYTES } from '../../shared/readerLimits';
 import { partRights } from '../../shared/partRights';
 import { LIBRARY, deletePart, getPart, isUpdated, listParts, partFileName, putPart, sha256Hex } from './partStore';
 import { partWords, staffOwnerId, wholePart, type LayerSeat, type ReaderMarks } from './markings';
