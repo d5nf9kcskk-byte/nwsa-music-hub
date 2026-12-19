@@ -429,14 +429,14 @@ export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
   };
   const near = (deg: number) => { const m = Math.abs(deg) % 90; return Math.min(m, 90 - m) <= 8; };
   // Closed: the nearest point to the start in the second half is close to it (a circle drawn round once and a little
-  // more, or a little less), and nothing after that point goes far (a loop with a tail out to a remark is no circle).
-  // The loop is cut there.
+  // more, or a little less, or round again). The loop is cut there.
   let cut = n - 1;
   for (let i = n >> 1; i < n; i++) if (Math.hypot(xy[2 * i] - sx, xy[2 * i + 1] - sy) < Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy)) cut = i;
   const loopXy = xy.slice(0, 2 * cut + 2), c = thin(xy, tol), m = loopXy.length >> 1;
   let qx0 = Infinity, qy0 = Infinity, qx1 = -Infinity, qy1 = -Infinity, tail = 0;
   for (let i = 0; i < m; i++) { qx0 = Math.min(qx0, loopXy[2 * i]); qx1 = Math.max(qx1, loopXy[2 * i]); qy0 = Math.min(qy0, loopXy[2 * i + 1]); qy1 = Math.max(qy1, loopXy[2 * i + 1]); }
-  for (let i = cut; i < n; i++) tail = Math.max(tail, Math.hypot(xy[2 * i] - sx, xy[2 * i + 1] - sy));
+  // The tail: how far anything after the cut goes outside the loop's own box (going on round the loop is no tail).
+  for (let i = cut; i < n; i++) tail = Math.max(tail, qx0 - xy[2 * i], xy[2 * i] - qx1, qy0 - xy[2 * i + 1], xy[2 * i + 1] - qy1);
   const loopDiag = Math.hypot(qx1 - qx0, qy1 - qy0), A = m >= 4 ? area(loopXy) : 0, lc = thin(loopXy, Math.max(loopDiag * 0.08, 1));
   /** How much of a box at slant `phi` the loop fills, and that box (its corners, in order). The box leaves out the
    *  outermost 2% of points each way, so a hand's jitter does not swell it. */
@@ -454,10 +454,12 @@ export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
   for (let i = 0; i + 3 < lc.length; i += 2) { const dx = lc[i + 2] - lc[i], dy = lc[i + 3] - lc[i + 1], L = Math.hypot(dx, dy), t = 4 * Math.atan2(dy, dx); s4 += L * Math.sin(t); c4 += L * Math.cos(t); }
   const phi = Math.atan2(s4, c4) / 4, slanted = boxAt(phi), upright = boxAt(0);
   const bx = { fill: Math.max(slanted.fill, upright.fill), pts: near((phi * 180) / Math.PI) || upright.fill >= slanted.fill ? upright.pts : slanted.pts };
-  if (n >= 4 && A > 0 && Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy) < loopDiag * 0.25 && tail < loopDiag * 0.4 && (lc.length > 6 || bx.fill > 0.88)) {
+  if (n >= 4 && A > 0 && Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy) < loopDiag * 0.25 && (lc.length > 6 || bx.fill > 0.88)) {
+    // A loop with a tail out to a remark stays as drawn: neither the loop nor the tail is lost.
+    if (tail > loopDiag * 0.25) return null;
     // A box: the loop fills nearly all of the box of its own slant (a rounded corner loses little), upright within 8
     // degrees. A circle fills at most about 79% of any box, a triangle half.
-    if (bx.fill > 0.88) return out(bx.pts, 1);
+    if (bx.fill > 0.88 && bx.fill < 1.1) return out(bx.pts, 1);
     // A triangle: three corners that hold the loop's area.
     const loop = lc.slice(0, -2), k = loop.length >> 1, at = (i: number) => [loop[2 * ((i + k) % k)], loop[2 * ((i + k) % k) + 1]] as const;
     const turns = Array.from({ length: k }, (_, i) => turn(...at(i - 1), ...at(i), ...at(i + 1)));

@@ -315,13 +315,14 @@ takes words away.
 - A pen or highlighter line held still for `HOLD_MS` is made clean
   (`snapDrawn` in markings.ts, pure). Closed: the nearest point to the
   start in the second half is within a quarter of the loop's size (a
-  circle gone round a little short or a little past counts) and nothing
-  after it goes further than 0.4 of it (a loop with a tail out to a
-  remark is not closed, so its tail is never lost); the loop is cut
-  there. A box: the loop fills more than 88% of the box of its own slant
-  (the length-weighted mean of four times each side's angle; the
-  outermost 2% of points left out, so jitter does not swell it), so
-  rounded corners and long thin boxes count; upright within 8 degrees,
+  circle gone round a little short, a little past or twice counts); the
+  loop is cut there. A loop with a tail reaching more than a quarter of
+  its size outside its own box stays as drawn, so neither is lost.
+  A box: the loop fills 88% to 110% of the box of its own slant (the
+  length-weighted mean of four times each side's angle; the outermost
+  2% of points left out, so jitter does not swell it), so rounded
+  corners and long thin boxes count, and a loop drawn round twice (which
+  fills more) does not; upright within 8 degrees,
   else clean at its slant. A circle fills at most about 79% of any box,
   a triangle about half. A triangle: three corners that hold the loop's
   area. Else a loop that keeps near the ellipse of its own area, centre

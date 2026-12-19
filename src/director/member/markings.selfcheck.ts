@@ -437,9 +437,13 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     check(isBox(rbox(40, 40, 8)) && isBox(rbox(150, 40, 8)) && isBox(rbox(120, 30, 3)) && isBox(poly([[0, 12], [0, 0], [200, 0], [200, 24], [0, 24], [0, 13]], 0.6)) && isBox(poly([[0, 7], [0, 0], [200, 0], [200, 14], [0, 14], [0, 8]], 0.6)),
       'a box drawn with rounded corners, a long thin one, and one begun on its short side are each a clean box');
     const circ = path(t => [50 + 20 * Math.cos(t * 2 * Math.PI), 50 + 20 * Math.sin(t * 2 * Math.PI)], 60, 0.4);
-    check(kind([...circ, ...path(t => [70 + 120 * t, 50], 20)]) !== '49k' && kind([...circ, ...path(t => [70 + 10 * t, 50 + 3 * t], 3)]) === '49k' && kind(poly([[0, 0], [40, 40], [40, 0], [0, 30], [0, 1]], 0.4)) === 'none'
+    check(kind([...circ, ...path(t => [70 + 120 * t, 50], 20)]) === 'none' && kind([...circ, ...path(t => [70 + 10 * t, 50 + 3 * t], 3)]) === '49k' && kind(poly([[0, 0], [40, 40], [40, 0], [0, 30], [0, 1]], 0.4)) === 'none'
       && kind(poly([[0, 10], [5, 18], [20, 0]], 0.2)) === 'none' && kind(poly([[100, 0], [0, 8], [55, 12]], 0.3)) === 'none',
-      'a circle with a long tail out to a remark is no circle (its tail is not lost); a crossed loop, a check mark and a lopsided hairpin stay as drawn');
+      'a circle with a long tail out to a remark stays as drawn (neither is lost); a crossed loop, a check mark and a lopsided hairpin stay as drawn');
+    // Third review: going on round the loop is no tail, and a loop drawn round twice is still a circle.
+    check(kind(ell(30, 30, 0, 1.5)) === '49k' && kind(ell(30, 30, 0, 2.03)) === '49k' && kind(ell(30, 30, 0, 3)) === '49k'
+      && isBox(poly([[0, 0], [80, 0], [80, 40], [0, 40], [0, 0], [40, 0]], 0.6)),
+      'a circle drawn round one and a half, two or three times is a circle; a box drawn on past its corner is a box');
   }
   {
     const ln = makeShape('line', 'k', 100, 200, 160, 200, 1)!;
