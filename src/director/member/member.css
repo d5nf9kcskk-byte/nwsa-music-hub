@@ -362,6 +362,13 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 }
 /* Dark panels read the tint less: more of it there. */
 .dir-member[data-dir-theme="dark"] .dir-member-main section.dir-member-todo { background-color: color-mix(in srgb, var(--hub2-plum, var(--dir-primary)) 18%, var(--dir-surface)); }
+/* Under the look the orchestra's colour for it is the gold: the plum is the
+   navy now, and navy at 9% read as grey (Grant, 2026-12-19). */
+:root[data-hub2="on"] .dir-member .dir-member-main section.dir-member-todo {
+  background-color: color-mix(in srgb, var(--hub2-sun) 18%, var(--dir-surface));
+  border-color: color-mix(in srgb, var(--hub2-hall-gold) 55%, transparent);
+}
+:root[data-hub2="on"] .dir-member[data-dir-theme="dark"] .dir-member-main section.dir-member-todo { background-color: color-mix(in srgb, var(--hub2-sun) 14%, var(--dir-surface)); }
 .dir-member-todo-list { list-style: none; margin: 0; padding: 0; }
 .dir-member-todo-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--dir-border); }
 .dir-member-todo-list > li:first-child { padding-top: 0; border-top: 0; }

@@ -11,6 +11,12 @@
     border-radius: 16px;
     background: color-mix(in srgb, var(--dir-primary) 7%, transparent);
   }
+  /* Under the look, a pale gold card with a gold edge: navy at 7% read as
+     grey (Grant, 2026-12-19: "blue and gold", never grey and white). */
+  :root[data-hub2="on"] .dir-member-book {
+    border-color: color-mix(in srgb, var(--hub2-hall-gold) 45%, transparent);
+    background: color-mix(in srgb, var(--hub2-sun) 12%, var(--dir-surface));
+  }
   .dir-member-book-name {
     display: flex;
     align-items: center;

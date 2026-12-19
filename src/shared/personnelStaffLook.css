@@ -17,22 +17,24 @@
    The staff shell only (.dir-member has its own panels, member.css). */
 @media screen {
   :root[data-hub2="on"] .dir-app:not(.dir-member) {
-    --aiso-edge: color-mix(in srgb, var(--hub2-ink) 22%, transparent);
+    /* The edge is the gold hairline (2026-12-19): navy at 22% read as grey. */
+    --aiso-edge: color-mix(in srgb, var(--hub2-hall-gold) 55%, transparent);
     --aiso-card: color-mix(in srgb, var(--hub2-surface) 92%, transparent);
     --aiso-lift: 0 1px 2px color-mix(in srgb, var(--hub2-ink) 14%, transparent), 0 10px 22px -12px color-mix(in srgb, var(--hub2-ink) 38%, transparent);
     --aiso-head: var(--hub2-plum-text);
     /* On AISO the plum is the navy (2026-12-19), and navy at 9% read as grey: a pale gold. */
     --aiso-wine-wash: color-mix(in srgb, var(--hub2-sun) 14%, var(--hub2-surface));
     --aiso-gold-wash: color-mix(in srgb, var(--hub2-sun) 26%, var(--hub2-surface));
-    --aiso-chip-wine-bg: color-mix(in srgb, var(--hub2-plum) 18%, var(--hub2-surface));
-    --aiso-chip-wine-fg: var(--hub2-plum-text);
+    --aiso-chip-wine-bg: var(--hub2-plum);
+    --aiso-chip-wine-fg: var(--hub2-sun);
     --aiso-chip-gold-bg: color-mix(in srgb, var(--hub2-sun) 45%, var(--hub2-surface));
     --aiso-chip-gold-fg: var(--hub2-ink-on-sun);
-    --aiso-chip-navy-bg: color-mix(in srgb, var(--hub2-accent) 16%, var(--hub2-surface));
-    --aiso-chip-navy-fg: var(--hub2-accent);
+    /* Navy at 16% read as grey (2026-12-19): a navy chip with a gold icon. */
+    --aiso-chip-navy-bg: var(--hub2-accent);
+    --aiso-chip-navy-fg: var(--hub2-sun);
   }
   :root[data-hub2="on"] .dir-app[data-dir-theme="dark"]:not(.dir-member) {
-    --aiso-edge: color-mix(in srgb, var(--hub2-ink) 24%, transparent);
+    --aiso-edge: color-mix(in srgb, var(--hub2-sun) 32%, transparent);
     --aiso-card: color-mix(in srgb, var(--hub2-surface) 88%, transparent);
     --aiso-lift: 0 1px 0 color-mix(in srgb, var(--hub2-ink) 10%, transparent) inset, 0 12px 24px -12px black;
     --aiso-wine-wash: color-mix(in srgb, var(--hub2-plum) 30%, var(--hub2-surface));
@@ -40,8 +42,8 @@
     --aiso-chip-wine-bg: color-mix(in srgb, var(--hub2-plum) 38%, var(--hub2-surface));
     --aiso-chip-gold-bg: color-mix(in srgb, var(--hub2-sun) 24%, var(--hub2-surface));
     --aiso-chip-gold-fg: var(--hub2-sun);
-    --aiso-chip-navy-bg: color-mix(in srgb, var(--hub2-ink) 14%, var(--hub2-surface));
-    --aiso-chip-navy-fg: var(--hub2-ink);
+    --aiso-chip-navy-bg: color-mix(in srgb, var(--hub2-sun) 24%, var(--hub2-surface));
+    --aiso-chip-navy-fg: var(--hub2-sun);
   }
 
   /* Every card, tile, row and empty panel: an edge and a lift. */
@@ -50,7 +52,7 @@
     .dir-doc-card, .dir-student-card, .dir-note-card, .dir-announce-card, .dir-rep-card,
     .dir-assign-card, .dir-signup-card, .dir-sched-cal-col, .dir-day-detail, .dir-quick-btn,
     .dir-ens-row, .dir-ens-grid-btn, .dir-up-row, .dir-sub-row, .dir-search-item,
-    .dir-msg, .dir-roll-nudge, .dir-today-alert, .dir-checkin-stat, .off-card, .off-row,
+    .dir-msg, .dir-roll-nudge, .dir-today-alert, .dir-checkin-stat, .off-card,
     .pm-sec, .pm-tile, .pc-row, .dir-pay-row, .dir-tmpl-row
   ) {
     background-color: var(--aiso-card);
@@ -90,6 +92,17 @@
     background: var(--aiso-chip-wine-bg);
   }
   :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-quick-btn:nth-child(2) > svg {
+    color: var(--aiso-chip-gold-fg);
+    background: var(--aiso-chip-gold-bg);
+  }
+  /* A document's type chip: the gold chip, whatever the type (the word names
+     it). Its colour is an inline style the school keeps, so !important. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .dir-doc-badge {
+    color: var(--aiso-chip-gold-fg) !important;
+    background: var(--aiso-chip-gold-bg) !important;
+  }
+  /* The roll count on a Personnel row ("1 excused"): the gold chip, not pink. */
+  :root[data-hub2="on"] .dir-app:not(.dir-member) .pm-tag.roll {
     color: var(--aiso-chip-gold-fg);
     background: var(--aiso-chip-gold-bg);
   }
