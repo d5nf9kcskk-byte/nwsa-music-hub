@@ -1076,4 +1076,169 @@ let glassRules = 0;
   }
 }
 
+// 8c. A staff page name never runs under the header buttons (Grant, 2026-12-19:
+// "Announcements" hit the first button on an iPhone). The name is one line that
+// ends in "…" (uiUpdates.css), its column may shrink, and it stops 8px short of
+// the buttons (4px at 359px and under, as the buttons close up). AISO's phones
+// take a smaller size, since four buttons, one of them worded, leave its name
+// little room. The player page's header (.dir-member) has its own rules
+// (member.css) and is left out.
+{
+  // Spacing is not meaning: `a>b` is `a > b`, `overflow:hidden` is
+  // `overflow: hidden`. (The space before a `:` is kept: `.a :b` is not
+  // `.a:b`.) A media query is read by its width alone, since `screen and`
+  // changes nothing on a screen.
+  const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/\s*([>+~,])\s*/g, '$1').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
+  const decl = (d: string) => `${d.slice(0, d.indexOf(':')).trim()}:${tidy(d.slice(d.indexOf(':') + 1)).replace(/\s*!important$/, '')}`;
+  const width = (q: string) => tidy(q).replace(/:\s*/g, ':').replace(/^(only )?screen and ?/, '');
+  type Rule = { query: string; sels: string[]; decls: [string, string][] };
+  // Every rule in a file, each with the width of the @media block it sits in
+  // ('' at every width), read by brace matching.
+  const rulesOf = (file: string): Rule[] => {
+    const css = strip(readFileSync(file, 'utf8'));
+    const out: Rule[] = [];
+    const add = (text: string, query: string) => {
+      for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        out.push({ query, sels: topLevel(m[1].trim()).map(tidy),
+          decls: m[2].split(';').filter(d => d.includes(':'))
+            .map(d => decl(d).split(/:(.*)/s).slice(0, 2) as [string, string]) });
+      }
+    };
+    for (let i = 0; i < css.length;) {
+      const at = css.indexOf('@media', i);
+      if (at === -1) { add(css.slice(i), ''); break; }
+      add(css.slice(i, at), '');
+      const open = css.indexOf('{', at);
+      let depth = 0, end = open;
+      for (; end < css.length; end++) {
+        if (css[end] === '{') depth++;
+        else if (css[end] === '}' && --depth === 0) break;
+      }
+      add(css.slice(open + 1, end), width(css.slice(at + 6, open)));
+      i = end + 1;
+    }
+    return out;
+  };
+  const here = (f: string) => fileURLToPath(new URL(f, import.meta.url));
+  // A rule at that width naming that selector and holding every one of those declarations.
+  const has = (file: string, query: string, sel: string, decls: string[]) => rulesOf(here(file)).some(r =>
+    r.query === width(query) && r.sels.includes(tidy(sel))
+    && decls.every(d => r.decls.some(([p, v]) => `${p}:${v}` === decl(d))));
+  assert.ok(has('../director/uiUpdates.css', '', '.dir-app .dir-header .dir-header-title', ['overflow: hidden', 'text-overflow: ellipsis', 'white-space: nowrap']),
+    'uiUpdates.css: a staff page name must stay on one line and end in "…" at every width, or a long one runs under the header buttons');
+  assert.ok(has('../director/uiUpdates.css', '', '.dir-app .dir-header .dir-header-brand', ['min-width: 0', 'overflow: hidden']),
+    'uiUpdates.css: the title column must be allowed to shrink, or the "…" never happens');
+  assert.ok(has('../director/director.css', '', '.dir-header-brand > div:last-child', ['min-width: 0']),
+    'director.css: the title and its line under it must be allowed to shrink');
+  assert.ok(has('../director/director.css', '', '.dir-header', ['gap: 8px']), 'director.css: the header keeps 8px between the page name and the first button');
+  assert.ok(has('../director/director.css', '(max-width: 359px)', '.dir-header', ['gap: 4px']),
+    'director.css: at 359px and under the header gap closes to 4px, as the buttons do');
+  assert.ok(has('./personnelLook.css', 'screen and (max-width: 480px)', '.dir-app:not(.dir-member) .dir-header-title', ['font-size: 15px']),
+    'personnelLook.css: AISO phones (up to 480px) take the 15px page name');
+  assert.ok(has('./personnelLook.css', 'screen and (max-width: 400px)', '.dir-app:not(.dir-member) .dir-header-title', ['font-size: 14px']),
+    'personnelLook.css: narrow AISO phones (up to 400px) take the 14px page name');
+  // Nothing anywhere may undo any of it for a staff shell, later in the same
+  // file included: every rule that sets one of these properties on the name,
+  // its column, the buttons' column or the header must agree. A rule styles
+  // its subject, the last compound of its selector; an `:is(...)` or
+  // `:where(...)` there is read one choice at a time. A bare `div`, `span` or
+  // `*` right inside the name or its column counts as them. A `:not(.dir-member)`
+  // is taken off first, so a staff-only rule is read too; a rule naming the
+  // player page itself is left out.
+  const parts = (sel: string) => {
+    const comps: string[] = [], combs: string[] = [];
+    let depth = 0, cur = '';
+    for (let i = 0; i < sel.length; i++) {
+      const ch = sel[i];
+      if (ch === '(' || ch === '[') depth++;
+      else if (ch === ')' || ch === ']') depth--;
+      if (depth === 0 && /[\s>+~]/.test(ch)) {
+        let j = i;
+        while (j < sel.length && /[\s>+~]/.test(sel[j])) j++;
+        if (cur) { comps.push(cur); combs.push(sel.slice(i, j).trim() || ' '); cur = ''; }
+        i = j - 1;
+        continue;
+      }
+      cur += ch;
+    }
+    if (cur) comps.push(cur);
+    return { comps, combs };
+  };
+  type Subject = { subj: string; prev: string; comb: string };
+  const subjects = (sel: string, outerPrev = '', outerComb = ''): Subject[] => {
+    const { comps, combs } = parts(sel);
+    const subj = comps[comps.length - 1] ?? '';
+    const prev = comps.length > 1 ? comps[comps.length - 2] : outerPrev;
+    const comb = comps.length > 1 ? combs[combs.length - 1] : outerComb;
+    const at = subj.search(/:(is|where)\(/);
+    if (at === -1) return [{ subj, prev, comb }];
+    const open = subj.indexOf('(', at);
+    let depth = 0, end = open;
+    for (; end < subj.length; end++) {
+      if (subj[end] === '(') depth++;
+      else if (subj[end] === ')' && --depth === 0) break;
+    }
+    const before = subj.slice(0, at), after = subj.slice(end + 1);
+    return topLevel(subj.slice(open + 1, end)).flatMap(choice =>
+      subjects(choice, prev, comb).map(x => ({ ...x, subj: before + x.subj + after })));
+  };
+  const names = (cls: string) => new RegExp(`\\.${cls}(?![-\\w])`);
+  // A subject with no class, id or attribute of its own, once pseudo-classes are off.
+  const bareText = (subj: string) => /^(\*|div|span|h1)?$/.test(subj.replace(/:[-\w]+(\([^)]*\))?/g, ''));
+  const inside = (x: Subject, cls: string) => bareText(x.subj) && (x.comb === ' ' || x.comb === '>') && names(cls).test(x.prev);
+  // Nothing may pull these boxes toward each other or lift them out of the row:
+  // no negative margin (a `calc` included), no offset, no transform.
+  const noPull = (v: string) => !/(^|[\s(,])-(\d|\.)/.test(v) && !/calc\(/.test(v);
+  const pulls: Record<string, (v: string) => boolean> = {
+    margin: noPull, 'margin-left': noPull, 'margin-right': noPull, 'margin-inline': noPull, 'margin-inline-start': noPull, 'margin-inline-end': noPull,
+    position: v => v === 'static' || v === 'relative',
+    top: v => v === 'auto', right: v => v === 'auto', bottom: v => v === 'auto', left: v => v === 'auto',
+    inset: v => v === 'auto', 'inset-inline': v => v === 'auto', 'inset-inline-start': v => v === 'auto', 'inset-inline-end': v => v === 'auto',
+    transform: v => v === 'none', translate: v => v === 'none' };
+  const nameProps: Record<string, (v: string) => boolean> = {
+    'white-space': v => /^nowrap/.test(v), 'text-wrap': v => /^nowrap/.test(v), 'text-wrap-mode': v => v === 'nowrap',
+    overflow: v => v === 'hidden', 'overflow-x': v => v === 'hidden', 'overflow-y': v => v === 'hidden',
+    'text-overflow': v => v === 'ellipsis',
+    'overflow-wrap': () => false, 'word-break': () => false, 'word-wrap': () => false, '-webkit-line-clamp': () => false,
+    all: () => false, ...pulls };
+  const columnProps: Record<string, (v: string) => boolean> = {
+    'min-width': v => /^0(px|r?em|%)?$/.test(v),
+    'flex-shrink': v => v !== '0',
+    flex: v => v !== 'none' && !/^\S+ 0\b/.test(v),
+    overflow: v => v === 'hidden', 'overflow-x': v => v === 'hidden',
+    all: () => false, ...pulls };
+  const gapOk = (v: string, q: string) => v === '8px' || (v === '4px' && q === width('(max-width: 359px)'));
+  const allowed: { is: (x: Subject) => boolean; what: string; props: Record<string, (v: string, q: string) => boolean> }[] = [
+    { is: x => names('dir-header-title').test(x.subj) || inside(x, 'dir-header-title') || inside(x, 'dir-header-brand') || inside(x, 'dir-header'),
+      what: 'a staff page name', props: nameProps },
+    { is: x => names('dir-header-brand').test(x.subj) || inside(x, 'dir-header-brand') || inside(x, 'dir-header'),
+      what: 'the page name\'s column', props: columnProps },
+    { is: x => names('dir-header-actions').test(x.subj) || (bareText(x.subj) && /[~+]/.test(x.comb) && names('dir-header-brand').test(x.prev)),
+      what: 'the buttons', props: pulls },
+    { is: x => names('dir-header').test(x.subj), what: 'the page name', props: { gap: gapOk, 'column-gap': gapOk, all: () => false } },
+  ];
+  let scanned = 0;
+  for (const f of allCss) {
+    for (const r of rulesOf(f)) {
+      for (const sel of r.sels) {
+        // Paper has no buttons to run under.
+        if (/^print\b/.test(r.query)) continue;
+        const bare = sel.replace(/:not\(\.dir-member\)/g, '');
+        if (names('dir-member').test(bare)) continue;
+        for (const x of subjects(bare)) {
+          for (const { is, what, props } of allowed) {
+            if (!is(x)) continue;
+            for (const [p, v] of r.decls) {
+              if (!(p in props)) continue;
+              scanned++;
+              assert.ok(props[p](v, r.query), `${f}: ${sel}${r.query ? ` (@media ${r.query})` : ''} sets ${p}: ${v}, which lets ${what} run under the header buttons`);
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.ok(scanned >= 8, `8c read only ${scanned} header declarations: the scan has stopped finding the rules it guards`);
+}
+
 console.log(`hub2 self-check OK (${checked} org${checked === 1 ? '' : 's'}, ${fontImports.length} font files, ${pubSelectors.length} public rules, ${fills} accent fills covered, ${ambientLoops} ambient loops and no other motion, ${partsChecked} parts themed, ${glassRules} glass rules, ${glassClasses} glass classes rendered)`);
