@@ -325,6 +325,13 @@
 .dir-library-shelf { border-bottom: 1px solid var(--dir-border); }
 .dir-library-shelf summary { min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--m-15); font-weight: 600; }
 .dir-library-shelf .dir-member-parts { padding: 4px 0 10px; }
+.dir-library-part-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.dir-library-part-list li + li { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+.dir-library-part-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 4px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--m-15); text-align: left; cursor: pointer; }
+.dir-library-part-row > span:first-of-type { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.dir-library-part-row:hover { background: var(--dir-surface-2); }
+.dir-library-part-row:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: -2px; }
+.dir-library-part-wait { color: var(--dir-text-muted); }
 /* The office's batch of marked parts: one tick a part, each row a finger high. */
 .dir-library-batch-open { margin: 0 0 10px; }
 .dir-library-batch { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); }

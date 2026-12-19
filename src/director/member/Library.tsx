@@ -13,6 +13,7 @@ import { Setlists, type Book, type HubPart } from './Setlists';
 import { Offers, SendForm } from './LibrarySend';
 import { Scan } from './LibraryScan';
 import { useRepertoire } from '../hooks/useRepertoire';
+import { partsInScoreOrder } from '../scoreOrder';
 import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
 import { getBlob, ref as storageRef } from 'firebase/storage';
@@ -255,7 +256,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
     <div className="dir-library">
       <div className="dir-library-bar">
         {(ready.length > 0 || shelf.length > 0) && (
-          <input type="search" className="dir-input" aria-label="Search my library" placeholder={shelf.length ? 'Search title, composer, tag or part' : 'Search title, composer or tag'} value={query} onChange={e => setQuery(e.target.value)} />
+          <input type="search" className="dir-input" aria-label="Search the Music Library" placeholder={shelf.length ? 'Search title, composer, tag or part' : 'Search title, composer or tag'} value={query} onChange={e => setQuery(e.target.value)} />
         )}
         {!LOCKED && <button type="button" className="dir-tool-btn" disabled={busy} onClick={() => picker.current?.click()}><Plus size={16} aria-hidden /> Add PDFs</button>}
         <input ref={picker} type="file" accept="application/pdf,.pdf" multiple hidden
@@ -318,13 +319,16 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
           {shelved.map(p => (
             <details key={p.id} className="dir-library-shelf" open={query.trim() ? true : undefined}>
               <summary>{p.title}{p.composer ? `, ${p.composer}` : ''} <span style={muted}>· {p.parts.length} {p.parts.length === 1 ? 'part' : 'parts'}</span></summary>
-              <div className="dir-member-parts">
+              {/* One line per file, the score first and then score order (Grant, 2026-12-19: "line items, not confusing buttons"). */}
+              <ul className="dir-library-part-list">
                 {p.parts.map(x => (
-                  <button key={x.path} type="button" className="dir-tool-btn" disabled={opening === x.path} aria-label={`Open ${partWords(x.piece, x.label)}`} onClick={e => { void openHub(x, e.currentTarget); }}>
-                    <FileMusic size={16} aria-hidden /> {opening === x.path ? 'Opening…' : x.label}
-                  </button>
+                  <li key={x.path}>
+                    <button type="button" className="dir-library-part-row" disabled={opening === x.path} aria-label={`Open ${partWords(x.piece, x.label)}`} onClick={e => { void openHub(x, e.currentTarget); }}>
+                      <FileMusic size={16} aria-hidden /> <span>{x.label}</span>{opening === x.path && <span className="dir-library-part-wait">Opening…</span>}
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
               {/* The office's batch print. Never offered for hire material, and the Hub refuses it as well. */}
               {p.hire ? <p style={muted}>Hire material: its parts are not printed in a batch.</p>
                 : batch?.id !== p.id ? (
@@ -419,10 +423,10 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
   const ref = useModalA11y<HTMLDivElement>(onExit);
   // Every part the Hub hands out may go in the office's setlists: these levels may read them all (storage rules).
   const { pieces } = useRepertoire();
-  // The same parts by piece, each in the order the piece posts them (score order), for the shelf.
+  // The same parts by piece for the shelf: the score, then the parts in score order (as in Newzik).
   const shelf = useMemo(() => pieces.filter(p => p.memberParts?.length)
     .map(p => ({ id: p.id, title: p.title, composer: p.composer, hire: (p.memberParts ?? []).some(m => partRights(m, p.partsLicence)?.c === 'hire'),
-      parts: (p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })) }))
+      parts: partsInScoreOrder(p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })) }))
     .sort((a, b) => a.title.localeCompare(b.title)), [pieces]);
   const hubParts = useMemo(() => shelf.flatMap(p => p.parts).sort((a, b) => a.piece.localeCompare(b.piece) || a.label.localeCompare(b.label)), [shelf]);
   const dark = document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark';
@@ -434,7 +438,7 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
     <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
       style={{ '--m-13': '13px', '--m-15': '15px', '--m-16': '16px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties}>
       <div className="dir-library-sheet-bar">
-        <h2 id="lib-sheet-title"><LibraryIcon size={18} aria-hidden /> My library</h2>
+        <h2 id="lib-sheet-title"><LibraryIcon size={18} aria-hidden /> Music Library</h2>
         <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>
       </div>
       <div className="dir-library-sheet-body">

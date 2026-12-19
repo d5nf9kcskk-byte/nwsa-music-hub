@@ -36,18 +36,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { scoreOrderRank } from '../src/director/scoreOrder.ts';
+import { partsInScoreOrder } from '../src/director/scoreOrder.ts';
 
 const PROJECT = 'aisymphony-hub';
 const NZ = 'https://prod.newzik.com';
 const AUTH = join(homedir(), '.config/aiso-newzik/auth.json');
 const uuid = () => randomUUID().toUpperCase();
 
-/** Score, then solo parts, then full-score order; "Violin 2" after "Violin 1". */
-export function inScoreOrder(parts) {
-  const rank = p => (p.role === 'score' ? -2 : /\bsolo\b/i.test(p.label) ? -1 : scoreOrderRank(p.label));
-  return [...parts].sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label, 'en', { numeric: true }));
-}
+/** Score, then solo parts, then full-score order; "Violin 2" after "Violin 1". The Music Library's own order. */
+export const inScoreOrder = partsInScoreOrder;
 
 /** The card's pieceIds first, then pieces linked by eventIds (PublicProgram's rule). */
 export function programOrder(event, pieces) {
