@@ -1,7 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ScoreBooks } from './ScoreBooks';
-import { Check, FileMusic, Library as LibraryIcon, Pencil, Plus, Printer, X } from 'lucide-react';
+import { Check, ChevronRight, FileMusic, Library as LibraryIcon, Pencil, Plus, Printer, X } from 'lucide-react';
 import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, searchShelf, titleFromFileName, type LibraryFile } from '../../shared/library';
 import { READER_FILE_BYTES } from '../../shared/readerLimits';
 import { partRights } from '../../shared/partRights';
@@ -322,13 +322,21 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
           {shelf.length > 0 && shelved.length === 0 && ready.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
           {shelved.map(p => (
             <details key={p.id} className="dir-library-shelf" open={query.trim() ? true : undefined}>
-              <summary>{p.title}{p.composer ? `, ${p.composer}` : ''} <span style={muted}>· {p.parts.length} {p.parts.length === 1 ? 'part' : 'parts'}</span></summary>
-              {/* One line per file, the score first and then score order (Grant, 2026-12-19: "line items, not confusing buttons"). */}
-              <ul className="dir-library-part-list">
+              <summary>
+                <span className="dir-line-text">
+                  <span className="dir-line-title">{p.title}</span>
+                  <span className="dir-line-meta">{[p.composer, `${p.parts.length} ${p.parts.length === 1 ? 'part' : 'parts'}`].filter(Boolean).join(' · ')}</span>
+                </span>
+                <ChevronRight className="dir-line-go" aria-hidden />
+              </summary>
+              {/* A piece's parts are a list, one row each (Grant, 2026-12-19), never a pile of buttons. */}
+              <ul className="dir-line-list">
                 {p.parts.map(x => (
                   <li key={x.path}>
-                    <button type="button" className="dir-library-part-row" disabled={opening === x.path} aria-label={`Open ${partWords(x.piece, x.label)}`} onClick={e => { void openHub(x, e.currentTarget); }}>
-                      <FileMusic size={16} aria-hidden /> <span>{x.label}</span>{opening === x.path && <span className="dir-library-part-wait">Opening…</span>}
+                    <button type="button" className="dir-line-item" disabled={opening === x.path} aria-label={`Open ${partWords(x.piece, x.label)}`} onClick={e => { void openHub(x, e.currentTarget); }}>
+                      <FileMusic aria-hidden />
+                      <span className="dir-line-text"><span className="dir-line-name">{opening === x.path ? 'Opening…' : x.label}</span></span>
+                      <ChevronRight className="dir-line-go" aria-hidden />
                     </button>
                   </li>
                 ))}
@@ -365,7 +373,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       {reading && createPortal(
         <div style={{ '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} onClose={() => setReading(null)} />
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} />
           </Suspense>
         </div>,
         document.body,

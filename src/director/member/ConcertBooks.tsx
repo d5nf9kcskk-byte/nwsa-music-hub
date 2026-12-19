@@ -29,9 +29,16 @@ export function BookButton({ words, rows, busy, onOpen, forWhat, className }: {
   );
 }
 
-/** Under a button with no room for the list: the pieces, by name, in order. */
-export function BookPreview({ rows }: { rows: readonly BookRow[] }) {
-  return <p className="dir-member-book-preview">{bookPreview(rows)}</p>;
+/** Under a button with no room for the list: the pieces, by name, in order. Each name opens the book
+ *  at that piece's first page, as My parts' list does (Grant, 2026-12-19: tapping a piece did nothing). */
+export function BookPreview({ rows, busy, onOpen }: { rows: readonly BookRow[]; busy: boolean; onOpen: (el: HTMLElement, from: number) => void }) {
+  return (
+    <ul className="dir-member-book-preview" role="list" aria-label="Open the book at a piece">
+      {bookPreview(rows).map(p => (
+        <li key={p.key}><button type="button" disabled={busy} onClick={e => onOpen(e.currentTarget, p.from)}>{p.name}</button></li>
+      ))}
+    </ul>
+  );
 }
 
 /** A whole book in My parts: what it is, what is in it, whether this device holds it, and the button. `children`: the download line. */

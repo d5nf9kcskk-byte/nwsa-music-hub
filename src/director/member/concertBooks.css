@@ -94,6 +94,37 @@
   }
   .dir-member-book .dir-member-concert-dl { margin-top: 10px; }
 
-  /* The Next call and stage cards: the pieces by name under the button. */
-  .dir-member-book-preview { margin: 8px 2px 0; font-size: var(--m-13); line-height: 1.45; color: var(--dir-text-muted); overflow-wrap: anywhere; }
+  /* The Next call and stage cards: the pieces by name under the button. Each
+     name is a button that opens the book at that piece, underlined to say so,
+     in the card's own text colour (on the stage, its measured ink). */
+  .dir-member-book-preview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 8px;
+    margin: 6px 2px 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--m-15);
+    line-height: 1.35;
+    color: var(--dir-text-muted);
+  }
+  .dir-member-book-preview > li { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+  .dir-member-book-preview > li:not(:last-child)::after { content: '·'; content: '·' / ''; }
+  .dir-member-book-preview button {
+    min-width: 0;
+    min-height: 32px;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: var(--dir-text);
+    font: inherit;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .dir-member-book-preview button:disabled { cursor: progress; }
+  .dir-member-book-preview button:focus-visible { outline: 2px solid var(--dir-text); outline-offset: 2px; border-radius: 4px; }
 }
