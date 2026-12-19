@@ -38,7 +38,7 @@ Status words:
 | Toolbar at the bottom of the screen | Have | The tool strip is one row in the footer. | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
 | Toolbar closes by itself after 3, 6 or 10 seconds | Missing | No timer in the reader, on purpose: the strip stays until Done (`docs/reader-markings.md`). | https://support.newzik.com/en/support/solutions/articles/77000153287-annotation-bar-timeout |
 | Turn pages while marking (toolbar arrows, finger taps beside a stylus, pedal) | Have | Page arrows in the strip, pedal keys, and a clean finger tap turns once a stylus has been seen (`handTurns` in `markings.ts`). | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
-| Annotation settings (stylus marks directly on or off, finger turns while marking on or off, show Insert picture) | Missing | The pointer rules are fixed (`pointerRole`, #pen-finger; Grant ruled out a switch on 2026-12-18). Insert picture does not exist. | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
+| Annotation settings (stylus marks directly on or off, finger turns while marking on or off, show Insert picture) | Missing | The pointer rules are fixed (`pointerRole`, #pen-finger; Grant ruled out a switch on 2026-12-18). Picture is always on the tool strip (#reader-pictures), so there is nothing to show or hide. | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
 | Unlimited saved pens, each with colour, opacity and size; duplicate, delete | Have | Color, Saved pens (#reader-pens): Save pen keeps the pen or highlighter in hand (colour, thickness, opacity), up to 24 on the device; a tap takes one up; Remove, then a tap, takes one off. Each tool's own colour, size and opacity is remembered too (`hub.partReader.style`). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Highlighter | Have | Highlight tool, with its own shade of each colour (`PALETTE` in `markings.ts`). | https://newzik.com/en/app |
 | Colour choice | Have | Eleven colours plus a custom colour picker in the Color panel (PR #403). | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
@@ -55,8 +55,8 @@ Status words:
 | Object eraser (a touch takes the whole mark, active layer only) | Have | Erase takes every mark it touches whole (`hitsStroke`), on the copy being written; a pen's eraser end erases too. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Precise or area eraser (marketing only) | Have | Color, Eraser (#reader-eraser): Whole marks, or Part of a line, which rubs out only what it passes over and keeps the rest of the line. An area: Select round it, then Delete (#reader-select). | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Selection tool (lasso or rectangle): move, enlarge, copy, paste, cut, delete, recolour | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then move, size by the handle, Copy, Cut, Paste, Duplicate, Delete, a colour or an opacity, each with one Undo. A lasso, not a rectangle (a lasso drawn square is one). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Page snippet: copy part of the printed page and paste it | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000578346-newzik-ios-7-7-0-release-notes |
-| Insert a picture from the camera or photos | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000596011-newzik-ios-7-12-1-release-notes |
+| Page snippet: copy part of the printed page and paste it | Have | Snippet on the tool strip (#reader-pictures): drag a box round printed bars, then Paste them on any page of this part or another. The snippet is the printed page only, drawn afresh from the PDF at up to 1600 pixels, kept as a picture (a JPEG under 2 MB), and an image, not a live link. Moved, sized and deleted with Select; undo, redo, erase and bring back as any mark. On one's own copy only, never a shared layer. | https://support.newzik.com/en/support/solutions/articles/77000578346-newzik-ios-7-7-0-release-notes |
+| Insert a picture from the camera or photos | Have | Picture on the tool strip (#reader-pictures): the device's own camera, photo library or files. Made smaller on the device first (1600 pixels on its long side, a JPEG under 2 MB), put in the middle of the page and selected, then moved, sized and deleted with Select like a snippet. On one's own copy only. | https://support.newzik.com/en/support/solutions/articles/77000596011-newzik-ios-7-12-1-release-notes |
 | Trash: every mark on this page or on all pages | Have | File, Clear page and Clear part (#reader-trash): every mark the pen writes on (one's own, or a shared layer's draft), on this page or every page of the part, asked first with the count, and back with one Undo. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Undo and redo | Have | Undo in the header and Redo beside it while marking, 50 steps (`UNDO_STEPS`), Ctrl or Cmd+Z (Shift to redo). Not limited to one marking session. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Unlimited undo and a two-finger double tap for Undo (marketing only) | Have | While marking, two fingers tapped twice is Undo (#reader-trash). Undo reaches 1,000 steps while a part is open (#reader-eraser). | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 84, Partial 40, Missing 75, Not applicable 9 (208 rows). Updated with hold still to snap a drawn shape (#reader-snap).
+Have 86, Partial 40, Missing 73, Not applicable 9 (208 rows). Updated with page snippets and pictures (#reader-pictures).
 
 ## Marking gaps
 
@@ -358,8 +358,6 @@ Every Partial or Missing row in tables 1 to 4.
 - Toolbar can be dragged up or down (Missing)
 - Toolbar closes by itself after 3, 6 or 10 seconds (Missing)
 - Annotation settings (Missing)
-- Page snippet (Missing)
-- Insert a picture (Missing)
 - Apple Pencil with palm rejection (Partial)
 - Smart Annotations (Missing)
 - Several layers per part (Partial)

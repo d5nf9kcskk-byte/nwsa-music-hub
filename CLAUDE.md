@@ -1732,7 +1732,20 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   are pen strokes with `k: 1` (straight joins) and, when filled, `f: 1`; a
   pen or highlighter line held still `HOLD_MS` snaps straight. A new stroke
   field goes in `isStroke`, `ownStrokes` in `memberLibrary.ts` and
-  `sameStroke` in `layers.ts` together, or a copy or a send drops it. Strokes are
+  `sameStroke` in `layers.ts` together, or a copy or a send drops it.
+  SNIPPETS AND PICTURES (#reader-pictures, Dec 2026; docs/reader-markings.md)
+  are one mark kind, `im`: `pts` is its box, `i` the 20-letter id of one JPEG
+  (at most 2 MB, 1600px, made on the device) at Storage
+  `members/markImages/<owner>/<id>` (`markImagePath`). Owner-only `get`, no
+  list, no client update or delete, never a download link (`getBlob`); the
+  rule is in the last storage substitution of `gate-rules.mjs` and shuts with
+  the reader. Kept on the device in the parts' store (`MARK_IMAGES`, label
+  `waiting` until sent; `sendWaiting` on open and `online`), never Cache
+  Storage. Drawn on the paper canvas (`onPaper`), never on a shared layer
+  (`draftLive`, `sentLive` drop them); Save and Print draw them in and never
+  keep a copy that lacks one. A library accept copies them as the
+  recipient's own. The after-concert cleanup deletes a player's folder before
+  their marks. Proved in `scripts/mark-images.emulator-check.mjs`. Strokes are
   vectors in PDF points of the page as shown at scale 1, top-left origin,
   0.1pt, thinned: `member/markings.ts` (pure, imports only `stamps.ts`, and RUNS
   NOTHING at import, because the shared `RepertoireManager.tsx` imports it

@@ -94,6 +94,7 @@ on:
       - 'scripts/section-print.emulator-check.mjs'
       - 'src/shared/libraryAudio.ts'
       - 'scripts/library-audio.emulator-check.mjs'
+      - 'scripts/mark-images.emulator-check.mjs'
       - 'src/shared/memberView.ts'
       - 'functions/src/passwordSetup*.ts'
       - '.github/workflows/rules-checks.yml'
@@ -340,6 +341,17 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore,storage
           --project demo-library-audio
           "node scripts/library-audio.emulator-check.mjs"
+      # Pictures on a member's own marks (#reader-pictures: page snippets and
+      # inserted pictures), on AISO's GENERATED storage rules: only their
+      # owner reads or adds one; nobody lists, replaces or deletes one; one
+      # JPEG of at most 2 MB; a piece sent with its marks carries each
+      # picture as the recipient's own copy; read-only and off as the reader.
+      - name: Prove the pictures on a member's marks are theirs alone
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.aiso.json --only auth,firestore,storage
+          --project demo-mark-images
+          "node scripts/mark-images.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

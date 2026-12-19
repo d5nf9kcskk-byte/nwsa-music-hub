@@ -52,7 +52,10 @@
  *       was written more than KEEP_MARKS_DAYS ago: a player who comes back
  *       within that time can have them again (#reader-retention). Every
  *       other player's marks, and staff marks, are KEPT: no concert ending
- *       deletes a mark (#reader-markings, docs/reader-markings.md)
+ *       deletes a mark (#reader-markings, docs/reader-markings.md). The
+ *       pictures on those marks (members/markImages/<player>/ in Storage:
+ *       page snippets and inserted pictures, #reader-pictures) go with them,
+ *       first
  *     - a player's own library (library/<player>/...: their pieces, setlists
  *       and offers waiting, and each piece's file in Storage), by the same
  *       rule as their marks: only once they have no roster row AND their
@@ -289,6 +292,10 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
   for (const f of d.library) lastLibrary.set(f.pid, Math.max(lastLibrary.get(f.pid) ?? 0, ms(f._t) ?? Infinity));
   const libraryOld = pid => now - lastLibrary.get(pid) > KEEP_MARKS_DAYS * 24 * 60 * 60 * 1000;
   const library = d.library.filter(f => (gone.has(f.pid) || !onRoster.has(f.pid)) && libraryOld(f.pid));
+  // A player's own marks are kept after every concert (#reader-markings). They go only once the roster row is
+  // gone (removed by this run, or deleted in the app) and the newest of them is older than KEEP_MARKS_DAYS
+  // (#reader-retention). Staff marks are never touched.
+  const markings = d.markings.filter(m => (gone.has(m.pid) || !onRoster.has(m.pid)) && marksOld(m.pid));
   return {
     copy: {
       through,
@@ -327,11 +334,7 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
       activityLog: d.activityLog.filter(pastSignIn),
       // A phone's alerts go with the player's sign-in (#player-push).
       pushSubscriptions: d.pushSubscriptions.filter(s => offIds.has(s.personnelId)),
-      // A player's own marks on parts are kept after every concert
-      // (#reader-markings). They go only once the roster row is gone (removed
-      // by this run, or deleted in the app) and the newest of them is older
-      // than KEEP_MARKS_DAYS (#reader-retention). Staff marks are never touched.
-      markings: d.markings.filter(m => (gone.has(m.pid) || !onRoster.has(m.pid)) && marksOld(m.pid)),
+      markings,
       // A player's own library, by the marks' rule (#reader-library).
       library,
       // Which parts their device fetched: nothing to keep once the row goes.
@@ -346,6 +349,9 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
     // The Storage files of the library pieces that go: deleted before their records.
     // With each, the audio attached to it, if any (#reader-longtail; audioPath in src/shared/libraryAudio.ts).
     files: library.filter(f => f.kind === 'files').flatMap(f => [`members/library/${f.pid}/${f.id}`, `members/library-audio/${f.pid}/${f.id}`]),
+    // The pictures on the marks that go (#reader-pictures; markImagePath in src/director/member/markings.ts),
+    // a folder a player, deleted whole before the marks themselves.
+    pictures: [...new Set(markings.map(m => m.pid))].sort().map(pid => `members/markImages/${pid}/`),
     heldBack: inactive.length - signOff.length,
     // Counts for the log: why contracts of finished services stay.
     kept: {
@@ -379,7 +385,9 @@ const sleep = n => new Promise(r => { setTimeout(r, n); });
  *
  * A library piece's file goes through `deleteFiles(paths)` BEFORE its
  * record: a file that could not be deleted keeps its record, so the next run
- * finds it. With files to delete and no `deleteFiles`, it stops there.
+ * finds it. With files to delete and no `deleteFiles`, it stops there. So do
+ * the pictures on a player's marks (#reader-pictures): their folder, a path
+ * ending in "/", goes through `deleteFiles` before the marks.
  */
 export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs = 2_000, now = Date.now, deleteAccounts, deleteFiles } = {}) {
   let done = 0;
@@ -411,6 +419,10 @@ export async function applyPlan(db, plan, FieldValue, { waitMs = 90_000, pollMs 
         if (!deleteAccounts) throw new Error('No way to delete sign-in accounts was given. Their sign-in records are kept.');
         const left = accountsLeft(await deleteAccounts(plan.accounts));
         if (left) throw new Error(`${left} sign-in accounts could not be deleted, so every sign-in record is kept. Run again.`);
+      }
+      if (k === 'markings' && plan.pictures.length) {
+        if (!deleteFiles) throw new Error('No way to delete the pictures on marks was given. The marks are kept.');
+        await deleteFiles(plan.pictures);
       }
       if (k === 'library' && plan.files.length) {
         if (!deleteFiles) throw new Error('No way to delete library files was given. Their records are kept.');
@@ -761,12 +773,23 @@ async function selfcheck() {
   assert.ok(db.log.indexOf('files members/library/p3/f3,members/library-audio/p3/f3,members/library/deleted-in-the-app/f0,members/library-audio/deleted-in-the-app/f0') > 0
     && db.log.indexOf('files members/library/p3/f3,members/library-audio/p3/f3,members/library/deleted-in-the-app/f0,members/library-audio/deleted-in-the-app/f0') < db.log.indexOf('delete library/f3')
     && db.log.indexOf('delete library/f3') < db.log.indexOf('delete personnel/p3'), 'a library file goes before its record, and both before the roster row');
-  await assert.rejects(applyPlan(fake('ends'), p, FV, { pollMs: 1, deleteAccounts: accounts([]) }), /library files/, 'with no way to delete the files, their records are kept');
+  await assert.rejects(applyPlan(fake('ends'), { ...p, pictures: [] }, FV, { pollMs: 1, deleteAccounts: accounts([]) }), /library files/, 'with no way to delete the files, their records are kept');
   assert.ok(readFileSync(new URL('../src/public/PlayerPrivacy.tsx', import.meta.url), 'utf8').includes(`what is left of your library is kept for up to ${KEEP_MARKS_DAYS} days`), 'the privacy page says the same for a library');
   // The record of parts fetched goes with the roster row, at once.
   assert.equal(ids(p.del.partFetches), 'deleted-in-the-app,p3');
   assert.ok(db.log.indexOf('delete partFetches/p3') > 0 && db.log.indexOf('delete partFetches/p3') < db.log.indexOf('delete personnel/p3'));
   assert.ok(db.log.indexOf('delete markings/k3') > 0 && db.log.indexOf('delete markings/k3') < db.log.indexOf('delete personnel/p3'), 'marks go before the roster row');
+  // The pictures on those marks (#reader-pictures): each such player's folder, before the marks, and no one else's.
+  assert.deepEqual(p.pictures, ['members/markImages/deleted-in-the-app/', 'members/markImages/p3/']);
+  assert.deepEqual(planCleanup({ ...d, markings: [] }, T, cut, '2026', NOW).pictures, [], 'no marks going, no pictures going');
+  assert.ok(db.log.indexOf('files members/markImages/deleted-in-the-app/,members/markImages/p3/') >= 0
+    && db.log.indexOf('files members/markImages/deleted-in-the-app/,members/markImages/p3/') < db.log.indexOf('delete markings/k3'), 'the pictures go before the marks');
+  {
+    const noFiles = fake('ends');
+    await assert.rejects(applyPlan(noFiles, p, FV, { pollMs: 1, deleteAccounts: accounts([]) }), /pictures on marks/, 'with no way to delete the pictures, the marks are kept');
+    assert.ok(!noFiles.log.some(x => x.startsWith('delete markings/')), '...and none of them is deleted');
+  }
+  assert.ok(readFileSync(new URL('../src/public/PlayerPrivacy.tsx', import.meta.url), 'utf8').includes('pictures you put on your parts go with them'), 'the privacy page says the pictures go with the marks');
   // A payment's records go with its contract: pay1's, and a deleted payment's on c1; c11's stays.
   // A record whose contract is already gone (cGone) goes on any run, unless a
   // payment on that contract is still here.
@@ -877,7 +900,13 @@ async function main() {
     return r;
   };
   // A library piece's file, gone before its record. One already gone counts as deleted.
-  const deleteFiles = async paths => {
+  const deleteFiles = async all => {
+    // The pictures on a player's marks (#reader-pictures): a folder each, gone whole.
+    const folders = all.filter(p => /^members\/markImages\/[^/]+\/$/.test(p));
+    for (const prefix of folders) await getStorage().bucket().deleteFiles({ prefix });
+    if (folders.length) console.log(`Players whose pictures on marks were deleted from storage: ${folders.length}`);
+    const paths = all.filter(p => !p.endsWith('/'));
+    if (!paths.length) return;
     for (const path of paths) await getStorage().bucket().file(path).delete({ ignoreNotFound: true });
     // A library goes whole (planCleanup), so whatever else sits under its folder goes too: bytes that lost their record.
     for (const prefix of new Set(paths.map(p => p.slice(0, p.lastIndexOf('/') + 1)))) {
