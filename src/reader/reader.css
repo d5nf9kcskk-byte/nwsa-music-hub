@@ -17,3 +17,17 @@
   font-size: var(--m-15);
   color: var(--dir-text-muted);
 }
+
+/* The sign-in (ReaderSignIn.tsx): one column of a label, its box and its
+   button, each button a full finger's height. */
+.reader-signin {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 16px;
+}
+.reader-signin label { font-size: var(--m-15); }
+.reader-signin .dir-input { width: 100%; max-width: 420px; min-height: 44px; }
+.reader-signin-go { margin-top: 12px; }
+.reader-home section > .dir-member-error { margin-top: 12px; }

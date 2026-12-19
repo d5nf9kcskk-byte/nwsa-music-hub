@@ -73,15 +73,15 @@ holds words only the Hub's public pages have, or if any script says "Hub".
 |---|---|
 | 1 | The reader-only build, its icons, its home (the library first), the preview entry, the checks, and the new wording in `NON-GOALS.md` and `VISION.md` |
 | 2 | The reader's own size limit (200 MB a piece, in `src/shared/readerLimits.ts`), its own words wherever the library, setlists, recordings and tools would have said "the Hub", Turn together hidden, the shared-layer listener off, and no office score books or orchestra shelf |
+| 3 | The personal sign-in (`src/reader/ReaderSignIn.tsx`): Google, or a link sent by email, with no password. Only an account with a proven address gets a library, and the library's owner is the account itself. A device keeps a copy of its person's lists and marks so they open with no signal; when the account on it changes or signs out, everything kept for the last person is deleted. Sign out asks first |
 
 Still to come in Phase 1, in order:
 
-1. The personal sign-in.
-2. The new project's access rules, proven against a copy of Firebase that
+1. The new project's access rules, proven against a copy of Firebase that
    runs on the test machine (Google calls it the emulator).
-3. The library's server function for personal accounts.
-4. The privacy page (a draft), account deletion and "Export everything".
-5. The workflow that publishes it.
+2. The library's server function for personal accounts.
+3. The privacy page (a draft), account deletion and "Export everything".
+4. The workflow that publishes it.
 
 **The "which shelf" decision (pull request 2).** The plan named a change that
 tells the code which database ("shelf") the music is on. In Phase 1 the reader
@@ -92,8 +92,19 @@ the reader's project. The reader's server function keeps the name
 choice belongs to Phase 3, when one person's reader can open an orchestra's
 parts beside their own.
 
-Until the sign-in lands, a built reader with no sample data says "not open
-for sign-in yet" and does nothing else.
+A built reader with no Firebase settings says "not open for sign-in yet" and
+does nothing else. With them, it opens on the sign-in.
+
+**How the sign-in works (pull request 3).** Two ways, neither with a
+password. "Sign in with Google" opens Google's own window (a Home Screen app
+that blocks the window is sent to Google's page and back instead). "Email me
+a link" sends a one-time link to the address; opening it on the same device
+signs in with no typing. On an iPhone a link in Mail opens in Safari rather
+than in the Home Screen app, so the sign-in screen also takes the link pasted
+in. An account whose address is not proven (Google proves it; the link proves
+it by arriving) gets no library, and the access rules (pull request 4) refuse
+it every read. The preview has no accounts: add `?signedout` to the preview's
+address to see the sign-in screen, whose buttons say so.
 
 ## Known gaps, on purpose
 
@@ -135,7 +146,10 @@ proven in the preview and against the test copy of Firebase.
 1. Choose the web address and buy it.
 2. Create the reader's own Firebase project, put a payment card on it, and
    set a budget alert. File storage needs Google's pay-as-you-go plan.
-3. Approve the words of the reader's privacy page (a draft comes with a later
+3. In that project, switch on the two ways to sign in (Authentication,
+   Sign-in method: Google, and Email/Password with "Email link" ticked), and
+   add the reader's web address to the authorized domains.
+4. Approve the words of the reader's privacy page (a draft comes with a later
    pull request, marked as a draft).
 
 The exact clicks for steps 1 and 2 are written out with the publish workflow.
