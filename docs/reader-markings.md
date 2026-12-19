@@ -27,10 +27,13 @@ Custom, the device's own colour picker. `w` is any width inside the tool's
 0.1 to 1, stored only when it is not the tool's own (`ALPHA`: the highlighter
 0.45, everything else 1), so an ordinary mark is as small as before. White-out
 is always solid. Each tool keeps its own colour, size and opacity on the
-device (`hub.partReader.style`); untouched, a tool starts on its old letter, so
-its marks read the same on a build from before the palette. A mark in a hex
-colour or with an opacity is skipped by such a build (`isStroke`), never drawn
-wrong.
+device (`hub.partReader.style`). Black, red and blue (a highlighter's yellow,
+pink and blue) are always kept as their letters (`keptColor`), so those marks
+read the same on a build from before the palette. A mark in another colour is
+skipped by such a build (`isStroke`), never drawn wrong; a mark with an
+opacity is drawn there at the tool's own opacity. A mark on a shared layer is
+kept in black, since a layer draws in its own colour, so every device and the
+office's batch print still read it.
 
 ## How a player marks (changed twice on 2026-12-13: the competitor research, then its challenge round)
 
@@ -440,8 +443,8 @@ hand, the way forScore, Newzik and MobileSheets sort the same things:
   that order, then Stamps, Text and White-out.
 - **Occasional, one tap down.** The marking strip's last button, Color
   (Size for white-out), shows the colour in hand and opens a panel of the
-  three colours and the three line sizes; a pick shuts it, so the next
-  touch writes. With the eraser in hand a colour picks the pen again.
+  colours, a size slider and an opacity slider (#reader-palette); a colour
+  pick shuts it, so the next touch writes. With the eraser in hand a colour picks the pen again.
 - **While reading, the foot is four groups and the page number:** View,
   Turns, the page number (tap: go to a page), Bookmarks and Practice. Each
   is an icon with one word under it and opens its own panel over the foot

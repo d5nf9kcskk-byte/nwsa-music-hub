@@ -85,7 +85,7 @@ export const HILITE: Record<'k' | 'r' | 'b', string> = { k: '#facc15', r: '#fb71
  * three letters' paints are in it, so an old mark is named as it always was. No white: the ink is
  * multiplied over the page, where white shows nothing (White-out is the tool for that). Literals only, never
  * INK.k: a property read is a statement the bundler keeps, and this file is in the school's build.
- * Green and purple are not the shared layers' own (LAYER_INK), so a player's mark never passes for one.
+ * Green and purple are not the shared layers' own (LAYER_INK); a shared layer's marks also carry its shape (drawLayerTag).
  */
 export interface Hue { name: string; ink: string; hi: string }
 export const PALETTE: readonly Hue[] = [
@@ -101,6 +101,9 @@ export const PALETTE: readonly Hue[] = [
   { name: 'Pink', ink: '#db2777', hi: '#fb7185' },
   { name: 'Brown', ink: '#92400e', hi: '#d6a46b' },
 ];
+/** A colour as it is kept: a hex that is one of the three letters' paints for this tool is kept as that letter, so a mark
+ *  in black, red or blue (a highlighter's yellow, pink or blue) reads the same on a build from before the palette. */
+export const keptColor = (tool: Tool, c: Color): Color => (['k', 'r', 'b'] as const).find(l => paintOf(tool, l) === c) ?? c;
 /** What a colour paints with this tool: a letter by the tool (#hilite-colors: a highlighter's black is yellow), a hex as itself. */
 export const paintOf = (tool: Tool | 'erase', c: Color): string =>
   c === 'k' || c === 'r' || c === 'b' ? (tool === 'hi' ? HILITE[c] : INK[c]) : c;
@@ -190,18 +193,18 @@ export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: n
   let tol = tool === 'hi' || tool === 'wo' ? 0.5 : 0.12;
   let out = thin(xy, tol);
   while (out.length / 2 > MAX_STROKE_POINTS) out = thin(xy, tol *= 2);
-  return withAlpha({ tool, color, w: clampWidth(tool, w ?? WIDTH[tool]), pts: encodePts(out), t }, a);
+  return withAlpha({ tool, color: keptColor(tool, color), w: clampWidth(tool, w ?? WIDTH[tool]), pts: encodePts(out), t }, a);
 }
 const withAlpha = (s: Stroke, a?: number): Stroke => { const k = keptAlpha(s.tool, a); return k === undefined ? s : { ...s, a: k }; };
 
 /** A stamp, ready to store: `w` high (the tool's own when absent), its centre at (x, y) in PDF points. */
 export const makeStamp = (g: Glyph, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke =>
-  withAlpha({ tool: 'st', g, color, w: clampWidth('st', w ?? WIDTH.st), pts: encodePts([x, y]), t }, a);
+  withAlpha({ tool: 'st', g, color: keptColor('st', color), w: clampWidth('st', w ?? WIDTH.st), pts: encodePts([x, y]), t }, a);
 
 /** A line of typed text, ready to store; null when there is nothing to keep. */
 export const makeText = (text: string, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke | null => {
   const s = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
-  return s ? withAlpha({ tool: 'tx', s, color, w: clampWidth('tx', w ?? WIDTH.tx), pts: encodePts([x, y]), t }, a) : null;
+  return s ? withAlpha({ tool: 'tx', s, color: keptColor('tx', color), w: clampWidth('tx', w ?? WIDTH.tx), pts: encodePts([x, y]), t }, a) : null;
 };
 
 /** Letters and digits only: it is a Firestore field name. */

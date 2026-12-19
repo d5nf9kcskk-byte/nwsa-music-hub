@@ -474,7 +474,7 @@ function ownStrokes(strokes: unknown): Record<string, DocumentData> {
     if (!isStroke(s) || s.x !== undefined) continue;
     out[newId()] = {
       tool: s.tool, color: s.color, w: s.w, pts: s.pts, t: s.t,
-      ...(s.tool === 'st' ? { g: s.g } : {}), ...(s.tool === 'tx' ? { s: s.s } : {}),
+      ...(s.tool === 'st' ? { g: s.g } : {}), ...(s.tool === 'tx' ? { s: s.s } : {}), ...(s.a !== undefined ? { a: s.a } : {}),
     };
   }
   return out;

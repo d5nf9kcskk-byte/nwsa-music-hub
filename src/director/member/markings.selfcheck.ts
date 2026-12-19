@@ -328,6 +328,12 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(PALETTE.every(h => h.ink !== '#15803d' && h.ink !== '#7e22ce'), 'no colour of a player\'s is a shared layer\'s own green or purple');
   check(paintOf('pen', 'k') === INK.k && paintOf('hi', 'k') === HILITE.k && paintOf('hi', '#4ade80') === '#4ade80' && swatchOf('hi', '#4ade80').name === 'Green' && swatchOf('pen', '#123456').name === 'Custom colour',
     'a letter paints as it always did, a hex as itself, named from the palette or as a custom colour');
+  // A pick of black, red or blue (a highlighter's yellow, pink or blue) is kept as its letter: a build from before the
+  // palette reads those marks (#reader-palette review, 2026-12-18).
+  check(makeStroke('pen', '#d11a2a', [1, 1], 1).color === 'r' && makeStroke('hi', '#facc15', [1, 1], 1).color === 'k' && makeStroke('hi', '#38bdf8', [1, 1], 1).color === 'b'
+    && makeStamp('mf', '#111111', 1, 1, 1).color === 'k' && makeText('x', '#1d4ed8', 1, 1, 1)?.color === 'b' && makeStroke('pen', '#16a34a', [1, 1], 1).color === '#16a34a'
+    && makeStroke('hi', '#d11a2a', [1, 1], 1).color === '#d11a2a',
+    'the three old colours are kept as their letters, for each tool\'s own shade; any other colour as its hex');
   for (const c of ['#4ade80', '#abcdef'] as const) check(isStroke(makeStroke('hi', c, [1, 1, 9, 9], 1)) && isStroke(makeStamp('f', c, 1, 1, 1)), `a mark in ${c} is a mark`);
   for (const c of ['#ABCDEF', '#abc', 'green', 'x', 5]) check(!isStroke({ ...makeStroke('pen', 'k', [1, 1], 1), color: c }), `not a colour: ${c}`);
   // Opacity: the tool's own is not stored; anything else is, in hundredths, from 0.1 to 1. White-out is always solid.

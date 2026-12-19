@@ -393,6 +393,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     try { localStorage.setItem(STYLE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
     return next;
   });
+  /** The colour a mark is kept in: the tool's own, or on a shared layer (which draws in its layer's colour) plain black, so
+   *  a device or a batch print from before the palette still reads it (#reader-palette review). */
+  const colorOn = (on: Under, t: Tool): Color => (on.ink ? 'k' : styles[t].c);
   /** What a tool draws with now, before the mark is kept. */
   const inkOf = (t: Tool): Mark => ({ tool: t, color: styles[t].c, w: styles[t].w, a: styles[t].a });
   /** The stamp in hand, and whether the tray of all eleven is open (it floats over the foot of the page). */
@@ -1281,14 +1284,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!g.put) {
       // Text: where the pointer went down, the device's own box asks for the words.
       // ponytail: window.prompt, one line; an editor on the page itself if players want to see the words land as they type.
-      const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', styles.tx.c, g.xy[0], g.xy[1], now, styles.tx.w, styles.tx.a)
-        : tool !== 'erase' && tool !== 'st' ? makeStroke(tool, styles[tool].c, g.xy, now, styles[tool].w, styles[tool].a) : null;
+      const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', colorOn(g.on, 'tx'), g.xy[0], g.xy[1], now, styles.tx.w, styles.tx.a)
+        : tool !== 'erase' && tool !== 'st' ? makeStroke(tool, colorOn(g.on, tool), g.xy, now, styles[tool].w, styles[tool].a) : null;
       if (s) keepMark(g.on, s, now);
       return;
     }
     const [x, y] = putAt(g);
     const d = g.put.grab;
-    if (!d) { keepMark(g.on, makeStamp(glyph, styles.st.c, x, y, now, styles.st.w, styles.st.a), now); return; }
+    if (!d) { keepMark(g.on, makeStamp(glyph, colorOn(g.on, 'st'), x, y, now, styles.st.w, styles.st.a), now); return; }
     const pts = encodePts([x, y]), was = decodePts(d.s.pts);
     // A touch on a stamp that barely moved it is not a move: it stays put, and Undo keeps its step.
     if (pts === d.s.pts || Math.hypot(x - was[0], y - was[1]) < MOVED_PX / 2 / g.pxPerPt) { paintInk(); return; }
@@ -1328,7 +1331,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     wiped(liveRef.current);
     const p = e.type === 'pointerup' ? trayPoint(e) : null;
     const now = stamp();
-    if (p) keepMark(p.on, makeStamp(g, styles.st.c, p.x, p.y, now, styles.st.w, styles.st.a), now);
+    if (p) keepMark(p.on, makeStamp(g, colorOn(p.on, 'st'), p.x, p.y, now, styles.st.w, styles.st.a), now);
   };
 
   const down = (e: ReactPointerEvent) => {
@@ -1751,7 +1754,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                       on={paintOf(inHand, style.c) === c && tool !== 'erase'} onClick={() => { pick(inHand, c); closeSheet(); }} />;
                   })}
                   {/* Any other colour: the device's own colour picker. */}
-                  <label className="dir-part-reader-custom" title="Custom colour: any colour you like" data-on={!PALETTE.some(h => (inHand === 'hi' ? h.hi : h.ink) === paintOf(inHand, style.c)) || undefined}>
+                  <label className="dir-part-reader-custom" title="Custom colour: any colour you like" data-on={(tool !== 'erase' && !PALETTE.some(h => (inHand === 'hi' ? h.hi : h.ink) === paintOf(inHand, style.c))) || undefined}>
                     <input type="color" aria-label="Custom colour: any colour you like" value={paintOf(inHand, style.c)}
                       onChange={e => { if (isColor(e.target.value.toLowerCase())) pick(inHand, e.target.value.toLowerCase() as Color); }} />
                     <span>Custom</span>
@@ -1771,7 +1774,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <h3>Opacity</h3>
                 <label className="dir-part-reader-slider">
                   <span className="dir-part-reader-preview dir-part-reader-checks" aria-hidden><span style={{ background: pen === 'mine' ? paintOf(inHand, style.c) : LAYER_INK[pen], opacity: style.a }} /></span>
-                  <input type="range" min={MIN_ALPHA} max={1} step={0.05} value={style.a} aria-label="Opacity, in percent"
+                  <input type="range" min={MIN_ALPHA} max={1} step={0.05} value={style.a} aria-label="Opacity" aria-valuetext={`${Math.round(style.a * 100)} percent`}
                     onChange={e => restyle(inHand, { a: Math.min(1, Math.max(MIN_ALPHA, Math.round(Number(e.target.value) * 100) / 100)) })} />
                   <output>{Math.round(style.a * 100)}%</output>
                 </label>
