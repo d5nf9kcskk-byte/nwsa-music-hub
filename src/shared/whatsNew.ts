@@ -144,7 +144,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-18',
     bullets: [
       'My parts: each piece on a concert you are called to now has its full score, to read in the Hub until that concert is over. It cannot be saved, printed or shared.',
-      'Score + your part opens the score and your part side by side, each turning pages on its own.',
+      'Open your part any way you like (the book, the piece list, the Next call card) and tap Score: the score shows beside your part, each turning pages on its own, and Mark still works on your part.',
     ],
   }] : []),
   // Share any page (#share). Both builds.
