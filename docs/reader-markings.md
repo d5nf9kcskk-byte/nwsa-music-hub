@@ -276,7 +276,7 @@ like any other mark. `makeShape` and `shapePts` are pure and tested in
   the Hub.
 - **Recent colours**: the last 6 custom colours picked, after Custom, on the
   device (`hub.partReader.recentColors`). Safari tells the page of every
-  colour chosen during a drag, so colours chosen less than `NOTE_MERGE_MS`
+  colour chosen during a drag, so colours chosen less than `COLOR_MERGE_MS`
   (1.5 s) apart are one choice, the newest kept. A palette colour never
   joins them (it has its own swatch).
 - With Shapes in hand, a saved pen styles the shapes' pen and Shapes stays

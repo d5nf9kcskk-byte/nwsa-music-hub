@@ -263,8 +263,6 @@ const PENS_MAX = 24;
 /** Custom colours picked lately on this device, newest first (#reader-pens: Newzik's favourite colours). */
 const RECENT_COLORS_KEY = 'hub.partReader.recentColors';
 const RECENT_COLORS_MAX = 6;
-/** Custom colours chosen closer together than this are one choice (a drag in Safari's picker). */
-const NOTE_MERGE_MS = 1500;
 function keptJson<T>(k: string, fallback: T): T {
   try { const v: unknown = JSON.parse(localStorage.getItem(k) ?? 'null'); return v !== null && typeof v === typeof fallback && Array.isArray(v) === Array.isArray(fallback) ? v as T : fallback; } catch { return fallback; }
 }
@@ -2058,16 +2056,22 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const styled = pen === 'mine' && inHand !== 'wo';
   /** The pen or highlighter in hand, whose saved pens the Color panel offers. */
   const penIn = inHand === 'pen' || inHand === 'hi' ? inHand : null;
+  /** The saved pens offered, with their place in the list: with Shapes in hand, pens only (a shape is drawn with the pen). */
+  const shownPens = pens.map((p, i) => [p, i] as const).filter(([p]) => tool !== 'sh' || p.t === 'pen');
   /** A custom colour kept among the recent ones (newest first), once the device's picker closes on it. */
   /** When the last custom colour was kept: Safari fires the picker's change on every colour chosen, so notes this close
    *  together are one choice, and the newest replaces the one before. */
   const lastNoted = useRef(-Infinity);
+  /** Recent as it was when this choice began: a later colour of the same drag is built on it, so the drag's first
+   *  colour is replaced and nothing already there is lost. */
+  const noteBase = useRef<Color[]>([]);
   const noteColor = (c: Color) => {
     // A palette colour has its own swatch already.
     if (PALETTE.some(h => h.ink === c || h.hi === c)) return;
-    const now = performance.now(), merge = now - lastNoted.current < NOTE_MERGE_MS;
+    const now = performance.now();
+    if (now - lastNoted.current >= COLOR_MERGE_MS) noteBase.current = recentColors;
     lastNoted.current = now;
-    const next = [c, ...recentColors.slice(merge ? 1 : 0).filter(x => x !== c)].slice(0, RECENT_COLORS_MAX);
+    const next = [c, ...noteBase.current.filter(x => x !== c)].slice(0, RECENT_COLORS_MAX);
     setRecentColors(next); keepJson(RECENT_COLORS_KEY, next);
   };
   /** Every tool has a size; all but white-out (always solid) an opacity. */
@@ -2454,18 +2458,18 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <h3>Saved pens</h3>
                 <div className="dir-part-reader-opts dir-part-reader-pens">
                   {/* With Shapes in hand a saved pen styles the shapes' pen and Shapes stays in hand; a highlighter is not offered. */}
-                  {pens.map((p, i) => (tool === 'sh' && p.t !== 'pen' ? null :
-                    <Opt key={i} icon={<PenIcon p={p} />} word={`${swatchOf(p.t, p.c).name} ${p.w} pt`} on={removing ? undefined : p.t === inHand && p.c === styles[p.t].c && p.w === styles[p.t].w && p.a === styles[p.t].a}
+                  {shownPens.map(([p, i]) => (
+                    <Opt key={i} icon={<PenIcon p={p} />} word={`${swatchOf(p.t, p.c).name} ${p.w} pt`} on={removing ? undefined : tool !== 'erase' && p.t === inHand && p.c === styles[p.t].c && p.w === styles[p.t].w && p.a === styles[p.t].a}
                       tip={removing ? `Remove ${penWords(p)}: take it off this device` : `${penWords(p)}: write with it`}
                       onClick={() => {
-                        if (removing) { keepPens(pens.filter((_, j) => j !== i)); if (pens.length === 1) setRemoving(false); return; }
+                        if (removing) { keepPens(pens.filter((_, j) => j !== i)); if (shownPens.length === 1) setRemoving(false); return; }
                         restyle(p.t, { c: p.c, w: p.w, a: p.a }); if (tool !== 'sh') pick(p.t); closeSheet();
                       }} />
                   ))}
                   <Opt Icon={Plus} word="Save pen" off={pens.length >= PENS_MAX}
                     tip={`Save pen: keep this ${penIn === 'hi' ? 'highlighter' : 'pen'}, its colour, thickness and opacity, to take up again`}
                     onClick={() => { const p: SavedPen = { t: penIn, ...styles[penIn] }; keepPens([...pens.filter(q => q.t !== p.t || q.c !== p.c || q.w !== p.w || q.a !== p.a), p]); setRemoving(false); }} />
-                  {pens.length > 0 && <Opt Icon={Trash2} word="Remove" on={removing} tip="Remove: then tap a saved pen to take it off this device" onClick={() => setRemoving(!removing)} />}
+                  {shownPens.length > 0 && <Opt Icon={Trash2} word="Remove" on={removing} tip="Remove: then tap a saved pen to take it off this device" onClick={() => setRemoving(!removing)} />}
                 </div>
               </>}
               {styled && <>

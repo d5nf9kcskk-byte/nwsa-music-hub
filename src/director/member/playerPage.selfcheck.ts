@@ -847,8 +847,9 @@ check(/const keptPens = \(\): SavedPen\[\] => keptJson<unknown\[\]>\(PENS_KEY, \
   && /restyle\(p\.t, \{ c: p\.c, w: p\.w, a: p\.a \}\); if \(tool !== 'sh'\) pick\(p\.t\); closeSheet\(\);/.test(reader)
   && /<Opt Icon=\{Plus\} word="Save pen"/.test(reader) && /<Opt Icon=\{Trash2\} word="Remove" on=\{removing\}/.test(reader)
   && /if \(el\) el\.onchange = \(\) => \{ const c = el\.value\.toLowerCase\(\); if \(isColor\(c\)\) noteColor\(c\); \};/.test(reader)
-  && /if \(PALETTE\.some\(h => h\.ink === c \|\| h\.hi === c\)\) return;\s*const now = performance\.now\(\), merge = now - lastNoted\.current < NOTE_MERGE_MS;\s*lastNoted\.current = now;\s*const next = \[c, \.\.\.recentColors\.slice\(merge \? 1 : 0\)\.filter\(x => x !== c\)\]\.slice\(0, RECENT_COLORS_MAX\);/.test(reader)
-  && /\{pens\.map\(\(p, i\) => \(tool === 'sh' && p\.t !== 'pen' \? null :/.test(reader)
+  && /if \(PALETTE\.some\(h => h\.ink === c \|\| h\.hi === c\)\) return;\s*const now = performance\.now\(\);\s*if \(now - lastNoted\.current >= COLOR_MERGE_MS\) noteBase\.current = recentColors;\s*lastNoted\.current = now;\s*const next = \[c, \.\.\.noteBase\.current\.filter\(x => x !== c\)\]\.slice\(0, RECENT_COLORS_MAX\);/.test(reader)
+  && /const shownPens = pens\.map\(\(p, i\) => \[p, i\] as const\)\.filter\(\(\[p\]\) => tool !== 'sh' \|\| p\.t === 'pen'\);/.test(reader)
+  && /on=\{removing \? undefined : tool !== 'erase' && p\.t === inHand/.test(reader)
   && /word="Recent" tip=\{`Recent colour \$\{c\}: one you picked lately`\}/.test(reader),
   'saved pens: a tap takes one up (tool, colour, thickness, opacity), Save pen keeps the one in hand, Remove then a tap takes one off; a custom colour joins the recent ones once the picker closes, never on each step of a drag');
 {
