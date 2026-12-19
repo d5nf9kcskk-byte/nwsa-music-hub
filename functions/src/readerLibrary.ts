@@ -113,7 +113,8 @@ export async function readerCommit(
     if (!cur.exists) return false;
     if (cur.get('state') === 'ready') return true;
     if (Number(cur.get('exp')) < Date.now()) return false;
-    const { exp: _exp, ...rest } = cur.data() ?? {};
+    const rest = { ...cur.data() };
+    delete rest.exp;
     tx.set(ref, { ...rest, state: 'ready', size, sha256 });
     return true;
   });
