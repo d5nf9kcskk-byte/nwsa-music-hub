@@ -768,7 +768,8 @@ check(/useEffect\(\(\) => \{ closeRef\.current\?\.focus\(\); \}, \[\]\);/.test(r
   'Close takes focus once, not on every render');
 check(/e\.target !== closeRef\.current && e\.target\.closest\('button, a, input, select, textarea'\)\) return;/.test(reader),
   'Space presses a focused Save or Print, and still turns the page from Close (a pedal never shuts the part)');
-check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /onClick=\{goTo\}/.test(reader), 'Home, End, and a page number from the counter');
+check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /onType=\{\(\) => \{ closeSheet\(\); goTo\(\); \}\}/.test(reader) && /aria-expanded=\{sheet === 'pages'\} onClick=\{e => openSheet\('pages', e\.currentTarget\)\}/.test(reader),
+  'Home, End, and the strip of pages from the counter (a page number can still be typed)');
 check(/\(e\.metaKey \|\| e\.ctrlKey\) && e\.key\.toLowerCase\(\) === 'p'/.test(reader), 'Cmd/Ctrl+P prints the part, not the screen');
 check(/aria-live="polite">\{pages \? `\$\{lastOn > page \? `Pages \$\{page\} and \$\{lastOn\}` : `Page \$\{page\}`\} of \$\{pages\}/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3" (in score view "Pages 1 and 2 of 3"), and the page has a name');
 // pdf.js loads inside the reader, so a phone that cannot load or run it
@@ -884,9 +885,13 @@ check(/send\(ref, place\.spill, \{ \[id\]: s, \.\.\.Object\.fromEntries\(place\.
 check(!/DRAW_IDLE_MS|awake\(/.test(reader)
   && /const fingerMode = draw && !pencil && !concert;/.test(reader) && /data-finger=\{fingerMode \|\| undefined\}/.test(reader)
   && /\.dir-part-reader\[data-finger\] \.dir-part-reader-area \{ box-shadow: inset 0 0 0 4px var\(--dir-primary\); \}/.test(css)
-  && /<ToolIcon size=\{18\} aria-hidden [^\n]*\{draw \? 'Done' : 'Mark'\}<\/span>\s*<\/button>\s*<button className="dir-tool-btn" style=\{action\} onClick=\{undoLast\} disabled=\{!canUndo\} aria-label="Undo"/.test(reader)
+  && /<ToolIcon size=\{18\} aria-hidden [^\n]*\{draw \? 'Done' : 'Mark'\}<\/span>\s*<\/button>\}/.test(reader)
+  // While marking the top bar is the writing bar: the page arrows, Undo and Redo, then Done. Reading, Undo shows once there is something to undo.
+  && /\{!concert && draw && <>\s*<button type="button" className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ turn\(-1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
+  && /<button className="dir-tool-btn" style=\{action\} onClick=\{undoLast\} disabled=\{!canUndo\} aria-label="Undo"/.test(reader) && /<button className="dir-tool-btn" style=\{action\} onClick=\{redoLast\} disabled=\{!canRedo\} aria-label="Redo"/.test(reader)
+  && /\{!concert && !draw && WRITES && marks && ready && canUndo && <button className="dir-tool-btn" style=\{action\} onClick=\{undoLast\}/.test(reader)
   && /setDraw\(!draw\);\s*setTool\('pen'\);/.test(reader),
-  'the tools never put themselves away; finger drawing is a framed mode with a large Done; the tool in hand and Undo are always in the header');
+  'the tools never put themselves away; finger drawing is a framed mode with a large Done; while marking the writing bar holds the page arrows, Undo, Redo and Done, and reading, Undo shows once there is something to undo');
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, /.test(reader)
   && /const on = partPath \? \{ path: partPath, part: partName \} : undefined;\s*if \(db\) return setDoc\(doc\(db, path, pageDocId\(page, spill\)\), pageWrite\(patch, deleteField\(\), sha256, on\), \{ merge: true \}\);/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
   'a page of marks carries the part\'s Storage path (piece id and file) in the clear, not only its hash');
@@ -897,7 +902,7 @@ check(/\['st', 'Stamps', StampIcon, 'Stamps'\]/.test(reader)
   && /\{\[\{ id: 'recent', word: 'Recent' \}, \{ id: 'fav', word: 'Starred' \}, \.\.\.STAMP_CATS\]\.map\(k => \(\s*<button key=\{k\.id\} type="button" role="tab" aria-selected=\{cat === k\.id\}/.test(reader)
   && /\(cat === 'recent' \? recent : cat === 'fav' \? favs : stampsIn\(cat\)\.map\(d => d\.id\)\)\.filter\(g => stampBox\(g, 1\)\)\.map\(g => \(\s*<button key=\{g\} type="button" aria-pressed=\{glyph === g\} aria-label=\{stampName\(g\)\} title=\{stampName\(g\)\} onClick=\{\(\) => \{ setGlyph\(g\); setTray\(false\); if \(!justPut\.current\) choose\(null\); justPut\.current = false; \}\}/.test(reader)
   && /justPut\.current = !!p;\s*if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader)
-  && /onClick=\{\(\) => \{ setSheet\(null\); if \(id === 'st' \|\| id === 'sh'\) setTray\(tool !== id \|\| !tray\); else setTray\(false\); pick\(id\); \}\}/.test(reader)
+  && /if \(tool === id && id !== 'st' && id !== 'sh'\) \{ setRemoving\(false\); openSheet\('style', e\.currentTarget\); return; \}\s*setSheet\(null\); if \(id === 'st' \|\| id === 'sh'\) setTray\(tool !== id \|\| !tray\); else setTray\(false\); pick\(id\);/.test(reader)
   && /\.dir-part-reader-tray \{ position: absolute; bottom: calc\(100% \+ 6px\);[^}]*width: min\(560px, calc\(100vw - 12px\)\);/.test(css)
   && /\.dir-part-reader-tray-grid > button \{ min-width: 48px; min-height: 52px;[^}]*touch-action: none; \}/.test(css)
   && /@media \(max-height: 500px\) \{\s*\.dir-part-reader-tray \{ max-height: none;[^}]*\}\s*\.dir-part-reader-tray-grid \{ grid-template-columns: none; grid-template-rows: repeat\(2, 52px\); grid-auto-flow: column;[^}]*overflow: auto hidden; \}\s*\.dir-part-reader-tray-grid > button \{ touch-action: pan-x; \}/.test(css),
@@ -1160,7 +1165,7 @@ check(/\{concert && unlocking && <button className="dir-tool-btn" style=\{action
   && !/onPointerDown=\{e => \{ leaving/.test(reader)
   && /useModalA11y<HTMLDivElement>\(concert \? \(\) => \{ registerOverlayClose\(\(\) => \{\}\)\(\); \} : onClose, true, \{ closeOnBack: true \}\)/.test(reader)
   && /panel\.current\?\.focus\(\);/.test(reader)
-  && /\{!concert && <button ref=\{closeRef\}/.test(reader) && /\{!concert && note && /.test(reader) && /\{!concert && inkNote && /.test(reader)
+  && /\{!concert && !draw && <button ref=\{closeRef\}/.test(reader) && /\{!concert && note && /.test(reader) && /\{!concert && inkNote && /.test(reader)
   && /\{!concert && older\.map/.test(reader) && /\{!concert && hint && /.test(reader),
   'concert mode shows a lock and, after a tap on it, Unlock (no hidden hold); Escape and Back do not close the part; no note, hint or question');
 // Back where the player was (#reader-resume): an iPhone or iPad closes a web
@@ -1314,7 +1319,7 @@ check(/const marksOwner = !READS \? '' : preview \? staff\?\.owner \?\? '' : per
   'a player\'s marks are kept under their own roster row, staff\'s under their own account (the Player view too, never the player\'s), and a book names each page\'s part');
 // The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
 check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && path && !isLibraryPath\(path\) \? marks\?\.layerFor\?\.\(path\) \?\? marks\?\.layer : undefined\);/.test(reader)  && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
-  && /\{!concert && WRITES && marks && ready && <>/.test(reader) && /\{WRITES && onPart && <div className="dir-part-reader-opts">\s*<Opt Icon=\{marked \? BookmarkMinus : BookmarkPlus\}[^\n]*onClick=\{bookmarkHere\} \/>/.test(reader)
+  && /\{!concert && WRITES && marks && ready && <button className="dir-tool-btn dir-part-reader-markbtn"/.test(reader) && /\{WRITES && onPart && <div className="dir-part-reader-opts">\s*<Opt Icon=\{marked \? BookmarkMinus : BookmarkPlus\}[^\n]*onClick=\{bookmarkHere\} \/>/.test(reader)
   && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
   'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
 // ── A marked copy (#reader-marked-pdf) ──
@@ -1373,14 +1378,14 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
 // ── The groups, and a word on every button (#reader-menu, #reader-groups; Grant, 2026-12-18: "icons and minimal words ... sub categories") ──
 {
   const block = (from: string, to: string) => reader.slice(reader.indexOf(from), reader.indexOf(to, reader.indexOf(from)));
-  const turns = block("{sheet === 'turns' && (", "{sheet === 'bookmarks'"), practice = block("{sheet === 'practice' && (", '</>)}');
+  const turns = block("{sheet === 'turns' && (", "{sheet === 'practice' && ("), practice = block("{sheet === 'practice' && (", '</>)}');
   check(/function GroupBtn\([^\n]*\) \{\s*return \(\s*<button type="button" className="dir-part-reader-cat" aria-expanded=\{open\} data-on=\{on \|\| undefined\} aria-label=\{name\} title=\{name\}[^\n]*\n\s*<Icon size=\{22\} aria-hidden \/><small>\{word\}<\/small>/.test(reader)
-    && ['View', 'Turns', 'Bookmarks', 'Practice'].every(w => reader.includes(`<GroupBtn Icon={${w === 'View' ? 'Eye' : w === 'Turns' ? 'BookOpen' : w === 'Bookmarks' ? 'Bookmark' : 'Music'}} word="${w}" name={`))
-    && /<FileText size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">File<\/span>/.test(reader)
+    && ['View', 'Turns', 'Practice'].every(w => reader.includes(`<GroupBtn Icon={${w === 'View' ? 'Eye' : w === 'Turns' ? 'BookOpen' : 'Music'}} word="${w}" name={`)) && !reader.includes('<GroupBtn Icon={Bookmark}')
+    && /<Bookmark size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Bookmarks<\/span>/.test(reader) && /<Ellipsis size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">More<\/span>/.test(reader)
     && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader) && !/MenuRow|MenuIcon|setMenu/.test(reader),
-    'while reading the foot is four groups (View, Turns, Bookmarks, Practice) and File is at the top, each its icon and one word; one panel at a time');
-  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart \|\| piecesOn\)\) \? picked : null;/.test(reader),
-    'a panel counts as open only while it can show (Color and the Move menu while marking, the groups while reading), so a panel left picked but unseen never takes a tap');
+    'while reading the foot is three groups (View, Turns, Practice) beside the page number, and Bookmarks and More are in the top bar, each its icon and one word; one panel at a time');
+  check(/const sheet = picked === 'file' \|\| picked === 'pages' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \|\| picked === 'layers' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart \|\| piecesOn\) && \(picked !== 'pieces' \|\| piecesOn\)\) \? picked : null;/.test(reader),
+    'a panel counts as open only while it can show (Color, the Move menu and the layers while marking, the groups, Bookmarks and the pieces while reading, More and the pages either way), so a panel left picked but unseen never takes a tap');
   check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
     && /word: string; tip: string;/.test(reader) && /disabled=\{off\} aria-label=\{tip\.split\(':'\)\[0\]\} title=\{tip\} onClick=\{onClick\}/.test(reader)
     && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.split(':')[0].toLowerCase().includes(w.toLowerCase()))
@@ -1448,12 +1453,12 @@ check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);
 // ── Pieces in a book (#book-pieces, Grant 2026-12-19: "each piece should automatically get a bookmark to jump to that piece's beginning page") ──
 {
   const setlists = readFileSync(new URL('./Setlists.tsx', import.meta.url), 'utf8'), library = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
-  const panel = reader.slice(reader.indexOf("{sheet === 'bookmarks' && ("), reader.indexOf("{sheet === 'practice' && ("));
-  check(/const piecesOn = pieces\.length > 1;/.test(reader) && /\{\(piecesOn \|\| \(onPart && \(WRITES \|\| bookmarks\.length > 0\)\)\) && <GroupBtn Icon=\{Bookmark\}/.test(reader)
-    && /\{sheet === 'bookmarks' && \(onPart \|\| piecesOn\) && \(/.test(reader)
-    && panel.indexOf('<h3>Pieces</h3>') > 0 && panel.indexOf('<h3>Pieces</h3>') < panel.indexOf('<h3>Your bookmarks</h3>')
-    && /aria-current=\{\(i >= fromPiece && i <= toPiece\) \|\| undefined\} onClick=\{\(\) => \{ closeSheet\(\); turnTo\(p\.at\); \}\}/.test(panel) && /<ListMusic size=\{18\} aria-hidden \/>/.test(panel)
-    && !/savePrefs|withBookmark|writePrefs/.test(panel.slice(panel.indexOf('<h3>Pieces</h3>'), panel.indexOf('<h3>Your bookmarks</h3>'))),
+  const panel = reader.slice(reader.indexOf("{!concert && !draw && sheet === 'bookmarks' && (onPart || piecesOn) && ("), reader.indexOf("{/* The book's pieces, from the title"));
+  const list = reader.slice(reader.indexOf('const piecesList = ('), reader.indexOf('/** One switch a shared layer'));
+  check(/const piecesOn = pieces\.length > 1;/.test(reader) && /\{!concert && !draw && \(piecesOn \|\| \(onPart && \(WRITES \|\| bookmarks\.length > 0\)\)\) && <button className="dir-tool-btn"/.test(reader)
+    && panel.length > 100 && panel.indexOf('<h3>Pieces</h3>') > 0 && panel.indexOf('<h3>Pieces</h3>') < panel.indexOf('<h3>Your bookmarks</h3>') && /\{piecesList\}/.test(panel)
+    && /aria-current=\{\(i >= fromPiece && i <= toPiece\) \|\| undefined\} onClick=\{\(\) => \{ closeSheet\(\); turnTo\(p\.at\); \}\}/.test(list) && /<ListMusic size=\{18\} aria-hidden \/>/.test(list)
+    && !/savePrefs|withBookmark|writePrefs/.test(list) && !/savePrefs|withBookmark|writePrefs/.test(panel.slice(panel.indexOf('<h3>Pieces</h3>'), panel.indexOf('<h3>Your bookmarks</h3>'))),
     'a book lists its pieces first, under Pieces, apart from the player\'s own bookmarks, with the piece the page is in marked; the button and panel are there on every page of a book, a TACET page too, and a piece writes nothing');
   check(/pieces\?: readonly BookPiece\[\];/.test(reader) && /marks, pieces = NO_PIECES, startPage = 1/.test(reader) && /const NO_PIECES: readonly BookPiece\[\] = \[\];/.test(reader)
     && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(app) && /marks=\{readerMarks\} pieces=\{reading\.pieces\}/.test(library)
@@ -1484,7 +1489,7 @@ check(/ref: \{ \.\.\.g\.ref, path: draftPath\(g\.ref\.path, t\) \}/.test(reader)
   && /if \(s\.grant && !\(await s\.grant\(path\)\)\) \{ setInkNote\(SEND_REFUSED\); return; \}\s+const at = stamp\(\);/.test(reader)
   && /if \(!res\.ok && res\.status !== 404\) throw new Error\(/.test(app),
   'a writer draws a draft in their own marks; nothing is sent until both the draft and what was sent have loaded, and the Hub has checked the seat on that part before anything is written (no answer is not a refusal)');
-check(/\n {4}aim\('mine'\);\s+if \(!draw\) tipDone\(\);\s+setDraw\(!draw\);/.test(reader)
+check(/\n {4}aim\('mine'\);\s+if \(!draw\) tipDone\(\);\s+window\.clearTimeout\(barsTimer\.current\);\s+setBarsOff\(false\);\s+setDraw\(!draw\);/.test(reader)
   && /if \(t !== target\) \{ undo\.current = \[\]; redo\.current = \[\]; setCanUndo\(false\); setCanRedo\(false\); \}/.test(reader), 'done marking goes back to one\'s own marks: the Pencil writes with the tools shut, and must not write on a shared layer unseen; Undo never reaches into the marks left behind');
 check(/layerSends\(layers\.get\(path\) \?\? NO_DOCS, Number\.MAX_SAFE_INTEGER\)\[0\]\?\.at/.test(reader), 'what was looked at is kept by the log\'s own time, so a send stamped ahead does not come back as new');
 check(/return view && personnelId && libraryOwner === personnelId && piece && sectionWriterUntil\(view, piece, calls, path\) !== null\s*\? \{ kind: 's', by: personnelId, name: layerName, grant: grantSection \} : undefined;/.test(app)
@@ -1635,13 +1640,63 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   for (const th of ['light', 'dark'] as const) { const c = theme(th, ''); check(c.on !== c.run, `chosen and running are different colours (${th})`); }
   console.log(`  reader colours: ${new Set(filled.map(p => p.join(' on '))).size} filled pairs and ${words.length} word pairs, light and dark, each layer; worst ${worst.toFixed(2)}:1`);
   // The mode shows in colour, never in colour alone: the bar says "Marking", and the page wears a frame.
-  check(/\{draw && <span className="dir-part-reader-mode">Marking<\/span>\}/.test(reader) && /data-draw=\{draw \|\| undefined\}/.test(reader)
+  check(/\{draw && !concert \? <>\s*<span className="dir-part-reader-mode">Marking<\/span>/.test(reader) && /data-draw=\{draw \|\| undefined\}/.test(reader)
     && /\.dir-part-reader\[data-draw\] \.dir-part-reader-head \{ background: var\(--rd-mark\); color: var\(--rd-mark-ink\); \}/.test(css)
     && /\.dir-part-reader\[data-draw\] \.dir-part-reader-area \{ box-shadow: inset 0 0 0 3px var\(--rd-mark\); \}/.test(css),
     'marking turns the top bar the marking colour, says "Marking", and frames the page');
-  check(/\{book && <small>\{onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here'\}<\/small>\}/.test(reader),
-    'in a book the title names the piece and part on the page (Newzik keeps it in the middle of the bar)');
-  check(/<X size=\{22\} aria-hidden \/><span>Close<\/span>/.test(reader), 'the way out says Close beside its X');
+  check(/\{book && <small>\{onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here'\}<\/small>\}/.test(reader) && /const nowLine = onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here';/.test(reader)
+    && /<b>\{nowLine\}<\/b><small>Piece \{fromPiece \+ 1\} of \{pieces\.length\}/.test(reader),
+    'in a book the title names the piece and part on the page (Newzik keeps it in the middle of the bar), and says which piece of how many it is');
+  check(/\{book \? <ChevronLeft size=\{22\} aria-hidden \/> : <X size=\{22\} aria-hidden \/>\}<span>\{book \? title : 'Close'\}<\/span>/.test(reader), 'the way out says Close beside its X, or in a book its name beside a back arrow');
+
+  // ── The top bar, the writing bar, hidden bars and the page strip (#reader-top-bar, docs/reader-newzik-workflow.md) ──
+  // Top bar: the way out on the left, the piece and part in the middle, Mark, Bookmarks and More on the right; nothing new in concert mode.
+  {
+    const head = reader.slice(reader.indexOf('<header className="dir-part-reader-head"'), reader.indexOf('</header>'));
+    const at = (needle: string) => head.indexOf(needle);
+    check(at('className="dir-part-reader-close"') > 0 && at('className="dir-part-reader-close"') < at('className="dir-part-reader-title"') && at('className="dir-part-reader-title"') < at('className="dir-part-reader-acts"')
+      && at('dir-part-reader-markbtn') < at('<Bookmark size={18}') && at('<Bookmark size={18}') < at('<Ellipsis size={18}'),
+      'the top bar is the way out, then the piece and part, then Mark, Bookmarks and More, in that order');
+    check(/\{!concert && !draw && \(piecesOn \|\| /.test(head) && /\{!concert && !draw && <button className="dir-tool-btn" style=\{action\} ref=\{changesBtn\}/.test(head)
+      && /book && !concert \? \(piecesOn \? \(\s*<button type="button" className="dir-part-reader-now" aria-expanded=\{sheet === 'pieces'\}/.test(head)
+      && /draw && !concert \? <>/.test(head) && /\{!concert && draw && <>/.test(head) && /\{!concert && !draw && WRITES && marks && ready && canUndo && /.test(head),
+      'in concert mode the top bar holds the lock and nothing else: Close, Bookmarks, More, the pieces, the layers and the page arrows are all out of it');
+    // Writing bar: the layer the pen is on opens the layers; Write on, Showing and This page are in that panel; the standing line and both choices stay.
+    check(/className="dir-part-reader-now dir-part-reader-layerbtn" aria-expanded=\{sheet === 'layers'\} onClick=\{e => openSheet\('layers', e\.currentTarget\)\}/.test(head)
+      && /\{!concert && draw && sheet === 'layers' && \(/.test(reader) && /<h3>Write on<\/h3>/.test(reader) && /<h3>Showing<\/h3>/.test(reader) && /<h3>This page<\/h3>/.test(reader)
+      && /\{!concert && draw && \(onPart \? anySeat \|\| book : book\) && \(\s*<div className="dir-part-reader-where"/.test(reader),
+      'the writing bar names the layer the pen is on and a tap lists the layers (write on, showing, this page), while both choices and the standing line stay under it');
+    // More: copy (never view only), your marks, what was sent, concert mode.
+    const more = reader.slice(reader.indexOf("{!concert && sheet === 'file' && ("), reader.indexOf("{!concert && !draw && sheet === 'bookmarks'"));
+    check(/\{!viewOnly && <>\s*<h3>Copy<\/h3>/.test(more) && /<h3>Your marks<\/h3>/.test(more) && /<h3>Sent marks<\/h3>/.test(more) && /\{doc && <>\s*<h3>Reading<\/h3>/.test(more) && /onClick=\{enterConcert\}/.test(more)
+      && !/saves &&[^\n]*word="Save"/.test(more.slice(0, more.indexOf('<h3>Copy</h3>'))),
+      'More holds Save and Print or Share (not for a view-only score), your marks, what was sent, and Concert mode');
+    // Tap on the middle hides the bars (never marking, zoomed or in concert mode); a double tap still zooms; nothing is left running.
+    check(/if \(!draw && !concert && !zoomed\) \{ window\.clearTimeout\(barsTimer\.current\); barsTimer\.current = window\.setTimeout\(flipBars, DOUBLE_TAP_MS\); \}/.test(reader)
+      && /lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);\s*zoomAt\(zoomed \? 1 : 2, p\);/.test(reader)
+      && /const flipBars = \(\) => \{\s*setBarsOff\(off => !off\);\s*setSheet\(null\); setChanges\(null\);\s*panel\.current\?\.focus\(\{ preventScroll: true \}\);\s*\};/.test(reader)
+      && /window\.clearTimeout\(unlockTimer\.current\); window\.clearTimeout\(barsTimer\.current\);/.test(reader)
+      && /data-bars=\{barsOff && !concert && !draw \? 'off' : undefined\}/.test(reader) && /if \(e\.key === 'Tab' && barsOff && !concert && !draw\) \{ setBarsOff\(false\); return; \}/.test(reader)
+      && /aria-label=\{barsOff \? 'Show the buttons' : 'Hide the buttons'\}/.test(reader)
+      && /\.dir-part-reader\[data-bars="off"\] > :is\(\.dir-part-reader-head, \.dir-part-reader-foot, \.dir-part-reader-tip, \.dir-part-reader-hint\) \{ display: none !important; \}/.test(css),
+      'a tap on the middle of the page hides or shows the top bar and the foot (not while marking, zoomed or in concert mode), a double tap still zooms, Tab and a screen reader can bring them back, and no timer outlives the reader');
+    check(/window\.clearTimeout\(barsTimer\.current\);\s*setBarsOff\(false\);\s*setDraw\(false\);/.test(reader), 'concert mode takes the bars back, so its lock is in plain sight');
+  }
+  // Page strip: a picture of every page, drawn near what is on screen one at a time, cleaned up after each, never kept or written.
+  {
+    const strip = readFileSync(new URL('./PageStrip.tsx', import.meta.url), 'utf8');
+    check(/import \{ PageStrip \} from '\.\/PageStrip';/.test(reader) && /\{!concert && !!pages && doc && sheet === 'pages' && \(\s*<PageStrip doc=\{doc\}/.test(reader)
+      && /onGo=\{n => \{ closeSheet\(\); turnTo\(n\); \}\}/.test(reader),
+      'the page number opens the strip of pages, a tap on a page goes there, and it is never offered in concert mode');
+    check(/new IntersectionObserver\(/.test(strip) && /let busy = false, dead = false/.test(strip) && /p\.render\(\{ canvas, viewport: vp \}\)/.test(strip) && /finally \{ task = null; p\.cleanup\(\); \}/.test(strip)
+      && /return \(\) => \{ dead = true; seen\.disconnect\(\); task\?\.cancel\(\); \};/.test(strip),
+      'the strip draws only pages near its visible part, one at a time, cleans each page up and stops when it closes');
+    check(!/localStorage|sessionStorage|indexedDB|fetch\(|setDoc|updateDoc|writeMarks|writePrefs|window\.open|location\./.test(strip)
+      && /e\.stopPropagation\(\);/.test(strip) && /aria-label=\{`Page \$\{n\}\$\{marked\.has\(n\) \? ', bookmarked' : ''\}/.test(strip),
+      'the strip stores and writes nothing, its arrow keys never turn the page under it, and every page is a named button');
+    check(/\.dir-part-reader-strip-row > button\[aria-current\] \{ background: var\(--rd-on\); color: var\(--rd-on-ink\); \}/.test(css) && /\.dir-part-reader-foot\[data-bar-open="up"\] > \.dir-part-reader-sheet\.dir-part-reader-strip/.test(css),
+      'the page on screen is filled in the strip, and the strip spans the foot wherever the marking tools are put');
+  }
   // A library's reader, opened from <body>, wears the shell's own light or dark: its box is a .dir-app that draws nothing.
   const libBox = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
   check(/<div className="dir-app" data-dir-theme=\{document\.querySelector\('#root \.dir-app'\)\?\.getAttribute\('data-dir-theme'\) === 'dark' \? 'dark' : undefined\}\s*style=\{\{ display: 'contents',/.test(libBox),
@@ -2016,8 +2071,8 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/return pieceParts\(view, p, on\)\.filter\(x => !x\.study\)/.test(app) && /\(READS \? pieceParts\(view, p, on\)\.filter\(x => x\.study\)/.test(app),
     'study scores never join My parts (so no part book, no offline download, no setlist, no Library), and show only where the in-app reader is');
   check(/if \(uid && !reading\.viewOnly\) rememberOpen\(/.test(app), 'a view-only reading is never reopened at launch');
-  check(/const \[saves\] = useState\(\(\) => !viewOnly && canSave\(\)\);/.test(reader) && /\{!concert && !viewOnly && <button className="dir-tool-btn" style=\{action\} aria-expanded=\{sheet === 'file'\}/.test(reader)
-    && /\{!concert && !viewOnly && sheet === 'file' && \(/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
+  check(/const \[saves\] = useState\(\(\) => !viewOnly && canSave\(\)\);/.test(reader) && /\{!concert && !draw && <button className="dir-tool-btn" style=\{action\} ref=\{changesBtn\} aria-expanded=\{sheet === 'file'\}/.test(reader)
+    && /\{!concert && sheet === 'file' && \(/.test(reader) && /\{!viewOnly && <>\s*<h3>Copy<\/h3>/.test(reader) && /if \(!viewOnly\) void hand\(printOrShare\)/.test(reader)
     && /data-view-only=\{viewOnly \|\| undefined\}\s+onContextMenu=\{viewOnly \? e => e\.preventDefault\(\) : undefined\}/.test(reader),
     'the reader in view only: no Save, no File group (Print, Share), Cmd/Ctrl+P does nothing, no right-click menu');
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),
