@@ -579,7 +579,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [pickA, setPickA] = useState<number | null>(null);
   /** Which of the Select bar's panels is open: its colours, or its opacity. */
   const [selPanel, setSelPanel] = useState<'color' | 'fade' | null>(null);
-  const scaling = useRef<{ id: number; d0: number; cx: number; cy: number; k: number; key: string } | null>(null);
+  const scaling = useRef<{ id: number; d0: number; cx: number; cy: number; k: number; key: string; sx: number; sy: number; moved: boolean } | null>(null);
   /** A held line's end being dragged (#reader-line-ends), and where it is now, for its handle. */
   const ending = useRef<{ id: number; end: 0 | 1; key: string; x: number; y: number; dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
   const [endAt, setEndAt] = useState<{ end: 0 | 1; x: number; y: number } | null>(null);
@@ -715,6 +715,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The page's size at scale 1 once drawn, the zoom shown this moment
    *  (ahead of `zoom` during a pinch), and where a turn lands. */
   const pageSize = useRef<Size | null>(null);
+  /** The page (or spread) as last drawn, for what the screen needs to know of its size (a held line's handles). */
+  const [drawnSize, setDrawnSize] = useState<Size | null>(null);
   const live = useRef(1);
   const landAt = useRef<'top' | 'bottom' | null>(null);
   const pointers = useRef(new Map<number, Pt>());
@@ -1306,6 +1308,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const right = whole2 ? { width: cut2?.width ?? whole2.width, height: cut2?.height ?? whole2.height } : null;
         const full = spread ? { width: size.width + (right ? (right.width * size.height) / right.height : size.width), height: size.height } : size;
         pageSize.current = full;
+        setDrawnSize(was => (was && was.width === full.width && was.height === full.height ? was : full));
         const scale = fitScale(full, box, wide) * zoom;
         const px = Math.min(scale * (window.devicePixelRatio || 1), MAX_CANVAS_EDGE / Math.max(full.width, full.height));
         const vp = p.getViewport({ scale: px, offsetX: -(cut?.x ?? 0) * px, offsetY: -(cut?.y ?? 0) * px });
@@ -1778,14 +1781,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!pt || !b) return;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
     const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-    scaling.current = { id: e.pointerId, d0: Math.max(4, Math.hypot(pt.x - cx, pt.y - cy)), cx, cy, k: 1, key: heldKeyOf(p) };
-    liftedMany.current = new Set(p.list.map(h => h.id));
-    paintInk();
+    // The marks leave the ink only once the drag is real (past MOVED_PX): a tap or a jitter leaves them as they are.
+    scaling.current = { id: e.pointerId, d0: Math.max(4, Math.hypot(pt.x - cx, pt.y - cy)), cx, cy, k: 1, key: heldKeyOf(p), sx: e.clientX, sy: e.clientY, moved: false };
   };
   const pickMove = (e: ReactPointerEvent, p: Picked) => {
     const r = scaling.current, pt = onPage(e, p.on);
     if (!r || r.id !== e.pointerId || !pt) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
+    if (!r.moved) {
+      if (Math.hypot(e.clientX - r.sx, e.clientY - r.sy) < MOVED_PX) return;
+      r.moved = true;
+      liftedMany.current = new Set(p.list.map(h => h.id));
+      paintInk();
+    }
     const k = Math.min(Math.max(Math.hypot(pt.x - r.cx, pt.y - r.cy) / r.d0, 0.2), 5);
     r.k = k;
     setPickK(k);
@@ -1814,15 +1822,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
     // The end keeps its distance from where it was taken hold of (the stamp's rule), so a drag never jumps it to the finger.
     ending.current = { id: e.pointerId, end, key: heldKeyOf(p), x, y, dx: x - pt.x, dy: y - pt.y, sx: e.clientX, sy: e.clientY, moved: false };
-    liftedMany.current = new Set(p.list.map(h => h.id));
-    paintInk();
   };
   const endMove = (e: ReactPointerEvent, p: Picked) => {
     const r = ending.current, pt = onPage(e, p.on);
     if (!r || r.id !== e.pointerId || !pt) return;
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
-    // A tap, a Pencil's pressure or a fingertip's jitter is not a drag.
-    if (!r.moved && Math.hypot(e.clientX - r.sx, e.clientY - r.sy) < MOVED_PX) return;
+    // A tap, a Pencil's pressure or a fingertip's jitter is not a drag; the line leaves the ink only once it is one.
+    if (!r.moved) {
+      if (Math.hypot(e.clientX - r.sx, e.clientY - r.sy) < MOVED_PX) return;
+      liftedMany.current = new Set(p.list.map(h => h.id));
+      paintInk();
+    }
     const { width, height } = p.on.size, ox = p.on.ox ?? 0, oy = p.on.oy ?? 0;
     const x = Math.min(Math.max(pt.x + r.dx, ox), ox + width), y = Math.min(Math.max(pt.y + r.dy, oy + p.on.y0 * height), oy + p.on.y1 * height);
     Object.assign(r, { x, y, moved: true });
@@ -2306,10 +2316,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return { x0: cx + (selBox.x0 - cx) * pickK, y0: cy + (selBox.y0 - cy) * pickK, x1: cx + (selBox.x1 - cx) * pickK, y1: cy + (selBox.y1 - cy) * pickK };
   })(), 4) : null;
   const selAlpha = selNow ? alphaOf(selNow.list[0].s) : 1;
+  /** Screen pixels to a PDF point on a part of the page, as drawn: the spread's own scale, shared by its two pages. */
+  const pxOn = (on: Region) => (drawnSize ? (fitScale(drawnSize, box, wide) * zoom * drawnSize.width * ((on.x1 ?? 1) - (on.x0 ?? 0))) / on.size.width : 0);
   // A held mark that is one straight line (a Line shape, or a pen or highlighter line held still to straighten) and long
   // enough on screen for a handle at each end with room between: its ends. A dot or a short dash keeps the box alone.
   const lineNow = selNow?.list.length === 1 && (selNow.list[0].s.tool === 'pen' || selNow.list[0].s.tool === 'hi') && !selNow.list[0].s.f
-    ? (xy => (xy.length === 4 && Math.hypot(xy[2] - xy[0], xy[3] - xy[1]) * fitScale(selNow.on.size, box, wide) * zoom >= END_GAP_PX ? xy : null))(decodePts(selNow.list[0].s.pts)) : null;
+    ? (xy => (xy.length === 4 && Math.hypot(xy[2] - xy[0], xy[3] - xy[1]) * pxOn(selNow.on) >= END_GAP_PX ? xy : null))(decodePts(selNow.list[0].s.pts)) : null;
   /** Where a held line's end handle sits on the page: the end, or where it is being dragged. */
   const endStyle = (end: 0 | 1) => {
     if (!selNow || !lineNow) return undefined;
@@ -2318,16 +2330,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   // The Select handle gone, or the marks held changed, while a drag or scale is under way (Undo, a turn, Done, a tool
   // change, concert mode, another device): it ends, and the marks go back on the ink. A lift then finds nothing to keep.
-  const heldShown = heldKeyOf(selNow);
+  const heldShown = heldKeyOf(selNow), lineShown = !!lineNow;
   useEffect(() => {
     const r = scaling.current;
     if (r && r.key !== heldShown) { scaling.current = null; setPickK(null); }
-    if (ending.current && ending.current.key !== heldShown) { ending.current = null; setEndAt(null); }
+    // ...and a line's end handles gone mid-drag (a zoom, a turned device, the line shortened elsewhere) end its drag.
+    if (ending.current && (ending.current.key !== heldShown || !lineShown)) { ending.current = null; setEndAt(null); }
     if (!liftedMany.current.size || (gesture.current?.kind === 'ink' && gesture.current.sel?.move) || scaling.current || ending.current) return;
     liftedMany.current = new Set();
     wiped(liveRef.current);
     onInk();
-  }, [heldShown, draw, tool]);
+  }, [heldShown, draw, tool, lineShown]);
   const chosenBoxNow = sel ? chosenBox(sel, chosenW ?? sel.s.w) : null;
   const style = styles[inHand];
   /** The panel on screen: Color only while marking, the foot's groups only while reading, Bookmarks only on a part. A
