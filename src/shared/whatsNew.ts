@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Writing on parts inside a concert book (#book-marks). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-book-marks',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Write on your music in the part book',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'In a concert\'s part book, tap Mark (or write with an Apple Pencil) on any part. While you write, the top line names the part.',
+      'A mark made in the book is on that part when you open it by itself, and the other way round.',
+    ],
+  }] : []),
   // Hold still to snap a drawn shape (#reader-snap). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-snap',

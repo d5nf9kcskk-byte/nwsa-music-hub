@@ -616,6 +616,25 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(/const \[pencil, setPencil\] = useState\(false\);/.test(reader) && !/hub\.partReader\.pencil|PENCIL_KEY/.test(reader), 'rule 4: a stylus seen is kept for the reading only, never on the device');
   check(!/Write with a finger|<Hand /.test(reader), 'no button to make a finger write');
   check(/pointerRole\(e\.pointerType, /.test(reader) && /handTurns\(e\.timeStamp - lastPen\.current, held, g\.moved\)/.test(reader), 'the reader asks pointerRole and handTurns, not a copy of them');
+
+  // ── Marks in a concert book (#book-marks) ──
+  // A TACET page takes no marks and SAYS so: in startInk, the one place every writing pointer goes, never a silent pen.
+  check(/if \(!p\?\.g\.ref\) \{ if \(p\) setTacetTry\(page\); return false; \}/.test(reader), 'a pen or finger on a TACET page is refused in startInk, and the reader is told which page');
+  check(/const TACET_NOTE = 'Tacet page: you do not play this piece, so there is nothing here to write on\.';/.test(reader)
+    && /\{!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">\{TACET_NOTE\}<\/p>\}/.test(reader)
+    && /\{!onPart \? TACET_NOTE : /.test(reader), 'a TACET page says why nothing writes there, with Mark off and while marking');
+  // While marking in a book, everyone (not only a section writer) is told which part the pen is on: marks are the part's.
+  check(/\{!concert && draw && \(onPart \? anySeat \|\| book : book\) && \(/.test(reader)
+    && /`Writing on your own copy\$\{book \? ` of \$\{partSaid\}` : ''\}\. Only you see these marks\.`/.test(reader)
+    && /const partSaid = book && partName \? partName : 'this part';/.test(reader), 'marking in a book names the part the pen is on, for every player');
+  check(/on \$\{every \? `every page of \$\{partSaid\}` : 'this page'\}\?/.test(reader) && /made on an older copy of \{\(book && marks\?\.parts\.find\(p => p\.path === ref\.path\)\?\.part\) \|\| 'this part'\}/.test(reader),
+    'Clear part and the older-copy notice name the part in a book');
+  // The pen is found: "you can write on this", and Mark in the accent, until the player writes once, opens the tools or says Got it.
+  check(/const MARK_TIP_KEY = 'hub\.partReader\.markTip';/.test(reader) && /const \[markTip, setMarkTip\] = useState\(markTipDue\);/.test(reader), 'the write-on-it tip is kept per device');
+  check(/if \(!p\?\.g\.ref\) \{[^\n]*\}\n\s*tipDone\(\);/.test(reader) && /if \(!draw\) tipDone\(\);/.test(reader) && /onClick=\{tipDone\}>Got it<\/button>/.test(reader),
+    'the tip goes at the first mark (a Pencil with Mark off too), at Mark, or at Got it');
+  check(/markTip && !draw \? \{ \.\.\.action, background: 'var\(--dir-primary\)', color: '#fff' \}/.test(reader), 'Mark is drawn in the accent while the tip shows');
+  check(/\{!concert && !draw && WRITES && marks && ready && markTip && \(/.test(reader), 'the tip is never shown in concert mode, or where nothing can be written');
 }
 
 // ── Pen test (#pen-test): a number for the ink, for the Pencil test on a real iPad (docs/fair-copy/pencil-test.md) ──
