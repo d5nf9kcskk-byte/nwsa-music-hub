@@ -15,16 +15,17 @@ const OPTIONS: { value: PubThemeChoice; label: string; Icon: typeof Sun }[] = [
 ];
 
 /**
- * The staff header's ONE Display button on personnel builds (Grant,
- * 2026-12-19: "all the visual effects should be in their own dropdown"):
- * Appearance, the season's switch when one is on, and Colors & background.
+ * The staff header's ONE Display button, every staff shell, both builds
+ * (Grant, 2026-12-19: "all the visual effects should be in their own
+ * dropdown"): Appearance (only where the shell has a theme choice to pass),
+ * the season's switch when one is on, and Colors & background.
  * The public header's DisplayMenu is the pattern (same icon, same classes);
  * the staff side keeps its own stored choices (`dir.theme`, `dir.look`).
- * Loaded lazily and only on personnel builds, so the school's bundle is
- * unchanged. One Escape closes one overlay (useModalA11y's stack).
+ * One Escape closes one overlay (useModalA11y's stack).
  */
-export default function StaffDisplayMenu({ choice, onChoice }: { choice: PubThemeChoice; onChoice: (c: PubThemeChoice) => void }) {
+export function StaffDisplayMenu({ choice, onChoice }: { choice?: PubThemeChoice; onChoice?: (c: PubThemeChoice) => void }) {
   const [open, setOpen] = useState(false);
+  const [flip, setFlip] = useState(false); // right-align when a left-aligned menu would run off the screen
   const [host, setHost] = useState<Element | null>(null); // where the open look sheet is portalled
   const wrapRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -45,7 +46,7 @@ export default function StaffDisplayMenu({ choice, onChoice }: { choice: PubThem
       <button
         ref={btnRef}
         className="dir-hamburger dir-display-btn"
-        onClick={() => setOpen(o => !o)}
+        onClick={e => { setFlip(e.currentTarget.getBoundingClientRect().left + 242 > window.innerWidth); setOpen(o => !o); }}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Display"
@@ -54,9 +55,9 @@ export default function StaffDisplayMenu({ choice, onChoice }: { choice: PubThem
         <SlidersHorizontal size={20} aria-hidden />
       </button>
       {open && (
-        <div ref={menuRef} className="pub-textsize-menu pub-display-menu dir-display-menu" role="menu" aria-label="Display" tabIndex={-1}>
-          <div className="pub-textsize-menu-title">Appearance</div>
-          {OPTIONS.map(({ value, label, Icon }) => (
+        <div ref={menuRef} className={`pub-textsize-menu pub-display-menu dir-display-menu${flip ? ' flip' : ''}`} role="menu" aria-label="Display" tabIndex={-1}>
+          {choice && onChoice && <div className="pub-textsize-menu-title">Appearance</div>}
+          {choice && onChoice && OPTIONS.map(({ value, label, Icon }) => (
             <button
               key={value}
               role="menuitemradio"
@@ -69,7 +70,7 @@ export default function StaffDisplayMenu({ choice, onChoice }: { choice: PubThem
               {choice === value && <Check size={15} className="pub-textsize-check" />}
             </button>
           ))}
-          {(season || ORG.personalize) && <div className="pub-textsize-sep" role="separator" />}
+          {choice && onChoice && (season || ORG.personalize) && <div className="pub-textsize-sep" role="separator" />}
           {season && (
             <button
               role="menuitemcheckbox"

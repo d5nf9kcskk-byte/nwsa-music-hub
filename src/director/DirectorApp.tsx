@@ -1,11 +1,11 @@
 import './director.css';
-import { LookButton, SeasonButton } from './SeasonButton';
+import { StaffDisplayMenu } from './StaffDisplayMenu';
 import './uiUpdates.css';
 import './dirShell.css';
 import './hub2Staff.css';
 import { useEffect, useLayoutEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router';
-import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, ExternalLink, Music, CalendarClock, Menu, X, LogOut, Search, HelpCircle, UserX, UserCog, QrCode, Moon, Sun, SunMoon, UserCircle, FolderOpen, ShieldCheck, GraduationCap, MessageSquarePlus, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic, Bus } from 'lucide-react';
+import { Home, ClipboardList, Users, Calendar, FileText, ClipboardCheck, Megaphone, ExternalLink, Music, CalendarClock, Menu, X, LogOut, Search, HelpCircle, UserX, UserCog, QrCode, UserCircle, FolderOpen, ShieldCheck, GraduationCap, MessageSquarePlus, Mail, ClipboardSignature , Gavel, BookOpen, Repeat, ScanLine, FileSpreadsheet, Ticket, Inbox, Mic, Bus } from 'lucide-react';
 import { QrKitView } from './qr/QrKitView';
 import { DirectorsManager } from './directors/DirectorsManager';
 import { AuthGate } from './components/AuthGate';
@@ -95,7 +95,6 @@ declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 // chunk loads on first open, like the director surface itself in main.tsx.
 // A player's own home (#member-sign-in): personnel builds only.
 const MemberApp = __ORG_PERSONNEL__ ? lazy(() => import('./member/MemberApp')) : null;
-const StaffDisplayMenu = __ORG_PERSONNEL__ ? lazy(() => import('./StaffDisplayMenu')) : null;
 const MusicianViewButton = __ORG_PERSONNEL__ ? lazy(() => import('./member/MusicianView').then(m => ({ default: m.MusicianViewButton }))) : null;
 // My library is the reader's (#reader-library, #reader-addon): an org with no reader has no button and none of its code.
 const LibraryButton = __ORG_PERSONNEL__ && __ORG_READER__ !== 'off' ? lazy(() => import('./member/LibraryButton').then(m => ({ default: m.LibraryButton }))) : null;
@@ -380,18 +379,6 @@ function saveDirTheme(choice: PubThemeChoice) {
   } catch { /* private mode — the choice still applies for this page */ }
 }
 
-/** One press moves one step. The public side offers the three as a labelled
- *  menu; the staff header has no popover of its own and this file may not grow
- *  one without CSS, so the icon carries the state and the hover/screen-reader
- *  sentence says what the press does — the shape SeasonButton beside it uses. */
-const THEME_NEXT: Record<PubThemeChoice, PubThemeChoice> = { auto: 'light', light: 'dark', dark: 'auto' };
-const THEME_ICON: Record<PubThemeChoice, typeof Sun> = { auto: SunMoon, light: Sun, dark: Moon };
-const THEME_SAYS: Record<PubThemeChoice, string> = {
-  auto: 'Appearance: automatic, following this device — tap for light',
-  light: 'Appearance: light — tap for dark',
-  dark: 'Appearance: dark — tap for automatic',
-};
-
 /**
  * Who is signed in. `rail` renders the desktop sidebar's skin instead of the
  * phone drawer's — ONE component with a prop, never a second copy (#one-nav),
@@ -443,7 +430,6 @@ export default function DirectorApp() {
   const [themeChoice, setThemeChoice] = useState<PubThemeChoice>(storedDirTheme);
   const systemDark = useSystemDark();
   const dark = themeChoice === 'auto' ? systemDark : themeChoice === 'dark';
-  const ThemeIcon = THEME_ICON[themeChoice];
 
   // Cmd/Ctrl+K opens the quick switcher (DirectorSearch already has full
   // keyboard navigation — it only lacked the shortcut).
@@ -793,23 +779,11 @@ export default function DirectorApp() {
                   {writeBusy === 'saving' ? 'Saving…' : '✓ Saved'}
                 </span>
               )}
-              {/* Personnel builds: ONE Display menu holds appearance, season and colors (ternaries on
-                  existing children, so the school build is unchanged, #messages). */}
-              {__ORG_PERSONNEL__ && StaffDisplayMenu ? (
-                <Suspense fallback={null}><StaffDisplayMenu choice={themeChoice} onChoice={next => { setThemeChoice(next); saveDirTheme(next); }} /></Suspense>
-              ) : (
-              <button
-                className="dir-hamburger"
-                onClick={() => { const next = THEME_NEXT[themeChoice]; setThemeChoice(next); saveDirTheme(next); }}
-                aria-label={THEME_SAYS[themeChoice]}
-                title={THEME_SAYS[themeChoice]}
-              >
-                <ThemeIcon size={20} />
-              </button>)}
-              {__ORG_PERSONNEL__ ? null : <SeasonButton className="dir-hamburger" />}
-              {__ORG_PERSONNEL__ ? (
-                MusicianViewButton && me && (hasDirectorRole(me, 'owner') || hasDirectorRole(me, 'director')) ? <Suspense fallback={null}><MusicianViewButton user={user} className="dir-hamburger dir-header-player" /></Suspense> : null
-              ) : <LookButton className="dir-hamburger" />}
+              {/* ONE Display menu holds appearance, season and colors (Grant, 2026-12-19). */}
+              <StaffDisplayMenu choice={themeChoice} onChoice={next => { setThemeChoice(next); saveDirTheme(next); }} />
+              {/* A ternary on an existing child, so the school build is unchanged (#messages). */}
+              {__ORG_PERSONNEL__ && MusicianViewButton && me && (hasDirectorRole(me, 'owner') || hasDirectorRole(me, 'director'))
+                ? <Suspense fallback={null}><MusicianViewButton user={user} className="dir-hamburger dir-header-player" /></Suspense> : null}
               {__ORG_PERSONNEL__ && scopedTabs(me) ? null : (
               <button className="dir-hamburger" onClick={() => setSearchOpen(true)} aria-label="Search">
                 <Search size={22} />

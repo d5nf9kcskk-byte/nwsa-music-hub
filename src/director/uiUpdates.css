@@ -1900,3 +1900,45 @@ button:focus-visible { outline: 2px solid var(--dir-blue); outline-offset: 2px; 
 
 /* Parts posted on a repertoire row: quiet icon + count, absent when none. */
 .dir-rep-parts { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--dir-text-muted); flex: 0 0 auto; margin-right: 4px; }
+
+/* The staff header, every shell, both builds (Grant, 2026-12-19; the public
+   header's #share pattern). Display, Player view, Search and Menu are one family of 44px
+   squares with even spacing; the Player view button is wider for its word.
+   The mark is centred in its tile both ways (the tile grew to 44px on touch
+   screens while the picture stayed at the left). The header stays on one
+   line from 320px: the title truncates and the logo yields below 430px. */
+.dir-app .dir-header { flex-wrap: nowrap; }
+.dir-app .dir-header :is(.dir-header-actions, .dir-header-brand ~ div) { gap: 8px; flex-shrink: 0; }
+.dir-app .dir-header :is(.dir-header-actions, .dir-header-brand ~ div) :is(.dir-hamburger, .dir-header-icon-btn) { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
+.dir-app .dir-header :is(.dir-header-actions, .dir-header-brand ~ div) :is(.dir-hamburger, .dir-header-icon-btn).dir-header-player { width: auto; padding: 0 12px; gap: 6px; }
+.dir-app .dir-header .dir-logo-chip {
+  width: 44px; height: 44px; padding: 0; box-sizing: border-box;
+  align-items: center; justify-content: center;
+}
+.dir-app .dir-header .dir-header-mark { height: 32px; width: auto; max-width: 36px; object-fit: contain; }
+.dir-app .dir-header .dir-header-word { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.dir-app .dir-header .dir-header-brand { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.dir-app .dir-header .dir-header-title,
+.dir-app .dir-header .dir-header-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dir-app .dir-display-menu {
+  left: 0; right: auto; text-align: left; min-width: 230px; max-width: calc(100vw - 24px);
+  background: var(--hub2-surface, var(--dir-surface)); border: 1px solid var(--dir-border); color: var(--dir-text);
+}
+.dir-app .dir-display-menu.flip { left: auto; right: 0; }
+.dir-app .dir-display-menu .pub-textsize-menu-title { color: var(--dir-text-muted); }
+.dir-app .dir-display-menu .pub-textsize-opt { color: var(--dir-text); }
+.dir-app .dir-display-menu .pub-textsize-opt:hover,
+.dir-app .dir-display-menu .pub-textsize-opt:focus-visible { background: var(--dir-surface-2); }
+.dir-app .dir-display-menu .pub-textsize-opt.active { color: var(--dir-blue-text, var(--dir-primary)); }
+.dir-app .dir-display-menu .pub-textsize-sep { height: 1px; margin: 6px 4px; background: var(--dir-border); }
+@media (max-width: 359px) {
+  .dir-app .dir-header :is(.dir-header-actions, .dir-header-brand ~ div) :is(.dir-hamburger, .dir-header-icon-btn).dir-header-player { padding: 0 8px; gap: 4px; }
+  .dir-app .dir-header .dir-header-word { font-size: 12px; }
+  .dir-app .dir-header :is(.dir-header-actions, .dir-header-brand ~ div) { gap: 4px; }
+}
+@media (max-width: 429px) {
+  .dir-app .dir-header .dir-logo-chip { display: none; }
+  .dir-app .dir-header :is(.dir-header-actions, .dir-header-brand ~ div) { gap: 6px; margin-left: auto; }
+}
+
+.dir-app .dir-header .dir-header-site-btn { height: 44px; min-width: 44px; }
