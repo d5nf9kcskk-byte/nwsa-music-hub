@@ -248,6 +248,8 @@ function useMemberView(preview?: MemberView) {
 const firstLast = displayName;
 const dayLabel = (d: string) => formatDate(d, { weekday: 'long', month: 'long', day: 'numeric' });
 const shortDay = (d: string) => formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' });
+// "6:00 PM" never breaks inside at a bigger text size (Coming up wrapped "6:00 / PM" at Largest).
+const keepTimes = (s: string) => s.replace(/ (AM|PM)\b/g, '\u00a0$1');
 
 /** "Cancelled" or "Changed" in words (never colour alone), the office's note,
  *  and what a moved call used to be. The tags are the staff Today screen's. */
@@ -1201,7 +1203,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                   <div key={e.id} className="dir-member-row" role="note">
                     <div>
                       <div className="dir-member-row-title"><s>{e.title || e.type}</s><CallMarks e={e} /></div>
-                      <div style={muted}>{e.date === today ? 'Today' : shortDay(e.date)}{callTimes(e) ? ` · ${callTimes(e)}` : ''}</div>
+                      <div style={muted}>{e.date === today ? 'Today' : shortDay(e.date)}{callTimes(e) ? ` · ${keepTimes(callTimes(e))}` : ''}</div>
                     </div>
                   </div>
                 ))}
@@ -1222,7 +1224,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     ) : (
                       // The day, then each time whole: a line breaks between them, never inside "7:30 PM".
                       <p className="dir-member-hero-when">
-                        <span>{dayLabel(next.date)}</span>
+                        {/* "December 19" stays together: at Largest the day wrapped to "19 ·" alone. */}
+                        <span>{dayLabel(next.date).replace(/ (\d{1,2})$/, '\u00a0$1')}</span>
                         {callTimes(next).split(' · ').filter(Boolean).map((t, i, all) => (
                           <Fragment key={t}> · <span className="dir-member-nowrap">{t}{i === all.length - 1 && zone ? ` ${zone}` : ''}</span></Fragment>
                         ))}
@@ -1353,7 +1356,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     <li key={e.id} className="dir-member-row">
                       <a className="dir-member-after" href={`${base}event/${e.id}`}>
                         <span className="dir-member-row-title">{isCancelled(e) ? <s>{e.title || e.type}</s> : e.title || e.type}<CallMarks e={e} /></span>
-                        <span style={muted}>{[shortDay(e.date), callTimes(e), e.location].filter(Boolean).join(' · ')}</span>
+                        <span style={muted}>{[shortDay(e.date), keepTimes(callTimes(e)), e.location].filter(Boolean).join(' · ')}</span>
                       </a>
                       {timeOffBit(e)}
                     </li>

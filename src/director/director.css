@@ -2225,6 +2225,17 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   font-size: 12px; font-weight: 800; text-align: center;
 }
 .dir-order-num:focus { background: var(--dir-surface); color: var(--dir-text); outline: 2px solid var(--dir-blue); }
+/* Dark (#order-badge): the plum fill sat at about 1.6:1 on the dark drawer,
+   so the box you type into did not read as one. It takes the light plum a
+   dark page uses for plum (the look's plum text, else --dir-blue-text), with
+   the page's dark ink for the number, and the focus ring goes light too.
+   statusMarks.selfcheck.ts measures all three. */
+.dir-app[data-dir-theme="dark"] .dir-order-num:not(:focus) {
+  border-color: var(--hub2-plum-text, var(--dir-blue-text));
+  background: var(--hub2-plum-text, var(--dir-blue-text));
+  color: var(--dir-bg);
+}
+.dir-app[data-dir-theme="dark"] .dir-order-num:focus { outline-color: var(--hub2-plum-text, var(--dir-blue-text)); }
 
 /* ── Header icon buttons (announce + site link) ── */
 
