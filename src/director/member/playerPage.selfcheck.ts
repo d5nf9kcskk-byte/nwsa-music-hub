@@ -844,6 +844,13 @@ check(/const UNDO_STEPS = 1000;/.test(reader)
   && /\{ const back = eraseUndo\(ink\); if \(back\.length\) remember\(back\); \}/.test(reader)
   && /<Opt Icon=\{Scissors\} word="Part of a line" on=\{eraseMode === 'part'\}/.test(reader),
   'the precise eraser takes only the part of a line it rubs (the rest kept as new marks, the way between samples rubbed too), anything else whole; one write a page doc a pointer event, a new spill doc stamped with the copy, room counted with what is gathered; a piece it cuts again is deleted, a cut that changes nothing is skipped; ONE Undo brings the lines back and takes the pieces away; Undo reaches 1,000 steps');
+check(/if \(g\.put\) \{ inRegion\(c, g\.on, ctx => drawStroke\(ctx, was \?\? inkOf\('st'\), putAt\(g\), g\.on\.ink\)\); if \(g\.at && !concert\) showLoupe\(g\.at\); \}/.test(reader)
+  && /if \(ink\.put && ev\.pointerType !== 'mouse'\) ink\.at = \[ev\.clientX, ev\.clientY\];/.test(reader)
+  && /if \(e\.pointerType !== 'mouse'\) g\.at = \[e\.clientX, e\.clientY\];/.test(reader)
+  && /const clearLive = \(\) => \{ wiped\(liveRef\.current\); if \(loupeRef\.current\) loupeRef\.current\.hidden = true;/.test(reader)
+  && /ctx\.globalCompositeOperation = getComputedStyle\(c\)\.mixBlendMode === 'multiply' \? 'multiply' : 'source-over';/.test(reader)
+  && /\{marks && <canvas ref=\{loupeRef\} className="dir-part-reader-loupe" width=\{0\} height=\{0\} hidden aria-hidden \/>\}/.test(reader),
+  'a finger or a Pencil putting a stamp down sees the page under it, larger, above the fingertip (never a mouse, never in concert mode), drawn from the reader\'s own canvases as shown, gone when the stamp lands');
 check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>> = \{ p: 'pen', h: 'hi', e: 'erase', s: 'st', t: 'tx', l: 'sh', w: 'wo', v: 'sel' \};/.test(reader)
   && /if \(draw && WRITES && marks && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.repeat && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select, \[contenteditable\]'\)\)\) \{\s*(\/\/[^\n]*\n\s*)+const t = KEY_TOOL\[\/\^\[a-z\]\$\/i\.test\(e\.key\) \? e\.key\.toLowerCase\(\) : \/\^\\p\{L\}\$\/u\.test\(e\.key\) && !\/\\p\{Script=Latin\}\/u\.test\(e\.key\) && e\.code\.startsWith\('Key'\) \? e\.code\.slice\(3\)\.toLowerCase\(\) : ''\];/.test(reader)
   && reader.indexOf('const t = KEY_TOOL[') > reader.indexOf('if (concert) {\n      // Every key a pedal sends turns')
@@ -1198,7 +1205,7 @@ check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\)/.t
   && /\.dir-part-reader-page > \.dir-part-reader-wo \{[^}]*pointer-events: none;[^}]*\}/.test(css) && !/\.dir-part-reader-wo \{[^}]*mix-blend-mode/.test(css)
   && reader.indexOf('<canvas ref={woRef}') < reader.indexOf('<canvas ref={inkRef}'),
   'white-out is on its own canvas under all ink, everyone\'s, and is not multiplied over the page');
-check(/else if \(tool === 'wo'\) \{ if \(woRef\.current\) \{ woLive\.current = true;/.test(reader) && /const clearLive = \(\) => \{ wiped\(liveRef\.current\); if \(woLive\.current\) paintInk\(\); \};/.test(reader),
+check(/else if \(tool === 'wo'\) \{ if \(woRef\.current\) \{ woLive\.current = true;/.test(reader) && /const clearLive = \(\) => \{ wiped\(liveRef\.current\);[^\n]*? if \(woLive\.current\) paintInk\(\); \};/.test(reader),
   'white-out shows as it is drawn, and a dropped stroke of it comes off again');
 check(/tool === 'tx' \? makeText\(window\.prompt\('Text to put here'\) \?\? '', colorOn\(g\.on, 'tx'\), g\.xy\[0\], g\.xy\[1\], now, styles\.tx\.w, styles\.tx\.a\)/.test(reader),
   'text goes where the pointer went down');

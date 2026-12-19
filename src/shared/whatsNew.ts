@@ -36,6 +36,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The magnifier while placing a stamp (#reader-loupe). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-loupe',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'A magnifier for stamps',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: putting a stamp down with a finger or a Pencil shows the music under it, larger, just above your fingertip.',
+    ],
+  }] : []),
   // The precise eraser (#reader-eraser). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-eraser',

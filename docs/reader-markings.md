@@ -310,6 +310,18 @@ takes words away.
   whole and the page-full note shows.
 - **Undo** reaches 1,000 steps while a part is open (`UNDO_STEPS`, was 50).
 
+## The magnifier (#reader-loupe, 19 Dec 2026, the same request)
+
+- A finger or a Pencil putting a stamp down, or moving one, gets a round
+  glass (`LOUPE_PX`, 132px) above the fingertip, `LOUPE_GAP` clear of it,
+  showing the page under it `LOUPE_ZOOM` (2.5) times larger with the stamp
+  in hand and a ring where it lands. Below the finger near the top of the
+  screen; never off the side. Never for a mouse (the pointer hides
+  nothing), never in concert mode.
+- Drawn from the reader's own canvases (`showLoupe`), each as the screen
+  shows it: the marks multiplied, white-out over the page. Nothing is
+  stored; it hides when the stamp lands (`clearLive`).
+
 ## Where marks live
 
 ```

@@ -77,7 +77,7 @@ Newzik's symbols panel is in the Stamps table.
 | Newzik feature | Status | Where in the Hub | Source |
 |---|---|---|---|
 | Symbols panel: pick size and colour, then a symbol, then tap the page | Have | Stamps tray: tap a stamp then the page, or drag it from the tray onto the page; size and colour from the Color panel (PR #403). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Magnifying glass while placing | Missing | A stamp dragged from the tray is drawn under the pointer, but nothing is magnified. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Magnifying glass while placing | Have | A finger or a Pencil putting a stamp down or moving one gets a round glass above the fingertip, 2.5 times larger, with a ring where it lands (#reader-loupe). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Favourite symbols (iOS) and recently used symbols (Web) | Have | The tray opens on Recent (the last sixteen put down) and Starred (the Star in the tray's foot), kept on the device (`hub.partReader.stampRecent`, `stampFav`). | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
 | A set of ready-made symbols | Have | 155 stamps on twelve pages of the tray (`STAMPS` in `stamps.ts`, `STAMP_CATS`): dynamics, articulation and fermatas, strings, fingering, breath and caesura, accidentals, clefs, ornaments, tempo, repeats and navigation, cues (glasses, watch, solo, tutti), brass, keyboard and percussion. The signs are Bravura's outlines. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Percussion and guitar symbols | Have | Percussion clef, an x notehead, l.v., damp, pedal marks; a Guitar group (#reader-guitar): chord boxes (six strings, up the neck, four strings) with a finger dot, x and o to fill them, string numbers 1 to 6, strums, tapping, volume swell, a tab clef, and P.M., let ring, capo, H, P, sl., barré, N.H., A.H., rasg., vib. | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 79, Partial 44, Missing 76, Not applicable 9 (208 rows). Updated with the precise eraser and 1,000 Undo steps (#reader-eraser).
+Have 80, Partial 44, Missing 75, Not applicable 9 (208 rows). Updated with the magnifier while placing a stamp (#reader-loupe).
 
 ## Marking gaps
 
@@ -365,7 +365,6 @@ Every Partial or Missing row in tables 1 to 4.
 - Insert a picture (Missing)
 - Apple Pencil with palm rejection (Partial)
 - Smart Annotations (Missing)
-- Magnifying glass while placing a stamp (Missing)
 - A drawn slur, hairpin or accent made clean (Partial)
 - Several layers per part (Partial)
 - Rename, delete or duplicate a layer (Missing)

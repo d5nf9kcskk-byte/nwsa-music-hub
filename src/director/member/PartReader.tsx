@@ -108,6 +108,11 @@ const SHORT_AREA = 400;
 const ERASER_PX = 10;
 /** How far Undo reaches back while a part is open (#reader-eraser: Newzik's is unlimited); steps are small patches. */
 const UNDO_STEPS = 1000;
+/** The magnifier while putting a stamp down (#reader-loupe): its size on the screen, how much it enlarges, and how far
+ *  above the fingertip it sits. */
+const LOUPE_PX = 132;
+const LOUPE_ZOOM = 2.5;
+const LOUPE_GAP = 44;
 /** The eraser takes whole marks, or only the part of a line it rubs (#reader-eraser), kept on this device. */
 type EraseMode = 'whole' | 'part';
 const ERASE_KEY = 'hub.partReader.erase';
@@ -142,6 +147,8 @@ type Gesture =
       /** The precise eraser (#reader-eraser): where it was last (to rub the way between), the pieces of lines it left
        *  (kept until rubbed again), and every mark it took this stroke. */
       last?: readonly [number, number]; made?: Map<string, { s: Stroke; spill: Spill }>; gone?: Set<string>;
+      /** Where a finger or a Pencil putting a stamp down is on the screen, for the magnifier (#reader-loupe); never a mouse. */
+      at?: readonly [number, number];
       /** A stamp is being put down (#reader-stamps): a new one, or `grab`, one already on the page being moved (held `dx`,`dy` from its centre). */
       put?: { grab?: { id: string; spill: Spill; s: Stroke; dx: number; dy: number } };
       /** The Select tool (#reader-select): drawing a lasso round marks, or (`move`) dragging the marks it holds. */
@@ -592,6 +599,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [older, setOlder] = useState<PageRef[]>([]);
   const inkRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
+  /** The magnifier while a stamp is being put down or moved by a finger or a Pencil (#reader-loupe). */
+  const loupeRef = useRef<HTMLCanvasElement>(null);
   /** White-out (#reader-tools): its own canvas under the ink, not multiplied over the page, so it covers what is printed. */
   const woRef = useRef<HTMLCanvasElement>(null);
   /** White-out being drawn is on that canvas already (white would not show on the multiplied one). */
@@ -1444,13 +1453,46 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (sh) inRegion(c, g.on, ctx => drawStroke(ctx, sh, decodePts(sh.pts), g.on.ink));
       return;
     }
-    if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, was ?? inkOf('st'), putAt(g), g.on.ink));
+    if (g.put) { inRegion(c, g.on, ctx => drawStroke(ctx, was ?? inkOf('st'), putAt(g), g.on.ink)); if (g.at && !concert) showLoupe(g.at); }
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
     else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
     else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, inkOf(tool), g.xy, g.on.ink));
   };
   /** The stroke in hand is gone from the screen (kept, or dropped). */
-  const clearLive = () => { wiped(liveRef.current); if (woLive.current) paintInk(); };
+  const clearLive = () => { wiped(liveRef.current); if (loupeRef.current) loupeRef.current.hidden = true; if (woLive.current) paintInk(); };
+  /** The magnifier (#reader-loupe, Newzik's magnifying glass while placing): a circle above the fingertip showing the page
+   *  under it at LOUPE_ZOOM, the stamp in hand included, with a ring where it will land. Drawn from the reader's own
+   *  canvases (the page, white-out, the marks, the stamp in hand), each as the screen shows it (the marks multiplied). */
+  const showLoupe = ([x, y]: readonly [number, number]) => {
+    const l = loupeRef.current, ctx = l?.getContext('2d');
+    if (!l || !ctx || !panel.current) return;
+    const dpr = window.devicePixelRatio || 1, size = Math.round(LOUPE_PX * dpr), span = LOUPE_PX / LOUPE_ZOOM;
+    if (l.width !== size) { l.width = size; l.height = size; }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    for (const c of panel.current.querySelectorAll<HTMLCanvasElement>('.dir-part-reader-page > canvas')) {
+      const b = c.getBoundingClientRect();
+      if (!b.width || !b.height || !c.width || !c.height) continue;
+      // The part of the screen to show, cut to the canvas (Safari draws nothing for a source outside it).
+      const x0 = Math.max(x - span / 2, b.left), y0 = Math.max(y - span / 2, b.top), x1 = Math.min(x + span / 2, b.right), y1 = Math.min(y + span / 2, b.bottom);
+      if (x1 <= x0 || y1 <= y0) continue;
+      const sx = c.width / b.width, sy = c.height / b.height, k = size / span;
+      ctx.globalCompositeOperation = getComputedStyle(c).mixBlendMode === 'multiply' ? 'multiply' : 'source-over';
+      ctx.drawImage(c, (x0 - b.left) * sx, (y0 - b.top) * sy, (x1 - x0) * sx, (y1 - y0) * sy, (x0 - (x - span / 2)) * k, (y0 - (y - span / 2)) * k, (x1 - x0) * k, (y1 - y0) * k);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = '#1d4ed8';
+    ctx.lineWidth = 1.5 * dpr;
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, 5 * dpr, 0, Math.PI * 2);
+    ctx.stroke();
+    // Above the fingertip, clear of it; below it near the top of the screen; never off the side.
+    const top = y - LOUPE_PX - LOUPE_GAP;
+    l.style.left = `${Math.min(Math.max(x - LOUPE_PX / 2, 8), window.innerWidth - LOUPE_PX - 8)}px`;
+    l.style.top = `${top >= 8 ? top : y + LOUPE_GAP}px`;
+    l.hidden = false;
+  };
   /** A stamp that was being moved is let go without a move: it shows where it was. */
   const dropLift = (g: Gesture | null) => {
     if (g?.kind === 'ink' && g.sel?.move) { liftedMany.current = new Set(); paintInk(); return; }
@@ -1576,6 +1618,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const hit = strokesOn(ref).reverse().find(h => h.s.tool === 'st' && hitsStroke(h.s, p.x, p.y, e.pointerType === 'touch' ? ERASER_PX / p.pxPerPt : 0));
       const c = hit && decodePts(hit.s.pts);
       g.put = hit && c ? { grab: { ...hit, dx: p.x - c[0], dy: p.y - c[1] } } : {};
+      if (e.pointerType !== 'mouse') g.at = [e.clientX, e.clientY];
       if (hit) { lifted.current = hit.id; paintInk(); }
     }
     paintLive(g);
@@ -2019,6 +2062,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         const p = onPage(ev, ink.on);
         if (!p) continue;
         ink.xy.push(p.x, p.y);
+        if (ink.put && ev.pointerType !== 'mouse') ink.at = [ev.clientX, ev.clientY];
         if (ink.rub) eraseAt(ink, p.x, p.y, rubbed);
       }
       if (rubbed.size) flushRub(ink, rubbed);
@@ -2236,6 +2280,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         setSheet(null); setTray(false);
         if (changes) closeChanges(); else if (toolBox) closeTool(); else opener?.focus({ preventScroll: true });
       }}>
+      {marks && <canvas ref={loupeRef} className="dir-part-reader-loupe" width={0} height={0} hidden aria-hidden />}
       <header className="dir-part-reader-head" data-concert={concert || undefined} style={{ display: 'flex', alignItems: 'center', gap: '4px 8px', padding: '2px 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
         {/* data-autofocus: the reader opens hidden under its melt, where the
             focus below cannot land; the dissolve focuses this once it shows. */}
