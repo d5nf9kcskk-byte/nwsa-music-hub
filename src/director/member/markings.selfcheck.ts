@@ -183,7 +183,7 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   check(['fret6', 'fret4', 'fdot', 'fmute', 'fopen', 'g1', 'g6', 'strumd', 'strumu', 'tab', 'pm', 'capo'].every(id => stampOf(id)?.cat === 'gtr' && !!(stampOf(id)?.d || stampOf(id)?.t))
     && STAMP_CATS.some(c => c.id === 'gtr' && c.word === 'Guitar')
     && ((box: Stroke, b: { w: number; h: number }) => !hitsStroke(box, 100, 100, 0) && !hitsStroke(box, 100 + b.w / 5, 100 - b.h / 5, 1)
-      && hitsStroke(box, 100 - b.w / 2, 100, 0) && hitsStroke(box, 100, 100 + b.h / 2, 1) && hitsStroke(box, 100 - b.w / 2 - 10, 100, 12) && hitsStroke(makeStamp('fdot', 'k', 100, 100, 1)!, 100, 100, 0))(makeStamp('fret6', 'k', 100, 100, 1, 40)!, stampBox('fret6', 40)!)
+      && !hitsStroke(box, 100 - b.w / 2 + 1, 100, 0) && hitsStroke(box, 100 - b.w / 2 - 0.5, 100, 1) && hitsStroke(box, 100, 100 + b.h / 2, 1) && hitsStroke(box, 100, 100 - b.h / 2, 0) && hitsStroke(box, 100 - b.w / 2 - 10, 100, 12) && hitsStroke(makeStamp('fdot', 'k', 100, 100, 1)!, 100, 100, 0))(makeStamp('fret6', 'k', 100, 100, 1, 40)!, stampBox('fret6', 40)!)
     && !hitsStroke(makeStamp('fret6', 'k', 100, 100, 1, 18)!, 103, 103, 14),
     'guitar signs (#reader-guitar): chord boxes, a finger dot, string numbers, strums, a tab clef and the usual words, in their own Guitar group; a chord box is found on its frame only, so dots go inside it');
   check(STAMP_CATS.every(c => stampsIn(c.id).length >= 5) && STAMP_CATS.length === new Set(STAMP_CATS.map(c => c.id)).size,
