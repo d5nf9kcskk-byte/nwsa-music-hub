@@ -485,7 +485,10 @@
 :root[data-hub2="on"] :is(
   .pub-card, .pub-event, .pub-announce, .pub-upcoming, .pub-empty,
   .pub-ens-card, .pub-assign-card,
-  .pub-confirm-card, .pub-subscribe-panel, .pub-fm-panel, .pub-xfer-panel,
+  /* No .pub-fm-panel: a filter menu is solid (THE FILTER MENUS ARE SOLID,
+     at the end of this file), and a blur under a solid panel is a layer
+     that paints nothing. */
+  .pub-confirm-card, .pub-subscribe-panel, .pub-xfer-panel,
   .pub-cal, .pub-quick-btn, .pub-signup-alert, .pub-daysheet,
   /* ADDED after walking the real pages with a glass audit rather than
      reading this list: a block of a page (`.pub-page > *`) that is not
@@ -1298,6 +1301,52 @@
   :root[data-hub2="on"] .dir-app .dir-roster-mailbar {
     background: var(--hub2-surface);
     border-color: var(--dir-border);
+  }
+
+/* ── THE FILTER MENUS ARE SOLID ──
+   A menu that opens over the page (FilterMenu on both sides, the venue
+   suggestions that borrow its panel, the Gradebook's cell tip) is read
+   against whatever happens to sit under it, so it is never glass. Measured
+   at 390px on 2026-12-19, from painted pixels: the staff panel had no blur
+   at all, and the Concerts card under it read through at 8:1 in light and
+   13:1 in dark; the public one blurred, but inside a glass card (the absence
+   form) the card is a backdrop root, the blur went flat and the date field
+   read through the options; and even where the blur worked, the ticked
+   option in teal fell to 3.8:1 over a bright patch passing under it. So a
+   menu takes the solid surface the glass itself falls back to (section 6),
+   as the email bar above and the text-size menu do, for every org and both
+   themes (AISO had it before, from solidFloats(); it lives here now).
+   The shorthand, so nothing paints over the surface: the venue panel's own
+   rule layers the tinted --dir-surface over --dir-bg as an image. The
+   public menu stays in the bloom list near the top of this file: that rule
+   is a box-shadow only, an edge round the solid panel, with no blur and no
+   tint. */
+  :root[data-hub2="on"] .pub-fm-panel,
+  :root[data-hub2="on"] .dir-app :is(.dir-fm-panel, .gb-tip) {
+    background: var(--hub2-surface);
+  }
+/* The ticked option is TEXT in teal, and the staff --dir-primary is the dark
+   fill teal in dark (hub2.css says why), 3.4:1 on the dark menu. The look's
+   own accent is the colour made for text in each theme, as the stripes
+   above read it: 5.4:1 light and 5.8:1 dark at the school, 8.1:1 dark at
+   AISO. */
+  :root[data-hub2="on"] .dir-app .dir-fm-opt.checked { color: var(--hub2-accent); }
+/* AND THE CARD HOLDING AN OPEN MENU RISES ABOVE THE CARDS AFTER IT. A glass
+   card's backdrop-filter makes it a stacking context, so the menu's own
+   z-index counts only inside that card, and the next card (a stacking
+   context of its own, painted later) covers whatever part of the menu hangs
+   below. Only while the menu is open (FilterMenu draws the panel only
+   then), and one step only: above the cards (z-index auto), still under the
+   header and the tab bar. `position: relative` moves nothing: the card's
+   backdrop-filter already makes it the containing block of everything
+   absolutely placed inside it. The one menu in a glass card is the public
+   absence form's. No staff menu sits in a glass card: the toolbar menus sit
+   on the page, and the editors' menus in a page body or a drawer. A staff
+   lift would also rise over the sticky strips that set no z-index (the form
+   footer, the picker labels), so there is none. */
+  :root[data-hub2="on"] .pub-card:has(.pub-fm-panel) {
+    position: relative;
+    z-index: 1;
   }
 
 } /* @media screen */

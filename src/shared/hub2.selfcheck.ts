@@ -223,14 +223,16 @@ for (const file of readdirSync(new URL('../../config/orgs/', import.meta.url))) 
   // A panel that floats over text gets a solid surface exactly when panels
   // do not blur (panelBlur 0px), and never under a look whose panels blur.
   // The rules do not exist at all where panels blur (the school), so nothing
-  // of its glass can change; hub2Glass.css carries no copy of them.
+  // of its glass can change; hub2Glass.css carries no copy of them. The
+  // filter menus are not among them: they are solid for every org, in
+  // hub2Glass.css (THE FILTER MENUS ARE SOLID), pinned in section 9 below.
   const solid = !!look.glass && parseFloat(look.glass.panelBlur) === 0;
   assert.equal(floats, solid
     ? '@media screen{'
-      + ':root[data-hub2="on"] :is(.pub-fm-panel,.pub-xfer-panel,.pub-confirm-card){background-color:var(--hub2-surface);}'
-      + ':root[data-hub2="on"] .dir-app :is(.dir-fm-panel,.dir-page-actions){background-color:var(--hub2-surface);}'
+      + ':root[data-hub2="on"] :is(.pub-xfer-panel,.pub-confirm-card){background-color:var(--hub2-surface);}'
+      + ':root[data-hub2="on"] .dir-app .dir-page-actions{background-color:var(--hub2-surface);}'
       + '}'
-    : '', `${file}: filter menus, sheets and the sticky form footer are solid when, and only when, panelBlur is 0 (it is ${look.glass?.panelBlur})`);
+    : '', `${file}: sheets and the sticky form footer are solid when, and only when, panelBlur is 0 (it is ${look.glass?.panelBlur})`);
   assert.ok(!/fm-panel|page-actions|xfer-panel/.test(out), `${file}: the token block names no panel`);
   for (const [name, stack] of Object.entries(look.fonts)) {
     const first = stack.split(',')[0].trim().replace(/^'|'$/g, '');
@@ -683,6 +685,40 @@ let glassRules = 0;
         assert.ok(/^var\(--(?:glass-line|glass-edge)\)$/.test(m[1].trim()),
           `${f}: --pub-border / --dir-border is "${m[1].trim()}"; point it at --glass-line (or --glass-edge on a field), not a line of its own`);
       }
+    }
+  }
+  // THE FILTER MENUS ARE SOLID (2026-12-19). A menu opens over whatever sits
+  // under it, so it is never glass: the staff menu had no blur at all and the
+  // Concerts card read through it at 8:1, and the public one's blur went flat
+  // inside a glass card (a backdrop root) with the date field legible under
+  // the options. Both take the solid surface for every org, the ticked option
+  // reads in the look's own text accent (the staff --dir-primary is the dark
+  // fill teal in dark, 3.4:1 there), and a glass card holding an open menu
+  // rises above the cards after it: its backdrop-filter makes it a stacking
+  // context the menu cannot leave, so the next card covered the menu's foot.
+  {
+    assert.match(glassCss, /:root\[data-hub2="on"\] \.pub-fm-panel,\s*:root\[data-hub2="on"\] \.dir-app :is\(\.dir-fm-panel,\s*\.gb-tip\)\s*\{\s*background: var\(--hub2-surface\);\s*\}/,
+      'hub2Glass.css: the filter menus (both sides) and the Gradebook tip take the solid surface, for every org');
+    assert.match(glassCss, /:root\[data-hub2="on"\] \.dir-app \.dir-fm-opt\.checked\s*\{\s*color: var\(--hub2-accent\);\s*\}/,
+      'hub2Glass.css: the ticked option reads in the look\'s text accent, not the staff fill teal');
+    assert.match(glassCss, /:root\[data-hub2="on"\] \.pub-card:has\(\.pub-fm-panel\)\s*\{\s*position: relative;\s*z-index: 1;\s*\}/,
+      'hub2Glass.css: a glass card holding an open menu rises one step above the cards after it (and stays under the bars)');
+    // Never glass: no rule that blurs, veils or tints a panel names a menu.
+    // Comments go first, so a menu named in prose is not read as a selector.
+    let named = 0;
+    for (const m of glassCss.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+      if (!/fm-panel|gb-tip/.test(m[1])) continue;
+      named++;
+      assert.ok(!/backdrop-filter|background-image|var\(--glass-(?:panel|chrome|hero|floatbar)\)|var\(--(?:pub|dir)-surface\)/.test(m[2]),
+        `hub2Glass.css: ${m[1].trim().replace(/\s+/g, ' ')} makes a menu glass again; a menu is solid`);
+    }
+    assert.ok(named >= 2, `only ${named} rules in hub2Glass.css name a menu: the scan is broken`);
+    // The sheets that paint the menu name it by one class, so the solid rule
+    // pinned above (three classes or more) outranks them. A base rule that
+    // gains a second class or an id has to be looked at again, and fails here.
+    for (const [f, cls] of [['../director/uiUpdates.css', '.dir-fm-panel'], ['../public/uiUpdates.css', '.pub-fm-panel']] as const) {
+      assert.match(read(f), new RegExp(`\\n\\${cls} \\{[^}]*background: var\\(--(?:dir|pub)-surface\\)`),
+        `${f}: ${cls} is painted from the surface token by its own one-class rule, which the solid rule outranks`);
     }
   }
   // The look's own stylesheet sets --pub-surface and the radii a few lines
