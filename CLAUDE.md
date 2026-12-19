@@ -2132,6 +2132,16 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     approves its words: a change to what the Hub keeps, who sees it or the
     cleanup changes this page in the same PR. The invitation and the
     asked-for link carry `PHONES_LINE` (iOS 16.4+, current Chrome on Android).
+  - **A bookmark is enough** (#phone-setup; Grant, 2026-12-18, after a player
+    could not find "the square to tap"). The player's phone steps
+    (`member/InstallCoach.tsx`) and the invitation (`installLine()` in
+    `functions/src/passwordSetup.ts`) say no install is needed and lead with a
+    bookmark and the link in the office's emails; the Home Screen icon comes
+    after, as optional, and says truthfully what it adds (on an iPhone, alerts
+    that buzz). An iPhone menu is named by its look and place: three lines at
+    the left end of the address box, three dots at its right end, or the
+    Share square on older iPhones. Never "tap Share" alone. Pinned in
+    `playerPage.selfcheck.ts` and `passwordSetup.selfcheck.ts`.
   - **A player's sign-in receipt is written by the member functions**
     (`signedInMember()` in `personnelIndex.ts`, `memberLoginReceipt()` in
     `memberToken.ts`), one per `auth_time`, never by the browser; the

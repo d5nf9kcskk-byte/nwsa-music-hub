@@ -126,9 +126,9 @@ const QR_PRINT_CSS = `
 function HomeScreenStep() {
   return (
     <div className="dir-qr-a2hs">
-      <strong>{__ORG_PERSONNEL__ ? 'Put it on your Home Screen' : 'Step 1: put it on your Home Screen'}</strong>
+      <strong>{__ORG_PERSONNEL__ ? 'Keep it on your phone' : 'Step 1: put it on your Home Screen'}</strong>
       {__ORG_PERSONNEL__
-        ? 'iPhone: open it in Safari, tap Share, then Add to Home Screen. Android: open it in Chrome, tap the menu, then Install app. It opens like an app and still works when the signal drops.'
+        ? 'Nothing to install: open it in your phone\u2019s web browser, sign in, and save it as a bookmark. Once you are signed in, the Hub shows how to put an icon on your Home Screen too, which an iPhone needs for alerts.'
         : 'iPhone: Safari → Share → Add to Home Screen. Android: Chrome → ⋮ → Install app. It opens like an app and still works when the signal drops.'}
     </div>
   );

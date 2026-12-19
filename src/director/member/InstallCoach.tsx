@@ -1,15 +1,28 @@
 import { useSyncExternalStore } from 'react';
 import { Smartphone, X } from 'lucide-react';
+import { ORG } from '../../org';
 import { detectPlatform } from '../../public/platform';
 import { getInstallPrompt, subscribeInstallPrompt, consumeInstallPrompt } from '../../pwa';
 import { coachApplies, setCoachDismissed } from './playerPage';
 
 /**
- * Home Screen coaching for players (#member-sign-in). On a phone in a browser
- * tab only: the Home Screen app keeps its own sign-in (Safari forgets a tab's
- * after seven days unvisited) and opens full-screen with the parts offline.
- * Android gets Chrome's real install prompt when it has offered one. Hiding
- * it is remembered on the device; the page's footer brings it back.
+ * The phone steps for players (#member-sign-in, #phone-setup). On a phone in
+ * a browser tab only. A player wrote on 2026-12-18 that she could not follow
+ * "tap the square": newer Safari has no Share square in its bottom bar. So
+ * the simplest choice comes first and needs no install at all: a bookmark,
+ * or the link in the Hub's own emails (an office message sends one,
+ * memberMessages.ts). The Home Screen is the optional second part, and says
+ * truthfully what it adds: on an iPhone, alerts that buzz need it (iOS 16.4
+ * or later); everywhere it keeps the sign-in (Safari forgets a tab's after
+ * seven days unvisited) and the parts saved on the phone.
+ *
+ * Every button is named by what it looks like and where it is, one action a
+ * step. iPhone menus as Apple's help shows them in Dec 2026: three lines at
+ * the left end of the address box (iOS 27), three dots at its right end
+ * (iOS 26), or the Share square in the bottom bar (older). Android: Chrome's
+ * More (three dots, right of the address bar), "Install and create
+ * shortcut", then "Install". Hiding the steps is remembered on the device;
+ * the page's footer brings them back.
  */
 export function InstallCoach({ onHide }: { onHide: () => void }) {
   const prompt = useSyncExternalStore(subscribeInstallPrompt, getInstallPrompt);
@@ -21,41 +34,75 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
     onHide();
   }
 
+  const para = { fontSize: 'var(--m-15)', lineHeight: 1.45, margin: '0 0 8px' } as const;
+  const list = { fontSize: 'var(--m-15)', lineHeight: 1.6, margin: '0 0 8px', paddingLeft: 20 } as const;
+  const head = { fontSize: 'var(--m-15)', fontWeight: 700, margin: '14px 0 4px' } as const;
+  const ios = platform === 'ios';
+
   return (
     <section aria-labelledby="m-install" style={{ background: 'var(--dir-surface)', border: '1px solid var(--dir-border)', borderRadius: 'var(--dir-radius)', padding: 16, marginBottom: 12, position: 'relative' }}>
       <button type="button" onClick={dismiss} aria-label="Hide these steps" style={{ position: 'absolute', top: 4, right: 4, minWidth: 44, minHeight: 44, background: 'none', border: 0, color: 'inherit', cursor: 'pointer' }}>
         <X size={16} />
       </button>
       <h2 id="m-install" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--m-15)', fontWeight: 600, margin: '0 40px 6px 0' }}>
-        <Smartphone size={16} /> Put the Hub on your Home Screen
+        <Smartphone size={16} /> Using the Hub on your phone
       </h2>
-      <p style={{ fontSize: 'var(--m-15)', lineHeight: 1.45, margin: '0 0 8px' }}>
-        The Home Screen app stays signed in, opens full screen, and keeps every part you have opened on your phone.
+      <p style={para}>
+        You do not need to install anything. The Hub works right here in your phone&rsquo;s web browser, the way you are using it now.
       </p>
-      {platform === 'ios' ? (
-        <ol style={{ fontSize: 'var(--m-15)', lineHeight: 1.6, margin: 0, paddingLeft: 20 }}>
-          <li>Open this page in <strong>Safari</strong>.</li>
-          {/* Newer Safari (seen on iOS 27) has no Share square in the bottom
-              bar; Share is inside the menu button there. Both are named. */}
-          <li>Tap <strong>Share</strong> (the square with the arrow). No square? Tap the <strong>menu</strong> button (three lines) first, then <strong>Share</strong>.</li>
-          {/* Current Safari folds it under View More. */}
-          <li>Tap <strong>Add to Home Screen</strong>. Not in the list? Tap <strong>View More</strong> first. Then tap <strong>Add</strong>.</li>
-          <li>Open the Hub from the new icon and sign in once more.</li>
+
+      <h3 style={head}>To find this page again</h3>
+      <p style={para}>
+        When the office writes to you, you also get an email with a link to the Hub. Tap that link and sign in. Or save a bookmark now:
+      </p>
+      {ios ? (
+        <ol style={list}>
+          {/* The step that differs most between iPhones: how to reach Share. */}
+          <li>Look at the box that shows the web address (on most iPhones it is at the bottom of the screen).</li>
+          <li>Tap the small button with <strong>three lines</strong> at its left end, or with <strong>three dots (•••)</strong> at its right end. On an older iPhone, tap the <strong>square with an arrow pointing up</strong> in the bar at the bottom instead.</li>
+          <li>If you see <strong>Share</strong> in the list, tap it.</li>
+          <li>Scroll down and tap <strong>Add Bookmark</strong>. Then tap <strong>Save</strong>.</li>
+        </ol>
+      ) : (
+        <ol style={list}>
+          <li>Tap the <strong>three dots (⋮)</strong> at the top right of the screen, beside the web address.</li>
+          <li>Tap the <strong>star (☆)</strong> at the top of the list that opens.</li>
+        </ol>
+      )}
+      <p style={para}>
+        {ios
+          ? <>Next time, open <strong>Safari</strong> and tap the web address box: the Hub is in the list under <strong>Favorites</strong>. You can also type <strong>{ORG.publicUrlDisplay}</strong> there.</>
+          : <>Next time, open <strong>Chrome</strong>, tap the <strong>three dots (⋮)</strong>, then <strong>Bookmarks</strong>, then the Hub. You can also type <strong>{ORG.publicUrlDisplay}</strong> in the address box.</>}
+        {ios && ' If you have not opened it for a week or so, Safari may ask you to sign in again.'}
+      </p>
+
+      <h3 style={head}>Optional: an icon on your Home Screen</h3>
+      <p style={para}>
+        {ios
+          ? 'This puts a Hub icon beside your other apps. It keeps you signed in and keeps the parts you save on this phone. It is also the only way an iPhone can buzz you when a call changes on the day (iOS 16.4 or later). Without it, the Hub still shows every change and message whenever you open it.'
+          : 'This puts a Hub icon beside your other apps, and opens the Hub full screen. It is not needed for alerts: on Android they work in Chrome too.'}
+      </p>
+      {ios ? (
+        <ol style={list}>
+          <li>Do steps 1 to 3 above again: the small button beside the web address, then <strong>Share</strong>.</li>
+          <li>Scroll down and tap <strong>Add to Home Screen</strong>. Not in the list? At the very bottom, tap <strong>View More</strong> or <strong>Edit Actions</strong> to find it.</li>
+          <li>Leave <strong>Open as Web App</strong> switched on, if you see it. Tap <strong>Add</strong>.</li>
+          <li>Go to your Home Screen, tap the new Hub icon, and sign in once more.</li>
         </ol>
       ) : prompt ? (
         <button className="dir-tool-btn" onClick={() => { void prompt.prompt(); void prompt.userChoice.finally(consumeInstallPrompt); }}>
-          Install the Hub
+          Put the Hub on my Home Screen
         </button>
       ) : (
-        <ol style={{ fontSize: 'var(--m-15)', lineHeight: 1.6, margin: 0, paddingLeft: 20 }}>
-          <li>Open this page in <strong>Chrome</strong>.</li>
-          <li>Tap the <strong>menu</strong> (three dots <span aria-hidden="true">⋮</span>, top right).</li>
-          <li>Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+        <ol style={list}>
+          <li>Tap the <strong>three dots (⋮)</strong> at the top right of the screen.</li>
+          <li>Tap <strong>Install and create shortcut</strong> (on some phones it says <strong>Add to Home screen</strong> or <strong>Install app</strong>).</li>
+          <li>Tap <strong>Install</strong>.</li>
         </ol>
       )}
       {/* The rest of the one-time set-up (reader plan, Phase 6): said here, when the device is being set up, and
           again on the concert-day card. A web app cannot read or set any of the three. */}
-      <p style={{ fontSize: 'var(--m-15)', lineHeight: 1.45, margin: '10px 0 0' }}>
+      <p style={{ ...para, margin: '10px 0 0' }}>
         Before your first concert on this device, once: learn where <strong>Do Not Disturb</strong> is, set <strong>Auto-Lock</strong> to Never for the concert, and have the battery above half. The Hub cannot check these for you. It reminds you on the day.
       </p>
     </section>

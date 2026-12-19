@@ -375,7 +375,7 @@ export function playerForms<F extends Pick<SignupForm, 'audienceMode' | 'publish
    its component. */
 const DISMISSED_KEY = 'hub.installCoach.dismissed';
 
-/** The player hid the steps on this device (cleared by "Put the Hub on your Home Screen"). */
+/** The player hid the steps on this device (cleared by "Using the Hub on your phone"). */
 export function coachDismissed(): boolean {
   try { return localStorage.getItem(DISMISSED_KEY) === '1'; } catch { return false; }
 }
