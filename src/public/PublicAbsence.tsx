@@ -223,7 +223,7 @@ export function PublicAbsence() {
           {t('abs.policy')}
         </p>
         <label className="pub-parent-toggle">
-          <input type="checkbox" checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />
+          <input type="checkbox" className="tick" checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />
           {t('abs.ack')}
         </label>
       </div>

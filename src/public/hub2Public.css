@@ -81,7 +81,6 @@
   :root[data-hub2="on"] .pub-cal-cell.selected .pub-cal-day,
   :root[data-hub2="on"] .pub-signup-yesno-btn.active,
   :root[data-hub2="on"] .pub-signup-slot.active,
-  :root[data-hub2="on"] .pub-fm-opt.checked .pub-fm-box,
   :root[data-hub2="on"] .pub-sg-tab.active,
   :root[data-hub2="on"] .pub-pdf-tool.active {
     background-color: var(--hub2-plum); border-color: var(--hub2-plum); color: white;

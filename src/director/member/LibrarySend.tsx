@@ -100,7 +100,7 @@ export function SendForm({ file, muted }: { file: LibraryFile; muted: CSSPropert
     <form className="dir-library-send" onSubmit={e => { void send(e); }}>
       <label htmlFor={id} style={muted}>Their Hub email. They choose whether to take it; nothing is sent to anyone outside the roster.</label>
       <input id={id} className="dir-input" type="email" autoComplete="off" autoCapitalize="none" required maxLength={320} value={email} onChange={e => setEmail(e.target.value)} />
-      <label className="dir-library-tick"><input type="checkbox" checked={marks} onChange={e => setMarks(e.target.checked)} /> Send my marks too</label>
+      <label className="dir-library-tick"><input type="checkbox" className="tick" checked={marks} onChange={e => setMarks(e.target.checked)} /> Send my marks too</label>
       <div className="dir-library-actions">
         <button type="submit" className="dir-tool-btn" disabled={busy}><Send size={16} aria-hidden /> {busy ? 'Sending…' : 'Send'}</button>
       </div>

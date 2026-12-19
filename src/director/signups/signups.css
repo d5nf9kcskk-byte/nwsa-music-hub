@@ -499,7 +499,7 @@
   border: 1px solid var(--dir-border); border-radius: var(--dir-radius-sm);
   font-size: 14px; font-weight: 700; color: var(--dir-text); cursor: pointer;
 }
-.dir-trip-arrived input { width: 22px; height: 22px; margin: 0; accent-color: var(--dir-primary); }
+.dir-trip-arrived input { width: 22px; height: 22px; margin: 0; } /* a .tick box, a little larger for a quick tap at the bus */
 .dir-trip-arrived.on { border-color: var(--dir-primary); }
 /* Going home with a parent (#trip-pickups): said in words and an icon, never
    by colour alone; the list at the top is what the chaperone counts the bus by. */

@@ -139,7 +139,7 @@ export function PublicLookup() {
 
       <label className="pub-parent-toggle">
         <input
-          type="checkbox"
+          type="checkbox" className="tick"
           checked={identity.parentMode}
           onChange={e => { setParentMode(e.target.checked); setTick(n => n + 1); }}
         />

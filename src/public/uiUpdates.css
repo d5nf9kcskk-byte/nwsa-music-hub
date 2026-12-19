@@ -232,11 +232,6 @@
 }
 .pub-fm-opt:hover { background: var(--pub-accent-soft); }
 .pub-fm-opt.checked { color: var(--pub-accent); }
-.pub-fm-box {
-  display: inline-flex; align-items: center; justify-content: center; flex: none;
-  width: 18px; height: 18px; border: 1.5px solid var(--pub-border); border-radius: 5px; color: #fff;
-}
-.pub-fm-opt.checked .pub-fm-box { background: var(--pub-accent); border-color: var(--pub-accent); }
 .pub-fm-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .pub-fm-opt-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -546,7 +541,6 @@ button.pub-back { border: none; background: none; padding: 0; cursor: pointer; f
   display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 8px;
   font-size: 13px; color: var(--pub-muted); font-weight: 600; cursor: pointer;
 }
-.pub-parent-toggle input { width: 17px; height: 17px; accent-color: var(--pub-purple); flex-shrink: 0; }
 .pub-saved-clear {
   display: block; width: 100%; margin-top: 8px; padding: 8px;
   border: 0; background: none; cursor: pointer; text-align: left;
@@ -719,7 +713,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--pub-purple); ou
   .pub-checkin-strip,
   .pub-chip.active,
   .pub-contact-send,
-  .pub-fm-opt.checked .pub-fm-box,
   .pub-nownext-tag,
   .pub-pdf-btn.primary,
   .pub-pdf-tool.active,

@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef } from 'react';
-import { Search, Plus, Check, ChevronUp, ChevronDown, X, ListMusic, GripVertical } from 'lucide-react';
+import { Search, Plus, ChevronUp, ChevronDown, X, ListMusic, GripVertical } from 'lucide-react';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { pieceEnsembleIds, programTimeLine } from '../utils';
 import { MovementOrder, OrderNumber } from './MovementOrder';
@@ -292,9 +292,9 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
                     <div className="dir-piece-mvt-hint">
                       Which movements? Uncheck All movements to clear, then pick the ones you&apos;re doing.
                     </div>
-                    <label className="dir-piece-mvt-all">
+                    <label className="dir-piece-mvt-all tick-row">
                       <input
-                        type="checkbox"
+                        type="checkbox" className="tick"
                         checked={isAll}
                         onChange={() => toggleAllMovements(p.id, movements.length, isAll)}
                       />
@@ -308,9 +308,9 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
                     {movements.map((m, mi) => {
                       const checked = playing.includes(mi);
                       return (
-                        <label key={mi} className="dir-piece-mvt-row">
+                        <label key={mi} className="dir-piece-mvt-row tick-row">
                           <input
-                            type="checkbox"
+                            type="checkbox" className="tick"
                             checked={checked}
                             onChange={() => toggleMovement(p.id, mi, movements.length)}
                           />
@@ -415,11 +415,13 @@ export function PiecePicker({ ensembleIds, ensembles, value, onChange, movementS
             return (
               <button
                 key={p.id}
-                className={`dir-piece-row${sel ? ' selected' : ''}`}
+                className={`dir-piece-row tick-row${sel ? ' selected' : ''}`}
                 onClick={() => toggle(p.id)}
                 type="button"
+                role="checkbox"
+                aria-checked={sel}
               >
-                <span className="dir-piece-check">{sel && <Check size={11} />}</span>
+                <span className={`tick${sel ? ' on' : ''}`} aria-hidden />
                 <span className="dir-piece-info">
                   <span className="dir-piece-title">{p.title}</span>
                   {p.composer && <span className="dir-piece-composer">{p.composer}</span>}

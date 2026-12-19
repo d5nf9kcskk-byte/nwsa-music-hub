@@ -186,7 +186,7 @@ export function SignupRosterIntake({
           <div className="dir-signup-intake-groups" role="group" aria-label="Groups these students join">
             {groups.map(e => (
               <label key={e.id} className={`dir-signup-intake-chip${picked.includes(e.id) ? ' on' : ''}`}>
-                <input type="checkbox" checked={picked.includes(e.id)} onChange={() => toggle(e.id)} />
+                <input type="checkbox" className="tick" checked={picked.includes(e.id)} onChange={() => toggle(e.id)} />
                 <span className="dot" style={{ background: ensembleColor(e) }} aria-hidden />
                 {e.name}
               </label>

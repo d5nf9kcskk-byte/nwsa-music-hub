@@ -663,7 +663,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
                   <textarea className="dir-input" rows={3} value={annBody} onChange={e => setAnnBody(e.target.value)} placeholder="Anything they should know (optional)" />
                 </div>
                 <label className="dir-check-row">
-                  <input type="checkbox" checked={annPinned} onChange={e => setAnnPinned(e.target.checked)} />
+                  <input type="checkbox" className="tick" checked={annPinned} onChange={e => setAnnPinned(e.target.checked)} />
                   Pin to the top of their page
                 </label>
                 <div className="dir-field-hint">

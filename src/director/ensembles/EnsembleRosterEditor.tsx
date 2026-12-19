@@ -87,11 +87,10 @@ export function EnsembleRosterEditor({ ensembleId, ensembleName, onNavigate, onC
               return (
                 <label key={s.id} className="dir-ens-row" style={{ cursor: 'pointer' }}>
                   <input
-                    type="checkbox"
+                    type="checkbox" className="tick"
                     checked={checked}
                     disabled={busyId === s.id}
                     onChange={() => toggle(s.id)}
-                    style={{ width: 18, height: 18, flexShrink: 0 }}
                   />
                   <div className="dir-ens-info">
                     <div className="dir-ens-name">{lastFirst(s.name)}</div>

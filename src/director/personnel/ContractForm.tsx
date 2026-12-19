@@ -327,8 +327,8 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
               <label className="dir-label">Calls <span className="dir-label-hint">tick the ones this contract covers{contract?.ensembleIds?.length ? '; none = every call in its dates' : ''}</span></label>
               <div className="pers-services" role="group" aria-label="Calls this contract covers">
                 {services.map(e => (
-                  <label key={e.id} className="pers-service">
-                    <input type="checkbox" checked={form.eventIds.includes(e.id)} onChange={() => toggleService(e.id)} />
+                  <label key={e.id} className="pers-service tick-row">
+                    <input type="checkbox" className="tick" checked={form.eventIds.includes(e.id)} onChange={() => toggleService(e.id)} />
                     <span>
                       {formatDate(e.date, { weekday: 'short', month: 'short', day: 'numeric' })}
                       {' · '}{formatTimeRange(e.startTime, e.endTime) || e.type}{e.title ? ` · ${e.title}` : ''}
@@ -336,8 +336,8 @@ export function ContractForm({ person, contract, templates, onSave, onClose }: P
                   </label>
                 ))}
                 {deleted.map(id => (
-                  <label key={id} className="pers-service">
-                    <input type="checkbox" checked onChange={() => toggleService(id)} />
+                  <label key={id} className="pers-service tick-row">
+                    <input type="checkbox" className="tick" checked onChange={() => toggleService(id)} />
                     <span>(deleted event)</span>
                   </label>
                 ))}

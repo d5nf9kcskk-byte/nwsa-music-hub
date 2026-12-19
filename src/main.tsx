@@ -7,6 +7,9 @@ import './public/look.css';
 import './shared/seasons.css';
 import './shared/hub2.css';
 import './public/hub2Public.css';
+// Every checkbox's box and every tick list's rows (#tick-lists). Before any
+// screen's own stylesheet, so a screen can still size its box.
+import './shared/tick.css';
 // Last of the look's stylesheets: the glass re-points --pub-surface and the
 // radii that hub2.css set a few lines up, so it has to win on order (#glass).
 import './shared/hub2Glass.css';

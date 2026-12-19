@@ -145,7 +145,7 @@ export default function MemberSignIn({ onGoogle, googleError }: { onGoogle: () =
   // A 44px row, so the box is easy to hit with a thumb.
   const showRow = (
     <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, fontSize: 'var(--m-15)', cursor: 'pointer' }}>
-      <input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} style={{ width: 20, height: 20, margin: 0 }} />
+      <input type="checkbox" className="tick" checked={show} onChange={e => setShow(e.target.checked)} style={{ width: 20, height: 20, margin: 0 }} />
       Show password
     </label>
   );

@@ -217,7 +217,7 @@ export function PushAlertsPanel({ onClose }: { onClose: () => void }) {
                       return (
                         <label key={g.id} className={`dir-checkbox-tag${on ? ' checked' : ''}`}>
                           <input
-                            type="checkbox"
+                            type="checkbox" className="tick"
                             checked={on}
                             onChange={() => setPicked(p => on ? p.filter(x => x !== g.id) : [...p, g.id])}
                           />

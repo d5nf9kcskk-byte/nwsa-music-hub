@@ -404,7 +404,7 @@ function GroupSelect({ ids, selected, onChange, label }: {
   return (
     <input
       type="checkbox"
-      className="dir-roster-check"
+      className="tick"
       checked={on}
       ref={el => { if (el) el.indeterminate = some; }}
       onChange={e => onChange(e.target.checked)}
@@ -421,7 +421,7 @@ function StudentRow({ student, absences, checked, onToggle, onEdit }: {
     <div className="dir-roster-card" onClick={onEdit}>
       <input
         type="checkbox"
-        className="dir-roster-check"
+        className="tick"
         checked={checked}
         onChange={onToggle}
         onClick={e => e.stopPropagation()}

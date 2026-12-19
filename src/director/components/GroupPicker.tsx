@@ -92,9 +92,9 @@ export function GroupPicker({
             <div key={b.label} className="dir-group-picker-bucket">
               <div className="dir-group-picker-bucket-label">{b.label}</div>
               {b.groups.map(e => (
-                <label key={e.id} className="dir-group-picker-row">
+                <label key={e.id} className="dir-group-picker-row tick-row">
                   <input
-                    type="checkbox"
+                    type="checkbox" className="tick"
                     checked={value.includes(e.id)}
                     onChange={() => toggle(e.id)}
                   />

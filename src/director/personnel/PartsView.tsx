@@ -202,16 +202,16 @@ function PartSheet({ title, row, people, nameOf, chairsOf, onClose, onSave }: {
           <ul className="pm-rows pm-parts-sheet">
             {row.offConcert.map(id => (
               <li key={id} className="pm-row">
-                <label className="pm-row-btn">
-                  <input type="checkbox" checked={ticked.has(id)} onChange={() => toggle(id)} />
+                <label className="pm-row-btn tick-row">
+                  <input type="checkbox" className="tick" checked={ticked.has(id)} onChange={() => toggle(id)} />
                   <span className="pm-name">{displayName(nameOf(id))} <small>· not on this concert</small></span>
                 </label>
               </li>
             ))}
             {shown.map(p => (
               <li key={p.id} className="pm-row">
-                <label className="pm-row-btn">
-                  <input type="checkbox" checked={ticked.has(p.id)} onChange={() => toggle(p.id)} />
+                <label className="pm-row-btn tick-row">
+                  <input type="checkbox" className="tick" checked={ticked.has(p.id)} onChange={() => toggle(p.id)} />
                   <span className="pm-name">{displayName(p.name)} <small>· {sheetSeat(p)}{usual.has(p.id) ? ', usually' : ''}{chairsOf.get(p.id)?.length ? ` · plays ${chairsOf.get(p.id)!.join(', ')}` : ''}</small></span>
                 </label>
               </li>

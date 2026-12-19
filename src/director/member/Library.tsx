@@ -361,8 +361,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
                     <legend>Print a section’s marked parts</legend>
                     <p style={muted}>Tick the parts. The Hub makes one PDF of them with the marks sent on their Orchestra and Section layers, for paper players and subs. Nobody’s own marks are in it.</p>
                     {p.parts.map(x => (
-                      <label key={x.path}>
-                        <input type="checkbox" checked={batch.paths.includes(x.path)}
+                      <label key={x.path} className="tick-row">
+                        <input type="checkbox" className="tick" checked={batch.paths.includes(x.path)}
                           onChange={e => setBatch({ id: p.id, paths: e.target.checked ? [...batch.paths, x.path] : batch.paths.filter(q => q !== x.path) })} /> {x.label}
                       </label>
                     ))}
@@ -419,7 +419,7 @@ function Details({ file, muted, kept, onSave, onCancel, onForget, onDelete }: {
       <label htmlFor={`${id}-g`} style={muted}>Tags, with commas between (up to {MAX_TAGS})</label>
       <input id={`${id}-g`} className="dir-input" disabled={LOCKED} value={tags} maxLength={(MAX_TAG + 2) * MAX_TAGS} placeholder="solo, wedding, etudes" onChange={e => setTags(e.target.value)} />
       {/* The tick only says a piece is never sent, and the standalone reader sends nothing. */}
-      {__ORG_STANDALONE__ ? null : <label className="dir-library-tick"><input type="checkbox" disabled={LOCKED} checked={hire} onChange={e => setHire(e.target.checked)} /> Hire or rental music. It is never sent to anyone.</label>}
+      {__ORG_STANDALONE__ ? null : <label className="dir-library-tick"><input type="checkbox" className="tick" disabled={LOCKED} checked={hire} onChange={e => setHire(e.target.checked)} /> Hire or rental music. It is never sent to anyone.</label>}
       {bad && <p role="alert" className="dir-member-error">Give the piece a title.</p>}
       <div className="dir-library-actions">
         {!LOCKED && <button type="submit" className="dir-tool-btn">Save</button>}

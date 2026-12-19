@@ -1343,24 +1343,15 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   color: var(--dir-text-muted);
 }
 
+/* A tick-list row (#tick-lists, src/shared/tick.css). */
 .dir-group-picker-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   padding: 9px 13px;
   font-size: 15px;
   color: var(--dir-text);
-  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 
 .dir-group-picker-row:active { background: var(--dir-surface-2); }
-
-.dir-group-picker-row input {
-  width: 18px; height: 18px;
-  accent-color: var(--dir-primary);
-  flex-shrink: 0;
-}
 
 .dir-group-picker-row input:checked + .dir-group-picker-name { font-weight: 700; }
 
@@ -1397,7 +1388,6 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   border-color: var(--dir-blue);
   background: var(--dir-surface-2);
 }
-.dir-checkbox-row input { margin-top: 3px; flex-shrink: 0; }
 
 /* "Combined" marker wherever an event is listed. Reads as a property of the
    event, not a status — muted, not alarming. */
@@ -1430,7 +1420,19 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
   -webkit-tap-highlight-color: transparent;
 }
 
-.dir-checkbox-tag input { display: none; }
+/* The chip is the box. Its input lies unseen over the whole chip, so a tap,
+   the keyboard and a screen reader all still reach it (#tick-lists). */
+.dir-checkbox-tag { position: relative; }
+.dir-checkbox-tag input {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  margin: 0; opacity: 0; cursor: pointer;
+}
+.dir-checkbox-tag input:disabled { opacity: 0; } /* over .tick:disabled */
+.dir-checkbox-tag:has(input:focus-visible) { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
+/* High contrast flattens the chip's fill, so a ticked chip also wears a ring. */
+@media (forced-colors: active) {
+  .dir-checkbox-tag.checked { outline: 2px solid CanvasText; outline-offset: 1px; }
+}
 
 .dir-checkbox-tag.checked {
   background: var(--dir-primary);
@@ -2030,23 +2032,14 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 
 .dir-piece-list { max-height: 200px; overflow-y: auto; }
 
+/* A tick-list row (#tick-lists): the box and the line between rows are
+   tick.css's, so this sets only what a piece row adds. */
 .dir-piece-row {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  padding: 9px 10px; background: none; border: none; border-bottom: 1px solid var(--dir-border);
-  cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent;
-  transition: background 0.1s;
+  width: 100%; padding: 9px 10px; background: none; border: none;
+  color: var(--dir-text); text-align: left;
+  -webkit-tap-highlight-color: transparent; transition: background 0.1s;
 }
-.dir-piece-row:last-child { border-bottom: none; }
 .dir-piece-row:active, .dir-piece-row.selected { background: var(--dir-piece-tint); }
-
-.dir-piece-check {
-  width: 18px; height: 18px; border: 1.5px solid var(--dir-border); border-radius: 5px;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  background: var(--dir-surface);
-}
-.dir-piece-row.selected .dir-piece-check {
-  background: var(--dir-blue); border-color: var(--dir-blue); color: #fff;
-}
 
 .dir-piece-info { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 /* Titles wrap instead of truncating (#program-order): on a narrow drawer an
@@ -2091,12 +2084,7 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
    with its box, divided like the card's piece list, instead of a stack of
    bordered buttons. The whole line is the label, so it is the tap target. */
 .dir-programmed-list { list-style: none; margin: 0; padding: 0; }
-.dir-programmed-list li + li { border-top: 1px solid var(--dir-border); }
-.dir-programmed-row {
-  display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 2px;
-  font-size: 14px; line-height: 1.35; cursor: pointer;
-}
-.dir-programmed-row input { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--dir-blue); }
+.dir-programmed-row { padding: 6px 2px; font-size: 14px; line-height: 1.35; }
 .dir-programmed-title { font-weight: 600; color: var(--dir-text); }
 .dir-programmed-when { color: var(--dir-text-muted); }
 
@@ -2196,15 +2184,9 @@ button.dir-roster-group-link:hover .dir-group-open-hint { opacity: 1; }
 
 .dir-piece-mvt-all,
 .dir-piece-mvt-row {
-  display: flex; align-items: center; gap: 8px;
-  padding: 4px 0; font-size: 13px; color: var(--dir-text); cursor: pointer;
+  padding: 4px 0; font-size: 13px; color: var(--dir-text);
 }
-.dir-piece-mvt-all {
-  font-weight: 700; border-bottom: 1px solid var(--dir-piece-line);
-  margin-bottom: 3px; padding-bottom: 6px;
-}
-.dir-piece-mvt-all input,
-.dir-piece-mvt-row input { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--dir-blue); }
+.dir-piece-mvt-all { font-weight: 700; }
 .dir-piece-mvt-name { flex: 1; min-width: 0; }
 .dir-piece-mvt-dur { font-size: 11px; color: var(--dir-text-muted); flex-shrink: 0; }
 .dir-piece-mvt-order { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--dir-piece-line); }
@@ -2714,14 +2696,6 @@ a.dir-menu-item {
    while it is IN the viewport; it does not bring it in. The spacer below
    buys back the height the fixed bar covers, so the last roster rows stay
    reachable. */
-.dir-roster-check {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  accent-color: var(--dir-blue);
-  cursor: pointer;
-}
-
 .dir-roster-mailbar {
   position: fixed;
   left: 12px;

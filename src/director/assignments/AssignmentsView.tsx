@@ -308,7 +308,7 @@ function AssignmentForm({ assignment, ensembles, students, onSave, onDelete, onC
 
           <div className="dir-field">
             <label className="dir-checkbox-tag" style={{ display: 'inline-flex', cursor: 'pointer', alignItems: 'center', gap: 6 }}>
-              <input type="checkbox" checked={acceptsVideo} onChange={e => setAcceptsVideo(e.target.checked)} />
+              <input type="checkbox" className="tick" checked={acceptsVideo} onChange={e => setAcceptsVideo(e.target.checked)} />
               <Video size={14} /> Accept video submissions in-app
             </label>
             <div className="dir-field-hint">Students can record or upload a video directly on the assignment page. Videos are stored in Firebase Storage and synced to Google Drive.</div>

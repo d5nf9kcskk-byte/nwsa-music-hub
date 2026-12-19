@@ -224,9 +224,9 @@ export function QuizPanel({ assignment, state, quizKey: key, keyLoading }: Panel
             <div key={section.id} className="dir-quiz-picker-sec">
               <div className="dir-quiz-picker-head">{section.title}</div>
               {section.questions.map(q => (
-                <label key={q.id} className={`dir-quiz-pick ${picked.has(q.id) ? 'on' : ''}`}>
+                <label key={q.id} className={`dir-quiz-pick tick-row ${picked.has(q.id) ? 'on' : ''}`}>
                   <input
-                    type="checkbox"
+                    type="checkbox" className="tick"
                     checked={picked.has(q.id)}
                     disabled={busy}
                     onChange={() => { void toggleQuestion(q.id); }}

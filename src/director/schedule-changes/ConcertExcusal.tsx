@@ -86,7 +86,7 @@ export function ConcertExcusalForm({ student, students, events, eventsById, ense
       ) : concerts.map(({ event }) => (
         <label key={event.id} className="dir-checkbox-row">
           <input
-            type="checkbox"
+            type="checkbox" className="tick"
             checked={picked.includes(event.id)}
             onChange={e => setPicked(p => e.target.checked ? [...p, event.id] : p.filter(id => id !== event.id))}
           />
