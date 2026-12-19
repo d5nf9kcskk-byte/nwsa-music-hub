@@ -2044,7 +2044,12 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   (`src/reader/ReaderSignIn.tsx`: Google, or an email link; never AuthGate or
   MemberSignIn): only a proven address has a library, its owner is the
   account id, and a change of account deletes what the device kept
-  (`readerAccount.ts`, pinned by its self-check). Its
+  (`readerAccount.ts`, pinned by its self-check). Its project's rules are its
+  own files (`firestore.reader.rules`, `storage.reader.rules`,
+  `firebase.reader.json`, which deploys only to `$READER_PROJECT`): every
+  permission starts with `me(owner)` (that account, a proven address) or is
+  false; proven by `scripts/reader-rules.emulator-check.mjs` in rules-checks,
+  pinned as text by `src/reader/readerRules.selfcheck.ts`. Its
   address, support email and Firebase project are placeholders until Grant
   provisions them. Pinned in `src/reader/readerBuild.selfcheck.ts` and, on the
   built site, `scripts/csp.selfcheck.mjs` (the `reader-build` job in

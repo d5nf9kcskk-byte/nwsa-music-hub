@@ -1,0 +1,110 @@
+rules_version = '2';
+
+// The standalone reader's own Firebase project (docs/fair-copy/reader-standalone.md).
+// Its own file: nothing in firestore.rules, firestore.aiso.rules or
+// scripts/gate-rules.mjs is read or changed for it. Deployed only with
+// firebase.reader.json, to the reader's project.
+//
+// One person, one account, one library. An account reaches its own marks,
+// settings, lists and setlists, at paths named by its own account id, and
+// nothing else. No other collection has a rule, so everything else is
+// refused. The library's files and their records are made, replaced and
+// deleted only by the reader's server function (pull request 5,
+// functions/src/readerIndex.ts), which counts the quota; no client writes one.
+//
+// These rules lean on the sign-in guard in that same function file: Firebase
+// email links need the Email/Password setting on, which also lets anyone make
+// a password account for someone else's address, and an email link later
+// opens that same account with its password kept. Both sign-ins say
+// "password" to a rule, so a rule cannot refuse it; the blocking functions
+// refuse every sign-in but Google and an email link. Never deploy these rules
+// to a project without them.
+//
+// The shapes below are an orchestra's reader's own (firestore.aiso.rules,
+// markOwner and the library block), so the same reader code writes both.
+// Proved in scripts/reader-rules.emulator-check.mjs.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // The account itself, with a proven address: Google proves it for its
+    // accounts, and a sign-in link proves it by arriving. An account whose
+    // address is not proven can read and write nothing (the reader's screen
+    // asks the same, mayHaveLibrary in src/reader/readerAccount.ts).
+    function me(owner) {
+      return request.auth != null
+        && request.auth.uid == owner
+        && request.auth.token.email_verified == true;
+    }
+
+    function markPageOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['sha256', 'strokes', 'path', 'part'])
+        && d.sha256 is string && d.sha256.size() <= 64
+        && d.strokes is map && d.strokes.size() <= 1500
+        && (!('path' in d) || (d.path is string && d.path.size() <= 500))
+        && (!('part' in d) || (d.part is string && d.part.size() <= 200));
+    }
+
+    // A person's marks on a piece, a page at a time. Erasing is a tombstone
+    // on the stroke, so no client deletes a page (account deletion is the
+    // server's).
+    match /markings/{owner}/parts/{part}/pages/{page} {
+      allow read: if me(owner);
+      allow create, update: if me(owner)
+        && part.matches('^[0-9a-f]{40}$')
+        && page.matches('^[1-9][0-9]{0,3}b?$')
+        && markPageOk();
+      allow delete: if false;
+    }
+    // The person's settings for one piece (trim, zoom, bookmarks).
+    match /markings/{owner}/parts/{part} {
+      allow read: if me(owner);
+      allow create, update: if me(owner)
+        && part.matches('^[0-9a-f]{40}$')
+        && request.resource.data.keys().hasOnly(['path', 'prefs'])
+        && request.resource.data.prefs is map && request.resource.data.prefs.size() <= 20
+        && (!('path' in request.resource.data)
+          || (request.resource.data.path is string && request.resource.data.path.size() <= 500));
+      allow delete: if false;
+    }
+
+    // The library: the summary (bytes used, the quota) and each file's
+    // record are the server's; the owner reads them and may rename a ready
+    // file or change its composer and tags. Setlists are the owner's own:
+    // fifty at most (the id is one of fifty slots), their items JSON text of
+    // a held size. Offers (pieces sent by others) are never written in this
+    // project: the reader sends nothing. The library listens to the list
+    // anyway, so the owner may read it, and it is always empty.
+    match /library/{owner} {
+      allow read: if me(owner);
+      allow write: if false;
+      match /files/{file} {
+        allow read: if me(owner);
+        allow update: if me(owner)
+          && resource.data.state == 'ready'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'composer', 'tags', 'hire'])
+          && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
+          && request.resource.data.composer is string && request.resource.data.composer.size() <= 120
+          && request.resource.data.tags is list && request.resource.data.tags.size() <= 10
+          // (A tag that is not a word passes here, as on an orchestra's rules: the app's cleanMeta drops it.)
+          && request.resource.data.tags.join('').size() <= 300
+          && request.resource.data.hire is bool;
+        allow create, delete: if false;
+      }
+      match /setlists/{id} {
+        allow read: if me(owner);
+        allow delete: if me(owner);
+        allow create, update: if me(owner)
+          && id.matches('^[0-4][0-9]$')
+          && request.resource.data.keys().hasOnly(['name', 'items', 'at'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+          && request.resource.data.items is string && request.resource.data.items.size() <= 100000
+          && request.resource.data.at is number;
+      }
+      match /offers/{id} {
+        allow read: if me(owner);
+        allow write: if false;
+      }
+    }
+  }
+}

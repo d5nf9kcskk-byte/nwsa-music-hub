@@ -1,0 +1,15 @@
+{
+  "firestore": {
+    "rules": "firestore.reader.rules",
+    "indexes": "firestore.reader.indexes.json",
+    "predeploy": [
+      "test -n \"$READER_PROJECT\" && test \"$GCLOUD_PROJECT\" = \"$READER_PROJECT\""
+    ]
+  },
+  "storage": {
+    "rules": "storage.reader.rules",
+    "predeploy": [
+      "test -n \"$READER_PROJECT\" && test \"$GCLOUD_PROJECT\" = \"$READER_PROJECT\""
+    ]
+  }
+}
