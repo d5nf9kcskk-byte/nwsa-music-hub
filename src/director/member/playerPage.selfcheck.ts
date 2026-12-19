@@ -643,7 +643,7 @@ check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>
 check(/async function savePart\(f: File\) \{ const did = await sharePart\(f\); if \(!did && !isTouch\(\)\) downloadPart\(f\); return did; \}/.test(reader)
   && (reader.match(/downloadPart\(/g) ?? []).length === 2
   && /const canSave = \(\) => !isTouch\(\) \|\| !!navigator\.canShare\?\.\(\{ files: \[new File\(/.test(reader)
-  && /\{saves && <Opt Icon=\{Download\} word="Save"[^\n]*onClick=\{\(\) => \{ setSheet\(null\); void hand\(savePart\); \}\} \/>\}/.test(reader),
+  && /\{saves && <Opt Icon=\{Download\} word="Save"[^\n]*onClick=\{\(\) => \{ closeSheet\(\); void hand\(savePart\); \}\} \/>\}/.test(reader),
   'a touch screen never downloads a part; with no share sheet it shows no Save at all');
 // pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
 check(/\} finally \{ p\.cleanup\(\); q2\?\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
@@ -976,12 +976,16 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : !draw && \(picked !== 'bookmarks' \|\| !!onPart\)\) \? picked : null;/.test(reader),
     'a panel counts as open only while it can show (Color while marking, the groups while reading), so a panel left picked but unseen never takes a tap');
   check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
-    && /word: string; tip: string;/.test(reader) && /disabled=\{off\} title=\{tip\} onClick=\{onClick\}/.test(reader),
-    'every choice in a panel is an icon and a word or two, says what it does in its tooltip, and a switch that is on is ringed and ticked');
+    && /word: string; tip: string;/.test(reader) && /disabled=\{off\} aria-label=\{tip\} title=\{tip\} onClick=\{onClick\}/.test(reader)
+    && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.toLowerCase().includes(w.toLowerCase()))
+    && /const closeSheet = \(\) => \{ setSheet\(null\); toolsBtn\.current\?\.focus\(\{ preventScroll: true \}\); \};/.test(reader),
+    'every choice in a panel is an icon and a word or two, named and tooltipped with what it does (its word in it), a switch that is on is ringed and ticked, and a choice that shuts its panel gives the focus back to the button that opened it');
   check(/word="Half page"/.test(turns) && !/Metronome/.test(turns) && /word="Metronome"/.test(practice) && !/Half page/.test(practice),
     'half-page turns are under Turns and the metronome under Practice, never side by side');
-  check(/onPointerDownCapture=\{e => \{ if \(sheet\) \{ e\.stopPropagation\(\); setSheet\(null\); \} \}\} onPointerDown=\{down\}/.test(reader),
-    'a tap on the page while a panel is open shuts the panel and does nothing else');
+  check(/onPointerDownCapture=\{e => \{ if \(sheet\) \{ setSheet\(null\); if \(e\.pointerType !== 'pen' && !auto\) e\.stopPropagation\(\); \} \}\} onPointerDown=\{down\}/.test(reader)
+    && /const end = \(e: ReactPointerEvent\) => \{\s*(\/\/[^\n]*\n\s*)*if \(e\.type === 'pointerup'\) lastUp\.current = e\.timeStamp;/.test(reader)
+    && /if \(picked && !sheet\) setSheet\(null\);/.test(reader),
+    'a tap on the page while a panel is open shuts the panel and does nothing else (a Pencil still writes, a tap still stops automatic turns), its lift keeps the side buttons from turning, and a panel hidden by its page or mode does not come back');
 }
 check(!/\.dir-part-reader-word \{ display: none; \}/.test(css) && /<Lock size=\{18\} aria-hidden \/> <span>Concert mode<\/span>/.test(reader)
   && /<Undo2 size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Undo<\/span>/.test(reader)
@@ -1033,7 +1037,7 @@ check(/const unsent = onPart \? unsentOn\(onPart\)\.length : 0;/.test(reader) &&
 // ── Bookmarks (#reader-bookmarks) ──
 check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);/.test(reader)
   && /if \(name !== undefined && had\.length >= MAX_BOOKMARKS\) \{ setInkNote\(/.test(reader)
-  && /if \(r\) at\.set\(`\$\{r\.path\}\|\$\{r\.page\}`, n\);/.test(reader) && /onClick=\{\(\) => \{ setSheet\(null\); turnTo\(b\.at\); \}\}/.test(reader),
+  && /if \(r\) at\.set\(`\$\{r\.path\}\|\$\{r\.page\}`, n\);/.test(reader) && /onClick=\{\(\) => \{ closeSheet\(\); turnTo\(b\.at\); \}\}/.test(reader),
   'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list says so and drops none');
 // ── Text and white-out (#reader-tools) ──
 check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\)/.test(reader)

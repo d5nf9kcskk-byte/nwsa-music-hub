@@ -297,7 +297,7 @@ function GroupBtn({ Icon, word, name, open, on, onOpen }: { Icon: typeof Pencil;
  *  A switch that is on is ringed and ticked, never colour alone. */
 function Opt({ Icon, icon, word, tip, on, off, here, onClick }: { Icon?: typeof Pencil; icon?: React.ReactNode; word: string; tip: string; on?: boolean; off?: boolean; here?: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-pressed={on} aria-current={here || undefined} disabled={off} title={tip} onClick={onClick}>
+    <button type="button" aria-pressed={on} aria-current={here || undefined} disabled={off} aria-label={tip} title={tip} onClick={onClick}>
       {icon ?? (Icon && <Icon size={22} aria-hidden />)}<span>{word}</span>{on && <Check className="dir-part-reader-on" size={14} aria-hidden />}
     </button>
   );
@@ -412,6 +412,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // `sheet` (below) is the panel actually on screen.
   const [picked, setSheet] = useState<Sheet | null>(null);
   const openSheet = (s: Sheet, el: HTMLButtonElement) => { toolsBtn.current = el; setTray(false); setChanges(null); setSheet(sheet === s ? null : s); };
+  /** A choice made in a panel shuts it, and the focus goes back to the button that opened it. */
+  const closeSheet = () => { setSheet(null); toolsBtn.current?.focus({ preventScroll: true }); };
   // Practice tools (#reader-longtail): the box that is open, and whether they have been loaded.
   const [toolBox, setToolBox] = useState<ReaderTool | null>(null);
   const [toolsUsed, setToolsUsed] = useState(false);
@@ -1376,6 +1378,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   /** A pointer lifts, is cancelled, or the page loses hold of it: only a lift taps or swipes. */
   const end = (e: ReactPointerEvent) => {
+    // Every lift on the page stamps the time, a touch the page took no part in too (one that shut a panel, stopped
+    // automatic turns, or was a palm), so the side buttons' click that follows it never turns (`press`).
+    if (e.type === 'pointerup') lastUp.current = e.timeStamp;
     const ink = gesture.current;
     if (ink?.kind === 'ink') {
       if (e.pointerId !== ink.id) return;
@@ -1392,7 +1397,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       return;
     }
     if (!pointers.current.delete(e.pointerId)) return;
-    if (e.type === 'pointerup') lastUp.current = e.timeStamp;
     const g = gesture.current;
     if (g?.kind === 'pinch') {
       // The pinch keeps the gesture until every finger is up: one left down neither moves nor taps.
@@ -1476,6 +1480,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The panel on screen: Color only while marking, the foot's groups only while reading, Bookmarks only on a part. A
    *  page arrow or a pedal that ends finger drawing leaves no panel picked but unseen, which would take the next tap. */
   const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : !draw && (picked !== 'bookmarks' || !!onPart)) ? picked : null;
+  // ...and a panel hidden that way is let go, so it does not come back by itself on the next part page or mode.
+  if (picked && !sheet) setSheet(null);
   const action: React.CSSProperties = { minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '0 12px', fontSize: 'var(--m-15)', fontWeight: 700 };
 
   const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
@@ -1553,10 +1559,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <div className="dir-part-reader-sheet" role="group" aria-label="File">
             <h3>Copy</h3>
             <div className="dir-part-reader-opts">
-              {saves && <Opt Icon={Download} word="Save" tip="Save to this device, Files or forScore" onClick={() => { setSheet(null); void hand(savePart); }} />}
-              <Opt Icon={printWord === 'Share' ? Share : Printer} word={printWord} tip={printWord === 'Share' ? 'Share this part, to print it or send it' : 'Print this part'} onClick={() => { setSheet(null); void hand(printOrShare); }} />
+              {saves && <Opt Icon={Download} word="Save" tip="Save to this device, Files or forScore" onClick={() => { closeSheet(); void hand(savePart); }} />}
+              <Opt Icon={printWord === 'Share' ? Share : Printer} word={printWord} tip={printWord === 'Share' ? 'Share this part, to print it or send it' : 'Print this part'} onClick={() => { closeSheet(); void hand(printOrShare); }} />
               {onPart && <Opt Icon={PenLine} word="With marks" on={!view.bare} onClick={() => savePrefs(onPart, { bare: !view.bare })}
-                tip="Save and Print hand over this part with your marks and the shared marks on it. Off: the part as posted." />}
+                tip="With marks: Save and Print hand over this part with your marks and the shared marks on it. Off: the part as posted." />}
             </div>
             {WRITES && onPart && <>
               <h3>History</h3>
@@ -1624,8 +1630,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </Suspense>
       )}
       {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch to zoom.{WRITES && marks ? ' Write with your Pencil, or tap Mark.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the bottom.</p>}
-      {/* A tap on the page while a panel is open shuts the panel, and does nothing else. */}
-      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { e.stopPropagation(); setSheet(null); } }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+      {/* A tap on the page while a panel is open shuts the panel, and does nothing else. A Pencil still writes (and shuts
+          it), and a tap while the pages turn by themselves still stops them. */}
+      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (e.pointerType !== 'pen' && !auto) e.stopPropagation(); } }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area">
           {failed ? (
             <div className="dir-part-reader-failed">
@@ -1690,7 +1697,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   {/* The highlighter's own colours (yellow, pink, blue), never the pen's (#hilite-colors). */}
                   {(Object.keys(INK) as Color[]).map(c => (
                     <Opt key={c} icon={<span className="dir-part-reader-swatch" style={{ background: swatchOf(inHand, c).fill }} />} word={swatchOf(inHand, c).name} tip={swatchOf(inHand, c).name}
-                      on={color === c && tool !== 'erase'} onClick={() => { pick(inHand, c); setSheet(null); }} />
+                      on={color === c && tool !== 'erase'} onClick={() => { pick(inHand, c); closeSheet(); }} />
                   ))}
                 </div>
               </>}
@@ -1700,7 +1707,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <div className="dir-part-reader-opts">
                   {SIZES.map(z => (
                     <Opt key={z} icon={<span className="dir-part-reader-size" style={{ width: 6 * z + 2, height: 6 * z + 2 }} />} word={SIZE_NAME[z]} tip={`${SIZE_NAME[z]} line`} on={size === z}
-                      onClick={() => { setSize(z); try { localStorage.setItem(SIZE_KEY, String(z)); } catch { /* private mode */ } setSheet(null); }} />
+                      onClick={() => { setSize(z); try { localStorage.setItem(SIZE_KEY, String(z)); } catch { /* private mode */ } closeSheet(); }} />
                   ))}
                 </div>
               </>}
@@ -1749,8 +1756,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <h3>Page</h3>
                 <div className="dir-part-reader-opts">
                   <Opt Icon={Crop} word="Trim" tip="Trim margins: cuts the white edges off, so the notes are larger" on={trim} onClick={() => savePrefs(onPart, { trim: !trim })} />
-                  {box.w > box.h && <Opt Icon={MoveHorizontal} word="Fit width" tip="Fits the page to the width of the screen; read down it" on={wide} onClick={() => savePrefs(onPart, { wide: !wide })} />}
-                  {box.w > box.h && pages > 1 && <Opt Icon={Columns2} word="Two pages" tip="This page and the next, side by side" on={view.two} onClick={() => savePrefs(onPart, { two: !view.two })} />}
+                  {box.w > box.h && <Opt Icon={MoveHorizontal} word="Fit width" tip="Fit width: fits the page to the width of the screen; read down it" on={wide} onClick={() => savePrefs(onPart, { wide: !wide })} />}
+                  {box.w > box.h && pages > 1 && <Opt Icon={Columns2} word="Two pages" tip="Two pages: this page and the next, side by side" on={view.two} onClick={() => savePrefs(onPart, { two: !view.two })} />}
                   <Opt Icon={Contrast} word="Contrast" tip="More contrast: darker ink, for a faint scan" on={view.boost} onClick={() => savePrefs(onPart, { boost: !view.boost })} />
                 </div>
               </>}
@@ -1770,7 +1777,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <div className="dir-part-reader-sheet" role="group" aria-label="Turns">
               <div className="dir-part-reader-opts">
                 {pages > 1 && <Opt Icon={Rows2} word="Half page" on={halfTurns} off={spread}
-                  tip={spread ? 'Half-page turns: off while two pages show' : 'Half-page turns: the top of the next page shows first, so you can turn early'}
+                  tip={spread ? 'Half page turns: off while two pages show' : 'Half page turns: the top of the next page shows first, so you can turn early'}
                   onClick={() => { keep(HALF_KEY, !halfTurns); setHalfTurns(!halfTurns); setHalf(false); }} />}
                 <Opt Icon={ChevronsRight} word="Automatic" tip={`${TOOL_NAME.auto}: the page turns by itself, at a pace you set`} on={auto} onClick={() => openTool('auto')} />
                 {marks && <Opt Icon={Users} word="Together" tip={`${TOOL_NAME.turns}: lead the page turns for others with this part, or follow someone who leads`} on={!!sync} onClick={() => openTool('turns')} />}
@@ -1780,11 +1787,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           {sheet === 'bookmarks' && onPart && (
             <div className="dir-part-reader-sheet" role="group" aria-label="Bookmarks">
               {WRITES && <div className="dir-part-reader-opts">
-                <Opt Icon={marked ? BookmarkMinus : BookmarkPlus} word={marked ? 'Remove' : 'Add'} tip={marked ? 'Remove this bookmark' : 'Bookmark this page: name it, to jump back to it later'} onClick={bookmarkHere} />
+                <Opt Icon={marked ? BookmarkMinus : BookmarkPlus} word={marked ? 'Remove' : 'Add'} tip={marked ? 'Remove this bookmark' : 'Add a bookmark: name this page, to jump back to it later'} onClick={bookmarkHere} />
               </div>}
               {bookmarks.length > 0 && <div className="dir-part-reader-list">
                 {bookmarks.map(b => (
-                  <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { setSheet(null); turnTo(b.at); }}>
+                  <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { closeSheet(); turnTo(b.at); }}>
                     <Bookmark size={18} aria-hidden /><span>{b.n}</span><small>p. {b.at}</small>
                   </button>
                 ))}
@@ -1794,9 +1801,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           {sheet === 'practice' && (
             <div className="dir-part-reader-sheet" role="group" aria-label="Practice">
               <div className="dir-part-reader-opts">
-                <Opt Icon={Metronome} word="Metronome" tip="A click and a beating dot, at the tempo you set" on={metroOn} onClick={() => openTool('metro')} />
-                <Opt Icon={Mic} word="Tuner" tip="Shows the note you play and how sharp or flat it is. It asks for the microphone." onClick={() => openTool('tuner')} />
-                {ownPiece && <Opt Icon={Disc3} word="Recording" tip="A recording kept beside this piece of yours, to play along with" onClick={() => openTool('audio')} />}
+                <Opt Icon={Metronome} word="Metronome" tip="Metronome: a click and a beating dot, at the tempo you set" on={metroOn} onClick={() => openTool('metro')} />
+                <Opt Icon={Mic} word="Tuner" tip="Tuner: shows the note you play and how sharp or flat it is. It asks for the microphone." onClick={() => openTool('tuner')} />
+                {ownPiece && <Opt Icon={Disc3} word="Recording" tip="Recording: one kept beside this piece of yours, to play along with" onClick={() => openTool('audio')} />}
               </div>
             </div>
           )}
