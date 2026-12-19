@@ -1749,7 +1749,24 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   are pen strokes with `k: 1` (straight joins) and, when filled, `f: 1`; a
   pen or highlighter line held still `HOLD_MS` snaps straight. A new stroke
   field goes in `isStroke`, `ownStrokes` in `memberLibrary.ts` and
-  `sameStroke` in `layers.ts` together, or a copy or a send drops it. Strokes are
+  `sameStroke` in `layers.ts` together, or a copy or a send drops it.
+  SNIPPETS AND PICTURES (#reader-pictures, Dec 2026; docs/reader-markings.md)
+  are one mark kind, `im`: `pts` is its box, `i` the 20-letter id of one JPEG
+  (at most 2 MB, 1600px, made on the device) at Storage
+  `members/markImages/<owner>/<id>` (`markImagePath`). Owner-only `get`, no
+  list, no client update or delete, never a download link (`getBlob`; the
+  upload's own link is taken off by `memberLibrary` op `picture`); the rule
+  is in the last storage substitution of `gate-rules.mjs` and shuts with the
+  reader. Kept on the device in the parts' store (`MARK_IMAGES`, label
+  `waiting` until sent and unlinked; `sendWaiting` on reader or player page
+  open and `online`; the player's Sign out names any still waiting; staff
+  sign-out does not), never Cache Storage. The cleanup takes off any link
+  left.
+  The eraser takes one only by its edge (`rubsOut`). Drawn on the paper canvas (`onPaper`), never on a shared layer
+  (`draftLive`, `sentLive` drop them); Save and Print draw them in and never
+  keep a copy that lacks one. A library accept copies them as the
+  recipient's own. The after-concert cleanup deletes a player's folder before
+  their marks. Proved in `scripts/mark-images.emulator-check.mjs`. Strokes are
   vectors in PDF points of the page as shown at scale 1, top-left origin,
   0.1pt, thinned: `member/markings.ts` (pure, imports only `stamps.ts`, and RUNS
   NOTHING at import, because the shared `RepertoireManager.tsx` imports it
@@ -2003,6 +2020,27 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   generates another personnel org's rules; `--reader <state> --out <dir>`
   is for proofs only. Proven by `scripts/reader-addon.emulator-check.mjs`
   (all three states). Save and Print helpers live in `member/partHandOver.ts`.
+- **The standalone reader is one more org build** (#reader-standalone, Dec
+  2026; plan `docs/fair-copy/standalone-app-plan.md`, record
+  `docs/fair-copy/reader-standalone.md`). `config/orgs/reader.json` sets
+  `features.standalone` (needs `personnel` and a reader that is not off). The
+  bundle reads it ONLY as the bare define `__ORG_STANDALONE__` (mirrored in
+  the shim), in a ternary at each use: through a variable it may not fold, and
+  an orchestra's bundle would change. In that build `main.tsx` hands every
+  address to `src/reader/ReaderApp.tsx`, a shell around the Hub's own
+  `member/Library.tsx` and `PartReader.tsx`. Never copy reader code into
+  `src/reader/`, and never make it a second app. A new top-level `lazy()` in
+  `main.tsx` must fold on `__ORG_STANDALONE__` (the bundler keeps an unused
+  one, and the whole Hub would ship in the reader). The router's test is the
+  bare flag alone, never `__ORG_STANDALONE__ && X`, which keeps every public
+  page in the reader; and `vite.config.ts` marks `src/public` as free of side
+  effects for that build only, or the pages' top-level lines stay. Every file of the
+  reader's in `public/` is `reader-*` and listed in `reader.json` `assets`, so
+  other builds prune it. No sending and nothing shared in that build. Its
+  address, support email and Firebase project are placeholders until Grant
+  provisions them. Pinned in `src/reader/readerBuild.selfcheck.ts` and, on the
+  built site, `scripts/csp.selfcheck.mjs` (the `reader-build` job in
+  `pr-checks.yml`). Preview: `reader-fixtures` in `.claude/launch.json`.
 - **The player page has a menu, panels with an edge, and frost** (Grant,
   2026-12-04: "really drab... a menu that shows up on the left... some
   frostiness... a little definition so that not all of the sections blur

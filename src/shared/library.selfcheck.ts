@@ -29,11 +29,11 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 // ── The library is the reader's (#reader-addon): on, read-only, off ──
 {
-  const ops = ['begin', 'commit', 'delete', 'send', 'accept', 'decline', 'audioBegin', 'audioCommit', 'audioDelete', 'print'];
+  const ops = ['begin', 'commit', 'delete', 'send', 'accept', 'decline', 'audioBegin', 'audioCommit', 'audioDelete', 'print', 'picture'];
   check(ops.every(op => libraryOp('on', op) === 'ok'), 'reader on: every library op');
   check(ops.every(op => libraryOp('off', op) === 'off') && libraryOp(undefined, 'begin') === 'off' && libraryOp('ON', 'begin') === 'off', 'no reader (or an unknown state): no library');
-  check(ops.filter(op => libraryOp('read-only', op) === 'ok').join() === 'delete,decline,audioDelete,print' && libraryOp('read-only', 'begin') === 'locked' && libraryOp('read-only', undefined) === 'locked',
-    'reader read-only: a person may delete a piece, take its audio off and decline an offer, and the office may print a batch; nothing else');
+  check(ops.filter(op => libraryOp('read-only', op) === 'ok').join() === 'delete,decline,audioDelete,print,picture' && libraryOp('read-only', 'begin') === 'locked' && libraryOp('read-only', undefined) === 'locked',
+    'reader read-only: a person may delete a piece, take its audio off, decline an offer and have a picture\'s link taken off, and the office may print a batch; nothing else');
   const index = read('../../functions/src/personnelIndex.ts');
   check(/const may = libraryOp\(\(ORG\.features as \{ reader\?: string \}\)\.reader, req\.body\?\.op\);\s*if \(may === 'off'\) \{ refuse\(404[^\n]*\n\s*if \(may === 'locked'\) \{ refuse\(403/.test(index), 'the memberLibrary function asks it before anything else');
   const gate = read('../../scripts/gate-rules.mjs');
@@ -129,7 +129,12 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(/const left = !!from && !from\.includes\('\/'\) && !from\.startsWith\('staff:'\) && playerEnded\(/.test(server), 'an offer from a player who has left the roster is not taken');
   check(/if \(known\.has\(o\.name\.slice\(o\.name\.lastIndexOf\('\/'\) \+ 1\)\)\) await unlink\(bucket, o\);/.test(server) && /if \(named\.has\([^\n]*\) \{ await unlink\(bucket, o\); continue; \}/.test(server), 'every sweep takes a download link off a piece and off a recording');
   check(/\.\.\.\(s\.a !== undefined \? \{ a: s\.a \} : \{\}\)/.test(server), 'a sent mark keeps its opacity (#reader-palette)');
-  check(/\.limit\(SENT_MARKS_PAGES\)\.stream\(\)/.test(server) && /room -= JSON\.stringify\(raw \?\? \{\}\)\.length;\s*if \(room < 0\) break;\s*const strokes = ownStrokes\(raw\);/.test(server) && /const SENT_MARKS_PAGES = 300,/.test(server), 'the marks that travel are read a page at a time, charged as read (erased ink too), up to a held size');
+  check(/\.limit\(SENT_MARKS_PAGES\)\.stream\(\)/.test(server) && /room -= JSON\.stringify\(raw \?\? \{\}\)\.length;\s*if \(room < 0\) break;\s*if \(![^\n]*\.test\(p\.id\)\) continue;\s*await ownPictures\(bucket, from, caller\.owner, raw, pictures\);\s*const strokes = ownStrokes\(raw, pictures\);/.test(server) && /const SENT_MARKS_PAGES = 300,/.test(server), 'the marks that travel are read a page at a time, charged as read (erased ink too), up to a held size');
+  // Pictures on sent marks (#reader-pictures; proved in scripts/mark-images.emulator-check.mjs): each copied into the
+  // recipient's own space with its link and name taken off, a bounded number an accept; a mark whose picture was not copied is left behind.
+  check(/const i = s\.tool === 'im' \? pictures\.get\(s\.i \?\? ''\) : undefined;\s*if \(s\.tool === 'im' && !i\) continue;/.test(server)
+    && /\.copy\(dst\)\.then\(\(\) => plain\(bucket\.file\(dst\)\)\)/.test(server) && /pictures\.size >= SENT_PICTURES\) continue;/.test(server) && /const SENT_PICTURES = 40;/.test(server),
+    'a picture on sent marks becomes the recipient\'s own plain copy, at most 40 an accept, and a mark with no copy is not sent');
   check(/if \(body\.op === 'send'\) await new Promise\(done => setTimeout\(done, Math\.max\(0, SEND_FLOOR_MS - \(Date\.now\(\) - began\)\)\)\);/.test(read('../../functions/src/personnelIndex.ts')), 'every send takes the same least time, whoever the address is');
   check(/directorDoc\(\)\.get\('roles', \[\]\) == \['member'\] && !owner\.matches\('\^staff:\.\*'\)/.test(gate), 'the Storage rule\'s player is exactly a player\'s entry');
   check(/id\.matches\('\^\[0-4\]\[0-9\]\$'\)/.test(gate) && /request\.resource\.data\.items is string && request\.resource\.data\.items\.size\(\) <= 100000/.test(gate) && MAX_SETLIST_TEXT === 100000 && MAX_SETLISTS === 50

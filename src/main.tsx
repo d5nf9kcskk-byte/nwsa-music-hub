@@ -54,6 +54,8 @@ import { initPwa } from './pwa';
 // ORG.features.personnel as a build-time literal (vite.config.ts `define`),
 // as in DirectorApp.tsx: the object form does not constant-fold.
 declare const __ORG_PERSONNEL__: boolean;
+// The standalone reader (docs/fair-copy/reader-standalone.md), the same way.
+declare const __ORG_STANDALONE__: boolean;
 
 /**
  * Where a school-only page goes in a personnel org (#adult-cleanup). An adult
@@ -70,8 +72,8 @@ const HOME = <Navigate to="/" replace />;
 // If a deploy replaced the hashed chunk while this tab was open (stale PWA
 // shell requesting an asset the server no longer has), reload once to pick
 // up the new shell instead of stranding the user on an error page.
-// eslint-disable-next-line react-refresh/only-export-components
-const DirectorApp = lazy(() => {
+// A standalone reader has no staff app: the fold drops its whole download.
+const DirectorApp = __ORG_STANDALONE__ ? (null as never) : lazy(() => {
   const KEY = 'nwsa.chunkReload';
   return import('./director/DirectorApp')
     .then(mod => {
@@ -91,17 +93,25 @@ const DirectorApp = lazy(() => {
 });
 
 // eslint-disable-next-line react-refresh/only-export-components
-const MembersGate = __ORG_PERSONNEL__ ? lazy(() => import('./public/MembersGate')) : null;
+const MembersGate = __ORG_PERSONNEL__ && !__ORG_STANDALONE__ ? lazy(() => import('./public/MembersGate')) : null;
 // Personnel org: a player's device opens their own page without downloading
 // the staff app first (PersonnelEntry.tsx). The school build has neither.
-const PersonnelEntry = __ORG_PERSONNEL__ ? lazy(() => import('./director/PersonnelEntry')) : null;
+const PersonnelEntry = __ORG_STANDALONE__ ? null : __ORG_PERSONNEL__ ? lazy(() => import('./director/PersonnelEntry')) : null;
 // Personnel org: the staff/member shell's page colour follows the org look.
 if (__ORG_PERSONNEL__) void import('./shared/personnelLook.css');
 // Personnel org: the staff screens' edges and colour (personnelStaffLook.css).
 if (__ORG_PERSONNEL__) void import('./shared/personnelStaffLook.css');
+// The standalone reader: the reader alone, for one person with no orchestra.
+// Its build hands every address to this one screen; every other build folds
+// it away and keeps the routes below, byte for byte.
+const ReaderApp = __ORG_STANDALONE__ ? lazy(() => import('./reader/ReaderApp')) : (null as never);
 
 const router = createBrowserRouter(
-  [
+  // The test is the bare flag and nothing else: with a runtime value beside it
+  // the bundler keeps the Hub's routes, and every page they name, in the reader.
+  __ORG_STANDALONE__ ? [
+    { path: '*', errorElement: <AppError />, element: <Suspense fallback={<div role="status" style={{ padding: 32, textAlign: 'center', color: 'var(--pub-muted)' }}>Loading…</div>}><ReaderApp /></Suspense> },
+  ] : [
     {
       path: '/',
       // Personnel org: members only (#members-gate); the ternary folds, so a

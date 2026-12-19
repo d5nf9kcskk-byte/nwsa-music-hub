@@ -1,7 +1,7 @@
 import { Suspense, lazy, memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
-  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus,
+  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus,
   GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, RotateCcw,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -12,7 +12,7 @@ import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHa
 import {
   SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barDrop, barFloat, barKeep, barKept, barRoom, barSpotOf, type BarSpot, type ScreenBox,
-  placeStroke, cutLine, cutsPart, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -22,6 +22,7 @@ import type { TurnSync } from './ReaderTurns';
 import type { ReaderTool } from './ReaderTools';
 import type { ErasedMark } from './ReaderErased';
 import { isLibraryPath } from '../../shared/library';
+import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
 
 /**
  * A player's part on screen (#parts-reader, personnel orgs only). One page at
@@ -160,6 +161,8 @@ type Gesture =
       sel?: { move: boolean; key: string };
       /** A shape being dragged out (#reader-shapes): `xy` is where it began and where the pointer is. */
       shape?: ShapeKind;
+      /** A snippet's box being dragged out (#reader-pictures), as a shape's is. */
+      snip?: true;
       /** Hold still to straighten (#reader-shapes): where the pointer last came to rest, and whether the line is now straight. */
       still?: { x: number; y: number }; straight?: boolean;
       /** Held still and made a clean shape (#reader-snap): its points, which stay put until the pointer lifts. */
@@ -206,11 +209,22 @@ function keepDelta(list: readonly Stroke[], on: Region, dx: number, dy: number):
 }
 /** The lasso, as it is drawn: a thin dashed line, the same on any zoom. */
 /** A mark held by Select, drawn where it is going. White-out cannot show on the live (multiplied) layer: its box does. */
-function heldMark(ctx: CanvasRenderingContext2D, s: Stroke, m: { pts: string; w?: number }, pxPerPt: number, ink?: string) {
-  if (s.tool !== 'wo') { drawStroke(ctx, m.w === undefined ? s : { ...s, w: m.w }, decodePts(m.pts), ink); return; }
+function heldMark(ctx: CanvasRenderingContext2D, s: Stroke, m: { pts: string; w?: number }, pxPerPt: number, ink?: string, pic?: PictureOf) {
+  if (s.tool !== 'wo') { drawMark(ctx, m.w === undefined ? s : { ...s, w: m.w }, decodePts(m.pts), ink, pic); return; }
   const b = markBox({ ...s, ...m });
   if (b) lassoLine(ctx, [b.x0, b.y0, b.x1, b.y0, b.x1, b.y1, b.x0, b.y1, b.x0, b.y0], pxPerPt);
 }
+/** A picture's bytes, decoded, or null while they are not here (#reader-pictures). */
+type PictureOf = (id: string) => ImageBitmap | null | undefined;
+/** One mark: a picture from its bytes (a frame while they are not here), anything else as drawStroke draws it. */
+function drawMark(ctx: CanvasRenderingContext2D, s: Stroke, xy: readonly number[], ink?: string, pic?: PictureOf) {
+  const b = s.tool === 'im' && s.i ? pic?.(s.i) : null;
+  if (!b) { drawStroke(ctx, s, xy, ink); return; }
+  ctx.globalAlpha = alphaOf(s);
+  ctx.drawImage(b, xy[0], xy[1], xy[2] - xy[0], xy[3] - xy[1]);
+}
+/** A box's four corners, closed, as a path. */
+const rectPath = (x0: number, y0: number, x1: number, y1: number) => [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0];
 function lassoLine(ctx: CanvasRenderingContext2D, xy: readonly number[], pxPerPt: number) {
   ctx.globalAlpha = 1;
   ctx.strokeStyle = '#1d4ed8';
@@ -387,7 +401,7 @@ const GlyphIcon = memo(function GlyphIcon({ g }: { g: Glyph }) {
   );
 });
 /** The tools by name, for the panel that styles one. */
-const TOOL_LABEL: Record<Tool, string> = { pen: 'Pen', hi: 'Highlighter', st: 'Stamps', tx: 'Text', wo: 'White-out' };
+const TOOL_LABEL: Record<Tool, string> = { pen: 'Pen', hi: 'Highlighter', st: 'Stamps', tx: 'Text', wo: 'White-out', im: 'Picture' };
 /** The mark in hand as it will look, one CSS pixel a point, drawn by the same code that draws the page. */
 function Preview({ m, ink }: { m: Mark; ink?: string }) {
   return (
@@ -426,6 +440,11 @@ const NOT_SAVING = 'Your marks are not saving. Check that you are still signed i
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
 const PAGE_FULL = 'This page is full of marks. Erase some to add more.';
 const TAP_AGAIN = 'Your marked copy is ready. Tap once more.';
+/** Snippets and pictures (#reader-pictures): on one's own copy only (a shared layer carries none), never a TACET page. */
+const PICTURE_OWN = 'Snippets and pictures go on your own copy only. Choose “Only me” at the top.';
+const PICTURE_FAILED = 'That picture could not be used. Try another, or try again.';
+const SNIP_SMALL = 'Drag a box round the bars to copy.';
+const SNIPPED = 'Snippet copied. Tap Paste to put it on this page or any other, in this part or another.';
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 /**
@@ -456,6 +475,7 @@ function WriteOn({ kind, on, pick }: { kind: LayerKind; on: 'mine' | LayerKind; 
   );
 }
 const MARKS_LEFT_OUT = 'Your marks could not be put on this copy. It is the part as posted.';
+const PICTURE_LEFT_OUT = 'A picture on your marks could not be had here (check your internet): on this copy it shows as a crossed box.';
 
 /**
  * The practice tools (#reader-longtail, docs/reader-longtail.md): a metronome,
@@ -583,7 +603,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // Marks. `ready`: every part's key is worked out, so a stroke has somewhere to go.
   const [ready, setReady] = useState(false);
   const [draw, setDraw] = useState(false);
-  const [tool, setTool] = useState<Tool | 'erase' | 'sel' | 'sh'>('pen');
+  const [tool, setTool] = useState<Tool | 'erase' | 'sel' | 'sh' | 'snip'>('pen');
   const [styles, setStyles] = useState<Styles>(keptStyles);
   const [eraseMode, setEraseMode] = useState<EraseMode>(() => (keptJson<unknown>(ERASE_KEY, 'whole') === 'part' ? 'part' : 'whole'));
   const [pens, setPens] = useState<SavedPen[]>(keptPens);
@@ -853,7 +873,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const lastPedal = useRef({ by: 0, t: -Infinity });
   /** A finger is drawing: an explicit mode, framed, that only Done, a pedal, a page arrow or closing ends. */
   const fingerMode = draw && !pencil && !concert;
-  const ToolIcon = tool === 'sel' ? Lasso : TOOLS.find(([id]) => id === tool)?.[2] ?? Pencil;
+  const ToolIcon = tool === 'sel' ? Lasso : tool === 'snip' ? SquareDashed : TOOLS.find(([id]) => id === tool)?.[2] ?? Pencil;
   const [halfTurns, setHalfTurns] = useState(() => kept(HALF_KEY));
   const [half, setHalf] = useState(false);
   /** The page's size at scale 1 once drawn, the zoom shown this moment
@@ -1070,8 +1090,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       list: strokesOn(ref),
     };
   };
-  /** Draw them: the white-out (`wo`), or everything else. On screen and in a marked copy, the same code. */
-  const drawMarks = (ctx: CanvasRenderingContext2D, wo: boolean, { shared, list }: ReturnType<typeof marksOn>) => {
+  /** A picture on the player's own marks, decoded (#reader-pictures): null while it loads, and the page is drawn again once it is here. */
+  const picOf: PictureOf = id => (marks ? pictureOf(marks.ownerId, id) : null);
+  /** Draw them: what goes on the paper (`wo`: white-out and pictures), or everything else. On screen and in a marked copy, the same code. */
+  const drawMarks = (ctx: CanvasRenderingContext2D, wo: boolean, { shared, list }: ReturnType<typeof marksOn>, pic: PictureOf = picOf) => {
     for (const [kind, under] of shared) for (const [id, s] of under) {
       if (id === lifted.current || liftedMany.current.has(id) || (s.tool === 'wo') !== wo) continue;
       const xy = decodePts(s.pts);
@@ -1079,7 +1101,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       drawStroke(ctx, s, xy, LAYER_INK[kind]);
       drawLayerTag(ctx, kind, ...tagAt(s, xy));
     }
-    for (const { id, s } of list) if (id !== lifted.current && !liftedMany.current.has(id) && (s.tool === 'wo') === wo) drawStroke(ctx, s, decodePts(s.pts));
+    for (const { id, s } of list) if (id !== lifted.current && !liftedMany.current.has(id) && onPaper(s) === wo) drawMark(ctx, s, decodePts(s.pts), undefined, pic);
   };
   /** The kept marks of what is on screen, and which of those pages carry marks from an older copy. */
   const paintInk = () => {
@@ -1114,6 +1136,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     });
   };
   const onInk = useEffectEvent(paintInk);
+  // A picture that has just arrived (from this device or Storage) is drawn.
+  useEffect(() => { const stop = onPictures(() => onInk()); return () => { stop(); clearPictures(); }; }, []);
+  // Pictures kept on this device that Storage does not have yet go now, and whenever the signal is back (read-only too:
+  // their links still come off).
+  useEffect(() => {
+    if (!marks) return;
+    const go = () => { void sendWaiting(); };
+    go();
+    window.addEventListener('online', go);
+    return () => window.removeEventListener('online', go);
+  }, [marks]);
   /** Word of the player's own marks: drawn, and the list of erased ones (if it is open) read again. */
   const onMarks = useEffectEvent(() => { paintInk(); if (toolBox === 'erased') setErased(erasedOn(page)); });
   /** A send arrived. In concert mode the page on screen stays as it is: the next turn shows it. */
@@ -1132,19 +1165,28 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const at = changed.current;
     if (copy.current?.at === at) return copy.current.file;
     const overlays: PageOverlay[] = [];
+    let missing = false;
     for (let n = 1; n <= pages; n++) {
       const ref = pageRef(marks.parts, n);
       if (!ref || prefs.get(ref.path)?.bare) continue;
       const m = marksOn(ref, newest.current.get(ref.path) ?? NO_DOCS);
       const all = [...m.shared.flatMap(([, under]) => under.map(([, s]) => s)), ...m.list.map(x => x.s)];
-      if (all.length) overlays.push({ index: n - 1, wo: all.some(x => x.tool === 'wo'), ink: all.some(x => x.tool !== 'wo'), paint: (ctx, wo) => drawMarks(ctx, wo, m) });
+      // A page's pictures are decoded for it alone, and let go once it is drawn: a long book never holds them all.
+      const ids = [...new Set(m.list.flatMap(x => (x.s.tool === 'im' && x.s.i ? [x.s.i] : [])))];
+      if (all.length) overlays.push({ index: n - 1, wo: all.some(onPaper), ink: all.some(x => !onPaper(x)), paint: async (ctx, wo) => {
+        const got = wo && ids.length ? await loadPictures(marks.ownerId, ids) : new Map<string, ImageBitmap>();
+        if (wo && got.size < ids.length) missing = true;
+        try { drawMarks(ctx, wo, m, id => got.get(id)); } finally { for (const b of got.values()) b.close(); }
+      } });
     }
     if (!overlays.length) return plain;
     try {
       const { markedPdf } = await import('./markedPdf');
       const file = asFile(await markedPdf(bytes, overlays), `${fileName.replace(/\.pdf$/i, '')} (marked).pdf`);
       // Kept only if nothing changed while it was made: a mark written meanwhile must not be missing from the next hand-over.
-      copy.current = at === changed.current ? { at, file } : null;
+      // Nor a picture that could not be had (no signal): the next hand-over tries again.
+      copy.current = at === changed.current && !missing ? { at, file } : null;
+      if (missing) setInkNote(PICTURE_LEFT_OUT);
       return file;
     } catch { setInkNote(MARKS_LEFT_OUT); return plain; }
   };
@@ -1375,7 +1417,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     remember(unerase(ref, list));
   };
   /** Marking ends (a page turn or a pedal in finger mode): Select is put down, so a Pencil writes again rather than lassoing. */
-  const stopDraw = () => { setDraw(false); setTool(t => (t === 'sel' || t === 'sh' ? 'pen' : t)); setHeld(null); };
+  const stopDraw = () => { setDraw(false); setTool(t => (t === 'sel' || t === 'sh' || t === 'snip' ? 'pen' : t)); setHeld(null); };
   const toggleDraw = () => {
     // Done marking: back to one's own marks. The Pencil writes with the tools shut, and must not write on a shared layer unseen
     // (`penOn` holds it to one's own marks while they are shut). Opening them starts on one's own marks too, every time.
@@ -1390,7 +1432,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setToolBox(null);
     setSheet(null);
   };
-  const pick = (t: Tool | 'erase' | 'sel' | 'sh', c?: Color) => { setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh') restyle(t, { c }); if (t !== 'st') choose(null); if (t !== 'sel') setHeld(null); };
+  const pick = (t: Tool | 'erase' | 'sel' | 'sh' | 'snip', c?: Color) => { setTool(t); if (c && t !== 'erase' && t !== 'sel' && t !== 'sh' && t !== 'snip') restyle(t, { c }); if (t !== 'st') choose(null); if (t !== 'sel') setHeld(null); };
   const enterConcert = () => {
     setDraw(false);
     aim('mine');
@@ -1607,7 +1649,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const was = g.put?.grab?.s;
     if (g.sel) {
       const n = g.xy.length, [dx, dy] = held ? keepDelta(held.list.map(h => h.s), g.on, g.xy[n - 2] - g.xy[0], g.xy[n - 1] - g.xy[1]) : [0, 0];
-      if (g.sel.move && held) inRegion(c, g.on, ctx => { for (const h of held.list) heldMark(ctx, h.s, moved(h.s, dx, dy), g.pxPerPt, g.on.ink); });
+      if (g.sel.move && held) inRegion(c, g.on, ctx => { for (const h of held.list) heldMark(ctx, h.s, moved(h.s, dx, dy), g.pxPerPt, g.on.ink, picOf); });
       else inRegion(c, g.on, ctx => lassoLine(ctx, g.xy, g.pxPerPt));
       return;
     }
@@ -1616,6 +1658,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (sh) inRegion(c, g.on, ctx => drawStroke(ctx, sh, decodePts(sh.pts), g.on.ink));
       return;
     }
+    if (g.snip) { inRegion(c, g.on, ctx => lassoLine(ctx, rectPath(g.xy[0], g.xy[1], g.xy[2], g.xy[3]), g.pxPerPt)); return; }
     if (g.put) {
       const at = putAt(g);
       inRegion(c, g.on, ctx => drawStroke(ctx, was ?? inkOf('st'), at, g.on.ink));
@@ -1626,7 +1669,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
     else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
-    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, g.snap?.k ? { ...inkOf(tool), k: 1 } : inkOf(tool), g.guess?.length && !g.snap && !g.straight ? g.xy.concat(g.guess) : g.xy, g.on.ink));
+    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, g.snap?.k ? { ...inkOf(tool), k: 1 } : inkOf(tool), g.guess?.length && !g.snap && !g.straight ? g.xy.concat(g.guess) : g.xy, g.on.ink));
   };
   /** The stroke in hand is gone from the screen (kept, or dropped). */
   const clearLive = () => { wiped(liveRef.current); if (loupeRef.current) loupeRef.current.hidden = true; if (woLive.current) paintInk(); };
@@ -1709,7 +1752,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const r = ERASER_PX / g.pxPerPt;
     if (eraseMode !== 'part') {
       for (const { id, s, spill } of strokesOn(g.on.ref)) {
-        if (g.erased.some(d => d.id === id) || !hitsStroke(s, x, y, r)) continue;
+        if (g.erased.some(d => d.id === id) || !rubsOut(s, x, y, r)) continue;
         g.erased.push({ id, spill });
         send(g.on.ref, spill, { [id]: { x: stamp() } });
       }
@@ -1746,7 +1789,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     for (const { id, s, spill, b } of [...here.values()]) {
       const m = r + s.w;
       if (cx < b.x0 - m || cx > b.x1 + m || cy < b.y0 - m || cy > b.y1 + m) continue;
-      const runs = cutsPart(s) ? cutLine(decodePts(s.pts), cx, cy, r + s.w / 2) : hitsStroke(s, cx, cy, r) ? [] : null;
+      const runs = cutsPart(s) ? cutLine(decodePts(s.pts), cx, cy, r + s.w / 2) : rubsOut(s, cx, cy, r) ? [] : null;
       // Missed; or a hair off an end already cut, the points being kept to 0.1pt: nothing changes.
       if (!runs || (runs.length === 1 && sameLine(runs[0], decodePts(s.pts)))) continue;
       const now = stamp(), pieces = runs.map(run => [newStrokeId(now), { ...s, pts: encodePts(run) } as Stroke] as const);
@@ -1789,6 +1832,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (inBox && held) { liftedMany.current = new Set(held.list.map(h => h.id)); paintInk(); }
     }
     else if (tool === 'sh') { g.shape = shape; g.xy = [p.x, p.y, p.x, p.y]; }
+    else if (tool === 'snip') { g.snip = true; g.xy = [p.x, p.y, p.x, p.y]; }
     else if (tool === 'st') {
       // On a stamp already there: take hold of it and move it. Anywhere else: a new one.
       // A finger gets a little reach; a Pencil must be on it, so one can be put down right beside another.
@@ -1809,8 +1853,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const place = placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), strokeBytes(id, s), now);
     if (!place) { setInkNote(PAGE_FULL); return null; }
     // On the page at once; the listener draws it again with the rest.
-    const cv = s.tool === 'wo' ? woRef.current : inkRef.current;
-    if (cv) inRegion(cv, on, ctx => drawStroke(ctx, s, decodePts(s.pts), on.ink));
+    const cv = onPaper(s) ? woRef.current : inkRef.current;
+    if (cv) inRegion(cv, on, ctx => drawMark(ctx, s, decodePts(s.pts), on.ink, picOf));
     send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256);
     remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
     return { id, spill: place.spill };
@@ -1832,7 +1876,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const all = strokesOn(ref), xs = g.xy.filter((_, i) => !(i % 2)), ys = g.xy.filter((_, i) => i % 2);
     // A tap (the path stays inside a fingertip) takes the mark under it, the top one; a lasso the marks inside it.
     const tap = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * g.pxPerPt < MOVED_PX;
-    const hit = tap ? [...all].reverse().find(h => hitsStroke(h.s, g.xy[0], g.xy[1], (g.touch ? ERASER_PX : 6) / g.pxPerPt)) : undefined;
+    // A tap takes the newest mark under it, but ink before a picture: a picture lies under the ink (#reader-pictures).
+    const under = tap ? [...all].reverse().filter(h => hitsStroke(h.s, g.xy[0], g.xy[1], (g.touch ? ERASER_PX : 6) / g.pxPerPt)) : [];
+    const hit = under.find(h => h.s.tool !== 'im') ?? under[0];
     const ids = tap ? (hit ? [hit.id] : []) : lassoed(all.map(h => [h.id, h.s] as const), g.xy);
     const list = all.filter(h => ids.includes(h.id));
     setHeld(list.length ? { on: g.on, at: page, list } : null);
@@ -1863,8 +1909,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     for (const h of p.list) {
       // A mark the change left as it was is drawn too: it was lifted with the rest.
       const v = now.get(h.id), s = v ? { ...h.s, ...Object.fromEntries(Object.entries(v).filter(([, f]) => f !== null)) } as Stroke : h.s;
-      const cv = s.tool === 'wo' ? woRef.current : inkRef.current;
-      if (cv) inRegion(cv, p.on, ctx => drawStroke(ctx, s, decodePts(s.pts), s.tool === 'wo' ? undefined : p.on.ink));
+      const cv = onPaper(s) ? woRef.current : inkRef.current;
+      if (cv) inRegion(cv, p.on, ctx => drawMark(ctx, s, decodePts(s.pts), onPaper(s) ? undefined : p.on.ink, picOf));
     }
   };
   /** New marks, kept on `on`'s page with room (each placed after the ones before it), with ONE Undo for them all. */
@@ -1905,10 +1951,78 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const at = held && held.at === page ? null : shown.current.find(x => x.ref?.path === mine?.path && x.ref?.page === mine?.page) ?? shown.current.find(x => x.ref);
     const g = held && held.at === page ? held.on : at?.ref ? under({ ...at, ref: at.ref }) : null;
     if (!g) return;
-    // On a shared layer a mark is stored in black (the layer draws it in its own colour), as every other way of writing there.
-    const list = keepMany(g, fromClip(g.ref.path, g.ref.page).map(s => (g.ink ? { ...s, color: 'k' as const } : s)));
+    // On a shared layer a mark is stored in black (the layer draws it in its own colour), as every other way of writing there;
+    // and a picture is never put there: its bytes are in this person's own space, which nobody else reads (#reader-pictures).
+    const from = fromClip(g.ref.path, g.ref.page), keep = g.ink ? from.filter(s => s.tool !== 'im') : from;
+    if (keep.length < from.length) setInkNote(PICTURE_OWN);
+    const list = keepMany(g, keep.map(s => (g.ink ? { ...s, color: 'k' as const } : s)));
     setHeld(list.length ? { on: g, at: page, list } : null);
     setSelPanel(null);
+  };
+  // ── Snippets and pictures (#reader-pictures, Newzik's page snippet and Insert picture) ──
+  /** The page under the pen to put a picture on: the reader page itself (in a half turn, not the next page's top), on one's
+   *  own copy. Null, with a word why, when there is none (a TACET page) or the pen is on a shared layer. */
+  const pictureOn = (): Under | null => {
+    const mine = marks ? pageRef(marks.parts, page) : null;
+    const at = shown.current.find(x => x.ref?.path === mine?.path && x.ref?.page === mine?.page) ?? shown.current.find(x => x.ref);
+    const g = at?.ref ? under({ ...at, ref: at.ref }) : null;
+    if (g?.ink) setInkNote(PICTURE_OWN);
+    return g && !g.ink ? g : null;
+  };
+  /** A snippet: the box dragged out on the printed page (not the marks on it) becomes a picture, kept on the device and on
+   *  its way to Storage, and put on the Copy clipboard: Paste puts it on any page, of this part or another. */
+  const takeSnippet = async (g: Ink) => {
+    const [ax, ay, bx, by] = g.xy, x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), y0 = Math.min(ay, by), y1 = Math.max(ay, by);
+    if (!marks || !doc) return;
+    if (g.on.ink) { setInkNote(PICTURE_OWN); return; }
+    if (Math.min(x1 - x0, y1 - y0) * g.pxPerPt < MOVED_PX || Math.min(x1 - x0, y1 - y0) < MIN_PICTURE) { setInkNote(SNIP_SMALL); return; }
+    // The reader page that shows this page of the part (in a book, the part's own page is somewhere in it).
+    const n = Array.from({ length: pages }, (_, i) => i + 1).find(i => { const r = pageRef(marks.parts, i); return r?.path === g.on.ref.path && r.page === g.on.ref.page; });
+    if (!n) return;
+    setInkNote('');
+    const c = document.createElement('canvas');
+    try {
+      const p = await doc.getPage(n);
+      try {
+        // Drawn afresh from the PDF at up to PICTURE_EDGE pixels on its long side, sharper than the screen's copy of it.
+        const k = Math.min(PICTURE_EDGE / Math.max(x1 - x0, y1 - y0), 8);
+        c.width = Math.max(1, Math.round((x1 - x0) * k));
+        c.height = Math.max(1, Math.round((y1 - y0) * k));
+        await p.render({ canvas: c, viewport: p.getViewport({ scale: k, offsetX: -x0 * k, offsetY: -y0 * k }) }).promise;
+      } finally { p.cleanup(); }
+      const s = makePicture(await savePicture(marks.ownerId, await toJpeg(c, c.width, c.height)), x0, y0, x1, y1, stamp());
+      if (!s) return;
+      keepClip(g.on.ref.path, g.on.ref.page, [s]);
+      setHasClip(true);
+      if (marking.current) pick('sel');
+      setInkNote(SNIPPED);
+    } catch { setInkNote(PICTURE_FAILED); } finally { c.width = c.height = 0; }
+  };
+  /** The picture input (the device's own: camera, photo library or files). */
+  const pictureInput = useRef<HTMLInputElement>(null);
+  /** Still marking, for what ends after a wait: Done or concert mode meanwhile must not leave Select in the Pencil's hand. */
+  const marking = useRef(draw);
+  useEffect(() => { marking.current = draw; }, [draw]);
+  /** A picture from the camera or the photos, made small on the device, put in the middle of the page in view and selected,
+   *  to be moved and sized with Select. */
+  const addPicture = async (file: File) => {
+    const g = marks && pictureOn(), at = page;
+    if (!marks || !g) return;
+    setInkNote('');
+    let b: ImageBitmap | undefined;
+    try {
+      b = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      const id = await savePicture(marks.ownerId, await toJpeg(b, b.width, b.height));
+      // Two fifths of the page wide, never more than three fifths of it tall.
+      const W = g.size.width, H = (g.y1 - g.y0) * g.size.height, k = Math.min((W * 0.4) / b.width, (H * 0.6) / b.height);
+      const w = b.width * k, h = b.height * k, x0 = (g.ox ?? 0) + (W - w) / 2, y0 = (g.oy ?? 0) + g.y0 * g.size.height + (H - h) / 2;
+      const s = makePicture(id, x0, y0, x0 + w, y0 + h, stamp());
+      if (!s) { setInkNote(PICTURE_FAILED); return; }
+      const list = keepMany(g, [s]);
+      if (!marking.current) return;
+      pick('sel');
+      setHeld(list.length ? { on: g, at, list } : null);
+    } catch { setInkNote(PICTURE_FAILED); } finally { b?.close(); }
   };
   const duplicatePicked = (p: Picked) => {
     const list = keepMany(p.on, p.list.map(h => pasted(h.s, 12, 12, 0)));
@@ -1918,7 +2032,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A colour for every picked mark: the highlighter's lighter shade on a highlight; never on white-out, nor on a shared
    *  layer, which draws in its own colour. */
   const recolourPicked = (p: Picked, ink: Color, hi: Color) => {
-    if (!p.on.ink) change(p, s => (s.tool === 'wo' ? null : { color: keptColor(s.tool, s.tool === 'hi' ? hi : ink) }));
+    if (!p.on.ink) change(p, s => (onPaper(s) ? null : { color: keptColor(s.tool, s.tool === 'hi' ? hi : ink) }));
   };
   const fadePicked = (p: Picked, a: number) => { setPickA(null); change(p, s => (s.tool === 'wo' ? null : { a: keptAlpha(s.tool, a) ?? null })); };
   // ── The picked marks' handle: drag it away from their middle to make them larger, toward it to make them smaller ──
@@ -1948,7 +2062,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     r.k = k;
     setPickK(k);
     const cv = wiped(liveRef.current);
-    if (cv) inRegion(cv, p.on, ctx => { for (const h of p.list) heldMark(ctx, h.s, moved(h.s, 0, 0, k, r.cx, r.cy), pt.pxPerPt, p.on.ink); });
+    if (cv) inRegion(cv, p.on, ctx => { for (const h of p.list) heldMark(ctx, h.s, moved(h.s, 0, 0, k, r.cx, r.cy), pt.pxPerPt, p.on.ink, picOf); });
   };
   const pickUp = (e: ReactPointerEvent, p: Picked) => {
     const r = scaling.current;
@@ -2132,6 +2246,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (sh) keepMark(g.on, sh, sh.t);
       return;
     }
+    if (g.snip) { void takeSnippet(g); return; }
     const ref = g.on.ref;
     const now = stamp();
     if (!g.put) {
@@ -2145,7 +2260,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // Text: where the pointer went down, the device's own box asks for the words.
       // ponytail: window.prompt, one line; an editor on the page itself if players want to see the words land as they type.
       const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', colorOn(g.on, 'tx'), g.xy[0], g.xy[1], now, styles.tx.w, styles.tx.a)
-        : tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' ? makeStroke(tool, colorOn(g.on, tool), g.xy, now, styles[tool].w, styles[tool].a) : null;
+        : tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'snip' && tool !== 'st' ? makeStroke(tool, colorOn(g.on, tool), g.xy, now, styles[tool].w, styles[tool].a) : null;
       // A line made a clean shape keeps its corners (`k`), as Shapes' do.
       if (s) keepMark(g.on, g.snap?.k ? { ...s, k: 1 } : s, now);
       return;
@@ -2299,7 +2414,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // A line made a clean shape stays as it is; a shape, and a line already straightened, keep only where they began and
       // where the pointer is.
       if (ink.snap) ink.xy = ink.snap.pts.slice();
-      else if (ink.shape || ink.straight) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
+      else if (ink.shape || ink.straight || ink.snip) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
       // Hold to straighten is the pen's and the highlighter's: not white-out (it is laid as it goes), text or stamps.
       else if (!ink.rub && !ink.put && !ink.sel && (tool === 'pen' || tool === 'hi')) holdWatch(ink);
       // The pen test (#pen-test): where the browser expects the pen next, where it says (Safari from 18.2), is drawn
@@ -2438,7 +2553,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const shownLayers = onPart ? LAYER_KINDS.filter(k => seat?.kind === k || layerHas(layers.get(onPart) ?? NO_DOCS, k)) : [];
   // The marking strip's Color button (#reader-groups): white-out is the paper's white and a shared layer draws in its own
   // colour, so neither takes a colour; with the eraser in hand a colour picks the pen again, in that colour.
-  const inHand: Tool = tool === 'erase' || tool === 'sel' || tool === 'sh' ? 'pen' : tool;
+  const inHand: Tool = tool === 'erase' || tool === 'sel' || tool === 'sh' || tool === 'snip' ? 'pen' : tool;
   const styled = pen === 'mine' && inHand !== 'wo';
   /** The pen or highlighter in hand, whose saved pens the Color panel offers. */
   const penIn = inHand === 'pen' || inHand === 'hi' ? inHand : null;
@@ -3020,6 +3135,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {/* Select (#reader-select): last, so the tools reached for most keep their places; on a narrow phone the strip scrolls to it. */}
             <button type="button" aria-pressed={tool === 'sel'} aria-label="Select: draw round marks, or tap one, to move, size, colour, copy or delete them" title="Select marks"
               onClick={() => { setSheet(null); setTray(false); pick('sel'); }}><Lasso size={20} aria-hidden /><small>Select</small></button>
+            {/* Snippets and pictures (#reader-pictures): drag a box round printed bars to copy them, then Paste; or put a photo on
+                the page. Both on one's own copy, then moved, sized and deleted with Select. */}
+            <button type="button" aria-pressed={tool === 'snip'} aria-label="Snippet: drag a box round printed bars to copy them, then Paste them on any page" title="Snippet: copy part of the page"
+              onClick={() => { setSheet(null); setTray(false); pick('snip'); }}><SquareDashed size={20} aria-hidden /><small>Snippet</small></button>
+            <button type="button" aria-label="Picture: put a photo on this page, from the camera or your photos" title="Picture: from the camera or your photos"
+              onClick={() => { setSheet(null); setTray(false); if (pictureOn()) pictureInput.current?.click(); }}><ImagePlus size={20} aria-hidden /><small>Picture</small></button>
+            <input ref={pictureInput} type="file" accept="image/*" hidden tabIndex={-1} aria-hidden
+              onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void addPicture(f); }} />
           </span>
           <button type="button" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
             {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>

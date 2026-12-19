@@ -23,6 +23,13 @@
       "runtimeExecutable": "sh",
       "runtimeArgs": ["-c", "VITE_ORG=aiso VITE_FIXTURES=1 npm run dev -- --port \"${PORT:-5175}\" --strictPort"],
       "autoPort": true
+    },
+    {
+      "// reader-fixtures": "The standalone reader (VITE_ORG=reader, docs/fair-copy/reader-standalone.md): the reader alone, for one person with no orchestra. Every address opens its home. The library sits in the page's memory (gone on reload) and marks in this browser's localStorage, as in the other fixture builds.",
+      "name": "reader-fixtures",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "VITE_ORG=reader VITE_FIXTURES=1 npm run dev -- --port \"${PORT:-5176}\" --strictPort"],
+      "autoPort": true
     }
   ]
 }

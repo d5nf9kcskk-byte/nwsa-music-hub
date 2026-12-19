@@ -495,6 +495,30 @@ service firebase.storage {
         && libraryAudioTicket(owner, file);
       allow update, delete: if false;
     }
+    // (#reader-pictures; docs/reader-markings.md) The pictures on a member's
+    // own marks, a snippet of a printed page or a photo, at
+    // members/markImages/<owner>/<id>. The owner reads and writes their own
+    // (libraryOwner: a player's roster id, or staff:<uid> for an Owner,
+    // Admin, Personnel or Librarian account), as with their marks: no staff
+    // session reads a player's. Nobody lists them, changes one or deletes one,
+    // and the app never asks for a link (it reads with getBlob). One JPEG a
+    // picture, made small on the device: 2 MB at most (MAX_PICTURE_BYTES,
+    // src/director/member/markings.ts). Made once, never replaced. No count is
+    // kept (a Storage rule cannot count): the after-concert cleanup deletes a
+    // player's with their marks. Proved in mark-images.emulator-check.mjs.
+    match /members/markImages/{owner}/{file} {
+      allow get: if libraryOwner(owner);
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.contentType == 'image/jpeg'
+        && resource == null
+        && file.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.size <= 2 * 1024 * 1024
+        && (request.resource.contentDisposition == null || request.resource.contentDisposition == "inline; filename*=utf-8''" + file)
+        && (request.resource.contentEncoding == null || request.resource.contentEncoding == 'identity')
+        && libraryOwner(owner);
+      allow update, delete: if false;
+    }
 
     match /{allPaths=**}             { allow read, write: if false; }
   }

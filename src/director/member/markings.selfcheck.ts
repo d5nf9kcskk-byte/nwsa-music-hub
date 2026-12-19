@@ -10,6 +10,7 @@ import {
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
   BAR_EDGE, BAR_GAP, BAR_SNAP, BAR_VERSION, barArea, barAt, barDrop, barFloat, barKeep, barKept, barRoom, barSpotOf,
+  IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper, rubsOut,
 } from './markings.ts';
 import { STAMPS } from './stamps.ts';
 
@@ -347,8 +348,12 @@ check(!/^export const PALETTE[^]*?^\];/m.exec(source)?.[0].match(/\b[A-Z_]+\.[a-
   const privacy = readFileSync(new URL('../../public/PlayerPrivacy.tsx', import.meta.url), 'utf8');
   check(/<li>The marks you write on your parts, and which part and page each one is on\.[^<]*come back on any phone or tablet you sign in on\.[^<]*stays stored, hidden, for at least 30 days[^<]*<\/li>/.test(privacy)
     && /<li>Your marks on your parts are shown only to you\. The office's screens do not show them\.<\/li>/.test(privacy)
-    && /<li>Your marks on your parts stay while you are on the roster\. After your roster record is deleted they are kept for up to 400 days from the last one you wrote, in case you play with us again, and then deleted\. Marks you sent to your section stay with the part\.<\/li>/.test(privacy),
+    && /<li>Your marks on your parts stay while you are on the roster\. After your roster record is deleted they are kept for up to 400 days from the last one you wrote, in case you play with us again, and then deleted\. The pictures you put on your parts go with them\. Until then a picture stays stored, even one you erased or one on a piece you deleted\. Marks you sent to your section stay with the part\.<\/li>/.test(privacy),
     'the privacy page says the Hub keeps a player\'s marks, that only they see them, and when they are deleted');
+  // ...and the pictures on them (#reader-pictures): what is kept, that only they see them, and that a section never does.
+  check(/<li>The pictures you put on your parts: [^<]*made smaller on your phone or tablet first, then stored with your marks, and saved on your phone so it opens with no signal\. Signing out deletes it from the phone\.[^<]*<\/li>/.test(privacy)
+    && /<li>The pictures you put on your parts are shown only to you, like your marks\. They are never sent to your section\.[^<]*<\/li>/.test(privacy),
+    'the privacy page says what a picture on a part is, where it is kept, and that only its player sees it');
   check(TOMBSTONE_KEEP_MS === 30 * 24 * 3600 * 1000, 'the 30 days the privacy page names is the time an erased mark is kept');
 }
 
@@ -763,6 +768,47 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   const rules = css.split('\n').filter(l => /data-dock|data-bar-open|dir-part-reader-grip|dir-part-reader-safe/.test(l)).join('\n');
   check(rules.length > 0 && !/transition|animation/.test(rules), 'no motion: the tools are where the pointer is');
   check(/env\(safe-area-inset-top, 0px\) env\(safe-area-inset-right, 0px\) env\(safe-area-inset-bottom, 0px\) env\(safe-area-inset-left, 0px\)/.test(css), 'the safe area is measured from the notch and the home bar');
+}
+
+// ── Pictures: page snippets and inserted pictures (#reader-pictures) ──
+{
+  const id = 'Ab3'.padEnd(20, 'x');
+  const pic = makePicture(id, 100, 200, 300, 260, 5) as Stroke;
+  check(!!pic && pic.tool === 'im' && pic.i === id && pic.w === 1 && same(decodePts(pic.pts), [100, 200, 300, 260]) && isStroke(pic),
+    'a picture is a mark like any other: the id of its image and the box it is drawn in, top left then bottom right');
+  check(makePicture('short', 0, 0, 50, 50, 1) === null && makePicture('a/b'.padEnd(20, 'x'), 0, 0, 50, 50, 1) === null && makePicture(id, 0, 0, MIN_PICTURE - 1, 50, 1) === null,
+    'no picture with an id that is not 20 letters and digits, or with no size to see');
+  check(!isStroke({ ...pic, i: 'x' }) && !isStroke({ ...pic, i: undefined }) && !isStroke({ ...pic, pts: encodePts([300, 260, 100, 200]) }) && !isStroke({ ...pic, pts: encodePts([1, 2, 3, 4, 5, 6]) }),
+    'a picture with no id, a box turned round or more than two corners is not a mark (an older or broken one is left out, never drawn)');
+  check(IMAGE_ID.test(id) && !IMAGE_ID.test(`${id}x`) && markImagePath('p1', id) === `members/markImages/p1/${id}`, 'the image lives under its owner: members/markImages/<owner>/<id>');
+  check(MAX_PICTURE_BYTES === 2 * 1024 * 1024 && PICTURE_EDGE === 1600, 'a picture is made at most 1600 pixels on its long side, and kept under 2 MB');
+  check(onPaper(pic) && onPaper({ tool: 'wo' }) && !onPaper({ tool: 'pen' }) && !onPaper({ tool: 'tx' }), 'a picture lies on the paper with white-out, under the ink, so it can be written on');
+  check(!cutsPart(pic), 'a picture never cuts a stroke in two (the eraser takes it whole)');
+  check(hitsStroke(pic, 200, 230, 0) && hitsStroke(pic, 120, 255, 0) && hitsStroke(pic, 290, 205, 0) && hitsStroke(pic, 99, 199, 2) && !hitsStroke(pic, 50, 230, 2) && !hitsStroke(pic, 200, 270, 2), 'the eraser and Select take a picture anywhere inside its box');
+  check(same(markBox(pic), { x0: 100, y0: 200, x1: 300, y1: 260 }), 'what a picture covers is its box');
+  // The eraser takes a picture only by its edge, so ink written on a snippet is rubbed out without it.
+  check(!rubsOut(pic, 200, 230, 4) && !rubsOut(pic, 120, 255, 2) && rubsOut(pic, 100.5, 230, 4) && rubsOut(pic, 200, 262, 4) && rubsOut(pic, 97, 230, 4) && !rubsOut(pic, 50, 230, 4),
+    'the eraser takes a picture by its edge, never from the middle of it');
+  check(!rubsOut(pic, 103, 230, 4) && !rubsOut(pic, 200, 257, 4), 'just inside the edge (a fingering by the staff) the eraser takes ink, not the picture');
+  const line = makeStroke('pen', 'k', [0, 0, 100, 100], 1);
+  check(rubsOut(line, 50, 50, 2) === hitsStroke(line, 50, 50, 2) && rubsOut(line, 90, 10, 2) === hitsStroke(line, 90, 10, 2), 'anything else is rubbed out as before');
+  // A lasso round its middle takes it; one round a corner does not.
+  check(same(lassoed([['p', pic]], [190, 220, 210, 220, 210, 240, 190, 240]), ['p']) && same(lassoed([['p', pic]], [95, 195, 110, 195, 110, 210, 95, 210]), []),
+    'a lasso takes a picture by its middle');
+  const big = moved(pic, 10, 20, 2, 100, 200);
+  check(same(decodePts(big.pts), [120, 240, 520, 360]) && big.w === 1, 'a moved and resized picture keeps its shape, and its width stays 1');
+  check(same(decodePts(moved(pic, -150, -230).pts), [0, 0, 200, 60]) && same(decodePts(moved(pic, 0, 0, 3, 300, 260).pts), [0, 80, 600, 260]),
+    'a picture moved or sized past the top or left edge comes back whole, never squashed');
+  const copy = pasted({ ...pic, x: 9 }, 5, 5, 7);
+  check(copy.i === id && copy.x === undefined && isStroke(copy), 'a pasted picture shows the same image, and is never a tombstone');
+  const calls: string[] = [];
+  const ctx = new Proxy({} as Record<string, unknown>, {
+    get: (o, k: string) => (k in o ? o[k] : (...a: unknown[]) => { calls.push(`${k}(${a.length})`); }),
+    set: (o, k: string, v) => { o[k] = v; return true; },
+  }) as unknown as Parameters<typeof drawStroke>[0];
+  drawStroke(ctx, { tool: 'im', color: 'k', w: 1 }, decodePts(pic.pts));
+  check(calls[0] === 'beginPath(0)' && calls.at(-1) === 'stroke(0)' && !calls.some(c => c.startsWith('drawImage')),
+    'with no image to hand, a picture draws a grey frame where it is (the reader draws the image itself)');
 }
 
 console.log(failures ? `markings selfcheck: ${failures} failed` : 'markings selfcheck: ok');
