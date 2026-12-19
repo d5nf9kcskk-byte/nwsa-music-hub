@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Navy and gold, and parts as lists (Grant, 2026-12-19). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-lists-navy-gold',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Parts listed line by line, in navy and gold',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'A piece\'s parts are now a list: the piece\'s title on top, then one row per part with a line between, in My parts, the Music Library and today\'s card.',
+      'The Hub\'s buttons, lines and chosen tabs are navy and gold throughout, in light and dark.',
+    ],
+  }] : []),
   // A bookmark for every piece in a book (#book-pieces). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-book-pieces',
