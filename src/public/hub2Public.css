@@ -183,8 +183,7 @@
      join the lists. For a BUTTON it is not — these ten are controls, and a
      control wearing a panel's fill is exactly the confusion the look is
      supposed to remove. Their edge is the look's one line, from the token
-     (hub2Glass.css section 2), and .pub-ens-select takes the field edge
-     there because it is a select.
+     (hub2Glass.css section 2).
      Done by re-pointing the token ON the control rather than by
      writing `background`/`border` over it, which is this file's own idiom
      (the Spotlight block below does the same). The control's own rule then

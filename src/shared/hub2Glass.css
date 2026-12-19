@@ -366,9 +366,10 @@
    nothing else in the app writes its own:
    - --glass-line: every divider, row line and box edge. --pub-border and
      --dir-border are this, so the 139 rules that read them draw it.
-   - --glass-edge: a box you type into or tick. It must read at 3:1 against
-     what is behind it (WCAG 1.4.11), measured from painted pixels over the
-     drawer pane and over a card, light and dark.
+   - --glass-edge: a box you type into. It must read at 3:1 against what is
+     behind it (WCAG 1.4.11). Measured from painted pixels (2026-12-19, both
+     orgs, light and dark, over the page, a card and the drawer pane): 58%
+     gave 3.4:1 to 6.2:1; 50% fell under 3:1. Do not thin it.
    Both are written from the shell's own ink, so they invert with its theme.
    Declared on the root AND on the staff shell, because each shell has its own
    theme switch and a custom property resolves its var() where it is
@@ -386,9 +387,10 @@
 /* The edge, given to the box by re-pointing the token ON it rather than by
    writing border-color, which is hub2Public.css's idiom for controls: the
    box's own rule draws it, a box that draws no border stays without one, and
-   every state rule that writes its own colour (focus, an error, a ticked box
-   filling with plum) still wins. A tick box draws its own edge from its own
-   token (.tick, src/shared/tick.css), so it is not listed here. */
+   every state rule that writes its own border-color (focus, an error) still
+   wins. A state rule that re-points the token instead must outrank this one.
+   A tick box draws its own edge from its own token (.tick,
+   src/shared/tick.css), so it is not listed here. */
 :root[data-hub2="on"] :is(input, select, textarea) {
   --pub-border: var(--glass-edge);
   --dir-border: var(--glass-edge);

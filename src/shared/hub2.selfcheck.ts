@@ -660,23 +660,25 @@ let glassRules = 0;
   // and the admin side "should be consistent between both"). The line and the
   // field edge are declared on the root AND on the staff shell, because each
   // shell has its own theme switch and a var() resolves where it is declared.
-  // A field and a custom tick box take the edge by the token, so a state rule
-  // (focus, an error, a ticked box) still wins.
+  // A field takes the edge by the token, so a state rule that writes its own
+  // border-color (focus, an error) still wins.
   {
     const def = /:root\[data-hub2="on"\],\n:root\[data-hub2="on"\] \.dir-app \{\n {2}--glass-line: color-mix\(in srgb, var\(--hub2-ink\) (\d+)%, transparent\);\n {2}--glass-edge: color-mix\(in srgb, var\(--hub2-ink\) (\d+)%, transparent\);\n\}/.exec(glassCss);
     assert.ok(def, 'hub2Glass.css: --glass-line and --glass-edge must be declared once, on the root and on .dir-app, from --hub2-ink');
-    assert.ok(Number(def[2]) >= 58, `hub2Glass.css: the field edge (${def[2]}% ink) was measured at 3:1 or more at 58%; do not thin it`);
+    assert.ok(Number(def[2]) >= 58, `hub2Glass.css: the field edge is ${def[2]}% ink; 58% is the least that measured 3:1 against the page, a card and the drawer, light and dark (2026-12-19); do not thin it`);
     assert.match(glassCss, /:root\[data-hub2="on"\] :is\(input, select, textarea\) \{\n {2}--pub-border: var\(--glass-edge\);\n {2}--dir-border: var\(--glass-edge\);\n\}/,
-      'hub2Glass.css: fields and the custom tick boxes take the field edge by re-pointing the tokens on themselves');
-    // No second line anywhere under the look: no border token set to
+      'hub2Glass.css: fields take the field edge by re-pointing the tokens on themselves');
+    // No second line in the look's own sheets: no border token set to
     // transparent, and no sheet with its own hairline or field edge. A stage
-    // (Spotlight) may set the two tokens in its own ink, by the same names.
+    // (Spotlight, the sign-in card) may set the two tokens in its own ink, by
+    // the same names. The stock sheets (director.css, public.css, uiUpdates.css)
+    // write the look-off colours, which section 2 replaces under the look.
     for (const f of ['../shared/hub2Glass.css', '../director/hub2Staff.css', '../public/hub2Public.css',
       '../director/member/member.css', '../shared/personnelLook.css', '../shared/hub2.css']) {
       const css = read(f);
       assert.ok(!/--(?:pub|dir)-border:\s*transparent/.test(css), `${f}: a border token set to transparent takes the app's lines away`);
       for (const m of css.matchAll(/--(?:pub|dir)-border:\s*([^;]+);/g)) {
-        assert.ok(/^var\(--(?:glass-line|glass-edge|hub2-line)\)$/.test(m[1].trim()),
+        assert.ok(/^var\(--(?:glass-line|glass-edge)\)$/.test(m[1].trim()),
           `${f}: --pub-border / --dir-border is "${m[1].trim()}"; point it at --glass-line (or --glass-edge on a field), not a line of its own`);
       }
     }
