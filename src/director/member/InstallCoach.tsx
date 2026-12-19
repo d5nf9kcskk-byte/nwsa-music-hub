@@ -38,14 +38,6 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
   const list = { fontSize: 'var(--m-15)', lineHeight: 1.6, margin: '0 0 8px', paddingLeft: 20 } as const;
   const head = { fontSize: 'var(--m-15)', fontWeight: 700, margin: '14px 0 4px' } as const;
   const ios = platform === 'ios';
-  // The one step that differs most between iPhones: how to reach Share.
-  const iosMenu = (
-    <>
-      <li>Look at the box that shows the web address (on most iPhones it is at the bottom of the screen).</li>
-      <li>Tap the small button with <strong>three lines</strong> at its left end, or with <strong>three dots (•••)</strong> at its right end. On an older iPhone, tap the <strong>square with an arrow pointing up</strong> in the bar at the bottom instead.</li>
-      <li>If you see <strong>Share</strong> in the list, tap it.</li>
-    </>
-  );
 
   return (
     <section aria-labelledby="m-install" style={{ background: 'var(--dir-surface)', border: '1px solid var(--dir-border)', borderRadius: 'var(--dir-radius)', padding: 16, marginBottom: 12, position: 'relative' }}>
@@ -65,7 +57,10 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
       </p>
       {ios ? (
         <ol style={list}>
-          {iosMenu}
+          {/* The step that differs most between iPhones: how to reach Share. */}
+          <li>Look at the box that shows the web address (on most iPhones it is at the bottom of the screen).</li>
+          <li>Tap the small button with <strong>three lines</strong> at its left end, or with <strong>three dots (•••)</strong> at its right end. On an older iPhone, tap the <strong>square with an arrow pointing up</strong> in the bar at the bottom instead.</li>
+          <li>If you see <strong>Share</strong> in the list, tap it.</li>
           <li>Scroll down and tap <strong>Add Bookmark</strong>. Then tap <strong>Save</strong>.</li>
         </ol>
       ) : (
@@ -89,7 +84,7 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
       </p>
       {ios ? (
         <ol style={list}>
-          {iosMenu}
+          <li>Do steps 1 to 3 above again: the small button beside the web address, then <strong>Share</strong>.</li>
           <li>Scroll down and tap <strong>Add to Home Screen</strong>. Not in the list? At the very bottom, tap <strong>View More</strong> or <strong>Edit Actions</strong> to find it.</li>
           <li>Leave <strong>Open as Web App</strong> switched on, if you see it. Tap <strong>Add</strong>.</li>
           <li>Go to your Home Screen, tap the new Hub icon, and sign in once more.</li>
