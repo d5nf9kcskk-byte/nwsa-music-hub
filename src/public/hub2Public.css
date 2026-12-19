@@ -175,17 +175,17 @@
   }
 
   /* ── A CONTROL LOOKS LIKE A CONTROL, NOT LIKE A PANEL ──
-     `--pub-surface` is re-pointed site-wide to the glass tint and
-     `--pub-border` to transparent, which is what turns 84 rules' worth of
-     cards into glass in one declaration. The blur and the bloom, though,
-     are two hand-written lists — so a rule that reads
-     `background: var(--pub-surface); border: 1px solid var(--pub-border)`
-     and is in neither list gains the tint, loses its line, and gets
-     nothing back: a pale wash with no edge. For a card the answer is to
+     `--pub-surface` is re-pointed site-wide to the glass tint, which is
+     what turns 84 rules' worth of cards into glass in one declaration. The
+     blur and the bloom, though, are two hand-written lists — so a rule that
+     reads `background: var(--pub-surface)` and is in neither list gains the
+     tint and gets nothing back: a pale wash. For a card the answer is to
      join the lists. For a BUTTON it is not — these ten are controls, and a
      control wearing a panel's fill is exactly the confusion the look is
-     supposed to remove.
-     Done by re-pointing the two tokens ON the control rather than by
+     supposed to remove. Their edge is the look's one line, from the token
+     (hub2Glass.css section 2), and .pub-ens-select takes the field edge
+     there because it is a select.
+     Done by re-pointing the token ON the control rather than by
      writing `background`/`border` over it, which is this file's own idiom
      (the Spotlight block below does the same). The control's own rule then
      draws it, and — the whole reason for the trick — every state rule
@@ -202,7 +202,6 @@
     .pub-absence-btn
   ) {
     --pub-surface: transparent;
-    --pub-border: var(--hub2-line);
   }
   /* The tenth one needs the opposite treatment: "Get Directions" has no
      background and no border to re-point — it is a bare muted text link
@@ -216,7 +215,7 @@
     gap: 6px;
     min-height: 44px;
     padding: 0 14px;
-    border: 1px solid var(--hub2-line);
+    border: 1px solid var(--glass-line);
     border-radius: var(--hub2-radius-row, var(--pub-radius-sm));
     color: var(--pub-accent);
     font-weight: 700;
@@ -295,7 +294,11 @@
     --pub-ink: var(--hub2-spot-ink);
     --pub-text: var(--hub2-spot-ink);
     --pub-muted: color-mix(in srgb, var(--hub2-spot-ink) 74%, var(--hub2-spot-bg));
-    --pub-border: color-mix(in srgb, var(--hub2-spot-ink) 16%, transparent);
+    /* The app's one line and field edge (hub2Glass.css section 2), in the
+       stage's own ink. */
+    --glass-line: color-mix(in srgb, var(--hub2-spot-ink) 16%, transparent);
+    --glass-edge: color-mix(in srgb, var(--hub2-spot-ink) 58%, transparent);
+    --pub-border: var(--glass-line);
     --pub-accent: var(--hub2-spot-gold);
     --pub-accent-soft: color-mix(in srgb, var(--hub2-spot-gold) 16%, transparent);
     --pub-shadow-1: none;

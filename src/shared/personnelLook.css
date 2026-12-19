@@ -105,7 +105,11 @@
     --dir-surface: #FFFDF8;
     --dir-text: #0E1B33;
     --dir-text-muted: #5A6273;
-    --dir-border: #E4DDCD;
+    /* The app's one line and field edge (hub2Glass.css section 2), in this
+       card's own ink: the card is light in either theme. */
+    --glass-line: color-mix(in srgb, #0E1B33 16%, transparent);
+    --glass-edge: color-mix(in srgb, #0E1B33 58%, transparent);
+    --dir-border: var(--glass-line);
     --dir-primary: #0E1B33;
     --dir-blue: #0E1B33;
     height: auto;
@@ -186,15 +190,6 @@
   /* An ensemble monogram is the ensemble's own colour, set inline. AISO's
      wine is too dark to read on a dark card. */
   :root[data-pub-theme='dark'] .pub-eventchip-mono { color: var(--hub2-plum-text, #E8A9BE) !important; }
-
-  /* Typing boxes keep an edge under the glass, which sets --dir-border to
-     transparent. Focus keeps its own colour. */
-  :root[data-hub2="on"] .dir-app :is(.dir-input, .dir-select, .dir-textarea, .off-field):not(:focus) {
-    border-color: color-mix(in srgb, var(--hub2-ink) 50%, transparent);
-  }
-  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] :is(.dir-input, .dir-select, .dir-textarea, .off-field):not(:focus) {
-    border-color: color-mix(in srgb, var(--hub2-ink) 40%, transparent);
-  }
 
   /* Dark members' header: the midnight surface, as the staff header has,
      not a bronze bar. */

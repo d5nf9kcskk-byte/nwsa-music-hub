@@ -77,25 +77,22 @@
 :root[data-hub2="on"] .dir-app .dir-btn.dir-sc-small { height: auto; min-height: 48px; }
 
 /* The four attendance marks, the ones pressed standing in front of an
-   ensemble. Their stock edge is var(--dir-border) and their fill
-   var(--dir-surface-2) — under the look the first is transparent and the
-   second is an unmapped near-white, so the buttons read as bare words. A
-   real edge, a real surface, and full-strength type: a mark that is
-   available must look like a thing you can press. The unmarked state only —
-   each `.active` variant paints its own status colour. */
+   ensemble. Their stock edge is var(--dir-border), the look's one line
+   (hub2Glass.css section 2), and their fill var(--dir-surface-2), which
+   here is an unmapped near-white, so the buttons read as bare words. A real
+   surface and full-strength type: a mark that is available must look like
+   a thing you can press. The unmarked state only — each `.active` variant
+   paints its own status colour. */
 :root[data-hub2="on"] .dir-app .dir-att-btn:not(.active) {
-  border-color: var(--hub2-line);
   background: color-mix(in srgb, var(--hub2-ink) 8%, transparent);
   color: var(--dir-text);
 }
 
-/* Toolbar buttons (Calendar's and Requests' filter bars): the same
-   transparent edge, plus 33px of height against a 44px tap target. They set
-   white-space: nowrap, so min-height alone is enough — there is nothing to
-   wrap. Written ABOVE the plum selection rule below, which must keep
-   winning on a pressed one. */
+/* Toolbar buttons (Calendar's and Requests' filter bars): 33px of height
+   against a 44px tap target. They set white-space: nowrap, so min-height
+   alone is enough — there is nothing to wrap. Written ABOVE the plum
+   selection rule below, which must keep winning on a pressed one. */
 :root[data-hub2="on"] .dir-app .dir-tool-btn {
-  border-color: var(--hub2-line);
   border-radius: var(--dir-radius-sm);
   min-height: 44px;
 }
@@ -104,16 +101,11 @@
    .pub-quick-btn: 1px of the look's own line, and the card radius. The blur
    and the bloom are added in hub2Glass.css — never here. */
 :root[data-hub2="on"] .dir-app .dir-quick-btn {
-  border: 1px solid var(--hub2-line);
+  border: 1px solid var(--glass-line);
   border-radius: var(--dir-radius);
 }
 /* Its neighbour in the same grid, so the two do not read as two shapes. */
-:root[data-hub2="on"] .dir-app .dir-ens-grid-btn {
-  border-radius: var(--dir-radius);
-  border-top-color: var(--hub2-line);
-  border-right-color: var(--hub2-line);
-  border-bottom-color: var(--hub2-line);
-}
+:root[data-hub2="on"] .dir-app .dir-ens-grid-btn { border-radius: var(--dir-radius); }
 /* Nav rows and the header's icon buttons onto the token scale. The public
    drawer row already takes --hub2-radius-row; these are the staff pair of
    the same row, written twice by the two shells (#one-nav). */
@@ -128,7 +120,6 @@
 @media (max-width: 1023.98px) {
   :root[data-hub2="on"] .dir-app .dir-drawer-overlay:not(.dir-drawer-full) .dir-drawer { border-radius: 24px 24px 0 0; }
 }
-:root[data-hub2="on"] .dir-app .dir-drawer-header { border-bottom-color: transparent; }
 :root[data-hub2="on"] .dir-app .dir-drawer-title { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
 :root[data-hub2="on"] .dir-app .dir-drawer-close {
   width: 36px; height: 36px; background: var(--dir-surface-2); color: var(--dir-text);
@@ -311,7 +302,11 @@
   --dir-surface-2: color-mix(in srgb, var(--hub2-spot-ink) 5%, transparent);
   --dir-text: var(--hub2-spot-ink);
   --dir-text-muted: color-mix(in srgb, var(--hub2-spot-ink) 72%, var(--hub2-spot-bg));
-  --dir-border: color-mix(in srgb, var(--hub2-spot-ink) 16%, transparent);
+  /* The app's one line and field edge (hub2Glass.css section 2), in the
+     stage's own ink. */
+  --glass-line: color-mix(in srgb, var(--hub2-spot-ink) 16%, transparent);
+  --glass-edge: color-mix(in srgb, var(--hub2-spot-ink) 58%, transparent);
+  --dir-border: var(--glass-line);
   --dir-primary: var(--hub2-spot-gold);
   --dir-blue: var(--hub2-spot-gold);
   --dir-blue-text: var(--hub2-spot-gold);

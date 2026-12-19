@@ -6,12 +6,9 @@
    some frostiness, some glassy look, and a little definition so that not all
    of the sections blur together."
 
-   - Definition. The glass turns --dir-border transparent everywhere
-     (hub2Glass.css §2) and gives the edge back only to the panel classes it
-     names. These sections were inline-styled with no class, so they lost the
-     line and got nothing back. Here --dir-border is a hairline of the page's
-     own ink, for this page only, and every section takes the panel recipe by
-     its tokens.
+   - Definition. Every section takes the panel recipe by its tokens, and
+     its edge and row lines are the app's one hairline (--glass-line,
+     hub2Glass.css section 2), the same line the office's screens draw.
    - Frost. AISO's panelBlur is 0px, so a card blurred nothing. This page's
      panels take the hero radius instead (--glass-hero-fx), which every way
      off in hub2Glass.css §6 already switches off.
@@ -362,9 +359,8 @@
 .dir-member-main :is(input, select, textarea) { font-size: max(16px, var(--m-16)); }
 /* The office's library sheet is outside the player page: the same floor, so an iPhone does not zoom there either. */
 .dir-library-sheet :is(input, select, textarea) { font-size: max(16px, var(--m-16)); }
-/* A box's edge that can be seen (the page's hairline is too faint for a
-   field), and a hint in the page's own muted ink. */
-.dir-member-main .dir-input:not(:focus) { border-color: color-mix(in srgb, var(--dir-text) 45%, transparent); }
+/* A hint in the page's own muted ink. A box's edge is the app's field edge
+   (--glass-edge, hub2Glass.css section 2). */
 .dir-member-main .dir-input::placeholder { color: var(--dir-text-muted); opacity: 1; }
 
 /* ── Words on the page: an error and an "Updated" part in colours that read
@@ -488,7 +484,6 @@
    hub2Glass.css, and file order across chunks is not a contract. ═══ */
 @media screen {
   :root[data-hub2="on"] body .dir-app.dir-member {
-    --dir-border: color-mix(in srgb, var(--dir-text) 12%, transparent);
     --glass-panel-fx: var(--glass-hero-fx);
   }
   /* Milkier than the site's 21% in light: over a cream page a clearer panel
@@ -661,7 +656,11 @@
     --dir-surface: var(--hub2-spot-surface);
     --dir-text: var(--hub2-spot-ink);
     --dir-text-muted: var(--hub2-spot-muted, color-mix(in srgb, var(--hub2-spot-ink) 72%, var(--hub2-spot-bg)));
-    --dir-border: color-mix(in srgb, var(--hub2-spot-ink) 14%, transparent);
+    /* The app's one line and field edge (hub2Glass.css section 2), in the
+       stage's own ink. */
+    --glass-line: color-mix(in srgb, var(--hub2-spot-ink) 16%, transparent);
+    --glass-edge: color-mix(in srgb, var(--hub2-spot-ink) 58%, transparent);
+    --dir-border: var(--glass-line);
     --dir-primary: var(--hub2-spot-gold);
     --dir-blue: var(--hub2-spot-gold);
     --dir-blue-text: var(--hub2-spot-gold);
