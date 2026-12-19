@@ -18,13 +18,14 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
-  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookPreview, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
+  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookStart, bookPreview, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, deviceWords,
 } from './playerPage';
 import { pieceRowId, requestOpens, requestRowId, timeOffRequestId } from './playerPage';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
+import { partBookEntries } from '../personnel/concertRoster';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
 
@@ -263,6 +264,23 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     && parts.indexOf('One piece at a time') > parts.indexOf('<BookCard key={call.id}') && parts.indexOf('myParts.map(({ piece, parts') > parts.indexOf('One piece at a time')
     && /words=\{bookWords\(\{ scores: conducted\.has\(call\.id\), rehearsal: true \}\)\}/.test(parts) && !/'Part book'|'Score book'|'Open in order'|'Open my parts'/.test(page),
     'My parts opens with each coming concert\'s whole book, then each rehearsal\'s, then the pieces one at a time; the old book words are gone');
+  // The Program's pieces open the same book at the piece (Grant, 2026-12-19), matched by piece id, never by title.
+  const program = [
+    { id: 'cd', title: 'Candide', composer: 'Bernstein' },
+    { id: 'ad', title: 'Adagio', tacet: true },
+    { id: 's5', title: 'Symphony 5' },
+    { id: 'np', title: 'New piece' },
+    { id: 'cd2', title: 'Candide', composer: 'Voltaire' },
+  ];
+  const book = partBookEntries(program, new Map([['cd', ['Flute 2']], ['s5', ['Flute 2', 'Piccolo']], ['cd2', ['Flute 2']]]));
+  check(bookStart(book, 'cd') === 0 && bookStart(book, 's5') === 2 && bookStart(book, 'cd2') === 4
+    && bookStart(book, 'ad') === undefined && bookStart(book, 'np') === undefined && bookStart([], 'cd') === undefined,
+    'a Program piece opens its concert\'s book at its first part (a double at the first of the two, two pieces of one title each at its own); a tacet, a piece with no part of theirs and no book open nothing');
+  const prog = page.slice(page.search(/<h[23] id="m-program">/));
+  check(/const book = books\.find\(b => b\.concert\.id === concert\.id\);/.test(prog) && /const from = book \? bookStart\(book\.parts, p\.id\) : undefined;/.test(prog)
+    && /\{book && from !== undefined \? \(\s*<button type="button" className="dir-member-program-open" disabled=\{opening === `book:\$\{concert\.id\}`\}\s*onClick=\{e => \{ void openBook\(concert, book\.parts, 'program', e\.currentTarget, 'book', undefined, from\); \}\}>/.test(prog)
+    && /\) : <div className="dir-member-row-title">\{p\.title\}<\/div>\}/.test(prog) && /\{errorLine\('program'\)\}/.test(prog),
+    'each Program piece whose part is up is a button that opens that concert\'s book at it; a piece with nothing to open stays plain words');
 }
 check(noteRepeatsTag('Cancelled.', 'Cancelled') && noteRepeatsTag(' cancelled ', 'Cancelled') && !noteRepeatsTag('Cancelled: the hall flooded.', 'Cancelled') && !noteRepeatsTag(undefined, 'Cancelled'), 'a note that only says "Cancelled" is not repeated');
 
