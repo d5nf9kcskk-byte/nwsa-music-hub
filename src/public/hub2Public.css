@@ -177,7 +177,7 @@
   /* ── A CONTROL LOOKS LIKE A CONTROL, NOT LIKE A PANEL ──
      `--pub-surface` is re-pointed site-wide to the glass tint, which is
      what turns 84 rules' worth of cards into glass in one declaration. The
-     blur and the bloom, though, are two hand-written lists — so a rule that
+     blur and the bloom, though, are two hand-written lists, so a rule that
      reads `background: var(--pub-surface)` and is in neither list gains the
      tint and gets nothing back: a pale wash. For a card the answer is to
      join the lists. For a BUTTON it is not — these ten are controls, and a

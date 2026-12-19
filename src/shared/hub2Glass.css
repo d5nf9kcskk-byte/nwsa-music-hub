@@ -389,8 +389,9 @@
    box's own rule draws it, a box that draws no border stays without one, and
    every state rule that writes its own border-color (focus, an error) still
    wins. A state rule that re-points the token instead must outrank this one.
-   A tick box draws its own edge from its own token (.tick,
-   src/shared/tick.css), so it is not listed here. */
+   A native checkbox or radio draws no border from these tokens, and a
+   custom tick box draws its own edge from its own token (.tick,
+   src/shared/tick.css). */
 :root[data-hub2="on"] :is(input, select, textarea) {
   --pub-border: var(--glass-edge);
   --dir-border: var(--glass-edge);
