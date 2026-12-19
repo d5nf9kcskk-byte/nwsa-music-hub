@@ -19,11 +19,28 @@ import { coachApplies, setCoachDismissed } from './playerPage';
  * Every button is named by what it looks like and where it is, one action a
  * step. iPhone menus as Apple's help shows them in Dec 2026: three lines at
  * the left end of the address box (iOS 27), three dots at its right end
- * (iOS 26), or the Share square in the bottom bar (older). Android: Chrome's
+ * (iOS 26), or the Share square in the bottom bar (older). On iOS 27 that
+ * menu has "Add Bookmark to…" itself (seen on the simulator, Dec 19), so
+ * Share is only the fallback. Each step can carry the org's picture of it
+ * (StepPicture, ORG.phonePictures), red circles on what to tap. Android: Chrome's
  * More (three dots, right of the address bar), "Install and create
  * shortcut", then "Install". Hiding the steps is remembered on the device;
  * the page's footer brings them back.
  */
+/**
+ * The org's picture of one step (ORG.phonePictures, #phone-setup): what the
+ * player's screen shows, with the place to tap circled. Nothing when the org
+ * has none for that step. Lazy, and kept out of the precache (vite.config.ts).
+ */
+function StepPicture({ id, alt }: { id: string; alt: string }) {
+  const file = ORG.phonePictures?.[id];
+  if (!file) return null;
+  return (
+    <img src={`${import.meta.env.BASE_URL}${file}`} alt={alt} loading="lazy" decoding="async"
+      style={{ display: 'block', width: 260, maxWidth: '100%', height: 'auto', margin: '6px 0 12px', border: '1px solid var(--dir-border)', borderRadius: 8 }} />
+  );
+}
+
 export function InstallCoach({ onHide }: { onHide: () => void }) {
   const prompt = useSyncExternalStore(subscribeInstallPrompt, getInstallPrompt);
   const platform = detectPlatform();
@@ -57,11 +74,19 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
       </p>
       {ios ? (
         <ol style={list}>
-          {/* The step that differs most between iPhones: how to reach Share. */}
-          <li>Look at the box that shows the web address (on most iPhones it is at the bottom of the screen).</li>
-          <li>Tap the small button with <strong>three lines</strong> at its left end, or with <strong>three dots (•••)</strong> at its right end. On an older iPhone, tap the <strong>square with an arrow pointing up</strong> in the bar at the bottom instead.</li>
-          <li>If you see <strong>Share</strong> in the list, tap it.</li>
-          <li>Scroll down and tap <strong>Add Bookmark</strong>. Then tap <strong>Save</strong>.</li>
+          {/* The step that differs most between iPhones: the button that opens the menu. */}
+          <li>
+            Look at the box that shows the web address (on most iPhones it is at the bottom of the screen). Tap the small button with <strong>three lines</strong> at its left end. Some iPhones show <strong>three dots (•••)</strong> at its right end instead. On an older iPhone, tap the <strong>square with an arrow pointing up</strong> in the bar at the bottom, then scroll down to <strong>Add Bookmark</strong>.
+            <StepPicture id="ios-bookmark-menu" alt="The button with three lines, circled, at the left end of the web address box." />
+          </li>
+          <li>
+            Tap <strong>Add Bookmark to…</strong> (or <strong>Add Bookmark</strong>). Not in the list? Tap <strong>Share</strong>, then scroll down to it.
+            <StepPicture id="ios-bookmark-add" alt="The menu that opens, with Add Bookmark to… circled." />
+          </li>
+          <li>
+            Tap <strong>Save</strong>.
+            <StepPicture id="ios-bookmark-save" alt="The Add Bookmark screen, with Save circled at the top right." />
+          </li>
         </ol>
       ) : (
         <ol style={list}>
@@ -75,6 +100,7 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
           : <>Next time, open <strong>Chrome</strong>, tap the <strong>three dots (⋮)</strong>, then <strong>Bookmarks</strong>, then the Hub. You can also type <strong>{ORG.publicUrlDisplay}</strong> in the address box.</>}
         {ios && ' If you have not opened it for a week or so, Safari may ask you to sign in again.'}
       </p>
+      {ios && <StepPicture id="ios-bookmark-find" alt="Favorites, with the Hub's icon circled." />}
 
       <h3 style={head}>Optional: an icon on your Home Screen</h3>
       <p style={para}>
@@ -84,7 +110,7 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
       </p>
       {ios ? (
         <ol style={list}>
-          <li>Do steps 1 to 3 above again: the small button beside the web address, then <strong>Share</strong>.</li>
+          <li>Tap the small button beside the web address again, as in step 1 above, then <strong>Share</strong>.</li>
           <li>Scroll down and tap <strong>Add to Home Screen</strong>. Not in the list? At the very bottom, tap <strong>View More</strong> or <strong>Edit Actions</strong> to find it.</li>
           <li>Leave <strong>Open as Web App</strong> switched on, if you see it. Tap <strong>Add</strong>.</li>
           <li>Go to your Home Screen, tap the new Hub icon, and sign in once more.</li>
