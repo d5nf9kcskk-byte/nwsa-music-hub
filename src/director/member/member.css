@@ -684,9 +684,24 @@
    of the page so opening it moves nothing. A stamp is dragged out of it, so a
    touch on one must not scroll. */
 .dir-part-reader-foot { position: relative; }
-.dir-part-reader-tray { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; width: max-content; max-width: calc(100% - 12px); padding: 4px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
-.dir-part-reader-tray > button { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--m-box); background: none; color: inherit; cursor: grab; touch-action: none; }
-.dir-part-reader-tray > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+.dir-part-reader-tray { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 1; display: flex; flex-direction: column; gap: 4px; width: min(560px, calc(100vw - 12px)); max-height: min(62vh, 480px); padding: 6px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
+.dir-part-reader-tray-cats { display: flex; gap: 2px; flex: none; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; padding-bottom: 4px; border-bottom: 1px solid var(--dir-border); }
+.dir-part-reader-tray-cats > button { flex: none; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: var(--m-13); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.dir-part-reader-tray-cats > button[aria-selected="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 -3px 0 currentColor; }
+.dir-part-reader-tray-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); align-content: start; gap: 2px; flex: 1 1 auto; min-height: 104px; overflow-y: auto; overscroll-behavior: contain; }
+.dir-part-reader-tray-grid > button { min-width: 48px; min-height: 52px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: var(--m-box); background: none; color: inherit; cursor: grab; touch-action: none; }
+.dir-part-reader-tray-grid > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+.dir-part-reader-tray-grid > p { grid-column: 1 / -1; margin: 12px 8px; font-size: var(--m-13); }
+.dir-part-reader-tray-foot { display: flex; align-items: center; gap: 4px; flex: none; padding-top: 4px; border-top: 1px solid var(--dir-border); }
+.dir-part-reader-tray-foot > .dir-part-reader-slider { flex: 1 1 auto; min-width: 0; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 3.5em; }
+.dir-part-reader-tray-foot > .dir-part-reader-slider > span { font-size: var(--m-13); overflow-wrap: anywhere; }
+.dir-part-reader-tray-foot > button { flex: none; min-width: 52px; min-height: 52px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 4px; border: 0; border-radius: var(--m-box); background: none; color: inherit; cursor: pointer; }
+.dir-part-reader-tray-foot > button .dir-part-reader-word { font-size: var(--m-11); }
+.dir-part-reader-tray-foot > button[aria-pressed="true"] { color: #b45309; }
+/* The chosen stamp's box and its handle (#reader-stamp-tray): drag the handle to size the stamp. */
+.dir-part-reader-chosen { position: absolute; z-index: 1; box-sizing: border-box; min-width: 28px; min-height: 28px; transform: translate(-50%, -50%); border: 1.5px dashed #1d4ed8; pointer-events: none; }
+.dir-part-reader-handle { position: absolute; right: -34px; bottom: -34px; width: 30px; height: 30px; box-sizing: border-box; border: 3px solid white; border-radius: 50%; background: #1d4ed8; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); pointer-events: auto; touch-action: none; cursor: nwse-resize; }
+.dir-part-reader-handle::before { content: ''; position: absolute; inset: -10px; }
 /* The chosen tool and colour: a ring and a tint, never the colour alone. */
 .dir-part-reader-tools > button[aria-pressed="true"],
 .dir-part-reader-foot > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; border-radius: 999px; }

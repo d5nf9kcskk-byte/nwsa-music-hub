@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef } from 'react';
-import { GLYPH_NAME, swatchOf, decodePts, drawStroke, type Spill, type Stroke } from './markings';
+import { stampName, swatchOf, decodePts, drawStroke, type Spill, type Stroke } from './markings';
 
 /**
  * Erased marks (#reader-longtail, docs/reader-longtail.md): the player's own
@@ -17,7 +17,7 @@ const MAX_SCALE = 3;
 const SHOWN = 50;
 const TOOL_WORD: Record<Stroke['tool'], string> = { pen: 'Pen', hi: 'Highlighter', st: 'Stamp', tx: 'Text', wo: 'White-out' };
 
-const words = (s: Stroke) => (s.tool === 'tx' ? `Text: ${s.s ?? ''}` : s.tool === 'st' && s.g ? `Stamp: ${GLYPH_NAME[s.g]}` : s.tool === 'wo' ? TOOL_WORD.wo : `${swatchOf(s.tool, s.color).name} ${TOOL_WORD[s.tool].toLowerCase()}`);
+const words = (s: Stroke) => (s.tool === 'tx' ? `Text: ${s.s ?? ''}` : s.tool === 'st' && s.g ? `Stamp: ${stampName(s.g)}` : s.tool === 'wo' ? TOOL_WORD.wo : `${swatchOf(s.tool, s.color).name} ${TOOL_WORD[s.tool].toLowerCase()}`);
 /** What a thumbnail draws: every snapshot of the marks makes new objects, and the same mark is not drawn again. */
 const drawn = (s: Stroke) => [s.tool, s.color, s.w, s.a, s.g, s.s, s.pts].join('|');
 const when = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });

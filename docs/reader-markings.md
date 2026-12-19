@@ -83,17 +83,40 @@ Nothing to save or cancel: every stroke is saved as it is made.
   page is zoomed, so zoomed-in ink is a little softer and the reader holds
   one page image plus two screen-sized ink layers.
 
-## Stamps (added 2026-12-13, Grant's request)
+## Stamps (added 2026-12-13, Grant's request; the tray of 155 on 2026-12-18)
 
-Seventeen, fixed: **pp, p, mp, mf, f, ff**; **accent, staccato, tenuto**;
-**down-bow, up-bow**; and, from Phase 2 (#reader-tools), a **breath mark**
-and the **fingerings 0 to 4** (0 is the open string). No custom stamps, no
-instrument sets, no hairpins.
+Grant, 2026-12-18: "more stamps in a larger menu area, more that would be
+useful for musicians. Also the stamps need to be sizeable." 155 stamps in
+`STAMPS` (`stamps.ts`), on twelve pages of the tray (`STAMP_CATS`):
+Dynamics (pp to fff, fp, sf, sfz, sffz, sfp, fz, rf, rfz, niente, and the
+words cresc., dim., decresc., sub., poco, molto, espr., dolce),
+Articulation (accent, staccato, tenuto, marcato, staccatissimo, portato,
+stress, the fermatas), Strings (down-bow, up-bow, harmonic, thumb, snap and
+left-hand pizzicato, pizz., arco, col legno, sul pont., sul tasto, ord.,
+div., unis., con and senza sord., spicc., trem., gliss., I to IV),
+Fingering (0 to 5, thumb), Breath (breath marks, caesuras), Accidentals,
+Clefs, Ornaments (trill, turns, mordents, tremolo strokes), Tempo (rit.,
+rall., accel., a tempo, Tempo I, in 1 to in 6, note values, common and cut
+time), Repeats (segno, coda, repeat bars, 8va, 8vb, 15ma, D.S., D.C., To
+Coda, Fine, V.S., attacca, segue, a slash), Cues (glasses, watch, look up,
+listen, cue, solo, tutti, a2, 1., 2., play, tacet, !, ?) and More (brass
+stopped and open, pedal, an x notehead, mute, l.v., damp, flz., muta). The
+first seventeen are the ones stored before the tray grew; every id is kept.
+No custom stamps (Newzik has none either), no rotation.
 
-- **One Stamps button** on the tool strip opens a tray showing all of them at
-  once. The tray floats over the foot of the page, so opening it moves
-  nothing. The Stamps button shuts it again, with the stamp still in hand, to
-  reach the page under it.
+- **One Stamps button** on the tool strip opens the tray: Recent (the last
+  sixteen put down), Starred, then the twelve pages. It floats over the foot
+  of the page, so opening it moves nothing. A pick shuts it, so the next
+  touch puts the stamp down; the Stamps button opens it again.
+- **Sizes.** Each stamp keeps its own size for new ones (the tray's foot,
+  "New mezzo forte", or the Color panel's Size slider; `hub.partReader.stampSize`
+  on the device), from 6 to 40 points. A stamp on the page is sized after it
+  is put down: put down, moved or tapped, it is CHOSEN (a dashed box with a
+  round handle off its corner); drag the handle, or use the tray's "This
+  mezzo forte" slider. The new size is written as one field
+  (`strokes.<id>.w`), with its Undo, and changes nothing else (new ones keep
+  the size their own slider says). The tray's foot also stars the stamp in
+  hand, or erases the chosen one.
 - **Putting one down.** Pick a stamp, then tap the page; or press on the page,
   slide, and let go where it should sit; or drag it out of the tray and drop
   it on the page. Let go over the tray or the bars and nothing is placed.
@@ -105,8 +128,7 @@ instrument sets, no hairpins.
   finger can in the explicit finger mode, and not once a Pencil has been on
   the page (then its tap on the tray only picks the stamp). A second finger
   drops the stamp being placed or moved.
-- **One size** (`WIDTH.st`, 18 PDF points: the height of the letters), in
-  the ink colour in hand. No resize, no rotation.
+- In the stamps' colour and opacity (the Color panel), like every tool.
 - Concert mode puts the stamps away: the Pencil writes with the pen there.
 
 **Storage.** A stamp is one entry in the page's `strokes` map, written by the
@@ -117,16 +139,25 @@ are those of strokes, and the rules needed no change (they bound the map and
 do not look inside a stroke). A move writes only `strokes.<id>.pts`; an erase
 only `strokes.<id>.x`. A move on one device and an erase on another both
 land: the stamp is erased, and Undo brings it back where it was moved to.
-Two moves of one stamp: the later write stands. A build that does not know a
-glyph id skips the entry; it never draws it wrong. The ids are stored, so
-they are never renamed.
+Two moves of one stamp: the later write stands; a size is written the same
+way, as `strokes.<id>.w`. A build that does not know a stamp id (one of the
+stamps added on 2026-12-18, on a device not yet refreshed) skips the entry;
+it never draws it wrong. The ids are stored, so they are never renamed.
 
-**The drawings.** The five signs and the breath mark are drawn in
-`drawGlyph` (`markings.ts`). The dynamics are the device's own bold italic
-serif (Times New Roman, then Times, Georgia); the fingerings its bold
-sans-serif figures. No font is bundled and nothing is copied from another app.
-Their shape therefore varies a little by device; an engraved look would need
-a bundled SMuFL font (Bravura is under the SIL Open Font License).
+**The drawings.** Every musical sign is the outline of its glyph in the
+Bravura font (Steinberg's SMuFL font, SIL Open Font License 1.1; the
+licence ships with personnel builds as `bravura-OFL.txt`), kept as a path in
+`stamps.ts` and filled by `drawGlyph` with moveTo, lineTo and the two
+curves. No font file is loaded, so a stamp looks the same on every device and
+the office's batch print draws the same path in PDF operators. A stamp's em
+is `STAMP_EM` (1.2) times its size, about the staff of a printed part at the
+starting 18 points, so a sign is engraved true to size (a staccato dot is a
+dot; it is still found under a fingertip, as `hitsStroke` gives every stamp a
+quarter of its size each way). Words are the device's italic serif (Times
+New Roman, then Times, Georgia), and Times italic in the batch print. The
+glasses are drawn by hand in the generator. `scripts/gen-stamps.cjs`
+writes `stamps.ts` from the Bravura release and checks each glyph's box
+against SMuFL's metadata; it is run only to add a stamp.
 
 ## Text and white-out (Phase 2, #reader-tools)
 
@@ -473,6 +504,6 @@ different groups, and the tap that shuts a panel.
 
 ## Not in Phase 1
 
-Custom or instrument stamps, hairpins, pressure-sensitive width, a strip the
-player can drag. (Phase 2 added shared layers, `docs/reader-layers.md`, and
+Custom stamps, hairpins (a shapes tool), pressure-sensitive width, a strip the
+player can drag. Every gap against Newzik is listed in `docs/reader-newzik-parity.md`. (Phase 2 added shared layers, `docs/reader-layers.md`, and
 text, fingerings, a breath mark and white-out, above.) Ink feel with a real Apple Pencil is Grant's test on his iPad.

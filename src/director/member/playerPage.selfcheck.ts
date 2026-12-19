@@ -742,17 +742,35 @@ check(!/DRAW_IDLE_MS|awake\(/.test(reader)
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, /.test(reader)
   && /const on = partPath \? \{ path: partPath, part: partName \} : undefined;\s*if \(db\) return setDoc\(doc\(db, path, pageDocId\(page, spill\)\), pageWrite\(patch, deleteField\(\), sha256, on\), \{ merge: true \}\);/.test(readFileSync(new URL('./markStore.ts', import.meta.url), 'utf8')),
   'a page of marks carries the part\'s Storage path (piece id and file) in the clear, not only its hash');
-// Stamps (#reader-stamps): one button on the strip, a tray of all eleven, a
-// tap or a drag puts one down, a drag on one moves it. Stored as strokes are.
+// Stamps (#reader-stamps, #reader-stamp-tray): one button on the strip opens a tray of pages (the last used, the starred, and
+// the musician's groups), a tap or a drag puts one down, a drag on one moves it. Stored as strokes are.
 check(/\['st', 'Stamps', StampIcon, 'Stamps'\]/.test(reader)
-  && /\{tool === 'st' && tray && \(\s*<span className="dir-part-reader-tray" role="toolbar"[^>]*>\s*\{GLYPHS\.map\(g => \(\s*<button key=\{g\} type="button" aria-pressed=\{glyph === g\} aria-label=\{GLYPH_NAME\[g\]\}/.test(reader)
+  && /\{tool === 'st' && tray && \(\s*<div className="dir-part-reader-tray" role="group" aria-label="Stamps">/.test(reader)
+  && /\{\[\{ id: 'recent', word: 'Recent' \}, \{ id: 'fav', word: 'Starred' \}, \.\.\.STAMP_CATS\]\.map\(k => \(\s*<button key=\{k\.id\} type="button" role="tab" aria-selected=\{cat === k\.id\}/.test(reader)
+  && /\(cat === 'recent' \? recent : cat === 'fav' \? favs : stampsIn\(cat\)\.map\(d => d\.id\)\)\.filter\(g => stampBox\(g, 1\)\)\.map\(g => \(\s*<button key=\{g\} type="button" aria-pressed=\{glyph === g\} aria-label=\{stampName\(g\)\} title=\{stampName\(g\)\} onClick=\{\(\) => \{ setGlyph\(g\); setTray\(false\); choose\(null\); \}\}/.test(reader)
   && /onClick=\{\(\) => \{ setSheet\(null\); if \(id === 'st'\) setTray\(tool !== 'st' \|\| !tray\); pick\(id\); \}\}/.test(reader)
-  && /\.dir-part-reader-tray \{ position: absolute; bottom: calc\(100% \+ 6px\);/.test(css)
-  && /\.dir-part-reader-tray > button \{ min-width: 44px; min-height: 44px;[^}]*touch-action: none; \}/.test(css),
-  'one Stamps button opens a tray of all eleven, floating over the foot of the page so the page does not move');
+  && /\.dir-part-reader-tray \{ position: absolute; bottom: calc\(100% \+ 6px\);[^}]*width: min\(560px, calc\(100vw - 12px\)\);/.test(css)
+  && /\.dir-part-reader-tray-grid > button \{ min-width: 48px; min-height: 52px;[^}]*touch-action: none; \}/.test(css),
+  'one Stamps button opens a large tray of stamps in pages (last used, starred, and the musician\'s groups), floating over the foot of the page so the page does not move');
+// Sizes (#reader-stamp-tray, Grant 2026-12-18: "the stamps need to be sizeable"): each stamp keeps its own size for new ones,
+// and a stamp on the page is sized by its handle or the tray's slider, one field written, with its Undo.
+check(/const sizeFor = \(g: Glyph\) => clampWidth\('st', stampSizes\[g\] \?\? WIDTH\.st\);/.test(reader)
+  && /const newStamp = \(on: Under, g: Glyph, x: number, y: number, now: number\) => makeStamp\(g, colorOn\(on, 'st'\), x, y, now, sizeFor\(g\), styles\.st\.a\);/.test(reader)
+  && /send\(ref, c\.spill, \{ \[c\.id\]: \{ w: to \} \}\);\s*remember\(\[\{ path: ref\.path, page: ref\.page, spill: c\.spill, patch: \{ \[c\.id\]: \{ w: c\.s\.w \} \}, redo: \{ \[c\.id\]: \{ w: to \} \} \}\]\);\s*setChosen/.test(reader) && !/sizeStamp\(c\.s\.g/.test(reader)
+  && /const w = clampWidth\('st', \(r\.w0 \* Math\.hypot\(p\.x - xy\[0\], p\.y - xy\[1\]\)\) \/ r\.d0\);/.test(reader)
+  && /<span className="dir-part-reader-handle" onPointerDown=\{e => handleDown\(e, sel\)\}/.test(reader)
+  && /aria-label=\{`Size of this \$\{stampName\(sel\.s\.g\)\}, in points`\}/.test(reader)
+  && /aria-label=\{`Size of a new \$\{stampName\(glyph\)\}, in points`\}/.test(reader)
+  && /const undoLast = \(\) => \{ choose\(null\); stepBack\(undo\.current, redo\.current\); \};/.test(reader)
+  && /\.dir-part-reader-handle::before \{ content: ''; position: absolute; inset: -10px; \}/.test(css),
+  'each stamp keeps its own size for new ones; a stamp on the page is sized by a handle or a slider, kept as one field, with its Undo');
+check(/const keepJson = \(k: string, v: unknown\) => \{ try \{ localStorage\.setItem\(k, JSON\.stringify\(v\)\); \}/.test(reader)
+  && /const STAMP_SIZE_KEY = 'hub\.partReader\.stampSize';/.test(reader) && /const usedStamp = \(g: Glyph\) => setRecent\(was => \{ const next = \[g, \.\.\.was\.filter\(x => x !== g\)\]\.slice\(0, RECENT_MAX\);/.test(reader),
+  'the stamps\' sizes, the starred and the last used are kept on this device');
 check(/const hit = strokesOn\(ref\)\.reverse\(\)\.find\(h => h\.s\.tool === 'st' && hitsStroke\(h\.s, p\.x, p\.y, e\.pointerType === 'touch' \? ERASER_PX \/ p\.pxPerPt : 0\)\);/.test(reader)
   && /g\.put = hit && c \? \{ grab: \{ \.\.\.hit, dx: p\.x - c\[0\], dy: p\.y - c\[1\] \} \} : \{\};/.test(reader)
-  && /if \(!d\) \{ keepMark\(g\.on, makeStamp\(glyph, colorOn\(g\.on, 'st'\), x, y, now, styles\.st\.w, styles\.st\.a\), now\); return; \}/.test(reader)
+  && /if \(!d\) \{ putStamp\(g\.on, glyph, x, y, now\); return; \}/.test(reader)
+  && /const s = newStamp\(on, g, x, y, now\), kept = keepMark\(on, s, now\);/.test(reader)
   && /send\(ref, d\.spill, \{ \[d\.id\]: \{ pts \} \}\);\s*remember\(\[\{ path: ref\.path, page: ref\.page, spill: d\.spill, patch: \{ \[d\.id\]: \{ pts: d\.s\.pts \} \}, redo: \{ \[d\.id\]: \{ pts \} \} \}\]\);/.test(reader)
   && /step\.map\(w => \(w\.redo \? \{ \.\.\.w, patch: w\.redo, redo: w\.patch \} : \{/.test(reader),
   'with Stamps in hand a touch on the page puts one down where it lifts, a touch on a stamp moves it, and Undo and Redo cover both');
@@ -761,11 +779,11 @@ check(/if \(id !== lifted\.current && \(s\.tool === 'wo'\) === wo\) drawStroke\(
   && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);\s*else if \(ink\.put\?\.grab\) paintInk\(\);/.test(reader),
   'a stamp being moved is drawn once, under the pointer, and goes back where it was if the move is dropped (a second finger, a palm)');
 check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.pointerType === 'touch' && pencil\) return;/.test(reader)
-  && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader)
-  && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) keepMark\(p\.on, makeStamp\(g, colorOn\(p\.on, 'st'\), p\.x, p\.y, now, styles\.st\.w, styles\.st\.a\), now\);/.test(reader),
+  && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader) && /t = e\.currentTarget\.closest\('\.dir-part-reader-tray'\)\?\.getBoundingClientRect\(\);/.test(reader)
+  && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader),
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
 check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,400}: tool !== 'erase' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*if \(s\) keepMark\(g\.on, s, now\);\s*return;\s*\}/.test(reader)
-  && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); return; \}/.test(reader)
+  && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); choose\(\{ id: d\.id, spill: d\.spill, on: g\.on, s: d\.s, at: page \}\); return; \}/.test(reader)
   && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
   'a tool picked mid-gesture changes nothing in hand; a touch that barely moves a stamp leaves it; a moved stamp stays on its part of the page; a second pointer drops a stamp carried out of the tray');
@@ -774,9 +792,9 @@ check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\
 // A mark on a shared layer is kept in black (the layer draws its own colour), so an older build and the batch print read it.
 check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : styles\[t\]\.c\);/.test(reader), 'a shared layer\'s mark is kept in black');
 check(/drawStroke\(ctx, inkOf\(tool\), g\.xy, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
-  && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: styles\[t\]\.w, a: styles\[t\]\.a \}\);/.test(reader)
+  && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
-  && /const pick = \(t: Tool \| 'erase', c\?: Color\) => \{ setTool\(t\); if \(c && t !== 'erase'\) restyle\(t, \{ c \}\); \};/.test(reader)
+  && /const pick = \(t: Tool \| 'erase', c\?: Color\) => \{ setTool\(t\); if \(c && t !== 'erase'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); \};/.test(reader)
   && /<input type="range" min=\{WIDTH_RANGE\[inHand\]\[0\]\} max=\{WIDTH_RANGE\[inHand\]\[1\]\}/.test(reader)
   && /\{faded && <>\s*<h3>Opacity<\/h3>[\s\S]{0,400}<input type="range" min=\{MIN_ALPHA\} max=\{1\} step=\{0\.05\}/.test(reader)
   && /const faded = inHand !== 'wo';/.test(reader),
@@ -812,7 +830,7 @@ check(/rub: tool === 'erase' \|\| \(e\.pointerType === 'pen' && \(e\.button === 
 check(/const k = Math\.min\(1, Math\.sqrt\(\(window\.innerWidth \* window\.innerHeight \* dpr \* dpr\) \/ Math\.max\(1, base\.width \* base\.height\)\)\);/.test(reader),
   'each ink canvas holds at most about a screenful of pixels, however far the page is zoomed');
 // Undo and Redo: a stroke, an erase and a cleared page all go back and forth; a new mark ends Redo.
-check(/const undoLast = \(\) => stepBack\(undo\.current, redo\.current\);\s*const redoLast = \(\) => stepBack\(redo\.current, undo\.current\);/.test(reader)
+check(/const undoLast = \(\) => \{ choose\(null\); stepBack\(undo\.current, redo\.current\); \};\s*const redoLast = \(\) => \{ choose\(null\); stepBack\(redo\.current, undo\.current\); \};/.test(reader)
   && /to\.push\(turnedRound\(back\)\);/.test(reader) && /redo\.current = \[\];/.test(reader)
   && /x: v && 'x' in v && v\.x === null \? stamp\(\) : null/.test(reader) && /remember\(unerase\(ref, list\)\);/.test(reader)
   && /aria-label="Undo"/.test(reader) && /aria-label="Redo"/.test(reader),

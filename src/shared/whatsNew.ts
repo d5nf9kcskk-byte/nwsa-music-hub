@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // 155 stamps in a larger tray, each one sizeable (#reader-stamp-tray). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-stamps',
+    personnel: true,
+    date: '2026-12-19',
+    title: '155 stamps, each in any size',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: Stamps opens a larger tray in pages (Dynamics, Articulation, Strings, Fingering, Tempo, Repeats, Cues and more), with your recent and starred stamps first.',
+      'Tap a stamp on the page and drag its round handle to size it. Each stamp remembers its own size.',
+    ],
+  }] : []),
   // Every colour, any size, any opacity on a part (#reader-palette). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-palette',

@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
-  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine,
+  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Star,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -9,7 +9,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  GLYPHS, GLYPH_NAME, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  STAMP_CATS, stampsIn, stampName, stampBox, stampOf, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   placeStroke, pointerRole, handTurns, PALM_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
@@ -127,6 +127,16 @@ type Gesture =
       /** A stamp is being put down (#reader-stamps): a new one, or `grab`, one already on the page being moved (held `dx`,`dy` from its centre). */
       put?: { grab?: { id: string; spill: Spill; s: Stroke; dx: number; dy: number } } };
 type Ink = Extract<Gesture, { kind: 'ink' }>;
+/** A stamp on the page, chosen (#reader-stamp-tray): which, in which doc, where it was drawn, and on which reader page. */
+type Chosen = { id: string; spill: Spill; on: Under; s: Stroke; at: number };
+/** The box a chosen stamp's handle sits on, as shares (0..1) of the page canvas, a little larger than the stamp. */
+function chosenBox(c: Chosen, w: number): { l: number; t: number; r: number; b: number } | null {
+  const box = stampBox(c.s.g, w), [x, y] = decodePts(c.s.pts), on = c.on;
+  if (!box) return null;
+  const pad = w * 0.15, x0 = on.x0 ?? 0, cw = (on.x1 ?? 1) - x0;
+  const fx = (px: number) => x0 + (cw * (px - (on.ox ?? 0))) / on.size.width, fy = (py: number) => (py - (on.oy ?? 0)) / on.size.height;
+  return { l: fx(x - box.w / 2 - pad), t: fy(y - box.h / 2 - pad), r: fx(x + box.w / 2 + pad), b: fy(y + box.h / 2 + pad) };
+}
 /** One Undo: the writes that take a step back. `redo`: the writes that do it again, where turning `patch` round cannot say (a stamp moved). */
 type UndoStep = { path: string; page: number; spill: Spill; patch: StrokePatch; redo?: StrokePatch }[];
 
@@ -180,6 +190,15 @@ const HALF_KEY = 'hub.partReader.half';
 type Style = { c: Color; w: number; a: number };
 type Styles = Record<Tool, Style>;
 const STYLE_KEY = 'hub.partReader.style';
+/** The stamps' own sizes, the starred ones and the last used (#reader-stamp-tray). */
+const STAMP_SIZE_KEY = 'hub.partReader.stampSize';
+const STAMP_FAV_KEY = 'hub.partReader.stampFav';
+const STAMP_RECENT_KEY = 'hub.partReader.stampRecent';
+const RECENT_MAX = 16;
+function keptJson<T>(k: string, fallback: T): T {
+  try { const v: unknown = JSON.parse(localStorage.getItem(k) ?? 'null'); return v !== null && typeof v === typeof fallback && Array.isArray(v) === Array.isArray(fallback) ? v as T : fallback; } catch { return fallback; }
+}
+const keepJson = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 /** The one line size picked before each tool kept its own (#reader-width: 0.5, 1 or 2 times the width). */
 const OLD_SIZE_KEY = 'hub.partReader.size';
 const TOOL_IDS: readonly Tool[] = ['pen', 'hi', 'st', 'tx', 'wo'];
@@ -220,14 +239,18 @@ const turnedRound = (step: UndoStep): UndoStep => step.map(w => (w.redo ? { ...w
  *  The three reached for most come first (#reader-groups): pen, highlighter, eraser. */
 const TOOLS: [Tool | 'erase', string, typeof Pencil, string][] = [['pen', 'Pen', Pencil, 'Pen'], ['hi', 'Highlighter', Highlighter, 'Highlight'], ['erase', 'Eraser', Eraser, 'Erase'],
   ['st', 'Stamps', StampIcon, 'Stamps'], ['tx', 'Text: tap the page, then type', Type, 'Text'], ['wo', 'White-out: covers what is printed, under your marks', PaintRoller, 'White-out']];
-/** A stamp as its tray button shows it: drawn by the same code that draws it on the page. */
+/** A stamp as its tray button shows it: drawn by the same code that draws it on the page, fitted to the button. */
 function GlyphIcon({ g }: { g: Glyph }) {
   return (
-    <canvas width={56} height={56} style={{ width: 28, height: 28 }} aria-hidden ref={c => {
-      const ctx = c?.getContext('2d');
-      if (!c || !ctx) return;
-      ctx.clearRect(0, 0, 56, 56);
-      drawGlyph(ctx, g, 28, 28, 34, getComputedStyle(c).color);
+    <canvas width={96} height={64} style={{ width: 48, height: 32 }} aria-hidden ref={c => {
+      const ctx = c?.getContext('2d'), box = stampBox(g, 18);
+      if (!c || !ctx || !box) return;
+      ctx.clearRect(0, 0, 96, 64);
+      // Its size at which it fills the button; a dot, engraved true to size, is drawn at most six times larger, so it stays a dot,
+      // and words no larger than 44, so short words and long ones read alike.
+      const fit = Math.min(18 * Math.min(88 / box.w, 54 / box.h, 6), stampOf(g)?.t !== undefined ? 44 : Infinity);
+      drawGlyph(ctx, g, 48, 32, fit, getComputedStyle(c).color);
+      ctx.globalAlpha = 1;
     }} />
   );
 }
@@ -396,11 +419,30 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The colour a mark is kept in: the tool's own, or on a shared layer (which draws in its layer's colour) plain black, so
    *  a device or a batch print from before the palette still reads it (#reader-palette review). */
   const colorOn = (on: Under, t: Tool): Color => (on.ink ? 'k' : styles[t].c);
-  /** What a tool draws with now, before the mark is kept. */
-  const inkOf = (t: Tool): Mark => ({ tool: t, color: styles[t].c, w: styles[t].w, a: styles[t].a });
-  /** The stamp in hand, and whether the tray of all eleven is open (it floats over the foot of the page). */
-  const [glyph, setGlyph] = useState<Glyph>('mf');
+  /** The stamp in hand, and whether the tray is open (it floats over the foot of the page). */
+  const [glyph, setGlyph] = useState<Glyph>(() => keptJson<string[]>(STAMP_RECENT_KEY, []).find(g => stampOf(g)) ?? 'mf');
   const [tray, setTray] = useState(false);
+  /** The stamps (#reader-stamp-tray): each one's own size for new ones (Grant: "your one size is not good for all music"),
+   *  the starred ones, the last used, and the tray's page. All per device. */
+  const [stampSizes, setStampSizes] = useState<Record<string, number>>(() => keptJson(STAMP_SIZE_KEY, {}));
+  const [favs, setFavs] = useState<string[]>(() => keptJson(STAMP_FAV_KEY, []));
+  const [recent, setRecent] = useState<string[]>(() => keptJson(STAMP_RECENT_KEY, []));
+  const [cat, setCat] = useState<string>(() => (keptJson<string[]>(STAMP_RECENT_KEY, []).length ? 'recent' : 'dyn'));
+  /** A stamp's size for new ones: its own, or the starting size. */
+  const sizeFor = (g: Glyph) => clampWidth('st', stampSizes[g] ?? WIDTH.st);
+  const sizeStamp = (g: Glyph, w: number) => setStampSizes(was => { const next = { ...was, [g]: clampWidth('st', w) }; keepJson(STAMP_SIZE_KEY, next); return next; });
+  const starStamp = (g: Glyph) => setFavs(was => { const next = was.includes(g) ? was.filter(x => x !== g) : [...was, g]; keepJson(STAMP_FAV_KEY, next); return next; });
+  const usedStamp = (g: Glyph) => setRecent(was => { const next = [g, ...was.filter(x => x !== g)].slice(0, RECENT_MAX); keepJson(STAMP_RECENT_KEY, next); return next; });
+  /** What a tool draws with now, before the mark is kept: a stamp at the size of the one in hand. */
+  const inkOf = (t: Tool): Mark => ({ tool: t, color: styles[t].c, w: t === 'st' ? sizeFor(glyph) : styles[t].w, a: styles[t].a, ...(t === 'st' ? { g: glyph } : {}) });
+  /** A new stamp of `g`, ready to keep. */
+  const newStamp = (on: Under, g: Glyph, x: number, y: number, now: number) => makeStamp(g, colorOn(on, 'st'), x, y, now, sizeFor(g), styles.st.a);
+  /** The stamp on the page last put down, moved or tapped: its box shows, with a handle to size it. On the page it was on. */
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  /** The chosen stamp's size while its handle or slider moves, before it is kept. */
+  const [chosenW, setChosenW] = useState<number | null>(null);
+  const resizing = useRef<{ id: number; w0: number; d0: number } | null>(null);
+  const choose = (c: Chosen | null) => { setChosen(c); setChosenW(null); };
   /** A stamp being moved: left out of the kept ink until it is put down. */
   const lifted = useRef<string | null>(null);
   /** A stamp being dragged out of the tray. */
@@ -741,6 +783,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (SPILLS.some(sp => { const d = pages?.get(pageDocId(ref.page, sp)); return !!d && madeOnOlderCopy(d.sha256, ref.sha256) && liveStrokes(d.strokes).length > 0; })) stale.push(ref);
     }
     setOlder(was => (was.length === stale.length && was.every((r, i) => r.path === stale[i].path && r.page === stale[i].page) ? was : stale));
+    // The chosen stamp follows the marks as they stand: moved or sized (here or on another device) it follows, erased it is let go.
+    setChosen(was => {
+      const h = was && strokesOn(was.on.ref).find(x => x.id === was.id);
+      return !was || !h ? null : h.s === was.s && h.spill === was.spill ? was : { ...was, s: h.s, spill: h.spill };
+    });
   };
   const onInk = useEffectEvent(paintInk);
   /** Word of the player's own marks: drawn, and the list of erased ones (if it is open) read again. */
@@ -926,8 +973,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setCanUndo(undo.current.length > 0);
     setCanRedo(redo.current.length > 0);
   };
-  const undoLast = () => stepBack(undo.current, redo.current);
-  const redoLast = () => stepBack(redo.current, undo.current);
+  // A step back or forward may move, size or erase the chosen stamp: it is let go.
+  const undoLast = () => { choose(null); stepBack(undo.current, redo.current); };
+  const redoLast = () => { choose(null); stepBack(redo.current, undo.current); };
   /** Erasing is a tombstone on each stroke; this is the Undo that lifts them. */
   const unerase = (ref: PageRef, list: { id: string; spill: Spill }[]): UndoStep => SPILLS
     .map(spill => ({ path: ref.path, page: ref.page, spill, patch: Object.fromEntries(list.filter(e => e.spill === spill).map(e => [e.id, { x: null }])) }))
@@ -970,7 +1018,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setToolBox(null);
     setSheet(null);
   };
-  const pick = (t: Tool | 'erase', c?: Color) => { setTool(t); if (c && t !== 'erase') restyle(t, { c }); };
+  const pick = (t: Tool | 'erase', c?: Color) => { setTool(t); if (c && t !== 'erase') restyle(t, { c }); if (t !== 'st') choose(null); };
   const enterConcert = () => {
     setDraw(false);
     aim('mine');
@@ -1212,7 +1260,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const c = wiped(liveRef.current);
     if (!c || g.rub) return;
     const was = g.put?.grab?.s;
-    if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, was ?? { tool: 'st', color: styles.st.c, w: styles.st.w, a: styles.st.a, g: glyph }, putAt(g), g.on.ink));
+    if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, was ?? inkOf('st'), putAt(g), g.on.ink));
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
     else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
     else if (tool !== 'erase' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, inkOf(tool), g.xy, g.on.ink));
@@ -1264,17 +1312,69 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return true;
   };
   /** A new mark (a stroke or a stamp) is kept: stored in the page's doc with room, and one Undo. */
-  const keepMark = (on: Under, s: Stroke, now: number) => {
+  const keepMark = (on: Under, s: Stroke, now: number): { id: string; spill: Spill } | null => {
     const ref = on.ref;
     const id = newStrokeId(now);
     const pages = store.current.get(ref.path);
     const place = placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), strokeBytes(id, s), now);
-    if (!place) { setInkNote(PAGE_FULL); return; }
+    if (!place) { setInkNote(PAGE_FULL); return null; }
     // On the page at once; the listener draws it again with the rest.
     const cv = s.tool === 'wo' ? woRef.current : inkRef.current;
     if (cv) inRegion(cv, on, ctx => drawStroke(ctx, s, decodePts(s.pts), on.ink));
     send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256);
     remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
+    return { id, spill: place.spill };
+  };
+  /** A stamp put down: kept, remembered among the last used, and chosen, so its handle shows. */
+  const putStamp = (on: Under, g: Glyph, x: number, y: number, now: number) => {
+    const s = newStamp(on, g, x, y, now), kept = keepMark(on, s, now);
+    usedStamp(g);
+    if (kept) choose({ ...kept, on, s, at: page });
+  };
+  /** The chosen stamp at a new size: kept, with one Undo. New ones keep their own size (the tray's "New" slider): an Undo
+   *  here must leave nothing else changed. */
+  const resizeChosen = (c: Chosen, w: number) => {
+    const to = clampWidth('st', w);
+    setChosenW(null);
+    lifted.current = null;
+    if (to === c.s.w) { paintInk(); return; }
+    const ref = c.on.ref;
+    send(ref, c.spill, { [c.id]: { w: to } });
+    remember([{ path: ref.path, page: ref.page, spill: c.spill, patch: { [c.id]: { w: c.s.w } }, redo: { [c.id]: { w: to } } }]);
+    setChosen({ ...c, s: { ...c.s, w: to } });
+  };
+  /** The chosen stamp erased, with its Undo. */
+  const eraseChosen = (c: Chosen) => {
+    const ref = c.on.ref;
+    send(ref, c.spill, { [c.id]: { x: stamp() } });
+    remember(unerase(ref, [{ id: c.id, spill: c.spill }]));
+    choose(null);
+  };
+  // ── The chosen stamp's handle: drag it away from the stamp's middle to make it larger, toward it to make it smaller ──
+  const handleDown = (e: ReactPointerEvent, c: Chosen) => {
+    e.stopPropagation();
+    const p = onPage(e, c.on), xy = decodePts(c.s.pts);
+    if (!p) return;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+    resizing.current = { id: e.pointerId, w0: c.s.w, d0: Math.max(4, Math.hypot(p.x - xy[0], p.y - xy[1])) };
+    lifted.current = c.id;
+    paintInk();
+  };
+  const handleMove = (e: ReactPointerEvent, c: Chosen) => {
+    const r = resizing.current, p = onPage(e, c.on), xy = decodePts(c.s.pts);
+    if (!r || r.id !== e.pointerId || !p) return;
+    const w = clampWidth('st', (r.w0 * Math.hypot(p.x - xy[0], p.y - xy[1])) / r.d0);
+    setChosenW(w);
+    const cv = wiped(liveRef.current);
+    if (cv) inRegion(cv, c.on, ctx => drawStroke(ctx, { ...c.s, w }, xy, c.on.ink));
+  };
+  const handleUp = (e: ReactPointerEvent, c: Chosen) => {
+    const r = resizing.current;
+    if (!r || r.id !== e.pointerId) return;
+    resizing.current = null;
+    wiped(liveRef.current);
+    if (e.type === 'pointerup' && chosenW !== null) resizeChosen(c, chosenW);
+    else { setChosenW(null); lifted.current = null; paintInk(); }
   };
   /** The stroke is done: thinned and kept. A stamp is put down: a new one kept, or a moved one's place written. */
   const commit = (g: Ink) => {
@@ -1291,19 +1391,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     const [x, y] = putAt(g);
     const d = g.put.grab;
-    if (!d) { keepMark(g.on, makeStamp(glyph, colorOn(g.on, 'st'), x, y, now, styles.st.w, styles.st.a), now); return; }
+    if (!d) { putStamp(g.on, glyph, x, y, now); return; }
     const pts = encodePts([x, y]), was = decodePts(d.s.pts);
-    // A touch on a stamp that barely moved it is not a move: it stays put, and Undo keeps its step.
-    if (pts === d.s.pts || Math.hypot(x - was[0], y - was[1]) < MOVED_PX / 2 / g.pxPerPt) { paintInk(); return; }
+    // A touch on a stamp that barely moved it is not a move: it stays put (chosen, so its handle shows), and Undo keeps its step.
+    if (pts === d.s.pts || Math.hypot(x - was[0], y - was[1]) < MOVED_PX / 2 / g.pxPerPt) { paintInk(); choose({ id: d.id, spill: d.spill, on: g.on, s: d.s, at: page }); return; }
     // Where it now is, at once (the kept ink was drawn without it while it was held).
     if (inkRef.current) inRegion(inkRef.current, g.on, ctx => drawStroke(ctx, d.s, [x, y], g.on.ink));
     send(ref, d.spill, { [d.id]: { pts } });
     remember([{ path: ref.path, page: ref.page, spill: d.spill, patch: { [d.id]: { pts: d.s.pts } }, redo: { [d.id]: { pts } } }]);
+    choose({ id: d.id, spill: d.spill, on: g.on, s: { ...d.s, pts }, at: page });
   };
   // ── Stamps out of the tray: press one, drag it over the page, let go ──
   /** The page point under a pointer that is over the page itself, not the tray or the bars. */
   const trayPoint = (e: ReactPointerEvent) => {
-    const a = areaRef.current?.getBoundingClientRect(), t = e.currentTarget.parentElement?.getBoundingClientRect();
+    const a = areaRef.current?.getBoundingClientRect(), t = e.currentTarget.closest('.dir-part-reader-tray')?.getBoundingClientRect();
     const inside = (r?: DOMRect) => !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
     const p = inside(a) && !inside(t) ? onPage(e) : null;
     return p?.g.ref ? { on: under({ ...p.g, ref: p.g.ref }), x: p.x, y: p.y } : null;
@@ -1321,7 +1422,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The hand that holds the Pencil is still a palm while the Pencil carries a stamp.
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     const p = trayPoint(e), c = wiped(liveRef.current);
-    if (p && c) inRegion(c, p.on, ctx => drawStroke(ctx, { ...inkOf('st'), g }, [p.x, p.y], p.on.ink));
+    if (p && c) inRegion(c, p.on, ctx => drawStroke(ctx, { ...inkOf('st'), g, w: sizeFor(g) }, [p.x, p.y], p.on.ink));
   };
   const trayEnd = (e: ReactPointerEvent) => {
     const g = trayDrag.current;
@@ -1331,7 +1432,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     wiped(liveRef.current);
     const p = e.type === 'pointerup' ? trayPoint(e) : null;
     const now = stamp();
-    if (p) keepMark(p.on, makeStamp(g, colorOn(p.on, 'st'), p.x, p.y, now, styles.st.w, styles.st.a), now);
+    if (p) putStamp(p.on, g, p.x, p.y, now);
   };
 
   const down = (e: ReactPointerEvent) => {
@@ -1528,6 +1629,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** Every tool has a size; all but white-out (always solid) an opacity. */
   const sized = true;
   const faded = inHand !== 'wo';
+  /** The chosen stamp, while it is on the page in view and Stamps is in hand. */
+  const sel = chosen && draw && tool === 'st' && chosen.at === page ? chosen : null;
+  const chosenBoxNow = sel ? chosenBox(sel, chosenW ?? sel.s.w) : null;
   const style = styles[inHand];
   /** The panel on screen: Color only while marking, the foot's groups only while reading, Bookmarks only on a part. A
    *  page arrow or a pedal that ends finger drawing leaves no panel picked but unseen, which would take the next tap. */
@@ -1708,6 +1812,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   <canvas ref={woRef} className="dir-part-reader-wo" width={0} height={0} aria-hidden />
                   <canvas ref={inkRef} className="dir-part-reader-ink" width={0} height={0} aria-hidden />
                   <canvas ref={liveRef} className="dir-part-reader-ink" width={0} height={0} aria-hidden />
+                  {/* The chosen stamp's box, and its handle: drag it to size the stamp (the tray's slider does the same). */}
+                  {sel && chosenBoxNow && (
+                    <div className="dir-part-reader-chosen" aria-hidden style={{ left: `${((chosenBoxNow.l + chosenBoxNow.r) / 2) * 100}%`, top: `${((chosenBoxNow.t + chosenBoxNow.b) / 2) * 100}%`, width: `${(chosenBoxNow.r - chosenBoxNow.l) * 100}%`, height: `${(chosenBoxNow.b - chosenBoxNow.t) * 100}%` }}>
+                      <span className="dir-part-reader-handle" onPointerDown={e => handleDown(e, sel)} onPointerMove={e => handleMove(e, sel)} onPointerUp={e => handleUp(e, sel)} onPointerCancel={e => handleUp(e, sel)} />
+                    </div>
+                  )}
                 </>}
               </div>
             )}
@@ -1730,15 +1840,49 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(-1); if (fingerMode) setDraw(false); }} disabled={page <= 1 && !halfOn} aria-label="Previous page" title="Previous page">
             <ChevronLeft size={22} aria-hidden />
           </button>
-          {/* Every stamp at once. It floats over the foot of the page, so opening it moves nothing;
-              the Stamps button shuts it to reach the page under it, with the stamp still in hand. */}
+          {/* The stamps (#reader-stamp-tray): a page each for the musician's groups, the last used and the starred, floating over
+              the foot of the page so opening it moves nothing. Tap one (a pick shuts the tray, so the next touch puts it down) or
+              drag it on. Its foot sizes the stamp in hand (each keeps its own size), or the stamp chosen on the page. */}
           {tool === 'st' && tray && (
-            <span className="dir-part-reader-tray" role="toolbar" aria-label="Stamps: tap one, then tap the page, or drag it onto the page">
-              {GLYPHS.map(g => (
-                <button key={g} type="button" aria-pressed={glyph === g} aria-label={GLYPH_NAME[g]} title={GLYPH_NAME[g]} onClick={() => setGlyph(g)}
-                  onPointerDown={e => trayDown(e, g)} onPointerMove={trayMove} onPointerUp={trayEnd} onPointerCancel={trayEnd}><GlyphIcon g={g} /></button>
-              ))}
-            </span>
+            <div className="dir-part-reader-tray" role="group" aria-label="Stamps">
+              <div className="dir-part-reader-tray-cats" role="tablist" aria-label="Kinds of stamp">
+                {[{ id: 'recent', word: 'Recent' }, { id: 'fav', word: 'Starred' }, ...STAMP_CATS].map(k => (
+                  <button key={k.id} type="button" role="tab" aria-selected={cat === k.id} onClick={() => setCat(k.id)}>{k.word}</button>
+                ))}
+              </div>
+              <div className="dir-part-reader-tray-grid" role="toolbar" aria-label="Stamps: tap one, then tap the page, or drag it onto the page">
+                {(cat === 'recent' ? recent : cat === 'fav' ? favs : stampsIn(cat).map(d => d.id)).filter(g => stampBox(g, 1)).map(g => (
+                  <button key={g} type="button" aria-pressed={glyph === g} aria-label={stampName(g)} title={stampName(g)} onClick={() => { setGlyph(g); setTray(false); choose(null); }}
+                    onPointerDown={e => trayDown(e, g)} onPointerMove={trayMove} onPointerUp={trayEnd} onPointerCancel={trayEnd}><GlyphIcon g={g} /></button>
+                ))}
+                {cat === 'recent' && !recent.length && <p>The stamps you put down show here.</p>}
+                {cat === 'fav' && !favs.length && <p>Star a stamp below to keep it here.</p>}
+              </div>
+              {sel ? (
+                <div className="dir-part-reader-tray-foot">
+                  <label className="dir-part-reader-slider">
+                    <span>This {stampName(sel.s.g).toLowerCase()}</span>
+                    <input type="range" min={WIDTH_RANGE.st[0]} max={WIDTH_RANGE.st[1]} step={0.5} value={chosenW ?? sel.s.w} aria-label={`Size of this ${stampName(sel.s.g)}, in points`}
+                      onChange={e => setChosenW(clampWidth('st', Number(e.target.value)))} onPointerUp={() => { if (chosenW !== null) resizeChosen(sel, chosenW); }}
+                      onKeyUp={() => { if (chosenW !== null) resizeChosen(sel, chosenW); }} onBlur={() => { if (chosenW !== null) resizeChosen(sel, chosenW); }} />
+                    <output>{chosenW ?? sel.s.w} pt</output>
+                  </label>
+                  <button type="button" onClick={() => eraseChosen(sel)} aria-label={`Erase this ${stampName(sel.s.g)}`} title="Erase this stamp"><Eraser size={20} aria-hidden /><span className="dir-part-reader-word">Erase</span></button>
+                </div>
+              ) : (
+                <div className="dir-part-reader-tray-foot">
+                  <label className="dir-part-reader-slider">
+                    <span>New {stampName(glyph).toLowerCase()}</span>
+                    <input type="range" min={WIDTH_RANGE.st[0]} max={WIDTH_RANGE.st[1]} step={0.5} value={sizeFor(glyph)} aria-label={`Size of a new ${stampName(glyph)}, in points`}
+                      onChange={e => sizeStamp(glyph, Number(e.target.value))} />
+                    <output>{sizeFor(glyph)} pt</output>
+                  </label>
+                  <button type="button" aria-pressed={favs.includes(glyph)} onClick={() => starStamp(glyph)} aria-label={`Star ${stampName(glyph)}`} title={favs.includes(glyph) ? 'Starred: tap to take the star off' : 'Star: keep it under Starred'}>
+                    <Star size={20} aria-hidden fill={favs.includes(glyph) ? 'currentColor' : 'none'} /><span className="dir-part-reader-word">Star</span>
+                  </button>
+                </div>
+              )}
+            </div>
           )}
           {/* Colour, size and opacity, one tap below the tool (#reader-groups, #reader-palette): each tool keeps its own. Picking a
               colour shuts the panel, so the next touch writes; the sliders leave it open, to be tried and tried again. */}
@@ -1764,10 +1908,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               {sized && <>
                 <h3>{inHand === 'st' || inHand === 'tx' ? 'Size' : 'Thickness'}</h3>
                 <label className="dir-part-reader-slider">
-                  <span className="dir-part-reader-preview" aria-hidden><Preview m={{ ...inkOf(inHand), ...(inHand === 'st' ? { g: glyph } : inHand === 'tx' ? { s: 'Abc' } : {}) }} ink={pen === 'mine' ? undefined : LAYER_INK[pen]} /></span>
-                  <input type="range" min={WIDTH_RANGE[inHand][0]} max={WIDTH_RANGE[inHand][1]} step={inHand === 'pen' ? 0.1 : 0.5} value={style.w}
-                    aria-label={inHand === 'st' || inHand === 'tx' ? 'Size, in points' : 'Thickness, in points'} onChange={e => restyle(inHand, { w: clampWidth(inHand, Number(e.target.value)) })} />
-                  <output>{style.w} pt</output>
+                  <span className="dir-part-reader-preview" aria-hidden><Preview m={{ ...inkOf(inHand), ...(inHand === 'tx' ? { s: 'Abc' } : {}) }} ink={pen === 'mine' ? undefined : LAYER_INK[pen]} /></span>
+                  <input type="range" min={WIDTH_RANGE[inHand][0]} max={WIDTH_RANGE[inHand][1]} step={inHand === 'pen' ? 0.1 : 0.5} value={inkOf(inHand).w}
+                    aria-label={inHand === 'st' ? `Size of a new ${stampName(glyph)}, in points` : inHand === 'tx' ? 'Size, in points' : 'Thickness, in points'}
+                    onChange={e => (inHand === 'st' ? sizeStamp(glyph, Number(e.target.value)) : restyle(inHand, { w: clampWidth(inHand, Number(e.target.value)) }))} />
+                  <output>{inkOf(inHand).w} pt</output>
                 </label>
               </>}
               {faded && <>
