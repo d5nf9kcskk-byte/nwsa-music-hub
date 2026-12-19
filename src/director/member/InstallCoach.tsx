@@ -22,9 +22,12 @@ import { coachApplies, setCoachDismissed } from './playerPage';
  * (iOS 26), or the Share square in the bottom bar (older). On iOS 27 that
  * menu has "Add Bookmark to…" itself (seen on the simulator, Dec 19), so
  * Share is only the fallback. Each step can carry the org's picture of it
- * (StepPicture, ORG.phonePictures), red circles on what to tap. Android: Chrome's
- * More (three dots, right of the address bar), "Install and create
- * shortcut", then "Install". Hiding the steps is remembered on the device;
+ * (StepPicture, ORG.phonePictures), red circles on what to tap. For the Home
+ * Screen, iOS 27's Share panel hides the item behind "View More"; an iPad has
+ * its own list, Share being in Safari's top bar. Android: Chrome's More (three
+ * dots, right of the address bar), "Install and create shortcut" (Chrome 124
+ * says "Add to Home screen", then "Install" or "Create shortcut"), then
+ * "Install". Hiding the steps is remembered on the device;
  * the page's footer brings them back.
  */
 /**
@@ -55,6 +58,9 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
   const list = { fontSize: 'var(--m-15)', lineHeight: 1.6, margin: '0 0 8px', paddingLeft: 20 } as const;
   const head = { fontSize: 'var(--m-15)', fontWeight: 700, margin: '14px 0 4px' } as const;
   const ios = platform === 'ios';
+  // An iPad has Share in Safari's top bar. Told by screen size, not the user agent: an iPhone asking for the
+  // desktop site reports a Mac, as an iPad does. Every iPhone's short side is under 500 points.
+  const ipad = ios && Math.min(screen.width, screen.height) >= 600;
 
   return (
     <section aria-labelledby="m-install" style={{ background: 'var(--dir-surface)', border: '1px solid var(--dir-border)', borderRadius: 'var(--dir-radius)', padding: 16, marginBottom: 12, position: 'relative' }}>
@@ -108,22 +114,93 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
           ? 'This puts a Hub icon beside your other apps. It keeps you signed in and keeps the parts you save on this phone. It is also the only way an iPhone can buzz you when a call changes on the day (iOS 16.4 or later). Without it, the Hub still shows every change and message whenever you open it.'
           : 'This puts a Hub icon beside your other apps, and opens the Hub full screen. It is not needed for alerts: on Android they work in Chrome too.'}
       </p>
-      {ios ? (
+      {ipad ? (
         <ol style={list}>
-          <li>Tap the small button beside the web address again, as in step 1 above, then <strong>Share</strong>.</li>
-          <li>Scroll down and tap <strong>Add to Home Screen</strong>. Not in the list? At the very bottom, tap <strong>View More</strong> or <strong>Edit Actions</strong> to find it.</li>
-          <li>Leave <strong>Open as Web App</strong> switched on, if you see it. Tap <strong>Add</strong>.</li>
-          <li>Go to your Home Screen, tap the new Hub icon, and sign in once more.</li>
+          {/* iPad Safari keeps Share in its top bar, so no menu first (iPadOS 27 simulator, Dec 19). */}
+          <li>
+            Tap the <strong>Share</strong> button (a <strong>square with an arrow pointing up</strong>) at the top right of the screen.
+            <StepPicture id="ipad-home-share" alt="The Share button, circled, at the top right of the screen." />
+          </li>
+          <li>
+            If you see <strong>View More</strong> (a round button with a down arrow), tap it.
+            <StepPicture id="ipad-home-more" alt="The share panel, with View More circled." />
+          </li>
+          <li>
+            Tap <strong>Add to Home Screen</strong>. Not in the list? Scroll down, and at the very bottom tap <strong>Edit Actions</strong> to find it.
+            <StepPicture id="ipad-home-add" alt="The longer list, with Add to Home Screen circled." />
+          </li>
+          <li>
+            Leave <strong>Open as Web App</strong> switched on, if you see it. Tap <strong>Add</strong> at the top right.
+            <StepPicture id="ipad-home-confirm" alt="The Add to Home Screen panel, with Add circled and the Open as Web App switch boxed." />
+          </li>
+          <li>
+            Go to your Home Screen, tap the new Hub icon, and sign in once more.
+            <StepPicture id="ipad-home-icon" alt="The Home Screen, with the new Hub icon circled." />
+          </li>
+        </ol>
+      ) : ios ? (
+        <ol style={list}>
+          <li>
+            Tap the same button as in step 1 above: <strong>three lines</strong> at the left end of the web address box (or the three dots, or the square with an arrow, on other iPhones).
+            <StepPicture id="ios-home-menu" alt="The button with three lines, circled, at the left end of the web address box." />
+          </li>
+          <li>
+            Tap <strong>Share</strong>. If you tapped the square with an arrow, you are there already.
+            <StepPicture id="ios-home-share" alt="The menu that opens, with Share circled." />
+          </li>
+          <li>
+            If you see <strong>View More</strong> (a round button with a down arrow) at the bottom right, tap it.
+            <StepPicture id="ios-home-more" alt="The share panel, with View More circled." />
+          </li>
+          <li>
+            Tap <strong>Add to Home Screen</strong>. Not in the list? Scroll down, and at the very bottom tap <strong>Edit Actions</strong> to find it.
+            <StepPicture id="ios-home-add" alt="The longer list, with Add to Home Screen circled." />
+          </li>
+          <li>
+            Leave <strong>Open as Web App</strong> switched on, if you see it. Tap <strong>Add</strong> at the top right.
+            <StepPicture id="ios-home-confirm" alt="The Add to Home Screen panel, with Add circled and the Open as Web App switch boxed." />
+          </li>
+          <li>
+            Go to your Home Screen, tap the new Hub icon, and sign in once more.
+            <StepPicture id="ios-home-icon" alt="The Home Screen, with the new Hub icon circled." />
+          </li>
         </ol>
       ) : prompt ? (
-        <button className="dir-tool-btn" onClick={() => { void prompt.prompt(); void prompt.userChoice.finally(consumeInstallPrompt); }}>
-          Put the Hub on my Home Screen
-        </button>
+        <>
+          <button className="dir-tool-btn" onClick={() => { void prompt.prompt(); void prompt.userChoice.finally(consumeInstallPrompt); }}>
+            Put the Hub on my Home Screen
+          </button>
+          <p style={{ ...para, margin: '8px 0 0' }}>Then tap <strong>Install</strong>.</p>
+          <StepPicture id="android-home-confirm" alt="The Install app box, with Install circled." />
+        </>
       ) : (
         <ol style={list}>
-          <li>Tap the <strong>three dots (⋮)</strong> at the top right of the screen.</li>
-          <li>Tap <strong>Install and create shortcut</strong> (on some phones it says <strong>Add to Home screen</strong> or <strong>Install app</strong>).</li>
-          <li>Tap <strong>Install</strong>.</li>
+          {/* Words as Chrome 124 shows them (Android emulator, Dec 19); newer Chrome names the menu item
+              "Install and create shortcut", as Google's help says. */}
+          <li>
+            Tap the <strong>three dots (⋮)</strong> at the top right of the screen.
+            <StepPicture id="android-home-menu" alt="The three dots, circled, at the top right of the screen." />
+          </li>
+          <li>
+            Tap <strong>Add to Home screen</strong>. On some phones it says <strong>Install and create shortcut</strong> or <strong>Install app</strong>.
+            <StepPicture id="android-home-add" alt="Chrome's menu, with Add to Home screen circled." />
+          </li>
+          <li>
+            If you are asked to choose, tap <strong>Install</strong> (not Create shortcut).
+            <StepPicture id="android-home-install" alt="The choice between Install and Create shortcut, with Install circled." />
+          </li>
+          <li>
+            Tap <strong>Install</strong>.
+            <StepPicture id="android-home-confirm" alt="The Install app box, with Install circled." />
+          </li>
+          <li>
+            If your phone asks where to put it, tap <strong>Add to home screen</strong>.
+            <StepPicture id="android-home-place" alt="The phone asking to place the icon, with Add to home screen circled." />
+          </li>
+          <li>
+            Find the new Hub icon on your Home screen and tap it.
+            <StepPicture id="android-home-icon" alt="The Home screen, with the new Hub icon circled." />
+          </li>
         </ol>
       )}
       {/* The rest of the one-time set-up (reader plan, Phase 6): said here, when the device is being set up, and

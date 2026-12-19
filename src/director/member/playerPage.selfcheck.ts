@@ -1118,6 +1118,15 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
     && /const file = ORG\.phonePictures\?\.\[id\];\n {2}if \(!file\) return null;/.test(coach)
     && /Tap <strong>Add Bookmark to…<\/strong>/.test(coach),
   'each iPhone bookmark step shows the org\'s picture of it when there is one, and the menu step names Add Bookmark to…');
+  // The Home Screen steps too (Grant 2026-12-19): iPhone, iPad (its own list, Share in the top bar) and Android,
+  // each step with its picture; iOS 27 hides Add to Home Screen behind View More.
+  const homeIds = ['ios-home-menu', 'ios-home-share', 'ios-home-more', 'ios-home-add', 'ios-home-confirm', 'ios-home-icon',
+    'ipad-home-share', 'ipad-home-more', 'ipad-home-add', 'ipad-home-confirm', 'ipad-home-icon',
+    'android-home-menu', 'android-home-add', 'android-home-install', 'android-home-confirm', 'android-home-place', 'android-home-icon'];
+  check(homeIds.every(id => coach.includes(`<StepPicture id="${id}"`))
+    && /const ipad = ios && Math\.min\(screen\.width, screen\.height\) >= 600;/.test(coach) && /\{ipad \? \(/.test(coach)
+    && (coach.match(/If you see <strong>View More<\/strong>/g) ?? []).length === 2,
+  'each Home Screen step on iPhone, iPad and Android shows the org\'s picture of it, the iPad gets its own list, and both say View More');
   const orgsDir = new URL('../../../config/orgs/', import.meta.url);
   const vite = readFileSync(new URL('../../../vite.config.ts', import.meta.url), 'utf8');
   const pictureFaults = readdirSync(orgsDir).filter(f => f.endsWith('.json')).flatMap(f => {
