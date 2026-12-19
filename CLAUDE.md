@@ -2003,6 +2003,27 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   generates another personnel org's rules; `--reader <state> --out <dir>`
   is for proofs only. Proven by `scripts/reader-addon.emulator-check.mjs`
   (all three states). Save and Print helpers live in `member/partHandOver.ts`.
+- **The standalone reader is one more org build** (#reader-standalone, Dec
+  2026; plan `docs/fair-copy/standalone-app-plan.md`, record
+  `docs/fair-copy/reader-standalone.md`). `config/orgs/reader.json` sets
+  `features.standalone` (needs `personnel` and a reader that is not off). The
+  bundle reads it ONLY as the bare define `__ORG_STANDALONE__` (mirrored in
+  the shim), in a ternary at each use: through a variable it may not fold, and
+  an orchestra's bundle would change. In that build `main.tsx` hands every
+  address to `src/reader/ReaderApp.tsx`, a shell around the Hub's own
+  `member/Library.tsx` and `PartReader.tsx`. Never copy reader code into
+  `src/reader/`, and never make it a second app. A new top-level `lazy()` in
+  `main.tsx` must fold on `__ORG_STANDALONE__` (the bundler keeps an unused
+  one, and the whole Hub would ship in the reader). The router's test is the
+  bare flag alone, never `__ORG_STANDALONE__ && X`, which keeps every public
+  page in the reader; and `vite.config.ts` marks `src/public` as free of side
+  effects for that build only, or the pages' top-level lines stay. Every file of the
+  reader's in `public/` is `reader-*` and listed in `reader.json` `assets`, so
+  other builds prune it. No sending and nothing shared in that build. Its
+  address, support email and Firebase project are placeholders until Grant
+  provisions them. Pinned in `src/reader/readerBuild.selfcheck.ts` and, on the
+  built site, `scripts/csp.selfcheck.mjs` (the `reader-build` job in
+  `pr-checks.yml`). Preview: `reader-fixtures` in `.claude/launch.json`.
 - **The player page has a menu, panels with an edge, and frost** (Grant,
   2026-12-04: "really drab... a menu that shows up on the left... some
   frostiness... a little definition so that not all of the sections blur

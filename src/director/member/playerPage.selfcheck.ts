@@ -1127,10 +1127,14 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
   'the phone steps say no install is needed, lead with the bookmark and the emailed link, and name every iPhone menu by its look');
   // Pictures under the steps (#phone-setup, Grant 2026-12-19): one per iPhone bookmark step, only from the
   // org's own `phonePictures`, nothing when it has none, and each file the org's alone and out of the precache.
-  check(['ios-bookmark-menu', 'ios-bookmark-add', 'ios-bookmark-save', 'ios-bookmark-find'].every(id => coach.includes(`<StepPicture id="${id}"`))
+  // The iPad has its own bookmark list (Grant 2026-12-19): its address box and menu are at the top.
+  check(['ios-bookmark-menu', 'ios-bookmark-add', 'ios-bookmark-save', 'ipad-bookmark-menu', 'ipad-bookmark-add', 'ipad-bookmark-save']
+    .every(id => coach.includes(`<StepPicture id="${id}"`))
+    && coach.includes(`<StepPicture id={ipad ? 'ipad-bookmark-find' : 'ios-bookmark-find'}`)
+    && /\{ipad \? \(\n\s*<ol style=\{list\}>\n\s*\{\/\* iPad Safari's web address box is at the top/.test(coach)
     && /const file = ORG\.phonePictures\?\.\[id\];\n {2}if \(!file\) return null;/.test(coach)
     && /Tap <strong>Add Bookmark to…<\/strong>/.test(coach),
-  'each iPhone bookmark step shows the org\'s picture of it when there is one, and the menu step names Add Bookmark to…');
+  'each iPhone and iPad bookmark step shows the org\'s picture of it when there is one, the iPad has its own list, and the menu step names Add Bookmark to…');
   // The Home Screen steps too (Grant 2026-12-19): iPhone, iPad (its own list, Share in the top bar) and Android,
   // each step with its picture; iOS 27 hides Add to Home Screen behind View More.
   const homeIds = ['ios-home-menu', 'ios-home-share', 'ios-home-more', 'ios-home-add', 'ios-home-confirm', 'ios-home-icon',

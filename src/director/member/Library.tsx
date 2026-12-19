@@ -13,6 +13,7 @@ import { Setlists, type Book, type HubPart } from './Setlists';
 import { Offers, SendForm } from './LibrarySend';
 import { Scan } from './LibraryScan';
 import { useRepertoire } from '../hooks/useRepertoire';
+import { partsInScoreOrder } from '../scoreOrder';
 import { useCurrentDirector } from '../currentDirector';
 import { writesOrchestraLayer } from '../scopedRoles';
 import { getBlob, ref as storageRef } from 'firebase/storage';
@@ -35,6 +36,8 @@ import './member.css';
  */
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+/** The standalone reader (docs/fair-copy/reader-standalone.md): one person's library with no orchestra, so nothing is sent or received. Read bare at each use, so it folds out of an orchestra's build. */
+declare const __ORG_STANDALONE__: boolean;
 /** The reader is read-only for this orchestra (#reader-addon): pieces open and can be deleted; nothing is added or changed. The Hub refuses it too. */
 const LOCKED = __ORG_READER__ === 'read-only';
 
@@ -255,7 +258,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
     <div className="dir-library">
       <div className="dir-library-bar">
         {(ready.length > 0 || shelf.length > 0) && (
-          <input type="search" className="dir-input" aria-label="Search my library" placeholder={shelf.length ? 'Search title, composer, tag or part' : 'Search title, composer or tag'} value={query} onChange={e => setQuery(e.target.value)} />
+          <input type="search" className="dir-input" aria-label="Search the Music Library" placeholder={shelf.length ? 'Search title, composer, tag or part' : 'Search title, composer or tag'} value={query} onChange={e => setQuery(e.target.value)} />
         )}
         {!LOCKED && <button type="button" className="dir-tool-btn" disabled={busy} onClick={() => picker.current?.click()}><Plus size={16} aria-hidden /> Add PDFs</button>}
         <input ref={picker} type="file" accept="application/pdf,.pdf" multiple hidden
@@ -270,7 +273,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
             : `${shelf.length ? 'None of your own PDFs here yet. Add them' : 'Nothing here yet. Add your own PDFs'}: they are yours alone, and they are on every device you sign in on.${shelf.length ? ' The orchestra\u2019s parts are below.' : ''}`
           : `${ready.length} ${ready.length === 1 ? 'piece' : 'pieces'} · ${mb(used)} of ${mb(lists.quota ?? QUOTA_BYTES)}`}
       </p>
-      <Offers offers={lists.offers} muted={muted} onTaken={refreshKept} />
+      {__ORG_STANDALONE__ ? null : <Offers offers={lists.offers} muted={muted} onTaken={refreshKept} />}
       {job && <p role="status" style={muted}>Adding {job.name}… {Math.round(job.done * 100)}%</p>}
       {keeping && <p role="status" style={muted}>Storing {keeping.done + 1} of {keeping.total} on this device…</p>}
       {error && <p role="alert" className="dir-member-error">{error}</p>}
@@ -297,7 +300,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
               onSave={meta => { setEditing(''); saveMeta(owner, f.id, meta).catch(() => setError(`${meta.title}: the Hub would not take that change.`)); }}
               onCancel={() => setEditing('')} onForget={() => { void forget(f); }} onDelete={() => { void remove(f); }} />
             {/* Its own form, beside the details': sending is the Hub's to decide (memberLibrary). */}
-            <div className="dir-library-sendbox"><SendForm file={f} muted={muted} /></div>
+            {__ORG_STANDALONE__ ? null : <div className="dir-library-sendbox"><SendForm file={f} muted={muted} /></div>}
           </>)}
         </div>
       ))}
@@ -318,13 +321,16 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
           {shelved.map(p => (
             <details key={p.id} className="dir-library-shelf" open={query.trim() ? true : undefined}>
               <summary>{p.title}{p.composer ? `, ${p.composer}` : ''} <span style={muted}>· {p.parts.length} {p.parts.length === 1 ? 'part' : 'parts'}</span></summary>
-              <div className="dir-member-parts">
+              {/* One line per file, the score first and then score order (Grant, 2026-12-19: "line items, not confusing buttons"). */}
+              <ul className="dir-library-part-list">
                 {p.parts.map(x => (
-                  <button key={x.path} type="button" className="dir-tool-btn" disabled={opening === x.path} aria-label={`Open ${partWords(x.piece, x.label)}`} onClick={e => { void openHub(x, e.currentTarget); }}>
-                    <FileMusic size={16} aria-hidden /> {opening === x.path ? 'Opening…' : x.label}
-                  </button>
+                  <li key={x.path}>
+                    <button type="button" className="dir-library-part-row" disabled={opening === x.path} aria-label={`Open ${partWords(x.piece, x.label)}`} onClick={e => { void openHub(x, e.currentTarget); }}>
+                      <FileMusic size={16} aria-hidden /> <span>{x.label}</span>{opening === x.path && <span className="dir-library-part-wait">Opening…</span>}
+                    </button>
+                  </li>
                 ))}
-              </div>
+              </ul>
               {/* The office's batch print. Never offered for hire material, and the Hub refuses it as well. */}
               {p.hire ? <p style={muted}>Hire material: its parts are not printed in a batch.</p>
                 : batch?.id !== p.id ? (
@@ -391,7 +397,8 @@ function Details({ file, muted, kept, onSave, onCancel, onForget, onDelete }: {
       <input id={`${id}-c`} className="dir-input" disabled={LOCKED} value={composer} maxLength={MAX_COMPOSER} onChange={e => setComposer(e.target.value)} />
       <label htmlFor={`${id}-g`} style={muted}>Tags, with commas between (up to {MAX_TAGS})</label>
       <input id={`${id}-g`} className="dir-input" disabled={LOCKED} value={tags} maxLength={(MAX_TAG + 2) * MAX_TAGS} placeholder="solo, wedding, etudes" onChange={e => setTags(e.target.value)} />
-      <label className="dir-library-tick"><input type="checkbox" disabled={LOCKED} checked={hire} onChange={e => setHire(e.target.checked)} /> Hire or rental music. It is never sent to anyone.</label>
+      {/* The tick only says a piece is never sent, and the standalone reader sends nothing. */}
+      {__ORG_STANDALONE__ ? null : <label className="dir-library-tick"><input type="checkbox" disabled={LOCKED} checked={hire} onChange={e => setHire(e.target.checked)} /> Hire or rental music. It is never sent to anyone.</label>}
       {bad && <p role="alert" className="dir-member-error">Give the piece a title.</p>}
       <div className="dir-library-actions">
         {!LOCKED && <button type="submit" className="dir-tool-btn">Save</button>}
@@ -419,10 +426,10 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
   const ref = useModalA11y<HTMLDivElement>(onExit);
   // Every part the Hub hands out may go in the office's setlists: these levels may read them all (storage rules).
   const { pieces } = useRepertoire();
-  // The same parts by piece, each in the order the piece posts them (score order), for the shelf.
+  // The same parts by piece for the shelf: the score, then the parts in score order (as in Newzik).
   const shelf = useMemo(() => pieces.filter(p => p.memberParts?.length)
     .map(p => ({ id: p.id, title: p.title, composer: p.composer, hire: (p.memberParts ?? []).some(m => partRights(m, p.partsLicence)?.c === 'hire'),
-      parts: (p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })) }))
+      parts: partsInScoreOrder(p.memberParts ?? []).map(m => ({ path: m.path, label: m.label, piece: p.title, sha256: m.sha256 })) }))
     .sort((a, b) => a.title.localeCompare(b.title)), [pieces]);
   const hubParts = useMemo(() => shelf.flatMap(p => p.parts).sort((a, b) => a.piece.localeCompare(b.piece) || a.label.localeCompare(b.label)), [shelf]);
   const dark = document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark';
@@ -434,7 +441,7 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
     <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
       style={{ '--m-13': '13px', '--m-15': '15px', '--m-16': '16px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties}>
       <div className="dir-library-sheet-bar">
-        <h2 id="lib-sheet-title"><LibraryIcon size={18} aria-hidden /> My library</h2>
+        <h2 id="lib-sheet-title"><LibraryIcon size={18} aria-hidden /> Music Library</h2>
         <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>
       </div>
       <div className="dir-library-sheet-body">

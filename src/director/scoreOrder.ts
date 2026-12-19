@@ -34,9 +34,10 @@ const SCORE_ORDER: [RegExp, number][] = [
   [/perc/i, 210],
   // Harp / keys / rhythm
   [/harp/i, 300],
-  [/celesta/i, 312], [/piano|keys|keyboard/i, 310], [/organ/i, 314],
-  [/guitar/i, 320],
+  [/celesta/i, 312], [/piano|keys|keyboard/i, 310], [/organ/i, 314], [/accordion/i, 316],
+  // Before the guitar's own line, or "Bass Guitar" ranks as a guitar.
   [/electric\s*bass|bass\s*guitar/i, 330],
+  [/guitar/i, 320],
   // Strings (score bottom)
   [/violin\s*(i\b|1)/i, 400], [/violin\s*(ii\b|2)/i, 402], [/violin/i, 401],
   [/viola/i, 410],
@@ -52,6 +53,17 @@ export function scoreOrderRank(instrument: string | undefined): number {
     if (re.test(instrument)) return rank;
   }
   return 998;
+}
+
+/**
+ * A piece's posted files in the order a score prints them: the score first,
+ * then a solo part, then full-score order, "Violin 2" after "Violin 1". The
+ * ONE order for the Music Library's shelf and the Newzik setlists
+ * (scripts/newzik-sync.mjs), so the two read the same.
+ */
+export function partsInScoreOrder<T extends { label: string; role?: string }>(parts: readonly T[]): T[] {
+  const rank = (p: T) => (p.role === 'score' ? -2 : /\bsolo\b/i.test(p.label) ? -1 : scoreOrderRank(p.label));
+  return [...parts].sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label, 'en', { numeric: true }));
 }
 
 /** The surname. ONE definition for the whole app — this used to be "the last

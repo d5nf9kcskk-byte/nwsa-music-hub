@@ -103,3 +103,28 @@ jobs:
             grep -ril -e asyo -e aiso dist/ | head
             exit 1
           fi
+
+  # The standalone reader (docs/fair-copy/reader-standalone.md) is one more
+  # build of this codebase, and nothing else builds it on a pull request. A
+  # change to main.tsx that the reader's build does not fold away would ship
+  # the whole Hub inside it; the built-site check reads the result. No keys:
+  # it builds as the preview does, with no Firebase project.
+  reader-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build (standalone reader)
+        run: npm run build
+        env:
+          VITE_ORG: reader
+
+      - name: Check the built reader
+        run: node scripts/csp.selfcheck.mjs

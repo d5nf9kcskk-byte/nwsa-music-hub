@@ -50,3 +50,4 @@ globalThis.__BUILD_ID__ = (process.env.GITHUB_SHA ?? '').slice(0, 7) || 'dev';
 globalThis.__ORG_PERSONNEL__ = globalThis.__ORG_CONFIG__.features.personnel;
 globalThis.__ORG_SERVER_FUNCTIONS__ = globalThis.__ORG_CONFIG__.features.googleConfirm;
 globalThis.__ORG_READER__ = globalThis.__ORG_CONFIG__.features.reader ?? 'off';
+globalThis.__ORG_STANDALONE__ = globalThis.__ORG_CONFIG__.features.standalone === true;
