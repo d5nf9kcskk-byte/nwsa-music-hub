@@ -415,6 +415,14 @@ export function bookPieces(rows: readonly BookRow[]): { key: string; from: numbe
   return out;
 }
 
+/** Where a program piece starts in its concert's book: the entry of the player's
+ *  first part of it (a double starts at its first part), or undefined when the
+ *  book holds no part of it (a tacet, no part for their chair, nothing posted). */
+export function bookStart(entries: readonly BookEntry<unknown>[], pieceId: string): number | undefined {
+  const i = entries.findIndex(e => 'part' in e && e.pieceId === pieceId);
+  return i < 0 ? undefined : i;
+}
+
 /** "4 pieces, in concert order": pieces, not parts; a TACET page is a piece too. */
 export function bookCount(rows: readonly BookRow[], order: string): string {
   const n = bookPieces(rows).length;
