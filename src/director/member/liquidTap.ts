@@ -9,8 +9,11 @@
  *
  * - Transform only. Never opacity or filter on the tapped element's ancestors
  *   (#glass, the backdrop-root trap); transform on the element itself is safe.
- * - Nothing for reduced motion, and nothing inside a dialog: the parts reader
- *   turns pages on taps, and a squishing page of music is unreadable.
+ * - Nothing for reduced motion, and nothing inside a dialog on the page: the
+ *   parts reader turns pages on taps, and a squishing page of music is
+ *   unreadable. A dialog AROUND the page does not count: the staff Player view
+ *   (MusicianView.tsx) is one, and asking `closest` alone left every tap
+ *   there still, so no chip in it looked tappable (Grant, 2026-12-19).
  *
  * `liquidArrive` is its partner (#spring-feel; Grant, 2026-12-08, picked "D,
  * Liquid spring" from the spring-feel sample): when the page's details first
@@ -35,7 +38,7 @@ export function liquidTap(root: HTMLElement): () => void {
   const onDown = (e: PointerEvent) => {
     if (still.matches || !(e.target instanceof Element)) return;
     const el = e.target.closest<HTMLElement>(TAPPABLE);
-    if (!el || !root.contains(el) || el.closest('[role="dialog"]') || (el as HTMLButtonElement).disabled) return;
+    if (!el || !root.contains(el) || root.contains(el.closest('[role="dialog"]')) || (el as HTMLButtonElement).disabled) return;
     el.animate?.(SQUISH, { duration: TAP_MS, easing: EASE });
   };
   root.addEventListener('pointerdown', onDown);

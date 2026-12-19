@@ -20,7 +20,7 @@ import { detectPlatform } from '../../public/platform';
  * is over (isOver, on the org's clock) drops off, as the memberPart guard
  * drops it.
  */
-export const isCancelled = (e: CalendarEvent) => e.status === 'Cancelled';
+export const isCancelled = (e: Pick<CalendarEvent, 'status'>) => e.status === 'Cancelled';
 
 
 export function callPlan(all: CalendarEvent[], today = '', now = ''): {
@@ -65,6 +65,21 @@ export function timeOffOn(
 
 /** The words on a call for each answer timeOffOn gives. */
 export const TIME_OFF_WORDS = { approved: 'Time off approved', excused: 'Excused', asked: 'Asked for time off' } as const;
+
+/** A request's row under Requests, so a call's chip can take the player to it. */
+export const requestRowId = (requestId: string) => `m-req-${requestId}`;
+
+/** The request a call's time-off chip stands for (#request-rows): the
+ *  approved one for "Time off approved", the waiting one for "Asked for time
+ *  off", the newest first as the page lists them. '' for "Excused", which is
+ *  the roll's mark alone, and for no chip: that chip stays plain. */
+export function timeOffRequestId(
+  eventId: string, requests: readonly { id: string; kind: string; eventId?: string; status: string }[], excused: readonly string[] = [],
+): string {
+  const state = timeOffOn(eventId, requests, excused);
+  const want = state === 'approved' ? 'approved' : state === 'asked' ? 'pending' : '';
+  return (want && requests.find(r => r.kind === 'timeOff' && r.eventId === eventId && r.status === want)?.id) || '';
+}
 
 /** A contract's calls on the player page (#contract-calls). From today on it
  *  is the page's own answer, calledIds over `events` (the window the page and
@@ -183,6 +198,19 @@ export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents'
   return { pill, note, line: payWords(c, payments) };
 }
 
+/** What a tap on a contract's heading (its pill and title) does
+ *  (#contract-tap; Grant, 2026-12-19: it looked tappable and did nothing).
+ *  `offer` (Sent with its agreement, waiting for their signature): open the
+ *  agreement and go to "I accept", every time; never press it. Otherwise
+ *  `open` is each fold the card has (its calls, its agreement): open them
+ *  all, or close them when all are open already. A card with neither is no
+ *  button at all ('none'). */
+export function contractTap(offer: boolean, open: readonly boolean[]): 'accept' | 'open' | 'close' | 'none' {
+  if (offer) return 'accept';
+  if (!open.length) return 'none';
+  return open.every(Boolean) ? 'close' : 'open';
+}
+
 /** formatCents, never "-$0.00". */
 const money = (cents: number) => formatCents(cents || 0);
 
@@ -236,6 +264,34 @@ export function pieceState(piece: { memberParts?: readonly { role: string }[] },
 export const PIECE_WORDS = { unposted: 'Parts not posted yet.', notYours: 'No part for your chair on this piece.' } as const;
 /** The Program card's chip for each, the same three answers. */
 export const PROGRAM_CHIP = { parts: 'Your part is up', unposted: 'Parts not posted yet', notYours: 'No part for your chair' } as const;
+
+/** A piece's row in My parts, so another card can take the player to it. */
+export const pieceRowId = (pieceId: string) => `m-piece-${pieceId}`;
+
+/** What a row in Requests opens (#request-rows; Grant, 2026-12-19: tapping a
+ *  request did nothing). Time off: its call's page, while the call is still
+ *  coming and on. A part: the piece's one part, or its row in My parts when
+ *  the player has several parts on it or none. A part request carries its
+ *  piece's id; one without matches a piece's title only when one piece has
+ *  it. Nothing when the call or the piece is no longer on the player's calls.
+ *  `rows`: My parts' rows, the pieces on those calls. `staffView`: the staff
+ *  Player view, which never leaves the staff screen for a call's page. */
+export type RequestOpens = { to: 'call'; eventId: string } | { to: 'part' | 'piece'; pieceId: string };
+export function requestOpens(
+  r: { kind: string; eventId?: string; pieceId?: string; label: string },
+  calls: readonly Pick<CalendarEvent, 'id' | 'status'>[],
+  rows: readonly { piece: { id: string; title: string }; parts: readonly unknown[] }[],
+  staffView = false,
+): RequestOpens | null {
+  if (r.kind === 'timeOff') {
+    const call = r.eventId ? calls.find(e => e.id === r.eventId) : undefined;
+    return call && !isCancelled(call) && !staffView ? { to: 'call', eventId: call.id } : null;
+  }
+  if (r.kind !== 'part') return null;
+  const named = rows.filter(x => (r.pieceId ? x.piece.id === r.pieceId : x.piece.title === r.label));
+  if (named.length !== 1) return null;
+  return { to: named[0].parts.length === 1 ? 'part' : 'piece', pieceId: named[0].piece.id };
+}
 
 /** Every section a player plays in on their coming calls (#messages): the
  *  roster's, a section a concert seats them in for that concert only
@@ -357,6 +413,14 @@ export function bookPieces(rows: readonly BookRow[]): { key: string; from: numbe
     else out.push({ key: r.key, from: i, pieceTitle: r.pieceTitle, tacet: r.state === 'tacet', parts: r.state === 'tacet' ? [] : [r] });
   });
   return out;
+}
+
+/** Where a program piece starts in its concert's book: the entry of the player's
+ *  first part of it (a double starts at its first part), or undefined when the
+ *  book holds no part of it (a tacet, no part for their chair, nothing posted). */
+export function bookStart(entries: readonly BookEntry<unknown>[], pieceId: string): number | undefined {
+  const i = entries.findIndex(e => 'part' in e && e.pieceId === pieceId);
+  return i < 0 ? undefined : i;
 }
 
 /** "4 pieces, in concert order": pieces, not parts; a TACET page is a piece too. */

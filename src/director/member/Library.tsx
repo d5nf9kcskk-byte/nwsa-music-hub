@@ -283,11 +283,20 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       {shown.map(f => (
         <div key={f.id} className="dir-member-row">
           <div>
-            <div className="dir-member-row-title">{f.title}</div>
+            {/* The title opens the piece, as Open does; its tags put that tag in the search box, and the same tag again shows everything (Grant, 2026-12-19: chips that did nothing). */}
+            <button type="button" className="dir-member-row-title dir-library-title" disabled={opening === f.id} onClick={e => { void open(f, e.currentTarget); }}>{f.title}</button>
             <div style={muted}>
-              {[f.composer, f.tags.join(' · '), f.from ? `From ${f.from.name || 'a colleague'}` : '', mb(f.size)].filter(Boolean).join(' · ')}
+              {[f.composer, f.from ? `From ${f.from.name || 'a colleague'}` : '', mb(f.size)].filter(Boolean).join(' · ')}
               {kept.has(pathOf(f)) && <span className="dir-library-kept"> <Check size={13} aria-hidden /> On this device</span>}
             </div>
+            {f.tags.length > 0 && (
+              <div className="dir-library-tags" role="group" aria-label={`Tags of ${f.title}`}>
+                {f.tags.map(t => (
+                  <button key={t} type="button" className="dir-library-tag" aria-pressed={query.trim() === t} title={query.trim() === t ? 'Show every piece' : `Show the pieces tagged ${t}`}
+                    onClick={() => setQuery(query.trim() === t ? '' : t)}>{t}</button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="dir-member-parts">
             <button type="button" className="dir-tool-btn" disabled={opening === f.id} aria-label={`Open ${f.title}`} onClick={e => { void open(f, e.currentTarget); }}>
@@ -369,9 +378,11 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
           ))}
         </div>
       )}
-      {/* Over everything, from <body>. The player sizes the reader's words use, set here for the office's shell. */}
+      {/* Over everything, from <body>. The player sizes the reader's words use, set here for the office's shell; and the
+          shell's own light or dark (#reader-colors), as the office's library sheet takes it, on a box that draws nothing. */}
       {reading && createPortal(
-        <div style={{ '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
+        <div className="dir-app" data-dir-theme={document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark' ? 'dark' : undefined}
+          style={{ display: 'contents', '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
             <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} />
           </Suspense>
