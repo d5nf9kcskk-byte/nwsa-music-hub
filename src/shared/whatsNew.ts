@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The concert book, named for what is in it (#concert-book). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-concert-book',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'All your music for a concert, in one book',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'My parts now starts with "All my music" for each coming concert: every piece you play, in concert order, as one book you turn page by page.',
+      'It lists the pieces before you open it, and ticks the ones already on this device. The same button is on the Next call card.',
+    ],
+  }] : []),
   // Hold still to snap a drawn shape (#reader-snap). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-snap',
