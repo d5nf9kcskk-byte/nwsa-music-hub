@@ -19,7 +19,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookPreview, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
-  contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
+  contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, deviceWords,
 } from './playerPage';
@@ -139,6 +139,30 @@ check(contractWords(k('Signed', { baseRateCents: 0 }), []).line === '', 'a $0 co
 check(contractWords(k('Signed', { baseRateCents: 0 }), [{ amountCents: 2500, paidOn: '2026-12-01' }]).line === 'Paid $25.00', 'a $0 contract with a payment says what was paid');
 check(contractWords(k('Signed', { baseRateCents: -500 }), []).line === '', 'a negative total is not "paid in full"');
 check(contractWords(k('Signed'), [{ amountCents: 45000, paidOn: '2026-12-01' }]).line === 'Paid in full: $450.00 on December 1, 2026 ($50.00 over)', `an overpayment says by how much (${contractWords(k('Signed'), [{ amountCents: 45000, paidOn: '2026-12-01' }]).line})`);
+
+// ── A tap on a contract's heading (#contract-tap; Grant, 2026-12-19: it did nothing) ──
+check(contractTap(true, [true, true]) === 'accept' && contractTap(true, [false]) === 'accept' && contractTap(true, []) === 'accept',
+  'a contract waiting for their signature always goes to "I accept", open or folded, and never closes the agreement');
+check(contractTap(false, [false, true]) === 'open' && contractTap(false, [false]) === 'open' && contractTap(false, [true, true]) === 'close' && contractTap(false, [true]) === 'close',
+  'any other contract opens its calls and agreement, and a second tap folds them');
+check(contractTap(false, []) === 'none', 'a contract with nothing to open is no button');
+{
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  const card = app.slice(app.indexOf('<h2 id="m-pay"'), app.indexOf('{/* ══ This phone'));
+  check(/const tap = contractTap\(offer, \[\.\.\.\(hasCalls \? \[callsOpen\] : \[\]\), \.\.\.\(terms \? \[termsOpen\] : \[\]\)\]\);/.test(card)
+    && /\{tap === 'none' \? <div className="dir-member-contract-head">\{heading\}<\/div> : \(\s*<button type="button" className="dir-member-contract-head" aria-expanded=\{tap === 'accept' \? undefined : tap === 'close'\} onClick=\{e => tapContract\(c, tap, e\.currentTarget\)\}>/.test(card)
+    && /<span className=\{`dir-contract-pill \$\{c\.status\}`\}>\{words\.pill\}<\/span>/.test(card),
+    'the card\'s pill and title are one button that asks contractTap, and the pill keeps its own class');
+  check(/<details className="dir-member-agreement" open=\{callsOpen\} onToggle=\{e => setFold\(c\.id, \{ calls: e\.currentTarget\.open \}\)\}>/.test(card)
+    && /<details className="dir-member-agreement" open=\{termsOpen\} onToggle=\{e => setFold\(c\.id, \{ terms: e\.currentTarget\.open \}\)\}>/.test(card)
+    && /const callsOpen = folds\[c\.id\]\?\.calls \?\? offer;/.test(card) && /const termsOpen = folds\[c\.id\]\?\.terms \?\? offer;/.test(card),
+    'both folds are held in state, starting open only while the contract waits for their signature, and follow their own summaries');
+  check((card.match(/id=\{`m-accept-\$\{c\.id\}`\}/g) ?? []).length === 2 && /document\.getElementById\(`m-accept-\$\{c\.id\}`\)/.test(app)
+    && /yes\.focus\(\{ preventScroll: true \}\)/.test(app) && !/getElementById\(`m-accept-[^)]*\)[^;\n]*\.click\(\)/.test(app),
+    'the tap goes to "I accept" (or the confirm step in its place) and focuses it, never presses it');
+  check(/\{preview \|\| isCancelled\(e\) \? callLine\(e\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{callLine\(e\)\}<\/Link>\}/.test(card),
+    'each call on a contract opens its own page in the app; a cancelled call, and the staff Player view, stay text');
+}
 
 // ── The fee: a flat fee is a Fee; anything per service, week or hour is an
 // estimate and says why; nothing for an unknown, $0 or negative total ──
@@ -1635,7 +1659,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(callLine(satOff).endsWith('(cancelled)'), 'a cancelled call says so');
   check(/const \{ calls: covers, note: coversNote \} = pageContractCalls\(c, yearEvents, events, today, since\);/.test(app)
     && /<ContractPrintSheet contract=\{c\} calls=\{covers\} callsNote=\{coversNote\} \/>/.test(app)
-    && /covers\.map\(e => <li key=\{e\.id\}>\{callLine\(e\)\}<\/li>\)/.test(app)
+    && /covers\.map\(e => <li key=\{e\.id\}>\{preview \|\| isCancelled\(e\) \? callLine\(e\) : <Link to=\{`\/event\/\$\{e\.id\}`\}>\{callLine\(e\)\}<\/Link>\}<\/li>\)/.test(app)
     && /`The \$\{covers\.length\} calls on this contract\.`, coversNote\]/.test(app),
     'the contract card and its printed copy list the calls it covers, and say when older ones are not listed');
 

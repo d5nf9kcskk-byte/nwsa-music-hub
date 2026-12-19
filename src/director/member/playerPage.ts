@@ -198,6 +198,19 @@ export function contractWords(c: Contract, payments: Pick<Payment, 'amountCents'
   return { pill, note, line: payWords(c, payments) };
 }
 
+/** What a tap on a contract's heading (its pill and title) does
+ *  (#contract-tap; Grant, 2026-12-19: it looked tappable and did nothing).
+ *  `offer` (Sent with its agreement, waiting for their signature): open the
+ *  agreement and go to "I accept", every time; never press it. Otherwise
+ *  `open` is each fold the card has (its calls, its agreement): open them
+ *  all, or close them when all are open already. A card with neither is no
+ *  button at all ('none'). */
+export function contractTap(offer: boolean, open: readonly boolean[]): 'accept' | 'open' | 'close' | 'none' {
+  if (offer) return 'accept';
+  if (!open.length) return 'none';
+  return open.every(Boolean) ? 'close' : 'open';
+}
+
 /** formatCents, never "-$0.00". */
 const money = (cents: number) => formatCents(cents || 0);
 
