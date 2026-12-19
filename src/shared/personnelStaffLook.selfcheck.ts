@@ -28,7 +28,7 @@ check(!/--aiso-edge/.test(css), 'no edge colour of its own: the app has one line
 // more, or a side's own colour, and stay out of this).
 const edges = [...css.matchAll(/(?:border(?:-[a-z]+)?:\s*1px solid|inset 0 0 0 1px|(?:^|[\s;{])border-color:) ([^;]+);/gm)];
 check(edges.length >= 3, `the sheet's card and control edges are found (${edges.length})`);
-check(edges.every(m => m[1].trim() === 'var(--dir-border)'), 'every 1px edge is var(--dir-border), the app\'s one line');
+check(edges.every(m => m[1].trim() === 'var(--dir-border)'), 'every 1px edge in this sheet is var(--dir-border), the app\'s one line');
 // On AISO that line is the gold rule (personnelLook.css): measure the gold.
 const look = read('./personnelLook.css').replace(/\/\*[^]*?\*\//g, '');
 check(/:root\[data-hub2="on"\] body \.dir-app \{ --glass-line: var\(--aiso-rule\); \}/.test(look),
