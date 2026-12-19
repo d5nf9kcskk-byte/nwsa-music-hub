@@ -469,7 +469,8 @@ export const memberPart = capped.onRequest(async (req, res) => {
     }
     const answer = await servePart(getFirestore(), getStorage().bucket(), personnelId, req.body?.path, orgClock(ORG.timezone));
     if (answer.status !== 200) { refuse(answer.status, answer.message); return; }
-    res.status(200).type('application/pdf').send(answer.bytes);
+    // Never in a browser cache: a part the page keeps is kept in IndexedDB on purpose, and a score to study (#study-scores) is kept nowhere.
+    res.status(200).type('application/pdf').set('Cache-Control', 'private, no-store').send(answer.bytes);
   } catch (err) {
     console.error('memberPart failed:', (err as { code?: unknown } | null)?.code ?? 'unknown');
     refuse(500, 'That did not work on our side. Try again in a moment.');

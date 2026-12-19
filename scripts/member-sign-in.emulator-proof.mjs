@@ -140,6 +140,7 @@ await adminDb.doc('events/e1').set({ title: 'Winter concert', type: 'Concert', d
 const TODAY = { today: '2026-12-20', now: '09:00' };
 await getAdminStorage(admin).bucket(BUCKET).file('members/parts/demo-piece/Violins I v2.pdf').save('%PDF-1.4 demo');
 await getAdminStorage(admin).bucket(BUCKET).file('members/parts/demo-piece/Violins II v2.pdf').save('%PDF-1.4 demo two');
+await getAdminStorage(admin).bucket(BUCKET).file('members/parts/demo-piece/Score v2.pdf').save('%PDF-1.4 demo score');
 await adminDb.doc('repertoire/demo-piece').set({ title: 'Demo', eventIds: ['e1'], memberParts: [
   { label: 'Score', role: 'score', path: 'members/parts/demo-piece/Score v2.pdf', sha256: '' },
   { label: 'Violins I', role: 'part', path: 'members/parts/demo-piece/Violins I v2.pdf', sha256: '' },
@@ -339,9 +340,11 @@ const bucket = getAdminStorage(admin).bucket(BUCKET);
 const own = await servePart(adminDb, bucket, m.director.personnelId, 'members/parts/demo-piece/Violins I v2.pdf', TODAY);
 say((await servePart(adminDb, bucket, 'staff:someone', 'members/parts/demo-piece/Violins I v2.pdf', TODAY)).status !== 200, 'a roster id that starts with "staff:" opens no part');
 say(own.status === 200 && own.bytes.toString() === '%PDF-1.4 demo', 'memberPart hands the player their own chair\'s part (Violins I)', `got ${own.status}`);
+// A score to study (#study-scores): every player called to the piece may read its score.
+const study = await servePart(adminDb, bucket, m.director.personnelId, 'members/parts/demo-piece/Score v2.pdf', TODAY);
+say(study.status === 200 && study.bytes.toString() === '%PDF-1.4 demo score', 'memberPart hands the called player the piece\'s score, to study', `got ${study.status}`);
 for (const [label, path, want] of [
   ['another chair\'s part (Violins II)', 'members/parts/demo-piece/Violins II v2.pdf', 403],
-  ['the score', 'members/parts/demo-piece/Score v2.pdf', 403],
   ['a file that is not a posted part', 'members/parts/demo-piece/Other.pdf', 403],
   ['a path outside members/parts', 'checkins/x.jpg', 400],
   ['a part of a piece that does not exist', 'members/parts/no-piece/Violins I v2.pdf', 404],
@@ -434,7 +437,7 @@ await expect('the player cannot make themself concertmaster', 'deny', () => upda
 await expect('the owner marks the player concertmaster', 'allow', () => updateDoc(doc(o, 'personnel', 'p1'), { concertmaster: true }));
 say(await demoAs('Viola.pdf') === 200 && await demoAs('Violins II v2.pdf') === 200 && await demoAs('Violins I v2.pdf') === 200,
   'the concertmaster\'s memberPart serves the Viola book, Violins II and their own Violins I');
-say(await demoAs('Score v2.pdf') === 403, 'but never the score');
+say(await demoAs('Score v2.pdf') === 200, 'and the score, to study, as any player called to the piece');
 await expect('the owner clears the mark', 'allow', () => updateDoc(doc(o, 'personnel', 'p1'), { concertmaster: deleteField() }));
 say(await demoAs('Viola.pdf') === 403, 'mark cleared: the Viola book is refused again');
 await adminDb.doc('repertoire/demo-piece').update({ memberParts: demoParts });

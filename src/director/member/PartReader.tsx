@@ -502,7 +502,7 @@ const keptPace = () => { try { return clampPace(JSON.parse(localStorage.getItem(
 /** One frame of automatic turning counts for no more than this: a page left in the background does not turn the moment it is back. */
 const AUTO_FRAME_MS = 100;
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, startPage = 1, onTurned, onClose }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks, startPage = 1, onTurned, onClose, viewOnly = false }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -519,6 +519,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   startPage?: number;
   onTurned?: (page: number) => void;
   onClose: () => void;
+  /** A score to study (#study-scores): to read here and nothing else. No File group (Save, Print, Share), Cmd/Ctrl+P does
+   *  nothing, the browser's own print prints a blank page (member.css), and a long press or right click offers no save. */
+  viewOnly?: boolean;
 }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(startPage);
@@ -538,7 +541,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The reader page a pen or finger tried to write on where there is no part (a TACET page): the note shows on that page only. */
   const [tacetTry, setTacetTry] = useState(0);
   const [printWord] = useState(() => (sharesInstead() ? 'Share' : 'Print'));
-  const [saves] = useState(canSave);
+  const [saves] = useState(() => !viewOnly && canSave());
   const areaRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -1899,7 +1902,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       return;
     }
     // Cmd/Ctrl+P prints the part itself, not the screen.
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void hand(printOrShare); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); if (!viewOnly) void hand(printOrShare); return; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && WRITES && marks) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
     // The Select tool's keys, on a keyboard (#reader-select): Delete, and Cmd/Ctrl with C, X, V and D. Never in a box to type in.
     if (draw && tool === 'sel' && WRITES && marks && !(e.target instanceof Element && e.target.closest('input, textarea, select'))) {
@@ -2401,7 +2404,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Its box is a class (member.css), not an inline style: opening and
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined}
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
+      onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
       onKeyDown={e => {
         // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
         if (e.key !== 'Escape' || concert || !(changes || toolBox || sheet || tray || selNow)) return;
@@ -2461,13 +2465,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <History size={18} aria-hidden /> <span className="dir-part-reader-word">Changes</span>{news > 0 && <b className="dir-part-reader-count">{news}</b>}
         </button>}
         {/* The file (#reader-groups): Save and Print or Share, with or without the marks, and erased marks to bring back. */}
-        {!concert && <button className="dir-tool-btn" style={action} aria-expanded={sheet === 'file'} onClick={e => openSheet('file', e.currentTarget)}
+        {!concert && !viewOnly && <button className="dir-tool-btn" style={action} aria-expanded={sheet === 'file'} onClick={e => openSheet('file', e.currentTarget)}
           aria-label={`File: ${saves ? 'save, ' : ''}${printWord.toLowerCase()}${WRITES && onPart ? ', erased marks' : ''}`} title={`File: ${saves ? 'Save, ' : ''}${printWord}${WRITES && onPart ? ', erased marks' : ''}`}>
           <FileText size={18} aria-hidden /> <span className="dir-part-reader-word">File</span>
         </button>}
         </div>
       </header>
-      {!concert && sheet === 'file' && (
+      {!concert && !viewOnly && sheet === 'file' && (
         <div className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet" role="group" aria-label="File">
             <h3>Copy</h3>

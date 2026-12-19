@@ -49,6 +49,19 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A mark made in the book is on that part when you open it by itself, and the other way round.',
     ],
   }] : []),
+  // Every called player can read the full score, view only (#study-scores). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-study-scores',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Read the full score, and see it beside your part',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'My parts: each piece on a concert you are called to now has its full score, to read in the Hub until that concert is over. It cannot be saved, printed or shared.',
+      'Score + your part opens the score and your part side by side, each turning pages on its own.',
+    ],
+  }] : []),
   // Hold still to snap a drawn shape (#reader-snap). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-snap',
