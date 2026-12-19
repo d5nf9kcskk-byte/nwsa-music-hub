@@ -39,8 +39,9 @@ export const PRIVACY: PrivacySection[] = [
   {
     heading: 'On this device',
     lines: [
-      'So your music opens with no signal, this device keeps a copy of the pieces you open, your lists and your marks. It also remembers your display choices and which piece you had open.',
+      'So your music opens with no signal, this device keeps a copy of the pieces you open, their recordings and pictures, your lists and your marks, and which piece you had open.',
       'Sign out removes them from this device. Signing in with another account removes the last person\'s first.',
+      'It also remembers your display choices, such as pen colours, text size and the metronome\'s speed. Those stay on this device until you clear the browser\'s data for this site.',
       'The tuner listens through the microphone only while it is open. It records nothing and sends nothing.',
     ],
   },
@@ -55,8 +56,9 @@ export const PRIVACY: PrivacySection[] = [
     heading: 'How long, and how to take it back',
     lines: [
       'Everything stays until you delete it. Deleting a piece deletes its file, its recording and your marks on it at once.',
+      'A mark you erase is kept, marked as erased, so you can bring it back. It goes when its piece goes, and Export everything includes it.',
       'Export everything gives you all of it as ZIP files: your PDFs, recordings, pictures, and a list of your pieces, setlists, marks and settings.',
-      'Delete my account deletes everything above and your sign-in. It cannot be undone.',
+      'Delete my account deletes everything above and your sign-in, and signs you out on every device. It cannot be undone. A note that an account was deleted is kept, so a device still signed in cannot put anything back: it holds the account\'s id and the time, and nothing about you.',
       'Questions: write to {contact}.',
     ],
   },

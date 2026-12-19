@@ -16,10 +16,12 @@
  * onto a ticket the server wrote for this account, not expired, for no more
  * bytes than it says; never over an object already there; no client makes,
  * changes or deletes a file or its record; no other path or collection is
- * open. Project ids must start with demo-. Everything here is made up.
+ * open. A picture on one's own marks is one JPEG of at most 2 MB, its
+ * owner's alone, made once. Project ids must start with demo-. Everything
+ * here is made up.
  */
 import { initializeApp, deleteApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, signInWithCredential, createUserWithEmailAndPassword, GoogleAuthProvider } from 'firebase/auth';
+import { getAuth, connectAuthEmulator, signInWithCredential, createUserWithEmailAndPassword, sendSignInLinkToEmail, signInWithEmailLink, GoogleAuthProvider } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, collection, collectionGroup, query, where, terminate,
 } from 'firebase/firestore';
@@ -30,7 +32,7 @@ import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { getStorage as getAdminStorage } from 'firebase-admin/storage';
 import { READER_FILE_BYTES } from '../src/shared/readerLimits.ts';
 import { MAX_FILE_BYTES as MAX_AUDIO_BYTES, PENDING_MS, itemsText, libraryPath } from '../src/shared/library.ts';
-import { makeStroke, markKey, pagesPath, pageWrite } from '../src/director/member/markings.ts';
+import { MAX_PICTURE_BYTES, makeStroke, markImagePath, markKey, pagesPath, pageWrite } from '../src/director/member/markings.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-reader';
 if (!PROJECT.startsWith('demo-')) { console.error('Refusing: the project id must start with demo-.'); process.exit(2); }
@@ -76,18 +78,25 @@ async function google(who) {
   const { user } = await signInWithCredential(c.auth, GoogleAuthProvider.credential(JSON.stringify({ sub: `google-${who}`, email: `${who}@example.test`, email_verified: true })));
   return Object.assign(c, { uid: user.uid });
 }
-/** An email account; `proven` as a sign-in link leaves it (the link proves the address by arriving). */
-async function byEmail(who, proven) {
+/** An account made by a sign-in link, as the reader makes one: the link proves the address by arriving. */
+async function byLink(who) {
+  const c = client(who);
+  await sendSignInLinkToEmail(c.auth, `${who}@example.test`, { url: 'https://reader.fair-copy.example/', handleCodeInApp: true });
+  const { oobCodes } = await (await fetch(`http://${AUTH_HOST}/emulator/v1/projects/${PROJECT}/oobCodes`)).json();
+  const { user } = await signInWithEmailLink(c.auth, `${who}@example.test`, oobCodes.filter(o => o.email === `${who}@example.test`).at(-1).oobLink);
+  return Object.assign(c, { uid: user.uid });
+}
+/** An email account whose address nothing has proven (the reader's server refuses to make one; the rules refuse it all the same). */
+async function unprovenAccount(who) {
   const c = client(who);
   const { user } = await createUserWithEmailAndPassword(c.auth, `${who}@example.test`, 'correct horse battery');
-  if (proven) { await adminAuth.updateUser(user.uid, { emailVerified: true }); await user.getIdToken(true); }
   return Object.assign(c, { uid: user.uid });
 }
 
 const ana = await google('ana');
 const ben = await google('ben');
-const cy = await byEmail('cy', true);
-const unproven = await byEmail('dee', false);
+const cy = await byLink('cy');
+const unproven = await unprovenAccount('dee');
 const visitor = client('visitor');
 const others = [['another person', ben], ['an account whose address is not proven', unproven], ['a visitor', visitor]];
 
@@ -118,6 +127,9 @@ await expect('a key the rules do not name: refused', 'deny', () => setDoc(doc(an
 await expect('a stroke map past 1500: refused', 'deny', () => setDoc(doc(ana.db, pages(ana.uid), '4'),
   { sha256: 'a', strokes: Object.fromEntries(Array.from({ length: 1501 }, (_, i) => [`s${i}`, 1])) }));
 await expect('settings with a key the rules do not name: refused', 'deny', () => setDoc(doc(ana.db, `markings/${ana.uid}/parts`, key), { prefs: {}, owner: 'x' }));
+await expect('settings under a name that is not a piece\'s key: refused', 'deny', () => setDoc(doc(ana.db, `markings/${ana.uid}/parts`, 'not-a-key'), { prefs: {} }));
+await expect('marks under a name that is not a piece\'s key: refused', 'deny', () => setDoc(doc(ana.db, pagesPath(ana.uid, 'not-a-key'), '1'), page, { merge: true }));
+await expect('settings naming a path past 500 characters: refused', 'deny', () => setDoc(doc(ana.db, `markings/${ana.uid}/parts`, key), { prefs: {}, path: 'x'.repeat(501) }));
 await expect('settings past 20: refused', 'deny', () => setDoc(doc(ana.db, `markings/${ana.uid}/parts`, key), { prefs: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`p${i}`, 1])) }));
 await expect('a person cannot delete a page of marks (erasing is a tombstone)', 'deny', () => deleteDoc(doc(ana.db, pages(ana.uid), '1')));
 await expect('marks under an orchestra\'s owner form (staff:<uid>): refused', 'deny', () => setDoc(doc(ana.db, pagesPath(`staff:${ana.uid}`, key), '1'), page));
@@ -150,6 +162,10 @@ await expect('nor its state', 'deny', () => updateDoc(doc(ana.db, `library/${ana
 await expect('nor its fingerprint', 'deny', () => updateDoc(doc(ana.db, `library/${ana.uid}/files`, ready), { sha256: 'b'.repeat(64) }));
 await expect('nor stretch a ticket\'s time or bytes', 'deny', () => updateDoc(doc(ana.db, `library/${ana.uid}/files`, pending), { exp: Date.now() + 1e9, size: 1e12 }));
 await expect('an empty title: refused', 'deny', () => updateDoc(doc(ana.db, `library/${ana.uid}/files`, ready), { title: '' }));
+await expect('ten tags of 31 letters (past 300 in all): refused', 'deny', () => updateDoc(doc(ana.db, `library/${ana.uid}/files`, ready), { tags: Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(31, 'x')) }));
+await expect('a composer past 120 letters: refused', 'deny', () => updateDoc(doc(ana.db, `library/${ana.uid}/files`, ready), { composer: 'x'.repeat(121) }));
+await expect('the hire tick taken off the record: refused', 'deny', () => updateDoc(doc(ana.db, `library/${ana.uid}/files`, ready), { hire: deleteField() }));
+await expect('the hire tick as a word: refused', 'deny', () => updateDoc(doc(ana.db, `library/${ana.uid}/files`, ready), { hire: 'yes' }));
 await expect('eleven tags: refused', 'deny', () => updateDoc(doc(ana.db, `library/${ana.uid}/files`, ready), { tags: Array.from({ length: 11 }, (_, i) => `t${i}`) }));
 await expect('a person cannot make a file record (the server counts the quota first)', 'deny', () => setDoc(doc(ana.db, `library/${ana.uid}/files`, fid('mine')), { state: 'pending', uid: ana.uid, size: 1e12, exp: Date.now() + 1e9 }));
 await expect('nor write a ticket for a file already ready', 'deny', () => setDoc(doc(ana.db, `library/${ana.uid}/files`, ready), { state: 'pending', uid: ana.uid, size: 1e12, exp: Date.now() + 1e9 }));
@@ -164,6 +180,8 @@ await expect('and changes it', 'allow', () => setDoc(doc(ana.db, `library/${ana.
 await expect('the fifty-first setlist slot: refused', 'deny', () => setDoc(doc(ana.db, `library/${ana.uid}/setlists`, '50'), { name: 'x', items: list, at: 1 }));
 await expect('a setlist with a key the rules do not name: refused', 'deny', () => setDoc(doc(ana.db, `library/${ana.uid}/setlists`, '01'), { name: 'x', items: list, at: 1, owner: 'x' }));
 await expect('a setlist past its size: refused', 'deny', () => setDoc(doc(ana.db, `library/${ana.uid}/setlists`, '01'), { name: 'x', items: 'x'.repeat(100001), at: 1 }));
+await expect('a setlist name past 120 letters: refused', 'deny', () => setDoc(doc(ana.db, `library/${ana.uid}/setlists`, '01'), { name: 'x'.repeat(121), items: list, at: 1 }));
+await expect('a setlist whose time is not a number: refused', 'deny', () => setDoc(doc(ana.db, `library/${ana.uid}/setlists`, '01'), { name: 'x', items: list, at: 'now' }));
 await expect('a setlist with no name: refused', 'deny', () => setDoc(doc(ana.db, `library/${ana.uid}/setlists`, '01'), { name: '', items: list, at: 1 }));
 for (const [who, c] of others) {
   await expect(`${who} cannot read a person's library summary`, 'deny', () => getDoc(doc(c.db, 'library', ana.uid)));
@@ -258,6 +276,42 @@ await expect('a recording that is not audio by type: refused', 'deny', () => upl
 const noAudio = fid('noaudio');
 await ticket(ana.uid, noAudio, { uid: ana.uid });
 await expect('a recording with no audio ticket: refused', 'deny', () => uploadBytes(at(ana, `members/library-audio/${ana.uid}/${noAudio}`), wav(600), { contentType: 'audio/wav' }));
+
+await expect('a second recording over the first: refused (no replacing an object)', 'deny', () => uploadBytes(at(ana, audioPath), wav(600), { contentType: 'audio/wav' }));
+const piece3 = fid('piece3');
+await ticket(ana.uid, piece3, { uid: ana.uid, audio: { state: 'pending', uid: ana.uid, size: 4096, exp: Date.now() + PENDING_MS } });
+const audio3 = `members/library-audio/${ana.uid}/${piece3}`;
+await expect('a recording with an encoding of one\'s choosing: refused', 'deny', () => uploadBytes(at(ana, audio3), wav(600), { contentType: 'audio/wav', contentEncoding: 'gzip' }));
+await expect('a recording with a file name of one\'s choosing: refused', 'deny', () => uploadBytes(at(ana, audio3), wav(600), { contentType: 'audio/wav', contentDisposition: 'attachment; filename="x.html"' }));
+const lateAudio = fid('lateaudio');
+await ticket(ana.uid, lateAudio, { uid: ana.uid, audio: { state: 'pending', uid: ana.uid, size: 4096, exp: Date.now() - 1000 } });
+await expect('a recording onto an expired ticket: refused', 'deny', () => uploadBytes(at(ana, `members/library-audio/${ana.uid}/${lateAudio}`), wav(600), { contentType: 'audio/wav' }));
+const bensAudio = fid('bensaudio');
+await ticket(ana.uid, bensAudio, { uid: ana.uid, audio: { state: 'pending', uid: ben.uid, size: 4096, exp: Date.now() + PENDING_MS } });
+await expect('a recording ticket naming someone else: the owner is refused', 'deny', () => uploadBytes(at(ana, `members/library-audio/${ana.uid}/${bensAudio}`), wav(600), { contentType: 'audio/wav' }));
+await expect('and so is the someone else', 'deny', () => uploadBytes(at(ben, `members/library-audio/${ana.uid}/${bensAudio}`), wav(600), { contentType: 'audio/wav' }));
+await ticket(ana.uid, odd, { uid: ana.uid, audio: { state: 'pending', uid: ana.uid, size: 4096, exp: Date.now() + PENDING_MS } });
+await expect('a recording whose name is not a server id: refused', 'deny', () => uploadBytes(at(ana, `members/library-audio/${ana.uid}/${odd}`), wav(600), { contentType: 'audio/wav' }));
+await expect('nobody lists the recordings', 'deny', () => listAll(at(ana, `members/library-audio/${ana.uid}`)));
+
+// ═══ 6. A picture on one's own marks (#reader-pictures) ═══
+const jpeg = n => { const b = new Uint8Array(n); b.set([0xff, 0xd8, 0xff]); return b; };
+const JPEG = { contentType: 'image/jpeg' };
+const pic = markImagePath(ana.uid, fid('pic'));
+await expect('a person adds a picture to their marks', 'allow', () => uploadBytes(at(ana, pic), jpeg(4096), JPEG));
+await expect('and gets it', 'allow', () => getBytes(at(ana, pic)));
+await expect('a picture over the first: refused (made once)', 'deny', () => uploadBytes(at(ana, pic), jpeg(600), JPEG));
+await expect('nobody lists the pictures', 'deny', () => listAll(at(ana, `members/markImages/${ana.uid}`)));
+await expect('the owner cannot delete or change a picture', 'deny', () => deleteObject(at(ana, pic)));
+for (const [who, c] of others) {
+  await expect(`${who} cannot get a person's picture`, 'deny', () => getBytes(at(c, pic)));
+  await expect(`${who} cannot add a picture to a person's marks`, 'deny', () => uploadBytes(at(c, markImagePath(ana.uid, fid('theirs'))), jpeg(600), JPEG));
+}
+await expect('an account whose address is not proven cannot add one even to its own', 'deny', () => uploadBytes(at(unproven, markImagePath(unproven.uid, fid('own'))), jpeg(600), JPEG));
+await expect('a picture past 2 MB: refused', 'deny', () => uploadBytes(at(ana, markImagePath(ana.uid, fid('big'))), jpeg(MAX_PICTURE_BYTES + 1), JPEG));
+await expect('a picture that is not a JPEG by type: refused', 'deny', () => uploadBytes(at(ana, markImagePath(ana.uid, fid('png'))), jpeg(600), { contentType: 'image/svg+xml' }));
+await expect('a picture with a file name of one\'s choosing: refused', 'deny', () => uploadBytes(at(ana, markImagePath(ana.uid, fid('name'))), jpeg(600), { ...JPEG, contentDisposition: 'attachment; filename="x.html"' }));
+await expect('a picture whose name is not an id: refused', 'deny', () => uploadBytes(at(ana, markImagePath(ana.uid, 'short')), jpeg(600), JPEG));
 
 for (const a of apps) { try { await terminate(getFirestore(a)); } catch { /* closing */ } await deleteApp(a); }
 console.log(`\n${asked} asked, ${failed} failed`);

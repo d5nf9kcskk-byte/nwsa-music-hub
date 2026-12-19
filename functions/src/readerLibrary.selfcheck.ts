@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { NO_PASSWORDS, READER_SIGN_INS, signInAllowed, signInMethod } from './readerAuth.ts';
-import { RECENT_SIGN_IN_MS, SIGN_IN_AGAIN, personFolders, recentSignIn } from './readerDelete.ts';
+import { RECENT_SIGN_IN_MS, SIGN_IN_AGAIN, deleteAccount, personFolders, recentSignIn } from './readerDelete.ts';
 import { READER_FILE_BYTES, READER_OWNER_QUOTA_BYTES, READER_PENDING_MS, READER_QUOTA_BYTES } from '../../src/shared/readerLimits.ts';
 
 let failed = 0;
@@ -59,8 +59,18 @@ check(RECENT_SIGN_IN_MS === 10 * 60 * 1000 && /ten minutes/.test(SIGN_IN_AGAIN),
 check(/: body\.op === 'deleteAccount' \? \(recentSignIn\(caller\.authTime\)\s*\? await deleteAccount\(db, bucket as unknown as FolderBucket, getAuth\(\), caller\.uid\)/.test(index),
   'the function deletes the caller\'s own account, and only after a recent sign-in');
 const del = read('functions/src/readerDelete.ts');
-const order = ['await gone(db, bucket, uid, f.id)', 'await bucket.deleteFiles({ prefix })', 'await db.recursiveDelete(db.doc(`library/${uid}`))', 'await db.recursiveDelete(db.doc(`markings/${uid}`))', 'await accounts.deleteUser(uid)'];
-check(order.every((s2, i) => del.indexOf(s2) > 0 && (i === 0 || del.indexOf(s2) > del.indexOf(order[i - 1]))), 'records first (they are tickets), then the files, the lists, the marks, and the sign-in last');
+const order = ['await db.doc(`deleted/${uid}`).set(', 'await accounts.revokeRefreshTokens(uid)', 'await gone(db, bucket, uid, f.id)', 'await bucket.deleteFiles({ prefix })', 'await db.recursiveDelete(db.doc(`library/${uid}`))', 'await db.recursiveDelete(db.doc(`markings/${uid}`))', 'await accounts.deleteUser(uid)'];
+check(order.every((s2, i) => del.indexOf(s2) > 0 && (i === 0 || del.indexOf(s2) > del.indexOf(order[i - 1]))), 'a marker and every sign-in revoked first, then records (they are tickets), the files, the lists, the marks, and the sign-in last');
+{
+  // An id that is not an account's touches nothing at all: no read, no delete, no sign-in.
+  const touched: string[] = [];
+  // Anything asked of it is noted; it is no promise (no `then`), so an await on it goes straight on.
+  const spy: object = new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : () => { touched.push(String(k)); return spy; }) });
+  for (const bad of ['x-y', '../ben', '', 'a'.repeat(129), 'a/b']) {
+    const ran = await deleteAccount(spy as never, spy as never, { revokeRefreshTokens: async () => { touched.push('revoke'); }, deleteUser: async () => { touched.push('deleteUser'); } }, bad).then(() => true, () => false);
+    check(!ran && touched.length === 0, `"${bad}" is refused before anything is touched`);
+  }
+}
 check(JSON.stringify(personFolders('U1')) === JSON.stringify(['members/library/U1/', 'members/library-audio/U1/', 'members/markImages/U1/']), 'the folders are the pieces, recordings and pictures of that account only');
 
 // ── 3. The room, and the limits ──
@@ -80,6 +90,8 @@ check(rules.includes(`request.resource.size <= ${READER_FILE_BYTES / 1024 / 1024
 // ── 4. The reader's own functions, into the reader's own project ──
 const buildOrg = read('functions/build-org.mjs');
 check(/const entry = features\.standalone === true \? 'readerIndex\.ts' : 'personnelIndex\.ts';/.test(buildOrg), 'build-org.mjs builds readerIndex.ts for the reader, never an orchestra\'s');
+check(buildOrg.includes(".sort().join(' ') !== 'memberLibrary readerBeforeCreate readerBeforeSignIn'"), 'and refuses a reader bundle that exports anything but its three functions');
+check(/'sweep'|sweepAll/.test(read('scripts/reader-library-sweep.mjs')) && read('.github/actions/self-checks/action.yml').includes('node scripts/reader-library-sweep.mjs --selfcheck'), 'abandoned uploads are swept on a clock, and that sweep is checked');
 const imports = [...index.matchAll(/^import .* from '([^']+)'/gm)].map(m => m[1]);
 check(imports.every(f => !/personnelIndex|memberPart|memberToken|sheetPush|passwordSetup|index\.ts$/.test(f)) && imports.includes('./memberLibrary.ts'), 'the reader\'s entry imports nothing of an orchestra\'s functions');
 const config = JSON.parse(read('firebase.reader.json'));
@@ -91,7 +103,7 @@ check(pre.some(p => p.includes('readerLibrary.selfcheck.ts')), 'this check runs 
 
 const checks = read('.github/workflows/rules-checks.yml');
 check(checks.includes('"node scripts/reader-library.emulator-check.mjs"') && checks.includes('node functions/build-org.mjs reader')
-  && checks.includes('--only auth,functions --project demo-reader-signin "node scripts/reader-signin.emulator-check.mjs"'),
+  && checks.includes('--only auth,firestore,storage,functions --project demo-reader-signin "node scripts/reader-signin.emulator-check.mjs"'),
   'rules-checks.yml runs the library proof and the sign-in proof on the real blocking functions');
 
 console.log(failed ? `\nreaderLibrary self-check: ${failed} failed` : 'readerLibrary self-check OK');

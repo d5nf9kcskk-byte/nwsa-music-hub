@@ -74,9 +74,9 @@ holds words only the Hub's public pages have, or if any script says "Hub".
 | 1 | The reader-only build, its icons, its home (the library first), the preview entry, the checks, and the new wording in `NON-GOALS.md` and `VISION.md` |
 | 2 | The reader's own size limit (200 MB a piece, in `src/shared/readerLimits.ts`), its own words wherever the library, setlists, recordings and tools would have said "the Hub", Turn together hidden, the shared-layer listener off, and no office score books or orchestra shelf |
 | 3 | The personal sign-in (`src/reader/ReaderSignIn.tsx`): Google, or a link sent by email, with no password. Only an account with a proven address gets a library, and the library's owner is the account itself. A device keeps a copy of its person's lists and marks so they open with no signal; when the account on it changes or signs out, everything kept for the last person is deleted. Sign out asks first |
-| 4 | The reader project's own access rules (`firestore.reader.rules`, `storage.reader.rules`, deployed only with `firebase.reader.json` to the project named as the reader's): a person reaches their own marks, settings, library and setlists, and only with a proven address; a PDF of at most 200 MB and a recording of at most 25 MB go in only onto the server's ticket, never over a file already there; nothing else is open. Proven in the emulator (`scripts/reader-rules.emulator-check.mjs`, 144 cases, in `rules-checks.yml`) and pinned as text (`src/reader/readerRules.selfcheck.ts`) |
-| 5 | The reader's own server functions (`functions/src/readerIndex.ts`, built by `node functions/build-org.mjs reader`, deployed only with `firebase.reader.json`): the library function `memberLibrary` (begin, upload, commit, delete, a recording, a picture; the room is counted in a transaction, 500 MB, or 20 GB for the one account named at deploy; a 200 MB file is read back as a stream), and two blocking functions that refuse every sign-in but Google and an email link. Proven on the emulators (`scripts/reader-library.emulator-check.mjs`, `scripts/reader-signin.emulator-check.mjs`, in `rules-checks.yml`) and pinned by `functions/src/readerLibrary.selfcheck.ts` |
-| 6 | Your account, below the library: **Export everything** (every piece, recording and picture, with a `library.json` listing pieces, setlists, marks and settings, as ZIP files of at most 250 MB, each made by one tap and saved by a second), **What is kept, and where** (the privacy page at `/privacy`, a DRAFT until Grant approves its words: `PRIVACY_APPROVED` in `src/reader/readerPrivacy.ts`), and **Delete my account** (asks first; the server deletes everything of the caller's and then their sign-in, only within ten minutes of signing in; `functions/src/readerDelete.ts`). Pinned by `src/reader/readerExport.selfcheck.ts` and the server self-check; deletion proven in `scripts/reader-library.emulator-check.mjs` |
+| 4 | The reader project's own access rules (`firestore.reader.rules`, `storage.reader.rules`, deployed only with `firebase.reader.json` to the project named as the reader's): a person reaches their own marks, settings, library and setlists, and only with a proven address; a PDF of at most 200 MB and a recording of at most 25 MB go in only onto the server's ticket, never over a file already there; a picture on one's own marks is one JPEG of at most 2 MB, made once; nothing else is open. Proven in the emulator (`scripts/reader-rules.emulator-check.mjs`, 177 cases, in `rules-checks.yml`) and pinned as text (`src/reader/readerRules.selfcheck.ts`) |
+| 5 | The reader's own server functions (`functions/src/readerIndex.ts`, built by `node functions/build-org.mjs reader`, which refuses a bundle exporting anything but its three functions; deployed only with `firebase.reader.json`): the library function `memberLibrary` (begin, upload, commit, delete, a recording, a picture; the room is counted in a transaction, 500 MB, or 20 GB for the one account named at deploy; a 200 MB file is read back as a stream), and two blocking functions that refuse every sign-in but Google and an email link. Uploads never checked in are swept on a clock (`scripts/reader-library-sweep.mjs`, `reader-library-sweep.yml`, inert until the project exists). Proven on the emulators (`scripts/reader-library.emulator-check.mjs`, 41 cases; `scripts/reader-signin.emulator-check.mjs`, 11 cases, the real built function over HTTP included; both in `rules-checks.yml`) and pinned by `functions/src/readerLibrary.selfcheck.ts` |
+| 6 | Your account, below the library: **Export everything** (every piece, recording and picture, with a `library.json` listing pieces, setlists, marks and settings, as ZIP files of at most 250 MB, each made by one tap and saved by a second, one held in memory at a time; a phone that shares no ZIP downloads it), **What is kept, and where** (the privacy page at `/privacy`, a DRAFT until Grant approves its words: `PRIVACY_APPROVED` in `src/reader/readerPrivacy.ts`), and **Delete my account** (asks first; the server first leaves a marker the rules read (`deleted/{id}`) and signs the account out everywhere, so another device still signed in puts nothing back, then deletes everything of the caller's and their sign-in, only within ten minutes of signing in; `functions/src/readerDelete.ts`). Pinned by `src/reader/readerExport.selfcheck.ts` and the server self-check; deletion proven in `scripts/reader-library.emulator-check.mjs` |
 | 7 | The publish workflow, `.github/workflows/deploy-reader.yml`, decided by `scripts/reader-ready.mjs`: until the reader's project, its key and Grant's steps are all done, a push to `main` publishes nothing and stays green, and a run by hand says what is missing and fails; it refuses a key for another project, any project this repository already publishes to, and a start from a branch. Then it proves the rules and functions on the emulators, runs every self-check, builds and checks the reader, and publishes the rules, the functions and the site (Firebase Hosting, `firebase.reader.json`) to the reader's own project only. The reader's service worker leaves Firebase's sign-in pages (`/__/`) to the server. Pinned by `node scripts/reader-ready.mjs --selfcheck` |
 
 Phase 1 is built. What is left is Grant's (below), then the first publish and a try on a real iPhone and iPad.
@@ -134,6 +134,17 @@ below; no cost at one person's size).
   works only while the sign-in helper is served from the reader's own
   address, so the reader is published on Firebase Hosting, pull request 7),
   and a sign-in link opened from Mail.
+- **The rules lean on the sign-in guard** (pull request 5): without it, a
+  password account someone made for your address before you signed in would
+  be the account your email link opens. Never deploy these rules alone.
+- **An upload carries Storage's own download link until it is checked in.**
+  A file's link is taken off when the server checks it in (or when the
+  sweep clears an upload never checked in); until then the uploader could
+  hand it out. It reaches only their own file.
+- **Anyone may sign up, so anyone may fill their own space.** The room caps
+  files; marks, settings and setlists have no total count beyond each
+  document's own limits. A budget alert on the project (Grant's step) is the
+  brake on cost; nobody reaches anyone else's.
 - **The rules have not been compiled by Google's own service.** The
   emulator runs them, but the service's compile limits are only met on a real
   project (the `rules-compile` job checks the school's and AISO's files
@@ -143,6 +154,14 @@ below; no cost at one person's size).
   Raising it for the reader alone means a counting step of its own on the
   server (`reserve` in `functions/src/memberLibrary.ts` is shared, and AISO's
   function bundle must not change).
+- **Pictures on marks are not counted in the room.** Each is one JPEG of
+  at most 2 MB, made once, readable by its owner alone, as on AISO; their
+  number is not limited. Sign-up is open too, with no limit on accounts. The
+  budget alert (Grant's step 2) is the brake on cost; a count of pictures
+  is for later, and needs a counting step of the reader's own.
+- **A check-in reads the newest copy of the file**, as an orchestra's does:
+  it does not pin the copy it measured. Storage refuses a second upload
+  over the first (the rules allow none), so this is a note, not a hole.
 - **Whose library has 20 GB** is named when the functions deploy
   (`READER_OWNER_EMAIL`, from a repository secret, never in the repo). The
   publish workflow (pull request 7) writes it.

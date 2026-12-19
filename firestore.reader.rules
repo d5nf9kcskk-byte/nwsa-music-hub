@@ -9,8 +9,16 @@ rules_version = '2';
 // settings, lists and setlists, at paths named by its own account id, and
 // nothing else. No other collection has a rule, so everything else is
 // refused. The library's files and their records are made, replaced and
-// deleted only by the reader's server function (functions/src/readerLibrary.ts),
-// which counts the quota; no client writes one.
+// deleted only by the reader's server function (pull request 5,
+// functions/src/readerIndex.ts), which counts the quota; no client writes one.
+//
+// These rules lean on the sign-in guard in that same function file: Firebase
+// email links need the Email/Password setting on, which also lets anyone make
+// a password account for someone else's address, and an email link later
+// opens that same account with its password kept. Both sign-ins say
+// "password" to a rule, so a rule cannot refuse it; the blocking functions
+// refuse every sign-in but Google and an email link. Never deploy these rules
+// to a project without them.
 //
 // The shapes below are an orchestra's reader's own (firestore.aiso.rules,
 // markOwner and the library block), so the same reader code writes both.
@@ -22,10 +30,14 @@ service cloud.firestore {
     // accounts, and a sign-in link proves it by arriving. An account whose
     // address is not proven can read and write nothing (the reader's screen
     // asks the same, mayHaveLibrary in src/reader/readerAccount.ts).
+    // An account deleted by "Delete my account" (functions/src/readerDelete.ts)
+    // leaves a marker first: a token it still holds, or a device's offline
+    // queue, writes nothing back after it is gone.
     function me(owner) {
       return request.auth != null
         && request.auth.uid == owner
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email_verified == true
+        && !exists(/databases/$(database)/documents/deleted/$(owner));
     }
 
     function markPageOk() {
@@ -78,6 +90,7 @@ service cloud.firestore {
           && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
           && request.resource.data.composer is string && request.resource.data.composer.size() <= 120
           && request.resource.data.tags is list && request.resource.data.tags.size() <= 10
+          // (A tag that is not a word passes here, as on an orchestra's rules: the app's cleanMeta drops it.)
           && request.resource.data.tags.join('').size() <= 300
           && request.resource.data.hire is bool;
         allow create, delete: if false;

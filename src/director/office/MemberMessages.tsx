@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link2, MessageCircle } from 'lucide-react';
+import { ExternalLink, Link2, MessageCircle } from 'lucide-react';
 import { ThreadPanel } from './ThreadPanel';
 import { useMyThread, useSectionLinks, useThread } from './useOffice';
 import { TAX_ID_WORDS, linkOk, memberUnread, msgDraftKey } from './officeCore';
@@ -48,11 +48,18 @@ export function MemberMessages({ personnelId, sections, mutedStyle }: {
       {chats.length > 0 && (
         <section aria-labelledby="m-chat">
           <h3 id="m-chat"><Link2 size={14} /> {chats.length === 1 ? `${chats[0].section} chat` : 'Section chats'}</h3>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {/* One row a chat, a hairline between (Grant, 2026-12-19: a list, never a pile of buttons). */}
+          <ul className="dir-line-list">
             {chats.map(c => (
-              <a key={c.section} className="dir-tool-btn" style={{ minHeight: 44 }} href={c.link} target="_blank" rel="noopener noreferrer">Join the {c.section} chat</a>
+              <li key={c.section}>
+                <a className="dir-line-item" href={c.link} target="_blank" rel="noopener noreferrer">
+                  <MessageCircle aria-hidden />
+                  <span className="dir-line-text"><span className="dir-line-name">Join the {c.section} chat</span></span>
+                  <ExternalLink className="dir-line-go" aria-hidden />
+                </a>
+              </li>
             ))}
-          </div>
+          </ul>
           <p style={{ ...mutedStyle, marginTop: 8 }}>
             {chats.length === 1 ? 'A group chat run by your section, outside the Hub. The office does not read it.' : 'Group chats run by each section, outside the Hub. The office does not read them.'}
           </p>

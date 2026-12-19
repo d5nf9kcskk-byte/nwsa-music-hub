@@ -9,11 +9,17 @@
  * Delete asks first, says it cannot be undone, and the server refuses it
  * unless the sign-in is recent (readerDelete.ts). Once it is done, the
  * device is cleared as at sign-out (`onGone`).
+ *
+ * One made file is kept at a time: a phone holds it in memory, and a large
+ * library's parts together would not fit. Making the next part lets go of
+ * the last one.
  */
 import { useState } from 'react';
 import { Download, ShieldCheck, Trash2 } from 'lucide-react';
+import { auth } from '../director/firebaseAuth';
 import { call, LibraryRefused } from '../director/member/libraryStore';
-import { savePart } from '../director/member/partHandOver';
+import { downloadPart, isTouch, savePart } from '../director/member/partHandOver';
+import { detectPlatform } from '../public/platform';
 import { mb } from '../shared/library';
 import type { Export } from './readerExport';
 
@@ -47,10 +53,19 @@ export default function AccountPanel({ owner, email, preview, onGone }: { owner:
     try {
       const { buildPart } = await import('./readerExport');
       const file = await buildPart(owner, plan, i, (done, of) => set({ busy: `${done} of ${of}` }));
-      set({ file });
+      // Only this part's file stays in memory; any other made part is let go.
+      setMade(all => all.map((x, n) => (n === i ? { file } : x.file ? {} : x)));
     } catch (e) {
       set({ error: e instanceof Error && e.message.startsWith('“') ? e.message : 'That part could not be made. Check your internet, then try again.' });
     }
+  }
+
+  /** A ZIP to the share sheet, or saved: Android shares no ZIP, so there it downloads; an iPhone says to try again. */
+  async function save(file: File) {
+    const did = await savePart(file);
+    if (did === true) return;
+    if (isTouch() && detectPlatform() !== 'ios' && did === false) { downloadPart(file); return; }
+    if (isTouch()) setNote(did === 'again' ? 'Tap Save again to hand the file over.' : 'This device would not take the file. Try again, or export from a computer.');
   }
 
   async function remove() {
@@ -61,7 +76,11 @@ export default function AccountPanel({ owner, email, preview, onGone }: { owner:
       await call('deleteAccount', {});
       onGone();
     } catch (e) {
-      setNote(e instanceof LibraryRefused ? e.message : 'Your account was not deleted. Check your internet, then try again.');
+      // The answer may be lost after the account was deleted: ask the sign-in service whether it is still there.
+      const gone = await auth?.currentUser?.reload().then(() => false, (err: { code?: string } | null) =>
+        ['auth/user-not-found', 'auth/user-token-expired', 'auth/user-disabled'].includes(err?.code ?? ''));
+      if (gone) { onGone(); return; }
+      setNote(e instanceof LibraryRefused ? e.message : 'Your account was not fully deleted. Check your internet, then try again: what is left is deleted then.');
       setBusy(false);
     }
   }
@@ -91,7 +110,7 @@ export default function AccountPanel({ owner, email, preview, onGone }: { owner:
               <li key={i}>
                 <span>{label}: {part.length} {part.length === 1 ? 'piece' : 'pieces'}, {mb(size)}</span>
                 {m.file ? (
-                  <button type="button" className="dir-btn dir-btn-primary" onClick={() => { void savePart(m.file!); }}>Save {m.file.name}</button>
+                  <button type="button" className="dir-btn dir-btn-primary" onClick={() => { void save(m.file!); }}>Save {m.file.name}</button>
                 ) : m.busy ? (
                   <span role="status">Making it: {m.busy}</span>
                 ) : (

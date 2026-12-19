@@ -52,6 +52,11 @@ check(parts.flat().map(p => p.id).join() === many.map(p => p.id).join(), 'every 
 check(parts.every(p => p.length === 1 || p.reduce((n, x) => n + x.size + (x.audio ?? 0), 0) <= EXPORT_PART_BYTES), 'a part is at most the limit, unless one piece alone is larger');
 check(EXPORT_PART_BYTES <= 250 * MB, 'a part is small enough for a phone to make in memory');
 check(exportParts([]).length === 1 && exportParts([]).flat().length === 0, 'an empty library is one part, with the list alone');
+{
+  const at = exportParts([piece('x', 200 * MB, 25 * MB), piece('y', 25 * MB)]);
+  check(at.length === 1, 'a 200 MB piece with its 25 MB recording, and one more of 25 MB, fit one part to the byte');
+  check(exportParts([piece('x', 200 * MB, 25 * MB), piece('y', 25 * MB + 1)]).length === 2, 'one byte more starts a second part');
+}
 
 // ── 3. Names every computer takes ──
 const names = fileNames(['Sonata: "No. 1"', 'sonata: "no. 1"', '..hidden', '', 'a/b\\c', 'x'.repeat(150), 'Tab\there'], 'pdf');
@@ -59,6 +64,14 @@ check(names[0] === 'Sonata No. 1.pdf', `unsafe marks become spaces (${names[0]})
 check(names[1].endsWith('(2).pdf'), 'the same name twice, whatever the case, is numbered');
 check(names[2] === 'hidden.pdf' && names[3] === 'Untitled.pdf' && names[4] === 'a b c.pdf', 'no hidden file, no empty name, no folders');
 check(names[5].length <= 104 && names[6] === 'Tab here.pdf', 'long names are cut; control characters go');
+{
+  const again = fileNames(['Prelude', 'Prelude', 'Prelude (2)', 'PRELUDE'], 'pdf');
+  check(new Set(again.map(n => n.toLowerCase())).size === 4, `no two files share a name, numbered ones included (${again.join(', ')})`);
+  const odd = fileNames(['CON', 'lpt1', '. spaced', `${'x'.repeat(99)}🎻🎻`, 'end.'], 'pdf');
+  check(odd[0] === 'CON piece.pdf' && odd[1] === 'lpt1 piece.pdf', 'a name Windows keeps for a device is not used');
+  check(odd[2] === 'spaced.pdf' && odd[4] === 'end.pdf', 'no name starts with a space or ends with a dot');
+  check(!odd[3].includes('\uFFFD') && odd[3] === `${'x'.repeat(99)}🎻.pdf`, 'a cut never splits a character in two');
+}
 check(audioExt('audio/mpeg') === 'mp3' && audioExt('audio/wav') === 'wav' && audioExt('audio/mp4') === 'm4a', 'a recording keeps its own kind of file');
 {
   const ps = [piece('p1', 5, 3), piece('p2', 5)];
@@ -91,6 +104,10 @@ check(/if \(!window\.confirm\(DELETE_QUESTION\)\) return;[\s\S]{0,120}await call
 check(/cannot be brought back/.test(panel), 'and says it cannot be undone');
 check(/onGone=\{\(\) => \{ void leave\(false\); \}\}/.test(app) && /async function leave\(ask = true\) \{\s*if \(ask && !window\.confirm\(/.test(app), 'the device is cleared as at sign-out, without asking twice');
 check(/await savePart\(|void savePart\(m\.file!\)/.test(panel) && /onClick=\{\(\) => \{ void make\(i\); \}\}/.test(panel), 'a part is made by one tap and handed over by a second (a phone shares only from a tap)');
+check(/setMade\(all => all\.map\(\(x, n\) => \(n === i \? \{ file \} : x\.file \? \{\} : x\)\)\)/.test(panel), 'one made file is held at a time: making a part lets go of the last');
+check(/if \(isTouch\(\) && detectPlatform\(\) !== 'ios' && did === false\) \{ downloadPart\(file\); return; \}/.test(panel), 'a phone that shares no ZIP (Android) downloads it instead');
+check(/currentUser\?\.reload\(\)[\s\S]{0,200}auth\/user-not-found[\s\S]{0,120}if \(gone\) \{ onGone\(\); return; \}/.test(panel), 'a delete whose answer was lost, but which happened, clears the device all the same');
+check(/!\(firestore\.\)?exists|deleted\//.test(read('firestore.reader.rules')) && read('storage.reader.rules').includes('!firestore.exists(/databases/(default)/documents/deleted/$(owner))'), 'a deleted account writes nothing back, in both rule files');
 
 // ── 6. Export reads the person's own things only ──
 const exp = read('src/reader/readerExport.ts');

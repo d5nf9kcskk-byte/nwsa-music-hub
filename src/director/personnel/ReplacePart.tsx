@@ -47,8 +47,8 @@ export function ReplacePart({ path, label }: { path: string; label: string }) {
 
   return (
     <>
-      <button type="button" className="dir-link-btn" disabled={state.busy} onClick={() => input.current?.click()} aria-label={`Replace ${label}`}>
-        {state.busy ? '(replacing…)' : '(replace)'}
+      <button type="button" className="dir-btn dir-posted-part-replace" disabled={state.busy} onClick={() => input.current?.click()} aria-label={`Replace ${label}`}>
+        {state.busy ? 'Replacing…' : 'Replace'}
       </button>
       <input ref={input} type="file" accept="application/pdf,.pdf" hidden
         onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void send(f); }} />

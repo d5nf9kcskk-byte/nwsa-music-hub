@@ -5,24 +5,32 @@ rules_version = '2';
 // storage.aiso.rules are not read or changed for it. Deployed only with
 // firebase.reader.json.
 //
-// A person's PDFs and recordings live at paths named by their own account
-// id. The owner GETS their own file; nobody lists, changes or deletes one
-// (the reader's server function deletes). An upload is let in only by its
-// owner, onto a ticket that function wrote after it counted the quota: the
-// file's own record, still pending, naming this account, not yet expired,
-// for no more bytes than it says. 200 MB a PDF (READER_FILE_BYTES,
-// src/shared/readerLimits.ts) and 25 MB a recording (MAX_AUDIO_BYTES,
-// src/shared/libraryAudio.ts), by type here; the function reads the first
-// bytes afterwards and deletes anything that is not what it says.
+// A person's PDFs, recordings and the pictures on their marks live at paths
+// named by their own account id. The owner GETS their own file; nobody
+// lists, changes or deletes one (the reader's server function deletes). A
+// PDF or a recording is let in only by its owner, onto a ticket that
+// function wrote after it counted the quota: the file's own record, still
+// pending, naming this account, not yet expired, for no more bytes than it
+// says. 200 MB a PDF (READER_FILE_BYTES, src/shared/readerLimits.ts) and
+// 25 MB a recording (MAX_FILE_BYTES, src/shared/library.ts), by type here;
+// the function reads the first bytes afterwards and deletes anything that
+// is not what it says. A picture (#reader-pictures) is one JPEG of at most
+// 2 MB, made once, as on an orchestra's rules (MAX_PICTURE_BYTES,
+// src/director/member/markings.ts); the function then takes Storage's
+// download link off it.
 // No other path has a rule, so everything else is refused.
 // Proved in scripts/reader-rules.emulator-check.mjs.
 service firebase.storage {
   match /b/{bucket}/o {
 
+    // A deleted account (its marker, functions/src/readerDelete.ts) is nobody:
+    // a token it still holds puts nothing back. With a ticket's read, an
+    // upload reads two Firestore documents, a Storage rule's limit.
     function me(owner) {
       return request.auth != null
         && request.auth.uid == owner
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email_verified == true
+        && !firestore.exists(/databases/(default)/documents/deleted/$(owner));
     }
     // No filename or encoding of the uploader's choosing rides on the object.
     // Unset is null on the emulator; the live store fills unset in before the
@@ -63,6 +71,17 @@ service firebase.storage {
         && request.resource.contentType in ['audio/mpeg', 'audio/mp4', 'audio/wav']
         && plainObject(file)
         && ticketOk(firestore.get(/databases/(default)/documents/library/$(owner)/files/$(file)).data.audio);
+      allow update, delete: if false;
+    }
+    match /members/markImages/{owner}/{file} {
+      allow get: if me(owner);
+      allow list: if false;
+      allow create: if me(owner)
+        && resource == null
+        && file.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.size <= 2 * 1024 * 1024
+        && request.resource.contentType == 'image/jpeg'
+        && plainObject(file);
       allow update, delete: if false;
     }
   }

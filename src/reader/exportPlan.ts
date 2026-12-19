@@ -29,16 +29,20 @@ export function exportParts<T extends ExportPiece>(pieces: readonly T[], limit =
   return parts;
 }
 
-/** A file name a phone, a Mac and Windows all take, unique within one export. */
+/** Names Windows keeps for its devices: a file may not be called one. */
+const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
+
+/** A file name a phone, a Mac and Windows all take, unique within one export (letters' case aside). */
 export function fileNames(titles: readonly string[], ext: string): string[] {
-  const seen = new Map<string, number>();
+  const taken = new Set<string>();
   return titles.map(t => {
     const safe = [...t.normalize('NFC')].map(c => (c < ' ' || '\\/:*?"<>|'.includes(c) ? ' ' : c)).join('');
-    const base = (safe.replace(/\s+/g, ' ').trim().replace(/^\.+/, '') || 'Untitled').slice(0, 100);
-    const key = base.toLowerCase();
-    const n = (seen.get(key) ?? 0) + 1;
-    seen.set(key, n);
-    return `${n === 1 ? base : `${base} (${n})`}.${ext}`;
+    let base = [...safe.replace(/\s+/g, ' ').replace(/^[\s.]+/, '').replace(/[\s.]+$/, '')].slice(0, 100).join('').trim() || 'Untitled';
+    if (RESERVED.test(base)) base = `${base} piece`;
+    let name = `${base}.${ext}`;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} (${n}).${ext}`;
+    taken.add(name.toLowerCase());
+    return name;
   });
 }
 
