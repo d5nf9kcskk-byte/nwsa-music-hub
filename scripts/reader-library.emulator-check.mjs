@@ -22,7 +22,7 @@
  */
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, signInWithCredential, createUserWithEmailAndPassword, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, terminate } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator, terminate, doc, setDoc } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator, ref, uploadBytes, uploadBytesResumable } from 'firebase/storage';
 import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
@@ -184,7 +184,7 @@ status('and past 20 GB it does not', await readerBegin(db, bucket, ownerCaller, 
 // A library's record says its room, and only the server writes it: no device can raise it (firestore.reader.rules).
 {
   let refused = false;
-  const { doc, setDoc } = await import('firebase/firestore');
+
   await setDoc(doc(ben.fs, `library/${ben.uid}`), { quota: READER_OWNER_QUOTA_BYTES }, { merge: true }).catch(() => { refused = true; });
   say(refused, 'a device cannot raise its own room');
   status('and the server writes the room again at every begin', await readerBegin(db, bucket, benCaller, quotaFor(ben.email, owner.email), { ...meta, size: 200 }), 413);
@@ -220,7 +220,8 @@ say(!(await exists(t1.path)) && !(await record(ana.uid, t1.fileId)).exists, 'its
   await db.doc(`markings/${cy.uid}/parts/${'b'.repeat(40)}`).set({ prefs: { zoom: 1 } });
   const benBefore = (await bucket.getFiles({ prefix: `members/library/${ben.uid}/` }))[0].length;
   const deleted = [];
-  await deleteAccount(db, bucket, { deleteUser: async uid => { deleted.push(uid); await adminAuth.deleteUser(uid); } }, cy.uid);
+  await cy.user.getIdToken(true);
+  await deleteAccount(db, bucket, { revokeRefreshTokens: uid => adminAuth.revokeRefreshTokens(uid), deleteUser: async uid => { deleted.push(uid); await adminAuth.deleteUser(uid); } }, cy.uid);
   const left = (await Promise.all([`members/library/${cy.uid}/`, `members/library-audio/${cy.uid}/`, `members/markImages/${cy.uid}/`]
     .map(prefix => bucket.getFiles({ prefix })))).reduce((n, [f]) => n + f.length, 0);
   say(left === 0, 'Cy\'s pieces, recording, picture and a stray file are all gone', `${left} left`);
@@ -230,8 +231,14 @@ say(!(await exists(t1.path)) && !(await record(ana.uid, t1.fileId)).exists, 'its
   say((await bucket.getFiles({ prefix: `members/library/${ben.uid}/` }))[0].length === benBefore && (await adminAuth.getUser(ben.uid).then(() => true, () => false)),
     'Ben\'s library and sign-in are untouched');
   say(await readerCaller(adminAuth, await cy.user.getIdToken().catch(() => 'gone')) === null, 'a token from the deleted account is no caller');
+  // Another device of hers, still holding a token from before: it puts nothing back.
+  let back = 0;
+  await setDoc(doc(cy.fs, `markings/${cy.uid}/parts/${'a'.repeat(40)}/pages/2`), { sha256: 'x', strokes: {} }).then(() => { back++; }, () => {});
+  await setDoc(doc(cy.fs, `library/${cy.uid}/setlists/01`), { name: 'Again', items: '[]', at: 2 }).then(() => { back++; }, () => {});
+  await uploadBytes(ref(cy.st, markImagePath(cy.uid, 'Pic11111111111111111')), new Uint8Array([0xff, 0xd8, 0xff]), { contentType: 'image/jpeg' }).then(() => { back++; }, () => {});
+  say(back === 0, 'a device still signed in to the deleted account writes nothing back (marks, a setlist, a picture)', `${back} written`);
   let refused = false;
-  await deleteAccount(db, bucket, { deleteUser: async () => {} }, '../ben').catch(() => { refused = true; });
+  await deleteAccount(db, bucket, { revokeRefreshTokens: async () => {}, deleteUser: async () => {} }, '../ben').catch(() => { refused = true; });
   say(refused, 'an account id that is not one is refused before anything is deleted');
 }
 

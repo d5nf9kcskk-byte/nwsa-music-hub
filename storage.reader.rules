@@ -23,10 +23,14 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
+    // A deleted account (its marker, functions/src/readerDelete.ts) is nobody:
+    // a token it still holds puts nothing back. With a ticket's read, an
+    // upload reads two Firestore documents, a Storage rule's limit.
     function me(owner) {
       return request.auth != null
         && request.auth.uid == owner
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email_verified == true
+        && !firestore.exists(/databases/(default)/documents/deleted/$(owner));
     }
     // No filename or encoding of the uploader's choosing rides on the object.
     // Unset is null on the emulator; the live store fills unset in before the

@@ -10,7 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { NO_PASSWORDS, READER_SIGN_INS, signInAllowed, signInMethod } from './readerAuth.ts';
-import { RECENT_SIGN_IN_MS, SIGN_IN_AGAIN, personFolders, recentSignIn } from './readerDelete.ts';
+import { RECENT_SIGN_IN_MS, SIGN_IN_AGAIN, deleteAccount, personFolders, recentSignIn } from './readerDelete.ts';
 import { READER_FILE_BYTES, READER_OWNER_QUOTA_BYTES, READER_PENDING_MS, READER_QUOTA_BYTES } from '../../src/shared/readerLimits.ts';
 
 let failed = 0;
@@ -59,8 +59,18 @@ check(RECENT_SIGN_IN_MS === 10 * 60 * 1000 && /ten minutes/.test(SIGN_IN_AGAIN),
 check(/: body\.op === 'deleteAccount' \? \(recentSignIn\(caller\.authTime\)\s*\? await deleteAccount\(db, bucket as unknown as FolderBucket, getAuth\(\), caller\.uid\)/.test(index),
   'the function deletes the caller\'s own account, and only after a recent sign-in');
 const del = read('functions/src/readerDelete.ts');
-const order = ['await gone(db, bucket, uid, f.id)', 'await bucket.deleteFiles({ prefix })', 'await db.recursiveDelete(db.doc(`library/${uid}`))', 'await db.recursiveDelete(db.doc(`markings/${uid}`))', 'await accounts.deleteUser(uid)'];
-check(order.every((s2, i) => del.indexOf(s2) > 0 && (i === 0 || del.indexOf(s2) > del.indexOf(order[i - 1]))), 'records first (they are tickets), then the files, the lists, the marks, and the sign-in last');
+const order = ['await db.doc(`deleted/${uid}`).set(', 'await accounts.revokeRefreshTokens(uid)', 'await gone(db, bucket, uid, f.id)', 'await bucket.deleteFiles({ prefix })', 'await db.recursiveDelete(db.doc(`library/${uid}`))', 'await db.recursiveDelete(db.doc(`markings/${uid}`))', 'await accounts.deleteUser(uid)'];
+check(order.every((s2, i) => del.indexOf(s2) > 0 && (i === 0 || del.indexOf(s2) > del.indexOf(order[i - 1]))), 'a marker and every sign-in revoked first, then records (they are tickets), the files, the lists, the marks, and the sign-in last');
+{
+  // An id that is not an account's touches nothing at all: no read, no delete, no sign-in.
+  const touched: string[] = [];
+  // Anything asked of it is noted; it is no promise (no `then`), so an await on it goes straight on.
+  const spy: object = new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : () => { touched.push(String(k)); return spy; }) });
+  for (const bad of ['x-y', '../ben', '', 'a'.repeat(129), 'a/b']) {
+    const ran = await deleteAccount(spy as never, spy as never, { revokeRefreshTokens: async () => { touched.push('revoke'); }, deleteUser: async () => { touched.push('deleteUser'); } }, bad).then(() => true, () => false);
+    check(!ran && touched.length === 0, `"${bad}" is refused before anything is touched`);
+  }
+}
 check(JSON.stringify(personFolders('U1')) === JSON.stringify(['members/library/U1/', 'members/library-audio/U1/', 'members/markImages/U1/']), 'the folders are the pieces, recordings and pictures of that account only');
 
 // ── 3. The room, and the limits ──

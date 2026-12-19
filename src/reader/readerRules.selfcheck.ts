@@ -23,8 +23,8 @@ const st = code(read('../../storage.reader.rules'));
 
 // ── 1. Who: the owner, with a proven address, and nobody else ──
 for (const [name, text] of [['firestore.reader.rules', fs], ['storage.reader.rules', st]] as const) {
-  check(/function me\(owner\) \{\s*return request\.auth != null\s*&& request\.auth\.uid == owner\s*&& request\.auth\.token\.email_verified == true;\s*\}/.test(text),
-    `${name}: me(owner) is the signed-in account named by the path, with a proven address`);
+  check(/function me\(owner\) \{\s*return request\.auth != null\s*&& request\.auth\.uid == owner\s*&& request\.auth\.token\.email_verified == true\s*&& !(firestore\.)?exists\(\/databases\/(\$\(database\)|\(default\))\/documents\/deleted\/\$\(owner\)\);\s*\}/.test(text),
+    `${name}: me(owner) is the signed-in account named by the path, with a proven address, not deleted`);
   const allows = [...text.matchAll(/allow ([a-z, ]+): if ([^;]+);/g)];
   check(allows.length > 0, `${name}: has its permissions`);
   for (const [, ops, cond] of allows) {
