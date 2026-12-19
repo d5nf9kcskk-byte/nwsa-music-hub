@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, lineEnd, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
@@ -180,6 +180,12 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
     'every stamp ever stored is still a stamp (ids are stored: never renamed or removed)');
   check(new Set(ids).size === ids.length && STAMPS.length >= 150 && STAMPS.every(d => d.name && STAMP_CATS.some(c => c.id === d.cat)),
     'over 150 stamps, each with its own id, a name, and a page of the tray');
+  check(['fret6', 'fret4', 'fdot', 'fmute', 'fopen', 'g1', 'g6', 'strumd', 'strumu', 'tab', 'pm', 'capo'].every(id => stampOf(id)?.cat === 'gtr' && !!(stampOf(id)?.d || stampOf(id)?.t))
+    && STAMP_CATS.some(c => c.id === 'gtr' && c.word === 'Guitar')
+    && ((box: Stroke, b: { w: number; h: number }) => !hitsStroke(box, 100, 100, 0) && !hitsStroke(box, 100 + b.w / 5, 100 - b.h / 5, 1)
+      && !hitsStroke(box, 100 - b.w / 2 + 1, 100, 0) && !hitsStroke(box, 100 - b.w / 2 - 1, 100, 10) && hitsStroke(box, 100 - b.w / 2 - 8, 100, 10) && hitsStroke(box, 100, 100 + b.h / 2, 1) && hitsStroke(box, 100, 100 - b.h / 2, 0) && hitsStroke(box, 100 - b.w / 2 - 10, 100, 12) && hitsStroke(makeStamp('fdot', 'k', 100, 100, 1)!, 100, 100, 0))(makeStamp('fret6', 'k', 100, 100, 1, 40)!, stampBox('fret6', 40)!)
+    && !hitsStroke(makeStamp('fret6', 'k', 100, 100, 1, 18)!, 103, 103, 14),
+    'guitar signs (#reader-guitar): chord boxes, a finger dot, string numbers, strums, a tab clef and the usual words, in their own Guitar group; a chord box is found on its frame only, so dots go inside it');
   check(STAMP_CATS.every(c => stampsIn(c.id).length >= 5) && STAMP_CATS.length === new Set(STAMP_CATS.map(c => c.id)).size,
     'every page of the tray has stamps on it');
   check(STAMPS.every(d => (d.t !== undefined) !== (d.d !== undefined) && (d.t !== undefined ? d.t.length > 0 && d.t.length <= 12 : (d.w ?? 0) > 0 && (d.h ?? 0) > 0 && /^(?:[MLQCZ](?:-?\d+(?:,-?\d+)?(?: -?\d+,-?\d+)*)?)+$/.test(d.d ?? ''))),
@@ -361,6 +367,128 @@ check(!/^export const PALETTE[^]*?^\];/m.exec(source)?.[0].match(/\b[A-Z_]+\.[a-
 check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILITE.k && swatchOf('hi', 'r').name === 'Pink' && swatchOf('pen', 'k').name === 'Black' && swatchOf('pen', 'k').fill === INK.k,
   'a highlighter swatch is yellow and says Yellow, never Black; the pen\'s stay ink');
 
+// ── Shapes (#reader-shapes; Grant 2026-12-18: everything in Newzik) ──
+{
+  const pts = (k: Parameters<typeof shapePts>[0], x0 = 100, y0 = 200, x1 = 160, y1 = 200) => shapePts(k, x0, y0, x1, y1, 1.4);
+  check(SHAPES.length === 11 && SHAPES.every(d => isShape(d.id)) && !isShape('star') && !isShape('constructor'), 'eleven shapes, each with its word; nothing else is a shape');
+  check(pts('tuplet').join() === '100,206,100,200,160,200,160,206' && pts('tuplet', 100, 200, 130, 200)[1] === 203.8 && pts('tuplet', 160, 200, 100, 200)[1] === 194,
+    'a tuplet bracket: hooks at both ends, down when drawn left to right (up the other way), an eighth of its length (at most 6)');
+  const st = pts('staff', 160, 240, 100, 200), sy = [...new Set(st.filter((_, i) => i % 2))].sort((a, b) => a - b);
+  check(st.length === 26 && sy.join() === '200,210,220,230,240' && st[0] === 100 && st[1] === 200 && st[24] === 100 && st[25] === 240
+    && [0, 1, 2, 3, 4].every(i => st.some((v, j) => !(j % 2) && v === 100 && st[j + 1] === 200 + 10 * i) && st.some((v, j) => !(j % 2) && v === 160 && st[j + 1] === 200 + 10 * i)),
+    'a staff fills the box: five lines evenly spaced, a barline at each end, whichever corner the drag began at');
+  {
+    // Hold still to snap a drawn shape (#reader-snap): each drawn with a little wobble, as a hand draws.
+    const path = (f: (t: number) => [number, number], steps = 60, wob = 0) => {
+      const xy: number[] = [];
+      for (let i = 0; i <= steps; i++) { const [x, y] = f(i / steps); xy.push(x + (wob ? Math.sin(i * 1.7) * wob : 0), y + (wob ? Math.cos(i * 2.3) * wob : 0)); }
+      return xy;
+    };
+    const poly = (pts: number[][], wob = 0) => path(t => {
+      const segs = pts.length - 1, i = Math.min(segs - 1, Math.floor(t * segs)), f = t * segs - i;
+      return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f];
+    }, 120, wob);
+    const kind = (xy: number[]) => { const r = snapDrawn(xy, 6); return !r ? 'none' : r.kind === 'line' ? 'line' : `${r.pts.length / 2}${r.k ? 'k' : ''}`; };
+    check(kind(poly([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 0.8)) === '5k' && kind(poly([[30, 0], [60, 0], [60, 60], [0, 60], [0, 0], [28, 0]], 0.8)) === '5k',
+      'a drawn box held still becomes a clean box, begun at a corner or along a side');
+    check(kind(path(t => [30 + 30 * Math.cos(t * 6.2), 30 + 30 * Math.sin(t * 6.2)], 80, 0.8)) === '49k' && kind(path(t => [30 + 32 * Math.cos(t * 6.1), 30 + 27 * Math.sin(t * 6.1)], 80, 1.5)) === '49k',
+      'a drawn circle, even a sloppy one, becomes a clean circle');
+    check(kind(poly([[0, 60], [30, 0], [60, 60], [2, 59]], 0.8)) === '4k' && kind(poly([[30, 60], [60, 60], [30, 0], [0, 60], [28, 60]], 0.8)) === '4k',
+      'a drawn triangle becomes a clean triangle, begun at a corner or along a side');
+    const hp = snapDrawn(poly([[80, 0], [0, 10], [80, 22]], 0.6), 6);
+    check(!!hp && hp.kind === 'shape' && hp.k === 1 && hp.pts.length === 6 && Math.abs(hp.pts[2]) < 2 && hp.pts[0] > 75 && hp.pts[4] > 75 && hp.pts[1] < hp.pts[5]
+      && Math.abs(Math.hypot(hp.pts[0] - hp.pts[2], hp.pts[1] - hp.pts[3]) - Math.hypot(hp.pts[4] - hp.pts[2], hp.pts[5] - hp.pts[3])) < 0.2 && kind(poly([[0, 0], [12, 4], [0, 8]], 0.2)) === '3k',
+      'a drawn hairpin or accent becomes an even one: equal arms, in the order drawn');
+    const sl = snapDrawn(path(t => [t * 100, -Math.sin(t * Math.PI) * 18], 60, 0.5), 6);
+    check(!!sl && sl.kind === 'shape' && !sl.k && sl.pts.length === 50, 'a drawn arc becomes a clean slur (smooth, not cornered)');
+    check(kind(poly([[0, 0], [0, 60], [60, 60]], 0.5)) === 'line' && kind(path(t => [t * 100, t * 10], 60, 1.2)) === 'line' && kind(poly([[0, 0], [2, 1]])) === 'none'
+      && kind(poly([[0, 0], [40, 0], [40, 40], [80, 40], [80, 80], [0, 80], [0, 2]], 0.5)) === 'none',
+      'an L or a wobbly line straightens as before; too small, or a closed line that is no box, circle or triangle (an L-shaped loop), stays as drawn');
+    // Review cases: a box drawn a little tilted, a circle on a slant, a thin hairpin, a lopsided V, a circle gone round
+    // too far or not quite far enough.
+    const rot = (pts: number[][], deg: number) => { const a = (deg * Math.PI) / 180; return pts.map(([x, y]) => [50 + (x - 50) * Math.cos(a) - (y - 30) * Math.sin(a), 30 + (x - 50) * Math.sin(a) + (y - 30) * Math.cos(a)]); };
+    const upright = (xy: number[]) => { const r = snapDrawn(xy, 6); return !!r && r.kind === 'shape' && r.pts.length === 10 && r.pts[1] === r.pts[3] && r.pts[0] === r.pts[6]; };
+    check(upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 4), 0.8)) && upright(poly(rot([[0, 0], [120, 0], [120, 40], [0, 40], [0, 1]], 2), 1.5))
+      && kind(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 20), 0.8)) === '5k' && !upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 20), 0.8))
+      && kind(poly([[30, 0], [60, 30], [30, 60], [0, 30], [30, 1]], 0.8)) === '5k'
+      && upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 2), 1.8)),
+      'a box drawn a little tilted is made upright, jittery or not; one drawn on a slant, or a diamond, is made clean at its slant');
+    const ell = (a: number, b: number, deg: number, turns: number) => { const r = (deg * Math.PI) / 180; return path(t => { const u = a * Math.cos(t * turns * 2 * Math.PI), v = b * Math.sin(t * turns * 2 * Math.PI); return [50 + u * Math.cos(r) - v * Math.sin(r), 50 + u * Math.sin(r) + v * Math.cos(r)]; }, 80, 0.8); };
+    const tilt = snapDrawn(ell(20, 7.5, 30, 0.98), 6), far = tilt && tilt.kind === 'shape' ? Math.max(...tilt.pts.map((v, i) => (i % 2 ? 0 : Math.hypot(v - 50, tilt.pts[i + 1] - 50)))) : 0;
+    check(kind(ell(20, 7.5, 30, 0.98)) === '49k' && kind(ell(30, 12.5, 35, 0.98)) === '49k' && Math.abs(far - 20) < 1 && kind(ell(30, 30, 0, 0.9)) === '49k' && kind(ell(30, 30, 0, 1.1)) === '49k',
+      'a circle round notes on a slant becomes a clean ellipse at its slant (never a triangle), and one drawn a little short or a little past round is still a circle');
+    check(kind(poly([[80, 0], [0, 8], [80, 16]], 0.4)) === '3k' && kind(poly([[200, 0], [0, 7], [200, 14]], 0.4)) === '3k' && kind(poly([[60, 0], [0, 5], [60, 10]], 0.4)) === '3k'
+      && kind(poly([[0, 0], [50, 100], [60, 80]], 0.3)) === 'line' && kind(poly([[0, 0], [100, 0], [50, 0.5]], 0.2)) === 'line',
+      'a thin hairpin snaps; a V with one long arm, or a line drawn back on itself, is never made even (it straightens)');
+    // Second review: rounded and thin boxes, a loop with a tail, a crossed loop, a check mark.
+    const rbox = (w: number, h: number, rad: number) => path(t => {
+      const per = 2 * (w + h - 4 * rad) + 2 * Math.PI * rad, at0 = t * per, sides = [w - 2 * rad, h - 2 * rad, w - 2 * rad, h - 2 * rad];
+      let d = at0, x = rad, y = 0;
+      for (let q = 0; q < 4; q++) {
+        const dir = [[1, 0], [0, 1], [-1, 0], [0, -1]][q], cx0 = [w - rad, w - rad, rad, rad][q], cy0 = [rad, h - rad, h - rad, rad][q];
+        if (d <= sides[q]) { const st = [[rad, 0], [w, rad], [w - rad, h], [0, h - rad]][q]; return [st[0] + dir[0] * d, st[1] + dir[1] * d]; }
+        d -= sides[q];
+        if (d <= (Math.PI / 2) * rad) { const a = -Math.PI / 2 + (q * Math.PI) / 2 + d / rad; x = cx0 + rad * Math.cos(a); y = cy0 + rad * Math.sin(a); return [x, y]; }
+        d -= (Math.PI / 2) * rad;
+      }
+      return [x, y];
+    }, 160, 0.8);
+    const isBox = (xy: number[]) => { const r = snapDrawn(xy, 6); return !!r && r.kind === 'shape' && r.pts.length === 10; };
+    check(isBox(rbox(40, 40, 8)) && isBox(rbox(150, 40, 8)) && isBox(rbox(120, 30, 3)) && isBox(poly([[0, 12], [0, 0], [200, 0], [200, 24], [0, 24], [0, 13]], 0.6)) && isBox(poly([[0, 7], [0, 0], [200, 0], [200, 14], [0, 14], [0, 8]], 0.6)),
+      'a box drawn with rounded corners, a long thin one, and one begun on its short side are each a clean box');
+    const circ = path(t => [50 + 20 * Math.cos(t * 2 * Math.PI), 50 + 20 * Math.sin(t * 2 * Math.PI)], 60, 0.4);
+    check(kind([...circ, ...path(t => [70 + 120 * t, 50], 20)]) === 'none' && kind([...circ, ...path(t => [70 + 10 * t, 50 + 3 * t], 3)]) === '49k' && kind(poly([[0, 0], [40, 40], [40, 0], [0, 30], [0, 1]], 0.4)) === 'none'
+      && kind(poly([[0, 10], [5, 18], [20, 0]], 0.2)) === 'none' && kind(poly([[100, 0], [0, 8], [55, 12]], 0.3)) === 'none',
+      'a circle with a long tail out to a remark stays as drawn (neither is lost); a crossed loop, a check mark and a lopsided hairpin stay as drawn');
+    // Third review: going on round the loop is no tail, and a loop drawn round twice is still a circle.
+    check(kind(ell(30, 30, 0, 1.5)) === '49k' && kind(ell(30, 30, 0, 2.03)) === '49k' && kind(ell(30, 30, 0, 3)) === '49k'
+      && isBox(poly([[0, 0], [80, 0], [80, 40], [0, 40], [0, 0], [40, 0]], 0.6)),
+      'a circle drawn round one and a half, two or three times is a circle; a box drawn on past its corner is a box');
+  }
+  {
+    const ln = makeShape('line', 'k', 100, 200, 160, 200, 1)!;
+    check(decodePts(lineEnd(ln, 1, 170, 230).pts).join() === '100,200,170,230' && decodePts(lineEnd(ln, 0, 90, 190).pts).join() === '90,190,160,200',
+      'a line\'s end moves on its own (#reader-line-ends): the other end stays');
+  }
+  check(SHAPES.every(d => pts(d.id, 100, 200, 101, 200.5).length === 0), 'a drag under two points is no shape');
+  check(pts('line').join() === '100,200,160,200', 'a line is its two ends');
+  const ar = pts('arrow');
+  check(ar.length === 10 && ar[2] === 160 && ar[3] === 200 && ar[6] === 160 && ar[4] < 160 && ar[8] < 160 && ar[5] < 200 && ar[9] > 200,
+    'an arrow: the shaft, then a barb each side of its tip, pointing the way it was drawn');
+  const cr = pts('cresc'), dm = pts('dim');
+  check(cr.length === 6 && cr[2] === 100 && cr[3] === 200 && cr[0] === 160 && cr[4] === 160 && cr[1] === 191 && cr[5] === 209 && pts('cresc', 100, 200, 130, 200)[1] === 195,
+    'a crescendo opens from where the drag began to where it ended, a sixth of its length each side');
+  check(dm.length === 6 && dm[2] === 160 && dm[0] === 100 && Math.abs(dm[1] - 200) === 9 && Math.abs(dm[5] - 200) === 9,
+    'a diminuendo closes toward where the drag ended (opening capped at 9 points)');
+  const sl = pts('slur'), back = pts('slur', 160, 200, 100, 200);
+  const ys = (l: number[]) => l.filter((_, i) => i % 2);
+  check(sl.length === 50 && Math.min(...ys(sl)) < 195 && Math.max(...ys(sl)) <= 200 && Math.max(...ys(back)) > 205,
+    'a slur bows up drawn left to right, down drawn right to left');
+  check(pts('rect', 160, 240, 100, 200).join() === '100,200,160,200,160,240,100,240,100,200', 'a box is closed, whichever corner the drag began at');
+  const ov = pts('ovalf', 100, 200, 160, 240), oy = ys(ov), ox = ov.filter((_, i) => !(i % 2));
+  check(ov.length === 98 && Math.min(...ox) >= 99.9 && Math.max(...ox) <= 160.1 && Math.min(...oy) >= 199.9 && Math.max(...oy) <= 240.1 && ov[0] === ov[96] && ov[1] === ov[97],
+    'a circle fills the box it was dragged across, closed');
+  const line = makeShape('line', 'r', 100, 200, 160, 200, 5, 2), slur = makeShape('slur', 'k', 100, 200, 160, 200, 5)!, box = makeShape('rectf', '#15803d', 100, 200, 160, 240, 5, 2, 0.4)!;
+  check(!!line && line.tool === 'pen' && line.k === 1 && line.f === undefined && line.w === 2 && isStroke(line)
+    && slur.k === undefined && box.k === 1 && box.f === 1 && box.a === 0.4 && isStroke(box) && makeShape('line', 'k', 1, 1, 1, 2, 5) === null,
+    'a shape is kept as a pen line: straight joins (but a slur), filled for the filled ones, in the pen\'s colour, width and opacity');
+  check(!isStroke({ ...box, k: 2 }) && !isStroke({ ...box, f: true }), 'a corner or fill flag is 1 or absent, nothing else');
+  check(hitsStroke(box, 130, 220, 0) && !hitsStroke(makeShape('rect', 'k', 100, 200, 160, 240, 5, 2)!, 130, 220, 0) && hitsStroke(makeShape('rect', 'k', 100, 200, 160, 240, 5, 2)!, 100.5, 220, 0),
+    'a filled shape is found anywhere inside it; an empty one only on its edge');
+  const calls: string[] = [];
+  const ctx = new Proxy({} as Record<string, unknown>, { get: (o, k: string) => (k in o ? o[k] : () => { calls.push(k); }), set: (o, k: string, v) => { o[k] = v; return true; } });
+  const solid = makeShape('rectf', '#15803d', 100, 200, 160, 240, 5, 2)!;
+  drawStroke(ctx as never, solid, decodePts(solid.pts));
+  const sharp = !calls.includes('quadraticCurveTo') && calls.filter(c => c === 'lineTo').length === 4 && calls.includes('closePath') && calls.includes('fill') && !calls.includes('stroke');
+  calls.length = 0;
+  drawStroke(ctx as never, box, decodePts(box.pts));
+  const faint = calls.includes('fill') && !calls.includes('stroke');
+  calls.length = 0;
+  drawStroke(ctx as never, slur, decodePts(slur.pts));
+  check(sharp && faint && calls.includes('quadraticCurveTo') && !calls.includes('fill'),
+    'a shape is drawn corner to corner (a filled one filled only, at any opacity: no darker rim, no jump in size); a slur is drawn smooth');
+}
+
 // ── The Select tool (#reader-select; Grant 2026-12-18: everything in Newzik) ──
 {
   const line = makeStroke('pen', 'k', [100, 100, 150, 130, 200, 100], 1), mf = makeStamp('mf', 'k', 300, 300, 2), tx = makeText('div.', 'k', 50, 400, 3, 20);
@@ -386,6 +514,28 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(same(decodePts(big.pts), [300, 300]) && big.w === mf.w * 2, 'a stamp scaled about its own point stays put and doubles');
   const grown = moved(line, 0, 0, 2, 100, 100);
   check(same(decodePts(grown.pts), [100, 100, 200, 160, 300, 100]) && grown.w === line.w * 2, 'a line scaled about a corner grows from it, and its width with it');
+  {
+    const tx = makeText('rit.', 'k', 10, 10, 5)!;
+    const out = applyPatch({ a: tx }, { a: { s: 'a tempo' } }).a as Stroke;
+    check(out.s === 'a tempo' && out.pts === tx.pts && out.color === 'k' && isStroke(out), 'changing typed words changes only the words (#reader-text-edit)');
+  }
+  {
+    // The precise eraser (#reader-eraser): a line cut where it crosses the circle, in runs; missed: null; all inside: [].
+    const line = [0, 0, 100, 0];
+    const mid = cutLine(line, 50, 0, 10);
+    check(!!mid && mid.length === 2 && mid[0].join() === '0,0,40,0' && mid[1].join() === '60,0,100,0', 'rubbing the middle of a line leaves its two ends, cut at the circle');
+    check(cutLine(line, 50, 30, 10) === null && JSON.stringify(cutLine(line, 50, 0, 80)) === '[]' && JSON.stringify(cutLine([5, 5], 5, 5, 1)) === '[]' && cutLine([5, 5], 50, 50, 1) === null
+      && JSON.stringify(cutLine([50, 50, 50, 50], 50, 50, 5)) === '[]' && cutLine([50, 50, 50, 50], 80, 50, 5) === null
+      && sameLine([0, 0, 39.9, 0], [0, 0, 40, 0]) && !sameLine([0, 0, 39.5, 0], [0, 0, 40, 0]) && !sameLine([0, 0], [0, 0, 1, 1]),
+      'a circle that misses the line changes nothing; one that covers it takes it all, a dot too');
+    const end = cutLine([0, 0, 50, 0, 100, 0], 0, 0, 10);
+    check(!!end && end.length === 1 && end[0].join() === '10,0,50,0,100,0', 'rubbing an end shortens the line, its other points kept');
+    const bend = cutLine([0, 0, 50, 0, 50, 50], 50, 0, 5);
+    check(!!bend && bend.length === 2 && bend[0].join() === '0,0,45,0' && bend[1].join() === '50,5,50,50', 'rubbing a corner cuts both sides of it');
+    check(cutsPart(makeStroke('pen', 'k', [0, 0, 9, 9], 1)) && !cutsPart(makeShape('rectf', 'k', 0, 0, 9, 9, 1)!) && !cutsPart(makeText('x', 'k', 0, 0, 1)!),
+      'the precise eraser cuts pen and highlighter lines; filled shapes, words and stamps go whole');
+  }
+  check(WIDTH_RANGE.pen[1] === 8, 'a pen line can be up to 8 points thick, as in Newzik (#reader-pens)');
   check(moved(mf, 0, 0, 100, 0, 0).w === WIDTH_RANGE.st[1] && moved(line, 0, 0, 0.001, 0, 0).w === WIDTH_RANGE.pen[0], 'a scaled width stays in its tool\'s range');
   const copy = pasted({ ...mf, x: 5 }, 12, 12, 99);
   check(copy.x === undefined && copy.t === 99 && same(decodePts(copy.pts), [312, 312]) && copy.g === 'mf' && isStroke(copy), 'a pasted copy is a live mark, moved, with its own time');

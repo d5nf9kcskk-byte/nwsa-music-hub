@@ -50,7 +50,7 @@ export const stampName = (g: unknown): string => stampOf(g)?.name ?? 'Stamp';
 export const STAMP_CATS: readonly { id: StampDef['cat']; word: string }[] = [
   { id: 'dyn', word: 'Dynamics' }, { id: 'art', word: 'Articulation' }, { id: 'str', word: 'Strings' }, { id: 'fing', word: 'Fingering' },
   { id: 'br', word: 'Breath' }, { id: 'acc', word: 'Accidentals' }, { id: 'clef', word: 'Clefs' }, { id: 'orn', word: 'Ornaments' },
-  { id: 'tempo', word: 'Tempo' }, { id: 'nav', word: 'Repeats' }, { id: 'cue', word: 'Cues' }, { id: 'other', word: 'More' },
+  { id: 'tempo', word: 'Tempo' }, { id: 'nav', word: 'Repeats' }, { id: 'cue', word: 'Cues' }, { id: 'gtr', word: 'Guitar' }, { id: 'other', word: 'More' },
 ];
 export const stampsIn = (cat: unknown): StampDef[] => STAMPS.filter(d => d.cat === cat);
 /** A stamp's em, in PDF points, at its stored size `w`. With `emOf`'s corrections it keeps the first 17 stamps (drawn by
@@ -78,6 +78,11 @@ export interface Stroke {
   s?: string;
   /** How see-through it is, 0.1 to 1 (#reader-opacity). Absent: the tool's own (ALPHA). */
   a?: number;
+  /** A pen line whose points are joined straight, corners kept (#reader-shapes): a shape, or a line held still to
+   *  straighten. Absent: drawn smooth. A build before shapes draws it smooth, which only rounds its corners. */
+  k?: 1;
+  /** A closed shape filled in its colour (#reader-shapes). A build before shapes draws only its outline. */
+  f?: 1;
   /** Made at, ms. Strokes draw in this order. */
   t: number;
   /** Erased at, ms: the tombstone. Absent on a live stroke. */
@@ -91,7 +96,7 @@ export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18, tx: 12, w
  * size slider, in PDF points. Kept on the stroke as `w`, so every reader, the marked copy and the
  * batch print draw it from the stroke alone. Never past what `isStroke` reads (40).
  */
-export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 6], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30] };
+export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 8], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30] };
 /** A width as stored: inside its tool's range, in tenths of a point. */
 export const clampWidth = (tool: Tool, w: number): number =>
   Math.min(WIDTH_RANGE[tool][1], Math.max(WIDTH_RANGE[tool][0], Math.round((Number.isFinite(w) ? w : WIDTH[tool]) * 10) / 10));
@@ -246,6 +251,7 @@ export function isStroke(v: unknown): v is Stroke {
     && (s.tool !== 'st' || (s.pts.length === 6 && !!stampOf(s.g)))
     && (s.tool !== 'tx' || (s.pts.length === 6 && typeof s.s === 'string' && s.s.length > 0 && s.s.length <= MAX_TEXT))
     && typeof s.t === 'number'
+    && (s.k === undefined || s.k === 1) && (s.f === undefined || s.f === 1)
     && (s.x === undefined || typeof s.x === 'number');
 }
 
@@ -277,14 +283,250 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   // engraved true to size, can still be found with a fingertip.
   if (s.tool === 'st') {
     const b = stampBox(s.g, s.w), least = s.w / 4;
-    return !!b && Math.abs(x - xy[0]) <= r + Math.max(b.w / 2, least) && Math.abs(y - xy[1]) <= r + Math.max(b.h / 2, least);
+    if (!b) return false;
+    const dx = Math.abs(x - xy[0]), dy = Math.abs(y - xy[1]), hw = Math.max(b.w / 2, least), hh = Math.max(b.h / 2, least);
+    if (dx > r + hw || dy > r + hh) return false;
+    // A chord box (#reader-guitar) is found on its top and bottom edges and outside its sides only, so a finger dot, an x
+    // or an o goes inside it, on the outer strings too (the sides ARE strings 6 and 1): a tap there puts one down, and
+    // the eraser takes a dot, not the box. A fingertip's reach counts in full outside and a quarter of it inside, or a
+    // finger would find the whole of a small box. Outside a side only past a band too: a finger aimed at string 6 or 1
+    // lands just outside the line as often as just inside.
+    const band = r / 4 + Math.min(b.w, b.h) * 0.06;
+    return !(s.g === 'fret6' || s.g === 'fret6u' || s.g === 'fret4') || dy >= hh - band || dx > hw + band;
   }
   // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
   if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
   const reach = r + s.w / 2;
+  if (s.f && inPoly(x, y, xy)) return true;
   if (xy.length === 2) return Math.hypot(x - xy[0], y - xy[1]) <= reach;
   for (let i = 2; i < xy.length; i += 2) if (segDist(x, y, xy[i - 2], xy[i - 1], xy[i], xy[i + 1]) <= reach) return true;
   return false;
+}
+
+/** The precise eraser (#reader-eraser) rubs out part of a pen or highlighter line, not a filled shape, a stamp, words or
+ *  white-out (those go whole). */
+export const cutsPart = (s: Stroke) => (s.tool === 'pen' || s.tool === 'hi') && !s.f;
+/**
+ * Part of a line rubbed out (#reader-eraser): what is left of `xy` once a circle of radius `r` round (cx, cy) is taken
+ * out, as runs of at least two points, each cut exactly where the line crosses the circle. `null`: the circle misses the
+ * line (nothing changes). `[]`: all of it was inside.
+ */
+export function cutLine(xy: readonly number[], cx: number, cy: number, r: number): number[][] | null {
+  const n = xy.length >> 1;
+  const inside = (i: number) => Math.hypot(xy[2 * i] - cx, xy[2 * i + 1] - cy) <= r;
+  if (n < 2) return n === 1 && inside(0) ? [] : null;
+  const runs: number[][] = [];
+  let cur: number[] = inside(0) ? [] : [xy[0], xy[1]], hit = false;
+  for (let i = 1; i < n; i++) {
+    const ax = xy[2 * i - 2], ay = xy[2 * i - 1], bx = xy[2 * i], by = xy[2 * i + 1];
+    const dx = bx - ax, dy = by - ay, fx = ax - cx, fy = ay - cy;
+    const a = dx * dx + dy * dy, b = 2 * (fx * dx + fy * dy), c = fx * fx + fy * fy - r * r;
+    const disc = b * b - 4 * a * c;
+    const t0 = a && disc >= 0 ? (-b - Math.sqrt(disc)) / (2 * a) : Infinity, t1 = a && disc >= 0 ? (-b + Math.sqrt(disc)) / (2 * a) : -Infinity;
+    if (t1 < 0 || t0 > 1) {
+      // The circle misses this piece: it is kept whole. A zero-length piece (a dot is kept as two equal points) whose point
+      // is inside is rubbed out.
+      if (a || !inside(i)) { if (!cur.length) cur.push(ax, ay); cur.push(bx, by); } else hit = true;
+      continue;
+    }
+    hit = true;
+    if (t0 > 0) { cur.push(ax + t0 * dx, ay + t0 * dy); runs.push(cur); }
+    else if (cur.length) runs.push(cur);
+    cur = t1 < 1 ? [ax + t1 * dx, ay + t1 * dy, bx, by] : [];
+  }
+  if (cur.length) runs.push(cur);
+  return hit ? runs.filter(run => run.length >= 4) : null;
+}
+/** The same line to within `tol` points, point for point: a cut a hair off an end already cut (points are kept to
+ *  0.1pt) changes nothing. */
+export const sameLine = (a: readonly number[], b: readonly number[], tol = 0.15) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
+
+// ── Shapes (#reader-shapes): drawn from where the pointer went down to where it is ──
+export type ShapeKind = 'line' | 'arrow' | 'cresc' | 'dim' | 'slur' | 'rect' | 'oval' | 'rectf' | 'ovalf' | 'staff' | 'tuplet';
+/** The shapes, in the order the tray shows them, with their words. */
+export const SHAPES: readonly { id: ShapeKind; word: string }[] = [
+  { id: 'line', word: 'Line' }, { id: 'arrow', word: 'Arrow' }, { id: 'cresc', word: 'Crescendo' }, { id: 'dim', word: 'Diminuendo' },
+  { id: 'slur', word: 'Slur' }, { id: 'rect', word: 'Box' }, { id: 'oval', word: 'Circle' }, { id: 'rectf', word: 'Filled box' },
+  { id: 'ovalf', word: 'Filled circle' }, { id: 'staff', word: 'Staff' }, { id: 'tuplet', word: 'Tuplet bracket' },
+];
+export const isShape = (v: unknown): v is ShapeKind => SHAPES.some(d => d.id === v);
+/**
+ * The points of a shape dragged from (x0, y0) to (x1, y1), in PDF points; `w` is the pen's width (an arrow's head grows
+ * with it). Empty when the drag is too short to be a shape. A hairpin opens to a sixth of its length (3 to 9 points
+ * each side); a slur bows to the left of the way it was drawn (up, drawn left to right), a sixth of its length (2 to 18).
+ * A tuplet bracket hooks to the right of the way it was drawn (down, drawn left to right), an eighth of its length (3 to
+ * 6). A staff fills the box dragged: five lines, a barline at each end, as ONE line (each part drawn once).
+ */
+export function shapePts(kind: ShapeKind, x0: number, y0: number, x1: number, y1: number, w: number): number[] {
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+  if (len < 2) return [];
+  const ux = dx / len, uy = dy / len, nx = uy, ny = -ux; // along, and to the left (up for a drag to the right)
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const out = (pts: number[]) => pts.map(r1);
+  if (kind === 'line') return out([x0, y0, x1, y1]);
+  if (kind === 'arrow') {
+    const h = Math.min(Math.max(6, w * 4), len * 0.45), c = Math.cos(0.45), s = Math.sin(0.45);
+    const bx = -ux * h, by = -uy * h;
+    return out([x0, y0, x1, y1, x1 + bx * c - by * s, y1 + bx * s + by * c, x1, y1, x1 + bx * c + by * s, y1 - bx * s + by * c]);
+  }
+  if (kind === 'cresc' || kind === 'dim') {
+    const o = Math.min(Math.max(len / 6, 3), 9);
+    const [ax, ay, ex, ey] = kind === 'cresc' ? [x0, y0, x1, y1] : [x1, y1, x0, y0];
+    return out([ex + nx * o, ey + ny * o, ax, ay, ex - nx * o, ey - ny * o]);
+  }
+  if (kind === 'tuplet') {
+    const h = Math.min(Math.max(len / 8, 3), 6);
+    return out([x0 - nx * h, y0 - ny * h, x0, y0, x1, y1, x1 - nx * h, y1 - ny * h]);
+  }
+  if (kind === 'staff') {
+    const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), sp = Math.max((Math.max(y0, y1) - ly) / 4, 1.5);
+    const y = (i: number) => ly + i * sp;
+    // Lines 1 to 5 back and forth, the right barline up, line 1 back, the left barline down.
+    return out([lx, y(0), hx, y(0), hx, y(1), lx, y(1), lx, y(2), hx, y(2), hx, y(3), lx, y(3), lx, y(4), hx, y(4), hx, y(0), lx, y(0), lx, y(4)]);
+  }
+  if (kind === 'slur') {
+    const b = Math.min(Math.max(len / 6, 2), 18), cx = (x0 + x1) / 2 + nx * b * 2, cy = (y0 + y1) / 2 + ny * b * 2, pts: number[] = [];
+    for (let i = 0; i <= 24; i++) { const t = i / 24, m = 1 - t; pts.push(m * m * x0 + 2 * m * t * cx + t * t * x1, m * m * y0 + 2 * m * t * cy + t * t * y1); }
+    return out(pts);
+  }
+  const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1);
+  if (kind === 'rect' || kind === 'rectf') return out([lx, ly, hx, ly, hx, hy, lx, hy, lx, ly]);
+  const cx = (lx + hx) / 2, cy = (ly + hy) / 2, rx = Math.max((hx - lx) / 2, 1), ry = Math.max((hy - ly) / 2, 1), pts: number[] = [];
+  for (let i = 0; i <= 48; i++) { const a = (i / 48) * Math.PI * 2; pts.push(cx + rx * Math.cos(a), cy + ry * Math.sin(a)); }
+  return out(pts);
+}
+/** What a drawn line held still becomes (#reader-snap): a straight line (`line`, which then follows the pointer), or a
+ *  clean shape with its points, joined straight (`k`) but a slur's. */
+export type Snapped = { kind: 'line' } | { kind: 'shape'; pts: number[]; k?: 1 };
+/**
+ * A pen or highlighter line held still is made clean (#reader-snap, Newzik's hold to snap). Closed (it comes back near
+ * where it began, overshoot or not): four corners that hold the loop's area are a box (upright when its sides are
+ * within 8 degrees of upright), three a triangle; a loop that keeps close to the ellipse of its own area and spread is
+ * a circle or an ellipse, at its own slant (upright within 8 degrees). Open: one corner sharper than 75 degrees with
+ * arms of like length is a hairpin or an accent, made even; bowed one way with no sharp corner, a slur, made even;
+ * anything else, a straight line. Null: smaller than `min` (PDF points across), or a closed line that is none of those:
+ * it stays as drawn.
+ */
+export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
+  const n = xy.length >> 1;
+  if (n < 2) return null;
+  let lx = Infinity, ly = Infinity, hx = -Infinity, hy = -Infinity;
+  for (let i = 0; i < n; i++) { lx = Math.min(lx, xy[2 * i]); hx = Math.max(hx, xy[2 * i]); ly = Math.min(ly, xy[2 * i + 1]); hy = Math.max(hy, xy[2 * i + 1]); }
+  const diag = Math.hypot(hx - lx, hy - ly);
+  if (diag < min) return null;
+  const sx = xy[0], sy = xy[1], ex = xy[2 * n - 2], ey = xy[2 * n - 1], gap = Math.hypot(ex - sx, ey - sy), tol = Math.max(diag * 0.08, 1);
+  const r1 = (v: number) => Math.round(v * 10) / 10, out = (pts: number[], k?: 1): Snapped => ({ kind: 'shape', pts: pts.map(r1), ...(k ? { k } : {}) });
+  /** The turn at (bx, by), signed; 0 is straight on. */
+  const turn = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
+    const ux = bx - ax, uy = by - ay, vx = cx - bx, vy = cy - by;
+    return Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  };
+  /** A closed polygon's area, unsigned. */
+  const area = (p: readonly number[]) => {
+    let a = 0;
+    for (let i = 0, k = p.length >> 1; i < k; i++) { const j = (i + 1) % k; a += p[2 * i] * p[2 * j + 1] - p[2 * j] * p[2 * i + 1]; }
+    return Math.abs(a / 2);
+  };
+  const near = (deg: number) => { const m = Math.abs(deg) % 90; return Math.min(m, 90 - m) <= 8; };
+  // Closed: the nearest point to the start in the second half is close to it (a circle drawn round once and a little
+  // more, or a little less, or round again). The loop is cut there.
+  let cut = n - 1;
+  for (let i = n >> 1; i < n; i++) if (Math.hypot(xy[2 * i] - sx, xy[2 * i + 1] - sy) < Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy)) cut = i;
+  const loopXy = xy.slice(0, 2 * cut + 2), c = thin(xy, tol), m = loopXy.length >> 1;
+  let qx0 = Infinity, qy0 = Infinity, qx1 = -Infinity, qy1 = -Infinity, tail = 0;
+  for (let i = 0; i < m; i++) { qx0 = Math.min(qx0, loopXy[2 * i]); qx1 = Math.max(qx1, loopXy[2 * i]); qy0 = Math.min(qy0, loopXy[2 * i + 1]); qy1 = Math.max(qy1, loopXy[2 * i + 1]); }
+  // The tail: how far anything after the cut goes outside the loop's own box (going on round the loop is no tail).
+  for (let i = cut; i < n; i++) tail = Math.max(tail, qx0 - xy[2 * i], xy[2 * i] - qx1, qy0 - xy[2 * i + 1], xy[2 * i + 1] - qy1);
+  const loopDiag = Math.hypot(qx1 - qx0, qy1 - qy0), A = m >= 4 ? area(loopXy) : 0, lc = thin(loopXy, Math.max(loopDiag * 0.08, 1));
+  /** How much of a box at slant `phi` the loop fills, and that box (its corners, in order). The box leaves out the
+   *  outermost 2% of points each way, so a hand's jitter does not swell it. */
+  const boxAt = (phi: number) => {
+    const C = Math.cos(phi), S = Math.sin(phi), us: number[] = [], vs: number[] = [], lo = Math.floor(m * 0.02), hi = Math.max(lo, m - 1 - lo);
+    for (let i = 0; i < m; i++) { us.push(loopXy[2 * i] * C + loopXy[2 * i + 1] * S); vs.push(-loopXy[2 * i] * S + loopXy[2 * i + 1] * C); }
+    us.sort((p, q) => p - q); vs.sort((p, q) => p - q);
+    const u0 = us[lo], u1 = us[hi], v0 = vs[lo], v1 = vs[hi];
+    const back = (u: number, v: number) => [u * C - v * S, u * S + v * C];
+    return { fill: A / Math.max((u1 - u0) * (v1 - v0), 1e-9), pts: [...back(u0, v0), ...back(u1, v0), ...back(u1, v1), ...back(u0, v1), ...back(u0, v0)] };
+  };
+  // The slant of the loop's sides: the mean of four times each thinned side's angle, weighted by its length (a box's
+  // four sides agree; a rounded corner barely counts).
+  let s4 = 0, c4 = 0;
+  for (let i = 0; i + 3 < lc.length; i += 2) { const dx = lc[i + 2] - lc[i], dy = lc[i + 3] - lc[i + 1], L = Math.hypot(dx, dy), t = 4 * Math.atan2(dy, dx); s4 += L * Math.sin(t); c4 += L * Math.cos(t); }
+  const phi = Math.atan2(s4, c4) / 4, slanted = boxAt(phi), upright = boxAt(0);
+  const bx = { fill: Math.max(slanted.fill, upright.fill), pts: near((phi * 180) / Math.PI) || upright.fill >= slanted.fill ? upright.pts : slanted.pts };
+  if (n >= 4 && A > 0 && Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy) < loopDiag * 0.25 && (lc.length > 6 || bx.fill > 0.88)) {
+    // A loop with a tail out to a remark stays as drawn: neither the loop nor the tail is lost.
+    if (tail > loopDiag * 0.25) return null;
+    // A box: the loop fills nearly all of the box of its own slant (a rounded corner loses little), upright within 8
+    // degrees. A circle fills at most about 79% of any box, a triangle half.
+    if (bx.fill > 0.88 && bx.fill < 1.1) return out(bx.pts, 1);
+    // A triangle: three corners that hold the loop's area.
+    const loop = lc.slice(0, -2), k = loop.length >> 1, at = (i: number) => [loop[2 * ((i + k) % k)], loop[2 * ((i + k) % k) + 1]] as const;
+    const turns = Array.from({ length: k }, (_, i) => turn(...at(i - 1), ...at(i), ...at(i + 1)));
+    const corner = turns.map((t, i) => [t, i]).filter(([t]) => Math.abs(t) > Math.PI / 5);
+    const p = corner.flatMap(([, i]) => at(i)), r = area(p) / A;
+    if (corner.length === 3 && r > 0.85 && r < 1.18) return out([...p, p[0], p[1]], 1);
+    // The ellipse with the loop's own area, centre and spread (its second moments): a loop that keeps near it is one.
+    let a2 = 0, cx = 0, cy = 0, ixx = 0, iyy = 0, ixy = 0;
+    for (let i = 0; i < m; i++) {
+      const j = (i + 1) % m, x0 = loopXy[2 * i], y0 = loopXy[2 * i + 1], x1 = loopXy[2 * j], y1 = loopXy[2 * j + 1], q = x0 * y1 - x1 * y0;
+      a2 += q; cx += (x0 + x1) * q; cy += (y0 + y1) * q;
+      ixx += (x0 * x0 + x0 * x1 + x1 * x1) * q; iyy += (y0 * y0 + y0 * y1 + y1 * y1) * q; ixy += (x0 * y1 + 2 * x0 * y0 + 2 * x1 * y1 + x1 * y0) * q;
+    }
+    cx /= 3 * a2; cy /= 3 * a2;
+    const vxx = ixx / (6 * a2) - cx * cx, vyy = iyy / (6 * a2) - cy * cy, vxy = ixy / (12 * a2) - cx * cy;
+    const mid = (vxx + vyy) / 2, d = Math.hypot((vxx - vyy) / 2, vxy), ra = 2 * Math.sqrt(Math.max(mid + d, 0)), rb = 2 * Math.sqrt(Math.max(mid - d, 0));
+    if (!(ra > 0 && rb > 0)) return null;
+    let th = Math.atan2(2 * vxy, vxx - vyy) / 2;
+    const cs = Math.cos(th), sn = Math.sin(th);
+    let worst = 0, sum = 0;
+    for (let i = 0; i < m; i++) {
+      const u = (loopXy[2 * i] - cx) * cs + (loopXy[2 * i + 1] - cy) * sn, v = -(loopXy[2 * i] - cx) * sn + (loopXy[2 * i + 1] - cy) * cs, e = Math.abs(Math.hypot(u / ra, v / rb) - 1);
+      worst = Math.max(worst, e); sum += e;
+    }
+    if (worst > 0.25 || sum / m > 0.1) return null;
+    if (near((th * 180) / Math.PI)) th = Math.round(th / (Math.PI / 2)) * (Math.PI / 2);
+    const pts: number[] = [], C = Math.cos(th), S = Math.sin(th);
+    for (let i = 0; i <= 48; i++) { const t = (i / 48) * 2 * Math.PI, u = ra * Math.cos(t), v = rb * Math.sin(t); pts.push(cx + u * C - v * S, cy + u * S + v * C); }
+    return out(pts, 1);
+  }
+  const mc = c.length >> 1;
+  // Open, one corner sharper than 75 degrees and arms of like length (the shorter at least 0.6 of the longer): a hairpin
+  // or an accent, made even (equal arms, opening even about the middle). Arms between 0.35 and 0.6 (a check mark, a
+  // lopsided hairpin) are left as drawn; a V with one long arm, or a line drawn back on itself, is neither.
+  if (mc === 3) {
+    const vx = c[2], vy = c[3], ax = c[0] - vx, ay = c[1] - vy, bx = c[4] - vx, by = c[5] - vy, la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+    const ang = la && lb ? Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) : 0, arms = Math.min(la, lb) / Math.max(la, lb, 1e-9);
+    if (ang < (75 * Math.PI) / 180 && ang > (3 * Math.PI) / 180 && arms >= 0.35 && arms < 0.6) return null;
+    if (ang < (75 * Math.PI) / 180 && ang > (3 * Math.PI) / 180 && arms >= 0.6) {
+      const ux0 = ax / la + bx / lb, uy0 = ay / la + by / lb, ul = Math.hypot(ux0, uy0) || 1, ux = ux0 / ul, uy = uy0 / ul, h = ang / 2, L = (la + lb) / 2;
+      const s = ux * ay - uy * ax >= 0 ? 1 : -1, rot = (t: number) => [vx + L * (ux * Math.cos(t) - uy * Math.sin(t)), vy + L * (ux * Math.sin(t) + uy * Math.cos(t))];
+      return out([...rot(s * h), vx, vy, ...rot(-s * h)], 1);
+    }
+  }
+  // Open and bowed one way, with no sharp corner, and clear of the line between its ends: a slur, made even.
+  if (mc >= 3 && gap > diag * 0.6) {
+    const nx = -(ey - sy) / gap, ny = (ex - sx) / gap;
+    let most = 0, least = 0;
+    for (let i = 0; i < n; i++) { const d = (xy[2 * i] - sx) * nx + (xy[2 * i + 1] - sy) * ny; most = Math.max(most, d); least = Math.min(least, d); }
+    const bow = Math.abs(most) >= Math.abs(least) ? most : least, other = bow === most ? -least : most;
+    let smooth = true;
+    for (let i = 1; i + 1 < mc; i++) if (Math.abs(turn(c[2 * i - 2], c[2 * i - 1], c[2 * i], c[2 * i + 1], c[2 * i + 2], c[2 * i + 3])) > (70 * Math.PI) / 180) smooth = false;
+    if (smooth && Math.abs(bow) > gap * 0.06 && Math.abs(other) < Math.abs(bow) * 0.15) {
+      const qx = (sx + ex) / 2 + nx * bow * 2, qy = (sy + ey) / 2 + ny * bow * 2, pts: number[] = [];
+      for (let i = 0; i <= 24; i++) { const t = i / 24, u = 1 - t; pts.push(u * u * sx + 2 * u * t * qx + t * t * ex, u * u * sy + 2 * u * t * qy + t * t * ey); }
+      return out(pts);
+    }
+  }
+  return { kind: 'line' };
+}
+/** A shape, ready to store: a pen line, its points joined straight (`k`) but a slur's, filled (`f`) for the filled
+ *  ones. Null when the drag was too short. */
+export function makeShape(kind: ShapeKind, color: Color, x0: number, y0: number, x1: number, y1: number, t: number, w?: number, a?: number): Stroke | null {
+  const width = clampWidth('pen', w ?? WIDTH.pen), pts = shapePts(kind, x0, y0, x1, y1, width);
+  if (!pts.length) return null;
+  return withAlpha({ tool: 'pen', color: keptColor('pen', color), w: width, pts: encodePts(pts), t,
+    ...(kind === 'slur' ? {} : { k: 1 as const }), ...(kind === 'rectf' || kind === 'ovalf' ? { f: 1 as const } : {}) }, a);
 }
 
 // ── Picking marks: the Select tool (#reader-select) ──
@@ -325,6 +567,12 @@ export function lassoed(list: readonly (readonly [string, Stroke])[], poly: read
   }).map(([id]) => id);
 }
 /** A mark moved by (dx, dy), then scaled by `k` about (cx, cy): its new points, and its new width (kept in its tool's range). */
+/** A line with one end (0 the first, 1 the last) moved to (x, y) (#reader-line-ends). */
+export function lineEnd(s: Stroke, end: 0 | 1, x: number, y: number): { pts: string } {
+  const xy = decodePts(s.pts), i = end ? xy.length - 2 : 0;
+  xy[i] = x; xy[i + 1] = y;
+  return { pts: encodePts(xy) };
+}
 export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0): { pts: string; w: number } {
   const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k));
   return { pts: encodePts(xy), w: clampWidth(s.tool, s.w * k) };
@@ -343,7 +591,7 @@ export function pasted(s: Stroke, dx: number, dy: number, t: number): Stroke {
  * `a: null` back to the tool's own),
  * or `null` (drop the entry).
  */
-export type StrokePatch = Record<string, Stroke | { x: number | null } | Partial<Record<'pts' | 'w' | 'color' | 'a', string | number | null>> | null>;
+export type StrokePatch = Record<string, Stroke | { x: number | null } | Partial<Record<'pts' | 'w' | 'color' | 'a' | 's', string | number | null>> | null>;
 
 /**
  * The ONE shape a write takes, sent with `{ merge: true }`: `del` is
@@ -589,7 +837,7 @@ export function shownBox(crop: PdfBox, media: PdfBox): PdfBox | null {
 interface PdfBox { x: number; y: number; width: number; height: number }
 
 /** What drawing a mark needs: a kept stroke, or the one being drawn. */
-export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, 'g' | 's' | 'a'>>;
+export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, 'g' | 's' | 'a' | 'k' | 'f'>>;
 /** Draw one stroke, one stamp (`g`) or one line of text (`s`), at the points `xy`. The context is already scaled so one unit is one PDF point.
  *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out is always paper white. */
 export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: string): void {
@@ -619,6 +867,15 @@ export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: strin
     return;
   }
   ctx.moveTo(xy[0], xy[1]);
+  // A shape: straight from point to point, its corners kept; filled, then outlined so its edge is as wide as the pen.
+  if (m.k || m.f) {
+    for (let i = 2; i + 1 < xy.length; i += 2) ctx.lineTo(xy[i], xy[i + 1]);
+    // A filled shape is filled only: an outline over a see-through fill would draw a darker rim, and the same shape must
+    // not grow by half a line when its opacity reaches 100%.
+    if (m.f) { ctx.closePath(); ctx.fill(); return; }
+    ctx.stroke();
+    return;
+  }
   // Through the middle of each pair, so corners between samples are round.
   for (let i = 2; i < xy.length - 2; i += 2) {
     const mx = (xy[i] + xy[i + 2]) / 2, my = (xy[i + 1] + xy[i + 3]) / 2;
