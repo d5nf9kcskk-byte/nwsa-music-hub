@@ -335,6 +335,15 @@ export interface OrgConfig {
      */
     reader?: 'on' | 'read-only' | 'off';
     /**
+     * The standalone reader (docs/fair-copy/reader-standalone.md): this build
+     * is the reader alone, for one person with no orchestra. Every address
+     * opens the reader's own home (src/reader/ReaderApp.tsx), and none of an
+     * orchestra's pages. Needs `personnel` and a reader that is not off.
+     * TRUE for the `reader` org only. The bundle reads it only as the bare
+     * `__ORG_STANDALONE__` define, so it folds out of every other build.
+     */
+    standalone?: boolean;
+    /**
      * The Spanish banner drafter (#banner-drafter): a "Spanish" box and a
      * "Draft Spanish" button under the change note in the Event form and in
      * Change a Day's review sheet. The draft comes from the

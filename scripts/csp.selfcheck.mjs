@@ -120,7 +120,14 @@ const readerShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).s
 // A personnel site (the player page's chunk). The reader add-on can be off on
 // one (#reader-addon, features.reader): then a part is handed over as a file
 // (PartFile), and none of the reader's pdf.js, decoders or worker-src ship.
-const personnelShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => /^MemberApp-.*\.js$/.test(f));
+const playerPageShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => /^MemberApp-.*\.js$/.test(f));
+// The standalone reader (docs/fair-copy/reader-standalone.md): the reader
+// alone, for one person with no orchestra. It is a personnel build with no
+// player page: its own home (ReaderApp) stands where the player page does,
+// so every personnel line below holds for it too. Keyed on the built chunk,
+// like the rest.
+const standaloneShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => /^ReaderApp-.*\.js$/.test(f));
+const personnelShipped = playerPageShipped || standaloneShipped;
 const fileShipped = readdirSync(new URL('../dist/assets/', import.meta.url)).some(f => /^PartFile-.*\.js$/.test(f));
 if (readerShipped && !personnelShipped) fail('a parts reader was built with no player page');
 if (personnelShipped && readerShipped === fileShipped) fail('a personnel site ships exactly one of PartReader (reader on or read-only) and PartFile (reader off)');
@@ -233,7 +240,8 @@ const FRAME_CHECK = 'if (self !== top)';
 const stampFiles = readdirSync(dist('assets/')).filter(f => /^pdfStamp-.*\.js$/.test(f)).map(f => `assets/${f}`);
 if (personnelShipped) {
   requires('frame-src', 'blob:', 'The parts reader prints a part by framing it as a blob: URL.');
-  if (!stampFiles.length) fail('no pdfStamp chunk was built: the part book check has nothing to look at');
+  // The part book is the player page's. A standalone reader has no part book and so no pdfStamp chunk.
+  if (playerPageShipped && !stampFiles.length) fail('no pdfStamp chunk was built: the part book check has nothing to look at');
   const unstamped = stampFiles.filter(f => !precached.has(f));
   if (unstamped.length) fail(`the service worker does not precache ${unstamped.join(', ')}: a part book would not build offline`);
   if (!html.includes(FRAME_CHECK)) fail('the frame check is missing from a personnel index.html');
@@ -247,10 +255,41 @@ if (personnelShipped) {
 // personnel builds only). It must ship with a personnel site and never with
 // the school's, whose bytes and precache must not change.
 const sigFont = readdirSync(dist('assets/')).filter(f => /^dancing-script-.*\.woff2$/.test(f));
-if (personnelShipped) {
+if (playerPageShipped) {
   if (!sigFont.length) fail('no contract signature font (Dancing Script) was built: a signed contract falls back to whatever script face the device has');
 } else if (sigFont.length) {
-  fail(`a school dist ships the contract signature font (${sigFont.join(', ')}): its bytes and sw.js must not change`);
+  fail(`a dist with no player page ships the contract signature font (${sigFont.join(', ')}): a school's bytes and sw.js must not change, and a standalone reader has no contracts`);
+}
+
+// The standalone reader ships the reader and none of an orchestra's screens:
+// no staff app, no player page, no members' gate, no sign-in of the Hub's.
+// main.tsx folds each of them away behind __ORG_STANDALONE__; a new lazy
+// screen added there without the fold would bring the whole Hub back into a
+// build one person installs to read their own music. Its Home Screen icon
+// opens the home, and it has no shortcuts to pages it does not have.
+if (standaloneShipped) {
+  if (!readerShipped) fail('a standalone reader was built with no parts reader');
+  const HUB_SCREENS = /^(DirectorApp|MemberApp|MembersGate|PersonnelEntry|PersonnelManager|MemberSignIn|AuthGate|OfficeView|ContractSheet|MusicianView)-.*\.js$/;
+  const hub = readdirSync(dist('assets/')).filter(f => HUB_SCREENS.test(f));
+  if (hub.length) fail(`a standalone reader ships an orchestra's screens (${hub.join(', ')}): fold them out in main.tsx behind __ORG_STANDALONE__`);
+  // The names above only catch a screen split into its own file. The Hub's
+  // public pages are imported by main.tsx itself, so they land INSIDE the
+  // reader's main file unless the router's test is the bare flag (it once read
+  // `__ORG_STANDALONE__ && ReaderApp`, and the whole public site shipped: 1 MB
+  // of pages the reader cannot show, kept offline on every device). So read
+  // every script for words only those pages have.
+  const PUBLIC_PAGES = ['pub-tabbar', 'pub-menu-panel', 'pub-sidebar', 'signupResponses', 'parentMessages', 'plannedAbsences', 'copyRequests'];
+  const scripts = readdirSync(dist('assets/')).filter(f => f.endsWith('.js'));
+  for (const f of scripts) {
+    const text = readFileSync(dist(`assets/${f}`), 'utf8');
+    const found = PUBLIC_PAGES.filter(w => text.includes(w));
+    if (found.length) fail(`a standalone reader ships the Hub's public pages (${found.join(', ')} in assets/${f}): the router in main.tsx must test __ORG_STANDALONE__ alone, and vite.config.ts must tell the bundler src/public does nothing when unused`);
+  }
+  const signer = readdirSync(dist('assets/')).filter(f => /^PdfSigner-/.test(f));
+  if (signer.length) fail(`a standalone reader ships the school's form signer (${signer.join(', ')}): a public page's own top-level lines are still in the build`);
+  const manifest = JSON.parse(readFileSync(dist('manifest.json'), 'utf8'));
+  if (manifest.start_url !== manifest.scope) fail(`a standalone reader's Home Screen icon must open its home (${manifest.scope}), not ${manifest.start_url}`);
+  if (manifest.shortcuts) fail('a standalone reader has one page: its manifest carries no shortcuts');
 }
 
 // The school's material stays off a personnel org's site (keyed on the same
