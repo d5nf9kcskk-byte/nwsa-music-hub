@@ -891,6 +891,13 @@ runs:
       run: node --experimental-strip-types src/reader/readerAccount.selfcheck.ts
       shell: bash
 
+    # The standalone reader's own access rules, read as text: every permission
+    # is the owner's with a proven address, nothing else is matched, and the
+    # sizes are the reader's numbers (the emulator proof is in rules-checks.yml).
+    - name: Check the standalone reader's rules
+      run: node --experimental-strip-types src/reader/readerRules.selfcheck.ts
+      shell: bash
+
     # Audio with a piece (#reader-longtail): a file is known by its own
     # first bytes, and the Storage rule names the same kinds and path.
     - name: Check audio with a piece

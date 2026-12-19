@@ -94,6 +94,11 @@ on:
       - 'scripts/section-print.emulator-check.mjs'
       - 'src/shared/libraryAudio.ts'
       - 'scripts/library-audio.emulator-check.mjs'
+      - 'firestore.reader.rules'
+      - 'storage.reader.rules'
+      - 'firebase.emulators.reader.json'
+      - 'scripts/reader-rules.emulator-check.mjs'
+      - 'src/shared/readerLimits.ts'
       - 'src/shared/memberView.ts'
       - 'functions/src/passwordSetup*.ts'
       - '.github/workflows/rules-checks.yml'
@@ -340,6 +345,18 @@ jobs:
           --config firebase.emulators.aiso.json --only auth,firestore,storage
           --project demo-library-audio
           "node scripts/library-audio.emulator-check.mjs"
+
+      # The standalone reader's own project (docs/fair-copy/reader-standalone.md;
+      # its own rules files, nothing of the school's or AISO's): a person
+      # reaches only their own marks, library and setlists, only with a proven
+      # address; a PDF of at most 200 MB and a recording of at most 25 MB go in
+      # only onto the server's ticket, never over an object; nothing else is open.
+      - name: Prove the standalone reader's rules
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.reader.json --only auth,firestore,storage
+          --project demo-reader
+          "node scripts/reader-rules.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

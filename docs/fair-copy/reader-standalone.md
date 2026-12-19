@@ -74,14 +74,14 @@ holds words only the Hub's public pages have, or if any script says "Hub".
 | 1 | The reader-only build, its icons, its home (the library first), the preview entry, the checks, and the new wording in `NON-GOALS.md` and `VISION.md` |
 | 2 | The reader's own size limit (200 MB a piece, in `src/shared/readerLimits.ts`), its own words wherever the library, setlists, recordings and tools would have said "the Hub", Turn together hidden, the shared-layer listener off, and no office score books or orchestra shelf |
 | 3 | The personal sign-in (`src/reader/ReaderSignIn.tsx`): Google, or a link sent by email, with no password. Only an account with a proven address gets a library, and the library's owner is the account itself. A device keeps a copy of its person's lists and marks so they open with no signal; when the account on it changes or signs out, everything kept for the last person is deleted. Sign out asks first |
+| 4 | The reader project's own access rules (`firestore.reader.rules`, `storage.reader.rules`, deployed only with `firebase.reader.json` to the project named as the reader's): a person reaches their own marks, settings, library and setlists, and only with a proven address; a PDF of at most 200 MB and a recording of at most 25 MB go in only onto the server's ticket, never over a file already there; nothing else is open. Proven in the emulator (`scripts/reader-rules.emulator-check.mjs`, 144 cases, in `rules-checks.yml`) and pinned as text (`src/reader/readerRules.selfcheck.ts`) |
 
 Still to come in Phase 1, in order:
 
-1. The new project's access rules, proven against a copy of Firebase that
-   runs on the test machine (Google calls it the emulator).
-2. The library's server function for personal accounts.
-3. The privacy page (a draft), account deletion and "Export everything".
-4. The workflow that publishes it.
+1. The library's server function for personal accounts, and the refusal of
+   every password sign-up and sign-in.
+2. The privacy page (a draft), account deletion and "Export everything".
+3. The workflow that publishes it.
 
 **The "which shelf" decision (pull request 2).** The plan named a change that
 tells the code which database ("shelf") the music is on. In Phase 1 the reader
@@ -136,6 +136,10 @@ below; no cost at one person's size).
   works only while the sign-in helper is served from the reader's own
   address, so the reader is published on Firebase Hosting, pull request 7),
   and a sign-in link opened from Mail.
+- **The rules have not been compiled by Google's own service.** The
+  emulator runs them, but the service's compile limits are only met on a real
+  project (the `rules-compile` job checks the school's and AISO's files
+  that way). The reader's file is far smaller than either.
 - **The Turns button's spoken name still says "together"** for a screen
   reader ("Turns: half-page, automatic, together"), though the Together tile
   is hidden. Fixing it is a second line inside `PartReader.tsx`, which other
