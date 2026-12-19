@@ -180,6 +180,9 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
     'every stamp ever stored is still a stamp (ids are stored: never renamed or removed)');
   check(new Set(ids).size === ids.length && STAMPS.length >= 150 && STAMPS.every(d => d.name && STAMP_CATS.some(c => c.id === d.cat)),
     'over 150 stamps, each with its own id, a name, and a page of the tray');
+  check(['fret6', 'fret4', 'fdot', 'fmute', 'fopen', 'g1', 'g6', 'strumd', 'strumu', 'tab', 'pm', 'capo'].every(id => stampOf(id)?.cat === 'gtr' && !!(stampOf(id)?.d || stampOf(id)?.t))
+    && STAMP_CATS.some(c => c.id === 'gtr' && c.word === 'Guitar'),
+    'guitar signs (#reader-guitar): chord boxes, a finger dot, string numbers, strums, a tab clef and the usual words, in their own Guitar group');
   check(STAMP_CATS.every(c => stampsIn(c.id).length >= 5) && STAMP_CATS.length === new Set(STAMP_CATS.map(c => c.id)).size,
     'every page of the tray has stamps on it');
   check(STAMPS.every(d => (d.t !== undefined) !== (d.d !== undefined) && (d.t !== undefined ? d.t.length > 0 && d.t.length <= 12 : (d.w ?? 0) > 0 && (d.h ?? 0) > 0 && /^(?:[MLQCZ](?:-?\d+(?:,-?\d+)?(?: -?\d+,-?\d+)*)?)+$/.test(d.d ?? ''))),

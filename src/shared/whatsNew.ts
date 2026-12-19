@@ -36,6 +36,18 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Guitar stamps (#reader-guitar). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-guitar',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Guitar signs among the stamps',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Stamps, Guitar: chord boxes with a finger dot, x and o to fill them, string numbers, strums, a tab clef, and words like P.M., let ring and capo.',
+    ],
+  }] : []),
   // Changing typed words (#reader-text-edit). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-text-edit',

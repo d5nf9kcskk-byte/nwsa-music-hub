@@ -80,7 +80,7 @@ Newzik's symbols panel is in the Stamps table.
 | Magnifying glass while placing | Missing | A stamp dragged from the tray is drawn under the pointer, but nothing is magnified. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Favourite symbols (iOS) and recently used symbols (Web) | Have | The tray opens on Recent (the last sixteen put down) and Starred (the Star in the tray's foot), kept on the device (`hub.partReader.stampRecent`, `stampFav`). | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
 | A set of ready-made symbols | Have | 155 stamps on twelve pages of the tray (`STAMPS` in `stamps.ts`, `STAMP_CATS`): dynamics, articulation and fermatas, strings, fingering, breath and caesura, accidentals, clefs, ornaments, tempo, repeats and navigation, cues (glasses, watch, solo, tutti), brass, keyboard and percussion. The signs are Bravura's outlines. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Percussion and guitar symbols | Partial | Percussion clef, an x notehead, l.v., damp, pedal marks. Missing: guitar symbols (chord boxes, string and fret marks). | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
+| Percussion and guitar symbols | Have | Percussion clef, an x notehead, l.v., damp, pedal marks; a Guitar group (#reader-guitar): chord boxes (six strings, up the neck, four strings) with a finger dot, x and o to fill them, string numbers 1 to 6, strums, tapping, volume swell, a tab clef, and P.M., let ring, capo, H, P, sl., barré, N.H., A.H., rasg., vib. | https://support.newzik.com/en/support/solutions/articles/77000544511-newzik-ios-7-2-5-release-notes |
 | Slash notehead symbols | Have | A slash stamp (Repeats page). | https://support.newzik.com/en/support/solutions/articles/77000573482-newzik-ios-7-6-3-release-notes |
 | Accidentals (the panel's flat and sharp icon; not confirmed as a category) | Have | Flat, natural, sharp, double sharp, double flat (Accidentals page). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Fingerings, bowings and dynamics (marketing only) | Have | Fingerings 0 to 4, down-bow and up-bow, six dynamics. | https://newzik.com/en/resources-sheet-music-app/ensemble-sheet-music-sharing |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 76, Partial 46, Missing 77, Not applicable 9 (208 rows). Updated with changing typed words (#reader-text-edit).
+Have 77, Partial 45, Missing 77, Not applicable 9 (208 rows). Updated with the Guitar stamps (#reader-guitar).
 
 ## Marking gaps
 
@@ -368,7 +368,6 @@ Every Partial or Missing row in tables 1 to 4.
 - Apple Pencil with palm rejection (Partial)
 - Smart Annotations (Missing)
 - Magnifying glass while placing a stamp (Missing)
-- Percussion and guitar symbols (Partial)
 - A drawn slur, hairpin or accent made clean (Partial)
 - Several layers per part (Partial)
 - Rename, delete or duplicate a layer (Missing)

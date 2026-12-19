@@ -99,7 +99,11 @@ Clefs, Ornaments (trill, turns, mordents, tremolo strokes), Tempo (rit.,
 rall., accel., a tempo, Tempo I, in 1 to in 6, note values, common and cut
 time), Repeats (segno, coda, repeat bars, 8va, 8vb, 15ma, D.S., D.C., To
 Coda, Fine, V.S., attacca, segue, a slash), Cues (glasses, watch, look up,
-listen, cue, solo, tutti, a2, 1., 2., play, tacet, !, ?) and More (brass
+listen, cue, solo, tutti, a2, 1., 2., play, tacet, !, ?), Guitar (added
+2026-12-19, #reader-guitar: chord boxes for six strings, up the neck and
+four strings, a finger dot, x and o to fill them, string numbers 1 to 6,
+strums, tapping, volume swell, a tab clef, P.M., let ring, capo, H, P, sl.,
+barré, N.H., A.H., rasg., vib.; 184 stamps, thirteen pages) and More (brass
 stopped and open, pedal, an x notehead, mute, l.v., damp, flz., muta). The
 first seventeen are the ones stored before the tray grew; every id is kept.
 No custom stamps (Newzik has none either), no rotation.
