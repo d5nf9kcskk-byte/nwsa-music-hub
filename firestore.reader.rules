@@ -30,10 +30,14 @@ service cloud.firestore {
     // accounts, and a sign-in link proves it by arriving. An account whose
     // address is not proven can read and write nothing (the reader's screen
     // asks the same, mayHaveLibrary in src/reader/readerAccount.ts).
+    // An account deleted by "Delete my account" (functions/src/readerDelete.ts)
+    // leaves a marker first: a token it still holds, or a device's offline
+    // queue, writes nothing back after it is gone.
     function me(owner) {
       return request.auth != null
         && request.auth.uid == owner
-        && request.auth.token.email_verified == true;
+        && request.auth.token.email_verified == true
+        && !exists(/databases/$(database)/documents/deleted/$(owner));
     }
 
     function markPageOk() {

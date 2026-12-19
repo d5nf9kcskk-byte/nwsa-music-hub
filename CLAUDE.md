@@ -2056,7 +2056,14 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   but Google and an email link (`readerAuth.ts`: email links need
   Email/Password on, which would let anyone pre-make a password account for
   someone's address). Never add an orchestra's function to that entry, and
-  never deploy it but with `firebase.reader.json`. Its
+  never deploy it but with `firebase.reader.json`. Its account panel
+  (`AccountPanel.tsx`) exports everything as ZIPs read from the account
+  (`readerExport.ts`, pure `exportPlan.ts` and `zip.ts`) and deletes the
+  account through the function (`readerDelete.ts`: only within ten minutes of
+  a sign-in, records first, the sign-in last). Its privacy page
+  (`/privacy`, words in `readerPrivacy.ts`) is a draft until Grant sets
+  `PRIVACY_APPROVED`; a change to what the reader keeps changes those words
+  in the same pull request. Its
   address, support email and Firebase project are placeholders until Grant
   provisions them. Pinned in `src/reader/readerBuild.selfcheck.ts` and, on the
   built site, `scripts/csp.selfcheck.mjs` (the `reader-build` job in

@@ -31,3 +31,13 @@
 .reader-signin .dir-input { width: 100%; max-width: 420px; min-height: 44px; }
 .reader-signin-go { margin-top: 12px; }
 .reader-home section > .dir-member-error { margin-top: 12px; }
+
+/* Your account, and the privacy page (pull request 6). */
+.reader-account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.reader-account-actions .dir-btn { flex: 0 0 auto; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.reader-export { margin: 12px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+.reader-export li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.reader-export .dir-btn { flex: 0 0 auto; min-height: 44px; }
+.reader-privacy h3 { margin: 16px 0 4px; font-size: var(--m-step-1, 1.05rem); }
+.reader-privacy p { max-width: 62ch; margin: 0 0 10px; line-height: 1.45; }
+.reader-draft { padding: 10px 12px; border: 2px dashed currentColor; border-radius: 10px; font-weight: 600; }
