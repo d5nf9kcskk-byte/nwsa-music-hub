@@ -44,7 +44,7 @@ import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
   contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
   readyFacts, setCoachDismissed, signOutQuestion, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
-  feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections,
+  feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, bookStart,
 } from './playerPage';
 import { pieceRowId, requestRowId, timeOffRequestId, type RequestOpens } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
@@ -136,8 +136,8 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
 type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true };
-/** Where a part was opened from: the Next call card, My parts, or a part request. */
-type Where = 'top' | 'list' | 'requests';
+/** Where a part was opened from: the Next call card, My parts, a part request, or the Program. */
+type Where = 'top' | 'list' | 'requests' | 'program';
 /** Back where the player was (#reader-resume): the page, and whose marks were on it (the page may not know yet). */
 type Back = { page: number; owner: string };
 /** A part this device could not keep (private mode, a full disk). */
@@ -1501,22 +1501,41 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             {programs.length > 0 && (
               <section aria-labelledby="m-program">
                 <h3 id="m-program"><ListMusic size={16} aria-hidden /> Program</h3>
-                {programs.map(({ concert, list }) => (
+                {books.length > 0 && <p style={{ ...muted, margin: '0 0 4px' }}>Tap the name of a piece whose part is up to open your music at that piece.</p>}
+                {programs.map(({ concert, list }) => {
+                  // A piece with a part of mine opens that concert's book at it, as My parts does (Grant, 2026-12-19).
+                  const book = books.find(b => b.concert.id === concert.id);
+                  return (
                   <div key={concert.id} style={{ marginBottom: 8 }}>
                     <div className="dir-member-sub">{concert.title || 'Concert'} · {shortDay(concert.date)}{!preview && <> <ShareButton url={shareUrl(`/event/${concert.id}`)} title={concert.title || 'Concert'} /></>}</div>
                     {leadOn(concert.id) && <div className="dir-member-row-title">You are principal, {leadOn(concert.id)}</div>}
-                    {list.map(p => (
+                    {list.map(p => {
+                      const from = book ? bookStart(book.parts, p.id) : undefined;
+                      const state = pieceState(p, playing(partsOn(p, [concert])).length);
+                      return (
                       <div key={p.id} className="dir-member-row">
                         <div>
-                          <div className="dir-member-row-title">{p.title}</div>
+                          {book && from !== undefined ? (
+                            <button type="button" className="dir-member-program-open" disabled={opening === `book:${concert.id}`}
+                              onClick={e => { void openBook(concert, book.parts, 'program', e.currentTarget, 'book', undefined, from); }}>
+                              {p.title}<ChevronRight size={18} aria-hidden />
+                            </button>
+                          ) : <div className="dir-member-row-title">{p.title}</div>}
                           {p.composer && <div style={muted}>{p.composer}</div>}
                           {!preview && <ShareButton url={shareUrl(`/piece/${p.id}`)} title={p.title} />}
                         </div>
-                        <span style={quietChip}>{PROGRAM_CHIP[pieceState(p, playing(partsOn(p, [concert])).length)]}</span>
+                        {/* No part for their chair: the chip goes to the office thread, as My parts' line does. */}
+                        {state === 'notYours' ? (
+                          <a href="#m-office" className="dir-member-chip-link" style={{ ...quietChip, color: 'var(--dir-blue-text)' }} aria-label={`${PROGRAM_CHIP.notYours}: ask the office in Messages`}
+                            onClick={e => jump(e, 'm-office')}>{PROGRAM_CHIP.notYours}<ChevronRight size={14} aria-hidden /></a>
+                        ) : <span style={quietChip}>{PROGRAM_CHIP[state]}</span>}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
-                ))}
+                  );
+                })}
+                {errorLine('program')}
               </section>
             )}
 
