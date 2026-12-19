@@ -976,16 +976,16 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : !draw && \(picked !== 'bookmarks' \|\| !!onPart\)\) \? picked : null;/.test(reader),
     'a panel counts as open only while it can show (Color while marking, the groups while reading), so a panel left picked but unseen never takes a tap');
   check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
-    && /word: string; tip: string;/.test(reader) && /disabled=\{off\} aria-label=\{tip\} title=\{tip\} onClick=\{onClick\}/.test(reader)
-    && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.toLowerCase().includes(w.toLowerCase()))
+    && /word: string; tip: string;/.test(reader) && /disabled=\{off\} aria-label=\{tip\.split\(':'\)\[0\]\} title=\{tip\} onClick=\{onClick\}/.test(reader)
+    && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.split(':')[0].toLowerCase().includes(w.toLowerCase()))
     && /const closeSheet = \(\) => \{ setSheet\(null\); toolsBtn\.current\?\.focus\(\{ preventScroll: true \}\); \};/.test(reader),
-    'every choice in a panel is an icon and a word or two, named and tooltipped with what it does (its word in it), a switch that is on is ringed and ticked, and a choice that shuts its panel gives the focus back to the button that opened it');
+    'every choice in a panel is an icon and a word or two, named by its full name (the tooltip up to its colon, its word in it) and tooltipped with what it does, a switch that is on is ringed and ticked, and a choice that shuts its panel gives the focus back to the button that opened it');
   check(/word="Half page"/.test(turns) && !/Metronome/.test(turns) && /word="Metronome"/.test(practice) && !/Half page/.test(practice),
     'half-page turns are under Turns and the metronome under Practice, never side by side');
-  check(/onPointerDownCapture=\{e => \{ if \(sheet\) \{ setSheet\(null\); if \(e\.pointerType !== 'pen' && !auto\) e\.stopPropagation\(\); \} \}\} onPointerDown=\{down\}/.test(reader)
+  check(/onPointerDownCapture=\{e => \{ if \(sheet\) \{ setSheet\(null\); if \(!\(draw && e\.pointerType === 'pen'\) && !auto\) e\.stopPropagation\(\); \} \}\} onPointerDown=\{down\}/.test(reader)
     && /const end = \(e: ReactPointerEvent\) => \{\s*(\/\/[^\n]*\n\s*)*if \(e\.type === 'pointerup'\) lastUp\.current = e\.timeStamp;/.test(reader)
     && /if \(picked && !sheet\) setSheet\(null\);/.test(reader),
-    'a tap on the page while a panel is open shuts the panel and does nothing else (a Pencil still writes, a tap still stops automatic turns), its lift keeps the side buttons from turning, and a panel hidden by its page or mode does not come back');
+    'a tap on the page while a panel is open shuts the panel and does nothing else (while marking a Pencil still writes; a tap still stops automatic turns), its lift keeps the side buttons from turning, and a panel hidden by its page or mode does not come back');
 }
 check(!/\.dir-part-reader-word \{ display: none; \}/.test(css) && /<Lock size=\{18\} aria-hidden \/> <span>Concert mode<\/span>/.test(reader)
   && /<Undo2 size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Undo<\/span>/.test(reader)

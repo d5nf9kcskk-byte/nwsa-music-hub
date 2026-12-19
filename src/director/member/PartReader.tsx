@@ -297,7 +297,7 @@ function GroupBtn({ Icon, word, name, open, on, onOpen }: { Icon: typeof Pencil;
  *  A switch that is on is ringed and ticked, never colour alone. */
 function Opt({ Icon, icon, word, tip, on, off, here, onClick }: { Icon?: typeof Pencil; icon?: React.ReactNode; word: string; tip: string; on?: boolean; off?: boolean; here?: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-pressed={on} aria-current={here || undefined} disabled={off} aria-label={tip} title={tip} onClick={onClick}>
+    <button type="button" aria-pressed={on} aria-current={here || undefined} disabled={off} aria-label={tip.split(':')[0]} title={tip} onClick={onClick}>
       {icon ?? (Icon && <Icon size={22} aria-hidden />)}<span>{word}</span>{on && <Check className="dir-part-reader-on" size={14} aria-hidden />}
     </button>
   );
@@ -1630,9 +1630,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </Suspense>
       )}
       {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch to zoom.{WRITES && marks ? ' Write with your Pencil, or tap Mark.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the bottom.</p>}
-      {/* A tap on the page while a panel is open shuts the panel, and does nothing else. A Pencil still writes (and shuts
-          it), and a tap while the pages turn by themselves still stops them. */}
-      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (e.pointerType !== 'pen' && !auto) e.stopPropagation(); } }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+      {/* A tap on the page while a panel is open shuts the panel, and does nothing else. While marking a Pencil still
+          writes (and shuts Color), and a tap while the pages turn by themselves still stops them. */}
+      <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) e.stopPropagation(); } }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area">
           {failed ? (
             <div className="dir-part-reader-failed">
