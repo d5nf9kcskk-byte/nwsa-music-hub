@@ -701,23 +701,26 @@ check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\)
 check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /<MenuRow name="Two pages"[^\n]*on=\{view\.two\} onClick=\{\(\) => savePrefs\(onPart, \{ two: !view\.two \}\)\} \/>/.test(reader)
   && /const g = on \?\? regionAt\(shown\.current, fx, fy\);/.test(reader) && /ctx\.translate\(x0, 0\);\s*ctx\.scale\(w \/ g\.size\.width, c\.height \/ g\.size\.height\);/.test(reader),
   'score view is the player\'s switch for the part, only on a wide area; a pointer marks the page it is on, and each page\'s marks are drawn in its own columns');
-// Marks (#reader-markings): the Pencil writes and a finger turns; with no
-// Pencil a finger writes in draw mode; the hand holding the Pencil is ignored.
-check(/if \(WRITES && marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && !\(e\.pointerType === 'touch' && !e\.isPrimary\)\) \{/.test(reader)
+// Marks (#reader-markings, #pen-finger): who writes is pointerRole (markings.selfcheck.ts pins Grant's four rules).
+// The reader asks it with the pointer's kind, a second touch, the Pencil seen this reading, and Mark; the hand holding the Pencil is ignored.
+check(/pointerRole\(e\.pointerType, touch && !e\.isPrimary \? 2 : 1, pencil \|\| pen, draw && !concert,/.test(reader)
+  && /const writes = !!\(WRITES && marks && ready\) && role === 'ink';/.test(reader)
   && !/if \(pen && !draw[^\n]*setDraw\(true\);/.test(reader)
-  && /if \(e\.pointerType === 'touch' && \(\(was\?\.kind === 'ink' && !was\.touch\) \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader),
-  'an Apple Pencil always writes, and opens nothing; a finger writes only in draw mode on a device with no Pencil; a palm beside the Pencil does nothing');
+  && /if \(role === 'none' \|\| \(touch && e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader),
+  'an Apple Pencil always writes, and opens nothing; a finger writes in draw mode until a Pencil has been on the page; a palm beside the Pencil does nothing');
 // A clean tap (the research's challenge round): where a Pencil is used, a
 // finger turns or zooms only if it was short, nearly still, and no Pencil
-// was down just before. Decided on the lift. Starting values, for the iPad test.
-check(/const TAP_MS = 250;/.test(reader) && /const PALM_MS = 500;/.test(reader) && /const MOVED_PX = 10;/.test(reader)
-  && /const held = e\.timeStamp - g\.t;\s*const hand = pencil && e\.pointerType === 'touch';\s*if \(hand && \(e\.timeStamp - lastPen\.current < PALM_MS \|\| held > SWIPE_MS\)\) return;/.test(reader)
-  && /if \(hand \? g\.moved \|\| held > TAP_MS : g\.moved && !concert\) return;/.test(reader),
+// was down just before. Decided on the lift (handTurns). Starting values, for the iPad test.
+check(/const MOVED_PX = 10;/.test(reader) && /export const TAP_MS = 250;/.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8'))
+  && /export const PALM_MS = 500;/.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8'))
+  && /const held = e\.timeStamp - g\.t;\s*const hand = pencil && e\.pointerType === 'touch' \? handTurns\(e\.timeStamp - lastPen\.current, held, g\.moved\) : undefined;\s*if \(hand === null\) return;/.test(reader)
+  && /if \(hand \? hand !== 'tap' : g\.moved && !concert\) return;/.test(reader),
   'where a Pencil is used a finger turns the page only on a clean tap (short, nearly still, no Pencil just before), decided when it lifts');
 check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
   'every sample between events is drawn where the browser gives them, and the event itself where it does not');
-check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader) && /if \(was\?\.kind === 'ink'\) \{ clearLive\(\); dropLift\(was\); if \(was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\); \}/.test(reader)
-  && /if \(was\?\.kind === 'ink' && was\.erased\.length\) remember\(unerase\(was\.on\.ref, was\.erased\)\);\s*dropLift\(was\);\s*if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
+check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader)
+  && /const letGo = \(g: Ink\) => \{\s*clearLive\(\);\s*dropLift\(g\);\s*if \(g\.erased\.length\) remember\(unerase\(g\.on\.ref, g\.erased\)\);\s*gesture\.current = null;\s*\};/.test(reader)
+  && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) letGo\(was\);\s*if \(writes\) \{[\s\S]{0,80}if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
   && /gesture\.current = null;[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
   'a stroke is kept when the pointer lifts; a finger the system takes back, or joined by a second finger, draws nothing');
 check(/x: \(g\.ox \?\? 0\) \+ Math\.min\(Math\.max\(\(fx - x0\) \/ cw, 0\), 1\) \* g\.size\.width, y: \(g\.oy \?\? 0\) \+ Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
@@ -820,7 +823,7 @@ check(/if \(e\.repeat \|\| \(by === lastPedal\.current\.by && e\.timeStamp - las
   && /\['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'\]\.includes\(e\.key\) \? 1 : \['ArrowLeft', 'ArrowUp', 'PageUp'\]\.includes\(e\.key\) \? -1 : 0;/.test(reader),
   'in concert mode one pedal press is one page: a repeat and a second press the same way inside 150 ms do nothing, and the other way is never held back');
 check(/if \(concert && e\.pointerType === 'touch' && !e\.isPrimary\) return;/.test(reader)
-  && /if \(WRITES && marks && ready && \(pen \|\| \(draw && !pencil && !concert\)\) && /.test(reader)
+  && /pointerRole\(e\.pointerType, [^\n]*, draw && !concert,/.test(reader)
   && /concert \? \(p\.x < w \* BACK_ZONE \? -1 : 1\)/.test(reader) && /\{doc && !zoomed && !draw && !concert && <>/.test(reader)
   && /: g\.moved && !concert\) return;/.test(reader),
   'in concert mode the Pencil still writes, no finger writes or pinches, and a tap anywhere turns: a wide strip on the left goes back, the rest goes on');

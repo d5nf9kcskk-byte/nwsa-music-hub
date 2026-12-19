@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import {
   GLYPHS, GLYPH_NAME, HILITE, INK, MAX_DOC_BYTES, SIZES, swatchOf, widthOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
-  partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, type Stroke, type StrokePatch,
+  partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
 
 let failures = 0;
@@ -315,6 +315,33 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(SIZES.every(z => (['pen', 'hi', 'wo'] as const).every(t => isStroke(makeStroke(t, 'k', [1, 1, 9, 9], 1, z)) && makeStroke(t, 'k', [1, 1, 9, 9], 1, z).w === widthOf(t, z))),
     'a stroke at every size is a stroke the reader reads, at that width');
   check(makeStroke('pen', 'k', [1, 1, 9, 9], 1).w === WIDTH.pen, 'with no size, a stroke is as it always was');
+}
+
+// ── Pen or finger (#pen-finger, Grant 2026-12-18): a concertmaster tapped Mark and his finger did nothing ──
+{
+  const role = (kind: string, fingers: number, penSeen: boolean, marking: boolean, drawing?: string) => pointerRole(kind, fingers, penSeen, marking, drawing).role;
+  // 1. Both write, with no button but Mark.
+  check(role('pen', 1, false, false) === 'ink' && role('pen', 1, true, true) === 'ink', 'rule 1: a stylus writes at any time, Mark on or off');
+  check(role('touch', 1, false, true) === 'ink' && role('mouse', 1, false, true) === 'ink', 'rule 1: with Mark on, one finger (or the mouse) writes, with no other button');
+  check(role('touch', 1, false, false) === 'move' && role('mouse', 1, true, false) === 'move', 'Mark off (or concert mode): a finger turns and moves, never writes');
+  // 2. A stylus seen: it writes, the hand moves the page, a palm does neither.
+  check(role('touch', 1, true, true) === 'move' && role('touch', 2, true, true) === 'move', 'rule 2: once a stylus is seen, one finger drags or turns and two pinch');
+  check(same(pointerRole('touch', 1, true, true, 'pen'), { role: 'none', drop: false }), 'rule 2: a finger down while the stylus draws is the hand holding it: nothing, and the stroke goes on');
+  check(handTurns(5000, 4000, false) === null && handTurns(5000, 900, true) === null, 'rule 2: a resting palm never turns, still or sliding');
+  check(handTurns(100, 120, false) === null && handTurns(PALM_MS - 1, 120, false) === null, 'rule 2: a touch just after the stylus is the palm, however quick');
+  check(handTurns(5000, 120, false) === 'tap' && handTurns(5000, 400, true) === 'swipe' && handTurns(5000, TAP_MS + 1, false) === 'swipe',
+    'rule 2: a quick still touch may tap the side to turn, a quick swipe may turn, a slower touch only swipes');
+  // 3. No stylus seen: one finger writes; two move, zoom or turn and drop what the first began.
+  check(same(pointerRole('touch', 2, false, true, 'touch'), { role: 'move', drop: true }), 'rule 3: a second finger moves the page and drops the first finger\'s stroke');
+  check(role('touch', 2, false, true) === 'move' && role('touch', 3, false, true) === 'move', 'rule 3: more than one finger never writes');
+  // 4. The stylus lands: it writes, a finger's stroke under the hand is dropped, and from then on rule 2.
+  check(same(pointerRole('pen', 1, false, true, 'touch'), { role: 'ink', drop: true }), 'rule 4: the stylus landing drops the stroke a palm started and writes');
+  check(!pointerRole('pen', 1, true, true, 'pen').drop && !pointerRole('touch', 1, false, true).drop, 'nothing is dropped unless a finger was drawing');
+  // ...for that reading only: never kept on the device (a stored flag is what stopped the finger before), and no finger button.
+  const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
+  check(/const \[pencil, setPencil\] = useState\(false\);/.test(reader) && !/hub\.partReader\.pencil|PENCIL_KEY/.test(reader), 'rule 4: a stylus seen is kept for the reading only, never on the device');
+  check(!/Write with a finger|<Hand /.test(reader), 'no button to make a finger write');
+  check(/pointerRole\(e\.pointerType, /.test(reader) && /handTurns\(e\.timeStamp - lastPen\.current, held, g\.moved\)/.test(reader), 'the reader asks pointerRole and handTurns, not a copy of them');
 }
 
 console.log(failures ? `markings selfcheck: ${failures} failed` : 'markings selfcheck: ok');

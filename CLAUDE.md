@@ -1679,14 +1679,21 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   (one row in the FOOTER: pen, highlighter, eraser, redo, three colours,
   page arrows the Pencil can tap) stays until Done; the tool in hand and
   Undo are always in the header. An Apple Pencil always writes and opens
-  nothing. Where a Pencil is used (`hub.partReader.pencil`) a finger turns
-  only on a CLEAN TAP, decided on the lift (`TAP_MS`, `MOVED_PX`, `PALM_MS`,
-  `SWIPE_MS`: a web page gets no palm rejection; the values are for the
-  iPad test). A finger writes only in the explicit finger mode (`fingerMode`:
-  a framed page and a large Done; Done, a pedal press, a page arrow or
-  closing ends it), on a device with no Pencil or with "Write with a
-  finger" on; a
-  second finger then drops the stroke and moves the page. STAMPS
+  nothing. **Pen or finger is `pointerRole()` in `member/markings.ts`**
+  (#pen-finger, Grant 2026-12-18; a player's finger did nothing on Mark
+  because a stored Pencil flag said this device used one): with Mark on,
+  one finger writes until a stylus has been on the page in THIS reading;
+  from then on the stylus writes and the hand moves the page (one finger
+  drags, swipes or taps to turn, two pinch). Two fingers always move, zoom
+  or turn (a two-finger sideways swipe), and a finger's stroke is dropped
+  when a second finger or the stylus lands. The stylus flag lives while the
+  part is open and is NEVER stored on the device; there is no "Write with a
+  finger" button. Do not bring either back. Once a stylus is seen a finger
+  turns only on a CLEAN TAP, decided on the lift (`handTurns`, `TAP_MS`,
+  `MOVED_PX`, `PALM_MS`, `SWIPE_MS`: a web page gets no palm rejection; the
+  values are for the iPad test). Finger writing is the framed mode
+  (`fingerMode`: a framed page and a large Done; Done, a pedal press, a
+  page arrow or closing ends it). Pinned in `markings.selfcheck.ts`. STAMPS
   (#reader-stamps: eleven fixed ones, `GLYPHS`) are entries in the same
   `strokes` map (`tool: 'st'`, `g`, ONE point): never a second collection or
   field, never rename a glyph id (it is stored), and a move writes only
