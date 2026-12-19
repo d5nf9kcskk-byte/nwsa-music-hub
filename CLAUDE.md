@@ -2049,7 +2049,14 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `firebase.reader.json`, which deploys only to `$READER_PROJECT`): every
   permission starts with `me(owner)` (that account, a proven address) or is
   false; proven by `scripts/reader-rules.emulator-check.mjs` in rules-checks,
-  pinned as text by `src/reader/readerRules.selfcheck.ts`. Its
+  pinned as text by `src/reader/readerRules.selfcheck.ts`. Its functions
+  are its own entry, `functions/src/readerIndex.ts` (`build-org.mjs` picks it
+  for `features.standalone`): `memberLibrary` with the reader's limits
+  (`readerLibrary.ts`) and two blocking functions that refuse every sign-in
+  but Google and an email link (`readerAuth.ts`: email links need
+  Email/Password on, which would let anyone pre-make a password account for
+  someone's address). Never add an orchestra's function to that entry, and
+  never deploy it but with `firebase.reader.json`. Its
   address, support email and Firebase project are placeholders until Grant
   provisions them. Pinned in `src/reader/readerBuild.selfcheck.ts` and, on the
   built site, `scripts/csp.selfcheck.mjs` (the `reader-build` job in

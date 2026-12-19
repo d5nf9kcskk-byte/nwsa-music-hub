@@ -897,6 +897,20 @@ runs:
       run: node --experimental-strip-types src/reader/readerAccount.selfcheck.ts
       shell: bash
 
+    # The standalone reader's clock sweep: the reader's own key and project
+    # only, never the school's or AISO's.
+    - name: Check the standalone reader's library sweep
+      run: node scripts/reader-library-sweep.mjs --selfcheck
+      shell: bash
+
+    # The standalone reader's server: only Google and an email link make or
+    # open an account, a caller is a proven account and its library its own
+    # id, the room and limits, and its deploy builds only the reader's own
+    # functions into the reader's own project.
+    - name: Check the standalone reader's server
+      run: node --experimental-strip-types functions/src/readerLibrary.selfcheck.ts
+      shell: bash
+
     # The standalone reader's own access rules, read as text: every permission
     # is the owner's with a proven address, nothing else is matched, and the
     # sizes are the reader's numbers (the emulator proof is in rules-checks.yml).

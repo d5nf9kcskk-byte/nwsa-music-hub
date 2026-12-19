@@ -11,5 +11,15 @@
     "predeploy": [
       "test -n \"$READER_PROJECT\" && test \"$GCLOUD_PROJECT\" = \"$READER_PROJECT\""
     ]
+  },
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs22",
+    "predeploy": [
+      "test -n \"$READER_PROJECT\" && test \"$GCLOUD_PROJECT\" = \"$READER_PROJECT\"",
+      "npm --prefix \"$RESOURCE_DIR\" ci",
+      "node --experimental-strip-types \"$RESOURCE_DIR/src/readerLibrary.selfcheck.ts\"",
+      "node \"$RESOURCE_DIR/build-org.mjs\" reader"
+    ]
   }
 }
