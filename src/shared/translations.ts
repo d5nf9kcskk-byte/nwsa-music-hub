@@ -178,6 +178,10 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'a2hs.iphone':      { en: 'iPhone or iPad: in Safari tap Share, then Add to Home Screen.', es: 'iPhone o iPad: en Safari toca Compartir y luego Agregar a inicio.' },
   'a2hs.android':     { en: 'Android: in Chrome tap the ⋮ menu, then Install app (or Add to Home screen).', es: 'Android: en Chrome toca el menú ⋮ y luego Instalar app (o Agregar a la pantalla principal).' },
   'a2hs.then':        { en: 'Then open the Hub from its new icon.', es: 'Después abre el Hub desde su nuevo ícono.' },
+  // ── Share this page (#share) ──────────────────────────────────────────────
+  'share.label':      { en: 'Share',                           es: 'Compartir' },
+  'share.copied':     { en: 'Link copied',                     es: 'Enlace copiado' },
+  'share.copyThis':   { en: 'Copy this link',                  es: 'Copia este enlace' },
   // ── Send to my other phone (Hub 2.0 item 9) ──────────────────────────────
   'xfer.open':        { en: 'Send to my other phone',          es: 'Enviar a mi otro teléfono' },
   'xfer.help':        { en: 'Open this link on your other phone, or send it to another parent. It asks before it saves anything there.', es: 'Abre este enlace en tu otro teléfono o mándaselo al otro padre o madre. Antes de guardar algo, te pregunta.' },

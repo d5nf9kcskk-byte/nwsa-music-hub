@@ -36,6 +36,44 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Writing on parts inside a concert book (#book-marks). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-book-marks',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Write on your music in the part book',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'In a concert\'s part book, tap Mark (or write with an Apple Pencil) on any part. While you write, the top line names the part.',
+      'A mark made in the book is on that part when you open it by itself, and the other way round.',
+    ],
+  }] : []),
+  // Every called player can read the full score, view only (#study-scores). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-study-scores',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Read the full score, and see it beside your part',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'My parts: each piece on a concert you are called to now has its full score, to read in the Hub until that concert is over. It cannot be saved, printed or shared.',
+      'Score + your part opens the score and your part side by side, each turning pages on its own.',
+    ],
+  }] : []),
+  // Share any page (#share). Both builds.
+  {
+    id: '2026-12-19-share-page',
+    date: '2026-12-19',
+    title: 'Share any page',
+    audience: 'both',
+    expires: '2027-01-18',
+    personnel: __ORG_PERSONNEL__ ? true : undefined,
+    bullets: [
+      'Tap Share at the top of any page to send its link, even from the Home Screen app.',
+    ],
+  },
   // Hold still to snap a drawn shape (#reader-snap). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-snap',

@@ -267,6 +267,14 @@ export interface OrgConfig {
    * in this org's own build.
    */
   buildOnlyAssets?: string[];
+  /**
+   * Personnel orgs: pictures under the player's phone steps
+   * (member/InstallCoach.tsx), a step id to a file under public/. List each
+   * file in `buildOnlyAssets` too, so no other org ships it; `*-phone-step-*`
+   * files stay out of the precache (vite.config.ts). A step with no picture
+   * shows its words alone. Absent = no pictures.
+   */
+  phonePictures?: Record<string, string>;
   /** PWA/browser theme color (index.html meta + manifest). */
   themeColor: string;
   /**

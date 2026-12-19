@@ -6,9 +6,9 @@ import '../personnel/personnel.css';
 import './memberScale.css';
 import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
-import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactNode, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X } from 'lucide-react';
+import { LogOut, BookOpen, Columns2, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -19,6 +19,7 @@ import { useMyRequests } from '../hooks/useMemberRequests';
 import { ClampedText } from '../../shared/ClampedText';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { fmtMonthDay } from '../../shared/dates';
+import { ShareButton } from '../../shared/ShareButton';
 import { announcementDownloads, announcementPictures } from '../../shared/announcementMedia';
 import { formPath } from '../../shared/formLink';
 import { FIXTURES_ON } from '../hooks/fixtures';
@@ -113,6 +114,12 @@ declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 /** The reader add-on is in this build (#reader-addon): on or read-only. Off, a part is handed over as a file (PartFile) and no marks code ships. */
 const READS = __ORG_READER__ !== 'off';
 const PartReader = lazy(() => (READS ? import('./PartReader') : import('./PartFile')).catch(() => ({ default: ReaderUnavailable })));
+/** Score and part side by side (#study-scores): its code loads when it opens. The reader's: no reader, no such view. */
+const StudyView = lazy(async () => {
+  try { if (!READS) throw new Error('no reader'); return await import('./StudyView'); } catch {
+    return { default: ReaderUnavailable as unknown as (typeof import('./StudyView'))['default'] };
+  }
+});
 /** My library (#reader-library): its code loads when the page shows it, never with the page. A failed load shows nothing. It is the reader's: no reader, no library. */
 const Library = lazy(() => (READS ? import('./Library') : Promise.reject(new Error('no reader'))).catch(() => ({ default: () => null })));
 
@@ -123,7 +130,7 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
 /** `opener`: the part's button, which takes focus back when the reader closes.
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
-type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks; place: OpenWhat; startPage?: number };
+type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks; place: OpenWhat; startPage?: number; viewOnly?: true };
 /** Where a part was opened from: the Next call card, or My parts. */
 type Where = 'top' | 'list';
 /** Back where the player was (#reader-resume): the page, and whose marks were on it (the page may not know yet). */
@@ -239,6 +246,13 @@ const shortDay = (d: string) => formatDate(d, { weekday: 'short', month: 'short'
 
 /** "Cancelled" or "Changed" in words (never colour alone), the office's note,
  *  and what a moved call used to be. The tags are the staff Today screen's. */
+// Under the button that opens them all, one piece at a time is the extra: folded (#player-groups).
+function OnePieceFold({ count, folded, children }: { count: number; folded: boolean; children: ReactNode }) {
+  return folded && count > 1
+    ? <details className="dir-member-one-piece"><summary>One piece at a time ({count})</summary>{children}</details>
+    : <>{children}</>;
+}
+
 function CallMarks({ e }: { e: CalendarEvent }) {
   const off = isCancelled(e);
   if (!off && !isChanged(e)) return null;
@@ -303,6 +317,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // Shown where the player tapped: the Next call card ('top') or My parts.
   const [partError, setPartError] = useState<{ text: string; at: Where } | null>(null);
   const [reading, setReading] = useState<Reading | null>(null);
+  // Score and part side by side (#study-scores): the score is never kept; the part is kept as any part is.
+  const [studying, setStudying] = useState<{ title: string; score: { bytes: Uint8Array; label: string }; part: { bytes: Uint8Array; label: string }; opener?: HTMLElement } | null>(null);
   const uid = preview ? '' : user.uid || (FIXTURES_ON ? 'fixtures' : '');
   const [saved, setSaved] = useState<StoredPart[]>([]);
   // Only parts whose stored bytes still hash to their sha256: every tick on this page stands on that check.
@@ -353,10 +369,15 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     // `chair`: on a file printed for several chairs, the one I play ("Horn 3").
     const changes = (view?.partChanges ?? []).filter(c => c.pieceId === p.id);
     // `bowing`: a book to mark, not to play: a string book the concertmaster bows (#concertmaster), or another book of the section a principal leads (#reader-layers).
-    return pieceParts(view, p, on)
+    // A score to study (#study-scores) is not a part of mine: it has its own list (studyScores), never a book or a kept copy.
+    return pieceParts(view, p, on).filter(x => !x.study)
       .map(({ part, seat, assigned, bowing }) => ({ ...part, assigned: !!assigned, bowing: !!bowing, also: own(seat) ? '' : seat?.section ?? '', chair: chairOnFile(part.label, seat, changes) }))
       .sort((a, b) => (a.also ? 1 : 0) - (b.also ? 1 : 0) || a.also.localeCompare(b.also));
   }, [view]);
+  // Scores to study (#study-scores): the same pieceParts answer the guard asks,
+  // shown only in the in-app reader, so only where this build has it (READS).
+  const studyScores = useCallback((p: RepertoirePiece, on: CalendarEvent[]) =>
+    (READS ? pieceParts(view, p, on).filter(x => x.study).map(x => x.part) : []), [view]);
   // In concert order: the coming calls' programs, in date order, then any
   // piece on no program. Every piece on those programs has a row, parts or
   // not (pieceState says why there are none); a tacet placeholder is not
@@ -365,10 +386,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     const rank = new Map<string, number>();
     for (const c of calls) for (const p of concertPieces(pieces, c)) if (!rank.has(p.id)) rank.set(p.id, rank.size);
     return pieces
-      .map(p => ({ piece: p, parts: partsOn(p, calls) }))
-      .filter(x => x.parts.length || (rank.has(x.piece.id) && !x.piece.tacet))
+      .map(p => ({ piece: p, parts: partsOn(p, calls), scores: studyScores(p, calls) }))
+      .filter(x => x.parts.length || x.scores.length || (rank.has(x.piece.id) && !x.piece.tacet))
       .sort((a, b) => (rank.get(a.piece.id) ?? rank.size) - (rank.get(b.piece.id) ?? rank.size));
-  }, [calls, pieces, partsOn]);
+  }, [calls, pieces, partsOn, studyScores]);
 
   // The section I lead on this concert, if any (#section-principal).
   const leadOn = (eventId: string) => view?.chairs?.some(c => c.eventId === eventId && c.principal)
@@ -542,6 +563,57 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
           show(gen, { bytes: kept.bytes, title, fileName, note, opener, marks: marksOn(kept.sha256), place, startPage });
         } else setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
       }
+    } finally {
+      setOpening('');
+      setProgress(undefined);
+    }
+  }
+
+  /** A score to study (#study-scores): asked of the Hub at every open and
+   *  shown view only. Never kept on this device (no putPart), never noted for
+   *  a resume, never handed over, so it ends with the player's call. */
+  async function openScore(part: { path: string; label: string }, pieceTitle: string, at: Where, opener?: HTMLElement) {
+    const gen = ++openGen.current;
+    if (blockedParts.has(part.path)) { setPartError({ text: HIRE_BLOCKED, at }); return; }
+    setPartError(null);
+    setOpening(part.path);
+    if (!preview) recordActivity('part.open', `${pieceTitle}: ${part.label} (view only) · ${thisDevice()}`);
+    try {
+      const bytes = await download(part.path, part.label, pieceTitle);
+      show(gen, { bytes, title: `${part.label}, ${pieceTitle}`, fileName: partFileName(pieceTitle, part.label), opener, place: { kind: 'part', path: part.path, label: part.label, pieceTitle }, viewOnly: true });
+    } catch (err) {
+      setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
+    } finally {
+      setOpening('');
+      setProgress(undefined);
+    }
+  }
+
+  /** The score (view only, asked of the Hub every time) beside the player's own part (their kept copy, or fetched and
+   *  kept as openPart does). Not noted for a resume: the score is not on this device to reopen. */
+  async function openSideBySide(score: { path: string; label: string }, part: { path: string; label: string; sha256?: string }, pieceTitle: string, at: Where, opener?: HTMLElement) {
+    const gen = ++openGen.current;
+    if (blockedParts.has(score.path) || blockedParts.has(part.path)) { setPartError({ text: HIRE_BLOCKED, at }); return; }
+    setPartError(null);
+    setOpening(`study:${score.path}`);
+    if (!preview) recordActivity('part.open', `${pieceTitle}: ${score.label} beside ${part.label} (view only) · ${thisDevice()}`);
+    try {
+      const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
+      let partBytes = kept && !keptBlocked(kept) && !isUpdated(kept, part.sha256) ? kept.bytes : undefined;
+      if (!partBytes) {
+        try {
+          partBytes = await download(part.path, part.label, pieceTitle, !!kept);
+          if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes: partBytes, rights: rightsByPath.get(part.path) }).catch(() => {});
+          refreshSaved();
+        } catch (err) {
+          if (err instanceof PartRefused || !kept || keptBlocked(kept)) throw err;
+          partBytes = kept.bytes;
+        }
+      }
+      const scoreBytes = await download(score.path, score.label, pieceTitle);
+      if (gen === openGen.current) setStudying({ title: pieceTitle, score: { bytes: scoreBytes, label: score.label }, part: { bytes: partBytes, label: part.label }, opener });
+    } catch (err) {
+      setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
     } finally {
       setOpening('');
       setProgress(undefined);
@@ -829,6 +901,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const [welcome] = useState(() => { try { return !preview && !localStorage.getItem(WELCOMED_KEY); } catch { return false; } });
   useEffect(() => { if (welcome && view) try { localStorage.setItem(WELCOMED_KEY, '1'); } catch { /* private mode */ } }, [welcome, view]);
   const base = import.meta.env.BASE_URL;
+  // Share (#share-player): only a page any player opens. Never a part, contract or pay.
+  const shareUrl = (path: string) => `${window.location.origin}${base.replace(/\/$/, '')}${path}`;
   // Each part's Saved / Updated / Assigned chips, wherever its button is.
   const partChips = (part: { path: string; label: string; sha256?: string; assigned: boolean; bowing: boolean }, usual: boolean) => {
     const kept = keptByPath.get(part.path);
@@ -1108,8 +1182,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     })()}
                     {!stage && openNext && concertDownload(openNext.call, openNext.parts, false)}
                     {storing && !fetching && <p role="status" style={muted}>Storing your parts on this device: {storing.done} of {storing.total}. Keep the Hub open.</p>}
-                    {tonightParts.length > 0 && (() => {
-                      const list = (
+                    {tonightParts.length > 0 && (
+                      <OnePieceFold count={tonightParts.reduce((n, x) => n + x.parts.length, 0)} folded={!!(stageBook || openNext)}>
                         <div className="dir-member-tonight-parts" aria-label="Your parts for today">
                           {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
                             <button key={part.path} className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'top', e.currentTarget); }} disabled={opening === part.path}>
@@ -1119,13 +1193,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                             </button>
                           )))}
                         </div>
-                      );
-                      // Under the button that opens them all, one piece at a time is the extra: folded (#player-groups).
-                      const count = tonightParts.reduce((n, x) => n + x.parts.length, 0);
-                      return (stageBook || openNext) && count > 1
-                        ? <details className="dir-member-one-piece"><summary>One piece at a time ({count})</summary>{list}</details>
-                        : list;
-                    })()}
+                      </OnePieceFold>
+                    )}
                     {errorLine('top')}
                     <div className="dir-member-hero-extra">
                       <p className="dir-member-hero-timeoff">{timeOffBit(next)}</p>
@@ -1137,7 +1206,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         </p>
                       )}
                       {/* The call's own page, in the app (#next-details). */}
-                      {!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link></p>}
+                      {!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${next.id}`)} title={next.title || 'Call'} /></p>}
                       {/* With nothing after it, the calendar link stays on this card (Coming up holds it otherwise). */}
                       {!preview && after.length === 0 && <p className="dir-member-more"><a href={`${base}calendar`}>Full calendar</a></p>}
                     </div>
@@ -1183,7 +1252,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
               {!partsReady ? null : myParts.length === 0 && savedOnly.length === 0 ? (
                 <p style={muted}>No parts are up for your chair yet. The office posts them here when they are ready.</p>
               ) : (
-                myParts.map(({ piece, parts }) => {
+                myParts.map(({ piece, parts, scores }) => {
                   // A part change on this piece: the player's other part is the usual one.
                   const changed = parts.some(x => x.assigned);
                   // Books they only bow are not a part of theirs (#concertmaster): the Program chip's answer.
@@ -1193,6 +1262,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       <div>
                         <div className="dir-member-row-title">{piece.title}</div>
                         <div style={muted}>{piece.composer}</div>
+                        {!preview && <ShareButton url={shareUrl(`/piece/${piece.id}`)} title={piece.title} />}
                         {state === 'unposted' && <p className="dir-member-piece-state">{PIECE_WORDS.unposted}</p>}
                         {state === 'notYours' && (
                           <p className="dir-member-piece-state">
@@ -1200,7 +1270,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                           </p>
                         )}
                       </div>
-                      {parts.length > 0 && <div className="dir-member-parts">
+                      {(parts.length > 0 || scores.length > 0) && <div className="dir-member-parts">
                         {parts.map((part, i) => (
                           <Fragment key={part.path}>
                             {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 'var(--m-13)' }}>Also on {part.also}</div>}
@@ -1211,6 +1281,24 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                             </button>
                           </Fragment>
                         ))}
+                        {/* The score, to read here only (#study-scores): never saved, printed or shared. */}
+                        {scores.map(score => (
+                          <button key={score.path} className="dir-tool-btn" onClick={e => { void openScore(score, piece.title, 'list', e.currentTarget); }} disabled={opening === score.path}>
+                            <BookOpen size={16} aria-hidden /> {opening === score.path ? openingLabel(progress) : score.label}
+                            <span className="dir-member-chair">View only</span>
+                          </button>
+                        ))}
+                        {/* The score beside the part they play (their first, own chair before a doubled one). */}
+                        {scores[0] && playing(parts)[0] && (() => {
+                          const mine = playing(parts)[0];
+                          const busy = opening === `study:${scores[0].path}`;
+                          return (
+                            <button className="dir-tool-btn" onClick={e => { void openSideBySide(scores[0], mine, piece.title, 'list', e.currentTarget); }} disabled={busy}>
+                              <Columns2 size={16} aria-hidden /> {busy ? openingLabel(progress) : `Score + ${mine.label}`}
+                              <span className="dir-member-chair">Side by side</span>
+                            </button>
+                          );
+                        })()}
                       </div>}
                       {/* The piece's notes for players (bowings, cuts): world-readable, as on /repertoire.
                           The row's full width, under the title and parts, so a long note never pushes the parts off the title's line. */}
@@ -1274,13 +1362,14 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 <h3 id="m-program"><ListMusic size={16} aria-hidden /> Program</h3>
                 {programs.map(({ concert, list }) => (
                   <div key={concert.id} style={{ marginBottom: 8 }}>
-                    <div className="dir-member-sub">{concert.title || 'Concert'} · {shortDay(concert.date)}</div>
+                    <div className="dir-member-sub">{concert.title || 'Concert'} · {shortDay(concert.date)}{!preview && <> <ShareButton url={shareUrl(`/event/${concert.id}`)} title={concert.title || 'Concert'} /></>}</div>
                     {leadOn(concert.id) && <div className="dir-member-row-title">You are principal, {leadOn(concert.id)}</div>}
                     {list.map(p => (
                       <div key={p.id} className="dir-member-row">
                         <div>
                           <div className="dir-member-row-title">{p.title}</div>
                           {p.composer && <div style={muted}>{p.composer}</div>}
+                          {!preview && <ShareButton url={shareUrl(`/piece/${p.id}`)} title={p.title} />}
                         </div>
                         <span style={quietChip}>{PROGRAM_CHIP[pieceState(p, playing(partsOn(p, [concert])).length)]}</span>
                       </div>
@@ -1318,6 +1407,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                           {a.priority === 'urgent' ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Urgent</span>
                             : a.priority === 'important' ? <span style={quietChip}>Important</span> : null}
                         </div>
+                        {!preview && <ShareButton url={shareUrl(`/announcements#ann-${a.id}`)} title={a.title} />}
                         {a.body && <ClampedText className="dir-member-post-body"><NotesText text={a.body} /></ClampedText>}
                         {(a.links?.length || files.length) ? (
                           <div className="dir-member-post-links">
@@ -1486,10 +1576,16 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
           </main>
         </div>
       </div>
+      {studying && (
+        <Suspense fallback={null}>
+          <StudyView title={studying.title} score={studying.score} part={studying.part} opener={studying.opener} onClose={() => setStudying(null)} />
+        </Suspense>
+      )}
       {reading && (
         <Suspense fallback={null}>
           <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks}
-            startPage={reading.startPage} onTurned={page => { if (uid) rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page }); }}
+            {...(reading.viewOnly ? { viewOnly: true } : {})}
+            startPage={reading.startPage} onTurned={page => { if (uid && !reading.viewOnly) rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page }); }}
             onClose={() => { if (uid) forgetOpen(); setReading(null); }} />
         </Suspense>
       )}

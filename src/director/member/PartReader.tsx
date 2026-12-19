@@ -267,6 +267,10 @@ const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 /** "Tap the right side to turn", the first time on a device. */
 const HINT_KEY = 'hub.partReader.hinted';
 const firstOpen = () => { try { return !localStorage.getItem(HINT_KEY); } catch { return false; } };
+/** "You can write on this", with Mark drawn in the accent, until the player has written once or tapped Got it (#book-marks):
+ *  the one-time hint above is gone after the first part, and a player who never noticed Mark never learned a book takes marks. */
+const MARK_TIP_KEY = 'hub.partReader.markTip';
+const markTipDue = () => { try { return !localStorage.getItem(MARK_TIP_KEY); } catch { return false; } };
 /** Half-page turns are on. */
 const HALF_KEY = 'hub.partReader.half';
 /** Each tool's own colour, width and opacity, as last picked on this device (#reader-palette): picking a colour for the
@@ -413,6 +417,8 @@ const SEND_REFUSED = 'Not sent. The Hub does not have you down to mark this part
 /** Read out when a page turn takes the pen off a shared layer (a book: the next part is not theirs to mark for everyone). The line under the two choices says it on screen. */
 const OWN_AGAIN = 'The pen is back on your own copy. Only you see what you write on this part.';
 const NOT_YOURS = 'You cannot write for everyone on this part. The pen writes on your own copy: only you see these marks.';
+/** A TACET page of a concert book is no part's page, so it takes no marks (#book-marks): said, never a pen that silently does nothing. */
+const TACET_NOTE = 'Tacet page: you do not play this piece, so there is nothing here to write on.';
 const sentAt = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const NOT_SAVING = 'Your marks are not saving. Check that you are still signed in, then close the part and open it again.';
 const NOT_LOADED = 'Your marks did not load. Close the part and open it again.';
@@ -496,7 +502,7 @@ const keptPace = () => { try { return clampPace(JSON.parse(localStorage.getItem(
 /** One frame of automatic turning counts for no more than this: a page left in the background does not turn the moment it is back. */
 const AUTO_FRAME_MS = 100;
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, startPage = 1, onTurned, onClose }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks, startPage = 1, onTurned, onClose, viewOnly = false }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -513,6 +519,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   startPage?: number;
   onTurned?: (page: number) => void;
   onClose: () => void;
+  /** A score to study (#study-scores): to read here and nothing else. No File group (Save, Print, Share), Cmd/Ctrl+P does
+   *  nothing, the browser's own print prints a blank page (member.css), and a long press or right click offers no save. */
+  viewOnly?: boolean;
 }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(startPage);
@@ -526,8 +535,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const zoomed = zoom > 1;
   const [hint] = useState(firstOpen);
   useEffect(() => { if (hint) try { localStorage.setItem(HINT_KEY, '1'); } catch { /* private mode */ } }, [hint]);
+  const [markTip, setMarkTip] = useState(markTipDue);
+  /** The player has found the pen (they wrote, or opened the tools) or said Got it: the tip goes, on this device. */
+  const tipDone = () => { if (!markTip) return; setMarkTip(false); try { localStorage.setItem(MARK_TIP_KEY, '1'); } catch { /* private mode: it shows again */ } };
+  /** The reader page a pen or finger tried to write on where there is no part (a TACET page): the note shows on that page only. */
+  const [tacetTry, setTacetTry] = useState(0);
   const [printWord] = useState(() => (sharesInstead() ? 'Share' : 'Print'));
-  const [saves] = useState(canSave);
+  const [saves] = useState(() => !viewOnly && canSave());
   const areaRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -1063,6 +1077,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** More than one part is open (a concert book, a setlist, a score book): what is said names the part. */
   const book = paths.length > 1;
   const partName = (onPart && marks?.parts.find(p => p.path === onPart)?.part) || '';
+  /** The part on the page, as a sentence says it: named in a book, where "this part" could be any of them (#book-marks). */
+  const partSaid = book && partName ? partName : 'this part';
   /** Some part of what is open is this person's to write a shared layer on: the reader says where the pen is on every part of it. */
   const anySeat = paths.some(path => !!seatFor(marks, path));
   const sendWord = seat ? (book ? 'Send this part' : `Send to ${SENT_TO[seat.kind]}`) : '';
@@ -1219,7 +1235,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const n = lists.reduce((a, [, list]) => a + list.length, 0);
     // On a layer's draft the Undo list starts afresh when the pen leaves the layer (aim), so the promise says so.
     const onDraft = penOn(mine.path) !== 'mine';
-    if (!n || !window.confirm(`Clear ${n === 1 ? '1 mark' : `${n} marks`} on ${every ? 'every page of this part' : 'this page'}? Undo brings them back${onDraft ? ' while you are still writing on this layer' : ''}.`)) return;
+    if (!n || !window.confirm(`Clear ${n === 1 ? '1 mark' : `${n} marks`} on ${every ? `every page of ${partSaid}` : 'this page'}? Undo brings them back${onDraft ? ' while you are still writing on this layer' : ''}.`)) return;
     const now = stamp();
     for (const [ref, list] of lists) for (const sp of SPILLS) {
       const patch = Object.fromEntries(list.filter(e => e.spill === sp).map(e => [e.id, { x: now }]));
@@ -1246,6 +1262,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Done marking: back to one's own marks. The Pencil writes with the tools shut, and must not write on a shared layer unseen
     // (`penOn` holds it to one's own marks while they are shut). Opening them starts on one's own marks too, every time.
     aim('mine');
+    if (!draw) tipDone();
     setDraw(!draw);
     setTool('pen');
     setHeld(null);
@@ -1633,7 +1650,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A pointer that writes goes down. False: not on a page that takes marks (off the page, a TACET page). */
   const startInk = (e: ReactPointerEvent): boolean => {
     const p = onPage(e);
-    if (!p?.g.ref) return false;
+    // On a TACET page (a page, but no part's): nothing is written, and the reader says why.
+    if (!p?.g.ref) { if (p) setTacetTry(page); return false; }
+    tipDone();
     // The marks space the pen is on, for the part under it: the player's own, or the draft of the layer they write there.
     // Held by the stroke from here on: a page turned under it changes nothing of where it is kept.
     const on = under({ ...p.g, ref: p.g.ref }), ref = on.ref;
@@ -1883,7 +1902,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       return;
     }
     // Cmd/Ctrl+P prints the part itself, not the screen.
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void hand(printOrShare); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); if (!viewOnly) void hand(printOrShare); return; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && WRITES && marks) { e.preventDefault(); if (e.shiftKey) redoLast(); else undoLast(); return; }
     // The Select tool's keys, on a keyboard (#reader-select): Delete, and Cmd/Ctrl with C, X, V and D. Never in a box to type in.
     if (draw && tool === 'sel' && WRITES && marks && !(e.target instanceof Element && e.target.closest('input, textarea, select'))) {
@@ -2385,7 +2404,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Its box is a class (member.css), not an inline style: opening and
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined}
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
+      onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
       onKeyDown={e => {
         // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
         if (e.key !== 'Escape' || concert || !(changes || toolBox || sheet || tray || selNow)) return;
@@ -2421,7 +2441,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {/* Always here, in one place: the tool in hand (it opens the tools), and Undo; Redo beside it while marking. While a
             finger draws it is the way out, and large. */}
         {!concert && WRITES && marks && ready && <>
-          <button className="dir-tool-btn" style={fingerMode ? { ...action, minHeight: 48, padding: '0 20px', fontSize: 'var(--m-16)', background: 'var(--dir-primary)', color: '#fff' } : action}
+          <button className="dir-tool-btn" style={fingerMode ? { ...action, minHeight: 48, padding: '0 20px', fontSize: 'var(--m-16)', background: 'var(--dir-primary)', color: '#fff' } : markTip && !draw ? { ...action, background: 'var(--dir-primary)', color: '#fff' } : action}
             onClick={toggleDraw} aria-pressed={draw} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>
             <ToolIcon size={18} aria-hidden /> <span className={fingerMode ? undefined : 'dir-part-reader-word'}>{draw ? 'Done' : 'Mark'}</span>
           </button>
@@ -2445,13 +2465,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <History size={18} aria-hidden /> <span className="dir-part-reader-word">Changes</span>{news > 0 && <b className="dir-part-reader-count">{news}</b>}
         </button>}
         {/* The file (#reader-groups): Save and Print or Share, with or without the marks, and erased marks to bring back. */}
-        {!concert && <button className="dir-tool-btn" style={action} aria-expanded={sheet === 'file'} onClick={e => openSheet('file', e.currentTarget)}
+        {!concert && !viewOnly && <button className="dir-tool-btn" style={action} aria-expanded={sheet === 'file'} onClick={e => openSheet('file', e.currentTarget)}
           aria-label={`File: ${saves ? 'save, ' : ''}${printWord.toLowerCase()}${WRITES && onPart ? ', erased marks' : ''}`} title={`File: ${saves ? 'Save, ' : ''}${printWord}${WRITES && onPart ? ', erased marks' : ''}`}>
           <FileText size={18} aria-hidden /> <span className="dir-part-reader-word">File</span>
         </button>}
         </div>
       </header>
-      {!concert && sheet === 'file' && (
+      {!concert && !viewOnly && sheet === 'file' && (
         <div className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet" role="group" aria-label="File">
             <h3>Copy</h3>
@@ -2466,7 +2486,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               <div className="dir-part-reader-opts">
                 <Opt Icon={ArchiveRestore} word="Erased" tip="Erased marks: bring back a mark erased on this page" onClick={() => openTool('erased')} />
                 <Opt Icon={Trash2} word="Clear page" tip="Clear page: erase every mark on this page (Undo brings them back)" onClick={() => { closeSheet(); clearMarks(false); }} />
-                <Opt Icon={Trash2} word="Clear part" tip="Clear part: erase every mark on every page of this part (Undo brings them back)" onClick={() => { closeSheet(); clearMarks(true); }} />
+                <Opt Icon={Trash2} word="Clear part" tip={`Clear part: erase every mark on every page of ${partSaid} (Undo brings them back)`} onClick={() => { closeSheet(); clearMarks(true); }} />
                 {marks?.ownerId.startsWith('staff:') && <Opt Icon={Gauge} word="Pen test" on={penTest} tip="Pen test: after each line you draw, say how many pen points a second this device sent" onClick={() => { closeSheet(); setPenStat(null); setPenTest(!penTest); }} />}
               </div>
             </>}
@@ -2484,19 +2504,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       </p>}
       {!concert && older.map(ref => (
         <p key={`${ref.path}|${ref.page}`} className="dir-part-reader-note" role="status">
-          {older.length > 1 ? `Page ${ref.page}: your` : 'Your'} marks here were made on an older copy of this part.{' '}
+          {older.length > 1 ? `Page ${ref.page}: your` : 'Your'} marks here were made on an older copy of {(book && marks?.parts.find(p => p.path === ref.path)?.part) || 'this part'}.{' '}
           {WRITES && <><button type="button" aria-label={`Keep the marks on page ${ref.page}`} onClick={() => keepPage(ref)}>Keep</button>{' '}
             <button type="button" aria-label={`Clear the marks on page ${ref.page}`} onClick={() => clearPage(ref)}>Clear this page</button></>}
         </p>
       ))}
       {/* Whose copy the pen is on (#reader-layers), for as long as the marking tools are open: both choices side by
           side, the chosen one filled and ticked, and one line under them in the layer's colour. In a book it follows the
-          part on the page: a part that is not theirs to mark for everyone has the line and no choice. */}
-      {!concert && draw && onPart && anySeat && (
+          part on the page: a part that is not theirs to mark for everyone has the line and no choice. In a book the line is
+          there for everyone, with no seat too (#book-marks): it names the part the pen is on, since a mark belongs to the
+          part and shows wherever that part opens, and on a TACET page it says there is nothing to write on. */}
+      {!concert && draw && (onPart ? anySeat || book : book) && (
         <div className="dir-part-reader-where" data-on={pen === 'mine' ? undefined : pen}>
           {seat && <WriteOn kind={seat.kind} on={pen} pick={writeOn} />}
           <p role="status">
-            {!seat ? NOT_YOURS : pen === 'mine' ? 'Writing on your own copy. Only you see these marks.' : <>
+            {!onPart ? TACET_NOTE : !seat && anySeat ? NOT_YOURS : pen === 'mine' ? `Writing on your own copy${book ? ` of ${partSaid}` : ''}. Only you see these marks.` : <>
               {/* Two lines on a phone, no more: a third would leave too little room to show the page whole. */}
               <LayerShape kind={pen} /> Writing on everyone’s copy of this part.{' '}
               {unsent > 0 ? `${unsent} ${unsent === 1 ? 'page' : 'pages'} not sent yet: tap “${sendWord}”.` : 'A draft only you see until you send it.'}
@@ -2535,7 +2557,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             auto={{ pace, on: auto, setPace: n => { setPace(n); try { localStorage.setItem(PACE_KEY, String(n)); } catch { /* private mode */ } }, start: startAuto, stop: () => setAuto(false) }} />
         </Suspense>
       )}
-      {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch to zoom.{WRITES && marks ? ' Write with your Pencil, or tap Mark.' : ''}{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the bottom.</p>}
+      {!concert && hint && <p className="dir-part-reader-hint">Tap the right side to turn the page, the left side to go back. Pinch to zoom.{anySeat ? ' To write for everyone with this part, tap Mark, then choose “Everyone with this part” at the top.' : ''} The rest is in the buttons at the bottom.</p>}
+      {/* The pen, said until it has been found (#book-marks): how forScore and Newzik show it, a pencil button in the top bar,
+          here drawn in the accent while this shows. In a book it says the marks are the parts' own. */}
+      {!concert && !draw && WRITES && marks && ready && markTip && (
+        <p className="dir-part-reader-tip" role="note">
+          <PenLine size={16} aria-hidden />
+          <span>{book
+            ? 'You can write on any part here: tap Mark, or use an Apple Pencil. A mark stays on its part wherever you open it.'
+            : 'You can write on this part: tap Mark, or use an Apple Pencil.'}</span>
+          <button type="button" onClick={tipDone}>Got it</button>
+        </p>
+      )}
+      {!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">{TACET_NOTE}</p>}
       {/* A tap on the page while a panel is open shuts the panel, and does nothing else. While marking a Pencil still
           writes (and shuts Color), and a tap while the pages turn by themselves still stops them. */}
       <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) e.stopPropagation(); } }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>

@@ -36,6 +36,18 @@
     "aiso-apple-touch-icon.png",
     "bravura-OFL.txt"
   ],
+  "buildOnlyAssets": [
+    "aiso-phone-step-ios-bookmark-menu.png",
+    "aiso-phone-step-ios-bookmark-add.png",
+    "aiso-phone-step-ios-bookmark-save.png",
+    "aiso-phone-step-ios-bookmark-find.png"
+  ],
+  "phonePictures": {
+    "ios-bookmark-menu": "aiso-phone-step-ios-bookmark-menu.png",
+    "ios-bookmark-add": "aiso-phone-step-ios-bookmark-add.png",
+    "ios-bookmark-save": "aiso-phone-step-ios-bookmark-save.png",
+    "ios-bookmark-find": "aiso-phone-step-ios-bookmark-find.png"
+  },
   "themeColor": "#0B1830",
   "brand": {},
   "brandDark": {},
