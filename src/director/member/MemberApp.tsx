@@ -19,6 +19,7 @@ import { useMyRequests } from '../hooks/useMemberRequests';
 import { ClampedText } from '../../shared/ClampedText';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { fmtMonthDay } from '../../shared/dates';
+import { ShareButton } from '../../shared/ShareButton';
 import { announcementDownloads, announcementPictures } from '../../shared/announcementMedia';
 import { formPath } from '../../shared/formLink';
 import { FIXTURES_ON } from '../hooks/fixtures';
@@ -892,6 +893,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const [welcome] = useState(() => { try { return !preview && !localStorage.getItem(WELCOMED_KEY); } catch { return false; } });
   useEffect(() => { if (welcome && view) try { localStorage.setItem(WELCOMED_KEY, '1'); } catch { /* private mode */ } }, [welcome, view]);
   const base = import.meta.env.BASE_URL;
+  // Share (#share-player): only a page any player opens. Never a part, contract or pay.
+  const shareUrl = (path: string) => `${window.location.origin}${base.replace(/\/$/, '')}${path}`;
   // Each part's Saved / Updated / Assigned chips, wherever its button is.
   const partChips = (part: { path: string; label: string; sha256?: string; assigned: boolean; bowing: boolean }, usual: boolean) => {
     const kept = keptByPath.get(part.path);
@@ -1116,7 +1119,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     {next.notes && <div className="dir-member-hero-notes"><NotesText text={next.notes} /></div>}
                     <p className="dir-member-hero-timeoff">{timeOffBit(next)}</p>
                     {/* The call's own page, in the app (#next-details). */}
-                    {!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link></p>}
+                    {!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${next.id}`)} title={next.title || 'Call'} /></p>}
                     {ORG.dayOfPhone && (
                       <p className="dir-member-hero-call">
                         <Phone size={14} aria-hidden /> Running late or can't make it on the day? Call {ORG.dayOfPhone.name}:{' '}
@@ -1215,6 +1218,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                           {a.priority === 'urgent' ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Urgent</span>
                             : a.priority === 'important' ? <span style={quietChip}>Important</span> : null}
                         </div>
+                        {!preview && <ShareButton url={shareUrl(`/announcements#ann-${a.id}`)} title={a.title} />}
                         {a.body && <ClampedText className="dir-member-post-body"><NotesText text={a.body} /></ClampedText>}
                         {(a.links?.length || files.length) ? (
                           <div className="dir-member-post-links">
@@ -1261,6 +1265,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                       <div>
                         <div className="dir-member-row-title">{piece.title}</div>
                         <div style={muted}>{piece.composer}</div>
+                        {!preview && <ShareButton url={shareUrl(`/piece/${piece.id}`)} title={piece.title} />}
                         {state === 'unposted' && <p className="dir-member-piece-state">{PIECE_WORDS.unposted}</p>}
                         {state === 'notYours' && (
                           <p className="dir-member-piece-state">
@@ -1368,13 +1373,14 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 <h2 id="m-program"><ListMusic size={16} aria-hidden /> Program</h2>
                 {programs.map(({ concert, list }) => (
                   <div key={concert.id} style={{ marginBottom: 8 }}>
-                    <div className="dir-member-sub">{concert.title || 'Concert'} · {shortDay(concert.date)}</div>
+                    <div className="dir-member-sub">{concert.title || 'Concert'} · {shortDay(concert.date)}{!preview && <> <ShareButton url={shareUrl(`/event/${concert.id}`)} title={concert.title || 'Concert'} /></>}</div>
                     {leadOn(concert.id) && <div className="dir-member-row-title">You are principal, {leadOn(concert.id)}</div>}
                     {list.map(p => (
                       <div key={p.id} className="dir-member-row">
                         <div>
                           <div className="dir-member-row-title">{p.title}</div>
                           {p.composer && <div style={muted}>{p.composer}</div>}
+                          {!preview && <ShareButton url={shareUrl(`/piece/${p.id}`)} title={p.title} />}
                         </div>
                         <span style={quietChip}>{PROGRAM_CHIP[pieceState(p, playing(partsOn(p, [concert])).length)]}</span>
                       </div>

@@ -1548,7 +1548,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\.dir-member-nav\[aria-busy="true"\] > \* \{ visibility: hidden; \}/.test(sheet)
     && !/from the first render,\s*\/\/ so the strip does not jump/.test(app),
     'the menu strip keeps its height with its entries hidden until memberHome answers or fails, and memberHome with nowhere to ask fails rather than waits');
-  const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link></p>}');
+  const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${next.id}`)} title={next.title || \'Call\'} /></p>}');
   check(/import \{ Link \} from 'react-router';/.test(app)
     && details > app.indexOf('<p className="dir-member-hero-title">')
     && details < app.indexOf('aria-label="After that"')
@@ -1614,6 +1614,18 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/className="dir-part-reader dir-study" data-view-only/.test(study) && /onContextMenu=\{e => e\.preventDefault\(\)\}/.test(study)
     && !/partHandOver|savePart|printOrShare|putPart|createObjectURL|window\.print/.test(study),
     'side by side is view only too, and holds no way to save, print, share or keep a file');
+}
+
+// Share (#share-player): every Share on the player page names a public page
+// (an event, a piece, an office post) and never a part, contract or pay; none
+// in the staff Player view.
+{
+  const shares = [...app.matchAll(/<ShareButton url=\{shareUrl\(`([^`]*)`\)\}/g)].map(m => m[1]);
+  check(shares.length === 5 && shares.every(u => /^\/(event|piece)\/\$\{[\w.]+\.id\}$|^\/announcements#ann-\$\{a\.id\}$/.test(u)),
+    `the player page shares only /event, /piece and /announcements#ann- addresses (found ${JSON.stringify(shares)})`);
+  check((app.match(/<ShareButton /g) ?? []).length === shares.length, 'every ShareButton on the player page goes through shareUrl');
+  check(app.split('\n').filter(l => l.includes('<ShareButton ')).every(l => l.includes('!preview &&')),
+    'no Share in the staff Player view');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
