@@ -635,16 +635,23 @@ export function callsUntil(today: string): string {
  * 2026-12-14) gets every book of the section they lead the same way, to mark
  * its Section layer: the principal flute also opens Flute 2.
  *
- * A score is nobody's chair: it goes only to the conductor (#conductor-scores;
- * Grant, 2026-12-14), every score of a piece on a call their podium contract
- * covers (`podium`, set by withPodium). So their page lists the scores, their
+ * A score is nobody's chair. The conductor (#conductor-scores; Grant,
+ * 2026-12-14) gets every score of a piece on a call their podium contract
+ * covers (`podium`, set by withPodium): their page lists the scores, their
  * concert book is every score in program order, and the guard serves them.
+ *
+ * Every other player called to the piece gets its scores to STUDY
+ * (#study-scores; Grant, 2026-12-19: view it any time, never print or
+ * download it), marked `study`. Same calls, so the same window as their
+ * parts: a live contract that calls them, until the last such call is over.
+ * The guard serves it like a part; the page opens it in the reader view only
+ * and never keeps it, puts it in a book or hands it over.
  */
 export function pieceParts<P extends { label: string; role?: string }>(
   view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'> | null | undefined,
   piece: { id: string; eventIds?: unknown; memberParts?: P[] },
   calls: readonly PartCall[],
-): { part: P; seat?: PlayerSeat; assigned?: true; bowing?: true }[] {
+): { part: P; seat?: PlayerSeat; assigned?: true; bowing?: true; study?: true }[] {
   const linked = Array.isArray(piece.eventIds) ? piece.eventIds : [];
   const onCalls = calls.filter(e => e.status !== 'Cancelled'
     && ((Array.isArray(e.pieceIds) && e.pieceIds.includes(piece.id)) || linked.includes(e.id)));
@@ -660,7 +667,7 @@ export function pieceParts<P extends { label: string; role?: string }>(
   const conducts = onCalls.some(e => e.podium === true);
   // Each part once: by a seat where one gives it, else by a change, else for bowing.
   return parts.flatMap(part => {
-    if (part.role === 'score') return conducts ? [{ part }] : [];
+    if (part.role === 'score') return conducts ? [{ part }] : [{ part, study: true as const }];
     const got = each.map(r => r.find(x => x.part === part)).filter(x => x != null);
     return got.length ? [got.find(x => x.seat) ?? got.find(x => !x.bowing) ?? got[0]] : [];
   });
@@ -674,7 +681,8 @@ export function pieceParts<P extends { label: string; role?: string }>(
  * The path must be one of THIS piece's posted parts, under
  * `members/parts/<pieceId>/` (memberParts is staff-written, so a path pointing
  * anywhere else is refused, not served). Then pieceParts() must give it to
- * them over the calls they are called to. A score is nobody's chair.
+ * them over the calls they are called to. A score is nobody's chair, but a
+ * player called to its piece may open it to study (`study`, view only).
  */
 export function partAllowed(
   view: Pick<MemberView, 'person' | 'seats' | 'partChanges' | 'chairs'>,

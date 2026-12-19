@@ -681,6 +681,8 @@ for (const [label, existing] of [
     'memberPart serves nothing until the token is a member sign-in the rules would honour');
   check(/servePart\(getFirestore\(\), getStorage\(\)\.bucket\(\), personnelId, req\.body\?\.path, orgClock\(ORG\.timezone\)\)/.test(part) && /const personnelId = member\.director\.personnelId;/.test(part),
     'and it asks servePart (partAllowed) for the entry\'s own personnelId on the org\'s clock (orgClock); the caller sends only the path');
+  check(/res\.status\(200\)\.type\('application\/pdf'\)\.set\('Cache-Control', 'private, no-store'\)\.send\(answer\.bytes\)/.test(part),
+    'and the bytes never go into a browser cache (#study-scores: a score to study is kept nowhere)');
   // The guard finds the player's calls as their page does (#parts-guard).
   const serve = squash(noComments(readFileSync(resolve(here, 'memberPart.ts'), 'utf8')));
   check(/db\.collection\('contracts'\)\.where\('personnelId', '==', personnelId\)\.get\(\)/.test(serve) && /const visible = memberView\(personnelId, person\.data\(\), undefined, docs\(contracts\.docs\), \[\]\)\.contracts/.test(serve),
@@ -999,7 +1001,16 @@ for (const [label, existing] of [
   store['contracts/kcm'] = { personnelId: 'cm', status: 'Sent', eventIds: ['e1'] };
   store['contracts/kv1'] = { personnelId: 'v1', status: 'Sent', eventIds: ['e1'] };
   for (const l of strings) check(await status('cm', l, 'nyc') === 200, `memberPart serves the concertmaster ${l}`);
-  check(await status('cm', 'Flute 1', 'nyc') === 403 && await status('cm', 'Score', 'nyc') === 403, 'and never a wind book or the score');
+  check(await status('cm', 'Flute 1', 'nyc') === 403, 'and never a wind book');
+  // A score to study (#study-scores; Grant, 2026-12-19): every player a live contract calls to the piece, until the call is over.
+  check(await status('cm', 'Score', 'nyc') === 200 && await status('v1', 'Score', 'nyc') === 200, 'every player called to the piece is served its score, to study');
+  check(await status('v1', 'Score', 'nyc', '2027-01-20', '20:59') === 200 && await status('v1', 'Score', 'nyc', '2027-01-20', '21:00') === 403
+    && await status('v1', 'Score', 'nyc', '2027-01-21') === 403, 'until the concert ends (21:00), and never after it');
+  store['contracts/kv1'] = { ...store['contracts/kv1'], status: 'Void' };
+  check(await status('v1', 'Score', 'nyc') === 403, 'a voided contract: no score');
+  store['contracts/kv1'] = { ...store['contracts/kv1'], status: 'Draft' };
+  check(await status('v1', 'Score', 'nyc') === 403, 'a draft contract: no score');
+  store['contracts/kv1'] = { ...store['contracts/kv1'], status: 'Sent' };
   check(await status('v1', 'Violins I', 'nyc') === 200 && (await Promise.all(strings.slice(1).map(l => status('v1', l, 'nyc')))).every(s => s === 403),
     'a plain Violin 1 player: Violins I served, every other string book refused');
   store['personnel/cm'] = { ...store['personnel/cm'], concertmaster: 'yes' };

@@ -399,13 +399,21 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   check(ok(fl2, 'Flute 2'), 'a player gets their own chair\'s part');
   check(!ok(fl2, 'Flute 2', []), 'called to nothing: not even their own chair (no roster-seat fallback)');
   check(!ok(fl2, 'Flute 1') && !ok(fl2, 'Oboe 1'), 'never another chair\'s part');
-  check(!ok(fl2, 'Score'), 'never the score');
+  // A score to study (#study-scores; Grant, 2026-12-19): every player called to the piece may open its score, marked `study`.
+  check(ok(fl2, 'Score'), 'a player called to the piece may open its score');
+  check(!ok(fl2, 'Score', []) && !partAllowed(fl2, piece, on('other', 'e1'), 'members/parts/pc/Score.pdf'), 'called to nothing, or only to another piece\'s call: no score');
+  check(!partAllowed(fl2, piece, [{ id: 'e1', type: 'Concert', status: 'Cancelled', pieceIds: ['pc'] }], 'members/parts/pc/Score.pdf'), 'a cancelled call gives no score');
+  check(partAllowed(fl2, piece, [{ id: 'r1', type: 'Rehearsal', pieceIds: ['pc'] }], 'members/parts/pc/Score.pdf'), 'a rehearsal of the piece they are called to does');
+  const study = (v: Parameters<typeof pieceParts>[0], calls: PartCall[]) => pieceParts(v, piece, calls).map(x => `${x.part.label}${x.study ? '~' : ''}`).join();
+  check(study(fl2, on('pc', 'e1')) === 'Score~,Flute 2', `the score is marked study, their own part is not (got ${study(fl2, on('pc', 'e1'))})`);
   // The conductor (#conductor-scores): a call their podium contract covers gives them its scores, and only those.
   const maestro = { person: { name: 'Conductor' }, seats: [], partChanges: [] };
   const conducted = (ids: string[], podium: string[]) => on('pc', ...ids).map(e => (podium.includes(e.id) ? { ...e, podium: true } : e));
   check(partAllowed(maestro, piece, conducted(['e1'], ['e1']), 'members/parts/pc/Score.pdf'), 'the conductor gets the score of a piece on a call they conduct');
-  check(!partAllowed(maestro, piece, conducted(['e1'], []), 'members/parts/pc/Score.pdf') && !partAllowed(maestro, piece, conducted(['e1'], ['e2']), 'members/parts/pc/Score.pdf'),
-    'not on a call they do not conduct, nor for a piece only on another call');
+  check(study(maestro, conducted(['e1'], ['e1'])) === 'Score', 'the conductor\'s score is theirs to keep and book, not a study score');
+  check(study(maestro, conducted(['e1'], [])) === 'Score~' && study(maestro, conducted(['e1'], ['e2'])) === 'Score~',
+    'on a call they do not conduct, the score is a study score, as for any player called to it');
+  check(!partAllowed(maestro, piece, on('other', 'e1'), 'members/parts/pc/Score.pdf'), 'nor any score for a piece only on another call');
   check(pieceParts(maestro, piece, conducted(['e1'], ['e1'])).map(x => x.part.label).join() === 'Score', 'a conductor gets the scores and no chair\'s part');
   check(pieceParts(fl2, piece, conducted(['e1'], ['e1'])).map(x => x.part.label).join() === 'Score,Flute 2', 'a player who also conducts the call gets their chair and the score');
   check(!ok({ ...fl2, person: null }, 'Flute 2'), 'no roster row, no part');
@@ -419,7 +427,7 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   const away = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Flute 2', mine: false }] };
   check(!ok(away, 'Flute 2', ['e1']) && ok(away, 'Flute 2', ['e1', 'e3']), 'a part taken away on its only concert is refused; kept where it is still theirs');
   // A part change governs ONE concert: taken on A only, it is still listed (the page) and served (the guard) for B.
-  const listed = (calls: PartCall[]) => pieceParts(away, piece, calls).map(x => x.part.label).join();
+  const listed = (calls: PartCall[]) => pieceParts(away, piece, calls).filter(x => !x.study).map(x => x.part.label).join();
   check(listed(on('pc', 'e1', 'e3')) === 'Flute 2' && ok(away, 'Flute 2', ['e3', 'e1']) && listed(on('pc', 'e1')) === '',
     'taken on concert A only: still listed and served for concert B, and not for A alone (A\'s book)');
   const given = { ...fl2, partChanges: [{ eventId: 'e1', pieceId: 'pc', label: 'Oboe 1', mine: true }] };
@@ -635,12 +643,13 @@ check(labels(partsForPlayer(cl, [cla], pc.filter(x => x.pieceId === 'mozart'))) 
   const vln1: View = { ...cm, person: { section: 'Violin I', instrument: 'Violin', seat: 1 } };
   const may = (v: View, label: string, calls = on('nyc', 'e1')) => partAllowed(v, piece, calls, `members/parts/nyc/${label}.pdf`);
   for (const l of ['Violins I', 'Violins II', 'Viola', 'Cello', 'Bass']) check(may(cm, l), `the concertmaster's memberPart serves ${l}`);
-  for (const l of ['Score', 'Flute 1', 'Solo Violin', 'Bass Trombone']) check(!may(cm, l), `but never ${l}`);
+  for (const l of ['Flute 1', 'Solo Violin', 'Bass Trombone']) check(!may(cm, l), `but never ${l}`);
+  check(may(cm, 'Score') && pieceParts(cm, piece, on('nyc', 'e1')).find(x => x.part.label === 'Score')?.study === true, 'the score only to study, as for every player called to it');
   check(may(vln1, 'Violins I') && !['Violins II', 'Viola', 'Cello', 'Bass'].some(l => may(vln1, l)), 'a plain Violin 1 player gets Violins I and is refused every other string book');
   check(!may(cm, 'Viola', on('other', 'e1')) && !may(cm, 'Viola', []), 'only pieces on a call they are called to: no call, no string books');
   check(!may(cm, 'Viola', [{ id: 'e1', type: 'Concert', status: 'Cancelled', pieceIds: ['nyc'] }]), 'a cancelled call gives the concertmaster nothing either');
   check(may(cm, 'Cello', [{ id: 'r1', type: 'Rehearsal', pieceIds: ['nyc'] }]), 'a piece only on a rehearsal they are called to: string books too');
-  const got = pieceParts(cm, piece, on('nyc', 'e1'));
+  const got = pieceParts(cm, piece, on('nyc', 'e1')).filter(x => !x.study);
   check(got.map(x => `${x.part.label}${x.bowing ? '*' : ''}`).join() === 'Violins I,Violins II*,Viola*,Cello*,Bass*',
     `their own book plain, every other string book marked bowing (got ${got.map(x => `${x.part.label}${x.bowing ? '*' : ''}`).join()})`);
   // A part change says who PLAYS a part; bowing is not playing. Their own book given away stays theirs to bow.
