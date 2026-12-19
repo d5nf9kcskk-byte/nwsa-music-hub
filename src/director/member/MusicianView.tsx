@@ -10,13 +10,18 @@ import { useConcertPersonnel } from '../hooks/useConcertPersonnel';
 import { memberView } from '../../shared/memberView';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { byLastName, lastFirst } from '../../shared/personName';
+import { useCurrentDirector } from '../currentDirector';
+import { writesOrchestraLayer } from '../scopedRoles';
+import { staffOwnerId } from './markings';
 
 /**
  * Musician view (personnel orgs, Owner/Director): the player page exactly as a
  * signed-in musician sees it, for any player on the roster. Built with the
  * SAME projection the `memberHome` function uses (memberView), over the rows
  * staff already read, so it shows a player nothing more than they would see.
- * Read-only: MemberApp's `preview` mode writes nothing (see there).
+ * Read-only: MemberApp's `preview` mode writes nothing of the player's (see
+ * there). A part opens with the same tools as on the player's phone, the
+ * marks being the office member's own (#one-destination).
  */
 const MemberApp = lazy(() => import('./MemberApp'));
 
@@ -28,7 +33,7 @@ export function MusicianViewButton({ user, className }: { user: User; className?
   return (
     <>
       <button className={className} onClick={() => setOpen(true)} aria-label="Player view" title="Player view: see the Hub as a player">
-        <Eye size={20} />
+        <Eye size={20} aria-hidden /><span className="dir-header-word">Player view</span>
       </button>
       {/* Portalled: .dir-header's backdrop-filter makes it the containing block
           for position:fixed, which shrank this full-screen view to the header. */}
@@ -43,6 +48,10 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
   const { contracts } = useContracts();
   const { payments } = usePayments();
   const { concertDocs } = useConcertPersonnel();
+  // Your own marks on a part, as in the Music Library, and the Orchestra layer if you write it (#one-destination).
+  const me = useCurrentDirector();
+  const may = writesOrchestraLayer(me), name = me?.name && !me.name.includes('@') ? me.name : ''; // never an email: every player reads this name
+  const staff = useMemo(() => ({ owner: staffOwnerId(user.uid), ...(may ? { seat: { kind: 'o' as const, by: staffOwnerId(user.uid), name } } : {}) }), [user.uid, may, name]);
   // The Admin Panel behind goes out of sight instead of under an opaque sheet:
   // the sheet also hid the look's colour field, so this view showed the player
   // page flatter than a player's phone does (Dec 2026). Declared before
@@ -80,13 +89,14 @@ function MusicianView({ user, onExit }: { user: User; onExit: () => void }) {
         <select value={id} onChange={e => setPicked(e.target.value)} aria-label="Player to view as" style={{ minHeight: 36, maxWidth: 260 }}>
           {people.map(p => <option key={p.id} value={p.id}>{lastFirst(p.name)}{p.section ? ` (${p.section})` : ''}</option>)}
         </select>
-        {/* The page's own header has Back; with no page, this is the way out. */}
-        {!view && <button className="dir-tool-btn" style={{ marginLeft: 'auto' }} onClick={onExit}>Back to the Office</button>}
+        {/* Always here (Grant, 2026-12-19: "I can't go back to the admin side"): the page's own header, with its Back,
+            scrolls away under this bar, so this is the way out from anywhere on the page. */}
+        <button className="dir-tool-btn dir-musician-exit" style={{ marginLeft: 'auto' }} onClick={onExit}>Back to the Office</button>
       </div>
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', position: 'relative' }}>
         {view ? (
           <Suspense fallback={null}>
-            <MemberApp key={id} user={user} signOut={onExit} preview={view} />
+            <MemberApp key={id} user={user} signOut={onExit} preview={view} staff={staff} />
           </Suspense>
         ) : <p style={{ padding: 16 }}>No players on the roster yet.</p>}
       </div>

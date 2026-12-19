@@ -12,7 +12,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { TOUR_DONE, TOUR_STEPS, PAPER_LINE, A_PERSON, PASSWORD_SAVED, PASSWORD_SET_RELOADED, welcomeLine } from './helpWords.ts';
-import { TEXT_SIZES, TEXT_SIZE_KEY, readTextSize } from './textSizeStore.ts';
+import { TEXT_SIZES, TEXT_SIZE_KEY, keepPlace, readTextSize } from './textSizeStore.ts';
 import { paperCalls, telHref } from '../personnel/paperCalls.ts';
 import type { CalendarEvent, Contract } from '../types.ts';
 
@@ -39,6 +39,15 @@ for (const s of TOUR_STEPS) {
   check(found, `the tour step "${s.title}" points at something the page draws (${s.target})`);
 }
 check(TOUR_STEPS.map(s => s.target).join() === '#m-next,#m-parts,#m-pay,#m-office,.dir-member-aa', 'the tour goes call, music, contract, Messages, then bigger words');
+// A step outlines the whole panel its heading names. #m-pay is a group heading
+// that sits BEFORE its section, so closest('section') alone lit only the heading.
+for (const s of TOUR_STEPS.filter(t => t.target.startsWith('#'))) {
+  const id = s.target.slice(1);
+  check(new RegExp(`<section[^>]*aria-labelledby="${id}"`).test(app + read('../office/MemberMessages.tsx')), `a section is labelled by ${s.target}, so the step outlines the panel`);
+}
+check(/section\[aria-labelledby="\$\{CSS\.escape\(el\.id\)\}"\]`\) : null\)\s*\?\? el\.closest<HTMLElement>\('section'\)\s*\?\? el;/.test(tour),
+  'the tour lights the section a heading labels first, then the section around it, then the element (Aa)');
+check(/\(target\.contains\(el\) \? target : el\)\.scrollIntoView\(/.test(tour), 'a heading that sits above its panel is scrolled into view with it, not under the menu strip');
 check(/tap Help in the menu/.test(TOUR_DONE) && /\{ id: 'm-help', label: 'Help', Icon: LifeBuoy, on: true(?:, group: 'Help')? \}/.test(app) && /<h2 id="m-help">/.test(help),
   'the tour says where to find it again, and Help is in the menu and on the page');
 check(/Nothing is sent or signed until you tap a button that says so/.test(TOUR_DONE), 'the tour ends on reassurance');
@@ -62,6 +71,46 @@ check(/--m-rem: calc\(1rem \* var\(--m-zoom, 1\)\);/.test(scale) && /--m-rem: ca
 check(/<TextSizeChoice \/>/.test(signIn) && /<TextSizeButton \/>/.test(app) && /<TextSizeChoice label="Make the words bigger" \/>/.test(help),
   'the choice is on the sign-in screen, in the page\'s header (Aa) and under Help');
 check(/aria-pressed=\{size === s\.id\}/.test(size) && /aria-label="Text size"/.test(size), 'a screen reader hears the choice and which one is on');
+// Found walking the page at Largest (Dec 19): each fix keeps a bigger size readable.
+{
+  const css = read('./member.css');
+  check(/@media \(max-width: 599px\) \{\s*\.dir-member \.contract-comp tr \{ display: grid;/.test(css) && /\.dir-member \.contract-comp td:first-child \{ grid-column: 1 \/ -1;/.test(css),
+    'on a phone each pay line\'s label takes its own row, so the money stays inside the panel at Largest');
+  check(/\.dir-member-nav a \{ white-space: normal; padding-block: 6px; \}\s*\.dir-member-nav a svg \{ flex: none; \}/.test(css),
+    'in the rail a long label wraps and its icon keeps its size');
+  check(/const keepTimes = \(s: string\) => s\.replace\(\/ \(AM\|PM\)\\b\/g, '\\u00a0\$1'\);/.test(app) && (app.match(/keepTimes\(callTimes\(e\)\)/g) ?? []).length === 2
+    && /dayLabel\(next\.date\)\.replace\(\/ \(\\d\{1,2\}\)\$\/, '\\u00a0\$1'\)/.test(app),
+    '"6:00 PM" and "December 19" never break inside');
+}
+// A size chosen in Help (the foot of the page) moved Help ~2,000px out of sight, so the tap looked dead (Grant, 2026-12-19).
+check(/onClick=\{e => keepPlace\(e\.currentTarget, \(\) => choose\(s\.id\)\)\}/.test(size), 'every size choice holds the chip just tapped where it was on the screen');
+{
+  const g = globalThis as unknown as { getComputedStyle: unknown; document: unknown };
+  const [gcs, doc] = [g.getComputedStyle, g.document];
+  let top = 430;
+  const scroller = { scrollHeight: 20000, clientHeight: 700, parentElement: null, moved: 0, scrollBy(_x: number, dy: number) { this.moved += dy; top -= dy; } };
+  const card = { scrollHeight: 400, clientHeight: 400, parentElement: scroller };
+  const chip = { parentElement: card, getBoundingClientRect: () => ({ top }) } as unknown as Element;
+  g.getComputedStyle = (el: unknown) => ({ overflowY: el === scroller ? 'auto' : 'visible' });
+  keepPlace(chip, () => { top += 2362; });
+  check(scroller.moved === 2362 && top === 430, `the page's own scroller follows the chip it moved (moved ${scroller.moved}, chip at ${top})`);
+  scroller.moved = 0;
+  keepPlace(chip, () => { /* the browser already kept the place */ });
+  check(scroller.moved === 0, 'a browser that kept the place itself is not moved twice');
+  const page = { moved: 0, scrollBy(_x: number, dy: number) { this.moved += dy; } };
+  g.document = { scrollingElement: page };
+  let signTop = 300;
+  const signChip = { parentElement: { scrollHeight: 10, clientHeight: 10, parentElement: null }, getBoundingClientRect: () => ({ top: signTop }) } as unknown as Element;
+  keepPlace(signChip, () => { signTop += 40; });
+  check(page.moved === 40, 'with no scroller around it (the sign-in screen), the document scrolls instead');
+  [g.getComputedStyle, g.document] = [gcs, doc];
+}
+// The staff Player view is a dialog around the whole page; asking only `closest` left every tap in it still (no squish).
+{
+  const tap = read('./liquidTap.ts');
+  check(/root\.contains\(el\.closest\('\[role="dialog"\]'\)\)/.test(tap) && !/\|\| el\.closest\('\[role="dialog"\]'\) \|\|/.test(tap),
+    'the tap squishes in the Player view too: only a dialog ON the page (the parts reader) stays still');
+}
 
 // ── The password step: one box, then one tap ──
 check(/const \[show, setShow\] = useState\(!!link\);/.test(signIn), 'choosing a password shows what is typed, so it is typed once');

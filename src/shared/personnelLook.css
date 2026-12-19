@@ -370,5 +370,8 @@
 .dir-posted-part + .dir-posted-part { border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); }
 .dir-posted-part-open { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--dir-blue-text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .dir-posted-part-open:focus-visible, .dir-posted-part-replace:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
-.dir-posted-part .dir-posted-part-replace { flex: 0 0 auto; width: auto; min-height: 36px; padding: 4px 14px; font-size: 13px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); background: transparent; }
+/* Four :root beat the look's `.dir-page-body > * .dir-btn { flex: 1 1 auto }`
+   (six classes deep), which made Replace half the row. min-width holds the
+   button the same width in its "Replacing…" state, so the row does not jump. */
+:root:root:root:root .dir-app .dir-posted-part .dir-posted-part-replace { flex: 0 0 auto; width: auto; min-width: 104px; min-height: 36px; padding: 4px 14px; font-size: 13px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); background: transparent; }
 .dir-posted-part > .dir-field-hint { flex: 1 1 100%; }
