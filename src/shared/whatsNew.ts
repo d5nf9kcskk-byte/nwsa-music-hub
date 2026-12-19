@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The reader in colour, laid out as Newzik lays it out (#reader-colors). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-colors',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'The part reader is easier to read',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Tap Mark to write. The top bar changes colour (green or violet on a shared layer) and says Marking until you tap Done.',
+      'What you picked is filled in: the tool in your hand, the open panel, a setting that is on. Gold means something is running, like the metronome.',
+      'In "All my music" the line under the title names the piece and part on the page.',
+    ],
+  }] : []),
   // Navy and gold, and parts as lists (Grant, 2026-12-19). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-lists-navy-gold',
@@ -62,6 +76,17 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'You do nothing to make them. Your own bookmarks are listed under them.',
     ],
   }] : []),
+  {
+    id: '2026-12-19-staff-header-display',
+    date: '2026-12-19',
+    title: 'A tidier top bar',
+    audience: 'staff',
+    expires: '2027-01-02',
+    bullets: [
+      'The light/dark, season and Colors & background buttons are now one Display button. Tap it and everything about how the Hub looks is in one menu.',
+      'The top bar buttons are all the same size, and the bar stays on one line on a phone.',
+    ],
+  },
   // Bigger words, a tour and Help for players (#tech-averse). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-player-help',
@@ -74,7 +99,11 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Players: tap Aa at the top to make the words bigger. The phone remembers it, and the sign-in screen has it too.',
       'A new Help section, in the menu: a one-minute tour of the page, a person to write to, and paper for anyone who would rather not use the Hub.',
       'Choosing a password is one box now, and signing in after it is one tap.',
+      'My library: tap a piece\'s name to open it, and tap one of its tags to show only the pieces with that tag. Tap the tag again to see them all.',
+      'Each request under Requests opens what it is about: time off opens that call, a part request opens the part.',
+      'In Contract and pay, tap a contract to see its calls and agreement, or to go straight to "I accept" when it waits for you. Tap a call to open its page.',
       'Office: a player\'s card prints their calls on one page in large type, and their phone number is a Call link.',
+      'Picking a size under Help keeps Help on the screen instead of jumping away. Office: buttons in the Player view now squish when tapped, as on a player\'s phone.',
     ],
   }] : []),
   // The concert book, named for what is in it (#concert-book). Personnel orgs only.
@@ -89,6 +118,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'My parts now starts with "All my music" for each coming concert: every piece you play, in concert order, as one book you turn page by page.',
       'It lists the pieces before you open it, and ticks the ones already on this device. The same button is on the Next call card.',
       'Tap any piece in the list, or under the button on the Next call card, to open the book at that piece.',
+      'In Program, tap the name of a piece whose part is up to open your music at that piece, or tap "No part for your chair" to ask the office in Messages.',
     ],
   }] : []),
   // Writing on parts inside a concert book (#book-marks). Personnel orgs only.
@@ -114,7 +144,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     expires: '2027-01-18',
     bullets: [
       'My parts: each piece on a concert you are called to now has its full score, to read in the Hub until that concert is over. It cannot be saved, printed or shared.',
-      'Score + your part opens the score and your part side by side, each turning pages on its own.',
+      'Open your part any way you like (the book, the piece list, the Next call card) and tap Score: the score shows beside your part, each turning pages on its own, and Mark still works on your part.',
     ],
   }] : []),
   // Share any page (#share). Both builds.

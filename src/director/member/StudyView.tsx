@@ -1,91 +1,33 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { ChevronLeft, ChevronRight, Columns2, Minus, Plus, Rows2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-import { useModalA11y } from '../../shared/useModalA11y';
 
 /**
- * Score and part side by side (#study-scores; Grant, 2026-12-19: "view both
- * the score and their part at the same time, side by side"). Two panes, each
- * with its own pages: the score to study, view only, and the player's own
- * part. Side by side when the screen is wider than tall, one above the other
- * when it is taller (a phone held upright), and a button gives either pane
- * more room. Each pane zooms on its own and scrolls when zoomed.
+ * The score beside the part (#study-scores; Grant, 2026-12-19: "view both the
+ * score and their part at the same time, side by side"). Once its own view
+ * (StudyView, a door of its own); since Grant, 2026-12-19, "multiple doors, one
+ * destination", it is a pane INSIDE the part reader (PartReader's Score
+ * button), so the part beside it is the part with its marks, layers and every
+ * other tool, whichever door opened it.
  *
- * View only, as the score is (PartReader's `viewOnly`): no Save, Print or
- * Share, the browser's own Print prints a blank page (member.css), no
- * right-click or long-press save. Nothing here keeps or hands over a file.
- * Keys: arrows and Page Up/Down turn the PART (a page-turn pedal sends
- * those); with Shift they turn the score.
+ * View only: no Save, Print or Share, Print never puts it on paper
+ * (member.css), no right-click or long-press save. Nothing here keeps or hands
+ * over a file. It zooms and scrolls on its own; its own buttons turn its pages
+ * (the reader's keys and taps turn the part).
  */
 const WASM_URL = new URL(`${import.meta.env.BASE_URL}assets/pdfjs-wasm/`, document.baseURI).href;
 const ZOOMS = [1, 1.5, 2, 3];
 /** A canvas past this many pixels a side is blank on older iPhones. */
 const MAX_SIDE = 4096;
-type Split = 'even' | 'score' | 'part';
-const SPLIT_NEXT: Record<Split, Split> = { even: 'score', score: 'part', part: 'even' };
-const SPLIT_WORD: Record<Split, string> = { even: 'Even', score: 'Score larger', part: 'Part larger' };
 const btn = { minWidth: 44, minHeight: 44, display: 'inline-grid', placeItems: 'center', background: 'transparent', border: 0, borderRadius: 8, color: 'inherit', cursor: 'pointer' } as const;
 
 export type StudyDoc = { bytes: Uint8Array; label: string };
-
-export default function StudyView({ title, score, part, opener, onClose }: {
-  title: string; score: StudyDoc; part: StudyDoc; opener?: HTMLElement; onClose: () => void;
-}) {
-  const panel = useModalA11y<HTMLDivElement>(() => { onClose(); opener?.focus({ preventScroll: true }); }, true, { closeOnBack: true });
-  const [split, setSplit] = useState<Split>('even');
-  const [tall, setTall] = useState(() => matchMedia('(orientation: portrait)').matches);
-  const turns = useRef<{ score?: (by: number) => void; part?: (by: number) => void }>({});
-
-  useEffect(() => {
-    const m = matchMedia('(orientation: portrait)');
-    const on = () => setTall(m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, []);
-
-  // The screen stays awake while they read, as in the part reader.
-  useEffect(() => {
-    let lock: WakeLockSentinel | null = null;
-    let gone = false;
-    const take = () => {
-      if (document.visibilityState !== 'visible' || !('wakeLock' in navigator)) return;
-      navigator.wakeLock.request('screen').then(l => { if (gone) void l.release(); else lock = l; }).catch(() => {});
-    };
-    take();
-    document.addEventListener('visibilitychange', take);
-    return () => { gone = true; document.removeEventListener('visibilitychange', take); void lock?.release().catch(() => {}); };
-  }, []);
-
-  const sizes = split === 'even' ? '1fr 1fr' : split === 'score' ? '2fr 1fr' : '1fr 2fr';
-  return (
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`${title}: score and part`} className="dir-part-reader dir-study" data-view-only
-      onContextMenu={e => e.preventDefault()}
-      onKeyDown={e => {
-        const by = e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ' ? 1
-          : e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp' ? -1 : 0;
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); return; }
-        if (!by || (e.target instanceof Element && e.target.closest('button') && e.key === ' ')) return;
-        e.preventDefault();
-        (e.shiftKey ? turns.current.score : turns.current.part)?.(by);
-      }}>
-      <header className="dir-study-head">
-        <button data-autofocus onClick={onClose} aria-label="Close score and part" title="Close" style={btn}><X size={22} /></button>
-        <div className="dir-part-reader-title">{title}</div>
-        <button className="dir-tool-btn" onClick={() => setSplit(SPLIT_NEXT[split])} aria-label={`Room for each: ${SPLIT_WORD[split]}. Tap to change.`} title="Give the score or the part more room">
-          {tall ? <Rows2 size={18} aria-hidden /> : <Columns2 size={18} aria-hidden />} <span>{SPLIT_WORD[split]}</span>
-        </button>
-      </header>
-      <div className="dir-study-panes" style={tall ? { gridTemplateRows: sizes } : { gridTemplateColumns: sizes }}>
-        <Pane name="Score" doc={score} note="View only" register={f => { turns.current.score = f; }} />
-        <Pane name={part.label} doc={part} register={f => { turns.current.part = f; }} />
-      </div>
-    </div>
-  );
-}
+/** A part's score to read beside it in the reader (#one-destination): asked of the Hub each time it shows (`load`), never kept. */
+export type ScoreDoor = { path: string; label: string; load: () => Promise<Uint8Array> };
 
 /** One document: its own page, zoom and scroll. */
-function Pane({ name, doc, note, register }: { name: string; doc: StudyDoc; note?: string; register: (turn: (by: number) => void) => void }) {
+export function ScorePane({ name, doc, note }: { name: string; doc: StudyDoc; note?: string }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [failed, setFailed] = useState(false);
   const [page, setPage] = useState(1);
@@ -95,7 +37,6 @@ function Pane({ name, doc, note, register }: { name: string; doc: StudyDoc; note
   const canvas = useRef<HTMLCanvasElement>(null);
   const pages = pdf?.numPages ?? 0;
   const turn = (by: number) => setPage(p => Math.min(Math.max(1, p + by), pages || 1));
-  useEffect(() => { register(turn); });
 
   // pdf.js loads here, as in the part reader; it takes the buffer to its worker, so it gets a copy.
   useEffect(() => {
@@ -156,7 +97,7 @@ function Pane({ name, doc, note, register }: { name: string; doc: StudyDoc; note
 
   // One bar a pane, page turn and zoom together, so a phone gives the pages the room (two bars a pane took a quarter of it).
   return (
-    <section className="dir-study-pane" aria-label={name}>
+    <section className="dir-study-pane" aria-label={name} onContextMenu={e => e.preventDefault()}>
       <div className="dir-study-bar">
         <span className="dir-study-label" title={note ? `${name}, ${note.toLowerCase()}` : name}>
           <b>{name}</b>

@@ -249,8 +249,9 @@ export function partRequestConcert<E extends Pick<CalendarEvent, 'id' | 'type' |
     .sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? ''))[0];
 }
 
-/** One page run of a player's part book: a part of theirs, or a TACET placeholder. */
-export type BookEntry<P> = { part: P; pieceTitle: string } | { tacet: true; pieceTitle: string; composer?: string };
+/** One page run of a player's part book: a part of theirs, or a TACET placeholder.
+ *  `pieceId`: which program piece the part is (a book a resumed note rebuilds has none). */
+export type BookEntry<P> = { part: P; pieceTitle: string; pieceId?: string } | { tacet: true; pieceTitle: string; composer?: string };
 
 /**
  * A player's part book for one concert (#part-books): `program` is the
@@ -266,7 +267,7 @@ export function partBookEntries<P>(
 ): BookEntry<P>[] {
   const out = program.flatMap<BookEntry<P>>(p => p.tacet
     ? [{ tacet: true, pieceTitle: p.title, composer: p.composer }]
-    : (mine.get(p.id) ?? []).map(part => ({ part, pieceTitle: p.title })));
+    : (mine.get(p.id) ?? []).map(part => ({ part, pieceTitle: p.title, pieceId: p.id })));
   return out.some(e => 'part' in e) ? out : [];
 }
 
