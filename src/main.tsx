@@ -97,6 +97,8 @@ const MembersGate = __ORG_PERSONNEL__ ? lazy(() => import('./public/MembersGate'
 const PersonnelEntry = __ORG_PERSONNEL__ ? lazy(() => import('./director/PersonnelEntry')) : null;
 // Personnel org: the staff/member shell's page colour follows the org look.
 if (__ORG_PERSONNEL__) void import('./shared/personnelLook.css');
+// Personnel org: the staff screens' edges and colour (personnelStaffLook.css).
+if (__ORG_PERSONNEL__) void import('./shared/personnelStaffLook.css');
 
 const router = createBrowserRouter(
   [
