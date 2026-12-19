@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo, lazy, Suspense } from 'react';
+import { partsInScoreOrder } from '../scoreOrder';
 import { RichTextArea } from '../components/RichTextArea';
 import { Plus, Pencil, Music, FileMusic, Trash2, GripVertical, ChevronRight, ChevronLeft, ChevronDown } from 'lucide-react';
 import { useRepertoire } from '../hooks/useRepertoire';
@@ -1047,14 +1048,14 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
       setErr('Could not open that part. Check your connection and try again.');
     }
   }
-  const sorted = [...parts].sort((a, b) => (a.role === 'score' ? 0 : 1) - (b.role === 'score' ? 0 : 1));
+  const sorted = __ORG_PERSONNEL__ ? partsInScoreOrder(parts) : [...parts].sort((a, b) => (a.role === 'score' ? 0 : 1) - (b.role === 'score' ? 0 : 1));
   return (
     <div className="dir-field">
       <label className="dir-label">Posted parts <span className="dir-label-hint">{parts.length} files, players only</span></label>
-      <ul className="dir-posted-parts">
+      <ul className={__ORG_PERSONNEL__ ? 'dir-posted-parts dir-posted-list' : 'dir-posted-parts'}>
         {sorted.map(p => (
-          <li key={p.path}>
-            <button type="button" className="dir-link-btn" onClick={e => { void open(p.path, p.label, e.currentTarget); }}>{p.label}</button>{' '}{__ORG_PERSONNEL__ && ReplacePart ? <Suspense fallback={null}><ReplacePart path={p.path} label={p.label} /></Suspense> : null}
+          <li key={p.path} {...(__ORG_PERSONNEL__ ? { className: 'dir-posted-part' } : {})}>
+            <button type="button" className={__ORG_PERSONNEL__ ? 'dir-posted-part-open' : 'dir-link-btn'} onClick={e => { void open(p.path, p.label, e.currentTarget); }}>{p.label}</button>{' '}{__ORG_PERSONNEL__ && ReplacePart ? <Suspense fallback={null}><ReplacePart path={p.path} label={p.label} /></Suspense> : null}
           </li>
         ))}
       </ul>

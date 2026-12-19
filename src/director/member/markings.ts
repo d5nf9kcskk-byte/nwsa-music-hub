@@ -742,6 +742,28 @@ export function bookSpans(entries: readonly { path?: string; sha256?: string; pa
   return out;
 }
 
+/** One piece of a book (#book-pieces): its title and the reader page it begins on. Never stored: the reader lists it from the book's own entries. */
+export interface BookPiece { title: string; at: number }
+
+/** Which piece reader page `n` is in: its index in `pieces`, or -1 before the first one. */
+export const pieceAt = (pieces: readonly BookPiece[], n: number): number => pieces.reduce((c, p, i) => (p.at <= n ? i : c), -1);
+
+/**
+ * A book's pieces, in the order the book runs, each at its first reader page. Entries are the same ones `bookSpans`
+ * takes, each with the title of its piece (`piece`); a TACET entry has one too, so a piece the player sits out is there,
+ * at its TACET page. Parts of one piece that run together (a flute and its piccolo) are one piece. An entry with no
+ * title takes its pages and starts nothing. ponytail: two pieces with one title side by side read as one piece.
+ */
+export function pieceStarts(entries: readonly { pages: number; piece?: string }[]): BookPiece[] {
+  const out: BookPiece[] = [];
+  let start = 1;
+  for (const e of entries) {
+    if (e.piece && out[out.length - 1]?.title !== e.piece) out.push({ title: e.piece, at: start });
+    start += e.pages;
+  }
+  return out;
+}
+
 /** The part and its own page number behind reader page `n`, or null (a TACET page). */
 export function pageRef(spans: readonly PartSpan[], n: number): PageRef | null {
   const s = spans.find(p => n >= p.start && n < p.start + p.count);

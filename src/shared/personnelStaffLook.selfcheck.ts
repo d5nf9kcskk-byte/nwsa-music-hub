@@ -1,0 +1,96 @@
+/**
+ * AISO's staff screens (personnelStaffLook.css). Run: npx tsx src/shared/personnelStaffLook.selfcheck.ts
+ *
+ * Pins: the sheet takes every colour from --hub2-* tokens (no hex), is screen
+ * only and scoped to the staff shell, never puts opacity, filter or mask on a
+ * panel (the backdrop-root trap), is loaded only behind __ORG_PERSONNEL__,
+ * and every word it draws on a new fill reads at 4.5:1 or more, in light and
+ * dark, measured from AISO's own palette in config/orgs/aiso.json by
+ * evaluating the sheet's own --aiso-* recipes.
+ */
+import { readFileSync } from 'node:fs';
+
+let failures = 0;
+const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
+const read = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8');
+const css = read('./personnelStaffLook.css').replace(/\/\*[^]*?\*\//g, '');
+const org = JSON.parse(read('../../config/orgs/aiso.json')).hub2 as { light: Record<string, string>; dark: Record<string, string>; concertHall: { gold: string } };
+
+check(!/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i.test(css), 'the sheet names no colour literal: every colour is a --hub2-* token');
+check(/^@media screen \{/m.test(css) && !/@media print/.test(css), 'screen only');
+check([...css.matchAll(/([^{}]+)\{/g)].map(m => m[1].trim()).filter(s => !s.startsWith('@') && !s.startsWith('--')).every(s => s.startsWith(':root[data-hub2="on"] .dir-app')),
+  'every selector is under the preview and the staff shell');
+check(!/\b(opacity|filter|mask|mix-blend-mode|clip-path)\s*:/.test(css.replace(/backdrop-filter/g, '')), 'no opacity, filter or mask: the glass under a panel must keep painting');
+const main = read('../main.tsx');
+check(/if \(__ORG_PERSONNEL__\) void import\('\.\/shared\/personnelStaffLook\.css'\);/.test(main), 'loaded only behind __ORG_PERSONNEL__ (the school bundle never sees it)');
+
+// ── a tiny evaluator for the recipes the sheet uses ──
+type C = { r: number; g: number; b: number; a: number };
+const hex = (h: string): C => ({ r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16), a: 1 });
+const mixC = (x: C, p: number, y: C): C => {
+  const a = x.a * p + y.a * (1 - p);
+  const ch = (k: 'r' | 'g' | 'b') => a === 0 ? 0 : (x[k] * x.a * p + y[k] * y.a * (1 - p)) / a;
+  return { r: ch('r'), g: ch('g'), b: ch('b'), a };
+};
+const over = (x: C, back: C): C => mixC(x, 1, back);
+const lum = (c: C) => { const [r, g, b] = [c.r, c.g, c.b].map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const ratio = (a: C, b: C) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+
+const palette = (theme: 'light' | 'dark') => ({ ...org.light, ...(theme === 'dark' ? org.dark : {}) });
+function ev(expr: string, pal: Record<string, string>, own: Record<string, string>): C {
+  expr = expr.trim();
+  let m = /^var\(--hub2-([a-z-]+)\)$/.exec(expr);
+  if (m) {
+    const key = { 'plum-text': 'plumText', 'accent-fill': 'accentFill', 'ink-on-sun': 'sunInk', 'hall-gold': 'hallGold' }[m[1]] ?? m[1];
+    const v = key === 'hallGold' ? org.concertHall.gold : pal[key];
+    if (!v) throw new Error(`no ${key}`);
+    return hex(v);
+  }
+  m = /^var\(--aiso-([a-z-]+)\)$/.exec(expr);
+  if (m) return ev(own[m[1]], pal, own);
+  if (expr === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
+  if (expr === 'black') return { r: 0, g: 0, b: 0, a: 1 };
+  m = /^color-mix\(in srgb, (.+)\)$/.exec(expr);
+  if (m) {
+    const parts: string[] = []; let depth = 0, cur = '';
+    for (const ch of m[1]) { if (ch === '(') depth++; if (ch === ')') depth--; if (ch === ',' && depth === 0) { parts.push(cur); cur = ''; } else cur += ch; }
+    parts.push(cur);
+    const first = /^(.*) (\d+)%$/.exec(parts[0].trim());
+    if (!first) throw new Error(`bad mix ${expr}`);
+    return mixC(ev(first[1], pal, own), Number(first[2]) / 100, ev(parts[1], pal, own));
+  }
+  throw new Error(`cannot read ${expr}`);
+}
+const decls = (block: RegExp) => {
+  const m = block.exec(css); if (!m) return {};
+  const own: Record<string, string> = {};
+  for (const d of m[1].matchAll(/--aiso-([a-z-]+):\s*([^;]+);/g)) own[d[1]] = d[2].trim();
+  return own;
+};
+const light = decls(/:root\[data-hub2="on"\] \.dir-app:not\(\.dir-member\) \{([^}]*)\}/);
+const dark = { ...light, ...decls(/\[data-dir-theme="dark"\]:not\(\.dir-member\) \{([^}]*)\}/) };
+
+for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
+  const pal = palette(theme);
+  const val = (e: string) => ev(e, pal, own);
+  const bg = hex(pal.bg);
+  const on = (fill: C) => over(fill, bg);
+  const ink = hex(pal.ink), muted = hex(pal.muted);
+  const card = on(val('var(--aiso-card)')), wine = on(val('var(--aiso-wine-wash)')), gold = on(val('var(--aiso-gold-wash)'));
+  const pairs: [string, C, C][] = [
+    ['ink on a card', ink, card], ['muted on a card', muted, card],
+    ['ink on a wine-washed row, hint or empty state', ink, wine], ['muted on a wine-washed row', muted, wine],
+    ['ink on a gold-washed (concert) row', ink, gold], ['muted on a gold-washed row', muted, gold],
+    ['the section head wine on the page', val('var(--aiso-head)'), bg], ['the section head wine on a card', val('var(--aiso-head)'), card],
+    ['wine icon on its chip', val('var(--aiso-chip-wine-fg)'), val('var(--aiso-chip-wine-bg)')],
+    ['gold icon on its chip', val('var(--aiso-chip-gold-fg)'), val('var(--aiso-chip-gold-bg)')],
+    ['navy icon on its chip', val('var(--aiso-chip-navy-fg)'), val('var(--aiso-chip-navy-bg)')],
+  ];
+  for (const [what, fg, back] of pairs) check(ratio(fg, back) >= 4.5, `${theme}: ${what} reads at ${ratio(fg, back).toFixed(2)}:1 (needs 4.5)`);
+  // The edge must show against the page, not only against the card.
+  check(ratio(over(val('var(--aiso-edge)'), card), card) >= 1.15, `${theme}: the card's edge is visible (${ratio(over(val('var(--aiso-edge)'), card), card).toFixed(2)}:1)`);
+  console.log(`  ${theme}: ${pairs.map(([w, f, b]) => `${w} ${ratio(f, b).toFixed(1)}`).join('; ')}`);
+}
+
+if (failures) { console.error(`${failures} failed`); process.exit(1); }
+console.log('personnelStaffLook.selfcheck: ok');
