@@ -38,19 +38,35 @@
   .dir-member-book-title > span { font-size: var(--m-15); font-weight: 600; color: var(--dir-text-muted); white-space: nowrap; }
   .dir-member-book-line { margin: 4px 0 10px; font-size: var(--m-15); line-height: 1.45; color: var(--dir-text-muted); }
 
-  /* The contents, numbered as the book runs. */
+  /* The contents, numbered as the book runs. Each line is a button: the
+     whole row opens the book at that piece, with a chevron to say so. */
   .dir-member-book-list { counter-reset: book-piece; margin: 0 0 14px; padding: 0; list-style: none; }
-  .dir-member-book-list > li {
-    counter-increment: book-piece;
+  .dir-member-book-list > li { counter-increment: book-piece; border-top: 1px solid var(--dir-border); }
+  .dir-member-book-row {
     display: grid;
-    grid-template-columns: 26px minmax(0, 1fr);
+    grid-template-columns: 26px minmax(0, 1fr) auto;
     column-gap: 10px;
     align-items: start;
+    width: 100%;
     padding: 8px 0;
-    border-top: 1px solid var(--dir-border);
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
   }
-  .dir-member-book-list > li::before {
+  .dir-member-book-row:disabled { cursor: progress; }
+  .dir-member-book-row:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; border-radius: 8px; }
+  .dir-member-book-row > .dir-member-book-piece,
+  .dir-member-book-row > .dir-member-book-parts { grid-column: 2; }
+  .dir-member-book-go { grid-column: 3; grid-row: 1 / span 2; align-self: center; color: var(--dir-primary); }
+  @media (hover: hover) {
+    .dir-member-book-row:hover:not(:disabled) .dir-member-book-piece { text-decoration: underline; }
+  }
+  .dir-member-book-row::before {
     content: counter(book-piece);
+    grid-column: 1;
     grid-row: 1 / span 2;
     display: grid;
     place-items: center;
@@ -80,6 +96,4 @@
 
   /* The Next call and stage cards: the pieces by name under the button. */
   .dir-member-book-preview { margin: 8px 2px 0; font-size: var(--m-13); line-height: 1.45; color: var(--dir-text-muted); overflow-wrap: anywhere; }
-  /* "One piece at a time" under the card's book button: room between the whole and its pieces. */
-  .dir-member-sub.dir-member-book-one { margin-top: 16px; }
 }

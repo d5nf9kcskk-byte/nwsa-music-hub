@@ -39,7 +39,7 @@ for (const s of TOUR_STEPS) {
   check(found, `the tour step "${s.title}" points at something the page draws (${s.target})`);
 }
 check(TOUR_STEPS.map(s => s.target).join() === '#m-next,#m-parts,#m-pay,#m-office,.dir-member-aa', 'the tour goes call, music, contract, Messages, then bigger words');
-check(/tap Help in the menu/.test(TOUR_DONE) && /\{ id: 'm-help', label: 'Help', Icon: LifeBuoy, on: true \}/.test(app) && /<h2 id="m-help">/.test(help),
+check(/tap Help in the menu/.test(TOUR_DONE) && /\{ id: 'm-help', label: 'Help', Icon: LifeBuoy, on: true(?:, group: 'Help')? \}/.test(app) && /<h2 id="m-help">/.test(help),
   'the tour says where to find it again, and Help is in the menu and on the page');
 check(/Nothing is sent or signed until you tap a button that says so/.test(TOUR_DONE), 'the tour ends on reassurance');
 check(/setSteps\(TOUR_STEPS\.filter\(s => document\.querySelector\(s\.target\)\)\)/.test(tour), 'a step whose section is not on the page (Player view) is left out, never pointed at nothing');

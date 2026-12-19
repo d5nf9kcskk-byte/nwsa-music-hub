@@ -105,7 +105,7 @@ const entry = read('../src/director/PersonnelEntry.tsx');
 assert(entry.includes("const signingOut = new URLSearchParams(useLocation().search).has('signout');")
   && entry.includes('if (signingOut) return <AuthGate>{(user, signOut) => <SignOutNow user={user} signOut={signOut} />}</AuthGate>;')
   && entry.indexOf('if (signingOut)') < entry.indexOf('if (staff) return <StaffApp />;')
-  && /window\.history\.replaceState\(window\.history\.state, '', window\.location\.pathname\);\s+if \(window\.confirm\(signOutQuestion\(saved\.length\)\)\) signOut\(\);/.test(entry),
+  && /window\.history\.replaceState\(window\.history\.state, '', window\.location\.pathname\);\s+if \(window\.confirm\(signOutQuestion\(saved\.length, waiting\)\)\) signOut\(\);/.test(entry),
   'PersonnelEntry must answer /director?signout for player and staff alike: ask, drop the query, then AuthGate\'s sign-out.');
 
 // One ensemble, nothing to filter: no ensemble menu on either calendar.

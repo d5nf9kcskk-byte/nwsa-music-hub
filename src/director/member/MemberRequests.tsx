@@ -118,7 +118,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls,
   const field: React.CSSProperties = { width: '100%', boxSizing: 'border-box', minHeight: 44, marginBottom: 8 };
   return (
     <section aria-labelledby="m-requests">
-      <h2 id="m-requests"><Inbox size={14} /> Requests</h2>
+      <h3 id="m-requests"><Inbox size={14} /> Requests</h3>
       {!preview && (
         <div style={{ marginBottom: 12 }}>
           <div role="group" aria-label="What are you asking for" style={{ display: 'flex', gap: 8, marginBottom: 8 }}>

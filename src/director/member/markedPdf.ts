@@ -4,8 +4,8 @@ import { overlayPlace, shownBox } from './markings';
  * A part with its marks on it (#reader-marked-pdf): the copy Save and Print
  * hand over. Each marked page gets what the reader shows, drawn by the
  * reader's own drawing code on a canvas and laid over the page: white-out
- * first, as it is; then the ink, multiplied over the page as on screen, so a
- * highlighter never hides a note. The page itself is untouched (still sharp,
+ * and pictures (#reader-pictures) first, as they are; then the ink,
+ * multiplied over the page as on screen, so a highlighter never hides a note. The page itself is untouched (still sharp,
  * still text). pdf-lib loads only when a marked copy is asked for.
  *
  * ponytail: the marks are a picture (about 180 dots an inch), not lines. A
@@ -18,8 +18,9 @@ export interface PageOverlay {
   /** Has it white-out, and has it anything else? A layer with nothing is not made. */
   wo: boolean;
   ink: boolean;
-  /** Draw one of the two layers; the context is scaled so one unit is one PDF point of the page as it is shown. */
-  paint: (ctx: CanvasRenderingContext2D, wo: boolean) => void;
+  /** Draw one of the two layers; the context is scaled so one unit is one PDF point of the page as it is shown. It may
+   *  first load what it draws (the page's pictures, #reader-pictures). */
+  paint: (ctx: CanvasRenderingContext2D, wo: boolean) => void | Promise<void>;
 }
 
 /** Canvas pixels to a PDF point, and the most pixels one layer of one page may take (an iPad's canvas memory). */
@@ -45,7 +46,7 @@ export async function markedPdf(bytes: Uint8Array, overlays: readonly PageOverla
       const ctx = c.getContext('2d');
       if (!ctx) throw new Error('canvas');
       ctx.scale(c.width / at.width, c.height / at.height);
-      o.paint(ctx, wo);
+      await o.paint(ctx, wo);
       const png = await new Promise<Blob | null>(done => c.toBlob(done, 'image/png'));
       c.width = c.height = 0;
       if (!png) throw new Error('canvas');
