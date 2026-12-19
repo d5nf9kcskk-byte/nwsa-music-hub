@@ -283,7 +283,14 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   // engraved true to size, can still be found with a fingertip.
   if (s.tool === 'st') {
     const b = stampBox(s.g, s.w), least = s.w / 4;
-    return !!b && Math.abs(x - xy[0]) <= r + Math.max(b.w / 2, least) && Math.abs(y - xy[1]) <= r + Math.max(b.h / 2, least);
+    if (!b) return false;
+    const dx = Math.abs(x - xy[0]), dy = Math.abs(y - xy[1]), hw = Math.max(b.w / 2, least), hh = Math.max(b.h / 2, least);
+    if (dx > r + hw || dy > r + hh) return false;
+    // A chord box (#reader-guitar) is found on its frame only, so a finger dot, an x or an o goes inside it: a tap there
+    // puts one down, and the eraser takes a dot, not the box. A fingertip's reach counts in full outside the frame and a
+    // quarter of it inside, or a finger would find the whole of a small box.
+    const band = r / 4 + Math.min(b.w, b.h) * 0.06;
+    return !(s.g === 'fret6' || s.g === 'fret6u' || s.g === 'fret4') || dx >= hw - band || dy >= hh - band;
   }
   // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
   if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
