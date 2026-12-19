@@ -406,7 +406,7 @@ export function GradebookView() {
                     </div>
                     {hubKinds.has(col.kind) ? (
                       <label className="gb-switch">
-                        <input type="checkbox" checked={col.counting} disabled={loading}
+                        <input type="checkbox" className="tick" checked={col.counting} disabled={loading}
                           onChange={e => void setCounting(col, e.target.checked)} />
                         {col.counting ? `Counts toward ${g.c.label}` : 'Not counting'}
                       </label>

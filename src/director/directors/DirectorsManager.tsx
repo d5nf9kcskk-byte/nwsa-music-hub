@@ -640,7 +640,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                     boxes always show what is stored, so an older entry holding
                     both shows both (and either can still be unticked). */}
                 <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
-                  <input type="checkbox" checked={hasDirector} onChange={() => {
+                  <input type="checkbox" className="tick" checked={hasDirector} onChange={() => {
                     toggleRole('director');
                     if (!hasDirector) setRoles(cur => cur.filter(x => !(SCOPED_ROLES as readonly string[]).includes(x)));
                   }} />
@@ -649,31 +649,31 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                 {/* The two scoped roles (#aiso-roles): stored as plain strings. */}
                 {SCOPED_ROLES.map(r => (
                   <label key={r} className={`dir-checkbox-tag ${(roles as string[]).includes(r) ? 'checked' : ''}`} style={hasDirector && !(roles as string[]).includes(r) ? { opacity: 0.5 } : undefined}>
-                    <input type="checkbox" disabled={hasDirector && !(roles as string[]).includes(r)} checked={(roles as string[]).includes(r)} onChange={() => toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>)} />
+                    <input type="checkbox" className="tick" disabled={hasDirector && !(roles as string[]).includes(r)} checked={(roles as string[]).includes(r)} onChange={() => toggleRole(r as unknown as Exclude<DirectorRole, 'owner'>)} />
                     {r === 'personnel' ? <Users size={14} /> : <Music size={14} />} {SCOPED_ROLE_LABEL[r]}
                   </label>
                 ))}
               </>
             ) : (
               <label className={`dir-checkbox-tag ${hasDirector ? 'checked' : ''}`}>
-                <input type="checkbox" checked={hasDirector} onChange={() => toggleRole('director')} />
+                <input type="checkbox" className="tick" checked={hasDirector} onChange={() => toggleRole('director')} />
                 <UserCog size={14} /> {'Director'}
               </label>
             )}
             {!__ORG_PERSONNEL__ && <label className={`dir-checkbox-tag ${hasTeacher ? 'checked' : ''}`}>
-              <input type="checkbox" checked={hasTeacher} onChange={() => toggleRole('teacher')} />
+              <input type="checkbox" className="tick" checked={hasTeacher} onChange={() => toggleRole('teacher')} />
               <GraduationCap size={14} /> Applied Teacher
             </label>}
             {!__ORG_PERSONNEL__ && <label className={`dir-checkbox-tag ${hasClassroom ? 'checked' : ''}`}>
-              <input type="checkbox" checked={hasClassroom} onChange={() => toggleRole('classroom')} />
+              <input type="checkbox" className="tick" checked={hasClassroom} onChange={() => toggleRole('classroom')} />
               <BookOpen size={14} /> Classroom Teacher
             </label>}
             {!__ORG_PERSONNEL__ && <label className={`dir-checkbox-tag ${hasAssistant ? 'checked' : ''}`}>
-              <input type="checkbox" checked={hasAssistant} onChange={() => toggleRole('assistant')} />
+              <input type="checkbox" className="tick" checked={hasAssistant} onChange={() => toggleRole('assistant')} />
               <ClipboardList size={14} /> Student Asst.
             </label>}
             {!__ORG_PERSONNEL__ && <label className={`dir-checkbox-tag ${roles.includes('chaperone') ? 'checked' : ''}`}>
-              <input type="checkbox" checked={roles.includes('chaperone')} onChange={() => toggleRole('chaperone')} />
+              <input type="checkbox" className="tick" checked={roles.includes('chaperone')} onChange={() => toggleRole('chaperone')} />
               <Eye size={14} /> Chaperone
             </label>}
           </div>
@@ -730,7 +730,7 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
             )}
             {!__ORG_PERSONNEL__ && hasDirector && (
               <label className={`dir-checkbox-tag ${allJazzCombos ? 'checked' : ''}`} style={{ marginTop: 8, display: 'inline-flex' }}>
-                <input type="checkbox" checked={allJazzCombos} onChange={() => setAllJazzCombos(v => !v)} />
+                <input type="checkbox" className="tick" checked={allJazzCombos} onChange={() => setAllJazzCombos(v => !v)} />
                 All Jazz Combos (including ones added later)
               </label>
             )}
@@ -810,11 +810,11 @@ function DirectorEditor({ director, onSave, onClose, existingEmails }: {
                 value={studentQuery}
                 onChange={e => setStudentQuery(e.target.value)}
               />
-              <div className="dir-checkbox-group">
+              <div className="tick-list" role="group" aria-label="Assigned students">
                 {filteredStudents.map(s => (
-                  <label key={s.id} className={`dir-checkbox-tag ${assignedIds.includes(s.id) ? 'checked' : ''}`}>
-                    <input type="checkbox" checked={assignedIds.includes(s.id)} onChange={() => toggleStudent(s.id)} />
-                    {s.name}{s.instrument ? ` — ${s.instrument}` : ''}
+                  <label key={s.id} className="tick-row">
+                    <input type="checkbox" className="tick" checked={assignedIds.includes(s.id)} onChange={() => toggleStudent(s.id)} />
+                    <span>{s.name}{s.instrument ? ` · ${s.instrument}` : ''}</span>
                   </label>
                 ))}
                 {filteredStudents.length === 0 && <div className="dir-loc-empty">No students match.</div>}

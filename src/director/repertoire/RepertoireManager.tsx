@@ -877,8 +877,8 @@ function RepertoireForm({
               <ul className="dir-programmed-list">
                 {shownEvents.map(ev => (
                   <li key={ev.id}>
-                    <label className="dir-programmed-row">
-                      <input type="checkbox" checked={eventIds.includes(ev.id)} onChange={() => toggleEvent(ev.id)} />
+                    <label className="dir-programmed-row tick-row">
+                      <input type="checkbox" className="tick" checked={eventIds.includes(ev.id)} onChange={() => toggleEvent(ev.id)} />
                       <span>
                         <span className="dir-programmed-title">{ev.title || ev.type}</span>
                         <span className="dir-programmed-when">
@@ -929,7 +929,7 @@ function RepertoireForm({
                   return (
                     <label key={c.id} className="dir-check-row">
                       <input
-                        type="checkbox"
+                        type="checkbox" className="tick"
                         checked={rosterChartIds.includes(c.id)}
                         onChange={() => toggleRosterChart(c.id)}
                       />

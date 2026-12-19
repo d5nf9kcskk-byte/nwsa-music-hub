@@ -251,7 +251,7 @@ export function StudentForm({ student, contact, ensembles, onSave, onDelete, onC
 
           <label className="dir-checkbox-row">
             <input
-              type="checkbox"
+              type="checkbox" className="tick"
               checked={isAdult}
               onChange={e => set('adult', e.target.checked)}
             />

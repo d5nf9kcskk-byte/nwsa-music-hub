@@ -303,13 +303,13 @@ function AddPointForm({
       </div>
       <div className="dir-field">
         <span className="dir-label">Read to</span>
-        <label className="dir-ra-check">
-          <input type="checkbox" checked={everyone} onChange={e => setEveryone(e.target.checked)} /> Everyone in music
+        <label className="dir-ra-check tick-row">
+          <input type="checkbox" className="tick" checked={everyone} onChange={e => setEveryone(e.target.checked)} /> Everyone in music
         </label>
         {!everyone && choices.map(c => (
-          <label key={c.id} className="dir-ra-check">
+          <label key={c.id} className="dir-ra-check tick-row">
             <input
-              type="checkbox" checked={ids.includes(c.id)}
+              type="checkbox" className="tick" checked={ids.includes(c.id)}
               onChange={e => setIds(prev => e.target.checked ? [...prev, c.id] : prev.filter(x => x !== c.id))}
             /> {c.name}
           </label>

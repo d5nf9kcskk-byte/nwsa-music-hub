@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Check } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 
 export interface FilterOption {
   value: string;
@@ -17,6 +17,8 @@ export interface FilterOption {
  * Theme-agnostic by design: every class is prefixed with `pub` (family site) or
  * `dir` (director app), and each surface styles its own `.<prefix>-fm*` rules,
  * so one component serves both the public calendar and the director schedule.
+ * The box and the line between options are the app's one tick list
+ * (`tick` / `tick-row`, src/shared/tick.css, #tick-lists).
  */
 export function FilterMenu({
   prefix,
@@ -88,12 +90,12 @@ export function FilterMenu({
         <div className={`${prefix}-fm-panel`} role="listbox" aria-multiselectable="true" aria-label={ariaLabel}>
           <button
             type="button"
-            className={`${prefix}-fm-opt${chosen.length === 0 ? ' checked' : ''}`}
+            className={`${prefix}-fm-opt tick-row${chosen.length === 0 ? ' checked' : ''}`}
             role="option"
             aria-selected={chosen.length === 0}
             onClick={() => onChange([])}
           >
-            <span className={`${prefix}-fm-box`}>{chosen.length === 0 && <Check size={13} strokeWidth={3} />}</span>
+            <span className={`tick${chosen.length === 0 ? ' on' : ''}`} aria-hidden />
             <span className={`${prefix}-fm-opt-label`}>{allLabel}</span>
           </button>
           {options.map(o => {
@@ -102,12 +104,12 @@ export function FilterMenu({
               <button
                 key={o.value}
                 type="button"
-                className={`${prefix}-fm-opt${on ? ' checked' : ''}`}
+                className={`${prefix}-fm-opt tick-row${on ? ' checked' : ''}`}
                 role="option"
                 aria-selected={on}
                 onClick={() => toggle(o.value)}
               >
-                <span className={`${prefix}-fm-box`}>{on && <Check size={13} strokeWidth={3} />}</span>
+                <span className={`tick${on ? ' on' : ''}`} aria-hidden />
                 {o.color && <span className={`${prefix}-fm-dot`} style={{ background: o.color }} />}
                 <span className={`${prefix}-fm-opt-label`}>{o.label}</span>
               </button>

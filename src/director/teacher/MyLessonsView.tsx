@@ -1516,11 +1516,11 @@ function StudentAssignEditor({ allStudents, assignedIds, onSave, onClose }: {
             <Search size={16} />
             <input className="dir-sc-search-input" placeholder="Search students…" value={query} onChange={e => setQuery(e.target.value)} />
           </div>
-          <div className="dir-checkbox-group" style={{ marginTop: 8 }}>
+          <div className="tick-list" role="group" aria-label="My students" style={{ marginTop: 8 }}>
             {filtered.map(s => (
-              <label key={s.id} className={`dir-checkbox-tag ${ids.includes(s.id) ? 'checked' : ''}`}>
-                <input type="checkbox" checked={ids.includes(s.id)} onChange={() => toggle(s.id)} />
-                {s.name}{s.instrument ? ` — ${s.instrument}` : ''}
+              <label key={s.id} className="tick-row">
+                <input type="checkbox" className="tick" checked={ids.includes(s.id)} onChange={() => toggle(s.id)} />
+                <span>{s.name}{s.instrument ? ` · ${s.instrument}` : ''}</span>
               </label>
             ))}
             {filtered.length === 0 && <div className="dir-loc-empty">No students match.</div>}
@@ -1993,7 +1993,7 @@ function LessonLogPage({
             during this lesson time.
             <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 10, fontWeight: 600 }}>
               <input
-                type="checkbox"
+                type="checkbox" className="tick"
                 checked={ackConflict}
                 onChange={e => setAckConflict(e.target.checked)}
                 style={{ marginTop: 3 }}

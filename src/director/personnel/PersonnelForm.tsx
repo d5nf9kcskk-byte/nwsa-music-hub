@@ -274,7 +274,7 @@ export function PersonnelForm({ person, contact, ensembles, hasContracts, sectio
 
           <div className="dir-field">
             <label className="pc-check">
-              <input type="checkbox" checked={form.sectionLeader} onChange={e => set('sectionLeader', e.target.checked)} />
+              <input type="checkbox" className="tick" checked={form.sectionLeader} onChange={e => set('sectionLeader', e.target.checked)} />
               Section leader
             </label>
           </div>

@@ -246,13 +246,13 @@ function TripDetail({ form, responses, target, user, onBack }: {
               </div>
               {row.canArrive && (
                 <label className={`dir-trip-arrived${isIn ? ' on' : ''}`}>
-                  <input type="checkbox" checked={isIn} onChange={e => void toggle(row.id, e.target.checked)} />
+                  <input type="checkbox" className="tick" checked={isIn} onChange={e => void toggle(row.id, e.target.checked)} />
                   <span>Arrived</span>
                 </label>
               )}
               {row.canArrive && (
                 <label className={`dir-trip-arrived${goesHome ? ' on' : ''}`}>
-                  <input type="checkbox" checked={goesHome} onChange={e => void togglePickup(row.id, e.target.checked)} />
+                  <input type="checkbox" className="tick" checked={goesHome} onChange={e => void togglePickup(row.id, e.target.checked)} />
                   <span>Parent pick-up</span>
                 </label>
               )}

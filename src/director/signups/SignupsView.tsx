@@ -1463,7 +1463,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
               the Roster first.
             </div>
             {__ORG_PERSONNEL__ ? null : <label className={`dir-checkbox-tag ${draft.highSchoolOnly ? 'checked' : ''}`} style={{ marginTop: 10 }}>
-              <input type="checkbox" checked={!!draft.highSchoolOnly}
+              <input type="checkbox" className="tick" checked={!!draft.highSchoolOnly}
                 onChange={e => set('highSchoolOnly', e.target.checked || undefined)} />
               High school students only
             </label>}
@@ -1477,7 +1477,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
           {/* A personnel org has no chaperones. */}
           {__ORG_PERSONNEL__ ? null : <div className="dir-field">
             <label className={`dir-checkbox-tag ${draft.chaperoneVisible || formKindOf(draft) === 'permission' ? 'checked' : ''}`}>
-              <input type="checkbox"
+              <input type="checkbox" className="tick"
                 checked={!!draft.chaperoneVisible || formKindOf(draft) === 'permission'}
                 disabled={formKindOf(draft) === 'permission'}
                 onChange={e => set('chaperoneVisible', e.target.checked || undefined)} />
@@ -1503,11 +1503,11 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
             <label className="dir-label">Also collect</label>
             <div className="dir-checkbox-group">
               <label className={`dir-checkbox-tag ${draft.collectEmail ? 'checked' : ''}`}>
-                <input type="checkbox" checked={!!draft.collectEmail} onChange={e => set('collectEmail', e.target.checked || undefined)} />
+                <input type="checkbox" className="tick" checked={!!draft.collectEmail} onChange={e => set('collectEmail', e.target.checked || undefined)} />
                 {__ORG_PERSONNEL__ ? 'Email' : 'Student email'}
               </label>
               <label className={`dir-checkbox-tag ${draft.collectPhone ? 'checked' : ''}`}>
-                <input type="checkbox" checked={!!draft.collectPhone} onChange={e => set('collectPhone', e.target.checked || undefined)} />
+                <input type="checkbox" className="tick" checked={!!draft.collectPhone} onChange={e => set('collectPhone', e.target.checked || undefined)} />
                 Phone
               </label>
             </div>
@@ -1541,7 +1541,7 @@ function SignupEditor({ initial, isNew, formId, ensembles, students, directors, 
                   <option value="yesno">Yes / No</option>
                 </select>
                 <label className={`dir-checkbox-tag ${q.required ? 'required' : 'optional'}`}>
-                  <input type="checkbox" checked={!!q.required} onChange={e => setQuestion(i, { required: e.target.checked || undefined })} />
+                  <input type="checkbox" className="tick" checked={!!q.required} onChange={e => setQuestion(i, { required: e.target.checked || undefined })} />
                   {q.required ? 'Required' : 'Optional'}
                 </label>
               </div>

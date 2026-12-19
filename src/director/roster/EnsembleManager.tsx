@@ -220,7 +220,7 @@ function EnsembleForm({ ensemble, defaultKind, defaultCollegeLevel, nextOrder, o
                   : 'A class the students play in: each meeting picks who performs and what they bring. Rosters and roll, but no concerts.'}
             </div>
             <label className="dir-checkbox-row" style={{ marginTop: 8 }}>
-              <input type="checkbox" checked={collegeLevel} onChange={e => setCollegeLevel(e.target.checked)} />
+              <input type="checkbox" className="tick" checked={collegeLevel} onChange={e => setCollegeLevel(e.target.checked)} />
               <span>
                 {kind === 'ensemble' ? 'College ensemble' : 'College class'}
                 {' '}

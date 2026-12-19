@@ -527,7 +527,6 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-library-details { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; padding: 8px 0 4px; }
 .dir-library-details .dir-input { min-height: 44px; margin-bottom: 6px; }
 .dir-library-tick { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--m-15); }
-.dir-library-tick input { width: 20px; height: 20px; flex: none; }
 .dir-library-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .dir-library-delete { margin-left: auto; color: var(--member-error, #b91c1c); }
 /* Sending, under a piece's details, and the pieces sent to me, above the list. */
@@ -557,8 +556,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-library-batch { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); }
 .dir-library-batch > legend { padding: 0 6px; font-size: var(--m-15); font-weight: 600; }
 .dir-library-batch > p { margin: 0 0 4px; }
-.dir-library-batch > label { min-height: 48px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--dir-border); font-size: var(--m-15); cursor: pointer; }
-.dir-library-batch > label > input { width: 20px; height: 20px; flex: none; }
+.dir-library-batch > label { min-height: 48px; padding: 0; font-size: var(--m-15); } /* a tick-list row (#tick-lists) */
 .dir-library-items { list-style: decimal inside; margin: 4px 0 8px; padding: 0; }
 .dir-library-items li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--dir-border); font-size: var(--m-15); }
 .dir-library-item-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }

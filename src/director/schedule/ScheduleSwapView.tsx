@@ -1002,7 +1002,7 @@ function CancelSheet({ event, name, onApply, onClose }: {
             {formatTimeRange(event.startTime, event.endTime) ? ` (${formatTimeRange(event.startTime, event.endTime)})` : ''}.
           </div>
           <label className="pub-parent-toggle" style={{ marginTop: 8 }}>
-            <input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} />
+            <input type="checkbox" className="tick" checked={notify} onChange={e => setNotify(e.target.checked)} />
             Post an urgent announcement (shows a banner on the calendar)
           </label>
           {error && <div className="dir-sc-error">⚠ {error}</div>}
@@ -1244,7 +1244,7 @@ function PlanReviewSheet({ action, planned, dayEvents, labelOf, combineLabelOf, 
           {planned.bannerText ? (
             <>
               <label className="pub-parent-toggle">
-                <input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} />
+                <input type="checkbox" className="tick" checked={notify} onChange={e => setNotify(e.target.checked)} />
                 Post an urgent announcement (shows a banner on the calendar)
               </label>
               {notify && <div className="dir-field-hint">“{planned.bannerText}”</div>}
@@ -1403,7 +1403,7 @@ function CombineSheet({ events, labelOf, groupLabel, date, busy, onConfirm, onCl
             </div>
           )}
           <label className="pub-parent-toggle">
-            <input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} />
+            <input type="checkbox" className="tick" checked={notify} onChange={e => setNotify(e.target.checked)} />
             Post an urgent announcement (shows a banner on the calendar)
           </label>
           {notify && (
@@ -1443,7 +1443,7 @@ function SwapConfirm({ a, b, labelA, labelB, busy, onConfirm, onClose }: {
             <strong>{labelB}</strong> moves to {formatTimeRange(a.startTime, a.endTime)}{a.location ? ` (${a.location})` : ''}.
           </div>
           <label className="pub-parent-toggle" style={{ marginTop: 8 }}>
-            <input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} />
+            <input type="checkbox" className="tick" checked={notify} onChange={e => setNotify(e.target.checked)} />
             Post an urgent announcement (shows a banner on the calendar)
           </label>
         </div>
@@ -1550,7 +1550,7 @@ function TimeChangeSheet({ event, name, onApply, onClose }: {
             )}
           </div>
           <label className="pub-parent-toggle">
-            <input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} />
+            <input type="checkbox" className="tick" checked={notify} onChange={e => setNotify(e.target.checked)} />
             Post an urgent announcement (shows a banner on the calendar)
           </label>
           {error && <div className="dir-sc-error">⚠ {error}</div>}

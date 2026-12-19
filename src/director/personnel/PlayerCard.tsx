@@ -345,20 +345,20 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         onSave={v => props.onContact({ payHandle: v })} />
       {concert && (
         <label className="pc-check">
-          <input type="checkbox" checked={props.saidYes} onChange={e => props.onSaidYes(e.target.checked)} />
+          <input type="checkbox" className="tick" checked={props.saidYes} onChange={e => props.onSaidYes(e.target.checked)} />
           Said yes to {concert.title || 'this concert'}
         </label>
       )}
       {concert && props.contract && [person.section, ...props.extraSeats.map(d => d.section)].filter((s): s is string => !!s?.trim()).map(s => (
         <label key={s} className="pc-check">
-          <input type="checkbox" checked={props.principalOf.includes(s)} onChange={e => props.onPrincipal(s, e.target.checked)} />
+          <input type="checkbox" className="tick" checked={props.principalOf.includes(s)} onChange={e => props.onPrincipal(s, e.target.checked)} />
           Principal of {s} at {concert.title || 'this concert'} (takes chair 1 for this concert)
         </label>
       ))}
       {/* Standing, not per concert, and the office's alone (runsTheOffice), as invitations are. */}
       {props.office && (
         <label className="pc-check">
-          <input type="checkbox" checked={!!person.concertmaster} onChange={e => props.onConcertmaster(e.target.checked)} />
+          <input type="checkbox" className="tick" checked={!!person.concertmaster} onChange={e => props.onConcertmaster(e.target.checked)} />
           Concertmaster: every string part of every piece on their calls, to bow and mark. Only one player at a time.
         </label>
       )}

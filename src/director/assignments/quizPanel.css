@@ -52,7 +52,6 @@
 .dir-quiz-pick { display: flex; align-items: flex-start; gap: 8px; padding: 7px 6px; border-radius: 8px; font-size: 13.5px; line-height: 1.35; cursor: pointer; }
 .dir-quiz-pick:hover { background: var(--dir-bg); }
 .dir-quiz-pick.on { background: var(--dir-excused-bg); }
-.dir-quiz-pick input { margin-top: 2px; width: 16px; height: 16px; accent-color: var(--dir-primary); flex-shrink: 0; }
 .dir-quiz-pick-text { flex: 1; min-width: 0; }
 .dir-quiz-pick-pts { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; color: var(--dir-text-muted); }
 

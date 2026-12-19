@@ -622,7 +622,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 {WEEKDAY_LABELS.map((label, d) => (
                   <label key={d} className={`dir-checkbox-tag ${repeatDays.includes(d) ? 'checked' : ''}`}>
                     <input
-                      type="checkbox"
+                      type="checkbox" className="tick"
                       checked={repeatDays.includes(d)}
                       onChange={() => setRepeatDays(ds => ds.includes(d) ? ds.filter(x => x !== d) : [...ds, d])}
                     />
@@ -686,7 +686,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             {form.ensembleIds.length >= 2 && (
               <label className="dir-checkbox-row" style={{ marginTop: 8 }}>
                 <input
-                  type="checkbox"
+                  type="checkbox" className="tick"
                   checked={!!form.sharedBlock}
                   onChange={ev => setForm(f => ({ ...f, sharedBlock: ev.target.checked }))}
                 />
@@ -819,7 +819,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               {(form.attendanceEnsembleIds ?? []).length > 0 && (
                 <label className="dir-checkbox-row" style={{ marginTop: 8 }}>
                   <input
-                    type="checkbox"
+                    type="checkbox" className="tick"
                     checked={seniorsExcused(form)}
                     onChange={ev => setForm(f => ({
                       ...f,
@@ -911,7 +911,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
 
               <label className="dir-checkbox-row" style={{ marginTop: 12 }}>
                 <input
-                  type="checkbox"
+                  type="checkbox" className="tick"
                   checked={Boolean(form.checkin?.enabled)}
                   onChange={ev => setForm(f => ({
                     ...f,
@@ -934,7 +934,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                 <>
                   <label className="dir-checkbox-row" style={{ marginTop: 8 }}>
                     <input
-                      type="checkbox"
+                      type="checkbox" className="tick"
                       checked={Boolean(form.checkin?.photoOptional)}
                       onChange={ev => setForm(f => ({
                         ...f,
@@ -953,7 +953,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                   </label>
                   <label className="dir-checkbox-row" style={{ marginTop: 8 }}>
                     <input
-                      type="checkbox"
+                      type="checkbox" className="tick"
                       checked={Boolean(form.checkin?.entryOnly)}
                       onChange={ev => setForm(f => ({
                         ...f,
@@ -1206,7 +1206,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
               <div className="dir-field">
                 <label className="dir-checkbox-label">
                   <input
-                    type="checkbox"
+                    type="checkbox" className="tick"
                     checked={!!form.equipment?.podium}
                     onChange={e => set('equipment', { ...(form.equipment ?? {}), podium: e.target.checked })}
                   />{' '}
@@ -1416,7 +1416,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                       return (
                         <div key={c.id} className="dir-checkbox-row" style={{ marginTop: 6 }}>
                           <input
-                            type="checkbox"
+                            type="checkbox" className="tick"
                             id={`chart-${c.id}`}
                             checked={attached}
                             onChange={() => toggleChart(c.id)}
@@ -1463,7 +1463,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
                         return (
                           <div key={c.id} className="dir-checkbox-row" style={{ marginTop: 6 }}>
                             <input
-                              type="checkbox"
+                              type="checkbox" className="tick"
                               id={`chart-${c.id}`}
                               checked={(form.seatingChartIds ?? []).includes(c.id)}
                               onChange={() => toggleChart(c.id)}
@@ -1495,7 +1495,7 @@ export function EventForm({ event, ensembles, defaultDate, onSave, onDelete, onC
             </select>
             {(cancellingNow || (!!event && form.status !== 'Cancelled' && !!cancelPostId(event, announcementApi.announcements, liveEvents))) && (
               <label className="pub-parent-toggle" style={{ marginTop: 8 }}>
-                <input type="checkbox" checked={notifyCancel} onChange={e => setNotifyCancel(e.target.checked)} />
+                <input type="checkbox" className="tick" checked={notifyCancel} onChange={e => setNotifyCancel(e.target.checked)} />
                 {cancellingNow ? 'Post an urgent announcement (shows a banner on the calendar)'
                   : __ORG_PERSONNEL__ ? 'Take down the urgent post about the cancellation' : 'Take down the urgent announcement about the cancellation'}
               </label>

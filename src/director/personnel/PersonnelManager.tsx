@@ -854,13 +854,13 @@ function SectionCardView({ card, rows, concert, saidYes, contacts, owed, rollTag
         ) : <span className="pm-fill">{seated}</span>)}
       </header>
       {concert && card.name && <div className="pm-meter" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>}
-      <ol className="pm-rows">
+      <ol className="pm-rows tick-lines">
         {rows.map(p => {
           const email = contacts[p.id]?.email;
           const status = concert && !p.extraSeat ? statusOf(p.id) : undefined;
           return (
             <li key={`${p.id}#${p.extraSeat ?? 1}`} className={`pm-row ${openId === p.id ? 'sel' : ''}`}>
-              <label className="pm-tick"><input type="checkbox" className="pers-tick" checked={selected.has(p.id)} aria-label={`Select ${displayName(p.name)}`} onChange={() => onToggle(p.id)} /></label>
+              <label className="pm-tick"><input type="checkbox" className="tick" checked={selected.has(p.id)} aria-label={`Select ${displayName(p.name)}`} onChange={() => onToggle(p.id)} /></label>
               <button className="pm-row-btn" onClick={() => onOpen(p.id)}>
                 <span className="pm-seat">{p.seat ?? '–'}</span>
                 <span className="pm-name">{lastFirst(p.name)}{p.status === 'SubList' ? <small> · sub</small> : null}{p.extraSeat ? <small> · doubling</small> : null}{concert && p.principal ? <small className="pm-principal"> · Principal</small> : null}</span>

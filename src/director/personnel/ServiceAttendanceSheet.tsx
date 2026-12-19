@@ -166,7 +166,7 @@ export function ServiceRoll({ personnel, contracts, ensembles, initialEventId }:
               </div>
 
               <label className="pers-service">
-                <input type="checkbox" checked={byContract} disabled={called.size === 0} onChange={e => setEveryone(!e.target.checked)} />
+                <input type="checkbox" className="tick" checked={byContract} disabled={called.size === 0} onChange={e => setEveryone(!e.target.checked)} />
                 <span>Only people contracted for this call{called.size === 0 ? ' (no contract covers it, so everyone in the ensemble is listed)' : ''}</span>
               </label>
 

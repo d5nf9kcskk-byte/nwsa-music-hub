@@ -326,10 +326,9 @@
     padding: 4px;
   }
 
-  /* Form controls in the dark staff theme: dark checkboxes and lists, and
-     the look's wine for a ticked box. */
+  /* Form controls in the dark staff theme: dark lists and pickers. A ticked
+     box is drawn by src/shared/tick.css (#tick-lists). */
   .dir-app[data-dir-theme="dark"] { color-scheme: dark; }
-  .dir-app input[type="checkbox"] { accent-color: var(--hub2-plum); }
   /* The focus ring in dark: the page's ink, not the wine (1.9:1). */
   .dir-app[data-dir-theme="dark"] :focus-visible { outline-color: var(--hub2-ink); }
 

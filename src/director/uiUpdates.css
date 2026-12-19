@@ -362,7 +362,6 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
   background: var(--dir-surface); font-size: 14px; font-weight: 600; color: var(--dir-text);
   cursor: pointer;
 }
-.dir-check-row input { width: 18px; height: 18px; accent-color: var(--dir-blue); }
 .dir-count-chip {
   font-size: 11px; font-weight: 800; background: var(--dir-surface-2);
   border: 1px solid var(--dir-border); border-radius: 20px; padding: 2px 8px;
@@ -600,11 +599,6 @@ button.dir-ens-row:active { background: var(--dir-surface-2); }
 }
 .dir-fm-opt:hover { background: var(--dir-surface-2); }
 .dir-fm-opt.checked { color: var(--dir-primary); }
-.dir-fm-box {
-  display: inline-flex; align-items: center; justify-content: center; flex: none;
-  width: 18px; height: 18px; border: 1.5px solid var(--dir-border); border-radius: 5px; color: #fff;
-}
-.dir-fm-opt.checked .dir-fm-box { background: var(--dir-primary); border-color: var(--dir-primary); }
 .dir-fm-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .dir-fm-opt-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
