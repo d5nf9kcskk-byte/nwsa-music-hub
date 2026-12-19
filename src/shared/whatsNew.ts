@@ -36,6 +36,20 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The part reader's buttons in groups (#reader-groups). Personnel orgs only,
+  // folded out of school builds at build time.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-18-reader-groups',
+    personnel: true,
+    date: '2026-12-18',
+    title: 'The part reader, tidied up',
+    audience: 'both' as const,
+    expires: '2027-01-17',
+    bullets: [
+      'At the bottom of an open part: View (zoom, margins, layers), Turns (half page, automatic, together), Bookmarks and Practice (metronome, tuner). File at the top has Save and Print.',
+      'Marking: Pen, Highlight and Erase come first. Color opens the colours and line sizes. Redo sits beside Undo.',
+    ],
+  }] : []),
   // Running time while picking a program (#program-time), in both kinds of build.
   {
     id: '2026-12-16-program-time',

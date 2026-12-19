@@ -643,7 +643,7 @@ check(/\{failed \? \([^]*?onClick=\{retry\}>Try again<[^]*?\{saves && <button[^>
 check(/async function savePart\(f: File\) \{ const did = await sharePart\(f\); if \(!did && !isTouch\(\)\) downloadPart\(f\); return did; \}/.test(reader)
   && (reader.match(/downloadPart\(/g) ?? []).length === 2
   && /const canSave = \(\) => !isTouch\(\) \|\| !!navigator\.canShare\?\.\(\{ files: \[new File\(/.test(reader)
-  && /\{!concert && saves && <button className="dir-tool-btn" style=\{action\} onClick=\{\(\) => \{ void hand\(savePart\); \}\}/.test(reader),
+  && /\{saves && <Opt Icon=\{Download\} word="Save"[^\n]*onClick=\{\(\) => \{ setSheet\(null\); void hand\(savePart\); \}\} \/>\}/.test(reader),
   'a touch screen never downloads a part; with no share sheet it shows no Save at all');
 // pdf.js lets go of each page once it is drawn, so turning and zooming do not pile up.
 check(/\} finally \{ p\.cleanup\(\); q2\?\.cleanup\(\); \}/.test(reader) && /\} finally \{ q\.cleanup\(\); \}/.test(reader),
@@ -670,7 +670,7 @@ check(/const scale = fitScale\(full, box, wide\) \* zoom;/.test(reader) && /\}, 
   && (reader.match(/getPage\(/g) ?? []).length === 3,
   'the page on screen, and only it (with the next one in a half turn or beside it in score view), is drawn again at the zoomed size (sharp notes)');
 check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader) && /zoomAt\(zoomed \? 1 : 2, p\)/.test(reader)
-  && /aria-label="Zoom out"/.test(reader) && /aria-label="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in buttons');
+  && /<Opt Icon=\{ZoomOut\} word="Out" tip="Zoom out"/.test(reader) && /<Opt Icon=\{ZoomIn\} word="In" tip="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in under View');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
 check(/\{doc && !zoomed && !draw && !concert && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
 check(/if \(\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); if \(fingerMode\) setDraw\(false\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
@@ -695,10 +695,10 @@ check(/if \(halfOn\) \{ if \(by > 0\) turnTo\(page \+ 1\); else setHalf\(false\)
   && /const halfOn = half && !spread;/.test(reader)
   && /const whole = !zoomed && !!a && a\.scrollHeight <= a\.clientHeight \+ 1;/.test(reader)
   && /const to = Math\.min\(Math\.max\(1, n\), Math\.max\(1, pages\)\);\s*setHalf\(false\);/.test(reader)
-  && /turn\(dx < 0 \? 1 : -1, 'top'\);/.test(reader) && /<MenuRow name="Half-page turns"[^\n]*on=\{halfTurns\} off=\{spread\}/.test(reader),
+  && /turn\(dx < 0 \? 1 : -1, 'top'\);/.test(reader) && /<Opt Icon=\{Rows2\} word="Half page" on=\{halfTurns\} off=\{spread\}/.test(reader),
   'a half turn shows the top of the next page first, then the page; a turn back, a swipe, Home, End or a page number never leaves a half behind; never while two pages show');
 // Score view (#reader-score-view): a switch with the view settings, kept for the part; two pages only on a wide area, each region with its own columns.
-check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /<MenuRow name="Two pages"[^\n]*on=\{view\.two\} onClick=\{\(\) => savePrefs\(onPart, \{ two: !view\.two \}\)\} \/>/.test(reader)
+check(/const spread = view\.two && box\.w > box\.h;/.test(reader) && /<Opt Icon=\{Columns2\} word="Two pages"[^\n]*on=\{view\.two\} onClick=\{\(\) => savePrefs\(onPart, \{ two: !view\.two \}\)\} \/>/.test(reader)
   && /const g = on \?\? regionAt\(shown\.current, fx, fy\);/.test(reader) && /ctx\.translate\(x0, 0\);\s*ctx\.scale\(w \/ g\.size\.width, c\.height \/ g\.size\.height\);/.test(reader),
   'score view is the player\'s switch for the part, only on a wide area; a pointer marks the page it is on, and each page\'s marks are drawn in its own columns');
 // Marks (#reader-markings, #pen-finger): who writes is pointerRole (markings.selfcheck.ts pins Grant's four rules).
@@ -746,7 +746,7 @@ check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.pa
 // tap or a drag puts one down, a drag on one moves it. Stored as strokes are.
 check(/\['st', 'Stamps', StampIcon, 'Stamps'\]/.test(reader)
   && /\{tool === 'st' && tray && \(\s*<span className="dir-part-reader-tray" role="toolbar"[^>]*>\s*\{GLYPHS\.map\(g => \(\s*<button key=\{g\} type="button" aria-pressed=\{glyph === g\} aria-label=\{GLYPH_NAME\[g\]\}/.test(reader)
-  && /onClick=\{\(\) => \{ if \(id === 'st'\) setTray\(tool !== 'st' \|\| !tray\); pick\(id\); \}\}/.test(reader)
+  && /onClick=\{\(\) => \{ setSheet\(null\); if \(id === 'st'\) setTray\(tool !== 'st' \|\| !tray\); pick\(id\); \}\}/.test(reader)
   && /\.dir-part-reader-tray \{ position: absolute; bottom: calc\(100% \+ 6px\);/.test(css)
   && /\.dir-part-reader-tray > button \{ min-width: 44px; min-height: 44px;[^}]*touch-action: none; \}/.test(css),
   'one Stamps button opens a tray of all eleven, floating over the foot of the page so the page does not move');
@@ -771,10 +771,11 @@ check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\
   'a tool picked mid-gesture changes nothing in hand; a touch that barely moves a stamp leaves it; a moved stamp stays on its part of the page; a second pointer drops a stamp carried out of the tray');
 // Line size (#reader-width): the live line and the kept stroke are one width, and the pick is remembered on this device.
 check(/drawStroke\(ctx, tool, color, widthOf\(tool, size\), g\.xy, undefined, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, 'wo', color, widthOf\('wo', size\), g\.xy\)/.test(reader)
-  && /\(SIZED as readonly string\[\]\)\.includes\(tool\) && SIZES\.map\(z =>/.test(reader) && /localStorage\.setItem\(SIZE_KEY, String\(z\)\)/.test(reader),
-  'the pen, highlighter and white-out draw at the picked size as they are drawn and as they are kept, and the size buttons show only for them');
-check(/\{pen === 'mine' && tool !== 'wo' && \(Object\.keys\(INK\) as Color\[\]\)\.map\(c => \(/.test(reader) && /style=\{\{ background: swatchOf\(tool, c\)\.fill \}\}/.test(reader) && /aria-label=\{swatchOf\(tool, c\)\.name\}/.test(reader),
-  'the swatches show the tool\'s own colours (yellow for the highlighter), and white-out shows none');
+  && /const sized = \(SIZED as readonly string\[\]\)\.includes\(tool\);/.test(reader) && /\{sized && <>\s*<h3>Size<\/h3>\s*<div className="dir-part-reader-opts">\s*\{SIZES\.map\(z => \(/.test(reader) && /localStorage\.setItem\(SIZE_KEY, String\(z\)\)/.test(reader),
+  'the pen, highlighter and white-out draw at the picked size as they are drawn and as they are kept, and the sizes show only for them');
+check(/const inHand = tool === 'erase' \? 'pen' : tool;\s*const styled = pen === 'mine' && tool !== 'wo';/.test(reader) && /\{styled && <>\s*<h3>Color<\/h3>\s*<div className="dir-part-reader-opts">[\s\S]{0,200}\(Object\.keys\(INK\) as Color\[\]\)\.map\(c => \(/.test(reader)
+  && /style=\{\{ background: swatchOf\(inHand, c\)\.fill \}\}/.test(reader) && /word=\{swatchOf\(inHand, c\)\.name\}/.test(reader),
+  'the swatches show the tool\'s own colours (yellow for the highlighter), white-out and a shared layer show none, and with the eraser a colour picks the pen again');
 // Score books (#score-book): the conductor's book is every score of a coming concert, in program order, built as a setlist is.
 {
   const scores = readFileSync(new URL('./ScoreBooks.tsx', import.meta.url), 'utf8');
@@ -944,7 +945,7 @@ check(/const marksOwner = preview \|\| !READS \? '' : personnelId;/.test(app) &&
   'a player\'s marks are kept under their own roster row, staff\'s under their own account, the Musician view keeps none, and a book names each page\'s part');
 // The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
 check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && path && !isLibraryPath\(path\) \? marks\?\.layerFor\?\.\(path\) \?\? marks\?\.layer : undefined\);/.test(reader)  && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
-  && /\{!concert && WRITES && marks && ready && <>/.test(reader) && /\{WRITES && <MenuRow name=\{marked \? 'Remove this bookmark' : 'Bookmark this page'\}[^\n]*onClick=\{bookmarkHere\} \/>\}/.test(reader)
+  && /\{!concert && WRITES && marks && ready && <>/.test(reader) && /\{WRITES && <div className="dir-part-reader-opts">\s*<Opt Icon=\{marked \? BookmarkMinus : BookmarkPlus\}[^\n]*onClick=\{bookmarkHere\} \/>/.test(reader)
   && (reader.match(/writeMarks\(|writePrefs\(|sendLayers\(/g) ?? []).length === 3,
   'read-only writes no mark, setting or send, and offers no pen, Send, Keep, Clear or bookmark change');
 // ── A marked copy (#reader-marked-pdf) ──
@@ -963,11 +964,25 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
   && /return width > 0 && height > 0 \? \{ x, y, width, height \} : null;/.test(readFileSync(new URL('./markings.ts', import.meta.url), 'utf8'))
   && !/continue;\s+(page\.drawImage|const img)/.test(copyMaker),
   'the marked copy lets go of each page\'s picture as it goes, takes the page box as a reader shows it, and fails aloud rather than leave a page\'s marks out');
-// ── The Menu, and a word on every button (#reader-menu) ──
-check(/<MenuIcon size=\{20\} aria-hidden \/> Menu\s*<\/button>/.test(reader) && (reader.match(/aria-expanded=\{menu\}/g) ?? []).length === 1
-  && /<b>\{name\}<\/b>\{on !== undefined && <i>\{on \? 'On' : 'Off'\}<\/i>\}<small>\{why\}<\/small>/.test(reader)
-  && !/SlidersHorizontal|BookmarkIcon|ToolsIcon/.test(reader),
-  'while reading the foot has ONE Menu, named in a word; each of its lines says what it does, and a switch says On or Off');
+// ── The groups, and a word on every button (#reader-menu, #reader-groups; Grant, 2026-12-18: "icons and minimal words ... sub categories") ──
+{
+  const block = (from: string, to: string) => reader.slice(reader.indexOf(from), reader.indexOf(to, reader.indexOf(from)));
+  const turns = block("{sheet === 'turns' && (", "{sheet === 'bookmarks'"), practice = block("{sheet === 'practice' && (", '</>)}');
+  check(/function GroupBtn\([^\n]*\) \{\s*return \(\s*<button type="button" className="dir-part-reader-cat" aria-expanded=\{open\} data-on=\{on \|\| undefined\} aria-label=\{name\} title=\{name\}[^\n]*\n\s*<Icon size=\{22\} aria-hidden \/><small>\{word\}<\/small>/.test(reader)
+    && ['View', 'Turns', 'Bookmarks', 'Practice'].every(w => reader.includes(`<GroupBtn Icon={${w === 'View' ? 'Eye' : w === 'Turns' ? 'BookOpen' : w === 'Bookmarks' ? 'Bookmark' : 'Music'}} word="${w}" name={`))
+    && /<FileText size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">File<\/span>/.test(reader)
+    && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader) && !/MenuRow|MenuIcon|setMenu/.test(reader),
+    'while reading the foot is four groups (View, Turns, Bookmarks, Practice) and File is at the top, each its icon and one word; one panel at a time');
+  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : !draw && \(picked !== 'bookmarks' \|\| !!onPart\)\) \? picked : null;/.test(reader),
+    'a panel counts as open only while it can show (Color while marking, the groups while reading), so a panel left picked but unseen never takes a tap');
+  check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
+    && /word: string; tip: string;/.test(reader) && /disabled=\{off\} title=\{tip\} onClick=\{onClick\}/.test(reader),
+    'every choice in a panel is an icon and a word or two, says what it does in its tooltip, and a switch that is on is ringed and ticked');
+  check(/word="Half page"/.test(turns) && !/Metronome/.test(turns) && /word="Metronome"/.test(practice) && !/Half page/.test(practice),
+    'half-page turns are under Turns and the metronome under Practice, never side by side');
+  check(/onPointerDownCapture=\{e => \{ if \(sheet\) \{ e\.stopPropagation\(\); setSheet\(null\); \} \}\} onPointerDown=\{down\}/.test(reader),
+    'a tap on the page while a panel is open shuts the panel and does nothing else');
+}
 check(!/\.dir-part-reader-word \{ display: none; \}/.test(css) && /<Lock size=\{18\} aria-hidden \/> <span>Concert mode<\/span>/.test(reader)
   && /<Undo2 size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Undo<\/span>/.test(reader)
   && /\.dir-part-reader-head:not\(\[data-concert\]\) > \.dir-part-reader-title \{ flex: 1 1 calc\(100% - 60px\); \}/.test(css),
@@ -1018,7 +1033,7 @@ check(/const unsent = onPart \? unsentOn\(onPart\)\.length : 0;/.test(reader) &&
 // ── Bookmarks (#reader-bookmarks) ──
 check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);/.test(reader)
   && /if \(name !== undefined && had\.length >= MAX_BOOKMARKS\) \{ setInkNote\(/.test(reader)
-  && /if \(r\) at\.set\(`\$\{r\.path\}\|\$\{r\.page\}`, n\);/.test(reader) && /onClick=\{\(\) => \{ setMenu\(false\); turnTo\(b\.at\); \}\}/.test(reader),
+  && /if \(r\) at\.set\(`\$\{r\.path\}\|\$\{r\.page\}`, n\);/.test(reader) && /onClick=\{\(\) => \{ setSheet\(null\); turnTo\(b\.at\); \}\}/.test(reader),
   'a bookmark is kept with its part, by that part\'s own page, and in a concert book it leads to where that page now is; a full list says so and drops none');
 // ── Text and white-out (#reader-tools) ──
 check(/for \(const \[cv, wo\] of \[\[paper, true\], \[c, false\]\] as const\)/.test(reader)

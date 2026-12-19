@@ -621,6 +621,8 @@
 .dir-part-reader-acts > .dir-tool-btn:not([data-finger] [aria-pressed="true"]) > svg { width: 16px; height: 16px; }
 .dir-part-reader-acts > .dir-tool-btn > svg { flex: none; }
 .dir-part-reader-acts .dir-part-reader-word { font-size: var(--m-13); }
+/* File and Changes while their panel is open (#reader-groups). */
+.dir-part-reader-acts > .dir-tool-btn[aria-expanded="true"] { box-shadow: inset 0 0 0 2px currentColor; }
 /* Under 1100px (a phone, and most iPads either way up) the word sits under its icon, the size of
    the marking tools' words, so all seven buttons fit beside the title from 744px up: the page does
    not move when Send appears at the first mark. Concert mode keeps its one row. */
@@ -726,10 +728,7 @@
 .dir-part-reader-changes li > span:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .dir-part-reader-changes li[data-fresh] > span:first-child { color: var(--member-warn); }
 .dir-part-reader-changes li button { min-width: 44px; min-height: 44px; margin: 2px 4px 2px 0; padding: 0 10px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
-/* View settings (#reader-view): the tray's word buttons, and darker ink for a faint scan (the page only, never the marks). */
-.dir-part-reader-view > button { padding: 0 14px; white-space: nowrap; font: inherit; font-size: var(--m-13); font-weight: 700; cursor: pointer; touch-action: auto; }
-.dir-part-reader-view > button > small { margin-left: 6px; font-size: var(--m-13); font-weight: 600; opacity: 0.7; }
-.dir-part-reader-view > button[aria-current] { box-shadow: inset 0 0 0 2px currentColor; }
+/* More contrast (#reader-view): darker ink for a faint scan (the page only, never the marks). */
 .dir-part-reader-page[data-boost] > canvas:first-child { filter: brightness(0.72) contrast(2.4); }
 .dir-part-reader-size { display: block; border-radius: 50%; background: currentColor; }
 .dir-part-reader-swatch { display: block; width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 0 0 2px var(--dir-bg, #fff), 0 0 0 3px var(--dir-text-muted, #6b7280); }
@@ -746,20 +745,32 @@
   cursor: pointer;
 }
 
-/* The Menu (#reader-menu): one list in words over the foot of the page, each line with what it does under it. */
-.dir-part-reader-foot > .dir-part-reader-menu-btn { gap: 6px; font-size: var(--m-15); }
-.dir-part-reader-menu { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 2; display: flex; flex-direction: column; gap: 2px; width: min(440px, calc(100% - 12px)); max-height: min(72vh, 620px); overflow-y: auto; overscroll-behavior: contain; padding: 6px 10px 10px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); text-align: left; }
-/* A list that scrolls: no line gives up height to fit. */
-.dir-part-reader-menu > * { flex: none; }
-.dir-part-reader-menu > h3 { margin: 10px 0 2px; font-size: var(--m-13); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dir-text-muted); }
-.dir-part-reader-menu > button:not(.dir-tool-btn) { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; align-items: center; min-height: 44px; padding: 6px 10px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.dir-part-reader-menu > button > b { display: inline-flex; align-items: center; gap: 6px; font-size: var(--m-15); font-weight: 700; }
-.dir-part-reader-menu > button > i { font-style: normal; font-size: var(--m-13); font-weight: 800; }
-.dir-part-reader-menu > button > small { grid-column: 1 / -1; font-size: var(--m-13); font-weight: 500; line-height: 1.35; color: var(--dir-text-muted); }
-.dir-part-reader-menu > button[aria-pressed="true"], .dir-part-reader-menu > button[aria-current] { background: color-mix(in srgb, currentColor 10%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
-.dir-part-reader-menu > button:disabled { opacity: 0.45; cursor: default; }
-.dir-part-reader-menu > p { margin: 4px 10px; font-size: var(--m-13); line-height: 1.4; }
-.dir-part-reader-menu > .dir-tool-btn { align-self: flex-end; min-height: 44px; margin-top: 8px; }
+/* The groups (#reader-groups, Grant, 2026-12-18): while reading, the foot is View, Turns, the page number, Bookmarks and
+   Practice, each its icon with one word under it; File is at the top. Each opens its own small panel of icon tiles,
+   floating over the page so opening one moves nothing. A dot on a group says something in it is running. */
+.dir-part-reader-foot > .dir-part-reader-cat { position: relative; min-width: 56px; min-height: 48px; display: inline-grid; place-items: center; align-content: center; gap: 2px; padding: 4px 8px; border-radius: var(--m-box); font-size: var(--m-11); font-weight: 700; line-height: 1.1; }
+.dir-part-reader-cat > small { font: inherit; white-space: nowrap; }
+.dir-part-reader-foot > .dir-part-reader-cat[aria-expanded="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+.dir-part-reader-cat[data-on]::after { content: ''; position: absolute; top: 5px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.dir-part-reader-sheet { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 4px; width: max-content; max-width: min(392px, calc(100vw - 12px)); max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-bg, #fff); color: var(--dir-text, #111); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); text-align: left; }
+.dir-part-reader-sheet > * { flex: none; }
+.dir-part-reader-foot > .dir-part-reader-sheet { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
+.dir-part-reader-changes-at > .dir-part-reader-sheet { top: 6px; right: 8px; }
+.dir-part-reader-sheet > h3 { margin: 4px 6px 0; font-size: var(--m-11); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dir-text-muted); }
+.dir-part-reader-opts { display: flex; flex-wrap: wrap; gap: 4px; }
+.dir-part-reader-opts > button { position: relative; flex: 0 0 88px; min-height: 64px; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 4px; border: 0; border-radius: var(--m-box); background: color-mix(in srgb, currentColor 6%, transparent); color: inherit; font: inherit; font-size: var(--m-13); font-weight: 700; line-height: 1.15; text-align: center; cursor: pointer; }
+.dir-part-reader-opts > button[aria-pressed="true"], .dir-part-reader-opts > button[aria-current] { background: color-mix(in srgb, currentColor 14%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+.dir-part-reader-opts > button:disabled { opacity: 0.4; cursor: default; }
+.dir-part-reader-opts > button > .dir-part-reader-on { position: absolute; top: 5px; right: 5px; }
+.dir-part-reader-list { display: grid; gap: 2px; }
+.dir-part-reader-list > button { min-height: 44px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; text-align: left; cursor: pointer; }
+.dir-part-reader-list > button > small { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }
+.dir-part-reader-list > button[aria-current] { background: color-mix(in srgb, currentColor 10%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+/* A phone: the four groups and the page number fit one row at 375px. */
+@media (max-width: 479px) {
+  .dir-part-reader-foot:has(> .dir-part-reader-cat) { gap: 4px; }
+  .dir-part-reader-foot:has(> .dir-part-reader-cat) > button:not(.dir-part-reader-cat) { padding: 0 8px; }
+}
 
 /* ── Paper. The page prints whole (its box is one screen tall otherwise);
    with a part open, File > Print prints the part's page and nothing else. ── */

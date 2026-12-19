@@ -356,7 +356,7 @@ only Do Not Disturb stops that. A new version of the Hub is never applied
 by itself: it waits for a tap on Refresh, and that notice sits under an
 open part.
 
-## The Menu, and a word on every button (#reader-menu, 14 Dec 2026, Grant's request)
+## The Menu, and a word on every button (#reader-menu, 14 Dec 2026, Grant's request; the Menu itself is replaced by the groups, below)
 
 Grant, from his iPad: the icons at the foot were good but it was not obvious
 what they meant or why they were in that order, and nothing said the lock
@@ -404,6 +404,52 @@ was concert mode, least of all on a phone.
 The font sizes and corners are the page's own scale (`--m-11`, `--m-box`);
 `playerPage.selfcheck.ts` pins the one Menu, the words, and that
 `.dir-part-reader-word` is never hidden.
+
+## The groups (#reader-groups, 18 Dec 2026, Grant's request)
+
+Grant, after the concertmaster found the marking view confusing: "The music
+marking view needs a major overhaul. Reevaluate where everything is and how
+a human would want to easily interact with it." And: "the mark up menu is
+too wordy, it should have icons and minimal words explaining what it is.
+also there should be sub categories. metronome and half page turns don't
+belong right next to each other." This replaces the one Menu above.
+
+Sorted by how often a player reaches for each thing, with an instrument in
+hand, the way forScore, Newzik and MobileSheets sort the same things:
+
+- **Every reach, one tap.** Page turns (the sides of the page, a swipe, a
+  pedal, the arrows while marking), Mark / Done, Undo (and Redo beside it
+  while marking), and in the marking strip Pen, Highlight and Erase, in
+  that order, then Stamps, Text and White-out.
+- **Occasional, one tap down.** The marking strip's last button, Color
+  (Size for white-out), shows the colour in hand and opens a panel of the
+  three colours and the three line sizes; a pick shuts it, so the next
+  touch writes. With the eraser in hand a colour picks the pen again.
+- **While reading, the foot is four groups and the page number:** View,
+  Turns, the page number (tap: go to a page), Bookmarks and Practice. Each
+  is an icon with one word under it and opens its own panel over the foot
+  of the page:
+  - View: Zoom (Out, In); Page (Trim, Fit width, Two pages, Contrast);
+    Layers (one switch a shared layer, with its shape).
+  - Turns: Half page, Automatic, Together.
+  - Bookmarks: Add (or Remove) and the list, each with its page.
+  - Practice: Metronome, Tuner, and Recording beside a piece of one's own.
+- **The file is at the top: File** opens Copy (Save, Print or Share, With
+  marks) and History (Erased). Concert, Mark, Undo, Send and Changes stay
+  where they were; Concert hides while marking, so Redo has room.
+- **Minimal words.** Every control is an icon with a word or two; what it
+  does is its tooltip and is read out after its name. A switch that is on
+  is ringed and ticked, never colour alone. A group with something running
+  (the metronome, automatic or shared turns) carries a dot.
+- **One panel at a time**, and nothing more than one level down. A tap on
+  the page while a panel is open shuts it and does nothing else; Escape
+  shuts it and puts focus back on its button.
+- The first-open hint is two short sentences and points at the buttons at
+  the bottom.
+
+`playerPage.selfcheck.ts` pins the four groups and File, the icon and word
+on every button and tile, that half-page turns and the metronome are in
+different groups, and the tap that shuts a panel.
 
 ## Not in Phase 1
 
