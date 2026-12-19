@@ -416,6 +416,16 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-member .clamped-text-toggle { font-size: var(--m-15); min-height: 44px; }
 /* The contract's money, line by line (the staff sheet's CompensationTable). */
 .dir-member .contract-comp { font-size: var(--m-15); }
+/* On a phone each pay line's label takes its own row above its numbers. Four
+   columns at Largest (Aa) need about 346px and the panel has 316 at 390 wide,
+   so the money ran past the panel's edge. The printed agreement is untouched. */
+@media (max-width: 599px) {
+  .dir-member .contract-comp tr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
+  .dir-member .contract-comp td:first-child { grid-column: 1 / -1; border-bottom: 0; padding-bottom: 0; }
+  .dir-member .contract-comp td:nth-child(2) { white-space: normal; }
+  .dir-member .contract-comp tfoot tr { grid-template-columns: minmax(0, 1fr) auto; }
+  .dir-member .contract-comp tfoot td:first-child { grid-column: auto; }
+}
 .dir-member-post-links { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: var(--m-15); }
 .dir-member-post-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; color: var(--dir-text); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 /* 16px or larger, or an iPhone zooms the page when a box is tapped. */
@@ -607,6 +617,10 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
     box-shadow: var(--dir-card-shadow);
   }
   .dir-member-nav a { border-color: transparent; border-radius: var(--m-box); background: transparent; padding: 0 12px; }
+  /* At Larger and Largest (Aa) "Contract and pay" is wider than the rail: the
+     words wrap and the icon keeps its size (it was squeezed to nothing). */
+  .dir-member-nav a { white-space: normal; padding-block: 6px; }
+  .dir-member-nav a svg { flex: none; }
   .dir-member-nav-group { flex-direction: column; align-items: stretch; gap: 2px; }
   .dir-member-nav-group + .dir-member-nav-group { margin: 8px 0 0; padding: 8px 0 0; border-left: 0; border-top: 1px solid var(--dir-border); }
   /* Off this page: a rule above it, like the groups'. */
