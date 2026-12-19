@@ -762,6 +762,20 @@
 .dir-part-reader-opts > button[aria-pressed="true"], .dir-part-reader-opts > button[aria-current] { background: color-mix(in srgb, currentColor 14%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
 .dir-part-reader-opts > button:disabled { opacity: 0.4; cursor: default; }
 .dir-part-reader-opts > button > .dir-part-reader-on { position: absolute; top: 5px; right: 5px; }
+/* Colour, size and opacity (#reader-palette): every main colour as a smaller tile, six to a row, the device's own picker
+   last; a slider for size and one for opacity, each with the mark as it will look beside it. */
+.dir-part-reader-colors > button, .dir-part-reader-custom { flex: 0 0 56px; min-height: 56px; font-size: var(--m-11); }
+.dir-part-reader-custom { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 6px 2px; border-radius: var(--m-box); background: color-mix(in srgb, currentColor 6%, transparent); font-weight: 700; cursor: pointer; }
+.dir-part-reader-custom[data-on] { background: color-mix(in srgb, currentColor 14%, transparent); box-shadow: inset 0 0 0 2px currentColor; }
+.dir-part-reader-custom > input { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); cursor: pointer; }
+.dir-part-reader-sheet:has(> .dir-part-reader-slider) { width: min(392px, calc(100vw - 12px)); }
+.dir-part-reader-slider { display: grid; grid-template-columns: 72px 1fr 4.5em; align-items: center; gap: 10px; padding: 2px 6px; min-height: 48px; }
+.dir-part-reader-slider > input { width: 100%; min-height: 44px; margin: 0; accent-color: currentColor; }
+.dir-part-reader-slider > output { font-size: var(--m-13); font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+.dir-part-reader-preview { display: grid; place-items: center; width: 72px; height: 44px; border-radius: var(--m-box); overflow: hidden; box-shadow: inset 0 0 0 1px var(--dir-border); }
+/* Opacity shows over a chequer, so see-through looks see-through. */
+.dir-part-reader-checks { background: repeating-conic-gradient(#d4d4d8 0% 25%, #ffffff 0% 50%) 0 0 / 12px 12px; }
+.dir-part-reader-checks > span { width: 100%; height: 100%; }
 .dir-part-reader-list { display: grid; gap: 2px; }
 .dir-part-reader-list > button { min-height: 44px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 6px 10px; border: 0; border-radius: var(--m-box); background: none; color: inherit; font: inherit; font-size: var(--m-15); font-weight: 700; text-align: left; cursor: pointer; }
 .dir-part-reader-list > button > small { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); font-variant-numeric: tabular-nums; }

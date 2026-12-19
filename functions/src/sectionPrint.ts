@@ -138,7 +138,7 @@ function markPage(pdf: PDFDocument, page: PDFPage, fonts: Fonts, docs: ReadonlyM
       if ((s.tool === 'wo') !== wo) continue;
       const xy = decodePts(s.pts);
       if (xy.length < 2) continue;
-      drawStroke(pen, s.tool, s.color, s.w, xy, s.g, LAYER_INK[kind], s.s);
+      drawStroke(pen, s, xy, LAYER_INK[kind]);
       drawLayerTag(pen, kind, ...tagAt(s, xy));
     }
     // From the PDF's own corner and turn to the page as shown: its top left, running down.

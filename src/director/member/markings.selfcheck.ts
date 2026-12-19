@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  GLYPHS, GLYPH_NAME, HILITE, INK, MAX_DOC_BYTES, SIZES, swatchOf, widthOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  GLYPHS, GLYPH_NAME, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
@@ -160,15 +160,15 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
     get: (o, k: string) => (k in o ? o[k] : (...a: unknown[]) => { calls.push(`${k}(${a.length})`); }),
     set: (o, k: string, v) => { o[k] = v; return true; },
   }) as unknown as Parameters<typeof drawStroke>[0];
-  drawStroke(ctx, 'pen', 'r', 2, [0, 0, 5, 5, 10, 0, 15, 5]);
+  drawStroke(ctx, { tool: 'pen', color: 'r', w: 2 }, [0, 0, 5, 5, 10, 0, 15, 5]);
   check(calls.join() === 'beginPath(0),moveTo(2),quadraticCurveTo(4),quadraticCurveTo(4),lineTo(2),stroke(0)' && ctx.globalAlpha === 1 && ctx.lineWidth === 2, 'a pen stroke is one smooth path at full strength');
   // A line that turns back on itself: each turn is a corner (two lines), never a hairpin curve.
   // Safari's canvas leaves a hole in a wide stroke there, which showed as gaps in a highlighter line.
   calls.length = 0;
-  drawStroke(ctx, 'hi', 'k', 11, [0, 0, 10, 0, 4, 1, 14, 1, 20, 6]);
+  drawStroke(ctx, { tool: 'hi', color: 'k', w: 11 }, [0, 0, 10, 0, 4, 1, 14, 1, 20, 6]);
   check(calls.join() === 'beginPath(0),moveTo(2),lineTo(2),lineTo(2),lineTo(2),lineTo(2),quadraticCurveTo(4),lineTo(2),stroke(0)', 'where a stroke turns back it draws a corner, not a hairpin curve; a gentle bend stays a curve');
   calls.length = 0;
-  drawStroke(ctx, 'hi', 'k', 11, [3, 3]);
+  drawStroke(ctx, { tool: 'hi', color: 'k', w: 11 }, [3, 3]);
   check(calls.join() === 'beginPath(0),arc(5),fill(0)' && ctx.globalAlpha < 1, 'a tap is a dot, and the highlighter is see-through');
 }
 
@@ -213,20 +213,20 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
     get: (o, k: string) => (k in o ? o[k] : (...args: unknown[]) => { calls.push(`${k}(${k === 'fillText' ? args[0] : args.length})`); }),
     set: (o, k: string, v) => { o[k] = v; return true; },
   }) as unknown as Parameters<typeof drawStroke>[0];
-  drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60], 'ff');
+  drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st, g: 'ff' }, [50, 60]);
   check(calls.join() === 'beginPath(0),fillText(ff)' && /^italic bold 18px /.test(String(ctx.font)) && ctx.textAlign === 'center' && ctx.globalAlpha === 1, 'a dynamic is drawn as bold italic letters, centred');
   for (const g of GLYPHS.slice(12)) {
     calls.length = 0;
-    drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60], g);
+    drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st, g: g }, [50, 60]);
     check(calls.join() === `beginPath(0),fillText(${g})` && /^bold 12\.9\d*px Helvetica/.test(String(ctx.font)), `${GLYPH_NAME[g]} is an upright figure, smaller than a dynamic`);
   }
   for (const g of GLYPHS.slice(6, 12)) {
     calls.length = 0;
-    drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60], g);
+    drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st, g: g }, [50, 60]);
     check(calls.length > 2 && !calls.some(c => c.startsWith('fillText')) && calls.some(c => c === 'stroke(0)' || c === 'fill(0)'), `${GLYPH_NAME[g]} is a drawn sign, not a letter`);
   }
   calls.length = 0;
-  drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60]);
+  drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st }, [50, 60]);
   check(calls.length === 0, 'a stamp with no glyph draws nothing');
 }
 
@@ -246,12 +246,12 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
     get: (o, k: string) => (k in o ? o[k] : (...args: unknown[]) => { calls.push(`${k}(${k === 'fillText' ? args[0] : args.length})`); }),
     set: (o, k: string, v) => { o[k] = v; return true; },
   }) as unknown as Parameters<typeof drawStroke>[0];
-  drawStroke(ctx, 'wo', 'r', WIDTH.wo, [10, 10, 60, 10], undefined, '#15803d');
+  drawStroke(ctx, { tool: 'wo', color: 'r', w: WIDTH.wo }, [10, 10, 60, 10], '#15803d');
   check(ctx.strokeStyle === PAPER && ctx.globalAlpha === 1, 'white-out is paper white whatever colour is picked, and on a shared layer too');
   calls.length = 0;
-  drawStroke(ctx, 'tx', 'r', 12, [40, 50], undefined, undefined, 'ritard.');
+  drawStroke(ctx, { tool: 'tx', color: 'r', w: 12, s: 'ritard.' }, [40, 50]);
   check(calls.join() === 'fillText(ritard.)' && ctx.textAlign === 'left' && /^12px Helvetica/.test(String(ctx.font)), 'text is drawn upright from its left end');
-  drawStroke(ctx, 'tx', 'r', 12, [40, 50], undefined, '#7e22ce', 'div.');
+  drawStroke(ctx, { tool: 'tx', color: 'r', w: 12, s: 'div.' }, [40, 50], '#7e22ce');
   check(ctx.fillStyle === '#7e22ce', 'on a shared layer text takes the layer\'s colour');
 }
 
@@ -306,15 +306,44 @@ check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts run
 check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILITE.k && swatchOf('hi', 'r').name === 'Pink' && swatchOf('pen', 'k').name === 'Black' && swatchOf('pen', 'k').fill === INK.k,
   'a highlighter swatch is yellow and says Yellow, never Black; the pen\'s stay ink');
 
-// ── Line size (#reader-width): kept on the stroke, so every reader and every copy draws it from the stroke alone ──
+// ── Size, colour and opacity (#reader-width, #reader-palette, #reader-opacity; Grant 2026-12-18) ──
 {
-  check(same([...SIZES], [0.5, 1, 2]), 'three sizes: Thin is half, Medium is as before, Thick is double');
-  check(widthOf('pen') === WIDTH.pen && widthOf('pen', 0.5) === 0.7 && widthOf('pen', 2) === 2.8 && widthOf('hi', 2) === 22 && widthOf('wo', 0.5) === 4.5,
-    'pen, highlighter and white-out take the picked size; Medium is the width they always had');
-  check(widthOf('st', 2) === WIDTH.st && widthOf('tx', 0.5) === WIDTH.tx, 'stamps and text keep their one size');
-  check(SIZES.every(z => (['pen', 'hi', 'wo'] as const).every(t => isStroke(makeStroke(t, 'k', [1, 1, 9, 9], 1, z)) && makeStroke(t, 'k', [1, 1, 9, 9], 1, z).w === widthOf(t, z))),
-    'a stroke at every size is a stroke the reader reads, at that width');
-  check(makeStroke('pen', 'k', [1, 1, 9, 9], 1).w === WIDTH.pen, 'with no size, a stroke is as it always was');
+  // Size: any width inside the tool's range, kept on the stroke, so every reader and every copy draws it from the stroke alone.
+  check(makeStroke('pen', 'k', [1, 1, 9, 9], 1).w === WIDTH.pen && makeStamp('mf', 'k', 1, 1, 1).w === WIDTH.st && makeText('x', 'k', 1, 1, 1)?.w === WIDTH.tx,
+    'with no size, a mark is as it always was');
+  check(makeStroke('pen', 'k', [1, 1, 9, 9], 1, 3.14).w === 3.1 && makeStroke('hi', 'k', [1, 1], 1, 99).w === WIDTH_RANGE.hi[1] && makeStroke('pen', 'k', [1, 1], 1, 0).w === WIDTH_RANGE.pen[0],
+    'a picked width is kept in tenths of a point, inside the tool\'s range');
+  check(makeStamp('ff', 'k', 1, 1, 1, 30).w === 30 && makeText('div.', 'k', 1, 1, 1, 20)?.w === 20, 'a stamp and a line of text take a size too');
+  check((Object.keys(WIDTH_RANGE) as (keyof typeof WIDTH_RANGE)[]).every(t => WIDTH_RANGE[t][0] > 0 && WIDTH_RANGE[t][1] <= 40 && WIDTH[t] >= WIDTH_RANGE[t][0] && WIDTH[t] <= WIDTH_RANGE[t][1]),
+    'every range holds its tool\'s own width and never passes what isStroke reads (40)');
+  check(clampWidth('pen', Number.NaN) === WIDTH.pen, 'a width that is not a number is the tool\'s own');
+  // Colour: every main colour for every marking tool, a hex kept as itself; the three letters still read as they always did.
+  check(PALETTE.length >= 10 && ['Black', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Brown', 'Gray'].every(n => PALETTE.some(h => h.name === n)),
+    'the palette has every main colour');
+  check(PALETTE.every(h => isColor(h.ink) && isColor(h.hi) && h.ink !== h.hi) && new Set(PALETTE.flatMap(h => [h.ink, h.hi])).size === PALETTE.length * 2,
+    'each colour has its own ink and its own highlighter shade, all stored as #rrggbb');
+  check(PALETTE.every(h => h.ink !== '#15803d' && h.ink !== '#7e22ce'), 'no colour of a player\'s is a shared layer\'s own green or purple');
+  check(paintOf('pen', 'k') === INK.k && paintOf('hi', 'k') === HILITE.k && paintOf('hi', '#4ade80') === '#4ade80' && swatchOf('hi', '#4ade80').name === 'Green' && swatchOf('pen', '#123456').name === 'Custom colour',
+    'a letter paints as it always did, a hex as itself, named from the palette or as a custom colour');
+  for (const c of ['#4ade80', '#abcdef'] as const) check(isStroke(makeStroke('hi', c, [1, 1, 9, 9], 1)) && isStroke(makeStamp('f', c, 1, 1, 1)), `a mark in ${c} is a mark`);
+  for (const c of ['#ABCDEF', '#abc', 'green', 'x', 5]) check(!isStroke({ ...makeStroke('pen', 'k', [1, 1], 1), color: c }), `not a colour: ${c}`);
+  // Opacity: the tool's own is not stored; anything else is, in hundredths, from 0.1 to 1. White-out is always solid.
+  check(makeStroke('pen', 'k', [1, 1], 1, undefined, 1).a === undefined && makeStroke('hi', 'k', [1, 1], 1, undefined, ALPHA.hi).a === undefined,
+    'a mark at its tool\'s own opacity stores none (old builds read it as before)');
+  check(makeStroke('pen', 'k', [1, 1], 1, undefined, 0.333).a === 0.33 && makeStroke('pen', 'k', [1, 1], 1, undefined, 0).a === MIN_ALPHA && makeStamp('p', 'k', 1, 1, 1, undefined, 0.5).a === 0.5,
+    'a picked opacity is kept in hundredths, never below the least');
+  check(makeStroke('wo', 'k', [1, 1], 1, undefined, 0.2).a === undefined && keptAlpha('wo', 0.5) === undefined && alphaOf({ tool: 'wo', a: 0.2 }) === 1, 'white-out is always solid');
+  for (const a of [0, 0.05, 1.5, '0.5']) check(!isStroke({ ...makeStroke('pen', 'k', [1, 1], 1), a }), `not an opacity: ${a}`);
+  const seen: number[] = [];
+  const ctx = new Proxy({} as Record<string, unknown>, {
+    get: (o, k: string) => (k in o ? o[k] : () => { if (k === 'stroke' || k === 'fill' || k === 'fillText') seen.push(o.globalAlpha as number); }),
+    set: (o, k: string, v) => { o[k] = v; return true; },
+  }) as unknown as Parameters<typeof drawStroke>[0];
+  drawStroke(ctx, makeStroke('pen', '#ea580c', [1, 1, 9, 9], 1, 2, 0.4), [1, 1, 9, 9]);
+  drawStroke(ctx, makeStroke('hi', 'k', [1, 1, 9, 9], 1), [1, 1, 9, 9]);
+  drawStroke(ctx, makeStamp('stac', 'k', 1, 1, 1, undefined, 0.6), [1, 1]);
+  drawStroke(ctx, makeText('arco', 'k', 1, 1, 1, undefined, 0.7)!, [1, 1]);
+  check(same(seen, [0.4, ALPHA.hi, 0.6, 0.7]), 'a pen line, a highlighter, a stamp and text each draw at their own opacity');
 }
 
 // ── Pen or finger (#pen-finger, Grant 2026-12-18): a concertmaster tapped Mark and his finger did nothing ──

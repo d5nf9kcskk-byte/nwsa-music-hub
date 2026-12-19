@@ -21,7 +21,16 @@
  * a tool or a stamp skips it (isStroke), so a newer mark never draws wrong.
  */
 export type Tool = 'pen' | 'hi' | 'st' | 'tx' | 'wo';
-export type Color = 'k' | 'r' | 'b';
+/**
+ * A colour as stored: one of the three letters every mark was kept with
+ * before #reader-palette (the pen's black, red and blue; the highlighter's
+ * yellow, pink and blue), or the paint itself, `#rrggbb` in lower case. A
+ * build from before the palette skips a mark in a colour it does not know.
+ */
+export type Color = 'k' | 'r' | 'b' | `#${string}`;
+const LETTERS: readonly unknown[] = ['k', 'r', 'b'];
+const HEX = /^#[0-9a-f]{6}$/;
+export const isColor = (c: unknown): c is Color => LETTERS.includes(c) || (typeof c === 'string' && HEX.test(c));
 /** The stamps: six dynamics, three articulations, two bowings, a breath mark, five fingerings (0 is the open string).
  *  The ids are stored: never rename one. The first six are the wide ones (hitsStroke). */
 export const GLYPHS = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up', 'br', '0', '1', '2', '3', '4'] as const;
@@ -44,34 +53,72 @@ export interface Stroke {
   g?: Glyph;
   /** Typed text only: the words. Its one point is the left end of the line, half-way up the letters. */
   s?: string;
+  /** How see-through it is, 0.1 to 1 (#reader-opacity). Absent: the tool's own (ALPHA). */
+  a?: number;
   /** Made at, ms. Strokes draw in this order. */
   t: number;
   /** Erased at, ms: the tombstone. Absent on a live stroke. */
   x?: number;
 }
 
-/** Tunable by feel (Grant's Pencil test): widths in PDF points, ink colours. */
+/** Tunable by feel (Grant's Pencil test): each tool's starting width in PDF points (a stamp's and text's: the height of the letters). */
 export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18, tx: 12, wo: 9 };
-/** How thick a pen, highlighter or white-out line is (#reader-width): a step times WIDTH, kept on the stroke as `w`,
- *  so every reader, the marked copy and the batch print draw it from the stroke alone. Stamps and text keep one size. */
-export const SIZES = [0.5, 1, 2] as const;
-export type LineSize = typeof SIZES[number];
-export const SIZE_NAME: Record<LineSize, string> = { 0.5: 'Thin', 1: 'Medium', 2: 'Thick' };
-export const SIZED: readonly Tool[] = ['pen', 'hi', 'wo'];
-/** The stored width for a tool at a size: 0.1pt steps, never past what `isStroke` reads (40). */
-export const widthOf = (tool: Tool, size: LineSize = 1) =>
-  SIZED.includes(tool) ? Math.min(40, Math.round(WIDTH[tool] * size * 10) / 10) : WIDTH[tool];
+/**
+ * How thick a line, or how tall a stamp or a line of text, may be (#reader-width): the ends of the
+ * size slider, in PDF points. Kept on the stroke as `w`, so every reader, the marked copy and the
+ * batch print draw it from the stroke alone. Never past what `isStroke` reads (40).
+ */
+export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 6], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30] };
+/** A width as stored: inside its tool's range, in tenths of a point. */
+export const clampWidth = (tool: Tool, w: number): number =>
+  Math.min(WIDTH_RANGE[tool][1], Math.max(WIDTH_RANGE[tool][0], Math.round((Number.isFinite(w) ? w : WIDTH[tool]) * 10) / 10));
 /** White-out is the paper's white whatever colour is picked. */
 export const PAPER = '#ffffff';
-export const INK: Record<Color, string> = { k: '#111111', r: '#d11a2a', b: '#1d4ed8' };
+/** The three letters' paints (marks kept before #reader-palette). */
+export const INK: Record<'k' | 'r' | 'b', string> = { k: '#111111', r: '#d11a2a', b: '#1d4ed8' };
 /** The highlighter's three: the ink canvas multiplies over the page, so notes show through. */
-export const HILITE: Record<Color, string> = { k: '#facc15', r: '#fb7185', b: '#38bdf8' };
-export const COLOR_NAME: Record<Color, string> = { k: 'Black', r: 'Red', b: 'Blue' };
-/** What a highlighter in each colour looks like on the page, said as it looks (#hilite-colors): the black one is yellow. */
-export const HILITE_NAME: Record<Color, string> = { k: 'Yellow', r: 'Pink', b: 'Blue' };
-/** A colour as a person sees it with this tool: its swatch and its name. */
-export const swatchOf = (tool: Tool | 'erase', c: Color) => (tool === 'hi' ? { fill: HILITE[c], name: HILITE_NAME[c] } : { fill: INK[c], name: COLOR_NAME[c] });
-const HILITE_ALPHA = 0.45;
+export const HILITE: Record<'k' | 'r' | 'b', string> = { k: '#facc15', r: '#fb7185', b: '#38bdf8' };
+/**
+ * Every main colour, for the pen, the highlighter, stamps and text alike (#reader-palette; Grant,
+ * 2026-12-18: "all the main colors available on any marking either normal or highlight"). Each
+ * has the ink a pen, a stamp or text draws in, and the lighter shade a highlighter lays down. The
+ * three letters' paints are in it, so an old mark is named as it always was. No white: the ink is
+ * multiplied over the page, where white shows nothing (White-out is the tool for that).
+ * Green and purple are not the shared layers' own (LAYER_INK), so a player's mark never passes for one.
+ */
+export interface Hue { name: string; ink: string; hi: string }
+export const PALETTE: readonly Hue[] = [
+  { name: 'Black', ink: INK.k, hi: '#71717a' },
+  { name: 'Gray', ink: '#6b7280', hi: '#c4c4cc' },
+  { name: 'Red', ink: INK.r, hi: '#f87171' },
+  { name: 'Orange', ink: '#ea580c', hi: '#fb923c' },
+  { name: 'Yellow', ink: '#ca8a04', hi: HILITE.k },
+  { name: 'Green', ink: '#16a34a', hi: '#4ade80' },
+  { name: 'Teal', ink: '#0f766e', hi: '#2dd4bf' },
+  { name: 'Blue', ink: INK.b, hi: HILITE.b },
+  { name: 'Purple', ink: '#9333ea', hi: '#c084fc' },
+  { name: 'Pink', ink: '#db2777', hi: HILITE.r },
+  { name: 'Brown', ink: '#92400e', hi: '#d6a46b' },
+];
+/** What a colour paints with this tool: a letter by the tool (#hilite-colors: a highlighter's black is yellow), a hex as itself. */
+export const paintOf = (tool: Tool | 'erase', c: Color): string =>
+  c === 'k' || c === 'r' || c === 'b' ? (tool === 'hi' ? HILITE[c] : INK[c]) : c;
+/** A colour as a person sees it with this tool: its swatch and its name, said as it looks. */
+export const swatchOf = (tool: Tool | 'erase', c: Color) => {
+  const fill = paintOf(tool, c);
+  return { fill, name: PALETTE.find(h => (tool === 'hi' ? h.hi : h.ink) === fill)?.name ?? PALETTE.find(h => h.ink === fill || h.hi === fill)?.name ?? 'Custom colour' };
+};
+/** How see-through each tool draws when nobody chose (#reader-opacity): the highlighter lets the notes through. White-out is always solid. */
+export const ALPHA: Record<Tool, number> = { pen: 1, hi: 0.45, st: 1, tx: 1, wo: 1 };
+export const MIN_ALPHA = 0.1;
+/** An opacity as stored: 0.1 to 1 in hundredths, or undefined when it is the tool's own (so an ordinary mark is no bigger than before). */
+export const keptAlpha = (tool: Tool, a?: number): number | undefined => {
+  if (a === undefined || tool === 'wo' || !Number.isFinite(a)) return undefined;
+  const v = Math.min(1, Math.max(MIN_ALPHA, Math.round(a * 100) / 100));
+  return v === ALPHA[tool] ? undefined : v;
+};
+/** How see-through a mark draws. */
+export const alphaOf = (m: { tool: Tool; a?: number }): number => (m.tool === 'wo' ? 1 : m.a ?? ALPHA[m.tool]);
 
 // ── Points: a tenth of a PDF point, three base64url characters a number ──
 const Q = 10;
@@ -136,22 +183,24 @@ export function thin(xy: readonly number[], tol: number): number[] {
 
 /** One stroke never takes more than this many points: thinned harder until it fits. */
 export const MAX_STROKE_POINTS = 2000;
-/** A finished stroke, ready to store. `xy` is what the pointer drew, in PDF points. */
-export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: number, size: LineSize = 1): Stroke {
+/** A finished stroke, ready to store. `xy` is what the pointer drew, in PDF points. `w`: its width (the tool's own
+ *  when absent); `a`: how see-through, kept only when it is not the tool's own. */
+export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: number, w?: number, a?: number): Stroke {
   let tol = tool === 'hi' || tool === 'wo' ? 0.5 : 0.12;
   let out = thin(xy, tol);
   while (out.length / 2 > MAX_STROKE_POINTS) out = thin(xy, tol *= 2);
-  return { tool, color, w: widthOf(tool, size), pts: encodePts(out), t };
+  return withAlpha({ tool, color, w: clampWidth(tool, w ?? WIDTH[tool]), pts: encodePts(out), t }, a);
 }
+const withAlpha = (s: Stroke, a?: number): Stroke => { const k = keptAlpha(s.tool, a); return k === undefined ? s : { ...s, a: k }; };
 
-/** A stamp, ready to store: one fixed size, its centre at (x, y) in PDF points. */
-export const makeStamp = (g: Glyph, color: Color, x: number, y: number, t: number): Stroke =>
-  ({ tool: 'st', g, color, w: WIDTH.st, pts: encodePts([x, y]), t });
+/** A stamp, ready to store: `w` high (the tool's own when absent), its centre at (x, y) in PDF points. */
+export const makeStamp = (g: Glyph, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke =>
+  withAlpha({ tool: 'st', g, color, w: clampWidth('st', w ?? WIDTH.st), pts: encodePts([x, y]), t }, a);
 
 /** A line of typed text, ready to store; null when there is nothing to keep. */
-export const makeText = (text: string, color: Color, x: number, y: number, t: number): Stroke | null => {
+export const makeText = (text: string, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke | null => {
   const s = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
-  return s ? { tool: 'tx', s, color, w: WIDTH.tx, pts: encodePts([x, y]), t } : null;
+  return s ? withAlpha({ tool: 'tx', s, color, w: clampWidth('tx', w ?? WIDTH.tx), pts: encodePts([x, y]), t }, a) : null;
 };
 
 /** Letters and digits only: it is a Firestore field name. */
@@ -162,8 +211,9 @@ export function isStroke(v: unknown): v is Stroke {
   const s = v as Stroke | null;
   return !!s && typeof s === 'object'
     && (s.tool === 'pen' || s.tool === 'hi' || s.tool === 'st' || s.tool === 'tx' || s.tool === 'wo')
-    && (s.color === 'k' || s.color === 'r' || s.color === 'b')
+    && isColor(s.color)
     && typeof s.w === 'number' && s.w > 0 && s.w <= 40
+    && (s.a === undefined || (typeof s.a === 'number' && s.a >= MIN_ALPHA && s.a <= 1))
     && typeof s.pts === 'string' && s.pts.length >= 6 && s.pts.length % 6 === 0 && /^[A-Za-z0-9_-]+$/.test(s.pts)
     // A stamp is one point and one of the eleven; one this build does not know is skipped, never drawn wrong.
     && (s.tool !== 'st' || (s.pts.length === 6 && (GLYPHS as readonly unknown[]).includes(s.g)))
@@ -395,9 +445,9 @@ type Pen = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'q
  * shape varies a little from device to device. An engraved look needs a
  * bundled SMuFL font (Bravura is under the SIL Open Font License).
  */
-export function drawGlyph(ctx: Pen, g: Glyph, x: number, y: number, size: number, paint: string): void {
+export function drawGlyph(ctx: Pen, g: Glyph, x: number, y: number, size: number, paint: string, alpha = 1): void {
   const u = size / 16;
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = alpha;
   ctx.lineCap = 'butt';
   ctx.lineJoin = 'miter';
   ctx.strokeStyle = ctx.fillStyle = paint;
@@ -491,24 +541,27 @@ export function shownBox(crop: PdfBox, media: PdfBox): PdfBox | null {
 }
 interface PdfBox { x: number; y: number; width: number; height: number }
 
-/** Draw one stroke, one stamp (`g`) or one line of text (`text`). The context is already scaled so one unit is one PDF point.
+/** What drawing a mark needs: a kept stroke, or the one being drawn. */
+export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, 'g' | 's' | 'a'>>;
+/** Draw one stroke, one stamp (`g`) or one line of text (`s`), at the points `xy`. The context is already scaled so one unit is one PDF point.
  *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out is always paper white. */
-export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: readonly number[], g?: Glyph, ink?: string, text?: string): void {
+export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: string): void {
+  const { tool, w } = m, a = alphaOf(m);
   if (tool === 'st') {
-    if (g) drawGlyph(ctx, g, xy[0], xy[1], w, ink ?? INK[color]);
+    if (m.g) drawGlyph(ctx, m.g, xy[0], xy[1], w, ink ?? paintOf(tool, m.color), a);
     return;
   }
   if (tool === 'tx') {
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = ink ?? INK[color];
+    ctx.globalAlpha = a;
+    ctx.fillStyle = ink ?? paintOf(tool, m.color);
     ctx.font = `${w}px Helvetica, Arial, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    if (text) ctx.fillText(text, xy[0], xy[1]);
+    if (m.s) ctx.fillText(m.s, xy[0], xy[1]);
     return;
   }
-  const paint = tool === 'wo' ? PAPER : ink ?? (tool === 'hi' ? HILITE[color] : INK[color]);
-  ctx.globalAlpha = tool === 'hi' ? HILITE_ALPHA : 1;
+  const paint = tool === 'wo' ? PAPER : ink ?? paintOf(tool, m.color);
+  ctx.globalAlpha = a;
   ctx.lineCap = ctx.lineJoin = 'round';
   ctx.lineWidth = w;
   ctx.strokeStyle = ctx.fillStyle = paint;

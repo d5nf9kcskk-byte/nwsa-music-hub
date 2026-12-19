@@ -15,6 +15,23 @@ rule `PdfSigner.tsx` and `pdfStamp.ts` already use.
 Points are thinned (Ramer-Douglas-Peucker) and stored to a tenth of a point,
 six characters each, in one string per stroke.
 
+**Colour, size and opacity** (#reader-palette, #reader-opacity, 19 Dec 2026;
+Grant: "all the main colors available on any marking either normal or
+highlight, opacity leveling on any of the lines"). `color` is one of the three
+letters every mark was kept with before (`k`, `r`, `b`: the pen's black, red
+and blue, the highlighter's yellow, pink and blue) or the paint itself,
+`#rrggbb`. The Color panel offers `PALETTE` (eleven main colours, each with an
+ink and a lighter highlighter shade; no white, which multiplies to nothing) and
+Custom, the device's own colour picker. `w` is any width inside the tool's
+`WIDTH_RANGE` (a slider; a stamp's and text's size too). `a` is the opacity,
+0.1 to 1, stored only when it is not the tool's own (`ALPHA`: the highlighter
+0.45, everything else 1), so an ordinary mark is as small as before. White-out
+is always solid. Each tool keeps its own colour, size and opacity on the
+device (`hub.partReader.style`); untouched, a tool starts on its old letter, so
+its marks read the same on a build from before the palette. A mark in a hex
+colour or with an opacity is skipped by such a build (`isStroke`), never drawn
+wrong.
+
 ## How a player marks (changed twice on 2026-12-13: the competitor research, then its challenge round)
 
 Nothing to save or cancel: every stroke is saved as it is made.

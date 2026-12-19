@@ -1705,7 +1705,9 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   NOTHING at import, because the shared `RepertoireManager.tsx` imports it
   and a top-level statement lands in the school's dist). Firestore:
   `markings/{ownerId}/parts/{partKey}/pages/{page}` = `{ sha256, strokes: {
-  [id]: {tool, color, w, pts, t, x?} } }`, written ONLY through `pageWrite`
+  [id]: {tool, color, w, pts, t, a?, x?} } }` (`color`: `k`, `r`, `b` or
+  `#rrggbb`; `a`: opacity, only when not the tool's own; #reader-palette,
+  each tool's colour, size and opacity kept per device), written ONLY through `pageWrite`
   with `setDoc(..., { merge: true })` so two devices merge by stroke id.
   Never send an empty `strokes` map (a merge would replace the whole map),
   never `deleteDoc`: erasing sets `x` (a tombstone), undo removes it. A page

@@ -93,7 +93,7 @@ export function layerHas(docs: Docs, kind: LayerKind): boolean {
 export const draftLive = (draft: ReadonlyMap<string, { strokes?: StrokeMap }>, page: number): [string, Stroke][] =>
   liveStrokes(draft.get(`${page}`)?.strokes, draft.get(`${page}b`)?.strokes);
 
-const sameStroke = (a: Stroke, b: Stroke) => a.tool === b.tool && a.color === b.color && a.w === b.w && a.pts === b.pts && a.g === b.g && a.t === b.t;
+const sameStroke = (a: Stroke, b: Stroke) => a.tool === b.tool && a.color === b.color && a.w === b.w && a.pts === b.pts && a.g === b.g && a.s === b.s && a.a === b.a && a.t === b.t;
 
 /** The pages where this writer's draft is not what they last sent, in order. */
 export function changedPages(draft: ReadonlyMap<string, { strokes?: StrokeMap }>, docs: Docs, kind: LayerKind, by: string): number[] {

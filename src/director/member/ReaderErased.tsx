@@ -19,7 +19,7 @@ const TOOL_WORD: Record<Stroke['tool'], string> = { pen: 'Pen', hi: 'Highlighter
 
 const words = (s: Stroke) => (s.tool === 'tx' ? `Text: ${s.s ?? ''}` : s.tool === 'st' && s.g ? `Stamp: ${GLYPH_NAME[s.g]}` : s.tool === 'wo' ? TOOL_WORD.wo : `${swatchOf(s.tool, s.color).name} ${TOOL_WORD[s.tool].toLowerCase()}`);
 /** What a thumbnail draws: every snapshot of the marks makes new objects, and the same mark is not drawn again. */
-const drawn = (s: Stroke) => [s.tool, s.color, s.w, s.g, s.s, s.pts].join('|');
+const drawn = (s: Stroke) => [s.tool, s.color, s.w, s.a, s.g, s.s, s.pts].join('|');
 const when = (at: number) => new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** The mark by itself, fitted to a small box. */
@@ -41,7 +41,7 @@ const Thumb = memo(function Thumb({ s }: { s: Stroke }) {
     const k = Math.min((W - 4) / (x1 - x0 + 2 * pad), (H - 4) / (y1 - y0 + 2 * pad), MAX_SCALE);
     ctx.translate(W / 2 - (k * (x0 + x1)) / 2, H / 2 - (k * (y0 + y1)) / 2);
     ctx.scale(k, k);
-    drawStroke(ctx, s.tool, s.color, s.w, xy, s.g, undefined, s.s);
+    drawStroke(ctx, s, xy);
   }, [s]);
   return <canvas ref={ref} className="dir-reader-erased-thumb" style={{ width: W, height: H }} aria-hidden />;
 }, (a, b) => drawn(a.s) === drawn(b.s));

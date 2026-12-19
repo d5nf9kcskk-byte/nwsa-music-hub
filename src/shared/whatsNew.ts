@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Every colour, any size, any opacity on a part (#reader-palette). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-palette',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Marks in any colour, size and opacity',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: Color now has eleven colours for the pen, the highlighter, stamps and text, and Custom for any other.',
+      'Thickness (or size) and opacity are sliders, and each tool remembers its own.',
+    ],
+  }] : []),
   // The part reader's buttons in groups (#reader-groups). Personnel orgs only,
   // folded out of school builds at build time.
   ...(__ORG_PERSONNEL__ ? [{

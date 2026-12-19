@@ -9,8 +9,8 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  GLYPHS, GLYPH_NAME, INK, SIZED, SIZES, SIZE_NAME, SPILLS, WIDTH, widthOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  placeStroke, pointerRole, handTurns, PALM_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type PageRef, type ReaderMarks, type LineSize, type Spill, type Stroke, type StrokePatch, type Tool,
+  GLYPHS, GLYPH_NAME, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  placeStroke, pointerRole, handTurns, PALM_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -175,9 +175,29 @@ const HINT_KEY = 'hub.partReader.hinted';
 const firstOpen = () => { try { return !localStorage.getItem(HINT_KEY); } catch { return false; } };
 /** Half-page turns are on. */
 const HALF_KEY = 'hub.partReader.half';
-/** The line size last picked on this device (#reader-width). */
-const SIZE_KEY = 'hub.partReader.size';
-const keptSize = (): LineSize => { try { const n = Number(localStorage.getItem(SIZE_KEY)); return (SIZES as readonly number[]).includes(n) ? n as LineSize : 1; } catch { return 1; } };
+/** Each tool's own colour, width and opacity, as last picked on this device (#reader-palette): picking a colour for the
+ *  highlighter leaves the pen's alone. A colour starts as the tool's first letter, so an untouched mark is kept as before. */
+type Style = { c: Color; w: number; a: number };
+type Styles = Record<Tool, Style>;
+const STYLE_KEY = 'hub.partReader.style';
+/** The one line size picked before each tool kept its own (#reader-width: 0.5, 1 or 2 times the width). */
+const OLD_SIZE_KEY = 'hub.partReader.size';
+const TOOL_IDS: readonly Tool[] = ['pen', 'hi', 'st', 'tx', 'wo'];
+const keptStyles = (): Styles => {
+  let kept: Partial<Record<Tool, Partial<Style>>> = {}, old = 1;
+  try {
+    kept = JSON.parse(localStorage.getItem(STYLE_KEY) ?? '{}') ?? {};
+    old = [0.5, 1, 2].includes(Number(localStorage.getItem(OLD_SIZE_KEY))) ? Number(localStorage.getItem(OLD_SIZE_KEY)) : 1;
+  } catch { /* private mode, or not ours */ }
+  return Object.fromEntries(TOOL_IDS.map(t => {
+    const k = kept[t] ?? {};
+    return [t, {
+      c: isColor(k.c) ? k.c : 'k',
+      w: clampWidth(t, typeof k.w === 'number' ? k.w : WIDTH[t] * (t === 'pen' || t === 'hi' || t === 'wo' ? old : 1)),
+      a: typeof k.a === 'number' && k.a >= MIN_ALPHA && k.a <= 1 ? k.a : ALPHA[t],
+    }];
+  })) as Styles;
+};
 const kept = (k: string) => { try { return !!localStorage.getItem(k); } catch { return false; } };
 const keep = (k: string, on: boolean) => { try { if (on) localStorage.setItem(k, '1'); else localStorage.removeItem(k); } catch { /* private mode */ } };
 
@@ -208,6 +228,24 @@ function GlyphIcon({ g }: { g: Glyph }) {
       if (!c || !ctx) return;
       ctx.clearRect(0, 0, 56, 56);
       drawGlyph(ctx, g, 28, 28, 34, getComputedStyle(c).color);
+    }} />
+  );
+}
+/** The tools by name, for the panel that styles one. */
+const TOOL_LABEL: Record<Tool, string> = { pen: 'Pen', hi: 'Highlighter', st: 'Stamps', tx: 'Text', wo: 'White-out' };
+/** The mark in hand as it will look, one CSS pixel a point, drawn by the same code that draws the page. */
+function Preview({ m, ink }: { m: Mark; ink?: string }) {
+  return (
+    <canvas width={144} height={88} style={{ width: 72, height: 44 }} aria-hidden ref={c => {
+      const ctx = c?.getContext('2d');
+      if (!c || !ctx) return;
+      ctx.setTransform(2, 0, 0, 2, 0, 0);
+      ctx.clearRect(0, 0, 72, 44);
+      // White-out shows on grey; everything else on the page's own white.
+      ctx.fillStyle = m.tool === 'wo' ? '#9ca3af' : '#ffffff';
+      ctx.fillRect(0, 0, 72, 44);
+      drawStroke(ctx, m, m.tool === 'st' || m.tool === 'tx' ? [m.tool === 'tx' ? 6 : 36, 22] : [10, 30, 24, 14, 40, 26, 56, 12, 62, 16], ink);
+      ctx.globalAlpha = 1;
     }} />
   );
 }
@@ -348,8 +386,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [ready, setReady] = useState(false);
   const [draw, setDraw] = useState(false);
   const [tool, setTool] = useState<Tool | 'erase'>('pen');
-  const [color, setColor] = useState<Color>('k');
-  const [size, setSize] = useState<LineSize>(keptSize);
+  const [styles, setStyles] = useState<Styles>(keptStyles);
+  /** One tool's colour, width or opacity changes, and is kept for next time. */
+  const restyle = (t: Tool, v: Partial<Style>) => setStyles(was => {
+    const next = { ...was, [t]: { ...was[t], ...v } };
+    try { localStorage.setItem(STYLE_KEY, JSON.stringify(next)); } catch { /* private mode */ }
+    return next;
+  });
+  /** What a tool draws with now, before the mark is kept. */
+  const inkOf = (t: Tool): Mark => ({ tool: t, color: styles[t].c, w: styles[t].w, a: styles[t].a });
   /** The stamp in hand, and whether the tray of all eleven is open (it floats over the foot of the page). */
   const [glyph, setGlyph] = useState<Glyph>('mf');
   const [tray, setTray] = useState(false);
@@ -672,10 +717,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (id === lifted.current || (s.tool === 'wo') !== wo) continue;
       const xy = decodePts(s.pts);
       if (xy.length < 2) continue;
-      drawStroke(ctx, s.tool, s.color, s.w, xy, s.g, LAYER_INK[kind], s.s);
+      drawStroke(ctx, s, xy, LAYER_INK[kind]);
       drawLayerTag(ctx, kind, ...tagAt(s, xy));
     }
-    for (const { id, s } of list) if (id !== lifted.current && (s.tool === 'wo') === wo) drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g, undefined, s.s);
+    for (const { id, s } of list) if (id !== lifted.current && (s.tool === 'wo') === wo) drawStroke(ctx, s, decodePts(s.pts));
   };
   /** The kept marks of what is on screen, and which of those pages carry marks from an older copy. */
   const paintInk = () => {
@@ -922,7 +967,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setToolBox(null);
     setSheet(null);
   };
-  const pick = (t: Tool | 'erase', c?: Color) => { setTool(t); if (c) setColor(c); };
+  const pick = (t: Tool | 'erase', c?: Color) => { setTool(t); if (c && t !== 'erase') restyle(t, { c }); };
   const enterConcert = () => {
     setDraw(false);
     aim('mine');
@@ -1164,10 +1209,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const c = wiped(liveRef.current);
     if (!c || g.rub) return;
     const was = g.put?.grab?.s;
-    if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, 'st', was?.color ?? color, was?.w ?? WIDTH.st, putAt(g), was?.g ?? glyph, g.on.ink));
+    if (g.put) inRegion(c, g.on, ctx => drawStroke(ctx, was ?? { tool: 'st', color: styles.st.c, w: styles.st.w, a: styles.st.a, g: glyph }, putAt(g), g.on.ink));
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
-    else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, 'wo', color, widthOf('wo', size), g.xy)); } }
-    else if (tool !== 'erase' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, tool, color, widthOf(tool, size), g.xy, undefined, g.on.ink));
+    else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
+    else if (tool !== 'erase' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, inkOf(tool), g.xy, g.on.ink));
   };
   /** The stroke in hand is gone from the screen (kept, or dropped). */
   const clearLive = () => { wiped(liveRef.current); if (woLive.current) paintInk(); };
@@ -1224,7 +1269,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!place) { setInkNote(PAGE_FULL); return; }
     // On the page at once; the listener draws it again with the rest.
     const cv = s.tool === 'wo' ? woRef.current : inkRef.current;
-    if (cv) inRegion(cv, on, ctx => drawStroke(ctx, s.tool, s.color, s.w, decodePts(s.pts), s.g, on.ink, s.s));
+    if (cv) inRegion(cv, on, ctx => drawStroke(ctx, s, decodePts(s.pts), on.ink));
     send(ref, place.spill, { [id]: s, ...Object.fromEntries(place.drop.map(d => [d, null])) }, ref.sha256);
     remember([{ path: ref.path, page: ref.page, spill: place.spill, patch: { [id]: { x: now } } }]);
   };
@@ -1236,18 +1281,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!g.put) {
       // Text: where the pointer went down, the device's own box asks for the words.
       // ponytail: window.prompt, one line; an editor on the page itself if players want to see the words land as they type.
-      const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', color, g.xy[0], g.xy[1], now) : tool !== 'erase' && tool !== 'st' ? makeStroke(tool, color, g.xy, now, size) : null;
+      const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', styles.tx.c, g.xy[0], g.xy[1], now, styles.tx.w, styles.tx.a)
+        : tool !== 'erase' && tool !== 'st' ? makeStroke(tool, styles[tool].c, g.xy, now, styles[tool].w, styles[tool].a) : null;
       if (s) keepMark(g.on, s, now);
       return;
     }
     const [x, y] = putAt(g);
     const d = g.put.grab;
-    if (!d) { keepMark(g.on, makeStamp(glyph, color, x, y, now), now); return; }
+    if (!d) { keepMark(g.on, makeStamp(glyph, styles.st.c, x, y, now, styles.st.w, styles.st.a), now); return; }
     const pts = encodePts([x, y]), was = decodePts(d.s.pts);
     // A touch on a stamp that barely moved it is not a move: it stays put, and Undo keeps its step.
     if (pts === d.s.pts || Math.hypot(x - was[0], y - was[1]) < MOVED_PX / 2 / g.pxPerPt) { paintInk(); return; }
     // Where it now is, at once (the kept ink was drawn without it while it was held).
-    if (inkRef.current) inRegion(inkRef.current, g.on, ctx => drawStroke(ctx, 'st', d.s.color, d.s.w, [x, y], d.s.g, g.on.ink));
+    if (inkRef.current) inRegion(inkRef.current, g.on, ctx => drawStroke(ctx, d.s, [x, y], g.on.ink));
     send(ref, d.spill, { [d.id]: { pts } });
     remember([{ path: ref.path, page: ref.page, spill: d.spill, patch: { [d.id]: { pts: d.s.pts } }, redo: { [d.id]: { pts } } }]);
   };
@@ -1272,7 +1318,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The hand that holds the Pencil is still a palm while the Pencil carries a stamp.
     if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     const p = trayPoint(e), c = wiped(liveRef.current);
-    if (p && c) inRegion(c, p.on, ctx => drawStroke(ctx, 'st', color, WIDTH.st, [p.x, p.y], g, p.on.ink));
+    if (p && c) inRegion(c, p.on, ctx => drawStroke(ctx, { ...inkOf('st'), g }, [p.x, p.y], p.on.ink));
   };
   const trayEnd = (e: ReactPointerEvent) => {
     const g = trayDrag.current;
@@ -1282,7 +1328,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     wiped(liveRef.current);
     const p = e.type === 'pointerup' ? trayPoint(e) : null;
     const now = stamp();
-    if (p) keepMark(p.on, makeStamp(g, color, p.x, p.y, now), now);
+    if (p) keepMark(p.on, makeStamp(g, styles.st.c, p.x, p.y, now, styles.st.w, styles.st.a), now);
   };
 
   const down = (e: ReactPointerEvent) => {
@@ -1474,9 +1520,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const shownLayers = onPart ? LAYER_KINDS.filter(k => seat?.kind === k || layerHas(layers.get(onPart) ?? NO_DOCS, k)) : [];
   // The marking strip's Color button (#reader-groups): white-out is the paper's white and a shared layer draws in its own
   // colour, so neither takes a colour; with the eraser in hand a colour picks the pen again, in that colour.
-  const inHand = tool === 'erase' ? 'pen' : tool;
-  const styled = pen === 'mine' && tool !== 'wo';
-  const sized = (SIZED as readonly string[]).includes(tool);
+  const inHand: Tool = tool === 'erase' ? 'pen' : tool;
+  const styled = pen === 'mine' && inHand !== 'wo';
+  /** Every tool has a size; all but white-out (always solid) an opacity. */
+  const sized = true;
+  const faded = inHand !== 'wo';
+  const style = styles[inHand];
   /** The panel on screen: Color only while marking, the foot's groups only while reading, Bookmarks only on a part. A
    *  page arrow or a pedal that ends finger drawing leaves no panel picked but unseen, which would take the next tap. */
   const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : !draw && (picked !== 'bookmarks' || !!onPart)) ? picked : null;
@@ -1688,28 +1737,44 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               ))}
             </span>
           )}
-          {/* Colour and line size, one tap below the tool (#reader-groups): picking one shuts the panel, so the next touch writes. */}
+          {/* Colour, size and opacity, one tap below the tool (#reader-groups, #reader-palette): each tool keeps its own. Picking a
+              colour shuts the panel, so the next touch writes; the sliders leave it open, to be tried and tried again. */}
           {sheet === 'style' && (
-            <div className="dir-part-reader-sheet" role="group" aria-label={styled ? 'Color and line size' : 'Line size'}>
+            <div className="dir-part-reader-sheet" role="group" aria-label={`${TOOL_LABEL[inHand]}: ${styled ? 'color, ' : ''}size${faded ? ' and opacity' : ''}`}>
               {styled && <>
                 <h3>Color</h3>
-                <div className="dir-part-reader-opts">
-                  {/* The highlighter's own colours (yellow, pink, blue), never the pen's (#hilite-colors). */}
-                  {(Object.keys(INK) as Color[]).map(c => (
-                    <Opt key={c} icon={<span className="dir-part-reader-swatch" style={{ background: swatchOf(inHand, c).fill }} />} word={swatchOf(inHand, c).name} tip={swatchOf(inHand, c).name}
-                      on={color === c && tool !== 'erase'} onClick={() => { pick(inHand, c); closeSheet(); }} />
-                  ))}
+                <div className="dir-part-reader-opts dir-part-reader-colors">
+                  {/* The highlighter lays down each colour's lighter shade (#hilite-colors). */}
+                  {PALETTE.map(h => {
+                    const c = (inHand === 'hi' ? h.hi : h.ink) as Color;
+                    return <Opt key={h.name} icon={<span className="dir-part-reader-swatch" style={{ background: c }} />} word={h.name} tip={h.name}
+                      on={paintOf(inHand, style.c) === c && tool !== 'erase'} onClick={() => { pick(inHand, c); closeSheet(); }} />;
+                  })}
+                  {/* Any other colour: the device's own colour picker. */}
+                  <label className="dir-part-reader-custom" title="Custom colour: any colour you like" data-on={!PALETTE.some(h => (inHand === 'hi' ? h.hi : h.ink) === paintOf(inHand, style.c)) || undefined}>
+                    <input type="color" aria-label="Custom colour: any colour you like" value={paintOf(inHand, style.c)}
+                      onChange={e => { if (isColor(e.target.value.toLowerCase())) pick(inHand, e.target.value.toLowerCase() as Color); }} />
+                    <span>Custom</span>
+                  </label>
                 </div>
               </>}
-              {/* Line size (#reader-width): pen, highlighter and white-out. Each stroke keeps its own width. */}
               {sized && <>
-                <h3>Size</h3>
-                <div className="dir-part-reader-opts">
-                  {SIZES.map(z => (
-                    <Opt key={z} icon={<span className="dir-part-reader-size" style={{ width: 6 * z + 2, height: 6 * z + 2 }} />} word={SIZE_NAME[z]} tip={`${SIZE_NAME[z]} line`} on={size === z}
-                      onClick={() => { setSize(z); try { localStorage.setItem(SIZE_KEY, String(z)); } catch { /* private mode */ } closeSheet(); }} />
-                  ))}
-                </div>
+                <h3>{inHand === 'st' || inHand === 'tx' ? 'Size' : 'Thickness'}</h3>
+                <label className="dir-part-reader-slider">
+                  <span className="dir-part-reader-preview" aria-hidden><Preview m={{ ...inkOf(inHand), ...(inHand === 'st' ? { g: glyph } : inHand === 'tx' ? { s: 'Abc' } : {}) }} ink={pen === 'mine' ? undefined : LAYER_INK[pen]} /></span>
+                  <input type="range" min={WIDTH_RANGE[inHand][0]} max={WIDTH_RANGE[inHand][1]} step={inHand === 'pen' ? 0.1 : 0.5} value={style.w}
+                    aria-label={inHand === 'st' || inHand === 'tx' ? 'Size, in points' : 'Thickness, in points'} onChange={e => restyle(inHand, { w: clampWidth(inHand, Number(e.target.value)) })} />
+                  <output>{style.w} pt</output>
+                </label>
+              </>}
+              {faded && <>
+                <h3>Opacity</h3>
+                <label className="dir-part-reader-slider">
+                  <span className="dir-part-reader-preview dir-part-reader-checks" aria-hidden><span style={{ background: pen === 'mine' ? paintOf(inHand, style.c) : LAYER_INK[pen], opacity: style.a }} /></span>
+                  <input type="range" min={MIN_ALPHA} max={1} step={0.05} value={style.a} aria-label="Opacity, in percent"
+                    onChange={e => restyle(inHand, { a: Math.min(1, Math.max(MIN_ALPHA, Math.round(Number(e.target.value) * 100) / 100)) })} />
+                  <output>{Math.round(style.a * 100)}%</output>
+                </label>
               </>}
             </div>
           )}
@@ -1719,11 +1784,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 onClick={() => { setSheet(null); if (id === 'st') setTray(tool !== 'st' || !tray); pick(id); }}><Icon size={20} aria-hidden /><small>{word}</small></button>
             ))}
             {/* What the pen writes on (a writer's own marks, or the shared layer) is chosen under the top bar, not here: WriteOn.
-                White-out is the paper's white whatever is picked, and a shared layer draws in its own colour: no colours for them,
-                and none for the eraser; the button stays, so the strip does not move. */}
-            <button type="button" disabled={!styled && !sized} aria-expanded={sheet === 'style'} onClick={e => openSheet('style', e.currentTarget)}
-              aria-label={styled ? `Color and line size: ${swatchOf(inHand, color).name}` : 'Line size'} title={styled ? 'Color and line size' : 'Line size'}>
-              <span className="dir-part-reader-swatch" style={{ background: styled ? swatchOf(inHand, color).fill : 'transparent' }} /><small>{styled ? 'Color' : 'Size'}</small>
+                White-out is the paper's white whatever is picked, and a shared layer draws in its own colour: no colours for them, only
+                a size (and for the layer an opacity). With the eraser in hand, the pen's. */}
+            <button type="button" aria-expanded={sheet === 'style'} onClick={e => openSheet('style', e.currentTarget)}
+              aria-label={styled ? `Color, size and opacity: ${swatchOf(inHand, style.c).name}` : faded ? 'Size and opacity' : 'Size'} title={styled ? 'Color, size and opacity' : faded ? 'Size and opacity' : 'Size'}>
+              <span className="dir-part-reader-swatch" style={{ background: styled ? paintOf(inHand, style.c) : 'transparent', opacity: styled ? Math.max(style.a, 0.35) : 1 }} /><small>{styled ? 'Color' : 'Size'}</small>
             </button>
           </span>
           <button type="button" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
