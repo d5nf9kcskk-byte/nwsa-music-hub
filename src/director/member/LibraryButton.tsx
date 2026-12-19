@@ -43,7 +43,7 @@ export function LibraryButton({ user, roles, rail, onOpen }: { user: User; roles
         onClick={() => { window.dispatchEvent(new Event(OPEN_EVENT)); onOpen?.(); }}
         title="Your own PDFs and setlists"
       >
-        <LibraryIcon size={rail ? 18 : 19} /> My library
+        <LibraryIcon size={rail ? 18 : 19} /> Music Library
       </button>
       {/* Portalled: .dir-header's backdrop-filter makes it the containing block for position:fixed (as Player view). */}
       {open && createPortal(<Suspense fallback={null}><LibrarySheet uid={user.uid} onExit={() => setOpen(false)} /></Suspense>, document.body)}

@@ -36,6 +36,21 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Bigger words, a tour and Help for players (#tech-averse). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-player-help',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Bigger words, and help on every player\'s page',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Players: tap Aa at the top to make the words bigger. The phone remembers it, and the sign-in screen has it too.',
+      'A new Help section, in the menu: a one-minute tour of the page, a person to write to, and paper for anyone who would rather not use the Hub.',
+      'Choosing a password is one box now, and signing in after it is one tap.',
+      'Office: a player\'s card prints their calls on one page in large type, and their phone number is a Call link.',
+    ],
+  }] : []),
   // The concert book, named for what is in it (#concert-book). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-concert-book',

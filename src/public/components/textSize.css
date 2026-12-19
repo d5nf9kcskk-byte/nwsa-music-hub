@@ -3,6 +3,7 @@
    as one family. */
 
 .pub-textsize-wrap { position: relative; flex-shrink: 0; }
+.pub-display-menu { min-width: 230px; }
 
 .pub-textsize {
   display: inline-flex; align-items: center; justify-content: center;
@@ -20,8 +21,10 @@
 .pub-textsize-menu {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: 60;
   min-width: 190px; padding: 6px;
-  background: var(--pub-surface); border: 1px solid var(--pub-border);
-  border-radius: 12px; box-shadow: 0 8px 24px rgba(15, 40, 60, 0.18);
+  /* Solid: under the glass look --pub-surface is a see-through tint with no
+     blur of its own here, and the page read through the menu (#share). */
+  background: var(--hub2-surface, var(--pub-surface)); border: 1px solid var(--pub-border);
+  border-radius: 12px; max-height: calc(100dvh - 120px); overflow-y: auto; box-shadow: 0 8px 24px rgba(15, 40, 60, 0.18);
 }
 
 .pub-textsize-menu-title {

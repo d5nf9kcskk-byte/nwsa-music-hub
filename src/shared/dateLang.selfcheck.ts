@@ -156,9 +156,9 @@ console.log('6. a personnel org is English only: no switch, and a stored ES is i
   check('school: getLang still follows the stored ES', getLang() === 'es');
   g.__ORG_PERSONNEL__ = was;
   store.set('nwsa.lang', 'en');
-  const layout = readFileSync(join(root, 'public/PublicLayout.tsx'), 'utf8');
-  check('PublicLayout: LangToggle only in a ternary that drops it for personnel',
-    /__ORG_PERSONNEL__ \? null : <LangToggle \/>/.test(layout) && (layout.match(/<LangToggle\b/g) ?? []).length === 1);
+  const menu = readFileSync(join(root, 'public/components/ThemeToggle.tsx'), 'utf8');
+  check('Display menu: language only in a ternary that drops it for personnel',
+    /__ORG_PERSONNEL__ \? null : <LangOptions\b/.test(menu) && (menu.match(/<LangOptions\b/g) ?? []).length === 1);
 }
 
 console.log('7. a post dated in another year says the year');

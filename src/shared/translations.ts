@@ -69,6 +69,7 @@ export const TRANSLATIONS: Record<string, { en: string; es: string }> = {
   'textsize.largest': { en: 'Largest',   es: 'Muy grande' },
 
   // ── Appearance control (header sun/moon) ────────────────────────────────
+  'display.label': { en: 'Display: language, text size, light or dark', es: 'Pantalla: idioma, tamaño del texto, claro u oscuro' },
   'theme.label': { en: 'Appearance',         es: 'Apariencia' },
   'theme.auto':  { en: 'Automatic (device)', es: 'Automática (dispositivo)' },
   'theme.light': { en: 'Light',              es: 'Clara' },

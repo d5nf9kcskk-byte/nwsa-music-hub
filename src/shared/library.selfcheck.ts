@@ -8,6 +8,7 @@ import {
   FILE_ID, MAX_FILE_BYTES, MAX_SCAN_PAGES, MAX_SETLIST_ITEMS, MAX_TAGS, QUOTA_BYTES, SCAN_EDGE_PX, cleanItems, cleanMeta, fitWithin, isLibraryPath, libraryPath, mb, moveItem, parseTags, searchLibrary, searchShelf,
   MAX_SETLISTS, MAX_SETLIST_TEXT, SETLIST_ID, freeSetlistId, itemsFrom, itemsText, libraryOp, sendable, titleFromFileName,
 } from './library.ts';
+import { partsInScoreOrder } from '../director/scoreOrder.ts';
 
 let failures = 0;
 const check = (cond: boolean, msg: string) => { if (!cond) { failures++; console.error(`  ✗ ${msg}`); } };
@@ -175,6 +176,16 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     check(got('violin') === 'Festive Overture:Violin 1|Slavonic Dance:Violin 1', 'a part\'s name leaves only that part of each piece');
     check(got('festive flute') === 'Festive Overture:Flute 2' && got('tuba') === '', 'words may be split between the piece and the part; no match is nothing');
     check(/shelf=\{shelf\} layerFor=\{layerFor\} \/>/.test(screen) && !/shelf=/.test(app), 'only the office\'s library has the shelf: a player\'s parts are on their own page');
+    // Grant, 2026-12-19: "Music Library", the score then score order, one line per file. Tico-Tico (Morch) as posted, alphabetical.
+    const posted = ['Accordion', 'Alto Saxophone 1', 'Alto Saxophone 2', 'Bass Clarinet', 'Bass Guitar', 'Bassoon', 'Cello', 'Clarinet 1', 'Clarinet 2', 'Flute 1', 'Flute 2', 'Flute 3', 'Guitar',
+      'Keyboard 1', 'Keyboard 2', 'Percussion 1 (Triangle)', 'Percussion 2 (Maracas)', 'Percussion 3 (Bongos)', 'Percussion 4 (Drum Set)', 'Piccolo', 'Tenor Saxophone', 'Trombone', 'Trumpet 1', 'Trumpet 2', 'Tuba', 'Violin 1', 'Violin 2']
+      .map(label => ({ label, role: 'part' })).concat({ label: 'Score', role: 'score' });
+    check(partsInScoreOrder(posted).map(p => p.label).join('|') === ['Score', 'Piccolo', 'Flute 1', 'Flute 2', 'Flute 3', 'Clarinet 1', 'Clarinet 2', 'Bass Clarinet', 'Bassoon', 'Alto Saxophone 1', 'Alto Saxophone 2', 'Tenor Saxophone',
+      'Trumpet 1', 'Trumpet 2', 'Trombone', 'Tuba', 'Percussion 1 (Triangle)', 'Percussion 2 (Maracas)', 'Percussion 3 (Bongos)', 'Percussion 4 (Drum Set)', 'Keyboard 1', 'Keyboard 2', 'Accordion', 'Guitar', 'Bass Guitar',
+      'Violin 1', 'Violin 2', 'Cello'].join('|'), 'the shelf lists a piece\'s score first, then its parts in score order (Tico-Tico as posted)');
+    check(/parts: partsInScoreOrder\(p\.memberParts \?\? \[\]\)\.map\(/.test(screen) && /<ul className="dir-library-part-list">/.test(screen) && !/<div className="dir-member-parts">\s*\{p\.parts\.map/.test(screen)
+      && /> Music Library<\/h2>/.test(screen) && /\/> Music Library\s*<\/button>/.test(button) && /export const inScoreOrder = partsInScoreOrder;/.test(read('../../scripts/newzik-sync.mjs')),
+      'the office\'s library is called Music Library, its shelf is one line per file in that order, and Newzik uses the same order');
     check(/marks: \{ ownerId: owner, parts: wholePart\(p\.path, await sha256Hex\(bytes\), partWords\(p\.piece, p\.label\)\), layer: layerFor\?\.\(p\.path\) \}/.test(screen)
       && /if \(!copy \|\| isUpdated\(copy, p\.sha256\)\) \{/.test(screen) && /if \(!bytes\) throw err; \/\/ no signal: the copy it has/.test(screen),
       'a part off the shelf opens with the office\'s own marks keyed by the part\'s path, from this device\'s copy unless a newer one is posted');

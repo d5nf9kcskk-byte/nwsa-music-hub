@@ -62,12 +62,18 @@
   .dir-member .dir-member-org-short { display: inline; }
 }
 
+/* The page's side gutter: the cards, the menu strip and the header all stand
+   on it. 10px below 280px (a phone at 200% zoom), where 16px a side left the
+   player's name too little room and split it mid-word. */
+.dir-member { --m-gutter: 16px; }
+@media (max-width: 279.98px) { .dir-member { --m-gutter: 10px; } }
+
 .dir-member-layout {
   box-sizing: border-box;
   width: 100%;
   max-width: 1000px;
   margin: 0 auto;
-  padding: 0 16px 40px;
+  padding: 0 var(--m-gutter) 40px;
 }
 
 /* ── The menu: a strip on a phone ── */
@@ -79,14 +85,30 @@
   gap: 6px;
   overflow-x: auto;
   scrollbar-width: none;
-  /* Out to the header's edges: .dir-content is inset by the safe area (a
+  /* Out to the screen's edges: .dir-content is inset by the safe area (a
      phone on its side), so the strip pays that back. */
-  margin: 0 calc(-16px - env(safe-area-inset-right)) 14px calc(-16px - env(safe-area-inset-left));
-  padding: 10px calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));
+  margin: 0 calc(0px - var(--m-gutter) - env(safe-area-inset-right)) 18px calc(0px - var(--m-gutter) - env(safe-area-inset-left));
+  padding: 12px calc(var(--m-gutter) + env(safe-area-inset-right)) 12px calc(var(--m-gutter) + env(safe-area-inset-left));
+  /* A chip the strip scrolls to (Tab) stops on the cards' edge. */
+  scroll-padding-inline: calc(var(--m-gutter) + env(safe-area-inset-left)) calc(var(--m-gutter) + env(safe-area-inset-right));
   background: var(--dir-bg);
   border-bottom: 1px solid var(--dir-border);
 }
 .dir-member-nav::-webkit-scrollbar { display: none; }
+/* A chip never runs hard into the screen's edge (Grant, 2026-12-19: "chips
+   cut off at both sides"). The gutter at each end of the strip, where
+   nothing sits at rest, fades to nothing, so a chip scrolled past the cards'
+   edge melts away instead of being cut. On the strip itself, never a parent:
+   its blur is its own (hub2Glass.css, the backdrop-root trap). Not the rail. */
+@media (max-width: 1023.98px) {
+  .dir-member-nav {
+    --m-fade: linear-gradient(to right,
+      transparent env(safe-area-inset-left), #000 calc(var(--m-gutter) + env(safe-area-inset-left)),
+      #000 calc(100% - var(--m-gutter) - env(safe-area-inset-right)), transparent calc(100% - env(safe-area-inset-right)));
+    -webkit-mask-image: var(--m-fade);
+    mask-image: var(--m-fade);
+  }
+}
 /* A short screen (a phone on its side): the strip scrolls away with the page
    instead of holding a third of it. */
 @media (max-height: 500px) { .dir-member-nav { position: static; } }
@@ -303,6 +325,13 @@
 .dir-library-shelf { border-bottom: 1px solid var(--dir-border); }
 .dir-library-shelf summary { min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--m-15); font-weight: 600; }
 .dir-library-shelf .dir-member-parts { padding: 4px 0 10px; }
+.dir-library-part-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.dir-library-part-list li + li { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
+.dir-library-part-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 4px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--m-15); text-align: left; cursor: pointer; }
+.dir-library-part-row > span:first-of-type { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.dir-library-part-row:hover { background: var(--dir-surface-2); }
+.dir-library-part-row:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: -2px; }
+.dir-library-part-wait { color: var(--dir-text-muted); }
 /* The office's batch of marked parts: one tick a part, each row a finger high. */
 .dir-library-batch-open { margin: 0 0 10px; }
 .dir-library-batch { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); }
@@ -744,6 +773,36 @@
   .dir-part-reader-tools > button:has(> small) { min-width: 36px; }
   .dir-part-reader-tools > button > small { padding: 0 1px; }
 }
+/* The marking tools moved (#reader-toolbar, Newzik's draggable toolbar): picked up by their grip and put anywhere over
+   the page, or docked along its top, left or right (the bottom is the foot, where they start). PartReader places them
+   (placeTools): a box with an edge, wholly inside the page's stage and the screen's safe area, scrolling when longer
+   than the room. Docked on a side they stand up. No motion: they are where the pointer is. Under the panels that hang
+   over the page from the top (File, Changes, the practice tools: z-index 2), so none of those is ever hidden. */
+.dir-part-reader-tools[data-dock] { position: fixed; z-index: 1; left: 0; top: 0; flex-wrap: nowrap; justify-content: flex-start; gap: 2px; padding: 2px; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; border: 1px solid var(--dir-border); border-radius: var(--m-box); background: var(--dir-bg, #fff); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
+.dir-part-reader-tools[data-dock] > button { flex: none; }
+.dir-part-reader-tools[data-dock] > :first-child, .dir-part-reader-tools[data-dock] > :last-child { margin: 0; }
+.dir-part-reader-tools:is([data-dock="left"], [data-dock="right"]) { flex-direction: column; align-items: stretch; }
+/* The grip: a press on it moves the tools and nothing else (no scroll, no zoom). It stays in view when the tools scroll. */
+.dir-part-reader-tools > .dir-part-reader-grip { position: sticky; left: 0; top: 0; z-index: 1; background: var(--dir-bg, #fff); touch-action: none; cursor: grab; }
+.dir-part-reader-tools > .dir-part-reader-grip:active { cursor: grabbing; }
+.dir-part-reader-tools > .dir-part-reader-grip[aria-expanded="true"] { border-radius: var(--m-box); background: color-mix(in srgb, currentColor 12%, var(--dir-bg, #fff)); box-shadow: inset 0 0 0 2px currentColor; }
+/* The part of the screen clear of the notch and the home bar, measured by PartReader and never seen. */
+.dir-part-reader-safe { position: fixed; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); visibility: hidden; pointer-events: none; }
+/* With the tools moved, their panels (Color, the stamps, Select's actions, the grip's menu) open from them toward the
+   middle of the page (barRoom), hung from the point set on the foot and never larger than the room on that side. */
+.dir-part-reader-foot[data-bar-open] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { position: fixed; z-index: 3; inset: auto; left: var(--bar-room-x); top: var(--bar-room-y); }
+.dir-part-reader-foot[data-bar-open] > .dir-part-reader-tray { max-width: var(--bar-room-w); max-height: min(62vh, 480px, var(--bar-room-h)); overflow-y: auto; overscroll-behavior: contain; }
+.dir-part-reader-foot[data-bar-open] > .dir-part-reader-sheet { max-width: min(392px, var(--bar-room-w)); max-height: min(70vh, 560px, var(--bar-room-h)); }
+.dir-part-reader-foot[data-bar-open="up"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-50%, -100%); }
+.dir-part-reader-foot[data-bar-open="down"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateX(-50%); }
+.dir-part-reader-foot[data-bar-open="right"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translateY(-50%); }
+.dir-part-reader-foot[data-bar-open="left"] > :is(.dir-part-reader-tray, .dir-part-reader-sheet) { transform: translate(-100%, -50%); }
+/* On a short screen (a phone on its side) no room beside the tools holds the stamps whole, and a stamp's swipe scrolls
+   them sideways only: there the tray opens above the foot as it always has, whole, over the tools. Picking a stamp
+   shuts it. */
+@media (max-height: 500px) {
+  .dir-part-reader-foot[data-bar-open] > .dir-part-reader-tray { position: absolute; z-index: 3; inset: auto; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); max-width: none; max-height: none; overflow: visible; }
+}
 /* The smallest phones (320 wide): the Select bar's seven actions still fit on one line. */
 @media (max-width: 340px) {
   .dir-part-reader-selacts > button { min-width: 38px; }
@@ -895,12 +954,40 @@
   --hub2-spring-ms: 320ms;
 }
 
-/* ── The header clears the notch / Dynamic Island ──
-   Staff screens get this from the dark .dir-panel-banner above the header;
-   the player page has no banner, so its header sat under the Island
-   (Grant, 2026-12-08, iPhone simulator). */
+/* ── The header sits on the cards' own edges ──
+   Grant, 2026-12-19: "the top bar of the musician view page and EVERYTHING
+   is scrunched together, right at the edges." The look floats every staff
+   header 9px from the screen (hub2Glass.css §4), so here it ran nearly to
+   both edges while the cards below kept 16px, and its three lines touched
+   its own top and bottom. On this page it lines up with the cards at every
+   width: the gutter (plus a phone's side cutout, held sideways) up to the
+   page's 1000px column (.dir-member-layout, less 16px padding a side:
+   968px), and from 1024px the rail's left edge to the main column's right
+   (216 + 28 + 680 = 924px). Its padding is its own; the cutout is already
+   in the margin. */
+.dir-member {
+  --m-edge-l: max(calc(var(--m-gutter) + env(safe-area-inset-left)), calc((100% - 968px) / 2));
+  --m-edge-r: max(calc(var(--m-gutter) + env(safe-area-inset-right)), calc((100% - 968px) / 2));
+}
+@media (min-width: 1024px) {
+  .dir-member {
+    --m-edge-l: max(calc(24px + env(safe-area-inset-left)), calc((100% - 924px) / 2));
+    --m-edge-r: max(calc(24px + env(safe-area-inset-right)), calc((100% - 924px) / 2));
+  }
+}
+:root .dir-app.dir-member > .dir-header.dir-header {
+  margin: 12px var(--m-edge-r) 4px var(--m-edge-l);
+  padding: 10px 16px;
+}
+@media (min-width: 600px) {
+  :root .dir-app.dir-member > .dir-header.dir-header { padding: 12px 20px; }
+}
+/* It clears the notch / Dynamic Island. Staff screens get this from the
+   dark .dir-panel-banner above the header; the player page has no banner,
+   so its header sat under the Island (Grant, 2026-12-08, iPhone simulator).
+   Not in the staff Player view, which has its own bar above. */
 :root .dir-app.dir-member:not([aria-modal] *) > .dir-header.dir-header {
-  margin-top: calc(9px + env(safe-area-inset-top));
+  margin-top: calc(12px + env(safe-area-inset-top));
 }
 
 /* ── Sign out says so in words, beside its icon (the pre-invitation review:
@@ -926,6 +1013,7 @@
   .dir-member .dir-header-icon-btn.dir-member-signout { width: 44px; padding: 0; flex-shrink: 0; }
   .dir-member .dir-member-signout > span { display: none; }
   .dir-member .dir-header-mark { display: none; }
+  :root .dir-app.dir-member > .dir-header.dir-header { padding: 8px 10px; }
 }
 
 /* ── Status words a player reads (a contract's pill, a request's Waiting /

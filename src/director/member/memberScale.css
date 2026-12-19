@@ -10,8 +10,13 @@
    iOS only: a Mac's -apple-system-body is 13px. playerPage.selfcheck.ts pins
    it. */
 :root:has(.dir-member, .dir-member-auth) { font-size: 100%; }
+/* The player's own text size (textSizeStore.ts, #tech-averse): Aa on the page and
+   the sign-in screen. It multiplies the unit, so the phone's Larger Text still
+   counts on top of it. */
+:root[data-m-size="larger"] { --m-zoom: 1.2; }
+:root[data-m-size="largest"] { --m-zoom: 1.4; }
 .dir-member, .dir-member-auth {
-  --m-rem: 1rem;
+  --m-rem: calc(1rem * var(--m-zoom, 1));
   --m-11: calc(var(--m-rem) * 11 / 16);
   --m-13: calc(var(--m-rem) * 13 / 16);
   --m-15: calc(var(--m-rem) * 15 / 16);
@@ -23,7 +28,7 @@
 }
 @supports (font: -apple-system-body) and (-webkit-touch-callout: default) {
   :root:has(.dir-member, .dir-member-auth) { font: -apple-system-body; }
-  .dir-member, .dir-member-auth { --m-rem: calc(1rem * 16 / 17); }
+  .dir-member, .dir-member-auth { --m-rem: calc(1rem * 16 / 17 * var(--m-zoom, 1)); }
 }
 
 /* The sign-in screen's shared pieces, on the same scale. :root lifts these
