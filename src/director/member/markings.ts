@@ -289,9 +289,10 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
     // A chord box (#reader-guitar) is found on its top and bottom edges and outside its sides only, so a finger dot, an x
     // or an o goes inside it, on the outer strings too (the sides ARE strings 6 and 1): a tap there puts one down, and
     // the eraser takes a dot, not the box. A fingertip's reach counts in full outside and a quarter of it inside, or a
-    // finger would find the whole of a small box.
+    // finger would find the whole of a small box. Outside a side only past a band too: a finger aimed at string 6 or 1
+    // lands just outside the line as often as just inside.
     const band = r / 4 + Math.min(b.w, b.h) * 0.06;
-    return !(s.g === 'fret6' || s.g === 'fret6u' || s.g === 'fret4') || dy >= hh - band || dx > hw;
+    return !(s.g === 'fret6' || s.g === 'fret6u' || s.g === 'fret4') || dy >= hh - band || dx > hw + band;
   }
   // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
   if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
