@@ -19,9 +19,24 @@ six characters each, in one string per stroke.
 
 Nothing to save or cancel: every stroke is saved as it is made.
 
+- **Pen or finger (#pen-finger, Grant 2026-12-18).** AISO's concertmaster
+  tapped Mark and his finger did nothing until Grant found a hand button at
+  the foot: the device had once had a Pencil, and the reader remembered it.
+  Grant's rule, now `pointerRole` and `handTurns` in `member/markings.ts`,
+  pinned in `markings.selfcheck.ts`:
+  1. A stylus and a finger both write, with no button but Mark.
+  2. Once a stylus has been on the page, it writes and the hand moves the
+     page: one finger drags or scrolls, a swipe or a side tap turns, two
+     fingers pinch. A resting palm never draws and never turns.
+  3. With no stylus seen, one finger writes. Two fingers down at once move,
+     zoom or turn (a two-finger sideways swipe, not zoomed), and the stroke
+     the first finger began is dropped, with no dot or line left.
+  4. The stylus landing drops a finger's stroke too (it was a palm), and
+     rule 2 then holds until the part is closed. It is never kept on the
+     device, so a finger always writes again on the next opening. There is
+     no "Write with a finger" button any more.
 - **With an Apple Pencil.** The Pencil draws the moment it touches the page,
-  with the tool in hand, and opens nothing. A finger never draws while this
-  device uses a Pencil.
+  with the tool in hand, and opens nothing.
 - **A finger turns the page only on a clean tap**, where a Pencil is used. A
   web page is told nothing about palms, so a hand that lands and rests must
   not read as a tap: the touch must be short (`TAP_MS`, 250 ms), nearly
@@ -29,7 +44,7 @@ Nothing to save or cancel: every stroke is saved as it is made.
   being on the glass. It is decided when the finger lifts. A swipe that
   turns is over inside `SWIPE_MS` (600 ms). These are starting values for
   the iPad test. On a device with no Pencil, taps are as they always were.
-- **Without a Pencil, finger drawing is an explicit mode.** One tap on the
+- **Until a Pencil is seen, finger drawing is an explicit mode.** One tap on the
   Mark button: the page wears a coloured frame, the button becomes a large
   Done, one finger draws and two fingers move or zoom the page. It ends on
   Done, a pedal press, a page arrow, or closing the part. There is no
@@ -47,9 +62,6 @@ Nothing to save or cancel: every stroke is saved as it is made.
 - Each ink layer holds at most about a screenful of pixels however far the
   page is zoomed, so zoomed-in ink is a little softer and the reader holds
   one page image plus two screen-sized ink layers.
-
-Kept from the first design: "Write with a finger" for a device that has seen
-a Pencil whose owner left it at home.
 
 ## Stamps (added 2026-12-13, Grant's request)
 
@@ -70,8 +82,8 @@ instrument sets, no hairpins.
 - **Erasing.** The eraser takes a stamp as it takes a stroke. Undo and Redo
   cover placing, moving and erasing.
 - **Pencil and finger** follow the rules above: the Pencil always can; a
-  finger can in the explicit finger mode, and not on a device that uses a
-  Pencil (there its tap on the tray only picks the stamp). A second finger
+  finger can in the explicit finger mode, and not once a Pencil has been on
+  the page (then its tap on the tray only picks the stamp). A second finger
   drops the stamp being placed or moved.
 - **One size** (`WIDTH.st`, 18 PDF points: the height of the letters), in
   the ink colour in hand. No resize, no rotation.

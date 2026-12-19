@@ -338,6 +338,37 @@ export interface Share { x0?: number; x1?: number; y0: number; y1: number }
 export const regionAt = <T extends Share>(list: readonly T[], fx: number, fy: number): T | undefined =>
   list.find(q => fx >= (q.x0 ?? 0) && fx <= (q.x1 ?? 1) && fy >= q.y0 && fy < q.y1);
 
+// ── Pen or finger (#pen-finger, Grant 2026-12-18): who writes and who moves the page ──
+/** A finger down this soon after the stylus is the hand that holds it: not a tap or a swipe. Tune by feel. */
+export const PALM_MS = 500;
+/** Where a stylus is in use, a finger turns the page only on a clean tap: down and up inside this long, and
+ *  nearly still. A web page is told nothing about palms. Starting values: tune them on a real iPad. */
+export const TAP_MS = 250;
+/** ...and a swipe that turns is over inside this long. */
+export const SWIPE_MS = 600;
+/**
+ * What a pointer going down on a part does: write (`ink`), move the page (`move`: drag, scroll, a swipe or a
+ * side tap to turn, pinch), or nothing (`none`); and whether the stroke a finger is drawing right now is dropped.
+ *  1. A stylus and a finger both write, and no button but Mark is needed: the stylus at any time, a finger while marking.
+ *  2. Once a stylus has been on the page, it writes and the hand moves the page. A finger down while it draws is the
+ *     hand holding it, and does nothing (the reader's PALM_MS and `handTurns` keep a resting palm from turning too).
+ *  3. With no stylus seen, one finger writes. A second finger moves, zooms or turns, and drops what the first started.
+ *  4. The stylus landing drops a finger's stroke too (it was a palm), and holds for the rest of that reading: the
+ *     reader keeps it while the part is open, never on the device, so a finger always writes again on the next opening.
+ * `kind`: the pointerType. `fingers`: touches down, this one counted. `marking`: Mark is on (never in concert mode).
+ * `drawing`: the pointerType of the stroke being drawn now, if any. A mouse writes while marking.
+ */
+export function pointerRole(kind: string, fingers: number, penSeen: boolean, marking: boolean, drawing?: string): { role: 'ink' | 'move' | 'none'; drop: boolean } {
+  const drop = drawing === 'touch';
+  if (kind === 'pen') return { role: 'ink', drop };
+  if (kind === 'touch' && drawing === 'pen') return { role: 'none', drop: false };
+  return { role: marking && (kind !== 'touch' || (fingers === 1 && !penSeen)) ? 'ink' : 'move', drop };
+}
+/** A finger lifts where a stylus is in use (rule 2): what may it turn the page with? Down within PALM_MS of the
+ *  stylus, or held past SWIPE_MS, it is a palm: nothing. A quick still touch may tap; anything else only swipe. */
+export const handTurns = (sincePen: number, held: number, moved: boolean): 'tap' | 'swipe' | null =>
+  sincePen < PALM_MS || held > SWIPE_MS ? null : !moved && held <= TAP_MS ? 'tap' : 'swipe';
+
 /** The marks were made on another copy of this part (it was replaced since). Unknown hashes never say so. */
 export const madeOnOlderCopy = (marksSha: unknown, openSha: string): boolean =>
   typeof marksSha === 'string' && !!marksSha && !!openSha && marksSha !== openSha;

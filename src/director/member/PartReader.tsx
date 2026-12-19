@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Hand, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Menu as MenuIcon, Check } from 'lucide-react';
+import { X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Menu as MenuIcon, Check } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { useModalA11y } from '../../shared/useModalA11y';
@@ -7,7 +7,7 @@ import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
   GLYPHS, GLYPH_NAME, INK, SIZED, SIZES, SIZE_NAME, SPILLS, WIDTH, widthOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  placeStroke, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type PageRef, type ReaderMarks, type LineSize, type Spill, type Stroke, type StrokePatch, type Tool,
+  placeStroke, pointerRole, handTurns, PALM_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type PageRef, type ReaderMarks, type LineSize, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -45,10 +45,11 @@ import { isLibraryPath } from '../../shared/library';
  *
  * Marks (#reader-markings, docs/reader-markings.md): given `marks`, the
  * pencil button turns on draw mode: pen, highlighter, an eraser that takes a
- * whole stroke, three colours, Undo. An Apple Pencil always writes (it turns
- * draw mode on by itself) and a finger keeps turning and zooming; with no
- * Pencil seen on this device a finger or the mouse writes, two fingers pinch
- * and move, and the arrows at the foot turn the page. Strokes are drawn on
+ * whole stroke, three colours, Undo. An Apple Pencil always writes. In draw
+ * mode one finger (or the mouse) writes too, until a Pencil has been on the
+ * page since the part opened; from then on the hand moves the page (#pen-finger,
+ * `pointerRole` in markings.ts). Two fingers pinch, move or swipe to turn, and
+ * drop what the first one began; the arrows at the foot turn too. Strokes are drawn on
  * two canvases over the page (the kept marks, and the one being drawn) and
  * stored in PDF points, so zoom never moves them. A page of a concert book is
  * its part's own page (`pageRef`); a TACET page takes no marks.
@@ -96,8 +97,6 @@ const CLICK_AFTER_UP_MS = 500;
 /** A page area this short and wider than tall (a phone turned sideways) fits the page's width. */
 const SHORT_AREA = 400;
 
-/** A finger down this soon after the Pencil is the hand that holds it: not a tap or a swipe. Tune by feel. */
-const PALM_MS = 500;
 /** The eraser's reach around the pointer, in screen pixels. */
 const ERASER_PX = 10;
 const UNDO_STEPS = 50;
@@ -118,7 +117,8 @@ type Region = { ref: PageRef | null; size: Size; x0?: number; x1?: number; y0: n
 type Under = Region & { ref: PageRef; ink?: string };
 type Gesture =
   | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean }
-  | { kind: 'pinch'; d0: number; z0: number; m0: Pt; left: number; top: number }
+  /** `m0`, `m1`: the two fingers' midpoint at the start and now. */
+  | { kind: 'pinch'; d0: number; z0: number; m0: Pt; m1: Pt; left: number; top: number }
   /** Drawing or erasing with pointer `id`. `xy`: PDF points on `on`'s page. `touch`: a finger, not a Pencil or mouse. */
   | { kind: 'ink'; id: number; on: Under; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
       /** A stamp is being put down (#reader-stamps): a new one, or `grab`, one already on the page being moved (held `dx`,`dy` from its centre). */
@@ -170,8 +170,7 @@ const mid = (a: Pt, b: Pt) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 /** "Tap the right side to turn", the first time on a device. */
 const HINT_KEY = 'hub.partReader.hinted';
 const firstOpen = () => { try { return !localStorage.getItem(HINT_KEY); } catch { return false; } };
-/** This device has had an Apple Pencil on a part; half-page turns are on. */
-const PENCIL_KEY = 'hub.partReader.pencil';
+/** Half-page turns are on. */
 const HALF_KEY = 'hub.partReader.half';
 /** The line size last picked on this device (#reader-width). */
 const SIZE_KEY = 'hub.partReader.size';
@@ -190,14 +189,6 @@ const UNLOCK_MS = 4000;
 const SR: React.CSSProperties = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' };
 /** ...and a tap left of this share of the page goes back; anywhere else goes on. */
 const BACK_ZONE = 0.35;
-/** On a device that has used a Pencil, a finger turns the page only on a
- *  clean tap: down and up inside this long (and nearly still, MOVED_PX, with
- *  no Pencil on the glass in the PALM_MS before). A web page is told nothing
- *  about palms, so a hand that lands and rests must not read as a tap.
- *  Starting values: tune them on a real iPad. */
-const TAP_MS = 250;
-/** ...and a swipe that turns is over inside this long. */
-const SWIPE_MS = 600;
 /** A step back, turned round: what Undo erased comes back, what it brought back goes. */
 const turnedRound = (step: UndoStep): UndoStep => step.map(w => (w.redo ? { ...w, patch: w.redo, redo: w.patch } : {
   ...w, patch: Object.fromEntries(Object.entries(w.patch).map(([id, v]) => [id, { x: v && 'x' in v && v.x === null ? stamp() : null }])),
@@ -347,7 +338,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const lifted = useRef<string | null>(null);
   /** A stamp being dragged out of the tray. */
   const trayDrag = useRef<Glyph | null>(null);
-  const [pencil, setPencil] = useState(() => kept(PENCIL_KEY));
+  /** A stylus has been on the page since the part opened (pointerRole, rule 4): from then on the hand moves the page.
+   *  This reading only, never kept on the device: a stored flag once left a player's finger unable to write. */
+  const [pencil, setPencil] = useState(false);
   const [inkNote, setInkNote] = useState('');
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -1159,6 +1152,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     lifted.current = null;
     paintInk();
   };
+  /** A stroke in hand is let go unkept: gone from the screen, a held stamp back where it was, an erase with its Undo. */
+  const letGo = (g: Ink) => {
+    clearLive();
+    dropLift(g);
+    if (g.erased.length) remember(unerase(g.on.ref, g.erased));
+    gesture.current = null;
+  };
   /** The eraser takes every stroke it touches, whole. */
   const eraseAt = (g: Ink, x: number, y: number) => {
     for (const { id, s, spill } of strokesOn(g.on.ref)) {
@@ -1269,18 +1269,22 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (autoHush.current) { if (!e.isPrimary) return; autoHush.current = false; }
     // A second pointer on the page while a stamp is carried out of the tray: the stamp is dropped, and this touch does nothing.
     if (trayDrag.current) { trayDrag.current = null; wiped(liveRef.current); return; }
-    if (pen) lastPen.current = e.timeStamp;
+    if (pen) { lastPen.current = e.timeStamp; if (!pencil) setPencil(true); }
     const was = gesture.current;
+    const touch = e.pointerType === 'touch';
     // Concert mode: one finger at a time, and a finger only ever turns. The Pencil still writes.
     if (concert && e.pointerType === 'touch' && !e.isPrimary) return;
-    // An Apple Pencil always writes, and turns draw mode on by itself. With
-    // none seen on this device, a finger or the mouse writes in draw mode;
-    // a second finger is a pinch (below).
-    if (WRITES && marks && ready && (pen || (draw && !pencil && !concert)) && !(e.pointerType === 'touch' && !e.isPrimary)) {
-      if (pen && !pencil) { setPencil(true); keep(PENCIL_KEY, true); }
-      // What this pointer takes over keeps its due: an erase its Undo, a pinch its zoom.
-      if (was?.kind === 'ink' && was.erased.length) remember(unerase(was.on.ref, was.erased));
-      dropLift(was);
+    // Who writes and who moves the page is pointerRole (markings.ts, Grant's rules 1 to 4): the Pencil always
+    // writes; while marking one finger writes until a Pencil has been on the page; two fingers move, zoom or turn.
+    // A touch that is not the primary one has another down with it.
+    const { role, drop } = pointerRole(e.pointerType, touch && !e.isPrimary ? 2 : 1, pencil || pen, draw && !concert,
+      was?.kind === 'ink' ? (was.touch ? 'touch' : 'pen') : undefined);
+    const writes = !!(WRITES && marks && ready) && role === 'ink';
+    // A finger's stroke is let go unkept, with no dot or line left, when another finger or the Pencil comes down;
+    // and what a new stroke takes over keeps its due: an erase its Undo.
+    if (was?.kind === 'ink' && (drop || writes)) letGo(was);
+    if (writes) {
+      // ...and a pinch its zoom.
       if (was?.kind === 'pinch') zoomAt(live.current);
       pointers.current.clear();
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
@@ -1294,7 +1298,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (pen) return;
     }
     // The hand that holds the Pencil is not a tap, a swipe or a pinch.
-    if (e.pointerType === 'touch' && ((was?.kind === 'ink' && !was.touch) || e.timeStamp - lastPen.current < PALM_MS)) return;
+    if (role === 'none' || (touch && e.timeStamp - lastPen.current < PALM_MS)) return;
     // The first finger of a new touch (or the mouse) starts afresh.
     if (e.isPrimary) pointers.current.clear();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
@@ -1305,10 +1309,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (pointers.current.size === 1) {
       gesture.current = { kind: 'one', at: p, t: e.timeStamp, ...scroll, moved: false };
     } else if (pointers.current.size === 2) {
-      // A second finger while one draws: the stroke is dropped and the two pinch.
-      if (was?.kind === 'ink') { clearLive(); dropLift(was); if (was.erased.length) remember(unerase(was.on.ref, was.erased)); }
+      // A second finger while one draws: the stroke was let go above, and the two pinch.
       const [m, n] = [...pointers.current.values()];
-      gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), ...scroll };
+      gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), m1: mid(m, n), ...scroll };
       lastTap.current = null;
     }
   };
@@ -1339,7 +1342,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!g || !a) return;
     if (g.kind === 'pinch') {
       const [m, n] = [...pointers.current.values()];
-      if (n) lay(Math.min(Math.max(g.z0 * dist(m, n) / g.d0, 1), MAX_ZOOM), g.z0, g, g.m0, mid(m, n));
+      if (n) { g.m1 = mid(m, n); lay(Math.min(Math.max(g.z0 * dist(m, n) / g.d0, 1), MAX_ZOOM), g.z0, g, g.m0, g.m1); }
       return;
     }
     if (g.kind !== 'one') return;
@@ -1370,7 +1373,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const g = gesture.current;
     if (g?.kind === 'pinch') {
       // The pinch keeps the gesture until every finger is up: one left down neither moves nor taps.
-      if (pointers.current.size === 1) zoomAt(live.current);
+      if (pointers.current.size === 1) {
+        zoomAt(live.current);
+        // Two fingers swept sideways on a page that was not zoomed and did not zoom: a turn, as one finger's swipe is.
+        const dx = g.m1.x - g.m0.x;
+        if (e.type === 'pointerup' && g.z0 === 1 && clampZoom(live.current) === 1 && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(g.m1.y - g.m0.y)) turn(dx < 0 ? 1 : -1, 'top');
+      }
       if (!pointers.current.size) gesture.current = null;
       return;
     }
@@ -1381,8 +1389,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Where a Pencil is used, a hand resting on the glass is a finger too:
     // only a short touch, with no Pencil down just before, turns or zooms.
     const held = e.timeStamp - g.t;
-    const hand = pencil && e.pointerType === 'touch';
-    if (hand && (e.timeStamp - lastPen.current < PALM_MS || held > SWIPE_MS)) return;
+    const hand = pencil && e.pointerType === 'touch' ? handTurns(e.timeStamp - lastPen.current, held, g.moved) : undefined;
+    if (hand === null) return;
     // Swipes turn only while the page is not zoomed.
     if (!zoomed && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(dy)) {
       turn(dx < 0 ? 1 : -1, 'top');
@@ -1390,7 +1398,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // In concert mode a tap that slid a little is still a tap; where a Pencil
     // is used it must be short and nearly still (a clean tap), decided here, on the lift.
-    if (hand ? g.moved || held > TAP_MS : g.moved && !concert) return;
+    if (hand ? hand !== 'tap' : g.moved && !concert) return;
     // A tap on the left or right third turns, while not zoomed. Read here, by
     // where it lands: under the page's hold the click may not reach the side
     // buttons, which stay for the keyboard and screen readers (`press`).
@@ -1643,8 +1651,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   <span className="dir-part-reader-size" style={{ width: 6 * z + 2, height: 6 * z + 2 }} />
                 </button>
               ))}
-              {/* Once a Pencil has written here, a finger turns pages; this hands the writing back to the finger. */}
-              {pencil && <button type="button" onClick={() => { setPencil(false); keep(PENCIL_KEY, false); }} aria-label="Write with a finger" title="No Pencil with you? Write with a finger"><Hand size={20} aria-hidden /><small>Finger</small></button>}
             </span>
           </>) : (
             <button type="button" className="dir-part-reader-zoom" onClick={() => zoomAt(zoom / ZOOM_STEP)} disabled={!zoomed} aria-label="Zoom out" title="Zoom out">
@@ -1708,7 +1714,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 </>}
                 <h3>The buttons at the top</h3>
                 <p><b>Concert</b> (the lock) is for the stage: only page turns{WRITES && marks ? ' and the Pencil' : ''} work, so a stray touch changes nothing. To leave it, tap the lock, then Unlock.</p>
-                {WRITES && marks && <p><b>Mark</b> lets a finger write on the part; an Apple Pencil writes at any time. <b>Undo</b> takes back the last mark.</p>}
+                {WRITES && marks && <p><b>Mark</b> lets a finger write on the part; an Apple Pencil writes at any time. Once the Pencil has been on the page, a finger moves and turns it instead, until you close the part. <b>Undo</b> takes back the last mark.</p>}
                 {seat && <p>With Mark on, two choices at the top say who sees what you write: <b>Only me</b>, or <b>Everyone with this part</b> (the {LAYER_NAME[seat.kind]} layer). What you write for everyone is a draft only you see until you send it. With Mark off, a Pencil writes on your own copy.</p>}
                 {seat && <p><b>{sendWord}</b> shows once you have written for everyone: it puts those marks on {book ? 'the part on the page' : 'this part'} for everyone who has it.{book ? ' In a book each part is sent by itself, from its own pages; a button at the top counts the parts not sent yet and takes you to the next.' : ''}</p>}
                 <p>{saves ? <><b>Save</b> and <b>{printWord}</b> hand</> : <><b>{printWord}</b> hands</>} over a copy of this part.</p>
