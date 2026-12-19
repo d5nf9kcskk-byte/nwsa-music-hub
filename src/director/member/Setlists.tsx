@@ -7,6 +7,9 @@ import { PartRefused } from './playerPage';
 import { rightsBlock, type PartRights } from '../../shared/partRights';
 import { removeSetlist, saveSetlist } from './libraryStore';
 
+/** The standalone reader (docs/fair-copy/reader-standalone.md): its words name no Hub. Read bare at each use, so it folds out of an orchestra's build. */
+declare const __ORG_STANDALONE__: boolean;
+
 /**
  * Setlists (#reader-library, docs/reader-library.md): an ordered list of the
  * person's own library pieces and the Hub's parts they may open, read as ONE
@@ -112,7 +115,7 @@ export function Setlists({ owner, uid, lists, files, hubParts, today = '', muted
   };
   const save = (l: Setlist, change: Partial<Pick<Setlist, 'name' | 'items'>>) => {
     saveSetlist(owner, l.id, (change.name ?? l.name).trim().slice(0, MAX_SETLIST_NAME) || 'Setlist', change.items ?? l.items)
-      .catch(() => onError(`${l.name}: the Hub would not take that change.`));
+      .catch(() => onError(__ORG_STANDALONE__ ? `${l.name}: that change was not saved.` : `${l.name}: the Hub would not take that change.`));
   };
 
   function add() {
@@ -120,7 +123,7 @@ export function Setlists({ owner, uid, lists, files, hubParts, today = '', muted
     const id = freeSetlistId(lists.map(l => l.id));
     if (!id) return;
     const name = `Setlist ${lists.length + 1}`;
-    saveSetlist(owner, id, name, []).catch(() => onError(`${name}: the Hub would not take it.`));
+    saveSetlist(owner, id, name, []).catch(() => onError(__ORG_STANDALONE__ ? `${name}: it was not saved.` : `${name}: the Hub would not take it.`));
     setEditing(id);
   }
 
@@ -134,7 +137,7 @@ export function Setlists({ owner, uid, lists, files, hubParts, today = '', muted
     } catch (err) {
       if (err instanceof PartRefused) { onError(`${l.name}: ${err.message}`); return; }
       const which = err instanceof Error && err.cause ? `${err.message}: ` : '';
-      onError(`${l.name}: ${which}this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
+      onError(__ORG_STANDALONE__ ? `${l.name}: ${which}this device has no copy of it, and it could not be downloaded just now. Check your internet and try again.` : `${l.name}: ${which}this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
     } finally {
       setBuilding('');
     }
@@ -143,7 +146,7 @@ export function Setlists({ owner, uid, lists, files, hubParts, today = '', muted
   function remove(l: Setlist) {
     if (!window.confirm(`Delete the setlist “${l.name}”? The pieces in it stay in your library.`)) return;
     setEditing('');
-    removeSetlist(owner, l.id).catch(() => onError(`${l.name}: the Hub would not delete it.`));
+    removeSetlist(owner, l.id).catch(() => onError(__ORG_STANDALONE__ ? `${l.name}: it was not deleted.` : `${l.name}: the Hub would not delete it.`));
   }
 
   return (

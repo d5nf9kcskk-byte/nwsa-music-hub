@@ -284,6 +284,13 @@ if (standaloneShipped) {
     const text = readFileSync(dist(`assets/${f}`), 'utf8');
     const found = PUBLIC_PAGES.filter(w => text.includes(w));
     if (found.length) fail(`a standalone reader ships the Hub's public pages (${found.join(', ')} in assets/${f}): the router in main.tsx must test __ORG_STANDALONE__ alone, and vite.config.ts must tell the bundler src/public does nothing when unused`);
+    // No word of the reader names a Hub (each Hub sentence sits on the
+    // orchestra side of a ternary on the flag). The one sentence let through
+    // answers a Section send, which the standalone reader never makes: it has
+    // no shared layers.
+    const UNREACHABLE = ['Not sent. The Hub does not have you down to mark this part for your section.'];
+    const said = UNREACHABLE.reduce((t, s) => t.split(s).join(''), text).match(/.{0,40}\bHub\b.{0,40}/g);
+    if (said) fail(`a standalone reader says "${said.join('", "')}" (assets/${f}): there is no Hub in it; give those words a standalone side of __ORG_STANDALONE__`);
   }
   const signer = readdirSync(dist('assets/')).filter(f => /^PdfSigner-/.test(f));
   if (signer.length) fail(`a standalone reader ships the school's form signer (${signer.join(', ')}): a public page's own top-level lines are still in the build`);

@@ -16,6 +16,9 @@ import { layerPagesPath } from './layers';
  * at once, before the server has it.
  */
 
+/** The standalone reader (docs/fair-copy/reader-standalone.md). Read bare at each use, so it folds out of an orchestra's build. */
+declare const __ORG_STANDALONE__: boolean;
+
 /** A part's page docs by id (`3`, `3b`), as stored. Read through liveStrokes: nothing here is trusted. */
 export type PartMarks = Map<string, { sha256?: unknown; strokes?: Record<string, unknown> }>;
 
@@ -84,7 +87,8 @@ export type LayerDocs = Map<string, unknown>;
 
 /** Watch what has been sent on one part: every layer, every writer, one listener. */
 export function watchLayers(key: string, onChange: (docs: LayerDocs) => void, onError: () => void): () => void {
-  return watch(layerPagesPath(key), onChange, onError);
+  // The standalone reader has no shared layers and its project no rule for them: nothing to listen to.
+  return __ORG_STANDALONE__ ? () => {} : watch(layerPagesPath(key), onChange, onError);
 }
 
 /** Staff: every player's record of the parts their device was handed (#reader-fetch-table). Says nothing when it cannot be read. */
