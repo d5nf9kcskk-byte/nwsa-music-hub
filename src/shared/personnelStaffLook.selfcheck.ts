@@ -24,7 +24,7 @@ check(!/\b(opacity|filter|mask|mix-blend-mode|clip-path)\s*:/.test(css.replace(/
 // One line for the whole app (#clear-lines): cards and controls draw
 // --dir-border, never an edge colour of their own.
 check(!/--aiso-edge/.test(css), 'no edge colour of its own: the app has one line (--glass-line)');
-check([...css.matchAll(/border(?:-[a-z]+)?:\s*1px solid ([^;]+);/g)].every(m => m[1].trim() === 'var(--dir-border)'),
+check([...css.matchAll(/(?:border(?:-[a-z]+)?:\s*1px solid|inset 0 0 0 1px) ([^;]+);/g)].every(m => m[1].trim() === 'var(--dir-border)'),
   'every 1px edge is var(--dir-border), the app\'s one line');
 const lineDef = /--glass-line: color-mix\(in srgb, var\(--hub2-ink\) (\d+)%, transparent\);/.exec(read('./hub2Glass.css'));
 check(lineDef, 'hub2Glass.css declares --glass-line from --hub2-ink');
@@ -40,7 +40,8 @@ const mixC = (x: C, p: number, y: C): C => {
   const ch = (k: 'r' | 'g' | 'b') => a === 0 ? 0 : (x[k] * x.a * p + y[k] * y.a * (1 - p)) / a;
   return { r: ch('r'), g: ch('g'), b: ch('b'), a };
 };
-const over = (x: C, back: C): C => mixC(x, 1, back);
+// x painted over an opaque back: x's own alpha decides how much of back shows.
+const over = (x: C, back: C): C => ({ r: x.r * x.a + back.r * (1 - x.a), g: x.g * x.a + back.g * (1 - x.a), b: x.b * x.a + back.b * (1 - x.a), a: 1 });
 const lum = (c: C) => { const [r, g, b] = [c.r, c.g, c.b].map(v => v / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 const ratio = (a: C, b: C) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 
