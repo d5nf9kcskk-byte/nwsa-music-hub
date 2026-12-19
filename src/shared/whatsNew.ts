@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The precise eraser (#reader-eraser). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-eraser',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Rub out part of a line',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: with the Eraser in hand, Color, Part of a line rubs out only what it passes over, as on paper.',
+      'Undo now reaches back 1,000 steps.',
+    ],
+  }] : []),
   // Guitar stamps (#reader-guitar). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-guitar',

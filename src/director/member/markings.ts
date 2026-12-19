@@ -303,6 +303,44 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   return false;
 }
 
+/** The precise eraser (#reader-eraser) rubs out part of a pen or highlighter line, not a filled shape, a stamp, words or
+ *  white-out (those go whole). */
+export const cutsPart = (s: Stroke) => (s.tool === 'pen' || s.tool === 'hi') && !s.f;
+/**
+ * Part of a line rubbed out (#reader-eraser): what is left of `xy` once a circle of radius `r` round (cx, cy) is taken
+ * out, as runs of at least two points, each cut exactly where the line crosses the circle. `null`: the circle misses the
+ * line (nothing changes). `[]`: all of it was inside.
+ */
+export function cutLine(xy: readonly number[], cx: number, cy: number, r: number): number[][] | null {
+  const n = xy.length >> 1;
+  const inside = (i: number) => Math.hypot(xy[2 * i] - cx, xy[2 * i + 1] - cy) <= r;
+  if (n < 2) return n === 1 && inside(0) ? [] : null;
+  const runs: number[][] = [];
+  let cur: number[] = inside(0) ? [] : [xy[0], xy[1]], hit = false;
+  for (let i = 1; i < n; i++) {
+    const ax = xy[2 * i - 2], ay = xy[2 * i - 1], bx = xy[2 * i], by = xy[2 * i + 1];
+    const dx = bx - ax, dy = by - ay, fx = ax - cx, fy = ay - cy;
+    const a = dx * dx + dy * dy, b = 2 * (fx * dx + fy * dy), c = fx * fx + fy * fy - r * r;
+    const disc = b * b - 4 * a * c;
+    const t0 = a && disc >= 0 ? (-b - Math.sqrt(disc)) / (2 * a) : Infinity, t1 = a && disc >= 0 ? (-b + Math.sqrt(disc)) / (2 * a) : -Infinity;
+    if (t1 < 0 || t0 > 1) {
+      // The circle misses this piece: it is kept whole. A zero-length piece (a dot is kept as two equal points) whose point
+      // is inside is rubbed out.
+      if (a || !inside(i)) { if (!cur.length) cur.push(ax, ay); cur.push(bx, by); } else hit = true;
+      continue;
+    }
+    hit = true;
+    if (t0 > 0) { cur.push(ax + t0 * dx, ay + t0 * dy); runs.push(cur); }
+    else if (cur.length) runs.push(cur);
+    cur = t1 < 1 ? [ax + t1 * dx, ay + t1 * dy, bx, by] : [];
+  }
+  if (cur.length) runs.push(cur);
+  return hit ? runs.filter(run => run.length >= 4) : null;
+}
+/** The same line to within `tol` points, point for point: a cut a hair off an end already cut (points are kept to
+ *  0.1pt) changes nothing. */
+export const sameLine = (a: readonly number[], b: readonly number[], tol = 0.15) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
+
 // ── Shapes (#reader-shapes): drawn from where the pointer went down to where it is ──
 export type ShapeKind = 'line' | 'arrow' | 'cresc' | 'dim' | 'slur' | 'rect' | 'oval' | 'rectf' | 'ovalf';
 /** The shapes, in the order the tray shows them, with their words. */

@@ -53,13 +53,13 @@ Status words:
 | Move, resize, edit or delete a text box | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then drag them to move, drag the handle to size, or Delete; the eraser and Undo too. With Text in hand a tap on your words changes them (#reader-text-edit). | https://support.newzik.com/en/support/solutions/articles/77000594752-newzik-ios-7-11-1-release-notes |
 | Copy and cut text marks | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then Copy or Cut, and Paste on any page or part (in memory, never stored on the device). | https://support.newzik.com/en/support/solutions/articles/77000580016-newzik-ios-7-7-1-release-notes |
 | Object eraser (a touch takes the whole mark, active layer only) | Have | Erase takes every mark it touches whole (`hitsStroke`), on the copy being written; a pen's eraser end erases too. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Precise or area eraser (marketing only) | Missing | The eraser takes whole marks only. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
+| Precise or area eraser (marketing only) | Have | Color, Eraser (#reader-eraser): Whole marks, or Part of a line, which rubs out only what it passes over and keeps the rest of the line. An area: Select round it, then Delete (#reader-select). | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Selection tool (lasso or rectangle): move, enlarge, copy, paste, cut, delete, recolour | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then move, size by the handle, Copy, Cut, Paste, Duplicate, Delete, a colour or an opacity, each with one Undo. A lasso, not a rectangle (a lasso drawn square is one). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Page snippet: copy part of the printed page and paste it | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000578346-newzik-ios-7-7-0-release-notes |
 | Insert a picture from the camera or photos | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000596011-newzik-ios-7-12-1-release-notes |
 | Trash: every mark on this page or on all pages | Have | File, Clear page and Clear part (#reader-trash): every mark the pen writes on (one's own, or a shared layer's draft), on this page or every page of the part, asked first with the count, and back with one Undo. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Undo and redo | Have | Undo in the header and Redo beside it while marking, 50 steps (`UNDO_STEPS`), Ctrl or Cmd+Z (Shift to redo). Not limited to one marking session. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Unlimited undo and a two-finger double tap for Undo (marketing only) | Partial | While marking, two fingers tapped twice is Undo (#reader-trash). Missing: more than 50 steps. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
+| Unlimited undo and a two-finger double tap for Undo (marketing only) | Have | While marking, two fingers tapped twice is Undo (#reader-trash). Undo reaches 1,000 steps while a part is open (#reader-eraser). | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Apple Pencil with palm rejection | Partial | A stylus always writes and the hand moves the page (`pointerRole`, `handTurns`). A web page gets no system palm rejection; timing rules (`PALM_MS`, `TAP_MS`) stand in and are still to be tested on an iPad. | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Finger stops drawing once the Pencil is used | Have | Same rule, for as long as the part is open; never stored on the device (`pointerRole`). | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Pencil double tap or squeeze to switch tools | Not applicable | Safari gives a web page no event for a Pencil double tap, squeeze or barrel roll. | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 77, Partial 45, Missing 77, Not applicable 9 (208 rows). Updated with the Guitar stamps (#reader-guitar).
+Have 79, Partial 44, Missing 76, Not applicable 9 (208 rows). Updated with the precise eraser and 1,000 Undo steps (#reader-eraser).
 
 ## Marking gaps
 
@@ -361,10 +361,8 @@ Every Partial or Missing row in tables 1 to 4.
 - Straight lines: hold still to snap a stroke straight (Partial)
 - Handles to drag and resize a straightened line (Partial)
 - Shapes (Partial)
-- Precise or area eraser (Missing)
 - Page snippet (Missing)
 - Insert a picture (Missing)
-- Unlimited undo and a two-finger double tap for Undo (Partial)
 - Apple Pencil with palm rejection (Partial)
 - Smart Annotations (Missing)
 - Magnifying glass while placing a stamp (Missing)
