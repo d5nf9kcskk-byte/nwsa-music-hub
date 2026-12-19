@@ -36,6 +36,19 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Select marks on a part: move, size, colour, copy, delete (#reader-select). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-select',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Select your marks on a part',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: Select (the lasso, last on the tool row). Draw round marks, or tap one.',
+      'Then drag them, size them by the round handle, change their colour or opacity, or Copy, Cut, Paste, Duplicate or Delete. Undo takes any of it back.',
+    ],
+  }] : []),
   // 155 stamps in a larger tray, each one sizeable (#reader-stamp-tray). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-stamps',

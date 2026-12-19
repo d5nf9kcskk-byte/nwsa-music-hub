@@ -287,13 +287,63 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   return false;
 }
 
+// ── Picking marks: the Select tool (#reader-select) ──
+/** A box in PDF points. */
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+/** What a mark covers on the page, in PDF points: a line with its width, a stamp its box, text its line. */
+export function markBox(s: Stroke): Box {
+  const xy = decodePts(s.pts);
+  if (s.tool === 'st') { const b = stampBox(s.g, s.w) ?? { w: 0, h: 0 }; return { x0: xy[0] - b.w / 2, y0: xy[1] - b.h / 2, x1: xy[0] + b.w / 2, y1: xy[1] + b.h / 2 }; }
+  if (s.tool === 'tx') return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + (s.s?.length ?? 0) * s.w * 0.55, y1: xy[1] + s.w * 0.6 };
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, r = s.w / 2;
+  for (let i = 0; i + 1 < xy.length; i += 2) { b.x0 = Math.min(b.x0, xy[i] - r); b.x1 = Math.max(b.x1, xy[i] + r); b.y0 = Math.min(b.y0, xy[i + 1] - r); b.y1 = Math.max(b.y1, xy[i + 1] + r); }
+  return b;
+}
+/** The box round several marks, or null for none. */
+export function boxOf(list: readonly Stroke[]): Box | null {
+  if (!list.length) return null;
+  const bs = list.map(markBox);
+  return { x0: Math.min(...bs.map(b => b.x0)), y0: Math.min(...bs.map(b => b.y0)), x1: Math.max(...bs.map(b => b.x1)), y1: Math.max(...bs.map(b => b.y1)) };
+}
+/** Is (x, y) inside the closed path `poly` ([x, y, x, y, ...])? Even-odd, so a lasso that crosses itself still works. */
+export function inPoly(x: number, y: number, poly: readonly number[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 2; i + 1 < poly.length; j = i, i += 2) {
+    const [xi, yi, xj, yj] = [poly[i], poly[i + 1], poly[j], poly[j + 1]];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+/** The marks a lasso takes: a stamp or text by its point, a line when at least half its points are inside. */
+export function lassoed(list: readonly (readonly [string, Stroke])[], poly: readonly number[]): string[] {
+  if (poly.length < 6) return [];
+  return list.filter(([, s]) => {
+    const xy = decodePts(s.pts);
+    let n = 0;
+    for (let i = 0; i + 1 < xy.length; i += 2) if (inPoly(xy[i], xy[i + 1], poly)) n++;
+    return n * 2 >= xy.length / 2 && n > 0;
+  }).map(([id]) => id);
+}
+/** A mark moved by (dx, dy), then scaled by `k` about (cx, cy): its new points, and its new width (kept in its tool's range). */
+export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0): { pts: string; w: number } {
+  const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k));
+  return { pts: encodePts(xy), w: clampWidth(s.tool, s.w * k) };
+}
+/** A copy of a mark for a paste: a new time, moved by (dx, dy), never a tombstone. */
+export function pasted(s: Stroke, dx: number, dy: number, t: number): Stroke {
+  const { x: _gone, ...rest } = s;
+  void _gone;
+  return { ...rest, pts: moved(s, dx, dy).pts, t };
+}
+
 // ── Writes ──
 /**
  * What one write changes in a page doc's `strokes`: a whole stroke (new),
- * `{ x: <ms> }` (erase), `{ x: null }` (bring back), `{ pts }` (a stamp moved), `{ w }` (a stamp sized),
+ * `{ x: <ms> }` (erase), `{ x: null }` (bring back), `{ pts }` (moved), `{ w }` (sized), `{ color, a }` (recoloured;
+ * `a: null` back to the tool's own),
  * or `null` (drop the entry).
  */
-export type StrokePatch = Record<string, Stroke | { x: number | null } | { pts: string } | { w: number } | null>;
+export type StrokePatch = Record<string, Stroke | { x: number | null } | Partial<Record<'pts' | 'w' | 'color' | 'a', string | number | null>> | null>;
 
 /**
  * The ONE shape a write takes, sent with `{ merge: true }`: `del` is

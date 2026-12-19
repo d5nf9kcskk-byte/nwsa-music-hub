@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
@@ -360,6 +360,40 @@ check(!/^export const PALETTE[^]*?^\];/m.exec(source)?.[0].match(/\b[A-Z_]+\.[a-
 // ── The highlighter's colours are shown and named as they look (#hilite-colors) ──
 check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILITE.k && swatchOf('hi', 'r').name === 'Pink' && swatchOf('pen', 'k').name === 'Black' && swatchOf('pen', 'k').fill === INK.k,
   'a highlighter swatch is yellow and says Yellow, never Black; the pen\'s stay ink');
+
+// ── The Select tool (#reader-select; Grant 2026-12-18: everything in Newzik) ──
+{
+  const line = makeStroke('pen', 'k', [100, 100, 150, 130, 200, 100], 1), mf = makeStamp('mf', 'k', 300, 300, 2), tx = makeText('div.', 'k', 50, 400, 3, 20);
+  const lb = markBox(line);
+  check(decodePts(line.pts).length === 6, 'the test line keeps its three points');
+  check(lb.x0 === 100 - line.w / 2 && lb.x1 === 200 + line.w / 2 && lb.y0 === 100 - line.w / 2, 'a line\'s box is its points with its width');
+  const sb = markBox(mf), want = stampBox('mf', mf.w);
+  check(!!want && Math.abs(sb.x1 - sb.x0 - want.w) < 1e-9 && (sb.x0 + sb.x1) / 2 === 300, 'a stamp\'s box is the box it is drawn in, on its point');
+  check(markBox(tx!).x0 === 50 && markBox(tx!).x1 > 50, 'text\'s box starts at its point');
+  const all = boxOf([line, mf]);
+  check(!!all && all.x0 === lb.x0 && all.x1 === sb.x1 && boxOf([]) === null, 'the box round several marks, none for none');
+  const square = [0, 0, 250, 0, 250, 250, 0, 250];
+  check(inPoly(10, 10, square) && !inPoly(260, 10, square) && !inPoly(-1, 5, square), 'a point in or out of a lasso');
+  check(inPoly(1, 5, [0, 0, 10, 10, 10, 0, 0, 10]) && !inPoly(5, 1, [0, 0, 10, 10, 10, 0, 0, 10]), 'a lasso that crosses itself: even-odd');
+  const list: [string, Stroke][] = [['l', line], ['m', mf], ['t', tx!]];
+  check(same(lassoed(list, square), ['l']) && same(lassoed(list, [0, 0, 400, 0, 400, 500, 0, 500]), ['l', 'm', 't']), 'a lasso takes the marks inside it');
+  check(same(lassoed(list, [0, 0, 160, 0, 160, 200, 0, 200]), ['l']) && same(lassoed(list, [0, 0, 120, 0, 120, 200, 0, 200]), []),
+    'a line is taken when at least half its points are inside');
+  check(same(lassoed(list, [0, 0, 1, 1]), []), 'a lasso too short to enclose anything takes nothing');
+  const mv = moved(line, 10, -5);
+  check(same(decodePts(mv.pts), [110, 95, 160, 125, 210, 95]) && mv.w === line.w, 'a move shifts every point and keeps the width');
+  const big = moved(mf, 0, 0, 2, 300, 300);
+  check(same(decodePts(big.pts), [300, 300]) && big.w === mf.w * 2, 'a stamp scaled about its own point stays put and doubles');
+  const grown = moved(line, 0, 0, 2, 100, 100);
+  check(same(decodePts(grown.pts), [100, 100, 200, 160, 300, 100]) && grown.w === line.w * 2, 'a line scaled about a corner grows from it, and its width with it');
+  check(moved(mf, 0, 0, 100, 0, 0).w === WIDTH_RANGE.st[1] && moved(line, 0, 0, 0.001, 0, 0).w === WIDTH_RANGE.pen[0], 'a scaled width stays in its tool\'s range');
+  const copy = pasted({ ...mf, x: 5 }, 12, 12, 99);
+  check(copy.x === undefined && copy.t === 99 && same(decodePts(copy.pts), [312, 312]) && copy.g === 'mf' && isStroke(copy), 'a pasted copy is a live mark, moved, with its own time');
+  // A recolour is one field each, and back to the tool's own opacity is a removed field.
+  check(same(pageWrite({ s1: { color: '#16a34a', a: null } }, 'DEL'), { strokes: { s1: { color: '#16a34a', a: 'DEL' } } }), 'a recolour writes only color and a');
+  const re = applyPatch({ s1: { ...line, a: 0.5 } }, { s1: { color: 'r', a: null } });
+  check((re.s1 as Stroke).color === 'r' && (re.s1 as Stroke).a === undefined && isStroke(re.s1), 'a recoloured mark keeps everything else');
+}
 
 // ── Size, colour and opacity (#reader-width, #reader-palette, #reader-opacity; Grant 2026-12-18) ──
 {

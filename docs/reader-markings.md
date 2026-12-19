@@ -186,6 +186,36 @@ shared layers treat them as they treat a stroke.
 
 A build that does not know `tx` or `wo` skips the entry (`isStroke`).
 
+## Select (#reader-select, 18 Dec 2026, Grant: "Everything that is in Newzik needs to be available in this app")
+
+Select is the last tool on the strip (the lasso). With it in hand a player
+draws round marks, or taps one (the top mark under the tap), and the marks
+held show a dashed box with a round handle. Then:
+
+- **Move**: drag inside the box. The marks are drawn in hand while they move
+  (left off the kept ink, `liftedMany`) and written as each mark's `pts`.
+- **Size**: drag the handle away from or toward the box's middle (0.2 to 5
+  times). Every point scales about the middle and each mark's width with it
+  (`moved` in `markings.ts`, widths clamped to the tool's range).
+- **Color** and **Opacity**: every main colour or any other; a highlight takes
+  the highlighter's lighter shade; white-out keeps its paper white and no
+  opacity; marks on a shared layer's draft keep the layer's colour.
+- **Copy**, **Cut**, **Paste**, **Duplicate**, **Delete** (and on a keyboard
+  Delete, and Cmd or Ctrl with C, X, V, D). What is copied stays in memory,
+  never on the device, and pastes on the page held or in view, in this part or
+  another; each paste on the page it came from lands 12 points lower right.
+
+A lasso takes a mark when at least half its points are inside it
+(`lassoed`). Every change writes only the fields it changes, merged by stroke
+id like any other write, with ONE Undo that puts back what each mark had
+(`change` in `PartReader.tsx`); Delete is the eraser's tombstone; Paste and
+Duplicate place new marks with room (`placeStroke`), with one Undo. The
+handle follows the stamp handle's rules: a palm where a Pencil is used is the
+page's, never a scale; the scale kept is the one the drag reached; marks held
+follow their page through a half turn, trimmed margins or score view, or are
+let go. On a phone the tool strip is one row; at 375 wide all eight tools
+fit, and it scrolls sideways where they would not.
+
 ## Where marks live
 
 ```

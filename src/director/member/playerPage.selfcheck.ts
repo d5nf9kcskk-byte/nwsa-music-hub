@@ -673,7 +673,7 @@ check(/pointers\.current\.size === 2\) \{[\s\S]{0,400}kind: 'pinch'/.test(reader
   && /<Opt Icon=\{ZoomOut\} word="Out" tip="Zoom out"/.test(reader) && /<Opt Icon=\{ZoomIn\} word="In" tip="Zoom in"/.test(reader), 'two fingers pinch; a double tap zooms in or back out; Zoom out and Zoom in under View');
 // Zoomed, taps and swipes stop turning (a finger moves the page instead); the keys still turn.
 check(/\{doc && !zoomed && !draw && !concert && <>\s*<button data-side/.test(reader) && /if \(!zoomed && Math\.abs\(dx\) > SWIPE_PX/.test(reader), 'the sides and the swipe turn pages only when not zoomed');
-check(/if \(\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); if \(fingerMode\) setDraw\(false\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
+check(/if \(\['ArrowRight', 'ArrowDown', 'PageDown', ' '\]\.includes\(e\.key\)\) \{ e\.preventDefault\(\); if \(fingerMode\) stopDraw\(\); step\(1\); \}/.test(reader) && /navigator\.wakeLock\.request\('screen'\)/.test(reader),
   'the arrow and Page keys (a pedal) still turn, and the screen still stays awake');
 // Sideways on a phone the page fits the width and scrolls down; a turn moves down the page first.
 check(/box\.w > box\.h && \(wide \|\| box\.h < SHORT_AREA\) \? box\.w \/ pg\.width : Math\.min\(box\.w \/ pg\.width, box\.h \/ pg\.height\)/.test(reader) && /const SHORT_AREA = 400;/.test(reader),
@@ -777,6 +777,56 @@ check(/const handleDown = \(e: ReactPointerEvent, c: Chosen\) => \{\s*\/\/[^\n]*
   && /shown\.current = regions;\s*shownAt\.current = page;/.test(reader)
   && /const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{\s*justPut\.current = false;/.test(reader),
   'a palm by the handle never sizes a stamp; the size kept is the one the drag reached; the chosen stamp follows its page or is let go');
+// Select (#reader-select; Grant 2026-12-18, "Everything that is in Newzik needs to be available in this app"): a lasso or a
+// tap takes marks; they move, scale, take a colour or an opacity, and are copied, cut, pasted, duplicated or deleted.
+check(/aria-label="Select: draw round marks, or tap one, to move, size, colour, copy or delete them" title="Select marks"\s*onClick=\{\(\) => \{ setSheet\(null\); setTray\(false\); pick\('sel'\); \}\}><Lasso size=\{20\} aria-hidden \/><small>Select<\/small><\/button>/.test(reader)
+  && /const ids = tap \? \(hit \? \[hit\.id\] : \[\]\) : lassoed\(all\.map\(h => \[h\.id, h\.s\] as const\), g\.xy\);/.test(reader)
+  && /if \(id !== lifted\.current && !liftedMany\.current\.has\(id\) && \(s\.tool === 'wo'\) === wo\) drawStroke/.test(reader),
+  'Select takes marks by a lasso or a tap; the marks being dragged are drawn once, in hand');
+check(/const v = all && Object\.fromEntries\(Object\.entries\(all\)\.filter\(\(\[k, f\]\) => \(was\[k\] \?\? null\) !== f\)\);/.test(reader)
+  && /Object\.keys\(v\)\.map\(k => \[k, was\[k\] \?\? null\]\)/.test(reader)
+  && /if \(step\.length\) remember\(step\);\s*(?:\/\/[^\n]*\n\s*)+if \(!step\.length\) \{ paintInk\(\); return; \}\s*if \(!lifted\) return;/.test(reader)
+  && /const v = now\.get\(h\.id\), s = v \? \{ \.\.\.h\.s, \.\.\.Object\.fromEntries\(Object\.entries\(v\)\.filter\(\(\[, f\]\) => f !== null\)\) \} as Stroke : h\.s;/.test(reader)
+  && /const step: UndoStep = \[\.\.\.fwd\]\.map\(\(\[spill, patch\]\) => \(\{ path: ref\.path, page: ref\.page, spill, patch: back\.get\(spill\) \?\? \{\}, redo: patch \}\)\);\s*for \(const w of step\) send\(ref, w\.spill, w\.redo \?\? \{\}\);\s*if \(step\.length\) remember\(step\);/.test(reader)
+  && /remember\(unerase\(p\.on\.ref, p\.list\.map\(h => \(\{ id: h\.id, spill: h\.spill \}\)\)\)\);/.test(reader)
+  && /const place = placeStroke\(docs, strokeBytes\(id, s\), now\);/.test(reader)
+  && /if \(back\.size\) remember\(\[\.\.\.back\]\.map\(/.test(reader),
+  'a change to marks held writes only the fields it changes, with ONE Undo that puts back what each had; delete is a tombstone Undo brings back; new marks (paste, duplicate) are placed with room and one Undo');
+check(/if \(!p\.on\.ink\) change\(p, s => \(s\.tool === 'wo' \? null : \{ color: keptColor\(s\.tool, s\.tool === 'hi' \? hi : ink\) \}\)\);/.test(reader)
+  && /change\(p, s => \(s\.tool === 'wo' \? null : \{ a: keptAlpha\(s\.tool, a\) \?\? null \}\)\)/.test(reader),
+  'a colour for marks held: the highlighter\'s own shade on a highlight, never on white-out or a shared layer; an opacity never on white-out');
+check(/^let clip: \{ path: string; page: number; list: Stroke\[\]; n: number \} \| null = null;$/m.test(reader) && !/localStorage[^\n]*clip|clip[^\n]*localStorage/.test(reader)
+  && /if \(draw && tool === 'sel' && WRITES && marks && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select'\)\)\) \{/.test(reader),
+  'what is copied stays in memory, never on the device; Select\'s keys work only with Select in hand and never in a box to type in');
+check(/if \(e\.type === 'pointerup' && r\.key === heldKeyOf\(p\) && Math\.abs\(r\.k - 1\) > 0\.01\) change\(p, s => moved\(s, 0, 0, r\.k, r\.cx, r\.cy\), true\);/.test(reader)
+  && /const pickDown = \(e: ReactPointerEvent, p: Picked\) => \{\s*\/\/[^\n]*\n\s*if \(e\.pointerType === 'touch' && \(pencil \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;/.test(reader)
+  && /if \(!held \|\| g\.sel\.key !== heldKeyOf\(held\)\) \{ paintInk\(\); return; \}/.test(reader)
+  && /on = list\.length \? inView\(was\.on, x, y\) : null, at = shownAt\.current;/.test(reader),
+  'Select\'s handle: a palm never scales; the scale kept is the one the drag reached, for the marks it began on; held marks follow their page or are let go');
+check(/const keepDelta = |function keepDelta\(list: readonly Stroke\[\], on: Region, dx: number, dy: number\)/.test(reader)
+  && /\[dx, dy\] = keepDelta\(held\.list\.map\(h => h\.s\), g\.on, g\.xy\[n - 2\] - g\.xy\[0\], g\.xy\[n - 1\] - g\.xy\[1\]\);/.test(reader)
+  && /fromClip\(g\.ref\.path, g\.ref\.page\)\.map\(s => \(g\.ink \? \{ \.\.\.s, color: 'k' as const \} : s\)\)/.test(reader)
+  && /shown\.current\.find\(x => x\.ref\?\.path === mine\?\.path && x\.ref\?\.page === mine\?\.page\)/.test(reader)
+  && /const step = undo\.current\.at\(-1\) !== top \? undo\.current\.at\(-1\) : undefined;\s*if \(!step\) return;/.test(reader)
+  && /const merged = was\?\.key === key && at - was\.t < COLOR_MERGE_MS && undo\.current\.at\(-2\) === was\.step \? mergeLastTwo\(\) : undefined;\s*lastRecolour\.current = \{ key, t: at, step: merged \?\? step \};/.test(reader)
+  && /\{ \.\.\.w, patch: fields\(w\.patch, c\.patch\), redo: fields\(c\.redo, w\.redo\) \}/.test(reader)
+  && /if \(!\(changes \|\| toolBox \|\| sheet \|\| tray\)\) \{ if \(selNow && selPanel\) setSelPanel\(null\); else setHeld\(null\);/.test(reader)
+  && /return \[Math\.max\(Math\.min\(0, x0 - b\.x0\), Math\.min\(dx, Math\.max\(0, x1 - b\.x1\)\)\), Math\.max\(Math\.min\(0, y0 - b\.y0\), Math\.min\(dy, Math\.max\(0, y1 - b\.y1\)\)\)\];/.test(reader)
+  && /const ToolIcon = tool === 'sel' \? Lasso :/.test(reader)
+  && /if \(!e\.repeat\) pastePicked\(\);/.test(reader) && /if \(!e\.repeat\) duplicatePicked\(h\);/.test(reader)
+  && /\{\(selNow \|\| hasClip\) && <div className="dir-part-reader-tray-foot dir-part-reader-selacts">/.test(reader)
+  && /if \(s\.tool !== 'wo'\) \{ drawStroke/.test(reader)
+  && /@media \(max-width: 340px\) \{\s*\.dir-part-reader-selacts > button \{ min-width: 38px; \}/.test(css),
+  'Select keeps a move on its part of the page; paste lands on the reader page, in black on a shared layer; the custom colour writes once; Escape lets go before it closes; the bar is small while nothing is held');
+{
+  const bar = reader.slice(reader.indexOf('dir-part-reader-selacts'), reader.indexOf('</div>', reader.indexOf('dir-part-reader-selacts')));
+  const buttons = bar.split('<button').slice(1);
+  check(buttons.length === 7 && buttons.every(b => /className="dir-part-reader-word">[A-Z][a-z]+</.test(b)),
+    'every action on the Select bar is an icon with a word (Color, Opacity, Copy, Cut, Paste, Duplicate, Delete)');
+}
+check(/@media \(max-width: 479px\) \{[^@]*\.dir-part-reader-tools \{ flex-wrap: nowrap;[^}]*overflow-x: auto;/.test(css)
+  && /@media \(max-width: 400px\) \{\s*\.dir-part-reader-tools \{ gap: 0; \}/.test(css),
+  'on a phone the tool strip is one row (it scrolls sideways if it must); at 375 wide all eight tools fit');
 check(/const keepJson = \(k: string, v: unknown\) => \{ try \{ localStorage\.setItem\(k, JSON\.stringify\(v\)\); \}/.test(reader)
   && /const STAMP_SIZE_KEY = 'hub\.partReader\.stampSize';/.test(reader) && /const usedStamp = \(g: Glyph\) => setRecent\(was => \{ const next = \[g, \.\.\.was\.filter\(x => x !== g\)\]\.slice\(0, RECENT_MAX\);/.test(reader),
   'the stamps\' sizes, the starred and the last used are kept on this device');
@@ -787,15 +837,15 @@ check(/const hit = strokesOn\(ref\)\.reverse\(\)\.find\(h => h\.s\.tool === 'st'
   && /send\(ref, d\.spill, \{ \[d\.id\]: \{ pts \} \}\);\s*remember\(\[\{ path: ref\.path, page: ref\.page, spill: d\.spill, patch: \{ \[d\.id\]: \{ pts: d\.s\.pts \} \}, redo: \{ \[d\.id\]: \{ pts \} \} \}\]\);/.test(reader)
   && /step\.map\(w => \(w\.redo \? \{ \.\.\.w, patch: w\.redo, redo: w\.patch \} : \{/.test(reader),
   'with Stamps in hand a touch on the page puts one down where it lifts, a touch on a stamp moves it, and Undo and Redo cover both');
-check(/if \(id !== lifted\.current && \(s\.tool === 'wo'\) === wo\) drawStroke\(ctx, s, decodePts\(s\.pts\)\)/.test(reader)
-  && /const dropLift = \(g: Gesture \| null\) => \{\s*if \(g\?\.kind !== 'ink' \|\| !g\.put\?\.grab\) return;\s*lifted\.current = null;\s*paintInk\(\);/.test(reader)
-  && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);\s*else if \(ink\.put\?\.grab\) paintInk\(\);/.test(reader),
+check(/if \(id !== lifted\.current && !liftedMany\.current\.has\(id\) && \(s\.tool === 'wo'\) === wo\) drawStroke\(ctx, s, decodePts\(s\.pts\)\)/.test(reader)
+  && /const dropLift = \(g: Gesture \| null\) => \{\s*if \(g\?\.kind === 'ink' && g\.sel\?\.move\) \{ liftedMany\.current = new Set\(\); paintInk\(\); return; \}\s*if \(g\?\.kind !== 'ink' \|\| !g\.put\?\.grab\) return;\s*lifted\.current = null;\s*paintInk\(\);/.test(reader)
+  && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);\s*else if \(ink\.put\?\.grab \|\| ink\.sel\?\.move\) \{ liftedMany\.current = new Set\(\); paintInk\(\); \}/.test(reader),
   'a stamp being moved is drawn once, under the pointer, and goes back where it was if the move is dropped (a second finger, a palm)');
 check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.pointerType === 'touch' && pencil\) return;/.test(reader)
   && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader) && /t = e\.currentTarget\.closest\('\.dir-part-reader-tray'\)\?\.getBoundingClientRect\(\);/.test(reader)
   && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader),
   'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
-check(/if \(g\.rub\) return;\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,400}: tool !== 'erase' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*if \(s\) keepMark\(g\.on, s, now\);\s*return;\s*\}/.test(reader)
+check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,400}: tool !== 'erase' && tool !== 'sel' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*if \(s\) keepMark\(g\.on, s, now\);\s*return;\s*\}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); choose\(\{ id: d\.id, spill: d\.spill, on: g\.on, s: d\.s, at: page \}\); return; \}/.test(reader)
   && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
   && /if \(trayDrag\.current\) \{ trayDrag\.current = null; wiped\(liveRef\.current\); return; \}/.test(reader),
@@ -807,12 +857,12 @@ check(/const colorOn = \(on: Under, t: Tool\): Color => \(on\.ink \? 'k' : style
 check(/drawStroke\(ctx, inkOf\(tool\), g\.xy, g\.on\.ink\)/.test(reader) && /drawStroke\(ctx, inkOf\('wo'\), g\.xy\)/.test(reader)
   && /const inkOf = \(t: Tool\): Mark => \(\{ tool: t, color: styles\[t\]\.c, w: t === 'st' \? sizeFor\(glyph\) : styles\[t\]\.w, a: styles\[t\]\.a, \.\.\.\(t === 'st' \? \{ g: glyph \} : \{\}\) \}\);/.test(reader)
   && /const next = \{ \.\.\.was, \[t\]: \{ \.\.\.was\[t\], \.\.\.v \} \};\s*try \{ localStorage\.setItem\(STYLE_KEY, JSON\.stringify\(next\)\); \}/.test(reader)
-  && /const pick = \(t: Tool \| 'erase', c\?: Color\) => \{ setTool\(t\); if \(c && t !== 'erase'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); \};/.test(reader)
+  && /const pick = \(t: Tool \| 'erase' \| 'sel', c\?: Color\) => \{ setTool\(t\); if \(c && t !== 'erase' && t !== 'sel'\) restyle\(t, \{ c \}\); if \(t !== 'st'\) choose\(null\); if \(t !== 'sel'\) setHeld\(null\); \};/.test(reader)
   && /<input type="range" min=\{WIDTH_RANGE\[inHand\]\[0\]\} max=\{WIDTH_RANGE\[inHand\]\[1\]\}/.test(reader)
   && /\{faded && <>\s*<h3>Opacity<\/h3>[\s\S]{0,400}<input type="range" min=\{MIN_ALPHA\} max=\{1\} step=\{0\.05\}/.test(reader)
   && /const faded = inHand !== 'wo';/.test(reader),
   'every tool keeps its own colour, size and opacity on this device, and draws with them as it is drawn and as it is kept; white-out has no opacity');
-check(/const inHand: Tool = tool === 'erase' \? 'pen' : tool;\s*const styled = pen === 'mine' && inHand !== 'wo';/.test(reader)
+check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \? 'pen' : tool;\s*const styled = pen === 'mine' && inHand !== 'wo';/.test(reader)
   && /\{styled && <>\s*<h3>Color<\/h3>\s*<div className="dir-part-reader-opts dir-part-reader-colors">[\s\S]{0,200}\{PALETTE\.map\(h => \{\s*const c = \(inHand === 'hi' \? h\.hi : h\.ink\) as Color;/.test(reader)
   && /<input type="color" aria-label="Custom colour: any colour you like" value=\{paintOf\(inHand, style\.c\)\}/.test(reader),
   'every main colour on every tool (the highlighter\'s lighter shades), and any other from the device\'s picker; white-out and a shared layer show none, and with the eraser a colour picks the pen again');
@@ -848,7 +898,8 @@ check(/const undoLast = \(\) => \{ choose\(null\); stepBack\(undo\.current, redo
   && /x: v && 'x' in v && v\.x === null \? stamp\(\) : null/.test(reader) && /remember\(unerase\(ref, list\)\);/.test(reader)
   && /aria-label="Undo"/.test(reader) && /aria-label="Redo"/.test(reader),
   'Undo takes back a stroke, an erase or a cleared page, and Redo does it again');
-check(/onClick=\{\(\) => \{ turn\(1\); if \(fingerMode\) setDraw\(false\); \}\}/.test(reader),
+check(/onClick=\{\(\) => \{ turn\(1\); if \(fingerMode\) stopDraw\(\); \}\}/.test(reader)
+  && /const stopDraw = \(\) => \{ setDraw\(false\); setTool\(t => \(t === 'sel' \? 'pen' : t\)\); setHeld\(null\); \};/.test(reader),
   'the strip has a next-page arrow, so the Pencil never needs a finger to turn; it ends finger drawing');
 check(/const p = onPage\(e\);\s*if \(!p\?\.g\.ref\) return false;/.test(reader) &&/const refOf = \(n: number\) => \(marks \? pageRef\(marks\.parts, n\) : null\);/.test(reader),
   'a page of no part (a TACET page in a book) takes no marks');
@@ -1102,7 +1153,7 @@ check(/tool === 'tx' \? makeText\(window\.prompt\('Text to put here'\) \?\? '', 
   'text goes where the pointer went down');
 // ── Shared layers (#reader-layers, docs/reader-layers.md) ──
 check(reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') > 0
-  && reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') < reader.indexOf('for (const { id, s } of list) if (id !== lifted.current && (s.tool === \'wo\') === wo) drawStroke(')
+  && reader.indexOf('drawLayerTag(ctx, kind, ...tagAt(s, xy));') < reader.indexOf('for (const { id, s } of list) if (id !== lifted.current && !liftedMany.current.has(id) && (s.tool === \'wo\') === wo) drawStroke(')
   && /drawStroke\(ctx, s, xy, LAYER_INK\[kind\]\);/.test(reader),
   'what was sent draws under the player\'s own marks, in its layer\'s colour, with the layer\'s shape by every mark');
 check(/const onLayers = useEffectEvent\(\(path: string\) => \{\s+if \(!concert\) painted\.current = newest\.current;/.test(reader)

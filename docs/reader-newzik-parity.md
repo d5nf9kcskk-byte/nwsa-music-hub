@@ -50,11 +50,11 @@ Status words:
 | Shapes: slur, hairpin, staff, line, tuplet, arrow, rectangle, ellipse | Missing | No shape tool (the tools are pen, highlighter, stamps, text, white-out). | https://support.newzik.com/en/support/solutions/articles/77000592596-newzik-ios-7-11-0-release-notes |
 | Change a shape's colour, size and opacity afterwards | Missing | No shapes, and no restyling of any placed mark. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Text box with size and colour | Have | Text tool (`tx`): one line of up to 80 characters, size and colour from the Color panel. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Move, resize, edit or delete a text box | Partial | Deleted with the eraser or Undo. Missing: moving, resizing or changing the words after placing. | https://support.newzik.com/en/support/solutions/articles/77000594752-newzik-ios-7-11-1-release-notes |
-| Copy and cut text marks | Missing | No clipboard for marks. | https://support.newzik.com/en/support/solutions/articles/77000580016-newzik-ios-7-7-1-release-notes |
+| Move, resize, edit or delete a text box | Partial | Select on the tool strip (#reader-select): draw round marks or tap one, then drag them to move, drag the handle to size, or Delete; the eraser and Undo too. Missing: changing the words after placing. | https://support.newzik.com/en/support/solutions/articles/77000594752-newzik-ios-7-11-1-release-notes |
+| Copy and cut text marks | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then Copy or Cut, and Paste on any page or part (in memory, never stored on the device). | https://support.newzik.com/en/support/solutions/articles/77000580016-newzik-ios-7-7-1-release-notes |
 | Object eraser (a touch takes the whole mark, active layer only) | Have | Erase takes every mark it touches whole (`hitsStroke`), on the copy being written; a pen's eraser end erases too. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Precise or area eraser (marketing only) | Missing | The eraser takes whole marks only. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
-| Selection tool (lasso or rectangle): move, enlarge, copy, paste, cut, delete, recolour | Missing | No selection tool. Only a stamp can be picked up and moved (Editing marks). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Selection tool (lasso or rectangle): move, enlarge, copy, paste, cut, delete, recolour | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then move, size by the handle, Copy, Cut, Paste, Duplicate, Delete, a colour or an opacity, each with one Undo. A lasso, not a rectangle (a lasso drawn square is one). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Page snippet: copy part of the printed page and paste it | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000578346-newzik-ios-7-7-0-release-notes |
 | Insert a picture from the camera or photos | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000596011-newzik-ios-7-12-1-release-notes |
 | Trash: every mark on this page or on all pages | Partial | "Clear this page" shows only for marks made on an older copy of a replaced part. Missing: clearing a page or a whole part at any time. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
@@ -87,7 +87,7 @@ Newzik's symbols panel is in the Stamps table.
 | A drawn slur, hairpin or accent made clean (marketing only) | Missing | Marks stay as drawn. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Size chosen before placing | Have | Each stamp keeps its own size for new ones: the tray's "New mezzo forte" slider, or Size in the Color panel (`hub.partReader.stampSize`). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Colour chosen before placing | Have | The Color panel's colours and custom colour (PR #403). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Recolour a stamp after placing | Missing | A placed stamp keeps its colour; erase it and place it again. | https://support.newzik.com/en/support/solutions/articles/77000581332-newzik-ios-7-8-0-release-notes |
+| Recolour a stamp after placing | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then a colour from the Color panel, or any colour from the device's picker. | https://support.newzik.com/en/support/solutions/articles/77000581332-newzik-ios-7-8-0-release-notes |
 | Resize a stamp after placing | Have | A stamp put down, moved or tapped is chosen: drag its round handle, or use "This mezzo forte" in the tray. Written as `strokes.<id>.w`, with its Undo. | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
 | Move a stamp after placing | Have | With Stamps in hand, press a stamp on the page and drag it (`grab` in `PartReader.tsx`); only its position is written. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 
@@ -101,14 +101,14 @@ table 1 too.
 
 | Newzik feature | Status | Where in the Hub | Source |
 |---|---|---|---|
-| Move a mark | Partial | Stamps only (table 2). Missing: moving pen, highlighter, text and white-out marks. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Resize a mark (pinch, handles, size control) | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
-| Copy and paste marks | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Cut marks | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Duplicate a mark (Web) | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
+| Move a mark | Have | Any mark: Select, then drag inside its box. A stamp also moves by pressing and dragging it with Stamps in hand (table 2). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Resize a mark (pinch, handles, size control) | Have | Select, then drag the round handle on the box (lines grow thicker with their shape). A stamp also has its own handle and slider (table 2). Missing: a pinch on a selection (two fingers move the page). | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
+| Copy and paste marks | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then Copy, then Paste: on the same page each paste lands a little lower right; on another page or part, where it was. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Cut marks | Have | Select, then Cut: copied and taken off, with Undo. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Duplicate a mark (Web) | Have | Select, then Duplicate: a copy a little lower right, with Undo. | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
 | Delete a mark | Have | The eraser takes a mark whole; Undo takes back the last one. | https://support.newzik.com/en/support/solutions/articles/77000153270-deleting-annotations |
-| Recolour marks | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000581332-newzik-ios-7-8-0-release-notes |
-| Change the width or opacity of a placed mark | Missing | A style change applies only to marks made after it. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Recolour marks | Have | Select, then Color: every main colour or any other; a highlight takes the highlighter's lighter shade; white-out and a shared layer keep their own. | https://support.newzik.com/en/support/solutions/articles/77000581332-newzik-ios-7-8-0-release-notes |
+| Change the width or opacity of a placed mark | Have | Select, then Opacity for its opacity; its handle scales size and width together. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 
 Not a row, because Newzik's pages do not mention it: bringing back erased
 marks. The Hub has it (File, Erased, 30 days, `ReaderErased.tsx`).
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 60, Partial 48, Missing 91, Not applicable 9 (208 rows). Updated with the stamp tray (#reader-stamp-tray).
+Have 70, Partial 47, Missing 82, Not applicable 9 (208 rows). Updated with the Select tool (#reader-select).
 
 ## Marking gaps
 
@@ -365,9 +365,7 @@ Every Partial or Missing row in tables 1 to 4.
 - Shapes (Missing)
 - Change a shape's colour, size and opacity afterwards (Missing)
 - Move, resize, edit or delete a text box (Partial)
-- Copy and cut text marks (Missing)
 - Precise or area eraser (Missing)
-- Selection tool (Missing)
 - Page snippet (Missing)
 - Insert a picture (Missing)
 - Trash: every mark on this page or on all pages (Partial)
@@ -378,14 +376,6 @@ Every Partial or Missing row in tables 1 to 4.
 - Magnifying glass while placing a stamp (Missing)
 - Percussion and guitar symbols (Partial)
 - A drawn slur, hairpin or accent made clean (Missing)
-- Recolour a stamp after placing (Missing)
-- Move a mark (Partial)
-- Resize a mark (Missing)
-- Copy and paste marks (Missing)
-- Cut marks (Missing)
-- Duplicate a mark (Missing)
-- Recolour marks (Missing)
-- Change the width or opacity of a placed mark (Missing)
 - Several layers per part (Partial)
 - Rename, delete or duplicate a layer (Missing)
 - Copy layers into another piece (Missing)

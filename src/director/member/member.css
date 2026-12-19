@@ -675,7 +675,14 @@
 .dir-part-reader-foot { flex-wrap: wrap; }
 .dir-part-reader-tools { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 2px; }
 /* A phone cannot fit the tools and the page arrows on one line: tools on top, arrows under. */
-@media (max-width: 479px) { .dir-part-reader-tools { order: -1; flex-basis: 100%; } }
+@media (max-width: 479px) {
+  .dir-part-reader-tools { order: -1; flex-basis: 100%; }
+  /* Too many tools for a narrow phone's row: it scrolls sideways rather than wrapping, centred while it fits (#reader-select). */
+  .dir-part-reader-tools { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .dir-part-reader-tools > :first-child { margin-left: auto; }
+  .dir-part-reader-tools > :last-child { margin-right: auto; }
+  .dir-part-reader-tools > button { flex: none; }
+}
 .dir-part-reader-tools > button { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer; }
 /* A word under each marking tool (#reader-menu), so the strip is not a row of bare icons. */
 .dir-part-reader-tools > button > small { display: block; padding: 0 3px; font: inherit; font-size: var(--m-11); font-weight: 700; line-height: 1.1; white-space: nowrap; }
@@ -706,6 +713,14 @@
   .dir-part-reader-tray-grid > button { touch-action: pan-x; }
   .dir-part-reader-tray-grid > p { grid-row: 1 / -1; grid-column: auto; width: max-content; }
 }
+/* What the Select tool holds (#reader-select): its bar, a line of words, and its actions. */
+.dir-part-reader-selbar { max-height: min(56vh, 420px); overflow-y: auto; }
+.dir-part-reader-selcount { margin: 4px 6px; font-size: var(--m-13); }
+.dir-part-reader-selacts { justify-content: space-between; gap: 0; }
+.dir-part-reader-selacts > button { min-width: 44px; padding: 0 2px; }
+.dir-part-reader-selacts > button:disabled { opacity: 0.35; cursor: default; }
+.dir-part-reader-held { border-color: #0f766e; min-width: 36px; min-height: 36px; }
+.dir-part-reader-held > .dir-part-reader-handle { background: #0f766e; }
 /* The chosen stamp's box and its handle (#reader-stamp-tray): drag the handle to size the stamp. */
 .dir-part-reader-chosen { position: absolute; z-index: 1; box-sizing: border-box; min-width: 28px; min-height: 28px; transform: translate(-50%, -50%); border: 1.5px dashed #1d4ed8; pointer-events: none; }
 .dir-part-reader-handle { position: absolute; right: -34px; bottom: -34px; width: 30px; height: 30px; box-sizing: border-box; border: 3px solid white; border-radius: 50%; background: #1d4ed8; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); pointer-events: auto; touch-action: none; cursor: nwse-resize; }
@@ -714,6 +729,16 @@
 .dir-part-reader-tools > button[aria-pressed="true"],
 .dir-part-reader-foot > button[aria-pressed="true"] { background: color-mix(in srgb, currentColor 12%, transparent); box-shadow: inset 0 0 0 2px currentColor; border-radius: 999px; }
 .dir-part-reader-tools > button:has(> small)[aria-pressed="true"] { border-radius: var(--m-box); }
+/* A narrow phone (375 to 400 wide): all eight tools still fit on one row, each still 44 tall. */
+@media (max-width: 400px) {
+  .dir-part-reader-tools { gap: 0; }
+  .dir-part-reader-tools > button:has(> small) { min-width: 40px; }
+  .dir-part-reader-tools > button > small { padding: 0 1px; }
+}
+/* The smallest phones (320 wide): the Select bar's seven actions still fit on one line. */
+@media (max-width: 340px) {
+  .dir-part-reader-selacts > button { min-width: 38px; }
+}
 /* Shared layers (#reader-layers): the frame while a writer draws on one, whose copy the pen is on, Changes. */
 .dir-part-reader[data-layer="o"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #15803d; }
 .dir-part-reader[data-layer="s"] .dir-part-reader-area { box-shadow: inset 0 0 0 4px #7e22ce; }
