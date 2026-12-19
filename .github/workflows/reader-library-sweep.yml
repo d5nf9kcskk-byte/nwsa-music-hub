@@ -1,0 +1,43 @@
+name: Reader library sweep
+
+# The standalone reader's libraries (scripts/reader-library-sweep.mjs;
+# docs/fair-copy/reader-standalone.md): removes uploads that were never
+# checked in once their hour is up, and bytes no record names, as the AISO
+# library sweep does for AISO. It deletes only what the library function
+# itself deletes. Until the reader's project exists it does nothing, green.
+# The log is public, so it prints one count: no names, emails or ids.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Offset from the other clocks (:00, :15, :20, :30, :45, :50).
+    - cron: '40 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reader-library-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: ${{ github.repository_owner == 'd5nf9kcskk-byte' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Sweep
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.READER_SERVICE_ACCOUNT_JSON }}
+          READER_FIREBASE_PROJECT_ID: ${{ secrets.READER_FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.READER_FIREBASE_STORAGE_BUCKET }}
+        run: node scripts/reader-library-sweep.mjs

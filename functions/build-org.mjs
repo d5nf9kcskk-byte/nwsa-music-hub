@@ -65,5 +65,6 @@ await build({
 const out = readFileSync(resolve(here, 'lib/index.js'), 'utf8');
 if (/"orgId":\s*"nwsa"|nwsa-music-hub/.test(out)) { console.error('✗ the school\'s config is still in the bundle'); process.exit(1); }
 if (/SHEETS_API_BASE|SHEETS_TEST_TOKEN/.test(out)) { console.error('✗ the bundle still reads the sheet proofs\' test settings'); process.exit(1); }
-if (entry === 'readerIndex.ts' && /\bexport\s*\{[^}]*\bmemberHome\b/.test(out)) { console.error('✗ an orchestra\'s functions are in the reader\'s bundle'); process.exit(1); }
+// The reader's bundle exports its three functions and nothing else: no orchestra function rides along.
+if (entry === 'readerIndex.ts' && (out.match(/\bexport\s*\{([^}]*)\}/)?.[1] ?? '').split(',').map(x => x.trim()).filter(Boolean).sort().join(' ') !== 'memberLibrary readerBeforeCreate readerBeforeSignIn') { console.error('✗ the reader\'s bundle exports something other than its three functions'); process.exit(1); }
 console.log(`built lib/index.js for ${org} (entry ${entry}, config/orgs/${org}.json)`);

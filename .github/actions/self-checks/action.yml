@@ -904,6 +904,12 @@ runs:
       run: node --experimental-strip-types src/reader/readerExport.selfcheck.ts
       shell: bash
 
+    # The standalone reader's clock sweep: the reader's own key and project
+    # only, never the school's or AISO's.
+    - name: Check the standalone reader's library sweep
+      run: node scripts/reader-library-sweep.mjs --selfcheck
+      shell: bash
+
     # The standalone reader's server: only Google and an email link make or
     # open an account, a caller is a proven account and its library its own
     # id, the room and limits, and its deploy builds only the reader's own

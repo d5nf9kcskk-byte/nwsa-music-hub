@@ -80,6 +80,8 @@ check(rules.includes(`request.resource.size <= ${READER_FILE_BYTES / 1024 / 1024
 // ── 4. The reader's own functions, into the reader's own project ──
 const buildOrg = read('functions/build-org.mjs');
 check(/const entry = features\.standalone === true \? 'readerIndex\.ts' : 'personnelIndex\.ts';/.test(buildOrg), 'build-org.mjs builds readerIndex.ts for the reader, never an orchestra\'s');
+check(buildOrg.includes(".sort().join(' ') !== 'memberLibrary readerBeforeCreate readerBeforeSignIn'"), 'and refuses a reader bundle that exports anything but its three functions');
+check(/'sweep'|sweepAll/.test(read('scripts/reader-library-sweep.mjs')) && read('.github/actions/self-checks/action.yml').includes('node scripts/reader-library-sweep.mjs --selfcheck'), 'abandoned uploads are swept on a clock, and that sweep is checked');
 const imports = [...index.matchAll(/^import .* from '([^']+)'/gm)].map(m => m[1]);
 check(imports.every(f => !/personnelIndex|memberPart|memberToken|sheetPush|passwordSetup|index\.ts$/.test(f)) && imports.includes('./memberLibrary.ts'), 'the reader\'s entry imports nothing of an orchestra\'s functions');
 const config = JSON.parse(read('firebase.reader.json'));
@@ -91,7 +93,7 @@ check(pre.some(p => p.includes('readerLibrary.selfcheck.ts')), 'this check runs 
 
 const checks = read('.github/workflows/rules-checks.yml');
 check(checks.includes('"node scripts/reader-library.emulator-check.mjs"') && checks.includes('node functions/build-org.mjs reader')
-  && checks.includes('--only auth,functions --project demo-reader-signin "node scripts/reader-signin.emulator-check.mjs"'),
+  && checks.includes('--only auth,firestore,storage,functions --project demo-reader-signin "node scripts/reader-signin.emulator-check.mjs"'),
   'rules-checks.yml runs the library proof and the sign-in proof on the real blocking functions');
 
 console.log(failed ? `\nreaderLibrary self-check: ${failed} failed` : 'readerLibrary self-check OK');
