@@ -76,6 +76,17 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'You do nothing to make them. Your own bookmarks are listed under them.',
     ],
   }] : []),
+  {
+    id: '2026-12-19-staff-header-display',
+    date: '2026-12-19',
+    title: 'A tidier top bar',
+    audience: 'staff',
+    expires: '2027-01-02',
+    bullets: [
+      'The light/dark, season and Colors & background buttons are now one Display button. Tap it and everything about how the Hub looks is in one menu.',
+      'The top bar buttons are all the same size, and the bar stays on one line on a phone.',
+    ],
+  },
   // Bigger words, a tour and Help for players (#tech-averse). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-player-help',

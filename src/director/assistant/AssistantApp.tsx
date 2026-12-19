@@ -1,5 +1,5 @@
 import '../director.css';
-import { LookButton, SeasonButton } from '../SeasonButton';
+import { StaffDisplayMenu } from '../StaffDisplayMenu';
 import '../uiUpdates.css';
 import '../dirShell.css';
 import '../hub2Staff.css';
@@ -79,8 +79,7 @@ export function AssistantApp({ user, signOut }: { user: User; signOut: () => voi
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <SeasonButton />
-          <LookButton />
+          <StaffDisplayMenu />
           <button className="dir-header-site-btn" onClick={() => navigate('/')} aria-label="Public site" title="Public site">
             <ExternalLink size={14} /> <span className="dir-header-site-label">Public site</span>
           </button>

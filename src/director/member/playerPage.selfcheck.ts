@@ -1830,6 +1830,15 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\.dir-member-nav\[aria-busy="true"\] > \* \{ visibility: hidden; \}/.test(sheet)
     && !/from the first render,\s*\/\/ so the strip does not jump/.test(app),
     'the menu strip keeps its height with its entries hidden until memberHome answers or fails, and memberHome with nowhere to ask fails rather than waits');
+  // A chip lands on its section on its first tap (Grant, 2026-12-19, in Player
+  // view on an iPhone): the jump aims again while the page grows above the
+  // section, until a hand scrolls; and in Player view the page fills the box
+  // under the view's bar, so a jump scrolls the page and never that box.
+  check(/const watch = new ResizeObserver\(\(\) => \{ if \(pinned\.current\) go\(\); \}\);/.test(app)
+    && /watch\.observe\(main\);/.test(app)
+    && /const byHand = \(\) => \{ pinned\.current = false; aiming\.current\?\.\(\); \};/.test(app)
+    && /style=\{preview \? \{ display: 'flex', height: '100%' \} : \{ display: 'flex' \}\}/.test(app),
+    'a menu chip lands on its section on the first tap, and in Player view the jump never scrolls the box under the view\'s bar');
   const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${next.id}`)} title={next.title || \'Call\'} /></p>}');
   check(/import \{ Link \} from 'react-router';/.test(app)
     && details > app.indexOf('<p className="dir-member-hero-title">')
@@ -1925,6 +1934,28 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\.dir-line-title \{ font-size: var\(--m-18\);/.test(css) && /\.dir-line-name \{ font-weight: 600;/.test(css)
     && /\.dir-line-meta \{[^}]*font-size: var\(--m-13\);/.test(css),
     'parts, today\'s parts, the library shelf and section chats are line lists (title large, a row each, a rule between), never pill buttons');
+}
+
+// The staff header, every shell (Grant, 2026-12-19): ONE Display menu holds
+// appearance, season and colors; on a personnel build the Player view button
+// says so in words. The theme, season and look buttons must not come back.
+{
+  const dir = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const view = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
+  const menu = dir('StaffDisplayMenu.tsx');
+  const css = dir('uiUpdates.css');
+  for (const f of ['DirectorApp.tsx', 'teacher/TeacherApp.tsx', 'assistant/AssistantApp.tsx', 'classroom/ClassroomTeacherApp.tsx']) {
+    const src = dir(f);
+    check(/<StaffDisplayMenu\b/.test(src), `${f} has the one Display menu`);
+    check(!/<(SeasonButton|LookButton)\b/.test(src) && !/THEME_NEXT/.test(src), `${f} has no separate season, look or theme button`);
+  }
+  check(/aria-label="Player view"/.test(view) && /title="Player view/.test(view) && />Player view<\/span>/.test(view),
+    'the Player view button says "Player view" in words, aria-label and title');
+  check(/dir-header-player/.test(dir('DirectorApp.tsx')), 'the personnel header shows the Player view button');
+  check(/aria-label="Display"/.test(menu) && /useModalA11y/.test(menu) && /Appearance/.test(menu) && /Colors &amp; background/.test(menu) && /setLookSeasonOn/.test(menu),
+    'the Display menu holds appearance, season and colors, and joins the overlay stack');
+  check(/\.dir-header \.dir-logo-chip \{[^}]*justify-content: center/.test(css) && /width: 44px; height: 44px/.test(css),
+    'the header mark is centred in its 44px tile');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
