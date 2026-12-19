@@ -387,9 +387,9 @@
    writing border-color, which is hub2Public.css's idiom for controls: the
    box's own rule draws it, a box that draws no border stays without one, and
    every state rule that writes its own colour (focus, an error, a ticked box
-   filling with plum) still wins. The three tick boxes are the custom ones
-   (pieces, the filter menus); a native checkbox draws its own edge. */
-:root[data-hub2="on"] :is(input, select, textarea, .dir-piece-check, .dir-fm-box, .pub-fm-box) {
+   filling with plum) still wins. A tick box draws its own edge from its own
+   token (.tick, src/shared/tick.css), so it is not listed here. */
+:root[data-hub2="on"] :is(input, select, textarea) {
   --pub-border: var(--glass-edge);
   --dir-border: var(--glass-edge);
 }
