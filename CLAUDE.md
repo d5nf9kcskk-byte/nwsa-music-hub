@@ -1703,7 +1703,12 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   second collection or field, never rename or remove a stamp id (it is
   stored), a move writes only `strokes.<id>.pts` and a size only
   `strokes.<id>.w`. `stamps.ts` imports nothing, runs nothing and is
-  literals; `markings.ts` imports only it. Strokes are
+  literals; `markings.ts` imports only it. `STAMP_EM` and `emOf` keep the
+  first 17 stamps within 15% of their old drawn size (pinned): do not
+  change them without the same pin. SELECT (#reader-select) takes marks by
+  a lasso or a tap and changes only the fields it changes (`pts`, `w`,
+  `color`, `a`), one Undo per action; Delete is a tombstone; what is copied
+  is in memory only (`clip`), never on the device. Strokes are
   vectors in PDF points of the page as shown at scale 1, top-left origin,
   0.1pt, thinned: `member/markings.ts` (pure, imports only `stamps.ts`, and RUNS
   NOTHING at import, because the shared `RepertoireManager.tsx` imports it
