@@ -132,6 +132,43 @@
   }
   :root[data-hub2="on"] body .dir-app .share-btn:not(.dir-link-btn) > svg { color: var(--aiso-mark); }
 
+  /* Roll marks in the palette (Grant, 2026-12-19: "Make the blue and gold
+     consistent throughout the site"). An unmarked button is the card with a
+     gold edge and navy words, never the grey fill; Late is gold under navy
+     words, Excused is navy under cream (cream under navy in dark: the ink
+     and the surface swap), Absent keeps its red. The same three on Take
+     Roll (.svc-*, and the stock .*-btn) and on Who's Out's badges. Each
+     pair is the palette's own ink on its own ground: navy on gold 8.6:1,
+     cream on navy 17:1. */
+  :root[data-hub2="on"] body .dir-app .dir-att-btn:not(.active) {
+    background: var(--dir-surface);
+    border-color: var(--aiso-rule);
+    color: var(--dir-text);
+  }
+  :root[data-hub2="on"] body .dir-app .dir-att-btn:is(.svc-late, .late-btn).active,
+  :root[data-hub2="on"] body .dir-app .dir-status-badge.late {
+    background: var(--hub2-sun);
+    border-color: var(--hub2-sun);
+    color: var(--hub2-ink-on-sun);
+  }
+  :root[data-hub2="on"] body .dir-app .dir-att-btn:is(.svc-excused, .excused-btn).active,
+  :root[data-hub2="on"] body .dir-app .dir-status-badge.excused {
+    background: var(--hub2-ink);
+    border-color: var(--hub2-ink);
+    color: var(--hub2-surface);
+  }
+  :root[data-hub2="on"] body .dir-app .dir-att-btn:is(.svc-late, .late-btn):not(.active):hover { border-color: var(--hub2-sun); color: var(--dir-text); }
+  :root[data-hub2="on"] body .dir-app .dir-att-btn:is(.svc-excused, .excused-btn):not(.active):hover { border-color: var(--hub2-ink); color: var(--dir-text); }
+  /* The count over a roll and Who's Out's day: a pale gold band, not grey. */
+  :root[data-hub2="on"] body .dir-app .dir-att-summary:not(.dir-roll-sticky-top .dir-att-summary) {
+    background: color-mix(in srgb, var(--hub2-sun) 16%, var(--dir-surface));
+    border: 1px solid var(--aiso-rule);
+  }
+  /* Gold mixed into the midnight reads grey: in dark, the card with its gold edge. */
+  :root[data-hub2="on"] body .dir-app[data-dir-theme="dark"] .dir-att-summary:not(.dir-roll-sticky-top .dir-att-summary) {
+    background: var(--dir-surface);
+  }
+
   /* Calendar day dots: one gold, the logo's dot, instead of each event's
      own colour (Grant, 2026-11-25). Decoration only; the day's events are
      listed in words below the grid. */
