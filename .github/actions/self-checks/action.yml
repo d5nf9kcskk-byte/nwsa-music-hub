@@ -890,6 +890,13 @@ runs:
       run: node --experimental-strip-types src/reader/readerBuild.selfcheck.ts
       shell: bash
 
+    # The standalone reader's personal account (docs/fair-copy/reader-standalone.md):
+    # only a proven address has a library, its owner is the account itself,
+    # what a device keeps follows the account on it, and Sign out removes it.
+    - name: Check the standalone reader's sign-in
+      run: node --experimental-strip-types src/reader/readerAccount.selfcheck.ts
+      shell: bash
+
     # Audio with a piece (#reader-longtail): a file is known by its own
     # first bytes, and the Storage rule names the same kinds and path.
     - name: Check audio with a piece
