@@ -26,9 +26,13 @@ check(!/\b(opacity|filter|mask|mix-blend-mode|clip-path)\s*:/.test(css.replace(/
 check(!/--aiso-edge/.test(css), 'no edge colour of its own: the app has one line (--glass-line)');
 check([...css.matchAll(/(?:border(?:-[a-z]+)?:\s*1px solid|inset 0 0 0 1px) ([^;]+);/g)].every(m => m[1].trim() === 'var(--dir-border)'),
   'every 1px edge is var(--dir-border), the app\'s one line');
-const lineDef = /--glass-line: color-mix\(in srgb, var\(--hub2-ink\) (\d+)%, transparent\);/.exec(read('./hub2Glass.css'));
-check(lineDef, 'hub2Glass.css declares --glass-line from --hub2-ink');
-const linePct = Number(lineDef?.[1] ?? 0);
+// On AISO that line is the gold rule (personnelLook.css): measure the gold.
+const look = read('./personnelLook.css').replace(/\/\*[^]*?\*\//g, '');
+check(/:root\[data-hub2="on"\] body \.dir-app \{ --glass-line: var\(--aiso-rule\); \}/.test(look),
+  'personnelLook.css makes the staff shell\'s one line the gold rule (--glass-line: var(--aiso-rule))');
+const ruleLight = /:root\[data-hub2="on"\] \.dir-app \{[^}]*--aiso-rule:\s*([^;]+);/.exec(look)?.[1] ?? '';
+const ruleDark = /:root\[data-hub2="on"\] \.dir-app\[data-dir-theme="dark"\] \{[^}]*--aiso-rule:\s*([^;]+);/.exec(look)?.[1] ?? '';
+check(ruleLight && ruleDark, 'personnelLook.css declares --aiso-rule for the staff shell, light and dark');
 const main = read('../main.tsx');
 check(/if \(__ORG_PERSONNEL__\) void import\('\.\/shared\/personnelStaffLook\.css'\);/.test(main), 'loaded only behind __ORG_PERSONNEL__ (the school bundle never sees it)');
 
@@ -96,9 +100,9 @@ for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
     ['navy icon on its chip', val('var(--aiso-chip-navy-fg)'), val('var(--aiso-chip-navy-bg)')],
   ];
   for (const [what, fg, back] of pairs) check(ratio(fg, back) >= 4.5, `${theme}: ${what} reads at ${ratio(fg, back).toFixed(2)}:1 (needs 4.5)`);
-  // The edge is the app's one line (hub2Glass.css --glass-line), and it must
+  // The edge is the app's one line (on AISO the gold rule), and it must
   // show against a card here.
-  const lineEdge = val(`color-mix(in srgb, var(--hub2-ink) ${linePct}%, transparent)`);
+  const lineEdge = val(theme === 'light' ? ruleLight : ruleDark);
   check(ratio(over(lineEdge, card), card) >= 1.15, `${theme}: the card's edge is visible (${ratio(over(lineEdge, card), card).toFixed(2)}:1)`);
   console.log(`  ${theme}: ${pairs.map(([w, f, b]) => `${w} ${ratio(f, b).toFixed(1)}`).join('; ')}`);
 }

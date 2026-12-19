@@ -188,7 +188,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
     check(partsInScoreOrder(posted).map(p => p.label).join('|') === ['Score', 'Piccolo', 'Flute 1', 'Flute 2', 'Flute 3', 'Clarinet 1', 'Clarinet 2', 'Bass Clarinet', 'Bassoon', 'Alto Saxophone 1', 'Alto Saxophone 2', 'Tenor Saxophone',
       'Trumpet 1', 'Trumpet 2', 'Trombone', 'Tuba', 'Percussion 1 (Triangle)', 'Percussion 2 (Maracas)', 'Percussion 3 (Bongos)', 'Percussion 4 (Drum Set)', 'Keyboard 1', 'Keyboard 2', 'Accordion', 'Guitar', 'Bass Guitar',
       'Violin 1', 'Violin 2', 'Cello'].join('|'), 'the shelf lists a piece\'s score first, then its parts in score order (Tico-Tico as posted)');
-    check(/parts: partsInScoreOrder\(p\.memberParts \?\? \[\]\)\.map\(/.test(screen) && /<ul className="dir-library-part-list">/.test(screen) && !/<div className="dir-member-parts">\s*\{p\.parts\.map/.test(screen)
+    check(/parts: partsInScoreOrder\(p\.memberParts \?\? \[\]\)\.map\(/.test(screen) && /<ul className="dir-line-list">/.test(screen) && !/<div className="dir-member-parts">\s*\{p\.parts\.map/.test(screen)
       && /> Music Library<\/h2>/.test(screen) && /\/> Music Library\s*<\/button>/.test(button) && /export const inScoreOrder = partsInScoreOrder;/.test(read('../../scripts/newzik-sync.mjs')),
       'the office\'s library is called Music Library, its shelf is one line per file in that order, and Newzik uses the same order');
     check(/__ORG_PERSONNEL__ \? partsInScoreOrder\(parts\) :/.test(read('../director/repertoire/RepertoireManager.tsx')) && /const parts = partsInScoreOrder\(/.test(read('../director/personnel/partAssignment.ts')),
@@ -199,7 +199,8 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   }
   check(/marks: \{ ownerId: owner, parts: wholePart\(pathOf\(f\), /.test(screen) && /<PartReader key=\{reading\.key\}/.test(screen) && !/pdfjs|getDocument/.test(screen),
     'a library file opens in the Hub\'s one reader, with the owner\'s own marks keyed by its path');
-  check(/if \(file\.size > MAX_FILE_BYTES\) throw new LibraryRefused\(tooBig\(file\.size\)\);/.test(screen) && /call<\{ fileId: string \}>\('begin'/.test(store) && /contentType: 'application\/pdf'/.test(store) && /call<\{ sha256: string \}>\('commit'/.test(store),
+  // The standalone reader's own limit sits on the flag's other side (docs/fair-copy/reader-standalone.md); an orchestra's build folds to MAX_FILE_BYTES.
+  check(/if \(file\.size > \(__ORG_STANDALONE__ \? READER_FILE_BYTES : MAX_FILE_BYTES\)\) throw new LibraryRefused\(tooBig\(file\.size\)\);/.test(screen) && /call<\{ fileId: string \}>\('begin'/.test(store) && /contentType: 'application\/pdf'/.test(store) && /call<\{ sha256: string \}>\('commit'/.test(store),
     'an import asks the Hub first, uploads as a PDF, and has the Hub check what arrived');
   check(!/setDoc\(doc\(db, 'library', owner, 'files'|deleteDoc\(doc\(db, 'library', owner, 'files'/.test(store), 'the screen never makes or deletes a file record itself');
 

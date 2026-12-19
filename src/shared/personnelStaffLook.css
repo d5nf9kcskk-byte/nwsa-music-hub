@@ -6,8 +6,9 @@
    and row on the staff side read as the same cream as the page. This sheet
    does it by PARTS, as #hub2-alive says: the shared staff classes take the
    app's one line (--dir-border, which is --glass-line under the look,
-   hub2Glass.css section 2, the same line the player page draws), a soft
-   lift, and the look's own colours, so every staff screen changes at once.
+   hub2Glass.css section 2, and on AISO the gold rule, personnelLook.css:
+   the same line the player page draws), a soft lift, and the look's own
+   colours, so every staff screen changes at once.
    No line of its own (#clear-lines, Grant 2026-12-19: the musician side and
    the admin side "should be consistent between both").
 
@@ -22,7 +23,8 @@
     --aiso-card: color-mix(in srgb, var(--hub2-surface) 92%, transparent);
     --aiso-lift: 0 1px 2px color-mix(in srgb, var(--hub2-ink) 14%, transparent), 0 10px 22px -12px color-mix(in srgb, var(--hub2-ink) 38%, transparent);
     --aiso-head: var(--hub2-plum-text);
-    --aiso-wine-wash: color-mix(in srgb, var(--hub2-plum) 9%, var(--hub2-surface));
+    /* On AISO the plum is the navy (2026-12-19), and navy at 9% read as grey: a pale gold. */
+    --aiso-wine-wash: color-mix(in srgb, var(--hub2-sun) 14%, var(--hub2-surface));
     --aiso-gold-wash: color-mix(in srgb, var(--hub2-sun) 26%, var(--hub2-surface));
     --aiso-chip-wine-bg: color-mix(in srgb, var(--hub2-plum) 18%, var(--hub2-surface));
     --aiso-chip-wine-fg: var(--hub2-plum-text);

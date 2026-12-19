@@ -1,8 +1,9 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ScoreBooks } from './ScoreBooks';
-import { Check, FileMusic, Library as LibraryIcon, Pencil, Plus, Printer, X } from 'lucide-react';
+import { Check, ChevronRight, FileMusic, Library as LibraryIcon, Pencil, Plus, Printer, X } from 'lucide-react';
 import { MAX_COMPOSER, MAX_FILE_BYTES, MAX_TAG, MAX_TAGS, MAX_TITLE, QUOTA_BYTES, cleanMeta, libraryPath, mb, searchLibrary, searchShelf, titleFromFileName, type LibraryFile } from '../../shared/library';
+import { READER_FILE_BYTES } from '../../shared/readerLimits';
 import { partRights } from '../../shared/partRights';
 import { LIBRARY, deletePart, getPart, isUpdated, listParts, partFileName, putPart, sha256Hex } from './partStore';
 import { partWords, staffOwnerId, wholePart, type LayerSeat, type ReaderMarks } from './markings';
@@ -49,7 +50,8 @@ const NO_PARTS: readonly HubPart[] = [];
 interface ShelfPiece { id: string; title: string; composer?: string; parts: readonly HubPart[]; /** Any part of it is hire material: no batch is printed (sectionPrint.ts refuses it too). */ hire?: boolean }
 const NO_SHELF: readonly ShelfPiece[] = [];
 const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
-const NO_ANSWER = 'The Hub did not answer. Check your internet and try again.';
+// The standalone reader's words name no Hub (docs/fair-copy/reader-standalone.md).
+const NO_ANSWER = __ORG_STANDALONE__ ? 'That did not go through. Check your internet and try again.' : 'The Hub did not answer. Check your internet and try again.';
 const said = (err: unknown) => (err instanceof LibraryRefused ? err.message : NO_ANSWER);
 
 
@@ -108,7 +110,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
     for (const file of picked) {
       try {
         // Said before the file is read: a wrong pick may be far bigger than a score.
-        if (file.size > MAX_FILE_BYTES) throw new LibraryRefused(tooBig(file.size));
+        if (file.size > (__ORG_STANDALONE__ ? READER_FILE_BYTES : MAX_FILE_BYTES)) throw new LibraryRefused(tooBig(file.size));
         setJob({ name: file.name, done: 0 });
         const bytes = new Uint8Array(await file.arrayBuffer());
         const title = titleFromFileName(file.name);
@@ -152,7 +154,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         marks: { ownerId: owner, parts: wholePart(pathOf(f), f.sha256 || await sha256Hex(bytes), f.title) },
       });
     } catch {
-      setError(`${f.title}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
+      setError(__ORG_STANDALONE__ ? `${f.title}: this device has no copy of it, and it could not be downloaded just now. Check your internet and try again.` : `${f.title}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
     } finally {
       setOpening('');
     }
@@ -205,7 +207,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         marks: { ownerId: owner, parts: wholePart(p.path, await sha256Hex(bytes), partWords(p.piece, p.label)), layer: layerFor?.(p.path) },
       });
     } catch {
-      setError(`${partWords(p.piece, p.label)}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
+      setError(__ORG_STANDALONE__ ? `${partWords(p.piece, p.label)}: this device has no copy of it, and it could not be downloaded just now. Check your internet and try again.` : `${partWords(p.piece, p.label)}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
     } finally {
       setOpening('');
     }
@@ -250,7 +252,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
     refreshKept();
   }
 
-  if (failed && !lists) return <p style={muted}>Your library could not be read just now. Check your internet and open the Hub again.</p>;
+  if (failed && !lists) return <p style={muted}>{__ORG_STANDALONE__ ? 'Your library could not be read just now. Check your internet and open this page again.' : 'Your library could not be read just now. Check your internet and open the Hub again.'}</p>;
   if (!lists) return null;
   const busy = !!job || !!keeping;
 
@@ -297,7 +299,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
           </div>
           {editing === f.id && (<>
             <Details file={f} muted={muted} kept={kept.has(pathOf(f))}
-              onSave={meta => { setEditing(''); saveMeta(owner, f.id, meta).catch(() => setError(`${meta.title}: the Hub would not take that change.`)); }}
+              onSave={meta => { setEditing(''); saveMeta(owner, f.id, meta).catch(() => setError(__ORG_STANDALONE__ ? `${meta.title}: that change was not saved.` : `${meta.title}: the Hub would not take that change.`)); }}
               onCancel={() => setEditing('')} onForget={() => { void forget(f); }} onDelete={() => { void remove(f); }} />
             {/* Its own form, beside the details': sending is the Hub's to decide (memberLibrary). */}
             {__ORG_STANDALONE__ ? null : <div className="dir-library-sendbox"><SendForm file={f} muted={muted} /></div>}
@@ -311,22 +313,30 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         <Setlists owner={owner} uid={uid} lists={lists.setlists} files={ready} hubParts={hubParts} today={today} muted={muted} fileBytes={bytesOf} fetchHubPart={fetchHubPart}
           onRead={read} onError={setError} />
       )}
-      {/* The conductor's score books (#score-book): the office's library only. */}
-      {shelf.length > 0 && <ScoreBooks owner={owner} uid={uid} muted={muted} fetchHubPart={fetchHubPart} onRead={read} onError={setError} />}
-      {shelf.length > 0 && (
+      {/* The conductor's score books (#score-book): the office's library only, so none in the standalone reader. */}
+      {__ORG_STANDALONE__ ? null : shelf.length > 0 && <ScoreBooks owner={owner} uid={uid} muted={muted} fetchHubPart={fetchHubPart} onRead={read} onError={setError} />}
+      {__ORG_STANDALONE__ ? null : shelf.length > 0 && (
         <div className="dir-library-lists">
           <div className="dir-member-sub">The orchestra’s parts</div>
           <p style={muted}>Every part posted in the Hub, by piece. Your marks on one are yours alone, and are the same marks in a setlist and in Repertoire.{layerFor ? ' To write for everyone with a part: open it, or a setlist or score book it is in, tap Mark, then choose “Everyone with this part” at the top. It is a draft until you send it.' : ''}</p>
           {shelf.length > 0 && shelved.length === 0 && ready.length === 0 && <p style={muted}>Nothing matches “{query.trim()}”.</p>}
           {shelved.map(p => (
             <details key={p.id} className="dir-library-shelf" open={query.trim() ? true : undefined}>
-              <summary>{p.title}{p.composer ? `, ${p.composer}` : ''} <span style={muted}>· {p.parts.length} {p.parts.length === 1 ? 'part' : 'parts'}</span></summary>
-              {/* One line per file, the score first and then score order (Grant, 2026-12-19: "line items, not confusing buttons"). */}
-              <ul className="dir-library-part-list">
+              <summary>
+                <span className="dir-line-text">
+                  <span className="dir-line-title">{p.title}</span>
+                  <span className="dir-line-meta">{[p.composer, `${p.parts.length} ${p.parts.length === 1 ? 'part' : 'parts'}`].filter(Boolean).join(' · ')}</span>
+                </span>
+                <ChevronRight className="dir-line-go" aria-hidden />
+              </summary>
+              {/* A piece's parts are a list, one row each (Grant, 2026-12-19), never a pile of buttons. */}
+              <ul className="dir-line-list">
                 {p.parts.map(x => (
                   <li key={x.path}>
-                    <button type="button" className="dir-library-part-row" disabled={opening === x.path} aria-label={`Open ${partWords(x.piece, x.label)}`} onClick={e => { void openHub(x, e.currentTarget); }}>
-                      <FileMusic size={16} aria-hidden /> <span>{x.label}</span>{opening === x.path && <span className="dir-library-part-wait">Opening…</span>}
+                    <button type="button" className="dir-line-item" disabled={opening === x.path} aria-label={`Open ${partWords(x.piece, x.label)}`} onClick={e => { void openHub(x, e.currentTarget); }}>
+                      <FileMusic aria-hidden />
+                      <span className="dir-line-text"><span className="dir-line-name">{opening === x.path ? 'Opening…' : x.label}</span></span>
+                      <ChevronRight className="dir-line-go" aria-hidden />
                     </button>
                   </li>
                 ))}
@@ -363,7 +373,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       {reading && createPortal(
         <div style={{ '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} onClose={() => setReading(null)} />
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} />
           </Suspense>
         </div>,
         document.body,

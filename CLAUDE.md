@@ -2036,7 +2036,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   page in the reader; and `vite.config.ts` marks `src/public` as free of side
   effects for that build only, or the pages' top-level lines stay. Every file of the
   reader's in `public/` is `reader-*` and listed in `reader.json` `assets`, so
-  other builds prune it. No sending and nothing shared in that build. Its
+  other builds prune it. No sending and nothing shared in that build (Turn
+  together hidden, no shared-layer listener). Its own limits live in
+  `src/shared/readerLimits.ts`, never in `library.ts`, which an orchestra's
+  function bundles (esbuild keeps an unused constant). No word of the built
+  reader says "Hub" (the csp check fails one). Its
   address, support email and Firebase project are placeholders until Grant
   provisions them. Pinned in `src/reader/readerBuild.selfcheck.ts` and, on the
   built site, `scripts/csp.selfcheck.mjs` (the `reader-build` job in

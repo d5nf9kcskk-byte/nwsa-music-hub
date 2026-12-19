@@ -2,6 +2,7 @@ import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'fireb
 import { getBlob, ref as storageRef, uploadBytesResumable } from 'firebase/storage';
 import { db } from '../firebase';
 import { audioOf } from '../../shared/libraryAudio';
+import { READER_FILE_BYTES } from '../../shared/readerLimits';
 import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { MAX_FILE_BYTES, cleanItems, cleanMeta, itemsFrom, itemsText, libraryPath, mb, type LibraryFile, type LibraryMeta, type LibraryOffer, type Setlist, type SetlistItem } from '../../shared/library';
@@ -16,6 +17,9 @@ import { MAX_FILE_BYTES, cleanItems, cleanMeta, itemsFrom, itemsText, libraryPat
  * the quota, deletes bytes or reaches another person goes through the
  * `memberLibrary` function, which decides; nothing here is a limit.
  */
+
+/** The standalone reader (docs/fair-copy/reader-standalone.md) takes larger files. Read bare at each use, so it folds out of an orchestra's build. */
+declare const __ORG_STANDALONE__: boolean;
 
 /** The Hub answered no, in its own words. Anything else thrown is "no answer". */
 export class LibraryRefused extends Error {}
@@ -113,7 +117,7 @@ export async function callPdf(op: string, body: object): Promise<Uint8Array> {
 }
 
 /** The Hub's own words for a file over the limit, said before anything is read or sent. */
-export const tooBig = (size: number) => `That file is ${mb(size)}. One piece can be ${mb(MAX_FILE_BYTES)} at most.`;
+export const tooBig = (size: number) => `That file is ${mb(size)}. One piece can be ${mb(__ORG_STANDALONE__ ? READER_FILE_BYTES : MAX_FILE_BYTES)} at most.`;
 
 /** A PDF starts with "%PDF-" in its first 1024 bytes. The Hub checks again once it has the file. */
 export function looksLikePdf(bytes: Uint8Array): boolean {
@@ -131,7 +135,7 @@ export function looksLikePdf(bytes: Uint8Array): boolean {
  * file it would refuse anyway, so nobody uploads 30 MB to be told no.
  */
 export async function importPdf(owner: string, bytes: Uint8Array, meta: LibraryMeta, onProgress: (done: number) => void): Promise<{ fileId: string; sha256: string }> {
-  if (bytes.length > MAX_FILE_BYTES) throw new LibraryRefused(tooBig(bytes.length));
+  if (bytes.length > (__ORG_STANDALONE__ ? READER_FILE_BYTES : MAX_FILE_BYTES)) throw new LibraryRefused(tooBig(bytes.length));
   if (!looksLikePdf(bytes)) throw new LibraryRefused('That file is not a PDF.');
   if (fxOn) {
     const fileId = fxId();

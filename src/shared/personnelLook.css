@@ -59,6 +59,78 @@
     border-bottom-color: var(--hub2-hall-gold);
   }
 
+  /* Navy and gold, never grey and white (Grant, 2026-12-19: "why are all
+     the colors grey and white? those are not the colors we agreed on. Make
+     the blue and gold consistent throughout the site"). The agreed palette
+     is the logo's: midnight, paper and gold (2026-11-25). Two names every
+     AISO screen can use: --aiso-rule, the gold hairline between things, and
+     --aiso-mark, the gold of an icon (light #A8741C is 3.99:1 on the
+     paper-white panel; dark is the logo's sun on midnight, 9.04:1). */
+  :root[data-hub2="on"] .dir-app {
+    --aiso-rule: var(--hub2-line);
+    --aiso-mark: #A8741C;
+    /* director.css declares it on :root, where --dir-blue is the stock
+       purple, and every element inherits that purple; declared again here
+       it is the look's selection colour (navy; gold in dark, below). */
+    --dir-blue-text: var(--dir-blue);
+  }
+  /* Clear divisions (Grant, 2026-12-19), and one line on every side
+     (#clear-lines: the musician side and the admin side "should be
+     consistent between both"). The app draws one line, --glass-line
+     (hub2Glass.css section 2), and on AISO that line IS the gold rule: on
+     the staff screens, the player page and the public site alike. A box you
+     type into keeps the ink edge (--glass-edge), which a gold could not
+     carry at 3:1. `html` and `body` outrank the glass's own rules. */
+  html:root[data-hub2="on"],
+  :root[data-hub2="on"] body .dir-app { --glass-line: var(--aiso-rule); }
+  html:root[data-hub2="on"] { --aiso-rule: var(--hub2-line); }
+  html:root[data-hub2="on"][data-pub-theme='dark'] { --aiso-rule: color-mix(in srgb, var(--hub2-sun) 32%, transparent); }
+  /* The menu's chosen row: the selection fill (navy; dark gold in dark)
+     with white words and a gold bar, as the player page's menu, instead of
+     an 18% tint that read grey. */
+  :root[data-hub2="on"] body .dir-app :is(.dir-menu-panel, .dir-rail) :is(.dir-menu-item, .dir-rail-item).active {
+    background: var(--hub2-plum);
+    color: #fff;
+    box-shadow: inset 3px 0 0 var(--hub2-sun);
+  }
+  :root[data-hub2="on"] body .dir-app:not([data-dir-theme="dark"]) :is(.dir-menu-panel, .dir-rail) :is(.dir-menu-item, .dir-rail-item).active svg { color: var(--hub2-sun); }
+  :root[data-hub2="on"] body .dir-app[data-dir-theme="dark"] :is(.dir-menu-panel, .dir-rail) :is(.dir-menu-item, .dir-rail-item).active svg { color: #fff; }
+  /* A section's players are a list: a hairline between each name. */
+  :root[data-hub2="on"] body .dir-app .pm-rows > .pm-row + .pm-row { border-top: 1px solid var(--dir-border); border-radius: 0; }
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"] {
+    --aiso-rule: color-mix(in srgb, var(--hub2-sun) 32%, transparent);
+    --aiso-mark: var(--hub2-sun);
+    /* Links and "+ Add" words: the logo's gold, not the stock dark lilac. */
+    --dir-blue-text: var(--hub2-sun);
+  }
+  /* Dark selection: a chosen tab or filter is the logo's dark gold under
+     white words (5.9:1), not the light theme's navy, which would vanish on
+     the midnight page. A FILL only, which is why it is set here and not as
+     the config's dark `plum`: look.selfcheck.ts reads `plum` as text on a
+     card, and no colour is both that and a ground for white words. Gold
+     TEXT in dark is `plumText` (#E2B257). */
+  :root[data-hub2="on"] .dir-app[data-dir-theme="dark"],
+  :root[data-hub2="on"][data-pub-theme='dark'] {
+    --hub2-plum: var(--hub2-accent-fill);
+  }
+  /* Every secondary button: navy words (the stock is the grey muted ink),
+     a gold edge, a gold icon. A selected one keeps the look's selection
+     colour (hub2Staff.css wins on specificity), and a red one its red. */
+  :root[data-hub2="on"] body .dir-app .dir-tool-btn {
+    --dir-text-muted: var(--dir-text);
+    border-color: var(--aiso-rule);
+  }
+  :root[data-hub2="on"] body .dir-app .dir-tool-btn:not(.active, [aria-pressed="true"], .danger) > svg { color: var(--aiso-mark); }
+  /* Share inside the Hub had no style of its own there (public.css gives it
+     a shape only), so it was the browser's grey box. */
+  :root[data-hub2="on"] body .dir-app .share-btn:not(.dir-link-btn) {
+    border: 1.5px solid var(--aiso-rule);
+    border-radius: var(--dir-radius-sm);
+    background: var(--dir-surface);
+    color: var(--dir-text);
+  }
+  :root[data-hub2="on"] body .dir-app .share-btn:not(.dir-link-btn) > svg { color: var(--aiso-mark); }
+
   /* Calendar day dots: one gold, the logo's dot, instead of each event's
      own colour (Grant, 2026-11-25). Decoration only; the day's events are
      listed in words below the grid. */
@@ -104,10 +176,11 @@
     --dir-bg: #F6F3EC;
     --dir-surface: #FFFDF8;
     --dir-text: #0E1B33;
-    --dir-text-muted: #5A6273;
-    /* The app's one line and field edge (hub2Glass.css section 2), in this
-       card's own ink: the card is light in either theme. */
-    --glass-line: color-mix(in srgb, #0E1B33 16%, transparent);
+    --dir-text-muted: #4A5775;
+    /* The app's one line and field edge (hub2Glass.css section 2) for this
+       card, which is light in either theme: the gold rule, and its own ink
+       for a box you type into. */
+    --glass-line: #E1C289;
     --glass-edge: color-mix(in srgb, #0E1B33 58%, transparent);
     --dir-border: var(--glass-line);
     --dir-primary: #0E1B33;
