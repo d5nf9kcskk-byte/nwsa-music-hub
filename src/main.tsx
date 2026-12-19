@@ -102,10 +102,12 @@ if (__ORG_PERSONNEL__) void import('./shared/personnelLook.css');
 // The standalone reader: the reader alone, for one person with no orchestra.
 // Its build hands every address to this one screen; every other build folds
 // it away and keeps the routes below, byte for byte.
-const ReaderApp = __ORG_STANDALONE__ ? lazy(() => import('./reader/ReaderApp')) : null;
+const ReaderApp = __ORG_STANDALONE__ ? lazy(() => import('./reader/ReaderApp')) : (null as never);
 
 const router = createBrowserRouter(
-  __ORG_STANDALONE__ && ReaderApp ? [
+  // The test is the bare flag and nothing else: with a runtime value beside it
+  // the bundler keeps the Hub's routes, and every page they name, in the reader.
+  __ORG_STANDALONE__ ? [
     { path: '*', errorElement: <AppError />, element: <Suspense fallback={<div role="status" style={{ padding: 32, textAlign: 'center', color: 'var(--pub-muted)' }}>Loading…</div>}><ReaderApp /></Suspense> },
   ] : [
     {

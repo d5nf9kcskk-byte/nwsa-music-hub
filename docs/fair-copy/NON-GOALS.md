@@ -9,7 +9,7 @@ This product lineage is **not**:
 - Bottega engraving / Copista numbering / PENDENZE
 - The NWSA or MMP markdown season vaults (those stay personal planning brains)
 - A place to store MMP as a Hub tenant until multi-tenant Fair Copy exists **on purpose**
-- A second codebase beside this repo. The parts reader is not one. It is built from this repo three ways: inside an orchestra's Hub (the add-on, `docs/reader-addon.md`), on its own for one person (the standalone reader, `docs/fair-copy/standalone-app-plan.md`), and inside an app wrapper for iPad and iPhone. A reader rewritten in another language, or kept in another repository, is a second codebase and stays out.
+- A second codebase beside this repo. The parts reader is not one. It is built from this repo three ways: inside an orchestra's Hub (the add-on, `docs/reader-addon.md`), on its own for one person (the standalone reader, `docs/fair-copy/standalone-app-plan.md`), and, later, inside an app wrapper for iPad and iPhone (Phase 2 of that plan; not built yet). A reader rewritten in another language, or kept in another repository, is a second codebase and stays out.
 - In-app AI that burns Grant’s tokens for other directors (enrichment stays owner/Cursor workflows)
 
 When a request smells like personal ops, route to `~/Documents/Bottega/Archivio/MAP.md` instead of adding Hub features.

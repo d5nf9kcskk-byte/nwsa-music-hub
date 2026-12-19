@@ -393,7 +393,8 @@ function Details({ file, muted, kept, onSave, onCancel, onForget, onDelete }: {
       <input id={`${id}-c`} className="dir-input" disabled={LOCKED} value={composer} maxLength={MAX_COMPOSER} onChange={e => setComposer(e.target.value)} />
       <label htmlFor={`${id}-g`} style={muted}>Tags, with commas between (up to {MAX_TAGS})</label>
       <input id={`${id}-g`} className="dir-input" disabled={LOCKED} value={tags} maxLength={(MAX_TAG + 2) * MAX_TAGS} placeholder="solo, wedding, etudes" onChange={e => setTags(e.target.value)} />
-      <label className="dir-library-tick"><input type="checkbox" disabled={LOCKED} checked={hire} onChange={e => setHire(e.target.checked)} /> Hire or rental music. It is never sent to anyone.</label>
+      {/* The tick only says a piece is never sent, and the standalone reader sends nothing. */}
+      {__ORG_STANDALONE__ ? null : <label className="dir-library-tick"><input type="checkbox" disabled={LOCKED} checked={hire} onChange={e => setHire(e.target.checked)} /> Hire or rental music. It is never sent to anyone.</label>}
       {bad && <p role="alert" className="dir-member-error">Give the piece a title.</p>}
       <div className="dir-library-actions">
         {!LOCKED && <button type="submit" className="dir-tool-btn">Save</button>}

@@ -240,7 +240,8 @@ const FRAME_CHECK = 'if (self !== top)';
 const stampFiles = readdirSync(dist('assets/')).filter(f => /^pdfStamp-.*\.js$/.test(f)).map(f => `assets/${f}`);
 if (personnelShipped) {
   requires('frame-src', 'blob:', 'The parts reader prints a part by framing it as a blob: URL.');
-  if (!stampFiles.length) fail('no pdfStamp chunk was built: the part book check has nothing to look at');
+  // The part book is the player page's. A standalone reader has no part book and so no pdfStamp chunk.
+  if (playerPageShipped && !stampFiles.length) fail('no pdfStamp chunk was built: the part book check has nothing to look at');
   const unstamped = stampFiles.filter(f => !precached.has(f));
   if (unstamped.length) fail(`the service worker does not precache ${unstamped.join(', ')}: a part book would not build offline`);
   if (!html.includes(FRAME_CHECK)) fail('the frame check is missing from a personnel index.html');
@@ -271,6 +272,21 @@ if (standaloneShipped) {
   const HUB_SCREENS = /^(DirectorApp|MemberApp|MembersGate|PersonnelEntry|PersonnelManager|MemberSignIn|AuthGate|OfficeView|ContractSheet|MusicianView)-.*\.js$/;
   const hub = readdirSync(dist('assets/')).filter(f => HUB_SCREENS.test(f));
   if (hub.length) fail(`a standalone reader ships an orchestra's screens (${hub.join(', ')}): fold them out in main.tsx behind __ORG_STANDALONE__`);
+  // The names above only catch a screen split into its own file. The Hub's
+  // public pages are imported by main.tsx itself, so they land INSIDE the
+  // reader's main file unless the router's test is the bare flag (it once read
+  // `__ORG_STANDALONE__ && ReaderApp`, and the whole public site shipped: 1 MB
+  // of pages the reader cannot show, kept offline on every device). So read
+  // every script for words only those pages have.
+  const PUBLIC_PAGES = ['pub-tabbar', 'pub-menu-panel', 'pub-sidebar', 'signupResponses', 'parentMessages', 'plannedAbsences', 'copyRequests'];
+  const scripts = readdirSync(dist('assets/')).filter(f => f.endsWith('.js'));
+  for (const f of scripts) {
+    const text = readFileSync(dist(`assets/${f}`), 'utf8');
+    const found = PUBLIC_PAGES.filter(w => text.includes(w));
+    if (found.length) fail(`a standalone reader ships the Hub's public pages (${found.join(', ')} in assets/${f}): the router in main.tsx must test __ORG_STANDALONE__ alone, and vite.config.ts must tell the bundler src/public does nothing when unused`);
+  }
+  const signer = readdirSync(dist('assets/')).filter(f => /^PdfSigner-/.test(f));
+  if (signer.length) fail(`a standalone reader ships the school's form signer (${signer.join(', ')}): a public page's own top-level lines are still in the build`);
   const manifest = JSON.parse(readFileSync(dist('manifest.json'), 'utf8'));
   if (manifest.start_url !== manifest.scope) fail(`a standalone reader's Home Screen icon must open its home (${manifest.scope}), not ${manifest.start_url}`);
   if (manifest.shortcuts) fail('a standalone reader has one page: its manifest carries no shortcuts');

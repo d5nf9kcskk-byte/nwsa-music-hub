@@ -1997,7 +1997,10 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `member/Library.tsx` and `PartReader.tsx`. Never copy reader code into
   `src/reader/`, and never make it a second app. A new top-level `lazy()` in
   `main.tsx` must fold on `__ORG_STANDALONE__` (the bundler keeps an unused
-  one, and the whole Hub would ship in the reader). Every file of the
+  one, and the whole Hub would ship in the reader). The router's test is the
+  bare flag alone, never `__ORG_STANDALONE__ && X`, which keeps every public
+  page in the reader; and `vite.config.ts` marks `src/public` as free of side
+  effects for that build only, or the pages' top-level lines stay. Every file of the
   reader's in `public/` is `reader-*` and listed in `reader.json` `assets`, so
   other builds prune it. No sending and nothing shared in that build. Its
   address, support email and Firebase project are placeholders until Grant

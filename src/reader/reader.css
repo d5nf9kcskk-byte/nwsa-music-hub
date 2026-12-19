@@ -2,10 +2,14 @@
    page's parts (member.css), so only what differs is here. */
 
 /* One column: the player page saves a column for its menu, and this page has
-   no menu. */
+   no menu. On a phone that menu is also what keeps the first panel off the
+   header, so the gap is given here. */
 .reader-home .dir-member-layout {
   display: block;
   max-width: 760px;
+}
+@media (max-width: 1023px) {
+  .reader-home .dir-member-layout { padding-top: 16px; }
 }
 
 .reader-note {

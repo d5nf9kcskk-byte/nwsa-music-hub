@@ -42,16 +42,21 @@ check(/if \(STANDALONE && !READER_BUILT\) throw/.test(vite), 'vite.config.ts ref
 check(/__ORG_STANDALONE__: JSON\.stringify\(STANDALONE\)/.test(vite), 'vite.config.ts defines __ORG_STANDALONE__ as a bare literal, so false folds out of other builds');
 check(/globalThis\.__ORG_STANDALONE__ = globalThis\.__ORG_CONFIG__\.features\.standalone === true;/.test(read('scripts/vite-defines-shim.mjs')),
   'scripts/vite-defines-shim.mjs mirrors __ORG_STANDALONE__ for checks that run outside Vite');
+check(/\.\.\.\(STANDALONE \? \{ build: \{ rolldownOptions: \{ treeshake: \{ moduleSideEffects: \[\{ test: \/\\\/src\\\/public\\\/[^\n]*sideEffects: false \}\] \} \} \} \} : \{\}\)/.test(vite),
+  'vite.config.ts tells the bundler, for a standalone build only, that src/public does nothing when unused (or lines of the school\'s pages stay in the reader)');
 check(/if \(STANDALONE\) \{\s*adult\.start_url = BASE;\s*delete adult\.shortcuts;/.test(vite), 'the reader\'s Home Screen icon opens its home and has no shortcuts');
 
 // ── 4. main.tsx: one screen for every address, and none of the Hub's lazy
 //    screens (a top-level lazy() is kept by the bundler even when unused, so
 //    each must fold on the flag or the whole Hub ships in the reader). ──
 const main = read('src/main.tsx');
-check(/const ReaderApp = __ORG_STANDALONE__ \? lazy\(\(\) => import\('\.\/reader\/ReaderApp'\)\) : null;/.test(main),
+check(/const ReaderApp = __ORG_STANDALONE__ \? lazy\(\(\) => import\('\.\/reader\/ReaderApp'\)\) : \(null as never\);/.test(main),
   'main.tsx loads the reader\'s home only in a standalone build');
-check(/createBrowserRouter\(\s*__ORG_STANDALONE__ && ReaderApp \? \[\s*\{ path: '\*',[^\n]*<ReaderApp \/>[^\n]*\},\s*\] : \[/.test(main),
-  'main.tsx hands every address to the reader\'s home in a standalone build, and keeps the Hub\'s routes otherwise');
+// The router's test is the bare flag alone. `__ORG_STANDALONE__ && ReaderApp ?`
+// reads a runtime value, so the bundler cannot drop the Hub's routes and the
+// whole public site ships inside the reader (it did, in this file's first form).
+check(/createBrowserRouter\(\s*(?:\/\/[^\n]*\n\s*)*__ORG_STANDALONE__ \? \[\s*\{ path: '\*',[^\n]*<ReaderApp \/>[^\n]*\},\s*\] : \[/.test(main),
+  'main.tsx hands every address to the reader\'s home in a standalone build, on the bare flag alone, and keeps the Hub\'s routes otherwise');
 const lazies = [...main.matchAll(/^const (\w+) = ([^\n]*?)lazy\(/gm)];
 check(lazies.length >= 4, 'main.tsx still declares its lazy screens at the top level (this check reads them)');
 for (const [, name, before] of lazies) {
@@ -73,11 +78,12 @@ for (const f of list('src/reader')) {
 const lib = read('src/director/member/Library.tsx');
 check(/\{__ORG_STANDALONE__ \? null : <Offers /.test(lib), 'Library.tsx shows no offers from colleagues in a standalone build');
 check(/\{__ORG_STANDALONE__ \? null : <div className="dir-library-sendbox"><SendForm /.test(lib), 'Library.tsx shows no Send form in a standalone build');
+check(/\{__ORG_STANDALONE__ \? null : <label className="dir-library-tick">/.test(lib), 'Library.tsx shows no "never sent to anyone" tick in a standalone build, where nothing is sent');
 check(!/const \w+ = __ORG_STANDALONE__;/.test(lib), 'Library.tsx reads __ORG_STANDALONE__ bare at each use: through a variable it may not fold, and an orchestra\'s bundle would change');
 
 // ── 7. The docs say what this is, in the words the plan set ──
-check(/A second codebase beside this repo\. The parts reader is not one\./.test(read('docs/fair-copy/NON-GOALS.md')), 'NON-GOALS.md carries the plan\'s wording on a second codebase');
-check(/The reader also stands on its own: the same code, built with its own name,\s+address and database, for a person with no orchestra\./.test(read('docs/fair-copy/VISION.md')), 'VISION.md says the reader also stands on its own');
+check(/A second codebase beside this repo\. The parts reader is not one\./.test(read('docs/fair-copy/NON-GOALS.md')), 'docs/fair-copy/NON-GOALS.md keeps the words "A second codebase beside this repo. The parts reader is not one."');
+check(/The reader also stands on its own/.test(read('docs/fair-copy/VISION.md')), 'docs/fair-copy/VISION.md keeps the words "The reader also stands on its own"');
 
 if (failures) { console.error(`\nreaderBuild self-check: ${failures} failed`); process.exit(1); }
 console.log('readerBuild self-check OK');

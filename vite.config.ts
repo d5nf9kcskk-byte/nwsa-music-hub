@@ -421,6 +421,13 @@ export default defineConfig(({ mode }) => {
 
   return {
   base: BASE,
+  // The standalone reader shows none of the Hub's public pages, but main.tsx
+  // imports them all, and a page file's own top-level lines (a lazy() for a
+  // chunk, a table of words) stay in a bundle even when no page is ever shown.
+  // Telling the bundler that loading one of those files does nothing by itself
+  // lets it leave them, and everything only they reach, out of the reader.
+  // Every other build gets no option at all, so its bytes cannot move.
+  ...(STANDALONE ? { build: { rolldownOptions: { treeshake: { moduleSideEffects: [{ test: /\/src\/public\/[^?]*\.tsx?$/, sideEffects: false }] } } } } : {}),
   define: {
     // `buildOnlyAssets` is the prune list's alone (see OrgConfig), so it is
     // left out here and adding a file to it changes no bundle.
