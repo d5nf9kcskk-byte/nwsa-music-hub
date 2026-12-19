@@ -320,6 +320,16 @@ async function linkFor(h: ReturnType<typeof harness>, email: string, caller = '1
     'the invitation links the privacy page in both forms');
   check(invite.message.text.split('\n').find(l => l.startsWith('https://'))?.includes('#setup=') && invite.message.text.match(/https:\S+/)?.[0].includes('#setup='),
     'and the first link in it is still the one-time link (what the inbox and the proofs read)');
+  // A player unsure of the technology (#tech-averse): the road in as three steps right before the link,
+  // paper and a person by reply, and the link drawn as a button (the privacy link stays a plain link).
+  const it = invite.message.text;
+  check(it.indexOf('1. Tap or click the link below.') > 0 && it.indexOf('3. Sign in with your email') < it.indexOf('#setup=')
+    && it.indexOf('#setup=') < it.indexOf('would you rather have your music and contract on paper? Reply to this email.')
+    && !/Reply to this email\. A person/.test(mail.message.text),
+    'an invitation gives three numbered steps before the link and offers paper by reply; a reset does not');
+  check(/<a href="https:\/\/example\.org\/hub\/[^"#]*#setup=[^"]+" style="display:inline-block;[^"]*">Choose my password<\/a>/.test(invite.message.html)
+    && /<a href="[^"]*#setup=[^"]+" style="display:inline-block;/.test(mail.message.html),
+    'the one-time link is a large button in both emails');
 }
 
 // ── A link works once, for an hour, for a listed person ─────────────────────

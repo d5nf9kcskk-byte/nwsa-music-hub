@@ -2203,6 +2203,34 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     the left end of the address box, three dots at its right end, or the
     Share square on older iPhones. Never "tap Share" alone. Pinned in
     `playerPage.selfcheck.ts` and `passwordSetup.selfcheck.ts`.
+  - **Players unsure of the technology** (#tech-averse; Grant, 2026-12-19:
+    "some will outright reject it"). The measure: a 75-year-old who has never
+    installed an app gets from the invitation to their first part alone.
+    Text size is the player's own choice (`member/textSizeStore.ts`, Normal /
+    Larger / Largest, per device): Aa in the page's header, the first row of
+    Help, and the sign-in screen. It sets `data-m-size` on `<html>`, and
+    `memberScale.css` multiplies `--m-rem` by `--m-zoom`, so the phone's own
+    Larger Text still counts too; with bigger words the header's Aa and Sign
+    out take their own row rather than break the name. "Show me around"
+    (`member/PlayerTour.tsx`): a greeting on a device's first visit, then a
+    tour that sits at the foot of the screen (sticky, never fixed: the glass
+    traps fixed) and outlines each section in turn; Help brings it back. Its
+    words are `member/helpWords.ts`, each step pointing at something the page
+    draws; Help (`member/PlayerHelp.tsx`, `m-help`, the menu's last row) also
+    holds the phone steps once hidden, a person to write to, the day-of phone
+    and paper ("Tell the office. They can print..."). Choosing a password
+    shows what is typed (one box, and no made-up phone password), and the new
+    password stays in the sign-in box, hidden again, so step 2 is one tap.
+    The invitation (`INVITE_STEPS`, `PAPER_REPLY` in
+    `functions/src/passwordSetup.ts`) reads as three numbered steps before
+    the link, offers paper and a person by reply, and draws the one-time link
+    as a large button. The office keeps the paper promise from each player's
+    card (`personnel/PaperCopy.tsx`): Print their calls (one large-type page,
+    `paperCalls()` in `personnel/paperCalls.ts`, which is `playersCalled`
+    given the events, cancelled calls left off), how to print their music
+    and contract, and a Call link on their phone. Pinned in
+    `playerHelp.selfcheck.ts`, `playerPage.selfcheck.ts` and
+    `passwordSetup.selfcheck.ts`.
   - **A player's sign-in receipt is written by the member functions**
     (`signedInMember()` in `personnelIndex.ts`, `memberLoginReceipt()` in
     `memberToken.ts`), one per `auth_time`, never by the browser; the

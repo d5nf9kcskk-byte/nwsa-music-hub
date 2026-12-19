@@ -8,7 +8,7 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, BookOpen, Columns2, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X } from 'lucide-react';
+import { LogOut, BookOpen, Columns2, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X, LifeBuoy } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -53,6 +53,9 @@ import { MemberRequests } from './MemberRequests';
 import { BookButton, BookCard, BookPreview } from './ConcertBooks';
 import { InstallCoach } from './InstallCoach';
 import { MemberAlerts } from './MemberAlerts';
+import { TextSizeButton } from './TextSize';
+import { usePlayerTour } from './PlayerTour';
+import { PlayerHelp } from './PlayerHelp';
 import { liquidArrive, liquidTap } from './liquidTap';
 import { recordActivity } from '../hooks/useActivityLog';
 import { Link } from 'react-router';
@@ -890,9 +893,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     setCoachHidden(false);
     requestAnimationFrame(() => document.getElementById('m-install')?.scrollIntoView({ block: 'center' }));
   }
-  // One welcome line, the first time this device opens the page.
+  // The welcome and "Show me around", the first time this device opens the page (#tech-averse); Help brings the tour back.
   const [welcome] = useState(() => { try { return !preview && !localStorage.getItem(WELCOMED_KEY); } catch { return false; } });
   useEffect(() => { if (welcome && view) try { localStorage.setItem(WELCOMED_KEY, '1'); } catch { /* private mode */ } }, [welcome, view]);
+  const tour = usePlayerTour(welcome, name ? firstName(name) : '');
   const base = import.meta.env.BASE_URL;
   // Share (#share-player): only a page any player opens. Never a part, contract or pay.
   const shareUrl = (path: string) => `${window.location.origin}${base.replace(/\/$/, '')}${path}`;
@@ -969,6 +973,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     { id: 'm-pay', label: 'Contract and pay', Icon: ClipboardSignature, on: true },
     // As its section: never in Musician view (#player-push).
     { id: 'm-alerts', label: 'Alerts', Icon: Bell, on: !preview && !!view && !!personnelId },
+    { id: 'm-help', label: 'Help', Icon: LifeBuoy, on: true },
   ].filter(s => s.on);
   const menuReady = !!view || !!error;
   const shell = useRef<HTMLDivElement>(null);
@@ -1038,9 +1043,12 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             <div className="dir-header-sub">{[person?.concertmaster ? 'Concertmaster' : '', person ? chairLine(person) : ''].filter(Boolean).join(' · ') || ORG.orgShortName}</div>
           </div>
         </div>
-        <button className="dir-header-icon-btn dir-member-signout" onClick={leave} aria-label={preview ? 'Back to the Office' : 'Sign out'} title={preview ? 'Back to the Office' : undefined}>
-          <LogOut size={18} aria-hidden /> <span>{preview ? 'Back' : 'Sign out'}</span>
-        </button>
+        <div className="dir-member-header-acts">
+          <TextSizeButton />
+          <button className="dir-header-icon-btn dir-member-signout" onClick={leave} aria-label={preview ? 'Back to the Office' : 'Sign out'} title={preview ? 'Back to the Office' : undefined}>
+            <LogOut size={18} aria-hidden /> <span>{preview ? 'Back' : 'Sign out'}</span>
+          </button>
+        </div>
       </header>
 
       <div className="dir-content" ref={scroller} inert={!!reading} onScroll={spy} onWheel={byHand} onTouchStart={byHand} onKeyDown={byHand}>
@@ -1060,11 +1068,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
           </nav>
 
           <main className="dir-member-main">
-            {welcome && view && (
-              <p className="dir-member-welcome">
-                Welcome{name ? `, ${firstName(name)}` : ''}. This is your page: calls, parts, contract. Use Messages to reach the office.
-              </p>
-            )}
+            {view && tour.intro}
             {error && (
               <div role="alert" className="dir-member-error dir-member-error-box">
                 <p>{error} {ended ? 'If that is a mistake' : 'If it keeps happening'}, email <a href={`mailto:${ORG.contactEmail}`}>{ORG.contactEmail}</a>.</p>
@@ -1536,12 +1540,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
               <MemberAlerts personnelId={personnelId} mutedStyle={muted} onShowSteps={showCoach} />
             )}
 
-            {/* Hidden the Home Screen steps? They come back from here. */}
-            {!preview && coachHidden && coachApplies() && (
-              <p className="dir-member-foot no-print">
-                <button type="button" className="dir-tool-btn" onClick={showCoach}>Using the Hub on your phone</button>
-              </p>
-            )}
+            {/* ── Help: bigger words, the tour again, the phone steps again (hidden ones come back from here), a person, paper ── */}
+            <PlayerHelp onTour={tour.open} onPhoneSteps={!preview && coachHidden && coachApplies() ? showCoach : undefined} onMessages={e => jump(e, 'm-office')} />
+            {tour.dock}
           </main>
         </div>
       </div>

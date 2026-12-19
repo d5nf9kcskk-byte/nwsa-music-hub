@@ -1,11 +1,13 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ClipboardSignature, KeyRound, Mail, Pencil } from 'lucide-react';
+import { ClipboardSignature, KeyRound, Mail, Pencil, Phone } from 'lucide-react';
 import type { MemberEntry } from '../hooks/useMemberEntries';
 import type { CalendarEvent, Contract, Payment, Personnel, PersonnelContact, PayMethod, RepertoirePiece } from '../types';
 import { pieceState } from '../member/playerPage';
 import { PAY_METHODS, PAY_METHOD_LABEL } from '../types';
 import { formatDate, toDateStr } from '../utils';
-import { displayName, parseName } from '../../shared/personName';
+import { displayName, firstName, parseName } from '../../shared/personName';
+import { PaperCopy } from './PaperCopy';
+import { telHref } from './paperCalls';
 import { useModalA11y } from '../../shared/useModalA11y';
 import { backdropClose } from '../../shared/backdropClose';
 import { isStringBook } from '../../shared/memberView';
@@ -66,6 +68,8 @@ function AutoField({ label, value, onSave, type = 'text', check = noTaxId, class
 export interface PlayerCardProps {
   person: Personnel;
   contact: PersonnelContact | null;
+  /** Their calls from today on, for the paper copy (paperCalls.ts). */
+  paperCalls: CalendarEvent[];
   /** Every Hub sign-in on this roster row. One is normal; Invite removes any others. */
   signIns: MemberEntry[];
   /** The Hub's Owner: the only one the rules let remove or replace a sign-in that is in use. */
@@ -328,6 +332,7 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         </div>
       )}
       <AutoField label="Phone" type="tel" value={contact?.phone ?? ''} onSave={v => props.onContact({ phone: v })} />
+      {contact?.phone && telHref(contact.phone) ? <a className="pc-call" href={telHref(contact.phone)}><Phone size={14} aria-hidden /> Call {firstName(person.name)}</a> : null}
       <label className="pc-field">
         <span className="pc-field-label">How we pay them</span>
         <select className="dir-select" value={contact?.payMethod ?? ''} onChange={e => props.onContact({ payMethod: e.target.value as PayMethod | '' })}>
@@ -423,6 +428,8 @@ function InfoTab(props: PlayerCardProps & { email: string }) {
         {note && <p className="pc-note" role="status">{note}</p>}
         </>}
       </div>
+
+      <PaperCopy name={person.name} section={person.section} calls={props.paperCalls} office={props.office} />
 
       <button className="dir-tool-btn pc-more" onClick={props.onMoreDetails}><Pencil size={13} /> More details (instrument, address, W-9, notes{contact?.extra && Object.keys(contact.extra).length ? ', other columns from the import' : ''}…)</button>
     </>

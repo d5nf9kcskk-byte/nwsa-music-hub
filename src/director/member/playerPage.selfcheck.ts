@@ -542,10 +542,10 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
 // Screen steps under the call card; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['aria-labelledby="m-next"', 'aria-labelledby="m-news"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"', '<MemberAlerts '].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, From the office, Home Screen steps, My parts, My library, Program, Messages, Requests, Forms, Contract and pay, Alerts on this phone (${order.join()})`);
+  const order = ['aria-labelledby="m-next"', 'aria-labelledby="m-news"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"', '<MemberAlerts ', '<PlayerHelp '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, From the office, Home Screen steps, My parts, My library, Program, Messages, Requests, Forms, Contract and pay, Alerts on this phone, Help (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
-  check(menu === 'm-next,m-news,m-parts,m-library,m-program,m-office,m-requests,m-forms,m-pay,m-alerts', `the menu follows the page (${menu})`);
+  check(menu === 'm-next,m-news,m-parts,m-library,m-program,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page (${menu})`);
   check(/\{ id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts\.length > 0 \}/.test(app) && /\{posts\.length > 0 && \(\s*<section aria-labelledby="m-news">/.test(app),
     'From the office is in the menu exactly when its section shows');
   // Each menu entry is on exactly when its section renders.
@@ -1095,7 +1095,8 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
     && at('Add Bookmark') < at('Optional: an icon on your Home Screen') && at('Optional: an icon on your Home Screen') < at('Add to Home Screen')
     && /three lines<\/strong> at its left end/.test(coach) && /three dots \(•••\)<\/strong> at its right end/.test(coach)
     && /square with an arrow pointing up/.test(coach) && /Install and create shortcut/.test(coach) && /iOS 16\.4 or later/.test(coach)
-    && /onClick=\{showCoach\}>Using the Hub on your phone</.test(app),
+    && /onPhoneSteps=\{!preview && coachHidden && coachApplies\(\) \? showCoach : undefined\}/.test(app)
+    && /onClick=\{onPhoneSteps\}><Smartphone[^>]*\/> Using the Hub on your phone</.test(readFileSync(new URL('./PlayerHelp.tsx', import.meta.url), 'utf8')),
   'the phone steps say no install is needed, lead with the bookmark and the emailed link, and name every iPhone menu by its look');
   // Pictures under the steps (#phone-setup, Grant 2026-12-19): one per iPhone bookmark step, only from the
   // org's own `phonePictures`, nothing when it has none, and each file the org's alone and out of the precache.
@@ -1440,7 +1441,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   // screen before it (which sits outside .dir-member).
   const scale = readFileSync(new URL('./memberScale.css', import.meta.url), 'utf8').replace(/\/\*[^]*?\*\//g, '');
   check(/:root:has\(\.dir-member, \.dir-member-auth\) \{ font-size: 100%; \}/.test(scale), 'the player page and its sign-in read the browser\'s own text size (root 100%, not base.css\'s 16px)');
-  check(/@supports \(font: -apple-system-body\) and \(-webkit-touch-callout: default\) \{\s*:root:has\(\.dir-member, \.dir-member-auth\) \{ font: -apple-system-body; \}\s*\.dir-member, \.dir-member-auth \{ --m-rem: calc\(1rem \* 16 \/ 17\); \}/.test(scale),
+  check(/@supports \(font: -apple-system-body\) and \(-webkit-touch-callout: default\) \{\s*:root:has\(\.dir-member, \.dir-member-auth\) \{ font: -apple-system-body; \}\s*\.dir-member, \.dir-member-auth \{ --m-rem: calc\(1rem \* 16 \/ 17 \* var\(--m-zoom, 1\)\); \}/.test(scale),
     'an iPhone reads Dynamic Type, scaled so its default looks as before');
   check(/^import '\.\/memberScale\.css';$/m.test(app), 'MemberApp loads the scale');
   check(/^:root \{ --m-11: 11px; --m-13: 13px; --m-15: 15px; --m-16: 16px; --m-18: 18px; --m-22: 22px; --m-32: 32px; --m-box: 12px; \}$/m.test(css),
