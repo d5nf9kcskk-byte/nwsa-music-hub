@@ -39,10 +39,10 @@ Status words:
 | Toolbar closes by itself after 3, 6 or 10 seconds | Missing | No timer in the reader, on purpose: the strip stays until Done (`docs/reader-markings.md`). | https://support.newzik.com/en/support/solutions/articles/77000153287-annotation-bar-timeout |
 | Turn pages while marking (toolbar arrows, finger taps beside a stylus, pedal) | Have | Page arrows in the strip, pedal keys, and a clean finger tap turns once a stylus has been seen (`handTurns` in `markings.ts`). | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
 | Annotation settings (stylus marks directly on or off, finger turns while marking on or off, show Insert picture) | Missing | The pointer rules are fixed (`pointerRole`, #pen-finger; Grant ruled out a switch on 2026-12-18). Insert picture does not exist. | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
-| Unlimited saved pens, each with colour, opacity and size; duplicate, delete | Partial | One pen and one highlighter (plus text, stamps, white-out); each tool's colour, size and opacity is remembered on the device (`hub.partReader.style`, PR #403). Missing: several pens kept as presets. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Unlimited saved pens, each with colour, opacity and size; duplicate, delete | Have | Color, Saved pens (#reader-pens): Save pen keeps the pen or highlighter in hand (colour, thickness, opacity), up to 24 on the device; a tap takes one up; Remove, then a tap, takes one off. Each tool's own colour, size and opacity is remembered too (`hub.partReader.style`). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Highlighter | Have | Highlight tool, with its own shade of each colour (`PALETTE` in `markings.ts`). | https://newzik.com/en/app |
 | Colour choice | Have | Eleven colours plus a custom colour picker in the Color panel (PR #403). | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
-| 12 colours, 6 favourite colours, width 0.5 to 8 pt, opacity 10 to 100%, zoom to 300% (marketing only) | Partial | 11 colours plus any custom colour; pen 0.4 to 6 pt, highlighter 3 to 30 pt (`WIDTH_RANGE`); opacity 10 to 100% (`MIN_ALPHA`); zoom to 3x (`MAX_ZOOM`). Missing: a palette of favourite colours, and a pen wider than 6 pt. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
+| 12 colours, 6 favourite colours, width 0.5 to 8 pt, opacity 10 to 100%, zoom to 300% (marketing only) | Have | 11 colours plus any custom colour, and the last 6 custom colours picked (Recent, #reader-pens); pen 0.4 to 8 pt, highlighter 3 to 30 pt (`WIDTH_RANGE`); opacity 10 to 100% (`MIN_ALPHA`); zoom to 3x (`MAX_ZOOM`). | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Width and opacity per pen | Have | Thickness and Opacity sliders in the Color panel (PR #403). | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
 | White pencil to cover printed text | Have | White-out tool (`wo`), drawn on its own canvas under every other mark. | https://en.blog.newzik.com/blog/annotations-newzikweb |
 | Straight lines: hold still to snap a stroke straight (also hairpins, squares, triangles) | Partial | A pen or highlighter line held still for a moment snaps straight, from where it began to where it stopped, and follows the pointer as a straight line until it is lifted (#reader-shapes). Hairpins, boxes and circles come from Shapes. Missing: snapping a drawn hairpin, square or triangle. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 73, Partial 49, Missing 77, Not applicable 9 (208 rows). Updated with Clear, tool keys and the Undo tap (#reader-trash).
+Have 75, Partial 47, Missing 77, Not applicable 9 (208 rows). Updated with saved pens and recent colours (#reader-pens).
 
 ## Marking gaps
 
@@ -358,8 +358,6 @@ Every Partial or Missing row in tables 1 to 4.
 - Toolbar can be dragged up or down (Missing)
 - Toolbar closes by itself after 3, 6 or 10 seconds (Missing)
 - Annotation settings (Missing)
-- Unlimited saved pens (Partial)
-- 12 colours, 6 favourite colours, width 0.5 to 8 pt (Partial)
 - Straight lines: hold still to snap a stroke straight (Partial)
 - Handles to drag and resize a straightened line (Partial)
 - Shapes (Partial)
