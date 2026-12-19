@@ -225,13 +225,13 @@ emulators), and the publish workflow does nothing.
    Storage, Get started. Pick the same place for both (a United States
    place, to match the privacy page). The rules are published later by the
    workflow; nothing to type here.
-4. **Switch on the two ways to sign in.** Build, Authentication, Get
-   started, Sign-in method: turn on Google; turn on Email/Password and,
-   inside it, "Email link (passwordless sign-in)". Keep the setting "One
-   account per email address" (the default). When Firebase offers to
-   upgrade Authentication to Identity Platform (Authentication, Settings),
-   accept: the reader's sign-in guard needs it, and it costs nothing at a
-   small size. Under Settings, Authorized domains, add the web address.
+4. **Switch on Google sign-in.** Build, Authentication, Get started,
+   Sign-in method: turn on Google. Keep the setting "One account per email
+   address" (the default). When Firebase offers to upgrade Authentication
+   to Identity Platform (Authentication, Settings), accept: the reader's
+   sign-in guard needs it, and it costs nothing at a small size. Under
+   Settings, Authorized domains, add the web address. Leave Email/Password
+   off for now (step 10 says why).
 5. **Connect the web address to the site.** Build, Hosting, Get started,
    then Add custom domain with the address; copy the DNS records the
    console shows into the domain seller's settings, and wait until the
@@ -280,6 +280,11 @@ emulators), and the publish workflow does nothing.
    what is still missing. Once the secrets are set, every change merged
    into `main` that touches the reader publishes it again by itself; until
    then such changes publish nothing and stay green.
-10. **Try it on a real iPhone and iPad**: add it to the Home Screen, sign
+10. **Then switch on sign-in by email link.** Only after the first publish
+    has finished: Authentication, Sign-in method, turn on Email/Password
+    and, inside it, "Email link (passwordless sign-in)". The publish put up
+    the guard that refuses a password; switched on before it, anyone could
+    make a password account for someone else's address in between.
+11. **Try it on a real iPhone and iPad**: add it to the Home Screen, sign
     in with Google from the icon, sign in with a link from Mail, add a PDF,
     mark it, and use Export everything once.
