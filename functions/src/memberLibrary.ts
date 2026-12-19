@@ -22,7 +22,7 @@ import {
   FILE_ID, MAX_FILES, MAX_FILE_BYTES, MAX_WAITING, OFFER_MS, PENDING_MS, QUOTA_BYTES, SENDS_A_DAY, cleanMeta, libraryPath, mb, sendable,
 } from '../../src/shared/library.ts';
 import { NOT_AUDIO, audioKind, audioPath, isAudioType } from '../../src/shared/libraryAudio.ts';
-import { isStroke, markImagePath } from '../../src/director/member/markings.ts';
+import { IMAGE_ID, isStroke, markImagePath } from '../../src/director/member/markings.ts';
 import { partKey } from './memberPart.ts';
 import { isMemberEntry, playerEnded } from './memberToken.ts';
 import { displayName } from '../../src/shared/personName.ts';
@@ -460,8 +460,8 @@ const MAX_FROM_ONE = 5;
 const GONE = 'That piece is no longer there to take.';
 /** The most of a sender's marks one accept copies: pages, and the size of their strokes together. */
 const SENT_MARKS_PAGES = 300, SENT_MARKS_BYTES = 8 * 1024 * 1024;
-/** ...and the most pictures on them (#reader-pictures), each a JPEG of at most 2 MB. */
-const SENT_PICTURES = 100;
+/** ...and the most pictures on them (#reader-pictures), each a JPEG of at most 2 MB, copied one at a time inside the function's minute. */
+const SENT_PICTURES = 40;
 
 /**
  * The sender's marks, made the recipient's own. Each stroke is rebuilt from
@@ -500,6 +500,23 @@ async function ownPictures(bucket: LibraryBucket, from: string, to: string, stro
     const ok = await bucket.file(markImagePath(from, s.i)).copy(dst).then(() => plain(bucket.file(dst))).then(() => true, () => false);
     pictures.set(s.i, ok ? id : '');
   }
+}
+
+/**
+ * A picture on the caller's own marks (#reader-pictures), just uploaded by
+ * their device: its download link, download name and custom metadata taken
+ * off (`plain`), as a library file's are at commit (security review,
+ * 2026-12-14). Storage gives every upload a link that needs no sign-in; the
+ * owner could ask for it and it would go on working after they left. The
+ * device keeps the picture "waiting" until this answers. Only the caller's own
+ * space: the path is built from their owner id, never sent.
+ */
+export async function pictureCommit(bucket: LibraryBucket, caller: LibraryCaller, id: unknown): Promise<Refusal | Ok<object>> {
+  if (typeof id !== 'string' || !IMAGE_ID.test(id)) return no(400, 'Which picture?');
+  const f = bucket.file(markImagePath(caller.owner, id));
+  if (!(await f.exists())[0]) return no(404, 'That picture has not reached the Hub.');
+  await plain(f);
+  return { status: 200 };
 }
 
 /**

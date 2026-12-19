@@ -9,7 +9,7 @@ import {
   SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, lineEnd, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
-  IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper,
+  IMAGE_ID, MAX_PICTURE_BYTES, MIN_PICTURE, PICTURE_EDGE, makePicture, markImagePath, onPaper, rubsOut,
 } from './markings.ts';
 import { STAMPS } from './stamps.ts';
 
@@ -676,11 +676,18 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(!cutsPart(pic), 'a picture never cuts a stroke in two (the eraser takes it whole)');
   check(hitsStroke(pic, 200, 230, 0) && hitsStroke(pic, 120, 255, 0) && hitsStroke(pic, 290, 205, 0) && hitsStroke(pic, 99, 199, 2) && !hitsStroke(pic, 50, 230, 2) && !hitsStroke(pic, 200, 270, 2), 'the eraser and Select take a picture anywhere inside its box');
   check(same(markBox(pic), { x0: 100, y0: 200, x1: 300, y1: 260 }), 'what a picture covers is its box');
+  // The eraser takes a picture only by its edge, so ink written on a snippet is rubbed out without it.
+  check(!rubsOut(pic, 200, 230, 4) && !rubsOut(pic, 120, 255, 2) && rubsOut(pic, 101, 230, 4) && rubsOut(pic, 200, 262, 4) && !rubsOut(pic, 50, 230, 4),
+    'the eraser takes a picture by its edge, never from the middle of it');
+  const line = makeStroke('pen', 'k', [0, 0, 100, 100], 1);
+  check(rubsOut(line, 50, 50, 2) === hitsStroke(line, 50, 50, 2) && rubsOut(line, 90, 10, 2) === hitsStroke(line, 90, 10, 2), 'anything else is rubbed out as before');
   // A lasso round its middle takes it; one round a corner does not.
   check(same(lassoed([['p', pic]], [190, 220, 210, 220, 210, 240, 190, 240]), ['p']) && same(lassoed([['p', pic]], [95, 195, 110, 195, 110, 210, 95, 210]), []),
     'a lasso takes a picture by its middle');
   const big = moved(pic, 10, 20, 2, 100, 200);
   check(same(decodePts(big.pts), [120, 240, 520, 360]) && big.w === 1, 'a moved and resized picture keeps its shape, and its width stays 1');
+  check(same(decodePts(moved(pic, -150, -230).pts), [0, 0, 200, 60]) && same(decodePts(moved(pic, 0, 0, 3, 300, 260).pts), [0, 80, 600, 260]),
+    'a picture moved or sized past the top or left edge comes back whole, never squashed');
   const copy = pasted({ ...pic, x: 9 }, 5, 5, 7);
   check(copy.i === id && copy.x === undefined && isStroke(copy), 'a pasted picture shows the same image, and is never a tombstone');
   const calls: string[] = [];

@@ -283,9 +283,10 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
   const oldRequests = d.memberRequests.filter(r => before(r.submittedAt));
   // A claim's own time, else its document's: older than a day, nothing still holds it.
   const leftover = l => { const t = ms(l.at) ?? ms(l._t); return t != null && now - t > LOCK_LEFTOVER_MS; };
-  // When each player last wrote a mark or a setting. One with no time on it is never counted as old.
+  // When each player last wrote a mark or a setting, or put a picture on one (#reader-pictures). One with no time on
+  // it is never counted as old.
   const lastMark = new Map();
-  for (const m of d.markings) lastMark.set(m.pid, Math.max(lastMark.get(m.pid) ?? 0, ms(m._t) ?? Infinity));
+  for (const m of [...d.markings, ...(d.markImages ?? [])]) lastMark.set(m.pid, Math.max(lastMark.get(m.pid) ?? 0, ms(m._t) ?? Infinity));
   const marksOld = pid => now - lastMark.get(pid) > KEEP_MARKS_DAYS * 24 * 60 * 60 * 1000;
   // The same for each player's own library (#reader-library): when anything in it last changed.
   const lastLibrary = new Map();
@@ -295,7 +296,8 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
   // A player's own marks are kept after every concert (#reader-markings). They go only once the roster row is
   // gone (removed by this run, or deleted in the app) and the newest of them is older than KEEP_MARKS_DAYS
   // (#reader-retention). Staff marks are never touched.
-  const markings = d.markings.filter(m => (gone.has(m.pid) || !onRoster.has(m.pid)) && marksOld(m.pid));
+  const marksGo = pid => (gone.has(pid) || !onRoster.has(pid)) && marksOld(pid);
+  const markings = d.markings.filter(m => marksGo(m.pid));
   return {
     copy: {
       through,
@@ -350,8 +352,9 @@ export function planCleanup(d, through, cutMs, filedThrough = null, now = Date.n
     // With each, the audio attached to it, if any (#reader-longtail; audioPath in src/shared/libraryAudio.ts).
     files: library.filter(f => f.kind === 'files').flatMap(f => [`members/library/${f.pid}/${f.id}`, `members/library-audio/${f.pid}/${f.id}`]),
     // The pictures on the marks that go (#reader-pictures; markImagePath in src/director/member/markings.ts),
-    // a folder a player, deleted whole before the marks themselves.
-    pictures: [...new Set(markings.map(m => m.pid))].sort().map(pid => `members/markImages/${pid}/`),
+    // a folder a player, deleted whole before the marks themselves. A folder whose marks are already gone (a
+    // snippet never pasted, a picture whose marks were all deleted) goes by the same rule.
+    pictures: [...new Set([...markings, ...(d.markImages ?? [])].map(m => m.pid))].filter(marksGo).sort().map(pid => `members/markImages/${pid}/`),
     heldBack: inactive.length - signOff.length,
     // Counts for the log: why contracts of finished services stay.
     kept: {
@@ -449,8 +452,8 @@ const COLLECTIONS = ['events', 'contracts', 'payments', 'paymentLog', 'serviceAt
   'personnelContacts', 'directors', 'passwordSetup', 'threads', 'memberRequests', 'memberMailQueue', 'mail', 'sheetLinks',
   'loginEvents', 'activityLog', 'parentMessages', 'signInLocks'];
 
-/** Everything planCleanup reads, each doc with its ref and update time. */
-export async function readAll(db) {
+/** Everything planCleanup reads, each doc with its ref and update time; with `bucket`, the pictures on marks too. */
+export async function readAll(db, bucket) {
   const read = async c => (await db.collection(c).get()).docs.map(s => ({ id: s.id, ...s.data(), _ref: s.ref, _t: s.updateTime }));
   const group = async (c, parentKey) => (await db.collectionGroup(c).get()).docs
     .map(s => ({ id: s.id, [parentKey]: s.ref.parent.parent?.id, ...s.data(), _ref: s.ref, _t: s.updateTime, _top: s.ref.parent.parent?.parent?.id }));
@@ -481,6 +484,17 @@ export async function readAll(db) {
     }
     const settings = await db.collection(`markings/${pid}/parts`).select().get();
     d.markings.push(...settings.docs.map(s => ({ id: s.id, pid, _ref: s.ref, _t: s.updateTime })));
+  }
+  // The pictures on marks (#reader-pictures): members/markImages/<owner>/<id>. Names and upload times only, of the
+  // same players as the marks (Inactive, or no roster row), never a staff owner's. Listed in Storage, not found
+  // through the marks: a picture can outlive them (a snippet never pasted, a copy an accept left behind).
+  const readable = new Set(inactive);
+  d.markImages = [];
+  if (bucket) {
+    for (const f of (await bucket.getFiles({ prefix: 'members/markImages/' }))[0]) {
+      const pid = f.name.split('/')[2] ?? '';
+      if (pid && !pid.startsWith('staff:') && (readable.has(pid) || !rows.has(pid))) d.markImages.push({ pid, _t: Date.parse(f.metadata?.timeCreated ?? '') || null });
+    }
   }
   // A player's own library (#reader-library): library/<player> and its
   // files, setlists and offers. Read like the marks: only Inactive players'
@@ -782,6 +796,13 @@ async function selfcheck() {
   // The pictures on those marks (#reader-pictures): each such player's folder, before the marks, and no one else's.
   assert.deepEqual(p.pictures, ['members/markImages/deleted-in-the-app/', 'members/markImages/p3/']);
   assert.deepEqual(planCleanup({ ...d, markings: [] }, T, cut, '2026', NOW).pictures, [], 'no marks going, no pictures going');
+  // A folder whose marks are already gone goes by the same rule; one on the roster, or recent, stays; a recent picture
+  // keeps the marks too (it is a mark's), and one with no time on it is never old.
+  {
+    const withPics = { ...d, markImages: [{ pid: 'snip-only', _t: NOW - 800 * DAY }, { pid: 'p1', _t: NOW - 800 * DAY }, { pid: 'fresh', _t: NOW - 5 }, { pid: 'no-time', _t: null }] };
+    assert.deepEqual(planCleanup(withPics, T, cut, '2026', NOW).pictures, ['members/markImages/deleted-in-the-app/', 'members/markImages/p3/', 'members/markImages/snip-only/']);
+    assert.equal(ids(planCleanup({ ...d, markImages: [{ pid: 'p3', _t: NOW - 5 }] }, T, cut, '2026', NOW).del.markings), 'k0', 'a picture put on yesterday keeps the player\'s marks');
+  }
   assert.ok(db.log.indexOf('files members/markImages/deleted-in-the-app/,members/markImages/p3/') >= 0
     && db.log.indexOf('files members/markImages/deleted-in-the-app/,members/markImages/p3/') < db.log.indexOf('delete markings/k3'), 'the pictures go before the marks');
   {
@@ -854,7 +875,8 @@ async function main() {
   initializeApp({ credential: cert(sa), storageBucket: bucketName });
   const db = getFirestore();
 
-  const d = await readAll(db);
+  const { getStorage } = await import('firebase-admin/storage');
+  const d = await readAll(db, getStorage().bucket());
   const late = throughProblem(through, today, d.events);
   if (late) fail(`${late} Nothing was written.`);
   const plan = planCleanup(d, through, cutFor(through), filedThrough ?? null);
@@ -884,7 +906,6 @@ async function main() {
   // 1. The copy, read back before anything is deleted.
   const clean = o => JSON.parse(JSON.stringify(o, (key, v) => (key.startsWith('_') ? undefined : v)));
   const body = JSON.stringify({ project: PROJECT_ID, madeAt: new Date().toISOString(), ...clean(plan.copy) }, null, 1);
-  const { getStorage } = await import('firebase-admin/storage');
   const file = getStorage().bucket().file(`exports/after-concert-${through}-${Date.now()}.json`);
   await file.save(body, { contentType: 'application/json', resumable: false });
   const [meta] = await file.getMetadata();

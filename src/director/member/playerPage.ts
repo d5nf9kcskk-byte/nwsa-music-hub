@@ -326,8 +326,10 @@ export const noteRepeatsTag = (note: string | undefined, tag: string): boolean =
 /** Sign out asks first, and Cancel keeps everything: the parts are deleted
  *  only once the session has really ended (AuthGate's auth listener), never
  *  before the question. Saying so when there are parts to lose. */
-export const signOutQuestion = (savedParts: number): string =>
-  savedParts > 0 ? 'Sign out? Parts saved on this device will be removed.' : 'Sign out?';
+export const signOutQuestion = (savedParts: number, waitingPictures = 0): string =>
+  (waitingPictures > 0
+    ? `Sign out? ${waitingPictures === 1 ? '1 picture on your parts has' : `${waitingPictures} pictures on your parts have`} not reached the Hub yet, and signing out deletes ${waitingPictures === 1 ? 'it' : 'them'} from this device. Cancel, and open the Hub again with a signal first.`
+    : 'Sign out?') + (savedParts > 0 ? `${waitingPictures > 0 ? ' Saved parts' : ' Parts saved on this device'} will be removed.` : '');
 
 /** A non-OK memberPart answer, carrying the Hub's words. A 5xx is the Hub
  *  failing: a part kept on this device still opens (CLAUDE.md #parts-reader),

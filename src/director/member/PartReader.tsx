@@ -10,7 +10,7 @@ import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
   SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  placeStroke, cutLine, cutsPart, makePicture, onPaper, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -20,7 +20,7 @@ import type { TurnSync } from './ReaderTurns';
 import type { ReaderTool } from './ReaderTools';
 import type { ErasedMark } from './ReaderErased';
 import { isLibraryPath } from '../../shared/library';
-import { loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
+import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
 
 /**
  * A player's part on screen (#parts-reader, personnel orgs only). One page at
@@ -1019,7 +1019,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   const onInk = useEffectEvent(paintInk);
   // A picture that has just arrived (from this device or Storage) is drawn.
-  useEffect(() => onPictures(() => onInk()), []);
+  useEffect(() => { const stop = onPictures(() => onInk()); return () => { stop(); clearPictures(); }; }, []);
   // Pictures kept on this device that Storage does not have yet go now, and whenever the signal is back.
   useEffect(() => {
     if (!marks || !WRITES) return;
@@ -1633,7 +1633,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const r = ERASER_PX / g.pxPerPt;
     if (eraseMode !== 'part') {
       for (const { id, s, spill } of strokesOn(g.on.ref)) {
-        if (g.erased.some(d => d.id === id) || !hitsStroke(s, x, y, r)) continue;
+        if (g.erased.some(d => d.id === id) || !rubsOut(s, x, y, r)) continue;
         g.erased.push({ id, spill });
         send(g.on.ref, spill, { [id]: { x: stamp() } });
       }
@@ -1670,7 +1670,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     for (const { id, s, spill, b } of [...here.values()]) {
       const m = r + s.w;
       if (cx < b.x0 - m || cx > b.x1 + m || cy < b.y0 - m || cy > b.y1 + m) continue;
-      const runs = cutsPart(s) ? cutLine(decodePts(s.pts), cx, cy, r + s.w / 2) : hitsStroke(s, cx, cy, r) ? [] : null;
+      const runs = cutsPart(s) ? cutLine(decodePts(s.pts), cx, cy, r + s.w / 2) : rubsOut(s, cx, cy, r) ? [] : null;
       // Missed; or a hair off an end already cut, the points being kept to 0.1pt: nothing changes.
       if (!runs || (runs.length === 1 && sameLine(runs[0], decodePts(s.pts)))) continue;
       const now = stamp(), pieces = runs.map(run => [newStrokeId(now), { ...s, pts: encodePts(run) } as Stroke] as const);
@@ -1757,7 +1757,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const all = strokesOn(ref), xs = g.xy.filter((_, i) => !(i % 2)), ys = g.xy.filter((_, i) => i % 2);
     // A tap (the path stays inside a fingertip) takes the mark under it, the top one; a lasso the marks inside it.
     const tap = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * g.pxPerPt < MOVED_PX;
-    const hit = tap ? [...all].reverse().find(h => hitsStroke(h.s, g.xy[0], g.xy[1], (g.touch ? ERASER_PX : 6) / g.pxPerPt)) : undefined;
+    // A tap takes the newest mark under it, but ink before a picture: a picture lies under the ink (#reader-pictures).
+    const under = tap ? [...all].reverse().filter(h => hitsStroke(h.s, g.xy[0], g.xy[1], (g.touch ? ERASER_PX : 6) / g.pxPerPt)) : [];
+    const hit = under.find(h => h.s.tool !== 'im') ?? under[0];
     const ids = tap ? (hit ? [hit.id] : []) : lassoed(all.map(h => [h.id, h.s] as const), g.xy);
     const list = all.filter(h => ids.includes(h.id));
     setHeld(list.length ? { on: g.on, at: page, list } : null);
@@ -1854,7 +1856,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const [ax, ay, bx, by] = g.xy, x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), y0 = Math.min(ay, by), y1 = Math.max(ay, by);
     if (!marks || !doc) return;
     if (g.on.ink) { setInkNote(PICTURE_OWN); return; }
-    if (Math.min(x1 - x0, y1 - y0) * g.pxPerPt < MOVED_PX) { setInkNote(SNIP_SMALL); return; }
+    if (Math.min(x1 - x0, y1 - y0) * g.pxPerPt < MOVED_PX || Math.min(x1 - x0, y1 - y0) < MIN_PICTURE) { setInkNote(SNIP_SMALL); return; }
     // The reader page that shows this page of the part (in a book, the part's own page is somewhere in it).
     const n = Array.from({ length: pages }, (_, i) => i + 1).find(i => { const r = pageRef(marks.parts, i); return r?.path === g.on.ref.path && r.page === g.on.ref.page; });
     if (!n) return;
@@ -1873,12 +1875,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (!s) return;
       keepClip(g.on.ref.path, g.on.ref.page, [s]);
       setHasClip(true);
-      pick('sel');
+      if (marking.current) pick('sel');
       setInkNote(SNIPPED);
     } catch { setInkNote(PICTURE_FAILED); } finally { c.width = c.height = 0; }
   };
   /** The picture input (the device's own: camera, photo library or files). */
   const pictureInput = useRef<HTMLInputElement>(null);
+  /** Still marking, for what ends after a wait: Done or concert mode meanwhile must not leave Select in the Pencil's hand. */
+  const marking = useRef(draw);
+  useEffect(() => { marking.current = draw; }, [draw]);
   /** A picture from the camera or the photos, made small on the device, put in the middle of the page in view and selected,
    *  to be moved and sized with Select. */
   const addPicture = async (file: File) => {
@@ -1887,7 +1892,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     setInkNote('');
     let b: ImageBitmap | undefined;
     try {
-      b = await createImageBitmap(file);
+      b = await createImageBitmap(file, { imageOrientation: 'from-image' });
       const id = await savePicture(marks.ownerId, await toJpeg(b, b.width, b.height));
       // Two fifths of the page wide, never more than three fifths of it tall.
       const W = g.size.width, H = (g.y1 - g.y0) * g.size.height, k = Math.min((W * 0.4) / b.width, (H * 0.6) / b.height);
@@ -1895,6 +1900,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const s = makePicture(id, x0, y0, x0 + w, y0 + h, stamp());
       if (!s) { setInkNote(PICTURE_FAILED); return; }
       const list = keepMany(g, [s]);
+      if (!marking.current) return;
       pick('sel');
       setHeld(list.length ? { on: g, at, list } : null);
     } catch { setInkNote(PICTURE_FAILED); } finally { b?.close(); }

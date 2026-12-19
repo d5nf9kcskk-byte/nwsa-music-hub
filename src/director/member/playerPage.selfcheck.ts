@@ -440,8 +440,17 @@ check(/printViaPopup\(/.test(app) && /className="dir-signup-print-host"/.test(ap
 // question) keeps every saved part ──
 check(signOutQuestion(2) === 'Sign out? Parts saved on this device will be removed.', 'with parts saved, the question says they go');
 check(signOutQuestion(0) === 'Sign out?', 'with none saved, it still asks');
-const leaveFn = app.slice(app.indexOf('function leave()'), app.indexOf('function leave()') + 400);
-check(/if \(!window\.confirm\(signOutQuestion\(saved\.length\)\)\) return;\s*signOut\(\);/.test(leaveFn), 'leave() asks before it signs out, and stops on Cancel');
+const leaveFn = app.slice(app.indexOf('function leave()'), app.indexOf('function leave()') + 700);
+check(/if \(!window\.confirm\(signOutQuestion\(saved\.length, waiting\)\)\) return;\s*signOut\(\);/.test(leaveFn), 'leave() asks before it signs out, and stops on Cancel');
+// Pictures on marks not yet in the Hub (#reader-pictures) are tried once more, and any still waiting are named: signing
+// out deletes this device's store, and for them that is the only copy.
+check(signOutQuestion(2, 1) === 'Sign out? 1 picture on your parts has not reached the Hub yet, and signing out deletes it from this device. Cancel, and open the Hub again with a signal first. Saved parts will be removed.'
+  && signOutQuestion(0, 3).startsWith('Sign out? 3 pictures on your parts have not reached the Hub yet, and signing out deletes them') && !signOutQuestion(0, 3).includes('Saved parts'),
+  'Sign out names the pictures still waiting, and says they go');
+check(/const waiting = __ORG_READER__ === 'on' \? await import\('\.\/markImages'\)\.then\(m => m\.picturesWaiting\(\)\)\.catch\(\(\) => 0\) : 0;/.test(leaveFn)
+  && /const go = \(\) => \{ void import\('\.\/markImages'\)\.then\(m => m\.sendWaiting\(\)\)\.catch\(\(\) => \{\}\); \};\s*go\(\);\s*window\.addEventListener\('online', go\);/.test(app)
+  && !/from '\.\/markImages'/.test(app),
+  'the player page sends waiting pictures when it opens and when the signal is back, and asks how many still wait before Sign out; the picture code loads only then');
 // The one exception is the server saying the player's place on the roster
 // has ended (#roster-ended): memberHome's 403 carrying ROSTER_ENDED, never a
 // 403 alone. Their music goes then.
@@ -832,7 +841,7 @@ check(/for \(let i = 2; i < g\.xy\.length; i \+= 2\) far = Math\.max\(far, Math\
   && /const now = makeText\(window\.prompt\('Change these words', was\) \?\? '', 'k', 0, 0, 0\)\?\.s;\s*if \(!now \|\| now === was\) return;\s*send\(on\.ref, h\.spill, \{ \[h\.id\]: \{ s: now \} \}\);\s*remember\(\[\{ path: on\.ref\.path, page: on\.ref\.page, spill: h\.spill, patch: \{ \[h\.id\]: \{ s: was \} \}, redo: \{ \[h\.id\]: \{ s: now \} \} \}\]\);/.test(reader),
   'with Text in hand a tap on typed words changes them: only the words, one Undo; blank or unchanged changes nothing');
 check(/const UNDO_STEPS = 1000;/.test(reader)
-  && /const runs = cutsPart\(s\) \? cutLine\(decodePts\(s\.pts\), cx, cy, r \+ s\.w \/ 2\) : hitsStroke\(s, cx, cy, r\) \? \[\] : null;/.test(reader)
+  && /const runs = cutsPart\(s\) \? cutLine\(decodePts\(s\.pts\), cx, cy, r \+ s\.w \/ 2\) : rubsOut\(s, cx, cy, r\) \? \[\] : null;/.test(reader)
   && /if \(!runs \|\| \(runs\.length === 1 && sameLine\(runs\[0\], decodePts\(s\.pts\)\)\)\) continue;/.test(reader)
   && /if \(made\.has\(id\)\) \{ made\.delete\(id\); put\(spill, \{ \[id\]: null \}\); \}\s*else \{ g\.erased\.push\(\{ id, spill \}\); put\(spill, \{ \[id\]: \{ x: now \} \}\); \}/.test(reader)
   && /for \(let i = 1; i <= steps; i\+\+\) rubAt\(g, here, out, put, [^\n]*\);\s*if \(!gather\) flushRub\(g, out\);/.test(reader)
@@ -1179,6 +1188,16 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'a picture kept on the device and not yet in Storage is sent when the reader opens and whenever the signal is back');
   check(/function drawMark\(ctx: CanvasRenderingContext2D, s: Stroke, xy: readonly number\[\], ink\?: string, pic\?: PictureOf\) \{/.test(reader) && /ctx\.drawImage\(/.test(reader.slice(reader.indexOf('function drawMark('), reader.indexOf('function drawMark(') + 700)),
     'a picture draws as its image (a frame while it loads), never as a live link to the page it came from');
+  check(/if \(g\.erased\.some\(d => d\.id === id\) \|\| !rubsOut\(s, x, y, r\)\) continue;/.test(reader) && !/hitsStroke\(s, (x, y|cx, cy), r\)/.test(reader)
+    && /const hit = under\.find\(h => h\.s\.tool !== 'im'\) \?\? under\[0\];/.test(reader),
+    'the eraser takes ink on a picture without the picture, and a Select tap takes the ink before the picture under it');
+  check(/useEffect\(\(\) => \{ const stop = onPictures\(\(\) => onInk\(\)\); return \(\) => \{ stop\(\); clearPictures\(\); \}; \}, \[\]\);/.test(reader),
+    'the decoded pictures are let go when the reader closes');
+  check(/if \(marking\.current\) pick\('sel'\);/.test(reader) && /const list = keepMany\(g, \[s\]\);\s*if \(!marking\.current\) return;\s*pick\('sel'\);/.test(reader)
+    && /useEffect\(\(\) => \{ marking\.current = draw; \}, \[draw\]\);/.test(reader),
+    'a snippet or picture that finishes after Done (or concert mode) leaves the pen in hand, not Select');
+  check(/Math\.min\(x1 - x0, y1 - y0\) < MIN_PICTURE\) \{ setInkNote\(SNIP_SMALL\); return; \}/.test(reader) && /createImageBitmap\(file, \{ imageOrientation: 'from-image' \}\)/.test(reader),
+    'a snippet too small to keep is refused before anything is made, and a photo is turned the way the camera says');
   check(/if \(wo && got\.size < ids\.length\) missing = true;/.test(reader) && /&& !missing \?/.test(reader) && /setInkNote\(PICTURE_LEFT_OUT\)/.test(reader),
     'Save and Print wait for every picture, and a copy that lacks one is never kept for next time');
 }

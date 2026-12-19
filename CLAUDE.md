@@ -1737,11 +1737,13 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   are one mark kind, `im`: `pts` is its box, `i` the 20-letter id of one JPEG
   (at most 2 MB, 1600px, made on the device) at Storage
   `members/markImages/<owner>/<id>` (`markImagePath`). Owner-only `get`, no
-  list, no client update or delete, never a download link (`getBlob`); the
-  rule is in the last storage substitution of `gate-rules.mjs` and shuts with
-  the reader. Kept on the device in the parts' store (`MARK_IMAGES`, label
-  `waiting` until sent; `sendWaiting` on open and `online`), never Cache
-  Storage. Drawn on the paper canvas (`onPaper`), never on a shared layer
+  list, no client update or delete, never a download link (`getBlob`; the
+  upload's own link is taken off by `memberLibrary` op `picture`); the rule
+  is in the last storage substitution of `gate-rules.mjs` and shuts with the
+  reader. Kept on the device in the parts' store (`MARK_IMAGES`, label
+  `waiting` until sent and unlinked; `sendWaiting` on reader or player page
+  open and `online`; Sign out names any still waiting), never Cache Storage.
+  The eraser takes one only by its edge (`rubsOut`). Drawn on the paper canvas (`onPaper`), never on a shared layer
   (`draftLive`, `sentLive` drop them); Save and Print draw them in and never
   keep a copy that lacks one. A library accept copies them as the
   recipient's own. The after-concert cleanup deletes a player's folder before

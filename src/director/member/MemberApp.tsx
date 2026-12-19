@@ -318,6 +318,15 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const [listed, setListed] = useState(false);
   const refreshSaved = useCallback(() => { if (uid) listCheckedParts(uid).then(p => { setSaved(p); setListed(true); }).catch(() => {}); }, [uid]);
   useEffect(refreshSaved, [refreshSaved]);
+  // Pictures on the player's marks (#reader-pictures) kept on this device and not yet safely in the Hub go now, and
+  // whenever the signal is back, whether or not a part is opened. Loaded only then: no picture code ships with the page.
+  useEffect(() => {
+    if (!uid || __ORG_READER__ !== 'on') return;
+    const go = () => { void import('./markImages').then(m => m.sendWaiting()).catch(() => {}); };
+    go();
+    window.addEventListener('online', go);
+    return () => window.removeEventListener('online', go);
+  }, [uid]);
   // A kept copy of a blocked part is deleted the next time the page sees the card.
   useEffect(() => {
     const gone = uid ? saved.filter(k => blockedParts.has(k.path) || rightsBlock(k.rights, today)) : [];
@@ -690,9 +699,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // cleared here: AuthGate's auth listener deletes the parts once the session
   // has really ended, so its own question (unsent changes, offline) can still
   // be answered Cancel with the parts kept.
-  function leave() {
+  async function leave() {
     if (preview) { signOut(); return; } // back to the Admin Panel; nothing to clear
-    if (!window.confirm(signOutQuestion(saved.length))) return;
+    // Pictures on marks not yet in the Hub (#reader-pictures) are tried once more, and any still waiting are named.
+    const waiting = __ORG_READER__ === 'on' ? await import('./markImages').then(m => m.picturesWaiting()).catch(() => 0) : 0;
+    if (!window.confirm(signOutQuestion(saved.length, waiting))) return;
     signOut();
   }
 

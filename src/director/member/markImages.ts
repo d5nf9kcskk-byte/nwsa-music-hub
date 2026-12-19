@@ -4,6 +4,7 @@ import { auth, storage } from '../firebaseAuth';
 import { FIXTURES_ON } from '../hooks/fixtures';
 import { MAX_PICTURE_BYTES, PICTURE_EDGE, markImagePath } from './markings';
 import { MARK_IMAGES, getPart, listParts, putPart } from './partStore';
+import { call } from './libraryStore';
 
 /**
  * The pictures on a member's marks (#reader-pictures, personnel orgs only;
@@ -11,21 +12,29 @@ import { MARK_IMAGES, getPart, listParts, putPart } from './partStore';
  * camera or the photo library. The mark (an `im` stroke, markings.ts) holds
  * the picture's id and its box; the bytes are one JPEG at
  * `members/markImages/<owner>/<id>` in Storage, which only that owner may read
- * or write (AISO's storage rules: no list, no download link, ever).
+ * or write (AISO's storage rules: no list, and the app never asks for a
+ * download link).
  *
  * Kept on this device first, with the parts (partStore.ts: IndexedDB, deleted
  * at sign-out), so a picture draws with no signal and is never lost to one:
- * it waits there (`label: WAITING`) until Storage has it, and is sent again
- * each time the reader opens and whenever the signal comes back.
+ * it waits there (`label: WAITING`) until Storage has it AND the Hub has taken
+ * the download link Storage gave it off (memberLibrary `picture`). It is sent
+ * again each time the reader or the player page opens and whenever the signal
+ * comes back, and Sign out says how many are still waiting.
  * Loaded with the reader, never before.
  */
 
 // A fixture build has no Storage: pictures stay on this device.
 const fxOn = FIXTURES_ON && !db;
 const uid = () => auth?.currentUser?.uid ?? (fxOn ? 'fixture' : '');
-/** Kept on the device, not in Storage yet. */
+/** Kept on the device, not in Storage yet (or its link not taken off yet). */
 const WAITING = 'waiting';
 const JPEG = 'image/jpeg';
+/** No answer in this long is no answer: Storage's own retries run for minutes, and nobody waits that long for a page. */
+const READ_MS = 20_000;
+const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+const within = <T,>(p: Promise<T>, ms: number): Promise<T> =>
+  new Promise((done, fail) => { const t = setTimeout(() => fail(new Error('slow')), ms); p.then(v => { clearTimeout(t); done(v); }, e => { clearTimeout(t); fail(e); }); });
 
 /** A new picture's id: 20 letters and digits (IMAGE_ID). */
 export function newImageId(): string {
@@ -60,27 +69,38 @@ export async function toJpeg(src: CanvasImageSource, width: number, height: numb
 }
 
 const send = (path: string, bytes: Uint8Array) => uploadBytes(storageRef(storage!, path), bytes, { contentType: JPEG }).then(() => {});
+/** The Hub takes the download link Storage gave the upload off (memberLibrary `picture`). */
+const unlink = (path: string) => call('picture', { id: path.slice(path.lastIndexOf('/') + 1) });
 const sending = new Set<string>();
 
-/** One picture kept on this device goes to Storage, once. A failure leaves it waiting for the next try. */
+/** One picture kept on this device goes to Storage, once, and its link comes off. A failure leaves it waiting for the next try. */
 async function upload(path: string): Promise<void> {
   const me = uid();
-  if (fxOn || !storage || !me || sending.has(path)) return;
+  if (fxOn || !storage || !me || offline() || sending.has(path)) return;
   sending.add(path);
   try {
     const kept = await getPart(me, path);
     if (kept?.label !== WAITING) return;
     // Refused because it is already there (a send whose answer was lost: the rules take no second one), it is sent.
     await send(path, kept.bytes).catch(() => getMetadata(storageRef(storage!, path)));
+    await unlink(path);
     await putPart(me, { path, label: '', pieceTitle: '', bytes: kept.bytes });
   } catch { /* still waiting */ } finally { sending.delete(path); }
 }
 
-/** Every picture this device holds that Storage does not have yet, sent (the reader opening, the signal back). */
+/** Every picture this device holds that is not yet safely in the Hub, sent (the reader or the player page opening, the signal back). */
 export async function sendWaiting(): Promise<void> {
   const me = uid();
-  if (fxOn || !me) return;
+  if (fxOn || !me || offline()) return;
   for (const p of await listParts(me, MARK_IMAGES).catch(() => [])) if (p.label === WAITING) await upload(p.path);
+}
+
+/** How many pictures on this device have not reached the Hub, after one more try (at most `ms`). Sign out asks with it. */
+export async function picturesWaiting(ms = 8_000): Promise<number> {
+  const me = uid();
+  if (fxOn || !me) return 0;
+  await within(sendWaiting(), ms).catch(() => {});
+  return (await listParts(me, MARK_IMAGES).catch(() => [])).filter(p => p.label === WAITING).length;
 }
 
 /** A new picture of `owner`'s, kept here and on its way to Storage: its id, for the mark. */
@@ -89,8 +109,8 @@ export async function savePicture(owner: string, bytes: Uint8Array): Promise<str
   if (!me || bytes.length > MAX_PICTURE_BYTES) throw new Error('picture');
   if (await putPart(me, { path, label: fxOn ? '' : WAITING, pieceTitle: '', bytes }).then(() => true, () => false)) void upload(path);
   // No room on the device (private browsing, a store held by an old tab): straight to Storage, or not at all.
-  else if (fxOn || !storage) throw new Error('picture');
-  else await send(path, bytes);
+  else if (fxOn || !storage || offline()) throw new Error('picture');
+  else { await within(send(path, bytes), 30_000); await unlink(path).catch(() => {}); }
   return id;
 }
 
@@ -99,19 +119,21 @@ async function bytesOf(path: string): Promise<Uint8Array> {
   const me = uid();
   const kept = me ? await getPart(me, path).catch(() => undefined) : undefined;
   if (kept) return kept.bytes;
-  if (fxOn || !storage) throw new Error('gone');
-  const bytes = new Uint8Array(await (await getBlob(storageRef(storage, path))).arrayBuffer());
+  if (fxOn || !storage || offline()) throw new Error('gone');
+  const bytes = new Uint8Array(await (await within(getBlob(storageRef(storage, path)), READ_MS)).arrayBuffer());
   if (me) await putPart(me, { path, label: '', pieceTitle: '', bytes }).catch(() => {});
   return bytes;
 }
 const decode = async (path: string) => createImageBitmap(new Blob([await bytesOf(path) as BlobPart], { type: JPEG }));
 
-// The pictures on screen, decoded: the most recently drawn first to stay, within a budget of pixels (an iPad's memory).
-// One that did not load is tried again after a while (another device's picture may not have reached Storage yet).
-type Slot = { bmp?: ImageBitmap; failed?: number; wait?: Promise<unknown> };
+// The pictures on screen, decoded, within a budget of pixels (an iPad's memory): the least recently drawn go first, but
+// never one drawn in the last SEEN_MS (it is on screen: taking it would only decode it again, and again). One that did
+// not load is tried again after a while (another device's picture may not have reached Storage yet).
+type Slot = { bmp?: ImageBitmap; failed?: number; wait?: Promise<unknown>; seen?: number };
 const pics = new Map<string, Slot>();
 const heard = new Set<() => void>();
-const PIXELS = 32_000_000;
+const PIXELS = 24_000_000;
+const SEEN_MS = 2_000;
 const RETRY_MS = 20_000;
 const pixels = () => { let n = 0; for (const s of pics.values()) if (s.bmp) n += s.bmp.width * s.bmp.height; return n; };
 
@@ -121,16 +143,28 @@ export function onPictures(fn: () => void): () => void {
   return () => { heard.delete(fn); };
 }
 
+/** Every decoded picture let go (the reader closing). */
+export function clearPictures(): void {
+  for (const s of pics.values()) s.bmp?.close();
+  pics.clear();
+}
+
 /** The picture to draw now, or null while it loads or when it cannot (a frame shows where it is). */
 export function pictureOf(owner: string, id: string): ImageBitmap | null {
   const path = markImagePath(owner, id), slot = pics.get(path);
-  if (slot?.bmp) { pics.delete(path); pics.set(path, slot); return slot.bmp; }
+  if (slot?.bmp) { slot.seen = Date.now(); pics.delete(path); pics.set(path, slot); return slot.bmp; }
   if (slot?.wait || (slot?.failed !== undefined && Date.now() - slot.failed < RETRY_MS)) return null;
   const wait = decode(path).then(bmp => {
-    pics.set(path, { bmp });
-    for (const [k, s] of pics) { if (pixels() <= PIXELS || k === path) break; if (s.bmp) { s.bmp.close(); pics.delete(k); } }
+    // Closed while it loaded (the reader shut): not kept.
+    if (pics.get(path)?.wait !== wait) { bmp.close(); return; }
+    pics.set(path, { bmp, seen: Date.now() });
+    const now = Date.now();
+    for (const [k, s] of pics) {
+      if (pixels() <= PIXELS) break;
+      if (s.bmp && k !== path && now - (s.seen ?? 0) > SEEN_MS) { s.bmp.close(); pics.delete(k); }
+    }
     for (const fn of heard) fn();
-  }, () => { pics.set(path, { failed: Date.now() }); });
+  }, () => { if (pics.get(path)?.wait === wait) pics.set(path, { failed: Date.now() }); });
   pics.set(path, { wait });
   return null;
 }

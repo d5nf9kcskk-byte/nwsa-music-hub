@@ -335,6 +335,16 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   return false;
 }
 
+/**
+ * What the eraser takes (#reader-pictures): every mark it touches, but a picture only by its edge. Ink written on a
+ * snippet is rubbed out without the snippet; the snippet goes when the eraser crosses its edge, or with Select's Delete.
+ */
+export function rubsOut(s: Stroke, x: number, y: number, r: number): boolean {
+  if (s.tool !== 'im') return hitsStroke(s, x, y, r);
+  const [x0, y0, x1, y1] = decodePts(s.pts);
+  return hitsStroke(s, x, y, r) && !(x > x0 + r && x < x1 - r && y > y0 + r && y < y1 - r);
+}
+
 /** The precise eraser (#reader-eraser) rubs out part of a pen or highlighter line, not a filled shape, a stamp, words or
  *  white-out (those go whole). */
 export const cutsPart = (s: Stroke) => (s.tool === 'pen' || s.tool === 'hi') && !s.f;
@@ -608,6 +618,9 @@ export function lineEnd(s: Stroke, end: 0 | 1, x: number, y: number): { pts: str
 }
 export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0): { pts: string; w: number } {
   const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k));
+  // A picture past the top or left edge is brought back whole (#reader-pictures): points are kept at 0 or more, and a
+  // box cut there would come back squashed.
+  if (s.tool === 'im') { const sx = Math.max(0, -xy[0]), sy = Math.max(0, -xy[1]); xy[0] += sx; xy[2] += sx; xy[1] += sy; xy[3] += sy; }
   return { pts: encodePts(xy), w: clampWidth(s.tool, s.w * k) };
 }
 /** A copy of a mark for a paste: a new time, moved by (dx, dy), never a tombstone. */

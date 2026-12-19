@@ -335,6 +335,13 @@ check(/u => \{\s*setUser\(u\);\s*if \(!u\) \{ void clearParts\(\); try \{ clearD
     'a picture is sent as the one JPEG the storage rules take');
   check(/await putPart\(me, \{ path, label: fxOn \? '' : WAITING, pieceTitle: '', bytes \}\)/.test(pics) && /listParts\(me, MARK_IMAGES\)/.test(pics),
     'a new picture is kept on this device before it is sent, and one still waiting is found again under MARK_IMAGES');
+  check(/await send\(path, kept\.bytes\)\.catch\(\(\) => getMetadata\(storageRef\(storage!, path\)\)\);\s*await unlink\(path\);\s*await putPart\(me, \{ path, label: '', /.test(pics)
+    && /const unlink = \(path: string\) => call\('picture', /.test(pics),
+    'a picture stops waiting only once Storage has it AND the Hub has taken its download link off');
+  check(/within\(getBlob\(storageRef\(storage, path\)\), READ_MS\)/.test(pics) && /if \(fxOn \|\| !storage \|\| offline\(\)\) throw new Error\('gone'\);/.test(pics),
+    'with no signal a picture not on the device is not waited for, and a slow answer gives up (Save and Print do not stall)');
+  check(/if \(s\.bmp && k !== path && now - \(s\.seen \?\? 0\) > SEEN_MS\)/.test(pics) && /export function clearPictures\(\): void \{/.test(pics),
+    'a picture on screen is never let go to make room (that would load it again and again), and all go when the reader closes');
 }
 
 if (failures) { console.error(`partStore self-check: ${failures} failed`); process.exit(1); }

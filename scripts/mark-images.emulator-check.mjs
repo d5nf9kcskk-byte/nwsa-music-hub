@@ -33,7 +33,7 @@ import { initializeApp as initializeAdminApp } from 'firebase-admin/app';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { getStorage as getAdminStorage } from 'firebase-admin/storage';
-import { accept, begin, commit, send } from '../functions/src/memberLibrary.ts';
+import { accept, begin, commit, pictureCommit, send } from '../functions/src/memberLibrary.ts';
 import { libraryPath } from '../src/shared/library.ts';
 import { MAX_PICTURE_BYTES, isStroke, makePicture, makeStroke, markImagePath, markKey, pagesPath, pageWrite } from '../src/director/member/markings.ts';
 
@@ -149,6 +149,21 @@ await expect('packed bytes: refused', 'deny', () => uploadBytes(at(ana, markImag
 await expect('a download name of the uploader\'s choosing: refused', 'deny', () => uploadBytes(at(ana, markImagePath('p1', id('H'))), jpeg(), { ...JPEG, contentDisposition: 'attachment; filename="x.html"' }));
 await expect('a member cannot put a picture in another member\'s space', 'deny', () => uploadBytes(at(ana, markImagePath('p2', id('A'))), jpeg(), JPEG));
 await expect('...nor in a staff account\'s', 'deny', () => uploadBytes(at(ana, markImagePath(`staff:${librarian.uid}`, id('A'))), jpeg(), JPEG));
+
+// ═══ The Hub takes the upload's download link off (memberLibrary `picture`) ═══
+{
+  // The emulator keeps tokens apart from the metadata and never drops one (library.emulator-check.mjs says the same),
+  // so what is shown is the server asking for it to go, on the caller's own picture and on no one else's.
+  const asked = [];
+  const watched = { file: path => { const f = bucket.file(path); return { getMetadata: () => f.getMetadata(), setMetadata: m => { asked.push([path, m]); return f.setMetadata(m); }, delete: o => f.delete(o), exists: () => f.exists(), download: o => f.download(o), copy: d => f.copy(d) }; }, getFiles: q => bucket.getFiles(q) };
+  const ok = await pictureCommit(watched, ana.me, id('A'));
+  say(ok.status === 200 && asked.some(([path, m]) => path === A && m.metadata?.firebaseStorageDownloadTokens === null && m.contentDisposition === null),
+    'the member\'s picture has its download link, download name and own metadata taken off', JSON.stringify(asked.map(([x]) => x)));
+  asked.length = 0;
+  say((await pictureCommit(watched, ben.me, id('A'))).status === 404 && !asked.length, 'another member naming that id reaches only their own space, where there is none: nothing is changed');
+  say((await pictureCommit(watched, ana.me, 'short')).status === 400 && (await pictureCommit(watched, ana.me, '../x'.padEnd(20, 'x'))).status === 400, 'an id that is not 20 letters and digits is refused');
+  say((await pictureCommit(watched, ana.me, id('Z'))).status === 404 && !asked.length, 'a picture that never arrived is not there to change');
+}
 
 // ═══ Nobody else reaches them ═══
 for (const [n, [who, c]] of others.entries()) {

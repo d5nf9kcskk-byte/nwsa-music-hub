@@ -28,7 +28,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
 // ── The library is the reader's (#reader-addon): on, read-only, off ──
 {
-  const ops = ['begin', 'commit', 'delete', 'send', 'accept', 'decline', 'audioBegin', 'audioCommit', 'audioDelete', 'print'];
+  const ops = ['begin', 'commit', 'delete', 'send', 'accept', 'decline', 'audioBegin', 'audioCommit', 'audioDelete', 'print', 'picture'];
   check(ops.every(op => libraryOp('on', op) === 'ok'), 'reader on: every library op');
   check(ops.every(op => libraryOp('off', op) === 'off') && libraryOp(undefined, 'begin') === 'off' && libraryOp('ON', 'begin') === 'off', 'no reader (or an unknown state): no library');
   check(ops.filter(op => libraryOp('read-only', op) === 'ok').join() === 'delete,decline,audioDelete,print' && libraryOp('read-only', 'begin') === 'locked' && libraryOp('read-only', undefined) === 'locked',
@@ -132,8 +132,8 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   // Pictures on sent marks (#reader-pictures; proved in scripts/mark-images.emulator-check.mjs): each copied into the
   // recipient's own space with its link and name taken off, a bounded number an accept; a mark whose picture was not copied is left behind.
   check(/const i = s\.tool === 'im' \? pictures\.get\(s\.i \?\? ''\) : undefined;\s*if \(s\.tool === 'im' && !i\) continue;/.test(server)
-    && /\.copy\(dst\)\.then\(\(\) => plain\(bucket\.file\(dst\)\)\)/.test(server) && /pictures\.size >= SENT_PICTURES\) continue;/.test(server) && /const SENT_PICTURES = 100;/.test(server),
-    'a picture on sent marks becomes the recipient\'s own plain copy, at most 100 an accept, and a mark with no copy is not sent');
+    && /\.copy\(dst\)\.then\(\(\) => plain\(bucket\.file\(dst\)\)\)/.test(server) && /pictures\.size >= SENT_PICTURES\) continue;/.test(server) && /const SENT_PICTURES = 40;/.test(server),
+    'a picture on sent marks becomes the recipient\'s own plain copy, at most 40 an accept, and a mark with no copy is not sent');
   check(/if \(body\.op === 'send'\) await new Promise\(done => setTimeout\(done, Math\.max\(0, SEND_FLOOR_MS - \(Date\.now\(\) - began\)\)\)\);/.test(read('../../functions/src/personnelIndex.ts')), 'every send takes the same least time, whoever the address is');
   check(/directorDoc\(\)\.get\('roles', \[\]\) == \['member'\] && !owner\.matches\('\^staff:\.\*'\)/.test(gate), 'the Storage rule\'s player is exactly a player\'s entry');
   check(/id\.matches\('\^\[0-4\]\[0-9\]\$'\)/.test(gate) && /request\.resource\.data\.items is string && request\.resource\.data\.items\.size\(\) <= 100000/.test(gate) && MAX_SETLIST_TEXT === 100000 && MAX_SETLISTS === 50
