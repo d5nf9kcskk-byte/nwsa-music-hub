@@ -1386,7 +1386,7 @@ check(/savePrefs\(here\.path, \{ bm: withBookmark\(had, here\.page, name\) \}\);
   check(/const piecesOn = pieces\.length > 1;/.test(reader) && /\{\(piecesOn \|\| \(onPart && \(WRITES \|\| bookmarks\.length > 0\)\)\) && <GroupBtn Icon=\{Bookmark\}/.test(reader)
     && /\{sheet === 'bookmarks' && \(onPart \|\| piecesOn\) && \(/.test(reader)
     && panel.indexOf('<h3>Pieces</h3>') > 0 && panel.indexOf('<h3>Pieces</h3>') < panel.indexOf('<h3>Your bookmarks</h3>')
-    && /aria-current=\{\(fromPiece >= 0 && i >= fromPiece && i <= toPiece\) \|\| undefined\} onClick=\{\(\) => \{ closeSheet\(\); turnTo\(p\.at\); \}\}/.test(panel) && /<ListMusic size=\{18\} aria-hidden \/>/.test(panel)
+    && /aria-current=\{\(i >= fromPiece && i <= toPiece\) \|\| undefined\} onClick=\{\(\) => \{ closeSheet\(\); turnTo\(p\.at\); \}\}/.test(panel) && /<ListMusic size=\{18\} aria-hidden \/>/.test(panel)
     && !/savePrefs|withBookmark|writePrefs/.test(panel.slice(panel.indexOf('<h3>Pieces</h3>'), panel.indexOf('<h3>Your bookmarks</h3>'))),
     'a book lists its pieces first, under Pieces, apart from the player\'s own bookmarks, with the piece the page is in marked; the button and panel are there on every page of a book, a TACET page too, and a piece writes nothing');
   check(/pieces\?: readonly BookPiece\[\];/.test(reader) && /marks, pieces = NO_PIECES, startPage = 1/.test(reader) && /const NO_PIECES: readonly BookPiece\[\] = \[\];/.test(reader)

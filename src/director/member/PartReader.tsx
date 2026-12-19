@@ -3219,7 +3219,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <h3>Pieces</h3>
                 <div className="dir-part-reader-list">
                   {pieces.map((p, i) => (
-                    <button key={p.at} type="button" aria-current={(fromPiece >= 0 && i >= fromPiece && i <= toPiece) || undefined} onClick={() => { closeSheet(); turnTo(p.at); }}>
+                    <button key={p.at} type="button" aria-current={(i >= fromPiece && i <= toPiece) || undefined} onClick={() => { closeSheet(); turnTo(p.at); }}>
                       <ListMusic size={18} aria-hidden /><span>{p.title}</span><small>p. {p.at}</small>
                     </button>
                   ))}
