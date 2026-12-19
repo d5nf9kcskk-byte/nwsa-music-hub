@@ -103,6 +103,9 @@ const SHORT_AREA = 400;
 /** The eraser's reach around the pointer, in screen pixels. */
 const ERASER_PX = 10;
 const UNDO_STEPS = 50;
+/** Colours chosen closer together than this in the device's colour picker are one choice: Safari (WebKit) fires the
+ *  picker's change on every colour passed in a drag, Chrome once when it closes. */
+const COLOR_MERGE_MS = 1500;
 const HALF_LINE = '#2563eb';
 
 type Size = { width: number; height: number };
@@ -503,6 +506,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [hasClip, setHasClip] = useState(() => clip !== null);
   /** The picked marks being dragged or scaled: left out of the kept ink while they are drawn in hand. */
   const liftedMany = useRef<ReadonlySet<string>>(new Set());
+  /** The held marks the custom colour last recoloured, and when: a Safari drag is one Undo step, not one a colour. */
+  const lastRecolour = useRef<{ key: string; t: number } | null>(null);
   /** A stamp being moved: left out of the kept ink until it is put down. */
   const lifted = useRef<string | null>(null);
   /** A stamp being dragged out of the tray. */
@@ -1064,6 +1069,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // A step back or forward may move, size or erase the chosen stamp: it is let go.
   const undoLast = () => { choose(null); stepBack(undo.current, redo.current); };
   const redoLast = () => { choose(null); stepBack(redo.current, undo.current); };
+  /** The last two Undo steps become one: the older step's way back (the values before both), the newer one's way forward. */
+  const mergeLastTwo = () => {
+    const cur = undo.current.pop(), prev = undo.current.pop();
+    if (!cur || !prev) { if (prev) undo.current.push(prev); if (cur) undo.current.push(cur); return; }
+    const same = (a: UndoStep[number], b: UndoStep[number]) => a.path === b.path && a.page === b.page && a.spill === b.spill;
+    undo.current.push([
+      ...prev.map(w => { const c = cur.find(x => same(x, w)); return c ? { ...w, patch: { ...c.patch, ...w.patch }, redo: { ...w.redo, ...c.redo } } : w; }),
+      ...cur.filter(x => !prev.some(w => same(x, w))),
+    ]);
+  };
   /** Erasing is a tombstone on each stroke; this is the Undo that lifts them. */
   const unerase = (ref: PageRef, list: { id: string; spill: Spill }[]): UndoStep => SPILLS
     .map(spill => ({ path: ref.path, page: ref.page, spill, patch: Object.fromEntries(list.filter(e => e.spill === spill).map(e => [e.id, { x: null }])) }))
@@ -2206,7 +2221,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                     {/* Kept on the native change: when the picker closes in Chrome, but on each colour chosen in Safari (WebKit),
                         so the panel stays open and the picker with it. */}
                     <input type="color" aria-label="Custom colour for the selected marks" defaultValue="#111111" ref={el => {
-                      if (el) el.onchange = () => { const c = el.value.toLowerCase(); if (isColor(c)) recolourPicked(selNow, c, c); };
+                      if (el) el.onchange = () => {
+                        const c = el.value.toLowerCase();
+                        if (!isColor(c)) return;
+                        const key = heldKeyOf(selNow), at = performance.now(), was = lastRecolour.current, n = undo.current.length;
+                        lastRecolour.current = { key, t: at };
+                        recolourPicked(selNow, c, c);
+                        // The same marks again within COLOR_MERGE_MS: one drag in Safari's picker, so one Undo step back to the colour before it.
+                        if (was?.key === key && at - was.t < COLOR_MERGE_MS && n > 0 && undo.current.length === n + 1) mergeLastTwo();
+                      };
                     }} />
                     <span>Custom</span>
                   </label>
