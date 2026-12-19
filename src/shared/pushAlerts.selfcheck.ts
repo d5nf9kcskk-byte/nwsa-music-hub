@@ -130,7 +130,9 @@ check(/allow read: if false;/.test(aisoSubs) && !/allow update:[^;]*pushMemberSu
   'AISO: a player reads no device and updates none (turning on again is a delete + create)');
 {
   const src = (f: string) => readFileSync(resolve(here, '..', f), 'utf8');
-  check(/\{!preview && view && personnelId && \(\s*<MemberAlerts\b/.test(src('director/member/MemberApp.tsx')),
+  // In the This phone group (#player-groups): the guard opens the group, and the page has one MemberAlerts, inside it.
+  const appSrc = src('director/member/MemberApp.tsx');
+  check(/\{!preview && view && personnelId && \(\s*(?:<div className="dir-member-group">(?:(?!\)\}\n)[\s\S]){0,600}?)?<MemberAlerts\b/.test(appSrc) && appSrc.split('<MemberAlerts').length === 2,
     'the player page offers alerts, never in Player view (staff must not sign their phone up as a player)');
   check(/if \(offMemberAlerts\) await Promise\.race\(\[offMemberAlerts\(\)[\s\S]{0,120}\]\);\s*const fs = db, a = auth;\s*const problems = await signOutSteps\(\{\s*signOut: \(\) => signOut\(a\),/.test(src('director/components/AuthGate.tsx')),
     'Sign out turns a player\'s alerts off before the session ends');

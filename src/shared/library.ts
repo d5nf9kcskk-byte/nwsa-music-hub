@@ -154,7 +154,8 @@ export function libraryOp(reader: unknown, op: unknown): 'ok' | 'off' | 'locked'
   if (reader !== 'read-only') return 'off';
   // audioDelete (#reader-longtail): taking one's audio off a piece is a delete too.
   // print (sectionPrint.ts): the office's batch of marked parts changes nothing, so it stays while people may still open parts.
-  return op === 'delete' || op === 'decline' || op === 'audioDelete' || op === 'print' ? 'ok' : 'locked';
+  // picture (#reader-pictures): taking a picture's download link off only shuts a door, so it stays too.
+  return op === 'delete' || op === 'decline' || op === 'audioDelete' || op === 'print' || op === 'picture' ? 'ok' : 'locked';
 }
 
 /** A picture's size drawn down so its long side is at most `edge`; never drawn up. */
