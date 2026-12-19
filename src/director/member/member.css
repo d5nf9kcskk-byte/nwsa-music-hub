@@ -262,6 +262,10 @@
 .dir-member-program-open:disabled { cursor: progress; }
 .dir-member-program-open:focus-visible { outline: 2px solid var(--dir-blue-text); outline-offset: 2px; }
 @media (hover: hover) { .dir-member-program-open:hover:not(:disabled) { text-decoration: underline; } }
+/* "No part for your chair" in Program: a chip that goes to Messages. */
+.dir-member-chip-link { display: inline-flex; align-items: center; gap: 2px; min-height: 28px; text-decoration: none; }
+.dir-member-chip-link:focus-visible { outline: 2px solid var(--dir-blue-text); outline-offset: 2px; }
+@media (hover: hover) { .dir-member-chip-link:hover { text-decoration: underline; } }
 /* A button straight in a row keeps its width (and wraps under the title)
    instead of squeezing its label onto three lines. */
 .dir-member-row > .dir-btn { flex: 0 0 auto; min-height: 44px; text-decoration: none; }

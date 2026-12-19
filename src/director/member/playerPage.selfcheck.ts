@@ -339,7 +339,11 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
     && /\{PIECE_WORDS\.notYours\} If you play it, ask the office in <a href="#m-office" onClick=\{e => jump\(e, 'm-office'\)\}>Messages<\/a>\./.test(app),
     'a piece with no part says why, and a wrong chair links to the office thread');
   check(/\{\(parts\.length > 0 \|\| scores\.length > 0\) && <ul className="dir-line-list">/.test(app), 'the parts list shows only when there are parts (or a score to study)');
-  check(/<span style=\{quietChip\}>\{PROGRAM_CHIP\[pieceState\(p, playing\(partsOn\(p, \[concert\]\)\)\.length\)\]\}<\/span>/.test(app), 'the Program card gives the same three answers, per concert');
+  check(/const state = pieceState\(p, playing\(partsOn\(p, \[concert\]\)\)\.length\);/.test(app) && /\) : <span style=\{quietChip\}>\{PROGRAM_CHIP\[state\]\}<\/span>\}/.test(app),
+    'the Program card gives the same three answers, per concert');
+  check(/\{state === 'notYours' \? \(\s*<a href="#m-office" className="dir-member-chip-link" style=\{\{ \.\.\.quietChip, color: 'var\(--dir-blue-text\)' \}\} aria-label=\{`\$\{PROGRAM_CHIP\.notYours\}: ask the office in Messages`\}\s*onClick=\{e => jump\(e, 'm-office'\)\}>\{PROGRAM_CHIP\.notYours\}<ChevronRight size=\{14\} aria-hidden \/><\/a>/.test(app)
+    && /\.dir-member-chip-link \{ display: inline-flex; align-items: center; gap: 2px; min-height: 28px;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
+    'in Program, "No part for your chair" is a link (28px tall) to the office thread, as My parts\' line is; the other two chips stay words');
   // The staff player card lists the rest of the concert's program the same way.
   const card = readFileSync(new URL('../personnel/PlayerCard.tsx', import.meta.url), 'utf8');
   const mgr = readFileSync(new URL('../personnel/PersonnelManager.tsx', import.meta.url), 'utf8');

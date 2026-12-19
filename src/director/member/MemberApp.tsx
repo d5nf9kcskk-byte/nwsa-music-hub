@@ -1511,6 +1511,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     {leadOn(concert.id) && <div className="dir-member-row-title">You are principal, {leadOn(concert.id)}</div>}
                     {list.map(p => {
                       const from = book ? bookStart(book.parts, p.id) : undefined;
+                      const state = pieceState(p, playing(partsOn(p, [concert])).length);
                       return (
                       <div key={p.id} className="dir-member-row">
                         <div>
@@ -1523,7 +1524,11 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                           {p.composer && <div style={muted}>{p.composer}</div>}
                           {!preview && <ShareButton url={shareUrl(`/piece/${p.id}`)} title={p.title} />}
                         </div>
-                        <span style={quietChip}>{PROGRAM_CHIP[pieceState(p, playing(partsOn(p, [concert])).length)]}</span>
+                        {/* No part for their chair: the chip goes to the office thread, as My parts' line does. */}
+                        {state === 'notYours' ? (
+                          <a href="#m-office" className="dir-member-chip-link" style={{ ...quietChip, color: 'var(--dir-blue-text)' }} aria-label={`${PROGRAM_CHIP.notYours}: ask the office in Messages`}
+                            onClick={e => jump(e, 'm-office')}>{PROGRAM_CHIP.notYours}<ChevronRight size={14} aria-hidden /></a>
+                        ) : <span style={quietChip}>{PROGRAM_CHIP[state]}</span>}
                       </div>
                       );
                     })}
