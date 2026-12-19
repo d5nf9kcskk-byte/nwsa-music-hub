@@ -1708,7 +1708,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   change them without the same pin. SELECT (#reader-select) takes marks by
   a lasso or a tap and changes only the fields it changes (`pts`, `w`,
   `color`, `a`), one Undo per action; Delete is a tombstone; what is copied
-  is in memory only (`clip`), never on the device. Strokes are
+  is in memory only (`clip`), never on the device. SHAPES (#reader-shapes)
+  are pen strokes with `k: 1` (straight joins) and, when filled, `f: 1`; a
+  pen or highlighter line held still `HOLD_MS` snaps straight. A new stroke
+  field goes in `isStroke`, `ownStrokes` in `memberLibrary.ts` and
+  `sameStroke` in `layers.ts` together, or a copy or a send drops it. Strokes are
   vectors in PDF points of the page as shown at scale 1, top-left origin,
   0.1pt, thinned: `member/markings.ts` (pure, imports only `stamps.ts`, and RUNS
   NOTHING at import, because the shared `RepertoireManager.tsx` imports it

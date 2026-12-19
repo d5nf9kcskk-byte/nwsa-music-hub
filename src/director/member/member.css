@@ -732,7 +732,7 @@
 /* A narrow phone (375 to 400 wide): all eight tools still fit on one row, each still 44 tall. */
 @media (max-width: 400px) {
   .dir-part-reader-tools { gap: 0; }
-  .dir-part-reader-tools > button:has(> small) { min-width: 40px; }
+  .dir-part-reader-tools > button:has(> small) { min-width: 36px; }
   .dir-part-reader-tools > button > small { padding: 0 1px; }
 }
 /* The smallest phones (320 wide): the Select bar's seven actions still fit on one line. */

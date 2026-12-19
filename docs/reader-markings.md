@@ -213,8 +213,75 @@ Duplicate place new marks with room (`placeStroke`), with one Undo. The
 handle follows the stamp handle's rules: a palm where a Pencil is used is the
 page's, never a scale; the scale kept is the one the drag reached; marks held
 follow their page through a half turn, trimmed margins or score view, or are
-let go. On a phone the tool strip is one row; at 375 wide all eight tools
+let go. On a phone the tool strip is one row; at 375 wide all nine tools
 fit, and it scrolls sideways where they would not.
+
+## Shapes and straight lines (#reader-shapes, 18 Dec 2026, the same request)
+
+**Straight lines.** A pen or highlighter line held still for a moment
+(`HOLD_MS`, 600 ms, and at least three fingertips from where it began)
+snaps straight, from where it began to where it stopped, and from then on
+follows the pointer as a straight line until it is lifted. A line that never
+stops is kept as drawn. The kept mark is an ordinary stroke of two points.
+
+**Shapes** is a tool of its own, after Text: line, arrow, crescendo,
+diminuendo, slur, box, circle, filled box and filled circle (`SHAPES` in
+`markings.ts`). Pick one in its tray (the last one picked is remembered on
+the device), then drag it out on the page: it follows the pointer and is kept
+on the lift. A shape takes the pen's colour, width and opacity (Color), and on
+a shared layer's draft the layer's colour. A slur bulges to the left of the
+way it was dragged, so dragged left to right it arches over the notes.
+
+A shape is a pen stroke with two optional fields: `k: 1` joins its points
+with straight lines (a line, an arrow, a hairpin, a box, a circle drawn as 48
+sides), and `f: 1` fills it (the filled box and circle). A slur is a plain
+stroke of 25 points, so older builds draw it as it is. An older build draws a
+`k` shape through the same points with softer corners, and a filled one as
+its outline. The eraser takes a filled shape
+anywhere inside it. Select moves, sizes, recolours, copies and deletes shapes
+like any other mark. `makeShape` and `shapePts` are pure and tested in
+`markings.selfcheck.ts`; the batch print draws them through the same
+`drawStroke` (`section-print.emulator-check.mjs` prints every shape).
+
+## Clear, tool keys and the Undo tap (#reader-trash, 18 Dec 2026, the same request)
+
+- **Clear page** and **Clear part** are in File while a part is open to mark
+  on. They erase every mark the pen writes on (one's own marks, or a shared
+  layer's draft when the pen is on one) on this page, or on every page of the
+  part on the page (in a book, that part's pages only). The reader asks first
+  with the count; the marks become tombstones, as the eraser's do, and ONE
+  Undo brings them all back (`clearMarks`). On a layer's draft that Undo
+  lasts while the pen stays on the layer (the Undo list starts afresh when
+  it leaves), and the question says so. Marks made on an older copy stay
+  marked so. A part twice in one book is cleared once.
+- **One key a tool**, while marking: P pen, H highlighter, E eraser, S stamps,
+  T text, L shapes, W white-out, V select (`KEY_TOOL`). Never with Cmd, Ctrl
+  or Alt, never while typing in a box, never in concert mode (whose keys only
+  turn). A letter of another script (Cyrillic, Greek) goes by the key's
+  place (`KeyP` and so on); punctuation and Latin letters with marks never
+  pick a tool, so Dvorak, Colemak and BÉPO keep their keys.
+- **Two fingers tapped twice** while marking is Undo: in each tap both fingers
+  land within `TAP_MS` of each other and lift soon after, still, no zoom, and
+  no Pencil just before (`PALM_MS`, a palm); judged when the last finger
+  lifts; the two taps within `TWO_TAP_MS` (400 ms). A resting thumb is no
+  tap. A finger's erase a second finger joins within `TAP_MS` was the first
+  finger of such a tap: what it took is put back and nothing is kept for Undo.
+
+## Saved pens and recent colours (#reader-pens, 18 Dec 2026, the same request)
+
+- **Saved pens**: at the top of Color with the pen or highlighter in hand.
+  Save pen keeps the one in hand (its colour, thickness and opacity); a tap
+  on a saved pen takes it up (the tool and all three); Remove, then a tap,
+  takes one off. Up to 24, on the device (`hub.partReader.pens`), never in
+  the Hub.
+- **Recent colours**: the last 6 custom colours picked, after Custom, on the
+  device (`hub.partReader.recentColors`). Safari tells the page of every
+  colour chosen during a drag, so colours chosen less than `COLOR_MERGE_MS`
+  (1.5 s) apart are one choice, the newest kept. A palette colour never
+  joins them (it has its own swatch).
+- With Shapes in hand, a saved pen styles the shapes' pen and Shapes stays
+  in hand; saved highlighters are not offered there.
+- A pen line can now be 8 points thick (it was 6), as in Newzik.
 
 ## Where marks live
 

@@ -78,6 +78,11 @@ export interface Stroke {
   s?: string;
   /** How see-through it is, 0.1 to 1 (#reader-opacity). Absent: the tool's own (ALPHA). */
   a?: number;
+  /** A pen line whose points are joined straight, corners kept (#reader-shapes): a shape, or a line held still to
+   *  straighten. Absent: drawn smooth. A build before shapes draws it smooth, which only rounds its corners. */
+  k?: 1;
+  /** A closed shape filled in its colour (#reader-shapes). A build before shapes draws only its outline. */
+  f?: 1;
   /** Made at, ms. Strokes draw in this order. */
   t: number;
   /** Erased at, ms: the tombstone. Absent on a live stroke. */
@@ -91,7 +96,7 @@ export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18, tx: 12, w
  * size slider, in PDF points. Kept on the stroke as `w`, so every reader, the marked copy and the
  * batch print draw it from the stroke alone. Never past what `isStroke` reads (40).
  */
-export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 6], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30] };
+export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 8], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30] };
 /** A width as stored: inside its tool's range, in tenths of a point. */
 export const clampWidth = (tool: Tool, w: number): number =>
   Math.min(WIDTH_RANGE[tool][1], Math.max(WIDTH_RANGE[tool][0], Math.round((Number.isFinite(w) ? w : WIDTH[tool]) * 10) / 10));
@@ -246,6 +251,7 @@ export function isStroke(v: unknown): v is Stroke {
     && (s.tool !== 'st' || (s.pts.length === 6 && !!stampOf(s.g)))
     && (s.tool !== 'tx' || (s.pts.length === 6 && typeof s.s === 'string' && s.s.length > 0 && s.s.length <= MAX_TEXT))
     && typeof s.t === 'number'
+    && (s.k === undefined || s.k === 1) && (s.f === undefined || s.f === 1)
     && (s.x === undefined || typeof s.x === 'number');
 }
 
@@ -282,9 +288,61 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
   if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
   const reach = r + s.w / 2;
+  if (s.f && inPoly(x, y, xy)) return true;
   if (xy.length === 2) return Math.hypot(x - xy[0], y - xy[1]) <= reach;
   for (let i = 2; i < xy.length; i += 2) if (segDist(x, y, xy[i - 2], xy[i - 1], xy[i], xy[i + 1]) <= reach) return true;
   return false;
+}
+
+// ── Shapes (#reader-shapes): drawn from where the pointer went down to where it is ──
+export type ShapeKind = 'line' | 'arrow' | 'cresc' | 'dim' | 'slur' | 'rect' | 'oval' | 'rectf' | 'ovalf';
+/** The shapes, in the order the tray shows them, with their words. */
+export const SHAPES: readonly { id: ShapeKind; word: string }[] = [
+  { id: 'line', word: 'Line' }, { id: 'arrow', word: 'Arrow' }, { id: 'cresc', word: 'Crescendo' }, { id: 'dim', word: 'Diminuendo' },
+  { id: 'slur', word: 'Slur' }, { id: 'rect', word: 'Box' }, { id: 'oval', word: 'Circle' }, { id: 'rectf', word: 'Filled box' },
+  { id: 'ovalf', word: 'Filled circle' },
+];
+export const isShape = (v: unknown): v is ShapeKind => SHAPES.some(d => d.id === v);
+/**
+ * The points of a shape dragged from (x0, y0) to (x1, y1), in PDF points; `w` is the pen's width (an arrow's head grows
+ * with it). Empty when the drag is too short to be a shape. A hairpin opens to a sixth of its length (3 to 9 points
+ * each side); a slur bows to the left of the way it was drawn (up, drawn left to right), a sixth of its length (2 to 18).
+ */
+export function shapePts(kind: ShapeKind, x0: number, y0: number, x1: number, y1: number, w: number): number[] {
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+  if (len < 2) return [];
+  const ux = dx / len, uy = dy / len, nx = uy, ny = -ux; // along, and to the left (up for a drag to the right)
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const out = (pts: number[]) => pts.map(r1);
+  if (kind === 'line') return out([x0, y0, x1, y1]);
+  if (kind === 'arrow') {
+    const h = Math.min(Math.max(6, w * 4), len * 0.45), c = Math.cos(0.45), s = Math.sin(0.45);
+    const bx = -ux * h, by = -uy * h;
+    return out([x0, y0, x1, y1, x1 + bx * c - by * s, y1 + bx * s + by * c, x1, y1, x1 + bx * c + by * s, y1 - bx * s + by * c]);
+  }
+  if (kind === 'cresc' || kind === 'dim') {
+    const o = Math.min(Math.max(len / 6, 3), 9);
+    const [ax, ay, ex, ey] = kind === 'cresc' ? [x0, y0, x1, y1] : [x1, y1, x0, y0];
+    return out([ex + nx * o, ey + ny * o, ax, ay, ex - nx * o, ey - ny * o]);
+  }
+  if (kind === 'slur') {
+    const b = Math.min(Math.max(len / 6, 2), 18), cx = (x0 + x1) / 2 + nx * b * 2, cy = (y0 + y1) / 2 + ny * b * 2, pts: number[] = [];
+    for (let i = 0; i <= 24; i++) { const t = i / 24, m = 1 - t; pts.push(m * m * x0 + 2 * m * t * cx + t * t * x1, m * m * y0 + 2 * m * t * cy + t * t * y1); }
+    return out(pts);
+  }
+  const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1);
+  if (kind === 'rect' || kind === 'rectf') return out([lx, ly, hx, ly, hx, hy, lx, hy, lx, ly]);
+  const cx = (lx + hx) / 2, cy = (ly + hy) / 2, rx = Math.max((hx - lx) / 2, 1), ry = Math.max((hy - ly) / 2, 1), pts: number[] = [];
+  for (let i = 0; i <= 48; i++) { const a = (i / 48) * Math.PI * 2; pts.push(cx + rx * Math.cos(a), cy + ry * Math.sin(a)); }
+  return out(pts);
+}
+/** A shape, ready to store: a pen line, its points joined straight (`k`) but a slur's, filled (`f`) for the filled
+ *  ones. Null when the drag was too short. */
+export function makeShape(kind: ShapeKind, color: Color, x0: number, y0: number, x1: number, y1: number, t: number, w?: number, a?: number): Stroke | null {
+  const width = clampWidth('pen', w ?? WIDTH.pen), pts = shapePts(kind, x0, y0, x1, y1, width);
+  if (!pts.length) return null;
+  return withAlpha({ tool: 'pen', color: keptColor('pen', color), w: width, pts: encodePts(pts), t,
+    ...(kind === 'slur' ? {} : { k: 1 as const }), ...(kind === 'rectf' || kind === 'ovalf' ? { f: 1 as const } : {}) }, a);
 }
 
 // ── Picking marks: the Select tool (#reader-select) ──
@@ -589,7 +647,7 @@ export function shownBox(crop: PdfBox, media: PdfBox): PdfBox | null {
 interface PdfBox { x: number; y: number; width: number; height: number }
 
 /** What drawing a mark needs: a kept stroke, or the one being drawn. */
-export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, 'g' | 's' | 'a'>>;
+export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, 'g' | 's' | 'a' | 'k' | 'f'>>;
 /** Draw one stroke, one stamp (`g`) or one line of text (`s`), at the points `xy`. The context is already scaled so one unit is one PDF point.
  *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out is always paper white. */
 export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: string): void {
@@ -619,6 +677,15 @@ export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: strin
     return;
   }
   ctx.moveTo(xy[0], xy[1]);
+  // A shape: straight from point to point, its corners kept; filled, then outlined so its edge is as wide as the pen.
+  if (m.k || m.f) {
+    for (let i = 2; i + 1 < xy.length; i += 2) ctx.lineTo(xy[i], xy[i + 1]);
+    // A filled shape is filled only: an outline over a see-through fill would draw a darker rim, and the same shape must
+    // not grow by half a line when its opacity reaches 100%.
+    if (m.f) { ctx.closePath(); ctx.fill(); return; }
+    ctx.stroke();
+    return;
+  }
   // Through the middle of each pair, so corners between samples are round.
   for (let i = 2; i < xy.length - 2; i += 2) {
     const mx = (xy[i] + xy[i + 2]) / 2, my = (xy[i + 1] + xy[i + 3]) / 2;

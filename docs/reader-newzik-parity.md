@@ -39,16 +39,16 @@ Status words:
 | Toolbar closes by itself after 3, 6 or 10 seconds | Missing | No timer in the reader, on purpose: the strip stays until Done (`docs/reader-markings.md`). | https://support.newzik.com/en/support/solutions/articles/77000153287-annotation-bar-timeout |
 | Turn pages while marking (toolbar arrows, finger taps beside a stylus, pedal) | Have | Page arrows in the strip, pedal keys, and a clean finger tap turns once a stylus has been seen (`handTurns` in `markings.ts`). | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
 | Annotation settings (stylus marks directly on or off, finger turns while marking on or off, show Insert picture) | Missing | The pointer rules are fixed (`pointerRole`, #pen-finger; Grant ruled out a switch on 2026-12-18). Insert picture does not exist. | https://support.newzik.com/en/support/solutions/articles/77000152050-turning-pages-in-annotation-mode |
-| Unlimited saved pens, each with colour, opacity and size; duplicate, delete | Partial | One pen and one highlighter (plus text, stamps, white-out); each tool's colour, size and opacity is remembered on the device (`hub.partReader.style`, PR #403). Missing: several pens kept as presets. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Unlimited saved pens, each with colour, opacity and size; duplicate, delete | Have | Color, Saved pens (#reader-pens): Save pen keeps the pen or highlighter in hand (colour, thickness, opacity), up to 24 on the device; a tap takes one up; Remove, then a tap, takes one off. Each tool's own colour, size and opacity is remembered too (`hub.partReader.style`). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Highlighter | Have | Highlight tool, with its own shade of each colour (`PALETTE` in `markings.ts`). | https://newzik.com/en/app |
 | Colour choice | Have | Eleven colours plus a custom colour picker in the Color panel (PR #403). | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
-| 12 colours, 6 favourite colours, width 0.5 to 8 pt, opacity 10 to 100%, zoom to 300% (marketing only) | Partial | 11 colours plus any custom colour; pen 0.4 to 6 pt, highlighter 3 to 30 pt (`WIDTH_RANGE`); opacity 10 to 100% (`MIN_ALPHA`); zoom to 3x (`MAX_ZOOM`). Missing: a palette of favourite colours, and a pen wider than 6 pt. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
+| 12 colours, 6 favourite colours, width 0.5 to 8 pt, opacity 10 to 100%, zoom to 300% (marketing only) | Have | 11 colours plus any custom colour, and the last 6 custom colours picked (Recent, #reader-pens); pen 0.4 to 8 pt, highlighter 3 to 30 pt (`WIDTH_RANGE`); opacity 10 to 100% (`MIN_ALPHA`); zoom to 3x (`MAX_ZOOM`). | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Width and opacity per pen | Have | Thickness and Opacity sliders in the Color panel (PR #403). | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
 | White pencil to cover printed text | Have | White-out tool (`wo`), drawn on its own canvas under every other mark. | https://en.blog.newzik.com/blog/annotations-newzikweb |
-| Straight lines: hold still to snap a stroke straight (also hairpins, squares, triangles) | Missing | Strokes are kept as drawn. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Handles to drag and resize a straightened line | Missing | No handles on any mark. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Shapes: slur, hairpin, staff, line, tuplet, arrow, rectangle, ellipse | Missing | No shape tool (the tools are pen, highlighter, stamps, text, white-out). | https://support.newzik.com/en/support/solutions/articles/77000592596-newzik-ios-7-11-0-release-notes |
-| Change a shape's colour, size and opacity afterwards | Missing | No shapes, and no restyling of any placed mark. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Straight lines: hold still to snap a stroke straight (also hairpins, squares, triangles) | Partial | A pen or highlighter line held still for a moment snaps straight, from where it began to where it stopped, and follows the pointer as a straight line until it is lifted (#reader-shapes). Hairpins, boxes and circles come from Shapes. Missing: snapping a drawn hairpin, square or triangle. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Handles to drag and resize a straightened line | Partial | Select moves a line or shape and sizes it from its box's handle. Missing: a handle on each end of a line. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Shapes: slur, hairpin, staff, line, tuplet, arrow, rectangle, ellipse | Partial | Shapes (#reader-shapes): line, arrow, crescendo and diminuendo hairpins, slur, box, circle, filled box, filled circle, dragged out on the page in the pen's colour, width and opacity. Missing: a staff and a tuplet bracket. | https://support.newzik.com/en/support/solutions/articles/77000592596-newzik-ios-7-11-0-release-notes |
+| Change a shape's colour, size and opacity afterwards | Have | A shape is an ordinary mark: Select changes its colour, size and opacity, moves, copies or deletes it. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Text box with size and colour | Have | Text tool (`tx`): one line of up to 80 characters, size and colour from the Color panel. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Move, resize, edit or delete a text box | Partial | Select on the tool strip (#reader-select): draw round marks or tap one, then drag them to move, drag the handle to size, or Delete; the eraser and Undo too. Missing: changing the words after placing. | https://support.newzik.com/en/support/solutions/articles/77000594752-newzik-ios-7-11-1-release-notes |
 | Copy and cut text marks | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then Copy or Cut, and Paste on any page or part (in memory, never stored on the device). | https://support.newzik.com/en/support/solutions/articles/77000580016-newzik-ios-7-7-1-release-notes |
@@ -57,15 +57,15 @@ Status words:
 | Selection tool (lasso or rectangle): move, enlarge, copy, paste, cut, delete, recolour | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then move, size by the handle, Copy, Cut, Paste, Duplicate, Delete, a colour or an opacity, each with one Undo. A lasso, not a rectangle (a lasso drawn square is one). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Page snippet: copy part of the printed page and paste it | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000578346-newzik-ios-7-7-0-release-notes |
 | Insert a picture from the camera or photos | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000596011-newzik-ios-7-12-1-release-notes |
-| Trash: every mark on this page or on all pages | Partial | "Clear this page" shows only for marks made on an older copy of a replaced part. Missing: clearing a page or a whole part at any time. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Trash: every mark on this page or on all pages | Have | File, Clear page and Clear part (#reader-trash): every mark the pen writes on (one's own, or a shared layer's draft), on this page or every page of the part, asked first with the count, and back with one Undo. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Undo and redo | Have | Undo in the header and Redo beside it while marking, 50 steps (`UNDO_STEPS`), Ctrl or Cmd+Z (Shift to redo). Not limited to one marking session. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Unlimited undo and a two-finger double tap for Undo (marketing only) | Partial | 50 steps. Missing: a touch gesture for Undo. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
+| Unlimited undo and a two-finger double tap for Undo (marketing only) | Partial | While marking, two fingers tapped twice is Undo (#reader-trash). Missing: more than 50 steps. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Apple Pencil with palm rejection | Partial | A stylus always writes and the hand moves the page (`pointerRole`, `handTurns`). A web page gets no system palm rejection; timing rules (`PALM_MS`, `TAP_MS`) stand in and are still to be tested on an iPad. | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Finger stops drawing once the Pencil is used | Have | Same rule, for as long as the part is open; never stored on the device (`pointerRole`). | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Pencil double tap or squeeze to switch tools | Not applicable | Safari gives a web page no event for a Pencil double tap, squeeze or barrel roll. | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Finger scrolls, Pencil draws (marketing only) | Have | Once a stylus is seen, one finger drags, swipes or taps to turn and two fingers pinch. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Smart Annotations: dynamics, articulations and accidentals highlighted automatically | Missing | Needs music recognition (LiveScore), which the Hub does not have. | https://support.newzik.com/en/support/solutions/articles/77000595613-automatically-highlight-score-elements-with-smart-annotations |
-| One-key tool shortcuts on Web (A, S, T, P, L) | Partial | Ctrl or Cmd+Z, Ctrl or Cmd+P, arrows, Page Up and Down, Space, Home and End. Missing: one-key shortcuts for the tools. | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
+| One-key tool shortcuts on Web (A, S, T, P, L) | Have | While marking: P pen, H highlighter, E eraser, S stamps, T text, L shapes, W white-out, V select (#reader-trash); never with a modifier or while typing. Also Ctrl or Cmd+Z, Ctrl or Cmd+P, arrows, Page Up and Down, Space, Home and End. | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
 | Mark on a touchscreen laptop in a browser | Have | The reader takes pen, touch and mouse in any browser (pointer events). | https://en.blog.newzik.com/blog/annotations-newzikweb |
 
 Not rows, because Newzik's pages do not mention them: pressure-sensitive ink
@@ -84,7 +84,7 @@ Newzik's symbols panel is in the Stamps table.
 | Slash notehead symbols | Have | A slash stamp (Repeats page). | https://support.newzik.com/en/support/solutions/articles/77000573482-newzik-ios-7-6-3-release-notes |
 | Accidentals (the panel's flat and sharp icon; not confirmed as a category) | Have | Flat, natural, sharp, double sharp, double flat (Accidentals page). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Fingerings, bowings and dynamics (marketing only) | Have | Fingerings 0 to 4, down-bow and up-bow, six dynamics. | https://newzik.com/en/resources-sheet-music-app/ensemble-sheet-music-sharing |
-| A drawn slur, hairpin or accent made clean (marketing only) | Missing | Marks stay as drawn. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
+| A drawn slur, hairpin or accent made clean (marketing only) | Partial | Shapes and stamps put down clean slurs, hairpins and accents, and a held line snaps straight. Missing: recognising a hand-drawn slur, hairpin or accent. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Size chosen before placing | Have | Each stamp keeps its own size for new ones: the tray's "New mezzo forte" slider, or Size in the Color panel (`hub.partReader.stampSize`). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Colour chosen before placing | Have | The Color panel's colours and custom colour (PR #403). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Recolour a stamp after placing | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then a colour from the Color panel, or any colour from the device's picker. | https://support.newzik.com/en/support/solutions/articles/77000581332-newzik-ios-7-8-0-release-notes |
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 70, Partial 47, Missing 82, Not applicable 9 (208 rows). Updated with the Select tool (#reader-select).
+Have 75, Partial 47, Missing 77, Not applicable 9 (208 rows). Updated with saved pens and recent colours (#reader-pens).
 
 ## Marking gaps
 
@@ -358,24 +358,19 @@ Every Partial or Missing row in tables 1 to 4.
 - Toolbar can be dragged up or down (Missing)
 - Toolbar closes by itself after 3, 6 or 10 seconds (Missing)
 - Annotation settings (Missing)
-- Unlimited saved pens (Partial)
-- 12 colours, 6 favourite colours, width 0.5 to 8 pt (Partial)
-- Straight lines: hold still to snap a stroke straight (Missing)
-- Handles to drag and resize a straightened line (Missing)
-- Shapes (Missing)
-- Change a shape's colour, size and opacity afterwards (Missing)
+- Straight lines: hold still to snap a stroke straight (Partial)
+- Handles to drag and resize a straightened line (Partial)
+- Shapes (Partial)
 - Move, resize, edit or delete a text box (Partial)
 - Precise or area eraser (Missing)
 - Page snippet (Missing)
 - Insert a picture (Missing)
-- Trash: every mark on this page or on all pages (Partial)
 - Unlimited undo and a two-finger double tap for Undo (Partial)
 - Apple Pencil with palm rejection (Partial)
 - Smart Annotations (Missing)
-- One-key tool shortcuts on Web (Partial)
 - Magnifying glass while placing a stamp (Missing)
 - Percussion and guitar symbols (Partial)
-- A drawn slur, hairpin or accent made clean (Missing)
+- A drawn slur, hairpin or accent made clean (Partial)
 - Several layers per part (Partial)
 - Rename, delete or duplicate a layer (Missing)
 - Copy layers into another piece (Missing)
