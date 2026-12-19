@@ -402,8 +402,23 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     const sl = snapDrawn(path(t => [t * 100, -Math.sin(t * Math.PI) * 18], 60, 0.5), 6);
     check(!!sl && sl.kind === 'shape' && !sl.k && sl.pts.length === 50, 'a drawn arc becomes a clean slur (smooth, not cornered)');
     check(kind(poly([[0, 0], [0, 60], [60, 60]], 0.5)) === 'line' && kind(path(t => [t * 100, t * 10], 60, 1.2)) === 'line' && kind(poly([[0, 0], [2, 1]])) === 'none'
-      && kind(poly([[30, 0], [60, 30], [30, 60], [0, 30], [30, 1]], 0.8)) === 'none',
-      'an L or a wobbly line straightens as before; too small, or a closed line that is no box, circle or triangle, stays as drawn');
+      && kind(poly([[0, 0], [40, 0], [40, 40], [80, 40], [80, 80], [0, 80], [0, 2]], 0.5)) === 'none',
+      'an L or a wobbly line straightens as before; too small, or a closed line that is no box, circle or triangle (an L-shaped loop), stays as drawn');
+    // Review cases: a box drawn a little tilted, a circle on a slant, a thin hairpin, a lopsided V, a circle gone round
+    // too far or not quite far enough.
+    const rot = (pts: number[][], deg: number) => { const a = (deg * Math.PI) / 180; return pts.map(([x, y]) => [50 + (x - 50) * Math.cos(a) - (y - 30) * Math.sin(a), 30 + (x - 50) * Math.sin(a) + (y - 30) * Math.cos(a)]); };
+    const upright = (xy: number[]) => { const r = snapDrawn(xy, 6); return !!r && r.kind === 'shape' && r.pts.length === 10 && r.pts[1] === r.pts[3] && r.pts[0] === r.pts[6]; };
+    check(upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 4), 0.8)) && upright(poly(rot([[0, 0], [120, 0], [120, 40], [0, 40], [0, 1]], 2), 1.5))
+      && kind(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 20), 0.8)) === '5k' && !upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 20), 0.8))
+      && kind(poly([[30, 0], [60, 30], [30, 60], [0, 30], [30, 1]], 0.8)) === '5k',
+      'a box drawn a little tilted is made upright; one drawn on a slant, or a diamond, is made clean at its slant');
+    const ell = (a: number, b: number, deg: number, turns: number) => { const r = (deg * Math.PI) / 180; return path(t => { const u = a * Math.cos(t * turns * 2 * Math.PI), v = b * Math.sin(t * turns * 2 * Math.PI); return [50 + u * Math.cos(r) - v * Math.sin(r), 50 + u * Math.sin(r) + v * Math.cos(r)]; }, 80, 0.8); };
+    const tilt = snapDrawn(ell(20, 7.5, 30, 0.98), 6), far = tilt && tilt.kind === 'shape' ? Math.max(...tilt.pts.map((v, i) => (i % 2 ? 0 : Math.hypot(v - 50, tilt.pts[i + 1] - 50)))) : 0;
+    check(kind(ell(20, 7.5, 30, 0.98)) === '49k' && kind(ell(30, 12.5, 35, 0.98)) === '49k' && Math.abs(far - 20) < 1 && kind(ell(30, 30, 0, 0.9)) === '49k' && kind(ell(30, 30, 0, 1.1)) === '49k',
+      'a circle round notes on a slant becomes a clean ellipse at its slant (never a triangle), and one drawn a little short or a little past round is still a circle');
+    check(kind(poly([[80, 0], [0, 8], [80, 16]], 0.4)) === '3k' && kind(poly([[200, 0], [0, 7], [200, 14]], 0.4)) === '3k' && kind(poly([[60, 0], [0, 5], [60, 10]], 0.4)) === '3k'
+      && kind(poly([[0, 0], [50, 100], [60, 80]], 0.3)) === 'line' && kind(poly([[0, 0], [100, 0], [50, 0.5]], 0.2)) === 'line',
+      'a thin hairpin snaps; a V with one long arm, or a line drawn back on itself, is never made even (it straightens)');
   }
   {
     const ln = makeShape('line', 'k', 100, 200, 160, 200, 1)!;

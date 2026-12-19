@@ -313,15 +313,23 @@ takes words away.
 ## Hold still to snap a drawn shape (#reader-snap, 19 Dec 2026, the same request)
 
 - A pen or highlighter line held still for `HOLD_MS` is made clean
-  (`snapDrawn` in markings.ts, pure): closed (it ends near where it
-  began), a box, a circle or a triangle, told apart by how much of their
-  box they fill (a box nearly all, a circle about 79%, a triangle about
-  half); open with one corner sharper than 75 degrees, a hairpin or an
-  accent, made even (equal arms, opening even about the middle); open and
-  bowed one way with no sharp corner, a slur, made even. Anything else
-  straightens as before and follows the pointer until it lifts. A shape
-  stays put until the pointer lifts; a closed line that is none of those
-  (a diamond) stays as drawn.
+  (`snapDrawn` in markings.ts, pure). Closed (the nearest point to the
+  start in the second half is within a quarter of its size, so a circle
+  gone round a little short or a little past counts; the loop is cut
+  there): four corners that hold the loop's area are a box, upright when
+  its sides are within 8 degrees of upright, else clean at its slant;
+  three a triangle; a loop that keeps near the ellipse of its own area,
+  centre and spread (second moments) is a circle or an ellipse at its own
+  slant, upright within 8 degrees. A thin hairpin also ends near its start
+  but thins to three points, so it is read as open. Open: one corner
+  sharper than 75 degrees with arms of like length (the shorter at least
+  0.6 of the longer, the angle over 3 degrees) is a hairpin or an accent,
+  made even; bowed one way with no sharp corner, a slur, made even.
+  Anything else straightens as before (only when it reaches
+  `3 * MOVED_PX` from the start) and follows the pointer until it lifts.
+  A shape stays put until the pointer lifts; a closed line that is none
+  of those stays as drawn. Known: a line with one gentle bend (120 to 140
+  degrees) reads as a slur.
 - Kept as a pen or highlighter line like any other, its corners joined
   straight (`k`) but a slur's. No new stroke field.
 

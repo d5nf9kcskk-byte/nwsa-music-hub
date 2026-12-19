@@ -2120,6 +2120,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       const got = snapDrawn(ink.xy, (3 * MOVED_PX) / ink.pxPerPt);
       if (!got) return;
       if (got.kind === 'shape') { ink.snap = got; ink.xy = got.pts.slice(); }
+      else if (Math.hypot(at.x - ink.xy[0], at.y - ink.xy[1]) * ink.pxPerPt < 3 * MOVED_PX) return;
       else { ink.straight = true; ink.xy = [ink.xy[0], ink.xy[1], at.x, at.y]; }
       paintLive(ink);
     }, HOLD_MS);

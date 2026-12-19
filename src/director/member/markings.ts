@@ -399,10 +399,13 @@ export function shapePts(kind: ShapeKind, x0: number, y0: number, x1: number, y1
  *  clean shape with its points, joined straight (`k`) but a slur's. */
 export type Snapped = { kind: 'line' } | { kind: 'shape'; pts: number[]; k?: 1 };
 /**
- * A pen or highlighter line held still is made clean (#reader-snap, Newzik's hold to snap): closed, a box, a circle or a
- * triangle, told apart by how much of their box they fill; open, a corner sharper than 75 degrees is a hairpin or an
- * accent, made even; open and bowed one way with no sharp corner, a slur, made even; anything else, a straight line.
- * Null: smaller than `min` (PDF points across), or a closed line that is none of those (a diamond): it stays as drawn.
+ * A pen or highlighter line held still is made clean (#reader-snap, Newzik's hold to snap). Closed (it comes back near
+ * where it began, overshoot or not): four corners that hold the loop's area are a box (upright when its sides are
+ * within 8 degrees of upright), three a triangle; a loop that keeps close to the ellipse of its own area and spread is
+ * a circle or an ellipse, at its own slant (upright within 8 degrees). Open: one corner sharper than 75 degrees with
+ * arms of like length is a hairpin or an accent, made even; bowed one way with no sharp corner, a slur, made even;
+ * anything else, a straight line. Null: smaller than `min` (PDF points across), or a closed line that is none of those:
+ * it stays as drawn.
  */
 export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
   const n = xy.length >> 1;
@@ -411,48 +414,86 @@ export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
   for (let i = 0; i < n; i++) { lx = Math.min(lx, xy[2 * i]); hx = Math.max(hx, xy[2 * i]); ly = Math.min(ly, xy[2 * i + 1]); hy = Math.max(hy, xy[2 * i + 1]); }
   const diag = Math.hypot(hx - lx, hy - ly);
   if (diag < min) return null;
-  const sx = xy[0], sy = xy[1], ex = xy[2 * n - 2], ey = xy[2 * n - 1], gap = Math.hypot(ex - sx, ey - sy);
+  const sx = xy[0], sy = xy[1], ex = xy[2 * n - 2], ey = xy[2 * n - 1], gap = Math.hypot(ex - sx, ey - sy), tol = Math.max(diag * 0.08, 1);
   const r1 = (v: number) => Math.round(v * 10) / 10, out = (pts: number[], k?: 1): Snapped => ({ kind: 'shape', pts: pts.map(r1), ...(k ? { k } : {}) });
-  const c = thin(xy, Math.max(diag * 0.08, 1)), m = c.length >> 1;
   /** The turn at (bx, by), signed; 0 is straight on. */
   const turn = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
     const ux = bx - ax, uy = by - ay, vx = cx - bx, vy = cy - by;
     return Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
   };
-  // Closed (it ends near where it began): a box fills nearly all of its box, a circle about 79%, a triangle about half.
-  if (gap < diag * 0.2 && n >= 4) {
-    let area = 0;
-    for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += xy[2 * i] * xy[2 * j + 1] - xy[2 * j] * xy[2 * i + 1]; }
-    const fill = Math.abs(area / 2) / Math.max((hx - lx) * (hy - ly), 1e-9);
-    if (fill > 0.88) return out([lx, ly, hx, ly, hx, hy, lx, hy, lx, ly], 1);
-    if (fill > 0.62) return out(shapePts('oval', lx, ly, hx, hy, 1), 1);
+  /** A closed polygon's area, unsigned. */
+  const area = (p: readonly number[]) => {
+    let a = 0;
+    for (let i = 0, k = p.length >> 1; i < k; i++) { const j = (i + 1) % k; a += p[2 * i] * p[2 * j + 1] - p[2 * j] * p[2 * i + 1]; }
+    return Math.abs(a / 2);
+  };
+  const near = (deg: number) => { const m = Math.abs(deg) % 90; return Math.min(m, 90 - m) <= 8; };
+  // Closed: the nearest point to the start in the second half is close to it (a circle drawn round once and a little
+  // more, or a little less). The loop is cut there. A thin hairpin also ends near its start but thins to three points.
+  let cut = n - 1;
+  for (let i = n >> 1; i < n; i++) if (Math.hypot(xy[2 * i] - sx, xy[2 * i + 1] - sy) < Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy)) cut = i;
+  const loopXy = xy.slice(0, 2 * cut + 2), c = thin(xy, tol), lc = thin(loopXy, tol);
+  if (n >= 4 && Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy) < diag * 0.25 && lc.length > 6) {
+    const A = area(loopXy);
+    if (A <= 0) return null;
     // The corners: the thinned points round the loop, less any the line runs straight through.
-    const loop = c.slice(0, -2), k = loop.length >> 1, at = (i: number) => [loop[2 * ((i + k) % k)], loop[2 * ((i + k) % k) + 1]] as const;
+    const loop = lc.slice(0, -2), k = loop.length >> 1, at = (i: number) => [loop[2 * ((i + k) % k)], loop[2 * ((i + k) % k) + 1]] as const;
     const corner = Array.from({ length: k }, (_, i) => i).filter(i => Math.abs(turn(...at(i - 1), ...at(i), ...at(i + 1))) > Math.PI / 5);
-    if (corner.length === 3) { const p = corner.flatMap(i => at(i)); return out([...p, p[0], p[1]], 1); }
-    return null;
+    const p = corner.flatMap(i => at(i)), held = (q: number[]) => { const r = area(q) / A; return r > 0.85 && r < 1.18; };
+    if (corner.length === 4 && held(p)) {
+      const sides = [0, 1, 2, 3].every(i => near((Math.atan2(p[(2 * i + 3) % 8] - p[2 * i + 1], p[(2 * i + 2) % 8] - p[2 * i]) * 180) / Math.PI));
+      if (sides) { const [x0, x1] = [Math.min(p[0], p[2], p[4], p[6]), Math.max(p[0], p[2], p[4], p[6])], [y0, y1] = [Math.min(p[1], p[3], p[5], p[7]), Math.max(p[1], p[3], p[5], p[7])]; return out([x0, y0, x1, y0, x1, y1, x0, y1, x0, y0], 1); }
+      return out([...p, p[0], p[1]], 1);
+    }
+    if (corner.length === 3 && held(p)) return out([...p, p[0], p[1]], 1);
+    // The ellipse with the loop's own area, centre and spread (its second moments): a loop that keeps near it is one.
+    const m = loopXy.length >> 1;
+    let a2 = 0, cx = 0, cy = 0, ixx = 0, iyy = 0, ixy = 0;
+    for (let i = 0; i < m; i++) {
+      const j = (i + 1) % m, x0 = loopXy[2 * i], y0 = loopXy[2 * i + 1], x1 = loopXy[2 * j], y1 = loopXy[2 * j + 1], q = x0 * y1 - x1 * y0;
+      a2 += q; cx += (x0 + x1) * q; cy += (y0 + y1) * q;
+      ixx += (x0 * x0 + x0 * x1 + x1 * x1) * q; iyy += (y0 * y0 + y0 * y1 + y1 * y1) * q; ixy += (x0 * y1 + 2 * x0 * y0 + 2 * x1 * y1 + x1 * y0) * q;
+    }
+    cx /= 3 * a2; cy /= 3 * a2;
+    const vxx = ixx / (6 * a2) - cx * cx, vyy = iyy / (6 * a2) - cy * cy, vxy = ixy / (12 * a2) - cx * cy;
+    const mid = (vxx + vyy) / 2, d = Math.hypot((vxx - vyy) / 2, vxy), ra = 2 * Math.sqrt(Math.max(mid + d, 0)), rb = 2 * Math.sqrt(Math.max(mid - d, 0));
+    if (!(ra > 0 && rb > 0)) return null;
+    let th = Math.atan2(2 * vxy, vxx - vyy) / 2;
+    const cs = Math.cos(th), sn = Math.sin(th);
+    let worst = 0, sum = 0;
+    for (let i = 0; i < m; i++) {
+      const u = (loopXy[2 * i] - cx) * cs + (loopXy[2 * i + 1] - cy) * sn, v = -(loopXy[2 * i] - cx) * sn + (loopXy[2 * i + 1] - cy) * cs, e = Math.abs(Math.hypot(u / ra, v / rb) - 1);
+      worst = Math.max(worst, e); sum += e;
+    }
+    if (worst > 0.25 || sum / m > 0.1) return null;
+    if (near((th * 180) / Math.PI)) th = Math.round(th / (Math.PI / 2)) * (Math.PI / 2);
+    const pts: number[] = [], C = Math.cos(th), S = Math.sin(th);
+    for (let i = 0; i <= 48; i++) { const t = (i / 48) * 2 * Math.PI, u = ra * Math.cos(t), v = rb * Math.sin(t); pts.push(cx + u * C - v * S, cy + u * S + v * C); }
+    return out(pts, 1);
   }
-  // Open, one corner sharper than 75 degrees: a hairpin or an accent, made even (equal arms, opening even about the middle).
-  if (m === 3) {
+  const mc = c.length >> 1;
+  // Open, one corner sharper than 75 degrees and arms of like length: a hairpin or an accent, made even (equal arms,
+  // opening even about the middle). A V with one long arm, or a line drawn back on itself, is neither.
+  if (mc === 3) {
     const vx = c[2], vy = c[3], ax = c[0] - vx, ay = c[1] - vy, bx = c[4] - vx, by = c[5] - vy, la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
-    const ang = la && lb ? Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) : Math.PI;
-    if (ang < (75 * Math.PI) / 180) {
+    const ang = la && lb ? Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) : 0;
+    if (ang < (75 * Math.PI) / 180 && ang > (3 * Math.PI) / 180 && Math.min(la, lb) >= 0.6 * Math.max(la, lb)) {
       const ux0 = ax / la + bx / lb, uy0 = ay / la + by / lb, ul = Math.hypot(ux0, uy0) || 1, ux = ux0 / ul, uy = uy0 / ul, h = ang / 2, L = (la + lb) / 2;
       const s = ux * ay - uy * ax >= 0 ? 1 : -1, rot = (t: number) => [vx + L * (ux * Math.cos(t) - uy * Math.sin(t)), vy + L * (ux * Math.sin(t) + uy * Math.cos(t))];
       return out([...rot(s * h), vx, vy, ...rot(-s * h)], 1);
     }
   }
   // Open and bowed one way, with no sharp corner, and clear of the line between its ends: a slur, made even.
-  if (m >= 3 && gap > diag * 0.6) {
+  if (mc >= 3 && gap > diag * 0.6) {
     const nx = -(ey - sy) / gap, ny = (ex - sx) / gap;
     let most = 0, least = 0;
     for (let i = 0; i < n; i++) { const d = (xy[2 * i] - sx) * nx + (xy[2 * i + 1] - sy) * ny; most = Math.max(most, d); least = Math.min(least, d); }
     const bow = Math.abs(most) >= Math.abs(least) ? most : least, other = bow === most ? -least : most;
     let smooth = true;
-    for (let i = 1; i + 1 < m; i++) if (Math.abs(turn(c[2 * i - 2], c[2 * i - 1], c[2 * i], c[2 * i + 1], c[2 * i + 2], c[2 * i + 3])) > (70 * Math.PI) / 180) smooth = false;
+    for (let i = 1; i + 1 < mc; i++) if (Math.abs(turn(c[2 * i - 2], c[2 * i - 1], c[2 * i], c[2 * i + 1], c[2 * i + 2], c[2 * i + 3])) > (70 * Math.PI) / 180) smooth = false;
     if (smooth && Math.abs(bow) > gap * 0.06 && Math.abs(other) < Math.abs(bow) * 0.15) {
-      const cx = (sx + ex) / 2 + nx * bow * 2, cy = (sy + ey) / 2 + ny * bow * 2, pts: number[] = [];
-      for (let i = 0; i <= 24; i++) { const t = i / 24, u = 1 - t; pts.push(u * u * sx + 2 * u * t * cx + t * t * ex, u * u * sy + 2 * u * t * cy + t * t * ey); }
+      const qx = (sx + ex) / 2 + nx * bow * 2, qy = (sy + ey) / 2 + ny * bow * 2, pts: number[] = [];
+      for (let i = 0; i <= 24; i++) { const t = i / 24, u = 1 - t; pts.push(u * u * sx + 2 * u * t * qx + t * t * ex, u * u * sy + 2 * u * t * qy + t * t * ey); }
       return out(pts);
     }
   }
