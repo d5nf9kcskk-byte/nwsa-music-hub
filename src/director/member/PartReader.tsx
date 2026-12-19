@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { Suspense, lazy, memo, useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Star,
@@ -240,7 +240,8 @@ const turnedRound = (step: UndoStep): UndoStep => step.map(w => (w.redo ? { ...w
 const TOOLS: [Tool | 'erase', string, typeof Pencil, string][] = [['pen', 'Pen', Pencil, 'Pen'], ['hi', 'Highlighter', Highlighter, 'Highlight'], ['erase', 'Eraser', Eraser, 'Erase'],
   ['st', 'Stamps', StampIcon, 'Stamps'], ['tx', 'Text: tap the page, then type', Type, 'Text'], ['wo', 'White-out: covers what is printed, under your marks', PaintRoller, 'White-out']];
 /** A stamp as its tray button shows it: drawn by the same code that draws it on the page, fitted to the button. */
-function GlyphIcon({ g }: { g: Glyph }) {
+/** Drawn again only when its stamp or its pressed state (the button's colour) changes: the tray holds up to 25 of them. */
+const GlyphIcon = memo(function GlyphIcon({ g }: { g: Glyph; on: boolean }) {
   return (
     <canvas width={96} height={64} style={{ width: 48, height: 32 }} aria-hidden ref={c => {
       const ctx = c?.getContext('2d'), box = stampBox(g, 18);
@@ -253,7 +254,7 @@ function GlyphIcon({ g }: { g: Glyph }) {
       ctx.globalAlpha = 1;
     }} />
   );
-}
+});
 /** The tools by name, for the panel that styles one. */
 const TOOL_LABEL: Record<Tool, string> = { pen: 'Pen', hi: 'Highlighter', st: 'Stamps', tx: 'Text', wo: 'White-out' };
 /** The mark in hand as it will look, one CSS pixel a point, drawn by the same code that draws the page. */
@@ -441,12 +442,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [chosen, setChosen] = useState<Chosen | null>(null);
   /** The chosen stamp's size while its handle or slider moves, before it is kept. */
   const [chosenW, setChosenW] = useState<number | null>(null);
-  const resizing = useRef<{ id: number; w0: number; d0: number } | null>(null);
+  /** A handle drag: its pointer, the stamp it sizes, the size it started at and the size it has reached. */
+  const resizing = useRef<{ id: number; sid: string; w0: number; d0: number; w: number } | null>(null);
   const choose = (c: Chosen | null) => { setChosen(c); setChosenW(null); };
   /** A stamp being moved: left out of the kept ink until it is put down. */
   const lifted = useRef<string | null>(null);
   /** A stamp being dragged out of the tray. */
   const trayDrag = useRef<Glyph | null>(null);
+  /** A stamp just carried out of the tray: the click a mouse sends after it must not let the new stamp go. */
+  const justPut = useRef(false);
   /** A stylus has been on the page since the part opened (pointerRole, rule 4): from then on the hand moves the page.
    *  This reading only, never kept on the device: a stored flag once left a player's finger unable to write. */
   const [pencil, setPencil] = useState(false);
@@ -476,6 +480,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [target, setTarget] = useState<'mine' | LayerKind>('mine');
   const penOn = (path: string | undefined): 'mine' | LayerKind => (draw && target !== 'mine' && seatFor(marks, path)?.kind === target ? target : 'mine');
   /** Where a pointer on region `g` writes: decided by the part under the pointer, not the page number, so the other page of a half turn or of two pages side by side is right too. */
+  /** Where the marks space `on` is on screen now, as long as the point `y` of it is in view: `on` itself when nothing moved. */
+  const inView = (on: Under, y: number): Under | null => {
+    for (const g of shown.current) {
+      const u = g.ref ? under({ ...g, ref: g.ref }) : null, fy = u ? (y - (u.oy ?? 0)) / u.size.height : -1;
+      if (!u || u.ref.path !== on.ref.path || u.ref.page !== on.ref.page || fy < u.y0 || fy > u.y1) continue;
+      const same = u.ink === on.ink && u.y0 === on.y0 && u.y1 === on.y1 && u.x0 === on.x0 && u.x1 === on.x1 && u.ox === on.ox && u.oy === on.oy
+        && u.size.width === on.size.width && u.size.height === on.size.height;
+      return same ? on : u;
+    }
+    return null;
+  };
   const under = (g: Region & { ref: PageRef }): Under => { const t = penOn(g.ref.path); return t === 'mine' ? g : { ...g, ref: { ...g.ref, path: draftPath(g.ref.path, t) }, ink: LAYER_INK[t] }; };
   /** What has been sent on each part (by path), the newest; `painted` is what the page on screen draws. */
   const [layers, setLayers] = useState<ReadonlyMap<string, LayerDocs>>(new Map());
@@ -784,12 +799,24 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     setOlder(was => (was.length === stale.length && was.every((r, i) => r.path === stale[i].path && r.page === stale[i].page) ? was : stale));
     // The chosen stamp follows the marks as they stand: moved or sized (here or on another device) it follows, erased it is let go.
+    // So does where its page is on screen (a half turn, trimmed margins, score view): out of view, it is let go.
     setChosen(was => {
       const h = was && strokesOn(was.on.ref).find(x => x.id === was.id);
-      return !was || !h ? null : h.s === was.s && h.spill === was.spill ? was : { ...was, s: h.s, spill: h.spill };
+      if (!was || !h) return null;
+      const on = inView(was.on, decodePts(h.s.pts)[1]);
+      return !on ? null : h.s === was.s && h.spill === was.spill && on === was.on ? was : { ...was, s: h.s, spill: h.spill, on };
     });
   };
   const onInk = useEffectEvent(paintInk);
+  // A stamp let go (or another chosen) while its handle is held (Undo, a turn, another device erasing it): the drag ends, and
+  // the stamp goes back on the ink. Its pointer's lift then finds no drag and sizes nothing.
+  const chosenId = chosen?.id;
+  useEffect(() => {
+    const r = resizing.current;
+    if (!r || r.sid === chosenId) return;
+    resizing.current = null;
+    if (lifted.current === r.sid) { lifted.current = null; wiped(liveRef.current); onInk(); }
+  }, [chosenId]);
   /** Word of the player's own marks: drawn, and the list of erased ones (if it is open) read again. */
   const onMarks = useEffectEvent(() => { paintInk(); if (toolBox === 'erased') setErased(erasedOn(page)); });
   /** A send arrived. In concert mode the page on screen stays as it is: the next turn shows it. */
@@ -1352,18 +1379,23 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   // ── The chosen stamp's handle: drag it away from the stamp's middle to make it larger, toward it to make it smaller ──
   const handleDown = (e: ReactPointerEvent, c: Chosen) => {
+    // A hand where a Pencil is used (a palm resting by the stamp it just put down) is the page's to read, never a size.
+    if (e.pointerType === 'touch' && (pencil || e.timeStamp - lastPen.current < PALM_MS)) return;
     e.stopPropagation();
+    if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     const p = onPage(e, c.on), xy = decodePts(c.s.pts);
     if (!p) return;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
-    resizing.current = { id: e.pointerId, w0: c.s.w, d0: Math.max(4, Math.hypot(p.x - xy[0], p.y - xy[1])) };
+    resizing.current = { id: e.pointerId, sid: c.id, w0: c.s.w, d0: Math.max(4, Math.hypot(p.x - xy[0], p.y - xy[1])), w: c.s.w };
     lifted.current = c.id;
     paintInk();
   };
   const handleMove = (e: ReactPointerEvent, c: Chosen) => {
     const r = resizing.current, p = onPage(e, c.on), xy = decodePts(c.s.pts);
-    if (!r || r.id !== e.pointerId || !p) return;
+    if (!r || r.id !== e.pointerId || r.sid !== c.id || !p) return;
+    if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     const w = clampWidth('st', (r.w0 * Math.hypot(p.x - xy[0], p.y - xy[1])) / r.d0);
+    r.w = w;
     setChosenW(w);
     const cv = wiped(liveRef.current);
     if (cv) inRegion(cv, c.on, ctx => drawStroke(ctx, { ...c.s, w }, xy, c.on.ink));
@@ -1372,8 +1404,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const r = resizing.current;
     if (!r || r.id !== e.pointerId) return;
     resizing.current = null;
+    if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
     wiped(liveRef.current);
-    if (e.type === 'pointerup' && chosenW !== null) resizeChosen(c, chosenW);
+    // The size the drag reached (never the last render's), and only for the stamp it began on.
+    if (e.type === 'pointerup' && r.sid === c.id && r.w !== r.w0) resizeChosen(c, r.w);
     else { setChosenW(null); lifted.current = null; paintInk(); }
   };
   /** The stroke is done: thinned and kept. A stamp is put down: a new one kept, or a moved one's place written. */
@@ -1432,6 +1466,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     wiped(liveRef.current);
     const p = e.type === 'pointerup' ? trayPoint(e) : null;
     const now = stamp();
+    justPut.current = !!p;
     if (p) putStamp(p.on, g, p.x, p.y, now);
   };
 
@@ -1852,8 +1887,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </div>
               <div className="dir-part-reader-tray-grid" role="toolbar" aria-label="Stamps: tap one, then tap the page, or drag it onto the page">
                 {(cat === 'recent' ? recent : cat === 'fav' ? favs : stampsIn(cat).map(d => d.id)).filter(g => stampBox(g, 1)).map(g => (
-                  <button key={g} type="button" aria-pressed={glyph === g} aria-label={stampName(g)} title={stampName(g)} onClick={() => { setGlyph(g); setTray(false); choose(null); }}
-                    onPointerDown={e => trayDown(e, g)} onPointerMove={trayMove} onPointerUp={trayEnd} onPointerCancel={trayEnd}><GlyphIcon g={g} /></button>
+                  <button key={g} type="button" aria-pressed={glyph === g} aria-label={stampName(g)} title={stampName(g)} onClick={() => { setGlyph(g); setTray(false); if (!justPut.current) choose(null); justPut.current = false; }}
+                    onPointerDown={e => trayDown(e, g)} onPointerMove={trayMove} onPointerUp={trayEnd} onPointerCancel={trayEnd}><GlyphIcon g={g} on={glyph === g} /></button>
                 ))}
                 {cat === 'recent' && !recent.length && <p>The stamps you put down show here.</p>}
                 {cat === 'fav' && !favs.length && <p>Star a stamp below to keep it here.</p>}

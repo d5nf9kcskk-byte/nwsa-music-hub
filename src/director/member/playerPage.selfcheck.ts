@@ -747,11 +747,13 @@ check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.pa
 check(/\['st', 'Stamps', StampIcon, 'Stamps'\]/.test(reader)
   && /\{tool === 'st' && tray && \(\s*<div className="dir-part-reader-tray" role="group" aria-label="Stamps">/.test(reader)
   && /\{\[\{ id: 'recent', word: 'Recent' \}, \{ id: 'fav', word: 'Starred' \}, \.\.\.STAMP_CATS\]\.map\(k => \(\s*<button key=\{k\.id\} type="button" role="tab" aria-selected=\{cat === k\.id\}/.test(reader)
-  && /\(cat === 'recent' \? recent : cat === 'fav' \? favs : stampsIn\(cat\)\.map\(d => d\.id\)\)\.filter\(g => stampBox\(g, 1\)\)\.map\(g => \(\s*<button key=\{g\} type="button" aria-pressed=\{glyph === g\} aria-label=\{stampName\(g\)\} title=\{stampName\(g\)\} onClick=\{\(\) => \{ setGlyph\(g\); setTray\(false\); choose\(null\); \}\}/.test(reader)
+  && /\(cat === 'recent' \? recent : cat === 'fav' \? favs : stampsIn\(cat\)\.map\(d => d\.id\)\)\.filter\(g => stampBox\(g, 1\)\)\.map\(g => \(\s*<button key=\{g\} type="button" aria-pressed=\{glyph === g\} aria-label=\{stampName\(g\)\} title=\{stampName\(g\)\} onClick=\{\(\) => \{ setGlyph\(g\); setTray\(false\); if \(!justPut\.current\) choose\(null\); justPut\.current = false; \}\}/.test(reader)
+  && /justPut\.current = !!p;\s*if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader)
   && /onClick=\{\(\) => \{ setSheet\(null\); if \(id === 'st'\) setTray\(tool !== 'st' \|\| !tray\); pick\(id\); \}\}/.test(reader)
   && /\.dir-part-reader-tray \{ position: absolute; bottom: calc\(100% \+ 6px\);[^}]*width: min\(560px, calc\(100vw - 12px\)\);/.test(css)
-  && /\.dir-part-reader-tray-grid > button \{ min-width: 48px; min-height: 52px;[^}]*touch-action: none; \}/.test(css),
-  'one Stamps button opens a large tray of stamps in pages (last used, starred, and the musician\'s groups), floating over the foot of the page so the page does not move');
+  && /\.dir-part-reader-tray-grid > button \{ min-width: 48px; min-height: 52px;[^}]*touch-action: none; \}/.test(css)
+  && /@media \(max-height: 500px\) \{\s*\.dir-part-reader-tray \{ max-height: none;[^}]*\}\s*\.dir-part-reader-tray-grid \{ grid-template-columns: none; grid-template-rows: repeat\(2, 52px\); grid-auto-flow: column;[^}]*overflow: auto hidden; \}\s*\.dir-part-reader-tray-grid > button \{ touch-action: pan-x; \}/.test(css),
+  'one Stamps button opens a large tray of stamps in pages (last used, starred, and the musician\'s groups), floating over the foot of the page so the page does not move; on a short screen two rows scroll sideways, so every stamp is reached; a mouse\'s click after a drag out keeps the new stamp chosen');
 // Sizes (#reader-stamp-tray, Grant 2026-12-18: "the stamps need to be sizeable"): each stamp keeps its own size for new ones,
 // and a stamp on the page is sized by its handle or the tray's slider, one field written, with its Undo.
 check(/const sizeFor = \(g: Glyph\) => clampWidth\('st', stampSizes\[g\] \?\? WIDTH\.st\);/.test(reader)
@@ -764,6 +766,14 @@ check(/const sizeFor = \(g: Glyph\) => clampWidth\('st', stampSizes\[g\] \?\? WI
   && /const undoLast = \(\) => \{ choose\(null\); stepBack\(undo\.current, redo\.current\); \};/.test(reader)
   && /\.dir-part-reader-handle::before \{ content: ''; position: absolute; inset: -10px; \}/.test(css),
   'each stamp keeps its own size for new ones; a stamp on the page is sized by a handle or a slider, kept as one field, with its Undo');
+// The handle (review of #406): a palm where a Pencil is used is the page's, never a size; the size kept is the one the drag
+// reached, for the stamp it began on; a stamp let go mid-drag ends the drag; the chosen stamp follows its page on screen.
+check(/const handleDown = \(e: ReactPointerEvent, c: Chosen\) => \{\s*\/\/[^\n]*\n\s*if \(e\.pointerType === 'touch' && \(pencil \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;\s*e\.stopPropagation\(\);/.test(reader)
+  && /r\.w = w;\s*setChosenW\(w\);/.test(reader)
+  && /if \(e\.type === 'pointerup' && r\.sid === c\.id && r\.w !== r\.w0\) resizeChosen\(c, r\.w\);/.test(reader)
+  && /if \(!r \|\| r\.sid === chosenId\) return;\s*resizing\.current = null;\s*if \(lifted\.current === r\.sid\) \{ lifted\.current = null; wiped\(liveRef\.current\); onInk\(\); \}\s*\}, \[chosenId\]\);/.test(reader)
+  && /const on = inView\(was\.on, decodePts\(h\.s\.pts\)\[1\]\);\s*return !on \? null :/.test(reader),
+  'a palm by the handle never sizes a stamp; the size kept is the one the drag reached; the chosen stamp follows its page or is let go');
 check(/const keepJson = \(k: string, v: unknown\) => \{ try \{ localStorage\.setItem\(k, JSON\.stringify\(v\)\); \}/.test(reader)
   && /const STAMP_SIZE_KEY = 'hub\.partReader\.stampSize';/.test(reader) && /const usedStamp = \(g: Glyph\) => setRecent\(was => \{ const next = \[g, \.\.\.was\.filter\(x => x !== g\)\]\.slice\(0, RECENT_MAX\);/.test(reader),
   'the stamps\' sizes, the starred and the last used are kept on this device');

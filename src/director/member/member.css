@@ -698,6 +698,14 @@
 .dir-part-reader-tray-foot > button { flex: none; min-width: 52px; min-height: 52px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0 4px; border: 0; border-radius: var(--m-box); background: none; color: inherit; cursor: pointer; }
 .dir-part-reader-tray-foot > button .dir-part-reader-word { font-size: var(--m-11); }
 .dir-part-reader-tray-foot > button[aria-pressed="true"] { color: #b45309; }
+/* A short screen (a phone on its side): two rows that scroll sideways, so every page of stamps is reached; a sideways
+   swipe scrolls them, and a stamp still drags up out of the tray onto the page. */
+@media (max-height: 500px) {
+  .dir-part-reader-tray { max-height: none; width: min(820px, calc(100vw - 12px)); }
+  .dir-part-reader-tray-grid { grid-template-columns: none; grid-template-rows: repeat(2, 52px); grid-auto-flow: column; grid-auto-columns: 52px; min-height: 0; overflow: auto hidden; }
+  .dir-part-reader-tray-grid > button { touch-action: pan-x; }
+  .dir-part-reader-tray-grid > p { grid-row: 1 / -1; grid-column: auto; width: max-content; }
+}
 /* The chosen stamp's box and its handle (#reader-stamp-tray): drag the handle to size the stamp. */
 .dir-part-reader-chosen { position: absolute; z-index: 1; box-sizing: border-box; min-width: 28px; min-height: 28px; transform: translate(-50%, -50%); border: 1.5px dashed #1d4ed8; pointer-events: none; }
 .dir-part-reader-handle { position: absolute; right: -34px; bottom: -34px; width: 30px; height: 30px; box-sizing: border-box; border: 3px solid white; border-radius: 50%; background: #1d4ed8; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); pointer-events: auto; touch-action: none; cursor: nwse-resize; }

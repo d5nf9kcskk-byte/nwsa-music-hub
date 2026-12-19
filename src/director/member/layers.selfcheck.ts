@@ -3,9 +3,9 @@
  * published page holds, what a reader draws, and the log. Run:
  *   node --experimental-strip-types src/director/member/layers.selfcheck.ts
  */
-import { makeStamp, makeStroke, markKey, type Stroke } from './markings.ts';
+import { makeStamp, makeStroke, markKey, stampBox, type Stroke } from './markings.ts';
 import {
-  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, fetchState, publishedPage, readPrefs, unseenSends, withBookmark, MAX_BOOKMARKS, type Bookmark } from './layers.ts';
+  LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, fetchState, publishedPage, tagAt, readPrefs, unseenSends, withBookmark, MAX_BOOKMARKS, type Bookmark } from './layers.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -14,6 +14,13 @@ const ids = (l: [string, Stroke][]) => l.map(([id]) => id).join();
 /** A published doc's strokes, read back from its JSON text. */
 const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.strokes as string);
 
+// ── A layer's tag sits outside the mark it marks (review of #406): beside a tall clef or a long word, not on it ──
+{
+  for (const g of ['gclef', 'senza']) {
+    const s = makeStamp(g as Stroke['g'] & string, 'k', 200, 300, 1, 18), b = stampBox(g, 18), [x, y] = tagAt(s, [200, 300]);
+    check(!!b && x <= 200 - b.w / 2 && y <= 300 - b.h / 2, `the layer's tag on a ${g} stamp is up and left of the stamp's own box`);
+  }
+}
 // ── Where things live ──
 {
   check(layerDocId('s', 12, 'p1') === 's12_p1' && layerDocId('o', 0, 'staff:u1') === 'o0_staff:u1', 'a published doc is named by its kind, page and writer');

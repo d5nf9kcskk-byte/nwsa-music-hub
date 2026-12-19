@@ -53,8 +53,14 @@ export const STAMP_CATS: readonly { id: StampDef['cat']; word: string }[] = [
   { id: 'tempo', word: 'Tempo' }, { id: 'nav', word: 'Repeats' }, { id: 'cue', word: 'Cues' }, { id: 'other', word: 'More' },
 ];
 export const stampsIn = (cat: unknown): StampDef[] => STAMPS.filter(d => d.cat === cat);
-/** A stamp's em, in PDF points, at its stored size `w`: about the staff of a printed part at the starting size (18). */
-export const STAMP_EM = 1.2;
+/** A stamp's em, in PDF points, at its stored size `w`. With `emOf`'s corrections it keeps the first 17 stamps (drawn by
+ *  hand before the Bravura drawings) within 15% of the size they had, so a mark already on a part keeps its size. */
+export const STAMP_EM = 1.7;
+/** One stamp's em at size `w`, in thousandths: Bravura's proportions, except the fingerings, the staccato dot, the breath
+ *  mark and the up-bow, which the hand drawings drew larger or smaller than an engraver would (a conditional, not a
+ *  table: nothing runs at import, and no table lands in the school's bundle). */
+const emOf = (g: unknown, size: number): number =>
+  (size * STAMP_EM * (g === 'stac' ? 1.33 : g === 'br' ? 1.47 : g === 'up' ? 0.7 : stampOf(g)?.cat === 'fing' ? 1.15 : 1)) / 1000;
 /** Words on a stamp are this share of its size. */
 const WORDS = 0.8;
 /** Typed text: one line, this long at most. */
@@ -465,7 +471,7 @@ export function stampBox(g: unknown, size: number): { w: number; h: number } | n
   const d = stampOf(g);
   if (!d) return null;
   if (d.t !== undefined) { const px = size * WORDS; return { w: Math.max(1, d.t.length) * px * 0.48, h: px * 0.9 }; }
-  const k = (size * STAMP_EM) / 1000;
+  const k = emOf(g, size);
   return { w: (d.w ?? 0) * k, h: (d.h ?? 0) * k };
 }
 
@@ -486,7 +492,7 @@ export function drawGlyph(ctx: Pen, g: Glyph, x: number, y: number, size: number
     ctx.fillText(d.t, x, y);
     return;
   }
-  const k = (size * STAMP_EM) / 1000;
+  const k = emOf(g, size);
   for (const [, c, args] of (d.d ?? '').matchAll(/([MLQCZ])([^MLQCZ]*)/g)) {
     const n = args.split(/[ ,]/).filter(Boolean).map(v => Number(v) * k);
     if (c === 'M') ctx.moveTo(x + n[0], y + n[1]);

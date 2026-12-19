@@ -150,10 +150,14 @@ licence ships with personnel builds as `bravura-OFL.txt`), kept as a path in
 `stamps.ts` and filled by `drawGlyph` with moveTo, lineTo and the two
 curves. No font file is loaded, so a stamp looks the same on every device and
 the office's batch print draws the same path in PDF operators. A stamp's em
-is `STAMP_EM` (1.2) times its size, about the staff of a printed part at the
-starting 18 points, so a sign is engraved true to size (a staccato dot is a
-dot; it is still found under a fingertip, as `hitsStroke` gives every stamp a
-quarter of its size each way). Words are the device's italic serif (Times
+is `STAMP_EM` (1.7) times its size, with Bravura's proportions between signs.
+That number keeps the first 17 stamps, which were drawn by hand before, within
+15% of the size they had, so marks already on parts did not shrink or grow;
+`emOf` corrects the four that the hand drawings drew far from an engraver's
+proportions (fingerings, the staccato dot, the breath mark, the up-bow), and
+`markings.selfcheck.ts` pins all 17. A stamp is found under a fingertip
+however small, as `hitsStroke` gives every stamp a quarter of its size each
+way. Words are the device's italic serif (Times
 New Roman, then Times, Georgia), and Times italic in the batch print. The
 glasses are drawn by hand in the generator. `scripts/gen-stamps.cjs`
 writes `stamps.ts` from the Bravura release and checks each glyph's box

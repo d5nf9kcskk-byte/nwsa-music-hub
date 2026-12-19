@@ -258,6 +258,18 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   const gBox = stampBox('gclef', 20);
   check(!!gBox && pts.length > 20 && pts.every(([x, y]) => Math.abs(x - 50) <= gBox.w / 2 + 0.5 && Math.abs(y - 60) <= gBox.h / 2 + 0.5) && gBox.h > 20 * STAMP_EM,
     'a sign is drawn inside its box (every point on its outline), centred on its point; a treble clef is taller than its em');
+  // The first 17 stamps keep their size (review of #406): the hand drawings' width or height, as a share of the stored
+  // size, and the Bravura drawing within 15% of it, so a mark already on a part neither shrinks nor grows.
+  const handDrawn: Record<string, [number | null, number | null]> = {
+    pp: [null, 0.67], p: [null, 0.67], mp: [null, 0.67], mf: [null, 0.9], f: [null, 0.9], ff: [null, 0.9],
+    acc: [0.625, 0.4], stac: [0.2, 0.2], ten: [0.5625, null], down: [0.575, 0.5625], up: [null, 0.625], br: [null, 0.65],
+    0: [null, 0.52], 1: [null, 0.52], 2: [null, 0.52], 3: [null, 0.52], 4: [null, 0.52],
+  };
+  const drift = Object.entries(handDrawn).filter(([g, [w, h]]) => {
+    const b = stampBox(g, 1);
+    return !b || (w !== null && Math.abs(b.w / w - 1) > 0.15) || (h !== null && Math.abs(b.h / h - 1) > 0.15);
+  });
+  check(drift.length === 0, `the first 17 stamps draw within 15% of the size they had (off: ${drift.map(([g]) => g).join(', ')})`);
   calls.length = 0;
   drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st, g: 'sfzzz' }, [50, 60]);
   check(calls.length === 0, 'an unknown stamp draws nothing');

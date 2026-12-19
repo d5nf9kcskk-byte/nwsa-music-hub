@@ -78,7 +78,7 @@ await send(F1, 'o', 'staff:librarian', 1, [
   makeStroke('hi', 'k', [80, 220, 320, 220], t++),
   makeStroke('wo', 'k', [360, 150, 520, 150], t++),
   makeText('cresc. poco a poco → f', 'r', 80, 280, t++),
-  ...STAMPS.map((d, i) => makeStamp(d.id, 'k', 40 + (i % 18) * 30, 480 + Math.floor(i / 18) * 30, t++)),
+  ...STAMPS.map((d, i) => makeStamp(d.id, 'k', 40 + (i % 18) * 30, 480 + Math.floor(i / 18) * 30, t++, 12)),
   makeStroke('pen', 'r', [400, 300], t++), // a dot
 ]);
 // The Section layer on the same page, from a principal, and on Flute 2's turned page.
