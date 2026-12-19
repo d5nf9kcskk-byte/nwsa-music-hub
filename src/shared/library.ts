@@ -8,6 +8,12 @@
 
 /** One file. Also in the Storage rule (scripts/gate-rules.mjs): change both. */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+/**
+ * One file in the standalone reader (docs/fair-copy/reader-standalone.md): one
+ * person's own scores, large scans included. A recording stays MAX_FILE_BYTES.
+ * The reader's own Storage rule and function say the same: change all three.
+ */
+export const READER_FILE_BYTES = 200 * 1024 * 1024;
 /** One member's whole library, unless `library/{owner}.quota` says otherwise. */
 export const QUOTA_BYTES = 500 * 1024 * 1024;
 export const MAX_FILES = 500;

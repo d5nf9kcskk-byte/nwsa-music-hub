@@ -426,6 +426,8 @@ const PAGE_FULL = 'This page is full of marks. Erase some to add more.';
 const TAP_AGAIN = 'Your marked copy is ready. Tap once more.';
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+/** The standalone reader (docs/fair-copy/reader-standalone.md): one person, so no Turn together. Read bare, so it folds out of an orchestra's build. */
+declare const __ORG_STANDALONE__: boolean;
 /**
  * Marks are written (#reader-addon). Read-only (a lapsed orchestra): every
  * kept mark and every sent layer still shows, Save and Print still carry them,
@@ -2904,7 +2906,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   tip={spread ? 'Half page turns: off while two pages show' : 'Half page turns: the top of the next page shows first, so you can turn early'}
                   onClick={() => { keep(HALF_KEY, !halfTurns); setHalfTurns(!halfTurns); setHalf(false); }} />}
                 <Opt Icon={ChevronsRight} word="Automatic" tip={`${TOOL_NAME.auto}: the page turns by itself, at a pace you set`} on={auto} onClick={() => openTool('auto')} />
-                {marks && <Opt Icon={Users} word="Together" tip={`${TOOL_NAME.turns}: lead the page turns for others with this part, or follow someone who leads`} on={!!sync} onClick={() => openTool('turns')} />}
+                {__ORG_STANDALONE__ ? null : marks && <Opt Icon={Users} word="Together" tip={`${TOOL_NAME.turns}: lead the page turns for others with this part, or follow someone who leads`} on={!!sync} onClick={() => openTool('turns')} />}
               </div>
             </div>
           )}

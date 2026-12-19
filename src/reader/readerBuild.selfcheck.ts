@@ -81,6 +81,27 @@ check(/\{__ORG_STANDALONE__ \? null : <div className="dir-library-sendbox"><Send
 check(/\{__ORG_STANDALONE__ \? null : <label className="dir-library-tick">/.test(lib), 'Library.tsx shows no "never sent to anyone" tick in a standalone build, where nothing is sent');
 check(!/const \w+ = __ORG_STANDALONE__;/.test(lib), 'Library.tsx reads __ORG_STANDALONE__ bare at each use: through a variable it may not fold, and an orchestra\'s bundle would change');
 
+// ── 6b. Nothing that needs an orchestra (docs/fair-copy/reader-standalone.md):
+//    no Turn together, and no listener on shared layers the reader's project
+//    has no rule for. What the reader says is read in the built site
+//    (scripts/csp.selfcheck.mjs: no "the Hub" words). ──
+check(/\{__ORG_STANDALONE__ \? null : marks && <Opt Icon=\{Users\} word="Together"/.test(read('src/director/member/PartReader.tsx')),
+  'PartReader.tsx shows no "Together" tile in a standalone build: Turn together needs others with the same part');
+check(/export function watchLayers\([^)]*\)[^{]*\{\s*(?:\/\/[^\n]*\n\s*)*return __ORG_STANDALONE__ \? \(\) => \{\} : watch\(layerPagesPath\(key\)/.test(read('src/director/member/markStore.ts')),
+  'markStore.ts watchLayers listens to nothing in a standalone build: one person has no shared layers');
+
+// ── 6c. One file can be larger in the reader alone: its own scores, scans
+//    included (READER_FILE_BYTES). Every size test the screen makes before
+//    reading or sending a file asks for it, on the bare flag. ──
+const shared = read('src/shared/library.ts');
+check(/export const READER_FILE_BYTES = 200 \* 1024 \* 1024;/.test(shared), 'src/shared/library.ts: READER_FILE_BYTES is 200 MB, the plan\'s starting limit');
+check(/export const MAX_FILE_BYTES = 25 \* 1024 \* 1024;/.test(shared), 'src/shared/library.ts: MAX_FILE_BYTES stays 25 MB: an orchestra\'s function and rules read it');
+const store = read('src/director/member/libraryStore.ts');
+const sized = (text: string) => (text.match(/__ORG_STANDALONE__ \? READER_FILE_BYTES : MAX_FILE_BYTES/g) ?? []).length;
+const bare = (text: string) => (text.replace(/^import [^\n]*$/gm, '').replace(/__ORG_STANDALONE__ \? READER_FILE_BYTES : MAX_FILE_BYTES/g, '').match(/\bMAX_FILE_BYTES\b/g) ?? []).length;
+check(sized(store) === 2 && sized(lib) === 1, 'libraryStore.ts (tooBig, importPdf) and Library.tsx (add) ask the reader\'s limit in a standalone build');
+check(bare(store) === 0 && bare(lib) === 0, 'libraryStore.ts and Library.tsx test no file size against MAX_FILE_BYTES alone: the reader would refuse what its own project takes');
+
 // ── 7. The docs say what this is, in the words the plan set ──
 check(/A second codebase beside this repo\. The parts reader is not one\./.test(read('docs/fair-copy/NON-GOALS.md')), 'docs/fair-copy/NON-GOALS.md keeps the words "A second codebase beside this repo. The parts reader is not one."');
 check(/The reader also stands on its own/.test(read('docs/fair-copy/VISION.md')), 'docs/fair-copy/VISION.md keeps the words "The reader also stands on its own"');

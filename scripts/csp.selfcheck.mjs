@@ -284,6 +284,13 @@ if (standaloneShipped) {
     const text = readFileSync(dist(`assets/${f}`), 'utf8');
     const found = PUBLIC_PAGES.filter(w => text.includes(w));
     if (found.length) fail(`a standalone reader ships the Hub's public pages (${found.join(', ')} in assets/${f}): the router in main.tsx must test __ORG_STANDALONE__ alone, and vite.config.ts must tell the bundler src/public does nothing when unused`);
+    // The words a person can meet in the reader's library, setlists and tools
+    // name no Hub there (each sits on the orchestra side of a ternary on the
+    // flag). Words only an orchestra's office or a Section send can reach are
+    // not listed: the standalone reader has neither.
+    const HUB_WORDS = ['the Hub did not answer', 'The Hub did not answer', 'the Hub would not', 'open the Hub again', 'reach the Hub', 'let the Hub', 'for the Hub.', 'gives the Hub'];
+    const said = HUB_WORDS.filter(w => text.includes(w));
+    if (said.length) fail(`a standalone reader says "${said.join('", "')}" (assets/${f}): there is no Hub in it; give those words a standalone side of __ORG_STANDALONE__`);
   }
   const signer = readdirSync(dist('assets/')).filter(f => /^PdfSigner-/.test(f));
   if (signer.length) fail(`a standalone reader ships the school's form signer (${signer.join(', ')}): a public page's own top-level lines are still in the build`);
