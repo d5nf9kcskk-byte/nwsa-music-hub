@@ -9,7 +9,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   placeStroke, cutLine, cutsPart, pointerRole, handTurns, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
@@ -159,7 +159,9 @@ type Gesture =
       /** A shape being dragged out (#reader-shapes): `xy` is where it began and where the pointer is. */
       shape?: ShapeKind;
       /** Hold still to straighten (#reader-shapes): where the pointer last came to rest, and whether the line is now straight. */
-      still?: { x: number; y: number }; straight?: boolean };
+      still?: { x: number; y: number }; straight?: boolean;
+      /** Held still and made a clean shape (#reader-snap): its points, which stay put until the pointer lifts. */
+      snap?: Extract<Snapped, { kind: 'shape' }> };
 type Ink = Extract<Gesture, { kind: 'ink' }>;
 /** A stamp on the page, chosen (#reader-stamp-tray): which, in which doc, where it was drawn, and on which reader page. */
 type Chosen = { id: string; spill: Spill; on: Under; s: Stroke; at: number };
@@ -1479,7 +1481,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // White-out grows on its own canvas (clearLive takes it off again if the stroke is dropped); text is placed when the pointer lifts.
     else if (tool === 'wo') { if (woRef.current) { woLive.current = true; inRegion(woRef.current, g.on, ctx => drawStroke(ctx, inkOf('wo'), g.xy)); } }
-    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, inkOf(tool), g.xy, g.on.ink));
+    else if (tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' && tool !== 'tx') inRegion(c, g.on, ctx => drawStroke(ctx, g.snap?.k ? { ...inkOf(tool), k: 1 } : inkOf(tool), g.xy, g.on.ink));
   };
   /** The stroke in hand is gone from the screen (kept, or dropped). */
   const clearLive = () => { wiped(liveRef.current); if (loupeRef.current) loupeRef.current.hidden = true; if (woLive.current) paintInk(); };
@@ -1996,7 +1998,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // ponytail: window.prompt, one line; an editor on the page itself if players want to see the words land as they type.
       const s = tool === 'tx' ? makeText(window.prompt('Text to put here') ?? '', colorOn(g.on, 'tx'), g.xy[0], g.xy[1], now, styles.tx.w, styles.tx.a)
         : tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' ? makeStroke(tool, colorOn(g.on, tool), g.xy, now, styles[tool].w, styles[tool].a) : null;
-      if (s) keepMark(g.on, s, now);
+      // A line made a clean shape keeps its corners (`k`), as Shapes' do.
+      if (s) keepMark(g.on, g.snap?.k ? { ...s, k: 1 } : s, now);
       return;
     }
     const [x, y] = putAt(g);
@@ -2112,9 +2115,12 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     window.clearTimeout(holdTimer.current);
     holdTimer.current = window.setTimeout(() => {
       const at = ink.still;
-      if (gesture.current !== ink || ink.straight || !at || Math.hypot(at.x - ink.xy[0], at.y - ink.xy[1]) * ink.pxPerPt < 3 * MOVED_PX) return;
-      ink.straight = true;
-      ink.xy = [ink.xy[0], ink.xy[1], at.x, at.y];
+      if (gesture.current !== ink || ink.straight || ink.snap || !at) return;
+      // A drawn box, circle, triangle, hairpin, accent or slur is made clean (#reader-snap); anything else straightens.
+      const got = snapDrawn(ink.xy, (3 * MOVED_PX) / ink.pxPerPt);
+      if (!got) return;
+      if (got.kind === 'shape') { ink.snap = got; ink.xy = got.pts.slice(); }
+      else { ink.straight = true; ink.xy = [ink.xy[0], ink.xy[1], at.x, at.y]; }
       paintLive(ink);
     }, HOLD_MS);
   };
@@ -2138,8 +2144,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         if (ink.rub) eraseAt(ink, p.x, p.y, rubbed);
       }
       if (rubbed.size) flushRub(ink, rubbed);
-      // A shape, and a line already straightened, keep only where they began and where the pointer is.
-      if (ink.shape || ink.straight) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
+      // A line made a clean shape stays as it is; a shape, and a line already straightened, keep only where they began and
+      // where the pointer is.
+      if (ink.snap) ink.xy = ink.snap.pts.slice();
+      else if (ink.shape || ink.straight) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
       // Hold to straighten is the pen's and the highlighter's: not white-out (it is laid as it goes), text or stamps.
       else if (!ink.rub && !ink.put && !ink.sel && (tool === 'pen' || tool === 'hi')) holdWatch(ink);
       paintLive(ink);

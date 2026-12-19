@@ -395,6 +395,69 @@ export function shapePts(kind: ShapeKind, x0: number, y0: number, x1: number, y1
   for (let i = 0; i <= 48; i++) { const a = (i / 48) * Math.PI * 2; pts.push(cx + rx * Math.cos(a), cy + ry * Math.sin(a)); }
   return out(pts);
 }
+/** What a drawn line held still becomes (#reader-snap): a straight line (`line`, which then follows the pointer), or a
+ *  clean shape with its points, joined straight (`k`) but a slur's. */
+export type Snapped = { kind: 'line' } | { kind: 'shape'; pts: number[]; k?: 1 };
+/**
+ * A pen or highlighter line held still is made clean (#reader-snap, Newzik's hold to snap): closed, a box, a circle or a
+ * triangle, told apart by how much of their box they fill; open, a corner sharper than 75 degrees is a hairpin or an
+ * accent, made even; open and bowed one way with no sharp corner, a slur, made even; anything else, a straight line.
+ * Null: smaller than `min` (PDF points across), or a closed line that is none of those (a diamond): it stays as drawn.
+ */
+export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
+  const n = xy.length >> 1;
+  if (n < 2) return null;
+  let lx = Infinity, ly = Infinity, hx = -Infinity, hy = -Infinity;
+  for (let i = 0; i < n; i++) { lx = Math.min(lx, xy[2 * i]); hx = Math.max(hx, xy[2 * i]); ly = Math.min(ly, xy[2 * i + 1]); hy = Math.max(hy, xy[2 * i + 1]); }
+  const diag = Math.hypot(hx - lx, hy - ly);
+  if (diag < min) return null;
+  const sx = xy[0], sy = xy[1], ex = xy[2 * n - 2], ey = xy[2 * n - 1], gap = Math.hypot(ex - sx, ey - sy);
+  const r1 = (v: number) => Math.round(v * 10) / 10, out = (pts: number[], k?: 1): Snapped => ({ kind: 'shape', pts: pts.map(r1), ...(k ? { k } : {}) });
+  const c = thin(xy, Math.max(diag * 0.08, 1)), m = c.length >> 1;
+  /** The turn at (bx, by), signed; 0 is straight on. */
+  const turn = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
+    const ux = bx - ax, uy = by - ay, vx = cx - bx, vy = cy - by;
+    return Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  };
+  // Closed (it ends near where it began): a box fills nearly all of its box, a circle about 79%, a triangle about half.
+  if (gap < diag * 0.2 && n >= 4) {
+    let area = 0;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += xy[2 * i] * xy[2 * j + 1] - xy[2 * j] * xy[2 * i + 1]; }
+    const fill = Math.abs(area / 2) / Math.max((hx - lx) * (hy - ly), 1e-9);
+    if (fill > 0.88) return out([lx, ly, hx, ly, hx, hy, lx, hy, lx, ly], 1);
+    if (fill > 0.62) return out(shapePts('oval', lx, ly, hx, hy, 1), 1);
+    // The corners: the thinned points round the loop, less any the line runs straight through.
+    const loop = c.slice(0, -2), k = loop.length >> 1, at = (i: number) => [loop[2 * ((i + k) % k)], loop[2 * ((i + k) % k) + 1]] as const;
+    const corner = Array.from({ length: k }, (_, i) => i).filter(i => Math.abs(turn(...at(i - 1), ...at(i), ...at(i + 1))) > Math.PI / 5);
+    if (corner.length === 3) { const p = corner.flatMap(i => at(i)); return out([...p, p[0], p[1]], 1); }
+    return null;
+  }
+  // Open, one corner sharper than 75 degrees: a hairpin or an accent, made even (equal arms, opening even about the middle).
+  if (m === 3) {
+    const vx = c[2], vy = c[3], ax = c[0] - vx, ay = c[1] - vy, bx = c[4] - vx, by = c[5] - vy, la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+    const ang = la && lb ? Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) : Math.PI;
+    if (ang < (75 * Math.PI) / 180) {
+      const ux0 = ax / la + bx / lb, uy0 = ay / la + by / lb, ul = Math.hypot(ux0, uy0) || 1, ux = ux0 / ul, uy = uy0 / ul, h = ang / 2, L = (la + lb) / 2;
+      const s = ux * ay - uy * ax >= 0 ? 1 : -1, rot = (t: number) => [vx + L * (ux * Math.cos(t) - uy * Math.sin(t)), vy + L * (ux * Math.sin(t) + uy * Math.cos(t))];
+      return out([...rot(s * h), vx, vy, ...rot(-s * h)], 1);
+    }
+  }
+  // Open and bowed one way, with no sharp corner, and clear of the line between its ends: a slur, made even.
+  if (m >= 3 && gap > diag * 0.6) {
+    const nx = -(ey - sy) / gap, ny = (ex - sx) / gap;
+    let most = 0, least = 0;
+    for (let i = 0; i < n; i++) { const d = (xy[2 * i] - sx) * nx + (xy[2 * i + 1] - sy) * ny; most = Math.max(most, d); least = Math.min(least, d); }
+    const bow = Math.abs(most) >= Math.abs(least) ? most : least, other = bow === most ? -least : most;
+    let smooth = true;
+    for (let i = 1; i + 1 < m; i++) if (Math.abs(turn(c[2 * i - 2], c[2 * i - 1], c[2 * i], c[2 * i + 1], c[2 * i + 2], c[2 * i + 3])) > (70 * Math.PI) / 180) smooth = false;
+    if (smooth && Math.abs(bow) > gap * 0.06 && Math.abs(other) < Math.abs(bow) * 0.15) {
+      const cx = (sx + ex) / 2 + nx * bow * 2, cy = (sy + ey) / 2 + ny * bow * 2, pts: number[] = [];
+      for (let i = 0; i <= 24; i++) { const t = i / 24, u = 1 - t; pts.push(u * u * sx + 2 * u * t * cx + t * t * ex, u * u * sy + 2 * u * t * cy + t * t * ey); }
+      return out(pts);
+    }
+  }
+  return { kind: 'line' };
+}
 /** A shape, ready to store: a pen line, its points joined straight (`k`) but a slur's, filled (`f`) for the filled
  *  ones. Null when the drag was too short. */
 export function makeShape(kind: ShapeKind, color: Color, x0: number, y0: number, x1: number, y1: number, t: number, w?: number, a?: number): Stroke | null {

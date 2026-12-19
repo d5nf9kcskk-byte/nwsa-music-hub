@@ -310,6 +310,21 @@ takes words away.
   whole and the page-full note shows.
 - **Undo** reaches 1,000 steps while a part is open (`UNDO_STEPS`, was 50).
 
+## Hold still to snap a drawn shape (#reader-snap, 19 Dec 2026, the same request)
+
+- A pen or highlighter line held still for `HOLD_MS` is made clean
+  (`snapDrawn` in markings.ts, pure): closed (it ends near where it
+  began), a box, a circle or a triangle, told apart by how much of their
+  box they fill (a box nearly all, a circle about 79%, a triangle about
+  half); open with one corner sharper than 75 degrees, a hairpin or an
+  accent, made even (equal arms, opening even about the middle); open and
+  bowed one way with no sharp corner, a slur, made even. Anything else
+  straightens as before and follows the pointer until it lifts. A shape
+  stays put until the pointer lifts; a closed line that is none of those
+  (a diamond) stays as drawn.
+- Kept as a pen or highlighter line like any other, its corners joined
+  straight (`k`) but a slur's. No new stroke field.
+
 ## Staves, tuplet brackets and a line's ends (#reader-line-ends, 19 Dec 2026, the same request)
 
 - **Shapes** adds Staff (five lines evenly spaced and a barline at each
