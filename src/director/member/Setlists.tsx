@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { ArrowDown, ArrowUp, FileMusic, ListMusic, Pencil, Plus, X } from 'lucide-react';
 import { MAX_SETLISTS, MAX_SETLIST_ITEMS, MAX_SETLIST_NAME, freeSetlistId, libraryPath, moveItem, type LibraryFile, type Setlist, type SetlistItem } from '../../shared/library';
 import { getPart, isUpdated, partFileName, putPart, sha256Hex } from './partStore';
-import { bookSpans, partWords, type ReaderMarks } from './markings';
+import { bookPieces, bookSpans, partWords, type BookPiece, type ReaderMarks } from './markings';
 import { PartRefused } from './playerPage';
 import { rightsBlock, type PartRights } from '../../shared/partRights';
 import { removeSetlist, saveSetlist } from './libraryStore';
@@ -21,7 +21,7 @@ import { removeSetlist, saveSetlist } from './libraryStore';
 
 /** A part the Hub hands out that this person may open, as a setlist offers it. */
 export interface HubPart { path: string; label: string; piece: string; sha256?: string; rights?: PartRights }
-export type Book = { key: string; bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks: ReaderMarks };
+export type Book = { key: string; bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks: ReaderMarks; pieces: BookPiece[] };
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 /** The reader is read-only for this orchestra (#reader-addon): setlists open; they do not change (the rules refuse it too). */
@@ -47,16 +47,16 @@ export async function buildBook({ owner, uid, key, name, fileName, items, files 
   const fileOf = (id: string) => files.find(f => f.id === id);
   const [{ PDFDocument }] = await Promise.all([import('pdf-lib'), import('./PartReader')]);
   const book = await PDFDocument.create();
-  const inBook: { path: string; sha256: string; pages: number; part: string }[] = [];
+  const inBook: { path: string; sha256: string; pages: number; part: string; piece: string }[] = [];
   let unkept = false;
   for (const item of items) {
-    let bytes: Uint8Array, path: string, part: string;
+    let bytes: Uint8Array, path: string, part: string, piece: string;
     if (item.k === 'lib') {
       const f = fileOf(item.id);
       if (!f || !fileBytes) continue; // deleted since: the list says so, and the book goes on without it
       ({ bytes } = await fileBytes(f).then(r => { unkept ||= r.unkept; return r; }));
       path = libraryPath(owner, f.id);
-      part = f.title;
+      part = piece = f.title;
     } else {
       // This device's copy unless the Hub has posted a newer one; with no answer, the copy it has.
       const now = hubParts.find(p => p.path === item.path);
@@ -79,16 +79,18 @@ export async function buildBook({ owner, uid, key, name, fileName, items, files 
       }
       path = item.path;
       part = partWords(item.piece, item.label);
+      piece = item.piece;
     }
     const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
     (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
-    inBook.push({ path, sha256: await sha256Hex(bytes), pages: src.getPageCount(), part });
+    inBook.push({ path, sha256: await sha256Hex(bytes), pages: src.getPageCount(), part, piece });
   }
   if (!inBook.length) return null;
   return {
     key, bytes: await book.save(), title: name, fileName, opener,
     note: unkept ? 'Not all of it could be saved on this device, so it will need internet next time.' : undefined,
     marks: { ownerId: owner, parts: bookSpans(inBook) },
+    pieces: bookPieces(inBook),
   };
 }
 

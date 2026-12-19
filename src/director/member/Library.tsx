@@ -82,7 +82,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   const [job, setJob] = useState<{ name: string; done: number } | null>(null);
   const [editing, setEditing] = useState('');
   const [opening, setOpening] = useState('');
-  const [reading, setReading] = useState<(Omit<Book, 'marks'> & { marks?: Book['marks'] }) | null>(null);
+  const [reading, setReading] = useState<(Omit<Book, 'marks' | 'pieces'> & { marks?: Book['marks']; pieces?: Book['pieces'] }) | null>(null);
   // One object per open book: a new marks object makes the reader listen afresh.
   const readerMarks = useMemo(() => (reading?.marks && handed ? { ...reading.marks, handed } : reading?.marks), [reading, handed]);
   /** A book carries its seats part by part, worked out once as it opens (so the marks object stays the same one):
@@ -363,7 +363,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
       {reading && createPortal(
         <div style={{ '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} onClose={() => setReading(null)} />
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} />
           </Suspense>
         </div>,
         document.body,

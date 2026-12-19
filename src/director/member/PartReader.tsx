@@ -1,7 +1,7 @@
 import { Suspense, lazy, memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
-  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus,
+  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus, ListMusic,
   GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, RotateCcw,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -12,7 +12,7 @@ import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHa
 import {
   SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barDrop, barFloat, barKeep, barKept, barRoom, barSpotOf, type BarSpot, type ScreenBox,
-  placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -556,8 +556,10 @@ const PACE_KEY = 'hub.partReader.pace';
 const keptPace = () => { try { return clampPace(JSON.parse(localStorage.getItem(PACE_KEY) ?? 'null')); } catch { return clampPace(null); } };
 /** One frame of automatic turning counts for no more than this: a page left in the background does not turn the moment it is back. */
 const AUTO_FRAME_MS = 100;
+/** No pieces: a single part, which has one start and needs no list of them. */
+const NO_PIECES: readonly BookPiece[] = [];
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, startPage = 1, onTurned, onClose, viewOnly = false }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, startPage = 1, onTurned, onClose, viewOnly = false }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -570,6 +572,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** `handed`: asked once when a part's shared layers are refused (a copy this device kept from before the Hub
    *  noted who it hands a part to). The Hub checks the part is this player's and notes it; true: listen again. */
   marks?: ReaderMarks & { handed?: (path: string) => Promise<boolean> };
+  /** The pieces of a book and the page each begins on (#book-pieces): the Bookmarks panel lists them first, on every page, TACET included. Never stored. */
+  pieces?: readonly BookPiece[];
   /** The page to open on, and a word each time the page shown changes (#reader-resume). */
   startPage?: number;
   onTurned?: (page: number) => void;
@@ -2534,6 +2538,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     return [...prefs].flatMap(([path, p]) => p.bm.map(b => ({ n: b.n, at: at.get(`${path}|${b.p}`) ?? 0 }))).filter(b => b.at).sort((a, b) => a.at - b.at);
   }, [marks, pages, prefs]);
   const marked = bookmarks.some(b => b.at === page);
+  // Pieces (#book-pieces): a book of two pieces or more lists where each begins, whatever page it is on, and says which one this page is in.
+  const piecesOn = pieces.length > 1;
+  const nowPiece = pieces.reduce((c, p, i) => (p.at <= page ? i : c), -1);
   const bookmarkHere = () => {
     if (!here) return;
     const name = marked ? undefined : window.prompt('Name this bookmark', `Page ${page}`) ?? '';
@@ -2629,7 +2636,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const style = styles[inHand];
   /** The panel on screen: Color only while marking, the foot's groups only while reading, Bookmarks only on a part. A
    *  page arrow or a pedal that ends finger drawing leaves no panel picked but unseen, which would take the next tap. */
-  const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' ? draw : !draw && (picked !== 'bookmarks' || !!onPart)) ? picked : null;
+  const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || piecesOn)) ? picked : null;
   // ...and a panel hidden that way is let go, so it does not come back by itself on the next part page or mode.
   if (picked && !sheet) setSheet(null);
   // The marking tools on screen (#reader-toolbar): put where their spot says when it changes, and again whenever the
@@ -3159,7 +3166,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <button type="button" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
             {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
           </button>
-          {onPart && (WRITES || bookmarks.length > 0) && <GroupBtn Icon={Bookmark} word="Bookmarks" name={`Bookmarks${bookmarks.length ? `: ${bookmarks.length}` : ''}`} open={sheet === 'bookmarks'} onOpen={el => openSheet('bookmarks', el)} />}
+          {(piecesOn || (onPart && (WRITES || bookmarks.length > 0))) && <GroupBtn Icon={Bookmark} word="Bookmarks" name={`Bookmarks${bookmarks.length ? `: ${bookmarks.length}` : ''}`} open={sheet === 'bookmarks'} onOpen={el => openSheet('bookmarks', el)} />}
           <GroupBtn Icon={Music} word="Practice" name={`Practice: metronome, tuner${ownPiece ? ', recording' : ''}${metroOn ? '. The metronome is on' : ''}`} open={sheet === 'practice'} on={metroOn} onOpen={el => openSheet('practice', el)} />
           {/* Synced turns: one tap leaves. */}
           {sync && <button type="button" className="dir-part-reader-layer" onClick={() => setSync(null)} aria-label={sync.mode === 'lead' ? 'Stop leading the turns' : `Stop following ${sync.name}`}>{sync.mode === 'lead' ? 'Stop leading' : 'Stop following'}</button>}
@@ -3202,18 +3209,31 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               </div>
             </div>
           )}
-          {sheet === 'bookmarks' && onPart && (
+          {sheet === 'bookmarks' && (onPart || piecesOn) && (
             <div className="dir-part-reader-sheet" role="group" aria-label="Bookmarks">
-              {WRITES && <div className="dir-part-reader-opts">
+              {WRITES && onPart && <div className="dir-part-reader-opts">
                 <Opt Icon={marked ? BookmarkMinus : BookmarkPlus} word={marked ? 'Remove' : 'Add'} tip={marked ? 'Remove this bookmark' : 'Add a bookmark: name this page, to jump back to it later'} onClick={bookmarkHere} />
               </div>}
-              {bookmarks.length > 0 && <div className="dir-part-reader-list">
-                {bookmarks.map(b => (
-                  <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { closeSheet(); turnTo(b.at); }}>
-                    <Bookmark size={18} aria-hidden /><span>{b.n}</span><small>p. {b.at}</small>
-                  </button>
-                ))}
-              </div>}
+              {piecesOn && <>
+                <h3>Pieces</h3>
+                <div className="dir-part-reader-list">
+                  {pieces.map((p, i) => (
+                    <button key={p.at} type="button" aria-current={i === nowPiece || undefined} onClick={() => { closeSheet(); turnTo(p.at); }}>
+                      <ListMusic size={18} aria-hidden /><span>{p.title}</span><small>p. {p.at}</small>
+                    </button>
+                  ))}
+                </div>
+              </>}
+              {bookmarks.length > 0 && <>
+                {piecesOn && <h3>Your bookmarks</h3>}
+                <div className="dir-part-reader-list">
+                  {bookmarks.map(b => (
+                    <button key={b.at} type="button" aria-current={b.at === page || undefined} onClick={() => { closeSheet(); turnTo(b.at); }}>
+                      <Bookmark size={18} aria-hidden /><span>{b.n}</span><small>p. {b.at}</small>
+                    </button>
+                  ))}
+                </div>
+              </>}
             </div>
           )}
           {sheet === 'practice' && (
