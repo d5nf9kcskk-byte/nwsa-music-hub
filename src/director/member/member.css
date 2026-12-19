@@ -382,6 +382,51 @@
 .dir-member-nowrap { white-space: nowrap; }
 /* The player's chair on a file printed for several ("You play Horn 3"). */
 .dir-member-chair { font-size: var(--m-13); font-weight: 600; color: var(--dir-text-muted); }
+/* ── A list of things is a list (Grant, 2026-12-19: "buttons instead of
+   lines is never a good idea, it leads to confusion and missing things").
+   A piece's parts, today's parts, a section's chats: one row per thing, the
+   full width, a hairline between. The thing's name is the row's own size;
+   what belongs to it (your chair, on this device) is smaller under it; the
+   group's title (the piece) is larger above the list. Never a pile of
+   pill buttons. ── */
+.dir-line-title { font-size: var(--m-18); font-weight: 700; line-height: 1.25; color: var(--dir-text); overflow-wrap: anywhere; }
+.dir-line-list { flex-basis: 100%; width: 100%; list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--dir-border); }
+.dir-line-list > li { border-bottom: 1px solid var(--dir-border); }
+.dir-line-list > li.dir-line-head { padding: 12px 4px 4px; font-size: var(--m-13); font-weight: 700; color: var(--dir-text-muted); }
+.dir-line-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 8px 4px;
+  border: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  background: none;
+  color: var(--dir-text);
+  font: inherit;
+  font-size: var(--m-15);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.dir-line-item > svg { flex: none; width: 18px; height: 18px; }
+.dir-line-item > svg:first-child { color: var(--line-mark, currentColor); }
+.dir-line-item > .dir-line-go { width: 16px; height: 16px; color: var(--dir-text-muted); }
+.dir-line-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dir-line-name { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.dir-line-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--m-13); font-weight: 500; color: var(--dir-text-muted); }
+/* The small words under a thing's name, a dot between each. */
+.dir-line-meta > * + .dir-line-tag::before { content: "·"; margin-right: 6px; color: var(--dir-text-muted); font-weight: 400; }
+.dir-line-meta .dir-member-chair { color: var(--dir-text); }
+.dir-line-tag { display: inline-flex; align-items: center; gap: 3px; }
+.dir-line-meta:empty { display: none; }
+.dir-line-item:hover:not(:disabled) { background: color-mix(in srgb, var(--dir-text) 5%, transparent); }
+.dir-line-item:focus-visible { outline: 2px solid var(--dir-text); outline-offset: -2px; }
+.dir-line-item:disabled { cursor: default; opacity: .7; }
 /* ── My library (#reader-library, Library.tsx) ──
    Search and Add on one line; a piece's details the row's full width, under
    it. Every button is a 44px target, as the parts' are. */
@@ -392,6 +437,20 @@
 /* Open and Details beside each other; under the title on a phone, as the parts' buttons are. */
 .dir-library .dir-member-parts { flex-direction: row; flex-wrap: wrap; align-items: center; }
 .dir-library-kept { white-space: nowrap; }
+/* A piece's title is a button that opens it (as Open does): it reads as the
+   title, and its tap area reaches past the line without moving the row. Its
+   tags are chips that filter the list (Grant, 2026-12-19: chips that looked
+   tappable did nothing). Ink from the text colour, so they hold on the
+   player page, the office's sheet and the standalone reader, light or dark. */
+.dir-library-title { display: block; width: 100%; margin: -6px 0; padding: 6px 0; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.dir-library-title:hover { text-decoration: underline; }
+.dir-library-title:disabled { cursor: progress; }
+.dir-library-title:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
+.dir-library-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.dir-library-tag { display: inline-flex; align-items: center; min-height: 30px; max-width: 100%; padding: 2px 12px; border: 1px solid color-mix(in srgb, var(--dir-text) 30%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--dir-text) 6%, transparent); color: var(--dir-text); font-family: inherit; font-size: var(--m-13); font-weight: 600; line-height: 1.2; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.dir-library-tag:hover { background: color-mix(in srgb, var(--dir-text) 12%, transparent); }
+.dir-library-tag[aria-pressed="true"] { background: var(--dir-text); border-color: var(--dir-text); color: var(--dir-bg); }
+.dir-library-tag:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
 .dir-library-details { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; padding: 8px 0 4px; }
 .dir-library-details .dir-input { min-height: 44px; margin-bottom: 6px; }
 .dir-library-tick { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--m-15); }
@@ -412,22 +471,20 @@
 .dir-library-scan li .dir-tool-btn { min-width: 44px; min-height: 44px; justify-content: center; }
 /* Setlists: under the pieces. A list's pieces in order, each with its own up, down and out buttons. */
 .dir-library-lists { margin-top: 14px; }
+/* A piece on the shelf: its title large, its composer and count small under
+   it, and when open, its parts as a list (.dir-line-list) under that. */
 .dir-library-shelf { border-bottom: 1px solid var(--dir-border); }
-.dir-library-shelf summary { min-height: 44px; display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: var(--m-15); font-weight: 600; }
-.dir-library-shelf .dir-member-parts { padding: 4px 0 10px; }
-.dir-library-part-list { list-style: none; margin: 0 0 10px; padding: 0; }
-.dir-library-part-list li + li { border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); }
-.dir-library-part-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 4px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--m-15); text-align: left; cursor: pointer; }
-.dir-library-part-row > span:first-of-type { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.dir-library-part-row:hover { background: var(--dir-surface-2); }
-.dir-library-part-row:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: -2px; }
-.dir-library-part-wait { color: var(--dir-text-muted); }
+.dir-library-shelf summary { min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 8px 4px; cursor: pointer; list-style: none; }
+.dir-library-shelf summary::-webkit-details-marker { display: none; }
+.dir-library-shelf summary > .dir-line-go { flex: none; width: 18px; height: 18px; color: var(--dir-text-muted); }
+.dir-library-shelf[open] > summary > .dir-line-go { transform: rotate(90deg); }
+.dir-library-shelf .dir-line-list { margin: 0 0 10px 16px; width: auto; }
 /* The office's batch of marked parts: one tick a part, each row a finger high. */
-.dir-library-batch-open { margin: 0 0 10px; }
+.dir-library-batch-open { margin: 0 0 12px 16px; }
 .dir-library-batch { margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); }
 .dir-library-batch > legend { padding: 0 6px; font-size: var(--m-15); font-weight: 600; }
 .dir-library-batch > p { margin: 0 0 4px; }
-.dir-library-batch > label { min-height: 44px; display: flex; align-items: center; gap: 10px; font-size: var(--m-15); cursor: pointer; }
+.dir-library-batch > label { min-height: 48px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--dir-border); font-size: var(--m-15); cursor: pointer; }
 .dir-library-batch > label > input { width: 20px; height: 20px; flex: none; }
 .dir-library-items { list-style: decimal inside; margin: 4px 0 8px; padding: 0; }
 .dir-library-items li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid var(--dir-border); font-size: var(--m-15); }
@@ -440,6 +497,22 @@
 .dir-library-sheet-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--dir-border); background: var(--dir-bg); }
 .dir-library-sheet-bar h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--m-18); }
 .dir-library-sheet-body { flex: 1; min-height: 0; overflow: auto; padding: 16px; background: var(--dir-bg); }
+/* Under the look, the sheet's bar is the header's: midnight, cream words, the
+   gold rule under it, in both themes (Grant, 2026-12-19: blue and gold). */
+@media screen {
+  :root[data-hub2="on"] body .dir-app .dir-library-sheet-bar {
+    --dir-text: var(--hub2-spot-ink);
+    --dir-text-muted: var(--hub2-spot-muted, var(--hub2-spot-ink));
+    --aiso-mark: var(--hub2-spot-gold);
+    --aiso-rule: color-mix(in srgb, var(--hub2-spot-gold) 55%, transparent);
+    background: var(--hub2-spot-bg);
+    color: var(--hub2-spot-ink);
+    border-bottom: 3px solid var(--hub2-hall-gold);
+  }
+  :root[data-hub2="on"] body .dir-app .dir-library-sheet-bar h2 { font-family: var(--hub2-font-title); font-size: var(--m-22); font-weight: 600; color: var(--hub2-spot-ink); }
+  :root[data-hub2="on"] body .dir-app .dir-library-sheet-bar h2 > svg { color: var(--hub2-spot-gold); }
+  :root[data-hub2="on"] body .dir-app .dir-library-sheet-bar .dir-tool-btn { background: transparent; }
+}
 .dir-library-sheet-body > .dir-library { max-width: 760px; margin: 0 auto; }
 /* The rows under Next call: each one opens that call's page. */
 .dir-member-after { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; min-height: 44px; color: inherit; text-decoration: none; }
@@ -487,8 +560,10 @@
    selector is the tie-break: these load in a later chunk than
    hub2Glass.css, and file order across chunks is not a contract. ═══ */
 @media screen {
+  /* Rules between panels and rows are AISO's gold (--aiso-rule,
+     personnelLook.css), not a grey (Grant, 2026-12-19). */
   :root[data-hub2="on"] body .dir-app.dir-member {
-    --dir-border: color-mix(in srgb, var(--dir-text) 12%, transparent);
+    --dir-border: var(--aiso-rule, color-mix(in srgb, var(--dir-text) 12%, transparent));
     --glass-panel-fx: var(--glass-hero-fx);
   }
   /* Milkier than the site's 21% in light: over a cream page a clearer panel
@@ -523,10 +598,31 @@
      the title face, large: the two steps differ in face as well as size. */
   :root[data-hub2="on"] body .dir-member-main :is(h2, h3)[id^="m-"] { font-size: var(--m-18); font-weight: 800; letter-spacing: -.005em; }
   :root[data-hub2="on"] body .dir-member-main h2.dir-member-group-title { font-family: var(--hub2-font-title); font-size: var(--m-32); font-weight: 600; letter-spacing: -.015em; }
+  /* Navy words, gold marks (Grant, 2026-12-19: blue and gold): a heading's
+     icon in gold, the group's rule and a sub-area's rule in gold. */
   :root[data-hub2="on"] body .dir-member-main :is(h2, h3)[id^="m-"] > svg {
-    color: var(--hub2-plum-text);
-    background: color-mix(in srgb, var(--hub2-plum) 11%, transparent);
+    color: var(--aiso-mark, var(--hub2-plum-text));
+    background: color-mix(in srgb, var(--hub2-hall-gold) 14%, transparent);
   }
+  :root[data-hub2="on"] body .dir-member-main h2.dir-member-group-title::after { height: 2px; background: var(--aiso-rule, var(--hub2-hall-gold)); }
+  :root[data-hub2="on"] body .dir-app .dir-member-sub { border-bottom-color: color-mix(in srgb, var(--aiso-mark, var(--hub2-hall-gold)) 60%, transparent); }
+  /* Sub-headings ("One piece at a time", "Setlists") are titles, in the ink, not grey. */
+  :root[data-hub2="on"] body .dir-app :is(.dir-member-main, .dir-library) .dir-member-sub { color: var(--dir-text); }
+  /* The library's parts (Sent to you, Setlists, Score books, the
+     orchestra's parts) are its sections: a serif title over a gold rule,
+     and a gold hairline between its rows, as on the player page. */
+  :root[data-hub2="on"] body .dir-app .dir-library { --dir-border: var(--aiso-rule); }
+  :root[data-hub2="on"] body .dir-app .dir-library :is(.dir-library-lists, .dir-library-offers) > .dir-member-sub {
+    margin: 22px 0 6px;
+    padding-bottom: 6px;
+    font-family: var(--hub2-font-title);
+    font-size: var(--m-22);
+    font-weight: 600;
+  }
+  /* A list's title (a piece) is set like a programme's: the serif. */
+  :root[data-hub2="on"] body .dir-app .dir-line-title { font-family: var(--hub2-font-title); font-weight: 600; letter-spacing: -.005em; }
+  /* Each row of a list starts with its thing's icon in gold. */
+  :root[data-hub2="on"] body .dir-app { --line-mark: var(--aiso-mark); }
   :root[data-hub2="on"] body .dir-member-hero-title { font-family: var(--hub2-font-title); font-size: var(--m-32); font-weight: 600; letter-spacing: -.015em; }
   /* Before the stage rules below, which keep their own 30px. */
   :root[data-hub2="on"] body .dir-member-tonight .dir-member-hero-title { font-size: var(--m-32); }
@@ -549,9 +645,7 @@
    shimmer, because #hub2-motion allows no animation beyond the dissolve. ── */
 .dir-member-skel { display: grid; gap: 12px; padding: 18px; margin: 0 0 18px; border: 1px solid var(--dir-border); border-radius: var(--dir-radius); background: var(--dir-surface); }
 .dir-member-skel > div { height: 16px; border-radius: 999px; background: color-mix(in srgb, var(--dir-text) 10%, transparent); }
-.dir-member-tonight-parts { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 14px; }
-@media (min-width: 600px) { .dir-member-tonight-parts { flex-direction: row; flex-wrap: wrap; } }
-.dir-member-tonight-parts .dir-tool-btn { color: var(--dir-text); }
+.dir-member-tonight-parts { margin-top: 10px; }
 /* While the calls load, the card holds their place (no jump when they land). */
 .dir-member-hero .dir-member-skel { margin: 0; padding: 0; border: 0; background: none; }
 .dir-member-tonight .dir-member-hero-title { font-size: var(--m-32); }
@@ -570,8 +664,7 @@
 .dir-member .dir-tool-btn { min-height: 44px; font-size: var(--m-15); }
 /* A part's button wraps its name and chips on a narrow phone instead of
    running off the screen. */
-.dir-member .dir-member-parts .dir-tool-btn,
-.dir-member .dir-member-tonight-parts .dir-tool-btn { flex-wrap: wrap; row-gap: 4px; max-width: 100%; white-space: normal; text-align: left; }
+.dir-member .dir-member-parts .dir-tool-btn { flex-wrap: wrap; row-gap: 4px; max-width: 100%; white-space: normal; text-align: left; }
 /* No tab bar on the player page: an update notice sits at the foot. */
 :root:has(.dir-member), :root[data-hub2="on"]:has(.dir-member) { --nwsa-bottom-chrome: 12px; }
 
@@ -727,7 +820,8 @@
 }
 /* The reader's colours (#reader-colors, docs/reader-newzik-workflow.md), from the org's hub2 palette. One colour a
    meaning, as Newzik does it: the bars are plain paper while reading; marking turns the top bar, Mark, the tool in hand
-   and a frame round the page the marking colour (wine for one's own copy, a shared layer's own green or violet);
+   and a frame round the page the marking colour (the palette's plum for one's own copy, navy at AISO, gold in dark;
+   a shared layer's own green or violet);
    what is chosen or open is filled navy (cream in dark); something running is gold. Every pair a rule here writes as
    `background: var(--rd-a); color: var(--rd-b)` is measured, light and dark, by playerPage.selfcheck.ts.
    The --dir-* the reader's rules already use are pointed at these, so a reader opened from <body> (Repertoire, a
@@ -735,13 +829,13 @@
 .dir-part-reader {
   --rd-paper: var(--hub2-surface, #fffdf8);
   --rd-ink: var(--hub2-ink, #0e1b33);
-  --rd-muted: var(--hub2-muted, #5a6273);
+  --rd-muted: var(--hub2-muted, #4a5775);
   --rd-desk: var(--hub2-bg, #f6f3ec);
-  --rd-line: var(--hub2-line, #e4ddcd);
-  --rd-accent: var(--hub2-plum-text, #7e2a40);
+  --rd-line: var(--hub2-line, #e1c289);
+  --rd-accent: var(--hub2-plum-text, #0e1b33);
   --rd-on: var(--hub2-ink, #0e1b33);
   --rd-on-ink: var(--hub2-surface, #fffdf8);
-  --rd-mark: var(--hub2-plum, #7e2a40);
+  --rd-mark: var(--hub2-plum, #0e1b33);
   --rd-mark-ink: var(--hub2-surface, #fffdf8);
   --rd-run: var(--hub2-sun, #e2b257);
   --rd-run-ink: var(--hub2-ink-on-sun, #0e1b33);
@@ -761,11 +855,11 @@
   --rd-muted: var(--hub2-muted, #a9b1c0);
   --rd-desk: var(--hub2-bg, #0b1830);
   --rd-line: var(--hub2-line, #26344f);
-  --rd-accent: var(--hub2-plum-text, #e8a9be);
+  --rd-accent: var(--hub2-plum-text, #e2b257);
   --rd-on: var(--hub2-ink, #f4efe4);
   --rd-on-ink: var(--hub2-bg, #0b1830);
-  --rd-mark: var(--hub2-plum, #7e2a40);
-  --rd-mark-ink: var(--hub2-ink, #f4efe4);
+  --rd-mark: var(--hub2-sun, #e2b257);
+  --rd-mark-ink: var(--hub2-ink-on-sun, #0e1b33);
 }
 /* Writing on a shared layer: the marking colour is the layer's own, the colour its marks are drawn in (LAYER_INK), in
    light and dark alike: each dark arm is repeated with the layer, so the layer outranks the dark block. A reader opened

@@ -8,7 +8,7 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, type ReactNode, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, BookOpen, Columns2, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X, LifeBuoy } from 'lucide-react';
+import { LogOut, BookOpen, ChevronRight, Columns2, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X, LifeBuoy } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -933,16 +933,18 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // Share (#share-player): only a page any player opens. Never a part, contract or pay.
   const shareUrl = (path: string) => `${window.location.origin}${base.replace(/\/$/, '')}${path}`;
   // Each part's Saved / Updated / Assigned chips, wherever its button is.
+  // What belongs to a part, said in the small line under its name (.dir-line-meta): plain words with a dot
+  // between, never a row of pills (Grant, 2026-12-19). "Updated" alone keeps its mark: it asks for a tap.
   const partChips = (part: { path: string; label: string; sha256?: string; assigned: boolean; bowing: boolean }, usual: boolean) => {
     const kept = keptByPath.get(part.path);
     return (
       <>
-        {part.assigned && <span style={quietChip}>Assigned for this concert</span>}
+        {part.assigned && <span className="dir-line-tag">Assigned for this concert</span>}
         {/* A book to mark, not to play: the concertmaster's string books, and a principal's other books of the section they lead. */}
-        {part.bowing && <span style={quietChip}>{isStringBook(part) ? 'For bowing' : 'For your section'}</span>}
-        {usual && <span style={quietChip}>Your usual part</span>}
-        {isUpdated(kept, part.sha256) ? <span style={{ ...chip, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Updated</span>
-          : kept ? <span style={quietChip} title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span> : null}
+        {part.bowing && <span className="dir-line-tag">{isStringBook(part) ? 'For bowing' : 'For your section'}</span>}
+        {usual && <span className="dir-line-tag">Your usual part</span>}
+        {isUpdated(kept, part.sha256) ? <span style={{ ...chip, marginLeft: 0, background: 'var(--member-warn)', color: 'var(--member-warn-ink)' }}>Updated</span>
+          : kept ? <span className="dir-line-tag" title="Stored and checked on this device: it opens with no internet"><Check size={11} aria-hidden /> On this device</span> : null}
       </>
     );
   };
@@ -1237,15 +1239,20 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     {/* Under the whole book's button: each piece alone, folded and said so (#concert-book, #player-groups). */}
                     {tonightParts.length > 0 && (
                       <OnePieceFold count={tonightParts.reduce((n, x) => n + x.parts.length, 0)} folded={!!(stageBook || openNext)}>
-                        <div className="dir-member-tonight-parts" aria-label="Your parts for today">
+                        <ul className="dir-line-list dir-member-tonight-parts" aria-label="Your parts for today">
                           {tonightParts.flatMap(({ piece, parts }) => parts.map(part => (
-                            <button key={part.path} className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'top', e.currentTarget); }} disabled={opening === part.path}>
-                              <FileMusic size={16} aria-hidden /> {opening === part.path ? openingLabel(progress) : `${piece.title}: ${part.label}`}
-                              {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
-                              {partChips(part, false)}
-                            </button>
+                            <li key={part.path}>
+                              <button className="dir-line-item" onClick={e => { void openPart(part, piece.title, 'top', e.currentTarget); }} disabled={opening === part.path}>
+                                <FileMusic aria-hidden />
+                                <span className="dir-line-text">
+                                  <span className="dir-line-name">{opening === part.path ? openingLabel(progress) : `${piece.title}: ${part.label}`}</span>
+                                  <span className="dir-line-meta">{part.chair && <span className="dir-member-chair">You play {part.chair}</span>}{partChips(part, false)}</span>
+                                </span>
+                                <ChevronRight className="dir-line-go" aria-hidden />
+                              </button>
+                            </li>
                           )))}
-                        </div>
+                        </ul>
                       </OnePieceFold>
                     )}
                     {errorLine('top')}
@@ -1333,7 +1340,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                   return (
                     <div key={piece.id} className="dir-member-row">
                       <div>
-                        <div className="dir-member-row-title">{piece.title}</div>
+                        <div className="dir-line-title">{piece.title}</div>
                         <div style={muted}>{piece.composer}</div>
                         {!preview && <ShareButton url={shareUrl(`/piece/${piece.id}`)} title={piece.title} />}
                         {state === 'unposted' && <p className="dir-member-piece-state">{PIECE_WORDS.unposted}</p>}
@@ -1343,36 +1350,54 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                           </p>
                         )}
                       </div>
-                      {(parts.length > 0 || scores.length > 0) && <div className="dir-member-parts">
+                      {/* The piece's parts are a list, one row each (Grant, 2026-12-19), never a pile of buttons. */}
+                      {(parts.length > 0 || scores.length > 0) && <ul className="dir-line-list">
                         {parts.map((part, i) => (
                           <Fragment key={part.path}>
-                            {part.also && part.also !== parts[i - 1]?.also && <div style={{ ...muted, fontSize: 'var(--m-13)' }}>Also on {part.also}</div>}
-                            <button className="dir-tool-btn" onClick={e => { void openPart(part, piece.title, 'list', e.currentTarget); }} disabled={opening === part.path}>
-                              <FileMusic size={16} aria-hidden /> {opening === part.path ? openingLabel(progress) : part.label}
-                              {part.chair && <span className="dir-member-chair">You play {part.chair}</span>}
-                              {partChips(part, changed && !part.assigned && !part.bowing && !part.also)}
-                            </button>
+                            {part.also && part.also !== parts[i - 1]?.also && <li className="dir-line-head">Also on {part.also}</li>}
+                            <li>
+                              <button className="dir-line-item" onClick={e => { void openPart(part, piece.title, 'list', e.currentTarget); }} disabled={opening === part.path}>
+                                <FileMusic aria-hidden />
+                                <span className="dir-line-text">
+                                  <span className="dir-line-name">{opening === part.path ? openingLabel(progress) : part.label}</span>
+                                  <span className="dir-line-meta">{part.chair && <span className="dir-member-chair">You play {part.chair}</span>}{partChips(part, changed && !part.assigned && !part.bowing && !part.also)}</span>
+                                </span>
+                                <ChevronRight className="dir-line-go" aria-hidden />
+                              </button>
+                            </li>
                           </Fragment>
                         ))}
                         {/* The score, to read here only (#study-scores): never saved, printed or shared. */}
                         {scores.map(score => (
-                          <button key={score.path} className="dir-tool-btn" onClick={e => { void openScore(score, piece.title, 'list', e.currentTarget); }} disabled={opening === score.path}>
-                            <BookOpen size={16} aria-hidden /> {opening === score.path ? openingLabel(progress) : score.label}
-                            <span className="dir-member-chair">View only</span>
-                          </button>
+                          <li key={score.path}>
+                            <button className="dir-line-item" onClick={e => { void openScore(score, piece.title, 'list', e.currentTarget); }} disabled={opening === score.path}>
+                              <BookOpen aria-hidden />
+                              <span className="dir-line-text">
+                                <span className="dir-line-name">{opening === score.path ? openingLabel(progress) : score.label}</span>
+                                <span className="dir-line-meta">View only</span>
+                              </span>
+                              <ChevronRight className="dir-line-go" aria-hidden />
+                            </button>
+                          </li>
                         ))}
                         {/* The score beside the part they play (their first, own chair before a doubled one). */}
                         {scores[0] && playing(parts)[0] && (() => {
                           const mine = playing(parts)[0];
                           const busy = opening === `study:${scores[0].path}`;
                           return (
-                            <button className="dir-tool-btn" onClick={e => { void openSideBySide(scores[0], mine, piece.title, 'list', e.currentTarget); }} disabled={busy}>
-                              <Columns2 size={16} aria-hidden /> {busy ? openingLabel(progress) : `Score + ${mine.label}`}
-                              <span className="dir-member-chair">Side by side</span>
-                            </button>
+                            <li>
+                              <button className="dir-line-item" onClick={e => { void openSideBySide(scores[0], mine, piece.title, 'list', e.currentTarget); }} disabled={busy}>
+                                <Columns2 aria-hidden />
+                                <span className="dir-line-text">
+                                  <span className="dir-line-name">{busy ? openingLabel(progress) : `Score + ${mine.label}`}</span>
+                                  <span className="dir-line-meta">Side by side</span>
+                                </span>
+                                <ChevronRight className="dir-line-go" aria-hidden />
+                              </button>
+                            </li>
                           );
                         })()}
-                      </div>}
+                      </ul>}
                       {/* The piece's notes for players (bowings, cuts): world-readable, as on /repertoire.
                           The row's full width, under the title and parts, so a long note never pushes the parts off the title's line. */}
                       {piece.notes?.trim() && (
@@ -1389,14 +1414,20 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     const gone = partsReady && !postedPaths.has(p.path);
                     return (
                       <div key={p.key} className="dir-member-row">
-                        <div className="dir-member-row-title">{p.pieceTitle}</div>
-                        <div className="dir-member-parts">
-                          <button className="dir-tool-btn" onClick={e => { void openPart(p, p.pieceTitle, 'list', e.currentTarget); }} disabled={opening === p.path}>
-                            <FileMusic size={16} aria-hidden /> {opening === p.path ? openingLabel(progress) : p.label}
-                            {gone && <span style={quietChip}>No longer posted</span>}
-                          </button>
-                          {gone && <button className="dir-tool-btn" onClick={() => { void removeSaved(p); }}>Remove from this device</button>}
-                        </div>
+                        <div className="dir-line-title">{p.pieceTitle}</div>
+                        <ul className="dir-line-list">
+                          <li>
+                            <button className="dir-line-item" onClick={e => { void openPart(p, p.pieceTitle, 'list', e.currentTarget); }} disabled={opening === p.path}>
+                              <FileMusic aria-hidden />
+                              <span className="dir-line-text">
+                                <span className="dir-line-name">{opening === p.path ? openingLabel(progress) : p.label}</span>
+                                {gone && <span className="dir-line-meta"><span className="dir-line-tag">No longer posted</span></span>}
+                              </span>
+                              <ChevronRight className="dir-line-go" aria-hidden />
+                            </button>
+                          </li>
+                        </ul>
+                        {gone && <button className="dir-tool-btn" onClick={() => { void removeSaved(p); }}>Remove from this device</button>}
                       </div>
                     );
                   })}

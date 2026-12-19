@@ -255,7 +255,7 @@ check(/partBookEntries\(program, new Map\(program\.map\(p => \[p\.id, playing\(p
 check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.filter\(x => !x\.bowing\);/.test(app)
     && /bowing: !!bowing,/.test(app) && /parts: playing\(x\.parts\) \}\)\)\.filter\(x => x\.parts\.length\)/.test(app)
     && /new Map\(myParts\.map\(x => \[x\.piece\.id, playing\(x\.parts\)\]\)\)/.test(app)
-    && /\{part\.bowing && <span style=\{quietChip\}>\{isStringBook\(part\) \? 'For bowing' : 'For your section'\}<\/span>\}/.test(app),
+    && /\{part\.bowing && <span className="dir-line-tag">\{isStringBook\(part\) \? 'For bowing' : 'For your section'\}<\/span>\}/.test(app),
   'books to mark, not to play, are listed ("For bowing", or "For your section" for a principal) and kept out of the part book, Open my part and tonight\'s parts');
 
 // ── Every program piece has a row in My parts, and says why it has no part
@@ -295,7 +295,7 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
     && /\{state === 'unposted' && <p className="dir-member-piece-state">\{PIECE_WORDS\.unposted\}<\/p>\}/.test(app)
     && /\{PIECE_WORDS\.notYours\} If you play it, ask the office in <a href="#m-office" onClick=\{e => jump\(e, 'm-office'\)\}>Messages<\/a>\./.test(app),
     'a piece with no part says why, and a wrong chair links to the office thread');
-  check(/\{\(parts\.length > 0 \|\| scores\.length > 0\) && <div className="dir-member-parts">/.test(app), 'the parts column shows only when there are parts (or a score to study)');
+  check(/\{\(parts\.length > 0 \|\| scores\.length > 0\) && <ul className="dir-line-list">/.test(app), 'the parts list shows only when there are parts (or a score to study)');
   check(/<span style=\{quietChip\}>\{PROGRAM_CHIP\[pieceState\(p, playing\(partsOn\(p, \[concert\]\)\)\.length\)\]\}<\/span>/.test(app), 'the Program card gives the same three answers, per concert');
   // The staff player card lists the rest of the concert's program the same way.
   const card = readFileSync(new URL('../personnel/PlayerCard.tsx', import.meta.url), 'utf8');
@@ -454,7 +454,7 @@ check(/\{piece\.notes\?\.trim\(\) && \(\s*<div className="dir-member-piece-notes
   check(playerSections(null, null, []).length === 0 && playerSections({ section: ' ' }, { chairs: [{ eventId: 'k1' }] }, ['k1']).length === 0, 'no section, no chat');
   check(/sections=\{playerSections\(person, view, calls\.map\(e => e\.id\)\)\}/.test(app), 'the page hands Messages every section, over its live calls');
   const msgs = readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8');
-  check(/const chats = sections\s*\.map\(section =>/.test(msgs) && /\{chats\.map\(c => \(\s*<a key=\{c\.section\}[^>]*href=\{c\.link\}[^>]*>Join the \{c\.section\} chat<\/a>/.test(msgs) && !/\bsection: string\b/.test(msgs.slice(0, msgs.indexOf('}) {'))),
+  check(/const chats = sections\s*\.map\(section =>/.test(msgs) && /\{chats\.map\(c => \(\s*<li key=\{c\.section\}>\s*<a [^>]*href=\{c\.link\}[^>]*>[\s\S]{0,200}?Join the \{c\.section\} chat</.test(msgs) && !/\bsection: string\b/.test(msgs.slice(0, msgs.indexOf('}) {'))),
     'Messages shows one chat link per section, each named by its section');
 }
 check(/const \{ today, now: nowAt \} = orgClock\(ORG\.timezone\);/.test(app) && !/todayStr|toTimeString|new Date\(\)\.get(Hours|Minutes)/.test(app)
@@ -1049,6 +1049,16 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
     && /e\.status !== 'Cancelled' && e\.date >= today/.test(scores) && /await buildBook\(\{/.test(scores) && !/pdf-lib|getDocument|<canvas/.test(scores)
     && /\{__ORG_STANDALONE__ \? null : shelf\.length > 0 && <ScoreBooks /.test(library),
     'a score book is the scores of a coming concert in program order, built by the setlist\'s own buildBook, in the office\'s library only');
+  // My library's rows (Grant, 2026-12-19: chips that looked tappable did nothing). The title opens the piece as Open does,
+  // with the same busy state; each tag is its own chip that puts the tag in the search box, and the same tag again clears it.
+  check(/<button type="button" className="dir-member-row-title dir-library-title" disabled=\{opening === f\.id\} onClick=\{e => \{ void open\(f, e\.currentTarget\); \}\}>\{f\.title\}<\/button>/.test(library)
+    && /disabled=\{opening === f\.id\} aria-label=\{`Open \$\{f\.title\}`\} onClick=\{e => \{ void open\(f, e\.currentTarget\); \}\}/.test(library)
+    && /\{f\.tags\.map\(t => \(\s*<button key=\{t\} type="button" className="dir-library-tag" aria-pressed=\{query\.trim\(\) === t\}[^\n]*\n\s*onClick=\{\(\) => setQuery\(query\.trim\(\) === t \? '' : t\)\}>\{t\}<\/button>/.test(library)
+    && !/f\.tags\.join\(/.test(library),
+    'a library piece\'s title is a button that opens it as Open does, and each tag is a chip that filters the list by it (again: everything)');
+  check(/\.dir-library-tags \{[^}]*flex-wrap: wrap;/.test(css) && /\.dir-library-tag \{[^}]*min-height: (2[4-9]|[3-9]\d)px;[^}]*cursor: pointer;/.test(css)
+    && /\.dir-library-title \{[^}]*padding: 6px 0;[^}]*cursor: pointer;/.test(css),
+    'the tag chips wrap and are at least 24px tall, and the title\'s tap area is taller than its line');
 }
 // The conductor's own sign-in (#conductor-scores): a call their podium contract covers is marked, on the page and in the guard alike.
 {
@@ -1529,7 +1539,7 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
   const lightBody = /(?:^|\n)\.dir-part-reader \{([^}]*--rd-paper[^}]*)\}/.exec(plain)?.[1] ?? '';
   const darkBody = /\.dir-app\[data-dir-theme="dark"\] \.dir-part-reader,\s*:root\[data-pub-theme="dark"\] body > div:not\(\.dir-app\) > \.dir-part-reader \{([^}]*)\}/.exec(plain)?.[1] ?? '';
   // A layer's rule repeats each dark arm with the layer, so it outranks the dark block in both themes (#reader-colors:
-  // written once with the bare selector, the dark block won and a shared layer showed wine in dark).
+  // written once with the bare selector, the dark block won and a shared layer lost its colour in dark).
   const layerBody = (k: string) => new RegExp(`\\.dir-part-reader\\[data-layer="${k}"\\], \\.dir-app\\[data-dir-theme="dark"\\] \\.dir-part-reader\\[data-layer="${k}"\\], :root\\[data-pub-theme="dark"\\] body > div:not\\(\\.dir-app\\) > \\.dir-part-reader\\[data-layer="${k}"\\] \\{([^}]*)\\}`).exec(plain)?.[1] ?? '';
   check(!!lightBody && !!darkBody && !!layerBody('o') && !!layerBody('s'), 'the reader sets its colours once, for light, dark and each shared layer');
   const toRgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -1898,6 +1908,23 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check((app.match(/<ShareButton /g) ?? []).length === shares.length, 'every ShareButton on the player page goes through shareUrl');
   check(app.split('\n').filter(l => l.includes('<ShareButton ')).every(l => l.includes('!preview &&')),
     'no Share in the staff Player view');
+}
+
+// A list of things is a list (Grant, 2026-12-19: "buttons instead of lines is never a good idea, it leads to
+// confusion and missing things"). A piece's parts (My parts, today's parts, the library's shelf) and the section
+// chats are rows with a hairline between, the piece's title larger above them; never a pile of pill buttons.
+{
+  const lib = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
+  const chatsSrc = readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8');
+  check(/<ul className="dir-line-list dir-member-tonight-parts" aria-label="Your parts for today">/.test(app)
+    && !/className="dir-tool-btn"[^>]*onClick=\{e => \{ void open(Part|Score|SideBySide)\(/.test(app)
+    && /<ul className="dir-line-list">\s*\{p\.parts\.map\(x => \(\s*<li key=\{x\.path\}>\s*<button type="button" className="dir-line-item"/.test(lib)
+    && !/className="dir-tool-btn"[^>]*openHub\(/.test(lib)
+    && /<ul className="dir-line-list">\s*\{chats\.map\(c => \(\s*<li key=\{c\.section\}>\s*<a className="dir-line-item"/.test(chatsSrc)
+    && /\.dir-line-list > li \{ border-bottom: 1px solid var\(--dir-border\); \}/.test(css)
+    && /\.dir-line-title \{ font-size: var\(--m-18\);/.test(css) && /\.dir-line-name \{ font-weight: 600;/.test(css)
+    && /\.dir-line-meta \{[^}]*font-size: var\(--m-13\);/.test(css),
+    'parts, today\'s parts, the library shelf and section chats are line lists (title large, a row each, a rule between), never pill buttons');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }

@@ -44,4 +44,21 @@ export function saveTextSize(id: TextSizeId): void {
   applyTextSize(id);
 }
 
+/**
+ * Run `change` (a new size) and hold `el`, the choice just tapped, where it was
+ * on the screen. A bigger size moves everything below the top of the page,
+ * but the page's scroller keeps its scroll position (the browser's own scroll
+ * anchoring did not hold it), so a size chosen in Help, at the foot of the
+ * page, sent Help and the chip just tapped about 2,000px out of sight, and the
+ * tap looked like it did nothing (Grant, 2026-12-19). Measured after the
+ * change, so a browser that already kept the place is not moved twice.
+ */
+export function keepPlace(el: Element, change: () => void): void {
+  const before = el.getBoundingClientRect().top;
+  change();
+  let s = el.parentElement;
+  while (s && !(s.scrollHeight > s.clientHeight && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement;
+  (s ?? document.scrollingElement)?.scrollBy(0, el.getBoundingClientRect().top - before);
+}
+
 applyTextSize(readTextSize());

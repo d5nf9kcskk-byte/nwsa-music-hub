@@ -45,9 +45,22 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     audience: 'both' as const,
     expires: '2027-01-18',
     bullets: [
-      'Tap Mark to write. The top bar turns wine (green or violet on a shared layer) and says Marking until you tap Done.',
+      'Tap Mark to write. The top bar changes colour (green or violet on a shared layer) and says Marking until you tap Done.',
       'What you picked is filled in: the tool in your hand, the open panel, a setting that is on. Gold means something is running, like the metronome.',
       'In "All my music" the line under the title names the piece and part on the page.',
+    ],
+  }] : []),
+  // Navy and gold, and parts as lists (Grant, 2026-12-19). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-lists-navy-gold',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Parts listed line by line, in navy and gold',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'A piece\'s parts are now a list: the piece\'s title on top, then one row per part with a line between, in My parts, the Music Library and today\'s card.',
+      'The Hub\'s buttons, lines and chosen tabs are navy and gold throughout, in light and dark.',
     ],
   }] : []),
   // A bookmark for every piece in a book (#book-pieces). Personnel orgs only.
@@ -75,7 +88,9 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Players: tap Aa at the top to make the words bigger. The phone remembers it, and the sign-in screen has it too.',
       'A new Help section, in the menu: a one-minute tour of the page, a person to write to, and paper for anyone who would rather not use the Hub.',
       'Choosing a password is one box now, and signing in after it is one tap.',
+      'My library: tap a piece\'s name to open it, and tap one of its tags to show only the pieces with that tag. Tap the tag again to see them all.',
       'Office: a player\'s card prints their calls on one page in large type, and their phone number is a Call link.',
+      'Picking a size under Help keeps Help on the screen instead of jumping away. Office: buttons in the Player view now squish when tapped, as on a player\'s phone.',
     ],
   }] : []),
   // The concert book, named for what is in it (#concert-book). Personnel orgs only.

@@ -861,12 +861,13 @@ what is going on, one colour a meaning, from the org's hub2 palette:
 - **Marking:** the whole top bar turns the marking colour and says
   "Marking"; Done is large and light on it. The tools' strip is tinted and
   edged in the same colour, the tool in hand is filled with it, and the page
-  wears a frame in it. The marking colour is wine on one's own copy, and a
+  wears a frame in it. The marking colour is the palette's plum on one's own
+  copy (navy at AISO; gold in dark, where navy would not show), and a
   shared layer's own green or violet while the pen is on that layer.
 - **Chosen or open:** filled navy with cream words (cream with navy in dark, so it never looks like running):
   the group or File whose panel is open, a setting that is on (with its
   tick), the bookmark you are on, Color while its panel is open. A
-  panel's headings are wine.
+  panel's headings are in the accent.
 - **Running:** gold. The Turns or Practice group while automatic turns, the
   metronome or turning together run, and the Start or Listen button in the
   tool's box.
