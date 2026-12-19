@@ -3,7 +3,7 @@
  * published page holds, what a reader draws, and the log. Run:
  *   node --experimental-strip-types src/director/member/layers.selfcheck.ts
  */
-import { makeStamp, makeStroke, markKey, stampBox, type Stroke } from './markings.ts';
+import { makePicture, makeStamp, makeStroke, markKey, stampBox, type Stroke } from './markings.ts';
 import {
   LAYER_KINDS, MAX_LAYER_STROKES, MAX_SENDS, MAX_SENDS_TEXT, MAX_STROKES_TEXT, changedPages, draftLive, draftPath, layerDocId, layerHas, layerPagesPath, layerSends, layerStrokes, logDoc, fetchState, publishedPage, tagAt, readPrefs, unseenSends, withBookmark, MAX_BOOKMARKS, type Bookmark } from './layers.ts';
 
@@ -68,6 +68,16 @@ const sk = (d: Record<string, unknown>): Record<string, Stroke> => JSON.parse(d.
   // Ids that are names on every object: each is a key like any other, written and read back.
   const odd = publishedPage('s', 'p1', 9, 'abc', [['constructor', pen(1)], ['__proto__', pen(2)], ['toString', pen(3)]], 1);
   check(odd.left === 0 && ids(layerStrokes(new Map([[layerDocId('s', 9, 'p1'), odd.doc]]), 's', 9)) === 'constructor,__proto__,toString', 'a stroke id that names something on every object is only a key');
+  // A picture (#reader-pictures) is never on a shared layer: its bytes are in the writer's own space, which nobody
+  // else may read. A draft holding one sends without it, and a published page that somehow holds one draws without it.
+  const pic = makePicture('P'.repeat(20), 10, 10, 90, 60, 5) as Stroke;
+  const withPic = new Map<string, { strokes?: Record<string, unknown> }>([['1', { strokes: { a: pen(1), p: pic } }]]);
+  check(ids(draftLive(withPic, 1)) === 'a', 'a picture in a draft is never sent to a layer');
+  const forged = { ...publishedPage('s', 'p1', 5, 'abc', [['a', pen(1)]], 1).doc, strokes: JSON.stringify({ a: pen(1), p: pic }) };
+  check(ids(layerStrokes(new Map([[layerDocId('s', 5, 'p1'), forged]]), 's', 5)) === 'a', 'a picture on a published page is left out by every reader');
+  const other = new Map([['1', { strokes: { a: pen(1), p: { ...pic, i: 'Q'.repeat(20) } } }]]);
+  check(changedPages(other, new Map([[layerDocId('s', 1, 'p1'), publishedPage('s', 'p1', 1, 'abc', draftLive(withPic, 1), 1).doc]]), 's', 'p1').length === 0,
+    'pictures play no part in whether a page has changed since its Send');
 }
 
 // ── What a reader draws ──

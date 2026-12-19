@@ -347,14 +347,15 @@ export function bookRows<P extends { path: string; label: string }>(
     : { key: `tacet:${i}:${e.pieceTitle}`, pieceTitle: e.pieceTitle, state: 'tacet' as const }));
 }
 
-/** The contents by piece: a piece with two of my parts (a double) is one line, its parts side by side. */
-export function bookPieces(rows: readonly BookRow[]): { key: string; pieceTitle: string; tacet: boolean; parts: BookRow[] }[] {
-  const out: { key: string; pieceTitle: string; tacet: boolean; parts: BookRow[] }[] = [];
-  for (const r of rows) {
+/** The contents by piece: a piece with two of my parts (a double) is one line, its parts side by side.
+ *  `from`: the book entry the piece starts at (rows and entries are one to one), so a tap opens the book there. */
+export function bookPieces(rows: readonly BookRow[]): { key: string; from: number; pieceTitle: string; tacet: boolean; parts: BookRow[] }[] {
+  const out: { key: string; from: number; pieceTitle: string; tacet: boolean; parts: BookRow[] }[] = [];
+  rows.forEach((r, i) => {
     const last = out[out.length - 1];
     if (last && !last.tacet && r.state !== 'tacet' && last.pieceTitle === r.pieceTitle) last.parts.push(r);
-    else out.push({ key: r.key, pieceTitle: r.pieceTitle, tacet: r.state === 'tacet', parts: r.state === 'tacet' ? [] : [r] });
-  }
+    else out.push({ key: r.key, from: i, pieceTitle: r.pieceTitle, tacet: r.state === 'tacet', parts: r.state === 'tacet' ? [] : [r] });
+  });
   return out;
 }
 
@@ -377,8 +378,10 @@ export const noteRepeatsTag = (note: string | undefined, tag: string): boolean =
 /** Sign out asks first, and Cancel keeps everything: the parts are deleted
  *  only once the session has really ended (AuthGate's auth listener), never
  *  before the question. Saying so when there are parts to lose. */
-export const signOutQuestion = (savedParts: number): string =>
-  savedParts > 0 ? 'Sign out? Parts saved on this device will be removed.' : 'Sign out?';
+export const signOutQuestion = (savedParts: number, waitingPictures = 0): string =>
+  (waitingPictures > 0
+    ? `Sign out? ${waitingPictures === 1 ? '1 picture on your parts has' : `${waitingPictures} pictures on your parts have`} not reached the Hub yet, and signing out deletes ${waitingPictures === 1 ? 'it' : 'them'} from this device. Cancel, and sign out once you have a signal.`
+    : 'Sign out?') + (savedParts > 0 ? `${waitingPictures > 0 ? ' Saved parts' : ' Parts saved on this device'} will be removed.` : '');
 
 /** A non-OK memberPart answer, carrying the Hub's words. A 5xx is the Hub
  *  failing: a part kept on this device still opens (CLAUDE.md #parts-reader),

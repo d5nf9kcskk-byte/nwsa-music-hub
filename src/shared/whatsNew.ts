@@ -62,6 +62,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
     bullets: [
       'My parts now starts with "All my music" for each coming concert: every piece you play, in concert order, as one book you turn page by page.',
       'It lists the pieces before you open it, and ticks the ones already on this device. The same button is on the Next call card.',
+      'Tap any piece in the list to open the book at that piece.',
     ],
   }] : []),
   // Writing on parts inside a concert book (#book-marks). Personnel orgs only.

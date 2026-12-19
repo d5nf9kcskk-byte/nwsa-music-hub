@@ -54,6 +54,6 @@ const STAGGER_MS = 70;
 /** Land every section panel under `root`, in page order. Call once, when the details arrive. */
 export function liquidArrive(root: HTMLElement): void {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  root.querySelectorAll<HTMLElement>('.dir-member-main > section').forEach((el, i) =>
+  root.querySelectorAll<HTMLElement>('.dir-member-main section').forEach((el, i) =>
     el.animate?.(LAND, { duration: TAP_MS, easing: EASE, delay: i * STAGGER_MS, fill: 'backwards' }));
 }
