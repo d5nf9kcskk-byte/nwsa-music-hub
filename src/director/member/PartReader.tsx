@@ -263,6 +263,8 @@ const PENS_MAX = 24;
 /** Custom colours picked lately on this device, newest first (#reader-pens: Newzik's favourite colours). */
 const RECENT_COLORS_KEY = 'hub.partReader.recentColors';
 const RECENT_COLORS_MAX = 6;
+/** Custom colours chosen closer together than this are one choice (a drag in Safari's picker). */
+const NOTE_MERGE_MS = 1500;
 function keptJson<T>(k: string, fallback: T): T {
   try { const v: unknown = JSON.parse(localStorage.getItem(k) ?? 'null'); return v !== null && typeof v === typeof fallback && Array.isArray(v) === Array.isArray(fallback) ? v as T : fallback; } catch { return fallback; }
 }
@@ -294,7 +296,7 @@ function PenIcon({ p }: { p: SavedPen }) {
     <svg viewBox="0 0 48 24" width={48} height={24} aria-hidden>
       <rect width={48} height={24} rx={4} fill="#ffffff" />
       <path d="M5 17 C 14 5, 26 21, 43 8" fill="none" stroke={paintOf(p.t, p.c)} strokeOpacity={p.a} strokeLinecap="round"
-        strokeWidth={p.t === 'hi' ? Math.min(14, 4 + p.w / 3) : Math.min(8, 1 + p.w)} />
+        strokeWidth={p.t === 'hi' ? Math.min(14, 4 + p.w / 3) : 1 + p.w} />
     </svg>
   );
 }
@@ -2057,7 +2059,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The pen or highlighter in hand, whose saved pens the Color panel offers. */
   const penIn = inHand === 'pen' || inHand === 'hi' ? inHand : null;
   /** A custom colour kept among the recent ones (newest first), once the device's picker closes on it. */
-  const noteColor = (c: Color) => { const next = [c, ...recentColors.filter(x => x !== c)].slice(0, RECENT_COLORS_MAX); setRecentColors(next); keepJson(RECENT_COLORS_KEY, next); };
+  /** When the last custom colour was kept: Safari fires the picker's change on every colour chosen, so notes this close
+   *  together are one choice, and the newest replaces the one before. */
+  const lastNoted = useRef(-Infinity);
+  const noteColor = (c: Color) => {
+    // A palette colour has its own swatch already.
+    if (PALETTE.some(h => h.ink === c || h.hi === c)) return;
+    const now = performance.now(), merge = now - lastNoted.current < NOTE_MERGE_MS;
+    lastNoted.current = now;
+    const next = [c, ...recentColors.slice(merge ? 1 : 0).filter(x => x !== c)].slice(0, RECENT_COLORS_MAX);
+    setRecentColors(next); keepJson(RECENT_COLORS_KEY, next);
+  };
   /** Every tool has a size; all but white-out (always solid) an opacity. */
   const sized = true;
   const faded = inHand !== 'wo';
@@ -2441,12 +2453,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               {styled && penIn && <>
                 <h3>Saved pens</h3>
                 <div className="dir-part-reader-opts dir-part-reader-pens">
-                  {pens.map((p, i) => (
-                    <Opt key={i} icon={<PenIcon p={p} />} word={`${swatchOf(p.t, p.c).name} ${p.w} pt`} on={removing ? undefined : p.t === tool && p.c === styles[p.t].c && p.w === styles[p.t].w && p.a === styles[p.t].a}
+                  {/* With Shapes in hand a saved pen styles the shapes' pen and Shapes stays in hand; a highlighter is not offered. */}
+                  {pens.map((p, i) => (tool === 'sh' && p.t !== 'pen' ? null :
+                    <Opt key={i} icon={<PenIcon p={p} />} word={`${swatchOf(p.t, p.c).name} ${p.w} pt`} on={removing ? undefined : p.t === inHand && p.c === styles[p.t].c && p.w === styles[p.t].w && p.a === styles[p.t].a}
                       tip={removing ? `Remove ${penWords(p)}: take it off this device` : `${penWords(p)}: write with it`}
                       onClick={() => {
                         if (removing) { keepPens(pens.filter((_, j) => j !== i)); if (pens.length === 1) setRemoving(false); return; }
-                        restyle(p.t, { c: p.c, w: p.w, a: p.a }); pick(p.t); closeSheet();
+                        restyle(p.t, { c: p.c, w: p.w, a: p.a }); if (tool !== 'sh') pick(p.t); closeSheet();
                       }} />
                   ))}
                   <Opt Icon={Plus} word="Save pen" off={pens.length >= PENS_MAX}

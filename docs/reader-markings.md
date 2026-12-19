@@ -275,8 +275,12 @@ like any other mark. `makeShape` and `shapePts` are pure and tested in
   takes one off. Up to 24, on the device (`hub.partReader.pens`), never in
   the Hub.
 - **Recent colours**: the last 6 custom colours picked, after Custom, on the
-  device (`hub.partReader.recentColors`). A colour joins them when the
-  device's picker closes on it, never on each step of a drag in it.
+  device (`hub.partReader.recentColors`). Safari tells the page of every
+  colour chosen during a drag, so colours chosen less than `NOTE_MERGE_MS`
+  (1.5 s) apart are one choice, the newest kept. A palette colour never
+  joins them (it has its own swatch).
+- With Shapes in hand, a saved pen styles the shapes' pen and Shapes stays
+  in hand; saved highlighters are not offered there.
 - A pen line can now be 8 points thick (it was 6), as in Newzik.
 
 ## Where marks live

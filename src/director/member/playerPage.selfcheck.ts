@@ -844,10 +844,11 @@ check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>
   'while marking, one key picks a tool (never in concert mode, with a modifier or while typing); two fingers tapped twice is Undo; Clear page and Clear part erase what the pen writes on, asked first, with ONE Undo');
 check(/const keptPens = \(\): SavedPen\[\] => keptJson<unknown\[\]>\(PENS_KEY, \[\]\)/.test(reader)
   && /if \(removing\) \{ keepPens\(pens\.filter\(\(_, j\) => j !== i\)\);/.test(reader)
-  && /restyle\(p\.t, \{ c: p\.c, w: p\.w, a: p\.a \}\); pick\(p\.t\); closeSheet\(\);/.test(reader)
+  && /restyle\(p\.t, \{ c: p\.c, w: p\.w, a: p\.a \}\); if \(tool !== 'sh'\) pick\(p\.t\); closeSheet\(\);/.test(reader)
   && /<Opt Icon=\{Plus\} word="Save pen"/.test(reader) && /<Opt Icon=\{Trash2\} word="Remove" on=\{removing\}/.test(reader)
   && /if \(el\) el\.onchange = \(\) => \{ const c = el\.value\.toLowerCase\(\); if \(isColor\(c\)\) noteColor\(c\); \};/.test(reader)
-  && /const noteColor = \(c: Color\) => \{ const next = \[c, \.\.\.recentColors\.filter\(x => x !== c\)\]\.slice\(0, RECENT_COLORS_MAX\);/.test(reader)
+  && /if \(PALETTE\.some\(h => h\.ink === c \|\| h\.hi === c\)\) return;\s*const now = performance\.now\(\), merge = now - lastNoted\.current < NOTE_MERGE_MS;\s*lastNoted\.current = now;\s*const next = \[c, \.\.\.recentColors\.slice\(merge \? 1 : 0\)\.filter\(x => x !== c\)\]\.slice\(0, RECENT_COLORS_MAX\);/.test(reader)
+  && /\{pens\.map\(\(p, i\) => \(tool === 'sh' && p\.t !== 'pen' \? null :/.test(reader)
   && /word="Recent" tip=\{`Recent colour \$\{c\}: one you picked lately`\}/.test(reader),
   'saved pens: a tap takes one up (tool, colour, thickness, opacity), Save pen keeps the one in hand, Remove then a tap takes one off; a custom colour joins the recent ones once the picker closes, never on each step of a drag');
 {
