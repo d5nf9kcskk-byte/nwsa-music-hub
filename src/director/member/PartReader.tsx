@@ -10,7 +10,7 @@ import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
   SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  placeStroke, pointerRole, handTurns, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  placeStroke, cutLine, cutsPart, pointerRole, handTurns, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -106,7 +106,11 @@ const SHORT_AREA = 400;
 
 /** The eraser's reach around the pointer, in screen pixels. */
 const ERASER_PX = 10;
-const UNDO_STEPS = 50;
+/** How far Undo reaches back while a part is open (#reader-eraser: Newzik's is unlimited); steps are small patches. */
+const UNDO_STEPS = 1000;
+/** The eraser takes whole marks, or only the part of a line it rubs (#reader-eraser), kept on this device. */
+type EraseMode = 'whole' | 'part';
+const ERASE_KEY = 'hub.partReader.erase';
 /** Colours chosen closer together than this in the device's colour picker are one choice: Safari (WebKit) fires the
  *  picker's change on every colour passed in a drag, Chrome once when it closes. */
 const COLOR_MERGE_MS = 1500;
@@ -135,6 +139,9 @@ type Gesture =
   | { kind: 'ink'; id: number; on: Under; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
       /** When it went down: a finger's erase a second finger joins at once was a two-finger tap, not an erase. */
       t0: number;
+      /** The precise eraser (#reader-eraser): where it was last (to rub the way between), the pieces of lines it left
+       *  (kept until rubbed again), and every mark it took this stroke. */
+      last?: readonly [number, number]; made?: Map<string, { s: Stroke; spill: Spill }>; gone?: Set<string>;
       /** A stamp is being put down (#reader-stamps): a new one, or `grab`, one already on the page being moved (held `dx`,`dy` from its centre). */
       put?: { grab?: { id: string; spill: Spill; s: Stroke; dx: number; dy: number } };
       /** The Select tool (#reader-select): drawing a lasso round marks, or (`move`) dragging the marks it holds. */
@@ -511,6 +518,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [draw, setDraw] = useState(false);
   const [tool, setTool] = useState<Tool | 'erase' | 'sel' | 'sh'>('pen');
   const [styles, setStyles] = useState<Styles>(keptStyles);
+  const [eraseMode, setEraseMode] = useState<EraseMode>(() => (keptJson<unknown>(ERASE_KEY, 'whole') === 'part' ? 'part' : 'whole'));
   const [pens, setPens] = useState<SavedPen[]>(keptPens);
   /** Remove is on: a tap on a saved pen removes it instead of taking it up. */
   const [removing, setRemoving] = useState(false);
@@ -1455,16 +1463,61 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // A finger's erase another pointer joins at once (within TAP_MS) was the first finger of a two-finger tap, or a palm
     // the Pencil came down beside: not an erase. What it took is put back, and nothing goes on the Undo list. Otherwise
     // the erase keeps its Undo.
-    if (g.erased.length && g.touch && now - g.t0 < TAP_MS) for (const w of unerase(g.on.ref, g.erased)) send(w, w.spill, w.patch);
-    else if (g.erased.length) remember(unerase(g.on.ref, g.erased));
+    const back = eraseUndo(g);
+    if (back.length && g.touch && now - g.t0 < TAP_MS) for (const w of back) send(w, w.spill, w.patch);
+    else if (back.length) remember(back);
     gesture.current = null;
   };
-  /** The eraser takes every stroke it touches, whole. */
+  /** What Undo does for an eraser stroke: the marks it took come back, and the pieces of lines it left go. */
+  const eraseUndo = (g: Ink): UndoStep => {
+    const pieces = [...(g.made ?? new Map<string, { s: Stroke; spill: Spill }>()).entries()].filter(([id]) => !g.gone?.has(id));
+    if (!pieces.length) return unerase(g.on.ref, g.erased);
+    const now = stamp(), ref = g.on.ref;
+    return SPILLS.map(spill => ({ path: ref.path, page: ref.page, spill, patch: {
+      ...Object.fromEntries(g.erased.filter(e => e.spill === spill).map(e => [e.id, { x: null }])),
+      ...Object.fromEntries(pieces.filter(([, p]) => p.spill === spill).map(([id]) => [id, { x: now }])),
+    } as StrokePatch })).filter(w => Object.keys(w.patch).length);
+  };
+  /** The eraser takes every stroke it touches, whole; or, precise (#reader-eraser), only the part of a line it rubs. */
   const eraseAt = (g: Ink, x: number, y: number) => {
-    for (const { id, s, spill } of strokesOn(g.on.ref)) {
-      if (g.erased.some(d => d.id === id) || !hitsStroke(s, x, y, ERASER_PX / g.pxPerPt)) continue;
-      g.erased.push({ id, spill });
-      send(g.on.ref, spill, { [id]: { x: stamp() } });
+    const r = ERASER_PX / g.pxPerPt;
+    if (eraseMode !== 'part') {
+      for (const { id, s, spill } of strokesOn(g.on.ref)) {
+        if (g.erased.some(d => d.id === id) || !hitsStroke(s, x, y, r)) continue;
+        g.erased.push({ id, spill });
+        send(g.on.ref, spill, { [id]: { x: stamp() } });
+      }
+      return;
+    }
+    // A circle every half radius along the way from where it last was, so a quick stroke leaves no gaps.
+    const [fx, fy] = g.last ?? [x, y];
+    g.last = [x, y];
+    const steps = Math.min(64, Math.max(1, Math.ceil(Math.hypot(x - fx, y - fy) / (r / 2))));
+    for (let i = 1; i <= steps; i++) rubAt(g, fx + ((x - fx) * i) / steps, fy + ((y - fy) * i) / steps, r);
+  };
+  /** One circle of the precise eraser: a line it crosses is taken and what is left of it is kept as new marks, one per
+   *  piece, each like the line (tool, colour, width, opacity, time); anything else it touches is taken whole. */
+  const rubAt = (g: Ink, cx: number, cy: number, r: number) => {
+    const ref = g.on.ref, made = (g.made ??= new Map()), gone = (g.gone ??= new Set());
+    // The page as it stands for this stroke: what the store holds, less what this stroke took, plus the pieces it left
+    // (the store hears of a write a moment later).
+    const here = new Map(strokesOn(ref).filter(h => !gone.has(h.id)).map(h => [h.id, h] as const));
+    for (const [id, p] of made) if (!gone.has(id)) here.set(id, { id, ...p });
+    for (const { id, s, spill } of here.values()) {
+      const runs = cutsPart(s) ? cutLine(decodePts(s.pts), cx, cy, r + s.w / 2) : hitsStroke(s, cx, cy, r) ? [] : null;
+      if (!runs) continue;
+      const now = stamp(), pieces = runs.map(run => [newStrokeId(now), { ...s, pts: encodePts(run) } as Stroke] as const);
+      const pages = store.current.get(ref.path);
+      const place = pieces.length ? placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), pieces.reduce((n, [pid, ps]) => n + strokeBytes(pid, ps), 0), now) : null;
+      // No room for the pieces: the line goes whole, as the plain eraser takes it.
+      if (pieces.length && !place) setInkNote(PAGE_FULL);
+      gone.add(id);
+      if (made.has(id)) made.delete(id); else g.erased.push({ id, spill });
+      send(ref, spill, { [id]: { x: now } });
+      if (place) {
+        send(ref, place.spill, { ...Object.fromEntries(pieces), ...Object.fromEntries(place.drop.map(d => [d, null])) });
+        for (const [pid, ps] of pieces) made.set(pid, { s: ps, spill: place.spill });
+      }
     }
   };
   /** A pointer that writes goes down. False: not on a page that takes marks (off the page, a TACET page). */
@@ -1974,7 +2027,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       lastUp.current = e.timeStamp;
       if (e.pointerType === 'pen') lastPen.current = e.timeStamp;
       clearLive();
-      if (ink.erased.length) remember(unerase(ink.on.ref, ink.erased));
+      { const back = eraseUndo(ink); if (back.length) remember(back); }
       lifted.current = null;
       // A finger the system took back was a palm; a Pencil keeps what it drew.
       if (e.type === 'pointerup' || !ink.touch) commit(ink);
@@ -2469,6 +2522,14 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               colour shuts the panel, so the next touch writes; the sliders leave it open, to be tried and tried again. */}
           {sheet === 'style' && (
             <div className="dir-part-reader-sheet" role="group" aria-label={`${TOOL_LABEL[inHand]}: ${styled ? 'color, ' : ''}size${faded ? ' and opacity' : ''}`}>
+              {/* The eraser (#reader-eraser): whole marks, or only the part of a line it rubs. Kept on this device. */}
+              {tool === 'erase' && <>
+                <h3>Eraser</h3>
+                <div className="dir-part-reader-opts">
+                  <Opt Icon={Eraser} word="Whole marks" on={eraseMode === 'whole'} tip="Whole marks: the eraser takes every mark it touches" onClick={() => { setEraseMode('whole'); keepJson(ERASE_KEY, 'whole'); }} />
+                  <Opt Icon={Scissors} word="Part of a line" on={eraseMode === 'part'} tip="Part of a line: the eraser rubs out only what it passes over, as on paper" onClick={() => { setEraseMode('part'); keepJson(ERASE_KEY, 'part'); }} />
+                </div>
+              </>}
               {/* Saved pens (#reader-pens): each a colour, thickness and opacity to take up again in one tap. */}
               {styled && penIn && <>
                 <h3>Saved pens</h3>

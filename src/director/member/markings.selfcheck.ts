@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  SHAPES, isShape, shapePts, makeShape, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
@@ -439,6 +439,20 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     const tx = makeText('rit.', 'k', 10, 10, 5)!;
     const out = applyPatch({ a: tx }, { a: { s: 'a tempo' } }).a as Stroke;
     check(out.s === 'a tempo' && out.pts === tx.pts && out.color === 'k' && isStroke(out), 'changing typed words changes only the words (#reader-text-edit)');
+  }
+  {
+    // The precise eraser (#reader-eraser): a line cut where it crosses the circle, in runs; missed: null; all inside: [].
+    const line = [0, 0, 100, 0];
+    const mid = cutLine(line, 50, 0, 10);
+    check(!!mid && mid.length === 2 && mid[0].join() === '0,0,40,0' && mid[1].join() === '60,0,100,0', 'rubbing the middle of a line leaves its two ends, cut at the circle');
+    check(cutLine(line, 50, 30, 10) === null && JSON.stringify(cutLine(line, 50, 0, 80)) === '[]' && JSON.stringify(cutLine([5, 5], 5, 5, 1)) === '[]' && cutLine([5, 5], 50, 50, 1) === null,
+      'a circle that misses the line changes nothing; one that covers it takes it all, a dot too');
+    const end = cutLine([0, 0, 50, 0, 100, 0], 0, 0, 10);
+    check(!!end && end.length === 1 && end[0].join() === '10,0,50,0,100,0', 'rubbing an end shortens the line, its other points kept');
+    const bend = cutLine([0, 0, 50, 0, 50, 50], 50, 0, 5);
+    check(!!bend && bend.length === 2 && bend[0].join() === '0,0,45,0' && bend[1].join() === '50,5,50,50', 'rubbing a corner cuts both sides of it');
+    check(cutsPart(makeStroke('pen', 'k', [0, 0, 9, 9], 1)) && !cutsPart(makeShape('rectf', 'k', 0, 0, 9, 9, 1)!) && !cutsPart(makeText('x', 'k', 0, 0, 1)!),
+      'the precise eraser cuts pen and highlighter lines; filled shapes, words and stamps go whole');
   }
   check(WIDTH_RANGE.pen[1] === 8, 'a pen line can be up to 8 points thick, as in Newzik (#reader-pens)');
   check(moved(mf, 0, 0, 100, 0, 0).w === WIDTH_RANGE.st[1] && moved(line, 0, 0, 0.001, 0, 0).w === WIDTH_RANGE.pen[0], 'a scaled width stays in its tool\'s range');

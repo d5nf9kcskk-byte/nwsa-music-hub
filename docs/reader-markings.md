@@ -295,6 +295,21 @@ Only the words change (`{ s }` on that mark, `StrokePatch` allows `s`); one
 Undo puts the old words back. Blank or unchanged changes nothing: the eraser
 takes words away.
 
+## The precise eraser and a longer Undo (#reader-eraser, 19 Dec 2026, the same request)
+
+- **Color, Eraser** (with the Eraser in hand): Whole marks (as before) or
+  Part of a line, kept on the device (`hub.partReader.erase`). Part of a
+  line rubs out only what it passes over: a pen or highlighter line it
+  crosses is cut exactly at the eraser's circle (`cutLine` in markings.ts)
+  and what is left becomes new marks, one per piece, like the line (tool,
+  colour, width, opacity, time); a filled shape, words, a stamp or
+  white-out still go whole (`cutsPart`). Circles are laid every half radius
+  along the way since the last sample, so a quick stroke leaves no gaps.
+  ONE Undo brings the lines back and takes the pieces away; Redo does it
+  again (`eraseUndo`). No room on the page for the pieces: the line goes
+  whole and the page-full note shows.
+- **Undo** reaches 1,000 steps while a part is open (`UNDO_STEPS`, was 50).
+
 ## Where marks live
 
 ```
