@@ -36,6 +36,22 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Clearer lines, boxes and top bar (#header-bleed, #clear-lines, #tick-lists, #fm-solid,
+  // #order-badge, the staff header's long page names). Both builds.
+  {
+    id: '2026-12-19-clear-lines-boxes',
+    date: '2026-12-19',
+    title: 'Clearer lines, boxes and top bar',
+    audience: 'both',
+    expires: '2027-01-02',
+    personnel: __ORG_PERSONNEL__ ? true : undefined,
+    bullets: [
+      'On an iPhone, a form or drawer you open now covers the whole screen. Nothing slides under the top bar any more.',
+      'Every checkbox has a clear edge, empty or ticked, and a list you tick from has a line between its rows.',
+      ...(__ORG_PERSONNEL__ ? ['Cards, rows and the boxes you type into have a clear line around them, the same on the player page and the office screens. Filter menus are solid, so the page behind no longer shows through.'] : []),
+      'On the staff screens, a long page name in the top bar ends in "..." instead of running under the buttons, and the place numbers in a concert\'s Program order are easy to read in dark mode.',
+    ],
+  },
   // The reader's bars and page strip, as Newzik has them (#reader-top-bar). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-reader-top-bar',
