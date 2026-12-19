@@ -1,7 +1,7 @@
 import { Suspense, lazy, memo, useEffect, useEffectEvent, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
-  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2,
+  Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, FileText, ArchiveRestore, PenLine, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -256,6 +256,13 @@ const STAMP_SIZE_KEY = 'hub.partReader.stampSize';
 const STAMP_FAV_KEY = 'hub.partReader.stampFav';
 const STAMP_RECENT_KEY = 'hub.partReader.stampRecent';
 const RECENT_MAX = 16;
+/** Pens kept on this device (#reader-pens, Newzik's saved pens): a pen or highlighter with its colour, width and opacity. */
+type SavedPen = { t: 'pen' | 'hi'; c: Color; w: number; a: number };
+const PENS_KEY = 'hub.partReader.pens';
+const PENS_MAX = 24;
+/** Custom colours picked lately on this device, newest first (#reader-pens: Newzik's favourite colours). */
+const RECENT_COLORS_KEY = 'hub.partReader.recentColors';
+const RECENT_COLORS_MAX = 6;
 function keptJson<T>(k: string, fallback: T): T {
   try { const v: unknown = JSON.parse(localStorage.getItem(k) ?? 'null'); return v !== null && typeof v === typeof fallback && Array.isArray(v) === Array.isArray(fallback) ? v as T : fallback; } catch { return fallback; }
 }
@@ -278,6 +285,20 @@ const keptStyles = (): Styles => {
     }];
   })) as Styles;
 };
+const keptPens = (): SavedPen[] => keptJson<unknown[]>(PENS_KEY, [])
+  .filter((v): v is SavedPen => { const p = v as SavedPen | null; return !!p && (p.t === 'pen' || p.t === 'hi') && isColor(p.c) && typeof p.w === 'number' && typeof p.a === 'number' && p.a >= MIN_ALPHA && p.a <= 1; })
+  .slice(0, PENS_MAX).map(p => ({ t: p.t, c: p.c, w: clampWidth(p.t, p.w), a: p.a }));
+/** A saved pen as its button shows it: a line in its colour, about its width, at its opacity. */
+function PenIcon({ p }: { p: SavedPen }) {
+  return (
+    <svg viewBox="0 0 48 24" width={48} height={24} aria-hidden>
+      <rect width={48} height={24} rx={4} fill="#ffffff" />
+      <path d="M5 17 C 14 5, 26 21, 43 8" fill="none" stroke={paintOf(p.t, p.c)} strokeOpacity={p.a} strokeLinecap="round"
+        strokeWidth={p.t === 'hi' ? Math.min(14, 4 + p.w / 3) : Math.min(8, 1 + p.w)} />
+    </svg>
+  );
+}
+const penWords = (p: SavedPen) => `${swatchOf(p.t, p.c).name} ${p.t === 'hi' ? 'highlighter' : 'pen'}, ${p.w} pt, ${Math.round(p.a * 100)}%`;
 const kept = (k: string) => { try { return !!localStorage.getItem(k); } catch { return false; } };
 const keep = (k: string, on: boolean) => { try { if (on) localStorage.setItem(k, '1'); else localStorage.removeItem(k); } catch { /* private mode */ } };
 
@@ -490,6 +511,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const [draw, setDraw] = useState(false);
   const [tool, setTool] = useState<Tool | 'erase' | 'sel' | 'sh'>('pen');
   const [styles, setStyles] = useState<Styles>(keptStyles);
+  const [pens, setPens] = useState<SavedPen[]>(keptPens);
+  /** Remove is on: a tap on a saved pen removes it instead of taking it up. */
+  const [removing, setRemoving] = useState(false);
+  const [recentColors, setRecentColors] = useState<Color[]>(() => keptJson<unknown[]>(RECENT_COLORS_KEY, []).filter(isColor).slice(0, RECENT_COLORS_MAX));
+  const keepPens = (next: SavedPen[]) => { setPens(next); keepJson(PENS_KEY, next); };
   /** One tool's colour, width or opacity changes, and is kept for next time. */
   const restyle = (t: Tool, v: Partial<Style>) => setStyles(was => {
     const next = { ...was, [t]: { ...was[t], ...v } };
@@ -2028,6 +2054,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // colour, so neither takes a colour; with the eraser in hand a colour picks the pen again, in that colour.
   const inHand: Tool = tool === 'erase' || tool === 'sel' || tool === 'sh' ? 'pen' : tool;
   const styled = pen === 'mine' && inHand !== 'wo';
+  /** The pen or highlighter in hand, whose saved pens the Color panel offers. */
+  const penIn = inHand === 'pen' || inHand === 'hi' ? inHand : null;
+  /** A custom colour kept among the recent ones (newest first), once the device's picker closes on it. */
+  const noteColor = (c: Color) => { const next = [c, ...recentColors.filter(x => x !== c)].slice(0, RECENT_COLORS_MAX); setRecentColors(next); keepJson(RECENT_COLORS_KEY, next); };
   /** Every tool has a size; all but white-out (always solid) an opacity. */
   const sized = true;
   const faded = inHand !== 'wo';
@@ -2407,6 +2437,24 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
               colour shuts the panel, so the next touch writes; the sliders leave it open, to be tried and tried again. */}
           {sheet === 'style' && (
             <div className="dir-part-reader-sheet" role="group" aria-label={`${TOOL_LABEL[inHand]}: ${styled ? 'color, ' : ''}size${faded ? ' and opacity' : ''}`}>
+              {/* Saved pens (#reader-pens): each a colour, thickness and opacity to take up again in one tap. */}
+              {styled && penIn && <>
+                <h3>Saved pens</h3>
+                <div className="dir-part-reader-opts dir-part-reader-pens">
+                  {pens.map((p, i) => (
+                    <Opt key={i} icon={<PenIcon p={p} />} word={`${swatchOf(p.t, p.c).name} ${p.w} pt`} on={removing ? undefined : p.t === tool && p.c === styles[p.t].c && p.w === styles[p.t].w && p.a === styles[p.t].a}
+                      tip={removing ? `Remove ${penWords(p)}: take it off this device` : `${penWords(p)}: write with it`}
+                      onClick={() => {
+                        if (removing) { keepPens(pens.filter((_, j) => j !== i)); if (pens.length === 1) setRemoving(false); return; }
+                        restyle(p.t, { c: p.c, w: p.w, a: p.a }); pick(p.t); closeSheet();
+                      }} />
+                  ))}
+                  <Opt Icon={Plus} word="Save pen" off={pens.length >= PENS_MAX}
+                    tip={`Save pen: keep this ${penIn === 'hi' ? 'highlighter' : 'pen'}, its colour, thickness and opacity, to take up again`}
+                    onClick={() => { const p: SavedPen = { t: penIn, ...styles[penIn] }; keepPens([...pens.filter(q => q.t !== p.t || q.c !== p.c || q.w !== p.w || q.a !== p.a), p]); setRemoving(false); }} />
+                  {pens.length > 0 && <Opt Icon={Trash2} word="Remove" on={removing} tip="Remove: then tap a saved pen to take it off this device" onClick={() => setRemoving(!removing)} />}
+                </div>
+              </>}
               {styled && <>
                 <h3>Color</h3>
                 <div className="dir-part-reader-opts dir-part-reader-colors">
@@ -2419,9 +2467,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                   {/* Any other colour: the device's own colour picker. */}
                   <label className="dir-part-reader-custom" title="Custom colour: any colour you like" data-on={(tool !== 'erase' && !PALETTE.some(h => (inHand === 'hi' ? h.hi : h.ink) === paintOf(inHand, style.c))) || undefined}>
                     <input type="color" aria-label="Custom colour: any colour you like" value={paintOf(inHand, style.c)}
-                      onChange={e => { const c = e.target.value.toLowerCase(); if (!isColor(c)) return; if (tool === 'sh') restyle('pen', { c }); else pick(inHand, c); }} />
+                      onChange={e => { const c = e.target.value.toLowerCase(); if (!isColor(c)) return; if (tool === 'sh') restyle('pen', { c }); else pick(inHand, c); }}
+                      ref={el => { if (el) el.onchange = () => { const c = el.value.toLowerCase(); if (isColor(c)) noteColor(c); }; }} />
                     <span>Custom</span>
                   </label>
+                  {/* The custom colours picked lately (#reader-pens), newest first: Newzik's favourite colours. */}
+                  {recentColors.map(c => (
+                    <Opt key={c} icon={<span className="dir-part-reader-swatch" style={{ background: c }} />} word="Recent" tip={`Recent colour ${c}: one you picked lately`}
+                      on={paintOf(inHand, style.c) === c && tool !== 'erase'} onClick={() => { if (tool === 'sh') restyle('pen', { c }); else pick(inHand, c); closeSheet(); }} />
+                  ))}
                 </div>
               </>}
               {sized && <>
@@ -2453,7 +2507,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             {/* What the pen writes on (a writer's own marks, or the shared layer) is chosen under the top bar, not here: WriteOn.
                 White-out is the paper's white whatever is picked, and a shared layer draws in its own colour: no colours for them, only
                 a size (and for the layer an opacity). With the eraser in hand, the pen's. */}
-            <button type="button" aria-expanded={sheet === 'style'} onClick={e => openSheet('style', e.currentTarget)}
+            <button type="button" aria-expanded={sheet === 'style'} onClick={e => { setRemoving(false); openSheet('style', e.currentTarget); }}
               aria-label={styled ? `Color, size and opacity: ${swatchOf(inHand, style.c).name}` : faded ? 'Size and opacity' : 'Size'} title={styled ? 'Color, size and opacity' : faded ? 'Size and opacity' : 'Size'}>
               <span className="dir-part-reader-swatch" style={{ background: styled ? paintOf(inHand, style.c) : 'transparent', opacity: styled ? Math.max(style.a, 0.35) : 1 }} /><small>{styled ? 'Color' : 'Size'}</small>
             </button>

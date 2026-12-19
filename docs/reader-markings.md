@@ -267,6 +267,18 @@ like any other mark. `makeShape` and `shapePts` are pure and tested in
   tap. A finger's erase a second finger joins within `TAP_MS` was the first
   finger of such a tap: what it took is put back and nothing is kept for Undo.
 
+## Saved pens and recent colours (#reader-pens, 18 Dec 2026, the same request)
+
+- **Saved pens**: at the top of Color with the pen or highlighter in hand.
+  Save pen keeps the one in hand (its colour, thickness and opacity); a tap
+  on a saved pen takes it up (the tool and all three); Remove, then a tap,
+  takes one off. Up to 24, on the device (`hub.partReader.pens`), never in
+  the Hub.
+- **Recent colours**: the last 6 custom colours picked, after Custom, on the
+  device (`hub.partReader.recentColors`). A colour joins them when the
+  device's picker closes on it, never on each step of a drag in it.
+- A pen line can now be 8 points thick (it was 6), as in Newzik.
+
 ## Where marks live
 
 ```
