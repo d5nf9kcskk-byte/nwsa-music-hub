@@ -250,13 +250,21 @@ like any other mark. `makeShape` and `shapePts` are pure and tested in
   layer's draft when the pen is on one) on this page, or on every page of the
   part on the page (in a book, that part's pages only). The reader asks first
   with the count; the marks become tombstones, as the eraser's do, and ONE
-  Undo brings them all back (`clearMarks`).
+  Undo brings them all back (`clearMarks`). On a layer's draft that Undo
+  lasts while the pen stays on the layer (the Undo list starts afresh when
+  it leaves), and the question says so. Marks made on an older copy stay
+  marked so. A part twice in one book is cleared once.
 - **One key a tool**, while marking: P pen, H highlighter, E eraser, S stamps,
   T text, L shapes, W white-out, V select (`KEY_TOOL`). Never with Cmd, Ctrl
   or Alt, never while typing in a box, never in concert mode (whose keys only
-  turn).
-- **Two fingers tapped twice** while marking is Undo: each tap shorter than
-  `TAP_MS`, the fingers still, no zoom, the two within `TWO_TAP_MS` (400 ms).
+  turn). A keyboard that types no Latin letters goes by the key's place
+  (`KeyP` and so on).
+- **Two fingers tapped twice** while marking is Undo: in each tap both fingers
+  land within `TAP_MS` of each other and lift soon after, still, no zoom, and
+  no Pencil just before (`PALM_MS`, a palm); judged when the last finger
+  lifts; the two taps within `TWO_TAP_MS` (400 ms). A resting thumb is no
+  tap. A finger's erase a second finger joins within `TAP_MS` was the first
+  finger of such a tap: what it took is put back and nothing is kept for Undo.
 
 ## Where marks live
 

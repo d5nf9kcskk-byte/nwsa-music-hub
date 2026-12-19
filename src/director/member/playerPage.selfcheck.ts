@@ -719,8 +719,8 @@ check(/const MOVED_PX = 10;/.test(reader) && /export const TAP_MS = 250;/.test(r
 check(/const samples = typeof native\.getCoalescedEvents === 'function' \? native\.getCoalescedEvents\(\) : \[\];\s*for \(const ev of samples\.length \? samples : \[native\]\)/.test(reader),
   'every sample between events is drawn where the browser gives them, and the event itself where it does not');
 check(/if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);/.test(reader)
-  && /const letGo = \(g: Ink\) => \{\s*clearLive\(\);\s*dropLift\(g\);\s*if \(g\.erased\.length\) remember\(unerase\(g\.on\.ref, g\.erased\)\);\s*gesture\.current = null;\s*\};/.test(reader)
-  && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) letGo\(was\);\s*if \(writes\) \{[\s\S]{0,80}if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
+  && /const letGo = \(g: Ink, now: number\) => \{\s*clearLive\(\);\s*dropLift\(g\);[\s\S]{0,400}?else if \(g\.erased\.length\) remember\(unerase\(g\.on\.ref, g\.erased\)\);\s*gesture\.current = null;\s*\};/.test(reader)
+  && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) letGo\(was, e\.timeStamp\);\s*if \(writes\) \{[\s\S]{0,80}if \(was\?\.kind === 'pinch'\) zoomAt\(live\.current\);/.test(reader)
   && /gesture\.current = null;[\s\S]{0,200}if \(pen\) return;\s*\}/.test(reader),
   'a stroke is kept when the pointer lifts; a finger the system takes back, or joined by a second finger, draws nothing');
 check(/x: \(g\.ox \?\? 0\) \+ Math\.min\(Math\.max\(\(fx - x0\) \/ cw, 0\), 1\) \* g\.size\.width, y: \(g\.oy \?\? 0\) \+ Math\.min\(Math\.max\(fy, g\.y0\), g\.y1\) \* g\.size\.height/.test(reader) && !/clientX[^\n]*\* *zoom|\/ *zoom\b[^\n]*clientX/.test(reader),
@@ -828,10 +828,16 @@ check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.sti
   && /if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); \}\} \/>/.test(reader),
   'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line; a shape takes the pen\'s colour, width and opacity (on a shared layer, the layer\'s); each shape in the tray is a drawing with its word');
 check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>> = \{ p: 'pen', h: 'hi', e: 'erase', s: 'st', t: 'tx', l: 'sh', w: 'wo', v: 'sel' \};/.test(reader)
-  && /if \(draw && WRITES && marks && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.repeat && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select, \[contenteditable\]'\)\)\) \{\s*const t = KEY_TOOL\[e\.key\.toLowerCase\(\)\];/.test(reader)
+  && /if \(draw && WRITES && marks && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.repeat && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select, \[contenteditable\]'\)\)\) \{\s*\/\/[^\n]*\n\s*const t = KEY_TOOL\[\/\^\[a-z\]\$\/i\.test\(e\.key\) \? e\.key\.toLowerCase\(\) : e\.code\.startsWith\('Key'\) \? e\.code\.slice\(3\)\.toLowerCase\(\) : ''\];/.test(reader)
   && reader.indexOf('const t = KEY_TOOL[') > reader.indexOf('if (concert) {\n      // Every key a pedal sends turns')
-  && /const still = e\.type === 'pointerup' && e\.timeStamp - g\.t < TAP_MS && Math\.hypot\(dx, g\.m1\.y - g\.m0\.y\) < MOVED_PX && Math\.abs\(live\.current \/ g\.z0 - 1\) < 0\.05;\s*if \(still && draw && WRITES && marks && e\.timeStamp - lastTwoTap\.current < TWO_TAP_MS\) \{ lastTwoTap\.current = 0; undoLast\(\); \}/.test(reader)
-  && /if \(!n \|\| !window\.confirm\(`Clear \$\{n === 1 \? '1 mark' : `\$\{n\} marks`\} on \$\{every \? 'every page of this part' : 'this page'\}\? Undo brings them back\.`\)\) return;/.test(reader)
+  && /g\.still = e\.type === 'pointerup' && g\.t - g\.t0 < TAP_MS && e\.timeStamp - g\.t < TAP_MS && Math\.hypot\(dx, g\.m1\.y - g\.m0\.y\) < MOVED_PX\s*&& Math\.abs\(live\.current \/ g\.z0 - 1\) < 0\.05 && e\.timeStamp - lastPen\.current >= PALM_MS;/.test(reader)
+  && /if \(!pointers\.current\.size\) \{\s*const tap = !!g\.still && e\.type === 'pointerup' && e\.timeStamp - g\.t < TAP_MS;\s*if \(tap && draw && WRITES && marks && e\.timeStamp - lastTwoTap\.current < TWO_TAP_MS\) \{ lastTwoTap\.current = 0; undoLast\(\); \}/.test(reader)
+  && /t0: was\?\.kind === 'one' \? was\.t : was\?\.kind === 'ink' \? was\.t0 : -Infinity \};/.test(reader)
+  && /if \(g\.erased\.length && g\.touch && now - g\.t0 < TAP_MS\) for \(const w of unerase\(g\.on\.ref, g\.erased\)\) send\(w, w\.spill, w\.patch\);\s*else if \(g\.erased\.length\) remember/.test(reader)
+  && /if \(was\?\.kind === 'ink' && \(drop \|\| writes\)\) letGo\(was, e\.timeStamp\);/.test(reader)
+  && /if \(!n \|\| !window\.confirm\(`Clear \$\{n === 1 \? '1 mark' : `\$\{n\} marks`\} on \$\{every \? 'every page of this part' : 'this page'\}\? Undo brings them back\$\{onDraft \? ' while you are still writing on this layer' : ''\}\.`\)\) return;/.test(reader)
+  && /\/\/ No copy stamp:[^\n]*\n\s*if \(Object\.keys\(patch\)\.length\) send\(ref, sp, patch\);\s*\}\s*choose\(null\);/.test(reader)
+  && /all\.findIndex\(q => q\?\.path === r\.path && q\.page === r\.page\) === i\)/.test(reader)
   && /remember\(lists\.flatMap\(\(\[ref, list\]\) => unerase\(ref, list\)\)\);/.test(reader)
   && /const t = penOn\(r\.path\), ref = t === 'mine' \? r : \{ \.\.\.r, path: draftPath\(r\.path, t\) \};/.test(reader)
   && /<Opt Icon=\{Trash2\} word="Clear page"/.test(reader) && /<Opt Icon=\{Trash2\} word="Clear part"/.test(reader),

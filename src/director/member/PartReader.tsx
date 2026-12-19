@@ -128,9 +128,13 @@ type Under = Region & { ref: PageRef; ink?: string };
 type Gesture =
   | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean }
   /** `m0`, `m1`: the two fingers' midpoint at the start and now. */
-  | { kind: 'pinch'; d0: number; z0: number; m0: Pt; m1: Pt; left: number; top: number; t: number }
+  | { kind: 'pinch'; d0: number; z0: number; m0: Pt; m1: Pt; left: number; top: number; t: number;
+      /** When the first finger went down (-Infinity: not known), and whether the first finger up ended a still, short tap. */
+      t0: number; still?: boolean }
   /** Drawing or erasing with pointer `id`. `xy`: PDF points on `on`'s page. `touch`: a finger, not a Pencil or mouse. */
   | { kind: 'ink'; id: number; on: Under; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
+      /** When it went down: a finger's erase a second finger joins at once was a two-finger tap, not an erase. */
+      t0: number;
       /** A stamp is being put down (#reader-stamps): a new one, or `grab`, one already on the page being moved (held `dx`,`dy` from its centre). */
       put?: { grab?: { id: string; spill: Spill; s: Stroke; dx: number; dy: number } };
       /** The Select tool (#reader-select): drawing a lasso round marks, or (`move`) dragging the marks it holds. */
@@ -1142,15 +1146,20 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!marks) return;
     const mine = pageRef(marks.parts, page);
     if (!mine) return;
-    const refs = every ? Array.from({ length: pages }, (_, i) => pageRef(marks.parts, i + 1)).filter((r): r is PageRef => !!r && r.path === mine.path) : [mine];
+    // A part twice in one book is its pages once.
+    const refs = every ? Array.from({ length: pages }, (_, i) => pageRef(marks.parts, i + 1))
+      .filter((r, i, all): r is PageRef => !!r && r.path === mine.path && all.findIndex(q => q?.path === r.path && q.page === r.page) === i) : [mine];
     const lists = refs.map(r => { const t = penOn(r.path), ref = t === 'mine' ? r : { ...r, path: draftPath(r.path, t) }; return [ref, strokesOn(ref)] as const; })
       .filter(([, list]) => list.length);
     const n = lists.reduce((a, [, list]) => a + list.length, 0);
-    if (!n || !window.confirm(`Clear ${n === 1 ? '1 mark' : `${n} marks`} on ${every ? 'every page of this part' : 'this page'}? Undo brings them back.`)) return;
+    // On a layer's draft the Undo list starts afresh when the pen leaves the layer (aim), so the promise says so.
+    const onDraft = penOn(mine.path) !== 'mine';
+    if (!n || !window.confirm(`Clear ${n === 1 ? '1 mark' : `${n} marks`} on ${every ? 'every page of this part' : 'this page'}? Undo brings them back${onDraft ? ' while you are still writing on this layer' : ''}.`)) return;
     const now = stamp();
     for (const [ref, list] of lists) for (const sp of SPILLS) {
       const patch = Object.fromEntries(list.filter(e => e.spill === sp).map(e => [e.id, { x: now }]));
-      if (Object.keys(patch).length) send(ref, sp, patch, ref.sha256);
+      // No copy stamp: marks made on an older copy stay marked so, and come back so on Undo.
+      if (Object.keys(patch).length) send(ref, sp, patch);
     }
     choose(null);
     setHeld(null);
@@ -1414,10 +1423,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     paintInk();
   };
   /** A stroke in hand is let go unkept: gone from the screen, a held stamp back where it was, an erase with its Undo. */
-  const letGo = (g: Ink) => {
+  const letGo = (g: Ink, now: number) => {
     clearLive();
     dropLift(g);
-    if (g.erased.length) remember(unerase(g.on.ref, g.erased));
+    // A finger's erase another pointer joins at once (within TAP_MS) was the first finger of a two-finger tap, not an
+    // erase: what it took is put back, and nothing goes on the Undo list. Otherwise the erase keeps its Undo.
+    if (g.erased.length && g.touch && now - g.t0 < TAP_MS) for (const w of unerase(g.on.ref, g.erased)) send(w, w.spill, w.patch);
+    else if (g.erased.length) remember(unerase(g.on.ref, g.erased));
     gesture.current = null;
   };
   /** The eraser takes every stroke it touches, whole. */
@@ -1435,7 +1447,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // The marks space the pen is on, for the part under it: the player's own, or the draft of the layer they write there.
     // Held by the stroke from here on: a page turned under it changes nothing of where it is kept.
     const on = under({ ...p.g, ref: p.g.ref }), ref = on.ref;
-    const g: Ink = { kind: 'ink', id: e.pointerId, on, pxPerPt: p.pxPerPt, xy: [p.x, p.y], erased: [], touch: e.pointerType === 'touch',
+    const g: Ink = { kind: 'ink', id: e.pointerId, on, pxPerPt: p.pxPerPt, xy: [p.x, p.y], erased: [], touch: e.pointerType === 'touch', t0: e.timeStamp,
       // The eraser end, or eraser button, of an Android or Windows pen rubs out whatever tool is picked.
       rub: tool === 'erase' || (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0)) };
     gesture.current = g;
@@ -1647,7 +1659,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // One key a tool, while marking (#reader-trash): P, H, E, S, T, L (shapes), W, V (select). Not with a modifier, not while typing.
     if (draw && WRITES && marks && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && !(e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]'))) {
-      const t = KEY_TOOL[e.key.toLowerCase()];
+      // A letter key by its letter; on a keyboard that types no Latin letters, by where it sits (`KeyP` and so on).
+      const t = KEY_TOOL[/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : ''];
       if (t) { e.preventDefault(); setSheet(null); setTray(false); pick(t); return; }
     }
     // Space on a focused button presses that button. Not on Close: focus
@@ -1815,7 +1828,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const writes = !!(WRITES && marks && ready) && role === 'ink';
     // A finger's stroke is let go unkept, with no dot or line left, when another finger or the Pencil comes down;
     // and what a new stroke takes over keeps its due: an erase its Undo.
-    if (was?.kind === 'ink' && (drop || writes)) letGo(was);
+    if (was?.kind === 'ink' && (drop || writes)) letGo(was, e.timeStamp);
     if (writes) {
       // ...and a pinch its zoom.
       if (was?.kind === 'pinch') zoomAt(live.current);
@@ -1844,7 +1857,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     } else if (pointers.current.size === 2) {
       // A second finger while one draws: the stroke was let go above, and the two pinch.
       const [m, n] = [...pointers.current.values()];
-      gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), m1: mid(m, n), ...scroll, t: e.timeStamp };
+      gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), m1: mid(m, n), ...scroll, t: e.timeStamp,
+        t0: was?.kind === 'one' ? was.t : was?.kind === 'ink' ? was.t0 : -Infinity };
       lastTap.current = null;
     }
   };
@@ -1932,12 +1946,17 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         // Two fingers swept sideways on a page that was not zoomed and did not zoom: a turn, as one finger's swipe is.
         const dx = g.m1.x - g.m0.x;
         if (e.type === 'pointerup' && g.z0 === 1 && clampZoom(live.current) === 1 && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(g.m1.y - g.m0.y)) turn(dx < 0 ? 1 : -1, 'top');
-        // While marking, two fingers tapped twice (short, still, no zoom) is Undo, as in Newzik (#reader-trash).
-        const still = e.type === 'pointerup' && e.timeStamp - g.t < TAP_MS && Math.hypot(dx, g.m1.y - g.m0.y) < MOVED_PX && Math.abs(live.current / g.z0 - 1) < 0.05;
-        if (still && draw && WRITES && marks && e.timeStamp - lastTwoTap.current < TWO_TAP_MS) { lastTwoTap.current = 0; undoLast(); }
-        else lastTwoTap.current = still ? e.timeStamp : 0;
+        // While marking, two fingers tapped twice is Undo, as in Newzik (#reader-trash). A tap: both fingers down together
+        // (within TAP_MS), the first up within TAP_MS, still, no zoom, and no Pencil just before (a palm). Judged at the last lift.
+        g.still = e.type === 'pointerup' && g.t - g.t0 < TAP_MS && e.timeStamp - g.t < TAP_MS && Math.hypot(dx, g.m1.y - g.m0.y) < MOVED_PX
+          && Math.abs(live.current / g.z0 - 1) < 0.05 && e.timeStamp - lastPen.current >= PALM_MS;
       }
-      if (!pointers.current.size) gesture.current = null;
+      if (!pointers.current.size) {
+        const tap = !!g.still && e.type === 'pointerup' && e.timeStamp - g.t < TAP_MS;
+        if (tap && draw && WRITES && marks && e.timeStamp - lastTwoTap.current < TWO_TAP_MS) { lastTwoTap.current = 0; undoLast(); }
+        else lastTwoTap.current = tap ? e.timeStamp : 0;
+        gesture.current = null;
+      }
       return;
     }
     gesture.current = null;
