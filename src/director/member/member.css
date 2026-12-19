@@ -447,6 +447,20 @@
 /* Open and Details beside each other; under the title on a phone, as the parts' buttons are. */
 .dir-library .dir-member-parts { flex-direction: row; flex-wrap: wrap; align-items: center; }
 .dir-library-kept { white-space: nowrap; }
+/* A piece's title is a button that opens it (as Open does): it reads as the
+   title, and its tap area reaches past the line without moving the row. Its
+   tags are chips that filter the list (Grant, 2026-12-19: chips that looked
+   tappable did nothing). Ink from the text colour, so they hold on the
+   player page, the office's sheet and the standalone reader, light or dark. */
+.dir-library-title { display: block; width: 100%; margin: -6px 0; padding: 6px 0; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.dir-library-title:hover { text-decoration: underline; }
+.dir-library-title:disabled { cursor: progress; }
+.dir-library-title:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
+.dir-library-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.dir-library-tag { display: inline-flex; align-items: center; min-height: 30px; max-width: 100%; padding: 2px 12px; border: 1px solid color-mix(in srgb, var(--dir-text) 30%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--dir-text) 6%, transparent); color: var(--dir-text); font-family: inherit; font-size: var(--m-13); font-weight: 600; line-height: 1.2; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.dir-library-tag:hover { background: color-mix(in srgb, var(--dir-text) 12%, transparent); }
+.dir-library-tag[aria-pressed="true"] { background: var(--dir-text); border-color: var(--dir-text); color: var(--dir-bg); }
+.dir-library-tag:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; }
 .dir-library-details { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; padding: 8px 0 4px; }
 .dir-library-details .dir-input { min-height: 44px; margin-bottom: 6px; }
 .dir-library-tick { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: var(--m-15); }
