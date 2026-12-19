@@ -6,10 +6,11 @@
 
    IT REACHES EVERY PAGE BY RE-POINTING TOKENS, NOT BY STYLING PAGES.
    --pub-surface is painted by 84 rules and --pub-border by 139, so a
-   translucent surface and an invisible border turn every card, row,
-   chip, input and sheet in the app to glass in one declaration each,
-   with no page touched and no layout moved (the border keeps its 1px,
-   it just stops being a line). Only the CHROME needs naming by hand,
+   translucent surface and one hairline (--glass-line, section 2) turn
+   every card, row, chip, input and sheet in the app to glass in one
+   declaration each, with no page touched and no layout moved. The line
+   is the same on the staff side, the player page and the public site
+   (Grant, 2026-12-19). Only the CHROME needs naming by hand,
    because a blur has to sit on the element that has something behind
    it: the header, the menu, the rail, the bars and the one hero card.
 
@@ -354,12 +355,47 @@
    2. Every panel, from one declaration each
    ══════════════════════════════════════════════════════════════ */
 
-/* The border keeps its 1px and stops being a line, so nothing reflows
-   and no `border: none` has to be written anywhere. */
-:root[data-hub2="on"] { --pub-surface: var(--glass-panel); --pub-border: transparent; }
-:root[data-hub2="on"][data-pub-theme='dark'] { --pub-surface: var(--glass-panel); --pub-border: transparent; }
-:root[data-hub2="on"] .dir-app { --dir-surface: var(--glass-panel); --dir-border: transparent; }
-:root[data-hub2="on"] .dir-app[data-dir-theme="dark"] { --dir-surface: var(--glass-panel); --dir-border: transparent; }
+/* ONE LINE FOR THE WHOLE APP (Grant, 2026-12-19: "The entire app should be
+   fixed so that the clarity of lines and what is being seen, whether it's on
+   the musician side or the admin side, should make sense. It should be
+   consistent between both.")
+   The glass used to set both border tokens to transparent, which took every
+   divider, row line, list separator and box edge off the staff side and the
+   public site, while the player page gave itself a hairline back. Now there is
+   one hairline and one field edge, for both shells and both themes, and
+   nothing else in the app writes its own:
+   - --glass-line: every divider, row line and box edge. --pub-border and
+     --dir-border are this, so the 139 rules that read them draw it.
+   - --glass-edge: a box you type into. It must read at 3:1 against what is
+     behind it (WCAG 1.4.11). Measured from painted pixels (2026-12-19, both
+     orgs, light and dark, over the page, a card and the drawer pane): 58%
+     gave 3.4:1 to 6.2:1; 50% fell under 3:1. Do not thin it.
+   Both are written from the shell's own ink, so they invert with its theme.
+   Declared on the root AND on the staff shell, because each shell has its own
+   theme switch and a custom property resolves its var() where it is
+   declared: declared on the root alone, a staff shell running the other
+   theme would get the public theme's ink. */
+:root[data-hub2="on"],
+:root[data-hub2="on"] .dir-app {
+  --glass-line: color-mix(in srgb, var(--hub2-ink) 16%, transparent);
+  --glass-edge: color-mix(in srgb, var(--hub2-ink) 58%, transparent);
+}
+:root[data-hub2="on"] { --pub-surface: var(--glass-panel); --pub-border: var(--glass-line); }
+:root[data-hub2="on"][data-pub-theme='dark'] { --pub-surface: var(--glass-panel); --pub-border: var(--glass-line); }
+:root[data-hub2="on"] .dir-app { --dir-surface: var(--glass-panel); --dir-border: var(--glass-line); }
+:root[data-hub2="on"] .dir-app[data-dir-theme="dark"] { --dir-surface: var(--glass-panel); --dir-border: var(--glass-line); }
+/* The edge, given to the box by re-pointing the token ON it rather than by
+   writing border-color, which is hub2Public.css's idiom for controls: the
+   box's own rule draws it, a box that draws no border stays without one, and
+   every state rule that writes its own border-color (focus, an error) still
+   wins. A state rule that re-points the token instead must outrank this one.
+   A native checkbox or radio draws no border from these tokens, and a
+   custom tick box draws its own edge from its own token (.tick,
+   src/shared/tick.css). */
+:root[data-hub2="on"] :is(input, select, textarea) {
+  --pub-border: var(--glass-edge);
+  --dir-border: var(--glass-edge);
+}
 
 /* The page itself stops painting, so the field shows through. */
 :root[data-hub2="on"] .pub-app,
@@ -394,7 +430,8 @@
   /* WALKED, NOT GUESSED. A glass audit over twelve routes listed every
      element whose computed background was --glass-panel with no
      backdrop-filter on itself or its ::before: twenty-five classes, wearing
-     the tint, with the line turned off by the token and nothing given back.
+     the tint, with no line (the token was transparent then) and nothing
+     given back.
      On /documents the four document rows had no card at all — icon, title,
      chips and description straight onto the field. These are the ones that
      are genuinely PANELS; the controls among that twenty-five belong in an
@@ -484,36 +521,17 @@
   backdrop-filter: var(--glass-panel-fx);
 }
 
-/* ── THE OUTLINES THAT THE TOKEN COULD NOT REACH ──
-   Re-pointing --pub-border turns off the 139 rules that USE it, and only
-   those. A rule that writes its own colour keeps its line, and the
-   director's word for what was left is "the rounded edge lines". Found by
-   walking the live pages and listing every computed border still painting
-   at more than 2% alpha, not by grepping, because a grep cannot tell a
-   decoration from a state.
-
-   THE LINE GOES, THE 1px STAYS, exactly as it does for the token, so
-   nothing reflows. And the split is the same one section 2 already makes:
-   a line that says "this one is DIFFERENT" is information and keeps its
-   line (the red error boxes, the amber warnings, .pub-allclear's green,
-   the event-type chips, the Spotlight banner's gold). A line that merely
-   says "this is a box" goes.
-
-   .pub-ens-btn used to be named here as a fourth example and no longer is:
-   on 2026-11-11 it joined the dissolved list, and its ensemble colour rides
-   in the GLOW instead (the note above it). That is the rule refined rather
-   than broken -- information can dissolve, so long as what dissolves keeps
-   its colour. The same is true of the event bar, softened below.
-
-   .pub-signup-alert is the one judgement call in the list: it is a teal
-   ring round "Forms are open", which is a prompt rather than a severity,
-   so it dissolves into the same warm left-edge glow every other prompt on
-   the page now has. */
-:root[data-hub2="on"] :is(
-  .pub-subscribe-btn, .pub-birthday-line, .pub-instrument-quip,
-  .pub-search-egg, .pub-header-search, .pub-director-link, .whats-new,
-  .whats-new-item, .pub-signup-alert
-) { border-color: transparent; }
+/* ── THE OUTLINES THAT WRITE THEIR OWN COLOUR ──
+   The token reaches only the rules that read it. These used to be set to
+   transparent here, to match a token that was transparent too; now that the
+   token is a line again (section 2), they keep their own. Three are left:
+   - .pub-signup-alert takes the hairline on three sides. Its left side is
+     the warm glow every prompt on the page has (the stripe rules below), so
+     its old teal ring would have been a second, louder edge.
+   - .pub-header-search and .pub-director-link sit on the header's teal,
+     which is the header's own business, not a card's. */
+:root[data-hub2="on"] .pub-signup-alert { border-color: var(--glass-line); }
+:root[data-hub2="on"] :is(.pub-header-search, .pub-director-link) { border-color: transparent; }
 
 /* The one STICKY thing that paints on --dir-surface-2: the group picker's
    section label, which a list of ensembles scrolls underneath. Translucent
@@ -524,27 +542,6 @@
 :root[data-hub2="on"] .dir-app .dir-group-picker-bucket-label {
   -webkit-backdrop-filter: var(--glass-chrome-fx);
   backdrop-filter: var(--glass-chrome-fx);
-}
-
-/* ── AND ONE PLACE WHERE THE TOKEN TOOK INFORMATION WITH IT ──
-   Re-pointing --dir-border to transparent is right for a card's decorative
-   edge and wrong for a TABLE. The Gradebook is a hundred and forty students
-   by nine columns, and its cell rules are how a person reads along a row
-   without losing which student they are on; with them off it is a wall of
-   numbers. Same split the note above makes, applied to the one staff screen
-   where a line is structure rather than ornament. Written as its own colour
-   so it survives the token, at a weight that still reads as glass rather
-   than as a spreadsheet. */
-:root[data-hub2="on"] .dir-app .gb-grid {
-  /* GIVE THE TOKEN BACK, rather than naming the cells. The rebuilt grid
-     (main, 2026-11-10) reads --dir-border for the cell rules AND for the
-     two frozen columns' box-shadows AND for the average group's double
-     divider, and a border-color list reaches none of the last three. One
-     declaration on the table covers all of them and cannot drift when a
-     column is added. Scoped to .gb-grid and NOT .gb-scroll because the
-     scroll box reads the token for its own outer edge, which is a box
-     saying "I am a box" and is what the glass is right to dissolve. */
-  --dir-border: color-mix(in srgb, var(--hub2-ink) 14%, transparent);
 }
 
 /* AND THE THREE FROZEN STRIPS GO OPAQUE. The grid freezes its header row,
@@ -564,19 +561,13 @@
   --dir-surface: var(--hub2-surface);
   --dir-surface-2: color-mix(in srgb, var(--hub2-ink) 6%, var(--hub2-surface));
 }
-/* The applied-lesson log is the same story and more strongly: it is a
-   reproduction of the school's own printed form (#applied), and a form whose
-   boxes have no lines is not the form. Named cells here rather than the
-   token because this table paints its own outer frame from --dir-border too,
-   and that frame IS part of the printed form. */
-:root[data-hub2="on"] .dir-app :is(.dir-log-table th, .dir-log-table td) {
-  border-color: color-mix(in srgb, var(--hub2-ink) 14%, transparent);
-}
 
-/* THE ACCENT STRIPE DISSOLVES TOO (the director, 2026-11-07).
-   Ten blocks carry a 3-4px coloured border down their left side. With the
-   other three sides dissolved it was the only hard edge left on the page,
-   which is the opposite of what this round is for.
+/* THE ACCENT STRIPE DISSOLVES (the director, 2026-11-07).
+   Ten blocks carry a 3-4px coloured border down their left side. When the
+   other three sides were dissolved it was the only hard edge left on the
+   page. The other three sides are a hairline again (section 2, 2026-12-19);
+   the stripe stays a glow, because a 3-4px bar of colour beside a 1px line is
+   still the loudest thing on the card.
 
    It dissolves rather than disappearing: the line stops being a line and
    becomes a place where the block is warmer on the left, which is the same
@@ -635,10 +626,10 @@
    about -- a hint box on a public page has no findable edge and the same
    hint box on a staff page has a hard bar down its left.
 
-   hub2Staff.css :111 is the proof it was an oversight and not a choice: it
-   matches .dir-ens-grid-btn's top, right and bottom border colours to the
-   look's own line and leaves the 5px left stripe alone, so that one element
-   already carries three quarters of this treatment.
+   .dir-ens-grid-btn is the proof it was an oversight and not a choice: its
+   top, right and bottom edges are the look's own line and its 5px left
+   stripe was left alone, so that one element already carried three quarters
+   of this treatment.
 
    Same test, so five of the nine staff stripes stay: .dir-today-alert (red),
    .dir-roll-nudge and .dir-gap-warning (amber), .dir-followup-tile (blue)
@@ -1240,9 +1231,9 @@
     --glass-field-plum: transparent;
     --glass-field-warm: transparent;
     --glass-field-spark: transparent;
-    --pub-border: var(--hub2-line);
+    /* No line of its own: --glass-line (section 2) is already a line, on a
+       solid panel as on glass. */
   }
-  :root[data-hub2="on"] .dir-app { --dir-border: var(--hub2-line); }
 }
 
 @supports not (backdrop-filter: blur(1px)) {
