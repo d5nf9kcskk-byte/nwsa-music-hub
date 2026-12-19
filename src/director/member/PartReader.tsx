@@ -113,6 +113,8 @@ const TWO_TAP_MS = 400;
 const KEY_TOOL: Readonly<Record<string, Tool | 'erase' | 'sel' | 'sh'>> = { p: 'pen', h: 'hi', e: 'erase', s: 'st', t: 'tx', l: 'sh', w: 'wo', v: 'sel' };
 /** A click this soon after a finger or the mouse lifted is that same tap, already read. */
 const CLICK_AFTER_UP_MS = 500;
+/** A click this soon after the reader opened is the tap that opened it, landing on the middle button that was not there yet. */
+const CLICK_AFTER_OPEN_MS = 600;
 /** A page area this short and wider than tall (a phone turned sideways) fits the page's width. */
 const SHORT_AREA = 400;
 
@@ -925,6 +927,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const lastTwoTap = useRef(0);
   /** When a finger or the mouse last lifted off the page (its click is that same tap). */
   const lastUp = useRef(-Infinity);
+  /** When the reader opened (set once it is on screen). */
+  const openedAt = useRef(Infinity);
   const pages = doc?.numPages ?? 0;
   /** The last reader page on screen (the right-hand one in score view). */
   const lastOn = spreadPages(page, pages, spread).at(-1) ?? page;
@@ -1503,6 +1507,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   };
   const unlock = () => { window.clearTimeout(unlockTimer.current); setUnlocking(false); setConcert(false); };
   useEffect(() => () => { window.clearTimeout(unlockTimer.current); window.clearTimeout(barsTimer.current); }, []);
+  useEffect(() => { openedAt.current = performance.now(); }, []);
 
 
   // Draw the page on screen at the current zoom, off screen first, so a turn
@@ -3081,7 +3086,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {doc && !zoomed && !draw && !concert && <>
           <button data-side style={{ ...side, left: 0 }} onClick={e => press(e, -1)} aria-label="Previous page" aria-disabled={page <= 1} />
           {/* The middle: for a keyboard or a screen reader, what a tap on the middle of the page does (#reader-bars). */}
-          <button data-side style={{ ...side, left: '33.33%' }} onClick={e => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS) flipBars(); }} aria-label={barsOff ? 'Show the buttons' : 'Hide the buttons'} />
+          <button data-side style={{ ...side, left: '33.33%' }} onClick={e => { if (e.timeStamp - lastUp.current > CLICK_AFTER_UP_MS && e.timeStamp - openedAt.current > CLICK_AFTER_OPEN_MS) flipBars(); }} aria-label={barsOff ? 'Show the buttons' : 'Hide the buttons'} />
           <button data-side style={{ ...side, right: 0 }} onClick={e => press(e, 1)} aria-label="Next page" aria-disabled={lastOn >= pages} />
         </>}
       </div>
