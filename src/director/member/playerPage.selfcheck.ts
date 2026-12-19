@@ -1844,5 +1844,27 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'parts, today\'s parts, the library shelf and section chats are line lists (title large, a row each, a rule between), never pill buttons');
 }
 
+// The staff header, every shell (Grant, 2026-12-19): ONE Display menu holds
+// appearance, season and colors; on a personnel build the Player view button
+// says so in words. The theme, season and look buttons must not come back.
+{
+  const dir = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const view = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
+  const menu = dir('StaffDisplayMenu.tsx');
+  const css = dir('uiUpdates.css');
+  for (const f of ['DirectorApp.tsx', 'teacher/TeacherApp.tsx', 'assistant/AssistantApp.tsx', 'classroom/ClassroomTeacherApp.tsx']) {
+    const src = dir(f);
+    check(/<StaffDisplayMenu\b/.test(src), `${f} has the one Display menu`);
+    check(!/<(SeasonButton|LookButton)\b/.test(src) && !/THEME_NEXT/.test(src), `${f} has no separate season, look or theme button`);
+  }
+  check(/aria-label="Player view"/.test(view) && /title="Player view/.test(view) && />Player view<\/span>/.test(view),
+    'the Player view button says "Player view" in words, aria-label and title');
+  check(/dir-header-player/.test(dir('DirectorApp.tsx')), 'the personnel header shows the Player view button');
+  check(/aria-label="Display"/.test(menu) && /useModalA11y/.test(menu) && /Appearance/.test(menu) && /Colors &amp; background/.test(menu) && /setLookSeasonOn/.test(menu),
+    'the Display menu holds appearance, season and colors, and joins the overlay stack');
+  check(/\.dir-header \.dir-logo-chip \{[^}]*justify-content: center/.test(css) && /width: 44px; height: 44px/.test(css),
+    'the header mark is centred in its 44px tile');
+}
+
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');
