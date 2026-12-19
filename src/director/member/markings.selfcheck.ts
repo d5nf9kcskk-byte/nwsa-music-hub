@@ -6,10 +6,11 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  GLYPHS, GLYPH_NAME, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
+import { STAMPS } from './stamps.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -172,20 +173,44 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   check(calls.join() === 'beginPath(0),arc(5),fill(0)' && ctx.globalAlpha < 1, 'a tap is a dot, and the highlighter is see-through');
 }
 
-// ── Stamps (#reader-stamps): eleven, each one entry in the page's strokes, merged as a stroke is ──
+// ── Stamps (#reader-stamps, #reader-stamp-tray): each one entry in the page's strokes, merged as a stroke is ──
 {
-  check(same([...GLYPHS], ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up', 'br', '0', '1', '2', '3', '4']) && GLYPHS.every(g => GLYPH_NAME[g]),
-    'the stamps, in the order they were added (ids are stored): six dynamics, three articulations, two bowings, a breath mark, five fingerings, each with a name');
+  const ids = STAMPS.map(d => d.id);
+  check(['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up', 'br', '0', '1', '2', '3', '4'].every(g => !!stampOf(g)),
+    'every stamp ever stored is still a stamp (ids are stored: never renamed or removed)');
+  check(new Set(ids).size === ids.length && STAMPS.length >= 150 && STAMPS.every(d => d.name && STAMP_CATS.some(c => c.id === d.cat)),
+    'over 150 stamps, each with its own id, a name, and a page of the tray');
+  check(STAMP_CATS.every(c => stampsIn(c.id).length >= 5) && STAMP_CATS.length === new Set(STAMP_CATS.map(c => c.id)).size,
+    'every page of the tray has stamps on it');
+  check(STAMPS.every(d => (d.t !== undefined) !== (d.d !== undefined) && (d.t !== undefined ? d.t.length > 0 && d.t.length <= 12 : (d.w ?? 0) > 0 && (d.h ?? 0) > 0 && /^(?:[MLQCZ](?:-?\d+(?:,-?\d+)?(?: -?\d+,-?\d+)*)?)+$/.test(d.d ?? ''))),
+    'a stamp is words or a path (moveTo, lineTo, the two curves, close), never both');
+  check(STAMPS.filter(d => d.d).every(d => [...(d.d ?? '').matchAll(/-?\d+/g)].every(([n]) => Math.abs(Number(n)) <= 1200)),
+    'a path stays inside its em, centred');
+  check(['dyn', 'art', 'str', 'fing', 'br', 'acc', 'clef', 'orn', 'tempo', 'nav', 'cue'].every(c => stampsIn(c).length) && ['ferm', 'down', 'up', 'harm', 'pizz', 'arco', 'gclef', 'segno', 'coda', 'glasses', 'rit', 'atempo', 'tr', 'sharp', 'flat', 'nat', 'caes', 'sfz', 'fp'].every(g => !!stampOf(g)),
+    'the stamps an orchestral player reaches for: dynamics, bowings, string words, clefs, navigation, glasses, tempo, ornaments, accidentals');
+  check(stampName('mf') === 'Mezzo forte' && stampName('nope') === 'Stamp' && !stampOf(undefined) && !stampOf(3), 'a stamp\'s name, and an unknown one is just a stamp');
   const mf = makeStamp('mf', 'k', 100, 200, 1);
   check(isStroke(mf) && mf.tool === 'st' && mf.g === 'mf' && mf.w === WIDTH.st && same(decodePts(mf.pts), [100, 200]) && strokeBytes('s1', mf) < 120,
     'a stamp is one small entry: which one, one fixed size, its centre in PDF points');
-  for (const bad of [{ ...mf, g: 'sfz' }, { ...mf, g: undefined }, { ...mf, pts: encodePts([1, 1, 2, 2]) }]) {
+  for (const bad of [{ ...mf, g: 'sfzzz' }, { ...mf, g: undefined }, { ...mf, g: 'constructor' }, { ...mf, pts: encodePts([1, 1, 2, 2]) }]) {
     check(!isStroke(bad), `not a stamp (skipped, never drawn wrong): ${JSON.stringify(bad)}`);
   }
-  check(hitsStroke(mf, 105, 203, 0) && hitsStroke(mf, 100 + WIDTH.st, 200, WIDTH.st) && !hitsStroke(mf, 100 + WIDTH.st, 200, 0) && !hitsStroke(mf, 100, 200 + WIDTH.st, 0),
+  const mfBox = stampBox('mf', WIDTH.st);
+  check(!!mfBox && hitsStroke(mf, 105, 203, 0) && hitsStroke(mf, 100 + mfBox.w / 2 + 2, 200, 3) && !hitsStroke(mf, 100 + mfBox.w / 2 + 2, 200, 0) && !hitsStroke(mf, 100, 200 + mfBox.h / 2 + 2, 0),
     'a touch on a stamp finds it (to move or erase it), and one beside it does not');
   const dot = makeStamp('stac', 'k', 100, 200, 1);
-  check(hitsStroke(dot, 104, 203, 0) && !hitsStroke(dot, 109, 200, 0) && hitsStroke(mf, 109, 200, 0), 'a sign takes less room than a dynamic, so one can sit close beside another');
+  check(hitsStroke(dot, 104, 203, 0) && !hitsStroke(dot, 105, 200, 0) && hitsStroke(mf, 105, 200, 0), 'a dot takes less room than a dynamic, but is still found under a fingertip');
+  // Size: a stamp's box grows with its size, so a large one is found where it is drawn, and a small one takes little room.
+  const big = makeStamp('mf', 'k', 100, 200, 1, 36), bigBox = stampBox('mf', 36);
+  check(!!bigBox && !!mfBox && Math.abs(bigBox.w - 2 * mfBox.w) < 1e-9 && hitsStroke(big, 100 + bigBox.w / 2 - 1, 200, 0) && !hitsStroke(mf, 100 + bigBox.w / 2 - 1, 200, 0),
+    'a stamp twice the size is found twice as far out');
+  check(!!stampBox('glasses', 18) && (stampBox('rit', 18)?.w ?? 0) > (stampBox('p', 18)?.w ?? 1) && stampBox('nope', 18) === null, 'words take their own room; an unknown stamp has none');
+  // A stamp is sized after it is put down: one field, merged like a move, undone to its old size.
+  check(same(pageWrite({ s1: { w: 30 } }, 'DEL'), { strokes: { s1: { w: 30 } } }), 'sizing a stamp writes only strokes.<id>.w');
+  const sized = applyPatch(applyPatch(undefined, { s1: mf }), { s1: { w: 30 } });
+  check((sized.s1 as Stroke).w === 30 && (sized.s1 as Stroke).g === 'mf' && same(decodePts((sized.s1 as Stroke).pts), [100, 200]) && isStroke(sized.s1),
+    'a sized stamp keeps everything but its size');
+  check(!isStroke({ ...mf, w: 0 }) && !isStroke({ ...mf, w: 41 }), 'a size out of range is not a stamp');
   // Place, move, erase, on one device.
   const placed = applyPatch(undefined, { s1: mf });
   const moved = applyPatch(placed, { s1: { pts: encodePts([300, 50]) } });
@@ -207,24 +232,48 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   const moveB: StrokePatch = { s1: { pts: encodePts([20, 30]) } };
   check(same(decodePts((applyPatch(applyPatch(ab, moveA), moveB).s1 as Stroke).pts), [20, 30]) && liveStrokes(applyPatch(applyPatch(ab, moveA), moveB)).length === 3,
     'two devices move the same stamp: the later write is where it is, and nothing else changes');
-  // Drawing: a dynamic is text, a sign is a path, an unknown stamp draws nothing.
+  // Drawing: a sign is its outline, filled; words are italic letters; an unknown stamp draws nothing.
   const calls: string[] = [];
   const ctx = new Proxy({} as Record<string, unknown>, {
     get: (o, k: string) => (k in o ? o[k] : (...args: unknown[]) => { calls.push(`${k}(${k === 'fillText' ? args[0] : args.length})`); }),
     set: (o, k: string, v) => { o[k] = v; return true; },
   }) as unknown as Parameters<typeof drawStroke>[0];
-  drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st, g: 'ff' }, [50, 60]);
-  check(calls.join() === 'beginPath(0),fillText(ff)' && /^italic bold 18px /.test(String(ctx.font)) && ctx.textAlign === 'center' && ctx.globalAlpha === 1, 'a dynamic is drawn as bold italic letters, centred');
-  for (const g of GLYPHS.slice(12)) {
+  for (const d of STAMPS) {
     calls.length = 0;
-    drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st, g: g }, [50, 60]);
-    check(calls.join() === `beginPath(0),fillText(${g})` && /^bold 12\.9\d*px Helvetica/.test(String(ctx.font)), `${GLYPH_NAME[g]} is an upright figure, smaller than a dynamic`);
+    drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st, g: d.id }, [50, 60]);
+    if (d.t !== undefined) {
+      check(calls.join() === `beginPath(0),fillText(${d.t})` && /^italic [\d.]+px /.test(String(ctx.font)) && ctx.textAlign === 'center', `${d.name}: italic words, centred`);
+    } else {
+      check(calls[0] === 'beginPath(0)' && calls.at(-1) === 'fill(0)' && !calls.some(c => c.startsWith('fillText') || c.startsWith('stroke(')) && calls.some(c => /^(moveTo|bezierCurveTo|quadraticCurveTo)/.test(c)),
+        `${d.name}: its outline, filled once (so a part at partial opacity is even)`);
+    }
   }
-  for (const g of GLYPHS.slice(6, 12)) {
-    calls.length = 0;
-    drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st, g: g }, [50, 60]);
-    check(calls.length > 2 && !calls.some(c => c.startsWith('fillText')) && calls.some(c => c === 'stroke(0)' || c === 'fill(0)'), `${GLYPH_NAME[g]} is a drawn sign, not a letter`);
-  }
+  // The outline sits on its point, at its size: every moveTo of a sign falls inside its box.
+  const pts: number[][] = [];
+  const at = new Proxy({} as Record<string, unknown>, {
+    get: (o, k: string) => (k in o ? o[k] : (...args: unknown[]) => { if (/^(moveTo|lineTo|quadraticCurveTo|bezierCurveTo)$/.test(k)) pts.push((args as number[]).slice(-2)); }),
+    set: (o, k: string, v) => { o[k] = v; return true; },
+  }) as unknown as Parameters<typeof drawStroke>[0];
+  drawStroke(at, { tool: 'st', color: 'k', w: 20, g: 'gclef' }, [50, 60]);
+  const gBox = stampBox('gclef', 20);
+  check(!!gBox && pts.length > 20 && pts.every(([x, y]) => Math.abs(x - 50) <= gBox.w / 2 + 0.5 && Math.abs(y - 60) <= gBox.h / 2 + 0.5) && gBox.h > 20 * STAMP_EM,
+    'a sign is drawn inside its box (every point on its outline), centred on its point; a treble clef is taller than its em');
+  // The first 17 stamps keep their size (review of #406): the hand drawings' height (and for the signs whose width set
+  // their look, width), as a share of the stored size, and the Bravura drawing within 15% of it. The dynamics are
+  // Bravura's engraved letters, wider than the device's italic was, and the up-bow narrower: their height is kept.
+  const handDrawn: Record<string, [number | null, number | null]> = {
+    pp: [null, 0.67], p: [null, 0.67], mp: [null, 0.67], mf: [null, 0.9], f: [null, 0.9], ff: [null, 0.9],
+    acc: [0.625, 0.4], stac: [0.2, 0.2], ten: [0.5625, null], down: [0.575, 0.5625], up: [null, 0.625], br: [null, 0.65],
+    0: [null, 0.52], 1: [null, 0.52], 2: [null, 0.52], 3: [null, 0.52], 4: [null, 0.52],
+  };
+  const drift = Object.entries(handDrawn).filter(([g, [w, h]]) => {
+    const b = stampBox(g, 1);
+    return !b || (w !== null && Math.abs(b.w / w - 1) > 0.15) || (h !== null && Math.abs(b.h / h - 1) > 0.15);
+  });
+  check(drift.length === 0, `the first 17 stamps draw within 15% of the size they had (off: ${drift.map(([g]) => g).join(', ')})`);
+  calls.length = 0;
+  drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st, g: 'sfzzz' }, [50, 60]);
+  check(calls.length === 0, 'an unknown stamp draws nothing');
   calls.length = 0;
   drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st }, [50, 60]);
   check(calls.length === 0, 'a stamp with no glyph draws nothing');
@@ -275,7 +324,10 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
 
 // ── The file loads in plain Node: no imports ──
 const source = readFileSync(new URL('./markings.ts', import.meta.url), 'utf8');
-check(!/^\s*import /m.test(source), 'markings.ts imports nothing');
+check(same(source.match(/^\s*import .*$/gm)?.map(l => l.trim()), ["import { STAMPS, type StampDef } from './stamps.ts';"]), 'markings.ts imports only the stamps');
+const stampSource = readFileSync(new URL('./stamps.ts', import.meta.url), 'utf8');
+check(!/^\s*import /m.test(stampSource) && !/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(stampSource) && !/^export const STAMPS[^]*?^\];/m.exec(stampSource)?.[0].match(/\b[A-Z_]+\.[a-z]/),
+  'stamps.ts imports nothing, runs nothing at import, and its table is literals');
 // A shared file (RepertoireManager) imports this one. A statement that runs at
 // import cannot be dropped by the bundler, so it would change the school build.
 check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts runs nothing at import');
@@ -308,6 +360,40 @@ check(!/^export const PALETTE[^]*?^\];/m.exec(source)?.[0].match(/\b[A-Z_]+\.[a-
 // ── The highlighter's colours are shown and named as they look (#hilite-colors) ──
 check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILITE.k && swatchOf('hi', 'r').name === 'Pink' && swatchOf('pen', 'k').name === 'Black' && swatchOf('pen', 'k').fill === INK.k,
   'a highlighter swatch is yellow and says Yellow, never Black; the pen\'s stay ink');
+
+// ── The Select tool (#reader-select; Grant 2026-12-18: everything in Newzik) ──
+{
+  const line = makeStroke('pen', 'k', [100, 100, 150, 130, 200, 100], 1), mf = makeStamp('mf', 'k', 300, 300, 2), tx = makeText('div.', 'k', 50, 400, 3, 20);
+  const lb = markBox(line);
+  check(decodePts(line.pts).length === 6, 'the test line keeps its three points');
+  check(lb.x0 === 100 - line.w / 2 && lb.x1 === 200 + line.w / 2 && lb.y0 === 100 - line.w / 2, 'a line\'s box is its points with its width');
+  const sb = markBox(mf), want = stampBox('mf', mf.w);
+  check(!!want && Math.abs(sb.x1 - sb.x0 - want.w) < 1e-9 && (sb.x0 + sb.x1) / 2 === 300, 'a stamp\'s box is the box it is drawn in, on its point');
+  check(markBox(tx!).x0 === 50 && markBox(tx!).x1 > 50, 'text\'s box starts at its point');
+  const all = boxOf([line, mf]);
+  check(!!all && all.x0 === lb.x0 && all.x1 === sb.x1 && boxOf([]) === null, 'the box round several marks, none for none');
+  const square = [0, 0, 250, 0, 250, 250, 0, 250];
+  check(inPoly(10, 10, square) && !inPoly(260, 10, square) && !inPoly(-1, 5, square), 'a point in or out of a lasso');
+  check(inPoly(1, 5, [0, 0, 10, 10, 10, 0, 0, 10]) && !inPoly(5, 1, [0, 0, 10, 10, 10, 0, 0, 10]), 'a lasso that crosses itself: even-odd');
+  const list: [string, Stroke][] = [['l', line], ['m', mf], ['t', tx!]];
+  check(same(lassoed(list, square), ['l']) && same(lassoed(list, [0, 0, 400, 0, 400, 500, 0, 500]), ['l', 'm', 't']), 'a lasso takes the marks inside it');
+  check(same(lassoed(list, [0, 0, 160, 0, 160, 200, 0, 200]), ['l']) && same(lassoed(list, [0, 0, 120, 0, 120, 200, 0, 200]), []),
+    'a line is taken when at least half its points are inside');
+  check(same(lassoed(list, [0, 0, 1, 1]), []), 'a lasso too short to enclose anything takes nothing');
+  const mv = moved(line, 10, -5);
+  check(same(decodePts(mv.pts), [110, 95, 160, 125, 210, 95]) && mv.w === line.w, 'a move shifts every point and keeps the width');
+  const big = moved(mf, 0, 0, 2, 300, 300);
+  check(same(decodePts(big.pts), [300, 300]) && big.w === mf.w * 2, 'a stamp scaled about its own point stays put and doubles');
+  const grown = moved(line, 0, 0, 2, 100, 100);
+  check(same(decodePts(grown.pts), [100, 100, 200, 160, 300, 100]) && grown.w === line.w * 2, 'a line scaled about a corner grows from it, and its width with it');
+  check(moved(mf, 0, 0, 100, 0, 0).w === WIDTH_RANGE.st[1] && moved(line, 0, 0, 0.001, 0, 0).w === WIDTH_RANGE.pen[0], 'a scaled width stays in its tool\'s range');
+  const copy = pasted({ ...mf, x: 5 }, 12, 12, 99);
+  check(copy.x === undefined && copy.t === 99 && same(decodePts(copy.pts), [312, 312]) && copy.g === 'mf' && isStroke(copy), 'a pasted copy is a live mark, moved, with its own time');
+  // A recolour is one field each, and back to the tool's own opacity is a removed field.
+  check(same(pageWrite({ s1: { color: '#16a34a', a: null } }, 'DEL'), { strokes: { s1: { color: '#16a34a', a: 'DEL' } } }), 'a recolour writes only color and a');
+  const re = applyPatch({ s1: { ...line, a: 0.5 } }, { s1: { color: 'r', a: null } });
+  check((re.s1 as Stroke).color === 'r' && (re.s1 as Stroke).a === undefined && isStroke(re.s1), 'a recoloured mark keeps everything else');
+}
 
 // ── Size, colour and opacity (#reader-width, #reader-palette, #reader-opacity; Grant 2026-12-18) ──
 {

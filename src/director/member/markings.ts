@@ -10,8 +10,9 @@
  * two devices adding marks never write the same field. Erasing sets `x` on the
  * stroke (a tombstone); nothing is deleted while the doc has room.
  *
- * No imports, on purpose: the selfcheck and the emulator check load this file
- * in plain Node. Pinned by markings.selfcheck.ts.
+ * One import, stamps.ts, which imports nothing (with its .ts, so the selfcheck
+ * and the emulator checks still load this file in plain Node). Pinned by
+ * markings.selfcheck.ts.
  */
 
 /**
@@ -20,6 +21,8 @@
  * the reader draws UNDER all ink (#reader-tools). A build that does not know
  * a tool or a stamp skips it (isStroke), so a newer mark never draws wrong.
  */
+import { STAMPS, type StampDef } from './stamps.ts';
+
 export type Tool = 'pen' | 'hi' | 'st' | 'tx' | 'wo';
 /**
  * A colour as stored: one of the three letters every mark was kept with
@@ -31,15 +34,35 @@ export type Color = 'k' | 'r' | 'b' | `#${string}`;
 const LETTERS: readonly unknown[] = ['k', 'r', 'b'];
 const HEX = /^#[0-9a-f]{6}$/;
 export const isColor = (c: unknown): c is Color => LETTERS.includes(c) || (typeof c === 'string' && HEX.test(c));
-/** The stamps: six dynamics, three articulations, two bowings, a breath mark, five fingerings (0 is the open string).
- *  The ids are stored: never rename one. The first six are the wide ones (hitsStroke). */
-export const GLYPHS = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up', 'br', '0', '1', '2', '3', '4'] as const;
-export type Glyph = typeof GLYPHS[number];
-export const GLYPH_NAME: Record<Glyph, string> = {
-  pp: 'Pianissimo', p: 'Piano', mp: 'Mezzo piano', mf: 'Mezzo forte', f: 'Forte', ff: 'Fortissimo',
-  acc: 'Accent', stac: 'Staccato', ten: 'Tenuto', down: 'Down-bow', up: 'Up-bow',
-  br: 'Breath mark', 0: 'Open string', 1: 'First finger', 2: 'Second finger', 3: 'Third finger', 4: 'Fourth finger',
+/**
+ * The stamps (#reader-stamps, #reader-stamp-tray): STAMPS in stamps.ts, generated from the Bravura font's outlines
+ * (SMuFL, SIL OFL 1.1) and a list of words. A stamp's id is stored on the mark: never rename one.
+ */
+export type Glyph = string;
+/** The stamp with this id, or undefined (a stamp a newer build added: skipped, never drawn wrong). Built on first use. */
+let BY_ID: Map<string, StampDef> | undefined;
+export const stampOf = (g: unknown): StampDef | undefined => {
+  if (!BY_ID) BY_ID = new Map(STAMPS.map(d => [d.id, d]));
+  return typeof g === 'string' ? BY_ID.get(g) : undefined;
 };
+export const stampName = (g: unknown): string => stampOf(g)?.name ?? 'Stamp';
+/** The tray's pages, in order: the musician's groups. The stamps of one, in the order they were added. */
+export const STAMP_CATS: readonly { id: StampDef['cat']; word: string }[] = [
+  { id: 'dyn', word: 'Dynamics' }, { id: 'art', word: 'Articulation' }, { id: 'str', word: 'Strings' }, { id: 'fing', word: 'Fingering' },
+  { id: 'br', word: 'Breath' }, { id: 'acc', word: 'Accidentals' }, { id: 'clef', word: 'Clefs' }, { id: 'orn', word: 'Ornaments' },
+  { id: 'tempo', word: 'Tempo' }, { id: 'nav', word: 'Repeats' }, { id: 'cue', word: 'Cues' }, { id: 'other', word: 'More' },
+];
+export const stampsIn = (cat: unknown): StampDef[] => STAMPS.filter(d => d.cat === cat);
+/** A stamp's em, in PDF points, at its stored size `w`. With `emOf`'s corrections it keeps the first 17 stamps (drawn by
+ *  hand before the Bravura drawings) within 15% of the height they had, so a mark already on a part keeps its size. */
+export const STAMP_EM = 1.7;
+/** One stamp's em at size `w`, in thousandths: Bravura's proportions, except the fingerings, the staccato dot, the breath
+ *  mark and the up-bow, which the hand drawings drew larger or smaller than an engraver would (a conditional, not a
+ *  table: nothing runs at import, and no table lands in the school's bundle). */
+const emOf = (g: unknown, size: number): number =>
+  (size * STAMP_EM * (g === 'stac' ? 1.33 : g === 'br' ? 1.47 : g === 'up' ? 0.7 : stampOf(g)?.cat === 'fing' ? 1.15 : 1)) / 1000;
+/** Words on a stamp are this share of its size. */
+const WORDS = 0.8;
 /** Typed text: one line, this long at most. */
 export const MAX_TEXT = 80;
 export interface Stroke {
@@ -220,7 +243,7 @@ export function isStroke(v: unknown): v is Stroke {
     && (s.a === undefined || (typeof s.a === 'number' && s.a >= MIN_ALPHA && s.a <= 1))
     && typeof s.pts === 'string' && s.pts.length >= 6 && s.pts.length % 6 === 0 && /^[A-Za-z0-9_-]+$/.test(s.pts)
     // A stamp is one point and one of the eleven; one this build does not know is skipped, never drawn wrong.
-    && (s.tool !== 'st' || (s.pts.length === 6 && (GLYPHS as readonly unknown[]).includes(s.g)))
+    && (s.tool !== 'st' || (s.pts.length === 6 && !!stampOf(s.g)))
     && (s.tool !== 'tx' || (s.pts.length === 6 && typeof s.s === 'string' && s.s.length > 0 && s.s.length <= MAX_TEXT))
     && typeof s.t === 'number'
     && (s.x === undefined || typeof s.x === 'number');
@@ -250,10 +273,11 @@ export function liveStrokes(...maps: (StrokeMap | undefined)[]): [string, Stroke
 /** Does a touch at (x, y), `r` points wide, land on this stroke? */
 export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean {
   const xy = decodePts(s.pts);
-  // A stamp: the box its glyph sits in. A dynamic (the first six) is wider than tall; a sign is small.
+  // A stamp: the box it is drawn in (stampBox), and never less than a quarter of its size each way, so a staccato dot,
+  // engraved true to size, can still be found with a fingertip.
   if (s.tool === 'st') {
-    const sign = (GLYPHS as readonly unknown[]).indexOf(s.g) >= 6;
-    return Math.abs(x - xy[0]) <= r + s.w * (sign ? 0.35 : 0.6) && Math.abs(y - xy[1]) <= r + s.w * (sign ? 0.35 : 0.45);
+    const b = stampBox(s.g, s.w), least = s.w / 4;
+    return !!b && Math.abs(x - xy[0]) <= r + Math.max(b.w / 2, least) && Math.abs(y - xy[1]) <= r + Math.max(b.h / 2, least);
   }
   // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
   if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
@@ -263,13 +287,63 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
   return false;
 }
 
+// ── Picking marks: the Select tool (#reader-select) ──
+/** A box in PDF points. */
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+/** What a mark covers on the page, in PDF points: a line with its width, a stamp its box, text its line. */
+export function markBox(s: Stroke): Box {
+  const xy = decodePts(s.pts);
+  if (s.tool === 'st') { const b = stampBox(s.g, s.w) ?? { w: 0, h: 0 }; return { x0: xy[0] - b.w / 2, y0: xy[1] - b.h / 2, x1: xy[0] + b.w / 2, y1: xy[1] + b.h / 2 }; }
+  if (s.tool === 'tx') return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + (s.s?.length ?? 0) * s.w * 0.55, y1: xy[1] + s.w * 0.6 };
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, r = s.w / 2;
+  for (let i = 0; i + 1 < xy.length; i += 2) { b.x0 = Math.min(b.x0, xy[i] - r); b.x1 = Math.max(b.x1, xy[i] + r); b.y0 = Math.min(b.y0, xy[i + 1] - r); b.y1 = Math.max(b.y1, xy[i + 1] + r); }
+  return b;
+}
+/** The box round several marks, or null for none. */
+export function boxOf(list: readonly Stroke[]): Box | null {
+  if (!list.length) return null;
+  const bs = list.map(markBox);
+  return { x0: Math.min(...bs.map(b => b.x0)), y0: Math.min(...bs.map(b => b.y0)), x1: Math.max(...bs.map(b => b.x1)), y1: Math.max(...bs.map(b => b.y1)) };
+}
+/** Is (x, y) inside the closed path `poly` ([x, y, x, y, ...])? Even-odd, so a lasso that crosses itself still works. */
+export function inPoly(x: number, y: number, poly: readonly number[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 2; i + 1 < poly.length; j = i, i += 2) {
+    const [xi, yi, xj, yj] = [poly[i], poly[i + 1], poly[j], poly[j + 1]];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+/** The marks a lasso takes: a stamp or text by its point, a line when at least half its points are inside. */
+export function lassoed(list: readonly (readonly [string, Stroke])[], poly: readonly number[]): string[] {
+  if (poly.length < 6) return [];
+  return list.filter(([, s]) => {
+    const xy = decodePts(s.pts);
+    let n = 0;
+    for (let i = 0; i + 1 < xy.length; i += 2) if (inPoly(xy[i], xy[i + 1], poly)) n++;
+    return n * 2 >= xy.length / 2 && n > 0;
+  }).map(([id]) => id);
+}
+/** A mark moved by (dx, dy), then scaled by `k` about (cx, cy): its new points, and its new width (kept in its tool's range). */
+export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0): { pts: string; w: number } {
+  const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k));
+  return { pts: encodePts(xy), w: clampWidth(s.tool, s.w * k) };
+}
+/** A copy of a mark for a paste: a new time, moved by (dx, dy), never a tombstone. */
+export function pasted(s: Stroke, dx: number, dy: number, t: number): Stroke {
+  const { x: _gone, ...rest } = s;
+  void _gone;
+  return { ...rest, pts: moved(s, dx, dy).pts, t };
+}
+
 // ── Writes ──
 /**
  * What one write changes in a page doc's `strokes`: a whole stroke (new),
- * `{ x: <ms> }` (erase), `{ x: null }` (bring back), `{ pts }` (a stamp moved),
+ * `{ x: <ms> }` (erase), `{ x: null }` (bring back), `{ pts }` (moved), `{ w }` (sized), `{ color, a }` (recoloured;
+ * `a: null` back to the tool's own),
  * or `null` (drop the entry).
  */
-export type StrokePatch = Record<string, Stroke | { x: number | null } | { pts: string } | null>;
+export type StrokePatch = Record<string, Stroke | { x: number | null } | Partial<Record<'pts' | 'w' | 'color' | 'a', string | number | null>> | null>;
 
 /**
  * The ONE shape a write takes, sent with `{ merge: true }`: `del` is
@@ -439,76 +513,45 @@ export const pageDocId = (page: number, spill: Spill = '') => `${page}${spill}`;
 
 // ── Drawing ──
 /** The slice of a canvas context a stroke needs (a real one, or the selfcheck's). */
-type Pen = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'stroke' | 'arc' | 'fill' | 'fillText'
+type Pen = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'bezierCurveTo' | 'closePath' | 'stroke' | 'arc' | 'fill' | 'fillText'
   | 'lineWidth' | 'lineCap' | 'lineJoin' | 'strokeStyle' | 'fillStyle' | 'globalAlpha' | 'font' | 'textAlign' | 'textBaseline'>;
 
+/** The box a stamp is drawn in, in PDF points, centred on its point: its glyph's, or its words' (letters about half as wide as tall). */
+export function stampBox(g: unknown, size: number): { w: number; h: number } | null {
+  const d = stampOf(g);
+  if (!d) return null;
+  if (d.t !== undefined) { const px = size * WORDS; return { w: Math.max(1, d.t.length) * px * 0.48, h: px * 0.9 }; }
+  const k = emOf(g, size);
+  return { w: (d.w ?? 0) * k, h: (d.h ?? 0) * k };
+}
+
 /**
- * Draw one stamp, `size` high, centred on (x, y). The five signs are drawn
- * here; nothing is copied from a font or another app.
- * ponytail: the dynamics are the device's own bold italic serif, so their
- * shape varies a little from device to device. An engraved look needs a
- * bundled SMuFL font (Bravura is under the SIL Open Font License).
+ * Draw one stamp, `size` its stored size, centred on (x, y). A sign is its Bravura outline, filled (moveTo, lineTo
+ * and the two curves: the office's batch print draws the same calls in PDF operators); words are italic letters.
  */
 export function drawGlyph(ctx: Pen, g: Glyph, x: number, y: number, size: number, paint: string, alpha = 1): void {
-  const u = size / 16;
+  const d = stampOf(g);
+  if (!d) return;
   ctx.globalAlpha = alpha;
-  ctx.lineCap = 'butt';
-  ctx.lineJoin = 'miter';
   ctx.strokeStyle = ctx.fillStyle = paint;
-  ctx.lineWidth = 1.2 * u;
   ctx.beginPath();
-  if (g === 'stac') {
-    ctx.arc(x, y, 1.6 * u, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (g === 'ten') {
-    ctx.lineWidth = 1.4 * u;
-    ctx.moveTo(x - 4.5 * u, y);
-    ctx.lineTo(x + 4.5 * u, y);
-    ctx.stroke();
-  } else if (g === 'acc') {
-    ctx.moveTo(x - 5 * u, y - 3.2 * u);
-    ctx.lineTo(x + 5 * u, y);
-    ctx.lineTo(x - 5 * u, y + 3.2 * u);
-    ctx.stroke();
-  } else if (g === 'up') {
-    ctx.moveTo(x - 3.4 * u, y - 5 * u);
-    ctx.lineTo(x, y + 5 * u);
-    ctx.lineTo(x + 3.4 * u, y - 5 * u);
-    ctx.stroke();
-  } else if (g === 'down') {
-    // Two thin legs under a heavy bar.
-    ctx.moveTo(x - 4 * u, y + 5 * u);
-    ctx.lineTo(x - 4 * u, y - 4 * u);
-    ctx.moveTo(x + 4 * u, y + 5 * u);
-    ctx.lineTo(x + 4 * u, y - 4 * u);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.lineWidth = 3 * u;
-    ctx.moveTo(x - 4.6 * u, y - 3.5 * u);
-    ctx.lineTo(x + 4.6 * u, y - 3.5 * u);
-    ctx.stroke();
-  } else if (g === 'br') {
-    // A comma: a round head and a tail that curls under it to the left.
-    ctx.arc(x, y - 2.5 * u, 2.4 * u, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 1.5 * u;
-    ctx.moveTo(x + 1.7 * u, y - 2.5 * u);
-    ctx.quadraticCurveTo(x + 2.2 * u, y + 3 * u, x - 2.6 * u, y + 5.5 * u);
-    ctx.stroke();
-  } else if (g >= '0' && g <= '4') {
-    // A fingering: an upright figure, smaller than a dynamic.
-    ctx.font = `bold ${size * 0.72}px Helvetica, Arial, sans-serif`;
+  if (d.t !== undefined) {
+    ctx.font = `italic ${size * WORDS}px "Times New Roman", Times, Georgia, serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(g, x, y);
-  } else {
-    ctx.font = `italic bold ${size}px "Times New Roman", Times, Georgia, serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(g, x, y);
+    ctx.fillText(d.t, x, y);
+    return;
   }
+  const k = emOf(g, size);
+  for (const [, c, args] of (d.d ?? '').matchAll(/([MLQCZ])([^MLQCZ]*)/g)) {
+    const n = args.split(/[ ,]/).filter(Boolean).map(v => Number(v) * k);
+    if (c === 'M') ctx.moveTo(x + n[0], y + n[1]);
+    else if (c === 'L') ctx.lineTo(x + n[0], y + n[1]);
+    else if (c === 'Q') ctx.quadraticCurveTo(x + n[0], y + n[1], x + n[2], y + n[3]);
+    else if (c === 'C') ctx.bezierCurveTo(x + n[0], y + n[1], x + n[2], y + n[3], x + n[4], y + n[5]);
+    else ctx.closePath();
+  }
+  ctx.fill();
 }
 
 /**
