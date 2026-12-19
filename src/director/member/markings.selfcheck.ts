@@ -410,8 +410,9 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     const upright = (xy: number[]) => { const r = snapDrawn(xy, 6); return !!r && r.kind === 'shape' && r.pts.length === 10 && r.pts[1] === r.pts[3] && r.pts[0] === r.pts[6]; };
     check(upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 4), 0.8)) && upright(poly(rot([[0, 0], [120, 0], [120, 40], [0, 40], [0, 1]], 2), 1.5))
       && kind(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 20), 0.8)) === '5k' && !upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 20), 0.8))
-      && kind(poly([[30, 0], [60, 30], [30, 60], [0, 30], [30, 1]], 0.8)) === '5k',
-      'a box drawn a little tilted is made upright; one drawn on a slant, or a diamond, is made clean at its slant');
+      && kind(poly([[30, 0], [60, 30], [30, 60], [0, 30], [30, 1]], 0.8)) === '5k'
+      && upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 2), 1.8)),
+      'a box drawn a little tilted is made upright, jittery or not; one drawn on a slant, or a diamond, is made clean at its slant');
     const ell = (a: number, b: number, deg: number, turns: number) => { const r = (deg * Math.PI) / 180; return path(t => { const u = a * Math.cos(t * turns * 2 * Math.PI), v = b * Math.sin(t * turns * 2 * Math.PI); return [50 + u * Math.cos(r) - v * Math.sin(r), 50 + u * Math.sin(r) + v * Math.cos(r)]; }, 80, 0.8); };
     const tilt = snapDrawn(ell(20, 7.5, 30, 0.98), 6), far = tilt && tilt.kind === 'shape' ? Math.max(...tilt.pts.map((v, i) => (i % 2 ? 0 : Math.hypot(v - 50, tilt.pts[i + 1] - 50)))) : 0;
     check(kind(ell(20, 7.5, 30, 0.98)) === '49k' && kind(ell(30, 12.5, 35, 0.98)) === '49k' && Math.abs(far - 20) < 1 && kind(ell(30, 30, 0, 0.9)) === '49k' && kind(ell(30, 30, 0, 1.1)) === '49k',
@@ -419,6 +420,26 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
     check(kind(poly([[80, 0], [0, 8], [80, 16]], 0.4)) === '3k' && kind(poly([[200, 0], [0, 7], [200, 14]], 0.4)) === '3k' && kind(poly([[60, 0], [0, 5], [60, 10]], 0.4)) === '3k'
       && kind(poly([[0, 0], [50, 100], [60, 80]], 0.3)) === 'line' && kind(poly([[0, 0], [100, 0], [50, 0.5]], 0.2)) === 'line',
       'a thin hairpin snaps; a V with one long arm, or a line drawn back on itself, is never made even (it straightens)');
+    // Second review: rounded and thin boxes, a loop with a tail, a crossed loop, a check mark.
+    const rbox = (w: number, h: number, rad: number) => path(t => {
+      const per = 2 * (w + h - 4 * rad) + 2 * Math.PI * rad, at0 = t * per, sides = [w - 2 * rad, h - 2 * rad, w - 2 * rad, h - 2 * rad];
+      let d = at0, x = rad, y = 0;
+      for (let q = 0; q < 4; q++) {
+        const dir = [[1, 0], [0, 1], [-1, 0], [0, -1]][q], cx0 = [w - rad, w - rad, rad, rad][q], cy0 = [rad, h - rad, h - rad, rad][q];
+        if (d <= sides[q]) { const st = [[rad, 0], [w, rad], [w - rad, h], [0, h - rad]][q]; return [st[0] + dir[0] * d, st[1] + dir[1] * d]; }
+        d -= sides[q];
+        if (d <= (Math.PI / 2) * rad) { const a = -Math.PI / 2 + (q * Math.PI) / 2 + d / rad; x = cx0 + rad * Math.cos(a); y = cy0 + rad * Math.sin(a); return [x, y]; }
+        d -= (Math.PI / 2) * rad;
+      }
+      return [x, y];
+    }, 160, 0.8);
+    const isBox = (xy: number[]) => { const r = snapDrawn(xy, 6); return !!r && r.kind === 'shape' && r.pts.length === 10; };
+    check(isBox(rbox(40, 40, 8)) && isBox(rbox(150, 40, 8)) && isBox(rbox(120, 30, 3)) && isBox(poly([[0, 12], [0, 0], [200, 0], [200, 24], [0, 24], [0, 13]], 0.6)) && isBox(poly([[0, 7], [0, 0], [200, 0], [200, 14], [0, 14], [0, 8]], 0.6)),
+      'a box drawn with rounded corners, a long thin one, and one begun on its short side are each a clean box');
+    const circ = path(t => [50 + 20 * Math.cos(t * 2 * Math.PI), 50 + 20 * Math.sin(t * 2 * Math.PI)], 60, 0.4);
+    check(kind([...circ, ...path(t => [70 + 120 * t, 50], 20)]) !== '49k' && kind([...circ, ...path(t => [70 + 10 * t, 50 + 3 * t], 3)]) === '49k' && kind(poly([[0, 0], [40, 40], [40, 0], [0, 30], [0, 1]], 0.4)) === 'none'
+      && kind(poly([[0, 10], [5, 18], [20, 0]], 0.2)) === 'none' && kind(poly([[100, 0], [0, 8], [55, 12]], 0.3)) === 'none',
+      'a circle with a long tail out to a remark is no circle (its tail is not lost); a crossed loop, a check mark and a lopsided hairpin stay as drawn');
   }
   {
     const ln = makeShape('line', 'k', 100, 200, 160, 200, 1)!;

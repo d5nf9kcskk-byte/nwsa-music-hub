@@ -429,25 +429,42 @@ export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
   };
   const near = (deg: number) => { const m = Math.abs(deg) % 90; return Math.min(m, 90 - m) <= 8; };
   // Closed: the nearest point to the start in the second half is close to it (a circle drawn round once and a little
-  // more, or a little less). The loop is cut there. A thin hairpin also ends near its start but thins to three points.
+  // more, or a little less), and nothing after that point goes far (a loop with a tail out to a remark is no circle).
+  // The loop is cut there.
   let cut = n - 1;
   for (let i = n >> 1; i < n; i++) if (Math.hypot(xy[2 * i] - sx, xy[2 * i + 1] - sy) < Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy)) cut = i;
-  const loopXy = xy.slice(0, 2 * cut + 2), c = thin(xy, tol), lc = thin(loopXy, tol);
-  if (n >= 4 && Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy) < diag * 0.25 && lc.length > 6) {
-    const A = area(loopXy);
-    if (A <= 0) return null;
-    // The corners: the thinned points round the loop, less any the line runs straight through.
+  const loopXy = xy.slice(0, 2 * cut + 2), c = thin(xy, tol), m = loopXy.length >> 1;
+  let qx0 = Infinity, qy0 = Infinity, qx1 = -Infinity, qy1 = -Infinity, tail = 0;
+  for (let i = 0; i < m; i++) { qx0 = Math.min(qx0, loopXy[2 * i]); qx1 = Math.max(qx1, loopXy[2 * i]); qy0 = Math.min(qy0, loopXy[2 * i + 1]); qy1 = Math.max(qy1, loopXy[2 * i + 1]); }
+  for (let i = cut; i < n; i++) tail = Math.max(tail, Math.hypot(xy[2 * i] - sx, xy[2 * i + 1] - sy));
+  const loopDiag = Math.hypot(qx1 - qx0, qy1 - qy0), A = m >= 4 ? area(loopXy) : 0, lc = thin(loopXy, Math.max(loopDiag * 0.08, 1));
+  /** How much of a box at slant `phi` the loop fills, and that box (its corners, in order). The box leaves out the
+   *  outermost 2% of points each way, so a hand's jitter does not swell it. */
+  const boxAt = (phi: number) => {
+    const C = Math.cos(phi), S = Math.sin(phi), us: number[] = [], vs: number[] = [], lo = Math.floor(m * 0.02), hi = Math.max(lo, m - 1 - lo);
+    for (let i = 0; i < m; i++) { us.push(loopXy[2 * i] * C + loopXy[2 * i + 1] * S); vs.push(-loopXy[2 * i] * S + loopXy[2 * i + 1] * C); }
+    us.sort((p, q) => p - q); vs.sort((p, q) => p - q);
+    const u0 = us[lo], u1 = us[hi], v0 = vs[lo], v1 = vs[hi];
+    const back = (u: number, v: number) => [u * C - v * S, u * S + v * C];
+    return { fill: A / Math.max((u1 - u0) * (v1 - v0), 1e-9), pts: [...back(u0, v0), ...back(u1, v0), ...back(u1, v1), ...back(u0, v1), ...back(u0, v0)] };
+  };
+  // The slant of the loop's sides: the mean of four times each thinned side's angle, weighted by its length (a box's
+  // four sides agree; a rounded corner barely counts).
+  let s4 = 0, c4 = 0;
+  for (let i = 0; i + 3 < lc.length; i += 2) { const dx = lc[i + 2] - lc[i], dy = lc[i + 3] - lc[i + 1], L = Math.hypot(dx, dy), t = 4 * Math.atan2(dy, dx); s4 += L * Math.sin(t); c4 += L * Math.cos(t); }
+  const phi = Math.atan2(s4, c4) / 4, slanted = boxAt(phi), upright = boxAt(0);
+  const bx = { fill: Math.max(slanted.fill, upright.fill), pts: near((phi * 180) / Math.PI) || upright.fill >= slanted.fill ? upright.pts : slanted.pts };
+  if (n >= 4 && A > 0 && Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy) < loopDiag * 0.25 && tail < loopDiag * 0.4 && (lc.length > 6 || bx.fill > 0.88)) {
+    // A box: the loop fills nearly all of the box of its own slant (a rounded corner loses little), upright within 8
+    // degrees. A circle fills at most about 79% of any box, a triangle half.
+    if (bx.fill > 0.88) return out(bx.pts, 1);
+    // A triangle: three corners that hold the loop's area.
     const loop = lc.slice(0, -2), k = loop.length >> 1, at = (i: number) => [loop[2 * ((i + k) % k)], loop[2 * ((i + k) % k) + 1]] as const;
-    const corner = Array.from({ length: k }, (_, i) => i).filter(i => Math.abs(turn(...at(i - 1), ...at(i), ...at(i + 1))) > Math.PI / 5);
-    const p = corner.flatMap(i => at(i)), held = (q: number[]) => { const r = area(q) / A; return r > 0.85 && r < 1.18; };
-    if (corner.length === 4 && held(p)) {
-      const sides = [0, 1, 2, 3].every(i => near((Math.atan2(p[(2 * i + 3) % 8] - p[2 * i + 1], p[(2 * i + 2) % 8] - p[2 * i]) * 180) / Math.PI));
-      if (sides) { const [x0, x1] = [Math.min(p[0], p[2], p[4], p[6]), Math.max(p[0], p[2], p[4], p[6])], [y0, y1] = [Math.min(p[1], p[3], p[5], p[7]), Math.max(p[1], p[3], p[5], p[7])]; return out([x0, y0, x1, y0, x1, y1, x0, y1, x0, y0], 1); }
-      return out([...p, p[0], p[1]], 1);
-    }
-    if (corner.length === 3 && held(p)) return out([...p, p[0], p[1]], 1);
+    const turns = Array.from({ length: k }, (_, i) => turn(...at(i - 1), ...at(i), ...at(i + 1)));
+    const corner = turns.map((t, i) => [t, i]).filter(([t]) => Math.abs(t) > Math.PI / 5);
+    const p = corner.flatMap(([, i]) => at(i)), r = area(p) / A;
+    if (corner.length === 3 && r > 0.85 && r < 1.18) return out([...p, p[0], p[1]], 1);
     // The ellipse with the loop's own area, centre and spread (its second moments): a loop that keeps near it is one.
-    const m = loopXy.length >> 1;
     let a2 = 0, cx = 0, cy = 0, ixx = 0, iyy = 0, ixy = 0;
     for (let i = 0; i < m; i++) {
       const j = (i + 1) % m, x0 = loopXy[2 * i], y0 = loopXy[2 * i + 1], x1 = loopXy[2 * j], y1 = loopXy[2 * j + 1], q = x0 * y1 - x1 * y0;
@@ -472,12 +489,14 @@ export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
     return out(pts, 1);
   }
   const mc = c.length >> 1;
-  // Open, one corner sharper than 75 degrees and arms of like length: a hairpin or an accent, made even (equal arms,
-  // opening even about the middle). A V with one long arm, or a line drawn back on itself, is neither.
+  // Open, one corner sharper than 75 degrees and arms of like length (the shorter at least 0.6 of the longer): a hairpin
+  // or an accent, made even (equal arms, opening even about the middle). Arms between 0.35 and 0.6 (a check mark, a
+  // lopsided hairpin) are left as drawn; a V with one long arm, or a line drawn back on itself, is neither.
   if (mc === 3) {
     const vx = c[2], vy = c[3], ax = c[0] - vx, ay = c[1] - vy, bx = c[4] - vx, by = c[5] - vy, la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
-    const ang = la && lb ? Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) : 0;
-    if (ang < (75 * Math.PI) / 180 && ang > (3 * Math.PI) / 180 && Math.min(la, lb) >= 0.6 * Math.max(la, lb)) {
+    const ang = la && lb ? Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) : 0, arms = Math.min(la, lb) / Math.max(la, lb, 1e-9);
+    if (ang < (75 * Math.PI) / 180 && ang > (3 * Math.PI) / 180 && arms >= 0.35 && arms < 0.6) return null;
+    if (ang < (75 * Math.PI) / 180 && ang > (3 * Math.PI) / 180 && arms >= 0.6) {
       const ux0 = ax / la + bx / lb, uy0 = ay / la + by / lb, ul = Math.hypot(ux0, uy0) || 1, ux = ux0 / ul, uy = uy0 / ul, h = ang / 2, L = (la + lb) / 2;
       const s = ux * ay - uy * ax >= 0 ? 1 : -1, rot = (t: number) => [vx + L * (ux * Math.cos(t) - uy * Math.sin(t)), vy + L * (ux * Math.sin(t) + uy * Math.cos(t))];
       return out([...rot(s * h), vx, vy, ...rot(-s * h)], 1);
