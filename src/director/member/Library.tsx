@@ -82,7 +82,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   const [job, setJob] = useState<{ name: string; done: number } | null>(null);
   const [editing, setEditing] = useState('');
   const [opening, setOpening] = useState('');
-  const [reading, setReading] = useState<(Omit<Book, 'marks' | 'pieces'> & { marks?: Book['marks']; pieces?: Book['pieces'] }) | null>(null);
+  const [reading, setReading] = useState<(Omit<Book, 'marks'> & { marks?: Book['marks'] }) | null>(null);
   // One object per open book: a new marks object makes the reader listen afresh.
   const readerMarks = useMemo(() => (reading?.marks && handed ? { ...reading.marks, handed } : reading?.marks), [reading, handed]);
   /** A book carries its seats part by part, worked out once as it opens (so the marks object stays the same one):

@@ -12,7 +12,7 @@ import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHa
 import {
   SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, lineEnd, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, snapDrawn, type Snapped, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   BAR_LIFT, BAR_STEP, barArea, barAt, barDrop, barFloat, barKeep, barKept, barRoom, barSpotOf, type BarSpot, type ScreenBox,
-  placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  placeStroke, cutLine, cutsPart, rubsOut, makePicture, onPaper, MIN_PICTURE, PICTURE_EDGE, pointerRole, handTurns, penRate, type PenTally, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, pieceAt, type BookPiece, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -2540,7 +2540,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const marked = bookmarks.some(b => b.at === page);
   // Pieces (#book-pieces): a book of two pieces or more lists where each begins, whatever page it is on, and says which one this page is in.
   const piecesOn = pieces.length > 1;
-  const nowPiece = pieces.reduce((c, p, i) => (p.at <= page ? i : c), -1);
+  // Every piece with a page on screen is current: a two-page view can show the end of one and the start of the next.
+  const fromPiece = pieceAt(pieces, page), toPiece = pieceAt(pieces, lastOn);
   const bookmarkHere = () => {
     if (!here) return;
     const name = marked ? undefined : window.prompt('Name this bookmark', `Page ${page}`) ?? '';
@@ -3218,7 +3219,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 <h3>Pieces</h3>
                 <div className="dir-part-reader-list">
                   {pieces.map((p, i) => (
-                    <button key={p.at} type="button" aria-current={i === nowPiece || undefined} onClick={() => { closeSheet(); turnTo(p.at); }}>
+                    <button key={p.at} type="button" aria-current={(fromPiece >= 0 && i >= fromPiece && i <= toPiece) || undefined} onClick={() => { closeSheet(); turnTo(p.at); }}>
                       <ListMusic size={18} aria-hidden /><span>{p.title}</span><small>p. {p.at}</small>
                     </button>
                   ))}

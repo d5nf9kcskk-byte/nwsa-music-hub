@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react';
 import { ArrowDown, ArrowUp, FileMusic, ListMusic, Pencil, Plus, X } from 'lucide-react';
 import { MAX_SETLISTS, MAX_SETLIST_ITEMS, MAX_SETLIST_NAME, freeSetlistId, libraryPath, moveItem, type LibraryFile, type Setlist, type SetlistItem } from '../../shared/library';
 import { getPart, isUpdated, partFileName, putPart, sha256Hex } from './partStore';
-import { bookPieces, bookSpans, partWords, type BookPiece, type ReaderMarks } from './markings';
+import { bookSpans, partWords, pieceStarts, type BookPiece, type ReaderMarks } from './markings';
 import { PartRefused } from './playerPage';
 import { rightsBlock, type PartRights } from '../../shared/partRights';
 import { removeSetlist, saveSetlist } from './libraryStore';
@@ -21,7 +21,7 @@ import { removeSetlist, saveSetlist } from './libraryStore';
 
 /** A part the Hub hands out that this person may open, as a setlist offers it. */
 export interface HubPart { path: string; label: string; piece: string; sha256?: string; rights?: PartRights }
-export type Book = { key: string; bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks: ReaderMarks; pieces: BookPiece[] };
+export type Book = { key: string; bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks: ReaderMarks; pieces?: BookPiece[] };
 
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 /** The reader is read-only for this orchestra (#reader-addon): setlists open; they do not change (the rules refuse it too). */
@@ -90,7 +90,7 @@ export async function buildBook({ owner, uid, key, name, fileName, items, files 
     key, bytes: await book.save(), title: name, fileName, opener,
     note: unkept ? 'Not all of it could be saved on this device, so it will need internet next time.' : undefined,
     marks: { ownerId: owner, parts: bookSpans(inBook) },
-    pieces: bookPieces(inBook),
+    pieces: pieceStarts(inBook),
   };
 }
 

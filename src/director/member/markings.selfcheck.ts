@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, lineEnd, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookPieces, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, lineEnd, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, pieceAt, pieceStarts, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, penRate, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
   BAR_EDGE, BAR_GAP, BAR_SNAP, BAR_VERSION, barArea, barAt, barDrop, barFloat, barKeep, barKept, barRoom, barSpotOf,
@@ -143,12 +143,15 @@ const pen = (t: number, xy = [10, 10, 20, 20]): Stroke => makeStroke('pen', 'k',
     { path: 'a', sha256: 'aa', pages: 3, piece: 'Overture' }, { path: 'a2', sha256: 'a2', pages: 1, piece: 'Overture' },
     { pages: 1, piece: 'Interlude' }, { path: 'b', sha256: 'bb', pages: 2, piece: 'Symphony No. 5: Finale' }, { pages: 2 },
   ];
-  check(same(bookPieces(book), [{ title: 'Overture', at: 1 }, { title: 'Interlude', at: 5 }, { title: 'Symphony No. 5: Finale', at: 6 }]),
+  check(same(pieceStarts(book), [{ title: 'Overture', at: 1 }, { title: 'Interlude', at: 5 }, { title: 'Symphony No. 5: Finale', at: 6 }]),
     'every piece of a book starts a bookmark at its first page, a TACET piece at its TACET page, and the parts of one piece (a flute and its piccolo) are one piece');
-  check(bookPieces(book).every(p => pageRef(bookSpans(book), p.at)?.page === 1 || pageRef(bookSpans(book), p.at) === null) && bookPieces([{ pages: 4 }]).length === 0 && bookPieces([]).length === 0,
+  check(pieceStarts(book).every(p => pageRef(bookSpans(book), p.at)?.page === 1 || pageRef(bookSpans(book), p.at) === null) && pieceStarts([{ pages: 4 }]).length === 0 && pieceStarts([]).length === 0,
     'a piece begins on its part\'s own page 1 (or its TACET page), an entry with no title starts nothing, and an empty book has no pieces');
-  check(same(bookPieces(book.map(e => ({ ...e, pages: e.pages === 3 ? 5 : e.pages }))).map(p => p.at), [1, 7, 8]),
+  check(same(pieceStarts(book.map(e => ({ ...e, pages: e.pages === 3 ? 5 : e.pages }))).map(p => p.at), [1, 7, 8]),
     'a part that grows moves the pieces after it, because they are read from the book as it is, never stored');
+  const starts = pieceStarts(book);
+  check(pieceAt(starts, 1) === 0 && pieceAt(starts, 4) === 0 && pieceAt(starts, 5) === 1 && pieceAt(starts, 6) === 2 && pieceAt(starts, 8) === 2 && pieceAt([], 3) === -1 && pieceAt([{ title: 'x', at: 3 }], 2) === -1,
+    'the piece a page is in is the last one that has begun by it, a piece\'s own first page included, and none before the first');
   check(same(pageWrite({ a: { x: 1 } }, null, 'ab', { path: 'p', part: name }), { sha256: 'ab', path: 'p', part: name, strokes: { a: { x: 1 } } })
     && same(pageWrite({ a: { x: 1 } }, null, 'ab', { path: 'p', part: undefined }), { sha256: 'ab', path: 'p', strokes: { a: { x: 1 } } })
     && (pageWrite({}, null, 'ab', { path: 'p', part: 'x'.repeat(300) }).part as string).length === 200,
