@@ -7,7 +7,7 @@ import { ORG } from '../../org';
 import { isOver, orgClock } from '../../shared/memberView';
 import { serviceLabel, type MemberRequest, type useMyRequests } from '../hooks/useMemberRequests';
 import { TAX_ID_WORDS, askedAlready, hasTaxId, lapsedWord, type SendResult } from '../office/officeCore';
-import { requestOpens, type RequestOpens } from './playerPage';
+import { requestOpens, requestRowId, type RequestOpens } from './playerPage';
 import type { CalendarEvent, RepertoirePiece } from '../types';
 
 /**
@@ -178,7 +178,7 @@ export function MemberRequests({ mine: { requests, send, withdraw }, ask, calls,
         const busy = to?.to === 'part' && rows.find(x => x.piece.id === to.pieceId)?.parts[0]?.path === opening;
         const go = busy ? <span className="dir-member-req-go">{openingWord}</span> : <ChevronRight size={18} aria-hidden className="dir-member-req-go" />;
         return (
-        <div key={r.id} style={{ padding: '8px 0', borderTop: '1px solid var(--dir-border)' }}>
+        <div key={r.id} id={requestRowId(r.id)} className="dir-member-req-row" style={{ padding: '8px 0', borderTop: '1px solid var(--dir-border)' }}>
           <div className="dir-member-req-head">
             {!to ? <span className="dir-member-req-title">{title}</span>
               : to.to === 'call' ? <Link className="dir-member-req-title dir-member-req-open" to={`/event/${to.eventId}`}><span>{title}</span>{go}</Link>

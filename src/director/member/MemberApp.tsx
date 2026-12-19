@@ -46,7 +46,7 @@ import {
   readyFacts, setCoachDismissed, signOutQuestion, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections,
 } from './playerPage';
-import { pieceRowId, type RequestOpens } from './playerPage';
+import { pieceRowId, requestRowId, timeOffRequestId, type RequestOpens } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
 import { ORG } from '../../org';
 import { MemberMessages } from '../office/MemberMessages';
@@ -898,10 +898,19 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const [askFor, setAskFor] = useState<{ eventId: string; at: number } | null>(null);
   /** On a call: "Time off approved" (the office approved the player's own
    *  request), "Excused" (the roll's mark alone), "Asked for time off", or the
-   *  button that opens the request on it. */
+   *  button that opens the request on it. The first and last take the player
+   *  to their request under Requests (#request-rows); "Excused" has none. */
   const timeOffBit = (e: CalendarEvent) => {
     const state = timeOffOn(e.id, mine.requests, view?.excused);
-    if (state) return <span className={`dir-contract-pill ${state === 'asked' ? 'Sent' : 'Signed'}`}>{TIME_OFF_WORDS[state]}</span>;
+    if (state) {
+      const pill = <span className={`dir-contract-pill ${state === 'asked' ? 'Sent' : 'Signed'}`}>{TIME_OFF_WORDS[state]}</span>;
+      const req = timeOffRequestId(e.id, mine.requests, view?.excused);
+      return req ? (
+        <button type="button" className="dir-member-timeoff-open" onClick={() => showRow(requestRowId(req))}>
+          {pill}<span className="dir-sr"> See your request</span><ChevronRight size={18} aria-hidden />
+        </button>
+      ) : pill;
+    }
     return !preview && offersTimeOff(e, today)
       ? <button type="button" className="dir-tool-btn dir-member-timeoff-btn" onClick={() => setAskFor({ eventId: e.id, at: Date.now() })}>Ask for time off</button>
       : null;
@@ -910,11 +919,15 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   function openRequest(to: RequestOpens & { to: 'part' | 'piece' }, el: HTMLElement) {
     const row = myParts.find(x => x.piece.id === to.pieceId);
     if (to.to === 'part' && row?.parts.length === 1) { void openPart(row.parts[0], row.piece.title, 'requests', el); return; }
-    const at = document.getElementById(pieceRowId(to.pieceId));
+    showRow(pieceRowId(to.pieceId));
+  }
+  /** Take the player to one row (a piece in My parts, a request): in view, and focused, so it is outlined. */
+  function showRow(id: string) {
+    const at = document.getElementById(id);
     if (!at) return;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     at.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
-    at.setAttribute('tabindex', '-1'); // keyboard and screen readers carry on from the piece
+    at.setAttribute('tabindex', '-1'); // keyboard and screen readers carry on from the row
     at.focus({ preventScroll: true });
   }
   // The office's posts (#office-posts): for everyone, or an orchestra this

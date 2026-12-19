@@ -66,6 +66,21 @@ export function timeOffOn(
 /** The words on a call for each answer timeOffOn gives. */
 export const TIME_OFF_WORDS = { approved: 'Time off approved', excused: 'Excused', asked: 'Asked for time off' } as const;
 
+/** A request's row under Requests, so a call's chip can take the player to it. */
+export const requestRowId = (requestId: string) => `m-req-${requestId}`;
+
+/** The request a call's time-off chip stands for (#request-rows): the
+ *  approved one for "Time off approved", the waiting one for "Asked for time
+ *  off", the newest first as the page lists them. '' for "Excused", which is
+ *  the roll's mark alone, and for no chip: that chip stays plain. */
+export function timeOffRequestId(
+  eventId: string, requests: readonly { id: string; kind: string; eventId?: string; status: string }[], excused: readonly string[] = [],
+): string {
+  const state = timeOffOn(eventId, requests, excused);
+  const want = state === 'approved' ? 'approved' : state === 'asked' ? 'pending' : '';
+  return (want && requests.find(r => r.kind === 'timeOff' && r.eventId === eventId && r.status === want)?.id) || '';
+}
+
 /** A contract's calls on the player page (#contract-calls). From today on it
  *  is the page's own answer, calledIds over `events` (the window the page and
  *  memberPart read, so a coming rehearsal's concert is picked from the same

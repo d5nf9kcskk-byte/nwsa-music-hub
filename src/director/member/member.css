@@ -353,6 +353,13 @@
 .dir-member-req-open > span:first-child { text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .dir-member-req-open:disabled { cursor: progress; }
 .dir-member-req-go { flex: 0 0 auto; color: var(--dir-primary); }
+/* A call's time-off chip takes the player to that request: the pill and a chevron. */
+.dir-member-timeoff-open {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px; min-height: 44px;
+  padding: 0; border: 0; background: none; color: var(--dir-primary); font: inherit; cursor: pointer;
+}
+/* Where a chip or a part request lands: outlined while it has focus. */
+.dir-member-req-row:focus, .dir-member-row[id^="m-piece-"]:focus { outline: 2px solid var(--dir-primary); outline-offset: 4px; border-radius: var(--m-box); }
 /* A contract's calls (#contract-calls), one line each. */
 .dir-member-calls { margin: 0 0 6px; padding-left: 20px; font-size: var(--m-15); line-height: 1.5; }
 /* The office's posts (#office-posts): the body, then its links and files. */
