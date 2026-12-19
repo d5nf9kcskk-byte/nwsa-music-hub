@@ -1672,6 +1672,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const r = resizing.current;
     if (!r || r.sid === selId) return;
     resizing.current = null;
+    // The size the drag reached is dropped too: the box and the slider show the stamp's own size, and nothing writes it.
+    setChosenW(null);
     if (lifted.current === r.sid) { lifted.current = null; wiped(liveRef.current); onInk(); }
   }, [selId]);
   const chosenBoxNow = sel ? chosenBox(sel, chosenW ?? sel.s.w) : null;

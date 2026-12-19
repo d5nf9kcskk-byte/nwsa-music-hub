@@ -771,7 +771,7 @@ check(/const sizeFor = \(g: Glyph\) => clampWidth\('st', stampSizes\[g\] \?\? WI
 check(/const handleDown = \(e: ReactPointerEvent, c: Chosen\) => \{\s*\/\/[^\n]*\n\s*if \(e\.pointerType === 'touch' && \(pencil \|\| e\.timeStamp - lastPen\.current < PALM_MS\)\) return;\s*e\.stopPropagation\(\);/.test(reader)
   && /r\.w = w;\s*setChosenW\(w\);/.test(reader)
   && /if \(e\.type === 'pointerup' && r\.sid === c\.id && r\.w !== r\.w0\) resizeChosen\(c, r\.w\);/.test(reader)
-  && /const selId = sel\?\.id;\s*useEffect\(\(\) => \{\s*const r = resizing\.current;\s*if \(!r \|\| r\.sid === selId\) return;\s*resizing\.current = null;\s*if \(lifted\.current === r\.sid\) \{ lifted\.current = null; wiped\(liveRef\.current\); onInk\(\); \}\s*\}, \[selId\]\);/.test(reader)
+  && /const selId = sel\?\.id;\s*useEffect\(\(\) => \{\s*const r = resizing\.current;\s*if \(!r \|\| r\.sid === selId\) return;\s*resizing\.current = null;\s*\/\/[^\n]*\n\s*setChosenW\(null\);\s*if \(lifted\.current === r\.sid\) \{ lifted\.current = null; wiped\(liveRef\.current\); onInk\(\); \}\s*\}, \[selId\]\);/.test(reader)
   && /const \[x, y\] = decodePts\(h\.s\.pts\), on = inView\(was\.on, x, y\), at = shownAt\.current;\s*return !on \? null :/.test(reader)
   && /if \(fy < u\.y0 - ey \|\| fy > u\.y1 \+ ey \|\| fx < -ex \|\| fx > 1 \+ ex\) continue;/.test(reader)
   && /shown\.current = regions;\s*shownAt\.current = page;/.test(reader)
