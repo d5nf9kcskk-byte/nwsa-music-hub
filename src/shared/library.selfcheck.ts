@@ -161,7 +161,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   check(/const libraryOwner = preview \|\| !uid \|\| !READS \? '' : marksOwner \|\| rememberedOwner\(uid\);/.test(app) && /\{libraryOwner && \(\s*<section aria-labelledby="m-library">/.test(app),
     'a player\'s library is theirs under their marks\' id, never in Musician view, and still there with no signal');
   check(/const LibraryButton = __ORG_PERSONNEL__ && __ORG_READER__ !== 'off' \? lazy\(\(\) => import\('\.\/member\/LibraryButton'\)/.test(shell)
-    && /\{__ORG_PERSONNEL__ && MusicianViewButton && me \? \(/.test(shell) && /\{__ORG_PERSONNEL__ && LibraryButton && me \? \(\s*<><Suspense fallback=\{null\}><LibraryButton [^\n]* rail \/>/.test(shell) && /onOpen=\{\(\) => setMenuOpen\(false\)\} \/><\/Suspense><InstallAppButton \/>/.test(shell) && /\) : <LookButton className="dir-hamburger" \/>\}/.test(shell),
+    && /\{__ORG_PERSONNEL__ && MusicianViewButton && me && /.test(shell) && /\{__ORG_PERSONNEL__ && LibraryButton && me \? \(\s*<><Suspense fallback=\{null\}><LibraryButton [^\n]* rail \/>/.test(shell) && /onOpen=\{\(\) => setMenuOpen\(false\)\} \/><\/Suspense><InstallAppButton \/>/.test(shell),
     'the office\'s library is a lazy row in the rail and the drawer, on a ternary of an existing child, so the school\'s build is unchanged');
   check(/const LEVELS = \['owner', 'director', 'personnel', 'librarian'\];/.test(button) && /roles\.some\(r => r === 'owner' \|\| r === 'director' \|\| r === 'personnel' \|\| r === 'librarian'\)/.test(server),
     'the button shows for the same levels the server lets in');

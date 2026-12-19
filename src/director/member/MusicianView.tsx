@@ -28,7 +28,7 @@ export function MusicianViewButton({ user, className }: { user: User; className?
   return (
     <>
       <button className={className} onClick={() => setOpen(true)} aria-label="Player view" title="Player view: see the Hub as a player">
-        <Eye size={20} />
+        <Eye size={20} aria-hidden /><span className="dir-header-word">Player view</span>
       </button>
       {/* Portalled: .dir-header's backdrop-filter makes it the containing block
           for position:fixed, which shrank this full-screen view to the header. */}
