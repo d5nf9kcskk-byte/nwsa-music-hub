@@ -80,7 +80,8 @@
      (hub2Glass.css section 2), and on AISO that line IS the gold rule: on
      the staff screens, the player page and the public site alike. A box you
      type into keeps the ink edge (--glass-edge), which a gold could not
-     carry at 3:1. `html` and `body` outrank the glass's own rules. */
+     carry at 3:1, and a Spotlight stage keeps a line in its own ink, as
+     every stage does. `html` and `body` outrank the glass's own rules. */
   html:root[data-hub2="on"],
   :root[data-hub2="on"] body .dir-app { --glass-line: var(--aiso-rule); }
   html:root[data-hub2="on"] { --aiso-rule: var(--hub2-line); }
@@ -178,8 +179,9 @@
     --dir-text: #0E1B33;
     --dir-text-muted: #4A5775;
     /* The app's one line and field edge (hub2Glass.css section 2) for this
-       card, which is light in either theme: the gold rule, and its own ink
-       for a box you type into. */
+       card, which is light in either theme: the gold rule (aiso.json
+       hub2.light.line), and its own ink (hub2.light.ink) for a box you type
+       into. */
     --glass-line: #E1C289;
     --glass-edge: color-mix(in srgb, #0E1B33 58%, transparent);
     --dir-border: var(--glass-line);

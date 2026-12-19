@@ -24,8 +24,11 @@ check(!/\b(opacity|filter|mask|mix-blend-mode|clip-path)\s*:/.test(css.replace(/
 // One line for the whole app (#clear-lines): cards and controls draw
 // --dir-border, never an edge colour of their own.
 check(!/--aiso-edge/.test(css), 'no edge colour of its own: the app has one line (--glass-line)');
-check([...css.matchAll(/(?:border(?:-[a-z]+)?:\s*1px solid|inset 0 0 0 1px) ([^;]+);/g)].every(m => m[1].trim() === 'var(--dir-border)'),
-  'every 1px edge is var(--dir-border), the app\'s one line');
+// Every 1px edge and every plain border-color (accent stripes are 4px or
+// more, or a side's own colour, and stay out of this).
+const edges = [...css.matchAll(/(?:border(?:-[a-z]+)?:\s*1px solid|inset 0 0 0 1px|(?:^|[\s;{])border-color:) ([^;]+);/gm)];
+check(edges.length >= 3, `the sheet's card and control edges are found (${edges.length})`);
+check(edges.every(m => m[1].trim() === 'var(--dir-border)'), 'every 1px edge is var(--dir-border), the app\'s one line');
 // On AISO that line is the gold rule (personnelLook.css): measure the gold.
 const look = read('./personnelLook.css').replace(/\/\*[^]*?\*\//g, '');
 check(/:root\[data-hub2="on"\] body \.dir-app \{ --glass-line: var\(--aiso-rule\); \}/.test(look),
