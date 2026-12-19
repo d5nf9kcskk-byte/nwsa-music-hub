@@ -87,6 +87,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'Choosing a password is one box now, and signing in after it is one tap.',
       'My library: tap a piece\'s name to open it, and tap one of its tags to show only the pieces with that tag. Tap the tag again to see them all.',
       'Each request under Requests opens what it is about: time off opens that call, a part request opens the part.',
+      'In Contract and pay, tap a contract to see its calls and agreement, or to go straight to "I accept" when it waits for you. Tap a call to open its page.',
       'Office: a player\'s card prints their calls on one page in large type, and their phone number is a Call link.',
       'Picking a size under Help keeps Help on the screen instead of jumping away. Office: buttons in the Player view now squish when tapped, as on a player\'s phone.',
     ],

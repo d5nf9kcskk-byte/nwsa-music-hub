@@ -8,7 +8,7 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, type ReactNode, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, BookOpen, ChevronRight, Columns2, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X, LifeBuoy } from 'lucide-react';
+import { LogOut, BookOpen, ChevronRight, Columns2, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X, LifeBuoy, ChevronDown } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -42,7 +42,7 @@ import { NotesText } from '../../public/components/NotesText';
 import { formatDate } from '../utils';
 import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
-  contractHeading, contractOrder, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
+  contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
   readyFacts, setCoachDismissed, signOutQuestion, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections,
 } from './playerPage';
@@ -675,6 +675,23 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const [confirming, setConfirming] = useState('');
   const [accepting, setAccepting] = useState('');
   const [acceptNote, setAcceptNote] = useState<{ id: string; text: string } | null>(null);
+
+  // A contract's two folds (its calls, its agreement), opened by a tap on the
+  // card's heading or on their own lines (#contract-tap). Absent: open while
+  // it waits for the player's signature, folded otherwise.
+  const [folds, setFolds] = useState<Record<string, { calls?: boolean; terms?: boolean }>>({});
+  const setFold = (id: string, fold: { calls?: boolean; terms?: boolean }) => setFolds(f => ({ ...f, [id]: { ...f[id], ...fold } }));
+  function tapContract(c: Contract, tap: ReturnType<typeof contractTap>, from: HTMLElement) {
+    if (tap === 'none') return;
+    setFold(c.id, tap === 'accept' ? { terms: true } : { calls: tap === 'open', terms: tap === 'open' });
+    if (tap === 'close') return;
+    // Once open: to "I accept" (focused, never pressed), else the card itself.
+    requestAnimationFrame(() => {
+      const yes = tap === 'accept' ? document.getElementById(`m-accept-${c.id}`) : null;
+      if (yes) { yes.scrollIntoView({ block: 'center' }); yes.focus({ preventScroll: true }); }
+      else from.closest('.dir-member-contract')?.scrollIntoView({ block: 'start' });
+    });
+  }
 
   // "Either party may print a copy from the Hub" (the agreement, section 12):
   // the staff sheet's own printed page (ContractPrintSheet), drawn from this
@@ -1609,12 +1626,19 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                 const offer = c.status === 'Sent' && !!terms;
                 // The calls it covers (#contract-calls), calledIds' own answer.
                 const { calls: covers, note: coversNote } = pageContractCalls(c, yearEvents, events, today, since);
+                // The heading is a button when a tap has something to do (#contract-tap).
+                const hasCalls = covers.length > 0 || !!coversNote;
+                const callsOpen = folds[c.id]?.calls ?? offer;
+                const termsOpen = folds[c.id]?.terms ?? offer;
+                const tap = contractTap(offer, [...(hasCalls ? [callsOpen] : []), ...(terms ? [termsOpen] : [])]);
+                const heading = <><span className={`dir-contract-pill ${c.status}`}>{words.pill}</span><span className="dir-member-contract-title">{head.title}</span></>;
                 return (
-                  <div key={c.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <span className={`dir-contract-pill ${c.status}`}>{words.pill}</span>
-                      <span style={{ fontWeight: 700 }}>{head.title}</span>
-                    </div>
+                  <div key={c.id} className="dir-member-contract" style={{ padding: '8px 0', borderBottom: '1px solid var(--dir-border)' }}>
+                    {tap === 'none' ? <div className="dir-member-contract-head">{heading}</div> : (
+                      <button type="button" className="dir-member-contract-head" aria-expanded={tap === 'accept' ? undefined : tap === 'close'} onClick={e => tapContract(c, tap, e.currentTarget)}>
+                        {heading}<ChevronDown className="dir-member-contract-go" size={18} aria-hidden />
+                      </button>
+                    )}
                     {head.sub && <div style={muted}>{head.sub}</div>}
                     {/* How the money adds up (rate × count, doubling, cartage): the staff sheet's own table. */}
                     {fee && (feeBreakdown(c) ? <CompensationTable contract={c} player /> : <div style={{ fontSize: 'var(--m-15)', marginTop: 6 }}>{fee.label}</div>)}
@@ -1626,20 +1650,21 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         {formatDate(p.paidOn, { month: 'short', day: 'numeric' })}: {formatCents(p.amountCents)} by {PAY_METHOD_LABEL[p.method] ?? p.method}{p.reference ? ` (${p.reference})` : ''}
                       </div>
                     ))}
-                    {(covers.length > 0 || coversNote) && (
-                      <details className="dir-member-agreement" open={offer}>
+                    {hasCalls && (
+                      <details className="dir-member-agreement" open={callsOpen} onToggle={e => setFold(c.id, { calls: e.currentTarget.open })}>
                         <summary>{[covers.length === 1 ? 'The call on this contract.' : `The ${covers.length} calls on this contract.`, coversNote].filter(Boolean).join(' ')}</summary>
-                        <ul className="dir-member-calls">{covers.map(e => <li key={e.id}>{callLine(e)}</li>)}</ul>
+                        {/* Each call opens its own page (as Next call's Details); a cancelled one, and the staff Player view, stay text. */}
+                        <ul className="dir-member-calls">{covers.map(e => <li key={e.id}>{preview || isCancelled(e) ? callLine(e) : <Link to={`/event/${e.id}`}>{callLine(e)}</Link>}</li>)}</ul>
                       </details>
                     )}
                     {terms && (
-                      <details className="dir-member-agreement" open={offer}>
+                      <details className="dir-member-agreement" open={termsOpen} onToggle={e => setFold(c.id, { terms: e.currentTarget.open })}>
                         <summary>The agreement</summary>
                         <div className="dir-contract-terms"><NotesText text={terms} /></div>
                       </details>
                     )}
                     {offer && (confirming === c.id ? (
-                      <div className="dir-member-accept" role="group" aria-label="Confirm your signature">
+                      <div id={`m-accept-${c.id}`} className="dir-member-accept" role="group" aria-label="Confirm your signature">
                         <p>Tapping Accept and sign is your signature: it signs the agreement above in your name, {firstLast(c.personnelName)}.</p>
                         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                           {/* autoFocus: this step replaces the button that had focus */}
@@ -1650,7 +1675,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                         </div>
                       </div>
                     ) : (
-                      <button className="dir-btn dir-btn-primary dir-member-accept-btn" disabled={!!preview} onClick={() => { setAcceptNote(null); setConfirming(c.id); }}>
+                      <button id={`m-accept-${c.id}`} className="dir-btn dir-btn-primary dir-member-accept-btn" disabled={!!preview} onClick={() => { setAcceptNote(null); setConfirming(c.id); }}>
                         <ClipboardSignature size={15} aria-hidden /> I accept
                       </button>
                     ))}

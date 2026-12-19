@@ -257,6 +257,31 @@
 .dir-member-parts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 @media (max-width: 599px) { .dir-member-parts { flex-basis: 100%; align-items: flex-start; } }
 
+/* ── A contract card's heading, its pill and title (#contract-tap) ──
+   A button when a tap opens something, with a chevron at the right to say
+   so; the pill and title wrap as before, and the pill keeps its colours. */
+.dir-member-contract { scroll-margin-top: 76px; }
+.dir-member-contract-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dir-member-contract-title { min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+button.dir-member-contract-head {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 30px 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-primary); outline-offset: 2px; border-radius: var(--m-box); }
+.dir-member-contract-go { position: absolute; right: 4px; top: 50%; margin-top: -9px; color: var(--dir-primary); }
+.dir-member-contract-head[aria-expanded="true"] .dir-member-contract-go { transform: rotate(180deg); }
+@media (hover: hover) { button.dir-member-contract-head:hover .dir-member-contract-title { text-decoration: underline; } }
+/* Each call on it opens its own page: a link, tall enough for a thumb. */
+.dir-member-agreement .dir-member-calls a { display: block; padding: 5px 0; color: var(--dir-text); text-decoration: underline; text-underline-offset: 2px; }
+
 /* ── A contract's agreement and "I accept" (#contract-accept) ──
    The office's own text in its own panel (.dir-contract-terms, the staff
    sheet's), at a size a phone reads, line breaks kept. Open while it waits
