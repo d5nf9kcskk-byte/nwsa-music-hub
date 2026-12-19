@@ -274,3 +274,11 @@
 @media (max-width: 520px) {
   .pub-header .pub-brand > span:last-child { display: none; }
 }
+/* Share (#share) added a sixth control to the header. On a phone the school's
+   header (with the EN|ES toggle) then has no room for the logo, which slid
+   under the toggle; the Home tab right below names the site, so the logo
+   yields and the cluster tightens. */
+@media (max-width: 430px) {
+  .pub-header:has(.pub-lang-toggle) .pub-brand { display: none; }
+  .pub-header:has(.pub-lang-toggle) > div:last-child { gap: 4px !important; margin-left: auto; }
+}
