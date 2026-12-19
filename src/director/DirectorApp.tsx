@@ -95,6 +95,7 @@ declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 // chunk loads on first open, like the director surface itself in main.tsx.
 // A player's own home (#member-sign-in): personnel builds only.
 const MemberApp = __ORG_PERSONNEL__ ? lazy(() => import('./member/MemberApp')) : null;
+const StaffDisplayMenu = __ORG_PERSONNEL__ ? lazy(() => import('./StaffDisplayMenu')) : null;
 const MusicianViewButton = __ORG_PERSONNEL__ ? lazy(() => import('./member/MusicianView').then(m => ({ default: m.MusicianViewButton }))) : null;
 // My library is the reader's (#reader-library, #reader-addon): an org with no reader has no button and none of its code.
 const LibraryButton = __ORG_PERSONNEL__ && __ORG_READER__ !== 'off' ? lazy(() => import('./member/LibraryButton').then(m => ({ default: m.LibraryButton }))) : null;
@@ -792,6 +793,11 @@ export default function DirectorApp() {
                   {writeBusy === 'saving' ? 'Saving…' : '✓ Saved'}
                 </span>
               )}
+              {/* Personnel builds: ONE Display menu holds appearance, season and colors (ternaries on
+                  existing children, so the school build is unchanged, #messages). */}
+              {__ORG_PERSONNEL__ && StaffDisplayMenu ? (
+                <Suspense fallback={null}><StaffDisplayMenu choice={themeChoice} onChoice={next => { setThemeChoice(next); saveDirTheme(next); }} /></Suspense>
+              ) : (
               <button
                 className="dir-hamburger"
                 onClick={() => { const next = THEME_NEXT[themeChoice]; setThemeChoice(next); saveDirTheme(next); }}
@@ -799,14 +805,10 @@ export default function DirectorApp() {
                 title={THEME_SAYS[themeChoice]}
               >
                 <ThemeIcon size={20} />
-              </button>
-              <SeasonButton className="dir-hamburger" />
-              {/* A ternary on an existing child, so the school build is unchanged (#messages). */}
-              {__ORG_PERSONNEL__ && MusicianViewButton && me ? (
-                <>
-                  <LookButton className="dir-hamburger" />
-                  {hasDirectorRole(me, 'owner') || hasDirectorRole(me, 'director') ? <Suspense fallback={null}><MusicianViewButton user={user} className="dir-hamburger" /></Suspense> : null}
-                </>
+              </button>)}
+              {__ORG_PERSONNEL__ ? null : <SeasonButton className="dir-hamburger" />}
+              {__ORG_PERSONNEL__ ? (
+                MusicianViewButton && me && (hasDirectorRole(me, 'owner') || hasDirectorRole(me, 'director')) ? <Suspense fallback={null}><MusicianViewButton user={user} className="dir-hamburger dir-header-player" /></Suspense> : null
               ) : <LookButton className="dir-hamburger" />}
               {__ORG_PERSONNEL__ && scopedTabs(me) ? null : (
               <button className="dir-hamburger" onClick={() => setSearchOpen(true)} aria-label="Search">

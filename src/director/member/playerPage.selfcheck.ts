@@ -1832,6 +1832,26 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\.dir-line-title \{ font-size: var\(--m-18\);/.test(css) && /\.dir-line-name \{ font-weight: 600;/.test(css)
     && /\.dir-line-meta \{[^}]*font-size: var\(--m-13\);/.test(css),
     'parts, today\'s parts, the library shelf and section chats are line lists (title large, a row each, a rule between), never pill buttons');
+// The staff header on a personnel build (Grant, 2026-12-19): ONE Display menu
+// holds appearance, season and colors; the Player view button says so in
+// words. The theme, season and look buttons must not come back beside them.
+{
+  const shell = readFileSync(new URL('../DirectorApp.tsx', import.meta.url), 'utf8');
+  const view = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
+  const menu = readFileSync(new URL('../StaffDisplayMenu.tsx', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../../shared/personnelLook.css', import.meta.url), 'utf8');
+  const actions = shell.slice(shell.indexOf('className="dir-header-actions"'), shell.indexOf('</header>', shell.indexOf('className="dir-header-actions"')));
+  check(/__ORG_PERSONNEL__ && StaffDisplayMenu \?/.test(actions) && /lazy\(\(\) => import\('\.\/StaffDisplayMenu'\)\)/.test(shell),
+    'the staff header\'s personnel build loads one lazy Display menu');
+  check(/__ORG_PERSONNEL__ \? null : <SeasonButton/.test(actions), 'no separate season button in the personnel header');
+  check(/__ORG_PERSONNEL__ \? \(\s*MusicianViewButton[^]*?\) : <LookButton/.test(actions), 'no separate Colors & background button in the personnel header');
+  check(/__ORG_PERSONNEL__ && StaffDisplayMenu \? \([^]*?\) : \(\s*<button[^]*?THEME_NEXT/.test(actions), 'no separate theme button in the personnel header');
+  check(/aria-label="Player view"/.test(view) && /title="Player view/.test(view) && />Player view<\/span>/.test(view),
+    'the Player view button says "Player view" in words, aria-label and title');
+  check(/aria-label="Display"/.test(menu) && /useModalA11y/.test(menu) && /Appearance/.test(menu) && /Colors &amp; background/.test(menu) && /setLookSeasonOn/.test(menu),
+    'the Display menu holds appearance, season and colors, and joins the overlay stack');
+  check(/\.dir-header \.dir-logo-chip \{[^}]*justify-content: center/.test(css) && /width: 44px; height: 44px/.test(css),
+    'the header mark is centred in its 44px tile');
 }
 
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
