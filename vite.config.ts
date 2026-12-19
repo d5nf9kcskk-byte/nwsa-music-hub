@@ -484,6 +484,9 @@ export default defineConfig(({ mode }) => {
         // has the concert-night fonts.
         globIgnores: [
           'feeds/**', 'sw-cleanup.js', 'push-handler.js', 'screenshots/**',
+          // Pictures under a player's phone steps (ORG.phonePictures): shown
+          // once, on a phone, while setting it up, so not every device's download.
+          '*-phone-step-*.png',
           // Web push (#push): the FCM SDK and the subscribe code load only when
           // someone taps "Turn on alerts". Precaching them would make every
           // visitor download what only the opted-in few use.

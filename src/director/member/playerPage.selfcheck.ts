@@ -16,7 +16,7 @@
  * chair on a many-chair file; the time zone; and how the page is wired
  * (section order, Try again, the reader's dialog behaviour).
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
   PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
@@ -1053,6 +1053,22 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
     && /square with an arrow pointing up/.test(coach) && /Install and create shortcut/.test(coach) && /iOS 16\.4 or later/.test(coach)
     && /onClick=\{showCoach\}>Using the Hub on your phone</.test(app),
   'the phone steps say no install is needed, lead with the bookmark and the emailed link, and name every iPhone menu by its look');
+  // Pictures under the steps (#phone-setup, Grant 2026-12-19): one per iPhone bookmark step, only from the
+  // org's own `phonePictures`, nothing when it has none, and each file the org's alone and out of the precache.
+  check(['ios-bookmark-menu', 'ios-bookmark-add', 'ios-bookmark-save', 'ios-bookmark-find'].every(id => coach.includes(`<StepPicture id="${id}"`))
+    && /const file = ORG\.phonePictures\?\.\[id\];\n {2}if \(!file\) return null;/.test(coach)
+    && /Tap <strong>Add Bookmark to…<\/strong>/.test(coach),
+  'each iPhone bookmark step shows the org\'s picture of it when there is one, and the menu step names Add Bookmark to…');
+  const orgsDir = new URL('../../../config/orgs/', import.meta.url);
+  const vite = readFileSync(new URL('../../../vite.config.ts', import.meta.url), 'utf8');
+  const pictureFaults = readdirSync(orgsDir).filter(f => f.endsWith('.json')).flatMap(f => {
+    const org = JSON.parse(readFileSync(new URL(f, orgsDir), 'utf8')) as { phonePictures?: Record<string, string>; buildOnlyAssets?: string[] };
+    return Object.values(org.phonePictures ?? {}).filter(file => !/-phone-step-[\w-]+\.png$/.test(file)
+      || !existsSync(new URL(`../../../public/${file}`, import.meta.url)) || !(org.buildOnlyAssets ?? []).includes(file))
+      .map(file => `${f}: ${file}`);
+  });
+  check(pictureFaults.length === 0 && vite.includes("'*-phone-step-*.png',"),
+    `every phone picture is a *-phone-step-*.png in public/, listed in its org's buildOnlyAssets, and kept out of the precache${pictureFaults.length ? ` (${pictureFaults.join(', ')})` : ''}`);
 }
 // The part's name goes with its marks (#marks-part-name), and the device with a part open (#part-open-device).
 check(/writeMarks\(marks\.ownerId, key, ref\.page, spill, patch, sha256, ref\.path, marks\.parts\.find\(p => p\.path === ref\.path\)\?\.part\)/.test(reader)
