@@ -507,7 +507,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** The picked marks being dragged or scaled: left out of the kept ink while they are drawn in hand. */
   const liftedMany = useRef<ReadonlySet<string>>(new Set());
   /** The held marks the custom colour last recoloured, and when: a Safari drag is one Undo step, not one a colour. */
-  const lastRecolour = useRef<{ key: string; t: number } | null>(null);
+  const lastRecolour = useRef<{ key: string; t: number; step: UndoStep } | null>(null);
   /** A stamp being moved: left out of the kept ink until it is put down. */
   const lifted = useRef<string | null>(null);
   /** A stamp being dragged out of the tray. */
@@ -1070,14 +1070,21 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const undoLast = () => { choose(null); stepBack(undo.current, redo.current); };
   const redoLast = () => { choose(null); stepBack(redo.current, undo.current); };
   /** The last two Undo steps become one: the older step's way back (the values before both), the newer one's way forward. */
-  const mergeLastTwo = () => {
+  const mergeLastTwo = (): UndoStep | undefined => {
     const cur = undo.current.pop(), prev = undo.current.pop();
-    if (!cur || !prev) { if (prev) undo.current.push(prev); if (cur) undo.current.push(cur); return; }
+    if (!cur || !prev) { if (prev) undo.current.push(prev); if (cur) undo.current.push(cur); return undefined; }
     const same = (a: UndoStep[number], b: UndoStep[number]) => a.path === b.path && a.page === b.page && a.spill === b.spill;
-    undo.current.push([
-      ...prev.map(w => { const c = cur.find(x => same(x, w)); return c ? { ...w, patch: { ...c.patch, ...w.patch }, redo: { ...w.redo, ...c.redo } } : w; }),
+    // Field by field for each mark, `first` winning: the way back keeps the older step's values (the oldest), the way
+    // forward the newer step's (the newest).
+    const fields = (first: StrokePatch | undefined, then: StrokePatch | undefined): StrokePatch => Object.fromEntries(
+      [...new Set([...Object.keys(first ?? {}), ...Object.keys(then ?? {})])].map(id => [id, { ...(then?.[id] ?? {}), ...(first?.[id] ?? {}) }]),
+    ) as StrokePatch;
+    const merged: UndoStep = [
+      ...prev.map(w => { const c = cur.find(x => same(x, w)); return c ? { ...w, patch: fields(w.patch, c.patch), redo: fields(c.redo, w.redo) } : w; }),
       ...cur.filter(x => !prev.some(w => same(x, w))),
-    ]);
+    ];
+    undo.current.push(merged);
+    return merged;
   };
   /** Erasing is a tombstone on each stroke; this is the Undo that lifts them. */
   const unerase = (ref: PageRef, list: { id: string; spill: Spill }[]): UndoStep => SPILLS
@@ -2224,11 +2231,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                       if (el) el.onchange = () => {
                         const c = el.value.toLowerCase();
                         if (!isColor(c)) return;
-                        const key = heldKeyOf(selNow), at = performance.now(), was = lastRecolour.current, n = undo.current.length;
-                        lastRecolour.current = { key, t: at };
+                        const key = heldKeyOf(selNow), at = performance.now(), was = lastRecolour.current, top = undo.current.at(-1);
                         recolourPicked(selNow, c, c);
-                        // The same marks again within COLOR_MERGE_MS: one drag in Safari's picker, so one Undo step back to the colour before it.
-                        if (was?.key === key && at - was.t < COLOR_MERGE_MS && n > 0 && undo.current.length === n + 1) mergeLastTwo();
+                        // The step this colour pushed, if it pushed one (nothing changed: none; the stack may be full, so not by length).
+                        const step = undo.current.at(-1) !== top ? undo.current.at(-1) : undefined;
+                        if (!step) return;
+                        // The same marks again within COLOR_MERGE_MS, the step under it the last colour's: one drag in Safari's
+                        // picker, so one Undo step back to the colour before it. Anything between (an Undo, another change) starts afresh.
+                        const merged = was?.key === key && at - was.t < COLOR_MERGE_MS && undo.current.at(-2) === was.step ? mergeLastTwo() : undefined;
+                        lastRecolour.current = { key, t: at, step: merged ?? step };
                       };
                     }} />
                     <span>Custom</span>
