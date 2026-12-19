@@ -205,7 +205,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         marks: { ownerId: owner, parts: wholePart(p.path, await sha256Hex(bytes), partWords(p.piece, p.label)), layer: layerFor?.(p.path) },
       });
     } catch {
-      setError(`${partWords(p.piece, p.label)}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
+      setError(__ORG_STANDALONE__ ? `${partWords(p.piece, p.label)}: this device has no copy of it, and it could not be downloaded just now. Check your internet and try again.` : `${partWords(p.piece, p.label)}: this device has no copy of it, and the Hub did not answer. Check your internet and try again.`);
     } finally {
       setOpening('');
     }
@@ -311,9 +311,9 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         <Setlists owner={owner} uid={uid} lists={lists.setlists} files={ready} hubParts={hubParts} today={today} muted={muted} fileBytes={bytesOf} fetchHubPart={fetchHubPart}
           onRead={read} onError={setError} />
       )}
-      {/* The conductor's score books (#score-book): the office's library only. */}
-      {shelf.length > 0 && <ScoreBooks owner={owner} uid={uid} muted={muted} fetchHubPart={fetchHubPart} onRead={read} onError={setError} />}
-      {shelf.length > 0 && (
+      {/* The conductor's score books (#score-book): the office's library only, so none in the standalone reader. */}
+      {__ORG_STANDALONE__ ? null : shelf.length > 0 && <ScoreBooks owner={owner} uid={uid} muted={muted} fetchHubPart={fetchHubPart} onRead={read} onError={setError} />}
+      {__ORG_STANDALONE__ ? null : shelf.length > 0 && (
         <div className="dir-library-lists">
           <div className="dir-member-sub">The orchestra’s parts</div>
           <p style={muted}>Every part posted in the Hub, by piece. Your marks on one are yours alone, and are the same marks in a setlist and in Repertoire.{layerFor ? ' To write for everyone with a part: open it, or a setlist or score book it is in, tap Mark, then choose “Everyone with this part” at the top. It is a draft until you send it.' : ''}</p>
