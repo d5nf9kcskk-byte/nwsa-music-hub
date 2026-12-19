@@ -132,6 +132,22 @@ html:has(.pub-app) body {
 }
 .pub-hamburger:active { background: rgba(255,255,255,0.28); }
 
+/* Share this page (#share): in the header on every public page, every width.
+   Icon only below 1024px; the word shows beside it on a wide screen. */
+.share-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 44px; height: 44px; padding: 0 10px; border-radius: 9px;
+  font: inherit; font-weight: 600; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.pub-header-share { border: none; background: rgba(255,255,255,0.15); color: #fff; }
+.pub-header-share:active { background: rgba(255,255,255,0.28); }
+.share-btn-compact .share-btn-word { display: none; }
+@media (min-width: 1024px) { .share-btn-compact .share-btn-word { display: inline; } }
+.pub-share-inline {
+  margin: 8px 0; border: 1px solid var(--pub-border); background: var(--pub-surface); color: var(--pub-accent);
+}
+
 /* Side menu overlay */
 .pub-menu-overlay {
   position: fixed; inset: 0; z-index: 100;
@@ -979,3 +995,4 @@ a.pub-ens-tag::after { content: ''; position: absolute; inset: -13px 0; }
 }
 .pub-push-btn-ghost { background: transparent; color: var(--pub-text); }
 .pub-push-btn:disabled { opacity: .5; cursor: not-allowed; }
+.share-btn-field { height: 44px; max-width: 60vw; padding: 0 8px; border-radius: 9px; font: inherit; }

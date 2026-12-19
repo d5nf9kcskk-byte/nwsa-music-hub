@@ -1,3 +1,4 @@
+import { ShareButton } from '../shared/ShareButton';
 import { useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, Link, useLocation } from 'react-router';
 import { CalendarPlus, MapPin, ScrollText, XCircle, AlertTriangle, Music, Armchair } from 'lucide-react';
@@ -131,6 +132,7 @@ function EventBody({ event, cancelled, primaryEnsembleName, shortDate, dateLabel
       <div className="pub-hero">
         <div className="pub-hero-kicker">{infoTitle}</div>
         <h1 className="pub-h1" style={{ marginBottom: 2 }}>{heroTitle}</h1>
+        <ShareButton title={String(heroTitle)} className="pub-share-inline" />
         <div className="pub-hero-date">{dateLabel}{isToday ? ` ${t('event.todaySuffix')}` : ''}</div>
         {isSharedBlock(event) && (
           <div className="pub-hero-date">

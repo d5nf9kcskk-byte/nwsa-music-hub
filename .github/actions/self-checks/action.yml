@@ -525,6 +525,11 @@ runs:
       run: node scripts/one-nav.selfcheck.mjs
       shell: bash
 
+    # Share this page (#share): the public header carries the share control.
+    - name: Check every public page can be shared
+      run: node scripts/share-button.selfcheck.mjs
+      shell: bash
+
     # Form controls never get a fixed height (#control-height). A select or
     # text box carries 22px of shared padding; a later `height: 38px` left
     # 13px for a 15px line, and iPhone Safari drew the top half of every

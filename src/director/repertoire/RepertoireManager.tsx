@@ -21,6 +21,8 @@ import { callsUsingPiece } from '../schedule/formGuards';
 import { partFileName, sha256Hex } from '../member/partStore';
 import { staffOwnerId, wholePart, type ReaderMarks } from '../member/markings';
 import { useCurrentDirector } from '../currentDirector';
+import { ShareButton } from '../../shared/ShareButton';
+import { publicLink } from '../shareLink';
 import { writesOrchestraLayer } from '../scopedRoles';
 
 declare const __ORG_PERSONNEL__: boolean;
@@ -1094,6 +1096,7 @@ function PieceView({ piece, concerts, onEdit, onBack }: {
         <div className="dir-drawer-handle" />
         <div className="dir-drawer-header">
           <span className="dir-drawer-title">{piece.title}</span>
+          <ShareButton className="dir-link-btn" url={publicLink(`/piece/${piece.id}`)} title={piece.title} />
           <button className="dir-link-btn" onClick={onEdit} type="button">
             <Pencil size={14} style={{ verticalAlign: '-2px', marginRight: 4 }} />Edit
           </button>

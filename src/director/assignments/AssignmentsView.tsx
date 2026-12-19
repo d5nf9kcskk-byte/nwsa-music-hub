@@ -51,6 +51,8 @@ import { describeDuration, formatClock, formatFileSize, minutesToSeconds, second
 import { ORG } from '../../org';
 import { studentMatchesQuery } from '../studentSearch';
 import { currentTerm, termIdForDate, termsNewestFirst } from '../../shared/concertCheckin';
+import { ShareButton } from '../../shared/ShareButton';
+import { publicLink } from '../shareLink';
 import { useCheckinSettings } from '../../public/hooks/useCheckinSettings';
 
 const ASSIGNMENT_TYPES: AssignmentType[] = ['Playing Exam', 'Written Test', 'Performance', 'Other'];
@@ -863,6 +865,7 @@ function GradeSheet({ assignment, students, ensembles, onEdit, onClose }: GradeS
             {assignment.closed ? 'Reopen' : 'Close'}
           </button>
           <button type="button" className="dir-tool-btn" onClick={onEdit}>Edit</button>
+          <ShareButton className="dir-tool-btn" url={publicLink(`/assignments/${assignment.id}`)} title={assignment.title} />
         </div>
       </div>
 

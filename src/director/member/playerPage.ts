@@ -391,7 +391,7 @@ export class PartRefused extends PartUnavailable {}
 export const partAnswerError = (status: number, body: unknown): PartUnavailable =>
   status >= 400 && status < 500 ? new PartRefused(partRefusal(body)) : new PartUnavailable(partRefusal(body));
 export const PART_NO_SIGNAL = 'That part did not open. Check your internet, or tell the office.';
-export const BOOK_NO_SIGNAL = 'That part book did not build. Check your internet, or tell the office.';
+export const BOOK_NO_SIGNAL = 'All your music for this call did not open. Check your internet, or tell the office.';
 
 /** memberPart refuses as `{ ok: false, message }` (not yours, not posted any
  *  more, too large, sign in again): its own words, bounded. An answer with no

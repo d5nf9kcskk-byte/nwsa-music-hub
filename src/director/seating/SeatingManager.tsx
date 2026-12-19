@@ -13,6 +13,7 @@ import { whenQueued } from '../writeStatus';
 import { studentMatchesQuery } from '../studentSearch';
 import { seatingChartPath, seatingChartUrl } from './seatingLink';
 import { chartPieceIds } from '../../shared/concertRosters';
+import { ShareButton } from '../../shared/ShareButton';
 import { backdropClose } from '../../shared/backdropClose';
 
 declare const __ORG_PERSONNEL__: boolean;
@@ -418,6 +419,7 @@ function SeatingEditor({ chart, copyFrom, ensembleId, ensembleName, roster, piec
               <div className="dir-seat-share-row">
                 <div className="dir-seat-share-url">{seatingChartUrl(chart.id)}</div>
                 <CopyLinkButton chartId={chart.id} />
+                <ShareButton className="dir-tool-btn" url={seatingChartUrl(chart.id)} title={chart.title} />
               </div>
               <div className="dir-field-hint">Anyone with this address can read it — the same names {__ORG_PERSONNEL__ ? 'players' : 'students'} already see on the ensemble page.</div>
             </div>

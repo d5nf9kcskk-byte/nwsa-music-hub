@@ -643,6 +643,11 @@
 .dir-part-reader-hint { margin: 0; padding: 6px 12px; font-size: var(--m-13); line-height: 1.4; border-bottom: 1px solid var(--dir-border); }
 .dir-part-reader-note { font-weight: 700; color: var(--member-warn); }
 .dir-part-reader-hint { color: var(--dir-text-muted); }
+/* "You can write on this" (#book-marks), until the pen has been found: in the page's flow under the top bar, so it covers no music. */
+.dir-part-reader-tip { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px; font-size: var(--m-13); font-weight: 600; line-height: 1.4; border-bottom: 1px solid var(--dir-border); }
+.dir-part-reader-tip > svg { flex: none; color: var(--dir-primary); }
+.dir-part-reader-tip > span { flex: 1; min-width: 0; }
+.dir-part-reader-tip > button { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid currentColor; border-radius: 999px; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 /* The page's stage: the sides that turn it lie over the area, and the area
    scrolls when the page is zoomed or fitted to its width. The reader runs
    its own gestures (touch-action: none), so a pinch zooms the part, never
