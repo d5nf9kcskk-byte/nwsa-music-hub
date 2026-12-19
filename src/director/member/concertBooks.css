@@ -96,6 +96,4 @@
 
   /* The Next call and stage cards: the pieces by name under the button. */
   .dir-member-book-preview { margin: 8px 2px 0; font-size: var(--m-13); line-height: 1.45; color: var(--dir-text-muted); overflow-wrap: anywhere; }
-  /* "One piece at a time" under the card's book button: room between the whole and its pieces. */
-  .dir-member-sub.dir-member-book-one { margin-top: 16px; }
 }

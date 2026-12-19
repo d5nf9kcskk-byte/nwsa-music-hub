@@ -80,7 +80,7 @@ export function MemberAlerts({ personnelId, mutedStyle, onShowSteps }: {
 
   return (
     <section aria-labelledby="m-alerts">
-      <h2 id="m-alerts"><Bell size={16} aria-hidden /> Alerts on this phone</h2>
+      <h3 id="m-alerts"><Bell size={16} aria-hidden /> Alerts on this phone</h3>
       <p style={mutedStyle}>When one of your calls today is changed or cancelled, this phone buzzes with the office&rsquo;s note.</p>
       {support && support !== 'ok' && <p style={{ fontSize: 'var(--m-15)', margin: '8px 0 0' }}>{SUPPORT[support]}</p>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>

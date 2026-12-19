@@ -224,7 +224,7 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     && /startPage: back\?\.page \?\? \(from === undefined \? undefined : starts\[from\]\)/.test(readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8')),
     'every piece in the book\'s list is a button that opens the book at that piece (Grant, 2026-12-19: tapping it did nothing)');
   const page = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
-  const parts = page.slice(page.indexOf('<h2 id="m-parts">'));
+  const parts = page.slice(page.search(/<h[23] id="m-parts">/)); // h3 inside the Music group (#player-groups)
   check(parts.indexOf('<BookCard key={concert.id}') > 0 && parts.indexOf('<BookCard key={call.id}') > parts.indexOf('<BookCard key={concert.id}')
     && parts.indexOf('One piece at a time') > parts.indexOf('<BookCard key={call.id}') && parts.indexOf('myParts.map(({ piece, parts') > parts.indexOf('One piece at a time')
     && /words=\{bookWords\(\{ scores: conducted\.has\(call\.id\), rehearsal: true \}\)\}/.test(parts) && !/'Part book'|'Score book'|'Open in order'|'Open my parts'/.test(page),
@@ -559,22 +559,49 @@ check(/\{!partsReady \? null : myParts\.length === 0/.test(app), 'My parts says 
 check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(app) && app.indexOf('className="dir-member-skel"') > app.indexOf('aria-labelledby="m-next"'),
   'the skeleton holds the Next call card\'s place until the calls are known');
 
-// ── The page's order: the call, then the music, then the rest; the Home
-// Screen steps under the call card; the menu in the same order ──
+// ── The page's order (#player-groups, Grant 2026-12-19): the call, what needs
+// the player, the Home Screen steps, the calls after it; then the groups
+// Music, Office, Contract and pay, This phone; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['aria-labelledby="m-next"', 'aria-labelledby="m-news"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"', '<MemberAlerts ', '<PlayerHelp '].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, From the office, Home Screen steps, My parts, My library, Program, Messages, Requests, Forms, Contract and pay, Alerts on this phone, Help (${order.join()})`);
+  const order = ['aria-labelledby="m-next"', '<PlayerTodo ', '<InstallCoach onHide=', 'aria-labelledby="m-calls"', 'id="g-music">Music</h2>', 'aria-labelledby="m-parts"', 'aria-labelledby="m-program"', 'aria-labelledby="m-library"', 'id="g-office">Office</h2>', 'aria-labelledby="m-news"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', '<h2 id="m-pay" className="dir-member-group-title">Contract and pay</h2>', 'id="g-phone">This phone</h2>', '<MemberAlerts ', '<PlayerHelp '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, To do, Home Screen steps, Coming up; Music (My parts, Program, My library); Office (From the office, Messages, Requests, Forms); Contract and pay; This phone (Alerts); Help (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
-  check(menu === 'm-next,m-news,m-parts,m-library,m-program,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page (${menu})`);
-  check(/\{ id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts\.length > 0 \}/.test(app) && /\{posts\.length > 0 && \(\s*<section aria-labelledby="m-news">/.test(app),
+  check(menu === 'm-next,m-calls,m-parts,m-program,m-library,m-news,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page (${menu})`);
+  check(/\{ id: 'm-calls', label: 'Coming up', Icon: CalendarDays, on: after\.length > 0, group: '' \}/.test(app) && /\{after\.length > 0 && \(\s*<section className="dir-member-calls" aria-labelledby="m-calls">/.test(app),
+    'Coming up is in the menu exactly when its section shows');
+  check(/\{ id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts\.length > 0, group: 'Office' \}/.test(app) && /\{posts\.length > 0 && \(\s*<section aria-labelledby="m-news">/.test(app),
     'From the office is in the menu exactly when its section shows');
   // Each menu entry is on exactly when its section renders.
-  check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!!view && !!personnelId\) \}/.test(app)
+  check(/\{ id: 'm-office', label: 'Messages', Icon: MessageCircle, on: !!preview \|\| \(!!view && !!personnelId\), group: 'Office' \}/.test(app)
     && /\) : view && personnelId && \(\s*<MemberMessages /.test(app)
-    && /\{ id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId \}/.test(app)
+    && /\{ id: 'm-requests', label: 'Requests', Icon: Inbox, on: !!view && !!personnelId, group: 'Office' \}/.test(app)
     && /\{view && personnelId && \(\s*<MemberRequests /.test(app), 'Messages and Requests are in the menu exactly when their sections show');
-  check(/<h2 id="m-pay">[^<]*<ClipboardSignature[^>]*\/> Contract and pay<\/h2>/.test(app), 'the heading is the menu\'s word');
+  check(/<h2 id="m-pay" className="dir-member-group-title">Contract and pay<\/h2>/.test(app), 'the heading is the menu\'s word');
+  // The groups (#player-groups): a heading outside the panels for each, the
+  // panels in it one heading level down, and the menu grouped the same way.
+  const sheetG = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+  check(['g-music', 'g-office', 'g-phone'].every(id => app.includes(`<h2 className="dir-member-group-title" id="${id}">`))
+    && ['m-parts', 'm-program', 'm-library', 'm-news', 'm-forms'].every(id => app.includes(`<h3 id="${id}">`))
+    && /<h3 id="m-requests">/.test(readFileSync(new URL('./MemberRequests.tsx', import.meta.url), 'utf8'))
+    && /<h3 id="m-alerts">/.test(readFileSync(new URL('./MemberAlerts.tsx', import.meta.url), 'utf8'))
+    && /<h3 id="m-office">/.test(readFileSync(new URL('../office/MemberMessages.tsx', import.meta.url), 'utf8')),
+    'each group has its heading, and the panels in a group are one level down');
+  check(/const menuGroups = sections\.reduce/.test(app) && /\{name && items\.length > 1 && <span className="dir-member-nav-label" aria-hidden="true">\{name\}<\/span>\}/.test(app),
+    'the menu is in the page\'s groups, each named when it holds more than one entry');
+  // Every section is a panel by structure, grouped or not; the landing motion reaches them all.
+  check(/\.dir-member-main section \{\s*scroll-margin-top: 76px;/.test(sheetG) && /:root\[data-hub2="on"\] body \.dir-member-main section:not\(\.dir-today-card\) \{/.test(sheetG)
+    && /querySelectorAll<HTMLElement>\('\.dir-member-main section'\)/.test(readFileSync(new URL('./liquidTap.ts', import.meta.url), 'utf8')),
+    'every section in the main column is a panel, inside a group too, and lands with the rest');
+  // Close inside a group, far between groups.
+  check(/\.dir-member-group \{ margin-top: 44px; \}/.test(sheetG) && /\.dir-member-group > section \{ margin-bottom: 12px; \}/.test(sheetG), 'panels in a group sit close; groups stand apart');
+  // The concert-night card keeps its own heading over the look's panel heading.
+  check(/body \.dir-member-main \.dir-member-stage h2 \{/.test(sheetG) && sheetG.indexOf('body .dir-member-main .dir-member-stage h2 {') > sheetG.indexOf('body .dir-member-main :is(h2, h3)[id^="m-"] {'),
+    'the stage heading rule is as specific as the panel heading rule, and after it');
+  // The Next call card is one call: the calls after it, the contract reminder and the calendar link live elsewhere.
+  const hero = app.slice(app.indexOf('aria-labelledby="m-next"'), app.indexOf('<PlayerTodo '));
+  check(!hero.includes('aria-label="After that"') && !hero.includes('dir-member-hero-sign') && hero.indexOf('dir-member-open-next') < hero.indexOf('className="dir-member-hero-extra"'),
+    'the Next call card holds one call, its music before its extra details');
 }
 // A failed load offers Try again, and tries again when the signal returns.
 check(/onClick=\{reload\}>Try again<\/button>/.test(app) && /window\.addEventListener\('online', reload\)/.test(app), 'a failed load has Try again, and reloads when back online');
