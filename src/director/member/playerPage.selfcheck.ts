@@ -18,7 +18,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
-  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookLine, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
+  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookPreview, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, deviceWords,
@@ -192,7 +192,38 @@ check(chairOnFile('Horn 1-2-3-4', horn3, [{ label: 'Horn 1-2-3-4', mine: true }]
 check(zoneName('America/New_York') === 'ET', `the org's zone reads "ET" (${zoneName('America/New_York')})`);
 check(zoneName('Europe/Paris', new Date('2026-12-11T12:00:00Z')) === 'GMT+1', `a zone whose generic name is long ("France Time") gives its short name (${zoneName('Europe/Paris', new Date('2026-12-11T12:00:00Z'))})`);
 check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a short generic name is kept; a zone the browser cannot name says nothing');
-check(bookLine(1) === '1 part. Opening it saves it on this device.' && bookLine(6) === 'All 6 parts, in concert order. Opening it saves them on this device.', 'the part book line counts right and says it keeps them');
+// The concert book (#concert-book): named for what is in it, the same words everywhere it opens.
+{
+  const w = bookWords({});
+  check(w.name === 'All my music' && w.open === 'Open all my music' && w.order === 'concert order' && /^Every piece you play on this concert, in concert order, as one book/.test(w.line),
+    'a player\'s whole book is "All my music", opened by "Open all my music", every piece in concert order');
+  check(bookWords({ scores: true }).open === 'Open all my scores' && bookWords({ rehearsal: true }).order === 'rehearsal order' && /^Every piece on this rehearsal/.test(bookWords({ rehearsal: true }).line),
+    'a conductor\'s book is their scores, and a rehearsal\'s book is in rehearsal order');
+  const entries = [
+    { part: { path: 'a/1', label: 'Flute 2' }, pieceTitle: 'Candide' },
+    { tacet: true as const, pieceTitle: 'Adagio' },
+    { part: { path: 'b/1', label: 'Flute 2' }, pieceTitle: 'Symphony 5' },
+    { part: { path: 'b/2', label: 'Piccolo' }, pieceTitle: 'Symphony 5' },
+  ];
+  const rows = bookRows(entries, p => (p.path === 'a/1' ? 'saved' : p.path === 'b/2' ? 'updated' : 'missing'));
+  check(rows.map(r => `${r.pieceTitle}:${r.label ?? ''}:${r.state}`).join() === 'Candide:Flute 2:saved,Adagio::tacet,Symphony 5:Flute 2:missing,Symphony 5:Piccolo:updated',
+    'the contents list every part in book order, each with what this device keeps, and the tacet page where it falls');
+  check(bookPieces(rows).map(p => `${p.pieceTitle}/${p.parts.length}`).join() === 'Candide/1,Adagio/0,Symphony 5/2' && bookCount(rows, 'concert order') === '3 pieces, in concert order',
+    'a piece with two of the player\'s parts is one piece; a tacet page counts as a piece');
+  check(bookCount(rows.slice(0, 1), 'rehearsal order') === '1 piece, in rehearsal order' && bookPreview(rows) === 'Candide · Adagio (tacet) · Symphony 5',
+    'one piece is "1 piece"; the line under a card\'s button names the pieces and marks the tacet one');
+  check(TACET_ROW === 'Tacet: the orchestra does not play it' && new Set(rows.map(r => r.key)).size === rows.length, 'a tacet line says what its page says, and every row has its own key');
+  const books = readFileSync(new URL('./ConcertBooks.tsx', import.meta.url), 'utf8');
+  check(/className=\{`dir-member-stage-book\$\{className \? ` \$\{className\}` : ''\}`\}/.test(books) && /<span>\{busy \? words\.busy : words\.open\}<\/span>/.test(books)
+    && /<BookButton words=\{words\} rows=\{rows\} busy=\{busy\} onOpen=\{onOpen\} \/>/.test(books) && /aria-label="On this device"/.test(books) && /\{p\.tacet \? <span>\{TACET_ROW\}<\/span>/.test(books),
+    'one button opens a whole book everywhere (the stage card\'s look), and the card lists its contents with what this device keeps');
+  const page = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  const parts = page.slice(page.indexOf('<h2 id="m-parts">'));
+  check(parts.indexOf('<BookCard key={concert.id}') > 0 && parts.indexOf('<BookCard key={call.id}') > parts.indexOf('<BookCard key={concert.id}')
+    && parts.indexOf('One piece at a time') > parts.indexOf('<BookCard key={call.id}') && parts.indexOf('myParts.map(({ piece, parts') > parts.indexOf('One piece at a time')
+    && /words=\{bookWords\(\{ scores: conducted\.has\(call\.id\), rehearsal: true \}\)\}/.test(parts) && !/'Part book'|'Score book'|'Open in order'|'Open my parts'/.test(page),
+    'My parts opens with each coming concert\'s whole book, then each rehearsal\'s, then the pieces one at a time; the old book words are gone');
+}
 check(noteRepeatsTag('Cancelled.', 'Cancelled') && noteRepeatsTag(' cancelled ', 'Cancelled') && !noteRepeatsTag('Cancelled: the hall flooded.', 'Cancelled') && !noteRepeatsTag(undefined, 'Cancelled'), 'a note that only says "Cancelled" is not repeated');
 
 // ── The page asks the roll's own rule WITH the events, so a concert-only
@@ -573,7 +604,8 @@ console.log(`  pill pairs: ${[...new Set(pairs.map(([, bg, fg]) => `${fg} on ${b
   check(/const stage = tonight\?\.type === 'Concert' \? tonight : undefined;/.test(app), 'the stage is a concert on today\'s date only (a rehearsal day keeps its card)');
   check(/readyFacts\(\s*contracts\.filter\(c => calledIds\(\[c\], stage, events\)\.has\(personnelId\)\),\s*concertPieces\(pieces, stage\)\.map\(p => \(\{\s*tacet: p\.tacet,\s*posted: !!p\.memberParts\?\.some\(m => m\.role === 'part'\),\s*saved: playing\(partsOn\(p, \[stage\]\)\)\.map\(x => \{ const k = keptByPath\.get\(x\.path\); return !!k && !isUpdated\(k, x\.sha256\); \}\),/.test(app),
     'the facts read the contracts calling tonight (calledIds), every piece on tonight\'s program, and the copies kept on this device (current ones only)');
-  check(/dir-member-stage' : ''/.test(app) && /className="dir-member-stage-book" onClick=\{e => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', e\.currentTarget\); \}\}/.test(app), 'the stage card is the Next call card, and its button opens tonight\'s part book');
+  check(/dir-member-stage' : ''/.test(app) && /<BookButton words=\{bookWords\(\{ scores: conducted\.has\(stage\.id\) \}\)\} rows=\{rowsOf\(stageBook\.parts\)\} busy=\{opening === `book:\$\{stage\.id\}`\}\s*onOpen=\{el => \{ void openBook\(stageBook\.concert, stageBook\.parts, 'top', el\); \}\} \/>\s*<BookPreview rows=\{rowsOf\(stageBook\.parts\)\} \/>/.test(app),
+    'the stage card is the Next call card, and its button opens tonight\'s whole book, with the same words as any other day (#concert-book)');
 
   // Readability on the stage, from AISO's own Spotlight tokens: each text
   // colour on the navy and over each glow at its strongest.
@@ -956,7 +988,7 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
   check(got.map(e => `${e.id}:${!!e.podium}`).join() === 'e1:true,e2:false', 'only a call this person\'s own podium contract covers is theirs to conduct');
   const part = readFileSync(new URL('../../../functions/src/memberPart.ts', import.meta.url), 'utf8');
   check(/const calls = withPodium\(evs\.filter\(e => calledIds\(visible, e, evs\)\.has\(personnelId\) && !isOver\(e, today, now\)\), visible, personnelId, evs\);/.test(part)
-    && /const allCalls = useMemo\(\(\) => withPodium\(events/.test(app) && /conducted\.has\(concert\.id\) \? 'Score book' : 'Part book'/.test(app),
+    && /const allCalls = useMemo\(\(\) => withPodium\(events/.test(app) && /words=\{bookWords\(\{ scores: conducted\.has\(concert\.id\) \}\)\}/.test(app),
     'the guard and the conductor\'s page mark the same calls, and a conducted concert\'s book is a score book');
 }
 check(/\.dir-part-reader > :not\(:has\(canvas\)\), \.dir-part-reader > \.dir-part-reader-foot, \.dir-part-reader button \{ display: none; \}/.test(css), 'the foot (and the tray in it) never prints');
@@ -1117,8 +1149,9 @@ check(/\.map\(m => \[m\.path, partRights\(m, p\.partsLicence\)\] as const\)/.tes
   && app.indexOf('if (blockedParts.has(part.path)) throw') < app.indexOf('const kept = uid ? await getPart(uid, part.path)'),
   'a hire part with no permission in date is not opened (before any kept copy is read, and a kept copy remembers its rights for a relaunch with no signal), not fetched ahead, and a kept copy is deleted');
 // "Open my part" (#open-my-part) and parts fetched ahead (#parts-ahead).
-check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /count === 1 \? 'Open my part' : 'Open my parts'/.test(app)
-  && /only \? openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\) : openBook\(openNext\.call, openNext\.parts, 'top', e\.currentTarget, 'next'\)/.test(app)
+check(/\{!stage && openNext && \(\(\) => \{/.test(app) && /<span>\{busy \? openingLabel\(progress\) : 'Open my part'\}<\/span>/.test(app)
+  && /onClick=\{e => \{ void openPart\(only\.part, only\.pieceTitle, 'top', e\.currentTarget\); \}\}/.test(app)
+  && /<BookButton className="dir-member-open-next" words=\{bookWords\(\{ scores: conducted\.has\(openNext\.call\.id\), rehearsal: openNext\.call\.type !== 'Concert' \}\)\}\s*rows=\{rows\} busy=\{busy\} forWhat=\{other\} onOpen=\{el => \{ void openBook\(openNext\.call, openNext\.parts, 'top', el, 'next'\); \}\} \/>/.test(app)
   && /return books\[0\] \? \{ call: books\[0\]\.concert, parts: books\[0\]\.parts \} : null;/.test(app),
   'the Next call card opens that call\'s parts in one tap: one part alone, several as a book, and a rehearsal with no program opens the next concert\'s');
 check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, false, \(\) => \{\}\);\s*await putPart\(uid, /.test(app)

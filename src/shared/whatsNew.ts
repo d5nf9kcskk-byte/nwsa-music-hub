@@ -36,16 +36,29 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // The concert book, named for what is in it (#concert-book). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-concert-book',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'All your music for a concert, in one book',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'My parts now starts with "All my music" for each coming concert: every piece you play, in concert order, as one book you turn page by page.',
+      'It lists the pieces before you open it, and ticks the ones already on this device. The same button is on the Next call card.',
+    ],
+  }] : []),
   // Writing on parts inside a concert book (#book-marks). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
     id: '2026-12-19-book-marks',
     personnel: true,
     date: '2026-12-19',
-    title: 'Write on your music in the part book',
+    title: 'Write on your music in "All my music"',
     audience: 'both' as const,
     expires: '2027-01-18',
     bullets: [
-      'In a concert\'s part book, tap Mark (or write with an Apple Pencil) on any part. While you write, the top line names the part.',
+      'In a concert\'s "All my music" book, tap Mark (or write with an Apple Pencil) on any part. While you write, the top line names the part.',
       'A mark made in the book is on that part when you open it by itself, and the other way round.',
     ],
   }] : []),
