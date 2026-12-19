@@ -1,4 +1,4 @@
-import { scoreOrderRank, lastName } from '../scoreOrder.ts';
+import { scoreOrderRank, lastName, partsInScoreOrder } from '../scoreOrder.ts';
 import { chairHeld, partChairs, playerSeats } from '../../shared/memberView.ts';
 import { scoreMatch } from '../../shared/fuzzy.ts';
 import { changesFor } from './concertRoster.ts';
@@ -55,11 +55,7 @@ export const bySeat =(a: Personnel, b: Personnel) =>
 export function pieceParts(
   piece: Pick<RepertoirePiece, 'id' | 'memberParts'>, people: Personnel[], doubles: DoubleSeat[], holders: PartHolder[] = [],
 ): PieceParts {
-  const parts = (piece.memberParts ?? []).filter(p => p.role !== 'score')
-    .map((part, i) => ({ part, i }))
-    .sort((a, b) => scoreOrderRank(a.part.label) - scoreOrderRank(b.part.label)
-      || a.part.label.localeCompare(b.part.label, undefined, { numeric: true }) || a.i - b.i)
-    .map(x => x.part);
+  const parts = partsInScoreOrder((piece.memberParts ?? []).filter(p => p.role !== 'score'));
   const seatsOf = (p: Personnel) => playerSeats(p, doubles.filter(d => d.personnelId === p.id));
   const plays = (p: Personnel, file: string, chair: string, withChanges: boolean) =>
     chairHeld(file, chair, seatsOf(p), withChanges ? changesFor(holders, piece.id, p.id) : []) != null;
