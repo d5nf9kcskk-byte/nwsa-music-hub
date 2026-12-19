@@ -1481,7 +1481,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     } as StrokePatch })).filter(w => Object.keys(w.patch).length);
   };
   /** The eraser takes every stroke it touches, whole; or, precise (#reader-eraser), only the part of a line it rubs. */
-  const eraseAt = (g: Ink, x: number, y: number) => {
+  /** What the precise eraser has to write, a patch a page doc (#reader-eraser): gathered over every sample a pointer
+   *  event brings, then sent once a doc, so a line's tombstone and its pieces land together or not at all. */
+  const flushRub = (g: Ink, out: Map<Spill, StrokePatch>) => {
+    const ref = g.on.ref, pages = store.current.get(ref.path);
+    // A doc made by this write (pieces spilling into `<page>b`) is stamped with the copy it is on, as a new mark's is;
+    // one that exists keeps its own (an older copy's marks must not read as current).
+    for (const [spill, patch] of out) send(ref, spill, patch, pages?.has(pageDocId(ref.page, spill)) ? undefined : ref.sha256);
+  };
+  const eraseAt = (g: Ink, x: number, y: number, gather?: Map<Spill, StrokePatch>) => {
     const r = ERASER_PX / g.pxPerPt;
     if (eraseMode !== 'part') {
       for (const { id, s, spill } of strokesOn(g.on.ref)) {
@@ -1500,16 +1508,25 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // the pieces it left (the store hears of a write a moment later); each with its box, so far marks are passed by.
     const here: Rubbed = new Map(strokesOn(ref).filter(h => !gone.has(h.id)).map(h => [h.id, { ...h, b: markBox(h.s) }] as const));
     for (const [id, p] of made) if (!gone.has(id)) here.set(id, { id, ...p, b: markBox(p.s) });
-    // ONE write a page doc a sample: the line's tombstone and its pieces go together, or not at all.
-    const out = new Map<Spill, StrokePatch>();
+    // ONE write a page doc a pointer event (`gather`, from move), or a sample when there is none (the first touch).
+    const out = gather ?? new Map<Spill, StrokePatch>();
     const put = (spill: Spill, patch: StrokePatch) => out.set(spill, { ...out.get(spill), ...patch });
-    for (let i = 1; i <= steps; i++) rubAt(g, here, put, fx + ((x - fx) * i) / steps, fy + ((y - fy) * i) / steps, r);
-    for (const [spill, patch] of out) send(ref, spill, patch);
+    for (let i = 1; i <= steps; i++) rubAt(g, here, out, put, fx + ((x - fx) * i) / steps, fy + ((y - fy) * i) / steps, r);
+    if (!gather) flushRub(g, out);
   };
   /** One circle of the precise eraser: a line it crosses is taken and what is left of it is kept as new marks, one per
    *  piece, each like the line (tool, colour, width, opacity, time); anything else it touches is taken whole. */
-  const rubAt = (g: Ink, here: Rubbed, put: (spill: Spill, patch: StrokePatch) => void, cx: number, cy: number, r: number) => {
+  const rubAt = (g: Ink, here: Rubbed, out: ReadonlyMap<Spill, StrokePatch>, put: (spill: Spill, patch: StrokePatch) => void, cx: number, cy: number, r: number) => {
     const ref = g.on.ref, made = g.made!, gone = g.gone!;
+    // Each doc as it will be once what is gathered lands: the room left counts the pieces already put.
+    const docs = () => {
+      const pages = store.current.get(ref.path);
+      return SPILLS.map(sp => {
+        const now: Record<string, unknown> = { ...pages?.get(pageDocId(ref.page, sp))?.strokes };
+        for (const [k, v] of Object.entries(out.get(sp) ?? {})) { if (v === null) delete now[k]; else if ('tool' in v) now[k] = v; }
+        return now;
+      });
+    };
     for (const { id, s, spill, b } of [...here.values()]) {
       const m = r + s.w;
       if (cx < b.x0 - m || cx > b.x1 + m || cy < b.y0 - m || cy > b.y1 + m) continue;
@@ -1517,8 +1534,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // Missed; or a hair off an end already cut, the points being kept to 0.1pt: nothing changes.
       if (!runs || (runs.length === 1 && sameLine(runs[0], decodePts(s.pts)))) continue;
       const now = stamp(), pieces = runs.map(run => [newStrokeId(now), { ...s, pts: encodePts(run) } as Stroke] as const);
-      const pages = store.current.get(ref.path);
-      const place = pieces.length ? placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), pieces.reduce((n, [pid, ps]) => n + strokeBytes(pid, ps), 0), now) : null;
+      const place = pieces.length ? placeStroke(docs(), pieces.reduce((n, [pid, ps]) => n + strokeBytes(pid, ps), 0), now) : null;
       // No room for the pieces: the line goes whole, as the plain eraser takes it.
       if (pieces.length && !place) setInkNote(PAGE_FULL);
       here.delete(id);
@@ -1997,12 +2013,15 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       // gives them (Safari from 18.2); else the event itself.
       const native = e.nativeEvent;
       const samples = typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : [];
+      // The precise eraser's writes for all of this event's samples, sent once a page doc after them.
+      const rubbed = new Map<Spill, StrokePatch>();
       for (const ev of samples.length ? samples : [native]) {
         const p = onPage(ev, ink.on);
         if (!p) continue;
         ink.xy.push(p.x, p.y);
-        if (ink.rub) eraseAt(ink, p.x, p.y);
+        if (ink.rub) eraseAt(ink, p.x, p.y, rubbed);
       }
+      if (rubbed.size) flushRub(ink, rubbed);
       // A shape, and a line already straightened, keep only where they began and where the pointer is.
       if (ink.shape || ink.straight) ink.xy = [ink.xy[0], ink.xy[1], ...ink.xy.slice(-2)];
       // Hold to straighten is the pen's and the highlighter's: not white-out (it is laid as it goes), text or stamps.
