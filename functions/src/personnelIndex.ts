@@ -71,7 +71,7 @@ import { ROSTER_ENDED, callsUntil, memberView, orgClock } from '../../src/shared
 import { MAX_PART_BYTES, grantSectionWriter, noteHanded, principalRows, servePart } from './memberPart.ts';
 import {
   accept as libraryAccept, begin as libraryBegin, commit as libraryCommit, decline as libraryDecline, remove as libraryRemove, send as librarySend,
-  audioBegin, audioCommit, audioRemove,
+  audioBegin, audioCommit, audioRemove, pictureCommit,
   libraryStaff, rosterName, type LibraryBucket, type LibraryCaller, officeName,
 } from './memberLibrary.ts';
 import { SEND_FLOOR_MS, libraryOp } from '../../src/shared/library.ts';
@@ -512,6 +512,7 @@ async function libraryCaller(idToken: string): Promise<LibraryCaller | 'ended' |
  *   audioBegin  { fileId, size, type }               may I attach this audio to my piece? -> { path, ticket }
  *   audioCommit { fileId, ticket }                   it is uploaded: check it -> { size }
  *   audioDelete { fileId }                           take the audio off the piece (read-only too, as a delete is)
+ *   picture { id }                                   a picture on my marks is uploaded: take its download link off (#reader-pictures)
  *   print   { pieceId, paths }                       the office only: those parts of one piece as one PDF, with the marks sent on
  *                                                    their shared layers (sectionPrint.ts). Answers the PDF's bytes, not JSON.
  *
@@ -553,6 +554,8 @@ export const memberLibrary = capped.onRequest(async (req, res) => {
       : body.op === 'audioBegin' ? await audioBegin(db, bucket, caller, body)
       : body.op === 'audioCommit' ? await audioCommit(db, bucket, caller, body.fileId, body.ticket)
       : body.op === 'audioDelete' ? await audioRemove(db, bucket, caller, body.fileId)
+      // A picture on one's own marks (#reader-pictures), just uploaded: its download link taken off.
+      : body.op === 'picture' ? await pictureCommit(bucket, caller, body.id)
       : { status: 400 as const, message: 'That did not reach the Hub correctly.' };
     // A send answers no sooner than SEND_FLOOR_MS, whoever the address is: how long it took says nothing about the roster.
     if (body.op === 'send') await new Promise(done => setTimeout(done, Math.max(0, SEND_FLOOR_MS - (Date.now() - began))));

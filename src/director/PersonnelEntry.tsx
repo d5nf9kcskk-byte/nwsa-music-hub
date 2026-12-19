@@ -35,6 +35,8 @@ import { useCurrentDirector, type CurrentDirector } from './currentDirector';
 import { hasDirectorRole, isStaffMember } from './directorRoles';
 import { hasMemberMark, listParts } from './member/partStore';
 
+declare const __ORG_READER__: 'on' | 'read-only' | 'off';
+
 const MemberApp = lazy(() => import('./member/MemberApp'));
 
 function isPlayer(me: CurrentDirector | null): boolean {
@@ -78,10 +80,12 @@ function SignOutNow({ user, signOut }: { user: User; signOut: () => void }) {
   useEffect(() => {
     if (asked.current) return;
     asked.current = true;
-    // The player page's own question, loaded as MemberApp loads it, so this light door stays light.
-    void Promise.all([listParts(user.uid).catch(() => []), import('./member/playerPage')]).then(([saved, { signOutQuestion }]) => {
+    // The player page's own question, loaded as MemberApp loads it, so this light door stays light. Pictures on marks
+    // not yet in the Hub (#reader-pictures) are tried once more and named, as on the player page.
+    const pictures = __ORG_READER__ !== 'off' ? import('./member/markImages').then(m => m.picturesWaiting()).catch(() => 0) : Promise.resolve(0);
+    void Promise.all([listParts(user.uid).catch(() => []), import('./member/playerPage'), pictures]).then(([saved, { signOutQuestion }, waiting]) => {
       window.history.replaceState(window.history.state, '', window.location.pathname);
-      if (window.confirm(signOutQuestion(saved.length))) signOut();
+      if (window.confirm(signOutQuestion(saved.length, waiting))) signOut();
       else navigate('/director', { replace: true });
     });
   }, [user, signOut, navigate]);
