@@ -1790,7 +1790,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (!g.put) {
       // Text: a tap (not a drag) on words already there changes them (#reader-text-edit), the topmost if two overlap;
       // a fingertip reaches a little round them, as it does a stamp.
-      const n = g.xy.length, tap = Math.hypot(g.xy[n - 2] - g.xy[0], g.xy[n - 1] - g.xy[1]) < MOVED_PX / g.pxPerPt;
+      let far = 0;
+      for (let i = 2; i < g.xy.length; i += 2) far = Math.max(far, Math.hypot(g.xy[i] - g.xy[0], g.xy[i + 1] - g.xy[1]));
+      const tap = far < MOVED_PX / g.pxPerPt;
       const words = tool === 'tx' && tap ? strokesOn(ref).filter(h => h.s.tool === 'tx' && hitsStroke(h.s, g.xy[0], g.xy[1], (g.touch ? ERASER_PX / 2 : 1) / g.pxPerPt)).pop() : undefined;
       if (words) { editText(g.on, words); return; }
       // Text: where the pointer went down, the device's own box asks for the words.
