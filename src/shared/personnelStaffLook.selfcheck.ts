@@ -21,6 +21,14 @@ check(/^@media screen \{/m.test(css) && !/@media print/.test(css), 'screen only'
 check([...css.matchAll(/([^{}]+)\{/g)].map(m => m[1].trim()).filter(s => !s.startsWith('@') && !s.startsWith('--')).every(s => s.startsWith(':root[data-hub2="on"] .dir-app')),
   'every selector is under the preview and the staff shell');
 check(!/\b(opacity|filter|mask|mix-blend-mode|clip-path)\s*:/.test(css.replace(/backdrop-filter/g, '')), 'no opacity, filter or mask: the glass under a panel must keep painting');
+// One line for the whole app (#clear-lines): cards and controls draw
+// --dir-border, never an edge colour of their own.
+check(!/--aiso-edge/.test(css), 'no edge colour of its own: the app has one line (--glass-line)');
+check([...css.matchAll(/border(?:-[a-z]+)?:\s*1px solid ([^;]+);/g)].every(m => m[1].trim() === 'var(--dir-border)'),
+  'every 1px edge is var(--dir-border), the app\'s one line');
+const lineDef = /--glass-line: color-mix\(in srgb, var\(--hub2-ink\) (\d+)%, transparent\);/.exec(read('./hub2Glass.css'));
+check(lineDef, 'hub2Glass.css declares --glass-line from --hub2-ink');
+const linePct = Number(lineDef?.[1] ?? 0);
 const main = read('../main.tsx');
 check(/if \(__ORG_PERSONNEL__\) void import\('\.\/shared\/personnelStaffLook\.css'\);/.test(main), 'loaded only behind __ORG_PERSONNEL__ (the school bundle never sees it)');
 
@@ -87,8 +95,10 @@ for (const [theme, own] of [['light', light], ['dark', dark]] as const) {
     ['navy icon on its chip', val('var(--aiso-chip-navy-fg)'), val('var(--aiso-chip-navy-bg)')],
   ];
   for (const [what, fg, back] of pairs) check(ratio(fg, back) >= 4.5, `${theme}: ${what} reads at ${ratio(fg, back).toFixed(2)}:1 (needs 4.5)`);
-  // The edge must show against the page, not only against the card.
-  check(ratio(over(val('var(--aiso-edge)'), card), card) >= 1.15, `${theme}: the card's edge is visible (${ratio(over(val('var(--aiso-edge)'), card), card).toFixed(2)}:1)`);
+  // The edge is the app's one line (hub2Glass.css --glass-line), and it must
+  // show against a card here.
+  const lineEdge = val(`color-mix(in srgb, var(--hub2-ink) ${linePct}%, transparent)`);
+  check(ratio(over(lineEdge, card), card) >= 1.15, `${theme}: the card's edge is visible (${ratio(over(lineEdge, card), card).toFixed(2)}:1)`);
   console.log(`  ${theme}: ${pairs.map(([w, f, b]) => `${w} ${ratio(f, b).toFixed(1)}`).join('; ')}`);
 }
 
