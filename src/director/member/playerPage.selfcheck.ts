@@ -488,6 +488,18 @@ check(/@media \(max-width: 279\.98px\) \{\s*\.dir-member \.dir-header-icon-btn\.
 // The phone's menu strip hides what scrolls under it: near solid, the page's own colour.
 check(/@media \(max-width: 1023\.98px\) \{\s*:root\[data-hub2="on"\] body \.dir-member-nav \{ background: color-mix\(in srgb, var\(--dir-bg\) 92%, transparent\); \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")),
   'the phone\'s menu strip is near solid under the look');
+// Grant, 2026-12-19: the header and the strip ran to the screen's edges. The
+// header stands on the cards' gutter (--m-edge-*, built from --m-gutter), the
+// layout and the strip on the same gutter, and the strip's ends fade on a phone.
+{
+  const css = readFileSync(new URL('./member.css', import.meta.url), 'utf8');
+  check(/:root \.dir-app\.dir-member > \.dir-header\.dir-header \{\s*margin: 12px var\(--m-edge-r\) 4px var\(--m-edge-l\);/.test(css)
+    && /--m-edge-l: max\(calc\(var\(--m-gutter\) \+ env\(safe-area-inset-left\)\)/.test(css)
+    && /\.dir-member-layout \{[^}]*padding: 0 var\(--m-gutter\) 40px;/.test(css)
+    && /\.dir-member-nav \{[^}]*padding: 12px calc\(var\(--m-gutter\) \+ env\(safe-area-inset-right\)\)/.test(css)
+    && /@media \(max-width: 1023\.98px\) \{\s*\.dir-member-nav \{\s*--m-fade: linear-gradient[^}]*mask-image: var\(--m-fade\);/.test(css),
+  'the header, the cards and the menu strip share one gutter, and the strip\'s ends fade on a phone');
+}
 
 // ── A refused part says why (memberPart's own words); only a request that
 // got no answer says "check your internet" ──
@@ -530,10 +542,10 @@ check(/\{!callsReady && !error && \(\s*<div className="dir-member-skel"/.test(ap
 // Screen steps under the call card; the menu in the same order ──
 {
   const at = (s: string) => app.indexOf(s);
-  const order = ['aria-labelledby="m-next"', 'aria-labelledby="m-news"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"', '<MemberAlerts '].map(at);
-  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, From the office, Home Screen steps, My parts, My library, Program, Messages, Requests, Forms, Contract and pay, Alerts on this phone (${order.join()})`);
+  const order = ['aria-labelledby="m-next"', 'aria-labelledby="m-news"', '<InstallCoach onHide=', 'aria-labelledby="m-parts"', 'aria-labelledby="m-library"', 'aria-labelledby="m-program"', '<MemberMessages ', '<MemberRequests ', 'aria-labelledby="m-forms"', 'aria-labelledby="m-pay"', '<MemberAlerts ', '<PlayerHelp '].map(at);
+  check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), `the sections are in order: Next call, From the office, Home Screen steps, My parts, My library, Program, Messages, Requests, Forms, Contract and pay, Alerts on this phone, Help (${order.join()})`);
   const menu = [...app.slice(at('const sections = ['), at('].filter(s => s.on)')).matchAll(/id: '(m-[a-z]+)'/g)].map(m => m[1]).join();
-  check(menu === 'm-next,m-news,m-parts,m-library,m-program,m-office,m-requests,m-forms,m-pay,m-alerts', `the menu follows the page (${menu})`);
+  check(menu === 'm-next,m-news,m-parts,m-library,m-program,m-office,m-requests,m-forms,m-pay,m-alerts,m-help', `the menu follows the page (${menu})`);
   check(/\{ id: 'm-news', label: 'From the office', Icon: Megaphone, on: posts\.length > 0 \}/.test(app) && /\{posts\.length > 0 && \(\s*<section aria-labelledby="m-news">/.test(app),
     'From the office is in the menu exactly when its section shows');
   // Each menu entry is on exactly when its section renders.
@@ -947,9 +959,9 @@ check(/if \(id !== lifted\.current && !liftedMany\.current\.has\(id\) && \(s\.to
   && /lifted\.current = null;\s*\/\/ A finger the system took back was a palm; a Pencil keeps what it drew\.\s*if \(e\.type === 'pointerup' \|\| !ink\.touch\) commit\(ink\);\s*else if \(ink\.put\?\.grab \|\| ink\.sel\?\.move\) \{ liftedMany\.current = new Set\(\); paintInk\(\); \}/.test(reader),
   'a stamp being moved is drawn once, under the pointer, and goes back where it was if the move is dropped (a second finger, a palm)');
 check(/const trayDown = \(e: ReactPointerEvent, g: Glyph\) => \{[^}]*if \(e\.pointerType === 'touch' && pencil\) return;/.test(reader)
-  && /const p = inside\(a\) && !inside\(t\) \? onPage\(e\) : null;/.test(reader) && /t = e\.currentTarget\.closest\('\.dir-part-reader-tray'\)\?\.getBoundingClientRect\(\);/.test(reader)
+  && /const p = inside\(a\) && !inside\(t\) && !inside\(barRef\.current\?\.getBoundingClientRect\(\)\) \? onPage\(e\) : null;/.test(reader) && /t = e\.currentTarget\.closest\('\.dir-part-reader-tray'\)\?\.getBoundingClientRect\(\);/.test(reader)
   && /const p = e\.type === 'pointerup' \? trayPoint\(e\) : null;[\s\S]{0,80}if \(p\) putStamp\(p\.on, g, p\.x, p\.y, now\);/.test(reader),
-  'a stamp can be dragged out of the tray and dropped on the page; let go over the tray or the bars it places nothing; where a Pencil is used a finger cannot');
+  'a stamp can be dragged out of the tray and dropped on the page; let go over the tray, the bars or the moved marking tools it places nothing; where a Pencil is used a finger cannot');
 check(/if \(g\.rub\) return;\s*if \(g\.sel\) \{ finishSel\(g\); return; \}\s*window\.clearTimeout\(holdTimer\.current\);\s*if \(g\.shape\) \{[\s\S]{0,300}?return;\s*\}\s*const ref = g\.on\.ref;\s*const now = stamp\(\);\s*if \(!g\.put\) \{[\s\S]{0,1200}: tool !== 'erase' && tool !== 'sel' && tool !== 'sh' && tool !== 'st' \? makeStroke\(tool, colorOn\(g\.on, tool\), g\.xy, now, styles\[tool\]\.w, styles\[tool\]\.a\) : null;\s*\/\/[^\n]*\n\s*if \(s\) keepMark\(g\.on, g\.snap\?\.k \? \{ \.\.\.s, k: 1 \} : s, now\);\s*return;\s*\}/.test(reader)
   && /if \(pts === d\.s\.pts \|\| Math\.hypot\(x - was\[0\], y - was\[1\]\) < MOVED_PX \/ 2 \/ g\.pxPerPt\) \{ paintInk\(\); choose\(\{ id: d\.id, spill: d\.spill, on: g\.on, s: d\.s, at: page \}\); return; \}/.test(reader)
   && /Math\.min\(Math\.max\(g\.xy\[n - 1\] - \(d\?\.dy \?\? 0\), oy \+ g\.on\.y0 \* height\), oy \+ g\.on\.y1 \* height\)/.test(reader)
@@ -1083,14 +1095,19 @@ check(/if \(!uid \|\| preview \|\| !listed\) return null;/.test(app)
     && at('Add Bookmark') < at('Optional: an icon on your Home Screen') && at('Optional: an icon on your Home Screen') < at('Add to Home Screen')
     && /three lines<\/strong> at its left end/.test(coach) && /three dots \(•••\)<\/strong> at its right end/.test(coach)
     && /square with an arrow pointing up/.test(coach) && /Install and create shortcut/.test(coach) && /iOS 16\.4 or later/.test(coach)
-    && /onClick=\{showCoach\}>Using the Hub on your phone</.test(app),
+    && /onPhoneSteps=\{!preview && coachHidden && coachApplies\(\) \? showCoach : undefined\}/.test(app)
+    && /onClick=\{onPhoneSteps\}><Smartphone[^>]*\/> Using the Hub on your phone</.test(readFileSync(new URL('./PlayerHelp.tsx', import.meta.url), 'utf8')),
   'the phone steps say no install is needed, lead with the bookmark and the emailed link, and name every iPhone menu by its look');
   // Pictures under the steps (#phone-setup, Grant 2026-12-19): one per iPhone bookmark step, only from the
   // org's own `phonePictures`, nothing when it has none, and each file the org's alone and out of the precache.
-  check(['ios-bookmark-menu', 'ios-bookmark-add', 'ios-bookmark-save', 'ios-bookmark-find'].every(id => coach.includes(`<StepPicture id="${id}"`))
+  // The iPad has its own bookmark list (Grant 2026-12-19): its address box and menu are at the top.
+  check(['ios-bookmark-menu', 'ios-bookmark-add', 'ios-bookmark-save', 'ipad-bookmark-menu', 'ipad-bookmark-add', 'ipad-bookmark-save']
+    .every(id => coach.includes(`<StepPicture id="${id}"`))
+    && coach.includes(`<StepPicture id={ipad ? 'ipad-bookmark-find' : 'ios-bookmark-find'}`)
+    && /\{ipad \? \(\n\s*<ol style=\{list\}>\n\s*\{\/\* iPad Safari's web address box is at the top/.test(coach)
     && /const file = ORG\.phonePictures\?\.\[id\];\n {2}if \(!file\) return null;/.test(coach)
     && /Tap <strong>Add Bookmark to…<\/strong>/.test(coach),
-  'each iPhone bookmark step shows the org\'s picture of it when there is one, and the menu step names Add Bookmark to…');
+  'each iPhone and iPad bookmark step shows the org\'s picture of it when there is one, the iPad has its own list, and the menu step names Add Bookmark to…');
   // The Home Screen steps too (Grant 2026-12-19): iPhone, iPad (its own list, Share in the top bar) and Android,
   // each step with its picture; iOS 27 hides Add to Home Screen behind View More.
   const homeIds = ['ios-home-menu', 'ios-home-share', 'ios-home-more', 'ios-home-add', 'ios-home-confirm', 'ios-home-icon',
@@ -1207,8 +1224,8 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /<FileText size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">File<\/span>/.test(reader)
     && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader) && !/MenuRow|MenuIcon|setMenu/.test(reader),
     'while reading the foot is four groups (View, Turns, Bookmarks, Practice) and File is at the top, each its icon and one word; one panel at a time');
-  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : !draw && \(picked !== 'bookmarks' \|\| !!onPart\)\) \? picked : null;/.test(reader),
-    'a panel counts as open only while it can show (Color while marking, the groups while reading), so a panel left picked but unseen never takes a tap');
+  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart\)\) \? picked : null;/.test(reader),
+    'a panel counts as open only while it can show (Color and the Move menu while marking, the groups while reading), so a panel left picked but unseen never takes a tap');
   check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
     && /word: string; tip: string;/.test(reader) && /disabled=\{off\} aria-label=\{tip\.split\(':'\)\[0\]\} title=\{tip\} onClick=\{onClick\}/.test(reader)
     && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.split(':')[0].toLowerCase().includes(w.toLowerCase()))
@@ -1428,7 +1445,7 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   // screen before it (which sits outside .dir-member).
   const scale = readFileSync(new URL('./memberScale.css', import.meta.url), 'utf8').replace(/\/\*[^]*?\*\//g, '');
   check(/:root:has\(\.dir-member, \.dir-member-auth\) \{ font-size: 100%; \}/.test(scale), 'the player page and its sign-in read the browser\'s own text size (root 100%, not base.css\'s 16px)');
-  check(/@supports \(font: -apple-system-body\) and \(-webkit-touch-callout: default\) \{\s*:root:has\(\.dir-member, \.dir-member-auth\) \{ font: -apple-system-body; \}\s*\.dir-member, \.dir-member-auth \{ --m-rem: calc\(1rem \* 16 \/ 17\); \}/.test(scale),
+  check(/@supports \(font: -apple-system-body\) and \(-webkit-touch-callout: default\) \{\s*:root:has\(\.dir-member, \.dir-member-auth\) \{ font: -apple-system-body; \}\s*\.dir-member, \.dir-member-auth \{ --m-rem: calc\(1rem \* 16 \/ 17 \* var\(--m-zoom, 1\)\); \}/.test(scale),
     'an iPhone reads Dynamic Type, scaled so its default looks as before');
   check(/^import '\.\/memberScale\.css';$/m.test(app), 'MemberApp loads the scale');
   check(/^:root \{ --m-11: 11px; --m-13: 13px; --m-15: 15px; --m-16: 16px; --m-18: 18px; --m-22: 22px; --m-32: 32px; --m-box: 12px; \}$/m.test(css),

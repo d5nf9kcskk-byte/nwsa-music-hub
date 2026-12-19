@@ -904,6 +904,14 @@ runs:
       run: npx tsx --import ./scripts/vite-defines-shim.mjs src/director/member/playerPage.selfcheck.ts
       shell: bash
 
+    # Help for players unsure of the technology (#tech-averse): the tour
+    # points at sections the page has, the text size reaches the page's unit,
+    # choosing a password is one box and signing in one tap, a person and
+    # paper are offered, and the invitation reads as three steps.
+    - name: Check help for players unsure of the technology
+      run: node --experimental-strip-types src/director/member/playerHelp.selfcheck.ts
+      shell: bash
+
     # The switch script says nothing about its result in a public log.
     - name: Check the switch script
       run: node scripts/require-google-ties.mjs --selfcheck

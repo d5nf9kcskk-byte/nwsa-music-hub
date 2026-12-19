@@ -42,6 +42,7 @@ import { contractLabel, contractReadyLine, playerSeats, withPrincipals, withConc
 import { PartsView } from './PartsView';
 import { watchFetches } from '../member/markStore';
 import { sectionCards, seatRows, fillLabel, isOpen, nextSeat, rosterSeat, joinSeat, chairTakenLine, contractFor, usualFeeCents, usableEmail, invitable, inviteList, signsIn, partsFor, concertPieces, contractReachNote, hasSetup, lastSetup, copiedSetup, type SectionCard, type SeatRow } from './concertRoster';
+import { paperCalls } from './paperCalls';
 import { emailToConfirm, staffContactPatch } from './emailFromSheet';
 import { nextDoubleN, withCartage, withDoubling, doublingCents, type DoubleSeat } from './doubling';
 import { partChangesFor } from './partAssignment';
@@ -623,6 +624,7 @@ export default function PersonnelManager({ initialPersonId, initialEventId }: {
           key={open.id}
           person={open}
           contact={contacts[open.id] ?? null}
+          paperCalls={paperCalls(open.id, contracts, events, todayStr())}
           signIns={members.filter(m => m.personnelId === open.id)}
           office={office}
           owner={isHubOwner(me)}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Moon, Palette, Sun, SunMoon } from 'lucide-react';
+import { Check, Moon, Palette, SlidersHorizontal, Sun, SunMoon } from 'lucide-react';
 import { t, useLang, getLang } from '../../shared/i18n';
 import { usePubTheme, setPubTheme, resolvedPubTheme } from '../theme';
 import type { PubThemeChoice } from '../theme';
@@ -7,6 +7,10 @@ import { setPubSeasonOn, useLook } from '../look';
 import { darkModeToastLine, eggOnce } from '../../shared/whimsy';
 import { useEggCheer } from '../../shared/useEggCheer';
 import { NoteBurst } from '../../shared/NoteBurst';
+import { useTextSize, TEXT_SIZES } from './TextSize';
+import { LangOptions } from './LangToggle';
+
+declare const __ORG_PERSONNEL__: boolean;
 
 const OPTIONS: { value: PubThemeChoice; labelKey: string; Icon: typeof Sun }[] = [
   { value: 'auto', labelKey: 'theme.auto', Icon: SunMoon },
@@ -15,12 +19,13 @@ const OPTIONS: { value: PubThemeChoice; labelKey: string; Icon: typeof Sun }[] =
 ];
 
 /**
- * Dark-view control (#dark-view), styled and structured like the "Aa"
- * text-size pill next to it: a labeled menu — Automatic / Light / Dark —
- * remembered per device. `onCustomize` adds "Colors & background…" (#look)
- * under the three choices; the layout passes it only when the org has a palette.
+ * The header's one Display menu (#share, Grant 2026-12-19: one dropdown for
+ * language, text and look). Language (school only: a personnel org is English
+ * only), Text size (#44), Appearance (#dark-view), and "Colors & background…"
+ * (#look) when the layout passes `onCustomize`. Each choice is remembered per
+ * device, as before.
  */
-export function ThemeToggle({ onCustomize }: { onCustomize?: () => void }) {
+export function DisplayMenu({ onCustomize }: { onCustomize?: () => void }) {
   const lang = useLang(); // re-render the menu labels on EN/ES switch
   const choice = usePubTheme();
   const { season, seasonOn } = useLook();
@@ -28,6 +33,7 @@ export function ThemeToggle({ onCustomize }: { onCustomize?: () => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const { cheer, show } = useEggCheer();
+  const [size, setSize] = useTextSize();
 
   // Tap anywhere else to dismiss the menu; Escape closes it and hands focus
   // back to the button that opened it.
@@ -49,8 +55,6 @@ export function ThemeToggle({ onCustomize }: { onCustomize?: () => void }) {
     };
   }, [open]);
 
-  const EffectiveIcon = resolvedPubTheme(choice) === 'dark' ? Moon : Sun;
-
   function pick(value: PubThemeChoice) {
     setPubTheme(value);
     setOpen(false);
@@ -63,17 +67,35 @@ export function ThemeToggle({ onCustomize }: { onCustomize?: () => void }) {
     <div className="pub-textsize-wrap" ref={wrapRef}>
       <button
         ref={btnRef}
-        className={`pub-textsize ${choice !== 'auto' ? 'adjusted' : ''}`}
+        className="pub-hamburger pub-display-btn"
         onClick={() => setOpen(o => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={t('theme.label')}
-        title={t('theme.label')}
+        aria-label={t('display.label')}
+        title={t('display.label')}
       >
-        <EffectiveIcon size={16} />
+        <SlidersHorizontal size={20} aria-hidden />
       </button>
       {open && (
-        <div className="pub-textsize-menu" role="menu" aria-label={t('theme.label')}>
+        <div className="pub-textsize-menu pub-display-menu" role="menu" aria-label={t('display.label')}>
+          {__ORG_PERSONNEL__ ? null : <LangOptions onPicked={() => setOpen(false)} onCheer={show} />}
+          {__ORG_PERSONNEL__ ? null : <div className="pub-textsize-sep" role="separator" />}
+          <div className="pub-textsize-menu-title">{t('textsize.label')}</div>
+          {TEXT_SIZES.map(o => (
+            <button
+              key={o.value}
+              role="menuitemradio"
+              aria-checked={size === o.value}
+              className={`pub-textsize-opt ${size === o.value ? 'active' : ''}`}
+              onClick={() => { setSize(o.value); setOpen(false); }}
+            >
+              <span className="pub-textsize-sample" style={{ fontSize: `${Math.round(13 * o.value)}px` }}>Aa</span>
+              <span className="pub-textsize-optlabel">{t(o.labelKey)}</span>
+              {size === o.value && <Check size={15} className="pub-textsize-check" />}
+              {o.value === 1.3 && size === o.value && <span className="pub-textsize-ff">ff</span>}
+            </button>
+          ))}
+          <div className="pub-textsize-sep" role="separator" />
           <div className="pub-textsize-menu-title">{t('theme.label')}</div>
           {OPTIONS.map(({ value, labelKey, Icon }) => (
             <button

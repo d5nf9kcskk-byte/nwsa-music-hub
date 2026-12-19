@@ -9,11 +9,9 @@ import { GlobalAlerts } from './components/GlobalAlerts';
 import { StatusStrips } from '../shared/StatusStrips';
 import { ConcertDayBanner } from '../shared/ConcertDayBanner';
 import { SearchOverlay } from './components/SearchOverlay';
-import { TextSizeControl } from './components/TextSize';
-import { ThemeToggle } from './components/ThemeToggle';
+import { DisplayMenu } from './components/ThemeToggle';
 import { LookSheet } from './components/LookSheet';
 import { t, useLang } from '../shared/i18n';
-import { LangToggle } from './components/LangToggle';
 import { NoteBurst } from '../shared/NoteBurst';
 import { useLogoEgg } from '../shared/useLogoEgg';
 import { primaryStudent, onIdentityChange } from '../shared/identity';
@@ -280,11 +278,8 @@ export function PublicLayout() {
           <span>{t('nav.searchPlaceholder')}</span>
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {/* A personnel org is English only (getLang in i18n.ts): no switch. */}
-          {__ORG_PERSONNEL__ ? null : <LangToggle />}
-          <ShareButton compact className="pub-header-share" />
-          <TextSizeControl />
-          <ThemeToggle onCustomize={ORG.personalize ? () => setLookOpen(true) : undefined} />
+          <ShareButton compact className="pub-hamburger pub-header-share" />
+          <DisplayMenu onCustomize={ORG.personalize ? () => setLookOpen(true) : undefined} />
           <button className="pub-hamburger" onClick={() => setSearchOpen(true)} aria-label={t('nav.search')}>
             <Search size={20} />
           </button>

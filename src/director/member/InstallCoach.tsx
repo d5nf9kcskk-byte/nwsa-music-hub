@@ -78,7 +78,23 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
       <p style={para}>
         When the office writes to you, you also get an email with a link to the Hub. Tap that link and sign in. Or save a bookmark now:
       </p>
-      {ios ? (
+      {ipad ? (
+        <ol style={list}>
+          {/* iPad Safari's web address box is at the top, and its menu opens down (iPadOS 27 simulator, Dec 19). */}
+          <li>
+            Tap the small button with <strong>three lines</strong> at the left end of the web address box, at the top of the screen. Not there? Tap the <strong>Share</strong> button (a <strong>square with an arrow pointing up</strong>) at the top right instead.
+            <StepPicture id="ipad-bookmark-menu" alt="The button with three lines, circled, at the left end of the web address box." />
+          </li>
+          <li>
+            Tap <strong>Add Bookmark to…</strong> (or <strong>Add Bookmark</strong>).
+            <StepPicture id="ipad-bookmark-add" alt="The menu that opens, with Add Bookmark to… circled." />
+          </li>
+          <li>
+            Tap <strong>Save</strong>.
+            <StepPicture id="ipad-bookmark-save" alt="The Add Bookmark panel, with Save circled at the top right." />
+          </li>
+        </ol>
+      ) : ios ? (
         <ol style={list}>
           {/* The step that differs most between iPhones: the button that opens the menu. */}
           <li>
@@ -106,7 +122,7 @@ export function InstallCoach({ onHide }: { onHide: () => void }) {
           : <>Next time, open <strong>Chrome</strong>, tap the <strong>three dots (⋮)</strong>, then <strong>Bookmarks</strong>, then the Hub. You can also type <strong>{ORG.publicUrlDisplay}</strong> in the address box.</>}
         {ios && ' If you have not opened it for a week or so, Safari may ask you to sign in again.'}
       </p>
-      {ios && <StepPicture id="ios-bookmark-find" alt="Favorites, with the Hub's icon circled." />}
+      {ios && <StepPicture id={ipad ? 'ipad-bookmark-find' : 'ios-bookmark-find'} alt="Favorites, with the Hub's icon circled." />}
 
       <h3 style={head}>Optional: an icon on your Home Screen</h3>
       <p style={para}>
