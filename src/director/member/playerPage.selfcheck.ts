@@ -1049,6 +1049,16 @@ check(/const inHand: Tool = tool === 'erase' \|\| tool === 'sel' \|\| tool === '
     && /e\.status !== 'Cancelled' && e\.date >= today/.test(scores) && /await buildBook\(\{/.test(scores) && !/pdf-lib|getDocument|<canvas/.test(scores)
     && /\{__ORG_STANDALONE__ \? null : shelf\.length > 0 && <ScoreBooks /.test(library),
     'a score book is the scores of a coming concert in program order, built by the setlist\'s own buildBook, in the office\'s library only');
+  // My library's rows (Grant, 2026-12-19: chips that looked tappable did nothing). The title opens the piece as Open does,
+  // with the same busy state; each tag is its own chip that puts the tag in the search box, and the same tag again clears it.
+  check(/<button type="button" className="dir-member-row-title dir-library-title" disabled=\{opening === f\.id\} onClick=\{e => \{ void open\(f, e\.currentTarget\); \}\}>\{f\.title\}<\/button>/.test(library)
+    && /disabled=\{opening === f\.id\} aria-label=\{`Open \$\{f\.title\}`\} onClick=\{e => \{ void open\(f, e\.currentTarget\); \}\}/.test(library)
+    && /\{f\.tags\.map\(t => \(\s*<button key=\{t\} type="button" className="dir-library-tag" aria-pressed=\{query\.trim\(\) === t\}[^\n]*\n\s*onClick=\{\(\) => setQuery\(query\.trim\(\) === t \? '' : t\)\}>\{t\}<\/button>/.test(library)
+    && !/f\.tags\.join\(/.test(library),
+    'a library piece\'s title is a button that opens it as Open does, and each tag is a chip that filters the list by it (again: everything)');
+  check(/\.dir-library-tags \{[^}]*flex-wrap: wrap;/.test(css) && /\.dir-library-tag \{[^}]*min-height: (2[4-9]|[3-9]\d)px;[^}]*cursor: pointer;/.test(css)
+    && /\.dir-library-title \{[^}]*padding: 6px 0;[^}]*cursor: pointer;/.test(css),
+    'the tag chips wrap and are at least 24px tall, and the title\'s tap area is taller than its line');
 }
 // The conductor's own sign-in (#conductor-scores): a call their podium contract covers is marked, on the page and in the guard alike.
 {
