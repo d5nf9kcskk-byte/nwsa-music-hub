@@ -143,10 +143,13 @@ for (const f of readdirSync(join(repo, 'config/orgs')).filter(n => n.endsWith('.
   // functions/ redeploys the school's Cloud Functions (deploy-functions.yml).
   // The server step is bindGoogle: the school's index.ts, or personnelIndex.ts
   // for a personnel org that deploys its own functions (firebase.<org>.json,
-  // today AISO). The demo sites deploy no functions.
+  // today AISO). The demo sites deploy no functions. The standalone reader
+  // deploys its own entry (readerIndex.ts, functions/build-org.mjs), which has
+  // no bindGoogle.
   const name = f.replace(/\.json$/, '');
+  const entry = org.features?.standalone === true ? 'functions/src/readerIndex.ts' : 'functions/src/personnelIndex.ts';
   const hasServerStep = f === 'nwsa.json'
-    || (existsSync(join(repo, `firebase.${name}.json`)) && /export \{ bindGoogle \}/.test(read('functions/src/personnelIndex.ts')));
+    || (existsSync(join(repo, `firebase.${name}.json`)) && existsSync(join(repo, entry)) && /export \{ bindGoogle \}/.test(read(entry)));
   assert(org.features?.googleConfirm === hasServerStep, `config/orgs/${f}: features.googleConfirm is true only where the server step exists (NWSA, and a personnel org that deploys bindGoogle)`);
 }
 
