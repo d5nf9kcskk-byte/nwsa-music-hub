@@ -100,6 +100,12 @@ on:
       - 'firebase.emulators.reader.json'
       - 'scripts/reader-rules.emulator-check.mjs'
       - 'src/shared/readerLimits.ts'
+      - 'functions/src/readerLibrary.ts'
+      - 'functions/src/readerIndex.ts'
+      - 'functions/src/readerAuth.ts'
+      - 'scripts/reader-library.emulator-check.mjs'
+      - 'scripts/reader-signin.emulator-check.mjs'
+      - 'functions/build-org.mjs'
       - 'src/shared/memberView.ts'
       - 'functions/src/passwordSetup*.ts'
       - '.github/workflows/rules-checks.yml'
@@ -369,6 +375,29 @@ jobs:
           --config firebase.emulators.reader.json --only auth,firestore,storage
           --project demo-reader
           "node scripts/reader-rules.emulator-check.mjs"
+
+      # The standalone reader's library function (functions/src/readerLibrary.ts)
+      # with its own rules: a caller is a proven account, its library its own
+      # id; a PDF of at most 200 MB onto a ticket counted against 500 MB (20 GB
+      # for the owner the deploy names), read back as a stream; not a PDF, or
+      # larger than its ticket: refused and deleted.
+      - name: Prove the standalone reader's library function
+        run: >
+          npx --yes firebase-tools@15.28.1 emulators:exec
+          --config firebase.emulators.reader.json --only auth,firestore,storage
+          --project demo-reader-library
+          "node scripts/reader-library.emulator-check.mjs"
+
+      # The ways into the standalone reader, asked of its real blocking
+      # functions (functions/src/readerAuth.ts): a password sign-up for someone
+      # else's address is refused, so the owner's email link can never open an
+      # account somebody else made; a password set later opens nothing; Google
+      # and the email link work. Needs the functions folder's own packages.
+      - name: Prove only Google and an email link open the standalone reader
+        run: |
+          npm --prefix functions ci
+          node functions/build-org.mjs reader
+          npx --yes firebase-tools@15.28.1 emulators:exec --config firebase.emulators.reader.json --only auth,functions --project demo-reader-signin "node scripts/reader-signin.emulator-check.mjs"
 
       # The real trigger code (#messages): one mail per player, per-player
       # status, the daily cap, the office nudge.

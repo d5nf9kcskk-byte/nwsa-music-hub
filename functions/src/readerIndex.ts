@@ -28,8 +28,8 @@ import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import ORG from '../../config/orgs/nwsa.json' with { type: 'json' };
-import { audioBegin, audioCommit, audioRemove, remove, type LibraryBucket, type LibraryCaller } from './memberLibrary.ts';
-import { quotaFor, readerBegin, readerCommit, readerPicture } from './readerLibrary.ts';
+import { audioBegin, audioCommit, audioRemove, remove, type LibraryBucket } from './memberLibrary.ts';
+import { quotaFor, readerBegin, readerCaller, readerCommit, readerPicture } from './readerLibrary.ts';
 import { NO_PASSWORDS, signInAllowed } from './readerAuth.ts';
 
 initializeApp();
@@ -53,13 +53,6 @@ function cors(req: Req, res: Res): boolean {
   return true;
 }
 
-/** The account behind a Bearer token, with a proven address; null otherwise. */
-export async function readerCaller(idToken: string): Promise<(LibraryCaller & { email: string }) | null> {
-  const claims = await getAuth().verifyIdToken(idToken, true).catch(() => null);
-  if (!claims || claims.email_verified !== true || typeof claims.uid !== 'string' || !claims.uid) return null;
-  return { owner: claims.uid, uid: claims.uid, name: '', email: typeof claims.email === 'string' ? claims.email : '' };
-}
-
 /**
  * The library. POST { op, ... } with the person's Bearer token. Answers
  * { ok: true, ... } or { ok: false, message } in plain words. At most 20 at
@@ -73,7 +66,7 @@ export const memberLibrary = runWith({ maxInstances: 20, timeoutSeconds: 300, me
   const idToken = header.startsWith('Bearer ') ? header.slice(7) : '';
   if (!idToken) { refuse(401, SIGNED_OUT); return; }
   try {
-    const caller = await readerCaller(idToken);
+    const caller = await readerCaller(getAuth(), idToken);
     if (!caller) { refuse(401, SIGNED_OUT); return; }
     const db = getFirestore(), bucket = getStorage().bucket() as unknown as LibraryBucket;
     const body = (req.body ?? {}) as Record<string, unknown>;

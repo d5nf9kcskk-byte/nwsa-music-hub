@@ -75,13 +75,12 @@ holds words only the Hub's public pages have, or if any script says "Hub".
 | 2 | The reader's own size limit (200 MB a piece, in `src/shared/readerLimits.ts`), its own words wherever the library, setlists, recordings and tools would have said "the Hub", Turn together hidden, the shared-layer listener off, and no office score books or orchestra shelf |
 | 3 | The personal sign-in (`src/reader/ReaderSignIn.tsx`): Google, or a link sent by email, with no password. Only an account with a proven address gets a library, and the library's owner is the account itself. A device keeps a copy of its person's lists and marks so they open with no signal; when the account on it changes or signs out, everything kept for the last person is deleted. Sign out asks first |
 | 4 | The reader project's own access rules (`firestore.reader.rules`, `storage.reader.rules`, deployed only with `firebase.reader.json` to the project named as the reader's): a person reaches their own marks, settings, library and setlists, and only with a proven address; a PDF of at most 200 MB and a recording of at most 25 MB go in only onto the server's ticket, never over a file already there; nothing else is open. Proven in the emulator (`scripts/reader-rules.emulator-check.mjs`, 144 cases, in `rules-checks.yml`) and pinned as text (`src/reader/readerRules.selfcheck.ts`) |
+| 5 | The reader's own server functions (`functions/src/readerIndex.ts`, built by `node functions/build-org.mjs reader`, deployed only with `firebase.reader.json`): the library function `memberLibrary` (begin, upload, commit, delete, a recording, a picture; the room is counted in a transaction, 500 MB, or 20 GB for the one account named at deploy; a 200 MB file is read back as a stream), and two blocking functions that refuse every sign-in but Google and an email link. Proven on the emulators (`scripts/reader-library.emulator-check.mjs`, `scripts/reader-signin.emulator-check.mjs`, in `rules-checks.yml`) and pinned by `functions/src/readerLibrary.selfcheck.ts` |
 
 Still to come in Phase 1, in order:
 
-1. The library's server function for personal accounts, and the refusal of
-   every password sign-up and sign-in.
-2. The privacy page (a draft), account deletion and "Export everything".
-3. The workflow that publishes it.
+1. The privacy page (a draft), account deletion and "Export everything".
+2. The workflow that publishes it.
 
 **The "which shelf" decision (pull request 2).** The plan named a change that
 tells the code which database ("shelf") the music is on. In Phase 1 the reader
@@ -140,6 +139,14 @@ below; no cost at one person's size).
   emulator runs them, but the service's compile limits are only met on a real
   project (the `rules-compile` job checks the school's and AISO's files
   that way). The reader's file is far smaller than either.
+- **A library holds 500 pieces at most**, an orchestra's count
+  (`MAX_FILES` in `src/shared/library.ts`), also for the owner's 20 GB.
+  Raising it for the reader alone means a counting step of its own on the
+  server (`reserve` in `functions/src/memberLibrary.ts` is shared, and AISO's
+  function bundle must not change).
+- **Whose library has 20 GB** is named when the functions deploy
+  (`READER_OWNER_EMAIL`, from a repository secret, never in the repo). The
+  publish workflow (pull request 7) writes it.
 - **The Turns button's spoken name still says "together"** for a screen
   reader ("Turns: half-page, automatic, together"), though the Together tile
   is hidden. Fixing it is a second line inside `PartReader.tsx`, which other

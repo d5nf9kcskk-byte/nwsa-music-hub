@@ -26,6 +26,19 @@ type Ok<T> = { status: 200 } & T;
 const no = (status: Refusal['status'], message: string): Refusal => ({ status, message });
 const LATE = 'That upload ran out of time. Add the piece again.';
 
+/**
+ * The account behind a Bearer token: the token checked (and not revoked: a
+ * deleted account's is refused), with a proven address, as the reader's
+ * access rules ask. Its library is its own account id. null otherwise.
+ */
+export async function readerCaller(
+  auth: { verifyIdToken(token: string, checkRevoked?: boolean): Promise<{ uid?: unknown; email?: unknown; email_verified?: unknown }> }, idToken: string,
+): Promise<(LibraryCaller & { email: string }) | null> {
+  const claims = await auth.verifyIdToken(idToken, true).catch(() => null);
+  if (!claims || claims.email_verified !== true || typeof claims.uid !== 'string' || !claims.uid) return null;
+  return { owner: claims.uid, uid: claims.uid, name: '', email: typeof claims.email === 'string' ? claims.email : '' };
+}
+
 /** The room one account has: the owner's, named at deploy, or everyone else's. */
 export const quotaFor = (email: string, ownerEmail: string | undefined): number =>
   ownerEmail && email && email.trim().toLowerCase() === ownerEmail.trim().toLowerCase() ? READER_OWNER_QUOTA_BYTES : READER_QUOTA_BYTES;
