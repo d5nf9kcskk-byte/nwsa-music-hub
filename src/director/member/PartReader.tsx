@@ -1426,8 +1426,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const letGo = (g: Ink, now: number) => {
     clearLive();
     dropLift(g);
-    // A finger's erase another pointer joins at once (within TAP_MS) was the first finger of a two-finger tap, not an
-    // erase: what it took is put back, and nothing goes on the Undo list. Otherwise the erase keeps its Undo.
+    // A finger's erase another pointer joins at once (within TAP_MS) was the first finger of a two-finger tap, or a palm
+    // the Pencil came down beside: not an erase. What it took is put back, and nothing goes on the Undo list. Otherwise
+    // the erase keeps its Undo.
     if (g.erased.length && g.touch && now - g.t0 < TAP_MS) for (const w of unerase(g.on.ref, g.erased)) send(w, w.spill, w.patch);
     else if (g.erased.length) remember(unerase(g.on.ref, g.erased));
     gesture.current = null;
@@ -1659,8 +1660,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     }
     // One key a tool, while marking (#reader-trash): P, H, E, S, T, L (shapes), W, V (select). Not with a modifier, not while typing.
     if (draw && WRITES && marks && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && !(e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]'))) {
-      // A letter key by its letter; on a keyboard that types no Latin letters, by where it sits (`KeyP` and so on).
-      const t = KEY_TOOL[/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : ''];
+      // A letter key by its letter. A letter of another script (Cyrillic, Greek...) by where it sits (`KeyP` and so on);
+      // never punctuation or a Latin letter with a mark, which sit where letters do on Dvorak, Colemak or BÉPO.
+      const t = KEY_TOOL[/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^\p{L}$/u.test(e.key) && !/\p{Script=Latin}/u.test(e.key) && e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : ''];
       if (t) { e.preventDefault(); setSheet(null); setTray(false); pick(t); return; }
     }
     // Space on a focused button presses that button. Not on Close: focus

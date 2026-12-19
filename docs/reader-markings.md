@@ -257,8 +257,9 @@ like any other mark. `makeShape` and `shapePts` are pure and tested in
 - **One key a tool**, while marking: P pen, H highlighter, E eraser, S stamps,
   T text, L shapes, W white-out, V select (`KEY_TOOL`). Never with Cmd, Ctrl
   or Alt, never while typing in a box, never in concert mode (whose keys only
-  turn). A keyboard that types no Latin letters goes by the key's place
-  (`KeyP` and so on).
+  turn). A letter of another script (Cyrillic, Greek) goes by the key's
+  place (`KeyP` and so on); punctuation and Latin letters with marks never
+  pick a tool, so Dvorak, Colemak and BÉPO keep their keys.
 - **Two fingers tapped twice** while marking is Undo: in each tap both fingers
   land within `TAP_MS` of each other and lift soon after, still, no zoom, and
   no Pencil just before (`PALM_MS`, a palm); judged when the last finger
