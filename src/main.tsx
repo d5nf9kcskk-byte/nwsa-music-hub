@@ -96,7 +96,7 @@ const DirectorApp = __ORG_STANDALONE__ ? (null as never) : lazy(() => {
 const MembersGate = __ORG_PERSONNEL__ && !__ORG_STANDALONE__ ? lazy(() => import('./public/MembersGate')) : null;
 // Personnel org: a player's device opens their own page without downloading
 // the staff app first (PersonnelEntry.tsx). The school build has neither.
-const PersonnelEntry = __ORG_PERSONNEL__ && !__ORG_STANDALONE__ ? lazy(() => import('./director/PersonnelEntry')) : null;
+const PersonnelEntry = __ORG_STANDALONE__ ? null : __ORG_PERSONNEL__ ? lazy(() => import('./director/PersonnelEntry')) : null;
 // Personnel org: the staff/member shell's page colour follows the org look.
 if (__ORG_PERSONNEL__) void import('./shared/personnelLook.css');
 // The standalone reader: the reader alone, for one person with no orchestra.
