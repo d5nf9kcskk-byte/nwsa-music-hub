@@ -1747,6 +1747,15 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     && /\.dir-member-nav\[aria-busy="true"\] > \* \{ visibility: hidden; \}/.test(sheet)
     && !/from the first render,\s*\/\/ so the strip does not jump/.test(app),
     'the menu strip keeps its height with its entries hidden until memberHome answers or fails, and memberHome with nowhere to ask fails rather than waits');
+  // A chip lands on its section on its first tap (Grant, 2026-12-19, in Player
+  // view on an iPhone): the jump aims again while the page grows above the
+  // section, until a hand scrolls; and in Player view the page fills the box
+  // under the view's bar, so a jump scrolls the page and never that box.
+  check(/const watch = new ResizeObserver\(\(\) => \{ if \(pinned\.current\) go\(\); \}\);/.test(app)
+    && /watch\.observe\(main\);/.test(app)
+    && /const byHand = \(\) => \{ pinned\.current = false; aiming\.current\?\.\(\); \};/.test(app)
+    && /style=\{preview \? \{ display: 'flex', height: '100%' \} : \{ display: 'flex' \}\}/.test(app),
+    'a menu chip lands on its section on the first tap, and in Player view the jump never scrolls the box under the view\'s bar');
   const details = app.indexOf('{!preview && <p className="dir-member-more"><Link to={`/event/${next.id}`}>Details</Link> <ShareButton url={shareUrl(`/event/${next.id}`)} title={next.title || \'Call\'} /></p>}');
   check(/import \{ Link \} from 'react-router';/.test(app)
     && details > app.indexOf('<p className="dir-member-hero-title">')

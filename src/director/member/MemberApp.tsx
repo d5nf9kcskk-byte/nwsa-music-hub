@@ -1042,6 +1042,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     setHere(id);
   }
 
+  const aiming = useRef<(() => void) | null>(null); // stops the jump's re-aim (below)
   function jump(e: React.MouseEvent, id: string) {
     e.preventDefault(); // no #hash: Back stays Back on a Home Screen app
     const heading = document.getElementById(id);
@@ -1049,11 +1050,26 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     pinned.current = true;
     setHere(id);
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    (heading.closest('section') ?? heading).scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    const target = heading.closest('section') ?? heading;
+    const go = () => target.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+    go();
+    // The page can still grow above the section while it scrolls there (the
+    // phone steps' pictures load as they pass), which left a chip's first tap
+    // on an iPhone far short of its section (Dec 2026). Aim again each time the
+    // page's height changes, until the player scrolls by hand or 3 s pass.
+    aiming.current?.();
+    const main = target.closest('main');
+    if (main && typeof ResizeObserver !== 'undefined') {
+      const watch = new ResizeObserver(() => { if (pinned.current) go(); });
+      const stop = () => { watch.disconnect(); window.clearTimeout(timer); if (aiming.current === stop) aiming.current = null; };
+      const timer = window.setTimeout(stop, 3000);
+      watch.observe(main);
+      aiming.current = stop;
+    }
     heading.setAttribute('tabindex', '-1'); // keyboard and screen readers carry on from the section
     heading.focus({ preventScroll: true });
   }
-  const byHand = () => { pinned.current = false; };
+  const byHand = () => { pinned.current = false; aiming.current?.(); };
 
   // On a phone the menu is a strip wider than the screen: keep the lit entry in it.
   const navRef = useRef<HTMLElement>(null);
@@ -1074,7 +1090,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     // .dir-content shrink to scroll; as a block the page would not scroll on a laptop (Dec 2026).
     // Follows the phone's light/dark like the staff shell; without it <html>
     // went dark and the header took the dark gold over a light page.
-    <div ref={shell} className="dir-app dir-member" data-dir-theme={systemDark ? 'dark' : undefined} style={{ display: 'flex' }}>
+    // In the staff Player view the page fills the box under the view's bar, not the
+    // whole screen (.dir-app's 100dvh): taller, the box scrolled with every menu jump
+    // and slid the player's header and Back under that bar (Dec 2026).
+    <div ref={shell} className="dir-app dir-member" data-dir-theme={systemDark ? 'dark' : undefined} style={preview ? { display: 'flex', height: '100%' } : { display: 'flex' }}>
       {/* inert while a part is open: Tab and a screen reader stay in the reader. */}
       <header className="dir-header" inert={!!reading}>
         <div className="dir-header-brand">
