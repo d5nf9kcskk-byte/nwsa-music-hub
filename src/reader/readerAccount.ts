@@ -2,14 +2,39 @@
  * The standalone reader's personal account, its pure half
  * (docs/fair-copy/reader-standalone.md): who may have a library, what a
  * device keeps for whom, and the words a person reads. The screens are
- * ReaderSignIn.tsx and ReaderApp.tsx. Imports nothing, runs nothing at
- * import. Pinned by readerAccount.selfcheck.ts.
+ * ReaderSignIn.tsx and ReaderApp.tsx. Imports only the cache's key names
+ * (firestoreCache.ts, which imports nothing); runs nothing at import.
+ * Pinned by readerAccount.selfcheck.ts.
  */
+import { CLEAR_PENDING_KEY, STAFF_DEVICE_KEY } from '../director/firestoreCache.ts';
 
 /** localStorage: the address a sign-in link went to, so the link signs in on this device with no typing. */
 export const LINK_EMAIL_KEY = 'reader.linkEmail';
 /** localStorage: whose music this device keeps (an account id). */
 export const DEVICE_OWNER_KEY = 'reader.owner';
+/** localStorage: the kept PDFs of a person who left are not confirmed deleted yet; try again. */
+export const PARTS_CLEAR_KEY = 'reader.partsClear';
+
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/**
+ * Keep a copy of the lists and marks from the next opening (the staff
+ * device mark, firestoreCache.ts), but never while the last person's copy is
+ * still waiting to be deleted. The Hub's own markStaffDevice() lifts that
+ * wait, which suits staff who share one cache; here it would hand the last
+ * person's saved lists to the next. Only a delete the browser confirms at
+ * the next opening lifts it, and the next sign-in event marks the device.
+ * True when the device keeps a copy now.
+ */
+export function keepCopy(local: Store | null): boolean {
+  try {
+    if (!local || local.getItem(CLEAR_PENDING_KEY) === '1') return false;
+    local.setItem(STAFF_DEVICE_KEY, '1');
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * A person has a library once the account's address is proven. Google says
@@ -34,6 +59,9 @@ export const looksLikeEmail = (s: string): boolean => {
 export function deviceStep(kept: string | null, now: string | null): { clear: boolean; keep: boolean } {
   return { clear: !!kept && kept !== now, keep: !!now };
 }
+
+/** Said to an account whose address is not proven: it can keep nothing here, and the rules would refuse it every read. */
+export const NOT_PROVEN = 'This account\'s email address is not confirmed, so it cannot keep music here. Sign out, then sign in with Google or with a link sent to your email.';
 
 /** The words for a sign-in that did not work, by Firebase's code. null: the person closed it, say nothing. */
 export function signInWords(code: string): string | null {

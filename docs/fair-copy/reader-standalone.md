@@ -102,12 +102,40 @@ a link" sends a one-time link to the address; opening it on the same device
 signs in with no typing. On an iPhone a link in Mail opens in Safari rather
 than in the Home Screen app, so the sign-in screen also takes the link pasted
 in. An account whose address is not proven (Google proves it; the link proves
-it by arriving) gets no library, and the access rules (pull request 4) refuse
-it every read. The preview has no accounts: add `?signedout` to the preview's
-address to see the sign-in screen, whose buttons say so.
+it by arriving) gets no library and is told so, and the access rules (pull
+request 4) refuse it every read. The preview has no accounts: add
+`?signedout` to the preview's address to see the sign-in screen, whose
+buttons say so.
+
+What a device keeps follows the account on it. A signed-in device keeps a
+copy of that person's lists and marks, so they open with no signal, and the
+PDFs they opened. When the account on the device changes or signs out, the
+copy is marked for deletion at the next opening, the PDFs are deleted (and
+tried again at every sign-in until the browser confirms it), and the page
+opens again, so nothing of the last person is open in it. The next person's
+device keeps a copy only once the last person's is confirmed gone. (The
+first draft let a new sign-in lift the deletion, as the Hub does for staff
+who share one cache; the review caught it.)
+
+**Passwords are switched off on purpose.** Firebase's email link sign-in
+needs its Email/Password setting on, and that setting also lets anyone make a
+password account for any address. Someone could make one for your address
+before you ever sign in; when you then sign in by link, Firebase joins you to
+that same account (checked in the emulator's own code: the password stays),
+and their password would open your library. The access rules cannot tell the
+two sign-ins apart. So the reader's server refuses every password sign-up and
+sign-in before it happens (pull request 5, Firebase's "blocking functions"),
+which needs Identity Platform switched on in the reader's project (a step
+below; no cost at one person's size).
 
 ## Known gaps, on purpose
 
+- **Sign-in has not run against a real project.** It is proven by its
+  checks and the preview only. Two things need a real iPhone: Google's
+  sign-in from the Home Screen app (it goes to Google's page and back, which
+  works only while the sign-in helper is served from the reader's own
+  address, so the reader is published on Firebase Hosting, pull request 7),
+  and a sign-in link opened from Mail.
 - **The Turns button's spoken name still says "together"** for a screen
   reader ("Turns: half-page, automatic, together"), though the Together tile
   is hidden. Fixing it is a second line inside `PartReader.tsx`, which other
@@ -147,8 +175,10 @@ proven in the preview and against the test copy of Firebase.
 2. Create the reader's own Firebase project, put a payment card on it, and
    set a budget alert. File storage needs Google's pay-as-you-go plan.
 3. In that project, switch on the two ways to sign in (Authentication,
-   Sign-in method: Google, and Email/Password with "Email link" ticked), and
-   add the reader's web address to the authorized domains.
+   Sign-in method: Google, and Email/Password with "Email link" ticked),
+   keep "One account per email address" (the default), switch on Identity
+   Platform when Firebase offers it (Authentication, Settings), and add the
+   reader's web address to the authorized domains.
 4. Approve the words of the reader's privacy page (a draft comes with a later
    pull request, marked as a draft).
 

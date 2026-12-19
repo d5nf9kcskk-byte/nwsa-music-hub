@@ -30,12 +30,12 @@ import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { ORG } from '../org';
 import { db, isFirebaseConfigured } from '../director/firebase';
 import { auth } from '../director/firebaseAuth';
-import { forgetStaffDevice, markClearPending, markStaffDevice, signOutSteps } from '../director/firestoreCache';
-import { clearParts } from '../director/member/partStore';
+import { forgetStaffDevice, markClearPending, signOutSteps } from '../director/firestoreCache';
+import { PARTS_DB, clearParts } from '../director/member/partStore';
 import { FIXTURES_ON } from '../director/hooks/fixtures';
 import { useSystemDark } from '../public/theme';
 import { SkipToMain } from '../shared/SkipToMain';
-import { DEVICE_OWNER_KEY, deviceStep, mayHaveLibrary, signOutWords } from './readerAccount';
+import { DEVICE_OWNER_KEY, LINK_EMAIL_KEY, NOT_PROVEN, PARTS_CLEAR_KEY, deviceStep, keepCopy, mayHaveLibrary, signOutWords } from './readerAccount';
 
 /** The library's code loads once somebody is there to show it to. */
 const Library = lazy(() => import('../director/member/Library'));
@@ -45,35 +45,64 @@ const ReaderSignIn = lazy(() => import('./ReaderSignIn'));
 const FIXTURE_PERSON = { uid: 'fixture-reader', email: 'you@fair-copy.example' };
 const PREVIEW = !isFirebaseConfigured && FIXTURES_ON;
 
-const keptOwner = (): string | null => { try { return localStorage.getItem(DEVICE_OWNER_KEY); } catch { return null; } };
-const setKeptOwner = (uid: string | null) => {
-  try { if (uid) localStorage.setItem(DEVICE_OWNER_KEY, uid); else localStorage.removeItem(DEVICE_OWNER_KEY); } catch { /* private mode */ }
+const local = () => { try { return localStorage; } catch { return null; } };
+const read = (key: string): string | null => { try { return local()?.getItem(key) ?? null; } catch { return null; } };
+const write = (key: string, value: string | null) => {
+  try { if (value) local()?.setItem(key, value); else local()?.removeItem(key); } catch { /* private mode */ }
 };
 
+/** Are the kept PDFs really gone? clearParts() also resolves when the browser refused or took too long. */
+async function partsGone(): Promise<boolean> {
+  try {
+    const all = await indexedDB.databases?.();
+    return !all || !all.some(d => d.name === PARTS_DB);
+  } catch {
+    return true;
+  }
+}
+
+/** Sign out is under way: it reloads the page itself, once it has finished. */
+let leaving = false;
+
 /**
- * The account on this device, and what the device keeps for it. A device
- * keeps a copy of its person's lists and marks (the staff device mark,
- * firestoreCache.ts) and the PDFs they opened (partStore.ts); when the
- * account goes or changes, everything kept for the last one is deleted.
- * `undefined` while Firebase has not said yet.
+ * What this device keeps follows the account on it. The device keeps its
+ * person's lists and marks (the staff device mark, firestoreCache.ts) and
+ * the PDFs they opened (partStore.ts). When the account goes or changes:
+ * the saved lists are marked for deletion at the next opening (which runs
+ * on a device that is no longer marked), the PDFs are deleted now and again
+ * at every sign-in event until the browser confirms it, and the page opens
+ * again, so no tab goes on running on the last person's copy. Events are
+ * handled one at a time, in order.
  */
+async function settle(u: User | null): Promise<boolean> {
+  const now = mayHaveLibrary(u) ? u!.uid : null;
+  const step = deviceStep(read(DEVICE_OWNER_KEY), now);
+  if (step.clear) {
+    forgetStaffDevice();
+    markClearPending();
+    write(PARTS_CLEAR_KEY, '1');
+  }
+  if (read(PARTS_CLEAR_KEY)) {
+    await clearParts();
+    if (await partsGone()) write(PARTS_CLEAR_KEY, null);
+  }
+  // A link asked for by whoever was here before is no use to whoever is here now.
+  if (now || step.clear) write(LINK_EMAIL_KEY, null);
+  write(DEVICE_OWNER_KEY, now);
+  // Never a loop: the page opens again only once the device says the new owner.
+  if (step.clear && !leaving && read(DEVICE_OWNER_KEY) === now) { window.location.reload(); return false; }
+  if (step.keep) keepCopy(local());
+  return true;
+}
+
+/** The account on this device. `undefined` while Firebase has not said yet. */
 function useAccount(): User | null | undefined {
   const [user, setUser] = useState<User | null | undefined>(auth ? undefined : null);
   useEffect(() => {
     if (!auth) return;
+    let queue = Promise.resolve();
     return onAuthStateChanged(auth, u => {
-      const now = mayHaveLibrary(u) ? u!.uid : null;
-      const step = deviceStep(keptOwner(), now);
-      if (step.clear) {
-        // Someone else's music, or nobody's now: the PDFs go at once, and the
-        // saved lists at the next opening (rule 5, firestoreCache.ts).
-        void clearParts();
-        forgetStaffDevice();
-        markClearPending();
-      }
-      if (step.keep) markStaffDevice();
-      setKeptOwner(now);
-      setUser(u);
+      queue = queue.then(() => settle(u)).then(show => { if (show) setUser(u); }, () => setUser(u));
     });
   }, []);
   return user;
@@ -81,8 +110,8 @@ function useAccount(): User | null | undefined {
 
 async function leave() {
   if (!window.confirm('Sign out? The music kept on this device is removed. It stays in your account.')) return;
+  leaving = true;
   let problem: string | null = null;
-  let out = false;
   try {
     const fs = db, a = auth;
     if (!a) return;
@@ -90,11 +119,8 @@ async function leave() {
       signOut: () => signOut(a),
       fs: fs ? { markPending: markClearPending, terminate: () => terminate(fs), clear: () => clearIndexedDbPersistence(fs) } : undefined,
     });
-    out = !problems.includes('signOut');
     problem = signOutWords(problems);
-    if (out) await clearParts();
   } finally {
-    if (out) { forgetStaffDevice(); setKeptOwner(null); }
     if (problem) window.alert(problem);
     window.location.reload();
   }
@@ -121,7 +147,7 @@ export default function ReaderApp() {
             <div className="dir-header-sub">{me?.email || 'Your own music'}</div>
           </div>
         </div>
-        {me && !PREVIEW && (
+        {account && !PREVIEW && (
           <button type="button" className="dir-header-icon-btn dir-member-signout" onClick={() => { void leave(); }} aria-label="Sign out">
             <LogOut size={18} aria-hidden /> <span>Sign out</span>
           </button>
@@ -133,10 +159,15 @@ export default function ReaderApp() {
             {me ? (
               <section aria-labelledby="r-library">
                 <h2 id="r-library"><LibraryIcon size={16} aria-hidden /> My music</h2>
-                <Suspense fallback={null}><Library owner={me.uid} uid={me.uid} /></Suspense>
+                <Suspense fallback={null}><Library key={me.uid} owner={me.uid} uid={me.uid} /></Suspense>
               </section>
             ) : asking ? (
               <p role="status" className="reader-note">Opening…</p>
+            ) : account ? (
+              <section aria-labelledby="r-unproven">
+                <h2 id="r-unproven">Not confirmed</h2>
+                <p className="reader-note">{NOT_PROVEN}</p>
+              </section>
             ) : isFirebaseConfigured || signedOutPreview ? (
               <Suspense fallback={null}><ReaderSignIn auth={auth} /></Suspense>
             ) : (

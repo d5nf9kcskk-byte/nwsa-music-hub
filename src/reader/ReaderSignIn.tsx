@@ -22,6 +22,10 @@ const stored = (): string => { try { return localStorage.getItem(LINK_EMAIL_KEY)
 const store = (email: string | null) => {
   try { if (email) localStorage.setItem(LINK_EMAIL_KEY, email); else localStorage.removeItem(LINK_EMAIL_KEY); } catch { /* private mode */ }
 };
+/** Opened from the Home Screen, not in a browser tab. */
+const homeScreenApp = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+/** The link on this page has been tried (React runs an effect twice while developing; a link works once). */
+let autoTried = false;
 /** The page's own address, with the link's codes taken off once they are used. */
 const tidyAddress = () => { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* nothing to tidy */ } };
 
@@ -42,10 +46,18 @@ export default function ReaderSignIn({ auth }: { auth: Auth | null }) {
   const fail = (e: unknown) => { const words = signInWords(codeOf(e)); if (words) setError(words); };
   const noAccounts = () => setError('This preview has no accounts. Sign-in works on the real site.');
 
-  /** Sign in with a link. A used link leaves no address on the device, and its codes leave the address bar. */
-  const complete = (link: string, address: string) => auth
+  /**
+   * Sign in with a link. A used link leaves no address on the device, and its
+   * codes leave the address bar. A link opened with no typing that does not
+   * match the address this device kept (someone else asked for a link here
+   * before) asks for the address instead, with the link still in hand.
+   */
+  const complete = (link: string, address: string, typed = true) => auth
     ? signInWithEmailLink(auth, address.trim(), link)
-      .then(() => { store(null); tidyAddress(); }, e => { fail(e); setConfirming(false); tidyAddress(); })
+      .then(() => { store(null); tidyAddress(); }, e => {
+        if (!typed && codeOf(e) === 'auth/invalid-email') { store(null); setEmail(''); setConfirming(true); return; }
+        fail(e); setConfirming(false); tidyAddress();
+      })
       .finally(() => setBusy(false))
     : Promise.resolve();
   function finish(link: string, address: string) {
@@ -55,9 +67,11 @@ export default function ReaderSignIn({ auth }: { auth: Auth | null }) {
     void complete(link, address);
   }
 
-  // Once, when the page opens with a link this device asked for.
+  // Once, when the page opens with a link this device asked for (once a page: a link works once).
   useEffect(() => {
-    if (auto) void complete(window.location.href, stored());
+    if (!auto || autoTried) return;
+    autoTried = true;
+    void complete(window.location.href, stored(), false);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A Google sign-in that went by redirect (a Home Screen app that blocks the
@@ -71,11 +85,11 @@ export default function ReaderSignIn({ auth }: { auth: Auth | null }) {
     setBusy(true);
     setError('');
     try {
-      await signInWithPopup(auth, new GoogleAuthProvider());
+      // A Home Screen app goes to Google's page and back: a window opened from one can be lost or never answer.
+      // That works only while the sign-in helper is served from the reader's own address (Firebase Hosting, docs).
+      if (homeScreenApp()) await signInWithRedirect(auth, new GoogleAuthProvider());
+      else await signInWithPopup(auth, new GoogleAuthProvider());
     } catch (e) {
-      if (codeOf(e) === 'auth/popup-blocked' && window.matchMedia('(display-mode: standalone)').matches) {
-        try { await signInWithRedirect(auth, new GoogleAuthProvider()); return; } catch { /* said below */ }
-      }
       fail(e);
     } finally {
       setBusy(false);
