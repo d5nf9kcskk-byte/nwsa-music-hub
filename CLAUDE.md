@@ -1647,7 +1647,7 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   Fixtures: the Flute 2 sample is drawn by `hooks/fixturePartPdf.ts` (pdf-lib,
   deterministic, its sha256 is on the fixture card).
   **Zoom, sideways, and the store** (#315, Dec 2026). The reader zooms
-  (pinch, double-tap the middle, Zoom out / Zoom in; up to 3x, `MAX_ZOOM`)
+  (pinch, double-tap the middle, Out / In under View; up to 3x, `MAX_ZOOM`)
   and draws the page again at the zoomed size, cleaning each page up once
   drawn. While zoomed, side taps and swipes do not turn; keys read down the
   page, then turn. A phone sideways (area wider than tall and under 400px
@@ -1676,9 +1676,11 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   `docs/reader-markings.md`). The reader takes `marks` (`ReaderMarks`: owner
   id + which part each reader page is); without it the reader is view-only,
   as before. Nothing to save, and NO TIMER anywhere in it: the tool strip
-  (one row in the FOOTER: pen, highlighter, eraser, redo, three colours,
+  (one row in the FOOTER: pen, highlighter, eraser, stamps, text,
+  white-out, and Color, whose panel holds the colours and line sizes;
   page arrows the Pencil can tap) stays until Done; the tool in hand and
-  Undo are always in the header. An Apple Pencil always writes and opens
+  Undo are always in the header, and Redo beside Undo while marking. An
+  Apple Pencil always writes and opens
   nothing. **Pen or finger is `pointerRole()` in `member/markings.ts`**
   (#pen-finger, Grant 2026-12-18; a player's finger did nothing on Mark
   because a stored Pencil flag said this device used one): with Mark on,
@@ -1723,8 +1725,8 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   A concert book maps each page back to (part, page) with `bookSpans` /
   `pageRef`; a TACET page takes no marks. A replaced part (card sha256 is
   not the marks' sha256) keeps its marks by page number and says "made on
-  an older copy", with Keep and Clear this page. The half-page turn (the ½
-  button, `hub.partReader.half`) shows the top of the next page over the
+  an older copy", with Keep and Clear this page. The half-page turn (Half
+  page under Turns, `hub.partReader.half`) shows the top of the next page over the
   bottom of this one. Marks are KEPT after a concert; the cleanup run
   deletes a player's only once their roster row is gone AND their newest
   mark is over 400 days old (`aiso-after-concert.mjs`, `KEEP_MARKS_DAYS`,
@@ -1803,13 +1805,16 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   pins: `src/shared/library.selfcheck.ts`. The privacy page and
   `aiso-after-concert.mjs` (400 days, as marks) say and do the same.
   **The reader's Tools** (#reader-longtail, Dec 2026; spec
-  `docs/reader-longtail.md`, personnel orgs only): the reader's Menu opens a
-  metronome, a tuner, automatic page turns and the erased marks of the page
-  in view. (The Menu, #reader-menu, 14 Dec 2026, `docs/reader-markings.md`:
-  while reading, the foot has ONE button that says Menu, a list in words
-  with a line on what each thing does; no top button is a bare icon, on a
-  phone either; each marking tool has its word. Do not add an icon-only
-  control to the reader or hide `.dir-part-reader-word`.) All of it is ONE lazy chunk
+  `docs/reader-longtail.md`, personnel orgs only): the reader's groups open a
+  metronome and a tuner (Practice), automatic page turns (Turns) and the
+  erased marks of the page in view (File). (The groups, #reader-groups,
+  18 Dec 2026, replacing the one Menu of #reader-menu; `docs/reader-markings.md`:
+  while reading, the foot is View, Turns, the page number, Bookmarks and
+  Practice, and File is at the top; each is an icon and ONE word, opens its
+  own panel of icon tiles with a word or two each, and says what it does
+  in its tooltip. The metronome and half-page turns are in different
+  groups. Every control is still an icon WITH a word: do not add an
+  icon-only control to the reader or hide `.dir-part-reader-word`.) All of it is ONE lazy chunk
   (`ReaderTools.tsx`, with `practice.ts` its pure code and self-check):
   do not import it statically, or the school's bundle changes. Nothing in
   it shows in concert mode, and entering concert mode stops the metronome,
