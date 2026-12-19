@@ -2776,7 +2776,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         // A keyboard has no tap on the middle of the page: Tab brings back bars that are hidden (#reader-bars).
         if (e.key === 'Tab' && barsOff && !concert && !draw) { setBarsOff(false); return; }
         // While marking, with nothing open over the page, Escape ends marking (the way out Close does not give while the writing bar is up).
-        if (e.key === 'Escape' && draw && !concert && !(changes || toolBox || sheet || tray || selNow)) { e.stopPropagation(); toggleDraw(); return; }
+        if (e.key === 'Escape' && draw && !concert && !(changes || toolBox || sheet || tray || selNow)) { e.stopPropagation(); toggleDraw(); panel.current?.focus({ preventScroll: true }); return; }
         // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
         if (e.key !== 'Escape' || concert || !(changes || toolBox || sheet || tray || selNow)) return;
         e.stopPropagation();

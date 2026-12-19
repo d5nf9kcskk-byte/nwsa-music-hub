@@ -1692,11 +1692,11 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     // the page and status are read out even with the bars hidden; the page number's name starts with what it shows; the score can be put away while marking.
     check(/stripWas\.current && sheet !== 'pages' && \(!document\.activeElement \|\| document\.activeElement === document\.body\)\) toolsBtn\.current\?\.focus\(/.test(reader),
       'the focus goes back to the page number when the strip of pages closes by a turn');
-    check(/if \(e\.key === 'Escape' && draw && !concert && !\(changes \|\| toolBox \|\| sheet \|\| tray \|\| selNow\)\) \{ e\.stopPropagation\(\); toggleDraw\(\); return; \}/.test(reader),
+    check(/if \(e\.key === 'Escape' && draw && !concert && !\(changes \|\| toolBox \|\| sheet \|\| tray \|\| selNow\)\) \{ e\.stopPropagation\(\); toggleDraw\(\); panel\.current\?\.focus\(\{ preventScroll: true \}\); return; \}/.test(reader),
       'Escape while marking, with nothing open, ends marking rather than closing the part');
     const footAt = reader.indexOf('<div ref={footRef} className="dir-part-reader-foot">');
     check(footAt > 0 && /className="dir-sr" style=\{SR\} role="status">\{said\}/.test(reader.slice(0, footAt)) && /className="dir-sr" style=\{SR\} aria-live="polite">/.test(reader.slice(0, footAt))
-      && !/dir-sr/.test(reader.slice(footAt, footAt + 600)),
+      && reader.indexOf('\n    </div>\n  );', footAt) > footAt && !/dir-sr/.test(reader.slice(footAt, reader.indexOf('\n    </div>\n  );', footAt))),
       'what the reader says and the page it is on are read out from outside the foot, so hiding the bars does not silence them');
     check(/aria-label=\{`\$\{page\}\$\{lastOn > page \? `–\$\{lastOn\}` : ''\}\$\{halfOn \? '½' : ''\} \/ \$\{pages\}\. Pages: open the strip of pages`\}/.test(reader),
       'the page number is named by what it shows ("3 / 12") first');
