@@ -6,10 +6,11 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
-  GLYPHS, GLYPH_NAME, HILITE, INK, MAX_DOC_BYTES, SIZES, swatchOf, widthOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
+  SHAPES, isShape, shapePts, makeShape, cutLine, cutsPart, sameLine, lineEnd, snapDrawn, markBox, boxOf, inPoly, lassoed, moved, pasted, STAMP_CATS, STAMP_EM, stampOf, stampBox, stampName, stampsIn, HILITE, INK, MAX_DOC_BYTES, PALETTE, ALPHA, MIN_ALPHA, WIDTH_RANGE, clampWidth, isColor, keptAlpha, alphaOf, paintOf, swatchOf, MAX_DOC_STROKES, MAX_STROKE_POINTS, MAX_TEXT, PAPER, TOMBSTONE_KEEP_MS, WIDTH, applyPatch, bookSpans, decodePts, docBytes, drawStroke, encodePts,
   erasedStrokes, hitsStroke, isStroke, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, overlayPlace, newStrokeId, pageDocId, pageRef, pagesPath, pageWrite,
   partWords, placeStroke, regionAt, spreadPages, staffOwnerId, turnLands, strokeBytes, thin, wholePart, pointerRole, handTurns, PALM_MS, TAP_MS, type Stroke, type StrokePatch,
 } from './markings.ts';
+import { STAMPS } from './stamps.ts';
 
 let failures = 0;
 const check = (c: unknown, m: string) => { if (!c) { failures++; console.error(`  ✗ ${m}`); } };
@@ -160,32 +161,62 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
     get: (o, k: string) => (k in o ? o[k] : (...a: unknown[]) => { calls.push(`${k}(${a.length})`); }),
     set: (o, k: string, v) => { o[k] = v; return true; },
   }) as unknown as Parameters<typeof drawStroke>[0];
-  drawStroke(ctx, 'pen', 'r', 2, [0, 0, 5, 5, 10, 0, 15, 5]);
+  drawStroke(ctx, { tool: 'pen', color: 'r', w: 2 }, [0, 0, 5, 5, 10, 0, 15, 5]);
   check(calls.join() === 'beginPath(0),moveTo(2),quadraticCurveTo(4),quadraticCurveTo(4),lineTo(2),stroke(0)' && ctx.globalAlpha === 1 && ctx.lineWidth === 2, 'a pen stroke is one smooth path at full strength');
   // A line that turns back on itself: each turn is a corner (two lines), never a hairpin curve.
   // Safari's canvas leaves a hole in a wide stroke there, which showed as gaps in a highlighter line.
   calls.length = 0;
-  drawStroke(ctx, 'hi', 'k', 11, [0, 0, 10, 0, 4, 1, 14, 1, 20, 6]);
+  drawStroke(ctx, { tool: 'hi', color: 'k', w: 11 }, [0, 0, 10, 0, 4, 1, 14, 1, 20, 6]);
   check(calls.join() === 'beginPath(0),moveTo(2),lineTo(2),lineTo(2),lineTo(2),lineTo(2),quadraticCurveTo(4),lineTo(2),stroke(0)', 'where a stroke turns back it draws a corner, not a hairpin curve; a gentle bend stays a curve');
   calls.length = 0;
-  drawStroke(ctx, 'hi', 'k', 11, [3, 3]);
+  drawStroke(ctx, { tool: 'hi', color: 'k', w: 11 }, [3, 3]);
   check(calls.join() === 'beginPath(0),arc(5),fill(0)' && ctx.globalAlpha < 1, 'a tap is a dot, and the highlighter is see-through');
 }
 
-// ── Stamps (#reader-stamps): eleven, each one entry in the page's strokes, merged as a stroke is ──
+// ── Stamps (#reader-stamps, #reader-stamp-tray): each one entry in the page's strokes, merged as a stroke is ──
 {
-  check(same([...GLYPHS], ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up', 'br', '0', '1', '2', '3', '4']) && GLYPHS.every(g => GLYPH_NAME[g]),
-    'the stamps, in the order they were added (ids are stored): six dynamics, three articulations, two bowings, a breath mark, five fingerings, each with a name');
+  const ids = STAMPS.map(d => d.id);
+  check(['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up', 'br', '0', '1', '2', '3', '4'].every(g => !!stampOf(g)),
+    'every stamp ever stored is still a stamp (ids are stored: never renamed or removed)');
+  check(new Set(ids).size === ids.length && STAMPS.length >= 150 && STAMPS.every(d => d.name && STAMP_CATS.some(c => c.id === d.cat)),
+    'over 150 stamps, each with its own id, a name, and a page of the tray');
+  check(['fret6', 'fret4', 'fdot', 'fmute', 'fopen', 'g1', 'g6', 'strumd', 'strumu', 'tab', 'pm', 'capo'].every(id => stampOf(id)?.cat === 'gtr' && !!(stampOf(id)?.d || stampOf(id)?.t))
+    && STAMP_CATS.some(c => c.id === 'gtr' && c.word === 'Guitar')
+    && ((box: Stroke, b: { w: number; h: number }) => !hitsStroke(box, 100, 100, 0) && !hitsStroke(box, 100 + b.w / 5, 100 - b.h / 5, 1)
+      && !hitsStroke(box, 100 - b.w / 2 + 1, 100, 0) && !hitsStroke(box, 100 - b.w / 2 - 1, 100, 10) && hitsStroke(box, 100 - b.w / 2 - 8, 100, 10) && hitsStroke(box, 100, 100 + b.h / 2, 1) && hitsStroke(box, 100, 100 - b.h / 2, 0) && hitsStroke(box, 100 - b.w / 2 - 10, 100, 12) && hitsStroke(makeStamp('fdot', 'k', 100, 100, 1)!, 100, 100, 0))(makeStamp('fret6', 'k', 100, 100, 1, 40)!, stampBox('fret6', 40)!)
+    && !hitsStroke(makeStamp('fret6', 'k', 100, 100, 1, 18)!, 103, 103, 14),
+    'guitar signs (#reader-guitar): chord boxes, a finger dot, string numbers, strums, a tab clef and the usual words, in their own Guitar group; a chord box is found on its frame only, so dots go inside it');
+  check(STAMP_CATS.every(c => stampsIn(c.id).length >= 5) && STAMP_CATS.length === new Set(STAMP_CATS.map(c => c.id)).size,
+    'every page of the tray has stamps on it');
+  check(STAMPS.every(d => (d.t !== undefined) !== (d.d !== undefined) && (d.t !== undefined ? d.t.length > 0 && d.t.length <= 12 : (d.w ?? 0) > 0 && (d.h ?? 0) > 0 && /^(?:[MLQCZ](?:-?\d+(?:,-?\d+)?(?: -?\d+,-?\d+)*)?)+$/.test(d.d ?? ''))),
+    'a stamp is words or a path (moveTo, lineTo, the two curves, close), never both');
+  check(STAMPS.filter(d => d.d).every(d => [...(d.d ?? '').matchAll(/-?\d+/g)].every(([n]) => Math.abs(Number(n)) <= 1200)),
+    'a path stays inside its em, centred');
+  check(['dyn', 'art', 'str', 'fing', 'br', 'acc', 'clef', 'orn', 'tempo', 'nav', 'cue'].every(c => stampsIn(c).length) && ['ferm', 'down', 'up', 'harm', 'pizz', 'arco', 'gclef', 'segno', 'coda', 'glasses', 'rit', 'atempo', 'tr', 'sharp', 'flat', 'nat', 'caes', 'sfz', 'fp'].every(g => !!stampOf(g)),
+    'the stamps an orchestral player reaches for: dynamics, bowings, string words, clefs, navigation, glasses, tempo, ornaments, accidentals');
+  check(stampName('mf') === 'Mezzo forte' && stampName('nope') === 'Stamp' && !stampOf(undefined) && !stampOf(3), 'a stamp\'s name, and an unknown one is just a stamp');
   const mf = makeStamp('mf', 'k', 100, 200, 1);
   check(isStroke(mf) && mf.tool === 'st' && mf.g === 'mf' && mf.w === WIDTH.st && same(decodePts(mf.pts), [100, 200]) && strokeBytes('s1', mf) < 120,
     'a stamp is one small entry: which one, one fixed size, its centre in PDF points');
-  for (const bad of [{ ...mf, g: 'sfz' }, { ...mf, g: undefined }, { ...mf, pts: encodePts([1, 1, 2, 2]) }]) {
+  for (const bad of [{ ...mf, g: 'sfzzz' }, { ...mf, g: undefined }, { ...mf, g: 'constructor' }, { ...mf, pts: encodePts([1, 1, 2, 2]) }]) {
     check(!isStroke(bad), `not a stamp (skipped, never drawn wrong): ${JSON.stringify(bad)}`);
   }
-  check(hitsStroke(mf, 105, 203, 0) && hitsStroke(mf, 100 + WIDTH.st, 200, WIDTH.st) && !hitsStroke(mf, 100 + WIDTH.st, 200, 0) && !hitsStroke(mf, 100, 200 + WIDTH.st, 0),
+  const mfBox = stampBox('mf', WIDTH.st);
+  check(!!mfBox && hitsStroke(mf, 105, 203, 0) && hitsStroke(mf, 100 + mfBox.w / 2 + 2, 200, 3) && !hitsStroke(mf, 100 + mfBox.w / 2 + 2, 200, 0) && !hitsStroke(mf, 100, 200 + mfBox.h / 2 + 2, 0),
     'a touch on a stamp finds it (to move or erase it), and one beside it does not');
   const dot = makeStamp('stac', 'k', 100, 200, 1);
-  check(hitsStroke(dot, 104, 203, 0) && !hitsStroke(dot, 109, 200, 0) && hitsStroke(mf, 109, 200, 0), 'a sign takes less room than a dynamic, so one can sit close beside another');
+  check(hitsStroke(dot, 104, 203, 0) && !hitsStroke(dot, 105, 200, 0) && hitsStroke(mf, 105, 200, 0), 'a dot takes less room than a dynamic, but is still found under a fingertip');
+  // Size: a stamp's box grows with its size, so a large one is found where it is drawn, and a small one takes little room.
+  const big = makeStamp('mf', 'k', 100, 200, 1, 36), bigBox = stampBox('mf', 36);
+  check(!!bigBox && !!mfBox && Math.abs(bigBox.w - 2 * mfBox.w) < 1e-9 && hitsStroke(big, 100 + bigBox.w / 2 - 1, 200, 0) && !hitsStroke(mf, 100 + bigBox.w / 2 - 1, 200, 0),
+    'a stamp twice the size is found twice as far out');
+  check(!!stampBox('glasses', 18) && (stampBox('rit', 18)?.w ?? 0) > (stampBox('p', 18)?.w ?? 1) && stampBox('nope', 18) === null, 'words take their own room; an unknown stamp has none');
+  // A stamp is sized after it is put down: one field, merged like a move, undone to its old size.
+  check(same(pageWrite({ s1: { w: 30 } }, 'DEL'), { strokes: { s1: { w: 30 } } }), 'sizing a stamp writes only strokes.<id>.w');
+  const sized = applyPatch(applyPatch(undefined, { s1: mf }), { s1: { w: 30 } });
+  check((sized.s1 as Stroke).w === 30 && (sized.s1 as Stroke).g === 'mf' && same(decodePts((sized.s1 as Stroke).pts), [100, 200]) && isStroke(sized.s1),
+    'a sized stamp keeps everything but its size');
+  check(!isStroke({ ...mf, w: 0 }) && !isStroke({ ...mf, w: 41 }), 'a size out of range is not a stamp');
   // Place, move, erase, on one device.
   const placed = applyPatch(undefined, { s1: mf });
   const moved = applyPatch(placed, { s1: { pts: encodePts([300, 50]) } });
@@ -207,26 +238,50 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
   const moveB: StrokePatch = { s1: { pts: encodePts([20, 30]) } };
   check(same(decodePts((applyPatch(applyPatch(ab, moveA), moveB).s1 as Stroke).pts), [20, 30]) && liveStrokes(applyPatch(applyPatch(ab, moveA), moveB)).length === 3,
     'two devices move the same stamp: the later write is where it is, and nothing else changes');
-  // Drawing: a dynamic is text, a sign is a path, an unknown stamp draws nothing.
+  // Drawing: a sign is its outline, filled; words are italic letters; an unknown stamp draws nothing.
   const calls: string[] = [];
   const ctx = new Proxy({} as Record<string, unknown>, {
     get: (o, k: string) => (k in o ? o[k] : (...args: unknown[]) => { calls.push(`${k}(${k === 'fillText' ? args[0] : args.length})`); }),
     set: (o, k: string, v) => { o[k] = v; return true; },
   }) as unknown as Parameters<typeof drawStroke>[0];
-  drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60], 'ff');
-  check(calls.join() === 'beginPath(0),fillText(ff)' && /^italic bold 18px /.test(String(ctx.font)) && ctx.textAlign === 'center' && ctx.globalAlpha === 1, 'a dynamic is drawn as bold italic letters, centred');
-  for (const g of GLYPHS.slice(12)) {
+  for (const d of STAMPS) {
     calls.length = 0;
-    drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60], g);
-    check(calls.join() === `beginPath(0),fillText(${g})` && /^bold 12\.9\d*px Helvetica/.test(String(ctx.font)), `${GLYPH_NAME[g]} is an upright figure, smaller than a dynamic`);
+    drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st, g: d.id }, [50, 60]);
+    if (d.t !== undefined) {
+      check(calls.join() === `beginPath(0),fillText(${d.t})` && /^italic [\d.]+px /.test(String(ctx.font)) && ctx.textAlign === 'center', `${d.name}: italic words, centred`);
+    } else {
+      check(calls[0] === 'beginPath(0)' && calls.at(-1) === 'fill(0)' && !calls.some(c => c.startsWith('fillText') || c.startsWith('stroke(')) && calls.some(c => /^(moveTo|bezierCurveTo|quadraticCurveTo)/.test(c)),
+        `${d.name}: its outline, filled once (so a part at partial opacity is even)`);
+    }
   }
-  for (const g of GLYPHS.slice(6, 12)) {
-    calls.length = 0;
-    drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60], g);
-    check(calls.length > 2 && !calls.some(c => c.startsWith('fillText')) && calls.some(c => c === 'stroke(0)' || c === 'fill(0)'), `${GLYPH_NAME[g]} is a drawn sign, not a letter`);
-  }
+  // The outline sits on its point, at its size: every moveTo of a sign falls inside its box.
+  const pts: number[][] = [];
+  const at = new Proxy({} as Record<string, unknown>, {
+    get: (o, k: string) => (k in o ? o[k] : (...args: unknown[]) => { if (/^(moveTo|lineTo|quadraticCurveTo|bezierCurveTo)$/.test(k)) pts.push((args as number[]).slice(-2)); }),
+    set: (o, k: string, v) => { o[k] = v; return true; },
+  }) as unknown as Parameters<typeof drawStroke>[0];
+  drawStroke(at, { tool: 'st', color: 'k', w: 20, g: 'gclef' }, [50, 60]);
+  const gBox = stampBox('gclef', 20);
+  check(!!gBox && pts.length > 20 && pts.every(([x, y]) => Math.abs(x - 50) <= gBox.w / 2 + 0.5 && Math.abs(y - 60) <= gBox.h / 2 + 0.5) && gBox.h > 20 * STAMP_EM,
+    'a sign is drawn inside its box (every point on its outline), centred on its point; a treble clef is taller than its em');
+  // The first 17 stamps keep their size (review of #406): the hand drawings' height (and for the signs whose width set
+  // their look, width), as a share of the stored size, and the Bravura drawing within 15% of it. The dynamics are
+  // Bravura's engraved letters, wider than the device's italic was, and the up-bow narrower: their height is kept.
+  const handDrawn: Record<string, [number | null, number | null]> = {
+    pp: [null, 0.67], p: [null, 0.67], mp: [null, 0.67], mf: [null, 0.9], f: [null, 0.9], ff: [null, 0.9],
+    acc: [0.625, 0.4], stac: [0.2, 0.2], ten: [0.5625, null], down: [0.575, 0.5625], up: [null, 0.625], br: [null, 0.65],
+    0: [null, 0.52], 1: [null, 0.52], 2: [null, 0.52], 3: [null, 0.52], 4: [null, 0.52],
+  };
+  const drift = Object.entries(handDrawn).filter(([g, [w, h]]) => {
+    const b = stampBox(g, 1);
+    return !b || (w !== null && Math.abs(b.w / w - 1) > 0.15) || (h !== null && Math.abs(b.h / h - 1) > 0.15);
+  });
+  check(drift.length === 0, `the first 17 stamps draw within 15% of the size they had (off: ${drift.map(([g]) => g).join(', ')})`);
   calls.length = 0;
-  drawStroke(ctx, 'st', 'k', WIDTH.st, [50, 60]);
+  drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st, g: 'sfzzz' }, [50, 60]);
+  check(calls.length === 0, 'an unknown stamp draws nothing');
+  calls.length = 0;
+  drawStroke(ctx, { tool: 'st', color: 'k', w: WIDTH.st }, [50, 60]);
   check(calls.length === 0, 'a stamp with no glyph draws nothing');
 }
 
@@ -246,12 +301,12 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
     get: (o, k: string) => (k in o ? o[k] : (...args: unknown[]) => { calls.push(`${k}(${k === 'fillText' ? args[0] : args.length})`); }),
     set: (o, k: string, v) => { o[k] = v; return true; },
   }) as unknown as Parameters<typeof drawStroke>[0];
-  drawStroke(ctx, 'wo', 'r', WIDTH.wo, [10, 10, 60, 10], undefined, '#15803d');
+  drawStroke(ctx, { tool: 'wo', color: 'r', w: WIDTH.wo }, [10, 10, 60, 10], '#15803d');
   check(ctx.strokeStyle === PAPER && ctx.globalAlpha === 1, 'white-out is paper white whatever colour is picked, and on a shared layer too');
   calls.length = 0;
-  drawStroke(ctx, 'tx', 'r', 12, [40, 50], undefined, undefined, 'ritard.');
+  drawStroke(ctx, { tool: 'tx', color: 'r', w: 12, s: 'ritard.' }, [40, 50]);
   check(calls.join() === 'fillText(ritard.)' && ctx.textAlign === 'left' && /^12px Helvetica/.test(String(ctx.font)), 'text is drawn upright from its left end');
-  drawStroke(ctx, 'tx', 'r', 12, [40, 50], undefined, '#7e22ce', 'div.');
+  drawStroke(ctx, { tool: 'tx', color: 'r', w: 12, s: 'div.' }, [40, 50], '#7e22ce');
   check(ctx.fillStyle === '#7e22ce', 'on a shared layer text takes the layer\'s colour');
 }
 
@@ -275,10 +330,16 @@ check(madeOnOlderCopy('aa', 'bb') && !madeOnOlderCopy('aa', 'aa') && !madeOnOlde
 
 // ── The file loads in plain Node: no imports ──
 const source = readFileSync(new URL('./markings.ts', import.meta.url), 'utf8');
-check(!/^\s*import /m.test(source), 'markings.ts imports nothing');
+check(same(source.match(/^\s*import .*$/gm)?.map(l => l.trim()), ["import { STAMPS, type StampDef } from './stamps.ts';"]), 'markings.ts imports only the stamps');
+const stampSource = readFileSync(new URL('./stamps.ts', import.meta.url), 'utf8');
+check(!/^\s*import /m.test(stampSource) && !/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(stampSource) && !/^export const STAMPS[^]*?^\];/m.exec(stampSource)?.[0].match(/\b[A-Z_]+\.[a-z]/),
+  'stamps.ts imports nothing, runs nothing at import, and its table is literals');
 // A shared file (RepertoireManager) imports this one. A statement that runs at
 // import cannot be dropped by the bundler, so it would change the school build.
 check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts runs nothing at import');
+// Nor does a top-level table read another's property (`INK.k`): the bundler keeps a property read, and the school's
+// build changed when PALETTE did (#reader-palette). A table at the top level holds literals only.
+check(!/^export const PALETTE[^]*?^\];/m.exec(source)?.[0].match(/\b[A-Z_]+\.[a-z]/), 'the palette is literals, so the school build drops it');
 
 // ── The players' privacy page says so (#player-privacy): what is kept, who sees it, how long ──
 {
@@ -306,15 +367,228 @@ check(!/^(for|while|if|new|[A-Za-z_$][\w$.]*\()/m.test(source), 'markings.ts run
 check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILITE.k && swatchOf('hi', 'r').name === 'Pink' && swatchOf('pen', 'k').name === 'Black' && swatchOf('pen', 'k').fill === INK.k,
   'a highlighter swatch is yellow and says Yellow, never Black; the pen\'s stay ink');
 
-// ── Line size (#reader-width): kept on the stroke, so every reader and every copy draws it from the stroke alone ──
+// ── Shapes (#reader-shapes; Grant 2026-12-18: everything in Newzik) ──
 {
-  check(same([...SIZES], [0.5, 1, 2]), 'three sizes: Thin is half, Medium is as before, Thick is double');
-  check(widthOf('pen') === WIDTH.pen && widthOf('pen', 0.5) === 0.7 && widthOf('pen', 2) === 2.8 && widthOf('hi', 2) === 22 && widthOf('wo', 0.5) === 4.5,
-    'pen, highlighter and white-out take the picked size; Medium is the width they always had');
-  check(widthOf('st', 2) === WIDTH.st && widthOf('tx', 0.5) === WIDTH.tx, 'stamps and text keep their one size');
-  check(SIZES.every(z => (['pen', 'hi', 'wo'] as const).every(t => isStroke(makeStroke(t, 'k', [1, 1, 9, 9], 1, z)) && makeStroke(t, 'k', [1, 1, 9, 9], 1, z).w === widthOf(t, z))),
-    'a stroke at every size is a stroke the reader reads, at that width');
-  check(makeStroke('pen', 'k', [1, 1, 9, 9], 1).w === WIDTH.pen, 'with no size, a stroke is as it always was');
+  const pts = (k: Parameters<typeof shapePts>[0], x0 = 100, y0 = 200, x1 = 160, y1 = 200) => shapePts(k, x0, y0, x1, y1, 1.4);
+  check(SHAPES.length === 11 && SHAPES.every(d => isShape(d.id)) && !isShape('star') && !isShape('constructor'), 'eleven shapes, each with its word; nothing else is a shape');
+  check(pts('tuplet').join() === '100,206,100,200,160,200,160,206' && pts('tuplet', 100, 200, 130, 200)[1] === 203.8 && pts('tuplet', 160, 200, 100, 200)[1] === 194,
+    'a tuplet bracket: hooks at both ends, down when drawn left to right (up the other way), an eighth of its length (at most 6)');
+  const st = pts('staff', 160, 240, 100, 200), sy = [...new Set(st.filter((_, i) => i % 2))].sort((a, b) => a - b);
+  check(st.length === 26 && sy.join() === '200,210,220,230,240' && st[0] === 100 && st[1] === 200 && st[24] === 100 && st[25] === 240
+    && [0, 1, 2, 3, 4].every(i => st.some((v, j) => !(j % 2) && v === 100 && st[j + 1] === 200 + 10 * i) && st.some((v, j) => !(j % 2) && v === 160 && st[j + 1] === 200 + 10 * i)),
+    'a staff fills the box: five lines evenly spaced, a barline at each end, whichever corner the drag began at');
+  {
+    // Hold still to snap a drawn shape (#reader-snap): each drawn with a little wobble, as a hand draws.
+    const path = (f: (t: number) => [number, number], steps = 60, wob = 0) => {
+      const xy: number[] = [];
+      for (let i = 0; i <= steps; i++) { const [x, y] = f(i / steps); xy.push(x + (wob ? Math.sin(i * 1.7) * wob : 0), y + (wob ? Math.cos(i * 2.3) * wob : 0)); }
+      return xy;
+    };
+    const poly = (pts: number[][], wob = 0) => path(t => {
+      const segs = pts.length - 1, i = Math.min(segs - 1, Math.floor(t * segs)), f = t * segs - i;
+      return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f];
+    }, 120, wob);
+    const kind = (xy: number[]) => { const r = snapDrawn(xy, 6); return !r ? 'none' : r.kind === 'line' ? 'line' : `${r.pts.length / 2}${r.k ? 'k' : ''}`; };
+    check(kind(poly([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 0.8)) === '5k' && kind(poly([[30, 0], [60, 0], [60, 60], [0, 60], [0, 0], [28, 0]], 0.8)) === '5k',
+      'a drawn box held still becomes a clean box, begun at a corner or along a side');
+    check(kind(path(t => [30 + 30 * Math.cos(t * 6.2), 30 + 30 * Math.sin(t * 6.2)], 80, 0.8)) === '49k' && kind(path(t => [30 + 32 * Math.cos(t * 6.1), 30 + 27 * Math.sin(t * 6.1)], 80, 1.5)) === '49k',
+      'a drawn circle, even a sloppy one, becomes a clean circle');
+    check(kind(poly([[0, 60], [30, 0], [60, 60], [2, 59]], 0.8)) === '4k' && kind(poly([[30, 60], [60, 60], [30, 0], [0, 60], [28, 60]], 0.8)) === '4k',
+      'a drawn triangle becomes a clean triangle, begun at a corner or along a side');
+    const hp = snapDrawn(poly([[80, 0], [0, 10], [80, 22]], 0.6), 6);
+    check(!!hp && hp.kind === 'shape' && hp.k === 1 && hp.pts.length === 6 && Math.abs(hp.pts[2]) < 2 && hp.pts[0] > 75 && hp.pts[4] > 75 && hp.pts[1] < hp.pts[5]
+      && Math.abs(Math.hypot(hp.pts[0] - hp.pts[2], hp.pts[1] - hp.pts[3]) - Math.hypot(hp.pts[4] - hp.pts[2], hp.pts[5] - hp.pts[3])) < 0.2 && kind(poly([[0, 0], [12, 4], [0, 8]], 0.2)) === '3k',
+      'a drawn hairpin or accent becomes an even one: equal arms, in the order drawn');
+    const sl = snapDrawn(path(t => [t * 100, -Math.sin(t * Math.PI) * 18], 60, 0.5), 6);
+    check(!!sl && sl.kind === 'shape' && !sl.k && sl.pts.length === 50, 'a drawn arc becomes a clean slur (smooth, not cornered)');
+    check(kind(poly([[0, 0], [0, 60], [60, 60]], 0.5)) === 'line' && kind(path(t => [t * 100, t * 10], 60, 1.2)) === 'line' && kind(poly([[0, 0], [2, 1]])) === 'none'
+      && kind(poly([[0, 0], [40, 0], [40, 40], [80, 40], [80, 80], [0, 80], [0, 2]], 0.5)) === 'none',
+      'an L or a wobbly line straightens as before; too small, or a closed line that is no box, circle or triangle (an L-shaped loop), stays as drawn');
+    // Review cases: a box drawn a little tilted, a circle on a slant, a thin hairpin, a lopsided V, a circle gone round
+    // too far or not quite far enough.
+    const rot = (pts: number[][], deg: number) => { const a = (deg * Math.PI) / 180; return pts.map(([x, y]) => [50 + (x - 50) * Math.cos(a) - (y - 30) * Math.sin(a), 30 + (x - 50) * Math.sin(a) + (y - 30) * Math.cos(a)]); };
+    const upright = (xy: number[]) => { const r = snapDrawn(xy, 6); return !!r && r.kind === 'shape' && r.pts.length === 10 && r.pts[1] === r.pts[3] && r.pts[0] === r.pts[6]; };
+    check(upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 4), 0.8)) && upright(poly(rot([[0, 0], [120, 0], [120, 40], [0, 40], [0, 1]], 2), 1.5))
+      && kind(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 20), 0.8)) === '5k' && !upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 20), 0.8))
+      && kind(poly([[30, 0], [60, 30], [30, 60], [0, 30], [30, 1]], 0.8)) === '5k'
+      && upright(poly(rot([[0, 0], [60, 0], [60, 60], [0, 60], [0, 1]], 2), 1.8)),
+      'a box drawn a little tilted is made upright, jittery or not; one drawn on a slant, or a diamond, is made clean at its slant');
+    const ell = (a: number, b: number, deg: number, turns: number) => { const r = (deg * Math.PI) / 180; return path(t => { const u = a * Math.cos(t * turns * 2 * Math.PI), v = b * Math.sin(t * turns * 2 * Math.PI); return [50 + u * Math.cos(r) - v * Math.sin(r), 50 + u * Math.sin(r) + v * Math.cos(r)]; }, 80, 0.8); };
+    const tilt = snapDrawn(ell(20, 7.5, 30, 0.98), 6), far = tilt && tilt.kind === 'shape' ? Math.max(...tilt.pts.map((v, i) => (i % 2 ? 0 : Math.hypot(v - 50, tilt.pts[i + 1] - 50)))) : 0;
+    check(kind(ell(20, 7.5, 30, 0.98)) === '49k' && kind(ell(30, 12.5, 35, 0.98)) === '49k' && Math.abs(far - 20) < 1 && kind(ell(30, 30, 0, 0.9)) === '49k' && kind(ell(30, 30, 0, 1.1)) === '49k',
+      'a circle round notes on a slant becomes a clean ellipse at its slant (never a triangle), and one drawn a little short or a little past round is still a circle');
+    check(kind(poly([[80, 0], [0, 8], [80, 16]], 0.4)) === '3k' && kind(poly([[200, 0], [0, 7], [200, 14]], 0.4)) === '3k' && kind(poly([[60, 0], [0, 5], [60, 10]], 0.4)) === '3k'
+      && kind(poly([[0, 0], [50, 100], [60, 80]], 0.3)) === 'line' && kind(poly([[0, 0], [100, 0], [50, 0.5]], 0.2)) === 'line',
+      'a thin hairpin snaps; a V with one long arm, or a line drawn back on itself, is never made even (it straightens)');
+    // Second review: rounded and thin boxes, a loop with a tail, a crossed loop, a check mark.
+    const rbox = (w: number, h: number, rad: number) => path(t => {
+      const per = 2 * (w + h - 4 * rad) + 2 * Math.PI * rad, at0 = t * per, sides = [w - 2 * rad, h - 2 * rad, w - 2 * rad, h - 2 * rad];
+      let d = at0, x = rad, y = 0;
+      for (let q = 0; q < 4; q++) {
+        const dir = [[1, 0], [0, 1], [-1, 0], [0, -1]][q], cx0 = [w - rad, w - rad, rad, rad][q], cy0 = [rad, h - rad, h - rad, rad][q];
+        if (d <= sides[q]) { const st = [[rad, 0], [w, rad], [w - rad, h], [0, h - rad]][q]; return [st[0] + dir[0] * d, st[1] + dir[1] * d]; }
+        d -= sides[q];
+        if (d <= (Math.PI / 2) * rad) { const a = -Math.PI / 2 + (q * Math.PI) / 2 + d / rad; x = cx0 + rad * Math.cos(a); y = cy0 + rad * Math.sin(a); return [x, y]; }
+        d -= (Math.PI / 2) * rad;
+      }
+      return [x, y];
+    }, 160, 0.8);
+    const isBox = (xy: number[]) => { const r = snapDrawn(xy, 6); return !!r && r.kind === 'shape' && r.pts.length === 10; };
+    check(isBox(rbox(40, 40, 8)) && isBox(rbox(150, 40, 8)) && isBox(rbox(120, 30, 3)) && isBox(poly([[0, 12], [0, 0], [200, 0], [200, 24], [0, 24], [0, 13]], 0.6)) && isBox(poly([[0, 7], [0, 0], [200, 0], [200, 14], [0, 14], [0, 8]], 0.6)),
+      'a box drawn with rounded corners, a long thin one, and one begun on its short side are each a clean box');
+    const circ = path(t => [50 + 20 * Math.cos(t * 2 * Math.PI), 50 + 20 * Math.sin(t * 2 * Math.PI)], 60, 0.4);
+    check(kind([...circ, ...path(t => [70 + 120 * t, 50], 20)]) === 'none' && kind([...circ, ...path(t => [70 + 10 * t, 50 + 3 * t], 3)]) === '49k' && kind(poly([[0, 0], [40, 40], [40, 0], [0, 30], [0, 1]], 0.4)) === 'none'
+      && kind(poly([[0, 10], [5, 18], [20, 0]], 0.2)) === 'none' && kind(poly([[100, 0], [0, 8], [55, 12]], 0.3)) === 'none',
+      'a circle with a long tail out to a remark stays as drawn (neither is lost); a crossed loop, a check mark and a lopsided hairpin stay as drawn');
+    // Third review: going on round the loop is no tail, and a loop drawn round twice is still a circle.
+    check(kind(ell(30, 30, 0, 1.5)) === '49k' && kind(ell(30, 30, 0, 2.03)) === '49k' && kind(ell(30, 30, 0, 3)) === '49k'
+      && isBox(poly([[0, 0], [80, 0], [80, 40], [0, 40], [0, 0], [40, 0]], 0.6)),
+      'a circle drawn round one and a half, two or three times is a circle; a box drawn on past its corner is a box');
+  }
+  {
+    const ln = makeShape('line', 'k', 100, 200, 160, 200, 1)!;
+    check(decodePts(lineEnd(ln, 1, 170, 230).pts).join() === '100,200,170,230' && decodePts(lineEnd(ln, 0, 90, 190).pts).join() === '90,190,160,200',
+      'a line\'s end moves on its own (#reader-line-ends): the other end stays');
+  }
+  check(SHAPES.every(d => pts(d.id, 100, 200, 101, 200.5).length === 0), 'a drag under two points is no shape');
+  check(pts('line').join() === '100,200,160,200', 'a line is its two ends');
+  const ar = pts('arrow');
+  check(ar.length === 10 && ar[2] === 160 && ar[3] === 200 && ar[6] === 160 && ar[4] < 160 && ar[8] < 160 && ar[5] < 200 && ar[9] > 200,
+    'an arrow: the shaft, then a barb each side of its tip, pointing the way it was drawn');
+  const cr = pts('cresc'), dm = pts('dim');
+  check(cr.length === 6 && cr[2] === 100 && cr[3] === 200 && cr[0] === 160 && cr[4] === 160 && cr[1] === 191 && cr[5] === 209 && pts('cresc', 100, 200, 130, 200)[1] === 195,
+    'a crescendo opens from where the drag began to where it ended, a sixth of its length each side');
+  check(dm.length === 6 && dm[2] === 160 && dm[0] === 100 && Math.abs(dm[1] - 200) === 9 && Math.abs(dm[5] - 200) === 9,
+    'a diminuendo closes toward where the drag ended (opening capped at 9 points)');
+  const sl = pts('slur'), back = pts('slur', 160, 200, 100, 200);
+  const ys = (l: number[]) => l.filter((_, i) => i % 2);
+  check(sl.length === 50 && Math.min(...ys(sl)) < 195 && Math.max(...ys(sl)) <= 200 && Math.max(...ys(back)) > 205,
+    'a slur bows up drawn left to right, down drawn right to left');
+  check(pts('rect', 160, 240, 100, 200).join() === '100,200,160,200,160,240,100,240,100,200', 'a box is closed, whichever corner the drag began at');
+  const ov = pts('ovalf', 100, 200, 160, 240), oy = ys(ov), ox = ov.filter((_, i) => !(i % 2));
+  check(ov.length === 98 && Math.min(...ox) >= 99.9 && Math.max(...ox) <= 160.1 && Math.min(...oy) >= 199.9 && Math.max(...oy) <= 240.1 && ov[0] === ov[96] && ov[1] === ov[97],
+    'a circle fills the box it was dragged across, closed');
+  const line = makeShape('line', 'r', 100, 200, 160, 200, 5, 2), slur = makeShape('slur', 'k', 100, 200, 160, 200, 5)!, box = makeShape('rectf', '#15803d', 100, 200, 160, 240, 5, 2, 0.4)!;
+  check(!!line && line.tool === 'pen' && line.k === 1 && line.f === undefined && line.w === 2 && isStroke(line)
+    && slur.k === undefined && box.k === 1 && box.f === 1 && box.a === 0.4 && isStroke(box) && makeShape('line', 'k', 1, 1, 1, 2, 5) === null,
+    'a shape is kept as a pen line: straight joins (but a slur), filled for the filled ones, in the pen\'s colour, width and opacity');
+  check(!isStroke({ ...box, k: 2 }) && !isStroke({ ...box, f: true }), 'a corner or fill flag is 1 or absent, nothing else');
+  check(hitsStroke(box, 130, 220, 0) && !hitsStroke(makeShape('rect', 'k', 100, 200, 160, 240, 5, 2)!, 130, 220, 0) && hitsStroke(makeShape('rect', 'k', 100, 200, 160, 240, 5, 2)!, 100.5, 220, 0),
+    'a filled shape is found anywhere inside it; an empty one only on its edge');
+  const calls: string[] = [];
+  const ctx = new Proxy({} as Record<string, unknown>, { get: (o, k: string) => (k in o ? o[k] : () => { calls.push(k); }), set: (o, k: string, v) => { o[k] = v; return true; } });
+  const solid = makeShape('rectf', '#15803d', 100, 200, 160, 240, 5, 2)!;
+  drawStroke(ctx as never, solid, decodePts(solid.pts));
+  const sharp = !calls.includes('quadraticCurveTo') && calls.filter(c => c === 'lineTo').length === 4 && calls.includes('closePath') && calls.includes('fill') && !calls.includes('stroke');
+  calls.length = 0;
+  drawStroke(ctx as never, box, decodePts(box.pts));
+  const faint = calls.includes('fill') && !calls.includes('stroke');
+  calls.length = 0;
+  drawStroke(ctx as never, slur, decodePts(slur.pts));
+  check(sharp && faint && calls.includes('quadraticCurveTo') && !calls.includes('fill'),
+    'a shape is drawn corner to corner (a filled one filled only, at any opacity: no darker rim, no jump in size); a slur is drawn smooth');
+}
+
+// ── The Select tool (#reader-select; Grant 2026-12-18: everything in Newzik) ──
+{
+  const line = makeStroke('pen', 'k', [100, 100, 150, 130, 200, 100], 1), mf = makeStamp('mf', 'k', 300, 300, 2), tx = makeText('div.', 'k', 50, 400, 3, 20);
+  const lb = markBox(line);
+  check(decodePts(line.pts).length === 6, 'the test line keeps its three points');
+  check(lb.x0 === 100 - line.w / 2 && lb.x1 === 200 + line.w / 2 && lb.y0 === 100 - line.w / 2, 'a line\'s box is its points with its width');
+  const sb = markBox(mf), want = stampBox('mf', mf.w);
+  check(!!want && Math.abs(sb.x1 - sb.x0 - want.w) < 1e-9 && (sb.x0 + sb.x1) / 2 === 300, 'a stamp\'s box is the box it is drawn in, on its point');
+  check(markBox(tx!).x0 === 50 && markBox(tx!).x1 > 50, 'text\'s box starts at its point');
+  const all = boxOf([line, mf]);
+  check(!!all && all.x0 === lb.x0 && all.x1 === sb.x1 && boxOf([]) === null, 'the box round several marks, none for none');
+  const square = [0, 0, 250, 0, 250, 250, 0, 250];
+  check(inPoly(10, 10, square) && !inPoly(260, 10, square) && !inPoly(-1, 5, square), 'a point in or out of a lasso');
+  check(inPoly(1, 5, [0, 0, 10, 10, 10, 0, 0, 10]) && !inPoly(5, 1, [0, 0, 10, 10, 10, 0, 0, 10]), 'a lasso that crosses itself: even-odd');
+  const list: [string, Stroke][] = [['l', line], ['m', mf], ['t', tx!]];
+  check(same(lassoed(list, square), ['l']) && same(lassoed(list, [0, 0, 400, 0, 400, 500, 0, 500]), ['l', 'm', 't']), 'a lasso takes the marks inside it');
+  check(same(lassoed(list, [0, 0, 160, 0, 160, 200, 0, 200]), ['l']) && same(lassoed(list, [0, 0, 120, 0, 120, 200, 0, 200]), []),
+    'a line is taken when at least half its points are inside');
+  check(same(lassoed(list, [0, 0, 1, 1]), []), 'a lasso too short to enclose anything takes nothing');
+  const mv = moved(line, 10, -5);
+  check(same(decodePts(mv.pts), [110, 95, 160, 125, 210, 95]) && mv.w === line.w, 'a move shifts every point and keeps the width');
+  const big = moved(mf, 0, 0, 2, 300, 300);
+  check(same(decodePts(big.pts), [300, 300]) && big.w === mf.w * 2, 'a stamp scaled about its own point stays put and doubles');
+  const grown = moved(line, 0, 0, 2, 100, 100);
+  check(same(decodePts(grown.pts), [100, 100, 200, 160, 300, 100]) && grown.w === line.w * 2, 'a line scaled about a corner grows from it, and its width with it');
+  {
+    const tx = makeText('rit.', 'k', 10, 10, 5)!;
+    const out = applyPatch({ a: tx }, { a: { s: 'a tempo' } }).a as Stroke;
+    check(out.s === 'a tempo' && out.pts === tx.pts && out.color === 'k' && isStroke(out), 'changing typed words changes only the words (#reader-text-edit)');
+  }
+  {
+    // The precise eraser (#reader-eraser): a line cut where it crosses the circle, in runs; missed: null; all inside: [].
+    const line = [0, 0, 100, 0];
+    const mid = cutLine(line, 50, 0, 10);
+    check(!!mid && mid.length === 2 && mid[0].join() === '0,0,40,0' && mid[1].join() === '60,0,100,0', 'rubbing the middle of a line leaves its two ends, cut at the circle');
+    check(cutLine(line, 50, 30, 10) === null && JSON.stringify(cutLine(line, 50, 0, 80)) === '[]' && JSON.stringify(cutLine([5, 5], 5, 5, 1)) === '[]' && cutLine([5, 5], 50, 50, 1) === null
+      && JSON.stringify(cutLine([50, 50, 50, 50], 50, 50, 5)) === '[]' && cutLine([50, 50, 50, 50], 80, 50, 5) === null
+      && sameLine([0, 0, 39.9, 0], [0, 0, 40, 0]) && !sameLine([0, 0, 39.5, 0], [0, 0, 40, 0]) && !sameLine([0, 0], [0, 0, 1, 1]),
+      'a circle that misses the line changes nothing; one that covers it takes it all, a dot too');
+    const end = cutLine([0, 0, 50, 0, 100, 0], 0, 0, 10);
+    check(!!end && end.length === 1 && end[0].join() === '10,0,50,0,100,0', 'rubbing an end shortens the line, its other points kept');
+    const bend = cutLine([0, 0, 50, 0, 50, 50], 50, 0, 5);
+    check(!!bend && bend.length === 2 && bend[0].join() === '0,0,45,0' && bend[1].join() === '50,5,50,50', 'rubbing a corner cuts both sides of it');
+    check(cutsPart(makeStroke('pen', 'k', [0, 0, 9, 9], 1)) && !cutsPart(makeShape('rectf', 'k', 0, 0, 9, 9, 1)!) && !cutsPart(makeText('x', 'k', 0, 0, 1)!),
+      'the precise eraser cuts pen and highlighter lines; filled shapes, words and stamps go whole');
+  }
+  check(WIDTH_RANGE.pen[1] === 8, 'a pen line can be up to 8 points thick, as in Newzik (#reader-pens)');
+  check(moved(mf, 0, 0, 100, 0, 0).w === WIDTH_RANGE.st[1] && moved(line, 0, 0, 0.001, 0, 0).w === WIDTH_RANGE.pen[0], 'a scaled width stays in its tool\'s range');
+  const copy = pasted({ ...mf, x: 5 }, 12, 12, 99);
+  check(copy.x === undefined && copy.t === 99 && same(decodePts(copy.pts), [312, 312]) && copy.g === 'mf' && isStroke(copy), 'a pasted copy is a live mark, moved, with its own time');
+  // A recolour is one field each, and back to the tool's own opacity is a removed field.
+  check(same(pageWrite({ s1: { color: '#16a34a', a: null } }, 'DEL'), { strokes: { s1: { color: '#16a34a', a: 'DEL' } } }), 'a recolour writes only color and a');
+  const re = applyPatch({ s1: { ...line, a: 0.5 } }, { s1: { color: 'r', a: null } });
+  check((re.s1 as Stroke).color === 'r' && (re.s1 as Stroke).a === undefined && isStroke(re.s1), 'a recoloured mark keeps everything else');
+}
+
+// ── Size, colour and opacity (#reader-width, #reader-palette, #reader-opacity; Grant 2026-12-18) ──
+{
+  // Size: any width inside the tool's range, kept on the stroke, so every reader and every copy draws it from the stroke alone.
+  check(makeStroke('pen', 'k', [1, 1, 9, 9], 1).w === WIDTH.pen && makeStamp('mf', 'k', 1, 1, 1).w === WIDTH.st && makeText('x', 'k', 1, 1, 1)?.w === WIDTH.tx,
+    'with no size, a mark is as it always was');
+  check(makeStroke('pen', 'k', [1, 1, 9, 9], 1, 3.14).w === 3.1 && makeStroke('hi', 'k', [1, 1], 1, 99).w === WIDTH_RANGE.hi[1] && makeStroke('pen', 'k', [1, 1], 1, 0).w === WIDTH_RANGE.pen[0],
+    'a picked width is kept in tenths of a point, inside the tool\'s range');
+  check(makeStamp('ff', 'k', 1, 1, 1, 30).w === 30 && makeText('div.', 'k', 1, 1, 1, 20)?.w === 20, 'a stamp and a line of text take a size too');
+  check((Object.keys(WIDTH_RANGE) as (keyof typeof WIDTH_RANGE)[]).every(t => WIDTH_RANGE[t][0] > 0 && WIDTH_RANGE[t][1] <= 40 && WIDTH[t] >= WIDTH_RANGE[t][0] && WIDTH[t] <= WIDTH_RANGE[t][1]),
+    'every range holds its tool\'s own width and never passes what isStroke reads (40)');
+  check(clampWidth('pen', Number.NaN) === WIDTH.pen, 'a width that is not a number is the tool\'s own');
+  // Colour: every main colour for every marking tool, a hex kept as itself; the three letters still read as they always did.
+  check(PALETTE.length >= 10 && ['Black', 'Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'Pink', 'Brown', 'Gray'].every(n => PALETTE.some(h => h.name === n)),
+    'the palette has every main colour');
+  check(PALETTE.every(h => isColor(h.ink) && isColor(h.hi) && h.ink !== h.hi) && new Set(PALETTE.flatMap(h => [h.ink, h.hi])).size === PALETTE.length * 2,
+    'each colour has its own ink and its own highlighter shade, all stored as #rrggbb');
+  check(PALETTE.every(h => h.ink !== '#15803d' && h.ink !== '#7e22ce'), 'no colour of a player\'s is a shared layer\'s own green or purple');
+  check(paintOf('pen', 'k') === INK.k && paintOf('hi', 'k') === HILITE.k && paintOf('hi', '#4ade80') === '#4ade80' && swatchOf('hi', '#4ade80').name === 'Green' && swatchOf('pen', '#123456').name === 'Custom colour',
+    'a letter paints as it always did, a hex as itself, named from the palette or as a custom colour');
+  // A pick of black, red or blue (a highlighter's yellow, pink or blue) is kept as its letter: a build from before the
+  // palette reads those marks (#reader-palette review, 2026-12-18).
+  check(makeStroke('pen', '#d11a2a', [1, 1], 1).color === 'r' && makeStroke('hi', '#facc15', [1, 1], 1).color === 'k' && makeStroke('hi', '#38bdf8', [1, 1], 1).color === 'b'
+    && makeStamp('mf', '#111111', 1, 1, 1).color === 'k' && makeText('x', '#1d4ed8', 1, 1, 1)?.color === 'b' && makeStroke('pen', '#16a34a', [1, 1], 1).color === '#16a34a'
+    && makeStroke('hi', '#d11a2a', [1, 1], 1).color === '#d11a2a',
+    'the three old colours are kept as their letters, for each tool\'s own shade; any other colour as its hex');
+  for (const c of ['#4ade80', '#abcdef'] as const) check(isStroke(makeStroke('hi', c, [1, 1, 9, 9], 1)) && isStroke(makeStamp('f', c, 1, 1, 1)), `a mark in ${c} is a mark`);
+  for (const c of ['#ABCDEF', '#abc', 'green', 'x', 5]) check(!isStroke({ ...makeStroke('pen', 'k', [1, 1], 1), color: c }), `not a colour: ${c}`);
+  // Opacity: the tool's own is not stored; anything else is, in hundredths, from 0.1 to 1. White-out is always solid.
+  check(makeStroke('pen', 'k', [1, 1], 1, undefined, 1).a === undefined && makeStroke('hi', 'k', [1, 1], 1, undefined, ALPHA.hi).a === undefined,
+    'a mark at its tool\'s own opacity stores none (old builds read it as before)');
+  check(makeStroke('pen', 'k', [1, 1], 1, undefined, 0.333).a === 0.33 && makeStroke('pen', 'k', [1, 1], 1, undefined, 0).a === MIN_ALPHA && makeStamp('p', 'k', 1, 1, 1, undefined, 0.5).a === 0.5,
+    'a picked opacity is kept in hundredths, never below the least');
+  check(makeStroke('wo', 'k', [1, 1], 1, undefined, 0.2).a === undefined && keptAlpha('wo', 0.5) === undefined && alphaOf({ tool: 'wo', a: 0.2 }) === 1, 'white-out is always solid');
+  for (const a of [0, 0.05, 1.5, '0.5']) check(!isStroke({ ...makeStroke('pen', 'k', [1, 1], 1), a }), `not an opacity: ${a}`);
+  const seen: number[] = [];
+  const ctx = new Proxy({} as Record<string, unknown>, {
+    get: (o, k: string) => (k in o ? o[k] : () => { if (k === 'stroke' || k === 'fill' || k === 'fillText') seen.push(o.globalAlpha as number); }),
+    set: (o, k: string, v) => { o[k] = v; return true; },
+  }) as unknown as Parameters<typeof drawStroke>[0];
+  drawStroke(ctx, makeStroke('pen', '#ea580c', [1, 1, 9, 9], 1, 2, 0.4), [1, 1, 9, 9]);
+  drawStroke(ctx, makeStroke('hi', 'k', [1, 1, 9, 9], 1), [1, 1, 9, 9]);
+  drawStroke(ctx, makeStamp('stac', 'k', 1, 1, 1, undefined, 0.6), [1, 1]);
+  drawStroke(ctx, makeText('arco', 'k', 1, 1, 1, undefined, 0.7)!, [1, 1]);
+  check(same(seen, [0.4, ALPHA.hi, 0.6, 0.7]), 'a pen line, a highlighter, a stamp and text each draw at their own opacity');
 }
 
 // ── Pen or finger (#pen-finger, Grant 2026-12-18): a concertmaster tapped Mark and his finger did nothing ──

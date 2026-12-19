@@ -36,6 +36,158 @@ export interface WhatsNewEntry {
 }
 
 export const WHATS_NEW: WhatsNewEntry[] = [
+  // Hold still to snap a drawn shape (#reader-snap). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-snap',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Hold still to make a shape clean',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: draw a box, circle, triangle, hairpin, accent or slur and hold still a moment at the end. It is made clean.',
+    ],
+  }] : []),
+  // Staves, tuplet brackets and a line's ends (#reader-line-ends). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-line-ends',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Staves, tuplet brackets, and a line\'s ends',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: Shapes now draws a staff and a tuplet bracket.',
+      'Select a straight line and drag either end to change it.',
+    ],
+  }] : []),
+  // The magnifier while placing a stamp (#reader-loupe). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-loupe',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'A magnifier for stamps',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: putting a stamp down with a finger or a Pencil shows the music under it, larger, just above your fingertip.',
+    ],
+  }] : []),
+  // The precise eraser (#reader-eraser). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-eraser',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Rub out part of a line',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: with the Eraser in hand, Color, Part of a line rubs out only what it passes over, as on paper.',
+      'Undo now reaches back 1,000 steps.',
+    ],
+  }] : []),
+  // Guitar stamps (#reader-guitar). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-guitar',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Guitar signs among the stamps',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Stamps, Guitar: chord boxes with a finger dot, x and o to fill them, string numbers, strums, a tab clef, and words like P.M., let ring and capo.',
+    ],
+  }] : []),
+  // Changing typed words (#reader-text-edit). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-text-edit',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Change words you typed on a part',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: with Text in hand, tap words you typed to change them. Undo puts the old words back.',
+    ],
+  }] : []),
+  // Saved pens and recent colours (#reader-pens). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-pens',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Saved pens on a part',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: Color, Save pen keeps your pen or highlighter (colour, thickness, opacity). Tap it to write with it again.',
+      'Your last custom colours wait after Custom, and the pen can now be up to 8 points thick.',
+    ],
+  }] : []),
+  // Clear a page or a part, tool keys, and two fingers tapped twice for Undo (#reader-trash). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-trash',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Clear your marks, and quicker marking',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'File, Clear page or Clear part: erase every mark you made on this page or the whole part. Undo brings them back.',
+      'While marking: tap the page twice with two fingers to Undo. On a keyboard, P, H, E, S, T, L, W and V pick the tools.',
+    ],
+  }] : []),
+  // Shapes and straight lines on a part (#reader-shapes). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-shapes',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Shapes and straight lines on a part',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: Shapes (after Text) puts down a line, arrow, crescendo, diminuendo, slur, box or circle. Pick one, then drag it out on the page.',
+      'Draw a line with the pen or highlighter and hold still for a moment at its end: it snaps straight.',
+    ],
+  }] : []),
+  // Select marks on a part: move, size, colour, copy, delete (#reader-select). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-select',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Select your marks on a part',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: Select (the lasso, last on the tool row). Draw round marks, or tap one.',
+      'Then drag them, size them by the round handle, change their colour or opacity, or Copy, Cut, Paste, Duplicate or Delete. Undo takes any of it back.',
+    ],
+  }] : []),
+  // 155 stamps in a larger tray, each one sizeable (#reader-stamp-tray). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-stamps',
+    personnel: true,
+    date: '2026-12-19',
+    title: '155 stamps, each in any size',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: Stamps opens a larger tray in pages (Dynamics, Articulation, Strings, Fingering, Tempo, Repeats, Cues and more), with your recent and starred stamps first.',
+      'Tap a stamp on the page and drag its round handle to size it. Each stamp remembers its own size.',
+    ],
+  }] : []),
+  // Every colour, any size, any opacity on a part (#reader-palette). Personnel orgs only.
+  ...(__ORG_PERSONNEL__ ? [{
+    id: '2026-12-19-reader-palette',
+    personnel: true,
+    date: '2026-12-19',
+    title: 'Marks in any colour, size and opacity',
+    audience: 'both' as const,
+    expires: '2027-01-18',
+    bullets: [
+      'Marking a part: Color now has eleven colours for the pen, the highlighter, stamps and text, and Custom for any other.',
+      'Thickness (or size) and opacity are sliders, and each tool remembers its own.',
+    ],
+  }] : []),
   // The part reader's buttons in groups (#reader-groups). Personnel orgs only,
   // folded out of school builds at build time.
   ...(__ORG_PERSONNEL__ ? [{

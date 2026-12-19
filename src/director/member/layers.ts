@@ -20,7 +20,7 @@
  * Loaded by plain Node too (the selfcheck, the emulator check): its one
  * import carries its `.ts`. Pinned by layers.selfcheck.ts.
  */
-import { liveStrokes, type Stroke } from './markings.ts';
+import { liveStrokes, stampBox, type Stroke } from './markings.ts';
 
 export type LayerKind = 'o' | 's';
 /** Bottom to top: the Orchestra's marks, then the Section's, then the player's own. */
@@ -93,7 +93,7 @@ export function layerHas(docs: Docs, kind: LayerKind): boolean {
 export const draftLive = (draft: ReadonlyMap<string, { strokes?: StrokeMap }>, page: number): [string, Stroke][] =>
   liveStrokes(draft.get(`${page}`)?.strokes, draft.get(`${page}b`)?.strokes);
 
-const sameStroke = (a: Stroke, b: Stroke) => a.tool === b.tool && a.color === b.color && a.w === b.w && a.pts === b.pts && a.g === b.g && a.t === b.t;
+const sameStroke = (a: Stroke, b: Stroke) => a.tool === b.tool && a.color === b.color && a.w === b.w && a.pts === b.pts && a.g === b.g && a.s === b.s && a.a === b.a && a.k === b.k && a.f === b.f && a.t === b.t;
 
 /** The pages where this writer's draft is not what they last sent, in order. */
 export function changedPages(draft: ReadonlyMap<string, { strokes?: StrokeMap }>, docs: Docs, kind: LayerKind, by: string): number[] {
@@ -179,10 +179,11 @@ export function drawLayerTag(ctx: Pick<CanvasRenderingContext2D, 'beginPath' | '
   else { ctx.moveTo(x, y - r * 1.3); ctx.lineTo(x + r * 1.3, y + r); ctx.lineTo(x - r * 1.3, y + r); ctx.closePath(); }
   ctx.fill();
 }
-/** Where a mark's shape sits: up and left of where the stroke starts, or of a stamp's corner. */
+/** Where a mark's shape sits: up and left of where the stroke starts, or of a stamp's own box (a clef is tall, a word wide). */
 export const tagAt = (s: Stroke, xy: readonly number[]): [number, number] => {
-  const d = s.tool === 'st' || s.tool === 'tx' ? s.w / 2 + 2 : 4;
-  return [Math.max(3, xy[0] - d), Math.max(3, xy[1] - d)];
+  const b = s.tool === 'st' ? stampBox(s.g, s.w) : null;
+  const dx = b ? b.w / 2 + 2 : s.tool === 'tx' ? s.w / 2 + 2 : 4, dy = b ? b.h / 2 + 2 : s.tool === 'tx' ? s.w / 2 + 2 : 4;
+  return [Math.max(3, xy[0] - dx), Math.max(3, xy[1] - dy)];
 };
 
 // ── A player's settings for one part (`prefs` in markings/{owner}/parts/{partKey}) ──

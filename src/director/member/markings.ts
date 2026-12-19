@@ -10,8 +10,9 @@
  * two devices adding marks never write the same field. Erasing sets `x` on the
  * stroke (a tombstone); nothing is deleted while the doc has room.
  *
- * No imports, on purpose: the selfcheck and the emulator check load this file
- * in plain Node. Pinned by markings.selfcheck.ts.
+ * One import, stamps.ts, which imports nothing (with its .ts, so the selfcheck
+ * and the emulator checks still load this file in plain Node). Pinned by
+ * markings.selfcheck.ts.
  */
 
 /**
@@ -20,17 +21,48 @@
  * the reader draws UNDER all ink (#reader-tools). A build that does not know
  * a tool or a stamp skips it (isStroke), so a newer mark never draws wrong.
  */
+import { STAMPS, type StampDef } from './stamps.ts';
+
 export type Tool = 'pen' | 'hi' | 'st' | 'tx' | 'wo';
-export type Color = 'k' | 'r' | 'b';
-/** The stamps: six dynamics, three articulations, two bowings, a breath mark, five fingerings (0 is the open string).
- *  The ids are stored: never rename one. The first six are the wide ones (hitsStroke). */
-export const GLYPHS = ['pp', 'p', 'mp', 'mf', 'f', 'ff', 'acc', 'stac', 'ten', 'down', 'up', 'br', '0', '1', '2', '3', '4'] as const;
-export type Glyph = typeof GLYPHS[number];
-export const GLYPH_NAME: Record<Glyph, string> = {
-  pp: 'Pianissimo', p: 'Piano', mp: 'Mezzo piano', mf: 'Mezzo forte', f: 'Forte', ff: 'Fortissimo',
-  acc: 'Accent', stac: 'Staccato', ten: 'Tenuto', down: 'Down-bow', up: 'Up-bow',
-  br: 'Breath mark', 0: 'Open string', 1: 'First finger', 2: 'Second finger', 3: 'Third finger', 4: 'Fourth finger',
+/**
+ * A colour as stored: one of the three letters every mark was kept with
+ * before #reader-palette (the pen's black, red and blue; the highlighter's
+ * yellow, pink and blue), or the paint itself, `#rrggbb` in lower case. A
+ * build from before the palette skips a mark in a colour it does not know.
+ */
+export type Color = 'k' | 'r' | 'b' | `#${string}`;
+const LETTERS: readonly unknown[] = ['k', 'r', 'b'];
+const HEX = /^#[0-9a-f]{6}$/;
+export const isColor = (c: unknown): c is Color => LETTERS.includes(c) || (typeof c === 'string' && HEX.test(c));
+/**
+ * The stamps (#reader-stamps, #reader-stamp-tray): STAMPS in stamps.ts, generated from the Bravura font's outlines
+ * (SMuFL, SIL OFL 1.1) and a list of words. A stamp's id is stored on the mark: never rename one.
+ */
+export type Glyph = string;
+/** The stamp with this id, or undefined (a stamp a newer build added: skipped, never drawn wrong). Built on first use. */
+let BY_ID: Map<string, StampDef> | undefined;
+export const stampOf = (g: unknown): StampDef | undefined => {
+  if (!BY_ID) BY_ID = new Map(STAMPS.map(d => [d.id, d]));
+  return typeof g === 'string' ? BY_ID.get(g) : undefined;
 };
+export const stampName = (g: unknown): string => stampOf(g)?.name ?? 'Stamp';
+/** The tray's pages, in order: the musician's groups. The stamps of one, in the order they were added. */
+export const STAMP_CATS: readonly { id: StampDef['cat']; word: string }[] = [
+  { id: 'dyn', word: 'Dynamics' }, { id: 'art', word: 'Articulation' }, { id: 'str', word: 'Strings' }, { id: 'fing', word: 'Fingering' },
+  { id: 'br', word: 'Breath' }, { id: 'acc', word: 'Accidentals' }, { id: 'clef', word: 'Clefs' }, { id: 'orn', word: 'Ornaments' },
+  { id: 'tempo', word: 'Tempo' }, { id: 'nav', word: 'Repeats' }, { id: 'cue', word: 'Cues' }, { id: 'gtr', word: 'Guitar' }, { id: 'other', word: 'More' },
+];
+export const stampsIn = (cat: unknown): StampDef[] => STAMPS.filter(d => d.cat === cat);
+/** A stamp's em, in PDF points, at its stored size `w`. With `emOf`'s corrections it keeps the first 17 stamps (drawn by
+ *  hand before the Bravura drawings) within 15% of the height they had, so a mark already on a part keeps its size. */
+export const STAMP_EM = 1.7;
+/** One stamp's em at size `w`, in thousandths: Bravura's proportions, except the fingerings, the staccato dot, the breath
+ *  mark and the up-bow, which the hand drawings drew larger or smaller than an engraver would (a conditional, not a
+ *  table: nothing runs at import, and no table lands in the school's bundle). */
+const emOf = (g: unknown, size: number): number =>
+  (size * STAMP_EM * (g === 'stac' ? 1.33 : g === 'br' ? 1.47 : g === 'up' ? 0.7 : stampOf(g)?.cat === 'fing' ? 1.15 : 1)) / 1000;
+/** Words on a stamp are this share of its size. */
+const WORDS = 0.8;
 /** Typed text: one line, this long at most. */
 export const MAX_TEXT = 80;
 export interface Stroke {
@@ -44,34 +76,81 @@ export interface Stroke {
   g?: Glyph;
   /** Typed text only: the words. Its one point is the left end of the line, half-way up the letters. */
   s?: string;
+  /** How see-through it is, 0.1 to 1 (#reader-opacity). Absent: the tool's own (ALPHA). */
+  a?: number;
+  /** A pen line whose points are joined straight, corners kept (#reader-shapes): a shape, or a line held still to
+   *  straighten. Absent: drawn smooth. A build before shapes draws it smooth, which only rounds its corners. */
+  k?: 1;
+  /** A closed shape filled in its colour (#reader-shapes). A build before shapes draws only its outline. */
+  f?: 1;
   /** Made at, ms. Strokes draw in this order. */
   t: number;
   /** Erased at, ms: the tombstone. Absent on a live stroke. */
   x?: number;
 }
 
-/** Tunable by feel (Grant's Pencil test): widths in PDF points, ink colours. */
+/** Tunable by feel (Grant's Pencil test): each tool's starting width in PDF points (a stamp's and text's: the height of the letters). */
 export const WIDTH: Record<Tool, number> = { pen: 1.4, hi: 11, st: 18, tx: 12, wo: 9 };
-/** How thick a pen, highlighter or white-out line is (#reader-width): a step times WIDTH, kept on the stroke as `w`,
- *  so every reader, the marked copy and the batch print draw it from the stroke alone. Stamps and text keep one size. */
-export const SIZES = [0.5, 1, 2] as const;
-export type LineSize = typeof SIZES[number];
-export const SIZE_NAME: Record<LineSize, string> = { 0.5: 'Thin', 1: 'Medium', 2: 'Thick' };
-export const SIZED: readonly Tool[] = ['pen', 'hi', 'wo'];
-/** The stored width for a tool at a size: 0.1pt steps, never past what `isStroke` reads (40). */
-export const widthOf = (tool: Tool, size: LineSize = 1) =>
-  SIZED.includes(tool) ? Math.min(40, Math.round(WIDTH[tool] * size * 10) / 10) : WIDTH[tool];
+/**
+ * How thick a line, or how tall a stamp or a line of text, may be (#reader-width): the ends of the
+ * size slider, in PDF points. Kept on the stroke as `w`, so every reader, the marked copy and the
+ * batch print draw it from the stroke alone. Never past what `isStroke` reads (40).
+ */
+export const WIDTH_RANGE: Record<Tool, readonly [number, number]> = { pen: [0.4, 8], hi: [3, 30], st: [6, 40], tx: [6, 36], wo: [3, 30] };
+/** A width as stored: inside its tool's range, in tenths of a point. */
+export const clampWidth = (tool: Tool, w: number): number =>
+  Math.min(WIDTH_RANGE[tool][1], Math.max(WIDTH_RANGE[tool][0], Math.round((Number.isFinite(w) ? w : WIDTH[tool]) * 10) / 10));
 /** White-out is the paper's white whatever colour is picked. */
 export const PAPER = '#ffffff';
-export const INK: Record<Color, string> = { k: '#111111', r: '#d11a2a', b: '#1d4ed8' };
+/** The three letters' paints (marks kept before #reader-palette). */
+export const INK: Record<'k' | 'r' | 'b', string> = { k: '#111111', r: '#d11a2a', b: '#1d4ed8' };
 /** The highlighter's three: the ink canvas multiplies over the page, so notes show through. */
-export const HILITE: Record<Color, string> = { k: '#facc15', r: '#fb7185', b: '#38bdf8' };
-export const COLOR_NAME: Record<Color, string> = { k: 'Black', r: 'Red', b: 'Blue' };
-/** What a highlighter in each colour looks like on the page, said as it looks (#hilite-colors): the black one is yellow. */
-export const HILITE_NAME: Record<Color, string> = { k: 'Yellow', r: 'Pink', b: 'Blue' };
-/** A colour as a person sees it with this tool: its swatch and its name. */
-export const swatchOf = (tool: Tool | 'erase', c: Color) => (tool === 'hi' ? { fill: HILITE[c], name: HILITE_NAME[c] } : { fill: INK[c], name: COLOR_NAME[c] });
-const HILITE_ALPHA = 0.45;
+export const HILITE: Record<'k' | 'r' | 'b', string> = { k: '#facc15', r: '#fb7185', b: '#38bdf8' };
+/**
+ * Every main colour, for the pen, the highlighter, stamps and text alike (#reader-palette; Grant,
+ * 2026-12-18: "all the main colors available on any marking either normal or highlight"). Each
+ * has the ink a pen, a stamp or text draws in, and the lighter shade a highlighter lays down. The
+ * three letters' paints are in it, so an old mark is named as it always was. No white: the ink is
+ * multiplied over the page, where white shows nothing (White-out is the tool for that). Literals only, never
+ * INK.k: a property read is a statement the bundler keeps, and this file is in the school's build.
+ * Green and purple are not the shared layers' own (LAYER_INK); a shared layer's marks also carry its shape (drawLayerTag).
+ */
+export interface Hue { name: string; ink: string; hi: string }
+export const PALETTE: readonly Hue[] = [
+  { name: 'Black', ink: '#111111', hi: '#71717a' },
+  { name: 'Gray', ink: '#6b7280', hi: '#c4c4cc' },
+  { name: 'Red', ink: '#d11a2a', hi: '#f87171' },
+  { name: 'Orange', ink: '#ea580c', hi: '#fb923c' },
+  { name: 'Yellow', ink: '#ca8a04', hi: '#facc15' },
+  { name: 'Green', ink: '#16a34a', hi: '#4ade80' },
+  { name: 'Teal', ink: '#0f766e', hi: '#2dd4bf' },
+  { name: 'Blue', ink: '#1d4ed8', hi: '#38bdf8' },
+  { name: 'Purple', ink: '#9333ea', hi: '#c084fc' },
+  { name: 'Pink', ink: '#db2777', hi: '#fb7185' },
+  { name: 'Brown', ink: '#92400e', hi: '#d6a46b' },
+];
+/** A colour as it is kept: a hex that is one of the three letters' paints for this tool is kept as that letter, so a mark
+ *  in black, red or blue (a highlighter's yellow, pink or blue) reads the same on a build from before the palette. */
+export const keptColor = (tool: Tool, c: Color): Color => (['k', 'r', 'b'] as const).find(l => paintOf(tool, l) === c) ?? c;
+/** What a colour paints with this tool: a letter by the tool (#hilite-colors: a highlighter's black is yellow), a hex as itself. */
+export const paintOf = (tool: Tool | 'erase', c: Color): string =>
+  c === 'k' || c === 'r' || c === 'b' ? (tool === 'hi' ? HILITE[c] : INK[c]) : c;
+/** A colour as a person sees it with this tool: its swatch and its name, said as it looks. */
+export const swatchOf = (tool: Tool | 'erase', c: Color) => {
+  const fill = paintOf(tool, c);
+  return { fill, name: PALETTE.find(h => (tool === 'hi' ? h.hi : h.ink) === fill)?.name ?? PALETTE.find(h => h.ink === fill || h.hi === fill)?.name ?? 'Custom colour' };
+};
+/** How see-through each tool draws when nobody chose (#reader-opacity): the highlighter lets the notes through. White-out is always solid. */
+export const ALPHA: Record<Tool, number> = { pen: 1, hi: 0.45, st: 1, tx: 1, wo: 1 };
+export const MIN_ALPHA = 0.1;
+/** An opacity as stored: 0.1 to 1 in hundredths, or undefined when it is the tool's own (so an ordinary mark is no bigger than before). */
+export const keptAlpha = (tool: Tool, a?: number): number | undefined => {
+  if (a === undefined || tool === 'wo' || !Number.isFinite(a)) return undefined;
+  const v = Math.min(1, Math.max(MIN_ALPHA, Math.round(a * 100) / 100));
+  return v === ALPHA[tool] ? undefined : v;
+};
+/** How see-through a mark draws. */
+export const alphaOf = (m: { tool: Tool; a?: number }): number => (m.tool === 'wo' ? 1 : m.a ?? ALPHA[m.tool]);
 
 // ── Points: a tenth of a PDF point, three base64url characters a number ──
 const Q = 10;
@@ -136,22 +215,24 @@ export function thin(xy: readonly number[], tol: number): number[] {
 
 /** One stroke never takes more than this many points: thinned harder until it fits. */
 export const MAX_STROKE_POINTS = 2000;
-/** A finished stroke, ready to store. `xy` is what the pointer drew, in PDF points. */
-export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: number, size: LineSize = 1): Stroke {
+/** A finished stroke, ready to store. `xy` is what the pointer drew, in PDF points. `w`: its width (the tool's own
+ *  when absent); `a`: how see-through, kept only when it is not the tool's own. */
+export function makeStroke(tool: Tool, color: Color, xy: readonly number[], t: number, w?: number, a?: number): Stroke {
   let tol = tool === 'hi' || tool === 'wo' ? 0.5 : 0.12;
   let out = thin(xy, tol);
   while (out.length / 2 > MAX_STROKE_POINTS) out = thin(xy, tol *= 2);
-  return { tool, color, w: widthOf(tool, size), pts: encodePts(out), t };
+  return withAlpha({ tool, color: keptColor(tool, color), w: clampWidth(tool, w ?? WIDTH[tool]), pts: encodePts(out), t }, a);
 }
+const withAlpha = (s: Stroke, a?: number): Stroke => { const k = keptAlpha(s.tool, a); return k === undefined ? s : { ...s, a: k }; };
 
-/** A stamp, ready to store: one fixed size, its centre at (x, y) in PDF points. */
-export const makeStamp = (g: Glyph, color: Color, x: number, y: number, t: number): Stroke =>
-  ({ tool: 'st', g, color, w: WIDTH.st, pts: encodePts([x, y]), t });
+/** A stamp, ready to store: `w` high (the tool's own when absent), its centre at (x, y) in PDF points. */
+export const makeStamp = (g: Glyph, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke =>
+  withAlpha({ tool: 'st', g, color: keptColor('st', color), w: clampWidth('st', w ?? WIDTH.st), pts: encodePts([x, y]), t }, a);
 
 /** A line of typed text, ready to store; null when there is nothing to keep. */
-export const makeText = (text: string, color: Color, x: number, y: number, t: number): Stroke | null => {
+export const makeText = (text: string, color: Color, x: number, y: number, t: number, w?: number, a?: number): Stroke | null => {
   const s = text.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT);
-  return s ? { tool: 'tx', s, color, w: WIDTH.tx, pts: encodePts([x, y]), t } : null;
+  return s ? withAlpha({ tool: 'tx', s, color: keptColor('tx', color), w: clampWidth('tx', w ?? WIDTH.tx), pts: encodePts([x, y]), t }, a) : null;
 };
 
 /** Letters and digits only: it is a Firestore field name. */
@@ -162,13 +243,15 @@ export function isStroke(v: unknown): v is Stroke {
   const s = v as Stroke | null;
   return !!s && typeof s === 'object'
     && (s.tool === 'pen' || s.tool === 'hi' || s.tool === 'st' || s.tool === 'tx' || s.tool === 'wo')
-    && (s.color === 'k' || s.color === 'r' || s.color === 'b')
+    && isColor(s.color)
     && typeof s.w === 'number' && s.w > 0 && s.w <= 40
+    && (s.a === undefined || (typeof s.a === 'number' && s.a >= MIN_ALPHA && s.a <= 1))
     && typeof s.pts === 'string' && s.pts.length >= 6 && s.pts.length % 6 === 0 && /^[A-Za-z0-9_-]+$/.test(s.pts)
     // A stamp is one point and one of the eleven; one this build does not know is skipped, never drawn wrong.
-    && (s.tool !== 'st' || (s.pts.length === 6 && (GLYPHS as readonly unknown[]).includes(s.g)))
+    && (s.tool !== 'st' || (s.pts.length === 6 && !!stampOf(s.g)))
     && (s.tool !== 'tx' || (s.pts.length === 6 && typeof s.s === 'string' && s.s.length > 0 && s.s.length <= MAX_TEXT))
     && typeof s.t === 'number'
+    && (s.k === undefined || s.k === 1) && (s.f === undefined || s.f === 1)
     && (s.x === undefined || typeof s.x === 'number');
 }
 
@@ -196,26 +279,319 @@ export function liveStrokes(...maps: (StrokeMap | undefined)[]): [string, Stroke
 /** Does a touch at (x, y), `r` points wide, land on this stroke? */
 export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean {
   const xy = decodePts(s.pts);
-  // A stamp: the box its glyph sits in. A dynamic (the first six) is wider than tall; a sign is small.
+  // A stamp: the box it is drawn in (stampBox), and never less than a quarter of its size each way, so a staccato dot,
+  // engraved true to size, can still be found with a fingertip.
   if (s.tool === 'st') {
-    const sign = (GLYPHS as readonly unknown[]).indexOf(s.g) >= 6;
-    return Math.abs(x - xy[0]) <= r + s.w * (sign ? 0.35 : 0.6) && Math.abs(y - xy[1]) <= r + s.w * (sign ? 0.35 : 0.45);
+    const b = stampBox(s.g, s.w), least = s.w / 4;
+    if (!b) return false;
+    const dx = Math.abs(x - xy[0]), dy = Math.abs(y - xy[1]), hw = Math.max(b.w / 2, least), hh = Math.max(b.h / 2, least);
+    if (dx > r + hw || dy > r + hh) return false;
+    // A chord box (#reader-guitar) is found on its top and bottom edges and outside its sides only, so a finger dot, an x
+    // or an o goes inside it, on the outer strings too (the sides ARE strings 6 and 1): a tap there puts one down, and
+    // the eraser takes a dot, not the box. A fingertip's reach counts in full outside and a quarter of it inside, or a
+    // finger would find the whole of a small box. Outside a side only past a band too: a finger aimed at string 6 or 1
+    // lands just outside the line as often as just inside.
+    const band = r / 4 + Math.min(b.w, b.h) * 0.06;
+    return !(s.g === 'fret6' || s.g === 'fret6u' || s.g === 'fret4') || dy >= hh - band || dx > hw + band;
   }
   // Typed text: the box its line sits in (a letter is about half as wide as it is tall).
   if (s.tool === 'tx') return x >= xy[0] - r && x <= xy[0] + (s.s?.length ?? 0) * s.w * 0.55 + r && Math.abs(y - xy[1]) <= r + s.w * 0.6;
   const reach = r + s.w / 2;
+  if (s.f && inPoly(x, y, xy)) return true;
   if (xy.length === 2) return Math.hypot(x - xy[0], y - xy[1]) <= reach;
   for (let i = 2; i < xy.length; i += 2) if (segDist(x, y, xy[i - 2], xy[i - 1], xy[i], xy[i + 1]) <= reach) return true;
   return false;
 }
 
+/** The precise eraser (#reader-eraser) rubs out part of a pen or highlighter line, not a filled shape, a stamp, words or
+ *  white-out (those go whole). */
+export const cutsPart = (s: Stroke) => (s.tool === 'pen' || s.tool === 'hi') && !s.f;
+/**
+ * Part of a line rubbed out (#reader-eraser): what is left of `xy` once a circle of radius `r` round (cx, cy) is taken
+ * out, as runs of at least two points, each cut exactly where the line crosses the circle. `null`: the circle misses the
+ * line (nothing changes). `[]`: all of it was inside.
+ */
+export function cutLine(xy: readonly number[], cx: number, cy: number, r: number): number[][] | null {
+  const n = xy.length >> 1;
+  const inside = (i: number) => Math.hypot(xy[2 * i] - cx, xy[2 * i + 1] - cy) <= r;
+  if (n < 2) return n === 1 && inside(0) ? [] : null;
+  const runs: number[][] = [];
+  let cur: number[] = inside(0) ? [] : [xy[0], xy[1]], hit = false;
+  for (let i = 1; i < n; i++) {
+    const ax = xy[2 * i - 2], ay = xy[2 * i - 1], bx = xy[2 * i], by = xy[2 * i + 1];
+    const dx = bx - ax, dy = by - ay, fx = ax - cx, fy = ay - cy;
+    const a = dx * dx + dy * dy, b = 2 * (fx * dx + fy * dy), c = fx * fx + fy * fy - r * r;
+    const disc = b * b - 4 * a * c;
+    const t0 = a && disc >= 0 ? (-b - Math.sqrt(disc)) / (2 * a) : Infinity, t1 = a && disc >= 0 ? (-b + Math.sqrt(disc)) / (2 * a) : -Infinity;
+    if (t1 < 0 || t0 > 1) {
+      // The circle misses this piece: it is kept whole. A zero-length piece (a dot is kept as two equal points) whose point
+      // is inside is rubbed out.
+      if (a || !inside(i)) { if (!cur.length) cur.push(ax, ay); cur.push(bx, by); } else hit = true;
+      continue;
+    }
+    hit = true;
+    if (t0 > 0) { cur.push(ax + t0 * dx, ay + t0 * dy); runs.push(cur); }
+    else if (cur.length) runs.push(cur);
+    cur = t1 < 1 ? [ax + t1 * dx, ay + t1 * dy, bx, by] : [];
+  }
+  if (cur.length) runs.push(cur);
+  return hit ? runs.filter(run => run.length >= 4) : null;
+}
+/** The same line to within `tol` points, point for point: a cut a hair off an end already cut (points are kept to
+ *  0.1pt) changes nothing. */
+export const sameLine = (a: readonly number[], b: readonly number[], tol = 0.15) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
+
+// ── Shapes (#reader-shapes): drawn from where the pointer went down to where it is ──
+export type ShapeKind = 'line' | 'arrow' | 'cresc' | 'dim' | 'slur' | 'rect' | 'oval' | 'rectf' | 'ovalf' | 'staff' | 'tuplet';
+/** The shapes, in the order the tray shows them, with their words. */
+export const SHAPES: readonly { id: ShapeKind; word: string }[] = [
+  { id: 'line', word: 'Line' }, { id: 'arrow', word: 'Arrow' }, { id: 'cresc', word: 'Crescendo' }, { id: 'dim', word: 'Diminuendo' },
+  { id: 'slur', word: 'Slur' }, { id: 'rect', word: 'Box' }, { id: 'oval', word: 'Circle' }, { id: 'rectf', word: 'Filled box' },
+  { id: 'ovalf', word: 'Filled circle' }, { id: 'staff', word: 'Staff' }, { id: 'tuplet', word: 'Tuplet bracket' },
+];
+export const isShape = (v: unknown): v is ShapeKind => SHAPES.some(d => d.id === v);
+/**
+ * The points of a shape dragged from (x0, y0) to (x1, y1), in PDF points; `w` is the pen's width (an arrow's head grows
+ * with it). Empty when the drag is too short to be a shape. A hairpin opens to a sixth of its length (3 to 9 points
+ * each side); a slur bows to the left of the way it was drawn (up, drawn left to right), a sixth of its length (2 to 18).
+ * A tuplet bracket hooks to the right of the way it was drawn (down, drawn left to right), an eighth of its length (3 to
+ * 6). A staff fills the box dragged: five lines, a barline at each end, as ONE line (each part drawn once).
+ */
+export function shapePts(kind: ShapeKind, x0: number, y0: number, x1: number, y1: number, w: number): number[] {
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+  if (len < 2) return [];
+  const ux = dx / len, uy = dy / len, nx = uy, ny = -ux; // along, and to the left (up for a drag to the right)
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const out = (pts: number[]) => pts.map(r1);
+  if (kind === 'line') return out([x0, y0, x1, y1]);
+  if (kind === 'arrow') {
+    const h = Math.min(Math.max(6, w * 4), len * 0.45), c = Math.cos(0.45), s = Math.sin(0.45);
+    const bx = -ux * h, by = -uy * h;
+    return out([x0, y0, x1, y1, x1 + bx * c - by * s, y1 + bx * s + by * c, x1, y1, x1 + bx * c + by * s, y1 - bx * s + by * c]);
+  }
+  if (kind === 'cresc' || kind === 'dim') {
+    const o = Math.min(Math.max(len / 6, 3), 9);
+    const [ax, ay, ex, ey] = kind === 'cresc' ? [x0, y0, x1, y1] : [x1, y1, x0, y0];
+    return out([ex + nx * o, ey + ny * o, ax, ay, ex - nx * o, ey - ny * o]);
+  }
+  if (kind === 'tuplet') {
+    const h = Math.min(Math.max(len / 8, 3), 6);
+    return out([x0 - nx * h, y0 - ny * h, x0, y0, x1, y1, x1 - nx * h, y1 - ny * h]);
+  }
+  if (kind === 'staff') {
+    const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), sp = Math.max((Math.max(y0, y1) - ly) / 4, 1.5);
+    const y = (i: number) => ly + i * sp;
+    // Lines 1 to 5 back and forth, the right barline up, line 1 back, the left barline down.
+    return out([lx, y(0), hx, y(0), hx, y(1), lx, y(1), lx, y(2), hx, y(2), hx, y(3), lx, y(3), lx, y(4), hx, y(4), hx, y(0), lx, y(0), lx, y(4)]);
+  }
+  if (kind === 'slur') {
+    const b = Math.min(Math.max(len / 6, 2), 18), cx = (x0 + x1) / 2 + nx * b * 2, cy = (y0 + y1) / 2 + ny * b * 2, pts: number[] = [];
+    for (let i = 0; i <= 24; i++) { const t = i / 24, m = 1 - t; pts.push(m * m * x0 + 2 * m * t * cx + t * t * x1, m * m * y0 + 2 * m * t * cy + t * t * y1); }
+    return out(pts);
+  }
+  const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1);
+  if (kind === 'rect' || kind === 'rectf') return out([lx, ly, hx, ly, hx, hy, lx, hy, lx, ly]);
+  const cx = (lx + hx) / 2, cy = (ly + hy) / 2, rx = Math.max((hx - lx) / 2, 1), ry = Math.max((hy - ly) / 2, 1), pts: number[] = [];
+  for (let i = 0; i <= 48; i++) { const a = (i / 48) * Math.PI * 2; pts.push(cx + rx * Math.cos(a), cy + ry * Math.sin(a)); }
+  return out(pts);
+}
+/** What a drawn line held still becomes (#reader-snap): a straight line (`line`, which then follows the pointer), or a
+ *  clean shape with its points, joined straight (`k`) but a slur's. */
+export type Snapped = { kind: 'line' } | { kind: 'shape'; pts: number[]; k?: 1 };
+/**
+ * A pen or highlighter line held still is made clean (#reader-snap, Newzik's hold to snap). Closed (it comes back near
+ * where it began, overshoot or not): four corners that hold the loop's area are a box (upright when its sides are
+ * within 8 degrees of upright), three a triangle; a loop that keeps close to the ellipse of its own area and spread is
+ * a circle or an ellipse, at its own slant (upright within 8 degrees). Open: one corner sharper than 75 degrees with
+ * arms of like length is a hairpin or an accent, made even; bowed one way with no sharp corner, a slur, made even;
+ * anything else, a straight line. Null: smaller than `min` (PDF points across), or a closed line that is none of those:
+ * it stays as drawn.
+ */
+export function snapDrawn(xy: readonly number[], min: number): Snapped | null {
+  const n = xy.length >> 1;
+  if (n < 2) return null;
+  let lx = Infinity, ly = Infinity, hx = -Infinity, hy = -Infinity;
+  for (let i = 0; i < n; i++) { lx = Math.min(lx, xy[2 * i]); hx = Math.max(hx, xy[2 * i]); ly = Math.min(ly, xy[2 * i + 1]); hy = Math.max(hy, xy[2 * i + 1]); }
+  const diag = Math.hypot(hx - lx, hy - ly);
+  if (diag < min) return null;
+  const sx = xy[0], sy = xy[1], ex = xy[2 * n - 2], ey = xy[2 * n - 1], gap = Math.hypot(ex - sx, ey - sy), tol = Math.max(diag * 0.08, 1);
+  const r1 = (v: number) => Math.round(v * 10) / 10, out = (pts: number[], k?: 1): Snapped => ({ kind: 'shape', pts: pts.map(r1), ...(k ? { k } : {}) });
+  /** The turn at (bx, by), signed; 0 is straight on. */
+  const turn = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
+    const ux = bx - ax, uy = by - ay, vx = cx - bx, vy = cy - by;
+    return Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  };
+  /** A closed polygon's area, unsigned. */
+  const area = (p: readonly number[]) => {
+    let a = 0;
+    for (let i = 0, k = p.length >> 1; i < k; i++) { const j = (i + 1) % k; a += p[2 * i] * p[2 * j + 1] - p[2 * j] * p[2 * i + 1]; }
+    return Math.abs(a / 2);
+  };
+  const near = (deg: number) => { const m = Math.abs(deg) % 90; return Math.min(m, 90 - m) <= 8; };
+  // Closed: the nearest point to the start in the second half is close to it (a circle drawn round once and a little
+  // more, or a little less, or round again). The loop is cut there.
+  let cut = n - 1;
+  for (let i = n >> 1; i < n; i++) if (Math.hypot(xy[2 * i] - sx, xy[2 * i + 1] - sy) < Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy)) cut = i;
+  const loopXy = xy.slice(0, 2 * cut + 2), c = thin(xy, tol), m = loopXy.length >> 1;
+  let qx0 = Infinity, qy0 = Infinity, qx1 = -Infinity, qy1 = -Infinity, tail = 0;
+  for (let i = 0; i < m; i++) { qx0 = Math.min(qx0, loopXy[2 * i]); qx1 = Math.max(qx1, loopXy[2 * i]); qy0 = Math.min(qy0, loopXy[2 * i + 1]); qy1 = Math.max(qy1, loopXy[2 * i + 1]); }
+  // The tail: how far anything after the cut goes outside the loop's own box (going on round the loop is no tail).
+  for (let i = cut; i < n; i++) tail = Math.max(tail, qx0 - xy[2 * i], xy[2 * i] - qx1, qy0 - xy[2 * i + 1], xy[2 * i + 1] - qy1);
+  const loopDiag = Math.hypot(qx1 - qx0, qy1 - qy0), A = m >= 4 ? area(loopXy) : 0, lc = thin(loopXy, Math.max(loopDiag * 0.08, 1));
+  /** How much of a box at slant `phi` the loop fills, and that box (its corners, in order). The box leaves out the
+   *  outermost 2% of points each way, so a hand's jitter does not swell it. */
+  const boxAt = (phi: number) => {
+    const C = Math.cos(phi), S = Math.sin(phi), us: number[] = [], vs: number[] = [], lo = Math.floor(m * 0.02), hi = Math.max(lo, m - 1 - lo);
+    for (let i = 0; i < m; i++) { us.push(loopXy[2 * i] * C + loopXy[2 * i + 1] * S); vs.push(-loopXy[2 * i] * S + loopXy[2 * i + 1] * C); }
+    us.sort((p, q) => p - q); vs.sort((p, q) => p - q);
+    const u0 = us[lo], u1 = us[hi], v0 = vs[lo], v1 = vs[hi];
+    const back = (u: number, v: number) => [u * C - v * S, u * S + v * C];
+    return { fill: A / Math.max((u1 - u0) * (v1 - v0), 1e-9), pts: [...back(u0, v0), ...back(u1, v0), ...back(u1, v1), ...back(u0, v1), ...back(u0, v0)] };
+  };
+  // The slant of the loop's sides: the mean of four times each thinned side's angle, weighted by its length (a box's
+  // four sides agree; a rounded corner barely counts).
+  let s4 = 0, c4 = 0;
+  for (let i = 0; i + 3 < lc.length; i += 2) { const dx = lc[i + 2] - lc[i], dy = lc[i + 3] - lc[i + 1], L = Math.hypot(dx, dy), t = 4 * Math.atan2(dy, dx); s4 += L * Math.sin(t); c4 += L * Math.cos(t); }
+  const phi = Math.atan2(s4, c4) / 4, slanted = boxAt(phi), upright = boxAt(0);
+  const bx = { fill: Math.max(slanted.fill, upright.fill), pts: near((phi * 180) / Math.PI) || upright.fill >= slanted.fill ? upright.pts : slanted.pts };
+  if (n >= 4 && A > 0 && Math.hypot(xy[2 * cut] - sx, xy[2 * cut + 1] - sy) < loopDiag * 0.25 && (lc.length > 6 || bx.fill > 0.88)) {
+    // A loop with a tail out to a remark stays as drawn: neither the loop nor the tail is lost.
+    if (tail > loopDiag * 0.25) return null;
+    // A box: the loop fills nearly all of the box of its own slant (a rounded corner loses little), upright within 8
+    // degrees. A circle fills at most about 79% of any box, a triangle half.
+    if (bx.fill > 0.88 && bx.fill < 1.1) return out(bx.pts, 1);
+    // A triangle: three corners that hold the loop's area.
+    const loop = lc.slice(0, -2), k = loop.length >> 1, at = (i: number) => [loop[2 * ((i + k) % k)], loop[2 * ((i + k) % k) + 1]] as const;
+    const turns = Array.from({ length: k }, (_, i) => turn(...at(i - 1), ...at(i), ...at(i + 1)));
+    const corner = turns.map((t, i) => [t, i]).filter(([t]) => Math.abs(t) > Math.PI / 5);
+    const p = corner.flatMap(([, i]) => at(i)), r = area(p) / A;
+    if (corner.length === 3 && r > 0.85 && r < 1.18) return out([...p, p[0], p[1]], 1);
+    // The ellipse with the loop's own area, centre and spread (its second moments): a loop that keeps near it is one.
+    let a2 = 0, cx = 0, cy = 0, ixx = 0, iyy = 0, ixy = 0;
+    for (let i = 0; i < m; i++) {
+      const j = (i + 1) % m, x0 = loopXy[2 * i], y0 = loopXy[2 * i + 1], x1 = loopXy[2 * j], y1 = loopXy[2 * j + 1], q = x0 * y1 - x1 * y0;
+      a2 += q; cx += (x0 + x1) * q; cy += (y0 + y1) * q;
+      ixx += (x0 * x0 + x0 * x1 + x1 * x1) * q; iyy += (y0 * y0 + y0 * y1 + y1 * y1) * q; ixy += (x0 * y1 + 2 * x0 * y0 + 2 * x1 * y1 + x1 * y0) * q;
+    }
+    cx /= 3 * a2; cy /= 3 * a2;
+    const vxx = ixx / (6 * a2) - cx * cx, vyy = iyy / (6 * a2) - cy * cy, vxy = ixy / (12 * a2) - cx * cy;
+    const mid = (vxx + vyy) / 2, d = Math.hypot((vxx - vyy) / 2, vxy), ra = 2 * Math.sqrt(Math.max(mid + d, 0)), rb = 2 * Math.sqrt(Math.max(mid - d, 0));
+    if (!(ra > 0 && rb > 0)) return null;
+    let th = Math.atan2(2 * vxy, vxx - vyy) / 2;
+    const cs = Math.cos(th), sn = Math.sin(th);
+    let worst = 0, sum = 0;
+    for (let i = 0; i < m; i++) {
+      const u = (loopXy[2 * i] - cx) * cs + (loopXy[2 * i + 1] - cy) * sn, v = -(loopXy[2 * i] - cx) * sn + (loopXy[2 * i + 1] - cy) * cs, e = Math.abs(Math.hypot(u / ra, v / rb) - 1);
+      worst = Math.max(worst, e); sum += e;
+    }
+    if (worst > 0.25 || sum / m > 0.1) return null;
+    if (near((th * 180) / Math.PI)) th = Math.round(th / (Math.PI / 2)) * (Math.PI / 2);
+    const pts: number[] = [], C = Math.cos(th), S = Math.sin(th);
+    for (let i = 0; i <= 48; i++) { const t = (i / 48) * 2 * Math.PI, u = ra * Math.cos(t), v = rb * Math.sin(t); pts.push(cx + u * C - v * S, cy + u * S + v * C); }
+    return out(pts, 1);
+  }
+  const mc = c.length >> 1;
+  // Open, one corner sharper than 75 degrees and arms of like length (the shorter at least 0.6 of the longer): a hairpin
+  // or an accent, made even (equal arms, opening even about the middle). Arms between 0.35 and 0.6 (a check mark, a
+  // lopsided hairpin) are left as drawn; a V with one long arm, or a line drawn back on itself, is neither.
+  if (mc === 3) {
+    const vx = c[2], vy = c[3], ax = c[0] - vx, ay = c[1] - vy, bx = c[4] - vx, by = c[5] - vy, la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+    const ang = la && lb ? Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)))) : 0, arms = Math.min(la, lb) / Math.max(la, lb, 1e-9);
+    if (ang < (75 * Math.PI) / 180 && ang > (3 * Math.PI) / 180 && arms >= 0.35 && arms < 0.6) return null;
+    if (ang < (75 * Math.PI) / 180 && ang > (3 * Math.PI) / 180 && arms >= 0.6) {
+      const ux0 = ax / la + bx / lb, uy0 = ay / la + by / lb, ul = Math.hypot(ux0, uy0) || 1, ux = ux0 / ul, uy = uy0 / ul, h = ang / 2, L = (la + lb) / 2;
+      const s = ux * ay - uy * ax >= 0 ? 1 : -1, rot = (t: number) => [vx + L * (ux * Math.cos(t) - uy * Math.sin(t)), vy + L * (ux * Math.sin(t) + uy * Math.cos(t))];
+      return out([...rot(s * h), vx, vy, ...rot(-s * h)], 1);
+    }
+  }
+  // Open and bowed one way, with no sharp corner, and clear of the line between its ends: a slur, made even.
+  if (mc >= 3 && gap > diag * 0.6) {
+    const nx = -(ey - sy) / gap, ny = (ex - sx) / gap;
+    let most = 0, least = 0;
+    for (let i = 0; i < n; i++) { const d = (xy[2 * i] - sx) * nx + (xy[2 * i + 1] - sy) * ny; most = Math.max(most, d); least = Math.min(least, d); }
+    const bow = Math.abs(most) >= Math.abs(least) ? most : least, other = bow === most ? -least : most;
+    let smooth = true;
+    for (let i = 1; i + 1 < mc; i++) if (Math.abs(turn(c[2 * i - 2], c[2 * i - 1], c[2 * i], c[2 * i + 1], c[2 * i + 2], c[2 * i + 3])) > (70 * Math.PI) / 180) smooth = false;
+    if (smooth && Math.abs(bow) > gap * 0.06 && Math.abs(other) < Math.abs(bow) * 0.15) {
+      const qx = (sx + ex) / 2 + nx * bow * 2, qy = (sy + ey) / 2 + ny * bow * 2, pts: number[] = [];
+      for (let i = 0; i <= 24; i++) { const t = i / 24, u = 1 - t; pts.push(u * u * sx + 2 * u * t * qx + t * t * ex, u * u * sy + 2 * u * t * qy + t * t * ey); }
+      return out(pts);
+    }
+  }
+  return { kind: 'line' };
+}
+/** A shape, ready to store: a pen line, its points joined straight (`k`) but a slur's, filled (`f`) for the filled
+ *  ones. Null when the drag was too short. */
+export function makeShape(kind: ShapeKind, color: Color, x0: number, y0: number, x1: number, y1: number, t: number, w?: number, a?: number): Stroke | null {
+  const width = clampWidth('pen', w ?? WIDTH.pen), pts = shapePts(kind, x0, y0, x1, y1, width);
+  if (!pts.length) return null;
+  return withAlpha({ tool: 'pen', color: keptColor('pen', color), w: width, pts: encodePts(pts), t,
+    ...(kind === 'slur' ? {} : { k: 1 as const }), ...(kind === 'rectf' || kind === 'ovalf' ? { f: 1 as const } : {}) }, a);
+}
+
+// ── Picking marks: the Select tool (#reader-select) ──
+/** A box in PDF points. */
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+/** What a mark covers on the page, in PDF points: a line with its width, a stamp its box, text its line. */
+export function markBox(s: Stroke): Box {
+  const xy = decodePts(s.pts);
+  if (s.tool === 'st') { const b = stampBox(s.g, s.w) ?? { w: 0, h: 0 }; return { x0: xy[0] - b.w / 2, y0: xy[1] - b.h / 2, x1: xy[0] + b.w / 2, y1: xy[1] + b.h / 2 }; }
+  if (s.tool === 'tx') return { x0: xy[0], y0: xy[1] - s.w * 0.6, x1: xy[0] + (s.s?.length ?? 0) * s.w * 0.55, y1: xy[1] + s.w * 0.6 };
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }, r = s.w / 2;
+  for (let i = 0; i + 1 < xy.length; i += 2) { b.x0 = Math.min(b.x0, xy[i] - r); b.x1 = Math.max(b.x1, xy[i] + r); b.y0 = Math.min(b.y0, xy[i + 1] - r); b.y1 = Math.max(b.y1, xy[i + 1] + r); }
+  return b;
+}
+/** The box round several marks, or null for none. */
+export function boxOf(list: readonly Stroke[]): Box | null {
+  if (!list.length) return null;
+  const bs = list.map(markBox);
+  return { x0: Math.min(...bs.map(b => b.x0)), y0: Math.min(...bs.map(b => b.y0)), x1: Math.max(...bs.map(b => b.x1)), y1: Math.max(...bs.map(b => b.y1)) };
+}
+/** Is (x, y) inside the closed path `poly` ([x, y, x, y, ...])? Even-odd, so a lasso that crosses itself still works. */
+export function inPoly(x: number, y: number, poly: readonly number[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 2; i + 1 < poly.length; j = i, i += 2) {
+    const [xi, yi, xj, yj] = [poly[i], poly[i + 1], poly[j], poly[j + 1]];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+/** The marks a lasso takes: a stamp or text by its point, a line when at least half its points are inside. */
+export function lassoed(list: readonly (readonly [string, Stroke])[], poly: readonly number[]): string[] {
+  if (poly.length < 6) return [];
+  return list.filter(([, s]) => {
+    const xy = decodePts(s.pts);
+    let n = 0;
+    for (let i = 0; i + 1 < xy.length; i += 2) if (inPoly(xy[i], xy[i + 1], poly)) n++;
+    return n * 2 >= xy.length / 2 && n > 0;
+  }).map(([id]) => id);
+}
+/** A mark moved by (dx, dy), then scaled by `k` about (cx, cy): its new points, and its new width (kept in its tool's range). */
+/** A line with one end (0 the first, 1 the last) moved to (x, y) (#reader-line-ends). */
+export function lineEnd(s: Stroke, end: 0 | 1, x: number, y: number): { pts: string } {
+  const xy = decodePts(s.pts), i = end ? xy.length - 2 : 0;
+  xy[i] = x; xy[i + 1] = y;
+  return { pts: encodePts(xy) };
+}
+export function moved(s: Stroke, dx: number, dy: number, k = 1, cx = 0, cy = 0): { pts: string; w: number } {
+  const xy = decodePts(s.pts).map((v, i) => (i % 2 ? cy + (v + dy - cy) * k : cx + (v + dx - cx) * k));
+  return { pts: encodePts(xy), w: clampWidth(s.tool, s.w * k) };
+}
+/** A copy of a mark for a paste: a new time, moved by (dx, dy), never a tombstone. */
+export function pasted(s: Stroke, dx: number, dy: number, t: number): Stroke {
+  const { x: _gone, ...rest } = s;
+  void _gone;
+  return { ...rest, pts: moved(s, dx, dy).pts, t };
+}
+
 // ── Writes ──
 /**
  * What one write changes in a page doc's `strokes`: a whole stroke (new),
- * `{ x: <ms> }` (erase), `{ x: null }` (bring back), `{ pts }` (a stamp moved),
+ * `{ x: <ms> }` (erase), `{ x: null }` (bring back), `{ pts }` (moved), `{ w }` (sized), `{ color, a }` (recoloured;
+ * `a: null` back to the tool's own),
  * or `null` (drop the entry).
  */
-export type StrokePatch = Record<string, Stroke | { x: number | null } | { pts: string } | null>;
+export type StrokePatch = Record<string, Stroke | { x: number | null } | Partial<Record<'pts' | 'w' | 'color' | 'a' | 's', string | number | null>> | null>;
 
 /**
  * The ONE shape a write takes, sent with `{ merge: true }`: `del` is
@@ -385,76 +761,45 @@ export const pageDocId = (page: number, spill: Spill = '') => `${page}${spill}`;
 
 // ── Drawing ──
 /** The slice of a canvas context a stroke needs (a real one, or the selfcheck's). */
-type Pen = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'stroke' | 'arc' | 'fill' | 'fillText'
+type Pen = Pick<CanvasRenderingContext2D, 'beginPath' | 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'bezierCurveTo' | 'closePath' | 'stroke' | 'arc' | 'fill' | 'fillText'
   | 'lineWidth' | 'lineCap' | 'lineJoin' | 'strokeStyle' | 'fillStyle' | 'globalAlpha' | 'font' | 'textAlign' | 'textBaseline'>;
 
+/** The box a stamp is drawn in, in PDF points, centred on its point: its glyph's, or its words' (letters about half as wide as tall). */
+export function stampBox(g: unknown, size: number): { w: number; h: number } | null {
+  const d = stampOf(g);
+  if (!d) return null;
+  if (d.t !== undefined) { const px = size * WORDS; return { w: Math.max(1, d.t.length) * px * 0.48, h: px * 0.9 }; }
+  const k = emOf(g, size);
+  return { w: (d.w ?? 0) * k, h: (d.h ?? 0) * k };
+}
+
 /**
- * Draw one stamp, `size` high, centred on (x, y). The five signs are drawn
- * here; nothing is copied from a font or another app.
- * ponytail: the dynamics are the device's own bold italic serif, so their
- * shape varies a little from device to device. An engraved look needs a
- * bundled SMuFL font (Bravura is under the SIL Open Font License).
+ * Draw one stamp, `size` its stored size, centred on (x, y). A sign is its Bravura outline, filled (moveTo, lineTo
+ * and the two curves: the office's batch print draws the same calls in PDF operators); words are italic letters.
  */
-export function drawGlyph(ctx: Pen, g: Glyph, x: number, y: number, size: number, paint: string): void {
-  const u = size / 16;
-  ctx.globalAlpha = 1;
-  ctx.lineCap = 'butt';
-  ctx.lineJoin = 'miter';
+export function drawGlyph(ctx: Pen, g: Glyph, x: number, y: number, size: number, paint: string, alpha = 1): void {
+  const d = stampOf(g);
+  if (!d) return;
+  ctx.globalAlpha = alpha;
   ctx.strokeStyle = ctx.fillStyle = paint;
-  ctx.lineWidth = 1.2 * u;
   ctx.beginPath();
-  if (g === 'stac') {
-    ctx.arc(x, y, 1.6 * u, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (g === 'ten') {
-    ctx.lineWidth = 1.4 * u;
-    ctx.moveTo(x - 4.5 * u, y);
-    ctx.lineTo(x + 4.5 * u, y);
-    ctx.stroke();
-  } else if (g === 'acc') {
-    ctx.moveTo(x - 5 * u, y - 3.2 * u);
-    ctx.lineTo(x + 5 * u, y);
-    ctx.lineTo(x - 5 * u, y + 3.2 * u);
-    ctx.stroke();
-  } else if (g === 'up') {
-    ctx.moveTo(x - 3.4 * u, y - 5 * u);
-    ctx.lineTo(x, y + 5 * u);
-    ctx.lineTo(x + 3.4 * u, y - 5 * u);
-    ctx.stroke();
-  } else if (g === 'down') {
-    // Two thin legs under a heavy bar.
-    ctx.moveTo(x - 4 * u, y + 5 * u);
-    ctx.lineTo(x - 4 * u, y - 4 * u);
-    ctx.moveTo(x + 4 * u, y + 5 * u);
-    ctx.lineTo(x + 4 * u, y - 4 * u);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.lineWidth = 3 * u;
-    ctx.moveTo(x - 4.6 * u, y - 3.5 * u);
-    ctx.lineTo(x + 4.6 * u, y - 3.5 * u);
-    ctx.stroke();
-  } else if (g === 'br') {
-    // A comma: a round head and a tail that curls under it to the left.
-    ctx.arc(x, y - 2.5 * u, 2.4 * u, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 1.5 * u;
-    ctx.moveTo(x + 1.7 * u, y - 2.5 * u);
-    ctx.quadraticCurveTo(x + 2.2 * u, y + 3 * u, x - 2.6 * u, y + 5.5 * u);
-    ctx.stroke();
-  } else if (g >= '0' && g <= '4') {
-    // A fingering: an upright figure, smaller than a dynamic.
-    ctx.font = `bold ${size * 0.72}px Helvetica, Arial, sans-serif`;
+  if (d.t !== undefined) {
+    ctx.font = `italic ${size * WORDS}px "Times New Roman", Times, Georgia, serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(g, x, y);
-  } else {
-    ctx.font = `italic bold ${size}px "Times New Roman", Times, Georgia, serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(g, x, y);
+    ctx.fillText(d.t, x, y);
+    return;
   }
+  const k = emOf(g, size);
+  for (const [, c, args] of (d.d ?? '').matchAll(/([MLQCZ])([^MLQCZ]*)/g)) {
+    const n = args.split(/[ ,]/).filter(Boolean).map(v => Number(v) * k);
+    if (c === 'M') ctx.moveTo(x + n[0], y + n[1]);
+    else if (c === 'L') ctx.lineTo(x + n[0], y + n[1]);
+    else if (c === 'Q') ctx.quadraticCurveTo(x + n[0], y + n[1], x + n[2], y + n[3]);
+    else if (c === 'C') ctx.bezierCurveTo(x + n[0], y + n[1], x + n[2], y + n[3], x + n[4], y + n[5]);
+    else ctx.closePath();
+  }
+  ctx.fill();
 }
 
 /**
@@ -491,24 +836,27 @@ export function shownBox(crop: PdfBox, media: PdfBox): PdfBox | null {
 }
 interface PdfBox { x: number; y: number; width: number; height: number }
 
-/** Draw one stroke, one stamp (`g`) or one line of text (`text`). The context is already scaled so one unit is one PDF point.
+/** What drawing a mark needs: a kept stroke, or the one being drawn. */
+export type Mark = Pick<Stroke, 'tool' | 'color' | 'w'> & Partial<Pick<Stroke, 'g' | 's' | 'a' | 'k' | 'f'>>;
+/** Draw one stroke, one stamp (`g`) or one line of text (`s`), at the points `xy`. The context is already scaled so one unit is one PDF point.
  *  `ink`: drawn in this colour whatever pen made it (a shared layer's, #reader-layers). White-out is always paper white. */
-export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: readonly number[], g?: Glyph, ink?: string, text?: string): void {
+export function drawStroke(ctx: Pen, m: Mark, xy: readonly number[], ink?: string): void {
+  const { tool, w } = m, a = alphaOf(m);
   if (tool === 'st') {
-    if (g) drawGlyph(ctx, g, xy[0], xy[1], w, ink ?? INK[color]);
+    if (m.g) drawGlyph(ctx, m.g, xy[0], xy[1], w, ink ?? paintOf(tool, m.color), a);
     return;
   }
   if (tool === 'tx') {
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = ink ?? INK[color];
+    ctx.globalAlpha = a;
+    ctx.fillStyle = ink ?? paintOf(tool, m.color);
     ctx.font = `${w}px Helvetica, Arial, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    if (text) ctx.fillText(text, xy[0], xy[1]);
+    if (m.s) ctx.fillText(m.s, xy[0], xy[1]);
     return;
   }
-  const paint = tool === 'wo' ? PAPER : ink ?? (tool === 'hi' ? HILITE[color] : INK[color]);
-  ctx.globalAlpha = tool === 'hi' ? HILITE_ALPHA : 1;
+  const paint = tool === 'wo' ? PAPER : ink ?? paintOf(tool, m.color);
+  ctx.globalAlpha = a;
   ctx.lineCap = ctx.lineJoin = 'round';
   ctx.lineWidth = w;
   ctx.strokeStyle = ctx.fillStyle = paint;
@@ -519,6 +867,15 @@ export function drawStroke(ctx: Pen, tool: Tool, color: Color, w: number, xy: re
     return;
   }
   ctx.moveTo(xy[0], xy[1]);
+  // A shape: straight from point to point, its corners kept; filled, then outlined so its edge is as wide as the pen.
+  if (m.k || m.f) {
+    for (let i = 2; i + 1 < xy.length; i += 2) ctx.lineTo(xy[i], xy[i + 1]);
+    // A filled shape is filled only: an outline over a see-through fill would draw a darker rim, and the same shape must
+    // not grow by half a line when its opacity reaches 100%.
+    if (m.f) { ctx.closePath(); ctx.fill(); return; }
+    ctx.stroke();
+    return;
+  }
   // Through the middle of each pair, so corners between samples are round.
   for (let i = 2; i < xy.length - 2; i += 2) {
     const mx = (xy[i] + xy[i + 2]) / 2, my = (xy[i + 1] + xy[i + 3]) / 2;

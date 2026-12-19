@@ -15,6 +15,26 @@ rule `PdfSigner.tsx` and `pdfStamp.ts` already use.
 Points are thinned (Ramer-Douglas-Peucker) and stored to a tenth of a point,
 six characters each, in one string per stroke.
 
+**Colour, size and opacity** (#reader-palette, #reader-opacity, 19 Dec 2026;
+Grant: "all the main colors available on any marking either normal or
+highlight, opacity leveling on any of the lines"). `color` is one of the three
+letters every mark was kept with before (`k`, `r`, `b`: the pen's black, red
+and blue, the highlighter's yellow, pink and blue) or the paint itself,
+`#rrggbb`. The Color panel offers `PALETTE` (eleven main colours, each with an
+ink and a lighter highlighter shade; no white, which multiplies to nothing) and
+Custom, the device's own colour picker. `w` is any width inside the tool's
+`WIDTH_RANGE` (a slider; a stamp's and text's size too). `a` is the opacity,
+0.1 to 1, stored only when it is not the tool's own (`ALPHA`: the highlighter
+0.45, everything else 1), so an ordinary mark is as small as before. White-out
+is always solid. Each tool keeps its own colour, size and opacity on the
+device (`hub.partReader.style`). Black, red and blue (a highlighter's yellow,
+pink and blue) are always kept as their letters (`keptColor`), so those marks
+read the same on a build from before the palette. A mark in another colour is
+skipped by such a build (`isStroke`), never drawn wrong; a mark with an
+opacity is drawn there at the tool's own opacity. A mark on a shared layer is
+kept in black, since a layer draws in its own colour, so every device and the
+office's batch print still read it.
+
 ## How a player marks (changed twice on 2026-12-13: the competitor research, then its challenge round)
 
 Nothing to save or cancel: every stroke is saved as it is made.
@@ -63,17 +83,44 @@ Nothing to save or cancel: every stroke is saved as it is made.
   page is zoomed, so zoomed-in ink is a little softer and the reader holds
   one page image plus two screen-sized ink layers.
 
-## Stamps (added 2026-12-13, Grant's request)
+## Stamps (added 2026-12-13, Grant's request; the tray of 155 on 2026-12-18)
 
-Seventeen, fixed: **pp, p, mp, mf, f, ff**; **accent, staccato, tenuto**;
-**down-bow, up-bow**; and, from Phase 2 (#reader-tools), a **breath mark**
-and the **fingerings 0 to 4** (0 is the open string). No custom stamps, no
-instrument sets, no hairpins.
+Grant, 2026-12-18: "more stamps in a larger menu area, more that would be
+useful for musicians. Also the stamps need to be sizeable." 155 stamps in
+`STAMPS` (`stamps.ts`), on twelve pages of the tray (`STAMP_CATS`):
+Dynamics (pp to fff, fp, sf, sfz, sffz, sfp, fz, rf, rfz, niente, and the
+words cresc., dim., decresc., sub., poco, molto, espr., dolce),
+Articulation (accent, staccato, tenuto, marcato, staccatissimo, portato,
+stress, the fermatas), Strings (down-bow, up-bow, harmonic, thumb, snap and
+left-hand pizzicato, pizz., arco, col legno, sul pont., sul tasto, ord.,
+div., unis., con and senza sord., spicc., trem., gliss., I to IV),
+Fingering (0 to 5, thumb), Breath (breath marks, caesuras), Accidentals,
+Clefs, Ornaments (trill, turns, mordents, tremolo strokes), Tempo (rit.,
+rall., accel., a tempo, Tempo I, in 1 to in 6, note values, common and cut
+time), Repeats (segno, coda, repeat bars, 8va, 8vb, 15ma, D.S., D.C., To
+Coda, Fine, V.S., attacca, segue, a slash), Cues (glasses, watch, look up,
+listen, cue, solo, tutti, a2, 1., 2., play, tacet, !, ?), Guitar (added
+2026-12-19, #reader-guitar: chord boxes for six strings, up the neck and
+four strings, a finger dot, x and o to fill them, string numbers 1 to 6,
+strums, tapping, volume swell, a tab clef, P.M., let ring, capo, H, P, sl.,
+barré, N.H., A.H., rasg., vib.; 184 stamps, thirteen pages) and More (brass
+stopped and open, pedal, an x notehead, mute, l.v., damp, flz., muta). The
+first seventeen are the ones stored before the tray grew; every id is kept.
+No custom stamps (Newzik has none either), no rotation.
 
-- **One Stamps button** on the tool strip opens a tray showing all of them at
-  once. The tray floats over the foot of the page, so opening it moves
-  nothing. The Stamps button shuts it again, with the stamp still in hand, to
-  reach the page under it.
+- **One Stamps button** on the tool strip opens the tray: Recent (the last
+  sixteen put down), Starred, then the twelve pages. It floats over the foot
+  of the page, so opening it moves nothing. A pick shuts it, so the next
+  touch puts the stamp down; the Stamps button opens it again.
+- **Sizes.** Each stamp keeps its own size for new ones (the tray's foot,
+  "New mezzo forte", or the Color panel's Size slider; `hub.partReader.stampSize`
+  on the device), from 6 to 40 points. A stamp on the page is sized after it
+  is put down: put down, moved or tapped, it is CHOSEN (a dashed box with a
+  round handle off its corner); drag the handle, or use the tray's "This
+  mezzo forte" slider. The new size is written as one field
+  (`strokes.<id>.w`), with its Undo, and changes nothing else (new ones keep
+  the size their own slider says). The tray's foot also stars the stamp in
+  hand, or erases the chosen one.
 - **Putting one down.** Pick a stamp, then tap the page; or press on the page,
   slide, and let go where it should sit; or drag it out of the tray and drop
   it on the page. Let go over the tray or the bars and nothing is placed.
@@ -85,8 +132,7 @@ instrument sets, no hairpins.
   finger can in the explicit finger mode, and not once a Pencil has been on
   the page (then its tap on the tray only picks the stamp). A second finger
   drops the stamp being placed or moved.
-- **One size** (`WIDTH.st`, 18 PDF points: the height of the letters), in
-  the ink colour in hand. No resize, no rotation.
+- In the stamps' colour and opacity (the Color panel), like every tool.
 - Concert mode puts the stamps away: the Pencil writes with the pen there.
 
 **Storage.** A stamp is one entry in the page's `strokes` map, written by the
@@ -97,16 +143,32 @@ are those of strokes, and the rules needed no change (they bound the map and
 do not look inside a stroke). A move writes only `strokes.<id>.pts`; an erase
 only `strokes.<id>.x`. A move on one device and an erase on another both
 land: the stamp is erased, and Undo brings it back where it was moved to.
-Two moves of one stamp: the later write stands. A build that does not know a
-glyph id skips the entry; it never draws it wrong. The ids are stored, so
-they are never renamed.
+Two moves of one stamp: the later write stands; a size is written the same
+way, as `strokes.<id>.w`. A build that does not know a stamp id (one of the
+stamps added on 2026-12-18, on a device not yet refreshed) skips the entry;
+it never draws it wrong. The ids are stored, so they are never renamed.
 
-**The drawings.** The five signs and the breath mark are drawn in
-`drawGlyph` (`markings.ts`). The dynamics are the device's own bold italic
-serif (Times New Roman, then Times, Georgia); the fingerings its bold
-sans-serif figures. No font is bundled and nothing is copied from another app.
-Their shape therefore varies a little by device; an engraved look would need
-a bundled SMuFL font (Bravura is under the SIL Open Font License).
+**The drawings.** Every musical sign is the outline of its glyph in the
+Bravura font (Steinberg's SMuFL font, SIL Open Font License 1.1; the
+licence ships with personnel builds as `bravura-OFL.txt`), kept as a path in
+`stamps.ts` and filled by `drawGlyph` with moveTo, lineTo and the two
+curves. No font file is loaded, so a stamp looks the same on every device and
+the office's batch print draws the same path in PDF operators. A stamp's em
+is `STAMP_EM` (1.7) times its size, with Bravura's proportions between signs.
+That number keeps the first 17 stamps, which were drawn by hand before, within
+15% of the height they had, so marks already on parts did not shrink or grow
+(the dynamics are now Bravura's engraved letters, wider than the device's
+italic was, and the up-bow is narrower). At the starting size a sign is about
+40% larger than an engraver would set it, as the hand drawings were;
+`emOf` corrects the four that the hand drawings drew far from an engraver's
+proportions (fingerings, the staccato dot, the breath mark, the up-bow), and
+`markings.selfcheck.ts` pins all 17. A stamp is found under a fingertip
+however small, as `hitsStroke` gives every stamp a quarter of its size each
+way. Words are the device's italic serif (Times
+New Roman, then Times, Georgia), and Times italic in the batch print. The
+glasses are drawn by hand in the generator. `scripts/gen-stamps.cjs`
+writes `stamps.ts` from the Bravura release and checks each glyph's box
+against SMuFL's metadata; it is run only to add a stamp.
 
 ## Text and white-out (Phase 2, #reader-tools)
 
@@ -127,6 +189,190 @@ shared layers treat them as they treat a stroke.
   eraser takes it off and the print is back: the file is never changed.
 
 A build that does not know `tx` or `wo` skips the entry (`isStroke`).
+
+## Select (#reader-select, 18 Dec 2026, Grant: "Everything that is in Newzik needs to be available in this app")
+
+Select is the last tool on the strip (the lasso). With it in hand a player
+draws round marks, or taps one (the top mark under the tap), and the marks
+held show a dashed box with a round handle. Then:
+
+- **Move**: drag inside the box. The marks are drawn in hand while they move
+  (left off the kept ink, `liftedMany`) and written as each mark's `pts`.
+- **Size**: drag the handle away from or toward the box's middle (0.2 to 5
+  times). Every point scales about the middle and each mark's width with it
+  (`moved` in `markings.ts`, widths clamped to the tool's range).
+- **Color** and **Opacity**: every main colour or any other; a highlight takes
+  the highlighter's lighter shade; white-out keeps its paper white and no
+  opacity; marks on a shared layer's draft keep the layer's colour.
+- **Copy**, **Cut**, **Paste**, **Duplicate**, **Delete** (and on a keyboard
+  Delete, and Cmd or Ctrl with C, X, V, D). What is copied stays in memory,
+  never on the device, and pastes on the page held or in view, in this part or
+  another; each paste on the page it came from lands 12 points lower right.
+
+A lasso takes a mark when at least half its points are inside it
+(`lassoed`). Every change writes only the fields it changes, merged by stroke
+id like any other write, with ONE Undo that puts back what each mark had
+(`change` in `PartReader.tsx`); Delete is the eraser's tombstone; Paste and
+Duplicate place new marks with room (`placeStroke`), with one Undo. The
+handle follows the stamp handle's rules: a palm where a Pencil is used is the
+page's, never a scale; the scale kept is the one the drag reached; marks held
+follow their page through a half turn, trimmed margins or score view, or are
+let go. On a phone the tool strip is one row; at 375 wide all nine tools
+fit, and it scrolls sideways where they would not.
+
+## Shapes and straight lines (#reader-shapes, 18 Dec 2026, the same request)
+
+**Straight lines.** A pen or highlighter line held still for a moment
+(`HOLD_MS`, 600 ms, and at least three fingertips from where it began)
+snaps straight, from where it began to where it stopped, and from then on
+follows the pointer as a straight line until it is lifted. A line that never
+stops is kept as drawn. The kept mark is an ordinary stroke of two points.
+
+**Shapes** is a tool of its own, after Text: line, arrow, crescendo,
+diminuendo, slur, box, circle, filled box and filled circle (`SHAPES` in
+`markings.ts`). Pick one in its tray (the last one picked is remembered on
+the device), then drag it out on the page: it follows the pointer and is kept
+on the lift. A shape takes the pen's colour, width and opacity (Color), and on
+a shared layer's draft the layer's colour. A slur bulges to the left of the
+way it was dragged, so dragged left to right it arches over the notes.
+
+A shape is a pen stroke with two optional fields: `k: 1` joins its points
+with straight lines (a line, an arrow, a hairpin, a box, a circle drawn as 48
+sides), and `f: 1` fills it (the filled box and circle). A slur is a plain
+stroke of 25 points, so older builds draw it as it is. An older build draws a
+`k` shape through the same points with softer corners, and a filled one as
+its outline. The eraser takes a filled shape
+anywhere inside it. Select moves, sizes, recolours, copies and deletes shapes
+like any other mark. `makeShape` and `shapePts` are pure and tested in
+`markings.selfcheck.ts`; the batch print draws them through the same
+`drawStroke` (`section-print.emulator-check.mjs` prints every shape).
+
+## Clear, tool keys and the Undo tap (#reader-trash, 18 Dec 2026, the same request)
+
+- **Clear page** and **Clear part** are in File while a part is open to mark
+  on. They erase every mark the pen writes on (one's own marks, or a shared
+  layer's draft when the pen is on one) on this page, or on every page of the
+  part on the page (in a book, that part's pages only). The reader asks first
+  with the count; the marks become tombstones, as the eraser's do, and ONE
+  Undo brings them all back (`clearMarks`). On a layer's draft that Undo
+  lasts while the pen stays on the layer (the Undo list starts afresh when
+  it leaves), and the question says so. Marks made on an older copy stay
+  marked so. A part twice in one book is cleared once.
+- **One key a tool**, while marking: P pen, H highlighter, E eraser, S stamps,
+  T text, L shapes, W white-out, V select (`KEY_TOOL`). Never with Cmd, Ctrl
+  or Alt, never while typing in a box, never in concert mode (whose keys only
+  turn). A letter of another script (Cyrillic, Greek) goes by the key's
+  place (`KeyP` and so on); punctuation and Latin letters with marks never
+  pick a tool, so Dvorak, Colemak and BÉPO keep their keys.
+- **Two fingers tapped twice** while marking is Undo: in each tap both fingers
+  land within `TAP_MS` of each other and lift soon after, still, no zoom, and
+  no Pencil just before (`PALM_MS`, a palm); judged when the last finger
+  lifts; the two taps within `TWO_TAP_MS` (400 ms). A resting thumb is no
+  tap. A finger's erase a second finger joins within `TAP_MS` was the first
+  finger of such a tap: what it took is put back and nothing is kept for Undo.
+
+## Saved pens and recent colours (#reader-pens, 18 Dec 2026, the same request)
+
+- **Saved pens**: at the top of Color with the pen or highlighter in hand.
+  Save pen keeps the one in hand (its colour, thickness and opacity); a tap
+  on a saved pen takes it up (the tool and all three); Remove, then a tap,
+  takes one off. Up to 24, on the device (`hub.partReader.pens`), never in
+  the Hub.
+- **Recent colours**: the last 6 custom colours picked, after Custom, on the
+  device (`hub.partReader.recentColors`). Safari tells the page of every
+  colour chosen during a drag, so colours chosen less than `COLOR_MERGE_MS`
+  (1.5 s) apart are one choice, the newest kept. A palette colour never
+  joins them (it has its own swatch).
+- With Shapes in hand, a saved pen styles the shapes' pen and Shapes stays
+  in hand; saved highlighters are not offered there.
+- A pen line can now be 8 points thick (it was 6), as in Newzik.
+
+## Changing typed words (#reader-text-edit, 18 Dec 2026, the same request)
+
+With Text in hand, a tap on words already on the page (one's own, or the
+layer draft the pen is on) asks for them again with the old words filled in.
+Only the words change (`{ s }` on that mark, `StrokePatch` allows `s`); one
+Undo puts the old words back. Blank or unchanged changes nothing: the eraser
+takes words away.
+
+## The precise eraser and a longer Undo (#reader-eraser, 19 Dec 2026, the same request)
+
+- **Color, Eraser** (with the Eraser in hand): Whole marks (as before) or
+  Part of a line, kept on the device (`hub.partReader.erase`). Part of a
+  line rubs out only what it passes over: a pen or highlighter line it
+  crosses is cut exactly at the eraser's circle (`cutLine` in markings.ts)
+  and what is left becomes new marks, one per piece, like the line (tool,
+  colour, width, opacity, time); a filled shape, words, a stamp or
+  white-out still go whole (`cutsPart`). Circles are laid every half radius
+  along the way since the last sample, so a quick stroke leaves no gaps.
+  ONE Undo brings the lines back and takes the pieces away; Redo does it
+  again (`eraseUndo`). No room on the page for the pieces: the line goes
+  whole and the page-full note shows.
+- **Undo** reaches 1,000 steps while a part is open (`UNDO_STEPS`, was 50).
+
+## Hold still to snap a drawn shape (#reader-snap, 19 Dec 2026, the same request)
+
+- A pen or highlighter line held still for `HOLD_MS` is made clean
+  (`snapDrawn` in markings.ts, pure). Closed: the nearest point to the
+  start in the second half is within a quarter of the loop's size (a
+  circle gone round a little short, a little past or twice counts); the
+  loop is cut there. A loop with a tail reaching more than a quarter of
+  its size outside its own box stays as drawn, so neither is lost.
+  A box: the loop fills 88% to 110% of the box of its own slant (the
+  length-weighted mean of four times each side's angle; the outermost
+  2% of points left out, so jitter does not swell it), so rounded
+  corners and long thin boxes count, and a loop drawn round twice (which
+  fills more) does not; upright within 8 degrees,
+  else clean at its slant. A circle fills at most about 79% of any box,
+  a triangle about half. A triangle: three corners that hold the loop's
+  area. Else a loop that keeps near the ellipse of its own area, centre
+  and spread (second moments) is a circle or ellipse at its own slant,
+  upright within 8 degrees. A thin hairpin ends near its start too but
+  fills half its box and thins to three points, so it is read as open.
+  Open: one corner sharper than 75 degrees with the shorter arm at least
+  0.6 of the longer is a hairpin or an accent, made even; between 0.35
+  and 0.6 (a check mark, a lopsided hairpin) it stays as drawn; below,
+  or a line drawn back on itself, it goes on to the next tests. Bowed one
+  way with no sharp corner, a slur, made even. Anything else straightens
+  as before (only when it reaches `3 * MOVED_PX` from the start) and
+  follows the pointer until it lifts. A shape stays put until the pointer
+  lifts; a closed line that is none of those stays as drawn. Known: a
+  line with one gentle bend (120 to 140 degrees) reads as a slur.
+- Kept as a pen or highlighter line like any other, its corners joined
+  straight (`k`) but a slur's. No new stroke field.
+
+## Staves, tuplet brackets and a line's ends (#reader-line-ends, 19 Dec 2026, the same request)
+
+- **Shapes** adds Staff (five lines evenly spaced and a barline at each
+  end, filling the box dragged, kept as ONE line so each part is drawn
+  once at any opacity) and Tuplet bracket (a hook at each end, down when
+  drawn left to right, an eighth of its length, 3 to 6 points; its number
+  from the Fingering stamps or Text). `shapePts` in markings.ts. Shape ids
+  are not stored: a shape is a pen line like any other. Known: the
+  precise eraser cuts a staff into separate lines, and where two pieces
+  both hold a retraced part (the top line, a barline) that part draws
+  darker below full opacity.
+- **Select** a mark that is one straight line (two points: a Line shape,
+  or a pen or highlighter line held still to straighten) at least
+  `END_GAP_PX` (64px) long on screen and a handle sits on each end; the
+  box's size handle stays, at a corner no end is at (top right when the
+  ends are top left and bottom right). Drag either end; the other stays
+  (`lineEnd`). The end keeps its distance from where it was taken hold of
+  and stays on its part of the page. One Undo. A tap, a Pencil's pressure
+  or a fingertip's jitter under `MOVED_PX` moves nothing. A dot or a short
+  dash keeps the box alone, so it can still be moved.
+
+## The magnifier (#reader-loupe, 19 Dec 2026, the same request)
+
+- A finger or a Pencil putting a stamp down, or moving one, gets a round
+  glass (`LOUPE_PX`, 132px) above the fingertip, `LOUPE_GAP` clear of it,
+  showing the page under it `LOUPE_ZOOM` (2.5) times larger with the stamp
+  in hand and a ring where it lands. Below the finger near the top of the
+  screen; never off the side. Never for a mouse (the pointer hides
+  nothing), never in concert mode.
+- Drawn from the reader's own canvases (`showLoupe`), each as the screen
+  shows it: the marks multiplied, white-out over the page. Nothing is
+  stored; it hides when the stamp lands (`clearLive`).
 
 ## Where marks live
 
@@ -423,8 +669,8 @@ hand, the way forScore, Newzik and MobileSheets sort the same things:
   that order, then Stamps, Text and White-out.
 - **Occasional, one tap down.** The marking strip's last button, Color
   (Size for white-out), shows the colour in hand and opens a panel of the
-  three colours and the three line sizes; a pick shuts it, so the next
-  touch writes. With the eraser in hand a colour picks the pen again.
+  colours, a size slider and an opacity slider (#reader-palette); a colour
+  pick shuts it, so the next touch writes. With the eraser in hand a colour picks the pen again.
 - **While reading, the foot is four groups and the page number:** View,
   Turns, the page number (tap: go to a page), Bookmarks and Practice. Each
   is an icon with one word under it and opens its own panel over the foot
@@ -453,6 +699,6 @@ different groups, and the tap that shuts a panel.
 
 ## Not in Phase 1
 
-Custom or instrument stamps, hairpins, pressure-sensitive width, a strip the
-player can drag. (Phase 2 added shared layers, `docs/reader-layers.md`, and
+Custom stamps, hairpins (a shapes tool), pressure-sensitive width, a strip the
+player can drag. Every gap against Newzik is listed in `docs/reader-newzik-parity.md`. (Phase 2 added shared layers, `docs/reader-layers.md`, and
 text, fingerings, a breath mark and white-out, above.) Ink feel with a real Apple Pencil is Grant's test on his iPad.

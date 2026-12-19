@@ -23,9 +23,10 @@
  * MAX_BATCH_BYTES together at most (a 1st-generation function answers 10 MB).
  * A bigger section is printed in two goes. A signed URL or a Storage hand-off
  * would lift it, and would be a link to guard.
- * ponytail: letters are the PDF's own Times and Helvetica (no font file is
- * bundled), so a dynamic's shape differs a little from the screen's, and a
- * character those fonts lack prints as "?".
+ * Stamps are their Bravura outlines (stamps.ts), so a sign prints exactly as
+ * the screen draws it. ponytail: words (typed text, word stamps) are the PDF's
+ * own Times and Helvetica (no font file is bundled), so their shape differs a
+ * little from the screen's, and a character those fonts lack prints as "?".
  */
 import type { Firestore } from 'firebase-admin/firestore';
 import {
@@ -93,6 +94,10 @@ function pdfPen(pdf: PDFDocument, page: PDFPage, fonts: Fonts, multiply: boolean
       path.push(appendBezierCurve(at[0] + 2 / 3 * (cx - at[0]), at[1] + 2 / 3 * (cy - at[1]), x + 2 / 3 * (cx - x), y + 2 / 3 * (cy - y), x, y));
       at = [x, y];
     },
+    bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number) {
+      path.push(appendBezierCurve(c1x, c1y, c2x, c2y, x, y));
+      at = [x, y];
+    },
     // The drawing code only ever draws whole circles.
     arc(x: number, y: number, r: number) {
       const k = K * r;
@@ -138,7 +143,7 @@ function markPage(pdf: PDFDocument, page: PDFPage, fonts: Fonts, docs: ReadonlyM
       if ((s.tool === 'wo') !== wo) continue;
       const xy = decodePts(s.pts);
       if (xy.length < 2) continue;
-      drawStroke(pen, s.tool, s.color, s.w, xy, s.g, LAYER_INK[kind], s.s);
+      drawStroke(pen, s, xy, LAYER_INK[kind]);
       drawLayerTag(pen, kind, ...tagAt(s, xy));
     }
     // From the PDF's own corner and turn to the page as shown: its top left, running down.
@@ -181,7 +186,7 @@ export async function sectionPrint(
     const layer = await db.collection(layerPagesPath(partKey(path))).get();
     const docs = new Map<string, unknown>(layer.docs.map(d => [d.id, d.data()]));
     if (docs.size) {
-      const fonts: Fonts = { sans: await pdf.embedFont(StandardFonts.Helvetica), sansBold: await pdf.embedFont(StandardFonts.HelveticaBold), serif: await pdf.embedFont(StandardFonts.TimesRomanBoldItalic) };
+      const fonts: Fonts = { sans: await pdf.embedFont(StandardFonts.Helvetica), sansBold: await pdf.embedFont(StandardFonts.HelveticaBold), serif: await pdf.embedFont(StandardFonts.TimesRomanItalic) };
       pdf.getPages().forEach((page, i) => { if (markPage(pdf, page, fonts, docs, i + 1)) marked++; });
     }
     // Through a save: the marks become part of the pages before they are copied across.

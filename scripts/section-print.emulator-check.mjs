@@ -22,7 +22,8 @@ import { getStorage } from 'firebase-admin/storage';
 import { PDFDict, PDFDocument, PDFName, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { MAX_BATCH_BYTES, sectionPrint } from '../functions/src/sectionPrint.ts';
 import { partKey } from '../functions/src/memberPart.ts';
-import { GLYPHS, makeStamp, makeStroke, makeText } from '../src/director/member/markings.ts';
+import { makeShape, makeStamp, makeStroke, makeText } from '../src/director/member/markings.ts';
+import { STAMPS } from '../src/director/member/stamps.ts';
 import { layerDocId, layerPagesPath, publishedPage } from '../src/director/member/layers.ts';
 
 const PROJECT = process.env.GCLOUD_PROJECT || 'demo-section-print';
@@ -71,13 +72,16 @@ const send = (path, kind, by, page, strokes) => {
 };
 let t = 1;
 // The Orchestra layer on Flute 1, page 1: a pen line, a highlighter, white-out, typed words (one with a sign
-// the PDF's own fonts lack), and every stamp the reader has, in a row.
+// the PDF's own fonts lack), every shape (#reader-shapes, two of them filled), and every stamp the reader has, in a row.
 await send(F1, 'o', 'staff:librarian', 1, [
   makeStroke('pen', 'k', [80, 150, 140, 130, 200, 160, 260, 135, 320, 150], t++),
   makeStroke('hi', 'k', [80, 220, 320, 220], t++),
   makeStroke('wo', 'k', [360, 150, 520, 150], t++),
   makeText('cresc. poco a poco → f', 'r', 80, 280, t++),
-  ...GLYPHS.map((g, i) => makeStamp(g, 'k', 80 + i * 28, 340, t++)),
+  ...[['cresc', 80, 330, 180, 330], ['dim', 200, 330, 300, 330], ['slur', 320, 350, 440, 350], ['arrow', 460, 380, 540, 330],
+    ['rectf', 80, 360, 120, 395], ['ovalf', 140, 360, 180, 395], ['rect', 200, 360, 240, 395], ['oval', 260, 360, 300, 395], ['line', 320, 385, 440, 385]]
+    .map(([k, ...xy]) => makeShape(k, 'k', ...xy, t++)),
+  ...STAMPS.map((d, i) => makeStamp(d.id, 'k', 40 + (i % 18) * 30, 480 + Math.floor(i / 18) * 30, t++, 12)),
   makeStroke('pen', 'r', [400, 300], t++), // a dot
 ]);
 // The Section layer on the same page, from a principal, and on Flute 2's turned page.
