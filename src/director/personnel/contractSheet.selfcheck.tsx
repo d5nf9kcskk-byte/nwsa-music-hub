@@ -446,7 +446,7 @@ for (const status of ['Signed', 'Countersigned', 'Void'] as const) {
 {
   const noop = () => {};
   const card = (concertChair?: { section: string; seat?: number }) => textOf(renderToStaticMarkup(
-    <PlayerCard {...({ person: { id: 'p1', name: 'Chen, Grace', section: 'Flute', seat: 1, status: 'Contracted' }, contact: null, signIns: [], office: true,
+    <PlayerCard {...({ person: { id: 'p1', name: 'Chen, Grace', section: 'Flute', seat: 1, status: 'Contracted' }, contact: null, paperCalls: [], signIns: [], office: true,
       concert: { id: 'e1', date: '2027-01-03', title: 'Winter' }, contract: null, contracts: [], payments: [], extraSeats: [], parts: [], program: [], principalOf: [], sections: ['Flute', 'Piccolo'],
       partChanges: 0, eventTitle: () => undefined, reachNote: () => null, concertChair, onUsualChair: noop, onConcertChair: noop, onClose: noop } as unknown as PlayerCardProps)} />));
   const here = card({ section: 'Piccolo', seat: 2 });

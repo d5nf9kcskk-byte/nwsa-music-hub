@@ -2219,8 +2219,13 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
     The invitation (`INVITE_STEPS`, `PAPER_REPLY` in
     `functions/src/passwordSetup.ts`) reads as three numbered steps before
     the link, offers paper and a person by reply, and draws the one-time link
-    as a large button. Pinned in `playerHelp.selfcheck.ts`,
-    `playerPage.selfcheck.ts` and `passwordSetup.selfcheck.ts`.
+    as a large button. The office keeps the paper promise from each player's
+    card (`personnel/PaperCopy.tsx`): Print their calls (one large-type page,
+    `paperCalls()` in `personnel/paperCalls.ts`, which is `playersCalled`
+    given the events, cancelled calls left off), how to print their music
+    and contract, and a Call link on their phone. Pinned in
+    `playerHelp.selfcheck.ts`, `playerPage.selfcheck.ts` and
+    `passwordSetup.selfcheck.ts`.
   - **A player's sign-in receipt is written by the member functions**
     (`signedInMember()` in `personnelIndex.ts`, `memberLoginReceipt()` in
     `memberToken.ts`), one per `auth_time`, never by the browser; the

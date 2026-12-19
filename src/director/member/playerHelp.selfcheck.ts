@@ -6,11 +6,15 @@
  * word names Help and Help is in the menu, the text size choice reaches the
  * page's unit, the password step is one box and step two is one tap, a person
  * and paper are offered, and the invitation reads as three steps with the
- * paper reply and a link drawn as a button.
+ * paper reply and a link drawn as a button. For the office: a player's card
+ * prints their calls (the page's own calls rule), says how to print their
+ * music and contract, and dials their phone.
  */
 import { readFileSync } from 'node:fs';
 import { TOUR_DONE, TOUR_STEPS, PAPER_LINE, A_PERSON, PASSWORD_SAVED, PASSWORD_SET_RELOADED, welcomeLine } from './helpWords.ts';
 import { TEXT_SIZES, TEXT_SIZE_KEY, readTextSize } from './textSizeStore.ts';
+import { paperCalls, telHref } from '../personnel/paperCalls.ts';
+import type { CalendarEvent, Contract } from '../types.ts';
 
 let failed = 0;
 function check(ok: unknown, what: string) {
@@ -96,6 +100,26 @@ for (const [f, src] of [['TextSize.tsx', size], ['PlayerTour.tsx', tour], ['Play
   check(odd.length === 0, `every font size here is on the player's scale (off it: ${odd.join(', ')})`);
   const corners = [...bare.matchAll(/border-radius: ([^;}]+)/g)].map(m => m[1].trim()).filter(v => !['999px', 'var(--m-box)', 'var(--dir-radius)', '50%'].includes(v));
   check(corners.length === 0, `every corner is a box, a pill or a panel (off it: ${corners.join(', ')})`);
+}
+
+// ── The office's paper copy (the promise PAPER_LINE makes) ──
+{
+  const ev = (id: string, date: string, more: Partial<CalendarEvent> = {}) => ({ id, date, type: 'Concert', title: id, ensembleIds: ['orch'], status: 'Scheduled', ...more }) as CalendarEvent;
+  const events = [ev('past', '2026-12-01'), ev('late', '2027-02-01', { callTime: '19:00' }), ev('early', '2027-02-01', { callTime: '18:00' }), ev('first', '2027-01-10'), ev('off', '2027-01-20', { status: 'Cancelled' }), ev('other', '2027-03-01')];
+  const k = (id: string, personnelId: string, status: string, eventIds: string[]) => ({ id, personnelId, status, eventIds }) as unknown as Contract;
+  const contracts = [k('a', 'p1', 'Sent', ['past', 'first', 'off', 'late', 'early']), k('b', 'p1', 'Draft', ['other']), k('c', 'p2', 'Signed', ['other'])];
+  const got = paperCalls('p1', contracts, events, '2026-12-19').map(e => e.id).join(',');
+  check(got === 'first,early,late', `paper lists their calls from today on, in order, with no cancelled call, no draft, nobody else's (got ${got})`);
+  check(telHref('(678) 617-2626') === 'tel:6786172626' && telHref('+1 404 555 0100') === 'tel:+14045550100' && telHref('call me') === '' && telHref('12') === '', 'a phone number becomes a link a phone can dial, and nothing else does');
+  const card = read('../personnel/PlayerCard.tsx');
+  const paper = read('../personnel/PaperCopy.tsx');
+  const people = read('../personnel/PersonnelManager.tsx');
+  check(/<PaperCopy name=\{person\.name\} section=\{person\.section\} calls=\{props\.paperCalls\} office=\{props\.office\} \/>/.test(card)
+    && /paperCalls=\{paperCalls\(open\.id, contracts, events, todayStr\(\)\)\}/.test(people), 'every player card has the paper block, with their calls');
+  check(/Print their calls/.test(paper) && /printViaPopup\(/.test(paper) && /className="dir-signup-print-host"/.test(paper), 'the calls print through the contract sheet\'s path, from an off-screen host');
+  check(/open the Player view/.test(paper) && /part book and tap Print/.test(paper) && /open it on the Pay tab and tap Print/.test(paper), 'the card says how to print their music and their contract');
+  check(/href=\{telHref\(contact\.phone\)\}>.*Call \{firstName\(person\.name\)\}/.test(card), 'a phone number on the card is a Call link');
+  check(!/display: 'none'|display: none;/.test(paper) && !/—/.test(paper), 'the print host is never display:none, and no em dash');
 }
 
 if (failed) { console.error(`\n${failed} check(s) failed`); process.exit(1); }
