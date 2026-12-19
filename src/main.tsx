@@ -99,6 +99,8 @@ const MembersGate = __ORG_PERSONNEL__ && !__ORG_STANDALONE__ ? lazy(() => import
 const PersonnelEntry = __ORG_STANDALONE__ ? null : __ORG_PERSONNEL__ ? lazy(() => import('./director/PersonnelEntry')) : null;
 // Personnel org: the staff/member shell's page colour follows the org look.
 if (__ORG_PERSONNEL__) void import('./shared/personnelLook.css');
+// Personnel org: the staff screens' edges and colour (personnelStaffLook.css).
+if (__ORG_PERSONNEL__) void import('./shared/personnelStaffLook.css');
 // The standalone reader: the reader alone, for one person with no orchestra.
 // Its build hands every address to this one screen; every other build folds
 // it away and keeps the routes below, byte for byte.
