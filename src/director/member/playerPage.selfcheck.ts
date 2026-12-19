@@ -832,12 +832,15 @@ check(/for \(let i = 2; i < g\.xy\.length; i \+= 2\) far = Math\.max\(far, Math\
   'with Text in hand a tap on typed words changes them: only the words, one Undo; blank or unchanged changes nothing');
 check(/const UNDO_STEPS = 1000;/.test(reader)
   && /const runs = cutsPart\(s\) \? cutLine\(decodePts\(s\.pts\), cx, cy, r \+ s\.w \/ 2\) : hitsStroke\(s, cx, cy, r\) \? \[\] : null;/.test(reader)
-  && /if \(made\.has\(id\)\) made\.delete\(id\); else g\.erased\.push\(\{ id, spill \}\);/.test(reader)
+  && /if \(!runs \|\| \(runs\.length === 1 && sameLine\(runs\[0\], decodePts\(s\.pts\)\)\)\) continue;/.test(reader)
+  && /if \(made\.has\(id\)\) \{ made\.delete\(id\); put\(spill, \{ \[id\]: null \}\); \}\s*else \{ g\.erased\.push\(\{ id, spill \}\); put\(spill, \{ \[id\]: \{ x: now \} \}\); \}/.test(reader)
+  && /for \(let i = 1; i <= steps; i\+\+\) rubAt\(g, here, put, [^\n]*\);\s*for \(const \[spill, patch\] of out\) send\(ref, spill, patch\);/.test(reader)
+  && /if \(cx < b\.x0 - m \|\| cx > b\.x1 \+ m \|\| cy < b\.y0 - m \|\| cy > b\.y1 \+ m\) continue;/.test(reader)
   && /const steps = Math\.min\(64, Math\.max\(1, Math\.ceil\(Math\.hypot\(x - fx, y - fy\) \/ \(r \/ 2\)\)\)\);/.test(reader)
   && /\.\.\.Object\.fromEntries\(pieces\.filter\(\(\[, p\]\) => p\.spill === spill\)\.map\(\(\[id\]\) => \[id, \{ x: now \}\]\)\),/.test(reader)
   && /\{ const back = eraseUndo\(ink\); if \(back\.length\) remember\(back\); \}/.test(reader)
   && /<Opt Icon=\{Scissors\} word="Part of a line" on=\{eraseMode === 'part'\}/.test(reader),
-  'the precise eraser takes only the part of a line it rubs (the rest kept as new marks, the way between samples rubbed too), anything else whole; ONE Undo brings the lines back and takes the pieces away; Undo reaches 1,000 steps');
+  'the precise eraser takes only the part of a line it rubs (the rest kept as new marks, the way between samples rubbed too), anything else whole; one write a page doc a sample; a piece it cuts again is deleted, a cut that changes nothing is skipped; ONE Undo brings the lines back and takes the pieces away; Undo reaches 1,000 steps');
 check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>> = \{ p: 'pen', h: 'hi', e: 'erase', s: 'st', t: 'tx', l: 'sh', w: 'wo', v: 'sel' \};/.test(reader)
   && /if \(draw && WRITES && marks && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.repeat && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select, \[contenteditable\]'\)\)\) \{\s*(\/\/[^\n]*\n\s*)+const t = KEY_TOOL\[\/\^\[a-z\]\$\/i\.test\(e\.key\) \? e\.key\.toLowerCase\(\) : \/\^\\p\{L\}\$\/u\.test\(e\.key\) && !\/\\p\{Script=Latin\}\/u\.test\(e\.key\) && e\.code\.startsWith\('Key'\) \? e\.code\.slice\(3\)\.toLowerCase\(\) : ''\];/.test(reader)
   && reader.indexOf('const t = KEY_TOOL[') > reader.indexOf('if (concert) {\n      // Every key a pedal sends turns')

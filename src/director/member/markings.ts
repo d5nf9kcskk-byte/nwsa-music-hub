@@ -324,8 +324,9 @@ export function cutLine(xy: readonly number[], cx: number, cy: number, r: number
     const disc = b * b - 4 * a * c;
     const t0 = a && disc >= 0 ? (-b - Math.sqrt(disc)) / (2 * a) : Infinity, t1 = a && disc >= 0 ? (-b + Math.sqrt(disc)) / (2 * a) : -Infinity;
     if (t1 < 0 || t0 > 1) {
-      // The circle misses this piece: it is kept whole (a zero-length piece too, unless its point is inside).
-      if (a || !inside(i)) { if (!cur.length) cur.push(ax, ay); cur.push(bx, by); }
+      // The circle misses this piece: it is kept whole. A zero-length piece (a dot is kept as two equal points) whose point
+      // is inside is rubbed out.
+      if (a || !inside(i)) { if (!cur.length) cur.push(ax, ay); cur.push(bx, by); } else hit = true;
       continue;
     }
     hit = true;
@@ -336,6 +337,9 @@ export function cutLine(xy: readonly number[], cx: number, cy: number, r: number
   if (cur.length) runs.push(cur);
   return hit ? runs.filter(run => run.length >= 4) : null;
 }
+/** The same line to within `tol` points, point for point: a cut a hair off an end already cut (points are kept to
+ *  0.1pt) changes nothing. */
+export const sameLine = (a: readonly number[], b: readonly number[], tol = 0.15) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
 
 // ── Shapes (#reader-shapes): drawn from where the pointer went down to where it is ──
 export type ShapeKind = 'line' | 'arrow' | 'cresc' | 'dim' | 'slur' | 'rect' | 'oval' | 'rectf' | 'ovalf';

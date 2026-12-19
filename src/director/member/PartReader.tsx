@@ -9,7 +9,7 @@ import { useModalA11y } from '../../shared/useModalA11y';
 import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
-  SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
+  SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, sameLine, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
   placeStroke, cutLine, cutsPart, pointerRole, handTurns, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
@@ -207,6 +207,8 @@ function lassoLine(ctx: CanvasRenderingContext2D, xy: readonly number[], pxPerPt
 }
 /** One Undo: the writes that take a step back. `redo`: the writes that do it again, where turning `patch` round cannot say (a stamp moved). */
 type UndoStep = { path: string; page: number; spill: Spill; patch: StrokePatch; redo?: StrokePatch }[];
+/** The page as the precise eraser sees it during one sample (#reader-eraser): each mark with its box. */
+type Rubbed = Map<string, { id: string; s: Stroke; spill: Spill; b: MarkBox }>;
 
 /** The scale at zoom 1: the whole page, or, in a short wide area (or any wide one, with `wide` on), the page's width. */
 const fitScale = (pg: Size, box: Box, wide = false) =>
@@ -1493,30 +1495,41 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const [fx, fy] = g.last ?? [x, y];
     g.last = [x, y];
     const steps = Math.min(64, Math.max(1, Math.ceil(Math.hypot(x - fx, y - fy) / (r / 2))));
-    for (let i = 1; i <= steps; i++) rubAt(g, fx + ((x - fx) * i) / steps, fy + ((y - fy) * i) / steps, r);
+    const ref = g.on.ref, made = (g.made ??= new Map()), gone = (g.gone ??= new Set());
+    // The page as it stands for this stroke, read once a sample: what the store holds, less what this stroke took, plus
+    // the pieces it left (the store hears of a write a moment later); each with its box, so far marks are passed by.
+    const here: Rubbed = new Map(strokesOn(ref).filter(h => !gone.has(h.id)).map(h => [h.id, { ...h, b: markBox(h.s) }] as const));
+    for (const [id, p] of made) if (!gone.has(id)) here.set(id, { id, ...p, b: markBox(p.s) });
+    // ONE write a page doc a sample: the line's tombstone and its pieces go together, or not at all.
+    const out = new Map<Spill, StrokePatch>();
+    const put = (spill: Spill, patch: StrokePatch) => out.set(spill, { ...out.get(spill), ...patch });
+    for (let i = 1; i <= steps; i++) rubAt(g, here, put, fx + ((x - fx) * i) / steps, fy + ((y - fy) * i) / steps, r);
+    for (const [spill, patch] of out) send(ref, spill, patch);
   };
   /** One circle of the precise eraser: a line it crosses is taken and what is left of it is kept as new marks, one per
    *  piece, each like the line (tool, colour, width, opacity, time); anything else it touches is taken whole. */
-  const rubAt = (g: Ink, cx: number, cy: number, r: number) => {
-    const ref = g.on.ref, made = (g.made ??= new Map()), gone = (g.gone ??= new Set());
-    // The page as it stands for this stroke: what the store holds, less what this stroke took, plus the pieces it left
-    // (the store hears of a write a moment later).
-    const here = new Map(strokesOn(ref).filter(h => !gone.has(h.id)).map(h => [h.id, h] as const));
-    for (const [id, p] of made) if (!gone.has(id)) here.set(id, { id, ...p });
-    for (const { id, s, spill } of here.values()) {
+  const rubAt = (g: Ink, here: Rubbed, put: (spill: Spill, patch: StrokePatch) => void, cx: number, cy: number, r: number) => {
+    const ref = g.on.ref, made = g.made!, gone = g.gone!;
+    for (const { id, s, spill, b } of [...here.values()]) {
+      const m = r + s.w;
+      if (cx < b.x0 - m || cx > b.x1 + m || cy < b.y0 - m || cy > b.y1 + m) continue;
       const runs = cutsPart(s) ? cutLine(decodePts(s.pts), cx, cy, r + s.w / 2) : hitsStroke(s, cx, cy, r) ? [] : null;
-      if (!runs) continue;
+      // Missed; or a hair off an end already cut, the points being kept to 0.1pt: nothing changes.
+      if (!runs || (runs.length === 1 && sameLine(runs[0], decodePts(s.pts)))) continue;
       const now = stamp(), pieces = runs.map(run => [newStrokeId(now), { ...s, pts: encodePts(run) } as Stroke] as const);
       const pages = store.current.get(ref.path);
       const place = pieces.length ? placeStroke(SPILLS.map(sp => pages?.get(pageDocId(ref.page, sp))?.strokes), pieces.reduce((n, [pid, ps]) => n + strokeBytes(pid, ps), 0), now) : null;
       // No room for the pieces: the line goes whole, as the plain eraser takes it.
       if (pieces.length && !place) setInkNote(PAGE_FULL);
+      here.delete(id);
       gone.add(id);
-      if (made.has(id)) made.delete(id); else g.erased.push({ id, spill });
-      send(ref, spill, { [id]: { x: now } });
+      // A piece this stroke made is deleted (Undo never brings it back, and it would only fill the page); a line that was
+      // there gets a tombstone.
+      if (made.has(id)) { made.delete(id); put(spill, { [id]: null }); }
+      else { g.erased.push({ id, spill }); put(spill, { [id]: { x: now } }); }
       if (place) {
-        send(ref, place.spill, { ...Object.fromEntries(pieces), ...Object.fromEntries(place.drop.map(d => [d, null])) });
-        for (const [pid, ps] of pieces) made.set(pid, { s: ps, spill: place.spill });
+        put(place.spill, { ...Object.fromEntries(pieces), ...Object.fromEntries(place.drop.map(d => [d, null])) });
+        for (const [pid, ps] of pieces) { made.set(pid, { s: ps, spill: place.spill }); here.set(pid, { id: pid, s: ps, spill: place.spill, b: markBox(ps) }); }
       }
     }
   };
