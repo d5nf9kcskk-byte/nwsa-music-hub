@@ -75,6 +75,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'A new Help section, in the menu: a one-minute tour of the page, a person to write to, and paper for anyone who would rather not use the Hub.',
       'Choosing a password is one box now, and signing in after it is one tap.',
       'Office: a player\'s card prints their calls on one page in large type, and their phone number is a Call link.',
+      'Picking a size under Help keeps Help on the screen instead of jumping away. Office: buttons in the Player view now squish when tapped, as on a player\'s phone.',
     ],
   }] : []),
   // The concert book, named for what is in it (#concert-book). Personnel orgs only.

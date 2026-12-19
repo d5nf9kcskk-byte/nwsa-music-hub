@@ -12,7 +12,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { TOUR_DONE, TOUR_STEPS, PAPER_LINE, A_PERSON, PASSWORD_SAVED, PASSWORD_SET_RELOADED, welcomeLine } from './helpWords.ts';
-import { TEXT_SIZES, TEXT_SIZE_KEY, readTextSize } from './textSizeStore.ts';
+import { TEXT_SIZES, TEXT_SIZE_KEY, keepPlace, readTextSize } from './textSizeStore.ts';
 import { paperCalls, telHref } from '../personnel/paperCalls.ts';
 import type { CalendarEvent, Contract } from '../types.ts';
 
@@ -62,6 +62,35 @@ check(/--m-rem: calc\(1rem \* var\(--m-zoom, 1\)\);/.test(scale) && /--m-rem: ca
 check(/<TextSizeChoice \/>/.test(signIn) && /<TextSizeButton \/>/.test(app) && /<TextSizeChoice label="Make the words bigger" \/>/.test(help),
   'the choice is on the sign-in screen, in the page\'s header (Aa) and under Help');
 check(/aria-pressed=\{size === s\.id\}/.test(size) && /aria-label="Text size"/.test(size), 'a screen reader hears the choice and which one is on');
+// A size chosen in Help (the foot of the page) moved Help ~2,000px out of sight, so the tap looked dead (Grant, 2026-12-19).
+check(/onClick=\{e => keepPlace\(e\.currentTarget, \(\) => choose\(s\.id\)\)\}/.test(size), 'every size choice holds the chip just tapped where it was on the screen');
+{
+  const g = globalThis as unknown as { getComputedStyle: unknown; document: unknown };
+  const [gcs, doc] = [g.getComputedStyle, g.document];
+  let top = 430;
+  const scroller = { scrollHeight: 20000, clientHeight: 700, parentElement: null, moved: 0, scrollBy(_x: number, dy: number) { this.moved += dy; top -= dy; } };
+  const card = { scrollHeight: 400, clientHeight: 400, parentElement: scroller };
+  const chip = { parentElement: card, getBoundingClientRect: () => ({ top }) } as unknown as Element;
+  g.getComputedStyle = (el: unknown) => ({ overflowY: el === scroller ? 'auto' : 'visible' });
+  keepPlace(chip, () => { top += 2362; });
+  check(scroller.moved === 2362 && top === 430, `the page's own scroller follows the chip it moved (moved ${scroller.moved}, chip at ${top})`);
+  scroller.moved = 0;
+  keepPlace(chip, () => { /* the browser already kept the place */ });
+  check(scroller.moved === 0, 'a browser that kept the place itself is not moved twice');
+  const page = { moved: 0, scrollBy(_x: number, dy: number) { this.moved += dy; } };
+  g.document = { scrollingElement: page };
+  let signTop = 300;
+  const signChip = { parentElement: { scrollHeight: 10, clientHeight: 10, parentElement: null }, getBoundingClientRect: () => ({ top: signTop }) } as unknown as Element;
+  keepPlace(signChip, () => { signTop += 40; });
+  check(page.moved === 40, 'with no scroller around it (the sign-in screen), the document scrolls instead');
+  [g.getComputedStyle, g.document] = [gcs, doc];
+}
+// The staff Player view is a dialog around the whole page; asking only `closest` left every tap in it still (no squish).
+{
+  const tap = read('./liquidTap.ts');
+  check(/root\.contains\(el\.closest\('\[role="dialog"\]'\)\)/.test(tap) && !/\|\| el\.closest\('\[role="dialog"\]'\) \|\|/.test(tap),
+    'the tap squishes in the Player view too: only a dialog ON the page (the parts reader) stays still');
+}
 
 // ── The password step: one box, then one tap ──
 check(/const \[show, setShow\] = useState\(!!link\);/.test(signIn), 'choosing a password shows what is typed, so it is typed once');

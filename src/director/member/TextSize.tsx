@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
-import { TEXT_SIZES, readTextSize, saveTextSize, type TextSizeId } from './textSizeStore';
+import { TEXT_SIZES, keepPlace, readTextSize, saveTextSize, type TextSizeId } from './textSizeStore';
 import './playerHelp.css';
 
 /**
@@ -23,7 +23,7 @@ export function TextSizeChoice({ label = 'Text size', stack = false }: { label?:
     <div className={`dir-member-textsize${stack ? ' dir-member-textsize-stack' : ''}`} role="group" aria-label={label}>
       <span className="dir-member-textsize-label" aria-hidden>{label}</span>
       {TEXT_SIZES.map(s => (
-        <button key={s.id} type="button" aria-pressed={size === s.id} onClick={() => choose(s.id)}>
+        <button key={s.id} type="button" aria-pressed={size === s.id} onClick={e => keepPlace(e.currentTarget, () => choose(s.id))}>
           <span className={`dir-member-textsize-a dir-member-textsize-${s.id}`} aria-hidden>A</span>
           {s.label}
         </button>
