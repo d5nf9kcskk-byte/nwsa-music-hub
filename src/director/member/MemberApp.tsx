@@ -1007,7 +1007,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     const lit = strip?.querySelector<HTMLElement>('[aria-current]');
     if (!strip || !lit || strip.scrollWidth <= strip.clientWidth) return;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    strip.scrollTo({ left: lit.offsetLeft - 16, behavior: still ? 'auto' : 'smooth' });
+    // To the strip's own start padding (the gutter plus a side cutout), past its faded edge (member.css).
+    // From the boxes, not offsetLeft: held sideways the strip is static and offsetLeft counts from another parent.
+    const left = strip.scrollLeft + lit.getBoundingClientRect().left - strip.getBoundingClientRect().left - parseFloat(getComputedStyle(strip).paddingLeft);
+    strip.scrollTo({ left, behavior: still ? 'auto' : 'smooth' });
   }, [here]);
 
   return (
