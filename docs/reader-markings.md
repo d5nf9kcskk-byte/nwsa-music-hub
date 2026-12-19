@@ -846,6 +846,43 @@ The arithmetic is `barArea`, `barAt`, `barDrop`, `barFloat`, `barRoom` and
 place straight onto the page, so a drag never renders the reader again.
 `markings.selfcheck.ts` pins both.
 
+## Colour for the mode and the state (#reader-colors, 19 Dec 2026, Grant's request)
+
+Grant: "the entire reader view is stark, hard to read, unintuitive, and no
+color to help differentiate what is going on." The layout follows Newzik's
+(`docs/reader-newzik-workflow.md`, screen by screen), and colour now says
+what is going on, one colour a meaning, from the org's hub2 palette:
+
+- **Reading:** the top bar and the foot are plain paper. Mark is the one
+  filled button, in the marking colour. The way out is top left, an X with
+  the word Close (the X alone on a phone). The title is the book or part;
+  in a book a second line names the piece and part on the page, or says the
+  page is a tacet.
+- **Marking:** the whole top bar turns the marking colour and says
+  "Marking"; Done is large and light on it. The tools' strip is tinted and
+  edged in the same colour, the tool in hand is filled with it, and the page
+  wears a frame in it. The marking colour is the palette's plum on one's own
+  copy (navy at AISO; gold in dark, where navy would not show), and a
+  shared layer's own green or violet while the pen is on that layer.
+- **Chosen or open:** filled navy with cream words (cream with navy in dark, so it never looks like running):
+  the group or File whose panel is open, a setting that is on (with its
+  tick), the bookmark you are on, Color while its panel is open. A
+  panel's headings are in the accent.
+- **Running:** gold. The Turns or Practice group while automatic turns, the
+  metronome or turning together run, and the Start or Listen button in the
+  tool's box.
+- **The page number** is a pill, tap to go to a page.
+
+The colours are `--rd-*` custom properties on `.dir-part-reader`
+(member.css), each a hub2 palette token with AISO's own value as its
+fallback, so a reader opened from `<body>` (Repertoire, a library) has them
+too; the `--dir-*` the reader's rules use point at them. On the player page
+the reader follows that page's light or dark; opened from `<body>` it follows
+the page-wide theme switch (`data-pub-theme`), the only one it can read there,
+which is the device's own unless someone set the two apart. `playerPage.selfcheck.ts`
+measures every `background: var(--rd-a); color: var(--rd-b)` pair and every
+word on a ground, light and dark, on one's own copy and each shared layer.
+
 ## Not in Phase 1
 
 Custom stamps, hairpins (a shapes tool), pressure-sensitive width. Every gap against Newzik is listed in `docs/reader-newzik-parity.md`. (Phase 2 added shared layers, `docs/reader-layers.md`, and

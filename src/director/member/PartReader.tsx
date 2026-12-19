@@ -2676,7 +2676,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Its box is a class (member.css), not an inline style: opening and
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
       onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
       onKeyDown={e => {
         // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
@@ -2692,12 +2692,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <header className="dir-part-reader-head" data-concert={concert || undefined} style={{ display: 'flex', alignItems: 'center', gap: '4px 8px', padding: '2px 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
         {/* data-autofocus: the reader opens hidden under its melt, where the
             focus below cannot land; the dissolve focuses this once it shows. */}
-        {!concert && <button ref={closeRef} data-autofocus onClick={onClose} aria-label="Close the part" title="Close"
-          style={{ minWidth: 44, minHeight: 44, display: 'grid', placeItems: 'center', background: 'transparent', border: 0, borderRadius: 8, color: 'inherit', cursor: 'pointer' }}>
-          <X size={22} />
+        {!concert && <button ref={closeRef} data-autofocus onClick={onClose} aria-label="Close the part" title="Close" className="dir-part-reader-close">
+          <X size={22} aria-hidden /><span>Close</span>
         </button>}
-        {/* Two lines, so the part's name is never cut off */}
-        <div className="dir-part-reader-title">{title}</div>
+        {/* Two lines, so the part's name is never cut off. Under it in a book, the piece and part on the page (Newzik keeps
+            the part's name in the middle of its bar); while marking, "Marking" over it, in the bar's marking colour. */}
+        <div className="dir-part-reader-title">
+          {draw && <span className="dir-part-reader-mode">Marking</span>}
+          <b>{title}</b>
+          {book && <small>{onPart ? partName || 'This part' : 'Tacet: nothing to play here'}</small>}
+        </div>
         {/* Every button is its icon and one word (#reader-menu, #reader-groups): under 1100px the word sits under the icon. The
             buttons are one group, so when they do not fit beside the title they all go to a row below it (always, under 480px).
             Their room is in member.css (#reader-top-room), which also draws these icons at 16px whatever `size` says here. */}
@@ -2714,7 +2718,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {/* Always here, in one place: the tool in hand (it opens the tools), and Undo; Redo beside it while marking. While a
             finger draws it is the way out, and large. */}
         {!concert && WRITES && marks && ready && <>
-          <button className="dir-tool-btn" style={fingerMode ? { ...action, minHeight: 48, padding: '0 20px', fontSize: 'var(--m-16)', background: 'var(--dir-primary)', color: '#fff' } : markTip && !draw ? { ...action, background: 'var(--dir-primary)', color: '#fff' } : action}
+          <button className="dir-tool-btn dir-part-reader-markbtn" style={fingerMode ? { ...action, minHeight: 48, padding: '0 20px', fontSize: 'var(--m-16)' } : action}
             onClick={toggleDraw} aria-pressed={draw} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>
             <ToolIcon size={18} aria-hidden /> <span className={fingerMode ? undefined : 'dir-part-reader-word'}>{draw ? 'Done' : 'Mark'}</span>
           </button>
@@ -2723,7 +2727,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </>}
         {/* A writer's draft of the part on the page differs from what they sent: Send publishes it, that part's and no other's
             (in a book it says "Send this part"). Nobody else sees a draft. */}
-        {!concert && seat && unsent > 0 && <button className="dir-tool-btn" style={{ ...action, background: LAYER_INK[seat.kind], color: '#fff' }} onClick={() => { void sendLayer(); }} disabled={sending}
+        {!concert && seat && unsent > 0 && <button className="dir-tool-btn dir-part-reader-send" style={{ ...action, background: LAYER_INK[seat.kind], color: '#fff' }} onClick={() => { void sendLayer(); }} disabled={sending}
           aria-label={`${sendWord}${book ? ` to ${SENT_TO[seat.kind]}` : ''}: ${book && partName ? `${partName}, ` : ''}${unsent} ${unsent === 1 ? 'page' : 'pages'} changed`}
           title={`Send your ${LAYER_NAME[seat.kind]} marks to everyone with ${book && partName ? partName : 'this part'}`}>
           <SendIcon size={18} aria-hidden /> <span className="dir-part-reader-word">{sendWord}</span>
@@ -3154,8 +3158,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <input ref={pictureInput} type="file" accept="image/*" hidden tabIndex={-1} aria-hidden
               onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void addPicture(f); }} />
           </span>
-          <button type="button" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
-            {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
+          <button type="button" className="dir-part-reader-pageno" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
+            {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span className="dir-part-reader-of"> / {pages}</span>
           </button>
           <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(1); if (fingerMode) stopDraw(); }} disabled={lastOn >= pages} aria-label="Next page" title="Next page">
             <ChevronRight size={22} aria-hidden />
@@ -3166,8 +3170,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <GroupBtn Icon={Eye} word="View" name={`View: zoom, the page${shownLayers.length ? ', layers' : ''}`} open={sheet === 'view'} onOpen={el => openSheet('view', el)} />
           <GroupBtn Icon={BookOpen} word="Turns" name={`Turns: half-page, automatic${marks ? ', together' : ''}${auto ? '. Automatic turns are on' : ''}${sync ? sync.mode === 'lead' ? '. You are leading the turns' : `. Following ${sync.name}` : ''}`}
             open={sheet === 'turns'} on={auto || !!sync} onOpen={el => openSheet('turns', el)} />
-          <button type="button" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
-            {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
+          <button type="button" className="dir-part-reader-pageno" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
+            {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span className="dir-part-reader-of"> / {pages}</span>
           </button>
           {(piecesOn || (onPart && (WRITES || bookmarks.length > 0))) && <GroupBtn Icon={Bookmark} word="Bookmarks" name={`Bookmarks${bookmarks.length ? `: ${bookmarks.length}` : ''}`} open={sheet === 'bookmarks'} onOpen={el => openSheet('bookmarks', el)} />}
           <GroupBtn Icon={Music} word="Practice" name={`Practice: metronome, tuner${ownPiece ? ', recording' : ''}${metroOn ? '. The metronome is on' : ''}`} open={sheet === 'practice'} on={metroOn} onOpen={el => openSheet('practice', el)} />
