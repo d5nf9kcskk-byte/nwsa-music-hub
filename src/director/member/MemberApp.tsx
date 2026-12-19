@@ -8,7 +8,7 @@ import './member.css';
 import '../signups/signups.css'; // the printed contract's sheet and its off-screen host
 import { Fragment, type ReactNode, lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { LogOut, BookOpen, ChevronRight, Columns2, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X, LifeBuoy, ChevronDown } from 'lucide-react';
+import { LogOut, BookOpen, ChevronRight, CalendarClock, CalendarDays, Music, FileMusic, ListMusic, Library as LibraryIcon, ClipboardSignature, ClipboardList, Wallet, FileDown, MapPin, MessageCircle, Inbox, Phone, Printer, Check, Bell, Megaphone, Paperclip, Link2, X, LifeBuoy, ChevronDown } from 'lucide-react';
 import { ref as storageRef, getBlob } from 'firebase/storage';
 import { auth, storage } from '../firebaseAuth';
 import { useEvents } from '../hooks/useEvents';
@@ -29,6 +29,7 @@ import {
 import { ROSTER_ENDED, isStringBook, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
 import { MARK_IMAGES, clearParts, deletePart, forgetOpen, getPart, isUpdated, listParts, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
 import { bookSpans, markKey, partWords, pieceStarts, wholePart, type BookPiece, type LayerSeat, type ReaderMarks } from './markings';
+import type { ScoreDoor } from './StudyView';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
 import { concertPieces, partBookEntries, type BookEntry } from '../personnel/concertRoster';
@@ -44,7 +45,7 @@ import {
   BOOK_NO_SIGNAL, PART_NO_SIGNAL, PartRefused, PartUnavailable, bookRows, bookWords, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, coachApplies, coachDismissed, DOWNLOAD_NOT_KEPT, downloadStopped, downloadUnchecked, homeScreenFirst, thisDevice,
   contractHeading, contractOrder, contractTap, contractWords, feeWords, isCancelled, isChanged, noteRepeatsTag, offersTimeOff, pageContractCalls, partAnswerError, playerEnsembleIds, playerForms,
   readyFacts, setCoachDismissed, signOutQuestion, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
-  feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections,
+  feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, bookStart,
 } from './playerPage';
 import { pieceRowId, requestRowId, timeOffRequestId, type RequestOpens } from './playerPage';
 import { PAY_METHOD_LABEL, type CalendarEvent, type Contract, type Payment, type Personnel, type RepertoirePiece } from '../types';
@@ -119,12 +120,6 @@ declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 /** The reader add-on is in this build (#reader-addon): on or read-only. Off, a part is handed over as a file (PartFile) and no marks code ships. */
 const READS = __ORG_READER__ !== 'off';
 const PartReader = lazy(() => (READS ? import('./PartReader') : import('./PartFile')).catch(() => ({ default: ReaderUnavailable })));
-/** Score and part side by side (#study-scores): its code loads when it opens. The reader's: no reader, no such view. */
-const StudyView = lazy(async () => {
-  try { if (!READS) throw new Error('no reader'); return await import('./StudyView'); } catch {
-    return { default: ReaderUnavailable as unknown as (typeof import('./StudyView'))['default'] };
-  }
-});
 /** My library (#reader-library): its code loads when the page shows it, never with the page. A failed load shows nothing. It is the reader's: no reader, no library. */
 const Library = lazy(() => (READS ? import('./Library') : Promise.reject(new Error('no reader'))).catch(() => ({ default: () => null })));
 
@@ -136,14 +131,16 @@ const playing = <T extends { bowing: boolean }>(xs: T[]) => xs.filter(x => !x.bo
  *  `marks`: whose marks the reader keeps, and each part's path and the sha256
  *  of the copy that is open (#reader-markings). Absent in the Musician view. */
 type Reading = { bytes: Uint8Array; title: string; fileName: string; note?: string; opener?: HTMLElement; marks?: ReaderMarks; pieces?: BookPiece[]; place: OpenWhat; startPage?: number; viewOnly?: true };
-/** Where a part was opened from: the Next call card, My parts, or a part request. */
-type Where = 'top' | 'list' | 'requests';
+/** Where a part was opened from: the Next call card, My parts, a part request, or the Program. */
+type Where = 'top' | 'list' | 'requests' | 'program';
 /** Back where the player was (#reader-resume): the page, and whose marks were on it (the page may not know yet). */
 type Back = { page: number; owner: string };
 /** A part this device could not keep (private mode, a full disk). */
 const NOT_KEPT = 'Not saved on this device, so it will need internet next time.';
 const HIRE_BLOCKED = 'This part is hire material with no publisher permission in date. Ask the librarian.';
 const WELCOMED_KEY = 'hub.member.welcomed';
+/** Player view (#one-destination): whose marks these are, under the part's title. */
+const PREVIEW_MARKS = 'Player view: what you mark here is yours, as in the Music Library, never this player\'s.';
 
 function endpoint(name: 'memberHome' | 'memberPart' | 'memberContractAccept'): string {
   const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID;
@@ -248,6 +245,8 @@ function useMemberView(preview?: MemberView) {
 const firstLast = displayName;
 const dayLabel = (d: string) => formatDate(d, { weekday: 'long', month: 'long', day: 'numeric' });
 const shortDay = (d: string) => formatDate(d, { weekday: 'short', month: 'short', day: 'numeric' });
+// "6:00 PM" never breaks inside at a bigger text size (Coming up wrapped "6:00 / PM" at Largest).
+const keepTimes = (s: string) => s.replace(/ (AM|PM)\b/g, '\u00a0$1');
 
 /** "Cancelled" or "Changed" in words (never colour alone), the office's note,
  *  and what a moved call used to be. The tags are the staff Today screen's. */
@@ -280,7 +279,12 @@ function CallMarks({ e }: { e: CalendarEvent }) {
  * message read stamps (Messages is left out), no parts kept on this device,
  * and the exit button goes back to the Admin Panel without clearing anything.
  */
-export default function MemberApp({ user, signOut, preview }: { user: User; signOut: () => void; preview?: MemberView }) {
+export default function MemberApp({ user, signOut, preview, staff }: {
+  user: User; signOut: () => void; preview?: MemberView;
+  /** Player view only (#one-destination): the office member's own marks (staff:<uid>, the Music Library's) and, if
+   *  they write it, the Orchestra layer. A part there opens with the same tools as everywhere, and writes nothing of the player's. */
+  staff?: { owner: string; seat?: LayerSeat };
+}) {
   const { view, error, ended, reload, markSigned } = useMemberView(preview);
   useEffect(() => { if (!preview) recordActivity('member.open'); }, [preview]);
   // Typing the password scrolls the whole document up for the keyboard; the
@@ -322,8 +326,6 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // Shown where the player tapped: the Next call card ('top') or My parts.
   const [partError, setPartError] = useState<{ text: string; at: Where } | null>(null);
   const [reading, setReading] = useState<Reading | null>(null);
-  // Score and part side by side (#study-scores): the score is never kept; the part is kept as any part is.
-  const [studying, setStudying] = useState<{ title: string; score: { bytes: Uint8Array; label: string }; part: { bytes: Uint8Array; label: string }; opener?: HTMLElement } | null>(null);
   const uid = preview ? '' : user.uid || (FIXTURES_ON ? 'fixtures' : '');
   const [saved, setSaved] = useState<StoredPart[]>([]);
   // Sign out is being asked (leave): a second tap while the question is coming opens no second one.
@@ -410,6 +412,14 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       .sort((a, b) => (rank.get(a.piece.id) ?? rank.size) - (rank.get(b.piece.id) ?? rank.size));
   }, [calls, pieces, partsOn, studyScores]);
 
+  // The score beside a part (#one-destination, Grant 2026-12-19: "multiple doors, one destination"): one table, by the
+  // part's path, so the reader offers it on that part whichever door opened it, a book included (by the page's part).
+  const scoreByPart = useMemo(() => {
+    const m = new Map<string, { score: { path: string; label: string }; pieceTitle: string }>();
+    for (const { piece, parts, scores } of myParts) if (scores[0]) for (const x of parts) m.set(x.path, { score: scores[0], pieceTitle: piece.title });
+    return m;
+  }, [myParts]);
+
   // The section I lead on this concert, if any (#section-principal).
   const leadOn = (eventId: string) => view?.chairs?.some(c => c.eventId === eventId && c.principal)
     ? view?.chairs?.find(c => c.eventId === eventId)?.section || person?.section || person?.instrument || 'your section'
@@ -457,8 +467,9 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     .filter(o => o.parts.filter(e => 'part' in e).length > 1), [calls, next, pieces, myParts]);
 
   // A player's marks are theirs alone (#reader-markings): kept under their
-  // roster row's id. The Musician view writes nothing, so it keeps none.
-  const marksOwner = preview || !READS ? '' : personnelId;
+  // roster row's id. The Player view writes nothing of the player's: there a
+  // part opens with the office member's own marks (#one-destination).
+  const marksOwner = !READS ? '' : preview ? staff?.owner ?? '' : personnelId;
   // My library is theirs under the same id (#reader-library). Remembered on
   // this device, so it lists and opens in a hall with no signal, where the
   // Hub cannot say who is signed in. Never in Musician view, and never
@@ -468,7 +479,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
 
   // The last thing asked for is the thing shown: an open that finishes after a later one began shows nothing.
   const openGen = useRef(0);
-  const show = (gen: number, r: Reading) => { if (gen === openGen.current) setReading(r); };
+  const show = (gen: number, r: Reading) => { if (gen === openGen.current) setReading(preview && r.marks ? { ...r, note: r.note ?? PREVIEW_MARKS } : r); };
 
   /** `kind`: a concert's own book, or the Next call card's. `back`: where the player was, and whose marks (#reader-resume).
    *  `from`: the entry a tapped piece in the book's list starts at, so the book opens at its first page. */
@@ -605,37 +616,6 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
     try {
       const bytes = await download(part.path, part.label, pieceTitle);
       show(gen, { bytes, title: `${part.label}, ${pieceTitle}`, fileName: partFileName(pieceTitle, part.label), opener, place: { kind: 'part', path: part.path, label: part.label, pieceTitle }, viewOnly: true });
-    } catch (err) {
-      setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
-    } finally {
-      setOpening('');
-      setProgress(undefined);
-    }
-  }
-
-  /** The score (view only, asked of the Hub every time) beside the player's own part (their kept copy, or fetched and
-   *  kept as openPart does). Not noted for a resume: the score is not on this device to reopen. */
-  async function openSideBySide(score: { path: string; label: string }, part: { path: string; label: string; sha256?: string }, pieceTitle: string, at: Where, opener?: HTMLElement) {
-    const gen = ++openGen.current;
-    if (blockedParts.has(score.path) || blockedParts.has(part.path)) { setPartError({ text: HIRE_BLOCKED, at }); return; }
-    setPartError(null);
-    setOpening(`study:${score.path}`);
-    if (!preview) recordActivity('part.open', `${pieceTitle}: ${score.label} beside ${part.label} (view only) · ${thisDevice()}`);
-    try {
-      const kept = uid ? await getPart(uid, part.path).catch(() => undefined) : undefined;
-      let partBytes = kept && !keptBlocked(kept) && !isUpdated(kept, part.sha256) ? kept.bytes : undefined;
-      if (!partBytes) {
-        try {
-          partBytes = await download(part.path, part.label, pieceTitle, !!kept);
-          if (uid) await putPart(uid, { path: part.path, label: part.label, pieceTitle, bytes: partBytes, rights: rightsByPath.get(part.path) }).catch(() => {});
-          refreshSaved();
-        } catch (err) {
-          if (err instanceof PartRefused || !kept || keptBlocked(kept)) throw err;
-          partBytes = kept.bytes;
-        }
-      }
-      const scoreBytes = await download(score.path, score.label, pieceTitle);
-      if (gen === openGen.current) setStudying({ title: pieceTitle, score: { bytes: scoreBytes, label: score.label }, part: { bytes: partBytes, label: part.label }, opener });
     } catch (err) {
       setPartError({ text: err instanceof PartUnavailable ? err.message : PART_NO_SIGNAL, at });
     } finally {
@@ -907,8 +887,23 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
       ...openMarks,
       ...(openMarks.ownerId === personnelId ? { handed: handedPart } : {}),
       ...(led.size ? { layerFor: (path: string) => (led.has(path) ? seat : undefined) } : {}),
+      // Player view: the office member's own seat, as in the Music Library (#one-destination).
+      ...(preview && staff?.seat ? { layer: staff.seat } : {}),
     };
-  }, [openMarks, ledPaths, personnelId, layerName]);
+  }, [openMarks, ledPaths, personnelId, layerName, preview, staff?.seat]);
+  /** The score beside the part on the page (#one-destination): any part of a piece with a study score, from any door.
+   *  Asked of the Hub each time it shows, never kept, as the score's own button (openScore). */
+  const scoreFor = (path: string): ScoreDoor | undefined => {
+    const s = scoreByPart.get(path);
+    if (!s || blockedParts.has(s.score.path)) return undefined;
+    return {
+      path: s.score.path, label: s.score.label,
+      load: () => {
+        if (!preview) recordActivity('part.open', `${s.pieceTitle}: ${s.score.label} beside the part (view only) · ${thisDevice()}`);
+        return download(s.score.path, s.score.label, s.pieceTitle, false, () => {});
+      },
+    };
+  };
   // The player's requests (#member-requests): the Requests section lists them,
   // and each call shows its own time off (#time-off-mark).
   const mine = useMyRequests(personnelId, person?.name ?? name);
@@ -1201,7 +1196,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                   <div key={e.id} className="dir-member-row" role="note">
                     <div>
                       <div className="dir-member-row-title"><s>{e.title || e.type}</s><CallMarks e={e} /></div>
-                      <div style={muted}>{e.date === today ? 'Today' : shortDay(e.date)}{callTimes(e) ? ` · ${callTimes(e)}` : ''}</div>
+                      <div style={muted}>{e.date === today ? 'Today' : shortDay(e.date)}{callTimes(e) ? ` · ${keepTimes(callTimes(e))}` : ''}</div>
                     </div>
                   </div>
                 ))}
@@ -1222,7 +1217,8 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     ) : (
                       // The day, then each time whole: a line breaks between them, never inside "7:30 PM".
                       <p className="dir-member-hero-when">
-                        <span>{dayLabel(next.date)}</span>
+                        {/* "December 19" stays together: at Largest the day wrapped to "19 ·" alone. */}
+                        <span>{dayLabel(next.date).replace(/ (\d{1,2})$/, '\u00a0$1')}</span>
                         {callTimes(next).split(' · ').filter(Boolean).map((t, i, all) => (
                           <Fragment key={t}> · <span className="dir-member-nowrap">{t}{i === all.length - 1 && zone ? ` ${zone}` : ''}</span></Fragment>
                         ))}
@@ -1353,7 +1349,7 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                     <li key={e.id} className="dir-member-row">
                       <a className="dir-member-after" href={`${base}event/${e.id}`}>
                         <span className="dir-member-row-title">{isCancelled(e) ? <s>{e.title || e.type}</s> : e.title || e.type}<CallMarks e={e} /></span>
-                        <span style={muted}>{[shortDay(e.date), callTimes(e), e.location].filter(Boolean).join(' · ')}</span>
+                        <span style={muted}>{[shortDay(e.date), keepTimes(callTimes(e)), e.location].filter(Boolean).join(' · ')}</span>
                       </a>
                       {timeOffBit(e)}
                     </li>
@@ -1441,23 +1437,6 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
                             </button>
                           </li>
                         ))}
-                        {/* The score beside the part they play (their first, own chair before a doubled one). */}
-                        {scores[0] && playing(parts)[0] && (() => {
-                          const mine = playing(parts)[0];
-                          const busy = opening === `study:${scores[0].path}`;
-                          return (
-                            <li>
-                              <button className="dir-line-item" onClick={e => { void openSideBySide(scores[0], mine, piece.title, 'list', e.currentTarget); }} disabled={busy}>
-                                <Columns2 aria-hidden />
-                                <span className="dir-line-text">
-                                  <span className="dir-line-name">{busy ? openingLabel(progress) : `Score + ${mine.label}`}</span>
-                                  <span className="dir-line-meta">Side by side</span>
-                                </span>
-                                <ChevronRight className="dir-line-go" aria-hidden />
-                              </button>
-                            </li>
-                          );
-                        })()}
                       </ul>}
                       {/* The piece's notes for players (bowings, cuts): world-readable, as on /repertoire.
                           The row's full width, under the title and parts, so a long note never pushes the parts off the title's line. */}
@@ -1501,22 +1480,41 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
             {programs.length > 0 && (
               <section aria-labelledby="m-program">
                 <h3 id="m-program"><ListMusic size={16} aria-hidden /> Program</h3>
-                {programs.map(({ concert, list }) => (
+                {books.length > 0 && <p style={{ ...muted, margin: '0 0 4px' }}>Tap the name of a piece whose part is up to open your music at that piece.</p>}
+                {programs.map(({ concert, list }) => {
+                  // A piece with a part of mine opens that concert's book at it, as My parts does (Grant, 2026-12-19).
+                  const book = books.find(b => b.concert.id === concert.id);
+                  return (
                   <div key={concert.id} style={{ marginBottom: 8 }}>
                     <div className="dir-member-sub">{concert.title || 'Concert'} · {shortDay(concert.date)}{!preview && <> <ShareButton url={shareUrl(`/event/${concert.id}`)} title={concert.title || 'Concert'} /></>}</div>
                     {leadOn(concert.id) && <div className="dir-member-row-title">You are principal, {leadOn(concert.id)}</div>}
-                    {list.map(p => (
+                    {list.map(p => {
+                      const from = book ? bookStart(book.parts, p.id) : undefined;
+                      const state = pieceState(p, playing(partsOn(p, [concert])).length);
+                      return (
                       <div key={p.id} className="dir-member-row">
                         <div>
-                          <div className="dir-member-row-title">{p.title}</div>
+                          {book && from !== undefined ? (
+                            <button type="button" className="dir-member-program-open" disabled={opening === `book:${concert.id}`}
+                              onClick={e => { void openBook(concert, book.parts, 'program', e.currentTarget, 'book', undefined, from); }}>
+                              {p.title}<ChevronRight size={18} aria-hidden />
+                            </button>
+                          ) : <div className="dir-member-row-title">{p.title}</div>}
                           {p.composer && <div style={muted}>{p.composer}</div>}
                           {!preview && <ShareButton url={shareUrl(`/piece/${p.id}`)} title={p.title} />}
                         </div>
-                        <span style={quietChip}>{PROGRAM_CHIP[pieceState(p, playing(partsOn(p, [concert])).length)]}</span>
+                        {/* No part for their chair: the chip goes to the office thread, as My parts' line does. */}
+                        {state === 'notYours' ? (
+                          <a href="#m-office" className="dir-member-chip-link" style={{ ...quietChip, color: 'var(--dir-blue-text)' }} aria-label={`${PROGRAM_CHIP.notYours}: ask the office in Messages`}
+                            onClick={e => jump(e, 'm-office')}>{PROGRAM_CHIP.notYours}<ChevronRight size={14} aria-hidden /></a>
+                        ) : <span style={quietChip}>{PROGRAM_CHIP[state]}</span>}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
-                ))}
+                  );
+                })}
+                {errorLine('program')}
               </section>
             )}
 
@@ -1726,15 +1724,10 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
           </main>
         </div>
       </div>
-      {studying && (
-        <Suspense fallback={null}>
-          <StudyView title={studying.title} score={studying.score} part={studying.part} opener={studying.opener} onClose={() => setStudying(null)} />
-        </Suspense>
-      )}
       {reading && (
         <Suspense fallback={null}>
           <PartReader key={reading.place.kind === 'part' ? reading.place.path : `${reading.place.kind}:${reading.place.call.id}`} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces}
-            {...(reading.viewOnly ? { viewOnly: true } : {})}
+            {...(reading.viewOnly ? { viewOnly: true } : { scoreFor })}
             startPage={reading.startPage} onTurned={page => { if (uid && !reading.viewOnly) rememberOpen({ uid, what: reading.place, owner: reading.marks?.ownerId ?? '', page }); }}
             onClose={() => { if (uid) forgetOpen(); setReading(null); }} />
         </Suspense>

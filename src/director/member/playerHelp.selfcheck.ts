@@ -39,6 +39,15 @@ for (const s of TOUR_STEPS) {
   check(found, `the tour step "${s.title}" points at something the page draws (${s.target})`);
 }
 check(TOUR_STEPS.map(s => s.target).join() === '#m-next,#m-parts,#m-pay,#m-office,.dir-member-aa', 'the tour goes call, music, contract, Messages, then bigger words');
+// A step outlines the whole panel its heading names. #m-pay is a group heading
+// that sits BEFORE its section, so closest('section') alone lit only the heading.
+for (const s of TOUR_STEPS.filter(t => t.target.startsWith('#'))) {
+  const id = s.target.slice(1);
+  check(new RegExp(`<section[^>]*aria-labelledby="${id}"`).test(app + read('../office/MemberMessages.tsx')), `a section is labelled by ${s.target}, so the step outlines the panel`);
+}
+check(/section\[aria-labelledby="\$\{CSS\.escape\(el\.id\)\}"\]`\) : null\)\s*\?\? el\.closest<HTMLElement>\('section'\)\s*\?\? el;/.test(tour),
+  'the tour lights the section a heading labels first, then the section around it, then the element (Aa)');
+check(/\(target\.contains\(el\) \? target : el\)\.scrollIntoView\(/.test(tour), 'a heading that sits above its panel is scrolled into view with it, not under the menu strip');
 check(/tap Help in the menu/.test(TOUR_DONE) && /\{ id: 'm-help', label: 'Help', Icon: LifeBuoy, on: true(?:, group: 'Help')? \}/.test(app) && /<h2 id="m-help">/.test(help),
   'the tour says where to find it again, and Help is in the menu and on the page');
 check(/Nothing is sent or signed until you tap a button that says so/.test(TOUR_DONE), 'the tour ends on reassurance');
@@ -62,6 +71,17 @@ check(/--m-rem: calc\(1rem \* var\(--m-zoom, 1\)\);/.test(scale) && /--m-rem: ca
 check(/<TextSizeChoice \/>/.test(signIn) && /<TextSizeButton \/>/.test(app) && /<TextSizeChoice label="Make the words bigger" \/>/.test(help),
   'the choice is on the sign-in screen, in the page\'s header (Aa) and under Help');
 check(/aria-pressed=\{size === s\.id\}/.test(size) && /aria-label="Text size"/.test(size), 'a screen reader hears the choice and which one is on');
+// Found walking the page at Largest (Dec 19): each fix keeps a bigger size readable.
+{
+  const css = read('./member.css');
+  check(/@media \(max-width: 599px\) \{\s*\.dir-member \.contract-comp tr \{ display: grid;/.test(css) && /\.dir-member \.contract-comp td:first-child \{ grid-column: 1 \/ -1;/.test(css),
+    'on a phone each pay line\'s label takes its own row, so the money stays inside the panel at Largest');
+  check(/\.dir-member-nav a \{ white-space: normal; padding-block: 6px; \}\s*\.dir-member-nav a svg \{ flex: none; \}/.test(css),
+    'in the rail a long label wraps and its icon keeps its size');
+  check(/const keepTimes = \(s: string\) => s\.replace\(\/ \(AM\|PM\)\\b\/g, '\\u00a0\$1'\);/.test(app) && (app.match(/keepTimes\(callTimes\(e\)\)/g) ?? []).length === 2
+    && /dayLabel\(next\.date\)\.replace\(\/ \(\\d\{1,2\}\)\$\/, '\\u00a0\$1'\)/.test(app),
+    '"6:00 PM" and "December 19" never break inside');
+}
 // A size chosen in Help (the foot of the page) moved Help ~2,000px out of sight, so the tap looked dead (Grant, 2026-12-19).
 check(/onClick=\{e => keepPlace\(e\.currentTarget, \(\) => choose\(s\.id\)\)\}/.test(size), 'every size choice holds the chip just tapped where it was on the screen');
 {

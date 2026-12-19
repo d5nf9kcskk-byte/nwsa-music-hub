@@ -21,6 +21,7 @@ import { clampPace } from './practice';
 import type { TurnSync } from './ReaderTurns';
 import type { ReaderTool } from './ReaderTools';
 import type { ErasedMark } from './ReaderErased';
+import type { ScoreDoor } from './StudyView';
 import { isLibraryPath } from '../../shared/library';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
 
@@ -486,6 +487,10 @@ const PICTURE_LEFT_OUT = 'A picture on your marks could not be had here (check y
  * signal, and the file not yet kept) is told so, not sent to the crash screen.
  */
 const ReaderTools = lazy(() => import('./ReaderTools').catch(() => ({ default: ToolsUnavailable })));
+/** The score beside the part (#one-destination): its own chunk, loaded the first time Score is tapped. */
+const ScorePane = lazy(() => import('./StudyView').then(m => ({ default: m.ScorePane }))
+  .catch(() => ({ default: () => <section className="dir-study-pane"><p className="dir-study-msg">The score will not open here. Close the part and try again.</p></section> })));
+
 function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose: () => void }) {
   return (
     <div className="dir-part-reader-changes-at" hidden={!tool}>
@@ -561,7 +566,7 @@ const AUTO_FRAME_MS = 100;
 /** No pieces: a single part, which has one start and needs no list of them. */
 const NO_PIECES: readonly BookPiece[] = [];
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, startPage = 1, onTurned, onClose, viewOnly = false }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -583,6 +588,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A score to study (#study-scores): to read here and nothing else. No File group (Save, Print, Share), Cmd/Ctrl+P does
    *  nothing, the browser's own print prints a blank page (member.css), and a long press or right click offers no save. */
   viewOnly?: boolean;
+  /** The score of the part on the page, to read beside it (#one-destination: every door to a part gets it, a book too,
+   *  by the part on the page). Absent, or undefined for a part: no Score button. */
+  scoreFor?: (path: string) => ScoreDoor | undefined;
 }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(startPage);
@@ -742,6 +750,19 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   // How this part is shown (#reader-view): kept in the part's settings, the same on every device.
   /** The part the page on screen belongs to (none on a TACET page, or with no marks to keep settings beside). */
   const onPart = marks ? pageRef(marks.parts, page)?.path : undefined;
+  // The score beside the part (#one-destination): the part on the page's own; in a book it follows the page to the
+  // next piece's score. Fetched when shown, never kept (the old side-by-side view's rule).
+  const scoreDoor = !viewOnly && onPart ? scoreFor?.(onPart) : undefined;
+  const [scoreOn, setScoreOn] = useState(false);
+  const [score, setScore] = useState<{ path: string; bytes?: Uint8Array; failed?: true } | null>(null);
+  const scorePath = scoreOn ? scoreDoor?.path : undefined;
+  const loadScore = useEffectEvent(() => scoreDoor?.load());
+  useEffect(() => {
+    if (!scorePath) return;
+    let dead = false;
+    Promise.resolve(loadScore()).then(b => { if (!dead && b) setScore({ path: scorePath, bytes: b }); }, () => { if (!dead) setScore({ path: scorePath, failed: true }); });
+    return () => { dead = true; };
+  }, [scorePath]);
   /** The layer this person writes on that part, and what the pen is on there now. */
   const seat = seatFor(marks, onPart);
   const pen = penOn(onPart);
@@ -2676,7 +2697,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     // Its box is a class (member.css), not an inline style: opening and
     // closing melt through the page dissolve (OVERLAY in hub2Dissolve.ts),
     // which melts a COPY whose inline style it replaces with a position.
-    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
+    <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className="dir-part-reader" data-draw={draw || undefined} data-finger={fingerMode || undefined} data-layer={pen !== 'mine' ? pen : undefined} data-view-only={viewOnly || undefined}
       onContextMenu={viewOnly ? e => e.preventDefault() : undefined}
       onKeyDown={e => {
         // Escape shuts what is open over the page before it shuts the part (the modal's own Escape, on the document, comes after this one).
@@ -2692,12 +2713,16 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <header className="dir-part-reader-head" data-concert={concert || undefined} style={{ display: 'flex', alignItems: 'center', gap: '4px 8px', padding: '2px 8px', minHeight: 48, borderBottom: '1px solid var(--dir-border)' }}>
         {/* data-autofocus: the reader opens hidden under its melt, where the
             focus below cannot land; the dissolve focuses this once it shows. */}
-        {!concert && <button ref={closeRef} data-autofocus onClick={onClose} aria-label="Close the part" title="Close"
-          style={{ minWidth: 44, minHeight: 44, display: 'grid', placeItems: 'center', background: 'transparent', border: 0, borderRadius: 8, color: 'inherit', cursor: 'pointer' }}>
-          <X size={22} />
+        {!concert && <button ref={closeRef} data-autofocus onClick={onClose} aria-label="Close the part" title="Close" className="dir-part-reader-close">
+          <X size={22} aria-hidden /><span>Close</span>
         </button>}
-        {/* Two lines, so the part's name is never cut off */}
-        <div className="dir-part-reader-title">{title}</div>
+        {/* Two lines, so the part's name is never cut off. Under it in a book, the piece and part on the page (Newzik keeps
+            the part's name in the middle of its bar); while marking, "Marking" over it, in the bar's marking colour. */}
+        <div className="dir-part-reader-title">
+          {draw && <span className="dir-part-reader-mode">Marking</span>}
+          <b>{title}</b>
+          {book && <small>{onPart ? partName || 'This part' : 'Tacet: nothing to play here'}</small>}
+        </div>
         {/* Every button is its icon and one word (#reader-menu, #reader-groups): under 1100px the word sits under the icon. The
             buttons are one group, so when they do not fit beside the title they all go to a row below it (always, under 480px).
             Their room is in member.css (#reader-top-room), which also draws these icons at 16px whatever `size` says here. */}
@@ -2714,7 +2739,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         {/* Always here, in one place: the tool in hand (it opens the tools), and Undo; Redo beside it while marking. While a
             finger draws it is the way out, and large. */}
         {!concert && WRITES && marks && ready && <>
-          <button className="dir-tool-btn" style={fingerMode ? { ...action, minHeight: 48, padding: '0 20px', fontSize: 'var(--m-16)', background: 'var(--dir-primary)', color: '#fff' } : markTip && !draw ? { ...action, background: 'var(--dir-primary)', color: '#fff' } : action}
+          <button className="dir-tool-btn dir-part-reader-markbtn" style={fingerMode ? { ...action, minHeight: 48, padding: '0 20px', fontSize: 'var(--m-16)' } : action}
             onClick={toggleDraw} aria-pressed={draw} aria-label={draw ? 'Done marking' : 'Mark this part'} title={draw ? 'Done marking' : 'Write on this part'}>
             <ToolIcon size={18} aria-hidden /> <span className={fingerMode ? undefined : 'dir-part-reader-word'}>{draw ? 'Done' : 'Mark'}</span>
           </button>
@@ -2723,7 +2748,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </>}
         {/* A writer's draft of the part on the page differs from what they sent: Send publishes it, that part's and no other's
             (in a book it says "Send this part"). Nobody else sees a draft. */}
-        {!concert && seat && unsent > 0 && <button className="dir-tool-btn" style={{ ...action, background: LAYER_INK[seat.kind], color: '#fff' }} onClick={() => { void sendLayer(); }} disabled={sending}
+        {!concert && seat && unsent > 0 && <button className="dir-tool-btn dir-part-reader-send" style={{ ...action, background: LAYER_INK[seat.kind], color: '#fff' }} onClick={() => { void sendLayer(); }} disabled={sending}
           aria-label={`${sendWord}${book ? ` to ${SENT_TO[seat.kind]}` : ''}: ${book && partName ? `${partName}, ` : ''}${unsent} ${unsent === 1 ? 'page' : 'pages'} changed`}
           title={`Send your ${LAYER_NAME[seat.kind]} marks to everyone with ${book && partName ? partName : 'this part'}`}>
           <SendIcon size={18} aria-hidden /> <span className="dir-part-reader-word">{sendWord}</span>
@@ -2736,6 +2761,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         </button>}
         {!concert && anySends && <button className="dir-tool-btn" style={action} ref={changesBtn} onClick={toggleChanges} aria-expanded={!!changes} aria-label={news ? `Changes: ${news} new` : 'Changes'} title="What has been sent on this part">
           <History size={18} aria-hidden /> <span className="dir-part-reader-word">Changes</span>{news > 0 && <b className="dir-part-reader-count">{news}</b>}
+        </button>}
+        {/* The score beside the part (#one-destination): on any part that has one, whichever door opened it. */}
+        {!concert && scoreDoor && <button className="dir-tool-btn" style={action} aria-pressed={scoreOn} onClick={() => { setScoreOn(on => !on); setScore(sc => (sc?.failed ? null : sc)); }}
+          aria-label={scoreOn ? 'Hide the score' : `Show the score beside ${book ? 'this part' : 'the part'}`} title={scoreOn ? 'Hide the score' : 'The score beside your part, view only'}>
+          <BookOpen size={18} aria-hidden /> <span className="dir-part-reader-word">Score</span>
         </button>}
         {/* The file (#reader-groups): Save and Print or Share, with or without the marks, and erased marks to bring back. */}
         {!concert && !viewOnly && <button className="dir-tool-btn" style={action} aria-expanded={sheet === 'file'} onClick={e => openSheet('file', e.currentTarget)}
@@ -2845,6 +2875,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       {!concert && !draw && tacetTry === page && <p className="dir-part-reader-hint" role="status">{TACET_NOTE}</p>}
       {/* A tap on the page while a panel is open shuts the panel, and does nothing else. While marking a Pencil still
           writes (and shuts Color), and a tap while the pages turn by themselves still stops them. */}
+      {/* Always here, so the stage below never remounts when the score comes and goes (display: contents while it is hidden). */}
+      <div className="dir-part-reader-duo" data-on={(scorePath && !concert) || undefined}>
+      {scorePath && !concert && (score?.path === scorePath && score.bytes
+        ? <Suspense fallback={null}><ScorePane key={scorePath} name={scoreDoor?.label ?? 'Score'} note="View only" doc={{ bytes: score.bytes, label: scoreDoor?.label ?? 'Score' }} /></Suspense>
+        : <section className="dir-study-pane" aria-label="Score"><p className="dir-study-msg">{score?.path === scorePath && score.failed ? 'The score did not come. Check your internet, then tap Score twice.' : 'Opening the score…'}</p></section>)}
       <div className="dir-part-reader-stage" onPointerDownCapture={e => { if (sheet) { setSheet(null); if (!(draw && e.pointerType === 'pen') && !auto) e.stopPropagation(); } }} onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
         <div ref={areaRef} className="dir-part-reader-area">
           {failed ? (
@@ -2897,6 +2932,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <button data-side style={{ ...side, left: 0 }} onClick={e => press(e, -1)} aria-label="Previous page" aria-disabled={page <= 1} />
           <button data-side style={{ ...side, right: 0 }} onClick={e => press(e, 1)} aria-label="Next page" aria-disabled={lastOn >= pages} />
         </>}
+      </div>
       </div>
       <div ref={footRef} className="dir-part-reader-foot">
         <span className="dir-sr" style={SR} role="status">{said}</span>
@@ -3154,8 +3190,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             <input ref={pictureInput} type="file" accept="image/*" hidden tabIndex={-1} aria-hidden
               onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void addPicture(f); }} />
           </span>
-          <button type="button" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
-            {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
+          <button type="button" className="dir-part-reader-pageno" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
+            {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span className="dir-part-reader-of"> / {pages}</span>
           </button>
           <button type="button" className="dir-part-reader-zoom" onClick={() => { turn(1); if (fingerMode) stopDraw(); }} disabled={lastOn >= pages} aria-label="Next page" title="Next page">
             <ChevronRight size={22} aria-hidden />
@@ -3166,8 +3202,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           <GroupBtn Icon={Eye} word="View" name={`View: zoom, the page${shownLayers.length ? ', layers' : ''}`} open={sheet === 'view'} onOpen={el => openSheet('view', el)} />
           <GroupBtn Icon={BookOpen} word="Turns" name={`Turns: half-page, automatic${marks ? ', together' : ''}${auto ? '. Automatic turns are on' : ''}${sync ? sync.mode === 'lead' ? '. You are leading the turns' : `. Following ${sync.name}` : ''}`}
             open={sheet === 'turns'} on={auto || !!sync} onOpen={el => openSheet('turns', el)} />
-          <button type="button" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
-            {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span style={{ color: 'var(--dir-text-muted)', fontWeight: 600 }}> / {pages}</span>
+          <button type="button" className="dir-part-reader-pageno" onClick={goTo} aria-label={`${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}. Go to a page`} title="Go to a page">
+            {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span className="dir-part-reader-of"> / {pages}</span>
           </button>
           {(piecesOn || (onPart && (WRITES || bookmarks.length > 0))) && <GroupBtn Icon={Bookmark} word="Bookmarks" name={`Bookmarks${bookmarks.length ? `: ${bookmarks.length}` : ''}`} open={sheet === 'bookmarks'} onOpen={el => openSheet('bookmarks', el)} />}
           <GroupBtn Icon={Music} word="Practice" name={`Practice: metronome, tuner${ownPiece ? ', recording' : ''}${metroOn ? '. The metronome is on' : ''}`} open={sheet === 'practice'} on={metroOn} onOpen={el => openSheet('practice', el)} />

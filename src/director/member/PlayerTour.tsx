@@ -16,10 +16,16 @@ import './playerHelp.css';
  */
 const LIT = 'data-tour-lit';
 
-/** What a step points at: the section a heading starts, or the element itself (Aa). */
-function lightOf(selector: string): HTMLElement | null {
-  const el = document.querySelector<HTMLElement>(selector);
-  return (el?.closest('section') as HTMLElement | null) ?? el;
+/**
+ * What a step points at: the section its heading names (aria-labelledby), the
+ * section the heading sits in, or the element itself (Aa). The named section
+ * comes first because a group's heading (Contract and pay) sits BEFORE the
+ * section it labels, not inside it.
+ */
+function lightOf(el: HTMLElement): HTMLElement {
+  return (el.id ? document.querySelector<HTMLElement>(`section[aria-labelledby="${CSS.escape(el.id)}"]`) : null)
+    ?? el.closest<HTMLElement>('section')
+    ?? el;
 }
 
 export function usePlayerTour(firstVisit: boolean, firstName: string): { intro: ReactNode; dock: ReactNode; open: () => void } {
@@ -33,11 +39,13 @@ export function usePlayerTour(firstVisit: boolean, firstName: string): { intro: 
   useEffect(() => {
     if (step === null) return;
     document.querySelectorAll(`[${LIT}]`).forEach(el => el.removeAttribute(LIT));
-    const target = step < steps.length ? lightOf(steps[step].target) : null;
-    if (target) {
+    const el = step < steps.length ? document.querySelector<HTMLElement>(steps[step].target) : null;
+    if (el) {
+      const target = lightOf(el);
       target.setAttribute(LIT, '');
       const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      target.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+      // A heading above its panel comes into view with it, not under the menu strip.
+      (target.contains(el) ? target : el).scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
     }
     head.current?.focus({ preventScroll: true });
   }, [step, steps]);

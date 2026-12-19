@@ -18,13 +18,14 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import {
-  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookPreview, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
+  PART_NO_SIGNAL, PartRefused, PartUnavailable, bookCount, bookPieces, bookStart, bookPreview, bookRows, bookWords, TACET_ROW, callLine, callPlan, callTimes, canPrintContract, chairLine, chairOnFile, contractHeading, contractOrder,
   contractTap, contractWords, feeWords, isChanged, noteRepeatsTag, offersTimeOff, partAnswerError, partRefusal, playerEnsembleIds, playerForms, readyFacts, signOutQuestion,
   pageContractCalls, stageTimes, TIME_OFF_WORDS, timeOffOn, wasLine, zoneName,
   feeBreakdown, pieceState, PIECE_WORDS, PROGRAM_CHIP, playerSections, deviceWords,
 } from './playerPage';
 import { pieceRowId, requestOpens, requestRowId, timeOffRequestId } from './playerPage';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
+import { partBookEntries } from '../personnel/concertRoster';
 import { pieceParts, withPrincipals } from '../../shared/memberView';
 import type { CalendarEvent, Contract, SignupForm } from '../types';
 
@@ -263,6 +264,23 @@ check(zoneName('America/Phoenix') === 'MST' && zoneName('Not/AZone') === '', 'a 
     && parts.indexOf('One piece at a time') > parts.indexOf('<BookCard key={call.id}') && parts.indexOf('myParts.map(({ piece, parts') > parts.indexOf('One piece at a time')
     && /words=\{bookWords\(\{ scores: conducted\.has\(call\.id\), rehearsal: true \}\)\}/.test(parts) && !/'Part book'|'Score book'|'Open in order'|'Open my parts'/.test(page),
     'My parts opens with each coming concert\'s whole book, then each rehearsal\'s, then the pieces one at a time; the old book words are gone');
+  // The Program's pieces open the same book at the piece (Grant, 2026-12-19), matched by piece id, never by title.
+  const program = [
+    { id: 'cd', title: 'Candide', composer: 'Bernstein' },
+    { id: 'ad', title: 'Adagio', tacet: true },
+    { id: 's5', title: 'Symphony 5' },
+    { id: 'np', title: 'New piece' },
+    { id: 'cd2', title: 'Candide', composer: 'Voltaire' },
+  ];
+  const book = partBookEntries(program, new Map([['cd', ['Flute 2']], ['s5', ['Flute 2', 'Piccolo']], ['cd2', ['Flute 2']]]));
+  check(bookStart(book, 'cd') === 0 && bookStart(book, 's5') === 2 && bookStart(book, 'cd2') === 4
+    && bookStart(book, 'ad') === undefined && bookStart(book, 'np') === undefined && bookStart([], 'cd') === undefined,
+    'a Program piece opens its concert\'s book at its first part (a double at the first of the two, two pieces of one title each at its own); a tacet, a piece with no part of theirs and no book open nothing');
+  const prog = page.slice(page.search(/<h[23] id="m-program">/));
+  check(/const book = books\.find\(b => b\.concert\.id === concert\.id\);/.test(prog) && /const from = book \? bookStart\(book\.parts, p\.id\) : undefined;/.test(prog)
+    && /\{book && from !== undefined \? \(\s*<button type="button" className="dir-member-program-open" disabled=\{opening === `book:\$\{concert\.id\}`\}\s*onClick=\{e => \{ void openBook\(concert, book\.parts, 'program', e\.currentTarget, 'book', undefined, from\); \}\}>/.test(prog)
+    && /\) : <div className="dir-member-row-title">\{p\.title\}<\/div>\}/.test(prog) && /\{errorLine\('program'\)\}/.test(prog),
+    'each Program piece whose part is up is a button that opens that concert\'s book at it; a piece with nothing to open stays plain words');
 }
 check(noteRepeatsTag('Cancelled.', 'Cancelled') && noteRepeatsTag(' cancelled ', 'Cancelled') && !noteRepeatsTag('Cancelled: the hall flooded.', 'Cancelled') && !noteRepeatsTag(undefined, 'Cancelled'), 'a note that only says "Cancelled" is not repeated');
 
@@ -321,7 +339,11 @@ check(/const playing = <T extends \{ bowing: boolean \}>\(xs: T\[\]\) => xs\.fil
     && /\{PIECE_WORDS\.notYours\} If you play it, ask the office in <a href="#m-office" onClick=\{e => jump\(e, 'm-office'\)\}>Messages<\/a>\./.test(app),
     'a piece with no part says why, and a wrong chair links to the office thread');
   check(/\{\(parts\.length > 0 \|\| scores\.length > 0\) && <ul className="dir-line-list">/.test(app), 'the parts list shows only when there are parts (or a score to study)');
-  check(/<span style=\{quietChip\}>\{PROGRAM_CHIP\[pieceState\(p, playing\(partsOn\(p, \[concert\]\)\)\.length\)\]\}<\/span>/.test(app), 'the Program card gives the same three answers, per concert');
+  check(/const state = pieceState\(p, playing\(partsOn\(p, \[concert\]\)\)\.length\);/.test(app) && /\) : <span style=\{quietChip\}>\{PROGRAM_CHIP\[state\]\}<\/span>\}/.test(app),
+    'the Program card gives the same three answers, per concert');
+  check(/\{state === 'notYours' \? \(\s*<a href="#m-office" className="dir-member-chip-link" style=\{\{ \.\.\.quietChip, color: 'var\(--dir-blue-text\)' \}\} aria-label=\{`\$\{PROGRAM_CHIP\.notYours\}: ask the office in Messages`\}\s*onClick=\{e => jump\(e, 'm-office'\)\}>\{PROGRAM_CHIP\.notYours\}<ChevronRight size=\{14\} aria-hidden \/><\/a>/.test(app)
+    && /\.dir-member-chip-link \{ display: inline-flex; align-items: center; gap: 2px; min-height: 28px;/.test(readFileSync(new URL('./member.css', import.meta.url), 'utf8')),
+    'in Program, "No part for your chair" is a link (28px tall) to the office thread, as My parts\' line is; the other two chips stay words');
   // The staff player card lists the rest of the concert's program the same way.
   const card = readFileSync(new URL('../personnel/PlayerCard.tsx', import.meta.url), 'utf8');
   const mgr = readFileSync(new URL('../personnel/PersonnelManager.tsx', import.meta.url), 'utf8');
@@ -583,7 +605,7 @@ check(/\{errorLine\('top'\)\}/.test(app) && /\{errorLine\('list'\)\}/.test(app) 
 check(/download\(part\.path, part\.label, pieceTitle, !!kept\)/.test(app) && /AbortSignal\.timeout\(8000\)/.test(app), 'with a saved copy, a stalled download gives up and opens it');
 // A part the device could not keep says it will need internet next time.
 check((app.match(/\.catch\(\(\) => \{ unkept = true; \}\)/g) ?? []).length === 2 && /note: unkept \? NOT_KEPT : undefined/.test(app), 'a part that could not be saved says so');
-check(app.split('PART_NO_SIGNAL').length === 5, 'the connection wording is used only where nothing opened (no answer, no saved copy): a part, a score, side by side');
+check(app.split('PART_NO_SIGNAL').length === 4, 'the connection wording is used only where nothing opened (no answer, no saved copy): a part, a score');
 
 // ── "No calls" and "No parts" are answers: they wait for the calendar and
 // the library, not only memberHome ──
@@ -1156,8 +1178,8 @@ check(/const was = openPlace\(uid\);\s*if \(!was\) return;\s*forgetOpen\(\);\s*c
 check(/const owner = marksOwner \|\| \(preview \? '' : back\?\.owner \?\? ''\);/.test(app) && app.split("const owner = marksOwner || (preview ? '' : back?.owner ?? '');").length === 3
   && /const marks = READS && owner \? \{ ownerId: owner, parts: bookSpans\(inBook\) \} : undefined;/.test(app) && /\(READS && owner \? \{ ownerId: owner, parts: wholePart\(part\.path, sha256/.test(app),
   'a part opened again before the Hub has answered still shows the player\'s marks: the note says whose they are');
-check(/const show = \(gen: number, r: Reading\) => \{ if \(gen === openGen\.current\) setReading\(r\); \};/.test(app)
-  && app.split('const gen = ++openGen.current;').length === 5 && !/[^.\w]setReading\(\{/.test(app) && /if \(gen === openGen\.current\) setStudying\(/.test(app),
+check(/const show = \(gen: number, r: Reading\) => \{ if \(gen === openGen\.current\) setReading\(preview && r\.marks \? \{ \.\.\.r, note: r\.note \?\? PREVIEW_MARKS \} : r\); \};/.test(app)
+  && app.split('const gen = ++openGen.current;').length === 4 && !/[^.\w]setReading\(\{/.test(app),
   'the last part asked for is the one shown: an open that finishes late, after another began, shows nothing');
 // "Download for this concert" (#concert-download).
 check(/const todo = missingOf\(parts, new Map\(\(await listCheckedParts\(uid\)\)\.map\(k => \[k\.path, k\]\)\)\);/.test(app)
@@ -1264,7 +1286,7 @@ check(/recordActivity\('part\.open', `\$\{pieceTitle\}: \$\{part\.label\} · \$\
 }
 // Rights class (#reader-addon): a blocked hire part is never opened, fetched ahead or kept.
 check(/\.map\(m => \[m\.path, partRights\(m, p\.partsLicence\)\] as const\)/.test(app) && /\.filter\(\(\[, r\]\) => rightsBlock\(r, today\)\)/.test(app)
-  && (app.match(/rights: rightsByPath\.get\(/g) ?? []).length === 6 /* the five kept copies, and what a setlist is told (#reader-library) */ && (app.match(/if \(keptBlocked\(kept\)\)/g) ?? []).length === 2
+  && (app.match(/rights: rightsByPath\.get\(/g) ?? []).length === 5 /* the four kept copies, and what a setlist is told (#reader-library) */ && (app.match(/if \(keptBlocked\(kept\)\)/g) ?? []).length === 2
   && /const gone = uid \? saved\.filter\(k => blockedParts\.has\(k\.path\) \|\| rightsBlock\(k\.rights, today\)\) : \[\];\s*if \(gone\.length\) void Promise\.all\(gone\.map\(k => deletePart\(uid!, k\.path\)/.test(app)
   && /if \(blockedParts\.has\(part\.path\)\) \{ setPartError\(\{ text: HIRE_BLOCKED, at \}\); return; \}\s*setPartError\(null\);/.test(app)
   && /if \(blockedParts\.has\(part\.path\)\) throw new PartRefused\(/.test(app)
@@ -1286,10 +1308,10 @@ check(/const bytes = await download\(part\.path, part\.label, part\.pieceTitle, 
   && !/caches\.open|cache\.put/.test(app),
   'parts the device lacks are fetched ahead, one at a time, into IndexedDB only, with the count on the page, never in the Musician view or with data saving on; a part says "On this device" only once its stored bytes hash to its sha256');
 const staffParts = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
-check(/const marksOwner = preview \|\| !READS \? '' : personnelId;/.test(app) && /const openMarks = READS \? reading\?\.marks : undefined;/.test(app) && /marks=\{readerMarks\}/.test(app)
+check(/const marksOwner = !READS \? '' : preview \? staff\?\.owner \?\? '' : personnelId;/.test(app) && /const openMarks = READS \? reading\?\.marks : undefined;/.test(app) && /marks=\{readerMarks\}/.test(app)
   && /parts: wholePart\(part\.path, sha256, /.test(app) && /parts: bookSpans\(inBook\)/.test(app) && /inBook\.push\(\{ pages: 1, piece: entry\.pieceTitle \}\)/.test(app)
   && /ownerId: staffOwnerId\(uid\)/.test(staffParts) && /marks=\{reading\.marks\}/.test(staffParts),
-  'a player\'s marks are kept under their own roster row, staff\'s under their own account, the Musician view keeps none, and a book names each page\'s part');
+  'a player\'s marks are kept under their own roster row, staff\'s under their own account (the Player view too, never the player\'s), and a book names each page\'s part');
 // The reader add-on read-only (#reader-addon): marks and layers show, nothing is written.
 check(/const WRITES = __ORG_READER__ === 'on';/.test(reader) && /\(WRITES && path && !isLibraryPath\(path\) \? marks\?\.layerFor\?\.\(path\) \?\? marks\?\.layer : undefined\);/.test(reader)  && /if \(WRITES && marks && key\) writePrefs\(/.test(reader) && /if \(WRITES && marks && key\) writeMarks\(/.test(reader)
   && /\{!concert && WRITES && marks && ready && <>/.test(reader) && /\{WRITES && onPart && <div className="dir-part-reader-opts">\s*<Opt Icon=\{marked \? BookmarkMinus : BookmarkPlus\}[^\n]*onClick=\{bookmarkHere\} \/>/.test(reader)
@@ -1510,7 +1532,7 @@ check(!/StageCheck/.test(app) && /const staged = !!stage && !preview;/.test(app)
 // goes away with the button's "Opening…" when it ends, either way.
 check(/if \(!res\.ok\) throw partAnswerError[^\n]*\n\s*return readPart\(res, onProgress\);/.test(app) && /onProgress: \(done\?: number\) => void = setProgress\)/.test(app),
   'the part download reads through readPart, which reports its progress');
-check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 6 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
+check((app.match(/\? openingLabel\(progress\) :/g) ?? []).length === 5 && !app.includes("'Opening…'"), 'every part button shows openingLabel(progress) while it opens');
 check((app.match(/setOpening\(''\);\n\s*setProgress\(undefined\);/g) ?? []).length === (app.match(/setOpening\(''\);/g) ?? []).length, 'the count clears wherever the button stops opening');
 // The reader's own file failing to load (no signal, an update mid-way) shows
 // the reader's plain message, never the crash screen; Try again reloads,
@@ -1544,6 +1566,89 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     }
     check(ratio(tok(th, 'warn'), tok(th, 'warn-ink')) >= 4.5, `the Updated chip (${th}) reads at ${ratio(tok(th, 'warn'), tok(th, 'warn-ink')).toFixed(2)}:1`);
   }
+}
+
+// ── The reader's colours (#reader-colors, docs/reader-newzik-workflow.md), AA in light and dark ──
+// Each --rd-* is a hub2 palette token (its fallback AISO's own value), a layer's own colour, or a color-mix of two of
+// them. Every rule in member.css or readerTools.css that writes `background: var(--rd-a); color: var(--rd-b)` is
+// measured, in light and dark, on one's own copy and on each shared layer; and so is every word drawn on a ground.
+{
+  const look = JSON.parse(readFileSync(new URL('../../../config/orgs/aiso.json', import.meta.url), 'utf8')).hub2;
+  const toolsCss = readFileSync(new URL('./readerTools.css', import.meta.url), 'utf8');
+  const plain = (css + toolsCss).replace(/\/\*[^]*?\*\//g, '');
+  const KEY: Record<string, string> = {
+    '--hub2-surface': 'surface', '--hub2-ink': 'ink', '--hub2-muted': 'muted', '--hub2-bg': 'bg', '--hub2-line': 'line',
+    '--hub2-plum-text': 'plumText', '--hub2-plum': 'plum', '--hub2-sun': 'sun', '--hub2-ink-on-sun': 'sunInk',
+  };
+  // The look's dark block names only what differs; the rest keep their light values (hub2Tokens.ts, one cascade).
+  const palette = { light: look.light as Record<string, string>, dark: { ...look.light, ...look.dark } as Record<string, string> };
+  const decls = (body: string) => Object.fromEntries([...body.matchAll(/--rd-([\w-]+): ([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+  const lightBody = /(?:^|\n)\.dir-part-reader \{([^}]*--rd-paper[^}]*)\}/.exec(plain)?.[1] ?? '';
+  const darkBody = /\.dir-app\[data-dir-theme="dark"\] \.dir-part-reader,\s*:root\[data-pub-theme="dark"\] body > div:not\(\.dir-app\) > \.dir-part-reader \{([^}]*)\}/.exec(plain)?.[1] ?? '';
+  // A layer's rule repeats each dark arm with the layer, so it outranks the dark block in both themes (#reader-colors:
+  // written once with the bare selector, the dark block won and a shared layer lost its colour in dark).
+  const layerBody = (k: string) => new RegExp(`\\.dir-part-reader\\[data-layer="${k}"\\], \\.dir-app\\[data-dir-theme="dark"\\] \\.dir-part-reader\\[data-layer="${k}"\\], :root\\[data-pub-theme="dark"\\] body > div:not\\(\\.dir-app\\) > \\.dir-part-reader\\[data-layer="${k}"\\] \\{([^}]*)\\}`).exec(plain)?.[1] ?? '';
+  check(!!lightBody && !!darkBody && !!layerBody('o') && !!layerBody('s'), 'the reader sets its colours once, for light, dark and each shared layer');
+  const toRgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const toHex = (c: number[]) => `#${c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  const blend = (a: string, b: string, p: number) => toHex(toRgb(a).map((v, i) => p * v + (1 - p) * toRgb(b)[i]));
+  const theme = (th: 'light' | 'dark', layer: string) => {
+    const set: Record<string, string> = { ...decls(lightBody), ...(th === 'dark' ? decls(darkBody) : {}), ...(layer ? decls(layerBody(layer)) : {}) };
+    const out: Record<string, string> = {};
+    const value = (name: string, seen: string[] = []): string => {
+      if (out[name]) return out[name];
+      const v = set[name] ?? '';
+      check(!seen.includes(name) && !!v, `--rd-${name} is set (${th}${layer ? `, layer ${layer}` : ''})`);
+      if (seen.includes(name) || !v) return '#000000';
+      let m: RegExpExecArray | null;
+      let got = '#000000';
+      if (/^#[0-9a-f]{6}$/.test(v)) got = v;
+      else if ((m = /^var\((--hub2-[\w-]+), (#[0-9a-f]{6})\)$/.exec(v))) {
+        got = (palette[th][KEY[m[1]] ?? ''] ?? '').toLowerCase();
+        check(!!KEY[m[1]] && got === m[2], `--rd-${name} (${th}) falls back to AISO's own ${m[1]} (${got || '?'}), not ${m[2]}`);
+      } else if ((m = /^color-mix\(in srgb, var\(--rd-([\w-]+)\) (\d+)%, var\(--rd-([\w-]+)\)\)$/.exec(v))) got = blend(value(m[1], [...seen, name]), value(m[3], [...seen, name]), Number(m[2]) / 100);
+      else check(false, `--rd-${name} (${th}) is a palette token, a colour or a mix of two: ${v}`);
+      return (out[name] = got);
+    };
+    for (const name of Object.keys(set)) value(name);
+    return out;
+  };
+  const filled = [...plain.matchAll(/background: var\(--rd-([\w-]+)\)(?: !important)?; color: var\(--rd-([\w-]+)\)(?: !important)?;/g)].map(m => [m[2], m[1]] as const);
+  // Words on a ground that a rule sets apart from its colour: the title's piece line, headings, the page count, tiles, tints.
+  const words = [['ink', 'paper'], ['muted', 'paper'], ['accent', 'paper'], ['ink', 'desk'], ['ink', 'tile'], ['ink', 'mark-tint'], ['accent', 'mark-tint'], ['muted', 'tile'], ['muted', 'mark-tint']] as const;
+  check(filled.length >= 12, `the reader's filled states are measured (${filled.length} pairs found)`);
+  let worst = 99;
+  for (const th of ['light', 'dark'] as const) for (const layer of ['', 'o', 's']) {
+    const c = theme(th, layer);
+    for (const [fg, bg] of [...filled, ...words]) {
+      const r = ratio(c[fg] ?? '#000000', c[bg] ?? '#000000');
+      worst = Math.min(worst, r);
+      check(!!c[fg] && !!c[bg] && r >= 4.5, `reader --rd-${fg} on --rd-${bg} (${th}${layer ? `, layer ${layer}` : ''}) reads at ${r.toFixed(2)}:1 (needs 4.5)`);
+    }
+  }
+  // The layers' own colours are the colours their marks are drawn in, and Send's white words read on them.
+  const layerInk = readFileSync(new URL('./layers.ts', import.meta.url), 'utf8');
+  const ink = /export const LAYER_INK: Record<LayerKind, string> = \{ o: '(#[0-9a-f]{6})', s: '(#[0-9a-f]{6})' \};/.exec(layerInk);
+  check(!!ink && decls(layerBody('o')).mark === ink[1] && decls(layerBody('s')).mark === ink[2], 'a shared layer\'s marking colour is its marks\' own colour (LAYER_INK)');
+  for (const c of ink ? [ink[1], ink[2]] : []) check(ratio(c, '#ffffff') >= 4.5, `Send's white words on ${c} read at ${ratio(c, '#ffffff').toFixed(2)}:1 (needs 4.5)`);
+  // Chosen and running never look alike: in dark, chosen is cream and running gold.
+  for (const th of ['light', 'dark'] as const) { const c = theme(th, ''); check(c.on !== c.run, `chosen and running are different colours (${th})`); }
+  console.log(`  reader colours: ${new Set(filled.map(p => p.join(' on '))).size} filled pairs and ${words.length} word pairs, light and dark, each layer; worst ${worst.toFixed(2)}:1`);
+  // The mode shows in colour, never in colour alone: the bar says "Marking", and the page wears a frame.
+  check(/\{draw && <span className="dir-part-reader-mode">Marking<\/span>\}/.test(reader) && /data-draw=\{draw \|\| undefined\}/.test(reader)
+    && /\.dir-part-reader\[data-draw\] \.dir-part-reader-head \{ background: var\(--rd-mark\); color: var\(--rd-mark-ink\); \}/.test(css)
+    && /\.dir-part-reader\[data-draw\] \.dir-part-reader-area \{ box-shadow: inset 0 0 0 3px var\(--rd-mark\); \}/.test(css),
+    'marking turns the top bar the marking colour, says "Marking", and frames the page');
+  check(/\{book && <small>\{onPart \? partName \|\| 'This part' : 'Tacet: nothing to play here'\}<\/small>\}/.test(reader),
+    'in a book the title names the piece and part on the page (Newzik keeps it in the middle of the bar)');
+  check(/<X size=\{22\} aria-hidden \/><span>Close<\/span>/.test(reader), 'the way out says Close beside its X');
+  // A library's reader, opened from <body>, wears the shell's own light or dark: its box is a .dir-app that draws nothing.
+  const libBox = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
+  check(/<div className="dir-app" data-dir-theme=\{document\.querySelector\('#root \.dir-app'\)\?\.getAttribute\('data-dir-theme'\) === 'dark' \? 'dark' : undefined\}\s*style=\{\{ display: 'contents',/.test(libBox),
+    'a library\'s reader follows the shell\'s light or dark, in a box that draws nothing');
+  // Every control on the bar has an edge a person can see (3:1): the muted colour, as the page number's.
+  check(/\.dir-part-reader-acts > \.dir-tool-btn:not\(\.dir-part-reader-send, \.dir-part-reader-markbtn\) \{ background: transparent !important; border-color: var\(--rd-muted\) !important;/.test(css)
+    && /\.dir-part-reader-foot > \.dir-part-reader-pageno \{[^}]*box-shadow: inset 0 0 0 2px var\(--rd-muted\);/.test(css), 'the bar\'s buttons and the page number have a visible edge');
 }
 
 // ── The crash screen (shared with the school): personnel builds get Home and
@@ -1899,11 +2004,15 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
 // Scores to study (#study-scores; Grant, 2026-12-19): every called player may read the score, never keep, print or hand it over.
 {
   const fn = (name: string) => { const at = app.indexOf(`async function ${name}(`); return at < 0 ? '' : app.slice(at, app.indexOf('\n  }\n', at)); };
-  const score = fn('openScore'), side = fn('openSideBySide');
+  const score = fn('openScore');
   check(!!score && !/putPart|getPart|rememberOpen/.test(score) && /viewOnly: true/.test(score),
     'a study score is asked of the Hub at each open, never kept on the device or noted for a resume, and opens view only');
-  check(!!side && (side.match(/download\(score\.path/g) ?? []).length === 1 && !/putPart\(uid, \{ path: score/.test(side) && !/rememberOpen/.test(side),
-    'side by side keeps the player\'s part as any part, never the score');
+  // The score beside the part (#one-destination): inside the reader, never a view of its own, fetched each time, never kept.
+  const door = app.slice(app.indexOf('const scoreFor = (path: string)'), app.indexOf('\n  };\n', app.indexOf('const scoreFor = (path: string)')));
+  check(!!door && /download\(s\.score\.path/.test(door) && !/putPart|getPart|rememberOpen/.test(door) && /blockedParts\.has\(s\.score\.path\)/.test(door),
+    'the score beside a part is asked of the Hub each time it shows, never kept or noted for a resume, and never shown when its rights block it');
+  check(!/openSideBySide|setStudying|<StudyView/.test(app) && /viewOnly: true \} : \{ scoreFor \}/.test(app),
+    'no separate side-by-side view: every reader of a part (not a score) gets the Score button, whichever door opened it');
   check(/return pieceParts\(view, p, on\)\.filter\(x => !x\.study\)/.test(app) && /\(READS \? pieceParts\(view, p, on\)\.filter\(x => x\.study\)/.test(app),
     'study scores never join My parts (so no part book, no offline download, no setlist, no Library), and show only where the in-app reader is');
   check(/if \(uid && !reading\.viewOnly\) rememberOpen\(/.test(app), 'a view-only reading is never reopened at launch');
@@ -1914,9 +2023,31 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(/@media print \{[^}]*\}[^@]*\.dir-part-reader\[data-view-only\] \{ display: none; \}/.test(css) && /\.dir-part-reader\[data-view-only\] canvas \{ -webkit-touch-callout: none;/.test(css),
     'the browser\'s own Print prints a blank page for a view-only score, and a long press offers no Save Image');
   const study = readFileSync(new URL('./StudyView.tsx', import.meta.url), 'utf8');
-  check(/className="dir-part-reader dir-study" data-view-only/.test(study) && /onContextMenu=\{e => e\.preventDefault\(\)\}/.test(study)
-    && !/partHandOver|savePart|printOrShare|putPart|createObjectURL|window\.print/.test(study),
-    'side by side is view only too, and holds no way to save, print, share or keep a file');
+  check(/<section className="dir-study-pane" aria-label=\{name\} onContextMenu=\{e => e\.preventDefault\(\)\}>/.test(study)
+    && !/partHandOver|savePart|printOrShare|putPart|createObjectURL|window\.print|export default/.test(study),
+    'the score pane is view only too, holds no way to save, print, share or keep a file, and is no view of its own');
+  check(/@media print \{[^}]*\}[^@]*\.dir-part-reader-duo\[data-on\] \{ display: contents; \}\s*\.dir-study-pane \{ display: none; \}/.test(css)
+    && /\.dir-part-reader-duo \{ display: contents; \}/.test(css),
+    'Print from a part never puts the score beside it on paper, and the stage keeps its layout while no score shows');
+  check(/<div className="dir-part-reader-duo" data-on=\{\(scorePath && !concert\) \|\| undefined\}>/.test(reader) && /const scoreDoor = !viewOnly && onPart \? scoreFor\?\.\(onPart\) : undefined;/.test(reader),
+    'the reader always holds the stage in one box (no remount when the score comes and goes), and offers the score of the part on the page');
+}
+
+// Multiple doors, one destination (#one-destination; Grant, 2026-12-19): every way into a part opens the one reader with
+// the same tools (marks; a principal's Section layer by one test, sectionLayer; the score beside it), the staff Player
+// view included, where the marks are the office member's own. And the Player view always has a way back to the Office.
+{
+  const view = readFileSync(new URL('./MusicianView.tsx', import.meta.url), 'utf8');
+  check(/<button className="dir-tool-btn dir-musician-exit" style=\{\{ marginLeft: 'auto' \}\} onClick=\{onExit\}>Back to the Office<\/button>/.test(view)
+    && !/\{!view && <button[^>]*>Back to the Office/.test(view),
+    'the Player view bar always shows Back to the Office, not only when there is no page to show');
+  check(/const marksOwner = !READS \? '' : preview \? staff\?\.owner \?\? '' : personnelId;/.test(app)
+    && /owner: staffOwnerId\(user\.uid\)/.test(view) && /staff=\{staff\}/.test(view),
+    'in the Player view a part opens with the office member\'s own marks (staff:<uid>), never the player\'s');
+  check((app.match(/viewOnly: true/g) ?? []).length === 2 && /async function openScore\([^]*?viewOnly: true/.test(app),
+    'only a score opens view only: every door to a part opens it markable');
+  const opens = [...app.matchAll(/void (openPart|openBook|openScore|openSideBySide)\(/g)].map(m => m[1]);
+  check(opens.length > 0 && opens.every(f => f !== 'openSideBySide'), 'no door opens a part anywhere but the one reader');
 }
 
 // Share (#share-player): every Share on the player page names a public page
