@@ -1,0 +1,64 @@
+/**
+ * The words that help a player find their way (#tech-averse, Dec 2026). Grant:
+ * some players are unsure of the technology and some reject it outright. The
+ * measure: a 75-year-old violinist who has never installed an app gets from
+ * the invitation to their first part without help.
+ *
+ * Every sentence here must stay true of the page: a step names something the
+ * page has (a section's heading id, or the Aa button), and "nothing is sent
+ * or signed until you tap a button that says so" holds because Messages and
+ * Requests send on Send, a contract signs on "Accept and sign", and Sign out
+ * asks first.
+ * playerHelp.selfcheck.ts pins the words and the ids.
+ *
+ * Zero imports, so the self-check loads it under plain Node.
+ */
+
+/** One stop on "Show me around". `target`: a selector for what it points at (a section's heading, or the Aa button). */
+export interface TourStep { title: string; text: string; target: string }
+
+export const TOUR_STEPS: readonly TourStep[] = [
+  {
+    title: 'Your next call',
+    target: '#m-next',
+    text: 'At the top of the page: when and where you play next, the call time, what to wear, and who to phone if you are running late.',
+  },
+  {
+    title: 'Your music',
+    target: '#m-parts',
+    text: 'Under My parts, tap Open all my music to read every piece for a concert in one book, or tap one piece by itself. Tap the right side of the page to turn it, the left side to go back. A part you have opened stays on this phone, so it opens with no internet.',
+  },
+  {
+    title: 'Your contract and pay',
+    target: '#m-pay',
+    text: 'Read your contract here and sign it. You can also see what you have been paid, and when.',
+  },
+  {
+    title: 'Questions for the office',
+    target: '#m-office',
+    text: 'Write to the office in Messages. A person reads every message. Their answer shows here, and an email tells you it is waiting.',
+  },
+  {
+    title: 'Bigger words',
+    target: '.dir-member-aa',
+    text: 'Tap Aa at the top of the page to make the words bigger. This phone remembers your choice.',
+  },
+];
+
+/** The last word of the tour: reassurance, and where to find it again. */
+export const TOUR_DONE = 'That is everything. Nothing is sent or signed until you tap a button that says so. To see this again, tap Help in the menu.';
+
+/** The first-visit greeting, before the tour. */
+export const welcomeLine = (first: string): string =>
+  `Welcome${first ? `, ${first}` : ''}. This is your own page for your calls, your music and your contract.`;
+
+/** Where to turn when stuck: a person, always. */
+export const A_PERSON = 'A person reads every message.';
+
+/** For a player who would rather not use the Hub at all. */
+export const PAPER_LINE = 'Would you rather have paper? Tell the office. They can print your music, your calls and your contract for you.';
+
+/** After the password is saved in this tab: the password is already in the box. */
+export const PASSWORD_SAVED = 'Your password is saved. Step 2 of 2: tap Sign in.';
+/** After a reload, the box is empty again. */
+export const PASSWORD_SET_RELOADED = 'Your password is set. Type it below and tap Sign in.';
