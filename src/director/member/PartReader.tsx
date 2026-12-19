@@ -1020,9 +1020,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const onInk = useEffectEvent(paintInk);
   // A picture that has just arrived (from this device or Storage) is drawn.
   useEffect(() => { const stop = onPictures(() => onInk()); return () => { stop(); clearPictures(); }; }, []);
-  // Pictures kept on this device that Storage does not have yet go now, and whenever the signal is back.
+  // Pictures kept on this device that Storage does not have yet go now, and whenever the signal is back (read-only too:
+  // their links still come off).
   useEffect(() => {
-    if (!marks || !WRITES) return;
+    if (!marks) return;
     const go = () => { void sendWaiting(); };
     go();
     window.addEventListener('online', go);

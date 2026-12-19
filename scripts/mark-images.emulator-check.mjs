@@ -156,9 +156,14 @@ await expect('...nor in a staff account\'s', 'deny', () => uploadBytes(at(ana, m
   // so what is shown is the server asking for it to go, on the caller's own picture and on no one else's.
   const asked = [];
   const watched = { file: path => { const f = bucket.file(path); return { getMetadata: () => f.getMetadata(), setMetadata: m => { asked.push([path, m]); return f.setMetadata(m); }, delete: o => f.delete(o), exists: () => f.exists(), download: o => f.download(o), copy: d => f.copy(d) }; }, getFiles: q => bucket.getFiles(q) };
+  // A link the member made since on another of their pictures (#reader-pictures, review 2): it goes too.
+  const F = markImagePath('p1', id('F'));
+  await bucket.file(F).setMetadata({ metadata: { firebaseStorageDownloadTokens: 'a-link-made-later' } });
   const ok = await pictureCommit(watched, ana.me, id('A'));
   say(ok.status === 200 && asked.some(([path, m]) => path === A && m.metadata?.firebaseStorageDownloadTokens === null && m.contentDisposition === null),
     'the member\'s picture has its download link, download name and own metadata taken off', JSON.stringify(asked.map(([x]) => x)));
+  say(asked.some(([path, m]) => path === F && m.metadata?.firebaseStorageDownloadTokens === null) && asked.every(([path]) => path.startsWith('members/markImages/p1/')),
+    '...and a link made later on another of their pictures, and nothing outside their own space');
   asked.length = 0;
   say((await pictureCommit(watched, ben.me, id('A'))).status === 404 && !asked.length, 'another member naming that id reaches only their own space, where there is none: nothing is changed');
   say((await pictureCommit(watched, ana.me, 'short')).status === 400 && (await pictureCommit(watched, ana.me, '../x'.padEnd(20, 'x'))).status === 400, 'an id that is not 20 letters and digits is refused');

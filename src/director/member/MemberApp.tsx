@@ -27,7 +27,7 @@ import {
   FIXTURE_CONCERT_PERSONNEL, FIXTURE_CONTRACTS, FIXTURE_MEMBER_PERSONNEL_ID, FIXTURE_PAYMENTS, FIXTURE_PERSONNEL, FIXTURE_PERSONNEL_CONTACTS, FIXTURE_SERVICE_ATTENDANCE,
 } from '../hooks/fixturesAdult';
 import { ROSTER_ENDED, isStringBook, memberView, pieceParts, callsUntil, orgClock, sectionWriterUntil, type MemberView } from '../../shared/memberView';
-import { clearParts, deletePart, forgetOpen, getPart, isUpdated, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
+import { MARK_IMAGES, clearParts, deletePart, forgetOpen, getPart, isUpdated, listParts, openingLabel, openPlace, partFileName, listCheckedParts, putPart, readPart, rememberOpen, rememberOwner, rememberedOwner, sha256Hex, type OpenWhat, type StoredPart } from './partStore';
 import { bookSpans, markKey, partWords, wholePart, type LayerSeat, type ReaderMarks } from './markings';
 import { calledIds, withPodium } from '../personnel/personnelOrder';
 import { displayName, firstName } from '../../shared/personName';
@@ -313,16 +313,21 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   const [studying, setStudying] = useState<{ title: string; score: { bytes: Uint8Array; label: string }; part: { bytes: Uint8Array; label: string }; opener?: HTMLElement } | null>(null);
   const uid = preview ? '' : user.uid || (FIXTURES_ON ? 'fixtures' : '');
   const [saved, setSaved] = useState<StoredPart[]>([]);
+  // Sign out is being asked (leave): a second tap while the question is coming opens no second one.
+  const leaving = useRef(false);
   // Only parts whose stored bytes still hash to their sha256: every tick on this page stands on that check.
   // `listed`: the first check has come back. Until then nothing is fetched ahead: every part would look missing.
   const [listed, setListed] = useState(false);
   const refreshSaved = useCallback(() => { if (uid) listCheckedParts(uid).then(p => { setSaved(p); setListed(true); }).catch(() => {}); }, [uid]);
   useEffect(refreshSaved, [refreshSaved]);
   // Pictures on the player's marks (#reader-pictures) kept on this device and not yet safely in the Hub go now, and
-  // whenever the signal is back, whether or not a part is opened. Loaded only then: no picture code ships with the page.
+  // whenever the signal is back, whether or not a part is opened (read-only too: their links still come off). The
+  // picture code loads only when one is waiting (a kept picture's label is empty once it is in the Hub).
   useEffect(() => {
-    if (!uid || __ORG_READER__ !== 'on') return;
-    const go = () => { void import('./markImages').then(m => m.sendWaiting()).catch(() => {}); };
+    if (!uid || !READS) return;
+    const go = () => {
+      void listParts(uid, MARK_IMAGES).then(l => (l.some(p => p.label) ? import('./markImages').then(m => m.sendWaiting()) : undefined)).catch(() => {});
+    };
     go();
     window.addEventListener('online', go);
     return () => window.removeEventListener('online', go);
@@ -701,10 +706,14 @@ export default function MemberApp({ user, signOut, preview }: { user: User; sign
   // be answered Cancel with the parts kept.
   async function leave() {
     if (preview) { signOut(); return; } // back to the Admin Panel; nothing to clear
-    // Pictures on marks not yet in the Hub (#reader-pictures) are tried once more, and any still waiting are named.
-    const waiting = __ORG_READER__ === 'on' ? await import('./markImages').then(m => m.picturesWaiting()).catch(() => 0) : 0;
-    if (!window.confirm(signOutQuestion(saved.length, waiting))) return;
-    signOut();
+    if (leaving.current) return; // one question at a time, however often Sign out is tapped while it is coming
+    leaving.current = true;
+    try {
+      // Pictures on marks not yet in the Hub (#reader-pictures) are tried once more, and any still waiting are named.
+      const waiting = READS ? await import('./markImages').then(m => m.picturesWaiting()).catch(() => 0) : 0;
+      if (!window.confirm(signOutQuestion(saved.length, waiting))) return;
+      signOut();
+    } finally { leaving.current = false; }
   }
 
   const keptByPath = new Map(saved.map(p => [p.path, p]));

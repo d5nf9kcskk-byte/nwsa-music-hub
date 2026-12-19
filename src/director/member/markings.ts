@@ -341,8 +341,10 @@ export function hitsStroke(s: Stroke, x: number, y: number, r: number): boolean 
  */
 export function rubsOut(s: Stroke, x: number, y: number, r: number): boolean {
   if (s.tool !== 'im') return hitsStroke(s, x, y, r);
-  const [x0, y0, x1, y1] = decodePts(s.pts);
-  return hitsStroke(s, x, y, r) && !(x > x0 + r && x < x1 - r && y > y0 + r && y < y1 - r);
+  // Its full reach outside the box, a quarter of it inside: rubbing out a fingering near the edge of a one-staff snippet
+  // must not take the snippet.
+  const [x0, y0, x1, y1] = decodePts(s.pts), i = r / 4;
+  return hitsStroke(s, x, y, r) && !(x > x0 + i && x < x1 - i && y > y0 + i && y < y1 - i);
 }
 
 /** The precise eraser (#reader-eraser) rubs out part of a pen or highlighter line, not a filled shape, a stamp, words or

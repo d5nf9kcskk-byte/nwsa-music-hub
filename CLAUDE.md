@@ -1742,7 +1742,9 @@ keep Google. PR #244's staff password work, ported to MEMBERS only.
   is in the last storage substitution of `gate-rules.mjs` and shuts with the
   reader. Kept on the device in the parts' store (`MARK_IMAGES`, label
   `waiting` until sent and unlinked; `sendWaiting` on reader or player page
-  open and `online`; Sign out names any still waiting), never Cache Storage.
+  open and `online`; the player's Sign out names any still waiting; staff
+  sign-out does not), never Cache Storage. The cleanup takes off any link
+  left.
   The eraser takes one only by its edge (`rubsOut`). Drawn on the paper canvas (`onPaper`), never on a shared layer
   (`draftLive`, `sentLive` drop them); Save and Print draw them in and never
   keep a copy that lacks one. A library accept copies them as the

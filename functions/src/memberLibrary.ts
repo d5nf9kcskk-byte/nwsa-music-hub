@@ -509,13 +509,17 @@ async function ownPictures(bucket: LibraryBucket, from: string, to: string, stro
  * 2026-12-14). Storage gives every upload a link that needs no sign-in; the
  * owner could ask for it and it would go on working after they left. The
  * device keeps the picture "waiting" until this answers. Only the caller's own
- * space: the path is built from their owner id, never sent.
+ * space: the path is built from their owner id, never sent. A link the owner
+ * made LATER, on any of their pictures, goes too (`unlink`, as the library's
+ * sweep does), and the after-concert cleanup takes off any left.
  */
 export async function pictureCommit(bucket: LibraryBucket, caller: LibraryCaller, id: unknown): Promise<Refusal | Ok<object>> {
   if (typeof id !== 'string' || !IMAGE_ID.test(id)) return no(400, 'Which picture?');
   const f = bucket.file(markImagePath(caller.owner, id));
   if (!(await f.exists())[0]) return no(404, 'That picture has not reached the Hub.');
   await plain(f);
+  const [mine] = await bucket.getFiles({ prefix: markImagePath(caller.owner, '') });
+  for (const o of mine) await unlink(bucket, o);
   return { status: 200 };
 }
 

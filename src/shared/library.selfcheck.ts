@@ -31,8 +31,8 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const ops = ['begin', 'commit', 'delete', 'send', 'accept', 'decline', 'audioBegin', 'audioCommit', 'audioDelete', 'print', 'picture'];
   check(ops.every(op => libraryOp('on', op) === 'ok'), 'reader on: every library op');
   check(ops.every(op => libraryOp('off', op) === 'off') && libraryOp(undefined, 'begin') === 'off' && libraryOp('ON', 'begin') === 'off', 'no reader (or an unknown state): no library');
-  check(ops.filter(op => libraryOp('read-only', op) === 'ok').join() === 'delete,decline,audioDelete,print' && libraryOp('read-only', 'begin') === 'locked' && libraryOp('read-only', undefined) === 'locked',
-    'reader read-only: a person may delete a piece, take its audio off and decline an offer, and the office may print a batch; nothing else');
+  check(ops.filter(op => libraryOp('read-only', op) === 'ok').join() === 'delete,decline,audioDelete,print,picture' && libraryOp('read-only', 'begin') === 'locked' && libraryOp('read-only', undefined) === 'locked',
+    'reader read-only: a person may delete a piece, take its audio off, decline an offer and have a picture\'s link taken off, and the office may print a batch; nothing else');
   const index = read('../../functions/src/personnelIndex.ts');
   check(/const may = libraryOp\(\(ORG\.features as \{ reader\?: string \}\)\.reader, req\.body\?\.op\);\s*if \(may === 'off'\) \{ refuse\(404[^\n]*\n\s*if \(may === 'locked'\) \{ refuse\(403/.test(index), 'the memberLibrary function asks it before anything else');
   const gate = read('../../scripts/gate-rules.mjs');

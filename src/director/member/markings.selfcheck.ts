@@ -677,8 +677,9 @@ check(swatchOf('hi', 'k').name === 'Yellow' && swatchOf('hi', 'k').fill === HILI
   check(hitsStroke(pic, 200, 230, 0) && hitsStroke(pic, 120, 255, 0) && hitsStroke(pic, 290, 205, 0) && hitsStroke(pic, 99, 199, 2) && !hitsStroke(pic, 50, 230, 2) && !hitsStroke(pic, 200, 270, 2), 'the eraser and Select take a picture anywhere inside its box');
   check(same(markBox(pic), { x0: 100, y0: 200, x1: 300, y1: 260 }), 'what a picture covers is its box');
   // The eraser takes a picture only by its edge, so ink written on a snippet is rubbed out without it.
-  check(!rubsOut(pic, 200, 230, 4) && !rubsOut(pic, 120, 255, 2) && rubsOut(pic, 101, 230, 4) && rubsOut(pic, 200, 262, 4) && !rubsOut(pic, 50, 230, 4),
+  check(!rubsOut(pic, 200, 230, 4) && !rubsOut(pic, 120, 255, 2) && rubsOut(pic, 100.5, 230, 4) && rubsOut(pic, 200, 262, 4) && rubsOut(pic, 97, 230, 4) && !rubsOut(pic, 50, 230, 4),
     'the eraser takes a picture by its edge, never from the middle of it');
+  check(!rubsOut(pic, 103, 230, 4) && !rubsOut(pic, 200, 257, 4), 'just inside the edge (a fingering by the staff) the eraser takes ink, not the picture');
   const line = makeStroke('pen', 'k', [0, 0, 100, 100], 1);
   check(rubsOut(line, 50, 50, 2) === hitsStroke(line, 50, 50, 2) && rubsOut(line, 90, 10, 2) === hitsStroke(line, 90, 10, 2), 'anything else is rubbed out as before');
   // A lasso round its middle takes it; one round a corner does not.

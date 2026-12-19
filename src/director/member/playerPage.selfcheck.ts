@@ -444,13 +444,19 @@ const leaveFn = app.slice(app.indexOf('function leave()'), app.indexOf('function
 check(/if \(!window\.confirm\(signOutQuestion\(saved\.length, waiting\)\)\) return;\s*signOut\(\);/.test(leaveFn), 'leave() asks before it signs out, and stops on Cancel');
 // Pictures on marks not yet in the Hub (#reader-pictures) are tried once more, and any still waiting are named: signing
 // out deletes this device's store, and for them that is the only copy.
-check(signOutQuestion(2, 1) === 'Sign out? 1 picture on your parts has not reached the Hub yet, and signing out deletes it from this device. Cancel, and open the Hub again with a signal first. Saved parts will be removed.'
+check(signOutQuestion(2, 1) === 'Sign out? 1 picture on your parts has not reached the Hub yet, and signing out deletes it from this device. Cancel, and sign out once you have a signal. Saved parts will be removed.'
   && signOutQuestion(0, 3).startsWith('Sign out? 3 pictures on your parts have not reached the Hub yet, and signing out deletes them') && !signOutQuestion(0, 3).includes('Saved parts'),
   'Sign out names the pictures still waiting, and says they go');
-check(/const waiting = __ORG_READER__ === 'on' \? await import\('\.\/markImages'\)\.then\(m => m\.picturesWaiting\(\)\)\.catch\(\(\) => 0\) : 0;/.test(leaveFn)
-  && /const go = \(\) => \{ void import\('\.\/markImages'\)\.then\(m => m\.sendWaiting\(\)\)\.catch\(\(\) => \{\}\); \};\s*go\(\);\s*window\.addEventListener\('online', go\);/.test(app)
+check(/const waiting = READS \? await import\('\.\/markImages'\)\.then\(m => m\.picturesWaiting\(\)\)\.catch\(\(\) => 0\) : 0;/.test(leaveFn)
+  && /if \(leaving\.current\) return;/.test(leaveFn)
+  && /void listParts\(uid, MARK_IMAGES\)\.then\(l => \(l\.some\(p => p\.label\) \? import\('\.\/markImages'\)\.then\(m => m\.sendWaiting\(\)\) : undefined\)\)\.catch\(\(\) => \{\}\);\s*\};\s*go\(\);\s*window\.addEventListener\('online', go\);/.test(app)
   && !/from '\.\/markImages'/.test(app),
-  'the player page sends waiting pictures when it opens and when the signal is back, and asks how many still wait before Sign out; the picture code loads only then');
+  'the player page sends waiting pictures when it opens and when the signal is back, and asks how many still wait before Sign out (one question however often it is tapped); the picture code loads only when one waits');
+{
+  const door = readFileSync(new URL('../PersonnelEntry.tsx', import.meta.url), 'utf8');
+  check(/import\('\.\/member\/markImages'\)\.then\(m => m\.picturesWaiting\(\)\)/.test(door) && /window\.confirm\(signOutQuestion\(saved\.length, waiting\)\)/.test(door),
+    'the public menu\'s Sign out row names waiting pictures too');
+}
 // The one exception is the server saying the player's place on the roster
 // has ended (#roster-ended): memberHome's 403 carrying ROSTER_ENDED, never a
 // 403 alone. Their music goes then.
@@ -1184,7 +1190,7 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     'a snippet is the printed page in its box, drawn afresh from the PDF, kept as a picture and put on the clipboard, to be pasted on any page of any part');
   check(/const id = await savePicture\(marks\.ownerId, await toJpeg\(b, b\.width, b\.height\)\);/.test(reader) && /finally \{ b\?\.close\(\); \}/.test(reader),
     'a photo is made small on the device before it is kept');
-  check(/useEffect\(\(\) => \{\s*if \(!marks \|\| !WRITES\) return;\s*const go = \(\) => \{ void sendWaiting\(\); \};\s*go\(\);\s*window\.addEventListener\('online', go\);/.test(reader),
+  check(/useEffect\(\(\) => \{\s*if \(!marks\) return;\s*const go = \(\) => \{ void sendWaiting\(\); \};\s*go\(\);\s*window\.addEventListener\('online', go\);/.test(reader),
     'a picture kept on the device and not yet in Storage is sent when the reader opens and whenever the signal is back');
   check(/function drawMark\(ctx: CanvasRenderingContext2D, s: Stroke, xy: readonly number\[\], ink\?: string, pic\?: PictureOf\) \{/.test(reader) && /ctx\.drawImage\(/.test(reader.slice(reader.indexOf('function drawMark('), reader.indexOf('function drawMark(') + 700)),
     'a picture draws as its image (a frame while it loads), never as a live link to the page it came from');

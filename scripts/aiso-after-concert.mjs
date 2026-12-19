@@ -55,7 +55,7 @@
  *       deletes a mark (#reader-markings, docs/reader-markings.md). The
  *       pictures on those marks (members/markImages/<player>/ in Storage:
  *       page snippets and inserted pictures, #reader-pictures) go with them,
- *       first
+ *       first; and any picture's download link, whoever's, is taken off
  *     - a player's own library (library/<player>/...: their pieces, setlists
  *       and offers waiting, and each piece's file in Storage), by the same
  *       rule as their marks: only once they have no roster row AND their
@@ -488,12 +488,17 @@ export async function readAll(db, bucket) {
   // The pictures on marks (#reader-pictures): members/markImages/<owner>/<id>. Names and upload times only, of the
   // same players as the marks (Inactive, or no roster row), never a staff owner's. Listed in Storage, not found
   // through the marks: a picture can outlive them (a snippet never pasted, a copy an accept left behind).
+  // With them, the name of ANY picture (staff ones too) that carries a download link: Storage gives every upload one
+  // that needs no sign-in, and its owner could make another; the Hub takes them off (memberLibrary `picture`), and this
+  // run takes off any left, so none outlives the next concert.
   const readable = new Set(inactive);
   d.markImages = [];
+  d.pictureLinks = [];
   if (bucket) {
     for (const f of (await bucket.getFiles({ prefix: 'members/markImages/' }))[0]) {
       const pid = f.name.split('/')[2] ?? '';
       if (pid && !pid.startsWith('staff:') && (readable.has(pid) || !rows.has(pid))) d.markImages.push({ pid, _t: Date.parse(f.metadata?.timeCreated ?? '') || null });
+      if (f.metadata?.metadata?.firebaseStorageDownloadTokens) d.pictureLinks.push(f.name);
     }
   }
   // A player's own library (#reader-library): library/<player> and its
@@ -887,6 +892,7 @@ async function main() {
   console.log(`Sheet tabs of closed concerts, unlinked first: ${plan.unlink.length}`);
   for (const [k, rows] of Object.entries(plan.del)) console.log(`${DELETE_LABELS[k]}: ${rows.length}`);
   console.log(`Sign-in accounts of Inactive players: ${plan.accounts.length}`);
+  console.log(`Pictures on marks whose download link is taken off: ${d.pictureLinks.length}`);
   console.log(`Players who stay, whose emergency contact, pay details, other imported details or home address are erased: ${plan.strip.length}`);
   console.log('  (A home address stays while the Hub holds a contract or payment for them; pay details stay while money is owed to them.)');
   const k = plan.kept;
@@ -942,7 +948,12 @@ async function main() {
   } catch (e) {
     fail(`Stopped after ${e.done ?? done ?? 0} deletes: ${e.code ?? e.message}. The copy is saved; run again to finish.`);
   }
-  console.log(`Done: ${done} documents deleted, unlinked or cleared.`);
+  // Last, and never a reason to stop: a picture whose folder went above is gone already.
+  let links = 0;
+  for (const name of d.pictureLinks) {
+    if (await getStorage().bucket().file(name).setMetadata({ metadata: { firebaseStorageDownloadTokens: null } }).then(() => true, () => false)) links++;
+  }
+  console.log(`Done: ${done} documents deleted, unlinked or cleared; ${links} picture download links taken off.`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

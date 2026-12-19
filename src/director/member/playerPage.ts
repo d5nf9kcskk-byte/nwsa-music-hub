@@ -328,7 +328,7 @@ export const noteRepeatsTag = (note: string | undefined, tag: string): boolean =
  *  before the question. Saying so when there are parts to lose. */
 export const signOutQuestion = (savedParts: number, waitingPictures = 0): string =>
   (waitingPictures > 0
-    ? `Sign out? ${waitingPictures === 1 ? '1 picture on your parts has' : `${waitingPictures} pictures on your parts have`} not reached the Hub yet, and signing out deletes ${waitingPictures === 1 ? 'it' : 'them'} from this device. Cancel, and open the Hub again with a signal first.`
+    ? `Sign out? ${waitingPictures === 1 ? '1 picture on your parts has' : `${waitingPictures} pictures on your parts have`} not reached the Hub yet, and signing out deletes ${waitingPictures === 1 ? 'it' : 'them'} from this device. Cancel, and sign out once you have a signal.`
     : 'Sign out?') + (savedParts > 0 ? `${waitingPictures > 0 ? ' Saved parts' : ' Parts saved on this device'} will be removed.` : '');
 
 /** A non-OK memberPart answer, carrying the Hub's words. A 5xx is the Hub

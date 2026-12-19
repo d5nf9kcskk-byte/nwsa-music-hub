@@ -81,8 +81,10 @@ async function upload(path: string): Promise<void> {
   try {
     const kept = await getPart(me, path);
     if (kept?.label !== WAITING) return;
-    // Refused because it is already there (a send whose answer was lost: the rules take no second one), it is sent.
-    await send(path, kept.bytes).catch(() => getMetadata(storageRef(storage!, path)));
+    // Sent only if Storage does not have it yet: a send whose answer was lost, or a link the Hub could not yet take
+    // off, must not cost the bytes again each time (the rules take no second upload anyway).
+    const there = await getMetadata(storageRef(storage!, path)).then(() => true, (e: { code?: string }) => (e?.code === 'storage/object-not-found' ? false : Promise.reject(e)));
+    if (!there) await send(path, kept.bytes);
     await unlink(path);
     await putPart(me, { path, label: '', pieceTitle: '', bytes: kept.bytes });
   } catch { /* still waiting */ } finally { sending.delete(path); }
@@ -95,7 +97,8 @@ export async function sendWaiting(): Promise<void> {
   for (const p of await listParts(me, MARK_IMAGES).catch(() => [])) if (p.label === WAITING) await upload(p.path);
 }
 
-/** How many pictures on this device have not reached the Hub, after one more try (at most `ms`). Sign out asks with it. */
+/** How many pictures on this device have not reached the Hub, after one more try (at most `ms`). Sign out asks with it,
+ *  on the player page and on the public menu's Sign out row (PersonnelEntry.tsx). */
 export async function picturesWaiting(ms = 8_000): Promise<number> {
   const me = uid();
   if (fxOn || !me) return 0;
@@ -114,17 +117,17 @@ export async function savePicture(owner: string, bytes: Uint8Array): Promise<str
   return id;
 }
 
-/** A picture's bytes: this device's copy, or Storage's (then kept here). */
-async function bytesOf(path: string): Promise<Uint8Array> {
+/** A picture's bytes: this device's copy, or (with `net`) Storage's, then kept here. */
+async function bytesOf(path: string, net = true): Promise<Uint8Array> {
   const me = uid();
   const kept = me ? await getPart(me, path).catch(() => undefined) : undefined;
   if (kept) return kept.bytes;
-  if (fxOn || !storage || offline()) throw new Error('gone');
+  if (!net || fxOn || !storage || offline()) throw new Error('gone');
   const bytes = new Uint8Array(await (await within(getBlob(storageRef(storage, path)), READ_MS)).arrayBuffer());
   if (me) await putPart(me, { path, label: '', pieceTitle: '', bytes }).catch(() => {});
   return bytes;
 }
-const decode = async (path: string) => createImageBitmap(new Blob([await bytesOf(path) as BlobPart], { type: JPEG }));
+const decode = async (path: string, net = true) => createImageBitmap(new Blob([await bytesOf(path, net) as BlobPart], { type: JPEG }));
 
 // The pictures on screen, decoded, within a budget of pixels (an iPad's memory): the least recently drawn go first, but
 // never one drawn in the last SEEN_MS (it is on screen: taking it would only decode it again, and again). One that did
@@ -172,6 +175,11 @@ export function pictureOf(owner: string, id: string): ImageBitmap | null {
 /** Each picture named, decoded afresh for a marked copy (none if it cannot be had). The caller closes them. */
 export async function loadPictures(owner: string, ids: Iterable<string>): Promise<Map<string, ImageBitmap>> {
   const out = new Map<string, ImageBitmap>();
-  for (const id of new Set(ids)) { const b = await decode(markImagePath(owner, id)).catch(() => null); if (b) out.set(id, b); }
+  // After one slow answer the rest come from this device only: a bad signal costs Save and Print one wait, not one each.
+  let net = true;
+  for (const id of new Set(ids)) {
+    const b = await decode(markImagePath(owner, id), net).catch((e: Error) => { if (e?.message === 'slow') net = false; return null; });
+    if (b) out.set(id, b);
+  }
   return out;
 }

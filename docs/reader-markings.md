@@ -395,9 +395,10 @@ in `docs/reader-newzik-parity.md`.
   <the image's 20-letter id>, t, a?, x? }` (`makePicture`). So Select moves,
   sizes (keeping its shape), changes its opacity, copies, cuts, duplicates
   and deletes it; Undo, Redo, Erased and Bring back work as for any mark.
-  The eraser takes a picture only by its EDGE (`rubsOut`), so ink written on
-  a snippet is rubbed out without the snippet; a Select tap takes ink before
-  the picture under it. It has no colour. An older build that does not
+  The eraser takes a picture only by its EDGE (`rubsOut`: its full reach
+  outside the box, a quarter of it inside), so ink written on a snippet is
+  rubbed out without the snippet; a Select tap takes ink before the picture
+  under it. It has no colour. An older build that does not
   know `im` leaves it out. A snippet and a picture are the same kind: no
   field says which.
 - A picture is drawn as an image, never a live link to the page it came
@@ -419,7 +420,10 @@ in `docs/reader-newzik-parity.md`.
   asks for a download link; it reads with `getBlob`. Storage gives every
   upload a link that needs no sign-in, so the device then asks the
   `memberLibrary` function (`picture` op, `pictureCommit`) to take it off, as
-  a library file's is at commit; the caller's own space only.
+  a library file's is at commit, with any link the owner made since on their
+  other pictures; the caller's own space only. Allowed when the reader is
+  read-only too (it only shuts a door). The after-concert cleanup takes off
+  any link left, on anyone's picture.
 - **Offline.** Each picture is kept on the device first, in the parts'
   IndexedDB store under `members/markImages/` (`MARK_IMAGES` in
   `partStore.ts`), labelled `waiting` until Storage has it and its link is
@@ -428,8 +432,12 @@ in `docs/reader-newzik-parity.md`.
   there too. Never Cache Storage or the service worker. Sign-out deletes the
   whole store (`clearParts`), so the player page tries the waiting ones once
   more first and its question says how many would be lost
-  (`signOutQuestion`). With no signal a picture not on the device is not
-  waited for, and Storage is given 20 seconds (`READ_MS`).
+  (`signOutQuestion`), on the player page and on the public menu's Sign out
+  row. Staff sign out through AuthGate, which does not ask: a staff
+  account's waiting pictures are sent when their reader opens. Bytes are
+  sent only if Storage does not have them yet. With no signal a picture not
+  on the device is not waited for, and Storage is given 20 seconds
+  (`READ_MS`), once for all the pictures of a Save or Print.
 - Decoded pictures are kept within a budget of pixels; one drawn in the last
   two seconds is never let go to make room, and all go when the reader
   closes (`clearPictures`).
@@ -445,8 +453,7 @@ in `docs/reader-newzik-parity.md`.
   cannot count; each is 2 MB at most). An erased picture's bytes, those on
   a deleted library piece's marks, and a snippet never pasted, stay in
   Storage until the player's marks are deleted (Retention). A picture that
-  reached Storage while the reader went read-only keeps its link until the
-  reader is on again. A photo is decoded whole before it is made smaller
+  A photo is decoded whole before it is made smaller
   (a 48 MP photo briefly holds about 190 MB). A picture the browser cannot decode (a
   HEIC file on desktop Chrome, say) is refused with "That picture could not
   be used"; an iPhone or iPad hands the page a JPEG from the photo library.
