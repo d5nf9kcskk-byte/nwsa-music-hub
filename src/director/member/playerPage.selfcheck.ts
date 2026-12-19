@@ -827,6 +827,15 @@ check(/holdTimer\.current = window\.setTimeout\(\(\) => \{\s*const at = ink\.sti
   && /onClick=\{\(\) => \{ if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); closeSheet\(\); \}\}/.test(reader)
   && /if \(tool === 'sh'\) restyle\('pen', \{ c \}\); else pick\(inHand, c\); \}\} \/>/.test(reader),
   'a pen or highlighter line held still for a moment straightens (start to where it stopped) and then follows as a straight line; a shape takes the pen\'s colour, width and opacity (on a shared layer, the layer\'s); each shape in the tray is a drawing with its word');
+check(/const KEY_TOOL: Readonly<Record<string, Tool \| 'erase' \| 'sel' \| 'sh'>> = \{ p: 'pen', h: 'hi', e: 'erase', s: 'st', t: 'tx', l: 'sh', w: 'wo', v: 'sel' \};/.test(reader)
+  && /if \(draw && WRITES && marks && !e\.metaKey && !e\.ctrlKey && !e\.altKey && !e\.repeat && !\(e\.target instanceof Element && e\.target\.closest\('input, textarea, select, \[contenteditable\]'\)\)\) \{\s*const t = KEY_TOOL\[e\.key\.toLowerCase\(\)\];/.test(reader)
+  && reader.indexOf('const t = KEY_TOOL[') > reader.indexOf('if (concert) {\n      // Every key a pedal sends turns')
+  && /const still = e\.type === 'pointerup' && e\.timeStamp - g\.t < TAP_MS && Math\.hypot\(dx, g\.m1\.y - g\.m0\.y\) < MOVED_PX && Math\.abs\(live\.current \/ g\.z0 - 1\) < 0\.05;\s*if \(still && draw && WRITES && marks && e\.timeStamp - lastTwoTap\.current < TWO_TAP_MS\) \{ lastTwoTap\.current = 0; undoLast\(\); \}/.test(reader)
+  && /if \(!n \|\| !window\.confirm\(`Clear \$\{n === 1 \? '1 mark' : `\$\{n\} marks`\} on \$\{every \? 'every page of this part' : 'this page'\}\? Undo brings them back\.`\)\) return;/.test(reader)
+  && /remember\(lists\.flatMap\(\(\[ref, list\]\) => unerase\(ref, list\)\)\);/.test(reader)
+  && /const t = penOn\(r\.path\), ref = t === 'mine' \? r : \{ \.\.\.r, path: draftPath\(r\.path, t\) \};/.test(reader)
+  && /<Opt Icon=\{Trash2\} word="Clear page"/.test(reader) && /<Opt Icon=\{Trash2\} word="Clear part"/.test(reader),
+  'while marking, one key picks a tool (never in concert mode, with a modifier or while typing); two fingers tapped twice is Undo; Clear page and Clear part erase what the pen writes on, asked first, with ONE Undo');
 {
   const bar = reader.slice(reader.indexOf('dir-part-reader-selacts'), reader.indexOf('</div>', reader.indexOf('dir-part-reader-selacts')));
   const buttons = bar.split('<button').slice(1);

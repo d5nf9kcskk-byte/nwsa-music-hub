@@ -10,7 +10,7 @@ import { registerOverlayClose } from '../../shared/overlayBack';
 import { asFile, canSave, printOrShare, savePart, sharesInstead } from './partHandOver';
 import {
   SHAPES, isShape, makeShape, type ShapeKind, alphaOf, STAMP_CATS, stampsIn, stampName, stampBox, stampOf, boxOf, markBox, lassoed, moved, pasted, keptColor, keptAlpha, type Box as MarkBox, PALETTE, SPILLS, WIDTH, WIDTH_RANGE, ALPHA, MIN_ALPHA, clampWidth, isColor, paintOf, swatchOf, drawGlyph, drawStroke, decodePts, encodePts, hitsStroke, erasedStrokes, liveStrokes, madeOnOlderCopy, makeStamp, makeStroke, makeText, markKey, newStrokeId, pageDocId, pageRef,
-  placeStroke, pointerRole, handTurns, PALM_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
+  placeStroke, pointerRole, handTurns, PALM_MS, TAP_MS, regionAt, spreadPages, turnLands, strokeBytes, type Color, type Glyph, type LayerSeat, type Mark, type PageRef, type ReaderMarks, type Spill, type Stroke, type StrokePatch, type Tool,
 } from './markings';
 import { LAYER_INK, LAYER_KINDS, LAYER_NAME, MAX_BOOKMARKS, NO_PREFS, changedPages, draftLive, draftPath, drawLayerTag, layerDocId, layerHas, layerSends, layerStrokes, logDoc, publishedPage, readPrefs, tagAt, unseenSends, withBookmark, type LayerKind, type PartPrefs } from './layers';
 import { sendLayers, watchLayers, watchMarks, watchPrefs, writeMarks, writePrefs, type LayerDocs, type PartMarks } from './markStore';
@@ -95,6 +95,10 @@ const MOVED_PX = 10;
 const MAX_ZOOM = 3;
 const ZOOM_STEP = 1.5;
 const DOUBLE_TAP_MS = 300;
+/** Two fingers tapped twice, this quickly, while marking: Undo (#reader-trash). Each tap is shorter than TAP_MS and still. */
+const TWO_TAP_MS = 400;
+/** One key a tool, while marking, on a keyboard (#reader-trash). Never with Cmd, Ctrl or Alt, never in a box to type in. */
+const KEY_TOOL: Readonly<Record<string, Tool | 'erase' | 'sel' | 'sh'>> = { p: 'pen', h: 'hi', e: 'erase', s: 'st', t: 'tx', l: 'sh', w: 'wo', v: 'sel' };
 /** A click this soon after a finger or the mouse lifted is that same tap, already read. */
 const CLICK_AFTER_UP_MS = 500;
 /** A page area this short and wider than tall (a phone turned sideways) fits the page's width. */
@@ -124,7 +128,7 @@ type Under = Region & { ref: PageRef; ink?: string };
 type Gesture =
   | { kind: 'one'; at: Pt; t: number; left: number; top: number; moved: boolean }
   /** `m0`, `m1`: the two fingers' midpoint at the start and now. */
-  | { kind: 'pinch'; d0: number; z0: number; m0: Pt; m1: Pt; left: number; top: number }
+  | { kind: 'pinch'; d0: number; z0: number; m0: Pt; m1: Pt; left: number; top: number; t: number }
   /** Drawing or erasing with pointer `id`. `xy`: PDF points on `on`'s page. `touch`: a finger, not a Pencil or mouse. */
   | { kind: 'ink'; id: number; on: Under; pxPerPt: number; xy: number[]; erased: { id: string; spill: Spill }[]; touch: boolean; rub: boolean;
       /** A stamp is being put down (#reader-stamps): a new one, or `grab`, one already on the page being moved (held `dx`,`dy` from its centre). */
@@ -661,6 +665,8 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const pointers = useRef(new Map<number, Pt>());
   const gesture = useRef<Gesture | null>(null);
   const lastTap = useRef<{ t: number; at: Pt } | null>(null);
+  /** When the last two-finger tap lifted (0: none to pair with). */
+  const lastTwoTap = useRef(0);
   /** When a finger or the mouse last lifted off the page (its click is that same tap). */
   const lastUp = useRef(-Infinity);
   const pages = doc?.numPages ?? 0;
@@ -1129,6 +1135,26 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const keepPage = (ref: PageRef) => {
     const pages = store.current.get(ref.path);
     for (const sp of SPILLS) if (pages?.has(pageDocId(ref.page, sp))) send(ref, sp, {}, ref.sha256);
+  };
+  /** Every mark the pen would write on (one's own, or a shared layer's draft), on this page or on every page of the part on
+   *  it, gone with ONE Undo (#reader-trash, Newzik's Trash). Asked first, with the count. */
+  const clearMarks = (every: boolean) => {
+    if (!marks) return;
+    const mine = pageRef(marks.parts, page);
+    if (!mine) return;
+    const refs = every ? Array.from({ length: pages }, (_, i) => pageRef(marks.parts, i + 1)).filter((r): r is PageRef => !!r && r.path === mine.path) : [mine];
+    const lists = refs.map(r => { const t = penOn(r.path), ref = t === 'mine' ? r : { ...r, path: draftPath(r.path, t) }; return [ref, strokesOn(ref)] as const; })
+      .filter(([, list]) => list.length);
+    const n = lists.reduce((a, [, list]) => a + list.length, 0);
+    if (!n || !window.confirm(`Clear ${n === 1 ? '1 mark' : `${n} marks`} on ${every ? 'every page of this part' : 'this page'}? Undo brings them back.`)) return;
+    const now = stamp();
+    for (const [ref, list] of lists) for (const sp of SPILLS) {
+      const patch = Object.fromEntries(list.filter(e => e.spill === sp).map(e => [e.id, { x: now }]));
+      if (Object.keys(patch).length) send(ref, sp, patch, ref.sha256);
+    }
+    choose(null);
+    setHeld(null);
+    remember(lists.flatMap(([ref, list]) => unerase(ref, list)));
   };
   const clearPage = (ref: PageRef) => {
     const list = strokesOn(ref);
@@ -1619,6 +1645,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       if (mod && k === 'v' && hasClip) { e.preventDefault(); if (!e.repeat) pastePicked(); return; }
       if (mod && k === 'd' && h) { e.preventDefault(); if (!e.repeat) duplicatePicked(h); return; }
     }
+    // One key a tool, while marking (#reader-trash): P, H, E, S, T, L (shapes), W, V (select). Not with a modifier, not while typing.
+    if (draw && WRITES && marks && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && !(e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]'))) {
+      const t = KEY_TOOL[e.key.toLowerCase()];
+      if (t) { e.preventDefault(); setSheet(null); setTray(false); pick(t); return; }
+    }
     // Space on a focused button presses that button. Not on Close: focus
     // starts there, and a page-turn pedal that sends Space must never shut the part.
     if (e.key === ' ' && e.target instanceof Element && e.target !== closeRef.current && e.target.closest('button, a, input, select, textarea')) return;
@@ -1813,7 +1844,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     } else if (pointers.current.size === 2) {
       // A second finger while one draws: the stroke was let go above, and the two pinch.
       const [m, n] = [...pointers.current.values()];
-      gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), m1: mid(m, n), ...scroll };
+      gesture.current = { kind: 'pinch', d0: dist(m, n) || 1, z0: live.current, m0: mid(m, n), m1: mid(m, n), ...scroll, t: e.timeStamp };
       lastTap.current = null;
     }
   };
@@ -1901,6 +1932,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         // Two fingers swept sideways on a page that was not zoomed and did not zoom: a turn, as one finger's swipe is.
         const dx = g.m1.x - g.m0.x;
         if (e.type === 'pointerup' && g.z0 === 1 && clampZoom(live.current) === 1 && Math.abs(dx) > SWIPE_PX && Math.abs(dx) > Math.abs(g.m1.y - g.m0.y)) turn(dx < 0 ? 1 : -1, 'top');
+        // While marking, two fingers tapped twice (short, still, no zoom) is Undo, as in Newzik (#reader-trash).
+        const still = e.type === 'pointerup' && e.timeStamp - g.t < TAP_MS && Math.hypot(dx, g.m1.y - g.m0.y) < MOVED_PX && Math.abs(live.current / g.z0 - 1) < 0.05;
+        if (still && draw && WRITES && marks && e.timeStamp - lastTwoTap.current < TWO_TAP_MS) { lastTwoTap.current = 0; undoLast(); }
+        else lastTwoTap.current = still ? e.timeStamp : 0;
       }
       if (!pointers.current.size) gesture.current = null;
       return;
@@ -2099,9 +2134,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
                 tip="With marks: Save and Print hand over this part with your marks and the shared marks on it. Off: the part as posted." />}
             </div>
             {WRITES && onPart && <>
-              <h3>History</h3>
+              <h3>Your marks</h3>
               <div className="dir-part-reader-opts">
                 <Opt Icon={ArchiveRestore} word="Erased" tip="Erased marks: bring back a mark erased on this page" onClick={() => openTool('erased')} />
+                <Opt Icon={Trash2} word="Clear page" tip="Clear page: erase every mark on this page (Undo brings them back)" onClick={() => { closeSheet(); clearMarks(false); }} />
+                <Opt Icon={Trash2} word="Clear part" tip="Clear part: erase every mark on every page of this part (Undo brings them back)" onClick={() => { closeSheet(); clearMarks(true); }} />
               </div>
             </>}
           </div>

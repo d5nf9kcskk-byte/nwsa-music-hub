@@ -57,15 +57,15 @@ Status words:
 | Selection tool (lasso or rectangle): move, enlarge, copy, paste, cut, delete, recolour | Have | Select on the tool strip (#reader-select): draw round marks or tap one, then move, size by the handle, Copy, Cut, Paste, Duplicate, Delete, a colour or an opacity, each with one Undo. A lasso, not a rectangle (a lasso drawn square is one). | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Page snippet: copy part of the printed page and paste it | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000578346-newzik-ios-7-7-0-release-notes |
 | Insert a picture from the camera or photos | Missing | None. | https://support.newzik.com/en/support/solutions/articles/77000596011-newzik-ios-7-12-1-release-notes |
-| Trash: every mark on this page or on all pages | Partial | "Clear this page" shows only for marks made on an older copy of a replaced part. Missing: clearing a page or a whole part at any time. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
+| Trash: every mark on this page or on all pages | Have | File, Clear page and Clear part (#reader-trash): every mark the pen writes on (one's own, or a shared layer's draft), on this page or every page of the part, asked first with the count, and back with one Undo. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
 | Undo and redo | Have | Undo in the header and Redo beside it while marking, 50 steps (`UNDO_STEPS`), Ctrl or Cmd+Z (Shift to redo). Not limited to one marking session. | https://support.newzik.com/en/support/solutions/articles/77000152681-annotation-tools-in-newzik |
-| Unlimited undo and a two-finger double tap for Undo (marketing only) | Partial | 50 steps. Missing: a touch gesture for Undo. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
+| Unlimited undo and a two-finger double tap for Undo (marketing only) | Partial | While marking, two fingers tapped twice is Undo (#reader-trash). Missing: more than 50 steps. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Apple Pencil with palm rejection | Partial | A stylus always writes and the hand moves the page (`pointerRole`, `handTurns`). A web page gets no system palm rejection; timing rules (`PALM_MS`, `TAP_MS`) stand in and are still to be tested on an iPad. | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Finger stops drawing once the Pencil is used | Have | Same rule, for as long as the part is open; never stored on the device (`pointerRole`). | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Pencil double tap or squeeze to switch tools | Not applicable | Safari gives a web page no event for a Pencil double tap, squeeze or barrel roll. | https://support.newzik.com/en/support/solutions/articles/77000153285-compatibility-with-the-apple-pencil |
 | Finger scrolls, Pencil draws (marketing only) | Have | Once a stylus is seen, one finger drags, swipes or taps to turn and two fingers pinch. | https://newzik.com/en/resources-sheet-music-app/how-to-annotate-sheet-music-ipad |
 | Smart Annotations: dynamics, articulations and accidentals highlighted automatically | Missing | Needs music recognition (LiveScore), which the Hub does not have. | https://support.newzik.com/en/support/solutions/articles/77000595613-automatically-highlight-score-elements-with-smart-annotations |
-| One-key tool shortcuts on Web (A, S, T, P, L) | Partial | Ctrl or Cmd+Z, Ctrl or Cmd+P, arrows, Page Up and Down, Space, Home and End. Missing: one-key shortcuts for the tools. | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
+| One-key tool shortcuts on Web (A, S, T, P, L) | Have | While marking: P pen, H highlighter, E eraser, S stamps, T text, L shapes, W white-out, V select (#reader-trash); never with a modifier or while typing. Also Ctrl or Cmd+Z, Ctrl or Cmd+P, arrows, Page Up and Down, Space, Home and End. | https://support.newzik.com/en/support/solutions/articles/77000506316-annotations-on-newzik-web |
 | Mark on a touchscreen laptop in a browser | Have | The reader takes pen, touch and mouse in any browser (pointer events). | https://en.blog.newzik.com/blog/annotations-newzikweb |
 
 Not rows, because Newzik's pages do not mention them: pressure-sensitive ink
@@ -348,7 +348,7 @@ import and export are rows in tables 9, 10, 12 and 13.
 
 ## Counts
 
-Have 71, Partial 51, Missing 77, Not applicable 9 (208 rows). Updated with Shapes and straight lines (#reader-shapes).
+Have 73, Partial 49, Missing 77, Not applicable 9 (208 rows). Updated with Clear, tool keys and the Undo tap (#reader-trash).
 
 ## Marking gaps
 
@@ -367,11 +367,9 @@ Every Partial or Missing row in tables 1 to 4.
 - Precise or area eraser (Missing)
 - Page snippet (Missing)
 - Insert a picture (Missing)
-- Trash: every mark on this page or on all pages (Partial)
 - Unlimited undo and a two-finger double tap for Undo (Partial)
 - Apple Pencil with palm rejection (Partial)
 - Smart Annotations (Missing)
-- One-key tool shortcuts on Web (Partial)
 - Magnifying glass while placing a stamp (Missing)
 - Percussion and guitar symbols (Partial)
 - A drawn slur, hairpin or accent made clean (Partial)

@@ -243,6 +243,21 @@ like any other mark. `makeShape` and `shapePts` are pure and tested in
 `markings.selfcheck.ts`; the batch print draws them through the same
 `drawStroke` (`section-print.emulator-check.mjs` prints every shape).
 
+## Clear, tool keys and the Undo tap (#reader-trash, 18 Dec 2026, the same request)
+
+- **Clear page** and **Clear part** are in File while a part is open to mark
+  on. They erase every mark the pen writes on (one's own marks, or a shared
+  layer's draft when the pen is on one) on this page, or on every page of the
+  part on the page (in a book, that part's pages only). The reader asks first
+  with the count; the marks become tombstones, as the eraser's do, and ONE
+  Undo brings them all back (`clearMarks`).
+- **One key a tool**, while marking: P pen, H highlighter, E eraser, S stamps,
+  T text, L shapes, W white-out, V select (`KEY_TOOL`). Never with Cmd, Ctrl
+  or Alt, never while typing in a box, never in concert mode (whose keys only
+  turn).
+- **Two fingers tapped twice** while marking is Undo: each tap shorter than
+  `TAP_MS`, the fingers still, no zoom, the two within `TWO_TAP_MS` (400 ms).
+
 ## Where marks live
 
 ```
