@@ -573,7 +573,12 @@ check(/className="dir-header-icon-btn dir-member-signout"[^>]*>\s*<LogOut size=\
 // At 200% zoom (about 187 to 280px wide) the name ran across Sign out: below
 // 280px it is its icon alone and keeps its name for a screen reader.
 check(/className="dir-header-icon-btn dir-member-signout" onClick=\{leave\} aria-label=\{preview \? 'Back to the Office' : 'Sign out'\}/.test(app), 'Sign out has its own accessible name');
-check(/@media \(max-width: 279\.98px\) \{\s*\.dir-member \.dir-header-icon-btn\.dir-member-signout \{ width: 44px; padding: 0; flex-shrink: 0; \}\s*\.dir-member \.dir-member-signout > span \{ display: none; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8"))
+// The pill's width must outrank the staff header's 44px squares (uiUpdates.css,
+// 0,4,0); at 0,3,0 it lost and "Sign out" spilled out of a 44px circle (2026-12-19).
+check(/\n\.dir-app\.dir-member > \.dir-header \.dir-header-icon-btn\.dir-member-signout \{\s*width: auto;/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8"))
+  && /\n\.dir-app \.dir-header :is\(\.dir-header-actions, \.dir-header-brand ~ div\) :is\(\.dir-hamburger, \.dir-header-icon-btn\) \{ width: 44px;/.test(readFileSync(new URL("../uiUpdates.css", import.meta.url), "utf8")),
+  'Sign out\'s pill outranks the staff header\'s 44px squares (0,5,0 over 0,4,0)');
+check(/@media \(max-width: 279\.98px\) \{\s*\.dir-app\.dir-member > \.dir-header \.dir-header-icon-btn\.dir-member-signout \{ width: 44px; padding: 0; flex-shrink: 0; \}\s*\.dir-member \.dir-member-signout > span \{ display: none; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8"))
   && /\.dir-member h1\.dir-header-title \{ overflow-wrap: anywhere; \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")), 'below 280px Sign out is an icon, and the name wraps instead of running under it');
 // The phone's menu strip hides what scrolls under it: near solid, the page's own colour.
 check(/@media \(max-width: 1023\.98px\) \{\s*:root\[data-hub2="on"\] body \.dir-member-nav \{ background: color-mix\(in srgb, var\(--dir-bg\) 92%, transparent\); \}/.test(readFileSync(new URL("./member.css", import.meta.url), "utf8")),

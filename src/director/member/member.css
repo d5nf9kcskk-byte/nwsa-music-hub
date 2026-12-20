@@ -1403,8 +1403,12 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 }
 
 /* ── Sign out says so in words, beside its icon (the pre-invitation review:
-   an unmarked icon was one stray tap from losing every saved part). ── */
-.dir-member .dir-header-icon-btn.dir-member-signout {
+   an unmarked icon was one stray tap from losing every saved part).
+   Its selector outranks the staff header's 44px squares (uiUpdates.css,
+   `.dir-app .dir-header :is(...) :is(...)`, 0,4,0): at 0,3,0 that rule won,
+   squeezed this pill to a 44px circle and spilled "Sign out" past its edges
+   (Grant's iPhone, 2026-12-19). ── */
+.dir-app.dir-member > .dir-header .dir-header-icon-btn.dir-member-signout {
   width: auto;
   border-radius: 999px;
   gap: 6px;
@@ -1422,7 +1426,7 @@ button.dir-member-contract-head:focus-visible { outline: 2px solid var(--dir-pri
 .dir-app.dir-member > .dir-header { gap: 8px; }
 .dir-member h1.dir-header-title { overflow-wrap: anywhere; }
 @media (max-width: 279.98px) {
-  .dir-member .dir-header-icon-btn.dir-member-signout { width: 44px; padding: 0; flex-shrink: 0; }
+  .dir-app.dir-member > .dir-header .dir-header-icon-btn.dir-member-signout { width: 44px; padding: 0; flex-shrink: 0; }
   .dir-member .dir-member-signout > span { display: none; }
   .dir-member .dir-header-mark { display: none; }
   :root .dir-app.dir-member > .dir-header.dir-header { padding: 8px 10px; }
