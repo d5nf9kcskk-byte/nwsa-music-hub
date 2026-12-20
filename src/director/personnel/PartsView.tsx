@@ -35,7 +35,7 @@ const oneChair = (label: string) => ['woodwind', 'brass'].includes(instrumentFam
 /** Beside a player's name when the fetch records can be read (#reader-fetch-table). Words, not only a colour. */
 const FETCH_WORDS = { has: 'has it', old: 'has an older copy', no: 'not yet' } as const;
 
-export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, onSave, fetches }: {
+export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, onSave, fetches, openId }: {
   pieces: Pick<RepertoirePiece, 'id' | 'title' | 'composer' | 'memberParts'>[];
   /** Who is on the concert (the contracts), with this concert's principal marks. */
   people: (Personnel & { principal?: true })[];
@@ -47,6 +47,8 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
   onSave: (change: PartChange) => Promise<void>;
   /** Each player's record of the parts their device was handed, by roster id. Absent: not readable, say nothing. */
   fetches?: Map<string, unknown>;
+  /** A piece to show open from the start: the one on the page in the reader's Assign panel (#office-assign). */
+  openId?: string;
 }) {
   const [editing, setEditing] = useState<{ pieceId: string; title: string; row: PartRow } | null>(null);
   const withParts = useMemo(() => pieces.filter(p => (p.memberParts ?? []).some(x => x.role !== 'score')), [pieces]);
@@ -84,7 +86,7 @@ export function PartsView({ pieces, people, doubles, holders, draftIds, nameOf, 
         // Closed by default, any number open at once: a piece is opened to
         // compare or fix it, and comparing two pieces is a real use.
         return (
-          <details key={piece.id} className="pm-sec pm-parts">
+          <details key={piece.id} className="pm-sec pm-parts" open={piece.id === openId || undefined}>
             <summary className="pm-sec-head pm-parts-sum">
               <h3>{piece.title}{piece.composer ? <small className="pm-parts-composer"> · {piece.composer}</small> : null}</h3>
               <small className="pm-parts-hint">

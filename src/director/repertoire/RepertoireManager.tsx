@@ -24,7 +24,7 @@ import { staffOwnerId, wholePart, type ReaderMarks } from '../member/markings';
 import { useCurrentDirector } from '../currentDirector';
 import { ShareButton } from '../../shared/ShareButton';
 import { publicLink } from '../shareLink';
-import { writesOrchestraLayer } from '../scopedRoles';
+import { seesPayroll, writesOrchestraLayer } from '../scopedRoles';
 
 declare const __ORG_PERSONNEL__: boolean;
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
@@ -39,6 +39,8 @@ const loadReader = __ORG_PERSONNEL__
   ? () => Promise.all([__ORG_READER__ !== 'off' ? import('../member/PartReader') : import('../member/PartFile'), import('../member/member.css')]).then(([m]) => m)
   : null;
 const PartReader = loadReader ? lazy(loadReader) : null;
+// The office's Assign panel in the reader (#office-assign): who plays each chair, as on Personnel → Parts.
+const OfficeParts = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/OfficeParts')) : null;
 
 interface Props {
   onClose: () => void;
@@ -1065,7 +1067,8 @@ function PostedParts({ parts, title }: { parts: NonNullable<RepertoirePiece['mem
       {reading && PartReader ? createPortal(
         <div style={{ '--m-13': '13px', '--m-15': '15px', '--m-22': '22px' } as React.CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader bytes={reading.bytes} title={`${title}: ${reading.label}`} fileName={partFileName(title, reading.label)} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)} />
+            <PartReader bytes={reading.bytes} title={`${title}: ${reading.label}`} fileName={partFileName(title, reading.label)} opener={reading.opener} marks={reading.marks} onClose={() => setReading(null)}
+              {...(__ORG_PERSONNEL__ && OfficeParts && seesPayroll(me) ? { assign: (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> } : {})} />
           </Suspense>
         </div>,
         document.body,

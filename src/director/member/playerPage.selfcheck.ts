@@ -2271,5 +2271,28 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
     'the panel is the page\'s own SectionChairs with the page\'s own save (memberPart { assign }), no second path');
 }
 
+// ── The office's Assign panel in the reader (#office-assign; Grant, 2026-12-19) ──
+{
+  const app = readFileSync(new URL('./MemberApp.tsx', import.meta.url), 'utf8');
+  const reader = readFileSync(new URL('./PartReader.tsx', import.meta.url), 'utf8');
+  const lib = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
+  const rep = readFileSync(new URL('../repertoire/RepertoireManager.tsx', import.meta.url), 'utf8');
+  const panel = readFileSync(new URL('../personnel/OfficeParts.tsx', import.meta.url), 'utf8');
+  check(reader.includes("{!concert && !draw && !viewOnly && assign && <button type=\"button\" className=\"dir-tool-btn\" style={action} aria-expanded={sheet === 'assign'}")
+    && reader.includes("{!concert && !draw && !viewOnly && sheet === 'assign' && assign && (")
+    && /<UserCheck size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Assign<\/span>/.test(reader),
+    'the reader\'s Assign button and panel: an icon and one word, never in concert mode, while marking or on a view-only score');
+  check(!/\bassign=\{|\bassign: \(/.test(app) && !/OfficeParts/.test(app),
+    'the player page never hands the reader the office\'s Assign panel (a principal has their own)');
+  check(rep.includes('{...(__ORG_PERSONNEL__ && OfficeParts && seesPayroll(me) ? { assign: (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> } : {})} />')
+    && rep.includes("const OfficeParts = __ORG_PERSONNEL__ ? lazy(() => import('../personnel/OfficeParts')) : null;"),
+    'Repertoire offers Assign only on a personnel build, lazily, as a gated spread (the school\'s bundle stays byte-identical), to the paid-roster levels');
+  check(lib.includes('const assign = OfficeParts && seesPayroll(me) ? (path: string | undefined) =>') && lib.includes('fetchHubPart={staffFetch} assign={assign} shelf={shelf}') && (lib.match(/assign=\{/g) ?? []).length === 2
+    && lib.includes("const OfficeParts = __ORG_STANDALONE__ ? null : lazy(() => import('../personnel/OfficeParts'));"),
+    'the office\'s Music Library passes Assign from LibrarySheet only, to the paid-roster levels, never in the standalone reader');
+  check(/onSave=\{change => savePartHolder\(concert\.id, change\)\}/.test(panel) && /<PartsView/.test(panel) && !/setDoc|runTransaction|updateDoc/.test(panel),
+    'the Assign panel is Personnel → Parts itself, with its one-chair save (savePartHolder): no second save path');
+}
+
 if (failures) { console.error(`playerPage self-check: ${failures} failed`); process.exit(1); }
 console.log('playerPage self-check OK');

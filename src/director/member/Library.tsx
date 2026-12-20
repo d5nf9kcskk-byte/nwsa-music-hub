@@ -16,7 +16,7 @@ import { Scan } from './LibraryScan';
 import { useRepertoire } from '../hooks/useRepertoire';
 import { partsInScoreOrder } from '../scoreOrder';
 import { useCurrentDirector } from '../currentDirector';
-import { writesOrchestraLayer } from '../scopedRoles';
+import { seesPayroll, writesOrchestraLayer } from '../scopedRoles';
 import { getBlob, ref as storageRef } from 'firebase/storage';
 import { storage } from '../firebaseAuth';
 import './member.css';
@@ -39,6 +39,8 @@ import './member.css';
 declare const __ORG_READER__: 'on' | 'read-only' | 'off';
 /** The standalone reader (docs/fair-copy/reader-standalone.md): one person's library with no orchestra, so nothing is sent or received. Read bare at each use, so it folds out of an orchestra's build. */
 declare const __ORG_STANDALONE__: boolean;
+// The office's Assign panel in the reader (#office-assign), loaded when opened; never in the standalone reader.
+const OfficeParts = __ORG_STANDALONE__ ? null : lazy(() => import('../personnel/OfficeParts'));
 /** The reader is read-only for this orchestra (#reader-addon): pieces open and can be deleted; nothing is added or changed. The Hub refuses it too. */
 const LOCKED = __ORG_READER__ === 'read-only';
 
@@ -55,7 +57,7 @@ const NO_ANSWER = __ORG_STANDALONE__ ? 'That did not go through. Check your inte
 const said = (err: unknown) => (err instanceof LibraryRefused ? err.message : NO_ANSWER);
 
 
-export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, fetchHubPart, today, shelf = NO_SHELF, layerFor, handed }: {
+export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, fetchHubPart, today, shelf = NO_SHELF, layerFor, handed, assign }: {
   owner: string; uid: string; mutedStyle?: CSSProperties;
   /** The shared layer this person may write on one of the Hub's parts, if any (#reader-layers): the office's
    *  Orchestra layer, a principal's or the concertmaster's Section layer. So the reader offers it here as it
@@ -66,6 +68,8 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
   handed?: (path: string) => Promise<boolean>;
   /** The office's library only: every part the Hub hands out, by piece, to open and mark as their own. */
   shelf?: readonly ShelfPiece[];
+  /** The office's Assign panel in the reader (#office-assign), from LibrarySheet only: never on the player page. */
+  assign?: (path: string | undefined) => React.ReactNode;
   /** The Hub's parts this person may open, for a setlist, and how their bytes are fetched (the host's own guarded way). */
   hubParts?: readonly HubPart[]; fetchHubPart?: (part: HubPart) => Promise<Uint8Array>; today?: string;
 }) {
@@ -384,7 +388,7 @@ export default function Library({ owner, uid, mutedStyle, hubParts = NO_PARTS, f
         <div className="dir-app" data-dir-theme={document.querySelector('#root .dir-app')?.getAttribute('data-dir-theme') === 'dark' ? 'dark' : undefined}
           style={{ display: 'contents', '--m-11': '11px', '--m-13': '13px', '--m-15': '15px', '--m-22': '22px', '--m-box': '12px' } as CSSProperties}>
           <Suspense fallback={null}>
-            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} />
+            <PartReader key={reading.key} bytes={reading.bytes} title={reading.title} fileName={reading.fileName} note={reading.note} opener={reading.opener} marks={readerMarks} pieces={reading.pieces} onClose={() => setReading(null)} assign={assign} />
           </Suspense>
         </div>,
         document.body,
@@ -458,6 +462,8 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
   const me = useCurrentDirector();
   const may = writesOrchestraLayer(me), by = staffOwnerId(uid), name = me?.name && !me.name.includes('@') ? me.name : ''; // never an email: every player reads this name
   const layerFor = useMemo(() => (may ? () => ({ kind: 'o' as const, by, name }) : undefined), [may, by, name]);
+  // Who plays each part (#office-assign): the paid-roster levels, the only ones the rules let read and write it.
+  const assign = OfficeParts && seesPayroll(me) ? (path: string | undefined) => <Suspense fallback={null}><OfficeParts path={path} /></Suspense> : undefined;
   return (
     <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="lib-sheet-title" className="dir-app dir-library-sheet" data-dir-theme={dark ? 'dark' : undefined}
       style={{ '--m-13': '13px', '--m-15': '15px', '--m-16': '16px', '--m-18': '18px', '--m-22': '22px' } as CSSProperties}>
@@ -466,7 +472,7 @@ export function LibrarySheet({ uid, onExit }: { uid: string; onExit: () => void 
         <button type="button" className="dir-tool-btn" onClick={onExit}><X size={16} aria-hidden /> Close</button>
       </div>
       <div className="dir-library-sheet-body">
-        <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} shelf={shelf} layerFor={layerFor} />
+        <Library owner={staffOwnerId(uid)} uid={uid} hubParts={hubParts} fetchHubPart={staffFetch} assign={assign} shelf={shelf} layerFor={layerFor} />
       </div>
     </div>
   );
