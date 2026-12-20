@@ -786,8 +786,8 @@ check(/useEffect\(\(\) => \{ closeRef\.current\?\.focus\(\); \}, \[\]\);/.test(r
   'Close takes focus once, not on every render');
 check(/e\.target !== closeRef\.current && e\.target\.closest\('button, a, input, select, textarea'\)\) return;/.test(reader),
   'Space presses a focused Save or Print, and still turns the page from Close (a pedal never shuts the part)');
-check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /onType=\{\(\) => \{ closeSheet\(\); goTo\(\); \}\}/.test(reader) && /aria-expanded=\{sheet === 'pages'\} onClick=\{e => openSheet\('pages', e\.currentTarget\)\}/.test(reader),
-  'Home, End, and the strip of pages from the counter (a page number can still be typed)');
+check(/e\.key === 'Home'/.test(reader) && /e\.key === 'End'/.test(reader) && /className="dir-part-reader-pageno" onClick=\{goTo\}/.test(reader),
+  'Home, End, and a page number typed from the counter');
 check(/\(e\.metaKey \|\| e\.ctrlKey\) && e\.key\.toLowerCase\(\) === 'p'/.test(reader), 'Cmd/Ctrl+P prints the part, not the screen');
 check(/aria-live="polite">\{pages \? `\$\{lastOn > page \? `Pages \$\{page\} and \$\{lastOn\}` : `Page \$\{page\}`\} of \$\{pages\}/.test(reader) && /role="img" aria-label=/.test(reader), 'the page count is read as "Page 1 of 3" (in score view "Pages 1 and 2 of 3"), and the page has a name');
 // pdf.js loads inside the reader, so a phone that cannot load or run it
@@ -1408,8 +1408,8 @@ check(/await img\.embed\(\);/.test(copyMaker) && /const box = shownBox\(page\.ge
     && /<Bookmark size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">Bookmarks<\/span>/.test(reader) && /<Ellipsis size=\{18\} aria-hidden \/> <span className="dir-part-reader-word">More<\/span>/.test(reader)
     && /const \[picked, setSheet\] = useState<Sheet \| null>\(null\);/.test(reader) && !/MenuRow|MenuIcon|setMenu/.test(reader),
     'while reading the foot is three groups (View, Turns, Practice) beside the page number, and Bookmarks and More are in the top bar, each its icon and one word; one panel at a time');
-  check(/const sheet = picked === 'file' \|\| picked === 'pages' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \|\| picked === 'layers' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart \|\| bookmarks\.length > 0\) && \(picked !== 'pieces' \|\| setlistOn\)\) \? picked : null;/.test(reader),
-    'a panel counts as open only while it can show (Color, the Move menu and the layers while marking, the groups, Bookmarks and the Setlist while reading, More and the pages either way), so a panel left picked but unseen never takes a tap');
+  check(/const sheet = picked === 'file' \|\| \(picked === 'style' \? draw && \(styled \|\| sized\) : picked === 'bar' \|\| picked === 'layers' \? draw : !draw && \(picked !== 'bookmarks' \|\| !!onPart \|\| bookmarks\.length > 0\) && \(picked !== 'pieces' \|\| setlistOn\)\) \? picked : null;/.test(reader),
+    'a panel counts as open only while it can show (Color, the Move menu and the layers while marking, the groups, Bookmarks and the Setlist while reading, More either way), so a panel left picked but unseen never takes a tap');
   check(/\{icon \?\? \(Icon && <Icon size=\{22\} aria-hidden \/>\)\}<span>\{word\}<\/span>\{on && <Check className="dir-part-reader-on" size=\{14\} aria-hidden \/>\}/.test(reader)
     && /word: string; tip: string;/.test(reader) && /disabled=\{off\} aria-label=\{tip\.split\(':'\)\[0\]\} title=\{tip\} onClick=\{onClick\}/.test(reader)
     && [...reader.matchAll(/<Opt [^\n]*?word="([^"]+)"[^\n]*?tip="([^"]+)"/g)].every(([, w, t]) => t.split(':')[0].toLowerCase().includes(w.toLowerCase()))
@@ -1714,40 +1714,23 @@ check(/const PartReader = lazy\(\(\) => \(READS \? import\('\.\/PartReader'\) : 
     check(/const turn = \(by: 1 \| -1[^\n]*\n\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader) && /const step = \(by: 1 \| -1\) => \{\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader)
       && /gesture\.current = \{ kind: 'pinch'[^\n]*\n[^\n]*\n\s*lastTap\.current = null;\s*window\.clearTimeout\(barsTimer\.current\);/.test(reader),
       'a turn or a pinch that follows a middle tap takes the pending hide back, so the bars never flip after it');
-    check(/setPage\(to\);\s*\/\/[^\n]*\n\s*setSheet\(was => \(was === 'pages' \? null : was\)\);/.test(reader), 'the strip of pages is put away when the page changes');
-    // Review of the first PR: the focus comes back to the page number when the strip goes; Escape ends marking before it closes the part;
+    // Review of the first PR: Escape ends marking before it
     // the page and status are read out even with the bars hidden; the page number's name starts with what it shows; the score can be put away while marking.
-    check(/stripWas\.current && sheet !== 'pages' && \(!document\.activeElement \|\| document\.activeElement === document\.body\)\) toolsBtn\.current\?\.focus\(/.test(reader),
-      'the focus goes back to the page number when the strip of pages closes by a turn');
     check(/if \(e\.key === 'Escape' && draw && !concert && !\(changes \|\| toolBox \|\| sheet \|\| tray \|\| selNow\)\) \{ e\.stopPropagation\(\); toggleDraw\(\); panel\.current\?\.focus\(\{ preventScroll: true \}\); return; \}/.test(reader),
       'Escape while marking, with nothing open, ends marking rather than closing the part');
     const footAt = reader.indexOf('<div ref={footRef} className="dir-part-reader-foot">');
     check(footAt > 0 && /className="dir-sr" style=\{SR\} role="status">\{said\}/.test(reader.slice(0, footAt)) && /className="dir-sr" style=\{SR\} aria-live="polite">/.test(reader.slice(0, footAt))
       && reader.indexOf('\n    </div>\n  );', footAt) > footAt && !/dir-sr/.test(reader.slice(footAt, reader.indexOf('\n    </div>\n  );', footAt))),
       'what the reader says and the page it is on are read out from outside the foot, so hiding the bars does not silence them');
-    check(/aria-label=\{`\$\{page\}\$\{lastOn > page \? `–\$\{lastOn\}` : ''\}\$\{halfOn \? '½' : ''\} \/ \$\{pages\}\. Pages: open the strip of pages`\}/.test(reader),
+    check(/aria-label=\{`\$\{page\}\$\{lastOn > page \? `–\$\{lastOn\}` : ''\}\$\{halfOn \? '½' : ''\} \/ \$\{pages\}\. Go to a page: type its number`\}/.test(reader),
       'the page number is named by what it shows ("3 / 12") first');
     check(/\{!concert && \(!draw \|\| scoreOn\) && scoreDoor && <button className="dir-tool-btn dir-part-reader-scorebtn"/.test(reader)
       && /\.dir-part-reader-head\[data-writing\] \.dir-part-reader-acts > \.dir-part-reader-scorebtn \{ order: -1; \}/.test(css),
       'an open score can be put away while marking, and it sits before Done on the writing bar');
   }
-  // Page strip: a picture of every page, drawn near what is on screen one at a time, cleaned up after each, never kept or written.
-  {
-    const strip = readFileSync(new URL('./PageStrip.tsx', import.meta.url), 'utf8');
-    check(/import \{ PageStrip \} from '\.\/PageStrip';/.test(reader) && /\{!concert && !!pages && doc && sheet === 'pages' && \(\s*<PageStrip doc=\{doc\}/.test(reader)
-      && /onGo=\{n => \{ closeSheet\(\); turnTo\(n\); \}\}/.test(reader),
-      'the page number opens the strip of pages, a tap on a page goes there, and it is never offered in concert mode');
-    check(/new IntersectionObserver\(/.test(strip) && /let busy = false, dead = false/.test(strip) && /p\.render\(\{ canvas, viewport: vp \}\)/.test(strip) && /finally \{ task = null; drawing = 0; p\.cleanup\(\); \}/.test(strip) && /c\.width = 0; c\.height = 0;/.test(strip) && /here\.focus\(\{ preventScroll: true \}\)/.test(strip)
-      && /return \(\) => \{ dead = true; seen\.disconnect\(\); task\?\.cancel\(\); \};/.test(strip),
-      'the strip draws only pages near its visible part, one at a time, cleans each page up, gives back the canvas of one scrolled out of reach, takes focus when it opens and stops when it closes');
-    check(/const visible = new Set<number>\(\);/.test(strip) && /if \(!visible\.has\(n\)\) \{ canvas\.width = 0; canvas\.height = 0; drawn\.delete\(n\); \}/.test(strip) && /visible\.add\(n\);/.test(strip) && /visible\.delete\(n\);/.test(strip),
-      'a picture that scrolled out of reach while it was being drawn gives its canvas back when it is done');
-    check(!/localStorage|sessionStorage|indexedDB|fetch\(|setDoc|updateDoc|writeMarks|writePrefs|window\.open|location\./.test(strip)
-      && /e\.stopPropagation\(\);/.test(strip) && /aria-label=\{`Page \$\{n\}\$\{marked\.has\(n\) \? ', bookmarked' : ''\}/.test(strip),
-      'the strip stores and writes nothing, its arrow keys never turn the page under it, and every page is a named button');
-    check(/\.dir-part-reader-strip-row > button\[aria-current\] \{ background: var\(--rd-on\); color: var\(--rd-on-ink\); \}/.test(css) && /\.dir-part-reader-foot\[data-bar-open="up"\] > \.dir-part-reader-sheet\.dir-part-reader-strip/.test(css),
-      'the page on screen is filled in the strip, and the strip spans the foot wherever the marking tools are put');
-  }
+  // One strip of pages (#reader-scrubber): the old sheet of pages from the counter is gone.
+  check(!existsSync(new URL('./PageStrip.tsx', import.meta.url)) && !reader.includes('PageStrip') && !/'pages'/.test(reader.replace(/'page' : 'pages'/g, '')),
+    'the reader has one strip of pages, never a second one behind the page number');
   // A library's reader, opened from <body>, wears the shell's own light or dark: its box is a .dir-app that draws nothing.
   const libBox = readFileSync(new URL('./Library.tsx', import.meta.url), 'utf8');
   check(/<div className="dir-app" data-dir-theme=\{document\.querySelector\('#root \.dir-app'\)\?\.getAttribute\('data-dir-theme'\) === 'dark' \? 'dark' : undefined\}\s*style=\{\{ display: 'contents',/.test(libBox),
@@ -2341,6 +2324,9 @@ check(/const box: React\.CSSProperties = \{ fontSize: 'max\(16px, var\(--m-16\)\
   check(r.includes('{doc && pages > 1 && !concert && !draw && !barsOff && (') && r.includes('<PageScrubber ')
     && css.includes('.dir-part-reader[data-bars="off"] > .dir-part-reader-scrub { display: none; }'),
     'the page scrubber shows with the bars only, never in concert mode or while marking');
+  check(r.includes('<PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages}')
+    && sc.includes("', a piece begins here'") && sc.includes("', bookmarked'") && sc.includes('onKeyDown={move}'),
+    'the one strip shows every page, marks piece starts and bookmarks, and moves by arrow keys without turning the page');
   check(sc.includes('setPointerCapture') && sc.includes('dir-part-reader-scrub-peek') && sc.includes('IntersectionObserver') && sc.includes("if (go !== page) onGo(go)"),
     'the scrubber draws pictures lazily, previews the page under the finger, and goes there on lift');
   check(css.includes('.dir-part-reader-foot { padding: 2px 0 env(safe-area-inset-bottom); }'), 'the foot has no room beyond the safe area');

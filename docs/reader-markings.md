@@ -762,7 +762,7 @@ hand, the way forScore, Newzik and MobileSheets sort the same things:
   colours, a size slider and an opacity slider (#reader-palette); a colour
   pick shuts it, so the next touch writes. With the eraser in hand a colour picks the pen again.
 - **While reading, the foot is three groups and the page number:** View,
-  Turns, the page number (tap: the strip of pages) and Practice (Bookmarks
+  Turns, the page number (tap: type a page) and Practice (Bookmarks
   moved to the top bar, #reader-top-bar below). Each
   is an icon with one word under it and opens its own panel over the foot
   of the page:
@@ -826,15 +826,13 @@ does about it. Colours are #reader-colors (the same file).
   Tab shows them for a keyboard, and a transparent middle button named "Hide
   the buttons" / "Show the buttons" is there for a screen reader. The side
   thirds turn as before.
-- **The strip of pages** (`PageStrip.tsx`, #reader-pages). The page number
-  opens a row of small pictures of every page over the foot: the pages on
-  screen are filled, a bookmark and the start of each piece are marked, and
-  "Number" types a page number as the number did before. Pictures are drawn
-  only for the pages near the row's visible part, one at a time, each page
-  cleaned up after (#315) and the work stopped when the strip closes. A
-  picture is the page as printed: no marks are drawn on it, and the strip
-  keeps and writes nothing. Left and Right, Home and End move along it and do
-  not turn the page behind it.
+- **The strip of pages** (`PageScrubber.tsx`, #reader-scrubber, one strip
+  since 2026-12-20). A row of small pictures of every page sits over the foot
+  whenever the bars show: the pages on screen are outlined, a bookmark and
+  the start of each piece are marked. Slide a finger along it for a large
+  picture of the page under it; lift to go there. Pictures are drawn lazily,
+  one at a time, and kept for the document. Left and Right, Home and End move
+  along it without turning the page. The page number types a page number.
 
 ## Moving the tools (#reader-toolbar)
 

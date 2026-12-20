@@ -23,7 +23,6 @@ import type { ReaderTool } from './ReaderTools';
 import type { ErasedMark } from './ReaderErased';
 import type { ScoreDoor } from './StudyView';
 import { isLibraryPath } from '../../shared/library';
-import { PageStrip } from './PageStrip';
 import { PageScrubber } from './PageScrubber';
 import { clearPictures, loadPictures, onPictures, pictureOf, savePicture, sendWaiting, toJpeg } from './markImages';
 
@@ -526,7 +525,7 @@ function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose:
  * one tap below the page. A group button is its icon and one word; its full name is read out and is its tooltip.
  * `on`: something in the group is running (the metronome, automatic or shared turns), shown as a dot.
  */
-type Sheet = 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'pages' | 'principal' | 'assign';
+type Sheet = 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'principal' | 'assign';
 function GroupBtn({ Icon, word, name, open, on, onOpen }: { Icon: typeof Pencil; word: string; name: string; open: boolean; on?: boolean; onOpen: (el: HTMLButtonElement) => void }) {
   return (
     <button type="button" className="dir-part-reader-cat" aria-expanded={open} data-on={on || undefined} aria-label={name} title={name} onClick={e => onOpen(e.currentTarget)}>
@@ -1049,8 +1048,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     if (target !== 'mine' && seatFor(marks, marks && pageRef(marks.parts, to)?.path)?.kind !== target) { aim('mine'); if (draw) setSaid(OWN_AGAIN); }
     landAt.current = land;
     setPage(to);
-    // The strip of pages shows where the reader is, so a turn by a key, a pedal or the clock puts it away (#reader-pages).
-    setSheet(was => (was === 'pages' ? null : was));
     if (toolBox === 'erased') setErased(erasedOn(to));
   };
   /** One turn. With half-page turns on and the whole page on screen, a turn
@@ -2757,10 +2754,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
     const t = window.setTimeout(() => setBarsOff(true), BARS_IDLE_MS);
     return () => window.clearTimeout(t);
   }, [quiet, touched, page]);
-  // The piece on screen, for the page scrubber (#reader-scrubber): in a book, that piece's own pages.
-  const scrubPiece = pieceAt(pieces, page);
-  const scrubFrom = scrubPiece >= 0 ? pieces[scrubPiece].at : 1;
-  const scrubTo = scrubPiece >= 0 && scrubPiece + 1 < pieces.length ? pieces[scrubPiece + 1].at - 1 : pages;
   // pdf.js that did not load stays failed for the life of the page: reload the app.
   const retry = () => { if (failed === 'app') location.reload(); else { setFailed(null); setAttempt(n => n + 1); } };
   /** The shared layers the Menu has a switch for: one this person writes, or one with marks on this part. */
@@ -2843,13 +2836,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const style = styles[inHand];
   /** The panel on screen: Color and the layers only while marking, the foot's groups only while reading, Bookmarks only on a part. A
    *  page arrow or a pedal that ends finger drawing leaves no panel picked but unseen, which would take the next tap. */
-  const sheet = picked === 'file' || picked === 'pages' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || bookmarks.length > 0) && (picked !== 'pieces' || setlistOn)) ? picked : null;
-  // The strip of pages closes on any turn (turnTo), and the button that had the focus goes with it: the focus goes back to the page number (#reader-pages).
-  const stripWas = useRef(false);
-  useEffect(() => {
-    if (stripWas.current && sheet !== 'pages' && (!document.activeElement || document.activeElement === document.body)) toolsBtn.current?.focus({ preventScroll: true });
-    stripWas.current = sheet === 'pages';
-  }, [sheet]);
+  const sheet = picked === 'file' || (picked === 'style' ? draw && (styled || sized) : picked === 'bar' || picked === 'layers' ? draw : !draw && (picked !== 'bookmarks' || !!onPart || bookmarks.length > 0) && (picked !== 'pieces' || setlistOn)) ? picked : null;
   // ...and a panel hidden that way is let go, so it does not come back by itself on the next part page or mode.
   if (picked && !sheet) setSheet(null);
   // The marking tools on screen (#reader-toolbar): put where their spot says when it changes, and again whenever the
@@ -2883,10 +2870,10 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   const side: React.CSSProperties = { position: 'absolute', top: 0, bottom: 0, width: '33.34%', background: 'transparent', border: 0, padding: 0, cursor: 'pointer' };
   const markedPages = useMemo(() => new Set(bookmarks.map(b => b.at)), [bookmarks]);
   const startPages = useMemo(() => new Set(pieces.map(p => p.at)), [pieces]);
-  /** The page number: a tap opens the strip of pages (#reader-pages), where any page is one tap (and a number can be typed). */
+  /** The page number: a tap types a page to go to. The pictures of every page are the one strip over the foot (#reader-scrubber). */
   const pill = (
-    <button type="button" className="dir-part-reader-pageno" aria-expanded={sheet === 'pages'} onClick={e => openSheet('pages', e.currentTarget)}
-      aria-label={`${page}${lastOn > page ? `–${lastOn}` : ''}${halfOn ? '½' : ''} / ${pages}. Pages: open the strip of pages`} title="Pages: a picture of every page">
+    <button type="button" className="dir-part-reader-pageno" onClick={goTo}
+      aria-label={`${page}${lastOn > page ? `–${lastOn}` : ''}${halfOn ? '½' : ''} / ${pages}. Go to a page: type its number`} title="Go to a page">
       {page}{lastOn > page ? `–${lastOn}` : ''}{halfOn ? '½' : ''}<span className="dir-part-reader-of"> / {pages}</span>
     </button>
   );
@@ -3314,7 +3301,7 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
       <span className="dir-sr" style={SR} role="status">{said}</span>
       <span className="dir-sr" style={SR} aria-live="polite">{pages ? `${lastOn > page ? `Pages ${page} and ${lastOn}` : `Page ${page}`} of ${pages}${halfOn ? `, with the top of page ${page + 1}` : ''}` : ''}</span>
       {doc && pages > 1 && !concert && !draw && !barsOff && (
-        <PageScrubber doc={doc} from={scrubFrom} to={scrubTo} page={page} onGo={n => turnTo(n)} />
+        <PageScrubber doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages} onGo={n => turnTo(n)} />
       )}
       <div ref={footRef} className="dir-part-reader-foot">
         {!pages ? ' ' : concert ? (
@@ -3626,11 +3613,6 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
             </div>
           )}
         </>)}
-        {/* The strip of pages (#reader-pages): a picture of every page, floating over the foot of the page. */}
-        {!concert && !!pages && doc && sheet === 'pages' && (
-          <PageStrip doc={doc} pages={pages} page={page} lastOn={lastOn} marked={markedPages} starts={startPages}
-            onGo={n => { closeSheet(); turnTo(n); }} onType={() => { closeSheet(); goTo(); }} />
-        )}
       </div>
     </div>
   );
