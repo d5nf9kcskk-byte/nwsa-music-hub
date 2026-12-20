@@ -2,7 +2,7 @@ import { Suspense, lazy, memo, useEffect, useEffectEvent, useLayoutEffect, useMe
 import {
   X, Download, Printer, Share, ZoomIn, ZoomOut, Pencil, Highlighter, Eraser, Undo2, Redo2, ChevronLeft, ChevronRight, Lock, Stamp as StampIcon, Send as SendIcon, History, Type, PaintRoller, Check,
   Eye, BookOpen, Bookmark, BookmarkPlus, BookmarkMinus, Music, Metronome, Mic, Disc3, Rows2, ChevronsRight, Users, Crop, MoveHorizontal, Columns2, Contrast, ArchiveRestore, PenLine, Gauge, Star, Lasso, Blend, Shapes as ShapesIcon, Copy as CopyIcon, Scissors, CopyPlus, ClipboardPaste, Trash2, Plus, SquareDashed, ImagePlus, ListMusic, Ellipsis, ChevronDown,
-  GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, RotateCcw,
+  GripVertical, GripHorizontal, ArrowUpToLine, ArrowDownToLine, ArrowLeftToLine, ArrowRightToLine, RotateCcw, UserCheck,
 } from 'lucide-react';
 import type { PDFDocumentProxy, PDFPageProxy, RenderTask } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
@@ -514,7 +514,7 @@ function ToolsUnavailable({ tool, onClose }: { tool: ReaderTool | null; onClose:
  * one tap below the page. A group button is its icon and one word; its full name is read out and is its tooltip.
  * `on`: something in the group is running (the metronome, automatic or shared turns), shown as a dot.
  */
-type Sheet = 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'pages' | 'principal';
+type Sheet = 'view' | 'turns' | 'bookmarks' | 'practice' | 'file' | 'style' | 'bar' | 'pieces' | 'layers' | 'pages' | 'principal' | 'assign';
 function GroupBtn({ Icon, word, name, open, on, onOpen }: { Icon: typeof Pencil; word: string; name: string; open: boolean; on?: boolean; onOpen: (el: HTMLButtonElement) => void }) {
   return (
     <button type="button" className="dir-part-reader-cat" aria-expanded={open} data-on={on || undefined} aria-label={name} title={name} onClick={e => onOpen(e.currentTarget)}>
@@ -578,7 +578,7 @@ const NO_PIECES: readonly BookPiece[] = [];
 export type SetlistRow = { title: string; by?: string; mark?: string; here?: boolean; open?: () => void };
 const NO_SETLIST: readonly SetlistRow[] = [];
 
-export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor, principal }: {
+export default function PartReader({ bytes, title, fileName, note, opener, marks, pieces = NO_PIECES, setlist = NO_SETLIST, startPage = 1, onTurned, onClose, viewOnly = false, scoreFor, principal, assign }: {
   bytes: Uint8Array;
   title: string;
   /** What Save calls it, e.g. "Czardas - Violin 1.pdf" (partFileName). */
@@ -608,6 +608,9 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
   /** A concert's section principal (#principal-reader): their own panel, given the part on the page, to choose who plays
    *  each chair of their section. Absent: no Principal button (anyone else, the Player view, a view-only score). */
   principal?: (path: string | undefined) => React.ReactNode;
+  /** The office (#office-assign: Owner and Admin, the levels that may write a concert's part changes): every chair of
+   *  the piece on the page, for any concert it is on. Absent: no Assign button (players, everyone else). */
+  assign?: (path: string | undefined) => React.ReactNode;
 }) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(startPage);
@@ -2924,6 +2927,11 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
           aria-label="Principal: choose who plays each part of your section" title="Principal: choose who plays each part of your section">
           <Users size={18} aria-hidden /> <span className="dir-part-reader-word">Principal</span>
         </button>}
+        {/* The office (#office-assign): who plays each chair of the piece, from the reader. Never in concert mode. */}
+        {!concert && !draw && !viewOnly && assign && <button type="button" className="dir-tool-btn" style={action} aria-expanded={sheet === 'assign'} onClick={e => openSheet('assign', e.currentTarget)}
+          aria-label="Assign: choose who plays each part of this piece" title="Assign: choose who plays each part of this piece">
+          <UserCheck size={18} aria-hidden /> <span className="dir-part-reader-word">Assign</span>
+        </button>}
         {/* Save and Print (or Share) on the top bar itself (#reader-file-top; Grant, 2026-12-19: "Put Print as a button at the very
             top, taking it out of the ellipses menu. Same thing with the save button."). Never for a view-only score, never in
             concert mode; Save only where Save can work (on a touch screen, the share sheet). */}
@@ -2995,6 +3003,13 @@ export default function PartReader({ bytes, title, fileName, note, opener, marks
         <div className="dir-part-reader-changes-at">
           <div className="dir-part-reader-sheet dir-part-reader-principal" role="group" aria-label="Principal">
             {principal(onPart)}
+          </div>
+        </div>
+      )}
+      {!concert && !draw && !viewOnly && sheet === 'assign' && assign && (
+        <div className="dir-part-reader-changes-at">
+          <div className="dir-part-reader-sheet dir-part-reader-principal" role="group" aria-label="Assign">
+            {assign(onPart)}
           </div>
         </div>
       )}

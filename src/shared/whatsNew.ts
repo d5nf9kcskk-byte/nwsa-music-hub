@@ -108,7 +108,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
   }] : []),
   // A principal chooses who plays their section's parts (#principal-assign). Personnel orgs only.
   ...(__ORG_PERSONNEL__ ? [{
-    id: '2026-12-19-principal-assign-v2',
+    id: '2026-12-19-principal-assign-v3',
     personnel: true,
     date: '2026-12-19',
     title: 'Principals choose who plays each part',
@@ -118,6 +118,7 @@ export const WHATS_NEW: WhatsNewEntry[] = [
       'If you lead your section on a concert, My parts lists every part of your section, marked "For your section".',
       'Tap a piece, then open your section\'s chairs to see who plays each part, and tap Change to pick who plays it on that concert. The office sees every change on Personnel, under the concert\'s Parts.',
       'While you read a part of your section, tap Principal at the top to do the same without leaving the music, for that piece or any other on the concert.',
+      'The office (Owner and Admin) has the same in the reader: tap Assign at the top of any posted part to choose who plays each part of every section, for that piece or any other on its concert.',
     ],
   }] : []),
   // The reader's bars and page strip, as Newzik has them (#reader-top-bar). Personnel orgs only.

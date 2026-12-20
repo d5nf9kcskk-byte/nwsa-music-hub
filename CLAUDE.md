@@ -2682,6 +2682,12 @@ link itself is steps 3 and 4 below; step 5 is not built.
   book of a concert they lead (never the Player view, concert mode, marking or a view-only score), a panel that is the
   same `SectionChairs` with the same `assignChair` save, for the piece on the page or any other on the concert
   (`PrincipalPanel`, `principalOptions` in MemberApp). Pinned in `playerPage.selfcheck.ts`.
+  **The office has an Assign button** (#office-assign, Grant 2026-12-19): in the reader opened from Repertoire's posted
+  parts or the office's Music Library (never the player page, concert mode, marking or a view-only score), for
+  `seesPayroll()` only. Its panel (`personnel/OfficeParts.tsx`, lazy) is Personnel → a concert → Parts itself
+  (`PartsView`, `savePartHolder`), for any concert the piece is on, the piece on the page open first. Librarian does
+  not get it: AISO's rules give the roster, contracts and `concertPersonnel` to Owner, Admin and Personnel only, and
+  widening that is not a `partHolders`-only change. Pinned in `playerPage.selfcheck.ts`.
 - **The concertmaster bows every string book** (#concertmaster, Grant
   2026-12-13). `personnel.concertmaster` is STANDING (true or absent, never
   false; rules refuse anything else), at most one, set by the office
